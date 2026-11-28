@@ -2405,7 +2405,8 @@
     "replacedDetail": "Issue #{{issue}} was sent to the factory again: a newer run works on it.",
     "doneExpand": "Expand the Done column",
     "doneCollapse": "Collapse the Done column",
-    "openThread": "Open the thread"
+    "openThread": "Open the thread",
+    "info": "Run details"
   },
   "factoryRunDetail": {
     "triageTab": "Triage",

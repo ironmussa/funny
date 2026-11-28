@@ -65,7 +65,7 @@ interface Props {
   menuItems?: ReactNode;
   /** Items a board puts last in the card's menu (the factory board: the run's threads). */
   menuEndItems?: ReactNode;
-  /** Replaces the footer's time (the factory board: the run's time in its step). */
+  /** Replaces the footer's time; `null` leaves the slot empty (the factory board shows the run's step time on its own line). */
   time?: ReactNode;
   /** Replaces the thread's title (the factory board: the run's issue title). */
   title?: string;
@@ -362,7 +362,7 @@ export const KanbanCard = memo(function KanbanCard({
           lead={footerLead}
         />
       }
-      time={time ?? timeAgo(thread.completedAt || thread.createdAt, t, now)}
+      time={time !== undefined ? time : timeAgo(thread.completedAt || thread.createdAt, t, now)}
       actionsOpen={openDropdown}
       actions={
         <KanbanCardMenu

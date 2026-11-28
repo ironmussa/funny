@@ -128,7 +128,7 @@ const queueRun = (id: string, state: FactoryRun['state'], over: Partial<FactoryQ
 const renderBoard = (runs: FactoryQueueRun[], singleProjectId: string | null = null) =>
   render(
     <MemoryRouter>
-      <TooltipProvider>
+      <TooltipProvider delay={0}>
         <FactoryBoard
           runs={runs}
           projectNameById={new Map([['p1', 'funny']])}
@@ -200,7 +200,7 @@ describe('FactoryBoard', () => {
     expect(screen.queryByTestId('factory-board-limit-implementing')).toBeNull();
   });
 
-  test('a run stuck behind a blocker says which one and why, and the blocker lists what it holds', () => {
+  test('a run stuck behind a blocker says which one and why, and the blocker lists what it holds', async () => {
     const blocker = queueRun('r434', 'waiting_human', {
       issueNumber: 434,
       failureReason: 'integrate[integrate] failed: Could not commit the merge: \u001b[38;2;5m╭─╮',
@@ -217,7 +217,7 @@ describe('FactoryBoard', () => {
       }),
     ];
     render(
-      <TooltipProvider>
+      <TooltipProvider delay={0}>
         <FactoryBoard
           runs={runs}
           projectNameById={new Map([['p1', 'funny']])}
@@ -228,30 +228,39 @@ describe('FactoryBoard', () => {
         />
       </TooltipProvider>,
     );
-    const behind = screen.getByTestId('factory-board-deps-r435-stuck-behind');
+    // What a run waits on or holds up is a chip on the footer line (beside the PR
+    // and the issue): icon and count, the note in its tooltip.
+    const stuckIcon = screen.getByTestId('factory-board-deps-r435');
+    expect(stuckIcon.closest('[data-testid="factory-board-card-r435-footer"]')).toBeTruthy();
+    expect(stuckIcon.className).toContain('text-status-warning');
+    expect(stuckIcon.textContent).toBe('1');
+    expect(screen.queryByTestId('factory-board-deps-r435-stuck-behind')).toBeNull();
+    openTooltip(stuckIcon);
+    const behind = await screen.findByTestId('factory-board-deps-r435-stuck-behind');
     expect(behind.textContent).toBe(
       'Stuck behind #434: integrate[integrate] failed: Could not commit the merge:',
     );
-    expect(behind.className).toContain('text-status-warning');
-    expect(screen.getByTestId('factory-board-deps-r434-blocks').textContent).toBe(
+    // The tooltip keeps its own text color, like every other chip's.
+    expect(behind.className).not.toContain('text-status-warning');
+    fireEvent.click(screen.getByTestId('factory-board-deps-r435-issue-434'));
+    expect(mocks.navigate).toHaveBeenCalledWith(blocker);
+    fireEvent.pointerLeave(stuckIcon, { pointerType: 'mouse' });
+    fireEvent.blur(stuckIcon);
+
+    const blocksIcon = screen.getByTestId('factory-board-deps-r434');
+    expect(blocksIcon.closest('[data-testid="factory-board-card-r434-footer"]')).toBeTruthy();
+    expect(blocksIcon.textContent).toBe('2');
+    openTooltip(blocksIcon);
+    expect((await screen.findByTestId('factory-board-deps-r434-blocks')).textContent).toBe(
       'Blocks #435 · then #436',
     );
-    // What a run holds up reads last on its card: under the project line, as a
-    // row of the card itself, so the card's own gap spaces it like every other row.
-    const card = screen.getByTestId('factory-board-card-r434');
-    const note = screen.getByTestId('factory-board-deps-r434');
-    expect(note.parentElement).toBe(card);
-    expect(card.lastElementChild).toBe(note);
-    expect(note.previousElementSibling).toBe(screen.getByTestId('factory-board-card-r434-footer'));
     // The parked blocker's reason is its red problem chip, not a line of its own.
     expect(screen.queryByTestId('factory-board-waiting-r434')).toBeNull();
     const problem = screen.getByTestId('factory-board-gate-r434-problem');
     expect(problem.textContent).toBe('Integrate failed');
     expect(problem.dataset.tone).toBe('fail');
     // #436 waits on #435, which is only queued: no "stuck" line for it.
-    expect(screen.queryByTestId('factory-board-deps-r436-stuck-behind')).toBeNull();
-    fireEvent.click(screen.getByTestId('factory-board-deps-r435-issue-434'));
-    expect(mocks.navigate).toHaveBeenCalledWith(blocker);
+    expect(screen.queryByTestId('factory-board-deps-r436')).toBeNull();
   });
 
   test("a run's pull request shows as the sidebar's PR chip: state icon and number", () => {
@@ -466,7 +475,9 @@ describe('FactoryBoard', () => {
     });
     renderBoard([run]);
     const link = screen.getByTestId('factory-board-last-thread-r1');
-    expect(link.textContent).toBe('Triage');
+    // An icon only: the role is its accessible name, not text on the card.
+    expect(link.textContent).toBe('');
+    expect(link.getAttribute('aria-label')).toBe('Triage');
     fireEvent.click(link);
     expect(mocks.navigate).toHaveBeenCalledTimes(1);
     expect(String(mocks.navigate.mock.calls[0]?.[0])).toContain('/threads/t-triage');
@@ -480,7 +491,9 @@ describe('FactoryBoard', () => {
       roleThreads: [{ role: 'review', threadId: 't-rev', startedAt: recent() }],
     });
     renderBoard([run]);
-    expect(screen.getByTestId('factory-board-last-thread-r1').textContent).toBe('Reviewer');
+    expect(screen.getByTestId('factory-board-last-thread-r1').getAttribute('aria-label')).toBe(
+      'Reviewer',
+    );
   });
 
   test('a queued run with no thread links none', () => {
@@ -699,6 +712,14 @@ describe('FactoryBoard', () => {
   }
 });
 
+/** Opens a tooltip the way a mouse would. */
+function openTooltip(trigger: HTMLElement) {
+  fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+  fireEvent.mouseEnter(trigger);
+  fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
+  fireEvent.focus(trigger);
+}
+
 describe('state dot and selection', () => {
   test('a run waiting on a person shows a state dot, not a clock or the thread pin; a finished run shows a muted gray dot', () => {
     mocks.threads = { t1: buildThread({ id: 't1', projectId: 'p1', status: 'completed' }) };
@@ -717,6 +738,17 @@ describe('state dot and selection', () => {
     expect(screen.getByTestId('factory-board-dot-waiting').getAttribute('data-state')).toBe(
       'waiting_human',
     );
+  });
+
+  test('a run whose triage is still working shows the triage thread pin, not the run dot', () => {
+    mocks.threads = { 't-tri': buildThread({ id: 't-tri', projectId: 'p1', status: 'running' }) };
+    renderBoard([
+      queueRun('triaging', 'triaging', {
+        threadIds: [],
+        roleThreads: [{ role: 'triage', threadId: 't-tri', startedAt: recent() }],
+      }),
+    ]);
+    expect(screen.queryByTestId('factory-board-dot-triaging')).toBeNull();
   });
 
   test('picking runs offers retry to the retryable ones and stop to the unfinished ones', () => {
@@ -772,7 +804,7 @@ describe('time on the board', () => {
     finishedAt: end === null ? null : minAgo(end),
   });
 
-  test('a card says on its footer line how long the run has been in its step, or waiting for it', () => {
+  test("a card's info chip says its project and how long the run has been in its step, or waiting for it", async () => {
     renderBoard([
       queueRun('rev', 'reviewing', {
         currentStep: 'review',
@@ -781,15 +813,25 @@ describe('time on the board', () => {
       queueRun('mrg', 'merging', { currentStep: 'merge', stepTimings: [timing('review', 60, 20)] }),
       queueRun('none', 'working', { currentStep: 'implement' }),
     ]);
+    // Neither the project nor the step time is text on the card: both are in the
+    // info chip's tooltip, on the footer line.
+    const info = screen.getByTestId('factory-board-info-rev');
+    expect(info.closest('[data-testid="factory-board-card-rev-footer"]')).toBeTruthy();
+    expect(screen.queryByTestId('factory-board-time-rev')).toBeNull();
+    openTooltip(info);
+    expect(await screen.findByTestId('factory-board-info-rev-project')).toHaveTextContent('funny');
     expect(screen.getByTestId('factory-board-time-rev')).toHaveTextContent('In review 2h');
-    expect(screen.getByTestId('factory-board-time-mrg')).toHaveTextContent('Waiting for merge 20m');
-    // It takes the footer's time slot, not a line of its own under the chips.
-    expect(
-      within(screen.getByTestId('factory-board-card-rev-footer')).getByTestId(
-        'factory-board-time-rev',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId('factory-board-time-none')).toBeNull();
+    fireEvent.pointerLeave(info, { pointerType: 'mouse' });
+    fireEvent.blur(info);
+
+    openTooltip(screen.getByTestId('factory-board-info-mrg'));
+    expect(await screen.findByTestId('factory-board-time-mrg')).toHaveTextContent(
+      'Waiting for merge 20m',
+    );
+    // A run with no step timing has the project only.
+    openTooltip(screen.getByTestId('factory-board-info-none'));
+    expect(await screen.findByTestId('factory-board-info-none-project')).toBeInTheDocument();
+    expect(screen.queryByTestId('factory-board-info-none-step')).toBeNull();
   });
 
   test('a column header shows the median time in its stage, none without timings', () => {

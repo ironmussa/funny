@@ -9,7 +9,6 @@ import type { GitStatusInfo } from '@funny/shared';
 import { approvalGapFor, implementingThreadOf } from '@funny/shared/contracts/factory';
 import {
   Check,
-  Folder,
   GitPullRequestClosed,
   MoreVertical,
   Pause,
@@ -51,8 +50,9 @@ import { timeAgo } from '@/lib/thread-utils';
 
 import { factoryRunActivityAt } from './board-columns';
 import { FactoryBoardChip } from './FactoryBoardChip';
-import { FactoryRunDependencyNote } from './FactoryRunDependencyNote';
+import { FactoryRunDependencyIcon } from './FactoryRunDependencyNote';
 import { FactoryRunGateChips } from './FactoryRunGateChips';
+import { FactoryRunInfoChip } from './FactoryRunInfoChip';
 import { FactoryRunStatus, type FactoryRunSelectionProps } from './FactoryRunStatus';
 import {
   factoryRunCardThreadLinks,
@@ -60,21 +60,11 @@ import {
   FactoryRunThreadMenuItems,
 } from './FactoryRunThreadLinks';
 import { type FactoryRunDependencyLookup, NO_FACTORY_RUN_DEPENDENCIES } from './run-dependencies';
+import { factoryRunThreadLinks } from './run-detail/thread-links';
 import { useFactoryRunPrState } from './run-pr-state';
 import { factoryBoardStateChip } from './run-state-chip';
 import { timeInCurrentStep } from './step-timings';
 import { FactoryRunTimeInStep } from './StepTimeBadges';
-
-/** The card's project, with the folder icon funny shows a project with. */
-function FactoryRunProject({ name }: { name: string | undefined }) {
-  if (!name) return null;
-  return (
-    <span className="flex min-w-0 items-center gap-1">
-      <Folder className="icon-xs shrink-0" />
-      <span className="truncate">{name}</span>
-    </span>
-  );
-}
 
 /**
  * The issue's state as the run implies it: a merged run's pull request closes
@@ -128,6 +118,13 @@ export function factoryRunCardThread(
   run: Pick<FactoryQueueRun, 'threadIds' | 'stepOptions'>,
 ): string | undefined {
   return implementingThreadOf(run) ?? run.threadIds.at(-1);
+}
+
+/** The thread whose pin a card without its own thread shows: the last one the run started (a working triage). */
+function factoryRunStatusThread(
+  run: Pick<FactoryQueueRun, 'triage' | 'stepOptions' | 'reviews' | 'roleThreads'>,
+): string | undefined {
+  return factoryRunThreadLinks(run).at(-1)?.threadId;
 }
 
 interface Props extends FactoryRunSelectionProps {
@@ -392,7 +389,7 @@ function QueuedFactoryRunCard({
   menuItems,
   status,
   children,
-  below,
+  dependencyIcon,
   onOpen,
 }: {
   run: FactoryQueueRun;
@@ -403,7 +400,7 @@ function QueuedFactoryRunCard({
   menuItems: ReactNode;
   status: ReactNode;
   children: ReactNode;
-  below: ReactNode;
+  dependencyIcon: ReactNode;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
@@ -423,9 +420,14 @@ function QueuedFactoryRunCard({
       }
       footer={
         <>
-          <FactoryRunProject name={projectName} />
+          <FactoryRunInfoChip
+            projectName={projectName}
+            stepTime={stepTime}
+            testId={`factory-board-info-${run.id}`}
+          />
           <FactoryRunLastThreadLink run={run} />
           <FactoryRunIssueChip run={run} />
+          {dependencyIcon}
           {/* A run with no thread has no git status to carry its pull request. */}
           {prNumber !== null && (
             <PRBadge
@@ -440,8 +442,8 @@ function QueuedFactoryRunCard({
           )}
         </>
       }
-      time={stepTime ?? timeAgo(factoryRunActivityAt(run), t, now)}
-      below={below}
+      // The step time is in the info chip's tooltip, in place of the card's age.
+      time={stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now)}
       actionsOpen={menuOpen}
       actions={
         menuItems ? (
@@ -470,7 +472,7 @@ function withThreadItems(menuItems: ReactNode, threadItems: ReactNode): ReactNod
   );
 }
 
-/** The time in the step, which takes the footer's time slot in place of the card's age. */
+/** The time in the step, in the info chip's tooltip, in place of the card's age. */
 function runStepTime(run: Props['run'], now: Props['now']) {
   return timeInCurrentStep(run) && run.currentStep ? (
     <FactoryRunTimeInStep run={run} now={now} />
@@ -497,6 +499,9 @@ export const FactoryRunCard = memo(function FactoryRunCard({
   const { t } = useTranslation();
   const threadId = factoryRunCardThread(run);
   const thread = useThreadById(threadId);
+  // A triage still working has no card thread yet (`threadIds` is empty until a
+  // flow step starts one), so the status shows the run's last thread's live pin.
+  const statusThread = useThreadById(threadId ?? factoryRunStatusThread(run));
   const gitStatus = useGitStatusForThread(thread?.id);
   const prState = useFactoryRunPrState(run);
   const open = () => onSelect(run);
@@ -511,16 +516,16 @@ export const FactoryRunCard = memo(function FactoryRunCard({
   const status = (
     <FactoryRunStatus
       run={run}
-      thread={thread}
+      thread={thread ?? statusThread}
       selected={selected}
       selecting={selecting}
       onToggleSelected={onToggleSelected}
     />
   );
   const body = <FactoryRunCardBody run={run} hasThread={Boolean(thread)} replacedBy={replacedBy} />;
-  // Under the project line, so the card reads title, chips, project, then what it holds up.
-  const below = (
-    <FactoryRunDependencyNote
+  // What the run waits on or holds up: an icon on the footer line, the note in its tooltip.
+  const dependencyIcon = (
+    <FactoryRunDependencyIcon
       run={run}
       dependencies={dependencies}
       onSelect={onSelect}
@@ -542,7 +547,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
           stepTime={stepTime}
           menuItems={withThreadItems(menuItems, threadItems)}
           status={status}
-          below={below}
+          dependencyIcon={dependencyIcon}
           onOpen={open}
         >
           {body}
@@ -564,19 +569,23 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         testId={testId}
         menuItems={menuItems}
         menuEndItems={threadItems}
-        time={stepTime}
+        time={stepTime ? null : undefined}
         title={factoryRunCardTitle(t, run, thread.title)}
         status={status}
         // No powerline: each of the run's threads has its own worktree and diff,
         // so the card links the threads (under its chips) instead of one branch.
         footerLead={
           <>
-            <FactoryRunProject name={projectName} />
+            <FactoryRunInfoChip
+              projectName={projectName}
+              stepTime={stepTime}
+              testId={`factory-board-info-${run.id}`}
+            />
             <FactoryRunLastThreadLink run={run} />
             <FactoryRunIssueChip run={run} />
+            {dependencyIcon}
           </>
         }
-        below={below}
       >
         {body}
       </KanbanCard>

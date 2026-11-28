@@ -2398,7 +2398,8 @@
     "replacedDetail": "El issue #{{issue}} se volvió a mandar a la factory: una run más nueva trabaja en él.",
     "doneExpand": "Expandir la columna Done",
     "doneCollapse": "Contraer la columna Done",
-    "openThread": "Abrir el thread"
+    "openThread": "Abrir el thread",
+    "info": "Detalles del run"
   },
   "factoryRunDetail": {
     "triageTab": "Triage",

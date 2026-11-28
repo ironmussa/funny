@@ -12,7 +12,7 @@ import { dirname, resolve } from 'path';
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ResultAsync } from 'neverthrow';
 
-import { executeShell } from '../git/process.js';
+import { executeShell, executeSync } from '../git/process.js';
 import { getWorktreeBasePaths } from '../git/worktree.js';
 import { readProjectConfig } from './config-reader.js';
 import { copyAndOverrideEnv, readAllocatedPorts } from './env-writer.js';
@@ -100,10 +100,20 @@ export function setupWorktree(
 // Keep backward-compatible export
 export const allocateWorktreePorts = setupWorktree;
 
+/**
+ * Copy the project checkout's Claude commands and skills that the worktree's
+ * branch does not track (a gitignored `.claude/skills`, say) into the worktree.
+ * What the branch tracks comes from its own checkout and is never overwritten:
+ * a copy would dirty the worktree, and a factory retry then refuses to remove
+ * it ("could not be removed without losing work").
+ */
 export function syncClaudeProjectAssets(projectPath: string, worktreePath: string): void {
+  let tracked: ReadonlySet<string> | undefined;
   for (const relPath of CLAUDE_PROJECT_ASSET_DIRS) {
     const source = resolve(projectPath, relPath);
     if (!existsSync(source)) continue;
+    tracked ??= trackedAssetPaths(worktreePath);
+    const branchTracks = tracked;
 
     const destination = resolve(worktreePath, relPath);
     mkdirSync(dirname(destination), { recursive: true });
@@ -112,21 +122,48 @@ export function syncClaudeProjectAssets(projectPath: string, worktreePath: strin
       force: true,
       errorOnExist: false,
       dereference: false,
-      filter: (src, dest) => !isSameLink(src, dest),
+      filter: (src, dest) => !branchTracks.has(dest) && !keepsDestinationLink(src, dest),
     });
   }
 }
 
+/** The absolute paths of the Claude assets the worktree's index tracks; none outside a repository. */
+function trackedAssetPaths(worktreePath: string): ReadonlySet<string> {
+  try {
+    const { stdout, exitCode } = executeSync(
+      'git',
+      ['ls-files', '-z', '--', ...CLAUDE_PROJECT_ASSET_DIRS],
+      { cwd: worktreePath, reject: false },
+    );
+    if (exitCode !== 0) return new Set();
+    return new Set(
+      stdout
+        .split('\0')
+        .filter(Boolean)
+        .map((p) => resolve(worktreePath, p)),
+    );
+  } catch {
+    return new Set();
+  }
+}
+
 /**
- * Whether `dest` is already a link to where the link `src` points. A worktree
- * is synced again on every agent start, and `cpSync` refuses to copy a link
- * over a link that resolves to the same directory (EINVAL, "subdirectory of
- * self"), which stopped the rest of the sync.
+ * Whether the link `src` must not be copied over `dest` because `dest` is
+ * already a link that works.
+ *
+ * - The checkout already has it (the links are tracked): `cpSync` would
+ *   rewrite the relative link as an absolute one into the project, so the
+ *   worktree shows it as modified, and a factory retry refuses to remove it.
+ * - An earlier sync made it: the worktree is synced again on every agent start,
+ *   and `cpSync` refuses to copy a link over one that resolves to the same
+ *   directory (EINVAL, "subdirectory of self"), which stopped the rest of
+ *   the sync.
  */
-function isSameLink(src: string, dest: string): boolean {
+function keepsDestinationLink(src: string, dest: string): boolean {
   try {
     if (!lstatSync(src).isSymbolicLink() || !lstatSync(dest).isSymbolicLink()) return false;
-    return realpathSync(src) === realpathSync(dest);
+    realpathSync(dest);
+    return true;
   } catch {
     // A missing destination or a dangling link: let cpSync copy it.
     return false;

@@ -10,8 +10,10 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -282,6 +284,14 @@ function ActivityRow({
 }
 
 const cannotRestore = () => false;
+
+/**
+ * Rows drawn when the panel opens, and per scroll page after that. A user
+ * keeps up to 500 activities, each row with its tooltips, and the panel's
+ * clock redraws them every second: drawing them all made the panel take
+ * seconds to open.
+ */
+export const ACTIVITY_PAGE_SIZE = 30;
 const ignoreRestore = () => {};
 
 export function ActivityList({
@@ -298,6 +308,8 @@ export function ActivityList({
 }: ActivityListProps) {
   const { t } = useTranslation();
   const hasFinished = activities.some((a) => a.status !== 'running');
+  const [visibleCount, setVisibleCount] = useState(ACTIVITY_PAGE_SIZE);
+  const visible = activities.slice(0, visibleCount);
 
   if (activities.length === 0) {
     return (
@@ -312,7 +324,7 @@ export function ActivityList({
 
   return (
     <div className="flex flex-col gap-0.5" data-testid="activity-panel-list">
-      {activities.map((activity) => (
+      {visible.map((activity) => (
         <ActivityRow
           key={activity.id}
           activity={activity}
@@ -326,6 +338,12 @@ export function ActivityList({
           onDismiss={() => onDismiss(activity)}
         />
       ))}
+      <LoadMoreSentinel
+        hasMore={activities.length > visibleCount}
+        itemCount={visible.length}
+        onLoadMore={() => setVisibleCount((count) => count + ACTIVITY_PAGE_SIZE)}
+        testId="activity-panel-load-more"
+      />
       {hasFinished ? (
         <Button
           variant="ghost-divided"

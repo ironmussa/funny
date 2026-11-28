@@ -7,7 +7,7 @@ import { describe, expect, test, vi } from 'bun:test';
 
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { ActivityList } from '@/components/sidebar/ActivityList';
+import { ACTIVITY_PAGE_SIZE, ActivityList } from '@/components/sidebar/ActivityList';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildActivity } from '@/data/activities/testing';
 
@@ -36,6 +36,16 @@ function renderList(
 }
 
 describe('ActivityList', () => {
+  // Regression: drawing every row (up to 500) made the panel take seconds to open.
+  test('draws the first page of rows only, and offers more on scroll', () => {
+    const many = Array.from({ length: ACTIVITY_PAGE_SIZE + 5 }, (_, i) =>
+      buildActivity({ id: `a${i}`, status: 'succeeded', endedAt: '2026-11-20T10:05:00.000Z' }),
+    );
+    renderList(many);
+    expect(screen.getAllByTestId(/^activity-item-a\d+$/)).toHaveLength(ACTIVITY_PAGE_SIZE);
+    expect(screen.getByTestId('activity-panel-load-more')).toBeInTheDocument();
+  });
+
   test('an implicit destructive cleanup shows the badge, the marker and its effects', () => {
     renderList([
       buildActivity({

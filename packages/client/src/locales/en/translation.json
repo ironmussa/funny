@@ -2370,7 +2370,8 @@
         "actionsBudget": "Actions budget",
         "artifactQuota": "Artifact storage full",
         "billing": "GitHub billing"
-      }
+      },
+      "whatToDo": "What to do:"
     },
     "waiting": {
       "questions": "Triage asked {{count}} questions on the issue",

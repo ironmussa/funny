@@ -2363,7 +2363,8 @@
         "actionsBudget": "Presupuesto de Actions",
         "artifactQuota": "Almacenamiento de artefactos lleno",
         "billing": "Facturación de GitHub"
-      }
+      },
+      "whatToDo": "Qué hacer:"
     },
     "waiting": {
       "questions": "Triage hizo {{count}} preguntas en el issue",

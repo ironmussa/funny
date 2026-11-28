@@ -266,11 +266,15 @@ describe('FactoryBoard', () => {
     expect((await screen.findByTestId('factory-board-deps-r434-blocks')).textContent).toBe(
       'Blocks #435 · then #436',
     );
-    // The parked blocker's reason is its red problem chip, not a line of its own.
-    expect(screen.queryByTestId('factory-board-waiting-r434')).toBeNull();
-    const problem = screen.getByTestId('factory-board-gate-r434-problem');
-    expect(problem.textContent).toBe('Integrate failed');
-    expect(problem.dataset.tone).toBe('fail');
+    // The parked blocker's reason is its red error icon, named by the problem, not a line of its own.
+    const problem = screen.getByTestId('factory-board-problem-r434');
+    expect(problem.getAttribute('aria-label')).toBe('Integrate failed');
+    expect(problem.closest('[data-testid="factory-board-card-r434-footer"]')).toBeTruthy();
+    openTooltip(problem);
+    expect((await screen.findByTestId('factory-board-problem-r434-title')).textContent).toBe(
+      'Integrate failed',
+    );
+    expect(screen.getByTestId('factory-board-problem-r434-detail').textContent).not.toBe('');
     // #436 waits on #435, which is only queued: no "stuck" line for it.
     expect(screen.queryByTestId('factory-board-deps-r436')).toBeNull();
   });

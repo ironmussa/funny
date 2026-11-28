@@ -14,7 +14,11 @@ import {
   factoryRunReplacements,
   layoutFactoryBoard,
 } from '@/components/factory-board/board-columns';
-import { factoryRunGateChips, isFactoryRunHeldForRisk } from '@/components/factory-board/run-gates';
+import {
+  factoryRunGateChips,
+  factoryRunProblem,
+  isFactoryRunHeldForRisk,
+} from '@/components/factory-board/run-gates';
 import { factoryRunStrip } from '@/components/factory-board/run-progress';
 import {
   factoryBoardStateChip,
@@ -384,65 +388,58 @@ describe('factoryRunGateChips', () => {
     ).toMatchObject({ label: 'CI running', detail: 'Round 4 · 1 red · 1 conflicts' });
   });
 
-  test('a parked run without a commit gets a red No commit chip with the reason', () => {
+  test('a problem is not a gate chip: the card shows it as its error icon', () => {
+    const run = buildFactoryRun({ state: 'waiting_human', failureReason: 'tests timed out' });
+    expect(factoryRunGateChips(t, run)).toEqual([]);
+    expect(factoryRunProblem(t, run)).not.toBeNull();
+  });
+
+  test('a parked run without a commit says No commit, with the reason', () => {
     const run = buildFactoryRun({ state: 'waiting_human', failureReason: 'no change' });
-    expect(factoryRunGateChips(t, run)).toEqual([
-      expect.objectContaining({
-        id: 'problem',
-        tone: 'fail',
-        label: 'No commit',
-        detail: 'No commit, but unsaved work in its checkout',
-      }),
-    ]);
+    expect(factoryRunProblem(t, run)).toEqual({
+      title: 'No commit',
+      detail: 'No commit, but unsaved work in its checkout',
+    });
   });
 
   test('a parked run whose commits were never pushed says Not pushed, not No commit (#542)', () => {
     const run = buildFactoryRun({ state: 'waiting_human', failureReason: 'not pushed' });
-    expect(factoryRunGateChips(t, run)).toEqual([
-      expect.objectContaining({
-        id: 'problem',
-        tone: 'fail',
-        label: 'Not pushed',
-        detail: 'Committed in its checkout, but never pushed',
-      }),
-    ]);
+    expect(factoryRunProblem(t, run)).toEqual({
+      title: 'Not pushed',
+      detail: 'Committed in its checkout, but never pushed',
+    });
   });
 
-  test('a step that failed names the step; a known merge hold gets its own label', () => {
+  test('a step that failed names the step; a known merge hold gets its own title', () => {
     const failed = buildFactoryRun({
       state: 'waiting_human',
       failureReason: 'tests timed out',
       currentStep: 'implement',
     });
-    expect(factoryRunGateChips(t, failed)[0]).toMatchObject({
-      id: 'problem',
-      label: 'Implement failed',
+    expect(factoryRunProblem(t, failed)).toEqual({
+      title: 'Implement failed',
       detail: 'tests timed out',
     });
     const proof = buildFactoryRun({
       state: 'waiting_human',
       failureReason: 'regression-proof[regression_proof] failed: no test',
     });
-    expect(factoryRunGateChips(t, proof)[0]).toMatchObject({ label: 'Regression proof failed' });
+    expect(factoryRunProblem(t, proof)).toMatchObject({ title: 'Regression proof failed' });
     const noReview = buildFactoryRun({ state: 'waiting_human', failureReason: 'no review' });
-    expect(factoryRunGateChips(t, noReview)[0]).toMatchObject({ label: 'No review' });
+    expect(factoryRunProblem(t, noReview)).toMatchObject({ title: 'No review' });
   });
 
-  test('CI that a GitHub limit kept from running is a warning naming the limit, not a failure', () => {
+  test('CI that a GitHub limit kept from running names the limit and says what to do', () => {
     const budget = buildFactoryRun({
       state: 'waiting_human',
       currentStep: 'ci',
       failureReason:
         'wait_ci[ci] failed: Checks that need a person, not a code change: labeler (GitHub Actions budget exhausted, https://github.com/o/r/actions/runs/1)',
     });
-    const [chip] = factoryRunGateChips(t, budget);
-    expect(chip).toMatchObject({
-      id: 'problem',
-      tone: 'warn',
-      label: 'CI blocked · Actions budget',
-    });
-    expect(chip?.detail).toContain('No code change fixes this');
-    expect(chip?.detail).toContain('GitHub Actions budget exhausted');
+    const problem = factoryRunProblem(t, budget);
+    expect(problem?.title).toBe('CI blocked · Actions budget');
+    expect(problem?.advice).toContain('No code change fixes this');
+    expect(problem?.detail).toContain('GitHub Actions budget exhausted');
 
     const status = buildFactoryRun({
       state: 'waiting_human',
@@ -450,13 +447,13 @@ describe('factoryRunGateChips', () => {
       failureReason:
         'wait_ci[ci] failed: Checks that need a person, not a code change: 0security (error: add a card)',
     });
-    expect(factoryRunGateChips(t, status)[0]).toMatchObject({ tone: 'warn', label: 'CI blocked' });
+    expect(factoryRunProblem(t, status)).toMatchObject({ title: 'CI blocked' });
   });
 
-  test('a risk hold or a failed review has no problem chip: its own chip says it', () => {
+  test('a risk hold or a failed review has no problem: its own chip says it', () => {
     for (const failureReason of ['high risk', 'review failed']) {
       const run = buildFactoryRun({ state: 'waiting_human', failureReason });
-      expect(factoryRunGateChips(t, run).some((c) => c.id === 'problem')).toBe(false);
+      expect(factoryRunProblem(t, run)).toBeNull();
     }
   });
 

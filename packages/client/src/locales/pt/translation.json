@@ -2329,7 +2329,8 @@
         "actionsBudget": "Orçamento do Actions",
         "artifactQuota": "Armazenamento de artefatos cheio",
         "billing": "Faturamento do GitHub"
-      }
+      },
+      "whatToDo": "O que fazer:"
     },
     "waiting": {
       "questions": "A triagem fez {{count}} perguntas na issue",

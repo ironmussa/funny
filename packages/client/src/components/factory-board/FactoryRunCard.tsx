@@ -53,6 +53,7 @@ import { FactoryBoardChip } from './FactoryBoardChip';
 import { FactoryRunDependencyIcon } from './FactoryRunDependencyNote';
 import { FactoryRunGateChips } from './FactoryRunGateChips';
 import { FactoryRunInfoChip } from './FactoryRunInfoChip';
+import { FactoryRunProblemIcon } from './FactoryRunProblemIcon';
 import { FactoryRunStatus, type FactoryRunSelectionProps } from './FactoryRunStatus';
 import {
   factoryRunCardThreadLinks,
@@ -420,6 +421,7 @@ function QueuedFactoryRunCard({
       }
       footer={
         <>
+          <FactoryRunProblemIcon run={run} />
           <FactoryRunInfoChip
             projectName={projectName}
             stepTime={stepTime}
@@ -575,6 +577,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         // so the card links the threads (under its chips) instead of one branch.
         footerLead={
           <>
+            <FactoryRunProblemIcon run={run} />
             <FactoryRunInfoChip
               projectName={projectName}
               stepTime={stepTime}

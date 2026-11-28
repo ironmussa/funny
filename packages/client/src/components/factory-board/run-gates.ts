@@ -1,7 +1,8 @@
 /**
  * The quality gates a run has a result for, as chips on its board card
  * (openspec factory-pipeline-board): risk, the latest review, the regression
- * proof and CI. A gate the run has not reached has no chip, nor has a gate
+ * proof and CI; and what stopped a parked run, for the card's error icon
+ * (`factoryRunProblem`). A gate the run has not reached has no chip, nor has a gate
  * whose result needs no look: a passed review of the head commit, a passed or
  * skipped proof (of any commit: the detail panel says which), and CI rounds
  * that are over (their history is in the detail panel; only running CI shows).
@@ -23,7 +24,7 @@ import {
 import { plainFactoryReason } from './run-dependencies';
 import { factoryRunWaitingText } from './run-waiting';
 
-export type FactoryGateId = 'wait' | 'problem' | 'risk' | 'review' | 'proof' | 'ci';
+export type FactoryGateId = 'wait' | 'risk' | 'review' | 'proof' | 'ci';
 export type FactoryGateTone = 'pass' | 'fail' | 'warn' | 'neutral';
 
 export interface FactoryGateChip {
@@ -74,15 +75,15 @@ export function isFactoryRunHeldForRisk(run: Pick<FactoryRun, 'state' | 'failure
 }
 
 /**
- * The run waits for a person for a recorded reason, which a chip carries (the
- * High risk chip, the failed review's, or the problem chip), so the card has
- * no line for it.
+ * The run waits for a person for a recorded reason, which the card shows in
+ * a chip (the High risk chip, the failed review's) or its error icon
+ * (`factoryRunProblem`), so the card has no line for it.
  */
 function isFactoryRunReasonOnChip(run: Pick<FactoryRun, 'state' | 'failureReason'>): boolean {
   return run.state === 'waiting_human' && run.failureReason !== null;
 }
 
-/** The problem chip's label: the parked run's kind of problem, else the step that failed. */
+/** The problem's title: the parked run's kind of problem, else the step that failed. */
 function problemLabel(t: TFunction, run: GateRun, reason: string): string {
   if (isFactoryRunUnsavedWork(run)) return t('factoryBoard.problem.noCommit', 'No commit');
   if (isFactoryRunNotPushed(run)) return t('factoryBoard.problem.notPushed', 'Not pushed');
@@ -104,7 +105,7 @@ function stepFailedLabel(t: TFunction, run: GateRun, reason: string): string {
   );
 }
 
-/** The short name of a GitHub limit that kept CI from running, for the chip. */
+/** The short name of a GitHub limit that kept CI from running, for the problem's title. */
 function ciBlockedCauseLabel(t: TFunction, cause: CiBlockedCause): string {
   switch (cause) {
     case 'actions-budget':
@@ -116,59 +117,64 @@ function ciBlockedCauseLabel(t: TFunction, cause: CiBlockedCause): string {
   }
 }
 
+/** What stopped a parked run, for the error icon on its card: what it is, what to do, the full reason. */
+export interface FactoryRunProblem {
+  /** The kind of problem in a few words ("CI blocked · Actions budget", "Implement failed"). */
+  title: string;
+  /** What the member can do about it, when the factory knows. */
+  advice?: string;
+  /** The reason the run recorded, in plain words. */
+  detail: string;
+}
+
+const MAX_PROBLEM_DETAIL = 600;
+
+const clipped = (text: string) =>
+  text.length > MAX_PROBLEM_DETAIL ? `${text.slice(0, MAX_PROBLEM_DETAIL - 1)}…` : text;
+
 /**
  * CI that could not run (a GitHub limit, a status whose service failed, a
- * check waiting for approval): a warning, not a red failure, since no code
- * change fixes it. The tooltip says what to do, then the full reason.
+ * check waiting for approval): no code change fixes it, so the advice says
+ * what the member does instead.
  */
-function ciBlockedChip(t: TFunction, reason: string): FactoryGateChip | null {
+function ciBlockedProblem(t: TFunction, reason: string): FactoryRunProblem | null {
   const causes = ciBlockedCausesIn(reason);
   if (!causes) return null;
   const [cause] = causes;
-  const label = cause
-    ? t('factoryBoard.problem.ciBlockedBy', 'CI blocked · {{cause}}', {
-        cause: ciBlockedCauseLabel(t, cause),
-      })
-    : t('factoryBoard.problem.ciBlocked', 'CI blocked');
-  const advice = cause
-    ? t(
-        'factoryBoard.problem.ciBlockedLimitAdvice',
-        'GitHub could not run the checks: a limit on the repository owner’s account. No code change fixes this. Raise the Actions budget or free artifact storage in GitHub’s billing settings, then retry.',
-      )
-    : t(
-        'factoryBoard.problem.ciBlockedAdvice',
-        'The checks could not run, and no code change fixes this. See the check, then retry.',
-      );
-  const detail = `${advice}\n\n${plainFactoryReason(reason)}`;
   return {
-    id: 'problem',
-    tone: 'warn',
-    label,
-    detail: detail.length > 600 ? `${detail.slice(0, 599)}…` : detail,
-    stale: false,
+    title: cause
+      ? t('factoryBoard.problem.ciBlockedBy', 'CI blocked · {{cause}}', {
+          cause: ciBlockedCauseLabel(t, cause),
+        })
+      : t('factoryBoard.problem.ciBlocked', 'CI blocked'),
+    advice: cause
+      ? t(
+          'factoryBoard.problem.ciBlockedLimitAdvice',
+          'GitHub could not run the checks: a limit on the repository owner’s account. No code change fixes this. Raise the Actions budget or free artifact storage in GitHub’s billing settings, then retry.',
+        )
+      : t(
+          'factoryBoard.problem.ciBlockedAdvice',
+          'The checks could not run, and no code change fixes this. See the check, then retry.',
+        ),
+    detail: clipped(plainFactoryReason(reason)),
   };
 }
 
 /**
- * What stopped a parked run, as a red chip whose tooltip is the full reason.
- * A risk hold and a failed review have their own chip, so they have none.
+ * What stopped a parked run, or null. A risk hold and a failed review have
+ * their own chip, so they have none; neither has a run that is not parked.
  */
-function problemChip(t: TFunction, run: GateRun): FactoryGateChip | null {
+export function factoryRunProblem(t: TFunction, run: GateRun): FactoryRunProblem | null {
   const reason = run.failureReason;
   if (!isFactoryRunReasonOnChip(run) || !reason) return null;
   if (reason === 'high risk' || reason === 'review failed') return null;
-  const blocked = ciBlockedChip(t, reason);
+  const blocked = ciBlockedProblem(t, reason);
   if (blocked) return blocked;
-  const label = problemLabel(t, run, reason);
-  const detail = plainFactoryReason(
-    factoryRunWaitingText(t, run) ?? factoryRunReasonText(t, reason),
-  );
   return {
-    id: 'problem',
-    tone: 'fail',
-    label,
-    detail: detail.length > 600 ? `${detail.slice(0, 599)}…` : detail,
-    stale: false,
+    title: problemLabel(t, run, reason),
+    detail: clipped(
+      plainFactoryReason(factoryRunWaitingText(t, run) ?? factoryRunReasonText(t, reason)),
+    ),
   };
 }
 
@@ -328,7 +334,6 @@ export function factoryRunGateChips(t: TFunction, run: GateRun): FactoryGateChip
   const head = headOf(run);
   const chips = [
     waitChip(t, run),
-    problemChip(t, run),
     riskChip(t, run),
     reviewWorthShowing(reviewChip(t, run, head)),
     proofWorthShowing(run.regressionProof ? proofChip(t, run.regressionProof, head) : null),

@@ -6,6 +6,7 @@ import {
   useMemo,
   useState,
   type ComponentProps,
+  type CSSProperties,
   type ComponentType,
   type ReactNode,
 } from 'react';
@@ -34,6 +35,7 @@ import { parseRoute } from '@/hooks/route-parser';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useAppScrollLock } from '@/hooks/use-app-scroll-lock';
 import { useAutomationInboxPolling } from '@/hooks/use-automation-inbox-polling';
+import { CENTER_PANEL_ATTR, useCenterPanelInset } from '@/hooks/use-center-panel-inset';
 import { useDisplayThreadId } from '@/hooks/use-display-thread-id';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
@@ -310,14 +312,30 @@ function FullWindowInbox() {
   );
 }
 
+/** Marks the center panel for FullWindowLeftView, which stops at its edges. */
+const centerPanelAttr = { [CENTER_PANEL_ATTR]: '' };
+
 /**
  * The kanban board or the factory queue over the whole window (`/kanban`,
  * `/factory`), with no thread column beside it. A thread opened from it
  * carries `?left=<view>`, which shows the view beside the thread.
  */
 function FullWindowLeftView({ mode }: { mode: 'kanban' | 'factory' }) {
+  const [overlayRef, inset] = useCenterPanelInset();
+  // SAFETY: only CSS custom properties, which CSSProperties does not list.
+  const insetVars = {
+    '--fw-right': `${inset.right}px`,
+    '--fw-bottom': `${inset.bottom}px`,
+  } as CSSProperties;
   return (
-    <div className="bg-background absolute inset-0 z-30 flex">
+    // It covers the sidebar and the center only: the tool panels (review,
+    // files, activity), the browser and the terminal around the center stay
+    // visible and usable beside it.
+    <div
+      ref={overlayRef}
+      className="bg-background absolute top-0 right-[var(--fw-right)] bottom-[var(--fw-bottom)] left-0 z-30 flex"
+      style={insetVars}
+    >
       <ErrorBoundary area={`${mode}-full-window`}>
         <Suspense fallback={<SidebarPlaceholder />}>
           <div className="flex h-full w-full" data-testid={`${mode}-full-window`}>
@@ -635,7 +653,7 @@ export function App() {
   );
 
   const centerPanel = (
-    <SidebarInset className="relative flex h-full flex-col overflow-hidden">
+    <SidebarInset {...centerPanelAttr} className="relative flex h-full flex-col overflow-hidden">
       <ErrorBoundary area="runner-onboarding">
         {/* The runner status arrives after the primary layout. Keep its banner
         out of normal flow so it cannot resize the Dockview and cause CLS. */}

@@ -2253,7 +2253,6 @@
   },
   "factoryView": {
     "title": "Cola del factory",
-    "summary": "{{projects}} proyectos · {{runs}} ejecuciones",
     "searchPlaceholder": "Filtrar por issue, proyecto, carril o paso",
     "empty": "No hay nada en el factory",
     "emptyDescription": "Los issues enviados al factory de un proyecto aparecen aquí mientras esperan y se ejecutan.",

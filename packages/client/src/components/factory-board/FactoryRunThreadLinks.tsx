@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { useThreadById } from '@/lib/thread-selectors';
@@ -60,6 +61,7 @@ function factoryRunLastThread(
 export function FactoryRunLastThreadLink({ run }: { run: FactoryQueueRun }) {
   const { t } = useTranslation();
   const navigate = useStableNavigate();
+  const besideQueue = useLeftViewPath();
   const roles = useRoleLabels();
   const link = factoryRunLastThread(run);
   const thread = useThreadById(link?.threadId);
@@ -77,9 +79,12 @@ export function FactoryRunLastThreadLink({ run }: { run: FactoryQueueRun }) {
           onClick={(event) => {
             // The card itself opens the run's panel.
             event.stopPropagation();
+            // The queue stays as a column beside the thread (`?left=factory`).
             navigate(
-              buildPath(
-                getThreadRoute({ id: link.threadId, projectId: run.projectId, isScratch: false }),
+              besideQueue(
+                buildPath(
+                  getThreadRoute({ id: link.threadId, projectId: run.projectId, isScratch: false }),
+                ),
               ),
             );
           }}
@@ -96,6 +101,7 @@ export function FactoryRunLastThreadLink({ run }: { run: FactoryQueueRun }) {
 
 function ThreadMenuItem({ projectId, link }: { projectId: string; link: FactoryRunThreadLink }) {
   const navigate = useStableNavigate();
+  const besideQueue = useLeftViewPath();
   const thread = useThreadById(link.threadId);
   const roles = useRoleLabels();
   return (
@@ -105,7 +111,11 @@ function ThreadMenuItem({ projectId, link }: { projectId: string; link: FactoryR
       onClick={(event) => {
         // The card itself opens the run's panel.
         event.stopPropagation();
-        navigate(buildPath(getThreadRoute({ id: link.threadId, projectId, isScratch: false })));
+        navigate(
+          besideQueue(
+            buildPath(getThreadRoute({ id: link.threadId, projectId, isScratch: false })),
+          ),
+        );
       }}
     >
       <MessageSquare className="icon-sm" />

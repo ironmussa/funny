@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { LabelBadge } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryReviewPassed, isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
@@ -63,13 +64,16 @@ function ThreadLink({
   testId: string;
 }) {
   const navigate = useStableNavigate();
+  const besideQueue = useLeftViewPath();
   if (!threadId) return null;
   return (
     <Button
       size="xs"
       variant="link"
       onClick={() =>
-        navigate(buildPath(getThreadRoute({ id: threadId, projectId, isScratch: false })))
+        navigate(
+          besideQueue(buildPath(getThreadRoute({ id: threadId, projectId, isScratch: false }))),
+        )
       }
       data-testid={testId}
     >

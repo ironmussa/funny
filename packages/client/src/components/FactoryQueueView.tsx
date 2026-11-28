@@ -221,15 +221,12 @@ function FactoryQueueBody({
 }
 
 function FactoryQueueHeader({
-  runs,
   projects,
 }: {
-  runs: FactoryQueueRun[] | undefined;
   projects: ReadonlyArray<{ id: string; name: string }>;
 }) {
   const { t } = useTranslation();
   const [running, setRunning] = useState(false);
-  const all = runs ?? [];
   return (
     <div className="border-border flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-3">
       <div className="min-w-0">
@@ -237,12 +234,6 @@ function FactoryQueueHeader({
           <Factory className="icon-sm text-muted-foreground" />
           {t('factoryView.title', 'Factory queue')}
         </h2>
-        <p className="text-muted-foreground text-sm">
-          {t('factoryView.summary', '{{projects}} projects · {{runs}} runs', {
-            projects: new Set(all.map((run) => run.projectId)).size,
-            runs: all.length,
-          })}
-        </p>
       </div>
       {projects.length > 0 && (
         <Tooltip>
@@ -589,7 +580,7 @@ export function FactoryQueueView() {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="factory-view">
-      <FactoryQueueHeader runs={runs} projects={projects} />
+      <FactoryQueueHeader projects={projects} />
       <FactoryIncidentBanners runs={all} />
       <FactoryQueueToolbar {...toolbar} {...counts} runs={all} shown={shown} total={all.length} />
       <FactoryQueueContent

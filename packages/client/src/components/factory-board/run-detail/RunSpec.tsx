@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { LabelBadge } from '@/components/ui/label-badge';
 import { approveFactorySpec, reopenFactorySpec } from '@/data/factory/actions';
 import { useCanSteerProject } from '@/data/projects/hooks';
+import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { getThreadRoute } from '@/lib/thread-variant';
@@ -183,12 +184,15 @@ function SpecApprovedSection({
 function SpecThreadLink({ projectId, threadId }: { projectId: string; threadId: string }) {
   const { t } = useTranslation();
   const navigate = useStableNavigate();
+  const besideQueue = useLeftViewPath();
   return (
     <Button
       size="xs"
       variant="link"
       onClick={() =>
-        navigate(buildPath(getThreadRoute({ id: threadId, projectId, isScratch: false })))
+        navigate(
+          besideQueue(buildPath(getThreadRoute({ id: threadId, projectId, isScratch: false }))),
+        )
       }
       data-testid="factory-spec-thread-link"
     >

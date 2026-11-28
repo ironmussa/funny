@@ -119,23 +119,26 @@ The App needs exactly these **repository permissions** (`APP_PERMISSIONS` in
 repository permission stays at **No access**, with no organization, account or
 enterprise permissions and no events to subscribe to:
 
-| Permission      | Access         | Used for                                                                                       |
-| --------------- | -------------- | ---------------------------------------------------------------------------------------------- |
-| Contents        | Read and write | cloning, pushing a thread's branch, deleting it after a factory merge                          |
-| Pull requests   | Read and write | opening pull requests, marking them ready, enabling auto-merge or merging                      |
-| Issues          | Read and write | the issue factory: reading labelled issues, claiming them, labels and comments                 |
-| Workflows       | Read and write | pushing changes under `.github/workflows/` (every write token asks for it)                     |
-| Actions         | Read-only      | the end of a failed job's log, given to the fix step                                           |
-| Checks          | Read and write | reading a pull request's check runs; writing only the factory's `funny/regression-proof` check |
-| Commit statuses | Read and write | reading a pull request's commit statuses; writing only the factory's `funny/review` status     |
-| Metadata        | Read-only      | (mandatory)                                                                                    |
+| Permission      | Access         | Used for                                                                                                              |
+| --------------- | -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Contents        | Read and write | cloning, pushing a thread's branch, deleting it after a factory merge                                                 |
+| Pull requests   | Read and write | opening pull requests, marking them ready, enabling auto-merge or merging                                             |
+| Issues          | Read and write | the issue factory: reading labelled issues, claiming them, labels and comments                                        |
+| Workflows       | Read and write | pushing changes under `.github/workflows/` (every write token asks for it)                                            |
+| Actions         | Read and write | reading the end of a failed job's log (given to the fix step); writing only to re-run the jobs a GitHub limit blocked |
+| Checks          | Read and write | reading a pull request's check runs; writing only the factory's `funny/regression-proof` check                        |
+| Commit statuses | Read and write | reading a pull request's commit statuses; writing only the factory's `funny/review` status                            |
+| Metadata        | Read-only      | (mandatory)                                                                                                           |
 
 A token is never given all of them: a sandbox token is capped by the owner's own
-access and keeps `checks: read` and `statuses: read`, so an agent cannot write
-the regression-proof check or the review status; only the server's publishing
-tokens have `checks: write` or `statuses: write` (each with `metadata: read` and
-nothing else). An App created before the factory published them lacks
-`checks: write` or `statuses: write`: add them in the App's settings, and have
+access and keeps `actions: read`, `checks: read` and `statuses: read`, so an agent
+cannot re-run CI, write the regression-proof check or the review status; only the
+server's own tokens have `actions: write` (`ACTIONS_RERUN_PERMISSIONS`, to re-run
+the failed jobs of a factory run whose checks a GitHub limit kept from running:
+Actions budget, artifact storage, billing), `checks: write` or `statuses: write`
+(each with `metadata: read` and nothing else). An App created before the factory
+used them lacks `actions: write`, `checks: write` or `statuses: write`: add them
+in the App's settings (the manifest applies only when an App is created), and have
 every installation accept the new permissions (GitHub asks each installation's admin);
 Preferences > GitHub App lists the installations that have not. Without an App, or
 when it is not installed on the thread's repository, sandboxes get no GitHub

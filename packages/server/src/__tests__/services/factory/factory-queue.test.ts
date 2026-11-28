@@ -344,6 +344,24 @@ describe('sending issues', () => {
     );
   });
 
+  test('a send reports each step, so its activity shows where it is', async () => {
+    const { factoryId, queue } = await setUp();
+    const steps: string[] = [];
+
+    await queue.submit(factoryId, { issueNumbers: [12, 15], flowName: 'issue-to-pr' }, (step) =>
+      steps.push(step),
+    );
+
+    expect(steps).toEqual([
+      'Checking the factory',
+      'Checking the branches',
+      'Loading the flow issue-to-pr',
+      'Reading issue #12',
+      'Reading issue #15',
+      'Queueing 2 issue(s)',
+    ]);
+  });
+
   test('a send keeps the branches it chose on its own runs only (D13)', async () => {
     const { factoryId, queue } = await setUp({ script: { branches: ['release', 'qa'] } });
 

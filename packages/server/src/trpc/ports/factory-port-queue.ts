@@ -7,6 +7,7 @@ import { type FactoryPort } from '@funny/api';
 import { okAsync } from 'neverthrow';
 
 import { audit, type AuditMeta } from '../../lib/audit.js';
+import { serverActivities } from '../../services/activities/server-activities.js';
 import { BUILT_IN_FACTORY_FLOWS } from '../../services/factory/factory-flow.js';
 import {
   queueFailure,
@@ -35,6 +36,30 @@ function audited<T>(
   };
 }
 
+/** The member's activity row for one send to their factory. */
+function sendActivity(
+  userId: string,
+  projectId: string,
+  input: { issueNumbers: number[]; flowName: string },
+) {
+  const issues = input.issueNumbers.map((n) => `#${n}`).join(', ');
+  return {
+    kind: 'factory.send' as const,
+    userId,
+    projectId,
+    title: `Send ${issues} to the factory (${input.flowName})`,
+    input: { issueNumbers: input.issueNumbers.slice(0, 100), flowName: input.flowName },
+    origin: 'user' as const,
+  };
+}
+
+/** What a finished send did, as the activity's last step. */
+function sendSummary(result: { accepted: number[]; refused: Array<{ message: string }> }): string {
+  const sent = `Queued ${result.accepted.length} issue(s)`;
+  if (result.refused.length === 0) return sent;
+  return `${sent}; not sent: ${result.refused.map((r) => r.message).join(' ')}`;
+}
+
 /** The queue, flow and schedule-trigger methods of the port. */
 export function queuePortMethods(
   { settings, queue }: FactoryPortDeps,
@@ -58,22 +83,31 @@ export function queuePortMethods(
 > {
   return {
     async submitIssues(userId, projectId, input) {
-      return configured(userId, projectId).andThen((factoryId) =>
-        queue
-          .submit(factoryId, input)
-          .mapErr(queueFailure)
-          .map(
-            audited(
-              'factory.issues_sent',
-              userId,
-              (r) => `Sent ${r.accepted.length} issue(s) to the factory of project ${projectId}`,
-              (r) => ({
-                projectId,
-                flowName: input.flowName,
-                accepted: r.accepted,
-                refused: r.refused.map((refusal) => refusal.issue),
-              }),
-            ),
+      return serverActivities.trackServerActivity(
+        sendActivity(userId, projectId, input),
+        (activity) =>
+          configured(userId, projectId).andThen((factoryId) =>
+            queue
+              .submit(factoryId, input, (label) => activity.step(label))
+              .mapErr(queueFailure)
+              .map((result) => {
+                activity.step(sendSummary(result));
+                return result;
+              })
+              .map(
+                audited(
+                  'factory.issues_sent',
+                  userId,
+                  (r) =>
+                    `Sent ${r.accepted.length} issue(s) to the factory of project ${projectId}`,
+                  (r) => ({
+                    projectId,
+                    flowName: input.flowName,
+                    accepted: r.accepted,
+                    refused: r.refused.map((refusal) => refusal.issue),
+                  }),
+                ),
+              ),
           ),
       );
     },

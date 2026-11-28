@@ -236,18 +236,49 @@ async function sendableIssues(
   port: Pick<FactoryGithubPort, 'getIssue'>,
   reader: FactoryRepoReader,
   numbers: readonly number[],
+  onStep: (label: string) => void = () => {},
 ): Promise<
   Result<{ open: FactoryIssueDetail[]; refused: FactorySubmitResult['refused'] }, FactoryQueueError>
 > {
   const refused: FactorySubmitResult['refused'] = [];
   const open: FactoryIssueDetail[] = [];
   for (const number of new Set(numbers)) {
+    onStep(`Reading issue #${number}`);
     const checked = sendable(number, await port.getIssue(reader, number));
     if (checked.isErr()) return err(checked.error);
     if ('refusal' in checked.value) refused.push(checked.value.refusal);
     else open.push(checked.value.issue);
   }
   return ok({ open, refused });
+}
+
+/** The branches, flow and issues of a send, checked on GitHub in that order. */
+async function checkedSend(
+  port: FactoryGithubPort,
+  reader: FactoryRepoReader,
+  input: { issueNumbers: number[]; flowName: string; route?: FactoryRunRoute },
+  onStep: (label: string) => void,
+): Promise<
+  Result<
+    {
+      route: FactoryRunRoute | null;
+      open: FactoryIssueDetail[];
+      refused: FactorySubmitResult['refused'];
+    },
+    FactoryQueueError
+  >
+> {
+  onStep('Checking the branches');
+  const route = await checkedRoute(port, reader, input.route);
+  if (route.isErr()) return err(route.error);
+
+  onStep(`Loading the flow ${input.flowName}`);
+  const flow = await loadFactoryFlow(input.flowName, flowReadsOf(port, reader));
+  if (flow.isErr()) return err(flowRefusal(flow.error));
+
+  const issues = await sendableIssues(port, reader, input.issueNumbers, onStep);
+  if (issues.isErr()) return err(issues.error);
+  return ok({ route: route.value, ...issues.value });
 }
 
 export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
@@ -301,29 +332,26 @@ export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
   async function submit(
     factoryId: string,
     input: { issueNumbers: number[]; flowName: string; route?: FactoryRunRoute },
+    onStep: (label: string) => void = () => {},
   ): Promise<Result<FactorySubmitResult, FactoryQueueError>> {
+    onStep('Checking the factory');
     const ready = await workingFactory(factoryId);
     if (ready.isErr()) return err(ready.error);
     const { port, reader } = ready.value;
-    const route = await checkedRoute(port, reader, input.route);
-    if (route.isErr()) return err(route.error);
-
-    const flow = await loadFactoryFlow(input.flowName, flowReadsOf(port, reader));
-    if (flow.isErr()) return err(flowRefusal(flow.error));
-
-    const issues = await sendableIssues(port, reader, input.issueNumbers);
-    if (issues.isErr()) return err(issues.error);
-    const { open, refused } = issues.value;
+    const checked = await checkedSend(port, reader, input, onStep);
+    if (checked.isErr()) return err(checked.error);
+    const { route, open, refused } = checked.value;
 
     const ordered = oldestFirst(open);
     if (ordered.length === 0) return ok({ accepted: [], refused });
 
+    onStep(`Queueing ${ordered.length} issue(s)`);
     const queued = await runs.enqueue({
       factoryId,
       issueNumbers: ordered,
       issueTitles: new Map(open.map((issue) => [issue.number, issue.title])),
       flowName: input.flowName,
-      route: route.value,
+      route,
     });
     if (queued.isErr()) return err({ kind: 'storage', message: queued.error.message });
     const accepted = queued.value.queued.flatMap((run) =>
@@ -463,7 +491,9 @@ export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
     submit: (
       factoryId: string,
       input: { issueNumbers: number[]; flowName: string; route?: FactoryRunRoute },
-    ) => new ResultAsync(submit(factoryId, input)),
+      /** Called as the send moves on, with what it does now (the activity's step). */
+      onStep?: (label: string) => void,
+    ) => new ResultAsync(submit(factoryId, input, onStep)),
 
     issuelessFlow: (factoryId: string | null, flowName: string) =>
       new ResultAsync(issuelessFlow(factoryId, flowName)),

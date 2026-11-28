@@ -2160,7 +2160,9 @@
       "asked": "Asked by the agent of this thread. Nothing is approved until you approve it.",
       "stale": "The spec changed after the agent asked, so this request no longer applies. The run panel shows the latest draft.",
       "declinedNote": "Nothing was approved. The run still waits on its spec."
-    }
+    },
+    "sending": "Sending {{count}} issue(s) to the factory…",
+    "sendingDesc": "Follow it in Activity."
   },
   "projectSecrets": {
     "title": "Secrets",

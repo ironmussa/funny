@@ -111,19 +111,33 @@ function useSendAction(input: FactorySendInput, choices: SendChoices) {
   const sendRoute = () =>
     lane.existing ? undefined : sendRouteOf(route, settings, lane.name, defaultBranch);
 
+  // The send checks every issue on GitHub, which takes a while: the dialog
+  // closes at once, a toast says it is on its way, and the Activity panel
+  // follows it step by step (the server's `factory.send` activity).
   const send = () => {
     setSending(true);
+    onOpenChange(false);
+    const pending = toast.loading(
+      t('factory.sending', 'Sending {{count}} issue(s) to the factory…', {
+        count: selected.length,
+      }),
+      {
+        description: t('factory.sendingDesc', 'Follow it in Activity.'),
+        duration: Infinity,
+      },
+    );
     void labelForLane(t, projectId, selected, lane.label)
       .andThen((issues) => sendIssuesToFactory(projectId, issues, flow, sendRoute()))
       .match(
         (result) => {
           setSending(false);
+          toast.dismiss(pending);
           reportSend(t, result);
-          if (result.accepted.length > 0) onOpenChange(false);
           onSent(result.accepted);
         },
         (error) => {
           setSending(false);
+          toast.dismiss(pending);
           toastError(error, 'factory');
         },
       );

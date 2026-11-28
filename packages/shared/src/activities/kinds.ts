@@ -284,6 +284,16 @@ export const ACTIVITY_KINDS = {
       parts: z.array(z.number().int()).max(100),
     }),
   },
+  // A member sent issues to their factory: checked on GitHub, then queued.
+  'factory.send': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({
+      issueNumbers: z.array(z.number().int()).max(100),
+      flowName: z.string().max(64),
+    }),
+  },
   // flow-triggers: a schedule occurrence that started no run.
   'factory.trigger_skipped': {
     scope: 'project',

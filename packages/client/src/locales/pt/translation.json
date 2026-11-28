@@ -2119,7 +2119,9 @@
       "asked": "Pedida pelo agente desta thread. Nada é aprovado até você aprovar.",
       "stale": "A especificação mudou depois que o agente pediu, então esta solicitação não vale mais. O painel da execução mostra o último rascunho.",
       "declinedNote": "Nada foi aprovado. A execução ainda aguarda sua especificação."
-    }
+    },
+    "sending": "Enviando {{count}} issue(s) para a fábrica…",
+    "sendingDesc": "Acompanhe em Atividade."
   },
   "projectSecrets": {
     "title": "Segredos",

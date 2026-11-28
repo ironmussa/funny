@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { okAsync, ResultAsync } from 'neverthrow';
 import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
 
 import type { FactorySettings } from '@/lib/api/factory';
@@ -12,6 +12,8 @@ import type { FactorySettings } from '@/lib/api/factory';
 const addLabels = vi.fn();
 const send = vi.fn();
 const toastWarning = vi.fn();
+const toastLoading = vi.fn((..._args: unknown[]) => 'sending-toast');
+const toastDismiss = vi.fn();
 mock.module('@/lib/api', () => ({ api: { githubAddIssueLabels: addLabels } }));
 mock.module('@/data/factory/hooks', () => ({
   useFactoryFlows: () => [{ name: 'issue-to-merge', source: 'built-in' }],
@@ -40,7 +42,13 @@ mock.module('@/data/factory/actions', () => ({
   retryFactorySettings: vi.fn(),
 }));
 mock.module('@/components/ui/toast', () => ({
-  toast: { success: vi.fn(), warning: toastWarning, error: vi.fn() },
+  toast: {
+    success: vi.fn(),
+    warning: toastWarning,
+    error: vi.fn(),
+    loading: toastLoading,
+    dismiss: toastDismiss,
+  },
 }));
 // The branch picker searches the project's branches: a button that picks `qa`, showing its value.
 mock.module('@/data/hooks', () => ({ useDataQuery: () => ({ data: undefined }) }));
@@ -142,11 +150,12 @@ function renderDialog(
   labels: Record<number, string[]> = {},
   onSent = vi.fn(),
   over: Partial<FactorySettings> = {},
+  onOpenChange: (open: boolean) => void = () => {},
 ) {
   render(
     <IssuesFactorySendDialog
       open
-      onOpenChange={() => {}}
+      onOpenChange={onOpenChange}
       projectId="project-1"
       settings={{ ...settings, ...over }}
       selected={[1, 2]}
@@ -163,6 +172,8 @@ describe('IssuesFactorySendDialog lanes', () => {
     send.mockReset();
     saveSettings.mockClear();
     toastWarning.mockReset();
+    toastLoading.mockClear();
+    toastDismiss.mockClear();
     send.mockImplementation((_p: string, issues: number[]) =>
       okAsync({ accepted: issues, refused: [] }),
     );
@@ -182,6 +193,27 @@ describe('IssuesFactorySendDialog lanes', () => {
       expect(send).toHaveBeenCalledWith('project-1', [1, 2], 'issue-to-merge', undefined),
     );
     expect(addLabels).not.toHaveBeenCalled();
+  });
+
+  // Regression: the dialog stayed open with no sign of progress while the
+  // server checked every issue on GitHub.
+  test('closes at once and shows a toast until the factory answers', async () => {
+    let answer: (value: { accepted: number[]; refused: never[] }) => void = () => {};
+    send.mockImplementation(() =>
+      ResultAsync.fromSafePromise(new Promise((resolve) => (answer = resolve))),
+    );
+    const onOpenChange = vi.fn();
+    const onSent = renderDialog({}, vi.fn(), {}, onOpenChange);
+    fireEvent.click(screen.getByTestId('issues-factory-send'));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(toastLoading).toHaveBeenCalledTimes(1);
+    expect(toastDismiss).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    answer({ accepted: [1, 2], refused: [] });
+    await waitFor(() => expect(onSent).toHaveBeenCalledWith([1, 2]));
+    expect(toastDismiss).toHaveBeenCalledWith('sending-toast');
   });
 
   test('a lane labels the issues first, and an issue GitHub did not label is not sent', async () => {

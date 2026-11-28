@@ -2153,7 +2153,9 @@
       "asked": "La pidió el agente de este hilo. Nada se aprueba hasta que tú lo apruebes.",
       "stale": "La especificación cambió después de que el agente la pidiera, así que esta solicitud ya no aplica. El panel de la ejecución muestra el último borrador.",
       "declinedNote": "No se aprobó nada. La ejecución sigue esperando su especificación."
-    }
+    },
+    "sending": "Enviando {{count}} issue(s) a la fábrica…",
+    "sendingDesc": "Síguelo en Actividad."
   },
   "projectSecrets": {
     "title": "Secretos",

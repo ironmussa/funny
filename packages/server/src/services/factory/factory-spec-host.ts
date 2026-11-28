@@ -11,7 +11,6 @@
 
 import { sendPush } from '../web-push.js';
 import { findLaunchedThread, threadCompletedAt } from './factory-flow-runs-support.js';
-import { getWatchedFactory, type WatchedFactory } from './factory-settings.js';
 import type { FactorySpecHost, SpecTarget } from './factory-spec.js';
 import { cleanupFactoryWorktrees, sendFactoryFollowUp } from './factory-thread-requests.js';
 import {
@@ -21,6 +20,7 @@ import {
 } from './factory-thread-waits.js';
 import { launchFor, type FactoryWatcherDeps } from './factory-watcher-state.js';
 import type { createFactoryRunsRepository } from './runs/index.js';
+import { getWatchedFactory, type WatchedFactory } from './settings/index.js';
 
 /** Where a factory's runs execute, or why they cannot now (`checkFactoryTarget`). */
 type TargetOf = (

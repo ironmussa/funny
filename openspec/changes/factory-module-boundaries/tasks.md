@@ -25,10 +25,10 @@
 
 ## 4. Lanes and settings
 
-- [ ] 4.1 Move the lane helpers (`factoryLaneFinishBranchOf`, `openRunsOfLane`, `ownLane`, `requestLaneSync`) out of `factory-settings.ts` into `lanes`, keeping their tests green without changes other than imports
-- [ ] 4.2 Move `lanes` (four files), add its index, update importers and tests
-- [ ] 4.3 Move `settings` (`factory-settings.ts`, `factory-readiness.ts`, `factory-triggers.ts`, as settled in 1.1), add its index, update importers and tests
-- [ ] 4.4 Run lint, typecheck and the factory test suites; commit
+- [x] 4.1 Settle the `lanes` ↔ `settings` import: `factory-lane-finish.ts` goes to `settings` (design D4.4); no helper moves
+- [x] 4.2 Move `lanes` (three files), add its index, update importers and tests
+- [x] 4.3 Move `settings` (`factory-settings.ts`, `factory-readiness.ts`, `factory-triggers.ts`, `factory-lane-finish.ts`), add its index, update importers and tests
+- [x] 4.4 Run lint, typecheck and the factory test suites; commit
 
 ## 5. Landing and proof
 

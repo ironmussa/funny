@@ -23,7 +23,6 @@ import { loadWorkflowCatalog } from '@funny/workflows';
 import { ok, ResultAsync } from 'neverthrow';
 
 import { setConnection } from '../../../db/index.js';
-import { createFactorySettingsService } from '../../../services/factory/factory-settings.js';
 import type {
   FactoryFlowSetupRunnerClient,
   VerifyFlowSetupResult,
@@ -33,6 +32,7 @@ import {
   type FlowSetupRepoReader,
 } from '../../../services/factory/flow-setup/factory-flow-setup.js';
 import { loadFactoryFlow } from '../../../services/factory/flow/factory-flow.js';
+import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
 import { createTestDb, seedProject, seedThread } from '../../helpers/test-db.js';
 
 const SAMPLE_FACTS: TestStackFacts = {

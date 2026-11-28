@@ -12,7 +12,7 @@ import {
   readinessOf,
   workflowRunsOnLaneBranch,
   workflowRunsOnQueueBranches,
-} from '../../../services/factory/factory-readiness.js';
+} from '../../../services/factory/settings/factory-readiness.js';
 
 describe('CI on the queue branches', () => {
   // ironmussa/test-funny's ci.yml: pull requests, and pushes to main only.

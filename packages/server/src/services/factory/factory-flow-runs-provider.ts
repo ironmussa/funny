@@ -43,8 +43,6 @@ import {
 } from './factory-flow-runs-support.js';
 import type { QueueMember } from './factory-merge-queue.js';
 import { createFactoryQueuePort, type FactoryQueuePort } from './factory-queue-port.js';
-import { readWorkflowFiles } from './factory-readiness.js';
-import { getWatchedFactory, type projectAgentDefaults } from './factory-settings.js';
 import { startSpecWriter } from './factory-spec.js';
 import type { BlockerState } from './factory-stacking.js';
 import {
@@ -62,6 +60,11 @@ import {
   type FactoryRunView,
   type UpdateRunInput,
 } from './runs/index.js';
+import {
+  readWorkflowFiles,
+  getWatchedFactory,
+  type projectAgentDefaults,
+} from './settings/index.js';
 
 /** What orders a run in the merge group: whether it blocks other runs, and its size. */
 export interface MergeOrder {

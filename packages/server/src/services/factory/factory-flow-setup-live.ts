@@ -12,7 +12,6 @@ import { recordServerActivity } from '../activities/server-activities.js';
 import { relayToUser } from '../browser-events.js';
 import { startThreadOnRunner } from '../runner-thread-launcher.js';
 import { requestThreadWorkspaceCleanup } from '../thread-workspace-cleanup.js';
-import { createFactorySettingsService } from './factory-settings.js';
 import { factoryGithubPort, factoryRunnerPorts } from './factory-watcher.js';
 import {
   createFactoryFlowSetupRunnerClient,
@@ -21,6 +20,7 @@ import {
   type FactoryFlowSetupService,
   type FlowSetupRepoReader,
 } from './flow-setup/index.js';
+import { createFactorySettingsService } from './settings/index.js';
 
 let liveService: FactoryFlowSetupService | null = null;
 

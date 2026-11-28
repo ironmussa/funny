@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { errAsync, okAsync } from 'neverthrow';
 
-import type { FactoryLaneView } from '../../services/factory/factory-lanes.js';
+import type { FactoryLaneView } from '../../services/factory/lanes/factory-lanes.js';
 import { withLaneConflicts } from '../../trpc/ports/factory-port-lanes.js';
 
 type Run = Parameters<typeof withLaneConflicts>[0][number];

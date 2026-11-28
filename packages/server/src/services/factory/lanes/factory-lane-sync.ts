@@ -43,16 +43,16 @@
 import type { CiState, FailingCheck } from '@funny/core/github-app';
 import { CI_BLOCKED_CAUSE_TEXT } from '@funny/shared/ci-blocked-cause';
 
-import { log } from '../../lib/logger.js';
-import type { ServerActivities } from '../activities/server-activities.js';
-import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
+import { log } from '../../../lib/logger.js';
+import type { ServerActivities } from '../../activities/server-activities.js';
 import {
   RERUN_INTERVAL_MS,
   type FactoryLaneBranches,
   type FactoryRepoReader,
   type FactoryPullRequestRef,
   type FactoryPullRequests,
-} from './github/index.js';
+} from '../github/index.js';
+import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
 
 export type LaneSyncState = 'idle' | 'merging' | 'resolving' | 'checking' | 'needs_human';
 

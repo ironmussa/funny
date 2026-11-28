@@ -385,7 +385,7 @@ async function startIssueFactory(
 ): Promise<void> {
   const { startFactoryWatcher } = await import('../../services/factory/factory-watcher.js');
   const { createFactoryGithub } = await import('../../services/factory/github/index.js');
-  const { factoryBaseBranchOf } = await import('../../services/factory/factory-settings.js');
+  const { factoryBaseBranchOf } = await import('../../services/factory/settings/index.js');
   const { factorySandboxLauncher } =
     await import('../../services/factory/factory-sandbox-launch.js');
   const { reconcileFactoryFlowSetups } =

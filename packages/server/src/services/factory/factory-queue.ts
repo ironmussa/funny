@@ -41,14 +41,7 @@ import {
   type FactoryBatchesRepository,
 } from './factory-batches.js';
 import { createFactoryQueueFlows, flowRefusal, NOT_RUNNING_HERE } from './factory-queue-flows.js';
-import { ciRunsOnQueueBranches, readWorkflowFiles } from './factory-readiness.js';
 import { createFactoryRunControl, releaseStoppedIssue } from './factory-run-control.js';
-import { getWatchedFactory, type WatchedFactory } from './factory-settings.js';
-import {
-  createFactoryTriggersRepository,
-  type FactoryTriggersRepository,
-  type SaveTriggerInput,
-} from './factory-triggers.js';
 import {
   checkFactoryTarget,
   factoryGithubPort,
@@ -58,6 +51,15 @@ import {
 import { flowReadsOf, loadFactoryFlow } from './flow/index.js';
 import type { FactoryGithubPort, FactoryIssueDetail, FactoryRepoReader } from './github/index.js';
 import { createFactoryRunsRepository, type FactoryRunView } from './runs/index.js';
+import {
+  ciRunsOnQueueBranches,
+  readWorkflowFiles,
+  getWatchedFactory,
+  type WatchedFactory,
+  createFactoryTriggersRepository,
+  type FactoryTriggersRepository,
+  type SaveTriggerInput,
+} from './settings/index.js';
 
 export type FactoryQueueError =
   | { kind: 'not-found'; message: string }

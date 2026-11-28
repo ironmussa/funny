@@ -24,9 +24,6 @@ import {
   waitReasonFor,
   type LatestRunState,
 } from './factory-dependencies.js';
-import { createFactoryLanesRepository, resolveLane } from './factory-lanes.js';
-import { laneCiWarning, readWorkflowFiles } from './factory-readiness.js';
-import { type WatchedFactory } from './factory-settings.js';
 import { allAwaitApproval, busyPathsOf, overlappingIssues } from './factory-triage.js';
 import { deps, flows, reportBlocked, runs, type LaunchMode } from './factory-watcher-state.js';
 import { flowReadsOf, loadFactoryFlow } from './flow/index.js';
@@ -36,12 +33,14 @@ import {
   type FactoryRepoReader,
   prNumberOf,
 } from './github/index.js';
+import { createFactoryLanesRepository, resolveLane } from './lanes/index.js';
 import {
   factoryRunBranch,
   NO_FREE_SLOT,
   type FactoryRunState,
   type FactoryRunView,
 } from './runs/index.js';
+import { laneCiWarning, readWorkflowFiles, type WatchedFactory } from './settings/index.js';
 
 /** How long admission waits for a run's first agent before counting it as started. */
 const ADMIT_WAIT_MS = 15 * 1000;

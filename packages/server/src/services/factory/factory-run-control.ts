@@ -53,7 +53,6 @@ import { NO_CHANGE_REASON, NOT_PUSHED_REASON } from './factory-action-provider.j
 import { forgetOwnerFollowUp, ownerFollowUpAt } from './factory-follow-ups.js';
 import { replacedPullRequest, type ReplacedPullRequest } from './factory-replaced-pr.js';
 import { retryResumesAtCi, type ReadPullHead } from './factory-retry-resume.js';
-import { getWatchedFactory } from './factory-settings.js';
 import { createSpecControls, releaseSpecOf } from './factory-spec-control.js';
 import { onFactorySpecTurn } from './factory-spec.js';
 import {
@@ -85,6 +84,7 @@ import {
   threadsOf,
   type FactoryRunView,
 } from './runs/index.js';
+import { getWatchedFactory } from './settings/index.js';
 
 export type FactoryRunControlError =
   | {

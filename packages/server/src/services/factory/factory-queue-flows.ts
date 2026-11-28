@@ -23,8 +23,6 @@ import { err, ok, okAsync, type Result } from 'neverthrow';
 
 import type { FactoryBatchesRepository } from './factory-batches.js';
 import type { FactoryQueueError } from './factory-queue.js';
-import { lastMergeDriver, medianOf, readinessOf, readWorkflowFiles } from './factory-readiness.js';
-import { projectAgentDefaults, type WatchedFactory } from './factory-settings.js';
 import type { FactoryTarget } from './factory-watcher.js';
 import {
   FACTORY_FLOW_INPUTS,
@@ -39,6 +37,14 @@ import {
 } from './flow/index.js';
 import type { FactoryGithubPort, FactoryRepoReader } from './github/index.js';
 import type { createFactoryRunsRepository } from './runs/index.js';
+import {
+  lastMergeDriver,
+  medianOf,
+  readinessOf,
+  readWorkflowFiles,
+  projectAgentDefaults,
+  type WatchedFactory,
+} from './settings/index.js';
 
 export const NOT_RUNNING_HERE = 'The issue factory is not running on this server.';
 

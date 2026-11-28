@@ -1,0 +1,33 @@
+/**
+ * The public entry of the factory's `settings` module (openspec
+ * factory-module-boundaries): the only file code outside the module imports.
+ */
+export { createLaneFinish, watchFinishedLanes } from './factory-lane-finish.js';
+export {
+  ciRunsOnQueueBranches,
+  laneCiWarning,
+  lastMergeDriver,
+  medianOf,
+  readWorkflowFiles,
+  readinessOf,
+} from './factory-readiness.js';
+export {
+  type FactorySettingsError,
+  type WatchedFactory,
+  createFactorySettingsService,
+  disableFactory,
+  factoryBaseBranchOf,
+  getWatchedFactory,
+  laneHasMergedRun,
+  listWatchedFactories,
+  openRunsOfLane,
+  projectAgentDefaults,
+  requestLaneSync,
+  setFactoryBlocked,
+} from './factory-settings.js';
+export {
+  type FactoryTriggersRepository,
+  MISSED_OCCURRENCE_MS,
+  type SaveTriggerInput,
+  createFactoryTriggersRepository,
+} from './factory-triggers.js';

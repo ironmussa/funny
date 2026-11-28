@@ -145,15 +145,6 @@ export const LEGACY_ROOT: LegacyFiles = {
 
   'factory-proof-runner.ts': 'proof',
 
-  'factory-lanes.ts': 'lanes',
-  'factory-lane-sync.ts': 'lanes',
-  'factory-lane-conflicts.ts': 'lanes',
-  'factory-lane-finish.ts': 'lanes',
-
-  'factory-settings.ts': 'settings',
-  'factory-readiness.ts': 'settings',
-  'factory-triggers.ts': 'settings',
-
   'factory-triage.ts': 'roles',
   'factory-review.ts': 'roles',
   'factory-sentinel.ts': 'roles',

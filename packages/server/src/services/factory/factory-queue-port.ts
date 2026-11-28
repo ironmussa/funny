@@ -24,10 +24,9 @@ import {
   type BatchStats,
   type QueueMember,
 } from './factory-merge-queue.js';
-import { ciRunsOnQueueBranches } from './factory-readiness.js';
-import type { WatchedFactory } from './factory-settings.js';
 import { prNumberOf } from './github/index.js';
 import { factoryRunBranch, type FactoryRunView, type UpdateRunInput } from './runs/index.js';
+import { ciRunsOnQueueBranches, type WatchedFactory } from './settings/index.js';
 
 export interface FactoryQueuePortDeps {
   batches: FactoryBatchesRepository;

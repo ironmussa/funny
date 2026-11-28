@@ -24,8 +24,8 @@ import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
-import { db } from '../../db/index.js';
-import { factoryLanes, factorySettings } from '../../db/schema.js';
+import { db } from '../../../db/index.js';
+import { factoryLanes, factorySettings } from '../../../db/schema.js';
 
 export interface LanePrefixes {
   /** What a lane label starts with (`lane:`). */

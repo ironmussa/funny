@@ -20,11 +20,12 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
-import { db } from '../../db/index.js';
-import { factoryRuns } from '../../db/schema.js';
-import { log } from '../../lib/logger.js';
-import type { ServerActivities } from '../activities/server-activities.js';
-import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
+import { db } from '../../../db/index.js';
+import { factoryRuns } from '../../../db/schema.js';
+import { log } from '../../../lib/logger.js';
+import type { ServerActivities } from '../../activities/server-activities.js';
+import type { FactoryGithubPort, FactoryRepoReader } from '../github/index.js';
+import type { FactoryLanesRepository, FactoryLaneView } from '../lanes/index.js';
 import {
   factoryLaneFinishBranchOf,
   openRunsOfLane,
@@ -32,7 +33,6 @@ import {
   requestLaneSync,
   type FactorySettingsError,
 } from './factory-settings.js';
-import type { FactoryGithubPort, FactoryRepoReader } from './github/index.js';
 
 export interface FinishLaneDeps {
   github: Pick<

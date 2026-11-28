@@ -35,7 +35,6 @@ import type {
 } from './factory-action-provider.js';
 import { approvalMoveTitle, type ApprovalMove } from './factory-approval-carry.js';
 import type { FactoryBatchesRepository } from './factory-batches.js';
-import type { WatchedFactory } from './factory-settings.js';
 import { specMarkdown } from './factory-spec.js';
 import type { KeptWorktree } from './factory-thread-requests.js';
 import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
@@ -48,6 +47,7 @@ import {
   type FactoryRunView,
   type UpdateRunInput,
 } from './runs/index.js';
+import type { WatchedFactory } from './settings/index.js';
 
 export interface FactoryRunJob {
   factory: WatchedFactory;

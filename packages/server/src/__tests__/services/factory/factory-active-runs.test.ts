@@ -9,8 +9,8 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { eq } from 'drizzle-orm';
 
 import { factoryRuns } from '../../../db/schema.js';
-import { createFactorySettingsService } from '../../../services/factory/factory-settings.js';
 import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
+import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
 const NOW = Date.parse('2026-11-23T23:00:00.000Z');

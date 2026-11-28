@@ -15,9 +15,9 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import type { FactoryRunControlError } from './factory-run-control.js';
-import { getWatchedFactory } from './factory-settings.js';
 import { releaseSpecWorkspace, reviseSpec } from './factory-spec.js';
 import type { createFactoryRunsRepository, FactoryRunView } from './runs/index.js';
+import { getWatchedFactory } from './settings/index.js';
 
 /**
  * Free the spec writer's checkout of a run that left `needs_spec` (approved,

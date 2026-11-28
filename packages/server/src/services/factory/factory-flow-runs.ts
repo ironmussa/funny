@@ -68,7 +68,6 @@ import {
   type FactoryRunStart,
   type FlowTrace,
 } from './factory-flow-runs-support.js';
-import { projectAgentDefaults, type WatchedFactory } from './factory-settings.js';
 import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
 import {
   isMergeLane,
@@ -77,6 +76,7 @@ import {
   type FactoryFlowContext,
 } from './flow/index.js';
 import type { UpdateRunInput } from './runs/index.js';
+import { projectAgentDefaults, type WatchedFactory } from './settings/index.js';
 
 export {
   admissionPriority,

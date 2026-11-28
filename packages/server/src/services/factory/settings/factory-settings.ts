@@ -44,14 +44,18 @@ import { and, eq, exists, inArray, notInArray, or } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
-import { db } from '../../db/index.js';
-import { factoryLanes, factoryRuns, factorySettings, projects } from '../../db/schema.js';
-import { serverActivities, type ServerActivities } from '../activities/server-activities.js';
-import { requireProjectAccess } from '../project-access.js';
-import { LANE_SYNC_TRANSITIONS, syncActivityInput } from './factory-lane-sync.js';
-import { createFactoryLanesRepository, type FactoryLaneView } from './factory-lanes.js';
-import type { ProjectAgentDefaults } from './flow/index.js';
-import { TERMINAL_STATES, awaitsPullRequest } from './runs/index.js';
+import { db } from '../../../db/index.js';
+import { factoryLanes, factoryRuns, factorySettings, projects } from '../../../db/schema.js';
+import { serverActivities, type ServerActivities } from '../../activities/server-activities.js';
+import { requireProjectAccess } from '../../project-access.js';
+import type { ProjectAgentDefaults } from '../flow/index.js';
+import {
+  LANE_SYNC_TRANSITIONS,
+  syncActivityInput,
+  createFactoryLanesRepository,
+  type FactoryLaneView,
+} from '../lanes/index.js';
+import { TERMINAL_STATES, awaitsPullRequest } from '../runs/index.js';
 
 /** A factory's settings as the server reads them: the contract, without the incident it looks up apart. */
 export type FactorySettingsView = Omit<FactorySettings, 'incident'>;

@@ -5,12 +5,12 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
-import { createFactorySettingsService } from '../../../services/factory/factory-settings.js';
 import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
 import {
   groupStepTimings,
   stepTimingsFor,
 } from '../../../services/factory/runs/factory-step-timings.js';
+import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
 import {
   createWorkflowJournalRepository,
   type StoredExecution,

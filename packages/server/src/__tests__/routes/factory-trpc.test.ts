@@ -149,7 +149,7 @@ describe('factory over tRPC', () => {
   async function seededRun(state: FactoryRunState) {
     await save('alice', { projectId: 'p1', enabled: false });
     const { createFactorySettingsService } =
-      await import('../../services/factory/factory-settings.js');
+      await import('../../services/factory/settings/factory-settings.js');
     const { createFactoryRunsRepository } =
       await import('../../services/factory/runs/factory-runs.js');
     const factoryId = (
@@ -489,7 +489,7 @@ describe('factory over tRPC', () => {
   });
   test('activeRuns lists the caller own runs with threads that have not ended or recently failed', async () => {
     const { createFactorySettingsService } =
-      await import('../../services/factory/factory-settings.js');
+      await import('../../services/factory/settings/factory-settings.js');
     const { createFactoryRunsRepository } =
       await import('../../services/factory/runs/factory-runs.js');
     const repo = createFactoryRunsRepository();
@@ -528,7 +528,7 @@ describe('factory over tRPC', () => {
 
   test('queueRuns lists the caller own unended runs and the recently ended ones, with their project', async () => {
     const { createFactorySettingsService } =
-      await import('../../services/factory/factory-settings.js');
+      await import('../../services/factory/settings/factory-settings.js');
     const { createFactoryRunsRepository } =
       await import('../../services/factory/runs/factory-runs.js');
     const repo = createFactoryRunsRepository();
@@ -870,7 +870,8 @@ describe('factory over tRPC', () => {
     });
     const saved = await save('alice', { projectId: 'p1', enabled: true, baseBranch: 'develop' });
     expect(saved.body).toMatchObject({ baseBranch: 'develop' });
-    const { factoryBaseBranchOf } = await import('../../services/factory/factory-settings.js');
+    const { factoryBaseBranchOf } =
+      await import('../../services/factory/settings/factory-settings.js');
     expect(await factoryBaseBranchOf('alice', 'p1')).toBe('develop');
     // Saving something else keeps it; an empty name goes back to the default.
     expect(
@@ -1032,7 +1033,7 @@ describe('factory over tRPC', () => {
     async function openIncident() {
       await save('alice', { projectId: 'p1', enabled: true });
       const { createFactorySettingsService } =
-        await import('../../services/factory/factory-settings.js');
+        await import('../../services/factory/settings/factory-settings.js');
       const { createFactoryIncidentsRepository } =
         await import('../../services/factory/factory-incidents.js');
       const factoryId = (
@@ -1200,7 +1201,7 @@ describe('factory over tRPC', () => {
     test('a run without an issue is listed with its trigger name and inputs', async () => {
       await save('alice', { projectId: 'p1', enabled: false });
       const { createFactorySettingsService } =
-        await import('../../services/factory/factory-settings.js');
+        await import('../../services/factory/settings/factory-settings.js');
       const { createFactoryRunsRepository, factoryRunBranch } =
         await import('../../services/factory/runs/factory-runs.js');
       const factoryId = (

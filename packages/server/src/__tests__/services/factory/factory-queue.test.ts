@@ -14,8 +14,6 @@ import {
   createFactoryQueue,
   type FactoryQueueDeps,
 } from '../../../services/factory/factory-queue.js';
-import { createFactorySettingsService } from '../../../services/factory/factory-settings.js';
-import { createFactoryTriggersRepository } from '../../../services/factory/factory-triggers.js';
 import {
   type CreatePoll,
   startFactoryWatcher,
@@ -29,6 +27,8 @@ import {
   createFactoryRunsRepository,
   type FactoryRunView,
 } from '../../../services/factory/runs/factory-runs.js';
+import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
+import { createFactoryTriggersRepository } from '../../../services/factory/settings/factory-triggers.js';
 import type { StartThreadInput } from '../../../services/runner-thread-launcher.js';
 import {
   launchedThread,

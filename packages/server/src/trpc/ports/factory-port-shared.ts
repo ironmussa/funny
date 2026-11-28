@@ -22,13 +22,13 @@ import {
   createFactoryRunControl,
   type FactoryRunControlError,
 } from '../../services/factory/factory-run-control.js';
-import {
-  createFactorySettingsService,
-  type FactorySettingsError,
-} from '../../services/factory/factory-settings.js';
 import type { KeptWorktree } from '../../services/factory/factory-thread-requests.js';
 import { rescheduleFactory } from '../../services/factory/factory-watcher.js';
 import { createFactoryRunsRepository } from '../../services/factory/runs/index.js';
+import {
+  createFactorySettingsService,
+  type FactorySettingsError,
+} from '../../services/factory/settings/index.js';
 
 const STATUS: Record<'not-found' | 'forbidden' | 'invalid' | 'storage', 400 | 403 | 404 | 500> = {
   'not-found': 404,

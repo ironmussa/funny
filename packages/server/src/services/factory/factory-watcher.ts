@@ -47,18 +47,8 @@ import {
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
 import { createFactoryIncidentsRepository } from './factory-incidents.js';
-import { checkLaneConflicts } from './factory-lane-conflicts.js';
-import { watchFinishedLanes } from './factory-lane-finish.js';
-import { createLaneSync } from './factory-lane-sync.js';
-import { createFactoryLanesRepository } from './factory-lanes.js';
 import { closeFinishedParents } from './factory-parent-close.js';
 import { createFactorySentinel } from './factory-sentinel.js';
-import {
-  disableFactory,
-  getWatchedFactory,
-  listWatchedFactories,
-  type WatchedFactory,
-} from './factory-settings.js';
 import { createSpecHost } from './factory-spec-host.js';
 import { setFactorySpecHost } from './factory-spec.js';
 import {
@@ -75,11 +65,6 @@ import {
 } from './factory-thread-requests.js';
 import { lastThreadMessage } from './factory-thread-waits.js';
 import { issueChangedSince } from './factory-triage.js';
-import {
-  createFactoryTriggersRepository,
-  MISSED_OCCURRENCE_MS,
-  type FactoryTriggersRepository,
-} from './factory-triggers.js';
 import { admitWork } from './factory-watcher-admission.js';
 import { reconcileParked, reproving } from './factory-watcher-parked.js';
 import {
@@ -99,6 +84,7 @@ import {
   type LaunchMode,
 } from './factory-watcher-state.js';
 import { type FactoryGithubPort, prNumberOf } from './github/index.js';
+import { checkLaneConflicts, createLaneSync, createFactoryLanesRepository } from './lanes/index.js';
 import { checkLaneConflictsOnRunner, type FactoryStepJobBody } from './runner-jobs/index.js';
 import {
   createFactoryRunsRepository,
@@ -107,6 +93,16 @@ import {
   type FactoryRunView,
   finishRoleThreadStage,
 } from './runs/index.js';
+import {
+  watchFinishedLanes,
+  disableFactory,
+  getWatchedFactory,
+  listWatchedFactories,
+  type WatchedFactory,
+  createFactoryTriggersRepository,
+  MISSED_OCCURRENCE_MS,
+  type FactoryTriggersRepository,
+} from './settings/index.js';
 
 export { MAX_ATTEMPTS, pathsHeld, stackTarget } from './factory-watcher-admission.js';
 export type { CreatePoll, FactoryWatcherDeps } from './factory-watcher-state.js';

@@ -21,7 +21,6 @@ import {
   regressionTestRequired,
   type FactoryProofDeps,
 } from './factory-proof-runner.js';
-import { type WatchedFactory } from './factory-settings.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import {
   cleanupMergedFor,
@@ -39,6 +38,7 @@ import {
   type FactoryRunView,
   type RegressionProofRecord,
 } from './runs/index.js';
+import { type WatchedFactory } from './settings/index.js';
 
 /** Parked runs whose new head is being proved now, by run id. */
 export const reproving = new Map<string, AbortController>();

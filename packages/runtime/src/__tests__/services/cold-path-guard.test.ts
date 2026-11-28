@@ -19,14 +19,16 @@ describe('shouldForceColdPathRecovery', () => {
     ).toBe(true);
   });
 
-  test('returns true for codex on cold path', () => {
+  // Codex uses @openai/codex-sdk (`resumeThread`), not ACP `session/load`, so
+  // it resumes without the ACP replay race.
+  test('returns false for codex even when the process is gone', () => {
     expect(
       shouldForceColdPathRecovery({
         thread: baseThread,
         isRunning: false,
         provider: 'codex',
       }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   // Regression: Claude SDK resumes by sessionId without the loadSession replay

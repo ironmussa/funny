@@ -22,9 +22,9 @@ interface ColdPathInput {
  * in the DB on resume. Rebuilding the prompt from DB-side context avoids that
  * replay race.
  *
- * Claude and Pi SDK integrations, plus Antigravity (`agy acp`, which supports
- * ACP `session/resume` without history replay), resume without that race, so
- * we exempt them.
+ * Claude, Codex, and Pi SDK integrations, plus Antigravity (`agy acp`, which
+ * supports ACP `session/resume` without history replay), resume without that
+ * race, so we exempt them.
  */
 export function shouldForceColdPathRecovery({
   thread,
@@ -36,6 +36,7 @@ export function shouldForceColdPathRecovery({
   if (thread.contextRecoveryReason) return false;
   if (thread.mergedAt) return false;
   if (provider === 'claude') return false;
+  if (provider === 'codex') return false;
   if (provider === 'pi') return false;
   if (provider === 'antigravity') return false;
   return true;

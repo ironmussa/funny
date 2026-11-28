@@ -425,6 +425,32 @@ describe('AgentLifecycleManager', () => {
         expect.objectContaining({ contextRecoveryReason: 'process_lost' }),
       );
     });
+
+    test('skips cold-path recovery for codex provider with existing session', async () => {
+      seedProjectThread({
+        status: 'completed',
+        sessionId: 'sess-codex',
+      });
+      mocks.orchestrator.isRunning.mockReturnValue(false);
+
+      const manager = createManager();
+      await manager.startAgent(
+        'thread-1',
+        'follow up',
+        '/tmp/repo',
+        'gpt-5.6-sol',
+        'autoEdit',
+        undefined,
+        undefined,
+        undefined,
+        'codex',
+      );
+
+      expect(mocks.threadManager.updateThread).not.toHaveBeenCalledWith(
+        'thread-1',
+        expect.objectContaining({ contextRecoveryReason: 'process_lost' }),
+      );
+    });
   });
 
   describe('startAgent — scratch threads', () => {

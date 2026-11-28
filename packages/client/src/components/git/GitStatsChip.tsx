@@ -2,9 +2,8 @@ import type { GitStatusInfo } from '@funny/shared';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { GitStatChip } from '@/components/git/GitStatChip';
+import { GitStatBadge, GitStatChip } from '@/components/git/GitStatChip';
 import { PRBadge } from '@/components/PRBadge';
-import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { gitSyncStateConfig } from '@/lib/thread-utils';
 
@@ -95,19 +94,13 @@ export function GitStatsChip({
   }
   if (stats.length === 0) return null;
   return (
-    <Badge
-      variant="subtle"
-      size="stat-group"
-      weight="normal"
-      corners="square"
-      data-testid={`${testIdPrefix}-stats-${id}`}
-    >
+    <GitStatBadge data-testid={`${testIdPrefix}-stats-${id}`}>
       {stats.map(({ key, node }, i) => (
         <Fragment key={key}>
           {i > 0 && <Separator orientation="vertical" className="h-2.5" />}
           {node}
         </Fragment>
       ))}
-    </Badge>
+    </GitStatBadge>
   );
 }

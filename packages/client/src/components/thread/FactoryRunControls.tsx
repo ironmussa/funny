@@ -487,7 +487,7 @@ export function FactoryRunControls({
           prState={run.state === 'merged' ? 'MERGED' : 'OPEN'}
           prUrl={run.prUrl}
           projectId={projectId}
-          variant="plain"
+          variant="chip"
           data-testid={testId('pr')}
         />
       )}

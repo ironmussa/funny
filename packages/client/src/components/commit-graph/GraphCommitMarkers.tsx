@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
-import { GitStatChip } from '@/components/git/GitStatChip';
-import { Badge } from '@/components/ui/badge';
+import { GitStatBadge, GitStatChip } from '@/components/git/GitStatChip';
 import { Separator } from '@/components/ui/separator';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { GIT_UNPULLED_ICON, GIT_UNPUSHED_ICON } from '@/lib/git-icons';
@@ -40,13 +39,7 @@ export function GraphCommitSyncMarkers({
   const syncClass = gitSyncStateConfig.unpushed.className;
 
   return (
-    <Badge
-      variant="subtle"
-      size="stat-group"
-      weight="normal"
-      corners="square"
-      className={cn('shrink-0', className)}
-    >
+    <GitStatBadge className={cn('shrink-0', className)}>
       {unpushed && (
         <GitStatChip
           testId={`graph-unpushed-${shortHash}`}
@@ -66,6 +59,6 @@ export function GraphCommitSyncMarkers({
           tooltip={t('history.unpulled', 'Not pulled')}
         />
       )}
-    </Badge>
+    </GitStatBadge>
   );
 }

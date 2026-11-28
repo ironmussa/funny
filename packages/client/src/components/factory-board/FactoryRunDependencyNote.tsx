@@ -9,8 +9,7 @@ import { AlertTriangle, Link2 } from 'lucide-react';
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { GIT_STAT_CHIP_CLASS } from '@/components/git/GitStatChip';
-import { Badge } from '@/components/ui/badge';
+import { GIT_STAT_CHIP_CLASS, GitStatBadge } from '@/components/git/GitStatChip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { cn } from '@/lib/utils';
@@ -173,7 +172,7 @@ export function FactoryRunDependencyIcon(props: Props) {
   const Icon = stuck ? AlertTriangle : Link2;
   const count = stuck ? note.stuckBlockers.length : note.blocks.length + note.blocksLater.length;
   return (
-    <Badge variant="subtle" size="stat-group" weight="normal" corners="square">
+    <GitStatBadge>
       <Tooltip>
         <TooltipTrigger asChild>
           <span
@@ -200,6 +199,6 @@ export function FactoryRunDependencyIcon(props: Props) {
           </div>
         </TooltipContent>
       </Tooltip>
-    </Badge>
+    </GitStatBadge>
   );
 }

@@ -660,11 +660,8 @@ function GraphCommitRefsLine({
               prState={pr.state}
               prUrl={pr.url}
               projectId={prProjectId}
-              // The same plain chip as the sidebar's thread rows (`ThreadItemTitleRow`).
-              variant="plain"
-              // Compact: the chip's own text size, so it fits the chip's line.
-              size="compact"
-              showExternalIcon={false}
+              // The same PR chip as the factory board cards (`FactoryRunCard`).
+              variant="chip"
               className="shrink-0"
               data-testid={`graph-pr-badge-${pr.number}`}
             />

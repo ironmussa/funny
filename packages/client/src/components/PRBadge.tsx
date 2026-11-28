@@ -3,7 +3,11 @@ import { ExternalLink } from 'lucide-react';
 import type { SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { GIT_STAT_CHIP_CLASS, GIT_STAT_ICON_CLASS } from '@/components/git/GitStatChip';
+import {
+  GIT_STAT_CHIP_CLASS,
+  GIT_STAT_ICON_CLASS,
+  GitStatBadge,
+} from '@/components/git/GitStatChip';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { PR_STATE_ICON, PR_STATE_TEXT_CLASS, type PRState } from '@/lib/git-icons';
@@ -27,8 +31,10 @@ export interface PRBadgeProps {
    * "plain" drops the border and fill and takes the git stat chip layout, so the
    * PR lines up with the changes / commits chips in a row. Only the "compact"
    * size changes it: the text and icon of a small powerline, to sit beside one.
+   * "chip" is the plain PR inside the stock shadcn badge the git stat chips
+   * use (`GitStatBadge`), for a PR shown on its own (factory cards and controls).
    */
-  variant?: 'default' | 'inverse' | 'plain';
+  variant?: 'default' | 'inverse' | 'plain' | 'chip';
   showExternalIcon?: boolean;
   className?: string;
   'data-testid'?: string;
@@ -36,11 +42,12 @@ export interface PRBadgeProps {
 
 const SIZE_CLASS = {
   sm: {
-    badge: 'h-6 px-2 text-sm',
+    badge: 'h-6 px-2.5 text-sm',
     icon: 'h-3.5 w-3.5',
   },
+  // The shadcn badge proportions at the dense rows' text size, as LabelBadge.
   xs: {
-    badge: 'h-5 px-1.5 text-xs',
+    badge: 'h-4.5 px-1.5 text-2xs',
     icon: 'h-3 w-3',
   },
   compact: {
@@ -48,7 +55,7 @@ const SIZE_CLASS = {
     icon: 'h-2.5 w-2.5',
   },
   xxs: {
-    badge: 'h-4 px-1 text-2xs',
+    badge: 'h-4 px-1.5 text-2xs',
     icon: 'h-2.5 w-2.5',
   },
 } as const;
@@ -65,7 +72,7 @@ const STATE_TEXT_CLASS = {
 
 /** The GitHub arrow's color: the chip's own text color. */
 function externalLinkColorClass(
-  variant: NonNullable<PRBadgeProps['variant']>,
+  variant: Exclude<NonNullable<PRBadgeProps['variant']>, 'chip'>,
   prState: PRState,
 ): string {
   if (variant === 'plain') return PR_STATE_TEXT_CLASS[prState];
@@ -73,12 +80,13 @@ function externalLinkColorClass(
   return STATE_TEXT_CLASS[prState];
 }
 
+/** A tinted shadcn badge per state: no visible border, the state color on a wash of itself. */
 const STATE_CLASS = {
-  OPEN: 'border-emerald-300/70 bg-emerald-50 text-emerald-700 hover:border-emerald-400 hover:text-emerald-800 dark:border-emerald-400/35 dark:bg-emerald-400/15 dark:text-emerald-200 dark:hover:border-emerald-300/60 dark:hover:text-emerald-100',
+  OPEN: 'bg-emerald-50 text-emerald-700 hover:text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200 dark:hover:text-emerald-100',
   MERGED:
-    'border-violet-300/70 bg-violet-50 text-violet-700 hover:border-violet-400 hover:text-violet-800 dark:border-violet-400/35 dark:bg-violet-400/15 dark:text-violet-200 dark:hover:border-violet-300/60 dark:hover:text-violet-100',
+    'bg-violet-50 text-violet-700 hover:text-violet-800 dark:bg-violet-400/15 dark:text-violet-200 dark:hover:text-violet-100',
   CLOSED:
-    'border-rose-300/70 bg-rose-50 text-rose-700 hover:border-rose-400 hover:text-rose-800 dark:border-rose-400/35 dark:bg-rose-400/15 dark:text-rose-200 dark:hover:border-rose-300/60 dark:hover:text-rose-100',
+    'bg-rose-50 text-rose-700 hover:text-rose-800 dark:bg-rose-400/15 dark:text-rose-200 dark:hover:text-rose-100',
 } as const;
 
 function prTooltipLabel(t: TFunction, prState: PRState, prNumber: number): string {
@@ -98,7 +106,7 @@ function prBadgeClassName({
   linked,
   className,
 }: {
-  variant: NonNullable<PRBadgeProps['variant']>;
+  variant: Exclude<NonNullable<PRBadgeProps['variant']>, 'chip'>;
   prState: PRState;
   size: NonNullable<PRBadgeProps['size']>;
   linked: boolean;
@@ -114,10 +122,10 @@ function prBadgeClassName({
     );
   }
   return cn(
-    'inline-flex shrink-0 items-center gap-0.5 rounded-[3px] border leading-none font-semibold focus-visible:ring-ring focus-visible:ring-1 focus-visible:outline-none',
+    'inline-flex shrink-0 items-center gap-1 rounded-full border border-transparent leading-none font-medium whitespace-nowrap focus-visible:ring-ring focus-visible:ring-1 focus-visible:outline-none',
     SIZE_CLASS[size].badge,
     variant === 'inverse'
-      ? 'border-background/20 bg-background/20 text-background/70 hover:text-background'
+      ? 'bg-background/20 text-background/70 hover:text-background'
       : STATE_CLASS[prState],
     !linked && 'cursor-default',
     className,
@@ -141,7 +149,7 @@ function ProjectPRBadge({
   prUrl?: string;
   projectId: string;
   size: NonNullable<PRBadgeProps['size']>;
-  variant: NonNullable<PRBadgeProps['variant']>;
+  variant: Exclude<NonNullable<PRBadgeProps['variant']>, 'chip'>;
   className?: string;
   testId?: string;
   tooltipLabel: string;
@@ -203,6 +211,47 @@ export function PRBadge({
   className,
   ...props
 }: PRBadgeProps) {
+  if (variant === 'chip') {
+    return (
+      <GitStatBadge className={className}>
+        <PRBadge
+          prNumber={prNumber}
+          prState={prState}
+          prUrl={prUrl}
+          projectId={projectId}
+          variant="plain"
+          showExternalIcon={showExternalIcon}
+          {...props}
+        />
+      </GitStatBadge>
+    );
+  }
+  return (
+    <PRBadgeBody
+      prNumber={prNumber}
+      prState={prState}
+      prUrl={prUrl}
+      projectId={projectId}
+      size={size}
+      variant={variant}
+      showExternalIcon={showExternalIcon}
+      className={className}
+      {...props}
+    />
+  );
+}
+
+function PRBadgeBody({
+  prNumber,
+  prState = 'OPEN',
+  prUrl,
+  projectId,
+  size = 'xs',
+  variant = 'default',
+  showExternalIcon = !!prUrl,
+  className,
+  ...props
+}: PRBadgeProps & { variant?: Exclude<PRBadgeProps['variant'], 'chip'> }) {
   const { t } = useTranslation();
   const config = SIZE_CLASS[size];
 

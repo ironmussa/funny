@@ -180,7 +180,7 @@ function RunFacts({
           prState={run.state === 'merged' ? 'MERGED' : 'OPEN'}
           prUrl={run.prUrl}
           projectId={projectId}
-          variant="plain"
+          variant="chip"
           data-testid={`factory-approval-pr-${request.id}`}
         />
       )}

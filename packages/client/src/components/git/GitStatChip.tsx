@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -11,6 +12,15 @@ import { cn } from '@/lib/utils';
  */
 export const GIT_STAT_CHIP_CLASS = 'flex shrink-0 items-center gap-0.5 text-2xs leading-none';
 export const GIT_STAT_ICON_CLASS = 'icon-xs';
+
+/**
+ * The shadcn badge (secondary pill, at the dense cards' size) that holds git stat,
+ * PR, issue and factory chips, so the sidebar, kanban and factory board show
+ * them the same way.
+ */
+export function GitStatBadge(props: Omit<BadgeProps, 'variant' | 'size'>) {
+  return <Badge variant="secondary" size="stat-group" {...props} />;
+}
 
 export function GitStatChip({
   testId,

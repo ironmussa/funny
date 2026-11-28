@@ -8,8 +8,7 @@ import { Folder, Info, Timer } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { GIT_STAT_CHIP_CLASS } from '@/components/git/GitStatChip';
-import { Badge } from '@/components/ui/badge';
+import { GIT_STAT_CHIP_CLASS, GitStatBadge } from '@/components/git/GitStatChip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +23,7 @@ export function FactoryRunInfoChip({ projectName, stepTime, testId }: Props) {
   const { t } = useTranslation();
   if (!projectName && !stepTime) return null;
   return (
-    <Badge variant="subtle" size="stat-group" weight="normal" corners="square">
+    <GitStatBadge>
       <Tooltip>
         <TooltipTrigger asChild>
           <span
@@ -54,6 +53,6 @@ export function FactoryRunInfoChip({ projectName, stepTime, testId }: Props) {
           </div>
         </TooltipContent>
       </Tooltip>
-    </Badge>
+    </GitStatBadge>
   );
 }

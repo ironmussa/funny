@@ -75,6 +75,23 @@ describe('PRBadge', () => {
     expect(screen.getByTestId('pr-icon-MERGED')).not.toHaveClass('icon-xs');
   });
 
+  test('chip variant puts the plain PR inside the stock shadcn badge', () => {
+    renderWithProviders(<PRBadge prNumber={9} prState="OPEN" variant="chip" data-testid="pr" />);
+
+    const inner = screen.getByTestId('pr');
+    expect(inner).toHaveClass('text-git-icon-pushed', 'text-2xs');
+    const badge = inner.closest('[data-slot="badge"]');
+    expect(badge).toHaveClass('bg-secondary', 'rounded-full', 'h-4.5', 'px-1.5', 'text-2xs');
+  });
+
+  test('the default pill uses the stock shadcn badge shape', () => {
+    renderWithProviders(<PRBadge prNumber={9} prState="MERGED" data-testid="pr" />);
+
+    const badge = screen.getByTestId('pr');
+    expect(badge).toHaveClass('rounded-full', 'h-4.5', 'px-1.5', 'text-2xs', 'font-medium');
+    expect(badge).not.toHaveClass('rounded-[3px]', 'font-semibold');
+  });
+
   describe('with a project', () => {
     afterEach(() => useGitHubItemViewerStore.getState().close());
 

@@ -435,8 +435,7 @@ function QueuedFactoryRunCard({
               prState={prState}
               prUrl={run.prUrl ?? undefined}
               projectId={run.projectId}
-              variant="plain"
-              size="compact"
+              variant="chip"
               data-testid={`factory-board-pr-${run.id}`}
             />
           )}

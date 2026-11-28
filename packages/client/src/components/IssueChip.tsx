@@ -2,9 +2,12 @@ import { CircleCheck, CircleDot } from 'lucide-react';
 import type { SyntheticEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { GIT_STAT_CHIP_CLASS, GIT_STAT_ICON_CLASS } from '@/components/git/GitStatChip';
+import {
+  GIT_STAT_CHIP_CLASS,
+  GIT_STAT_ICON_CLASS,
+  GitStatBadge,
+} from '@/components/git/GitStatChip';
 import { GitHubExternalLink } from '@/components/GitHubExternalLink';
-import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { openGitHubItem } from '@/stores/github-item-viewer-store';
@@ -49,7 +52,7 @@ export function IssueChip({
   };
 
   return (
-    <Badge variant="subtle" size="stat-group" weight="normal" corners="square">
+    <GitStatBadge>
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -87,6 +90,6 @@ export function IssueChip({
           data-testid={`${testId}-external`}
         />
       )}
-    </Badge>
+    </GitStatBadge>
   );
 }

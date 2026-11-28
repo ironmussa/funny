@@ -373,16 +373,27 @@ async function cleanupFactoryWorktree(
  * when nothing would be lost (`remove-unchanged`); the ones kept with unsaved
  * work, or on a runner that did not answer, are returned so the retry can say
  * so instead of starting a run that would stall the same way.
+ *
+ * `discardUnsaved`: the member confirmed losing what those worktrees hold, so
+ * each is removed even with uncommitted changes. No branch is deleted then: a
+ * commit, pushed or not, stays on its branch; only uncommitted files are lost.
  */
 export async function freeRunBranchForRetry(
   ports: RunnerPorts,
   run: { runBranch: string; threadIds: string[] },
   keep: string[],
   browserEvents?: BrowserEventsPort,
+  options: { discardUnsaved?: boolean } = {},
 ): Promise<KeptWorktree[]> {
   const kept: KeptWorktree[] = [];
   for (const thread of await worktreesHoldingRun(run, keep)) {
-    const left = await freeRunWorktree(ports, thread, run.runBranch, browserEvents);
+    const left = await freeRunWorktree(
+      ports,
+      thread,
+      run.runBranch,
+      browserEvents,
+      options.discardUnsaved ?? false,
+    );
     if (left) kept.push(left);
   }
   return kept;
@@ -426,22 +437,33 @@ const worktreesHoldingRun = (
 
 /**
  * Remove one worktree for a retry, keeping the run's branch; the worktree it
- * left in place (unsaved work, runner did not answer), or null.
+ * left in place (unsaved work, runner did not answer), or null. With
+ * `discardUnsaved` it is removed whatever it holds, and no branch is deleted.
  */
 async function freeRunWorktree(
   ports: RunnerPorts,
   thread: RunWorktreeRow,
   runBranch: string,
-  browserEvents?: BrowserEventsPort,
+  browserEvents: BrowserEventsPort | undefined,
+  discardUnsaved: boolean,
 ): Promise<KeptWorktree | null> {
   if (!thread.projectId || !thread.worktreePath) return null;
   const { id, projectId, worktreePath, branch } = thread;
-  const removed = await removeUnchangedWorktree(
-    ports,
-    thread.userId,
-    { id, projectId, worktreePath, branch },
-    { deleteBranch: branch !== runBranch, reason: 'factory-retried' },
-  );
+  const workspace = { id, projectId, worktreePath, branch };
+  const removed = discardUnsaved
+    ? (
+        await requestThreadWorkspaceCleanup(ports, {
+          userId: thread.userId,
+          thread: workspace,
+          deleteBranch: false,
+          reason: 'factory-retried',
+          origin: 'user',
+        })
+      ).map(() => null)
+    : await removeUnchangedWorktree(ports, thread.userId, workspace, {
+        deleteBranch: branch !== runBranch,
+        reason: 'factory-retried',
+      });
   if (removed.isErr() || removed.value) {
     const unsaved = removed.isOk() ? removed.value : null;
     log.warn('A retry could not free a factory run worktree', {
@@ -467,6 +489,7 @@ async function freeRunWorktree(
     namespace: 'factory',
     threadId: id,
     branch,
+    discardedUnsaved: discardUnsaved,
   });
   return null;
 }

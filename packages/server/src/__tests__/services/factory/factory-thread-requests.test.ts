@@ -443,6 +443,35 @@ describe('factory thread requests', () => {
       ]);
       expect((await row('t-dirty')).worktreePath).toBe('/srv/wt/t-dirty');
     });
+
+    // A retry stopped on unsaved work left no way out but removing the worktree
+    // by hand: the member can now agree to discard it from the board.
+    test('discardUnsaved removes the worktree whatever it holds and deletes no branch', async () => {
+      runner('r-alice', 'alice');
+      worktreeThread('t-dirty');
+      worktreeThread('t-other', { branch: 'funny/factory-483-clear-8ELOME' });
+      requests.response = { status: 200, headers: {}, body: '{}', bodyEncoding: 'utf8' };
+
+      const kept = await freeRunBranchForRetry(
+        ports(),
+        { runBranch: RUN_BRANCH, threadIds: ['t-other'] },
+        [],
+        undefined,
+        { discardUnsaved: true },
+      );
+
+      expect(kept).toEqual([]);
+      expect(requests.requests.map((r) => [r.request.method, r.request.path])).toEqual([
+        ['DELETE', '/api/worktrees'],
+        ['DELETE', '/api/worktrees'],
+      ]);
+      // A commit, pushed or not, stays on its branch: only uncommitted files are lost.
+      for (const body of bodies()) {
+        expect(body).toMatchObject({ deleteBranch: false, reason: 'factory-retried' });
+      }
+      expect((await row('t-dirty')).worktreePath).toBeNull();
+      expect((await row('t-other')).worktreePath).toBeNull();
+    });
   });
 
   test('a follow-up to a sleeping sandbox wakes it for the enabler and tries once more', async () => {

@@ -35,6 +35,7 @@ import type { PRState } from '@/lib/git-icons';
 import { toastError } from '@/lib/toast-error';
 
 import { FactoryHoldDialog } from './FactoryHoldDialog';
+import { useFactoryRetry } from './FactoryRetryDialog';
 
 /** The number of a GitHub pull request URL, or null. */
 export function pullRequestNumber(url: string): number | null {
@@ -399,10 +400,11 @@ export function useFactoryRunActions(
 ): FactoryRunActions {
   const { t } = useTranslation();
   const canSteer = useCanSteerProject(projectId);
-  const control = (action: 'retry' | 'stop') =>
-    void controlFactoryRun(action, projectId, run.id).orTee((error) =>
+  const stop = () =>
+    void controlFactoryRun('stop', projectId, run.id).orTee((error) =>
       toastError(error, 'factory'),
     );
+  const retry = useFactoryRetry();
   const approval = useApproveMergeAction(projectId, run);
   const split = useSplitAction(projectId, run);
   const lint = useLintCleanupAction(projectId, run);
@@ -418,10 +420,14 @@ export function useFactoryRunActions(
     closePr.action,
   ];
   if (canRetryFactoryRun(run)) {
-    offered.push({ id: 'retry', label: t('factory.retry', 'Retry'), run: () => control('retry') });
+    offered.push({
+      id: 'retry',
+      label: t('factory.retry', 'Retry'),
+      run: () => retry.retry([{ projectId, run }]),
+    });
   }
   if (canStopFactoryRun(run)) {
-    offered.push({ id: 'stop', label: t('factory.stop', 'Stop'), run: () => control('stop') });
+    offered.push({ id: 'stop', label: t('factory.stop', 'Stop'), run: stop });
   }
   // Last: a run that cannot go on until something outside it changes.
   offered.push(hold.action);
@@ -434,6 +440,7 @@ export function useFactoryRunActions(
         {lint.dialog}
         {closePr.dialog}
         {hold.dialog}
+        {retry.dialog}
       </>
     ),
   };

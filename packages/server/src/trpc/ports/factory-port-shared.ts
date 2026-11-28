@@ -27,6 +27,7 @@ import {
   createFactorySettingsService,
   type FactorySettingsError,
 } from '../../services/factory/factory-settings.js';
+import type { KeptWorktree } from '../../services/factory/factory-thread-requests.js';
 import { rescheduleFactory } from '../../services/factory/factory-watcher.js';
 
 const STATUS: Record<'not-found' | 'forbidden' | 'invalid' | 'storage', 400 | 403 | 404 | 500> = {
@@ -60,9 +61,19 @@ export function settingsFailure(error: FactorySettingsError): ApiFailure {
   return failure(STATUS[error.kind], error.message);
 }
 
-export function controlFailure(error: FactoryRunControlError): ApiFailure {
+/**
+ * A run control's failure. A retry refused for the unsaved work of the run's
+ * earlier worktrees carries them, so the member's retry can offer to discard
+ * them (an agent's control only sees the 409).
+ */
+export type RunControlFailure = ApiFailure & { unsavedWork?: KeptWorktree[] };
+
+export function controlFailure(error: FactoryRunControlError): RunControlFailure {
   if (error.kind === 'storage') return storageFailure(error);
   if (error.kind === 'github') return failure(502, error.message);
+  if (error.kind === 'unsaved-work') {
+    return { ...failure(409, error.message), unsavedWork: error.worktrees };
+  }
   return failure(error.kind === 'not-found' ? 404 : 409, error.message);
 }
 

@@ -6,14 +6,15 @@
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import type { Thread } from '@funny/shared';
-import type { FactoryQueueLane } from '@funny/shared/contracts/factory';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { FactoryQueueLane, FactoryUnsavedWorktree } from '@funny/shared/contracts/factory';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildFactoryRun } from '@/data/factory/testing';
 import { buildThread } from '@/data/threads/testing';
+import { LeftViewScope } from '@/hooks/use-left-view';
 import type { FactoryQueueRun, FactoryRun, FactorySettings } from '@/lib/api/factory';
 
 const mocks = ((): {
@@ -27,6 +28,8 @@ const mocks = ((): {
   markDone: ReturnType<typeof vi.fn>;
   hold: ReturnType<typeof vi.fn>;
   release: ReturnType<typeof vi.fn>;
+  /** Runs whose retry the server answers with unsaved work, unless discarding. */
+  unsaved: Record<string, FactoryUnsavedWorktree[]>;
 } => ({
   queue: [],
   lanes: [],
@@ -38,6 +41,7 @@ const mocks = ((): {
   markDone: vi.fn(),
   hold: vi.fn(),
   release: vi.fn(),
+  unsaved: {},
 }))();
 
 mock.module('@/data/factory/hooks', () => ({
@@ -76,6 +80,13 @@ mock.module('@/data/factory/actions', () => ({
   controlFactoryRun: (...args: unknown[]) => {
     mocks.control(...args);
     return okAsync(null);
+  },
+  retryFactoryRun: (projectId: string, runId: string, discardUnsaved = false) => {
+    mocks.control(discardUnsaved ? 'retry-discard' : 'retry', projectId, runId);
+    const worktrees = discardUnsaved ? undefined : mocks.unsaved[runId];
+    return okAsync(
+      worktrees ? { outcome: 'unsaved-work', worktrees } : { outcome: 'retried', run: null },
+    );
   },
   emptyFactory: () => okAsync({ cleared: 0, stopped: 0 }),
 }));
@@ -149,6 +160,7 @@ beforeEach(() => {
   mocks.control = vi.fn();
   mocks.hold = vi.fn();
   mocks.release = vi.fn();
+  mocks.unsaved = {};
   useFactoryViewStore.setState({ layout: 'list', hiddenColumns: [] });
   localStorage.clear();
 });
@@ -483,6 +495,33 @@ describe('FactoryBoard', () => {
     expect(String(mocks.navigate.mock.calls[0]?.[0])).toContain('/threads/t-triage');
   });
 
+  // Opening a thread from the queue must keep the queue as a column beside
+  // the thread, not drop the factory view for the thread list.
+  test('in the factory view, the card opens its thread beside the queue', () => {
+    const run = queueRun('r1', 'needs_info', {
+      triage: { decision: 'needs_info', at: recent(), threadId: 't-triage', items: ['Which?'] },
+    });
+    render(
+      <MemoryRouter>
+        <TooltipProvider delay={0}>
+          <LeftViewScope value="factory">
+            <FactoryBoard
+              runs={[run]}
+              projectNameById={new Map([['p1', 'funny']])}
+              now={Date.now()}
+              singleProjectId={null}
+              onSelect={mocks.navigate}
+            />
+          </LeftViewScope>
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId('factory-board-last-thread-r1'));
+    const target = String(mocks.navigate.mock.calls[0]?.[0]);
+    expect(target).toContain('/threads/t-triage');
+    expect(target).toContain('left=factory');
+  });
+
   test('the card links the latest thread the run started: the reviewer after the implementer', () => {
     mocks.threads['t-impl'] = buildThread({ id: 't-impl', title: '[Factory] #434 Thread recap' });
     const run = queueRun('r1', 'reviewing', {
@@ -790,6 +829,65 @@ describe('state dot and selection', () => {
     fireEvent.click(screen.getByTestId('factory-bulk-stop'));
     fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
     expect(mocks.control.mock.calls.at(-1)).toEqual(['stop', 'p1', 'busy']);
+  });
+
+  // Several picked runs whose earlier worktrees hold unsaved work are asked
+  // about once, together; the others are retried at once.
+  test('retrying picked runs asks once to discard the unsaved work of the blocked ones', async () => {
+    mocks.queue = [
+      queueRun('clean', 'failed'),
+      queueRun('dirty-a', 'failed', { issueNumber: 2138, issueTitle: 'IndexedDB closed' }),
+      queueRun('dirty-b', 'failed', { issueNumber: 2142, issueTitle: 'NetworkFailure' }),
+    ];
+    mocks.unsaved = {
+      'dirty-a': [
+        { worktreePath: '/wt/factory-issue-2138', dirtyFileCount: 2, unpushedCommitCount: 0 },
+      ],
+      'dirty-b': [
+        { worktreePath: '/wt/factory-issue-2142', dirtyFileCount: 5, unpushedCommitCount: 1 },
+      ],
+    };
+    render(
+      <MemoryRouter initialEntries={['/factory?view=board']}>
+        <TooltipProvider>
+          <FactoryQueueView />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+    for (const id of ['clean', 'dirty-a', 'dirty-b']) {
+      fireEvent.click(screen.getByTestId(`factory-board-select-${id}`));
+    }
+    fireEvent.click(screen.getByTestId('factory-bulk-retry'));
+
+    // One dialog, naming both blocked runs and what each worktree holds.
+    const list = await screen.findByTestId('factory-discard-retry-list');
+    expect(within(list).getByTestId('factory-discard-retry-run-dirty-a')).toHaveTextContent(
+      '#2138 IndexedDB closed',
+    );
+    expect(within(list).getByTestId('factory-discard-retry-run-dirty-b')).toHaveTextContent(
+      'factory-issue-2142: 5 uncommitted file(s), 1 unpushed commit(s)',
+    );
+    expect(within(list).queryByTestId('factory-discard-retry-run-clean')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('factory-discard-retry-list')).toBeNull());
+    expect(mocks.control.mock.calls.filter(([action]) => action === 'retry-discard')).toEqual([
+      ['retry-discard', 'p1', 'dirty-a'],
+      ['retry-discard', 'p1', 'dirty-b'],
+    ]);
+  });
+
+  test('cancelling the discard leaves the blocked runs alone', async () => {
+    mocks.unsaved = {
+      'dirty-a': [{ worktreePath: '/wt/a', dirtyFileCount: 1, unpushedCommitCount: 0 }],
+    };
+    renderBoard([queueRun('dirty-a', 'failed')]);
+    fireEvent.click(screen.getByTestId('factory-board-more-dirty-a'));
+    fireEvent.click(await screen.findByTestId('factory-board-retry-dirty-a'));
+    await screen.findByTestId('factory-discard-retry-list');
+    fireEvent.click(screen.getByTestId('confirm-dialog-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('factory-discard-retry-list')).toBeNull());
+    expect(mocks.control.mock.calls).toEqual([['retry', 'p1', 'dirty-a']]);
   });
 });
 

@@ -71,6 +71,7 @@ import type {
   FactoryQueueRun,
   FactoryApprovalRequest,
   FactoryReplacedPrClose,
+  FactoryRetryResult,
   FactoryRun,
   FactorySettings,
   FactorySubmitResult,
@@ -473,8 +474,17 @@ export interface FactoryPort {
   queueLanes(userId: string): PortResult<FactoryQueueLane[]>;
   /** Stop one run of the caller's factory and its agent threads; audited. */
   stopRun(userId: string, projectId: string, runId: string): PortResult<FactoryRun>;
-  /** Put a failed (or waiting) run of the caller's factory back in flight; audited. */
-  retryRun(userId: string, projectId: string, runId: string): PortResult<FactoryRun>;
+  /**
+   * Put a failed (or waiting) run of the caller's factory back in flight;
+   * audited. Answers `unsaved-work` (nothing changed) when the run's earlier
+   * worktrees hold work, unless `discardUnsaved`.
+   */
+  retryRun(
+    userId: string,
+    projectId: string,
+    runId: string,
+    options: { discardUnsaved: boolean },
+  ): PortResult<FactoryRetryResult>;
   /** Open a parked too-large run's proposed parts as issues; the run ends `done`. */
   splitRun(userId: string, projectId: string, runId: string): PortResult<FactoryRun>;
   /**

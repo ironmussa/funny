@@ -51,8 +51,13 @@ import { threads } from '../../db/schema.js';
 import { log } from '../../lib/logger.js';
 import { NO_CHANGE_REASON, NOT_PUSHED_REASON } from './factory-action-provider.js';
 import { forgetOwnerFollowUp, ownerFollowUpAt } from './factory-follow-ups.js';
-import type { FactoryCloseOutcome, FactoryPullRequestRef } from './factory-pull-requests.js';
+import {
+  prNumberOf,
+  type FactoryCloseOutcome,
+  type FactoryPullRequestRef,
+} from './factory-pull-requests.js';
 import { replacedPullRequest, type ReplacedPullRequest } from './factory-replaced-pr.js';
+import { retryResumesAtCi, type ReadPullHead } from './factory-retry-resume.js';
 import { factoryRunBranch, RETRYABLE_STATES } from './factory-runs-model.js';
 import {
   createFactoryRunsRepository,
@@ -80,11 +85,28 @@ import {
   stopFactoryFlow,
 } from './factory-watcher.js';
 
-export type FactoryRunControlError = {
-  /** `github`: GitHub refused or could not be reached; nothing of the run changed. */
-  kind: 'not-found' | 'conflict' | 'storage' | 'github';
-  message: string;
-};
+export type FactoryRunControlError =
+  | {
+      /** `github`: GitHub refused or could not be reached; nothing of the run changed. */
+      kind: 'not-found' | 'conflict' | 'storage' | 'github';
+      message: string;
+    }
+  | {
+      /**
+       * A retry refused because the run's earlier worktrees hold uncommitted
+       * changes or unpushed commits. The member may retry again discarding
+       * them (`discardUnsaved`); nothing of the run changed.
+       */
+      kind: 'unsaved-work';
+      message: string;
+      worktrees: KeptWorktree[];
+    };
+
+/** What a retry may do to the worktrees of the run's earlier attempt. */
+export interface FactoryRetryOptions {
+  /** Remove them even with uncommitted changes (the member confirmed it). */
+  discardUnsaved?: boolean;
+}
 
 /** The refusal of an approval that names another commit than the held one. */
 const HELD_COMMIT_CHANGED =
@@ -185,7 +207,7 @@ const unmarkIssueOnHold = (run: FactoryRunView) =>
  */
 async function replacedPullRequestRef(
   run: FactoryRunView,
-  replaced: ReplacedPullRequest,
+  replaced: Pick<ReplacedPullRequest, 'number' | 'branch'>,
 ): Promise<FactoryPullRequestRef | null> {
   const factory = await getWatchedFactory(run.factoryId);
   if (!factory || !factoryGithubPort()) return null;
@@ -198,6 +220,17 @@ async function replacedPullRequestRef(
     userId: factory.userId,
     projectId: factory.projectId,
   };
+}
+
+/** The head commit of the run's own pull request now, as its enabler reads it; null when unknown. */
+async function runPullHead(run: FactoryRunView): Promise<string | null> {
+  const number = prNumberOf(run.prUrl);
+  const github = factoryGithubPort();
+  if (number === null || !github) return null;
+  const ref = await replacedPullRequestRef(run, { number, branch: factoryRunBranch(run) });
+  if (!ref) return null;
+  const head = await github.pullRequests.pullHead(ref);
+  return head.isOk() ? head.value.sha : null;
 }
 
 /** A reopen the unique index refused: another run of the issue is in flight. */
@@ -274,8 +307,12 @@ export function keepsItsCheckout(
   return thread.mode !== 'worktree' || thread.runtime === 'sandbox';
 }
 
-/** Why a retry cannot start: worktrees it could not free hold the run's branch. */
-function keptWorktreesConflict(kept: KeptWorktree[]): FactoryRunControlError {
+/**
+ * Why a retry cannot start: worktrees it could not free hold the run's branch.
+ * When some hold work (not only a runner that did not answer) and the retry
+ * did not already discard it, the member is offered to discard it.
+ */
+function keptWorktreesConflict(kept: KeptWorktree[], discarded: boolean): FactoryRunControlError {
   const where = kept
     .map((k) =>
       k.dirtyFileCount > 0 || k.unpushedCommitCount > 0
@@ -283,10 +320,11 @@ function keptWorktreesConflict(kept: KeptWorktree[]): FactoryRunControlError {
         : `${k.worktreePath} (its runner did not answer)`,
     )
     .join(', ');
-  return {
-    kind: 'conflict',
-    message: `Not retried: the run's earlier worktree could not be removed without losing work: ${where}. Save or remove it, then retry.`,
-  };
+  const message = `Not retried: the run's earlier worktree could not be removed without losing work: ${where}. Save or remove it, then retry.`;
+  const holdsWork = kept.some((k) => k.dirtyFileCount > 0 || k.unpushedCommitCount > 0);
+  return holdsWork && !discarded
+    ? { kind: 'unsaved-work', message, worktrees: kept }
+    : { kind: 'conflict', message };
 }
 
 /**
@@ -297,6 +335,7 @@ function keptWorktreesConflict(kept: KeptWorktree[]): FactoryRunControlError {
 const freedForRetry = (
   run: FactoryRunView,
   kept: string[],
+  { discardUnsaved = false }: FactoryRetryOptions = {},
 ): ResultAsync<undefined, FactoryRunControlError> => {
   const ports = factoryRunnerPorts();
   // A run in flight goes on with its worktree: only a stopped attempt's are removed.
@@ -308,9 +347,10 @@ const freedForRetry = (
       { runBranch: factoryRunBranch(run), threadIds: run.threadIds },
       kept,
       factoryBrowserEvents(),
+      { discardUnsaved },
     ),
   ).andThen((left) =>
-    left.length === 0 ? okAsync(undefined) : errAsync(keptWorktreesConflict(left)),
+    left.length === 0 ? okAsync(undefined) : errAsync(keptWorktreesConflict(left, discardUnsaved)),
   );
 };
 
@@ -371,6 +411,48 @@ function releaseHeldRun(
   );
 }
 
+/**
+ * What a retry keeps: the implement thread by default; every thread and the
+ * run's journal when it resumes at CI that could not run (`retryResumesAtCi`).
+ */
+async function retryPlan(
+  run: FactoryRunView,
+  readPullHead: ReadPullHead<FactoryRunView>,
+): Promise<{ kept: string[]; keepJournal: boolean }> {
+  const kept = await keptOnRetry(run);
+  const atCi = await retryResumesAtCi(run, kept, readPullHead);
+  return atCi ? { kept: [...run.threadIds], keepJournal: true } : { kept, keepJournal: false };
+}
+
+/** Put a failed or parked run back in flight, as a retry does. */
+function reopenRun(
+  runs: FactoryRuns,
+  run: FactoryRunView,
+  options: FactoryRetryOptions,
+  readPullHead: ReadPullHead<FactoryRunView> = runPullHead,
+): ResultAsync<undefined, FactoryRunControlError> {
+  return ResultAsync.fromSafePromise(retryPlan(run, readPullHead)).andThen(
+    ({ kept, keepJournal }) =>
+      freedForRetry(run, kept, options)
+        .andThen(() => runs.reopen(run, kept, { keepJournal }).mapErr(reopenRefused))
+        .andThen((outcome) => {
+          // Queued: every slot is taken, and the run is first in line for the next one.
+          if (outcome === 'reopened' || outcome === 'queued') {
+            return ResultAsync.fromSafePromise(
+              archiveReplacedFactoryThreads(
+                run.threadIds.filter((id) => !kept.includes(id)),
+                factoryBrowserEvents(),
+              ),
+            ).map(() => undefined);
+          }
+          return errAsync<undefined, FactoryRunControlError>({
+            kind: 'conflict',
+            message: 'Only a failed run, or one waiting for you, can be retried.',
+          });
+        }),
+  );
+}
+
 export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
   /** The run, when it belongs to `factoryId`. */
   const runOf = (factoryId: string, runId: string) =>
@@ -401,27 +483,8 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       .mapErr(storage)
       .andThen((run) => (run ? okAsync(run) : errAsync(notFound)));
 
-  /** Put a failed or parked run back in flight, as a retry does. */
-  const reopened = (run: FactoryRunView): ResultAsync<undefined, FactoryRunControlError> =>
-    ResultAsync.fromSafePromise(keptOnRetry(run)).andThen((kept) =>
-      freedForRetry(run, kept)
-        .andThen(() => runs.reopen(run, kept).mapErr(reopenRefused))
-        .andThen((outcome) => {
-          // Queued: every slot is taken, and the run is first in line for the next one.
-          if (outcome === 'reopened' || outcome === 'queued') {
-            return ResultAsync.fromSafePromise(
-              archiveReplacedFactoryThreads(
-                run.threadIds.filter((id) => !kept.includes(id)),
-                factoryBrowserEvents(),
-              ),
-            ).map(() => undefined);
-          }
-          return errAsync<undefined, FactoryRunControlError>({
-            kind: 'conflict',
-            message: 'Only a failed run, or one waiting for you, can be retried.',
-          });
-        }),
-    );
+  const reopened = (run: FactoryRunView, options: FactoryRetryOptions = {}) =>
+    reopenRun(runs, run, options);
 
   return {
     stop(
@@ -454,11 +517,15 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       );
     },
 
-    retry(factoryId: string, runId: string): ResultAsync<FactoryRunView, FactoryRunControlError> {
+    retry(
+      factoryId: string,
+      runId: string,
+      options: FactoryRetryOptions = {},
+    ): ResultAsync<FactoryRunView, FactoryRunControlError> {
       return runOf(factoryId, runId)
         .andThen((run) =>
           // A run parked on its issue (or its spec) has done no work to keep: it is triaged again.
-          PARKED_BEFORE_WORK.has(run.state) ? retriaged(run) : reopened(run),
+          PARKED_BEFORE_WORK.has(run.state) ? retriaged(run) : reopened(run, options),
         )
         .andThen(() => {
           wake(factoryId);

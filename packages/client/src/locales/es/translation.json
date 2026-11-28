@@ -2155,7 +2155,11 @@
       "declinedNote": "No se aprobó nada. La ejecución sigue esperando su especificación."
     },
     "sending": "Enviando {{count}} issue(s) a la fábrica…",
-    "sendingDesc": "Síguelo en Actividad."
+    "sendingDesc": "Síguelo en Actividad.",
+    "discardRetryTitle": "¿Descartar el trabajo sin guardar y reintentar {{count}} ejecución(es)?",
+    "discardRetryBody": "El intento anterior de estas ejecuciones dejó trabajo en su worktree. Reintentar elimina el worktree: se borran sus cambios sin commit. Los commits se quedan en sus ramas.",
+    "discardRetry": "Descartar y reintentar",
+    "discardRetryCounts": "{{files}} archivo(s) sin commit, {{commits}} commit(s) sin push"
   },
   "projectSecrets": {
     "title": "Secretos",

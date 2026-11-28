@@ -48,8 +48,8 @@ export const factoryApi = {
   listQueueLanes: () => trpcCall(() => procedures.queueLanes.query()),
   stopRun: (projectId: string, runId: string) =>
     trpcCall(() => procedures.stopRun.mutate({ projectId, runId })),
-  retryRun: (projectId: string, runId: string) =>
-    trpcCall(() => procedures.retryRun.mutate({ projectId, runId })),
+  retryRun: (projectId: string, runId: string, discardUnsaved = false) =>
+    trpcCall(() => procedures.retryRun.mutate({ projectId, runId, discardUnsaved })),
   splitRun: (projectId: string, runId: string) =>
     trpcCall(() => procedures.splitRun.mutate({ projectId, runId })),
   approveMerge: (projectId: string, runId: string, expectedSha: string) =>

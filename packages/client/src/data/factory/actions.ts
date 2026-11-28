@@ -2,6 +2,7 @@ import type {
   FactoryApprovalRequest,
   FactoryFlowSetupView,
   FactoryReplacedPrClose,
+  FactoryRetryResult,
   FactoryRunRoute,
 } from '@funny/shared/contracts/factory';
 import type { DomainError } from '@funny/shared/errors';
@@ -64,24 +65,38 @@ export function saveFactorySettings(
 }
 
 /**
- * Stop, retry or split one run of the caller's factory. Not optimistic: the
- * server decides whether the run can still be controlled, and its answer is
- * recorded. The caller shows the error.
+ * Stop or split one run of the caller's factory. Not optimistic: the server
+ * decides whether the run can still be controlled, and its answer is
+ * recorded. The caller shows the error. A retry goes through `retryFactoryRun`.
  */
 export function controlFactoryRun(
-  action: 'stop' | 'retry' | 'split',
+  action: 'stop' | 'split',
   projectId: string,
   runId: string,
   layer: DataLayer = getDataLayer(),
 ): ResultAsync<FactoryRun, DomainError> {
-  const call = {
-    stop: factoryApi.stopRun,
-    retry: factoryApi.retryRun,
-    split: factoryApi.splitRun,
-  }[action];
+  const call = action === 'stop' ? factoryApi.stopRun : factoryApi.splitRun;
   return call(projectId, runId).map((run) => {
     writeFactoryRun(projectId, run, layer);
     return run;
+  });
+}
+
+/**
+ * Retry one run of the caller's factory. Not optimistic. When the run's
+ * earlier worktrees hold unsaved work the server retries nothing and answers
+ * `unsaved-work`; retrying again with `discardUnsaved` (after the member
+ * agreed) removes them. The caller shows the error.
+ */
+export function retryFactoryRun(
+  projectId: string,
+  runId: string,
+  discardUnsaved = false,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<FactoryRetryResult, DomainError> {
+  return factoryApi.retryRun(projectId, runId, discardUnsaved).map((result) => {
+    if (result.outcome === 'retried') writeFactoryRun(projectId, result.run, layer);
+    return result;
   });
 }
 

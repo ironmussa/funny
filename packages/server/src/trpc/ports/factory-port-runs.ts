@@ -21,6 +21,7 @@ import { withLaneConflicts } from './factory-port-lanes.js';
 import {
   controlFailure,
   reschedule,
+  type RunControlFailure,
   settingsFailure,
   storageFailure,
   type FactoryPortDeps,
@@ -200,6 +201,8 @@ interface RunControlOptions {
   reason?: string;
   /** The spec draft's revision the member was shown (`approve-spec` only). */
   revision?: number;
+  /** Remove the earlier attempt's worktrees even with unsaved work (`retry` only). */
+  discardUnsaved?: boolean;
 }
 
 /**
@@ -217,13 +220,19 @@ export function createRunControl(
     userId: string,
     projectId: string,
     runId: string,
-    { expectedSha = '', askedByThread, reason = '', revision = -1 }: RunControlOptions = {},
-  ): ResultAsync<FactoryRunView, ApiFailure> =>
+    {
+      expectedSha = '',
+      askedByThread,
+      reason = '',
+      revision = -1,
+      discardUnsaved = false,
+    }: RunControlOptions = {},
+  ): ResultAsync<FactoryRunView, RunControlFailure> =>
     ownFactory(userId, projectId)
       .andThen((factoryId) => {
         const run = {
           stop: () => control.stop(userId, factoryId, runId).map(withoutSha),
-          retry: () => control.retry(factoryId, runId).map(withoutSha),
+          retry: () => control.retry(factoryId, runId, { discardUnsaved }).map(withoutSha),
           split: () => control.split(factoryId, runId).map(withoutSha),
           'approve-merge': () => control.approveMerge(userId, factoryId, runId, expectedSha),
           'mark-done': () => control.markDone(factoryId, runId).map(withoutSha),
@@ -252,6 +261,7 @@ export function createRunControl(
             ...(sha && { sha }),
             ...(reason && { reason }),
             ...(askedByThread && { askedByThread }),
+            ...(discardUnsaved && { discardedUnsaved: true }),
           },
         });
         void recordRunControl(
@@ -275,6 +285,8 @@ export function createRunControl(
           );
       })
       .orTee((error) => {
+        // Nothing was tried yet: the member is asked whether to discard the work.
+        if ('unsavedWork' in error && error.unsavedWork && !askedByThread) return;
         // The run's issue, when the run can still be read, names the failed action.
         void runs
           .get(runId)
@@ -396,8 +408,23 @@ export function runPortMethods(
       return controlled('stop', userId, projectId, runId);
     },
 
-    async retryRun(userId, projectId, runId) {
-      return controlled('retry', userId, projectId, runId);
+    async retryRun(userId, projectId, runId, { discardUnsaved }) {
+      return controlled('retry', userId, projectId, runId, { discardUnsaved })
+        .map((run) => ({ outcome: 'retried' as const, run }))
+        .orElse((error) =>
+          error.unsavedWork
+            ? okAsync({
+                outcome: 'unsaved-work' as const,
+                worktrees: error.unsavedWork.map(
+                  ({ worktreePath, dirtyFileCount, unpushedCommitCount }) => ({
+                    worktreePath,
+                    dirtyFileCount,
+                    unpushedCommitCount,
+                  }),
+                ),
+              })
+            : errAsync<never, ApiFailure>(error),
+        );
     },
 
     async splitRun(userId, projectId, runId) {

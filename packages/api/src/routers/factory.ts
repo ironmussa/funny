@@ -10,6 +10,7 @@ import {
   factoryLaneInput,
   factoryLintCleanupInput,
   factoryProjectInput,
+  factoryRetryRunInput,
   factoryRunInput,
   factorySetupIdInput,
   factoryTriggerInput,
@@ -70,9 +71,13 @@ export const factoryRouter = router({
       unwrap(await ctx.ports.factory.stopRun(ctx.userId, input.projectId, input.runId)),
     ),
   retryRun: projectProcedure('steer', CONTROL_FORBIDDEN)
-    .input(factoryRunInput)
+    .input(factoryRetryRunInput)
     .mutation(async ({ ctx, input }) =>
-      unwrap(await ctx.ports.factory.retryRun(ctx.userId, input.projectId, input.runId)),
+      unwrap(
+        await ctx.ports.factory.retryRun(ctx.userId, input.projectId, input.runId, {
+          discardUnsaved: input.discardUnsaved ?? false,
+        }),
+      ),
     ),
   // Splitting a run parked as too large opens its parts as issues in the
   // caller's name and queues them: the same `steer` as retrying it.

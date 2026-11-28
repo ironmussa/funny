@@ -2,7 +2,9 @@
  * Several factory runs picked on the board (each card's checkbox) and the
  * actions they share: retry the ones a retry is offered for, stop the ones
  * that have not ended (after a confirmation). Each run is asked on its own,
- * with the same per-run checks as its card's menu; the server decides.
+ * with the same per-run checks as its card's menu; the server decides. The
+ * selected runs whose retry would lose unsaved work are asked about together,
+ * in one dialog (`useFactoryRetry`).
  */
 import type { DomainError } from '@funny/shared/errors';
 import { RotateCcw, Square, X } from 'lucide-react';
@@ -10,6 +12,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { useFactoryRetry } from '@/components/thread/FactoryRetryDialog';
 import { canRetryFactoryRun, canStopFactoryRun } from '@/components/thread/FactoryRunControls';
 import { Button } from '@/components/ui/button';
 import { controlFactoryRun } from '@/data/factory/actions';
@@ -46,13 +49,13 @@ export function useFactoryRunSelection(runs: readonly FactoryQueueRun[] | undefi
   return { selectedIds, selectedRuns, toggle, clear };
 }
 
-async function runBulk(action: BulkAction, runs: readonly FactoryQueueRun[]): Promise<void> {
+async function stopBulk(runs: readonly FactoryQueueRun[]): Promise<void> {
   const results = await Promise.all(
-    runs.map((run) => controlFactoryRun(action, run.projectId, run.id)),
+    runs.map((run) => controlFactoryRun('stop', run.projectId, run.id)),
   );
   const errors = results.flatMap((result): DomainError[] => (result.isErr() ? [result.error] : []));
   metric('factory.bulk_action', runs.length, {
-    attributes: { action, failed: String(errors.length) },
+    attributes: { action: 'stop', failed: String(errors.length) },
   });
   // One toast for the batch, not one per run.
   if (errors[0]) toastError(errors[0], 'factory');
@@ -67,11 +70,14 @@ export function FactoryBulkActions({
 }) {
   const { t } = useTranslation();
   const [confirmingStop, setConfirmingStop] = useState(false);
-  if (runs.length === 0) return null;
+  const retry = useFactoryRetry();
+  // The discard confirmation outlives the selection the retry cleared.
+  if (runs.length === 0) return retry.dialog;
   const toRetry = runsForBulkAction(runs, 'retry');
   const toStop = runsForBulkAction(runs, 'stop');
-  const apply = (action: BulkAction, targets: FactoryQueueRun[]) => {
-    void runBulk(action, targets);
+  const retrySelected = () => {
+    retry.retry(toRetry.map((run) => ({ projectId: run.projectId, run })));
+    metric('factory.bulk_action', toRetry.length, { attributes: { action: 'retry' } });
     onClear();
   };
 
@@ -89,7 +95,7 @@ export function FactoryBulkActions({
         variant="ghost"
         disabled={toRetry.length === 0}
         data-testid="factory-bulk-retry"
-        onClick={() => apply('retry', toRetry)}
+        onClick={retrySelected}
       >
         <RotateCcw className="icon-sm" />
         {t('factoryBoard.selection.retry', 'Retry ({{count}})', { count: toRetry.length })}
@@ -129,9 +135,11 @@ export function FactoryBulkActions({
         onCancel={() => setConfirmingStop(false)}
         onConfirm={() => {
           setConfirmingStop(false);
-          apply('stop', toStop);
+          void stopBulk(toStop);
+          onClear();
         }}
       />
+      {retry.dialog}
     </div>
   );
 }

@@ -88,11 +88,15 @@ export function parkedOperations() {
      *
      * The run's journal is cleared: the reopened attempt replays `threadIds`
      * by call order (the steps the retry or take-over chose), then journals
-     * its own executions for a resume after a restart.
+     * its own executions for a resume after a restart. With `keepJournal` it
+     * is kept instead, and the attempt resumes like a run after a restart:
+     * the steps that succeeded are not run again, and the one that failed is
+     * (a retry of CI that could not run, on the same commit).
      */
     reopen(
       run: Pick<FactoryRunView, 'id' | 'factoryId'>,
       threadIds: string[],
+      { keepJournal = false }: { keepJournal?: boolean } = {},
     ): ResultAsync<'reopened' | 'queued' | 'not-reopenable', FactoryRunsError> {
       const reopening = {
         // Marks a run with a history: a flow that cannot start again fails it, never drops it.
@@ -102,8 +106,10 @@ export function parkedOperations() {
         threadIds: JSON.stringify(threadIds),
         failureReason: null,
       };
-      const clearJournal = () =>
-        db.delete(workflowNodeExecutions).where(eq(workflowNodeExecutions.runId, run.id));
+      const clearJournal = async () => {
+        if (keepJournal) return;
+        await db.delete(workflowNodeExecutions).where(eq(workflowNodeExecutions.runId, run.id));
+      };
       return withFreeSlot(run.factoryId, async () => {
         const reopened = await updateFromParked(
           run.id,

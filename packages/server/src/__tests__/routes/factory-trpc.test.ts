@@ -173,7 +173,10 @@ describe('factory over tRPC', () => {
 
     const failed = await seededRun('failed');
     const retried = await mutate('alice', 'retryRun', { projectId: 'p1', runId: failed.id });
-    expect(retried).toMatchObject({ status: 200, body: { state: 'queued' } });
+    expect(retried).toMatchObject({
+      status: 200,
+      body: { outcome: 'retried', run: { state: 'queued' } },
+    });
   });
 
   test('approving a held high-risk merge retries the run, and each control shows in activities', async () => {

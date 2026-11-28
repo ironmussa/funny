@@ -48,6 +48,29 @@ export const factoryProjectInput = z.object({ projectId }).strict();
 export const factoryRunInput = z.object({ projectId, runId: z.string().min(1) }).strict();
 
 /**
+ * Retry one run. `discardUnsaved`: the member confirmed losing the uncommitted
+ * changes the run's earlier worktrees hold, so the retry removes them anyway.
+ */
+export const factoryRetryRunInput = z
+  .object({ projectId, runId: z.string().min(1), discardUnsaved: z.boolean().optional() })
+  .strict();
+
+/** A worktree of a run's earlier attempt that holds work a retry would lose. */
+export interface FactoryUnsavedWorktree {
+  worktreePath: string;
+  dirtyFileCount: number;
+  unpushedCommitCount: number;
+}
+
+/**
+ * What a retry did: the run back in flight, or nothing, because the run's
+ * earlier worktrees hold unsaved work the member has to agree to discard.
+ */
+export type FactoryRetryResult =
+  | { outcome: 'retried'; run: FactoryRun }
+  | { outcome: 'unsaved-work'; worktrees: FactoryUnsavedWorktree[] };
+
+/**
  * What closing a replaced run's pull request did. `merged`: it had been
  * merged, so nothing was closed and its branch was left alone.
  */

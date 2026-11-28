@@ -2121,7 +2121,11 @@
       "declinedNote": "Nada foi aprovado. A execução ainda aguarda sua especificação."
     },
     "sending": "Enviando {{count}} issue(s) para a fábrica…",
-    "sendingDesc": "Acompanhe em Atividade."
+    "sendingDesc": "Acompanhe em Atividade.",
+    "discardRetryTitle": "Descartar o trabalho não salvo e tentar de novo {{count}} execução(ões)?",
+    "discardRetryBody": "A tentativa anterior destas execuções deixou trabalho na sua worktree. Tentar de novo remove a worktree: as alterações sem commit são apagadas. Os commits ficam nas suas branches.",
+    "discardRetry": "Descartar e tentar de novo",
+    "discardRetryCounts": "{{files}} arquivo(s) sem commit, {{commits}} commit(s) sem push"
   },
   "projectSecrets": {
     "title": "Segredos",

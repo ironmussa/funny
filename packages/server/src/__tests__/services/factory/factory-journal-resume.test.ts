@@ -246,4 +246,34 @@ describe('reopening a run', () => {
     expect((await runs.reopen(run, ['t-1']))._unsafeUnwrap()).toBe('reopened');
     expect((await journal.load(run.id))._unsafeUnwrap()).toEqual([]);
   });
+
+  test('a retry that resumes at CI keeps the journal, so the steps that succeeded are not run again', async () => {
+    const settings = createFactorySettingsService();
+    (await settings.save('alice', 'p1', { enabled: true }))._unsafeUnwrap();
+    const found = await settings.factoryId('alice', 'p1');
+    if (found.isErr() || !found.value) throw new Error('no factory id');
+    const runs = createFactoryRunsRepository();
+    const run = (
+      await runs.start({
+        factoryId: found.value,
+        issueNumber: 8,
+        threadIds: ['t-1'],
+        state: 'working',
+      })
+    )._unsafeUnwrap();
+    const journal = createWorkflowJournalRepository();
+    for (const [nodeId, status] of [
+      ['review', 'succeeded'],
+      ['ci', 'failed'],
+    ] as const) {
+      await journal.record({ runId: run.id, nodeId, visit: '1', attempt: 1, status, startedAt: 1 });
+    }
+    await runs.updateInFlight(run.id, { state: 'failed' });
+
+    expect((await runs.reopen(run, ['t-1'], { keepJournal: true }))._unsafeUnwrap()).toBe(
+      'reopened',
+    );
+    const kept = (await journal.load(run.id))._unsafeUnwrap();
+    expect(kept.map((entry) => entry.nodeId).sort()).toEqual(['ci', 'review']);
+  });
 });

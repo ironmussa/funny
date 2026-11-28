@@ -2162,7 +2162,11 @@
       "declinedNote": "Nothing was approved. The run still waits on its spec."
     },
     "sending": "Sending {{count}} issue(s) to the factory…",
-    "sendingDesc": "Follow it in Activity."
+    "sendingDesc": "Follow it in Activity.",
+    "discardRetryTitle": "Discard unsaved work and retry {{count}} run(s)?",
+    "discardRetryBody": "The earlier attempt of these runs left work in its worktree. Retrying removes the worktree: its uncommitted changes are deleted. Commits stay on their branches.",
+    "discardRetry": "Discard and retry",
+    "discardRetryCounts": "{{files}} uncommitted file(s), {{commits}} unpushed commit(s)"
   },
   "projectSecrets": {
     "title": "Secrets",

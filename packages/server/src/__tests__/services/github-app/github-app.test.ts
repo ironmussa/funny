@@ -17,6 +17,7 @@ const { loadGithubAppConfig, saveGithubApp, deleteGithubApp } =
   await import('../../../services/github-app/app-config.js');
 const { signAppJwt } = await import('@funny/core/github-app');
 const {
+  ACTIONS_RERUN_PERMISSIONS,
   APP_PERMISSIONS,
   CHECK_PUBLISH_PERMISSIONS,
   STATUS_PUBLISH_PERMISSIONS,
@@ -203,6 +204,7 @@ describe('GitHub App token issuer', () => {
     // The App asks for everything a sandbox gets, plus what only the server writes.
     expect(APP_PERMISSIONS).toEqual({
       ...SANDBOX_PERMISSIONS.write,
+      actions: 'write',
       checks: 'write',
       statuses: 'write',
     });
@@ -212,6 +214,18 @@ describe('GitHub App token issuer', () => {
     expect(token.repo).toBe('acme/app');
     const mint = calls.find((c) => c.url.endsWith('/access_tokens'))!;
     expect(mint.body).toEqual({ repositories: ['app'], permissions: CHECK_PUBLISH_PERMISSIONS });
+  });
+
+  test("sandbox tokens never re-run Actions jobs; only the server's re-runner does", async () => {
+    expect(SANDBOX_PERMISSIONS.write.actions).toBe('read');
+    expect(SANDBOX_PERMISSIONS.read.actions).toBe('read');
+    expect(ACTIONS_RERUN_PERMISSIONS).toEqual({ actions: 'write', metadata: 'read' });
+
+    const { issuer, calls } = setup();
+    const token = (await issuer.issueActionsRerunner('acme/app', OWNER_PAT))._unsafeUnwrap();
+    expect(token.repo).toBe('acme/app');
+    const mint = calls.find((c) => c.url.endsWith('/access_tokens'))!;
+    expect(mint.body).toEqual({ repositories: ['app'], permissions: ACTIONS_RERUN_PERMISSIONS });
   });
 
   // Change factory-agent-roles: the `funny/review` status.

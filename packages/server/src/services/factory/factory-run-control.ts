@@ -453,6 +453,21 @@ function reopenRun(
   );
 }
 
+/** Reopen `run` at its CI step when a retry would resume there; false otherwise (`resumeBlockedCi`). */
+function resumeAtCiOnly(
+  runs: FactoryRuns,
+  run: FactoryRunView,
+): ResultAsync<boolean, FactoryRunControlError> {
+  return ResultAsync.fromSafePromise(retryPlan(run, runPullHead)).andThen(
+    ({ kept, keepJournal }) => {
+      if (!keepJournal) return okAsync(false);
+      return freedForRetry(run, kept)
+        .andThen(() => runs.reopen(run, kept, { keepJournal }).mapErr(reopenRefused))
+        .map((outcome) => outcome !== 'not-reopenable');
+    },
+  );
+}
+
 export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
   /** The run, when it belongs to `factoryId`. */
   const runOf = (factoryId: string, runId: string) =>
@@ -531,6 +546,22 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
           wake(factoryId);
           return reread(runId);
         });
+    },
+
+    /**
+     * The factory's own retry of a run parked on CI that a GitHub limit kept
+     * from running, once its checks were re-run (`factory-blocked-ci.ts`).
+     * Unlike a member's retry it only ever resumes at the CI step on the same
+     * commit (`retryResumesAtCi`): true when the run went back in flight (or
+     * to the head of the queue), false when it cannot resume at CI (its head
+     * moved, its checkout is gone, it is no longer parked). It never discards
+     * unsaved work.
+     */
+    resumeBlockedCi(
+      factoryId: string,
+      runId: string,
+    ): ResultAsync<boolean, FactoryRunControlError> {
+      return runOf(factoryId, runId).andThen((run) => resumeAtCiOnly(runs, run));
     },
 
     /**

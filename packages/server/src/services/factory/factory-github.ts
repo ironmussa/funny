@@ -365,6 +365,7 @@ export function createFactoryGithub(
       ownerToken,
       issueCheckPublisher: (repo, token) => tokenIssuer.issueCheckPublisher(repo, token),
       issueStatusPublisher: (repo, token) => tokenIssuer.issueStatusPublisher(repo, token),
+      issueActionsRerunner: (repo, token) => tokenIssuer.issueActionsRerunner(repo, token),
       appId: () => tokenIssuer.appId(),
       fetch: fetchImpl,
     }),

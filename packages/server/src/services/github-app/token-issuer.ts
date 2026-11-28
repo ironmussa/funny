@@ -72,12 +72,24 @@ export const STATUS_PUBLISH_PERMISSIONS: GithubPermissions = {
 };
 
 /**
+ * The only token that may re-run GitHub Actions jobs: the server's, for the
+ * factory to re-run the checks a GitHub limit kept from running (Actions
+ * budget, artifact storage, billing) once that limit is lifted. Never given to
+ * a sandbox or an agent.
+ */
+export const ACTIONS_RERUN_PERMISSIONS: GithubPermissions = {
+  actions: 'write',
+  metadata: 'read',
+};
+
+/**
  * What the App asks for when it is created: the sandbox set plus what only the
- * server writes (checks, commit statuses). Sandbox tokens stay on
- * `SANDBOX_PERMISSIONS`, where both are read-only.
+ * server writes (checks, commit statuses, Actions re-runs). Sandbox tokens stay
+ * on `SANDBOX_PERMISSIONS`, where all three are read-only.
  */
 export const APP_PERMISSIONS: GithubPermissions = {
   ...SANDBOX_PERMISSIONS.write,
+  actions: 'write',
   checks: 'write',
   statuses: 'write',
 };
@@ -234,6 +246,18 @@ export function createGithubAppTokenIssuer(deps: TokenIssuerDeps) {
       ownerToken: string | null,
     ): ResultAsync<RepoToken, IssueError> {
       return issueServerOnly(repo, ownerToken, STATUS_PUBLISH_PERMISSIONS, 'Publishing a status');
+    },
+
+    /**
+     * A token that can only re-run Actions jobs on `repo`
+     * (`ACTIONS_RERUN_PERMISSIONS`), under the same rules. Fails while the
+     * installation has not accepted `actions: write`.
+     */
+    issueActionsRerunner(
+      repo: string,
+      ownerToken: string | null,
+    ): ResultAsync<RepoToken, IssueError> {
+      return issueServerOnly(repo, ownerToken, ACTIONS_RERUN_PERMISSIONS, 'Re-running CI jobs');
     },
 
     /** The connected App's id, for pinning a required check to it; null when none. */

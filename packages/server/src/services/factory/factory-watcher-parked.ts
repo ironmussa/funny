@@ -8,9 +8,12 @@
  * @domain layer: application
  */
 
+import type { FailingCheck } from '@funny/core/github-app';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../lib/logger.js';
+import { serverActivities } from '../activities/server-activities.js';
+import { blockedByGithubLimit, nextBlockedCiStep } from './factory-blocked-ci.js';
 import { flowReadsOf, loadFactoryFlow } from './factory-flow.js';
 import {
   proofAllowsMerge,
@@ -290,6 +293,7 @@ async function reconcileRun(
   if (pr.isErr()) return;
   if (pr.value === 'open') {
     await reproveMovedHead(factory, repo, run, number);
+    await recoverBlockedCi(factory, repo, run, number);
     return;
   }
   const closed = await runs.closeParked(run.id, pr.value);
@@ -304,4 +308,91 @@ async function reconcileRun(
   if (pr.value !== 'merged') return;
   await cleanupMergedFor(deps, factory.userId, threadsOf(run));
   await closeSupersededFor(factory, repo, run.id);
+}
+
+/** When each parked run's blocked checks were last re-run, by run id. */
+const lastReruns = new Map<string, number>();
+
+/**
+ * A run parked at CI that a GitHub limit kept from running: re-run its blocked
+ * checks, then retry it at its CI step once they have a verdict again
+ * (`factory-blocked-ci.ts`). Best effort: anything GitHub does not answer is
+ * looked at again on the next tick.
+ */
+async function recoverBlockedCi(
+  factory: WatchedFactory,
+  repo: string,
+  run: FactoryRunView,
+  number: number,
+): Promise<void> {
+  if (!deps || run.state !== 'waiting_human' || !blockedByGithubLimit(run.failureReason)) {
+    lastReruns.delete(run.id);
+    return;
+  }
+  const github = deps.github.pullRequests;
+  const pr = { repo, number, userId: factory.userId, projectId: factory.projectId };
+  const head = await github.pullHead(pr);
+  if (head.isErr()) return;
+  const ci = await github.ciState(pr);
+  if (ci.isErr()) return;
+  const step = nextBlockedCiStep({
+    reason: run.failureReason,
+    head: head.value.sha,
+    ci: ci.value,
+    lastRerunAt: lastReruns.get(run.id) ?? null,
+    now: Date.now(),
+  });
+  if (step.kind === 'rerun') await rerunBlockedChecks(factory, run, pr, step.checks);
+  else if (step.kind === 'resume') await resumeAtCi(factory, run);
+}
+
+async function rerunBlockedChecks(
+  factory: WatchedFactory,
+  run: FactoryRunView,
+  pr: { repo: string; number: number; userId: string; projectId: string },
+  checks: FailingCheck[],
+): Promise<void> {
+  if (!deps?.github.pullRequests.rerunBlockedChecks) return;
+  // Marked before the call: a refusal is not asked again on every tick.
+  lastReruns.set(run.id, Date.now());
+  const rerun = await deps.github.pullRequests.rerunBlockedChecks(pr, checks);
+  const names = checks.map((check) => check.name).slice(0, 20);
+  await (deps.activities ?? serverActivities).recordServerActivity(
+    {
+      kind: 'factory.ci_rerun',
+      userId: factory.userId,
+      projectId: factory.projectId,
+      title: `Re-ran the checks a GitHub limit blocked on #${pr.number}`,
+      input: { issueNumber: run.issueNumber ?? undefined, prNumber: pr.number, checks: names },
+      origin: 'system',
+    },
+    rerun.isOk() ? { ok: true, effects: [] } : { ok: false, error: rerun.error.message },
+  );
+  if (rerun.isErr()) {
+    log.warn('Issue factory could not re-run the checks a GitHub limit blocked', {
+      namespace: 'factory',
+      runId: run.id,
+      pullRequest: pr.number,
+      error: rerun.error.message,
+    });
+    return;
+  }
+  log.info('Issue factory re-ran the checks a GitHub limit blocked', {
+    namespace: 'factory',
+    runId: run.id,
+    pullRequest: pr.number,
+    workflowRuns: rerun.value,
+  });
+}
+
+async function resumeAtCi(factory: WatchedFactory, run: FactoryRunView): Promise<void> {
+  if (!deps?.resumeBlockedCi) return;
+  const resumed = await deps.resumeBlockedCi(run);
+  if (resumed) lastReruns.delete(run.id);
+  log.info(
+    resumed
+      ? 'Issue factory resumed a run at CI after its blocked checks ran again'
+      : 'Issue factory could not resume a run at CI: it waits for a person',
+    { namespace: 'factory', factoryId: factory.id, runId: run.id, issue: run.issueNumber },
+  );
 }

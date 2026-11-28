@@ -71,6 +71,13 @@ export interface FactoryWatcherDeps {
    * setup service, which reads the watcher's ports.
    */
   reconcileFlowSetups?: () => Promise<void>;
+  /**
+   * Retry a run parked on CI that a GitHub limit kept from running, at its CI
+   * step only (`factory-run-control.ts` `resumeBlockedCi`): true when it went
+   * back in flight. Injected so the watcher does not import the run control,
+   * which imports the watcher. Absent: such runs wait for a person.
+   */
+  resumeBlockedCi?: (run: FactoryRunView) => Promise<boolean>;
   /** Launcher override for tests. */
   launch?: typeof startThreadOnRunner;
   /** Access check override for tests; defaults to `steer` via the server's role resolver. */

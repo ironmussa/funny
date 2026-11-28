@@ -35,6 +35,7 @@ import {
   type BaseDistance,
   type CiState,
   type EnqueueResult,
+  type FailingCheck,
   type GithubCallError,
   type IntegrationProvider,
   type MergeMethod,
@@ -158,6 +159,40 @@ function replacedComment(by: FactoryReplacedBy): string {
 
 const PR_NUMBER = /\/pull\/(\d+)(?:$|[/?#])/;
 
+const WORKFLOW_RUN = /\/actions\/runs\/(\d+)(?:\/|$)/;
+
+/** The GitHub Actions workflow run a check links to (`…/actions/runs/<id>/job/<id>`), or null. */
+export function workflowRunIdOf(url: string | undefined): number | null {
+  const id = url ? Number(WORKFLOW_RUN.exec(url)?.[1]) : NaN;
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+const NO_RERUNNER: FactoryPullRequestError = {
+  kind: 'not-configured',
+  message: 'No Actions re-runner is configured.',
+};
+
+/** Ask GitHub to re-run the failed jobs of each workflow run behind `checks`; answers how many. */
+function rerunFailedJobs(
+  github: ReturnType<typeof createRepoGithub>,
+  repo: string,
+  checks: readonly FailingCheck[],
+): ResultAsync<number, GithubCallError> {
+  const runIds = [
+    ...new Set(
+      checks.flatMap((check) => {
+        const id = workflowRunIdOf(check.url);
+        return id === null ? [] : [id];
+      }),
+    ),
+  ];
+  return ResultAsync.combine(
+    runIds.map((id) =>
+      github.json(repo, 'POST', `/repos/${repo}/actions/runs/${id}/rerun-failed-jobs`),
+    ),
+  ).map(() => runIds.length);
+}
+
 /** The number of a pull request from its URL, or null. */
 export function prNumberOf(url: string | null): number | null {
   const number = url ? Number(PR_NUMBER.exec(url)?.[1]) : NaN;
@@ -259,6 +294,17 @@ export interface FactoryPullRequests {
     pr: FactoryPullRequestRef,
     review: FactoryReviewPublication,
   ): ResultAsync<{ status: boolean }, FactoryPullRequestError>;
+  /**
+   * Re-run the failed jobs of the workflow runs behind `checks` (checks a
+   * GitHub limit kept from running), with a server-only token that may re-run
+   * Actions jobs and nothing else. Answers how many workflow runs were asked;
+   * a check that is not a GitHub Actions job is skipped. Absent (tests): the
+   * re-run is refused.
+   */
+  rerunBlockedChecks?(
+    pr: FactoryPullRequestRef,
+    checks: readonly FailingCheck[],
+  ): ResultAsync<number, FactoryPullRequestError>;
   /** Merges only when the checks are green; otherwise answers `not-green` without acting. */
   merge(
     pr: FactoryPullRequestRef,
@@ -278,6 +324,11 @@ export interface FactoryPullRequestsDeps {
   issueCheckPublisher?(repo: string, ownerToken: string | null): ResultAsync<RepoToken, IssueError>;
   /** A token that may only write commit statuses (`issueStatusPublisher`); absent: no status is set. */
   issueStatusPublisher?(
+    repo: string,
+    ownerToken: string | null,
+  ): ResultAsync<RepoToken, IssueError>;
+  /** A token that may only re-run Actions jobs (`issueActionsRerunner`); absent: nothing is re-run. */
+  issueActionsRerunner?(
     repo: string,
     ownerToken: string | null,
   ): ResultAsync<RepoToken, IssueError>;
@@ -688,6 +739,13 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
         .map(() => undefined)
         .mapErr(callError);
     },
+
+    rerunBlockedChecks: (pr, checks) =>
+      deps.issueActionsRerunner
+        ? rerunFailedJobs(serverOnlyGithub(pr, deps.issueActionsRerunner), pr.repo, checks).mapErr(
+            callError,
+          )
+        : errAsync(NO_RERUNNER),
 
     publishReview(pr, review) {
       const issuer = deps.issueStatusPublisher;

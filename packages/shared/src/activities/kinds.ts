@@ -294,6 +294,18 @@ export const ACTIVITY_KINDS = {
       flowName: z.string().max(64),
     }),
   },
+  // A factory run's checks that a GitHub limit (Actions budget, artifact
+  // storage, billing) kept from running, re-run by the factory on GitHub.
+  'factory.ci_rerun': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({
+      issueNumber: z.number().int().optional(),
+      prNumber: z.number().int(),
+      checks: z.array(z.string().max(256)).max(20),
+    }),
+  },
   // flow-triggers: a schedule occurrence that started no run.
   'factory.trigger_skipped': {
     scope: 'project',

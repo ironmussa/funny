@@ -1,0 +1,268 @@
+/**
+ * @domain subdomain: Thread Management
+ * @domain subdomain-type: core
+ * @domain type: adapter
+ * @domain layer: application
+ * @domain depends: ThreadManager
+ *
+ * Tools of the `funny` MCP server that let an agent read another of its
+ * owner's threads: `funny_read_thread` (the conversation) and
+ * `funny_thread_changes` (what the review panel shows: git state, changed
+ * files, one file's diff). Without them an agent handed a thread link opens it
+ * in the browser.
+ *
+ * Security: only threads of the spawn's user (from the grant, never from the
+ * model) are readable, through `requireThread`'s ownership check; a steer
+ * share or an org membership does not open another user's thread here. The
+ * data channel adds its own check (`refs` in the server's `data-scope.ts`): the
+ * thread must be in this runner's scope, so a sandbox runner reads only its own
+ * thread. A file path is confined to the thread's checkout
+ * (`resolveRepoRelativePath`) before git reads it.
+ */
+
+import {
+  deriveGitSyncState,
+  getDiffSummary,
+  getSingleFileDiff,
+  getStatusSummary,
+  resolveRepoRelativePath,
+} from '@funny/core/git';
+import { z } from 'zod';
+
+import { log } from '../lib/logger.js';
+import { ensureThreadCwd, requireThread } from '../utils/route-helpers.js';
+import type { AgentToolContext, AgentToolDefinition, AgentToolResult } from './agent-mcp-http.js';
+import type { RuntimeThreadRecord } from './server-interfaces.js';
+import { canDoGitOps } from './thread-context.js';
+import { getThreadMessages } from './thread-manager.js';
+
+export const THREAD_TOOL_INSTRUCTIONS =
+  'To read one of your threads — for example when the user pastes a funny thread link ' +
+  '(…/threads/<id>) — use funny_read_thread for its conversation and ' +
+  'funny_thread_changes for its git state, changed files and a file diff (what its ' +
+  'review panel shows). Do not open funny thread links in the browser.';
+
+/** Messages per page when the model gives no `limit`. */
+const DEFAULT_MESSAGE_LIMIT = 30;
+const MAX_MESSAGE_LIMIT = 100;
+/** Characters kept of one message's text. */
+const MAX_MESSAGE_CHARS = 4_000;
+/** Characters kept of one tool call's input. */
+const MAX_TOOL_INPUT_CHARS = 300;
+/** Changed files listed at most. */
+const MAX_LISTED_FILES = 200;
+/** Characters kept of one file diff. */
+const MAX_DIFF_CHARS = 40_000;
+
+/** The thread id in a funny link (`…/threads/<id>`, `/scratch/<id>`) or a bare id. */
+export function parseThreadRef(ref: string): string {
+  const trimmed = ref.trim();
+  const match = trimmed.match(/\/(?:threads|scratch)\/([^/?#\s]+)/);
+  return match ? decodeURIComponent(match[1]) : trimmed;
+}
+
+function truncate(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}… [${text.length - max} more characters]` : text;
+}
+
+function textResult(text: string): AgentToolResult {
+  return { content: [{ type: 'text', text }] };
+}
+
+function errorResult(text: string): AgentToolResult {
+  return { content: [{ type: 'text', text }], isError: true };
+}
+
+type OwnThread = RuntimeThreadRecord;
+
+/** The thread `ref` names, when it belongs to `userId`; an error text otherwise. */
+async function ownThread(
+  ref: string,
+  userId: string,
+): Promise<{ ok: true; thread: OwnThread } | { ok: false; error: string }> {
+  const threadId = parseThreadRef(ref);
+  if (!threadId) return { ok: false, error: 'Give a thread id or a funny thread link.' };
+  try {
+    const result = await requireThread(threadId, userId);
+    // Not found and not yours read the same, so an id says nothing about other users.
+    if (result.isErr()) return { ok: false, error: `Thread ${threadId} was not found.` };
+    return { ok: true, thread: result.value };
+  } catch (error) {
+    log.warn('Agent thread read failed', {
+      namespace: 'agent-thread-tools',
+      threadId,
+      error: String(error),
+    });
+    return { ok: false, error: `Could not read thread ${threadId}.` };
+  }
+}
+
+function describeThread(thread: OwnThread): string {
+  const fields: Array<[string, string | null | undefined]> = [
+    ['id', thread.id],
+    // A title may hold the whole first prompt, line breaks included.
+    ['title', thread.title?.replace(/\s+/g, ' ').trim()],
+    ['status', thread.status],
+    ['project', thread.projectId || '(scratch)'],
+    ['mode', thread.mode],
+    ['branch', thread.branch],
+    ['base branch', thread.baseBranch],
+    ['provider', thread.provider],
+    ['model', thread.model],
+  ];
+  return fields.flatMap(([key, value]) => (value ? [`${key}: ${value}`] : [])).join('\n');
+}
+
+/** A message of a page, as far as this tool shows it (the page crosses the data channel). */
+const pageMessageSchema = z.object({
+  id: z.string(),
+  role: z.string(),
+  content: z.string().nullish(),
+  author: z.string().nullish(),
+  timestamp: z.string(),
+  toolCalls: z
+    .array(z.object({ name: z.string(), input: z.string().nullish() }))
+    .nullish()
+    .catch(undefined),
+});
+const pageMessagesSchema = z.array(pageMessageSchema).catch([]);
+type PageMessage = z.infer<typeof pageMessageSchema>;
+
+function describeMessage(message: PageMessage): string {
+  const who = message.author ? `${message.role} (${message.author})` : message.role;
+  const lines = [`[${message.timestamp}] ${who} — msg ${message.id}`];
+  const text = (message.content ?? '').trim();
+  if (text) lines.push(truncate(text, MAX_MESSAGE_CHARS));
+  for (const call of message.toolCalls ?? []) {
+    lines.push(`  ↳ tool ${call.name} ${truncate(call.input ?? '', MAX_TOOL_INPUT_CHARS)}`);
+  }
+  return lines.join('\n');
+}
+
+function readThreadTool(userId: string): AgentToolDefinition {
+  return {
+    name: 'funny_read_thread',
+    description:
+      "Read one of YOUR threads' conversation by id or funny link (…/threads/<id>): its " +
+      'title, status, branch, and a page of messages (oldest first) with the tool calls ' +
+      'each one made. By default the LATEST messages; pass `before` (the cursor it ' +
+      'prints) to page back to older ones.',
+    schema: {
+      thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
+      limit: z
+        .number()
+        .int()
+        .positive()
+        .max(MAX_MESSAGE_LIMIT)
+        .optional()
+        .describe(
+          `Messages to return (default ${DEFAULT_MESSAGE_LIMIT}, max ${MAX_MESSAGE_LIMIT}).`,
+        ),
+      before: z
+        .string()
+        .optional()
+        .describe('Cursor from a previous call: return the messages older than it.'),
+    },
+    run: async (args) => {
+      const found = await ownThread(args.thread, userId);
+      if (!found.ok) return errorResult(found.error);
+      const thread = found.thread;
+      const page = await getThreadMessages({
+        threadId: thread.id,
+        limit: args.limit ?? DEFAULT_MESSAGE_LIMIT,
+        cursor: args.before,
+        direction: 'before',
+      });
+      const messages = pageMessagesSchema.parse(page.messages ?? []);
+      const parts = [describeThread(found.thread)];
+      parts.push(
+        `messages: ${messages.length}${page.total !== undefined ? ` of ${page.total}` : ''}`,
+      );
+      if (messages.length > 0) parts.push(messages.map(describeMessage).join('\n\n'));
+      if (page.hasMore && messages.length > 0) {
+        parts.push(`Older messages remain: call again with before="${messages[0].timestamp}".`);
+      }
+      return textResult(parts.join('\n\n'));
+    },
+  };
+}
+
+function threadChangesTool(userId: string): AgentToolDefinition {
+  return {
+    name: 'funny_thread_changes',
+    description:
+      "What one of YOUR threads' review panel shows, by id or funny link: its git state " +
+      '(dirty, unpushed, merged…), the changed files of its working tree with line ' +
+      'counts, and — with `path` — that file’s diff.',
+    schema: {
+      thread: z.string().min(1).describe('Thread id, or a funny thread URL.'),
+      path: z
+        .string()
+        .optional()
+        .describe("A changed file's path (relative to the checkout) to show its diff."),
+      staged: z.boolean().optional().describe('With `path`: the staged diff instead.'),
+    },
+    run: async (args) => {
+      const found = await ownThread(args.thread, userId);
+      if (!found.ok) return errorResult(found.error);
+      const thread = found.thread;
+      if (!canDoGitOps(thread)) return errorResult('A scratch thread has no git changes.');
+
+      const cwdResult = await ensureThreadCwd(found.thread, userId);
+      if (cwdResult.isErr()) return errorResult(cwdResult.error.message);
+      const cwd = cwdResult.value;
+
+      if (args.path) {
+        const safePath = resolveRepoRelativePath(cwd, args.path);
+        if (safePath.isErr()) return errorResult(`Invalid path: ${args.path}`);
+        const diff = await getSingleFileDiff(cwd, safePath.value, args.staged ?? false);
+        if (diff.isErr()) return errorResult(diff.error.message);
+        return textResult(
+          diff.value.trim()
+            ? truncate(diff.value, MAX_DIFF_CHARS)
+            : `No ${args.staged ? 'staged ' : ''}changes in ${safePath.value}.`,
+        );
+      }
+
+      const parts = [describeThread(found.thread), `checkout: ${cwd}`];
+      const status = await getStatusSummary(cwd, thread.baseBranch ?? undefined);
+      if (status.isOk()) {
+        const s = status.value;
+        parts.push(
+          [
+            `git state: ${deriveGitSyncState(s)}`,
+            `dirty files: ${s.dirtyFileCount}, +${s.linesAdded} −${s.linesDeleted}`,
+            `unpushed commits: ${s.unpushedCommitCount}, unpulled: ${s.unpulledCommitCount}`,
+            `remote branch: ${s.hasRemoteBranch ? 'yes' : 'no'}, merged into base: ${s.isMergedIntoBase ? 'yes' : 'no'}`,
+          ].join('\n'),
+        );
+      } else {
+        parts.push(`git state unavailable: ${status.error.message}`);
+      }
+
+      const summary = await getDiffSummary(cwd, { maxFiles: MAX_LISTED_FILES });
+      if (summary.isErr()) {
+        parts.push(`changed files unavailable: ${summary.error.message}`);
+      } else if (summary.value.files.length === 0) {
+        parts.push('No uncommitted changes.');
+      } else {
+        const files = summary.value.files.map(
+          (f) =>
+            `${f.staged ? 'S' : ' '} ${f.status.padEnd(9)} ${f.path}` +
+            (f.additions !== undefined ? ` (+${f.additions} −${f.deletions ?? 0})` : ''),
+        );
+        parts.push(
+          `changed files (${summary.value.total}${summary.value.truncated ? `, first ${files.length}` : ''}; S = staged):\n` +
+            files.join('\n'),
+        );
+        parts.push('Pass `path` to see one file’s diff.');
+      }
+      return textResult(parts.join('\n\n'));
+    },
+  };
+}
+
+/** The thread-reading tools, bound to one spawn's user (from the grant, never the model). */
+export function threadToolDefinitions(ctx: AgentToolContext): AgentToolDefinition[] {
+  return [readThreadTool(ctx.userId), threadChangesTool(ctx.userId)];
+}

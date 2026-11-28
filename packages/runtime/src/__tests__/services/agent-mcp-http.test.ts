@@ -56,9 +56,11 @@ describe('funny MCP servers over HTTP', () => {
       'funny_factory_request_approval',
       'funny_factory_run',
       'funny_factory_runs',
+      'funny_read_thread',
       'funny_run_checks',
       'funny_search_threads',
       'funny_spawn_thread',
+      'funny_thread_changes',
       'funny_watch',
     ]);
     const client = new Client({ name: 'test', version: '1.0.0' });
@@ -123,10 +125,12 @@ describe('funny MCP servers over HTTP', () => {
       'funny_factory_request_approval',
       'funny_factory_run',
       'funny_factory_runs',
+      'funny_read_thread',
       'funny_run_checks',
       'funny_search_threads',
       'funny_spawn',
       'funny_spawn_thread',
+      'funny_thread_changes',
       'funny_watch',
     ]);
   });

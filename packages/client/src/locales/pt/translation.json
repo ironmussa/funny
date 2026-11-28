@@ -1057,6 +1057,8 @@
       "scheduledCheck": "Verificação agendada",
       "newThread": "Nova conversa",
       "searchThreads": "Buscar conversas",
+      "readThread": "Ler conversa",
+      "threadChanges": "Alterações da conversa",
       "automationList": "Listar automações",
       "automationCreate": "Criar automação",
       "automationUpdate": "Atualizar automação",

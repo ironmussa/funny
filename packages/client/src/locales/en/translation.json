@@ -1069,6 +1069,8 @@
       "scheduledCheck": "Scheduled check",
       "newThread": "New thread",
       "searchThreads": "Search threads",
+      "readThread": "Read thread",
+      "threadChanges": "Thread changes",
       "automationList": "List automations",
       "automationCreate": "Create automation",
       "automationUpdate": "Update automation",

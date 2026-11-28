@@ -6,7 +6,8 @@
  * @domain depends: AgentWatcherManager
  *
  * The `funny` MCP server (`funny_watch`, `funny_spawn`, `funny_spawn_thread`,
- * `funny_search_threads`, `funny_run_checks`, the `funny_factory_*` tools of
+ * `funny_search_threads`, `funny_read_thread` / `funny_thread_changes`
+ * (`agent-thread-tools.ts`), `funny_run_checks`, the `funny_factory_*` tools of
  * `agent-factory-tools.ts`, and the `funny_automation_*` tools of
  * `agent-automation-tools.ts`), served to every agent over loopback HTTP
  * (`agent-mcp-http.ts`) whatever its provider.
@@ -35,6 +36,7 @@ import type {
   AgentToolContext,
   AgentToolDefinition,
 } from './agent-mcp-http.js';
+import { THREAD_TOOL_INSTRUCTIONS, threadToolDefinitions } from './agent-thread-tools.js';
 import { createOrReschedule } from './agent-watcher-manager.js';
 import { CHECK_INSTRUCTIONS, checkToolDefinition } from './checks/check-tool.js';
 import { isScratchThread } from './thread-context.js';
@@ -58,7 +60,9 @@ const WATCH_INSTRUCTIONS =
   'mode:"worktree" when the user explicitly wants the subtask on its own ' +
   'isolated branch. To recall something from your past conversations, use ' +
   'funny_search_threads — it searches across your threads by message text, ' +
-  "author, and/or time range. funny's chat renders fenced " +
+  'author, and/or time range. ' +
+  THREAD_TOOL_INSTRUCTIONS +
+  " funny's chat renders fenced " +
   '```mermaid blocks as diagrams — use one when a diagram explains better ' +
   'than prose. Other diagram languages render only if the user installed a ' +
   'visualizer for them. ' +
@@ -375,6 +379,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
         };
       },
     },
+    ...threadToolDefinitions(ctx),
     checkToolDefinition(threadId, userId),
     // The server refuses these where the thread may not use them (scratch,
     // sandbox, read-only, factory threads): the runner's code is not the guard.

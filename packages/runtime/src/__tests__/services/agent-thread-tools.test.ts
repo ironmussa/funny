@@ -1,0 +1,169 @@
+import { describe, test, expect, beforeEach, vi, mock } from 'bun:test';
+
+import { err, ok, okAsync } from 'neverthrow';
+
+const mocks = (() => ({
+  requireThread: vi.fn(),
+  ensureThreadCwd: vi.fn(),
+  getThread: vi.fn(),
+  getThreadMessages: vi.fn(),
+  getStatusSummary: vi.fn(),
+  getDiffSummary: vi.fn(),
+  getSingleFileDiff: vi.fn(),
+  resolveRepoRelativePath: vi.fn(),
+}))();
+
+mock.module('../../utils/route-helpers.js', () => ({
+  requireThread: mocks.requireThread,
+  ensureThreadCwd: mocks.ensureThreadCwd,
+}));
+mock.module('../../services/thread-manager.js', () => ({
+  getThread: mocks.getThread,
+  getThreadMessages: mocks.getThreadMessages,
+}));
+mock.module('@funny/core/git', () => ({
+  deriveGitSyncState: () => 'dirty',
+  getStatusSummary: mocks.getStatusSummary,
+  getDiffSummary: mocks.getDiffSummary,
+  getSingleFileDiff: mocks.getSingleFileDiff,
+  resolveRepoRelativePath: mocks.resolveRepoRelativePath,
+}));
+mock.module('../../lib/logger.js', () => ({
+  log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+import { parseThreadRef, threadToolDefinitions } from '../../services/agent-thread-tools.js';
+
+const USER = 'owner-1';
+const THREAD = {
+  id: 'other-thread',
+  userId: USER,
+  title: 'Fix\nthe graph',
+  status: 'completed',
+  projectId: 'p1',
+  mode: 'worktree',
+  branch: 'feat/x',
+  baseBranch: 'master',
+};
+
+function tool(name: string) {
+  const t = threadToolDefinitions({ threadId: 'current', userId: USER }).find(
+    (x) => x.name === name,
+  );
+  if (!t) throw new Error(`${name} not registered`);
+  return async (args: Record<string, unknown>) => {
+    const result = await t.run(args, undefined);
+    const text = result.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+    return { isError: !!result.isError, text };
+  };
+}
+
+beforeEach(() => {
+  for (const fn of Object.values(mocks)) fn.mockReset();
+  mocks.requireThread.mockResolvedValue(ok(THREAD));
+  mocks.ensureThreadCwd.mockResolvedValue(ok('/work/x'));
+});
+
+describe('parseThreadRef', () => {
+  test('takes the id out of a funny link, or keeps a bare id', () => {
+    expect(parseThreadRef('https://localhost:5173/projects/p/threads/abc-1?panel=review')).toBe(
+      'abc-1',
+    );
+    expect(parseThreadRef('/scratch/s9')).toBe('s9');
+    expect(parseThreadRef('  abc-2 ')).toBe('abc-2');
+  });
+});
+
+describe('funny_read_thread', () => {
+  test('checks ownership with the grant user, never one from the model', async () => {
+    mocks.getThreadMessages.mockResolvedValue({ messages: [], hasMore: false, total: 0 });
+    await tool('funny_read_thread')({ thread: '/threads/other-thread', userId: 'intruder' });
+    expect(mocks.requireThread).toHaveBeenCalledWith('other-thread', USER);
+  });
+
+  test("another user's thread reads as not found and its messages are never fetched", async () => {
+    mocks.requireThread.mockResolvedValue(err({ type: 'FORBIDDEN', message: 'Access denied' }));
+    const res = await tool('funny_read_thread')({ thread: 'other-thread' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe('Thread other-thread was not found.');
+    expect(mocks.getThreadMessages).not.toHaveBeenCalled();
+  });
+
+  test('lists the page with its tool calls and the cursor of older messages', async () => {
+    mocks.getThreadMessages.mockResolvedValue({
+      messages: [
+        { id: 'm1', role: 'user', content: 'why?', timestamp: '2026-01-01T00:00:00Z' },
+        {
+          id: 'm2',
+          role: 'assistant',
+          content: '',
+          timestamp: '2026-01-01T00:00:05Z',
+          toolCalls: [{ name: 'Bash', input: '{"command":"ls"}' }],
+        },
+      ],
+      hasMore: true,
+      total: 10,
+    });
+    const res = await tool('funny_read_thread')({ thread: 'other-thread', limit: 2 });
+    expect(mocks.getThreadMessages).toHaveBeenCalledWith({
+      threadId: 'other-thread',
+      limit: 2,
+      cursor: undefined,
+      direction: 'before',
+    });
+    expect(res.text).toContain('title: Fix the graph');
+    expect(res.text).toContain('messages: 2 of 10');
+    expect(res.text).toContain('↳ tool Bash {"command":"ls"}');
+    expect(res.text).toContain('before="2026-01-01T00:00:00Z"');
+  });
+});
+
+describe('funny_thread_changes', () => {
+  test('lists the git state and changed files of the thread checkout', async () => {
+    mocks.getStatusSummary.mockReturnValue(
+      okAsync({
+        dirtyFileCount: 1,
+        unpushedCommitCount: 2,
+        unpulledCommitCount: 0,
+        hasRemoteBranch: true,
+        isMergedIntoBase: false,
+        linesAdded: 3,
+        linesDeleted: 1,
+      }),
+    );
+    mocks.getDiffSummary.mockReturnValue(
+      okAsync({
+        files: [{ path: 'a.ts', status: 'modified', staged: false, additions: 3, deletions: 1 }],
+        total: 1,
+        truncated: false,
+      }),
+    );
+    const res = await tool('funny_thread_changes')({ thread: 'other-thread' });
+    expect(mocks.ensureThreadCwd).toHaveBeenCalledWith(THREAD, USER);
+    expect(mocks.getStatusSummary).toHaveBeenCalledWith('/work/x', 'master');
+    expect(res.text).toContain('unpushed commits: 2');
+    expect(res.text).toContain('modified  a.ts (+3 −1)');
+  });
+
+  test('refuses a path outside the checkout before git reads it', async () => {
+    mocks.resolveRepoRelativePath.mockReturnValue(err(new Error('outside')));
+    const res = await tool('funny_thread_changes')({ thread: 'other-thread', path: '../../etc' });
+    expect(res.isError).toBe(true);
+    expect(mocks.getSingleFileDiff).not.toHaveBeenCalled();
+  });
+
+  test('shows one file diff', async () => {
+    mocks.resolveRepoRelativePath.mockReturnValue(ok('a.ts'));
+    mocks.getSingleFileDiff.mockReturnValue(okAsync('@@ -1 +1 @@\n-a\n+b'));
+    const res = await tool('funny_thread_changes')({ thread: 'other-thread', path: 'a.ts' });
+    expect(mocks.getSingleFileDiff).toHaveBeenCalledWith('/work/x', 'a.ts', false);
+    expect(res.text).toContain('+b');
+  });
+
+  test('a scratch thread has no git changes', async () => {
+    mocks.requireThread.mockResolvedValue(ok({ ...THREAD, isScratch: true, projectId: null }));
+    const res = await tool('funny_thread_changes')({ thread: 'other-thread' });
+    expect(res.isError).toBe(true);
+    expect(mocks.ensureThreadCwd).not.toHaveBeenCalled();
+  });
+});

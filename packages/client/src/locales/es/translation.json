@@ -1067,6 +1067,8 @@
       "scheduledCheck": "Revisión programada",
       "newThread": "Nuevo hilo",
       "searchThreads": "Buscar hilos",
+      "readThread": "Leer hilo",
+      "threadChanges": "Cambios del hilo",
       "automationList": "Listar automatizaciones",
       "automationCreate": "Crear automatización",
       "automationUpdate": "Actualizar automatización",

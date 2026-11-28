@@ -134,8 +134,9 @@ export function factoryQueueLanesQuery() {
   return {
     queryKey: queueLanesKey,
     queryFn: (): Promise<FactoryQueueLane[]> => unwrapResult(factoryApi.listQueueLanes()),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    // The board shows each lane's sync, which the watcher advances without realtime events.
+    staleTime: 10_000,
+    refetchInterval: 15_000,
   };
 }
 
@@ -339,6 +340,7 @@ export function factoryLanesQuery(projectId: string) {
 export function refreshFactoryLanes(projectId: string, layer: DataLayer = getDataLayer()): void {
   if (layer.disposed) return;
   void layer.queryClient.invalidateQueries({ queryKey: factoryLanesKey(projectId) });
+  void layer.queryClient.invalidateQueries({ queryKey: queueLanesKey, exact: true });
 }
 
 /**

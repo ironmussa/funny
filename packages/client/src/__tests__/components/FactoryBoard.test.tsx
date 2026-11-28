@@ -26,6 +26,8 @@ const mocks = ((): {
   navigate: ReturnType<typeof vi.fn>;
   control: ReturnType<typeof vi.fn>;
   markDone: ReturnType<typeof vi.fn>;
+  syncLane: ReturnType<typeof vi.fn>;
+  finishLane: ReturnType<typeof vi.fn>;
   hold: ReturnType<typeof vi.fn>;
   release: ReturnType<typeof vi.fn>;
   /** Runs whose retry the server answers with unsaved work, unless discarding. */
@@ -39,6 +41,8 @@ const mocks = ((): {
   navigate: vi.fn(),
   control: vi.fn(),
   markDone: vi.fn(),
+  syncLane: vi.fn(),
+  finishLane: vi.fn(),
   hold: vi.fn(),
   release: vi.fn(),
   unsaved: {},
@@ -64,6 +68,20 @@ mock.module('@/data/projects/hooks', () => ({
 }));
 mock.module('@/data/factory/actions', () => ({
   approveFactoryMerge: () => okAsync(null),
+  finishFactoryLane: (...args: unknown[]) => {
+    mocks.finishLane(...args);
+    return okAsync({
+      lane: 'posthog',
+      branch: 'lane/posthog',
+      base: 'main',
+      prNumber: 9,
+      prUrl: '',
+    });
+  },
+  syncFactoryLane: (...args: unknown[]) => {
+    mocks.syncLane(...args);
+    return okAsync({ outcome: 'retried' });
+  },
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: (...args: unknown[]) => {
     mocks.markDone(...args);
@@ -158,6 +176,8 @@ beforeEach(() => {
   mocks.settings = null;
   mocks.navigate = vi.fn();
   mocks.control = vi.fn();
+  mocks.syncLane = vi.fn();
+  mocks.finishLane = vi.fn();
   mocks.hold = vi.fn();
   mocks.release = vi.fn();
   mocks.unsaved = {};
@@ -1045,6 +1065,13 @@ describe('FactoryQueueView lane filter', () => {
     label: `lane:${name}`,
     branch: `lane/${name}`,
     state: 'active',
+    syncState: 'idle',
+    syncPrNumber: null,
+    syncPrUrl: null,
+    syncError: null,
+    finishPrNumber: null,
+    finishPrUrl: null,
+    readyToFinish: false,
   });
   const renderView = () =>
     render(
@@ -1086,6 +1113,84 @@ describe('FactoryQueueView lane filter', () => {
     fireEvent.click(screen.getByTestId('factory-view-lane-filter-option-p2:auth'));
     expect(screen.queryByTestId('factory-view-run-a1')).toBeNull();
     expect(screen.getByTestId('factory-view-run-a2')).toBeTruthy();
+  });
+
+  // A sync is not a run: its state shows above the runs, or a board all in Done hides it.
+  test('a lane whose sync needs a person shows above the runs, with its error, pull request and retry', async () => {
+    mocks.queue = [queueRun('done', 'done')];
+    mocks.lanes = [
+      lane('p1', 'auth'),
+      {
+        ...lane('p1', 'posthog'),
+        syncState: 'needs_human',
+        syncPrNumber: 2161,
+        syncPrUrl: 'https://github.com/o/r/pull/2161',
+        syncError: 'The checks of the sync pull request #2161 fail (Semgrep).',
+      },
+    ];
+    renderView();
+
+    // A lane in sync has nothing to say.
+    expect(screen.queryByTestId('factory-view-lane-sync-p1:auth')).toBeNull();
+    const row = screen.getByTestId('factory-view-lane-sync-p1:posthog');
+    expect(row).toHaveTextContent('lane/posthog');
+    expect(row).toHaveTextContent('Sync needs attention');
+    expect(row).toHaveTextContent('The checks of the sync pull request #2161 fail (Semgrep).');
+    expect(screen.getByTestId('factory-view-lane-sync-pr-p1:posthog')).toHaveAttribute(
+      'href',
+      'https://github.com/o/r/pull/2161',
+    );
+
+    fireEvent.click(screen.getByTestId('factory-view-lane-sync-action-p1:posthog'));
+    await waitFor(() => expect(mocks.syncLane).toHaveBeenCalledWith('p1', 'posthog'));
+  });
+
+  test('a sync that waits for a GitHub limit says so, and has no retry (the factory re-runs it)', () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'posthog'),
+        syncState: 'checking',
+        syncPrNumber: 2161,
+        syncError: 'GitHub Actions budget exhausted: the checks cannot run.',
+      },
+    ];
+    renderView();
+    expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
+      'Waiting for GitHub',
+    );
+    expect(screen.queryByTestId('factory-view-lane-sync-action-p1:posthog')).toBeNull();
+  });
+
+  test('a lane whose runs all ended is ready to merge, with the button that opens its final pull request', async () => {
+    mocks.lanes = [{ ...lane('p1', 'posthog'), readyToFinish: true }];
+    renderView();
+    expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
+      'Ready to merge',
+    );
+    fireEvent.click(screen.getByTestId('factory-view-lane-finish-action-p1:posthog'));
+    await waitFor(() => expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog'));
+  });
+
+  test('a lane with its final pull request open links to it, with no button to open another', () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'posthog'),
+        finishPrNumber: 2180,
+        finishPrUrl: 'https://github.com/o/r/pull/2180',
+      },
+    ];
+    renderView();
+    expect(screen.getByTestId('factory-view-lane-finish-pr-p1:posthog')).toHaveAttribute(
+      'href',
+      'https://github.com/o/r/pull/2180',
+    );
+    expect(screen.queryByTestId('factory-view-lane-finish-action-p1:posthog')).toBeNull();
+  });
+
+  test('every lane in sync: no strip', () => {
+    mocks.lanes = [lane('p1', 'auth')];
+    renderView();
+    expect(screen.queryByTestId('factory-view-lane-syncs')).toBeNull();
   });
 
   test('with more than eight lanes the menu gets a search field that narrows the options', () => {

@@ -908,6 +908,7 @@
     "projectFactoryLaneSyncResolving": "Resolviendo conflictos",
     "projectFactoryLaneSyncChecking": "Comprobando CI",
     "projectFactoryLaneSyncNeedsHuman": "La sincronización requiere atención",
+    "projectFactoryLaneSyncWaiting": "Esperando a GitHub",
     "projectFactoryLaneSyncNow": "Sincronizar ahora",
     "projectFactoryLaneSyncRetry": "Reintentar sincronización",
     "projectFactoryLaneSyncRequested": "Sincronización iniciada para el carril {{name}}",
@@ -2268,6 +2269,9 @@
     "startedNow": "Inició hace un momento"
   },
   "factoryView": {
+    "laneSyncs": "Sincronización de carriles",
+    "laneReady": "Listo para mergear",
+    "laneFinishOpen": "PR final abierto",
     "title": "Cola del factory",
     "searchPlaceholder": "Filtrar por issue, proyecto, carril o paso",
     "empty": "No hay nada en el factory",

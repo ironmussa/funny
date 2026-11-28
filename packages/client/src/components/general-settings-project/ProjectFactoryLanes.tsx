@@ -4,15 +4,21 @@
  * lanes with their label, branch, state, open runs, sync state/PR/error, CI
  * warning, and actions (sync/retry, finish lane, remove).
  */
-import type { FactoryLane, FactoryLaneSyncState } from '@funny/shared/contracts/factory';
+import type { FactoryLane } from '@funny/shared/contracts/factory';
 import { ExternalLink, GitMerge, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
+import {
+  LANE_SYNC_IN_FLIGHT,
+  laneSyncIsWaiting,
+  laneSyncLabel,
+  laneSyncTone,
+} from '@/components/factory-board/lane-sync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
+import { LabelBadge } from '@/components/ui/label-badge';
 import { toast } from '@/components/ui/toast';
 import { finishFactoryLane, removeFactoryLane, syncFactoryLane } from '@/data/factory/actions';
 import { useFactoryLanes } from '@/data/factory/hooks';
@@ -20,31 +26,6 @@ import type { SaveFactorySettingsInput } from '@/lib/api/factory';
 import { toastError } from '@/lib/toast-error';
 
 import { ProjectSettingRow } from './setting-primitives';
-
-const SYNC_TONE: Record<FactoryLaneSyncState, LabelBadgeTone> = {
-  idle: 'neutral',
-  merging: 'info',
-  resolving: 'warning',
-  checking: 'info',
-  needs_human: 'danger',
-};
-
-const SYNC_IN_FLIGHT = new Set<FactoryLaneSyncState>(['merging', 'resolving', 'checking']);
-
-function syncLabel(state: FactoryLaneSyncState, t: ReturnType<typeof useTranslation>['t']): string {
-  switch (state) {
-    case 'idle':
-      return t('settings.projectFactoryLaneSyncIdle', 'Idle');
-    case 'merging':
-      return t('settings.projectFactoryLaneSyncMerging', 'Syncing');
-    case 'resolving':
-      return t('settings.projectFactoryLaneSyncResolving', 'Resolving conflicts');
-    case 'checking':
-      return t('settings.projectFactoryLaneSyncChecking', 'Checking CI');
-    case 'needs_human':
-      return t('settings.projectFactoryLaneSyncNeedsHuman', 'Sync needs attention');
-  }
-}
 
 function LanePrLink({
   href,
@@ -84,7 +65,7 @@ function LaneActions({
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
-  const inFlight = SYNC_IN_FLIGHT.has(lane.syncState);
+  const inFlight = LANE_SYNC_IN_FLIGHT.has(lane.syncState);
   const hasOpenRuns = lane.openRuns.length > 0;
   const canSync = lane.state === 'active' && !inFlight;
   const canFinish = lane.state === 'active' && !hasOpenRuns;
@@ -149,7 +130,7 @@ function LaneNotices({ lane }: { lane: FactoryLane }) {
       )}
       {lane.syncError && (
         <p
-          className="text-destructive"
+          className={laneSyncIsWaiting(lane) ? 'text-status-warning' : 'text-destructive'}
           data-testid={`settings-factory-lane-sync-error-${lane.name}`}
         >
           {lane.syncError}
@@ -250,10 +231,10 @@ function LaneRow({ projectId, lane }: { projectId: string; lane: FactoryLane }) 
             : t('settings.projectFactoryLaneStateFinished', 'Finished')}
         </LabelBadge>
         <LabelBadge
-          tone={SYNC_TONE[lane.syncState]}
+          tone={laneSyncTone(lane)}
           data-testid={`settings-factory-lane-sync-state-${lane.name}`}
         >
-          {syncLabel(lane.syncState, t)}
+          {laneSyncLabel(lane, t)}
         </LabelBadge>
 
         {lane.syncPrNumber && (

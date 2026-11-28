@@ -143,6 +143,20 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     (await lanes.ensure(p2, { name: 'auth', branch: 'lane/auth' }))._unsafeUnwrap();
     (await lanes.ensure(bobs, { name: 'billing', branch: 'feature/billing' }))._unsafeUnwrap();
 
+    // The board shows each lane's sync: p1's waits for a person on its pull request.
+    testDb.sqlite.run(
+      `UPDATE factory_lanes SET sync_state = 'needs_human', sync_pr_number = 77, sync_error = 'The checks fail.' WHERE branch = 'feature/auth'`,
+    );
+
+    const inSync = {
+      syncState: 'idle' as const,
+      syncPrNumber: null,
+      syncPrUrl: null,
+      syncError: null,
+      finishPrNumber: null,
+      finishPrUrl: null,
+      readyToFinish: false,
+    };
     const listed = (await port.queueLanes('alice'))._unsafeUnwrap();
     expect(listed).toEqual([
       {
@@ -151,10 +165,63 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         label: 'feature:auth',
         branch: 'feature/auth',
         state: 'active',
+        syncState: 'needs_human',
+        syncPrNumber: 77,
+        syncPrUrl: 'https://github.com/acme/app/pull/77',
+        syncError: 'The checks fail.',
+        finishPrNumber: null,
+        finishPrUrl: null,
+        readyToFinish: false,
       },
-      { projectId: 'p2', name: 'auth', label: 'lane:auth', branch: 'lane/auth', state: 'active' },
+      {
+        projectId: 'p2',
+        name: 'auth',
+        label: 'lane:auth',
+        branch: 'lane/auth',
+        state: 'active',
+        ...inSync,
+      },
     ]);
     expect((await port.queueLanes('carol'))._unsafeUnwrap()).toEqual([]);
+  });
+
+  test('queueLanes says a lane is ready to finish once a run merged into it and none is open, until its final pull request opens', async () => {
+    const { github } = makeFakeGithub();
+    const { settings, lanes, runs, port } = makePort(github, []);
+    (await settings.save('alice', 'p1', { enabled: true }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    const lane = (
+      await lanes.ensure(factoryId, { name: 'auth', branch: 'lane/auth' })
+    )._unsafeUnwrap();
+    const ready = async () => (await port.queueLanes('alice'))._unsafeUnwrap()[0]?.readyToFinish;
+    const run = (state: 'merged' | 'working', issueNumber: number) =>
+      runs.start({ factoryId, issueNumber, state, baseBranch: 'lane/auth', lane: 'auth' });
+
+    // Nothing merged into the lane yet: there is nothing to finish.
+    expect(await ready()).toBe(false);
+
+    (await run('merged', 7))._unsafeUnwrap();
+    const open = (await run('working', 8))._unsafeUnwrap();
+    expect(await ready()).toBe(false);
+
+    testDb.sqlite.query("UPDATE factory_runs SET state = 'merged' WHERE id = ?").run(open.id);
+    expect(await ready()).toBe(true);
+
+    // A sync under way: the lane is not at rest.
+    testDb.sqlite
+      .query("UPDATE factory_lanes SET sync_state = 'checking' WHERE id = ?")
+      .run(lane.id);
+    expect(await ready()).toBe(false);
+    testDb.sqlite.query("UPDATE factory_lanes SET sync_state = 'idle' WHERE id = ?").run(lane.id);
+
+    // Its final pull request is open: the board links to it instead.
+    testDb.sqlite.query('UPDATE factory_lanes SET finish_pr_number = 90 WHERE id = ?').run(lane.id);
+    const listed = (await port.queueLanes('alice'))._unsafeUnwrap()[0];
+    expect(listed).toMatchObject({
+      readyToFinish: false,
+      finishPrNumber: 90,
+      finishPrUrl: 'https://github.com/acme/app/pull/90',
+    });
   });
 
   test('syncLane requests sync for idle, retries needs_human, wakes watcher, and records factory.lane_sync activity', async () => {
@@ -175,12 +242,16 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     // Put the lane in needs_human and retry via syncLane.
     testDb.sqlite
       .query(
-        "UPDATE factory_lanes SET sync_state = 'needs_human', sync_error = 'conflicts' WHERE id = ?",
+        "UPDATE factory_lanes SET sync_state = 'needs_human', sync_error = 'conflicts', sync_started_at = '2026-11-01T00:00:00.000Z' WHERE id = ?",
       )
       .run(lane.id);
 
+    const before = Date.now();
     const retried = (await port.syncLane('alice', 'p1', 'auth'))._unsafeUnwrap();
     expect(retried).toEqual({ outcome: 'retried' });
+    // The retried sync's waits count from the retry, not from the sync that failed hours ago.
+    const row = (await lanes.find(factoryId, 'auth'))._unsafeUnwrap();
+    expect(Date.parse(row?.syncStartedAt ?? '')).toBeGreaterThanOrEqual(before);
     expect(woken).toEqual([factoryId, factoryId]);
 
     const activities = await repos.activities().listByUser('alice');

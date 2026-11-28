@@ -24,6 +24,7 @@ import {
   useFactoryRunSelection,
 } from '@/components/factory-board/FactoryBulkActions';
 import { FactoryIncidentBanners } from '@/components/factory-board/FactoryHealthHeader';
+import { FactoryLaneSyncStrip } from '@/components/factory-board/FactoryLaneSyncStrip';
 import { FactoryQueueActions } from '@/components/factory-board/FactoryQueueActions';
 import {
   FactoryActiveToggle,
@@ -582,6 +583,7 @@ export function FactoryQueueView() {
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="factory-view">
       <FactoryQueueHeader projects={projects} />
       <FactoryIncidentBanners runs={all} />
+      <FactoryLaneSyncStrip lanes={lanes} projectNameById={projectNameById} />
       <FactoryQueueToolbar {...toolbar} {...counts} runs={all} shown={shown} total={all.length} />
       <FactoryQueueContent
         runs={runs}

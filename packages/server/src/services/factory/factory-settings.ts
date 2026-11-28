@@ -778,7 +778,12 @@ export function requestLaneSync(
     }
     if (lane.syncState === 'needs_human') {
       return lanes
-        .moveSync(lane.id, LANE_SYNC_TRANSITIONS.retry, { syncError: null, syncAttempts: 0 })
+        .moveSync(lane.id, LANE_SYNC_TRANSITIONS.retry, {
+          syncError: null,
+          syncAttempts: 0,
+          // The waits of a sync (its checks, its agent) count from this retry.
+          syncStartedAt: new Date().toISOString(),
+        })
         .mapErr(storageOf)
         .andThen((moved) =>
           ResultAsync.fromSafePromise(
@@ -851,6 +856,25 @@ export const openRunsOfLane = (
   ).map((rows) =>
     rows.map((row) => (row.issueNumber > 0 ? `#${row.issueNumber}` : `run-${row.id.slice(0, 8)}`)),
   );
+
+/** Whether a run of the lane merged into it: the lane has work to finish. */
+export const laneHasMergedRun = (
+  lane: FactoryLaneView,
+): ResultAsync<boolean, FactorySettingsError> =>
+  ResultAsync.fromPromise(
+    db
+      .select({ id: factoryRuns.id })
+      .from(factoryRuns)
+      .where(
+        and(
+          eq(factoryRuns.factoryId, lane.factoryId),
+          eq(factoryRuns.lane, lane.name),
+          eq(factoryRuns.state, 'merged'),
+        ),
+      )
+      .limit(1),
+    storage,
+  ).map((rows) => rows.length > 0);
 
 /** The settings every lane of a factory was made with: fixed while it has lanes. */
 const LANE_FIXED_FIELDS = ['baseBranch', 'laneLabelPrefix', 'laneBranchPrefix'] as const;

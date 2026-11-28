@@ -119,6 +119,14 @@ integration figures), served over the `factory` tRPC group. See
    [docs/guides/factory-regression-proof.md](../../docs/guides/factory-regression-proof.md).
 4. **CI**: `wait_ci` polls the PR; red or conflict hands the failure (check names and log tails)
    to the fix step via `retry.before_retry`, up to the flow's attempts. A timeout is not retried.
+   Checks a GitHub limit kept from running (Actions budget, artifact storage, billing: the
+   `blocked` verdict) are not handed to the fix step; the run waits for a person, and the
+   watcher brings it back on its own (`factory-blocked-ci.ts`, from `reconcileParked`): it
+   re-runs the blocked jobs on GitHub with the server's `actions: write` token, at once and
+   every 15 minutes while they stay blocked (each one a `factory.ci_rerun` activity), and once
+   the checks of the same commit have a verdict again it retries the run at its CI step
+   (`resumeBlockedCi` in `factory-run-control.ts`, which never restarts the implementation).
+   A push since, or a check blocked for another reason, still waits for a person.
    1a. **Triage** (the `triage` step, first; change `factory-agent-roles`): see `factory-triage.ts`
    above. The contract goes to the implementing agent's first prompt
    (`{{triage.json.contract}}`), to the reviewer in place of the issue, and its risk hints to
@@ -702,8 +710,17 @@ A factory can work on several long-lived feature branches in parallel (openspec 
   (`factory.lanes.sync`). Clean syncs open a `factory/sync/<name>` pull request into the lane and
   merge it with the **`merge`** method (holding `merge:<repo>:<lane branch>`) so git records both
   parents; if the repository disables merge commits, the sync moves to `needs_human` with the
-  reason. Syncs do not consume issue-stage concurrency slots, and every transition records a
-  `factory.lane_sync` activity.
+  reason. Checks that a GitHub limit kept from running (Actions budget, artifact storage,
+  billing) are not handed to the agent: the sync stays in `checking`, names the limit in the
+  lane's `sync_error`, re-runs the failed jobs every 15 minutes, and goes on once they have a
+  verdict; after a day it moves to `needs_human`. Syncs do not consume issue-stage concurrency
+  slots, and every transition records a `factory.lane_sync` activity. A sync is not a run, so the
+  factory board shows the lanes whose sync is under way or stuck in a strip above the runs
+  (`FactoryLaneSyncStrip.tsx`, fed by `factory.queueLanes`), with the error, the sync pull
+  request and **Retry sync**. The same strip shows a lane as **Ready to merge** once a run merged
+  into it, none is still open, its sync is at rest and it has no final pull request
+  (`readyToFinish`, computed in `factory-port-lanes.ts`), with **Finish lane**; after that, the
+  link to its final pull request.
 - **Cross-branch dependencies**: `factory-dependencies.ts` checks whether a blocker merged on
   another branch (its `merge_sha`, read once from GitHub and stored on `factory_runs.merge_sha`) is
   already contained in the candidate's base branch. Until it is, the candidate waits with

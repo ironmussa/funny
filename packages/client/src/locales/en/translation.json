@@ -910,6 +910,7 @@
     "projectFactoryLaneSyncResolving": "Resolving conflicts",
     "projectFactoryLaneSyncChecking": "Checking CI",
     "projectFactoryLaneSyncNeedsHuman": "Sync needs attention",
+    "projectFactoryLaneSyncWaiting": "Waiting for GitHub",
     "projectFactoryLaneSyncNow": "Sync now",
     "projectFactoryLaneSyncRetry": "Retry sync",
     "projectFactoryLaneSyncRequested": "Sync started for lane {{name}}",
@@ -2275,6 +2276,9 @@
     "startedNow": "Started just now"
   },
   "factoryView": {
+    "laneSyncs": "Lane syncs",
+    "laneReady": "Ready to merge",
+    "laneFinishOpen": "Final PR open",
     "title": "Factory queue",
     "searchPlaceholder": "Filter by issue, project, lane or step",
     "empty": "Nothing in the factory",

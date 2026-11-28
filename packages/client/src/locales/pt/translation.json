@@ -898,6 +898,7 @@
     "projectFactoryLaneSyncResolving": "Resolvendo conflitos",
     "projectFactoryLaneSyncChecking": "Verificando CI",
     "projectFactoryLaneSyncNeedsHuman": "Sincronização precisa de atenção",
+    "projectFactoryLaneSyncWaiting": "Aguardando o GitHub",
     "projectFactoryLaneSyncNow": "Sincronizar agora",
     "projectFactoryLaneSyncRetry": "Tentar sincronizar novamente",
     "projectFactoryLaneSyncRequested": "Sincronização iniciada para a faixa {{name}}",
@@ -2234,6 +2235,9 @@
     "startedNow": "Iniciou agora mesmo"
   },
   "factoryView": {
+    "laneSyncs": "Sincronização de lanes",
+    "laneReady": "Pronto para merge",
+    "laneFinishOpen": "PR final aberto",
     "title": "Fila da factory",
     "searchPlaceholder": "Filtrar por issue, projeto, faixa ou etapa",
     "empty": "Nada na factory",

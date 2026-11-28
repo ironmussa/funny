@@ -1352,8 +1352,26 @@ export interface FactoryLane {
  * A lane as the factory view's lane filter shows it (openspec factory-lanes,
  * D10): every lane of the caller's factories, with or without loaded runs.
  */
-export type FactoryQueueLane = Pick<FactoryLane, 'name' | 'label' | 'branch' | 'state'> & {
+export type FactoryQueueLane = Pick<
+  FactoryLane,
+  | 'name'
+  | 'label'
+  | 'branch'
+  | 'state'
+  | 'syncState'
+  | 'syncPrNumber'
+  | 'syncPrUrl'
+  | 'syncError'
+  | 'finishPrNumber'
+  | 'finishPrUrl'
+> & {
   projectId: string;
+  /**
+   * The lane's work is done and it has no final pull request yet: it is
+   * active, its sync is at rest, none of its runs is still open and at least
+   * one merged into it. "Finish lane" opens the pull request a person merges.
+   */
+  readyToFinish: boolean;
 };
 
 /** Another lane this one's merge conflicts with, and where. */

@@ -22,7 +22,12 @@ import {
   type FactoryLanesRepository,
   type FactoryLaneView,
 } from '../../services/factory/factory-lanes.js';
-import { openRunsOfLane, requestLaneSync } from '../../services/factory/factory-settings.js';
+import {
+  laneHasMergedRun,
+  openRunsOfLane,
+  requestLaneSync,
+  type FactorySettingsError,
+} from '../../services/factory/factory-settings.js';
 import { factoryGithubPort, pokeFactory } from '../../services/factory/factory-watcher.js';
 import { settingsFailure, type FactoryPortDeps } from './factory-port-shared.js';
 
@@ -73,6 +78,19 @@ function toLaneContract(
   };
 }
 
+/**
+ * Whether the lane's work is done and waits for "Finish lane": active, its
+ * sync at rest, no final pull request yet, no run still open and one merged.
+ */
+function readyToFinish(lane: FactoryLaneView) {
+  if (lane.state !== 'active' || lane.syncState !== 'idle' || lane.finishPrNumber !== null) {
+    return okAsync<boolean, FactorySettingsError>(false);
+  }
+  return openRunsOfLane(lane).andThen((open) =>
+    open.length > 0 ? okAsync<boolean, FactorySettingsError>(false) : laneHasMergedRun(lane),
+  );
+}
+
 export interface LanePortOverrides {
   github?: () => FactoryGithubPort | null;
   lanes?: ReturnType<typeof createFactoryLanesRepository>;
@@ -120,15 +138,50 @@ export function lanePortMethods(
       return lanesRepo
         .forOwner(userId)
         .mapErr((error) => failure(500, error.message))
-        .map((rows) =>
-          rows.map((lane): FactoryQueueLane => ({
-            projectId: lane.projectId,
-            name: lane.name,
-            label: `${lane.laneLabelPrefix}${lane.name}`,
-            branch: lane.branch,
-            state: lane.state,
-          })),
-        );
+        .andThen((rows) => {
+          // Only a lane's pull requests need the repository's name, for their links.
+          const github = getGithub();
+          const withPr = [
+            ...new Set(
+              rows
+                .filter((lane) => lane.syncPrNumber !== null || lane.finishPrNumber !== null)
+                .map((lane) => lane.projectId),
+            ),
+          ];
+          return ResultAsync.fromSafePromise(
+            Promise.all(
+              withPr.map(async (projectId): Promise<[string, string | null]> => [
+                projectId,
+                github ? await github.resolveRepo(userId, projectId).catch(() => null) : null,
+              ]),
+            ),
+          ).andThen((repos) => {
+            const repoOf = new Map(repos);
+            return ResultAsync.combine(
+              rows.map((lane) =>
+                readyToFinish(lane)
+                  .mapErr(settingsFailure)
+                  .map((ready): FactoryQueueLane => {
+                    const repo = repoOf.get(lane.projectId) ?? null;
+                    return {
+                      projectId: lane.projectId,
+                      name: lane.name,
+                      label: `${lane.laneLabelPrefix}${lane.name}`,
+                      branch: lane.branch,
+                      state: lane.state,
+                      syncState: toSyncState(lane.syncState),
+                      syncPrNumber: lane.syncPrNumber,
+                      syncPrUrl: prUrl(repo, lane.syncPrNumber),
+                      syncError: lane.syncError,
+                      finishPrNumber: lane.finishPrNumber,
+                      finishPrUrl: prUrl(repo, lane.finishPrNumber),
+                      readyToFinish: ready,
+                    };
+                  }),
+              ),
+            );
+          });
+        });
     },
 
     async removeLane(userId, projectId, name) {

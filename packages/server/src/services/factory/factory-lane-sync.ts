@@ -24,7 +24,12 @@
  *   merges the base and settles what the server could not. When its turn
  *   ends with the scratch branch containing the base, back to `checking`;
  *   otherwise it is asked again, three turns in all.
- * - `checking`: failing checks go to the agent too. When the pull request's
+ * - `checking`: failing checks go to the agent too. Checks a GitHub limit kept
+ *   from running (Actions budget, artifact storage, billing) are no one's to
+ *   fix: the sync stays here, says so on the lane, and re-runs them every
+ *   `RERUN_INTERVAL_MS` until they have a verdict again (a day at most, then a
+ *   person). A pull request closed without merging is replaced by a new one
+ *   from the scratch branch. When the pull request's
  *   checks are green, merge it with a merge commit (never squash: the lane must
  *   contain the base's commits, or every later sync conflicts again), holding
  *   the lane's merge group so it takes turns with the lane's runs. Back to
@@ -35,10 +40,12 @@
  *   member's retry, or by itself once the lane contains the base (a person
  *   merged it by hand).
  */
-import type { CiState } from '@funny/core/github-app';
+import type { CiState, FailingCheck } from '@funny/core/github-app';
+import { CI_BLOCKED_CAUSE_TEXT } from '@funny/shared/ci-blocked-cause';
 
 import { log } from '../../lib/logger.js';
 import type { ServerActivities } from '../activities/server-activities.js';
+import { RERUN_INTERVAL_MS } from './factory-blocked-ci.js';
 import type { FactoryLaneBranches } from './factory-branch-reads.js';
 import type { FactoryRepoReader } from './factory-github.js';
 import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
@@ -60,6 +67,10 @@ export const LANE_SYNC_TRANSITIONS = {
   conflict: { from: ['merging'], to: 'resolving' },
   /** The pull request's checks fail: the agent looks at them. */
   red: { from: ['checking'], to: 'resolving' },
+  /** The sync's pull request was closed without merging: another one is open for it. */
+  reopened: { from: ['checking'], to: 'checking' },
+  /** A GitHub limit keeps the checks from running: wait here, and say so on the lane. */
+  limited: { from: ['checking'], to: 'checking' },
   /** The agent's turn ended without the work done: it is asked again. */
   again: { from: ['resolving'], to: 'resolving' },
   /** The agent pushed a merge of the base: back to the checks. */
@@ -85,6 +96,12 @@ export const LANE_SYNC_MIN_INTERVAL_MS = 60 * 60 * 1000;
 
 /** How long a sync's pull request may show no check at all before a person is told. */
 export const LANE_SYNC_NO_CHECKS_MS = 15 * 60 * 1000;
+
+/** How long a sync waits for a GitHub limit to be lifted before a person is told. */
+export const LANE_SYNC_LIMIT_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/** When each lane's blocked checks were last re-run, by lane id. */
+const lastLimitReruns = new Map<string, number>();
 
 /** How many turns the agent gets on one sync before a person is asked. */
 const LANE_SYNC_MAX_ATTEMPTS = 3;
@@ -120,7 +137,12 @@ export interface LaneSyncDeps {
   lanes: Pick<FactoryLanesRepository, 'list' | 'moveSync'>;
   /** The branch operations, as the factory's enabler. */
   branches: FactoryLaneBranches;
-  pullRequests: Pick<FactoryPullRequests, 'ciState' | 'pullHead' | 'merge'>;
+  pullRequests: Pick<
+    FactoryPullRequests,
+    'ciState' | 'pullHead' | 'merge' | 'rerunBlockedChecks' | 'prState'
+  >;
+  /** When each lane's blocked checks were last re-run (ms), by lane id. Default: this process's. */
+  limitReruns?: Map<string, number>;
   /**
    * The branch the lane syncs with: its own base (D13), else the branch the
    * factory merges into (never a run's base: the reader carries none).
@@ -372,6 +394,81 @@ async function moveLaneSync(
   return won;
 }
 
+/**
+ * The part of a lane sync that waits for a GitHub limit: naming the limit on
+ * the lane and re-running the checks it kept from running.
+ */
+function createLaneSyncLimit(
+  { deps, now, move, failed }: Pick<LaneSyncAgentContext, 'deps' | 'now' | 'move' | 'failed'>,
+  target: LaneSyncTarget,
+) {
+  const limitReruns = deps.limitReruns ?? lastLimitReruns;
+
+  /** Re-run the checks a GitHub limit blocked, at most every `RERUN_INTERVAL_MS`. */
+  async function rerunLimited(
+    lane: FactoryLaneView,
+    pr: FactoryPullRequestRef,
+    checks: FailingCheck[],
+  ): Promise<void> {
+    const rerunChecks = deps.pullRequests.rerunBlockedChecks;
+    const last = limitReruns.get(lane.id) ?? null;
+    if (!rerunChecks || (last !== null && now() - last < RERUN_INTERVAL_MS)) return;
+    // Marked before the call: a refusal is not asked again on every tick.
+    limitReruns.set(lane.id, now());
+    const rerun = await rerunChecks(pr, checks);
+    await deps.activities?.recordServerActivity(
+      {
+        kind: 'factory.ci_rerun',
+        userId: target.reader.ownerId,
+        projectId: target.reader.projectId,
+        title: `Re-ran the checks a GitHub limit blocked on #${pr.number}`,
+        input: { prNumber: pr.number, checks: checks.map((check) => check.name).slice(0, 20) },
+        origin: 'system',
+      },
+      rerun.isOk() ? { ok: true, effects: [] } : { ok: false, error: rerun.error.message },
+    );
+    if (rerun.isErr()) {
+      log.warn('Issue factory could not re-run the checks a GitHub limit blocked on a lane sync', {
+        namespace: 'factory',
+        factoryId: target.factoryId,
+        lane: lane.name,
+        pullRequest: pr.number,
+        error: rerun.error.message,
+      });
+    }
+  }
+
+  /**
+   * Checks only a GitHub limit keeps from running: the sync waits in
+   * `checking` with the limit named on the lane, and re-runs them. A day
+   * after the sync started, a person is told.
+   */
+  async function whenLimited(
+    lane: FactoryLaneView,
+    pr: FactoryPullRequestRef,
+    checks: FailingCheck[],
+  ): Promise<void> {
+    const causes = [
+      ...new Set(
+        checks.flatMap((check) => (check.cause ? [CI_BLOCKED_CAUSE_TEXT[check.cause]] : [])),
+      ),
+    ];
+    const names = checks.map((check) => check.name).join(', ');
+    const what = `${causes.join(', ')}: the checks of the sync pull request #${pr.number} cannot run (${names}).`;
+    const started = lane.syncStartedAt ? Date.parse(lane.syncStartedAt) : now();
+    if (now() - started > LANE_SYNC_LIMIT_WAIT_MS) {
+      limitReruns.delete(lane.id);
+      await failed(lane, `${what} The limit was not lifted in a day. Retry the sync once it is.`);
+      return;
+    }
+    const waiting = `${what} The factory re-runs them until the limit is lifted.`;
+    if (lane.syncError !== waiting) await move(lane, 'limited', { syncError: waiting });
+    await rerunLimited(lane, pr, checks);
+  }
+
+  return { whenLimited, forget: (lane: FactoryLaneView) => limitReruns.delete(lane.id) };
+}
+
 export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
   const now = deps.now ?? Date.now;
   const { repo } = target.reader;
@@ -412,6 +509,9 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
     failed,
     contains,
   });
+
+  const limit = createLaneSyncLimit({ deps, now, move, failed }, target);
+  const whenLimited = limit.whenLimited;
 
   async function whenIdle(lane: FactoryLaneView): Promise<void> {
     const base = await baseHead(lane);
@@ -500,6 +600,30 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
       : null;
   }
 
+  /**
+   * A sync pull request that was closed without merging has no checks to wait
+   * for: GitHub closes it when a retry puts the scratch branch back at the
+   * lane's head, a moment before the merge commit lands. Open another one from
+   * the scratch branch and wait for its checks. Answers whether it handled the
+   * tick.
+   */
+  async function replaceClosedPullRequest(
+    lane: FactoryLaneView,
+    pr: FactoryPullRequestRef,
+  ): Promise<boolean> {
+    const state = await deps.pullRequests.prState(pr);
+    if (state.isErr() || state.value !== 'closed') return false;
+    const from = (await deps.baseBranch(lane)) ?? 'the base branch';
+    const number = await openSyncPullRequest(lane, from);
+    if (number === null) return true;
+    await move(lane, 'reopened', {
+      syncPrNumber: number,
+      syncStartedAt: new Date(now()).toISOString(),
+      syncError: null,
+    });
+    return true;
+  }
+
   async function whenChecking(lane: FactoryLaneView): Promise<void> {
     if (lane.syncPrNumber === null) {
       await failed(lane, 'The sync has no pull request. Retry it.');
@@ -508,6 +632,7 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
     const pr = pullRequestOf(lane, lane.syncPrNumber);
     const ci = await deps.pullRequests.ciState(pr);
     if (ci.isErr()) return;
+    if (ci.value.kind === 'none' && (await replaceClosedPullRequest(lane, pr))) return;
     if (ci.value.kind === 'failing') {
       // Failing checks are code: the agent's, like a conflict.
       const from = (await deps.baseBranch(lane)) ?? 'the base branch';
@@ -526,7 +651,15 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
       });
       return;
     }
+    if (ci.value.kind === 'blocked' && ci.value.checks.every((check) => check.cause)) {
+      await whenLimited(lane, pr, ci.value.checks);
+      return;
+    }
     if (ci.value.kind !== 'green') {
+      // The checks ran again after a limit: its note no longer describes the lane.
+      if (ci.value.kind === 'pending' && lane.syncError) {
+        await move(lane, 'limited', { syncError: null });
+      }
       const problem = checksProblem(lane, ci.value);
       if (problem) await failed(lane, problem);
       return;
@@ -555,6 +688,7 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
           syncPrNumber: null,
           syncError: null,
         });
+        limit.forget(lane);
         await deps.branches.deleteBranch(laneSyncBranch(lane));
       } else if (outcome.value.kind === 'not-mergeable') {
         await failed(

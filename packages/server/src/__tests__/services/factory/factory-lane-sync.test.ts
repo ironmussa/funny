@@ -8,8 +8,10 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { CiState } from '@funny/core/github-app';
 import { errAsync, okAsync } from 'neverthrow';
 
+import { RERUN_INTERVAL_MS } from '../../../services/factory/factory-blocked-ci.js';
 import {
   createLaneSync,
+  LANE_SYNC_LIMIT_WAIT_MS,
   LANE_SYNC_MIN_INTERVAL_MS,
   LANE_SYNC_NO_CHECKS_MS,
   LANE_SYNC_TRANSITIONS,
@@ -73,10 +75,17 @@ function world(
     thread: null as { status: string; completedAt: string | null } | null,
     started: [] as Array<{ branch: string; baseBranch: string; prompt: string }>,
     followUps: [] as string[],
+    /** The check names of each re-run asked of GitHub. */
+    reruns: [] as string[][],
+    /** The sync pull request's state on GitHub, by number. */
+    prStates: {} as Record<number, 'open' | 'merged' | 'closed'>,
+    /** The number the next opened pull request gets. */
+    nextPr: 77,
   };
   const deps: LaneSyncDeps = {
     lanes,
     now: () => state.now,
+    limitReruns: new Map(),
     baseBranch: async () => 'dev',
     branches: {
       branchHead: (branch) => okAsync(state.heads[branch] ?? null),
@@ -92,7 +101,7 @@ function world(
       },
       openPullRequest: (input) => {
         state.calls.push(`pr ${input.head} -> ${input.base}`);
-        return okAsync(77);
+        return okAsync(state.nextPr);
       },
       deleteBranch: (branch) => {
         state.calls.push(`delete ${branch}`);
@@ -101,10 +110,15 @@ function world(
     },
     pullRequests: {
       ciState: () => okAsync(state.ci),
+      prState: (pr) => okAsync(state.prStates[pr.number] ?? 'open'),
       pullHead: () => okAsync({ sha: 'sync-head', baseRef: 'feature/a', autoMerge: false }),
       merge: (pr, options) => {
         state.merges.push({ number: pr.number, sha: options?.sha, method: options?.method });
         return okAsync(state.outcome);
+      },
+      rerunBlockedChecks: (_pr, checks) => {
+        state.reruns.push(checks.map((check) => check.name));
+        return okAsync(checks.length);
       },
     },
     mergeTurn: {
@@ -150,6 +164,8 @@ describe('the lane sync transitions', () => {
     ['checking', 'merged', 'idle'],
     ['merging', 'conflict', 'resolving'],
     ['checking', 'red', 'resolving'],
+    ['checking', 'limited', 'checking'],
+    ['checking', 'reopened', 'checking'],
     ['resolving', 'again', 'resolving'],
     ['resolving', 'resolved', 'checking'],
     ['resolving', 'fail', 'needs_human'],
@@ -293,6 +309,105 @@ describe('a lane sync', () => {
     const stuck = await lane();
     expect(stuck.syncState).toBe('needs_human');
     expect(stuck.syncError).toContain('feature/a');
+  });
+
+  describe('checks a GitHub limit keeps from running', () => {
+    const limited: CiState = {
+      kind: 'blocked',
+      checks: [
+        { name: 'Semgrep', conclusion: 'failure', excerpt: '', cause: 'artifact-quota' },
+        { name: 'Labeler', conclusion: 'failure', excerpt: '', cause: 'actions-budget' },
+      ],
+    };
+
+    test('the sync waits at the checks, names the limit and re-runs them, never the agent', async () => {
+      const { state, sync } = world({ ci: limited, agent: true });
+      await sync.tick();
+      await sync.tick();
+
+      const waiting = await lane();
+      expect(waiting.syncState).toBe('checking');
+      expect(waiting.syncError).toContain('GitHub Actions artifact storage full');
+      expect(waiting.syncError).toContain('GitHub Actions budget exhausted');
+      expect(waiting.syncError).toContain('Semgrep');
+      expect(waiting.syncAttempts).toBe(0);
+      expect(state.started).toEqual([]);
+      expect(state.reruns).toEqual([['Semgrep', 'Labeler']]);
+    });
+
+    test('still blocked: re-run again only after the interval', async () => {
+      const { state, sync } = world({ ci: limited });
+      await sync.tick();
+      await sync.tick();
+      state.now = T0 + RERUN_INTERVAL_MS - 1000;
+      await sync.tick();
+      expect(state.reruns).toHaveLength(1);
+
+      state.now = T0 + RERUN_INTERVAL_MS + 1000;
+      await sync.tick();
+      expect(state.reruns).toHaveLength(2);
+      expect((await lane()).syncState).toBe('checking');
+    });
+
+    test('the limit lifted: the note goes while the checks run, and green merges the sync', async () => {
+      const { state, sync } = world({ ci: limited });
+      await sync.tick();
+      await sync.tick();
+
+      state.ci = { kind: 'pending' };
+      await sync.tick();
+      expect(await lane()).toMatchObject({ syncState: 'checking', syncError: null });
+
+      state.ci = { kind: 'green' };
+      await sync.tick();
+      expect(state.merges).toEqual([{ number: 77, sha: 'sync-head', method: 'merge' }]);
+      expect(await lane()).toMatchObject({ syncState: 'idle', syncError: null });
+    });
+
+    test('a limit that lasts a day goes to a person', async () => {
+      const { state, sync } = world({ ci: limited });
+      await sync.tick();
+      await sync.tick();
+      state.now = T0 + LANE_SYNC_LIMIT_WAIT_MS + 1000;
+      await sync.tick();
+      const stuck = await lane();
+      expect(stuck.syncState).toBe('needs_human');
+      expect(stuck.syncError).toContain('not lifted in a day');
+    });
+
+    test('blocked for another reason (no limit named) still goes to a person', async () => {
+      const { state, sync } = world({
+        ci: {
+          kind: 'blocked',
+          checks: [{ name: 'deploy', conclusion: 'action_required', excerpt: '' }],
+        },
+      });
+      await sync.tick();
+      await sync.tick();
+      expect((await lane()).syncState).toBe('needs_human');
+      expect(state.reruns).toEqual([]);
+    });
+  });
+
+  // A retry puts the scratch branch back at the lane's head, and GitHub closes
+  // the pull request that was open from it: it never gets a check again.
+  test('a sync pull request closed without merging is replaced, and its checks get their time', async () => {
+    const { state, sync } = world({ ci: { kind: 'none' } });
+    await sync.tick();
+    state.prStates[77] = 'closed';
+    state.nextPr = 78;
+    state.now = T0 + LANE_SYNC_NO_CHECKS_MS + 1000;
+    await sync.tick();
+
+    const replaced = await lane();
+    expect(replaced).toMatchObject({ syncState: 'checking', syncPrNumber: 78, syncError: null });
+
+    // The new pull request has its own wait for a first check.
+    await sync.tick();
+    expect((await lane()).syncState).toBe('checking');
+    state.ci = { kind: 'green' };
+    await sync.tick();
+    expect(state.merges).toEqual([{ number: 78, sha: 'sync-head', method: 'merge' }]);
   });
 
   test('a repository that refuses merge commits is reported, never squashed', async () => {

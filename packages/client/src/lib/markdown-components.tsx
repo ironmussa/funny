@@ -221,9 +221,7 @@ export const baseMarkdownComponents = {
         <Checkbox
           checked={!!checked}
           disabled={disabled ?? true}
-          // Task-list checkboxes are always read-only; keep full contrast (no
-          // disabled dimming) so they render consistently across every theme.
-          variant="readonly"
+          // Task-list checkboxes are always read-only: the stock disabled look.
           className="relative top-[2px] mr-1 inline-flex align-baseline"
           {...props}
         />

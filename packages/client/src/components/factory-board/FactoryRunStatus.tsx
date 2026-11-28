@@ -92,7 +92,7 @@ export function FactoryRunStatus({
   if (!onToggleSelected) return glyph;
   const showBox = selected || selecting;
   return (
-    <span className="relative inline-flex size-3.5 shrink-0">
+    <span className="relative inline-flex size-4 shrink-0">
       <span
         className={cn(
           'absolute inset-0 flex items-center justify-center',

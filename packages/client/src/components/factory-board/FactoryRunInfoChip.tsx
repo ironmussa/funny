@@ -34,7 +34,7 @@ export function FactoryRunInfoChip({ projectName, stepTime, testId }: Props) {
             className={cn(GIT_STAT_CHIP_CLASS, 'text-muted-foreground')}
             data-testid={testId}
           >
-            <Info className="icon-sm" aria-hidden="true" />
+            <Info className="icon-xs" aria-hidden="true" />
           </span>
         </TooltipTrigger>
         <TooltipContent side="top">

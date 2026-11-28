@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils';
  * state). Shared with `PRBadge variant="plain"` so the uncommitted-changes,
  * unpushed-commits and PR indicators line up at the same size.
  */
-export const GIT_STAT_CHIP_CLASS = 'flex shrink-0 items-center gap-0.5 text-xs leading-none';
-export const GIT_STAT_ICON_CLASS = 'icon-sm';
+export const GIT_STAT_CHIP_CLASS = 'flex shrink-0 items-center gap-0.5 text-2xs leading-none';
+export const GIT_STAT_ICON_CLASS = 'icon-xs';
 
 export function GitStatChip({
   testId,

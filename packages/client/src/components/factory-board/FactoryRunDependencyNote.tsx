@@ -190,7 +190,7 @@ export function FactoryRunDependencyIcon(props: Props) {
             )}
             data-testid={props.testIdPrefix}
           >
-            <Icon className="icon-sm" aria-hidden="true" />
+            <Icon className="icon-xs" aria-hidden="true" />
             <span className="font-mono">{count}</span>
           </span>
         </TooltipTrigger>

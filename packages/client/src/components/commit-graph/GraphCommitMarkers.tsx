@@ -56,7 +56,7 @@ export function GraphCommitSyncMarkers({
           tooltip={t('history.unpushed', 'Not pushed')}
         />
       )}
-      {unpushed && unpulled && <Separator orientation="vertical" className="h-3" />}
+      {unpushed && unpulled && <Separator orientation="vertical" className="h-2.5" />}
       {unpulled && (
         <GitStatChip
           testId={`graph-unpulled-${shortHash}`}

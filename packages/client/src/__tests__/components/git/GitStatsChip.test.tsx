@@ -56,4 +56,14 @@ describe('GitStatsChip', () => {
     renderChip(status({ state: 'clean' }));
     expect(screen.queryByTestId('card-git-stats-t-1')).not.toBeInTheDocument();
   });
+
+  test('uses compact borderless stat-group sizing so it does not expand single-line titles', () => {
+    renderChip(status({ dirtyFileCount: 8, unpushedCommitCount: 7 }));
+
+    const chip = screen.getByTestId('card-git-stats-t-1');
+    expect(chip).toHaveClass('border-0', 'text-2xs', 'leading-none');
+    const dirty = screen.getByTestId('card-git-dirty-t-1');
+    expect(dirty).toHaveClass('text-2xs', 'leading-none');
+    expect(dirty.querySelector('svg')).toHaveClass('icon-xs');
+  });
 });

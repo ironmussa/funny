@@ -56,9 +56,9 @@ describe('PRBadge', () => {
 
       const badge = screen.getByTestId('pr');
       expect(badge).toHaveClass(textClass);
-      expect(badge).toHaveClass('text-xs');
+      expect(badge).toHaveClass('text-2xs');
       expect(badge).not.toHaveClass('border');
-      expect(screen.getByTestId(`pr-icon-${state}`)).toHaveClass('icon-sm');
+      expect(screen.getByTestId(`pr-icon-${state}`)).toHaveClass('icon-xs');
     },
   );
 
@@ -69,9 +69,10 @@ describe('PRBadge', () => {
 
     const badge = screen.getByTestId('pr');
     expect(badge).toHaveClass('text-2xs');
-    expect(badge).not.toHaveClass('text-xs');
+    expect(badge).toHaveClass('leading-4');
     expect(badge).not.toHaveClass('border');
-    expect(screen.getByTestId('pr-icon-MERGED')).not.toHaveClass('icon-sm');
+    expect(screen.getByTestId('pr-icon-MERGED')).toHaveClass('h-2.5', 'w-2.5');
+    expect(screen.getByTestId('pr-icon-MERGED')).not.toHaveClass('icon-xs');
   });
 
   describe('with a project', () => {

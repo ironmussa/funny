@@ -104,7 +104,7 @@ export function GitStatsChip({
     >
       {stats.map(({ key, node }, i) => (
         <Fragment key={key}>
-          {i > 0 && <Separator orientation="vertical" className="h-3" />}
+          {i > 0 && <Separator orientation="vertical" className="h-2.5" />}
           {node}
         </Fragment>
       ))}

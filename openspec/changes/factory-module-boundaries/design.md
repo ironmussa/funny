@@ -85,13 +85,13 @@ If a cut turns out to need a behavior change, that module keeps the import as a 
 
 ### D5. A separate check, `fitness:factory-modules`
 
-`scripts/fitness/check-factory-modules.ts`, in `bun run lint`, with the table of D3 as data and a `--self-test` like `check-module-boundaries.ts`. Extending `check-module-boundaries.ts` was rejected: its rules are about the three layers of `modules/`, and the factory's rule is a dependency table. It shares `walk-sources.ts` and the import regular expression.
+`scripts/fitness/check-factory-modules.ts`, in `bun run lint`, with the table of D3 as data and a test file for its rules (`check-factory-modules.test.ts`), which the lint entry runs first. Extending `check-module-boundaries.ts` was rejected: its rules are about the three layers of `modules/`, and the factory's rule is a dependency table. It shares `walk-sources.ts` and the import scanner (`imports-of.ts`).
 
 The check also fails on a source file directly in `services/factory/` and on a folder missing from the table, so the structure cannot erode by addition.
 
 ### D6. `roles` and `engine` are grouped, not separated
 
-`factory-triage.ts`, `factory-review.ts`, `factory-sentinel.ts` and `factory-spec.ts` import `factory-action-provider`, `factory-thread-waits.ts` and `factory-flow-runs-support.ts`, and the engine imports them back. Breaking that cycle means deciding how a role asks for a thread and waits for it, which is a design of its own. In this change the table allows `roles` ↔ `engine` as its one declared cycle, listed as an exception. A later change can replace it with a port.
+`factory-triage.ts`, `factory-review.ts`, `factory-sentinel.ts` and `factory-spec.ts` import `factory-action-provider`, `factory-thread-waits.ts` and `factory-flow-runs-support.ts`, and the engine imports them back. Breaking that cycle means deciding how a role asks for a thread and waits for it, which is a design of its own. In this change the table allows `roles` ↔ `engine` as its one declared cycle, listed as an exception. The two modules import each other's files directly, not through the indexes: an index on a cycle loads both modules whole to resolve one name, which turns today's file-level cycles into a larger one at load time. The rest of the server still reaches both through their indexes. A later change can replace it with a port.
 
 ### D7. File names stay; tests stay where they are
 

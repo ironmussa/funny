@@ -11,11 +11,11 @@ import { ResultAsync } from 'neverthrow';
 import {
   factoryAgentToolsWith,
   type AgentRunControl,
-} from '../../services/factory/factory-agent-tools.js';
-import { createFactoryApprovalRequestsRepository } from '../../services/factory/factory-approval-requests.js';
-import { createFactoryIncidentsRepository } from '../../services/factory/factory-incidents.js';
-import { createFactoryQueue } from '../../services/factory/factory-queue.js';
-import { createFactoryRunControl } from '../../services/factory/factory-run-control.js';
+  createFactoryApprovalRequestsRepository,
+  createFactoryQueue,
+  createFactoryRunControl,
+} from '../../services/factory/engine/index.js';
+import { createFactoryIncidentsRepository } from '../../services/factory/roles/index.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,

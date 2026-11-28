@@ -822,7 +822,7 @@ export const openFlowSetupPRSchema = z.object({
 });
 
 // Answers of the setup routes, read by the server's runner client
-// (`server/services/factory/factory-flow-setup-runner.ts`). The routes check
+// (`server/services/factory/flow-setup/factory-flow-setup-runner.ts`). The routes check
 // what they send against these with `satisfies`.
 
 export const flowSetupFileAnswerSchema = z.object({ path: z.string(), content: z.string() });

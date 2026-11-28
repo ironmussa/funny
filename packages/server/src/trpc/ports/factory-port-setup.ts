@@ -9,7 +9,7 @@ import type { FactoryFlowSetupFacts, FactoryFlowSetupView } from '@funny/shared/
 import type { FactoryFlowSetupRow } from '@funny/shared/repositories';
 import { err, ok, type Result } from 'neverthrow';
 
-import { getLiveFactoryFlowSetupService } from '../../services/factory/factory-flow-setup-live.js';
+import { getLiveFactoryFlowSetupService } from '../../services/factory/engine/index.js';
 import {
   parseSetupColumn,
   storedFactsSchema,

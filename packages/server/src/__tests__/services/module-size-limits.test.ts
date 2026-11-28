@@ -104,14 +104,14 @@ function read(path: string): string {
 }
 
 const FILES_IN_SCOPE = [
-  'services/factory/factory-action-provider.ts',
-  'services/factory/factory-flow-runs.ts',
-  'services/factory/factory-runs.ts',
-  'services/factory/factory-watcher.ts',
-  'services/factory/factory-batch-leader.ts',
-  'services/factory/factory-pull-requests.ts',
-  'services/factory/factory-queue.ts',
-  'services/factory/factory-sentinel.ts',
+  'services/factory/engine/factory-action-provider.ts',
+  'services/factory/engine/factory-flow-runs.ts',
+  'services/factory/runs/factory-runs.ts',
+  'services/factory/engine/factory-watcher.ts',
+  'services/factory/landing/factory-batch-leader.ts',
+  'services/factory/github/factory-pull-requests.ts',
+  'services/factory/engine/factory-queue.ts',
+  'services/factory/roles/factory-sentinel.ts',
   'services/thread-sandboxes/thread-sandbox-service.ts',
   'trpc/ports/factory.ts',
 ];
@@ -119,9 +119,9 @@ const FILES_IN_SCOPE = [
 /** The modules split out of the files in scope (none before the split). */
 const SPLIT_OUT = [
   ...new Bun.Glob(
-    'services/factory/{factory-action-provider,factory-flow-runs,factory-runs,factory-watcher,factory-batch-leader,factory-pull-requests,factory-queue,factory-sentinel}-*.ts',
+    'services/factory/*/{factory-action-provider,factory-flow-runs,factory-runs,factory-watcher,factory-batch-leader,factory-pull-requests,factory-queue,factory-sentinel}-*.ts',
   ).scanSync(SRC),
-  ...new Bun.Glob('services/factory/factory-action-provider/*.ts').scanSync(SRC),
+  ...new Bun.Glob('services/factory/engine/factory-action-provider/*.ts').scanSync(SRC),
   ...new Bun.Glob('services/thread-sandboxes/thread-sandbox-service-*.ts').scanSync(SRC),
   ...new Bun.Glob('trpc/ports/factory-port-*.ts').scanSync(SRC),
 ];
@@ -156,15 +156,18 @@ describe('server module size limits (#491)', () => {
 
   test.each([
     [
-      'services/factory/factory-action-provider.ts',
+      'services/factory/engine/factory-action-provider.ts',
       /export function createFactoryActionProvider\(/,
     ],
-    ['services/factory/factory-batch-leader.ts', /export function createBatchLeader\(/],
-    ['services/factory/factory-flow-runs.ts', /export function createFactoryFlowRuns\(/],
-    ['services/factory/factory-pull-requests.ts', /export function createFactoryPullRequests\(/],
-    ['services/factory/factory-queue.ts', /export function createFactoryQueue\(/],
-    ['services/factory/factory-runs.ts', /export function createFactoryRunsRepository\(/],
-    ['services/factory/factory-sentinel.ts', /export function createFactorySentinel\(/],
+    ['services/factory/landing/factory-batch-leader.ts', /export function createBatchLeader\(/],
+    ['services/factory/engine/factory-flow-runs.ts', /export function createFactoryFlowRuns\(/],
+    [
+      'services/factory/github/factory-pull-requests.ts',
+      /export function createFactoryPullRequests\(/,
+    ],
+    ['services/factory/engine/factory-queue.ts', /export function createFactoryQueue\(/],
+    ['services/factory/runs/factory-runs.ts', /export function createFactoryRunsRepository\(/],
+    ['services/factory/roles/factory-sentinel.ts', /export function createFactorySentinel\(/],
     [
       'services/thread-sandboxes/thread-sandbox-service.ts',
       /export function createThreadSandboxService\(/,

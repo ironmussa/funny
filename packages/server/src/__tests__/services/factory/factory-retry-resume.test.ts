@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
-import { retryResumesAtCi, type RetryRun } from '../../../services/factory/factory-retry-resume.js';
+import {
+  retryResumesAtCi,
+  type RetryRun,
+} from '../../../services/factory/engine/factory-retry-resume.js';
 
 const blockedReason =
   'wait_ci[ci] failed: Checks that need a person, not a code change: Semgrep (GitHub Actions artifact storage full)\n\nCommit checked: d3806c6a8f78685afafe46345bfa0295322c3a6d';

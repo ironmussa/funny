@@ -47,7 +47,7 @@ import {
   type RunnerJson,
 } from '../modules/threads/index.js';
 import { forgetThreadOwnership } from '../services/data-ownership.js';
-import { noteOwnerFollowUp } from '../services/factory/factory-follow-ups.js';
+import { noteOwnerFollowUp } from '../services/factory/engine/index.js';
 import * as messageQueueRepo from '../services/message-queue-repository.js';
 import * as runnerResolver from '../services/runner-resolver.js';
 import * as threadEventRepo from '../services/thread-event-repository.js';
@@ -417,7 +417,7 @@ threadRoutes.all('/:id/scheduler/*', refuseRetiredRoute);
 
 /**
  * A follow-up the OWNER sent to an issue-factory thread may take its parked
- * run over (services/factory/factory-run-control.ts); a steer sharee's may not.
+ * run over (services/factory/engine/factory-run-control.ts); a steer sharee's may not.
  * Noted only once the runner accepted it.
  */
 export async function noteFactoryOwnerFollowUp(c: Context<ServerEnv>, next: Next) {

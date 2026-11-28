@@ -13,7 +13,7 @@ import {
   closeFinishedParents,
   parentsToCheck,
   type ParentCloseDeps,
-} from '../../../services/factory/factory-parent-close.js';
+} from '../../../services/factory/engine/factory-parent-close.js';
 import type { FactoryRunView } from '../../../services/factory/runs/factory-runs-model.js';
 
 const reader = { repo: 'o/r', ownerId: 'u1', projectId: 'p1' };

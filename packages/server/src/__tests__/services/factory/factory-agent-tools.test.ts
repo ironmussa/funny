@@ -14,8 +14,8 @@ import {
   isAgentRunControl,
   type FactoryToolAction,
   type ToolThread,
-} from '../../../services/factory/factory-agent-tools.js';
-import { createFactoryApprovalRequestsRepository } from '../../../services/factory/factory-approval-requests.js';
+} from '../../../services/factory/engine/factory-agent-tools.js';
+import { createFactoryApprovalRequestsRepository } from '../../../services/factory/engine/factory-approval-requests.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,

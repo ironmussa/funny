@@ -10,13 +10,13 @@ import type { CiState } from '@funny/core/github-app';
 import type { FactoryIncidentCandidate } from '@funny/shared/contracts/factory';
 import { err, ok } from 'neverthrow';
 
-import { createFactoryIncidentsRepository } from '../../../services/factory/factory-incidents.js';
+import { createFactoryIncidentsRepository } from '../../../services/factory/roles/factory-incidents.js';
 import {
   createFactorySentinel,
   INCIDENT_WINDOW_MS,
   SENTINEL_TIMEOUT_MS,
   type SentinelDeps,
-} from '../../../services/factory/factory-sentinel.js';
+} from '../../../services/factory/roles/factory-sentinel.js';
 import { createTestDb } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;

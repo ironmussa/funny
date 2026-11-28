@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { ok } from 'neverthrow';
 
-import { admissionPriority } from '../../../services/factory/factory-flow-runs.js';
+import { admissionPriority } from '../../../services/factory/engine/factory-flow-runs.js';
 import {
   isMergeLane,
   loadFactoryFlow,

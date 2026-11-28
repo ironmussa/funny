@@ -9,7 +9,7 @@ import {
   heldCommit,
   nextRequestState,
   type RequestRunFacts,
-} from '../../../services/factory/factory-approval-requests.js';
+} from '../../../services/factory/engine/factory-approval-requests.js';
 import { createTestDb } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;

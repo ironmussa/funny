@@ -13,8 +13,8 @@ import {
   createFactoryActionProvider,
   MAX_MERGE_ROUNDS_TO_AGENT,
   MERGE_HOLD_REASONS,
-} from '../../../services/factory/factory-action-provider.js';
-import { createFactoryIntegrate } from '../../../services/factory/factory-integrate.js';
+} from '../../../services/factory/engine/factory-action-provider.js';
+import { createFactoryIntegrate } from '../../../services/factory/engine/factory-integrate.js';
 import {
   loadFactoryFlow,
   type FactoryFlowError,

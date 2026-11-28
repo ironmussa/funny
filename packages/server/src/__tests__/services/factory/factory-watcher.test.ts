@@ -12,19 +12,19 @@ import { approvalGapFor } from '@funny/shared/contracts/factory';
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import { NO_CHANGE_LINE } from '../../../services/factory/factory-action-provider.js';
-import { noteOwnerFollowUp } from '../../../services/factory/factory-follow-ups.js';
+import { NO_CHANGE_LINE } from '../../../services/factory/engine/factory-action-provider.js';
+import { noteOwnerFollowUp } from '../../../services/factory/engine/factory-follow-ups.js';
 import {
   createFactoryRunControl,
   onFactoryThreadTerminal,
-} from '../../../services/factory/factory-run-control.js';
+} from '../../../services/factory/engine/factory-run-control.js';
 import {
   type CreatePoll,
   MAX_ATTEMPTS,
   scheduledFactoryCount,
   startFactoryWatcher,
   stopFactoryWatcher,
-} from '../../../services/factory/factory-watcher.js';
+} from '../../../services/factory/engine/factory-watcher.js';
 import type {
   FactoryGithubPort,
   FactoryIssue,

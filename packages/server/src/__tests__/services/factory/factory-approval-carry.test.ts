@@ -14,7 +14,7 @@ import {
   approvalMoveComment,
   approvalMoveTitle,
   type ApprovalCoverageInput,
-} from '../../../services/factory/factory-approval-carry.js';
+} from '../../../services/factory/engine/factory-approval-carry.js';
 import { RUNNER_UNAVAILABLE_PREFIX } from '../../../services/factory/runner-jobs/factory-runner-jobs.js';
 import {
   changeDeltaOnRunner,

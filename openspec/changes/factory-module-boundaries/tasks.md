@@ -40,14 +40,14 @@
 
 ## 6. Roles and engine
 
-- [ ] 6.1 Move `roles`, add its index, update importers and tests
-- [ ] 6.2 Move `engine` (the remaining files and `factory-action-provider/`), add its index, update importers and tests
-- [ ] 6.3 Declare the `roles` ↔ `engine` exception in the table with its reason; remove `LEGACY_ROOT` so a root-level source file fails
-- [ ] 6.4 Update the eight server importers (`trpc/ports/factory*.ts`, `hosts/bun/main.ts`, `routes/threads.ts`) to module indexes
-- [ ] 6.5 Run `fallow dead-code` on the indexes and drop exports nothing uses
+- [x] 6.1 Move `roles`, add its index, update importers and tests
+- [x] 6.2 Move `engine` (the remaining files and `factory-action-provider/`), add its index, update importers and tests
+- [x] 6.3 Declare the `roles` ↔ `engine` exception in the table with its reason (its two modules import each other's files directly, not through an index); remove `LEGACY_ROOT` so a root-level source file fails
+- [x] 6.4 Update the eight server importers (`trpc/ports/factory*.ts`, `hosts/bun/main.ts`, `routes/threads.ts`) to module indexes
+- [x] 6.5 Run `fallow dead-code` on the indexes and drop exports nothing uses
 
 ## 7. Docs and follow-ups
 
-- [ ] 7.1 Update the factory paths in `CLAUDE.md`, `openwiki/architecture/issue-factory.md` and `docs/architecture/`, and add the module table and the rule ("add a file to a module, import through its index") to the factory section of `CLAUDE.md`
-- [ ] 7.2 Update the paths in the open change `factory-affected-tests` so it targets `proof/`
-- [ ] 7.3 Run `bun run lint`, `bun run typecheck`, the full server test suite and `bunx fallow audit`
+- [x] 7.1 Update the factory paths in `CLAUDE.md`, `openwiki/architecture/issue-factory.md` and `docs/architecture/`, and add the module table and the rule ("add a file to a module, import through its index") to the factory section of `CLAUDE.md`
+- [x] 7.2 Update the paths in the open change `factory-affected-tests` so it targets `proof/`
+- [x] 7.3 Run `bun run lint`, `bun run typecheck`, the full server test suite and `bunx fallow audit`

@@ -13,12 +13,12 @@ import { errAsync, okAsync } from 'neverthrow';
 import {
   createFactoryQueue,
   type FactoryQueueDeps,
-} from '../../../services/factory/factory-queue.js';
+} from '../../../services/factory/engine/factory-queue.js';
 import {
   type CreatePoll,
   startFactoryWatcher,
   stopFactoryWatcher,
-} from '../../../services/factory/factory-watcher.js';
+} from '../../../services/factory/engine/factory-watcher.js';
 import type {
   FactoryGithubPort,
   FactoryIssue,

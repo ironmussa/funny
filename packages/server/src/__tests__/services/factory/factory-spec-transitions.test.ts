@@ -14,7 +14,7 @@ import {
   type FactoryRunSpec,
 } from '@funny/shared/contracts/factory';
 
-import { issueChangedSince } from '../../../services/factory/factory-triage.js';
+import { issueChangedSince } from '../../../services/factory/roles/factory-triage.js';
 import { QUEUE_TRANSITIONS } from '../../../services/factory/runs/factory-runs-model.js';
 import {
   createFactoryRunsRepository,

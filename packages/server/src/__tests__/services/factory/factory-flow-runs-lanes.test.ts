@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { createMemoryConcurrencyGate, type ConcurrencyGate } from '@funny/pipelines';
 import { okAsync, ResultAsync } from 'neverthrow';
 
-import { createFactoryFlowRuns } from '../../../services/factory/factory-flow-runs.js';
+import { createFactoryFlowRuns } from '../../../services/factory/engine/factory-flow-runs.js';
 import { loadFactoryFlow } from '../../../services/factory/flow/factory-flow.js';
 import type { FactoryGithubPort } from '../../../services/factory/github/factory-github.js';
 import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';

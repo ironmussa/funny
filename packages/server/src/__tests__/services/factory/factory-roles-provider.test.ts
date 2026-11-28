@@ -14,13 +14,13 @@ import type {
 } from '@funny/shared/contracts/factory';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/factory-action-provider.js';
-import { MERGE_HOLD_REASONS } from '../../../services/factory/factory-action-provider.js';
+import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
+import { MERGE_HOLD_REASONS } from '../../../services/factory/engine/factory-action-provider.js';
 import {
   NO_VERDICT_REASON,
   REVIEWER_DISALLOWED_TOOLS,
-} from '../../../services/factory/factory-review.js';
-import { READ_ONLY_SHELL_RULE } from '../../../services/factory/factory-role-results.js';
+} from '../../../services/factory/roles/factory-review.js';
+import { READ_ONLY_SHELL_RULE } from '../../../services/factory/roles/factory-role-results.js';
 import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 
 type ProviderDeps = Parameters<typeof createFactoryActionProvider>[0];

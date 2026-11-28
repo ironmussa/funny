@@ -99,7 +99,7 @@
     "fitness:client-data-layer": "bun scripts/fitness/check-client-data-layer.ts --self-test",
     "fitness:layering:test": "bun scripts/fitness/check-layering.ts --self-test",
     "fitness:module-boundaries": "bun scripts/fitness/check-module-boundaries.ts",
-    "fitness:factory-modules": "bun test scripts/fitness/check-factory-modules.test.ts && bun scripts/fitness/check-factory-modules.ts --self-test",
+    "fitness:factory-modules": "bun test scripts/fitness/check-factory-modules.test.ts && bun scripts/fitness/check-factory-modules.ts",
     "fitness:module-boundaries:test": "bun scripts/fitness/check-module-boundaries.ts --self-test",
     "fitness:runner-request-sinks": "bun scripts/fitness/check-runner-request-sinks.ts",
     "fitness:runner-request-sinks:test": "bun scripts/fitness/check-runner-request-sinks.ts --self-test",

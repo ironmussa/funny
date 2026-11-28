@@ -13,7 +13,7 @@ import {
   createFactoryActionProvider,
   type StepAgentBody,
   type StepOptionsEntry,
-} from '../../../services/factory/factory-action-provider.js';
+} from '../../../services/factory/engine/factory-action-provider.js';
 import type { StepOverrides } from '../../../services/factory/flow/factory-step-options.js';
 
 const scope = {

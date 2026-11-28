@@ -17,8 +17,8 @@ import {
   MERGE_HOLD_REASONS,
   NO_CHANGE_LINE,
   regressionTestRequired,
-} from '../../../services/factory/factory-action-provider.js';
-import type { KeptWorktree } from '../../../services/factory/factory-thread-requests.js';
+} from '../../../services/factory/engine/factory-action-provider.js';
+import type { KeptWorktree } from '../../../services/factory/engine/factory-thread-requests.js';
 import type {
   FactoryMergeOptions,
   FactoryMergeOutcome,

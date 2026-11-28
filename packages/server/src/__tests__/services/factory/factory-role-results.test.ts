@@ -8,7 +8,7 @@ import {
   parseRoleResult,
   readRoleResult,
   type RoleResultPorts,
-} from '../../../services/factory/factory-role-results.js';
+} from '../../../services/factory/roles/factory-role-results.js';
 
 const SHA = 'b'.repeat(40);
 const block = (value: unknown) => ['```json', JSON.stringify(value), '```'].join('\n');

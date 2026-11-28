@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { EMPTY_FACTORY_RUN_METRICS } from '@funny/shared/contracts/factory';
 import { okAsync } from 'neverthrow';
 
-import { withBatchStats } from '../../../services/factory/factory-queue-port.js';
+import { withBatchStats } from '../../../services/factory/engine/factory-queue-port.js';
 import { createBatchLeader } from '../../../services/factory/landing/factory-batch-leader.js';
 import {
   createMergeQueue,

@@ -16,7 +16,10 @@ import { Hono } from 'hono';
 
 import type { ServerEnv } from '../../lib/types.js';
 import { noteFactoryOwnerFollowUp } from '../../routes/threads.js';
-import { forgetOwnerFollowUp, ownerFollowUpAt } from '../../services/factory/factory-follow-ups.js';
+import {
+  forgetOwnerFollowUp,
+  ownerFollowUpAt,
+} from '../../services/factory/engine/factory-follow-ups.js';
 import { buildThread } from '../helpers/builders-routes.js';
 
 function send(opts: { caller: string; source: ThreadSource; runnerStatus: number }) {

@@ -15,7 +15,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
 import { serverActivities } from '../../services/activities/server-activities.js';
-import { factoryGithubPort, pokeFactory } from '../../services/factory/factory-watcher.js';
+import { factoryGithubPort, pokeFactory } from '../../services/factory/engine/index.js';
 import type { FactoryGithubPort } from '../../services/factory/github/index.js';
 import {
   createFactoryLanesRepository,

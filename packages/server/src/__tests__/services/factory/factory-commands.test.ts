@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { err, ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/factory-action-provider.js';
+import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
 import {
   loadFactoryFlow,
   type FactoryFlowError,

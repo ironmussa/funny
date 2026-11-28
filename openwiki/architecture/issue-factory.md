@@ -20,6 +20,33 @@ configuration only; data in `data/factory/`) and the factory view (`/factory`,
 integration figures), served over the `factory` tRPC group. See
 [The factory view](#the-factory-view).
 
+## Modules
+
+The files under `packages/server/src/services/factory/` are grouped by responsibility
+(openspec `factory-module-boundaries`). The file names in this document are basenames; each
+lives in one of these folders:
+
+| Module        | Responsibility                                                   |
+| ------------- | ---------------------------------------------------------------- |
+| `test-guard`  | What a pull request does to the tests, and its risk class        |
+| `github`      | The factory's reads and writes on GitHub                         |
+| `runs`        | The stored state of a run                                        |
+| `runner-jobs` | Starting a job on the enabler's runner and reading its result    |
+| `flow`        | Loading and validating a flow definition                         |
+| `flow-setup`  | Guided flow setup                                                |
+| `landing`     | Testing pull requests together and merging them as tested        |
+| `proof`       | The regression proof of a pull request's head                    |
+| `lanes`       | Integration lanes: store, sync, conflicts                        |
+| `settings`    | A factory's settings, readiness and the member's lane operations |
+| `roles`       | The agent roles: triage, review, sentinel, spec                  |
+| `engine`      | Moving a run through its flow, and the controls a person applies |
+
+Code outside a module imports only its `index.ts`. The imports allowed between modules, and the
+database and server services each may use, are the `MODULES` table of
+`scripts/fitness/check-factory-modules.ts` (`fitness:factory-modules`, in `bun run lint`), which
+also fails on a file at the folder's root. `roles` and `engine` import each other's files
+directly; that is the table's one declared exception.
+
 ## Pieces
 
 | File                                                        | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -673,7 +700,7 @@ The search, project and state filters and the **Active** filter (hides `merged`,
 - **Step timings** (openspec `factory-step-timings`): the run lists (`factory.queueRuns`,
   `factory.runs`) carry `stepTimings`, each flow node execution (step, visit, attempt, status,
   start, end) read from the workflow journal `workflow_node_executions` in one batched query of
-  its small columns (`services/factory/factory-step-timings.ts`); other answers that return a run
+  its small columns (`services/factory/runs/factory-step-timings.ts`); other answers that return a run
   leave it out. A card says how long the run has been in its current step, or waiting for it
   (no execution of the step yet: its slot, such as the merge lane); the panel shows a timeline
   with the waits between executions; the Triage to Merge column headers show the median time in

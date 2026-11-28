@@ -13,7 +13,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 
 import { errAsync, okAsync } from 'neverthrow';
 
-import { startFactoryWatcher, stopFactoryWatcher } from '../../services/factory/factory-watcher.js';
+import {
+  startFactoryWatcher,
+  stopFactoryWatcher,
+} from '../../services/factory/engine/factory-watcher.js';
 import type { FactoryGithubPort } from '../../services/factory/github/factory-github.js';
 import type { FactoryRunState } from '../../services/factory/runs/factory-runs.js';
 import { proofReadyFlowFiles, unusedRunnerPorts } from '../helpers/builders-services.js';
@@ -1035,7 +1038,7 @@ describe('factory over tRPC', () => {
       const { createFactorySettingsService } =
         await import('../../services/factory/settings/factory-settings.js');
       const { createFactoryIncidentsRepository } =
-        await import('../../services/factory/factory-incidents.js');
+        await import('../../services/factory/roles/factory-incidents.js');
       const factoryId = (
         await createFactorySettingsService().factoryId('alice', 'p1')
       )._unsafeUnwrap()!;

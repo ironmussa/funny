@@ -9,21 +9,19 @@ import { errorMessage } from '@funny/shared/errors';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
-import { createFactoryApprovalRequestsRepository } from '../../services/factory/factory-approval-requests.js';
+import {
+  createFactoryApprovalRequestsRepository,
+  createFactoryQueue,
+  type FactoryQueueError,
+  createFactoryRunControl,
+  type FactoryRunControlError,
+  type KeptWorktree,
+  rescheduleFactory,
+} from '../../services/factory/engine/index.js';
 import {
   createFactoryIncidentsRepository,
   publicIncident,
-} from '../../services/factory/factory-incidents.js';
-import {
-  createFactoryQueue,
-  type FactoryQueueError,
-} from '../../services/factory/factory-queue.js';
-import {
-  createFactoryRunControl,
-  type FactoryRunControlError,
-} from '../../services/factory/factory-run-control.js';
-import type { KeptWorktree } from '../../services/factory/factory-thread-requests.js';
-import { rescheduleFactory } from '../../services/factory/factory-watcher.js';
+} from '../../services/factory/roles/index.js';
 import { createFactoryRunsRepository } from '../../services/factory/runs/index.js';
 import {
   createFactorySettingsService,

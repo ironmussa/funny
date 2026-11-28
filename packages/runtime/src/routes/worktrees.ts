@@ -5,6 +5,8 @@
  * @domain layer: infrastructure
  */
 
+import { existsSync } from 'fs';
+
 import {
   checkWorktreePathInProject,
   createWorktree,
@@ -15,7 +17,7 @@ import {
 } from '@funny/core/git';
 import { badRequest } from '@funny/shared/errors';
 import { Hono } from 'hono';
-import { err } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { cleanupWorkspace, pruneOrphans } from '../services/workspace-cleanup.js';
@@ -177,7 +179,12 @@ worktreeRoutes.post('/remove-unchanged', async (c) => {
   const containmentErr = checkWorktreePathInProject(projectResult.value.path, worktreePath);
   if (containmentErr) return resultToResponse(c, err(containmentErr));
 
-  const unsaved = await worktreeUnsavedWork(worktreePath);
+  // A folder already gone (removed by hand, pruned) holds nothing to lose: its
+  // commits live on the branch. Reading its status would fail and keep the
+  // caller's record of it forever; the cleanup below treats it as removed.
+  const unsaved = existsSync(worktreePath)
+    ? await worktreeUnsavedWork(worktreePath)
+    : ok({ dirtyFileCount: 0, unpushedCommitCount: 0 });
   if (unsaved.isErr()) return resultToResponse(c, unsaved);
   if (unsaved.value.dirtyFileCount > 0 || unsaved.value.unpushedCommitCount > 0) {
     log.info('Kept a worktree with unsaved work', {

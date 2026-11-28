@@ -1,4 +1,7 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
+import { mkdtempSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 import { Hono } from 'hono';
 import { ok, err, errAsync, okAsync } from 'neverthrow';
@@ -163,7 +166,9 @@ describe('Worktree Routes', () => {
     );
   });
 
-  const removeUnchanged = (worktreePath = '/tmp/wt1') =>
+  // The unsaved-work check reads a folder that exists; one that is gone is skipped.
+  const existingWorktree = mkdtempSync(join(tmpdir(), 'funny-wt-'));
+  const removeUnchanged = (worktreePath = existingWorktree) =>
     app.request('/worktrees/remove-unchanged', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -177,7 +182,25 @@ describe('Worktree Routes', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ removed: true });
     expect(mockCleanupWorkspace).toHaveBeenCalledWith(
-      expect.objectContaining({ worktreePath: '/tmp/wt1', branch: 'b', deleteBranch: true }),
+      expect.objectContaining({ worktreePath: existingWorktree, branch: 'b', deleteBranch: true }),
+    );
+  });
+
+  // A worktree removed by hand left its path on the thread: reading its state
+  // failed, the server took that as "not checked", and a factory retry was
+  // refused forever.
+  test('POST /worktrees/remove-unchanged clears a worktree whose folder is already gone', async () => {
+    mockCheckWorktreePathInProject.mockReturnValue(null);
+    mockWorktreeUnsavedWork.mockReturnValue(
+      err({ type: 'INTERNAL', message: 'Could not read the state of the worktree' }),
+    );
+    const gone = join(existingWorktree, 'removed-by-hand');
+    const res = await removeUnchanged(gone);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ removed: true });
+    expect(mockWorktreeUnsavedWork).not.toHaveBeenCalled();
+    expect(mockCleanupWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({ worktreePath: gone }),
     );
   });
 

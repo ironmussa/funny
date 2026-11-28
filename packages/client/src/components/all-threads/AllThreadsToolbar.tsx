@@ -74,6 +74,8 @@ interface Props {
   setShowArchived: Dispatch<SetStateAction<boolean>>;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
+  /** On the board, the order and the archived toggle do not apply (it has an Archived column). */
+  board?: boolean;
 }
 
 const toggleFilter = (setter: Dispatch<SetStateAction<Set<string>>>) => (value: string) => {
@@ -132,10 +134,11 @@ export function AllThreadsToolbar(props: Props) {
     setShowArchived,
     hasActiveFilters,
     onResetFilters,
+    board = false,
   } = props;
 
   return (
-    <div className="border-border/50 flex items-center gap-2 border-b px-4 py-2">
+    <div className="border-border/50 flex flex-wrap items-center gap-2 border-b px-4 py-2">
       <SearchBar
         inputRef={searchInputRef}
         query={search}
@@ -254,28 +257,32 @@ export function AllThreadsToolbar(props: Props) {
         />
       )}
 
-      <div className="bg-border h-4 w-px" />
+      {!board && (
+        <>
+          <div className="bg-border h-4 w-px" />
 
-      <SortPopover
-        sortField={sortField}
-        setSortField={setSortField}
-        sortDir={sortDir}
-        setSortDir={setSortDir}
-      />
+          <SortPopover
+            sortField={sortField}
+            setSortField={setSortField}
+            sortDir={sortDir}
+            setSortDir={setSortDir}
+          />
 
-      <button
-        data-testid="all-threads-show-archived"
-        onClick={() => setShowArchived(!showArchived)}
-        className={cn(
-          'inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors whitespace-nowrap',
-          showArchived
-            ? 'bg-status-warning/10 border-status-warning/20 text-status-warning/80'
-            : 'bg-transparent text-muted-foreground border-border hover:bg-accent/50 hover:text-foreground',
-        )}
-      >
-        <Archive className="icon-xs" />
-        {t('allThreads.showArchived')}
-      </button>
+          <button
+            data-testid="all-threads-show-archived"
+            onClick={() => setShowArchived(!showArchived)}
+            className={cn(
+              'inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md border transition-colors whitespace-nowrap',
+              showArchived
+                ? 'bg-status-warning/10 border-status-warning/20 text-status-warning/80'
+                : 'bg-transparent text-muted-foreground border-border hover:bg-accent/50 hover:text-foreground',
+            )}
+          >
+            <Archive className="icon-xs" />
+            {t('allThreads.showArchived')}
+          </button>
+        </>
+      )}
 
       {hasActiveFilters && (
         <button

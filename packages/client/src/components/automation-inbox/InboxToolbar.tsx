@@ -3,7 +3,6 @@ import { Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { FilterDropdown } from '@/components/all-threads/FilterDropdown';
-import { ProjectFilterPopover } from '@/components/all-threads/ProjectFilterPopover';
 import { SearchBar } from '@/components/ui/search-bar';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 
@@ -73,7 +72,6 @@ function InboxFilterControls({
   projects: Project[];
 }) {
   const { t } = useTranslation();
-  const filteredProject = projects.find((p) => p.id === filters.projectFilter);
   const statusLabel = (status: InboxStatus) =>
     status === 'all'
       ? t('automationInbox.status.all', 'All')
@@ -110,13 +108,14 @@ function InboxFilterControls({
       </Select>
 
       {projects.length > 0 && (
-        <ProjectFilterPopover
-          open={filters.projectFilterOpen}
-          onOpenChange={filters.setProjectFilterOpen}
-          projects={projects}
-          projectFilter={filters.projectFilter}
-          filteredProjectName={filteredProject?.name}
-          onChange={filters.setProjectFilter}
+        <FilterDropdown
+          testId="inbox-project-filter"
+          label={t('allThreads.filterProject')}
+          options={projects.map((p) => ({ value: p.id, label: p.name }))}
+          selected={filters.projectFilter}
+          onToggle={filters.toggleProject}
+          counts={filters.projectCounts}
+          search={{ placeholder: t('kanban.searchProject') }}
         />
       )}
 

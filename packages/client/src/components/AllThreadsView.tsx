@@ -1,4 +1,3 @@
-import type { GitSyncState, ThreadStatus } from '@funny/shared';
 import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -12,14 +11,15 @@ import {
 } from '@/components/all-threads/search-params';
 import {
   filterAndSortThreads,
+  GIT_STATES,
+  THREAD_STATUSES,
   useThreadFilterCounts,
 } from '@/components/all-threads/thread-filters';
 import { useAllThreadsBack } from '@/components/all-threads/use-all-threads-back';
 import { useAllThreadsFilters } from '@/components/all-threads/use-all-threads-filters';
+import { useAutomationFilterOptions } from '@/components/all-threads/use-automation-filter-options';
 import { useEscapeToLastThread } from '@/components/all-threads/use-escape-to-last-thread';
 import { useLoadMoreServerThreads } from '@/components/all-threads/use-load-more-server-threads';
-import { useAllAutomations } from '@/data/automations/hooks';
-import { loadAllAutomations } from '@/data/automations/loaders';
 import { useGitStatusMaps } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreads, useProjectListTotals } from '@/data/threads/hooks';
@@ -30,17 +30,6 @@ import { useThreadContentSearch } from '@/hooks/use-thread-content-search';
 import { useThreadsByProject } from '@/lib/thread-selectors';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
-
-const THREAD_STATUSES: ThreadStatus[] = [
-  'running',
-  'waiting',
-  'completed',
-  'failed',
-  'stopped',
-  'pending',
-  'interrupted',
-];
-const GIT_STATES: GitSyncState[] = ['dirty', 'unpushed', 'pushed', 'merged', 'clean'];
 
 export function AllThreadsView() {
   const { t } = useTranslation();
@@ -219,20 +208,10 @@ export function AllThreadsView() {
   const { typeCounts, originCounts, automationCounts, statusCounts, gitCounts } =
     useThreadFilterCounts(allThreads, statusByBranch, threadToBranchKey);
 
-  // Names for the automation filter. The rows come from the automations
-  // collection, which only the settings screen loads otherwise.
-  const automations = useAllAutomations();
-  useEffect(() => {
-    void loadAllAutomations();
-  }, []);
-  const automationOptions = useMemo(
-    () =>
-      automations.flatMap((a) =>
-        (automationCounts[a.id] || 0) > 0 || automationFilter.has(a.id)
-          ? [{ value: a.id, label: a.name, detail: projectNameById[a.projectId] }]
-          : [],
-      ),
-    [automations, automationCounts, automationFilter, projectNameById],
+  const automationOptions = useAutomationFilterOptions(
+    automationCounts,
+    automationFilter,
+    projectNameById,
   );
 
   if (!allThreadsProjectId) return null;

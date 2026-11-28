@@ -118,13 +118,14 @@ describe('matchesInboxCriteria', () => {
 
 describe('hasActiveInboxFilters', () => {
   test('the defaults are not active filters', () => {
-    expect(hasActiveInboxFilters(null, 'pending', [new Set(), new Set()])).toBe(false);
+    expect(hasActiveInboxFilters(new Set(), 'pending', [new Set(), new Set()])).toBe(false);
   });
 
   test('a project, another status or a chosen chip is', () => {
-    expect(hasActiveInboxFilters('p1', 'pending', [new Set()])).toBe(true);
-    expect(hasActiveInboxFilters(null, 'all', [new Set()])).toBe(true);
-    expect(hasActiveInboxFilters(null, 'pending', [new Set(), new Set(['with'])])).toBe(true);
+    expect(hasActiveInboxFilters(new Set(['p1']), 'pending', [new Set()])).toBe(true);
+    expect(hasActiveInboxFilters(new Set(['p1', 'p2']), 'pending', [new Set()])).toBe(true);
+    expect(hasActiveInboxFilters(new Set(), 'all', [new Set()])).toBe(true);
+    expect(hasActiveInboxFilters(new Set(), 'pending', [new Set(), new Set(['with'])])).toBe(true);
   });
 });
 

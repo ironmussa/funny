@@ -1,4 +1,4 @@
-import type { Thread } from '@funny/shared';
+import type { GitSyncState, Thread, ThreadStatus } from '@funny/shared';
 import { useMemo } from 'react';
 
 import { normalize } from '@/components/ui/highlight-text';
@@ -24,6 +24,20 @@ interface ThreadFilterInput {
   sortDir: 'desc' | 'asc';
   contentMatches: Map<string, string>;
 }
+
+/** The thread statuses the status filter offers, in its order. */
+export const THREAD_STATUSES: ThreadStatus[] = [
+  'running',
+  'waiting',
+  'completed',
+  'failed',
+  'stopped',
+  'pending',
+  'interrupted',
+];
+
+/** The git states the git filter offers, in its order. */
+export const GIT_STATES: GitSyncState[] = ['dirty', 'unpushed', 'pushed', 'merged', 'clean'];
 
 /** Applies the All Threads search, filters and sort to the loaded threads. */
 export function filterAndSortThreads({

@@ -201,7 +201,7 @@ describe('AutomationInboxView — run list', () => {
     renderAt('/inbox');
 
     // One project with runs is enough for the filter to show.
-    expect(screen.getByTestId('all-threads-project-filter')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-project-filter')).toBeInTheDocument();
     expect(screen.queryByText('Summary of run-1')).toBeNull();
     const time = screen.getByTestId('inbox-row-time-run-1');
     const expected = new Date('2026-11-26T10:05:00.000Z').toLocaleString('en', {
@@ -263,7 +263,7 @@ describe('AutomationInboxView — run list', () => {
     const ids = [
       'inbox-select-all',
       'inbox-status-trigger',
-      'all-threads-project-filter',
+      'inbox-project-filter',
       'inbox-findings-filter',
       'inbox-search-bar',
     ];
@@ -305,5 +305,51 @@ describe('AutomationInboxView — run list', () => {
     fireEvent.click(screen.getByTestId('inbox-row-check-run-1'));
     fireEvent.click(screen.getByTestId('inbox-row-check-run-3'), { shiftKey: true });
     expect(screen.getByTestId('inbox-selected-count')).toHaveTextContent('3 selected');
+  });
+
+  test('allows selecting multiple projects at once in the project filter', () => {
+    seedProjects([
+      buildProject({ id: 'proj-1', name: 'funny' }),
+      buildProject({ id: 'proj-2', name: 'aries' }),
+      buildProject({ id: 'proj-3', name: 'other' }),
+    ]);
+    const itemFor = (id: string, projectId: string): InboxItem => ({
+      ...inboxItem(id, 'pending'),
+      automation: { ...automation, id: `auto-${projectId}`, projectId },
+      thread: { id: `thread-${id}`, projectId, title: `Thread ${id}` },
+    });
+    seedAutomations({
+      automations: [
+        automation,
+        { ...automation, id: 'auto-proj-2', projectId: 'proj-2' },
+        { ...automation, id: 'auto-proj-3', projectId: 'proj-3' },
+      ],
+      inbox: [
+        itemFor('run-p1', 'proj-1'),
+        itemFor('run-p2', 'proj-2'),
+        itemFor('run-p3', 'proj-3'),
+      ],
+    });
+
+    renderAt('/projects/proj-1/inbox');
+    // Starts scoped to proj-1.
+    expect(screen.getByTestId('inbox-row-run-p1')).toBeInTheDocument();
+    expect(screen.queryByTestId('inbox-row-run-p2')).toBeNull();
+    expect(screen.queryByTestId('inbox-row-run-p3')).toBeNull();
+
+    // Open the project filter and add proj-2 alongside proj-1.
+    fireEvent.click(screen.getByTestId('inbox-project-filter'));
+    fireEvent.click(screen.getByTestId('inbox-project-filter-option-proj-2'));
+
+    expect(screen.getByTestId('inbox-row-run-p1')).toBeInTheDocument();
+    expect(screen.getByTestId('inbox-row-run-p2')).toBeInTheDocument();
+    expect(screen.queryByTestId('inbox-row-run-p3')).toBeNull();
+    expect(screen.getByTestId('inbox-project-filter')).toHaveTextContent('Project (2)');
+
+    // Unchecking proj-1 narrows back to proj-2 and updates the route scope.
+    fireEvent.click(screen.getByTestId('inbox-project-filter-option-proj-1'));
+    expect(screen.queryByTestId('inbox-row-run-p1')).toBeNull();
+    expect(screen.getByTestId('inbox-row-run-p2')).toBeInTheDocument();
+    expect(screen.getByTestId('location').textContent).toBe('/projects/proj-2/inbox');
   });
 });

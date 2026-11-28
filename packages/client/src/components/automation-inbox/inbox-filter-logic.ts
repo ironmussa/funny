@@ -63,11 +63,11 @@ export const matchesInboxCriteria = (item: InboxItem, criteria: InboxCriteria) =
 
 /** Whether anything but the search text narrows the list (what "reset" clears). */
 export function hasActiveInboxFilters(
-  projectFilter: string | null,
+  projectFilter: ReadonlySet<string>,
   status: InboxStatus,
   chipSets: ReadonlySet<string>[],
 ) {
-  if (projectFilter) return true;
+  if (projectFilter.size > 0) return true;
   if (status !== DEFAULT_STATUS) return true;
   return chipSets.some((chips) => chips.size > 0);
 }

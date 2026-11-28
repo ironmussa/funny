@@ -69,7 +69,10 @@ export function AutomationInboxView() {
     return projects.filter((p) => ids.has(p.id));
   }, [inbox, projects]);
 
-  const handleManageAutomations = () => openManage(filters.projectFilter);
+  const handleManageAutomations = () => {
+    const singleProjectId = filters.projectFilter.size === 1 ? [...filters.projectFilter][0] : null;
+    openManage(singleProjectId);
+  };
 
   if (mode === 'manage') {
     const manageProject = projects.find((p) => p.id === manageProjectId);

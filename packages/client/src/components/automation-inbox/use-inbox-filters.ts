@@ -30,6 +30,7 @@ function useChipFilter() {
 
 /** What each chip would list. Counts follow the project, not the other filters. */
 function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
+  const projectCounts = useMemo(() => countBy(inbox, (i) => i.thread.projectId), [inbox]);
   const statusCounts = useMemo<FilterCounts>(
     () => ({
       ...countBy(inProject, (i) => i.run.triageStatus),
@@ -44,17 +45,26 @@ function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
     const byId = new Map(inbox.map((i) => [i.automation.id, i.automation.name]));
     return [...byId].map(([value, label]) => ({ value, label }));
   }, [inbox]);
-  return { statusCounts, findingsCounts, runStateCounts, automationCounts, automations };
+  return {
+    projectCounts,
+    statusCounts,
+    findingsCounts,
+    runStateCounts,
+    automationCounts,
+    automations,
+  };
 }
 
 /**
- * The inbox's filters, laid out like the thread search's: a text search, a
- * project, one status (as GitHub's Open / Closed), and multi-select run state /
- * findings / automation chips (an empty set means "any"). Status starts on "pending",
- * the runs still to review.
+ * The inbox's filters, laid out like the thread search's: a text search,
+ * multi-select project chips, one status (as GitHub's Open / Closed), and
+ * multi-select run state / findings / automation chips (an empty set means
+ * "any"). Status starts on "pending", the runs still to review.
  *
- * The project filter is the caller's (the project scope, `useProjectScope`),
- * so the inbox and the sidebar always agree.
+ * When 0 or 1 project is selected, it stays synced with the caller's project
+ * scope (`useProjectScope`). Selecting 2+ projects switches the scope path to
+ * all projects while holding the chosen set locally until the scope changes
+ * externally or the user clears/narrows back to 0–1 projects.
  */
 export function useInboxFilters(
   inbox: InboxItem[],
@@ -62,9 +72,28 @@ export function useInboxFilters(
 ) {
   const [search, setSearch] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
-  const projectFilter = project.id;
-  const setProjectFilter = project.set;
-  const [projectFilterOpen, setProjectFilterOpen] = useState(false);
+  const [localProjects, setLocalProjects] = useState<{
+    forScope: string | null;
+    ids: Set<string>;
+  } | null>(null);
+  const projectFilter = useMemo<Set<string>>(() => {
+    if (localProjects && localProjects.forScope === project.id) return localProjects.ids;
+    return project.id ? new Set([project.id]) : new Set();
+  }, [localProjects, project.id]);
+  const toggleProject = (projectId: string) => {
+    const next = toggledSet(projectFilter, projectId);
+    if (next.size === 0) {
+      setLocalProjects(null);
+      project.set(null);
+    } else if (next.size === 1) {
+      const [only] = next;
+      setLocalProjects(null);
+      project.set(only);
+    } else {
+      setLocalProjects({ forScope: null, ids: next });
+      if (project.id !== null) project.set(null);
+    }
+  };
   const [status, setStatus] = useState<InboxStatus>(DEFAULT_STATUS);
   const findings = useChipFilter();
   const runState = useChipFilter();
@@ -75,7 +104,8 @@ export function useInboxFilters(
 
   // Counts follow the project, so a chip shows what choosing it would list.
   const inProject = useMemo(
-    () => (projectFilter ? inbox.filter((i) => i.thread.projectId === projectFilter) : inbox),
+    () =>
+      projectFilter.size > 0 ? inbox.filter((i) => projectFilter.has(i.thread.projectId)) : inbox,
     [inbox, projectFilter],
   );
 
@@ -94,7 +124,8 @@ export function useInboxFilters(
   const counts = useInboxCounts(inbox, inProject);
 
   const resetFilters = () => {
-    setProjectFilter(null);
+    setLocalProjects(null);
+    project.set(null);
     setStatus(DEFAULT_STATUS);
     findings.reset();
     runState.reset();
@@ -107,9 +138,7 @@ export function useInboxFilters(
     caseSensitive,
     setCaseSensitive,
     projectFilter,
-    setProjectFilter,
-    projectFilterOpen,
-    setProjectFilterOpen,
+    toggleProject,
     status,
     setStatus,
     findingsFilter,

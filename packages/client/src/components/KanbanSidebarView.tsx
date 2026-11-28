@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
+import { useKanbanFilters } from '@/components/kanban/use-kanban-filters';
 import { KanbanView } from '@/components/KanbanView';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreads } from '@/data/threads/hooks';
@@ -17,12 +18,18 @@ import { useThreadStore } from '@/stores/thread-store';
 export function KanbanSidebarView() {
   const { t } = useTranslation();
   const projects = useProjects();
-  const { projectId: scopeProjectId } = useProjectScope();
+  const { projectId: scopeProjectId, setProjectId } = useProjectScope();
   // An unknown project (deleted, or not the caller's) shows every project.
   const projectId = projects.some((p) => p.id === scopeProjectId) ? scopeProjectId : null;
   const threads = useLoadedThreads(projectId);
   const [searchParams] = useSearchParams();
   const highlightThreadId = searchParams.get('highlight') ?? undefined;
+  const { filtered, toolbar, search, caseSensitive, contentMatches } = useKanbanFilters({
+    threads,
+    projects,
+    projectId,
+    setProjectId,
+  });
 
   // The "Archived" column needs archived threads loaded; other loads skip them.
   useEffect(() => {
@@ -37,10 +44,14 @@ export function KanbanSidebarView() {
       <div className="border-border flex h-12 shrink-0 items-center border-b px-4">
         <h2 className="text-sm font-medium">{t('sidebar.kanbanView', 'Kanban')}</h2>
       </div>
+      {toolbar}
       <div className="min-h-0 flex-1">
         <KanbanView
-          threads={threads}
+          threads={filtered}
           projectId={projectId ?? undefined}
+          search={search}
+          caseSensitive={caseSensitive}
+          contentSnippets={contentMatches}
           highlightThreadId={highlightThreadId}
         />
       </div>

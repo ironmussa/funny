@@ -61,6 +61,7 @@ export function useGraphView({
   unpushed,
   unpulled,
   rebaseEvents,
+  pinnedHash = null,
 }: {
   entries: GraphEntry[];
   searchQuery: string;
@@ -69,6 +70,8 @@ export function useGraphView({
   unpushed: Set<string>;
   unpulled: Set<string>;
   rebaseEvents: GitRebaseReflogEventDTO[];
+  /** Tip of the branch the graph is focused on, kept on the first lane. */
+  pinnedHash?: string | null;
 }) {
   const isFiltering = searchQuery.trim().length > 0 || syncFilter !== 'all' || authors.length > 0;
   const authorOptions = useMemo(() => collectCommitAuthors(entries), [entries]);
@@ -105,7 +108,7 @@ export function useGraphView({
   );
   const parentLabelByHash = useMemo(() => graphNodeParentLabels(displayEntries), [displayEntries]);
 
-  const { layout, branchColorByLabel } = useGraphLayout(displayEntries, isFiltering);
+  const { layout, branchColorByLabel } = useGraphLayout(displayEntries, isFiltering, pinnedHash);
   const laneCount = renderedGraphLaneCount(layout.laneCount);
   const laneGutterWidth = laneCount * LANE_WIDTH;
   const rebaseRailWidth = useMemo(

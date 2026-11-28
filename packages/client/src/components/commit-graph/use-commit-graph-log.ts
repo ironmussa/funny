@@ -18,7 +18,7 @@ import { toast } from '@/components/ui/toast';
 import { useGitHistoryAutoRefresh } from '@/hooks/use-git-history-auto-refresh';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { api } from '@/lib/api';
-import type { GraphBranchScope } from '@/lib/api/git';
+import type { GraphBranchScope, GraphFocusInfo, GraphFocusQuery } from '@/lib/api/git';
 import { createClientLogger } from '@/lib/client-logger';
 import { mergeLogEntriesByHash, uniqueLogEntriesByHash } from '@/lib/git-log-merge';
 import { metric } from '@/lib/telemetry';
@@ -26,12 +26,22 @@ import { withCleanup } from '@/lib/while-pending';
 
 const log = createClientLogger('commit-graph');
 
+/** The branch the graph is focused on, what the server resolved it to, and how to change it. */
+export interface GraphFocusControls {
+  query: GraphFocusQuery | null;
+  info: GraphFocusInfo | null;
+  change: (focus: GraphFocusQuery | null) => void;
+  /** Focus on a branch, keeping whether pending branches are included. */
+  focusBranch: (branch: string) => void;
+}
+
 type GraphLogPage = { entries: GraphEntry[]; hasMore: boolean };
 interface GraphLogResponse {
   entries: GraphEntry[];
   hasMore: boolean;
   unpushedHashes: string[];
   unpulledHashes?: string[];
+  focus?: GraphFocusInfo | null;
 }
 
 /** The refs and setters a loaded page is written into. */
@@ -44,6 +54,7 @@ interface GraphLogPageSink {
   setUnpushed: Dispatch<SetStateAction<Set<string>>>;
   setUnpulled: Dispatch<SetStateAction<Set<string>>>;
   setLogErrorMessage: Dispatch<SetStateAction<string | null>>;
+  setFocusInfo: Dispatch<SetStateAction<GraphFocusInfo | null>>;
 }
 
 /** One page of the thread's graph log, or the project's when there is no thread. */
@@ -51,12 +62,13 @@ function fetchGraphLogPage(
   effectiveThreadId: string | undefined,
   projectModeId: string | null,
   branchScope: GraphBranchScope,
+  focus: GraphFocusQuery | null,
   skip: number,
   signal: AbortSignal | undefined,
 ) {
   return effectiveThreadId
-    ? api.getGitGraphLog(effectiveThreadId, PAGE_SIZE, branchScope, skip, signal)
-    : api.projectGitGraphLog(projectModeId!, PAGE_SIZE, branchScope, skip, signal);
+    ? api.getGitGraphLog(effectiveThreadId, PAGE_SIZE, branchScope, skip, signal, focus)
+    : api.projectGitGraphLog(projectModeId!, PAGE_SIZE, branchScope, skip, signal, focus);
 }
 
 /** Write a loaded page into the hook's state: replace on a first page, merge when appending. */
@@ -78,6 +90,7 @@ function applyGraphLogPage(
   sink.setHasMore(more);
   sink.setUnpushed((prev) => mergeHashes(prev, unpushedHashes, append));
   sink.setUnpulled((prev) => mergeHashes(prev, unpulledHashes, append));
+  if (!append) sink.setFocusInfo(page.focus ?? null);
   return { entries: merged, hasMore: more };
 }
 
@@ -141,6 +154,8 @@ function useGraphLogState() {
   const [hasMore, setHasMore] = useState(false);
   const hasMoreRef = useRef(false);
   const [branchScope, setBranchScope] = useState<GraphBranchScope>(DEFAULT_GRAPH_BRANCH_SCOPE);
+  const [focus, setFocus] = useState<GraphFocusQuery | null>(null);
+  const [focusInfo, setFocusInfo] = useState<GraphFocusInfo | null>(null);
   const [unpushed, setUnpushed] = useState<Set<string>>(new Set());
   const [unpulled, setUnpulled] = useState<Set<string>>(new Set());
 
@@ -162,6 +177,7 @@ function useGraphLogState() {
       setUnpushed,
       setUnpulled,
       setLogErrorMessage,
+      setFocusInfo,
     }),
     [],
   );
@@ -178,6 +194,10 @@ function useGraphLogState() {
     hasMoreRef,
     branchScope,
     setBranchScope,
+    focus,
+    setFocus,
+    focusInfo,
+    setFocusInfo,
     unpushed,
     setUnpushed,
     unpulled,
@@ -219,6 +239,10 @@ export function useCommitGraphLog({
     hasMoreRef,
     branchScope,
     setBranchScope,
+    focus,
+    setFocus,
+    focusInfo,
+    setFocusInfo,
     unpushed,
     setUnpushed,
     unpulled,
@@ -233,7 +257,7 @@ export function useCommitGraphLog({
 
   const gitContextKey = `${effectiveThreadId || projectModeId || ''}::${
     contextProjectId ?? projectModeId ?? ''
-  }::${branchScope}`;
+  }::${branchScope}::${focus ? `${focus.branch}:${focus.includePending}` : ''}`;
 
   const loadLog = useCallback(
     async (skip = 0, append = false): Promise<GraphLogPage | null> => {
@@ -249,6 +273,7 @@ export function useCommitGraphLog({
             effectiveThreadId,
             projectModeId,
             branchScope,
+            focus,
             skip,
             signal,
           );
@@ -274,6 +299,7 @@ export function useCommitGraphLog({
       effectiveThreadId,
       projectModeId,
       branchScope,
+      focus,
       t,
       pageSink,
       loadingRef,
@@ -329,6 +355,18 @@ export function useCommitGraphLog({
     loadFilteredHistory,
   ]);
 
+  // Focusing from a commit row keeps whether pending branches were included.
+  const focusBranch = useCallback(
+    (branch: string) =>
+      setFocus((prev) => ({ branch, includePending: prev?.includePending ?? false })),
+    [setFocus],
+  );
+
+  const focusControls = useMemo<GraphFocusControls>(
+    () => ({ query: focus, info: focusInfo, change: setFocus, focusBranch }),
+    [focus, focusInfo, setFocus, focusBranch],
+  );
+
   const refreshLog = useCallback(() => {
     loadedRef.current = true;
     loadLog(0, false);
@@ -348,6 +386,7 @@ export function useCommitGraphLog({
     setLogErrorMessage(null);
     setUnpushed(new Set());
     setUnpulled(new Set());
+    setFocusInfo(null);
     onContextReset();
     // Drop the filter query — it belongs to the old context.
     resetFilters();
@@ -376,6 +415,7 @@ export function useCommitGraphLog({
     hasMore,
     branchScope,
     setBranchScope,
+    focus: focusControls,
     unpushed,
     unpulled,
     gitContextKey,

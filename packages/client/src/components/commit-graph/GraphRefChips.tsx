@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { contrastText, darkenHex } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
@@ -258,38 +258,26 @@ function branchChipStatusMeta(
     return null;
   }
 
-  // The badge only says what the ref icon cannot: how far the branch is ahead,
-  // behind or diverged. "Synced" (the folded chip's cloud-check icon) and
-  // "local / remote only" (the monitor-up / cloud-down icons) are in the icon.
+  // The badge only says what neither the ref icon nor the row's sync widget
+  // says. How many commits are not pushed / not pulled is the row's widget
+  // (`GraphCommitSyncMarkers`, drawn beside the chip), so ahead and behind show
+  // nothing here and diverged shows only its icon. "Synced" (the folded chip's
+  // cloud-check icon) and "local / remote only" (the monitor-up / cloud-down
+  // icons) are in the icon.
   switch (summary.state) {
     case 'synced':
       return ref.kind === 'local' && ref.syncedRemote
         ? null
         : {
             icon: CheckCircle2,
-            label: null,
             tooltip: branchStateLabel(t, summary),
           };
     case 'ahead':
-      return ref.kind === 'local'
-        ? {
-            icon: Upload,
-            label: String(summary.ahead),
-            tooltip: branchStateLabel(t, summary),
-          }
-        : null;
     case 'behind':
-      return ref.kind === 'remote'
-        ? {
-            icon: Download,
-            label: String(summary.behind),
-            tooltip: branchStateLabel(t, summary),
-          }
-        : null;
+      return null;
     case 'diverged':
       return {
         icon: RefreshCw,
-        label: `${summary.ahead}/${summary.behind}`,
         tooltip: branchStateLabel(t, summary),
       };
     case 'local-only':
@@ -336,7 +324,6 @@ function BranchChipStatus({
             aria-hidden="true"
             data-testid={`graph-branch-status-icon-${gitRef.name}`}
           />
-          {status.label ? <span>{status.label}</span> : null}
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">{status.tooltip}</TooltipContent>
@@ -512,6 +499,7 @@ function GraphRefChip({
   hasSearchQuery,
   searchQuery,
   isThreadBranch,
+  onFocusBranch,
   onPushBranch,
   onPullCurrentBranch,
 }: {
@@ -524,11 +512,16 @@ function GraphRefChip({
   hasSearchQuery: boolean;
   searchQuery: string;
   isThreadBranch: boolean;
+  onFocusBranch?: (branch: string) => void;
   onPushBranch: (branch: string) => void;
   onPullCurrentBranch: (branch: string) => void;
 }) {
   const { t } = useTranslation();
   const displayName = displayNameForRef(gitRef);
+  // Clicking a branch chip focuses the graph on that branch (the toolbar's
+  // "Focus branch"); its details show on hover. A tag has no branch to focus.
+  const focusTarget = onFocusBranch ? branchNameForRef(gitRef) : null;
+  const refLabel = tooltipForRef(t, gitRef, summary);
 
   return (
     <div
@@ -551,14 +544,28 @@ function GraphRefChip({
       data-merged={isMergedRef(gitRef) || undefined}
       data-thread-branch={isThreadBranch || undefined}
     >
-      <Popover>
-        <PopoverTrigger asChild>
+      <HoverCard openDelay={300} closeDelay={100}>
+        <HoverCardTrigger asChild>
           <button
             type="button"
-            className="focus-visible:ring-ring/70 inline-flex min-w-0 items-center gap-0.5 rounded-full px-0.5 text-left outline-hidden focus-visible:ring-1"
-            aria-label={tooltipForRef(t, gitRef, summary)}
+            className={cn(
+              'focus-visible:ring-ring/70 inline-flex min-w-0 items-center gap-0.5 rounded-full px-0.5 text-left outline-hidden focus-visible:ring-1',
+              focusTarget ? 'cursor-pointer' : 'cursor-default',
+            )}
+            aria-label={
+              focusTarget
+                ? t('graph.focusBranchChip', {
+                    branch: focusTarget,
+                    ref: refLabel,
+                    defaultValue: `Focus on ${focusTarget} · ${refLabel}`,
+                  })
+                : refLabel
+            }
             onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (focusTarget) onFocusBranch?.(focusTarget);
+            }}
             data-testid={`graph-branch-info-${gitRef.name}`}
           >
             {renderRefIcon(gitRef, summary)}
@@ -576,11 +583,10 @@ function GraphRefChip({
             </span>
             <BranchChipStatus gitRef={gitRef} summary={summary} />
           </button>
-        </PopoverTrigger>
-        <PopoverContent
+        </HoverCardTrigger>
+        <HoverCardContent
           side="bottom"
           align="start"
-          padding="md"
           className="w-72"
           onClick={(event) => event.stopPropagation()}
         >
@@ -592,8 +598,8 @@ function GraphRefChip({
             onPushBranch={onPushBranch}
             onPullCurrentBranch={onPullCurrentBranch}
           />
-        </PopoverContent>
-      </Popover>
+        </HoverCardContent>
+      </HoverCard>
     </div>
   );
 }
@@ -607,6 +613,7 @@ export function GraphRefChips({
   searchQuery,
   threadBranch = null,
   trailing,
+  onFocusBranch,
   onPushBranch,
   onPullCurrentBranch,
 }: {
@@ -620,6 +627,8 @@ export function GraphRefChips({
   threadBranch?: string | null;
   /** Shown after a ref's chip, on its line (its pull request badge). */
   trailing?: (gitRef: FoldedRef) => ReactNode;
+  /** Click on a branch chip: focus the graph on that branch. */
+  onFocusBranch?: (branch: string) => void;
   onPushBranch: (branch: string) => void;
   onPullCurrentBranch: (branch: string) => void;
 }) {
@@ -668,6 +677,7 @@ export function GraphRefChips({
               hasSearchQuery={hasSearchQuery}
               searchQuery={searchQuery}
               isThreadBranch={isThreadBranch}
+              onFocusBranch={onFocusBranch}
               onPushBranch={onPushBranch}
               onPullCurrentBranch={onPullCurrentBranch}
             />

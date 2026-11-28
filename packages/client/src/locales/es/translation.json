@@ -631,7 +631,15 @@
     "searchPlaceholder": "Buscar ramas y commits",
     "matchCount_one": "{{count}} resultado",
     "matchCount_other": "{{count}} resultados",
-    "noMatches": "Ningún commit coincide con tu búsqueda"
+    "noMatches": "Ningún commit coincide con tu búsqueda",
+    "focusBranch": "Enfocar rama",
+    "focusBranchChip": "Enfocar {{branch}} · {{ref}}",
+    "focusBranchSearch": "Buscar ramas",
+    "noBranches": "No se encontraron ramas",
+    "focusIncludePending": "Incluir ramas pendientes",
+    "focusIncludePendingHint": "Ramas que salieron de ella y aún no han vuelto a hacer merge.",
+    "clearFocus": "Dejar de enfocar esta rama",
+    "focusOnBranch": "Enfocar {{branch}}"
   },
   "settings": {
     "title": "Configuración",

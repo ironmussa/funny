@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { CommitActionsMenu } from '@/components/commit-graph/CommitActionsMenu';
 import {
@@ -61,6 +61,8 @@ export interface GraphCommitRowProps {
   onAfterAction: () => void;
   /** Opens the new-thread composer on a branch; null when there is no project. */
   onCreateThreadFromBranch: ((branch: string) => void) | null;
+  /** Focuses the graph on a branch (it becomes the trunk on the first lane). */
+  onFocusBranch?: (branch: string) => void;
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
   branchActionInProgress: string | null;
   onPushBranch: (branch: string) => void;
@@ -284,6 +286,7 @@ export function GraphCommitRow({
     prProjectId,
     onAfterAction,
     onCreateThreadFromBranch,
+    onFocusBranch,
     branchSummaryByName,
     branchActionInProgress,
     onPushBranch,
@@ -332,6 +335,19 @@ export function GraphCommitRow({
   const lanePastel = graphLanePastel(graphRow?.nodeColor ?? 0);
   const { foldedRefs, prOwner, pushableBranches, targetBranches, threadBranches, isStashTip } =
     useCommitRowRefs(entry, threadBranch, branchSummaryByName);
+  // The commit's not pushed / not pulled widget. In a row with branch/tag
+  // chips it sits beside the first chip, which is where the branch's own count
+  // would be; otherwise it ends the title line.
+  const syncMarkers = (
+    <GraphCommitSyncMarkers
+      unpushed={unpushed}
+      unpulled={unpulled}
+      unpushedCount={unpushedCount}
+      unpulledCount={unpulledCount}
+      shortHash={entry.shortHash}
+      className={foldedRefs.length === 0 ? 'ml-auto' : undefined}
+    />
+  );
 
   const githubUrl = githubCommitUrlForRemoteCommit(githubBrowseBaseUrl, entry.hash, unpushed);
   const commitTime = useMemo(
@@ -427,8 +443,10 @@ export function GraphCommitRow({
               color={lanePastel}
               searchQuery={searchQuery}
               threadBranch={threadBranch}
+              onFocusBranch={onFocusBranch}
               onPushBranch={onPushBranch}
               onPullCurrentBranch={onPullCurrentBranch}
+              syncMarkers={syncMarkers}
             />
           )}
           {/* Rem-based title/meta sizes, identical across every tab. */}
@@ -441,14 +459,7 @@ export function GraphCommitRow({
               query={searchQuery}
               className="text-foreground min-w-0 flex-1 truncate text-xs leading-tight font-medium"
             />
-            <GraphCommitSyncMarkers
-              unpushed={unpushed}
-              unpulled={unpulled}
-              unpushedCount={unpushedCount}
-              unpulledCount={unpulledCount}
-              shortHash={entry.shortHash}
-              className="ml-auto"
-            />
+            {foldedRefs.length === 0 && syncMarkers}
           </div>
         </div>
         {/* Time ↔ kebab swap (same component as the sidebar thread rows): the
@@ -475,6 +486,7 @@ export function GraphCommitRow({
               threadBranches={threadBranches}
               isStashTip={isStashTip}
               onCreateThreadFromBranch={onCreateThreadFromBranch ?? undefined}
+              onFocusBranch={onFocusBranch}
               rebaseEvents={rebaseEvents}
               onSelectRebaseEvent={onSelectRebaseEvent}
               onAfterAction={onAfterAction}
@@ -599,6 +611,7 @@ interface GraphCommitRefsLineProps extends Pick<
   | 'branchActionInProgress'
   | 'searchQuery'
   | 'threadBranch'
+  | 'onFocusBranch'
   | 'onPushBranch'
   | 'onPullCurrentBranch'
 > {
@@ -608,6 +621,8 @@ interface GraphCommitRefsLineProps extends Pick<
   prProjectId?: string;
   /** Height of one chip line. */
   color: string;
+  /** The commit's sync widget, drawn after the first chip. */
+  syncMarkers: ReactNode;
 }
 
 /** The branch/tag chips and PR badges on their own line above the commit title. */
@@ -621,8 +636,10 @@ function GraphCommitRefsLine({
   color,
   searchQuery,
   threadBranch,
+  onFocusBranch,
   onPushBranch,
   onPullCurrentBranch,
+  syncMarkers,
 }: GraphCommitRefsLineProps) {
   return (
     <div
@@ -650,23 +667,28 @@ function GraphCommitRefsLine({
         searchQuery={searchQuery}
         threadBranch={threadBranch}
         trailing={(gitRef) => {
+          const markers = gitRef === foldedRefs[0] ? syncMarkers : null;
           // Each pull request sits on the line of its branch, once: a folded
           // pair or two refs of one PR show it on the first.
           const pr = gitRef.pullRequest;
-          if (!pr || prOwner.get(pullRequestKey(pr)) !== gitRef) return null;
+          if (!pr || prOwner.get(pullRequestKey(pr)) !== gitRef) return markers;
           return (
-            <PRBadge
-              prNumber={pr.number}
-              prState={pr.state}
-              prUrl={pr.url}
-              projectId={prProjectId}
-              // The same PR chip as the factory board cards (`FactoryRunCard`).
-              variant="chip"
-              className="shrink-0"
-              data-testid={`graph-pr-badge-${pr.number}`}
-            />
+            <>
+              {markers}
+              <PRBadge
+                prNumber={pr.number}
+                prState={pr.state}
+                prUrl={pr.url}
+                projectId={prProjectId}
+                // The same PR chip as the factory board cards (`FactoryRunCard`).
+                variant="chip"
+                className="shrink-0"
+                data-testid={`graph-pr-badge-${pr.number}`}
+              />
+            </>
           );
         }}
+        onFocusBranch={onFocusBranch}
         onPushBranch={onPushBranch}
         onPullCurrentBranch={onPullCurrentBranch}
       />

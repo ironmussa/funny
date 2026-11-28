@@ -67,6 +67,12 @@ export interface GraphLayoutOptions {
    */
   headHash?: string | null;
   /**
+   * A branch tip to keep on lane 0 instead of HEAD, with its first-parent line
+   * (the branch the graph is focused on). Its rail is drawn as a plain rail,
+   * not as the dashed line from the "Uncommitted changes" node.
+   */
+  pinnedHash?: string | null;
+  /**
    * Stable color key for a commit, so a branch keeps its color whatever lane it
    * lands on. Called for every commit: a branch tip returns the key of its
    * branch (e.g. a hash of the branch name), which recolors the tip's node and
@@ -203,12 +209,14 @@ function uniqueSegments(segments: GraphSegment[]): GraphSegment[] {
  */
 export function computeGraphRows(
   commits: GraphCommit[],
-  { headHash = null, colorKeyOf, fallbackColorKeyOf }: GraphLayoutOptions = {},
+  { headHash = null, pinnedHash = null, colorKeyOf, fallbackColorKeyOf }: GraphLayoutOptions = {},
 ): GraphLayout {
   const openColor = (hash: string, lane: number): number =>
     colorKeyOf ? (colorKeyOf(hash) ?? fallbackColorKeyOf?.(hash) ?? lane) : lane;
-  const reservedHead =
-    headHash && commits.some((commit) => commit.hash === headHash) ? headHash : null;
+  const inWindow = (hash: string | null): hash is string =>
+    !!hash && commits.some((commit) => commit.hash === hash);
+  const pinned = inWindow(pinnedHash) ? pinnedHash : null;
+  const reservedHead = pinned ?? (inWindow(headHash) ? headHash : null);
   const state: LaneState = {
     lanes: reservedHead ? [reservedHead] : [],
     colors: reservedHead ? [openColor(reservedHead, 0)] : [],
@@ -216,7 +224,7 @@ export function computeGraphRows(
     openColor,
   };
   // Lane 0 carries the reserved HEAD rail until HEAD's own row is reached.
-  let headRailOpen = reservedHead !== null;
+  let headRailOpen = reservedHead !== null && pinned === null;
   const rows: GraphRow[] = [];
   let laneCount = 0;
 

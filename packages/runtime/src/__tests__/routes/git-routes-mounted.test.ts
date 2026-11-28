@@ -43,6 +43,7 @@ const mocks = (() => ({
   isWorkflowActive: vi.fn(),
   getLog: vi.fn(),
   getGraphLog: vi.fn(),
+  resolveGraphFocus: vi.fn(),
   listBranchRefs: vi.fn(),
   getDefaultBranch: vi.fn(),
   getPRForBranch: vi.fn(),
@@ -110,6 +111,7 @@ mock.module('@funny/core/git', () => {
     deriveGitSyncState: vi.fn(() => 'synced'),
     getLog: mocks.getLog,
     getGraphLog: mocks.getGraphLog,
+    resolveGraphFocus: mocks.resolveGraphFocus,
     listBranchRefs: mocks.listBranchRefs,
     getDefaultBranch: mocks.getDefaultBranch,
     getPRForBranch: mocks.getPRForBranch,
@@ -1527,6 +1529,55 @@ describe('gitRoutes (mounted)', () => {
       skip: 0,
       all: false,
       excludeRefs: [],
+    });
+  });
+
+  describe('graph-log?focus=<branch>', () => {
+    const focus = {
+      tip: 'abc',
+      ref: 'refs/heads/lane/x',
+      baseRef: 'refs/remotes/origin/main',
+      revisions: ['refs/heads/lane/x', '^def'],
+      pendingRefs: [],
+    };
+
+    test('walks the focused revisions against the default branch and returns the tip', async () => {
+      mocks.resolveGraphFocus.mockReturnValueOnce(okAsync(focus));
+      const res = await makeApp().request(
+        '/api/git/project/p1/graph-log?focus=lane%2Fx&focusPending=true&hideMerged=true',
+      );
+      expect(res.status).toBe(200);
+      expect(mocks.resolveGraphFocus).toHaveBeenCalledWith('/tmp/repo', {
+        branch: 'lane/x',
+        base: 'main',
+        includePending: true,
+      });
+      expect(mocks.getGraphLog).toHaveBeenCalledWith('/tmp/repo', {
+        limit: 51,
+        skip: 0,
+        revisions: ['refs/heads/lane/x', '^def'],
+      });
+      // The merged-branch filter belongs to the branch scope, not to a focus.
+      expect(mocks.listBranchRefs).not.toHaveBeenCalled();
+      const body = (await res.json()) as { focus: unknown };
+      expect(body.focus).toEqual({ tip: 'abc', ref: focus.ref, baseRef: focus.baseRef });
+    });
+
+    test('an empty focusBase hides no base history', async () => {
+      mocks.resolveGraphFocus.mockReturnValueOnce(okAsync(focus));
+      await makeApp().request('/api/git/project/p1/graph-log?focus=lane%2Fx&focusBase=');
+      expect(mocks.resolveGraphFocus).toHaveBeenCalledWith('/tmp/repo', {
+        branch: 'lane/x',
+        base: null,
+        includePending: false,
+      });
+    });
+
+    test('an unresolvable focus is an error, not an unfocused graph', async () => {
+      mocks.resolveGraphFocus.mockReturnValueOnce(errAsync(badRequest('Unknown branch: nope')));
+      const res = await makeApp().request('/api/git/project/p1/graph-log?focus=nope');
+      expect(res.status).toBe(400);
+      expect(mocks.getGraphLog).not.toHaveBeenCalled();
     });
   });
 

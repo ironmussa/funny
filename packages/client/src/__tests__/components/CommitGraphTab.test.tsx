@@ -33,6 +33,14 @@ import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 // loaded machine a first render (cold module load) ran well past the 5 s default.
 setDefaultTimeout(60_000);
 
+/** Hovers a branch chip the way a mouse does: its details open on hover. */
+function hoverChip(trigger: HTMLElement) {
+  fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+  fireEvent.mouseEnter(trigger);
+  fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
+  fireEvent.mouseMove(trigger);
+}
+
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
     t: (_key: string, fallbackOrOpts?: string | Record<string, any>) =>
@@ -222,7 +230,7 @@ describe('GraphRefChips', () => {
 
     expect(screen.queryByTestId('graph-ref-copy-remote:origin/feat/video')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('graph-branch-info-origin/feat/video'));
+    hoverChip(screen.getByTestId('graph-branch-info-origin/feat/video'));
     await screen.findByTestId('graph-branch-detail-origin/feat/video');
     fireEvent.click(screen.getByTestId('graph-branch-copy-remote-origin/feat/video'));
     // The copied state is set once the clipboard write resolves.
@@ -232,7 +240,7 @@ describe('GraphRefChips', () => {
     expect(screen.getByTestId('graph-branch-detail-origin/feat/video')).toBeInTheDocument();
   });
 
-  test('shows push status, action, and details on a local branch chip that is ahead', async () => {
+  test('shows push action and details, but no count, on a local branch chip that is ahead', async () => {
     const onPushBranch = vi.fn();
     const onPullCurrentBranch = vi.fn();
     const refs: FoldedRef[] = [{ kind: 'local', name: 'feat/video', isCurrent: true }];
@@ -261,22 +269,17 @@ describe('GraphRefChips', () => {
       />,
     );
 
-    expect(screen.getByTestId('graph-branch-status-feat/video')).toHaveTextContent('2');
-    expect(screen.getByTestId('graph-branch-status-feat/video')).not.toHaveTextContent('Push');
-    expect(screen.getByTestId('graph-branch-status-feat/video')).not.toHaveTextContent('↑');
-    expect(screen.getByTestId('graph-branch-status-icon-feat/video')).toHaveClass('lucide-upload');
+    // The count is the row's sync widget, beside the chip, not inside it.
+    expect(screen.queryByTestId('graph-branch-status-feat/video')).not.toBeInTheDocument();
     expect(screen.getByTestId('graph-ref-chip-local:feat/video')).toHaveClass(
       'hover:brightness-90',
     );
     expect(screen.getByTestId('graph-branch-info-feat/video').className).not.toContain(
       'hover:bg-background/20',
     );
-    expect(screen.getByTestId('graph-ref-chip-local:feat/video')).toContainElement(
-      screen.getByTestId('graph-branch-status-feat/video'),
-    );
     expect(screen.queryByTestId('graph-branch-action-feat/video')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('graph-branch-info-feat/video'));
+    hoverChip(screen.getByTestId('graph-branch-info-feat/video'));
 
     expect(await screen.findByTestId('graph-branch-detail-feat/video')).toHaveTextContent(
       'feat/video',
@@ -322,7 +325,7 @@ describe('GraphRefChips', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('graph-branch-info-feat/video'));
+    hoverChip(screen.getByTestId('graph-branch-info-feat/video'));
 
     expect(await screen.findByTestId('graph-branch-detail-feat/video')).toBeInTheDocument();
     expect(screen.getByTestId('graph-branch-github-feat/video')).toHaveAttribute(
@@ -335,7 +338,7 @@ describe('GraphRefChips', () => {
     );
   });
 
-  test('shows pull status, action, and details on the remote chip for the current behind branch', async () => {
+  test('shows pull action and details, but no count, on the remote chip for the current behind branch', async () => {
     const onPushBranch = vi.fn();
     const onPullCurrentBranch = vi.fn();
     const refs: FoldedRef[] = [{ kind: 'remote', name: 'origin/main', isCurrent: false }];
@@ -368,18 +371,11 @@ describe('GraphRefChips', () => {
     expect(screen.getByTestId('graph-branch-info-origin/main')).not.toHaveTextContent(
       'origin/main',
     );
-    expect(screen.getByTestId('graph-branch-status-origin/main')).toHaveTextContent('3');
-    expect(screen.getByTestId('graph-branch-status-origin/main')).not.toHaveTextContent('Pull');
-    expect(screen.getByTestId('graph-branch-status-origin/main')).not.toHaveTextContent('↓');
-    expect(screen.getByTestId('graph-branch-status-icon-origin/main')).toHaveClass(
-      'lucide-download',
-    );
-    expect(screen.getByTestId('graph-ref-chip-remote:origin/main')).toContainElement(
-      screen.getByTestId('graph-branch-status-origin/main'),
-    );
+    // The count is the row's sync widget, beside the chip, not inside it.
+    expect(screen.queryByTestId('graph-branch-status-origin/main')).not.toBeInTheDocument();
     expect(screen.queryByTestId('graph-branch-action-main')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('graph-branch-info-origin/main'));
+    hoverChip(screen.getByTestId('graph-branch-info-origin/main'));
 
     expect(await screen.findByTestId('graph-branch-detail-origin/main')).toHaveTextContent(
       'origin/main',

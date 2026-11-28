@@ -22,9 +22,35 @@ interface GitLogEntryDTO {
  */
 export type GraphBranchScope = 'unmerged' | 'all' | 'current';
 
-function graphScopeQuery(scope: GraphBranchScope): string {
+/**
+ * One branch shown as the trunk of the graph: its commits and the branches
+ * merged into it, without the default branch's history, plus (with
+ * `includePending`) the branches forked from it that have not come back yet.
+ * Replaces the branch scope while set.
+ */
+export interface GraphFocusQuery {
+  branch: string;
+  includePending: boolean;
+}
+
+/** What the server resolved a focus to: the tip pinned to the first lane. */
+export interface GraphFocusInfo {
+  tip: string;
+  ref: string;
+  baseRef: string | null;
+}
+
+function graphScopeQuery(scope: GraphBranchScope, focus: GraphFocusQuery | null): string {
+  if (focus) {
+    const pending = focus.includePending ? '&focusPending=true' : '';
+    return `&focus=${encodeURIComponent(focus.branch)}${pending}`;
+  }
   if (scope === 'current') return '&all=false';
   return scope === 'unmerged' ? '&all=true&hideMerged=true' : '&all=true';
+}
+
+interface GraphLogResponse extends LogResponse<GitGraphLogEntryDTO> {
+  focus?: GraphFocusInfo | null;
 }
 
 export type GraphRefKind = 'local' | 'remote' | 'tag';
@@ -235,9 +261,10 @@ export const gitApi = {
     scope: GraphBranchScope = 'all',
     skip = 0,
     signal?: AbortSignal,
+    focus: GraphFocusQuery | null = null,
   ) =>
-    request<LogResponse<GitGraphLogEntryDTO>>(
-      `/git/${threadId}/graph-log?limit=${limit}${graphScopeQuery(scope)}${skip > 0 ? `&skip=${skip}` : ''}`,
+    request<GraphLogResponse>(
+      `/git/${threadId}/graph-log?limit=${limit}${graphScopeQuery(scope, focus)}${skip > 0 ? `&skip=${skip}` : ''}`,
       { signal },
     ),
   getReflogEvents: (threadId: string, signal?: AbortSignal) =>
@@ -559,9 +586,10 @@ export const gitApi = {
     scope: GraphBranchScope = 'all',
     skip = 0,
     signal?: AbortSignal,
+    focus: GraphFocusQuery | null = null,
   ) =>
-    request<LogResponse<GitGraphLogEntryDTO>>(
-      `/git/project/${projectId}/graph-log?limit=${limit}${graphScopeQuery(scope)}${skip > 0 ? `&skip=${skip}` : ''}`,
+    request<GraphLogResponse>(
+      `/git/project/${projectId}/graph-log?limit=${limit}${graphScopeQuery(scope, focus)}${skip > 0 ? `&skip=${skip}` : ''}`,
       { signal },
     ),
   projectReflogEvents: (projectId: string, signal?: AbortSignal) =>

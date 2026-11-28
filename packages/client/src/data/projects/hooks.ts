@@ -53,6 +53,29 @@ export function useProjectCurrentBranch(projectId: string | null | undefined): s
   return projectId ? (data?.currentBranch ?? undefined) : undefined;
 }
 
+const NO_BRANCHES: string[] = [];
+
+/**
+ * Every branch of the project, local first, then the remote ones not already
+ * listed (without their `origin/` prefix), for branch pickers. Fetched while
+ * `enabled`, from the shared listing.
+ */
+export function useProjectBranchNames(
+  projectId: string | null | undefined,
+  enabled: boolean,
+): string[] {
+  const { data } = useDataQuery({
+    ...projectBranchesQuery(projectId ?? ''),
+    enabled: enabled && !!projectId,
+  });
+  return useMemo(() => {
+    if (!data) return NO_BRANCHES;
+    const names = new Set(data.branches);
+    for (const remote of data.remoteBranches) names.add(remote.replace(/^origin\//, ''));
+    return [...names];
+  }, [data]);
+}
+
 /**
  * The project's repository on GitHub (`https://github.com/owner/repo`), from
  * its origin remote; `undefined` while it loads, without a remote, or for a

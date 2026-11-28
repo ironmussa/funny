@@ -623,7 +623,15 @@
     "searchPlaceholder": "Buscar ramificações e commits",
     "matchCount_one": "{{count}} resultado",
     "matchCount_other": "{{count}} resultados",
-    "noMatches": "Nenhum commit corresponde à sua busca"
+    "noMatches": "Nenhum commit corresponde à sua busca",
+    "focusBranch": "Focar branch",
+    "focusBranchChip": "Focar {{branch}} · {{ref}}",
+    "focusBranchSearch": "Buscar branches",
+    "noBranches": "Nenhuma branch encontrada",
+    "focusIncludePending": "Incluir branches pendentes",
+    "focusIncludePendingHint": "Branches que saíram dela e ainda não voltaram com merge.",
+    "clearFocus": "Parar de focar esta branch",
+    "focusOnBranch": "Focar {{branch}}"
   },
   "settings": {
     "title": "Configurações",

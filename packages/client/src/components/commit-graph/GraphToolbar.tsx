@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { HistoryFilters } from '@/components/commit-graph/HistoryFilters';
+import type { GraphFocusControls } from '@/components/commit-graph/use-commit-graph-log';
 import {
   TabToolbar,
   TabToolbarRefresh,
@@ -25,6 +26,8 @@ export function GraphToolbar({
   onLoadMoreAuthors,
   onRefresh,
   onBranchScopeChange,
+  projectId,
+  focus,
 }: {
   logLoading: boolean;
   branchScope: GraphBranchScope;
@@ -39,10 +42,12 @@ export function GraphToolbar({
   onToggleSyncFilter: (filter: Exclude<CommitSyncFilter, 'all'>) => void;
   onRefresh: () => void;
   onBranchScopeChange: (scope: GraphBranchScope) => void;
+  projectId: string | null | undefined;
+  focus: GraphFocusControls;
 }) {
   const { t } = useTranslation();
   return (
-    <TabToolbar wrap data-testid="graph-toolbar">
+    <TabToolbar data-testid="graph-toolbar">
       <TabToolbarRefresh loading={logLoading} onRefresh={onRefresh} data-testid="graph-refresh" />
       <HistoryFilters
         branchScope={branchScope}
@@ -56,6 +61,9 @@ export function GraphToolbar({
         authorsLoading={logLoading}
         hasMoreAuthors={hasMoreAuthors}
         onLoadMoreAuthors={onLoadMoreAuthors}
+        projectId={projectId}
+        focus={focus.query}
+        onFocusChange={focus.change}
       />
       <TabToolbarSpacer />
       <ToolbarCount

@@ -268,3 +268,20 @@ describe('computeGraphRows branch colors', () => {
     expect(layout.rows[1].nodeColor).toBe(fallbackColorKeyOf('S'));
   });
 });
+
+describe('computeGraphRows with pinnedHash', () => {
+  test('the focused branch takes lane 0 instead of HEAD, with a plain rail', () => {
+    // F (focused branch tip) and N (newer branch) both sit on H (HEAD).
+    const commits = [c('N', 'F'), c('F', 'H'), c('H', 'P'), c('P')];
+    const layout = computeGraphRows(commits, { headHash: 'H', pinnedHash: 'F' });
+    expect(layout.rows.map((r) => r.commitLane)).toEqual([1, 0, 0, 0]);
+    expect(layout.rows.flatMap((r) => r.segments).some((s) => s.wip)).toBe(false);
+  });
+
+  test('a pinned tip outside the window falls back to HEAD', () => {
+    const commits = [c('R', 'H'), c('H', 'P'), c('P')];
+    expect(computeGraphRows(commits, { headHash: 'H', pinnedHash: 'Z' })).toEqual(
+      computeGraphRows(commits, { headHash: 'H' }),
+    );
+  });
+});

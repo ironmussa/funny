@@ -77,6 +77,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     hasMore,
     branchScope,
     setBranchScope,
+    focus,
     unpushed,
     unpulled,
     gitContextKey,
@@ -114,6 +115,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     unpushed,
     unpulled,
     rebaseEvents,
+    pinnedHash: focus.info?.tip ?? null,
   });
   const { isFiltering, displayEntries, layout, laneCount, gutterWidth } = view;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -202,6 +204,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     prProjectId: remoteProjectId || undefined,
     onAfterAction: refreshLog,
     onCreateThreadFromBranch: createThreadFromBranch,
+    onFocusBranch: focus.focusBranch,
     branchSummaryByName,
     branchActionInProgress,
     onPushBranch: pushBranch,
@@ -238,6 +241,8 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
         onToggleSyncFilter={filters.toggleSyncFilter}
         onRefresh={refreshLog}
         onBranchScopeChange={setBranchScope}
+        projectId={remoteProjectId}
+        focus={focus}
       />
 
       <div className="border-sidebar-border bg-background border-b px-2 py-1">

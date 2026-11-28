@@ -2,6 +2,7 @@ import {
   Cherry,
   CloudUpload,
   Copy,
+  Crosshair,
   ExternalLink,
   GitBranch,
   GitBranchPlus,
@@ -54,6 +55,8 @@ interface Props {
   isStashTip?: boolean;
   /** Opens the new-thread composer on a branch. No "New thread" items without it. */
   onCreateThreadFromBranch?: (branch: string) => void;
+  /** Focuses the graph on a branch at this commit. No "Focus" items without it. */
+  onFocusBranch?: (branch: string) => void;
   rebaseEvents?: GitRebaseReflogEventDTO[];
   onSelectRebaseEvent?: (event: GitRebaseReflogEventDTO) => void;
   /** Reload the graph log after a mutating action. */
@@ -101,6 +104,7 @@ export function CommitActionsMenu({
   threadBranches = NO_THREAD_BRANCHES,
   isStashTip = false,
   onCreateThreadFromBranch,
+  onFocusBranch,
   rebaseEvents = NO_REBASE_EVENTS,
   onSelectRebaseEvent,
   onAfterAction,
@@ -194,6 +198,7 @@ export function CommitActionsMenu({
               }}
             />
           )}
+          {onFocusBranch && <FocusBranchItems branches={threadBranches} onFocus={onFocusBranch} />}
           {hasGitContext && (
             <>
               <PushBranchItems branches={localBranches} onPush={(b) => void pushBranch(b)} />
@@ -349,6 +354,29 @@ function PushBranchItems({
       ))}
     </>
   );
+}
+
+/** One "Focus on <branch>" item per branch at the commit. */
+function FocusBranchItems({
+  branches,
+  onFocus,
+}: {
+  branches: string[];
+  onFocus: (branch: string) => void;
+}) {
+  const { t } = useTranslation();
+  return branches.map((branch) => (
+    <DropdownMenuItem
+      key={`focus:${branch}`}
+      onClick={() => onFocus(branch)}
+      data-testid={`graph-commit-menu-focus-${branch}`}
+    >
+      <Crosshair className="icon-sm" />
+      <span className="min-w-0 truncate">
+        {t('graph.focusOnBranch', { branch, defaultValue: `Focus on ${branch}` })}
+      </span>
+    </DropdownMenuItem>
+  ));
 }
 
 /** One "New thread from <branch>" item per branch a thread can start from. */

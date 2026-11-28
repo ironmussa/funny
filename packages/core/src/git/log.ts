@@ -338,9 +338,17 @@ export function getGraphLog(
      * PR is merged). Their commits still show when another ref reaches them.
      */
     excludeRefs?: readonly string[];
+    /**
+     * Revisions to walk instead of HEAD or `--all` (from `resolveGraphFocus`):
+     * full ref names and `^<hash>` exclusions. Overrides `all`.
+     */
+    revisions?: readonly string[];
   } = {},
 ): ResultAsync<GitGraphLogEntry[], DomainError> {
-  const { limit = 50, skip = 0, all = false, excludeRefs = [] } = opts;
+  const { limit = 50, skip = 0, all = false, excludeRefs = [], revisions = [] } = opts;
+  if (revisions.some((rev) => !isSafeGitRefArg(rev))) {
+    return errAsync(badRequest('Invalid graph revision'));
+  }
   const FIELD_SEP = '\x1f';
   const RECORD_SEP = '\x1e';
   // hash, shortHash, author, author email, author timestamp, committer,
@@ -365,7 +373,9 @@ export function getGraphLog(
   // nor consume pagination slots. Commits reachable from normal branches remain.
   // `refs/funny/*` holds funny's own snapshots (rewind checkpoints, undo
   // snapshots): parentless commits that would show up as unconnected nodes.
-  if (all) {
+  if (revisions.length > 0) {
+    args.push(...revisions, '--');
+  } else if (all) {
     args.push(
       '--exclude=refs/t3/*',
       '--exclude=refs/funny/*',

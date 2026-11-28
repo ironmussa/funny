@@ -10,6 +10,7 @@ import {
   getDefaultBranch,
   getGraphLog,
   listBranchRefs,
+  resolveGraphFocus,
   getRebaseReflogEvents,
   getUnpushedHashes,
   getCommitBody,
@@ -19,11 +20,12 @@ import {
   type BranchPRInfo,
   type BranchRefTip,
   type GitGraphLogEntry,
+  type GraphFocus,
   type GraphRef,
 } from '@funny/core/git';
 import { type DomainError } from '@funny/shared/errors';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
-import { type Result } from 'neverthrow';
+import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { log } from '../../lib/logger.js';
@@ -309,6 +311,39 @@ async function enrichGraphRefsWithPullRequests(
 
 const graphLogFilterSchema = z.object({ hideMerged: queryBoolean.default(false) });
 
+/**
+ * `focus=<branch>` shows one branch as the trunk: its own commits and the
+ * branches merged into it, without the history of `focusBase` (the default
+ * branch when omitted; `focusBase=` with no value hides nothing), plus with
+ * `focusPending=true` the branches forked from it and not merged back yet.
+ */
+const graphFocusQuerySchema = z.object({
+  focus: z.string().max(255).optional(),
+  focusBase: z.string().max(255).optional(),
+  focusPending: queryBoolean.default(false),
+});
+
+/** The focus the query asks for, resolved against the checkout; null when none is asked. */
+async function graphFocusOf(
+  c: Context<HonoEnv>,
+  cwd: string,
+): Promise<Result<GraphFocus | null, DomainError>> {
+  const query = parseQuery(c, graphFocusQuerySchema);
+  if (query.isErr()) return err(query.error);
+  const { focus, focusBase, focusPending } = query.value;
+  if (!focus) return ok(null);
+  let base: string | null = focusBase ?? null;
+  if (focusBase === undefined) {
+    const defaultBranch = await getDefaultBranch(cwd);
+    base = defaultBranch.isOk() ? defaultBranch.value : null;
+  }
+  return resolveGraphFocus(cwd, {
+    branch: focus,
+    base: base || null,
+    includePending: focusPending,
+  });
+}
+
 /** The branch a full ref name tracks: `refs/heads/x` → `x`, `refs/remotes/origin/x` → `x`. */
 function branchOfFullRef(ref: string): string | null {
   if (ref.startsWith('refs/heads/')) return ref.slice('refs/heads/'.length);
@@ -422,13 +457,14 @@ async function answerGraphLog(
   audience: GraphPRAudience,
 ): Promise<Response> {
   const { limit, skip } = parseLogPaging(c);
+  const focus = await graphFocusOf(c, cwd);
+  if (focus.isErr()) return resultToResponse(c, focus);
   // Graph view defaults to all refs so divergent branches show; opt out with all=false.
   const all = c.req.query('all') !== 'false';
-  const excludeRefs = await mergedBranchRefs(c, cwd, ghEnv, audience);
+  const excludeRefs = focus.value ? [] : await mergedBranchRefs(c, cwd, ghEnv, audience);
+  const walk = focus.value ? { revisions: focus.value.revisions } : { all, excludeRefs };
   const [result, unpushedSet, unpulledSet] = await Promise.all([
-    traced(c, 'git.graph_log', ids, () =>
-      getGraphLog(cwd, { limit: limit + 1, skip, all, excludeRefs }),
-    ),
+    traced(c, 'git.graph_log', ids, () => getGraphLog(cwd, { limit: limit + 1, skip, ...walk })),
     fetchUnpushedSpanned(c, cwd, ids),
     fetchUnpulledSpanned(c, cwd, ids),
   ]);
@@ -442,7 +478,10 @@ async function answerGraphLog(
     ghEnv,
     audience,
   );
-  return c.json({ ...payload, entries });
+  const focusInfo = focus.value
+    ? { tip: focus.value.tip, ref: focus.value.ref, baseRef: focus.value.baseRef }
+    : null;
+  return c.json({ ...payload, entries, focus: focusInfo });
 }
 
 /** The thread whose history the caller (or a steer sharee) reads, with a checked-out work tree. */

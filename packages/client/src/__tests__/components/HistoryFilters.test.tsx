@@ -4,7 +4,8 @@ import { fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
 
 import { HistoryFilters } from '@/components/commit-graph/HistoryFilters';
-import type { GraphBranchScope } from '@/lib/api/git';
+import { seedProjectCurrentBranches } from '@/data/projects/testing';
+import type { GraphBranchScope, GraphFocusQuery } from '@/lib/api/git';
 
 import { renderWithProviders } from '../helpers/render';
 
@@ -84,5 +85,40 @@ describe('HistoryFilters', () => {
     expect(onScope).toHaveBeenCalledWith('unmerged');
     expect(screen.getByTestId('graph-toggle-all-branches')).toHaveTextContent('Unmerged branches');
     expect(screen.queryByTestId('graph-filter-clear')).not.toBeInTheDocument();
+  });
+
+  test('focuses on a branch picked from the project, which replaces the branch scope until cleared', async () => {
+    seedProjectCurrentBranches({ p1: 'lane/posthog' });
+    const onFocus = vi.fn();
+    function FocusHarness() {
+      const [focus, setFocus] = useState<GraphFocusQuery | null>(null);
+      return (
+        <HistoryFilters
+          branchScope="unmerged"
+          onBranchScopeChange={() => {}}
+          syncFilter="all"
+          onToggleSyncFilter={() => {}}
+          authors={[]}
+          onAuthorsChange={() => {}}
+          onAuthorOpenChange={() => {}}
+          authorOptions={[]}
+          projectId="p1"
+          focus={focus}
+          onFocusChange={(next) => {
+            onFocus(next);
+            setFocus(next);
+          }}
+        />
+      );
+    }
+    renderWithProviders(<FocusHarness />);
+    fireEvent.click(screen.getByTestId('graph-focus-branch'));
+    fireEvent.click(await screen.findByTestId('graph-focus-branch-option-lane/posthog'));
+    expect(onFocus).toHaveBeenLastCalledWith({ branch: 'lane/posthog', includePending: false });
+    expect(screen.getByTestId('graph-focus-branch')).toHaveTextContent('lane/posthog');
+    expect(screen.getByTestId('graph-toggle-all-branches')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('graph-focus-clear'));
+    expect(onFocus).toHaveBeenLastCalledWith(null);
+    expect(screen.getByTestId('graph-toggle-all-branches')).not.toBeDisabled();
   });
 });

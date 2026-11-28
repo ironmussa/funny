@@ -9,24 +9,19 @@ import { cn } from '@/lib/utils';
 /**
  * The bar at the top of a review-pane tab (History, PRs, Actions, Issues):
  * refresh first, then the tab's filters, then a spacer and the trailing
- * actions (counts, "open on GitHub").
+ * actions (counts, "open on GitHub"). It stays on one line: when the pane is
+ * too narrow for it, it scrolls sideways.
  */
 export function TabToolbar({
   children,
-  wrap = false,
   'data-testid': testId,
 }: {
   children: ReactNode;
-  /** Wrap onto a second line when narrow (History); otherwise scroll sideways. */
-  wrap?: boolean;
   'data-testid'?: string;
 }) {
   return (
     <div
-      className={cn(
-        'border-sidebar-border bg-background flex min-h-9 items-center gap-1 border-b px-2 py-1 text-xs',
-        wrap ? 'flex-wrap' : 'overflow-x-auto',
-      )}
+      className="border-sidebar-border bg-background flex min-h-9 items-center gap-1 overflow-x-auto border-b px-2 py-1 text-xs"
       data-testid={testId}
     >
       {children}

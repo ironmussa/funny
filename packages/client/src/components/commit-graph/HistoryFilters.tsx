@@ -1,9 +1,10 @@
 import { ArrowUpDown, GitBranch, User, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { BranchFocusPicker } from '@/components/commit-graph/BranchFocusPicker';
 import { FilterMultiSelect, type MultiSelectOption } from '@/components/ui/filter-multi-select';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
-import type { GraphBranchScope } from '@/lib/api/git';
+import type { GraphBranchScope, GraphFocusQuery } from '@/lib/api/git';
 import type { CommitSyncFilter } from '@/lib/git-history-search';
 
 /** The scope the graph opens with: merged branches hidden. */
@@ -21,6 +22,9 @@ export function HistoryFilters({
   authorsLoading,
   hasMoreAuthors,
   onLoadMoreAuthors,
+  projectId,
+  focus = null,
+  onFocusChange,
 }: {
   branchScope: GraphBranchScope;
   onBranchScopeChange: (scope: GraphBranchScope) => void;
@@ -33,6 +37,11 @@ export function HistoryFilters({
   authorsLoading?: boolean;
   hasMoreAuthors?: boolean;
   onLoadMoreAuthors?: () => void;
+  /** Project whose branches the focus picker lists; no picker without `onFocusChange`. */
+  projectId?: string | null;
+  /** The focused branch, which replaces the branch scope while set. */
+  focus?: GraphFocusQuery | null;
+  onFocusChange?: (focus: GraphFocusQuery | null) => void;
 }) {
   const { t } = useTranslation();
   const scopeLabels: Record<GraphBranchScope, string> = {
@@ -51,9 +60,13 @@ export function HistoryFilters({
     else if (syncFilter !== 'all') onToggleSyncFilter(syncFilter);
   };
   return (
-    <div className="flex flex-wrap items-center gap-1.5" data-testid="history-filter-bar">
+    <div className="flex shrink-0 items-center gap-1.5" data-testid="history-filter-bar">
+      {onFocusChange && (
+        <BranchFocusPicker projectId={projectId} focus={focus} onFocusChange={onFocusChange} />
+      )}
       <Select
         value={branchScope}
+        disabled={!!focus}
         // SAFETY: value comes from this Select, whose items are only 'unmerged', 'all' and 'current', the GraphBranchScope values.
         onValueChange={(value) => onBranchScopeChange(value as GraphBranchScope)}
       >
@@ -124,6 +137,7 @@ export function HistoryFilters({
       />
       {(authors.length > 0 ||
         syncFilter !== 'all' ||
+        focus !== null ||
         branchScope !== DEFAULT_GRAPH_BRANCH_SCOPE) && (
         <button
           type="button"
@@ -131,6 +145,7 @@ export function HistoryFilters({
             onAuthorsChange([]);
             setStatus('all');
             onBranchScopeChange(DEFAULT_GRAPH_BRANCH_SCOPE);
+            onFocusChange?.(null);
           }}
           className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs transition-colors"
           data-testid="graph-filter-clear"

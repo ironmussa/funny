@@ -125,6 +125,13 @@ export {
 } from './log.js';
 
 export {
+  isFocusBranchName,
+  resolveGraphFocus,
+  type GraphFocus,
+  type GraphFocusRequest,
+} from './graph-focus.js';
+
+export {
   stash,
   stashFiles,
   stashPop,

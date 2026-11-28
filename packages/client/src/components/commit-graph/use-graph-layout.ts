@@ -9,7 +9,7 @@ import {
 } from '@/lib/graph-refs';
 
 /** Lane layout of the visible rows (computed once per entries / filter change). */
-function graphLayout(entries: GraphLayoutEntries, isFiltering: boolean) {
+function graphLayout(entries: GraphLayoutEntries, isFiltering: boolean, pinnedHash: string | null) {
   // While filtering, the surviving commits are no longer contiguous in topo
   // order, so the lane graph would render as a meaningless staircase. Show a
   // flat list instead: one standalone node per row, no connecting rails.
@@ -32,6 +32,8 @@ function graphLayout(entries: GraphLayoutEntries, isFiltering: boolean) {
     {
       // The checked-out commit takes the leftmost lane, under the WIP node.
       headHash: graphHeadHash(entries),
+      // A focused branch takes the leftmost lane instead, as the trunk.
+      pinnedHash,
       // Each branch keeps one color, keyed on its name, whatever lane it lands on.
       colorKeyOf: (hash) => {
         const name = colorNames.get(hash);
@@ -64,9 +66,13 @@ function branchColorsByLabel(
 }
 
 /** The graph's lane layout plus each branch's lane color, recomputed together. */
-export function useGraphLayout(entries: GraphLayoutEntries, isFiltering: boolean) {
+export function useGraphLayout(
+  entries: GraphLayoutEntries,
+  isFiltering: boolean,
+  pinnedHash: string | null = null,
+) {
   return useMemo(() => {
-    const layout = graphLayout(entries, isFiltering);
+    const layout = graphLayout(entries, isFiltering, pinnedHash);
     return { layout, branchColorByLabel: branchColorsByLabel(entries, layout) };
-  }, [entries, isFiltering]);
+  }, [entries, isFiltering, pinnedHash]);
 }

@@ -75,6 +75,34 @@ describe('GraphRefChips', () => {
     );
   });
 
+  test('clicking a branch chip focuses the graph on that branch, without opening its details', () => {
+    const onFocusBranch = vi.fn();
+    renderWithProviders(
+      <GraphRefChips
+        refs={[
+          { kind: 'remote', name: 'origin/feat/a', isCurrent: false },
+          { kind: 'tag', name: 'v1.0.0', isCurrent: false },
+        ]}
+        branchSummaryByName={new Map()}
+        actionInProgress={null}
+        color="#a5b4fc"
+        searchQuery=""
+        onFocusBranch={onFocusBranch}
+        onPushBranch={vi.fn()}
+        onPullCurrentBranch={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('graph-branch-info-origin/feat/a'));
+    // The remote chip focuses the branch name; the server walks local + origin.
+    expect(onFocusBranch).toHaveBeenCalledWith('feat/a');
+    expect(screen.queryByTestId('graph-branch-detail-origin/feat/a')).not.toBeInTheDocument();
+
+    // A tag is not a branch: nothing to focus.
+    fireEvent.click(screen.getByTestId('graph-branch-info-v1.0.0'));
+    expect(onFocusBranch).toHaveBeenCalledTimes(1);
+  });
+
   test("each ref's trailing content (its PR) sits on that ref's own line", () => {
     const refs: FoldedRef[] = [
       { kind: 'remote', name: 'origin/feat/a', isCurrent: false, pullRequest: pr('OPEN') },

@@ -633,7 +633,15 @@
     "searchPlaceholder": "Search branches & commits",
     "matchCount_one": "{{count}} match",
     "matchCount_other": "{{count}} matches",
-    "noMatches": "No commits match your search"
+    "noMatches": "No commits match your search",
+    "focusBranch": "Focus branch",
+    "focusBranchChip": "Focus on {{branch}} · {{ref}}",
+    "focusBranchSearch": "Search branches",
+    "noBranches": "No branches found",
+    "focusIncludePending": "Include pending branches",
+    "focusIncludePendingHint": "Branches that forked from it and are not merged back yet.",
+    "clearFocus": "Stop focusing on this branch",
+    "focusOnBranch": "Focus on {{branch}}"
   },
   "settings": {
     "title": "Settings",

@@ -8,6 +8,7 @@
  * (`createRepoGithub`). Nothing here bypasses branch protections.
  */
 
+import { ciBlockedCauseOf, type CiBlockedCause } from '@funny/shared/ci-blocked-cause';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { retargetPullRequestsOn } from './pull-request-base.js';
@@ -24,6 +25,11 @@ export type FailingCheck = {
   url?: string;
   /** The first job step that failed, for a GitHub Actions check. */
   failedStep?: string;
+  /**
+   * A limit of GitHub's own (Actions budget, artifact storage, billing) that
+   * failed the check, found in its log or annotations: no code change fixes it.
+   */
+  cause?: CiBlockedCause;
 };
 
 export type CiState =
@@ -37,10 +43,11 @@ export type CiState =
   | { kind: 'failing'; checks: FailingCheck[]; sha?: string }
   /**
    * Nothing failed in the code, but a check could not run: a commit status in
-   * `error` (the CI service itself failed, e.g. "add a card") or a check run
-   * waiting for someone (`action_required`). No code change fixes it.
+   * `error` (the CI service itself failed, e.g. "add a card"), a check run
+   * waiting for someone (`action_required`), or a check failed by a GitHub
+   * limit (`FailingCheck.cause`). No code change fixes it.
    */
-  | { kind: 'blocked'; checks: FailingCheck[] }
+  | { kind: 'blocked'; checks: FailingCheck[]; sha?: string }
   /** The pull request conflicts with its base. */
   | { kind: 'conflict' };
 
@@ -259,13 +266,72 @@ export function excerptOfJobLog(log: string): string {
   return `${head}\n…\n${ending}`;
 }
 
-/** Why a GitHub Actions job failed, from its log; else what the check reported. */
-function excerptOf(github: RepoGithub, repo: string, run: RestCheckRun) {
-  if (run.app?.slug !== 'github-actions') return okAsync(tail(checkSummary(run)));
+/** Why a check failed, and the GitHub limit behind it when there is one. */
+interface CheckFailure {
+  excerpt: string;
+  cause: CiBlockedCause | null;
+}
+
+const failureOf = (text: string, excerpt = tail(text)): CheckFailure => ({
+  excerpt,
+  cause: ciBlockedCauseOf(text),
+});
+
+/**
+ * A job log's failure. Its cause is a GitHub limit only when every `##[error]`
+ * line is one: a job whose tests failed and whose report upload then hit the
+ * artifact quota failed in the code, and stays fixable.
+ */
+function failureOfLog(log: string): CheckFailure {
+  const failure = failureOf(log, excerptOfJobLog(log));
+  if (!failure.cause) return failure;
+  const errors = log.split(/\r?\n/).filter((line) => line.includes('##[error]'));
+  const allLimits = errors.every((line) => ciBlockedCauseOf(line) !== null);
+  return allLimits ? failure : { ...failure, cause: null };
+}
+
+/**
+ * The messages of a check run's annotations: where GitHub says why a job it
+ * did not start failed ("an Actions budget is preventing further use"), when
+ * the job has no log. Empty when there are none or they cannot be read.
+ */
+function annotationsOf(github: RepoGithub, repo: string, run: RestCheckRun) {
+  return github
+    .json<Array<{ message?: string | null }>>(
+      repo,
+      'GET',
+      `/repos/${repo}/check-runs/${run.id}/annotations`,
+    )
+    .map((notes) =>
+      notes
+        .map((note) => note.message?.trim())
+        .filter(Boolean)
+        .join('\n'),
+    )
+    .orElse(() => okAsync<string, never>(''));
+}
+
+/**
+ * Why a GitHub Actions job failed, from its log; a job with no log (never
+ * started), from its annotations; else what the check reported.
+ */
+function excerptOf(
+  github: RepoGithub,
+  repo: string,
+  run: RestCheckRun,
+): ResultAsync<CheckFailure, never> {
+  const summary = () => okAsync<CheckFailure, never>(failureOf(checkSummary(run)));
+  if (run.app?.slug !== 'github-actions') return summary();
+  const fromAnnotations = () =>
+    annotationsOf(github, repo, run).andThen((notes) =>
+      notes ? okAsync<CheckFailure, never>(failureOf(notes)) : summary(),
+    );
   return github
     .text(repo, `/repos/${repo}/actions/jobs/${run.id}/logs`)
-    .map(excerptOfJobLog)
-    .orElse(() => okAsync(tail(checkSummary(run))));
+    .andThen((log) =>
+      log.trim() ? okAsync<CheckFailure, never>(failureOfLog(log)) : fromAnnotations(),
+    )
+    .orElse(fromAnnotations);
 }
 
 /** The first step of a GitHub Actions job that failed; none for another check, or unreadable. */
@@ -314,7 +380,9 @@ function onlyRequired(
 }
 
 const isBlocked = (check: FailingCheck) =>
-  BLOCKED_CONCLUSIONS.has(check.conclusion) || BLOCKED_STATUS_STATES.has(check.conclusion);
+  check.cause !== undefined ||
+  BLOCKED_CONCLUSIONS.has(check.conclusion) ||
+  BLOCKED_STATUS_STATES.has(check.conclusion);
 
 /**
  * Failed checks become `failing` when one of them is the code's (only those,
@@ -325,7 +393,7 @@ function verdictOfFailures(failing: FailingCheck[], sha: string): CiState {
   const fixable = failing.filter((check) => !isBlocked(check));
   return fixable.length > 0
     ? { kind: 'failing', checks: fixable, sha }
-    : { kind: 'blocked', checks: failing };
+    : { kind: 'blocked', checks: failing, sha };
 }
 
 export function createPullRequestCi(github: RepoGithub): PullRequestCi {
@@ -348,10 +416,15 @@ export function createPullRequestCi(github: RepoGithub): PullRequestCi {
       });
     const fromRuns = failedRuns.slice(0, MAX_CHECKS).map((run) =>
       ResultAsync.combine([excerptOf(github, repo, run), failedStepOf(github, repo, run)]).map(
-        ([excerpt, failedStep]): FailingCheck => {
-          const check: FailingCheck = { name: run.name, conclusion: run.conclusion!, excerpt };
+        ([failure, failedStep]): FailingCheck => {
+          const check: FailingCheck = {
+            name: run.name,
+            conclusion: run.conclusion!,
+            excerpt: failure.excerpt,
+          };
           if (run.html_url) check.url = run.html_url;
           if (failedStep) check.failedStep = failedStep;
+          if (failure.cause) check.cause = failure.cause;
           return check;
         },
       ),

@@ -27,6 +27,11 @@
 
 import type { CiState, FailingCheck, MergeMethod } from '@funny/core/github-app';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
+import {
+  CI_BLOCKED_CAUSE_TEXT,
+  CI_BLOCKED_REASON,
+  CI_COMMIT_CHECKED,
+} from '@funny/shared/ci-blocked-cause';
 
 import type {
   FactoryPullRequestErrorKind,
@@ -128,7 +133,7 @@ function redResult(ci: Extract<CiState, { kind: 'failing' | 'conflict' }>): CiAc
   // The error is what a fix step reads (`LAST_ERROR`): the names (first, as
   // the flow's `should_retry` matches "Failing checks"), the commit checked,
   // then for each check its failed step, its link and the end of its log.
-  const commit = ci.sha ? [`Commit checked: ${ci.sha}`] : [];
+  const commit = ci.sha ? [`${CI_COMMIT_CHECKED} ${ci.sha}`] : [];
   const details = ci.checks.map(checkDetail).filter((detail) => detail !== null);
   return {
     ok: false,
@@ -138,14 +143,26 @@ function redResult(ci: Extract<CiState, { kind: 'failing' | 'conflict' }>): CiAc
 }
 
 /**
+ * One blocked check in the run's reason. A GitHub limit is named by its stable
+ * text (the board labels the card from it) with the check's link, not its log.
+ */
+function blockedCheckText(check: FailingCheck): string {
+  if (!check.cause) return `${check.name} (${check.conclusion}: ${check.excerpt})`;
+  const link = check.url ? `, ${check.url}` : '';
+  return `${check.name} (${CI_BLOCKED_CAUSE_TEXT[check.cause]}${link})`;
+}
+
+/**
  * Checks that could not run: not retried (the flow's fix loop retries only
  * "Failing checks" and conflicts), so the run waits for the member with why.
  */
 function blockedResult(ci: Extract<CiState, { kind: 'blocked' }>): CiActionResult {
-  const checks = ci.checks.map((check) => `${check.name} (${check.conclusion}: ${check.excerpt})`);
+  const checks = ci.checks.map(blockedCheckText);
+  // The commit checked: a retry resumes at CI only while it is still the head.
+  const commit = ci.sha ? `\n\n${CI_COMMIT_CHECKED} ${ci.sha}` : '';
   return {
     ok: false,
-    error: `Checks that need a person, not a code change: ${checks.join('; ')}`,
+    error: `${CI_BLOCKED_REASON}: ${checks.join('; ')}${commit}`,
     metadata: { verdict: 'blocked', blockedChecks: ci.checks },
   };
 }

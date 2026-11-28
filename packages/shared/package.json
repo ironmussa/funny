@@ -72,7 +72,8 @@
     "./activity-machine": "./src/activity-machine.ts",
     "./factory-flow-setup-machine": "./src/factory-flow-setup-machine.ts",
     "./frame-policy": "./src/frame-policy.ts",
-    "./json": "./src/json.ts"
+    "./json": "./src/json.ts",
+    "./ci-blocked-cause": "./src/ci-blocked-cause.ts"
   },
   "scripts": {
     "test": "bun test"

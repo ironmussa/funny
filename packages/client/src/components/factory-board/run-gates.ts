@@ -6,6 +6,7 @@
  * skipped proof (of any commit: the detail panel says which), and CI rounds
  * that are over (their history is in the detail panel; only running CI shows).
  */
+import { ciBlockedCausesIn, type CiBlockedCause } from '@funny/shared/ci-blocked-cause';
 import { displayRiskReason } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 
@@ -103,6 +104,51 @@ function stepFailedLabel(t: TFunction, run: GateRun, reason: string): string {
   );
 }
 
+/** The short name of a GitHub limit that kept CI from running, for the chip. */
+function ciBlockedCauseLabel(t: TFunction, cause: CiBlockedCause): string {
+  switch (cause) {
+    case 'actions-budget':
+      return t('factoryBoard.problem.ciCause.actionsBudget', 'Actions budget');
+    case 'artifact-quota':
+      return t('factoryBoard.problem.ciCause.artifactQuota', 'Artifact storage full');
+    default:
+      return t('factoryBoard.problem.ciCause.billing', 'GitHub billing');
+  }
+}
+
+/**
+ * CI that could not run (a GitHub limit, a status whose service failed, a
+ * check waiting for approval): a warning, not a red failure, since no code
+ * change fixes it. The tooltip says what to do, then the full reason.
+ */
+function ciBlockedChip(t: TFunction, reason: string): FactoryGateChip | null {
+  const causes = ciBlockedCausesIn(reason);
+  if (!causes) return null;
+  const [cause] = causes;
+  const label = cause
+    ? t('factoryBoard.problem.ciBlockedBy', 'CI blocked · {{cause}}', {
+        cause: ciBlockedCauseLabel(t, cause),
+      })
+    : t('factoryBoard.problem.ciBlocked', 'CI blocked');
+  const advice = cause
+    ? t(
+        'factoryBoard.problem.ciBlockedLimitAdvice',
+        'GitHub could not run the checks: a limit on the repository owner’s account. No code change fixes this. Raise the Actions budget or free artifact storage in GitHub’s billing settings, then retry.',
+      )
+    : t(
+        'factoryBoard.problem.ciBlockedAdvice',
+        'The checks could not run, and no code change fixes this. See the check, then retry.',
+      );
+  const detail = `${advice}\n\n${plainFactoryReason(reason)}`;
+  return {
+    id: 'problem',
+    tone: 'warn',
+    label,
+    detail: detail.length > 600 ? `${detail.slice(0, 599)}…` : detail,
+    stale: false,
+  };
+}
+
 /**
  * What stopped a parked run, as a red chip whose tooltip is the full reason.
  * A risk hold and a failed review have their own chip, so they have none.
@@ -111,6 +157,8 @@ function problemChip(t: TFunction, run: GateRun): FactoryGateChip | null {
   const reason = run.failureReason;
   if (!isFactoryRunReasonOnChip(run) || !reason) return null;
   if (reason === 'high risk' || reason === 'review failed') return null;
+  const blocked = ciBlockedChip(t, reason);
+  if (blocked) return blocked;
   const label = problemLabel(t, run, reason);
   const detail = plainFactoryReason(
     factoryRunWaitingText(t, run) ?? factoryRunReasonText(t, reason),

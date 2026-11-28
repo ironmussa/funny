@@ -150,6 +150,25 @@ describe('wait_ci', () => {
     expect(result.error).not.toContain('Failing checks');
   });
 
+  test('a check a GitHub limit blocked names the limit and its link, not its log', async () => {
+    const checks = [
+      {
+        name: 'Semgrep',
+        conclusion: 'failure',
+        excerpt: 'a long job log '.repeat(200),
+        url: 'https://github.com/o/r/actions/runs/1/job/2',
+        cause: 'artifact-quota' as const,
+      },
+    ];
+    const { prs } = scripted([{ kind: 'blocked', checks, sha: 'd3806c6a' }]);
+    const result = await actionsFor(prs).waitCi();
+    if (result.ok) throw new Error('expected a failure');
+    // The commit checked: a retry resumes at CI only while it is still the head.
+    expect(result.error).toBe(
+      'Checks that need a person, not a code change: Semgrep (GitHub Actions artifact storage full, https://github.com/o/r/actions/runs/1/job/2)\n\nCommit checked: d3806c6a',
+    );
+  });
+
   test('a timeout is a terminal, non-green verdict instead of blocking the run', async () => {
     const { prs } = scripted([{ kind: 'pending' }]);
     const result = await actionsFor(prs).waitCi({ timeoutMs: 5000, intervalMs: 1000 });

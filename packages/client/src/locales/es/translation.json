@@ -2349,7 +2349,16 @@
       "noCommit": "Sin commit",
       "stepFailed": "Falló {{step}}",
       "other": "Problema",
-      "notPushed": "Sin push"
+      "notPushed": "Sin push",
+      "ciBlocked": "CI bloqueado",
+      "ciBlockedBy": "CI bloqueado · {{cause}}",
+      "ciBlockedLimitAdvice": "GitHub no pudo ejecutar los checks: un límite de la cuenta dueña del repositorio. Ningún cambio de código lo arregla. Sube el presupuesto de Actions o libera almacenamiento de artefactos en la facturación de GitHub y luego reintenta.",
+      "ciBlockedAdvice": "Los checks no pudieron ejecutarse y ningún cambio de código lo arregla. Revisa el check y luego reintenta.",
+      "ciCause": {
+        "actionsBudget": "Presupuesto de Actions",
+        "artifactQuota": "Almacenamiento de artefactos lleno",
+        "billing": "Facturación de GitHub"
+      }
     },
     "waiting": {
       "questions": "Triage hizo {{count}} preguntas en el issue",

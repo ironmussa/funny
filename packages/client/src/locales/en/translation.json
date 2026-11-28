@@ -2356,7 +2356,16 @@
       "noCommit": "No commit",
       "stepFailed": "{{step}} failed",
       "other": "Problem",
-      "notPushed": "Not pushed"
+      "notPushed": "Not pushed",
+      "ciBlocked": "CI blocked",
+      "ciBlockedBy": "CI blocked · {{cause}}",
+      "ciBlockedLimitAdvice": "GitHub could not run the checks: a limit on the repository owner’s account. No code change fixes this. Raise the Actions budget or free artifact storage in GitHub’s billing settings, then retry.",
+      "ciBlockedAdvice": "The checks could not run, and no code change fixes this. See the check, then retry.",
+      "ciCause": {
+        "actionsBudget": "Actions budget",
+        "artifactQuota": "Artifact storage full",
+        "billing": "GitHub billing"
+      }
     },
     "waiting": {
       "questions": "Triage asked {{count}} questions on the issue",

@@ -170,6 +170,7 @@ describe('pull request CI over GitHub (shared by the factory and the server)', (
           excerpt: 'Review not started: add a card',
         },
       ],
+      sha: 'abc',
     });
   });
 
@@ -191,6 +192,66 @@ describe('pull request CI over GitHub (shared by the factory and the server)', (
     const state = (await ci.ciState('o/r', 7))._unsafeUnwrap();
     expect(state.kind).toBe('failing');
     expect(state.kind === 'failing' && state.checks.map((c) => c.name)).toEqual(['lint']);
+  });
+
+  // goliiive-v2 PRs #2162-2164: the org's Actions budget and artifact storage
+  // ran out. The fix loop spent two agent rounds on them as code failures.
+  const actionsJob = (id: number, name: string) => ({
+    id,
+    name,
+    status: 'completed',
+    conclusion: 'failure',
+    app: { slug: 'github-actions' },
+  });
+  const quotaLog = [
+    'Ran 61 rules on 1 file: 0 findings.',
+    '##[group]Run actions/upload-artifact@v4',
+    '##[error]Failed to CreateArtifact: Artifact storage quota has been hit. Unable to upload any new artifacts.',
+    'Post job cleanup.',
+  ].join('\n');
+
+  test('blocked when GitHub did not start a job for the Actions budget (said in its annotations)', async () => {
+    const { ci } = ciFor({
+      ...blockedRoutes([actionsJob(5, 'labeler')]),
+      'GET /repos/o/r/commits/abc/status': { statuses: [] },
+      'GET /repos/o/r/check-runs/5/annotations': [
+        {
+          message: 'The job was not started because an Actions budget is preventing further use.',
+        },
+      ],
+    });
+    expect((await ci.ciState('o/r', 7))._unsafeUnwrap()).toMatchObject({
+      kind: 'blocked',
+      checks: [{ name: 'labeler', cause: 'actions-budget' }],
+    });
+  });
+
+  test('blocked when the only error of a job is the full artifact storage', async () => {
+    const { ci } = ciFor({
+      ...blockedRoutes([actionsJob(6, 'semgrep')]),
+      'GET /repos/o/r/commits/abc/status': { statuses: [] },
+      'GET /repos/o/r/actions/jobs/6/logs': quotaLog,
+    });
+    expect((await ci.ciState('o/r', 7))._unsafeUnwrap()).toMatchObject({
+      kind: 'blocked',
+      checks: [{ name: 'semgrep', cause: 'artifact-quota' }],
+    });
+  });
+
+  test('a job whose tests failed before its upload hit the quota stays failing', async () => {
+    const log = [
+      'FAIL src/x.test.ts',
+      '##[error]Process completed with exit code 1.',
+      quotaLog,
+    ].join('\n');
+    const { ci } = ciFor({
+      ...blockedRoutes([actionsJob(7, 'test')]),
+      'GET /repos/o/r/commits/abc/status': { statuses: [] },
+      'GET /repos/o/r/actions/jobs/7/logs': log,
+    });
+    const state = (await ci.ciState('o/r', 7))._unsafeUnwrap();
+    expect(state.kind).toBe('failing');
+    expect(state.kind === 'failing' && state.checks[0]?.cause).toBeUndefined();
   });
 
   test('a blocked status that is not required does not count', async () => {

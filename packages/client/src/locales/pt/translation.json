@@ -2315,7 +2315,16 @@
       "noCommit": "Sem commit",
       "stepFailed": "{{step}} falhou",
       "other": "Problema",
-      "notPushed": "Sem push"
+      "notPushed": "Sem push",
+      "ciBlocked": "CI bloqueado",
+      "ciBlockedBy": "CI bloqueado · {{cause}}",
+      "ciBlockedLimitAdvice": "O GitHub não conseguiu executar os checks: um limite da conta dona do repositório. Nenhuma mudança de código resolve isso. Aumente o orçamento do Actions ou libere armazenamento de artefatos no faturamento do GitHub e tente novamente.",
+      "ciBlockedAdvice": "Os checks não puderam ser executados e nenhuma mudança de código resolve isso. Veja o check e tente novamente.",
+      "ciCause": {
+        "actionsBudget": "Orçamento do Actions",
+        "artifactQuota": "Armazenamento de artefatos cheio",
+        "billing": "Faturamento do GitHub"
+      }
     },
     "waiting": {
       "questions": "A triagem fez {{count}} perguntas na issue",

@@ -428,6 +428,31 @@ describe('factoryRunGateChips', () => {
     expect(factoryRunGateChips(t, noReview)[0]).toMatchObject({ label: 'No review' });
   });
 
+  test('CI that a GitHub limit kept from running is a warning naming the limit, not a failure', () => {
+    const budget = buildFactoryRun({
+      state: 'waiting_human',
+      currentStep: 'ci',
+      failureReason:
+        'wait_ci[ci] failed: Checks that need a person, not a code change: labeler (GitHub Actions budget exhausted, https://github.com/o/r/actions/runs/1)',
+    });
+    const [chip] = factoryRunGateChips(t, budget);
+    expect(chip).toMatchObject({
+      id: 'problem',
+      tone: 'warn',
+      label: 'CI blocked · Actions budget',
+    });
+    expect(chip?.detail).toContain('No code change fixes this');
+    expect(chip?.detail).toContain('GitHub Actions budget exhausted');
+
+    const status = buildFactoryRun({
+      state: 'waiting_human',
+      currentStep: 'ci',
+      failureReason:
+        'wait_ci[ci] failed: Checks that need a person, not a code change: 0security (error: add a card)',
+    });
+    expect(factoryRunGateChips(t, status)[0]).toMatchObject({ tone: 'warn', label: 'CI blocked' });
+  });
+
   test('a risk hold or a failed review has no problem chip: its own chip says it', () => {
     for (const failureReason of ['high risk', 'review failed']) {
       const run = buildFactoryRun({ state: 'waiting_human', failureReason });

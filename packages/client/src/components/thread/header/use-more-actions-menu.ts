@@ -7,6 +7,7 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
 import { api } from '@/lib/api';
+import { scopedViewPath } from '@/lib/project-scope';
 import * as variant from '@/lib/thread-variant';
 import { toastError } from '@/lib/toast-error';
 import { buildPath } from '@/lib/url';
@@ -169,7 +170,7 @@ export function useMoreActionsMenu() {
   const handleViewOnBoard = useCallback(() => {
     if (!threadId || !threadProjectId) return;
     closeRightPanel();
-    navigate(buildPath(`/kanban?project=${threadProjectId}&highlight=${threadId}`));
+    navigate(buildPath(scopedViewPath(`/kanban?highlight=${threadId}`, threadProjectId)));
   }, [navigate, closeRightPanel, threadId, threadProjectId]);
 
   const handleStageChange = useCallback(

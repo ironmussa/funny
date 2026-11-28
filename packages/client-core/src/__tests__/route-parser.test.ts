@@ -41,4 +41,35 @@ describe('renderer-neutral route parser', () => {
     expect(parseClientRoute('/acme/factory')).toMatchObject({ factory: true, orgSlug: 'acme' });
     expect(parseClientRoute('/kanban')).toMatchObject({ kanban: true, globalSearch: false });
   });
+
+  test('parses the views scoped to one project, with the project first', () => {
+    expect(parseClientRoute('/projects/p1/kanban')).toMatchObject({
+      projectId: 'p1',
+      kanban: true,
+      threadId: null,
+    });
+    expect(parseClientRoute('/acme/projects/p1/factory')).toMatchObject({
+      orgSlug: 'acme',
+      projectId: 'p1',
+      factory: true,
+    });
+    expect(parseClientRoute('/projects/p1/inbox')).toMatchObject({
+      projectId: 'p1',
+      inbox: true,
+      inboxAutomations: false,
+    });
+    expect(parseClientRoute('/projects/p1/inbox/automations')).toMatchObject({
+      projectId: 'p1',
+      inbox: true,
+      inboxAutomations: true,
+    });
+    expect(parseClientRoute('/projects/p1/list')).toMatchObject({
+      projectId: 'p1',
+      globalSearch: true,
+    });
+    expect(parseClientRoute('/projects/p1/analytics')).toMatchObject({
+      projectId: 'p1',
+      analytics: true,
+    });
+  });
 });

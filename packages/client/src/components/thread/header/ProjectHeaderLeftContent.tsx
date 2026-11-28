@@ -16,6 +16,7 @@ import { useProjectById } from '@/data/projects/hooks';
 import { useAgentTemplate } from '@/data/templates/hooks';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
+import { scopedViewPath } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { useThreadId, useThreadProjectId, useThreadSelector } from '@/stores/thread-context';
@@ -83,7 +84,6 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
   const handleBackToKanban = useCallback(() => {
     if (!kanbanContext) return;
 
-    const targetProjectId = kanbanContext.projectId || '__all__';
     const basePath = kanbanContext.viewMode === 'list' ? '/list' : '/kanban';
 
     // Close the review pane when returning to the board/list
@@ -96,12 +96,13 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
     const params = new URLSearchParams(kanbanContext.listQuery ?? '');
     params.delete('highlight');
     params.delete('returnThread');
-    if (targetProjectId !== '__all__') params.set('project', targetProjectId);
+    params.delete('project');
     if (kanbanContext.search) params.set('search', kanbanContext.search);
     if (kanbanContext.caseSensitive) params.set('cs', '1');
     if (kanbanContext.threadId) params.set('highlight', kanbanContext.threadId);
     const qs = params.toString();
-    navigate(buildPath(qs ? `${basePath}?${qs}` : basePath));
+    const view = qs ? `${basePath}?${qs}` : basePath;
+    navigate(buildPath(scopedViewPath(view, kanbanContext.projectId || null)));
   }, [kanbanContext, navigate, closeRightPanel]);
 
   return (

@@ -1,7 +1,7 @@
 import { ArrowLeft, Inbox, Settings } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { AutomationSettings } from '@/components/AutomationSettings';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +20,8 @@ import { useProjects } from '@/data/projects/hooks';
 import { parseRoute } from '@/hooks/route-parser';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useLeftViewPath } from '@/hooks/use-left-view';
+import { useProjectScope } from '@/hooks/use-project-scope';
+import { scopedViewPath } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
 import { goToThread } from '@/navigation/go-to-thread';
 
@@ -29,8 +31,6 @@ import { useInboxFilters } from './automation-inbox/use-inbox-filters';
 import { useInboxSelection } from './automation-inbox/use-inbox-selection';
 
 const ALL_PROJECTS = '__all__';
-/** Query param of `/inbox/automations` naming the project shown; absent = all projects. */
-const MANAGE_PROJECT_PARAM = 'project';
 
 export function AutomationInboxView() {
   // A thread opened from the inbox keeps the inbox beside it (`?left=inbox`).
@@ -42,22 +42,20 @@ export function AutomationInboxView() {
 
   const { inbox, pendingCount: inboxCount } = useAutomationInbox();
 
-  const filters = useInboxFilters(inbox);
-  const selection = useInboxSelection(filters.filtered);
-  // `/inbox/automations` shows the automation list in place of the inbox,
-  // without leaving this view for Settings. Its project is `?project=<id>`
-  // (absent: every project's automations), so the view can be linked to.
+  // The project scope is the inbox's project filter: `/inbox` shows every
+  // project, `/projects/<id>/inbox` one. `…/inbox/automations` shows the
+  // automation list in place of the inbox, for the same scope, without
+  // leaving this view for Settings.
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const scope = useProjectScope();
+  const filters = useInboxFilters(inbox, { id: scope.projectId, set: scope.setProjectId });
+  const selection = useInboxSelection(filters.filtered);
   const mode = parseRoute(location.pathname).inboxAutomations ? 'manage' : 'inbox';
-  const manageProjectId = searchParams.get(MANAGE_PROJECT_PARAM) ?? ALL_PROJECTS;
+  const manageProjectId = scope.projectId ?? ALL_PROJECTS;
 
   const openManage = (projectId: string | null, replace = false) => {
-    const query =
-      projectId && projectId !== ALL_PROJECTS
-        ? `?${new URLSearchParams({ [MANAGE_PROJECT_PARAM]: projectId })}`
-        : '';
-    navigate(buildPath(`/inbox/automations${query}`), { replace });
+    const id = projectId && projectId !== ALL_PROJECTS ? projectId : null;
+    navigate(buildPath(scopedViewPath('/inbox/automations', id)), { replace });
   };
 
   // Always load all inbox items so tab counts stay accurate; filter client-side
@@ -75,7 +73,7 @@ export function AutomationInboxView() {
 
   if (mode === 'manage') {
     const manageProject = projects.find((p) => p.id === manageProjectId);
-    // An unknown `?project=` (deleted, or not the caller's) falls back to all.
+    // An unknown project (deleted, or not the caller's) falls back to all.
     const showAll = !manageProject;
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
@@ -86,7 +84,7 @@ export function AutomationInboxView() {
               size="icon-xs"
               aria-label="Back to inbox"
               data-testid="inbox-manage-back"
-              onClick={() => navigate(buildPath('/inbox'))}
+              onClick={() => navigate(buildPath(scopedViewPath('/inbox', scope.projectId)))}
             >
               <ArrowLeft className="icon-sm" />
             </Button>

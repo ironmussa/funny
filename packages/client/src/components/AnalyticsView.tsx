@@ -19,9 +19,9 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useProjects } from '@/data/projects/hooks';
+import { useProjectScope } from '@/hooks/use-project-scope';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { useProjectStore } from '@/stores/project-store';
 
 import { MetricCard } from './analytics/MetricCard';
 import { TimeRangeSelector, type TimeRange } from './analytics/TimeRangeSelector';
@@ -42,9 +42,10 @@ type TimelineData = AnalyticsTimeline;
 export function AnalyticsView() {
   const { t } = useTranslation();
   const projects = useProjects();
-  const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
-
-  const [projectId, setProjectId] = useState<string>(() => selectedProjectId || '__all__');
+  // The project shown is the project scope: `/analytics` or `/projects/<id>/analytics`.
+  const scope = useProjectScope();
+  const projectId = scope.projectId ?? '__all__';
+  const setProjectId = (id: string) => scope.setProjectId(id === '__all__' ? null : id);
   const [timeRange, setTimeRange] = useState<TimeRange>('month');
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [timeline, setTimeline] = useState<TimelineData | null>(null);

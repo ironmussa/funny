@@ -39,6 +39,7 @@ import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
 import { LeftViewScope, useLeftView } from '@/hooks/use-left-view';
 import { useRouteSync } from '@/hooks/use-route-sync';
+import { useSidebarProjectUrlSync } from '@/hooks/use-sidebar-project-url';
 import { useTauriAnnotatorEvents } from '@/hooks/use-tauri-annotator-events';
 import { useThreadHistoryTracker } from '@/hooks/use-thread-history-tracker';
 import { useWS } from '@/hooks/use-ws';
@@ -460,6 +461,8 @@ export function App() {
 
   // Sync URL ↔ store
   useRouteSync();
+  // The sidebar's picked project lives in the URL (`?project=<id>`).
+  useSidebarProjectUrlSync();
 
   useProjectsFallbackLoad();
 

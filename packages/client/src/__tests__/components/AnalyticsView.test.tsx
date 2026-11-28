@@ -2,16 +2,13 @@ import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:tes
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { err } from 'neverthrow';
+import { MemoryRouter } from 'react-router-dom';
 
 const mocks = (() => ({ analyticsOverview: vi.fn(), analyticsTimeline: vi.fn() }))();
 mock.module('@/lib/api', () => ({
   api: { analyticsOverview: mocks.analyticsOverview, analyticsTimeline: mocks.analyticsTimeline },
 }));
 mock.module('@/data/projects/hooks', () => ({ useProjects: () => [] }));
-mock.module('@/stores/project-store', () => ({
-  useProjectStore: (selector: (state: { selectedProjectId: string | null }) => unknown) =>
-    selector({ selectedProjectId: null }),
-}));
 
 const { AnalyticsView } = await import('@/components/AnalyticsView');
 
@@ -37,7 +34,11 @@ describe('AnalyticsView loading', () => {
     mocks.analyticsOverview.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     mocks.analyticsTimeline.mockReturnValue(Promise.resolve(err({ message: 'none' })));
 
-    render(<AnalyticsView />);
+    render(
+      <MemoryRouter initialEntries={['/analytics']}>
+        <AnalyticsView />
+      </MemoryRouter>,
+    );
     expect(screen.getByTestId('analytics-loading')).toBeTruthy();
 
     // Switch the range while the first request is still pending.
@@ -59,7 +60,11 @@ describe('AnalyticsView loading', () => {
     mocks.analyticsOverview.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     mocks.analyticsTimeline.mockReturnValue(Promise.resolve(err({ message: 'none' })));
 
-    render(<AnalyticsView />);
+    render(
+      <MemoryRouter initialEntries={['/analytics']}>
+        <AnalyticsView />
+      </MemoryRouter>,
+    );
     fireEvent.click(screen.getByTestId('analytics-time-range-week'));
 
     // The newer request settles first, then the superseded one.

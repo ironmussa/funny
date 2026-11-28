@@ -18,11 +18,11 @@ export function useAllThreadsFilters(
   searchParams: URLSearchParams,
   setSearchParams: SetURLSearchParams,
   viewMode: 'list' | 'board',
+  // The project filter is the caller's: the project scope (`useProjectScope`), in the path.
+  project: { id: string | null; set: (projectId: string | null) => void },
 ) {
-  // Project filter from URL query param ?project=<id>
-  const [projectFilter, setProjectFilter] = useState<string | null>(
-    () => urlSearchState(searchParams).project,
-  );
+  const projectFilter = project.id;
+  const setProjectFilter = project.set;
   const [projectFilterOpen, setProjectFilterOpen] = useState(false);
 
   const [search, setSearch] = useState(() => urlSearchState(searchParams).search);
@@ -42,7 +42,6 @@ export function useAllThreadsFilters(
     setSyncedSearchParams(searchParams);
     // Setting the value a state already holds is a no-op, so no comparison is needed.
     const fromUrl = urlSearchState(searchParams);
-    setProjectFilter(fromUrl.project);
     // Restore the text search from the URL (back button from a thread,
     // browser back/forward, deep links).
     setSearch(fromUrl.search);
@@ -189,10 +188,9 @@ function useFiltersToUrl(
   ]);
 }
 
-/** The project, text search and case flag the URL holds. */
+/** The text search and case flag the URL holds. */
 function urlSearchState(params: URLSearchParams) {
   return {
-    project: params.get('project') || null,
     search: params.get('search') ?? '',
     caseSensitive: params.get('cs') === '1',
   };

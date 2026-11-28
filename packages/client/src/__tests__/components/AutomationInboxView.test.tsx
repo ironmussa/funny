@@ -127,8 +127,8 @@ describe('AutomationInboxView — Manage Automations', () => {
     expect(screen.queryByText('Daily Issue Triage')).toBeNull();
   });
 
-  test('opens the automation list straight from its URL, scoped to ?project=', () => {
-    renderAt('/inbox/automations?project=proj-2');
+  test('opens the automation list straight from its URL, scoped to the project in its path', () => {
+    renderAt('/projects/proj-2/inbox/automations');
 
     expect(screen.getByTestId('inbox-manage-project')).toHaveTextContent('aries');
     expect(screen.getByText('Weekly Report')).toBeInTheDocument();

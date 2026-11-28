@@ -6,7 +6,11 @@ import { Button } from '@/components/ui/button';
 import { SidebarHeader, useSidebar } from '@/components/ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
+import { scopedViewPath } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
+
+import { SidebarProjectPicker } from './SidebarProjectPicker';
 
 /** Shortcuts appear only while the pointer is over the top bar. */
 const HOVER_REVEAL = 'shrink-0 opacity-0 transition-opacity group-hover/header:opacity-100';
@@ -46,8 +50,9 @@ export function SidebarTopBar() {
             </TooltipContent>
           </Tooltip>
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-0.5 [&>*]:min-w-0 [&>*]:flex-1">
           <OrgSwitcher />
+          <SidebarProjectPicker />
         </div>
         <div className={HOVER_REVEAL}>
           <Tooltip>
@@ -58,7 +63,11 @@ export function SidebarTopBar() {
                 tabIndex={-1}
                 data-testid="sidebar-search"
                 aria-label={t('sidebar.search', 'Search')}
-                onClick={() => navigate(buildPath('/list'))}
+                onClick={() =>
+                  navigate(
+                    buildPath(scopedViewPath('/list', useSidebarProjectStore.getState().projectId)),
+                  )
+                }
               >
                 <Search className="icon-base" />
               </Button>

@@ -10,9 +10,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useExternalClaudeSessionsSync } from '@/hooks/use-external-claude-sessions';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
+import { scopedViewPath } from '@/lib/project-scope';
 import { isAutomatedThread, showsInSidebar } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
 import { ProjectItem } from './ProjectItem';
 
@@ -102,7 +104,11 @@ export function SidebarProjectsSection({
       <div className="flex shrink-0 items-center justify-between px-4 pt-4 pb-2">
         <button
           type="button"
-          onClick={() => navigate(buildPath('/list'))}
+          onClick={() =>
+            navigate(
+              buildPath(scopedViewPath('/list', useSidebarProjectStore.getState().projectId)),
+            )
+          }
           data-testid="sidebar-projects-open-list"
           className="text-muted-foreground hover:text-foreground text-xs font-semibold tracking-wider uppercase transition-colors"
         >

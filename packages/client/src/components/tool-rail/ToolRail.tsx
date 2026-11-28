@@ -26,12 +26,14 @@ import { usePreviewWindow } from '@/hooks/use-preview-window';
 import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { LEFT_VIEW_ROUTES, withLeftView, type LeftView } from '@/lib/left-view';
+import { scopedViewPath } from '@/lib/project-scope';
 import * as variant from '@/lib/thread-variant';
 import { TOOL_PANELS, type ToolPanelContext, type ToolPanelDef } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadId, useThreadSelector, useThreadWorktreePath } from '@/stores/thread-context';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
@@ -277,8 +279,11 @@ function useShowLeftView(): (view: LeftView) => void {
   return (view) => {
     // The grid's flag and the URL change in the same click (see PageButton).
     if (gridOpen) setLiveColumnsOpen(false);
-    if (view !== 'threads') navigate(buildPath(LEFT_VIEW_ROUTES[view]));
-    else if (fillsWindow || gridOpen) navigate(buildPath(pathBehindGrid()));
+    // The board, the queue and the inbox open on the project picked in the sidebar.
+    if (view !== 'threads') {
+      const projectId = useSidebarProjectStore.getState().projectId;
+      navigate(buildPath(scopedViewPath(LEFT_VIEW_ROUTES[view], projectId)));
+    } else if (fillsWindow || gridOpen) navigate(buildPath(pathBehindGrid()));
     else navigate(withLeftView(`${pathname}${search}`, null));
   };
 }
@@ -408,7 +413,10 @@ function PageButton({ page }: { page: RailPage }) {
           // The grid is its own view, with the thread list beside it (`/grid` names no left view).
           setLiveColumnsOpen(true);
         }
-        navigate(buildPath(active ? '/' : page.path));
+        // Analytics opens on the project picked in the sidebar; the grid shows every project.
+        const projectId =
+          page.id === 'analytics' ? useSidebarProjectStore.getState().projectId : null;
+        navigate(buildPath(active ? '/' : scopedViewPath(page.path, projectId)));
       }}
       label={label}
     >

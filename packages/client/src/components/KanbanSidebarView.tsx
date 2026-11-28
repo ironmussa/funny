@@ -1,27 +1,36 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 
 import { KanbanView } from '@/components/KanbanView';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreads } from '@/data/threads/hooks';
+import { useProjectScope } from '@/hooks/use-project-scope';
 import { useThreadStore } from '@/stores/thread-store';
 
 /**
- * The kanban board of every project, shown in the left sidebar in place of
- * the thread list (`leftPanelMode === 'kanban'`, toggled from the tool rail).
- * Opening a card shows its thread in the center while the board stays here.
+ * The kanban board, over the whole window (`/kanban` for every project,
+ * `/projects/<id>/kanban` for one) or in the left sidebar beside a thread
+ * opened from it (`?left=kanban`), where it shows the project picked in the
+ * sidebar. `?highlight=<threadId>` marks one card.
  */
 export function KanbanSidebarView() {
   const { t } = useTranslation();
   const projects = useProjects();
-  const threads = useLoadedThreads(null);
+  const { projectId: scopeProjectId } = useProjectScope();
+  // An unknown project (deleted, or not the caller's) shows every project.
+  const projectId = projects.some((p) => p.id === scopeProjectId) ? scopeProjectId : null;
+  const threads = useLoadedThreads(projectId);
+  const [searchParams] = useSearchParams();
+  const highlightThreadId = searchParams.get('highlight') ?? undefined;
 
   // The "Archived" column needs archived threads loaded; other loads skip them.
   useEffect(() => {
     for (const project of projects) {
+      if (projectId && project.id !== projectId) continue;
       useThreadStore.getState().loadThreadsForProject(project.id, true);
     }
-  }, [projects]);
+  }, [projects, projectId]);
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="kanban-sidebar-view">
@@ -29,7 +38,11 @@ export function KanbanSidebarView() {
         <h2 className="text-sm font-medium">{t('sidebar.kanbanView', 'Kanban')}</h2>
       </div>
       <div className="min-h-0 flex-1">
-        <KanbanView threads={threads} />
+        <KanbanView
+          threads={threads}
+          projectId={projectId ?? undefined}
+          highlightThreadId={highlightThreadId}
+        />
       </div>
     </div>
   );

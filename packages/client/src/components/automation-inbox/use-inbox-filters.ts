@@ -52,11 +52,18 @@ function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
  * project, one status (as GitHub's Open / Closed), and multi-select run state /
  * findings / automation chips (an empty set means "any"). Status starts on "pending",
  * the runs still to review.
+ *
+ * The project filter is the caller's (the project scope, `useProjectScope`),
+ * so the inbox and the sidebar always agree.
  */
-export function useInboxFilters(inbox: InboxItem[]) {
+export function useInboxFilters(
+  inbox: InboxItem[],
+  project: { id: string | null; set: (projectId: string | null) => void },
+) {
   const [search, setSearch] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
-  const [projectFilter, setProjectFilter] = useState<string | null>(null);
+  const projectFilter = project.id;
+  const setProjectFilter = project.set;
   const [projectFilterOpen, setProjectFilterOpen] = useState(false);
   const [status, setStatus] = useState<InboxStatus>(DEFAULT_STATUS);
   const findings = useChipFilter();

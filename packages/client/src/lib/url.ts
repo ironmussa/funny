@@ -9,6 +9,7 @@ const STATIC_ROUTES = new Set([
   'list',
   'kanban',
   'analytics',
+  'factory',
   'grid',
   'new',
   'invite',

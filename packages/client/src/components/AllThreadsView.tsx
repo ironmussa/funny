@@ -23,7 +23,9 @@ import { loadAllAutomations } from '@/data/automations/loaders';
 import { useGitStatusMaps } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreads, useProjectListTotals } from '@/data/threads/hooks';
+import { parseRoute } from '@/hooks/route-parser';
 import { useGitStatusScope } from '@/hooks/use-git-status-scope';
+import { useProjectScope } from '@/hooks/use-project-scope';
 import { useThreadContentSearch } from '@/hooks/use-thread-content-search';
 import { useThreadsByProject } from '@/lib/thread-selectors';
 import { useThreadStore } from '@/stores/thread-store';
@@ -54,14 +56,16 @@ export function AllThreadsView() {
   // Filters and sorts by git state across every loaded thread.
   useGitStatusScope({ all: true, projectIds: Object.keys(threadsByProject) });
 
-  // View mode derived from pathname: /kanban = board, /list (or anything else) = list
+  // View mode from the route: the list (`/list`, `/projects/<id>/list`), or the board.
   // When ?status= param is present, force list view
-  const viewMode: 'list' | 'board' = searchParams.get('status')
-    ? 'list'
-    : location.pathname === '/kanban'
-      ? 'board'
-      : 'list';
-  const filters = useAllThreadsFilters(searchParams, setSearchParams, viewMode);
+  const viewMode: 'list' | 'board' =
+    !searchParams.get('status') && parseRoute(location.pathname).kanban ? 'board' : 'list';
+  // The project filter is the project scope: the project in the path.
+  const scope = useProjectScope();
+  const filters = useAllThreadsFilters(searchParams, setSearchParams, viewMode, {
+    id: scope.projectId,
+    set: scope.setProjectId,
+  });
   const { projectFilter, search, caseSensitive, statusFilter, gitFilter, modeFilter } = filters;
   const { typeFilter, originFilter, automationFilter, showArchived, sortField, sortDir } = filters;
 
@@ -71,10 +75,8 @@ export function AllThreadsView() {
   const filteredProject = projectFilter ? projects.find((p) => p.id === projectFilter) : null;
 
   const handleProjectFilterChange = (projectId: string | null) => {
-    filters.setProjectFilter(projectId);
-    setSearchParams(buildSearchParams({ project: projectId }), {
-      replace: true,
-    });
+    // One navigation: the path takes the project, and the query drops `returnThread`.
+    scope.setProjectId(projectId, { search: buildSearchParams({ project: projectId }) });
   };
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -185,12 +187,9 @@ export function AllThreadsView() {
     filters.setOriginFilter(new Set());
     filters.setAutomationFilter(new Set());
     filters.setShowArchived(false);
-    if (projectFilter) {
-      filters.setProjectFilter(null);
-    }
-    setSearchParams(buildSearchParams({ project: null, search: '', cs: false }), {
-      replace: true,
-    });
+    const cleared = buildSearchParams({ project: null, search: '', cs: false });
+    if (projectFilter) scope.setProjectId(null, { search: cleared });
+    else setSearchParams(cleared, { replace: true });
   };
 
   const handleSearchChange = (value: string) => {

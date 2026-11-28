@@ -7,10 +7,12 @@ import { readProject } from '@/data/projects/read';
 import { listedProjectThreadIds, readThreadIndex, readThreadRow } from '@/data/threads/read';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
 import { createClientLogger } from '@/lib/client-logger';
+import { scopedViewPath } from '@/lib/project-scope';
 import { getThreadRoute } from '@/lib/thread-variant';
 import { TOOL_PANELS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
 import { useProjectStore } from '@/stores/project-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import {
   SCRATCH_TERMINAL_SCOPE_ID,
   type TerminalTab,
@@ -258,14 +260,16 @@ function activeOrSelectedThread(): { id: string; projectId: string } | null {
 
 function threadListPath(): string {
   const activeThread = activeOrSelectedThread();
-  const projectId = activeThread?.projectId || useProjectStore.getState().selectedProjectId;
+  const projectId =
+    activeThread?.projectId ||
+    useProjectStore.getState().selectedProjectId ||
+    useSidebarProjectStore.getState().projectId;
   const params = new URLSearchParams();
-  if (projectId) params.set('project', projectId);
   if (activeThread?.id && activeThread.projectId === projectId) {
     params.set('returnThread', activeThread.id);
   }
   const qs = params.toString();
-  return qs ? `/list?${qs}` : '/list';
+  return scopedViewPath(qs ? `/list?${qs}` : '/list', projectId || null);
 }
 
 function openThreadList(e: KeyboardEvent, ctx: ShortcutContext): void {

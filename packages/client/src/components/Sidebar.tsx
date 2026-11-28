@@ -1,5 +1,5 @@
 import { PanelLeftOpen } from 'lucide-react';
-import { useCallback, useRef, startTransition } from 'react';
+import { useCallback, useMemo, useRef, startTransition } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -10,10 +10,12 @@ import { useSidebarActions } from '@/hooks/use-sidebar-actions';
 import { useSidebarDragDrop } from '@/hooks/use-sidebar-drag-drop';
 import { useSidebarScrollSync } from '@/hooks/use-sidebar-scroll-sync';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
+import { scopedViewPath } from '@/lib/project-scope';
 import { useThreadById, useThreadsByProject } from '@/lib/thread-selectors';
 import { buildPath } from '@/lib/url';
 import { cn, scrollSidebarItemIntoView } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import { PreferencesPanelBody } from './PreferencesPanel';
@@ -49,9 +51,12 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
   const navigate = useStableNavigate();
   // project-store
   const allProjects = useProjects();
-  const projects = singleProjectId
-    ? allProjects.filter((p) => p.id === singleProjectId)
-    : allProjects;
+  const pickedProjectId = useSidebarProjectStore((s) => s.projectId);
+  const focusedProjectId = singleProjectId ?? pickedProjectId;
+  const projects = useMemo(
+    () => (focusedProjectId ? allProjects.filter((p) => p.id === focusedProjectId) : allProjects),
+    [allProjects, focusedProjectId],
+  );
   const projectsInitialized = useProjectStore((s) => s.initialized);
   const storeSelectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const expandedProjects = useProjectStore((s) => s.expandedProjects);
@@ -151,7 +156,7 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
   const handleShowAllThreads = useCallback(
     (projectId: string) => {
       showGlobalSearch();
-      navigate(buildPath(`/list?project=${projectId}`));
+      navigate(buildPath(scopedViewPath('/list', projectId)));
     },
     [showGlobalSearch, navigate],
   );

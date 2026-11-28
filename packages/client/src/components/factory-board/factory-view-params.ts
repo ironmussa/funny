@@ -3,7 +3,9 @@
  * filtered view can be linked, survives a reload and follows back / forward
  * (like the threads view's `?project=` / `?status=` / `?search=`):
  *
- * - `project` — project ids, comma separated
+ * - `project` — project ids, comma separated, only for a filter on SEVERAL
+ *   projects. One project is the project scope and goes in the path
+ *   (`/projects/<id>/factory`, `lib/project-scope.ts`).
  * - `status` — run states, comma separated
  * - `lane` — lane names (or `~none` for runs without a lane), comma separated
  * - `search` / `cs=1` — the text filter and its case sensitivity
@@ -15,6 +17,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
+import { useProjectScope } from '@/hooks/use-project-scope';
 import { type FactoryViewLayout, useFactoryViewStore } from '@/stores/factory-view-store';
 
 export interface FactoryViewFilters {
@@ -76,16 +79,33 @@ export function applyFactoryViewPatch(
  */
 export function useFactoryViewParams() {
   const [params, setParams] = useSearchParams();
+  const scope = useProjectScope();
   const savedLayout = useFactoryViewStore((state) => state.layout);
   const saveLayout = useFactoryViewStore((state) => state.setLayout);
-  const filters = useMemo(() => parseFactoryViewParams(params), [params]);
+  const { projectId: scopeProjectId, onScopedView, setProjectId: setScopeProjectId } = scope;
+  const filters = useMemo(() => {
+    const parsed = parseFactoryViewParams(params);
+    // One project is the scope (the path); several are this view's own filter.
+    if (parsed.projectIds.size > 1 || !scopeProjectId) return parsed;
+    return { ...parsed, projectIds: new Set([scopeProjectId]) };
+  }, [params, scopeProjectId]);
 
   const update = useCallback(
     (patch: FactoryViewPatch) => {
       if (patch.layout) saveLayout(patch.layout);
-      setParams((current) => applyFactoryViewPatch(current, patch), { replace: true });
+      if (patch.projectIds === undefined) {
+        setParams((current) => applyFactoryViewPatch(current, patch), { replace: true });
+        return;
+      }
+      // The project filter moves the scope: one navigation writes the path and the other filters.
+      const next = applyFactoryViewPatch(params, patch);
+      const single = patch.projectIds.size === 1 ? [...patch.projectIds][0]! : null;
+      if (patch.projectIds.size <= 1) next.delete('project');
+      setScopeProjectId(single, { search: next });
+      // Beside a thread the path is the thread's: only the query can change.
+      if (!onScopedView) setParams(next, { replace: true });
     },
-    [setParams, saveLayout],
+    [params, setParams, saveLayout, onScopedView, setScopeProjectId],
   );
 
   return { filters, layout: filters.layout ?? savedLayout, update };

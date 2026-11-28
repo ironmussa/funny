@@ -83,6 +83,29 @@ function blank(orgSlug: string | null): ParsedClientRoute {
   };
 }
 
+/**
+ * The views that show every project or one of them. The project goes in the
+ * path, before the view: `/kanban` is every project's board, and
+ * `/projects/<id>/kanban` that project's.
+ */
+const SCOPED_VIEWS: ReadonlyArray<readonly [string, Partial<ParsedClientRoute>]> = [
+  ['/inbox', { inbox: true }],
+  ['/inbox/automations', { inbox: true, inboxAutomations: true }],
+  ['/list', { globalSearch: true }],
+  ['/kanban', { kanban: true }],
+  ['/analytics', { analytics: true }],
+  ['/factory', { factory: true }],
+];
+
+function parseScopedView(path: string): Partial<ParsedClientRoute> | null {
+  for (const [viewPath, flags] of SCOPED_VIEWS) {
+    if (path === viewPath) return flags;
+    const scoped = matchPath(`/projects/:projectId${viewPath}`, path);
+    if (scoped) return { ...flags, projectId: scoped.projectId ?? null };
+  }
+  return null;
+}
+
 export function parseClientRoute(pathname: string): ParsedClientRoute {
   const [orgSlug, path] = stripOrgPrefix(pathname);
   const result = blank(orgSlug);
@@ -136,17 +159,9 @@ export function parseClientRoute(pathname: string): ParsedClientRoute {
   }
   const project = matchPath('/projects/:projectId', path);
   if (project) return { ...result, projectId: project.projectId ?? null };
-  if (path === '/inbox') return { ...result, inbox: true };
-  if (path === '/inbox/automations') return { ...result, inbox: true, inboxAutomations: true };
-  if (path === '/list') return { ...result, globalSearch: true };
-  if (path === '/kanban') return { ...result, kanban: true };
-  const projectAnalytics = matchPath('/projects/:projectId/analytics', path);
-  if (projectAnalytics) {
-    return { ...result, projectId: projectAnalytics.projectId ?? null, analytics: true };
-  }
-  if (path === '/analytics') return { ...result, analytics: true };
+  const scopedView = parseScopedView(path);
+  if (scopedView) return { ...result, ...scopedView };
   if (path === '/grid') return { ...result, liveColumns: true };
-  if (path === '/factory') return { ...result, factory: true };
   if (path === '/new') return { ...result, addProject: true };
   if (path === '/scratch/new') return { ...result, scratchNew: true };
   const externalSession = matchPath('/external/claude/:sessionId', path);

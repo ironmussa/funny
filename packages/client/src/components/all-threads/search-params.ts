@@ -11,8 +11,10 @@ interface CurrentFilters {
 }
 
 /**
- * The current params with project / search / case overridden; every other
- * param (the filters, returnThread, highlight) is kept.
+ * The current params with search / case overridden; every other param (the
+ * filters, returnThread, highlight) is kept. The project is not a param: it is
+ * the project scope, in the path. `overrides.project` only says that it
+ * changes, which drops `returnThread`.
  */
 export function buildAllThreadsSearchParams(
   searchParams: URLSearchParams,
@@ -21,8 +23,7 @@ export function buildAllThreadsSearchParams(
 ): URLSearchParams {
   const params = new URLSearchParams(searchParams);
   const proj = overrides?.project !== undefined ? overrides.project : projectFilter;
-  if (proj) params.set('project', proj);
-  else params.delete('project');
+  params.delete('project');
   // Text search lives in the URL so back-navigation from a thread (and
   // browser back/forward) restores the query.
   const q = overrides?.search !== undefined ? overrides.search : search;

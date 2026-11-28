@@ -11,6 +11,7 @@ import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
 import { useSidebarGitStatuses } from '@/hooks/use-sidebar-git-statuses';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
+import { scopedViewPath } from '@/lib/project-scope';
 import { timeAgo } from '@/lib/thread-utils';
 import { isAutomatedThread, isScratch } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
@@ -18,6 +19,7 @@ import { resolveThreadBranch } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { goToThread } from '@/navigation/go-to-thread';
 import { buildThreadPath } from '@/navigation/thread-paths';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
 import { ThreadItem } from './ThreadItem';
 import { ViewAllButton } from './ViewAllButton';
@@ -45,7 +47,9 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
   const { t: _t } = useTranslation();
   const navigate = useStableNavigate();
   // Every loaded project list plus scratch, from a live query on the threads collection.
-  const loadedThreads = useLoadedThreads(null);
+  // With a project picked in the sidebar, only that project's threads.
+  const pickedProjectId = useSidebarProjectStore((s) => s.projectId);
+  const loadedThreads = useLoadedThreads(pickedProjectId);
   // Highlight follows the URL (or the focused grid cell while on /grid).
   const activeThreadId = useSidebarActiveThreadId();
   const projects = useProjects();
@@ -158,7 +162,11 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
           />
         ))}
         {totalCount > 5 && (
-          <ViewAllButton onClick={() => navigate(buildPath('/list?sort=updated&origin=user'))} />
+          <ViewAllButton
+            onClick={() =>
+              navigate(buildPath(scopedViewPath('/list?sort=updated&origin=user', pickedProjectId)))
+            }
+          />
         )}
       </div>
     </>

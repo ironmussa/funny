@@ -137,9 +137,6 @@ export const EXCEPTIONS: Array<{ between: [string, string]; reason: string }> = 
  * folder). This list only shrinks; it is removed when the last file moves.
  */
 export const LEGACY_ROOT: LegacyFiles = {
-  'factory-test-weakening.ts': 'test-guard',
-  'factory-risk.ts': 'test-guard',
-
   'factory-github.ts': 'github',
   'factory-github-retry.ts': 'github',
   'factory-pull-requests.ts': 'github',
@@ -149,32 +146,9 @@ export const LEGACY_ROOT: LegacyFiles = {
   'factory-blocked-ci.ts': 'github',
   'factory-ci-actions.ts': 'github',
 
-  'factory-runs.ts': 'runs',
-  'factory-runs-model.ts': 'runs',
-  'factory-runs-reads.ts': 'runs',
-  'factory-runs-writes.ts': 'runs',
-  'factory-runs-queue.ts': 'runs',
-  'factory-runs-parked.ts': 'runs',
-  'factory-runs-spec.ts': 'runs',
-  'factory-runs-approvals.ts': 'runs',
-  'factory-step-timings.ts': 'runs',
-  'factory-thread-stage.ts': 'runs',
-
-  'factory-runner-jobs.ts': 'runner-jobs',
-  'factory-step-runner.ts': 'runner-jobs',
-
   'factory-flow.ts': 'flow',
   'factory-flow-validation.ts': 'flow',
   'factory-step-options.ts': 'flow',
-
-  'factory-flow-setup.ts': 'flow-setup',
-  'factory-flow-setup-confirm.ts': 'flow-setup',
-  'factory-flow-setup-helpers.ts': 'flow-setup',
-  'factory-flow-setup-runner.ts': 'flow-setup',
-  'factory-flow-setup-schemas.ts': 'flow-setup',
-  'factory-flow-setup-start.ts': 'flow-setup',
-  'factory-flow-setup-types.ts': 'flow-setup',
-  'factory-flow-setup-verification.ts': 'flow-setup',
 
   'factory-merge-queue.ts': 'landing',
   'factory-batch-leader.ts': 'landing',

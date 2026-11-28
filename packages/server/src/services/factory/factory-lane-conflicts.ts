@@ -21,7 +21,7 @@ import type { Result } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
-import type { LaneConflictsAnswer } from './factory-runner-jobs.js';
+import type { LaneConflictsAnswer } from './runner-jobs/index.js';
 
 /** How often a factory's lanes are checked against each other. */
 export const LANE_CONFLICT_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;

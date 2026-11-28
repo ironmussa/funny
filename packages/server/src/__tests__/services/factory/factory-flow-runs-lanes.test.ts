@@ -11,11 +11,11 @@ import { okAsync, ResultAsync } from 'neverthrow';
 import { createFactoryFlowRuns } from '../../../services/factory/factory-flow-runs.js';
 import { loadFactoryFlow } from '../../../services/factory/factory-flow.js';
 import type { FactoryGithubPort } from '../../../services/factory/factory-github.js';
-import { createFactoryRunsRepository } from '../../../services/factory/factory-runs.js';
 import {
   createFactorySettingsService,
   listEnabledFactories,
 } from '../../../services/factory/factory-settings.js';
+import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
 const MERGE_ONLY_YAML = `

@@ -24,13 +24,6 @@ import {
   type FactoryProofDeps,
 } from './factory-proof-runner.js';
 import { prNumberOf } from './factory-pull-requests.js';
-import {
-  createFactoryRunsRepository,
-  factoryRunBranch,
-  threadsOf,
-  type FactoryRunView,
-  type RegressionProofRecord,
-} from './factory-runs.js';
 import { type WatchedFactory } from './factory-settings.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import {
@@ -40,6 +33,13 @@ import {
   proofs,
   runs,
 } from './factory-watcher-state.js';
+import {
+  createFactoryRunsRepository,
+  factoryRunBranch,
+  threadsOf,
+  type FactoryRunView,
+  type RegressionProofRecord,
+} from './runs/index.js';
 
 /** Parked runs whose new head is being proved now, by run id. */
 export const reproving = new Map<string, AbortController>();

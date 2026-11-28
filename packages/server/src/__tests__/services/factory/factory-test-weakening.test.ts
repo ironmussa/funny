@@ -2,12 +2,15 @@ import { describe, expect, test } from 'bun:test';
 
 import type { PullRequestFile } from '@funny/core/github-app';
 
-import { classifyRisk, MAX_LOW_RISK_LINES } from '../../../services/factory/factory-risk.js';
+import {
+  classifyRisk,
+  MAX_LOW_RISK_LINES,
+} from '../../../services/factory/test-guard/factory-risk.js';
 import {
   checkTestWeakening,
   isTestFile,
   testWeakeningReport,
-} from '../../../services/factory/factory-test-weakening.js';
+} from '../../../services/factory/test-guard/factory-test-weakening.js';
 
 const SHA = 'd'.repeat(40);
 

@@ -45,7 +45,7 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, gte, inArray, isNotNull, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { factoryRuns } from '../../db/schema.js';
+import { factoryRuns } from '../../../db/schema.js';
 
 const THREAD_IDS_SCHEMA = z.array(z.string());
 

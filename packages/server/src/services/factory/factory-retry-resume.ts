@@ -18,7 +18,7 @@
 
 import { ciBlockedCommitIn } from '@funny/shared/ci-blocked-cause';
 
-import type { FactoryRunView } from './factory-runs.js';
+import type { FactoryRunView } from './runs/index.js';
 
 export type RetryRun = Pick<FactoryRunView, 'state' | 'failureReason' | 'prUrl' | 'threadIds'>;
 

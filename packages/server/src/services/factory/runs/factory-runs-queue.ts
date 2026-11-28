@@ -16,8 +16,8 @@ import {
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
-import { db } from '../../db/index.js';
-import { factoryRuns, workflowNodeExecutions } from '../../db/schema.js';
+import { db } from '../../../db/index.js';
+import { factoryRuns, workflowNodeExecutions } from '../../../db/schema.js';
 import {
   storage,
   toView,

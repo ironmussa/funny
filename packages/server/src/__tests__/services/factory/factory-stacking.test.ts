@@ -10,10 +10,10 @@ import type { FactoryStackedOn, FactoryWaitReason } from '@funny/shared/contract
 import { ok, okAsync } from 'neverthrow';
 
 import { integrateStacked } from '../../../services/factory/factory-early-watch.js';
-import type { FactoryRunView } from '../../../services/factory/factory-runs.js';
 import { createStacking, type BlockerState } from '../../../services/factory/factory-stacking.js';
 import { busyPathsOf } from '../../../services/factory/factory-triage.js';
 import { pathsHeld, stackTarget } from '../../../services/factory/factory-watcher.js';
+import type { FactoryRunView } from '../../../services/factory/runs/factory-runs.js';
 
 const on: FactoryStackedOn = {
   runId: 'blocker-run',

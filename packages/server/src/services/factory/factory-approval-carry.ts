@@ -31,7 +31,7 @@
 
 import { MAX_APPROVAL_GAP_FILES, type FactoryApprovalGap } from '@funny/shared/contracts/factory';
 
-import type { ChangeDelta } from './factory-step-runner.js';
+import type { ChangeDelta } from './runner-jobs/index.js';
 
 export type ApprovalCoverage =
   | {

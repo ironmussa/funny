@@ -37,17 +37,17 @@ import { approvalMoveTitle, type ApprovalMove } from './factory-approval-carry.j
 import type { FactoryBatchesRepository } from './factory-batches.js';
 import type { FactoryFlowContext, FactoryFlow, FactoryFlowError } from './factory-flow.js';
 import type { FactoryGithubPort, FactoryIssue } from './factory-github.js';
+import type { WatchedFactory } from './factory-settings.js';
+import { specMarkdown } from './factory-spec.js';
+import type { KeptWorktree } from './factory-thread-requests.js';
+import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import type { FactoryStepDeps } from './runner-jobs/index.js';
 import {
   REOPENED_STEP,
   type createFactoryRunsRepository,
   type FactoryRunView,
   type UpdateRunInput,
-} from './factory-runs.js';
-import type { WatchedFactory } from './factory-settings.js';
-import { specMarkdown } from './factory-spec.js';
-import type { FactoryStepDeps } from './factory-step-runner.js';
-import type { KeptWorktree } from './factory-thread-requests.js';
-import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+} from './runs/index.js';
 
 export interface FactoryRunJob {
   factory: WatchedFactory;

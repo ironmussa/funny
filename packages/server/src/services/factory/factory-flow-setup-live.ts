@@ -12,17 +12,15 @@ import { recordServerActivity } from '../activities/server-activities.js';
 import { relayToUser } from '../browser-events.js';
 import { startThreadOnRunner } from '../runner-thread-launcher.js';
 import { requestThreadWorkspaceCleanup } from '../thread-workspace-cleanup.js';
+import { createFactorySettingsService } from './factory-settings.js';
+import { factoryGithubPort, factoryRunnerPorts } from './factory-watcher.js';
 import {
   createFactoryFlowSetupRunnerClient,
   type FactoryFlowSetupRunnerClient,
-} from './factory-flow-setup-runner.js';
-import {
   createFactoryFlowSetupService,
   type FactoryFlowSetupService,
   type FlowSetupRepoReader,
-} from './factory-flow-setup.js';
-import { createFactorySettingsService } from './factory-settings.js';
-import { factoryGithubPort, factoryRunnerPorts } from './factory-watcher.js';
+} from './flow-setup/index.js';
 
 let liveService: FactoryFlowSetupService | null = null;
 

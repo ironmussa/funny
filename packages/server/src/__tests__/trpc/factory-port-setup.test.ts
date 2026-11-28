@@ -3,7 +3,7 @@ import { describe, expect, mock, test } from 'bun:test';
 import type { FactoryFlowSetupRow } from '@funny/shared/repositories';
 import { err, ok } from 'neverthrow';
 
-import type { FactoryFlowSetupService } from '../../services/factory/factory-flow-setup.js';
+import type { FactoryFlowSetupService } from '../../services/factory/flow-setup/factory-flow-setup.js';
 import { setupPortMethods, toFlowSetupView } from '../../trpc/ports/factory-port-setup.js';
 
 function makeRow(overrides: Partial<FactoryFlowSetupRow> = {}): FactoryFlowSetupRow {

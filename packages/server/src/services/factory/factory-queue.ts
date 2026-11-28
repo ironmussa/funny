@@ -45,7 +45,6 @@ import type { FactoryGithubPort, FactoryIssueDetail, FactoryRepoReader } from '.
 import { createFactoryQueueFlows, flowRefusal, NOT_RUNNING_HERE } from './factory-queue-flows.js';
 import { ciRunsOnQueueBranches, readWorkflowFiles } from './factory-readiness.js';
 import { createFactoryRunControl, releaseStoppedIssue } from './factory-run-control.js';
-import { createFactoryRunsRepository, type FactoryRunView } from './factory-runs.js';
 import { getWatchedFactory, type WatchedFactory } from './factory-settings.js';
 import {
   createFactoryTriggersRepository,
@@ -58,6 +57,7 @@ import {
   pokeFactory,
   type FactoryTarget,
 } from './factory-watcher.js';
+import { createFactoryRunsRepository, type FactoryRunView } from './runs/index.js';
 
 export type FactoryQueueError =
   | { kind: 'not-found'; message: string }

@@ -10,7 +10,6 @@ import type { FactoryRunSpec, FactorySpec } from '@funny/shared/contracts/factor
 import { err, ok, okAsync } from 'neverthrow';
 
 import type { FactoryLaunchBody } from '../../../services/factory/factory-action-provider.js';
-import type { FactoryRunView } from '../../../services/factory/factory-runs.js';
 import {
   onFactorySpecTurn,
   PREVIOUS_SPEC_INPUT,
@@ -23,6 +22,7 @@ import {
   startSpecWriter,
   type FactorySpecHost,
 } from '../../../services/factory/factory-spec.js';
+import type { FactoryRunView } from '../../../services/factory/runs/factory-runs.js';
 
 const json = (value: unknown) => ['```json', JSON.stringify(value), '```'].join('\n');
 

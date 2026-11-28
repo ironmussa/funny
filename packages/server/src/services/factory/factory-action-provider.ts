@@ -64,8 +64,8 @@ import { createFactoryCiActions } from './factory-ci-actions.js';
 import { createEarlyIntegration, createWorkspaceLock } from './factory-early-integration.js';
 import { createFactoryIntegrate } from './factory-integrate.js';
 import { createMergeLane } from './factory-merge-lane.js';
-import type { FactoryRunStage } from './factory-runs.js';
 import { createStacking } from './factory-stacking.js';
+import type { FactoryRunStage } from './runs/index.js';
 
 export {
   countCiResult,

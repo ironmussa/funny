@@ -27,12 +27,6 @@ import {
   onFactoryThreadTerminal,
 } from '../../../services/factory/factory-run-control.js';
 import {
-  createFactoryRunsRepository,
-  factoryRunBranch,
-  REOPENED_STEP,
-  type FactoryRunView,
-} from '../../../services/factory/factory-runs.js';
-import {
   createFactorySettingsService,
   listEnabledFactories,
 } from '../../../services/factory/factory-settings.js';
@@ -43,6 +37,12 @@ import {
   startFactoryWatcher,
   stopFactoryWatcher,
 } from '../../../services/factory/factory-watcher.js';
+import {
+  createFactoryRunsRepository,
+  factoryRunBranch,
+  REOPENED_STEP,
+  type FactoryRunView,
+} from '../../../services/factory/runs/factory-runs.js';
 import type { StartThreadInput } from '../../../services/runner-thread-launcher.js';
 import { createWorkflowJournalRepository } from '../../../services/workflow-engine/journal-repository.js';
 import {

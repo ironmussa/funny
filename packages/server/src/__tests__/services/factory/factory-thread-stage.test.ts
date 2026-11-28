@@ -7,11 +7,11 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { eq } from 'drizzle-orm';
 
-import { createFactoryRunsRepository } from '../../../services/factory/factory-runs.js';
+import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
 import {
   stageForRunState,
   threadStageMove,
-} from '../../../services/factory/factory-thread-stage.js';
+} from '../../../services/factory/runs/factory-thread-stage.js';
 import { createTestDb, seedProject, seedThread } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;

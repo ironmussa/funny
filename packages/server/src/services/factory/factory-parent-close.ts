@@ -17,8 +17,8 @@ import type { FactoryTriage } from '@funny/shared/contracts/factory';
 import { log } from '../../lib/logger.js';
 import type { ServerActivities } from '../activities/server-activities.js';
 import type { FactoryGithubPort, FactoryRepoReader } from './factory-github.js';
-import type { FactoryRunView } from './factory-runs.js';
 import { delegatedWork } from './factory-watcher-admission.js';
+import type { FactoryRunView } from './runs/index.js';
 
 const PARENT_CLOSED_LINE =
   'The issue factory closed this issue: every issue that carried its work is closed.';

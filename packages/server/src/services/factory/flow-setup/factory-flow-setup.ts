@@ -15,14 +15,14 @@
 import type { FactoryFlowSetupRow } from '@funny/shared/repositories';
 import { err, type Result } from 'neverthrow';
 
-import { log } from '../../lib/logger.js';
+import { log } from '../../../lib/logger.js';
 import type {
   StartThreadInput,
   StartedThread,
   StartThreadError,
-} from '../runner-thread-launcher.js';
-import { startThreadOnRunner } from '../runner-thread-launcher.js';
-import { requestThreadWorkspaceCleanup } from '../thread-workspace-cleanup.js';
+} from '../../runner-thread-launcher.js';
+import { startThreadOnRunner } from '../../runner-thread-launcher.js';
+import { requestThreadWorkspaceCleanup } from '../../thread-workspace-cleanup.js';
 import {
   confirmFlowSetupOp,
   discardFlowSetupOp,

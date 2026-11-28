@@ -57,9 +57,9 @@ import type { IntegrationScope } from './factory-integrate.js';
 import { issueInputs, issueInstruction, type FactoryIssueText } from './factory-issue-text.js';
 import type { FactoryPullRequestRef } from './factory-pull-requests.js';
 import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
-import { withReviewVerdict, type UpdateRunInput } from './factory-runs.js';
-import { testWeakeningReport, type TestWeakeningFinding } from './factory-test-weakening.js';
 import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import { withReviewVerdict, type UpdateRunInput } from './runs/index.js';
+import { testWeakeningReport, type TestWeakeningFinding } from './test-guard/index.js';
 
 /** Why a run whose review produced no verdict waits for a person. */
 export const NO_VERDICT_REASON = 'review gave no verdict';

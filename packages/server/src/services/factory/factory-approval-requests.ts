@@ -31,7 +31,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../db/index.js';
 import { factoryApprovalRequests } from '../../db/schema.js';
-import { HIGH_RISK_HOLD, type FactoryRunView } from './factory-runs.js';
+import { HIGH_RISK_HOLD, type FactoryRunView } from './runs/index.js';
 
 /** Each transition and the states it may start from. */
 const REQUEST_TRANSITIONS = {

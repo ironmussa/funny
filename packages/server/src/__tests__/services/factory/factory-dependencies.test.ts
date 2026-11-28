@@ -8,9 +8,9 @@ import { describe, expect, test } from 'bun:test';
 import type { IssueBlocker } from '@funny/core/github-app';
 
 import { inCycle, waitReasonFor } from '../../../services/factory/factory-dependencies.js';
-import type { FactoryRunView } from '../../../services/factory/factory-runs.js';
-import type { FactoryRunState } from '../../../services/factory/factory-runs.js';
 import { delegatedWork } from '../../../services/factory/factory-watcher-admission.js';
+import type { FactoryRunView } from '../../../services/factory/runs/factory-runs.js';
+import type { FactoryRunState } from '../../../services/factory/runs/factory-runs.js';
 
 const open = (number: number, repo = 'o/r'): IssueBlocker => ({ number, repo, open: true });
 const closed = (number: number): IssueBlocker => ({ number, repo: 'o/r', open: false });

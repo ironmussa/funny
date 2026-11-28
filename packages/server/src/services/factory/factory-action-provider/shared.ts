@@ -32,23 +32,23 @@ import type { FactoryGithubPort } from '../factory-github.js';
 import type { FactoryIssueText } from '../factory-issue-text.js';
 import { proofAllowsMerge, type FactoryProofDeps } from '../factory-proof-runner.js';
 import type { FactoryQueuePort } from '../factory-queue-port.js';
-import {
-  HIGH_RISK_HOLD,
-  type FactoryRunStage,
-  type RegressionProofRecord,
-  type UpdateRunInput,
-} from '../factory-runs.js';
 import type { BlockerState } from '../factory-stacking.js';
 import type {
   ProjectAgentDefaults,
   ResolvedStepOptions,
   StepOverrides,
 } from '../factory-step-options.js';
-import type { FactoryStepDeps } from '../factory-step-runner.js';
-import type { TestWeakeningFinding } from '../factory-test-weakening.js';
 import type { KeptWorktree } from '../factory-thread-requests.js';
 import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 import type { BusyPaths, FactorySplitDeps } from '../factory-triage.js';
+import type { FactoryStepDeps } from '../runner-jobs/index.js';
+import {
+  HIGH_RISK_HOLD,
+  type FactoryRunStage,
+  type RegressionProofRecord,
+  type UpdateRunInput,
+} from '../runs/index.js';
+import type { TestWeakeningFinding } from '../test-guard/index.js';
 
 /**
  * A proof the agent can fix (its test): the flows retry it with the agent.

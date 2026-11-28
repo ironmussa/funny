@@ -11,8 +11,8 @@
 import { eq } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
-import { db } from '../../db/index.js';
-import { workflowNodeExecutions } from '../../db/schema.js';
+import { db } from '../../../db/index.js';
+import { workflowNodeExecutions } from '../../../db/schema.js';
 import {
   storage,
   RETRYABLE_STATES,

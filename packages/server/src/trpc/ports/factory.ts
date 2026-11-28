@@ -16,11 +16,11 @@ import { createFactoryApprovalRequestsRepository } from '../../services/factory/
 import { createFactoryIncidentsRepository } from '../../services/factory/factory-incidents.js';
 import { createFactoryQueue } from '../../services/factory/factory-queue.js';
 import { createFactoryRunControl } from '../../services/factory/factory-run-control.js';
+import { createFactorySettingsService } from '../../services/factory/factory-settings.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,
-} from '../../services/factory/factory-runs.js';
-import { createFactorySettingsService } from '../../services/factory/factory-settings.js';
+} from '../../services/factory/runs/index.js';
 import { lanePortMethods } from './factory-port-lanes.js';
 import { queuePortMethods } from './factory-port-queue.js';
 import { createRunControl, runPortMethods } from './factory-port-runs.js';

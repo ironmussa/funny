@@ -30,7 +30,7 @@ import {
   runStepOnRunner,
   type FactoryStepDeps,
   type IntegrateStepResult,
-} from './factory-step-runner.js';
+} from './runner-jobs/index.js';
 
 /** What an integration merge settled, for the review of the commit it made. */
 export interface IntegrationScope {

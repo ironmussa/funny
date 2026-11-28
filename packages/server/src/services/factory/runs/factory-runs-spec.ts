@@ -19,8 +19,8 @@ import {
 import { and, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
-import { db } from '../../db/index.js';
-import { factoryRuns } from '../../db/schema.js';
+import { db } from '../../../db/index.js';
+import { factoryRuns } from '../../../db/schema.js';
 import {
   parseRunSpec as parse,
   parseTriage,

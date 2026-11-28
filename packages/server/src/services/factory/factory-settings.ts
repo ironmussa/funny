@@ -50,9 +50,8 @@ import { serverActivities, type ServerActivities } from '../activities/server-ac
 import { requireProjectAccess } from '../project-access.js';
 import { LANE_SYNC_TRANSITIONS, syncActivityInput } from './factory-lane-sync.js';
 import { createFactoryLanesRepository, type FactoryLaneView } from './factory-lanes.js';
-import { TERMINAL_STATES } from './factory-runs-model.js';
-import { awaitsPullRequest } from './factory-runs.js';
 import type { ProjectAgentDefaults } from './factory-step-options.js';
+import { TERMINAL_STATES, awaitsPullRequest } from './runs/index.js';
 
 /** A factory's settings as the server reads them: the contract, without the incident it looks up apart. */
 export type FactorySettingsView = Omit<FactorySettings, 'incident'>;

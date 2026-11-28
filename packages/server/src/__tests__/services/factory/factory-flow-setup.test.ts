@@ -8,13 +8,13 @@ import { err, ok } from 'neverthrow';
 import type {
   FactoryFlowSetupRunnerClient,
   VerifyFlowSetupResult,
-} from '../../../services/factory/factory-flow-setup-runner.js';
+} from '../../../services/factory/flow-setup/factory-flow-setup-runner.js';
 import {
   createFactoryFlowSetupService,
   sha256Hex,
   type FlowSetupActivityRecord,
   type FlowSetupRepoReader,
-} from '../../../services/factory/factory-flow-setup.js';
+} from '../../../services/factory/flow-setup/factory-flow-setup.js';
 import { createTestDb, seedProject, seedThread } from '../../helpers/test-db.js';
 
 const REPO_FLOW_WITHOUT_RULES = `name: issue-to-merge

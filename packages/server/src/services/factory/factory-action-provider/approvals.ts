@@ -19,7 +19,7 @@ import {
   type ApprovalCoverage,
   type ApprovalMove,
 } from '../factory-approval-carry.js';
-import { changeDeltaOnRunner, type ChangeDelta } from '../factory-step-runner.js';
+import { changeDeltaOnRunner, type ChangeDelta } from '../runner-jobs/index.js';
 import type { ActionCore } from './core.js';
 import type { ClassifiedHead } from './shared.js';
 

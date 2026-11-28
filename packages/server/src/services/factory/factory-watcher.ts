@@ -54,13 +54,6 @@ import { createLaneSync } from './factory-lane-sync.js';
 import { createFactoryLanesRepository } from './factory-lanes.js';
 import { closeFinishedParents } from './factory-parent-close.js';
 import { prNumberOf } from './factory-pull-requests.js';
-import { checkLaneConflictsOnRunner, type FactoryStepJobBody } from './factory-runner-jobs.js';
-import {
-  createFactoryRunsRepository,
-  IN_FLIGHT_STATES,
-  threadsOf,
-  type FactoryRunView,
-} from './factory-runs.js';
 import { createFactorySentinel } from './factory-sentinel.js';
 import {
   disableFactory,
@@ -82,7 +75,6 @@ import {
   startRegressionProofOnRunner,
   stopFactoryThreads,
 } from './factory-thread-requests.js';
-import { finishRoleThreadStage } from './factory-thread-stage.js';
 import { lastThreadMessage } from './factory-thread-waits.js';
 import { issueChangedSince } from './factory-triage.js';
 import {
@@ -108,6 +100,14 @@ import {
   type FactoryWatcherDeps,
   type LaunchMode,
 } from './factory-watcher-state.js';
+import { checkLaneConflictsOnRunner, type FactoryStepJobBody } from './runner-jobs/index.js';
+import {
+  createFactoryRunsRepository,
+  IN_FLIGHT_STATES,
+  threadsOf,
+  type FactoryRunView,
+  finishRoleThreadStage,
+} from './runs/index.js';
 
 export { MAX_ATTEMPTS, pathsHeld, stackTarget } from './factory-watcher-admission.js';
 export type { CreatePoll, FactoryWatcherDeps } from './factory-watcher-state.js';

@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { FactoryFlowValidation } from '@funny/shared/contracts/factory';
 import { errAsync, okAsync } from 'neverthrow';
 
-import { createFactoryRunsRepository } from '../../../services/factory/factory-runs.js';
 import {
   createFactorySettingsService,
   type ValidateFactoryFlow,
 } from '../../../services/factory/factory-settings.js';
+import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
 import { present } from '../../helpers/builders-services.js';
 import { createTestDb, seedProject, seedProjectMember } from '../../helpers/test-db.js';
 

@@ -14,8 +14,8 @@ import type { FactoryStepTiming, FactoryStepTimingStatus } from '@funny/shared/c
 import { asc, inArray } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
-import { db } from '../../db/index.js';
-import { workflowNodeExecutions } from '../../db/schema.js';
+import { db } from '../../../db/index.js';
+import { workflowNodeExecutions } from '../../../db/schema.js';
 
 /** Run ids per query: well under SQLite's bound-parameter limit. */
 const RUN_IDS_PER_QUERY = 500;

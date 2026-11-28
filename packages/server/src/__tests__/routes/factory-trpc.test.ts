@@ -14,8 +14,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 import { errAsync, okAsync } from 'neverthrow';
 
 import type { FactoryGithubPort } from '../../services/factory/factory-github.js';
-import type { FactoryRunState } from '../../services/factory/factory-runs.js';
 import { startFactoryWatcher, stopFactoryWatcher } from '../../services/factory/factory-watcher.js';
+import type { FactoryRunState } from '../../services/factory/runs/factory-runs.js';
 import { proofReadyFlowFiles, unusedRunnerPorts } from '../helpers/builders-services.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import { seedProject, seedProjectMember } from '../helpers/test-db.js';
@@ -150,7 +150,8 @@ describe('factory over tRPC', () => {
     await save('alice', { projectId: 'p1', enabled: false });
     const { createFactorySettingsService } =
       await import('../../services/factory/factory-settings.js');
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const factoryId = (
       await createFactorySettingsService().factoryId('alice', 'p1')
     )._unsafeUnwrap()!;
@@ -180,7 +181,8 @@ describe('factory over tRPC', () => {
   });
 
   test('approving a held high-risk merge retries the run, and each control shows in activities', async () => {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const { activities } = await import('../../db/schema.js');
     // Earlier tests' controls recorded activities too: only this test's count.
     const since = new Date().toISOString();
@@ -231,7 +233,8 @@ describe('factory over tRPC', () => {
   });
 
   async function heldRun() {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const held = await seededRun('waiting_human');
     await createFactoryRunsRepository().update(held.id, {
       failureReason: 'high risk',
@@ -248,7 +251,8 @@ describe('factory over tRPC', () => {
 
   // A member's statement, like an approval: it needs steer and their session.
   test('vetoing the lint class of a held run, and taking it back, records who did and retries it; a viewer may not', async () => {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const held = await heldRun();
     await createFactoryRunsRepository().update(held.id, {
       triage: {
@@ -304,7 +308,8 @@ describe('factory over tRPC', () => {
   });
 
   test('triage classing a lint cleanup of neutral rules counts until a member says it is not one', async () => {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const { lintCleanupSource } = await import('@funny/shared/contracts/factory');
     const run = await seededRun('working');
     const runs = createFactoryRunsRepository();
@@ -348,7 +353,8 @@ describe('factory over tRPC', () => {
   });
 
   test('a member cannot class a run as a lint cleanup that triage did not', async () => {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const { lintCleanupSource } = await import('@funny/shared/contracts/factory');
     const run = await seededRun('working');
     const runs = createFactoryRunsRepository();
@@ -484,7 +490,8 @@ describe('factory over tRPC', () => {
   test('activeRuns lists the caller own runs with threads that have not ended or recently failed', async () => {
     const { createFactorySettingsService } =
       await import('../../services/factory/factory-settings.js');
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const repo = createFactoryRunsRepository();
     const factoryOf = async (userId: string, projectId: string) => {
       await save(userId, { projectId, enabled: false });
@@ -522,7 +529,8 @@ describe('factory over tRPC', () => {
   test('queueRuns lists the caller own unended runs and the recently ended ones, with their project', async () => {
     const { createFactorySettingsService } =
       await import('../../services/factory/factory-settings.js');
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const repo = createFactoryRunsRepository();
     const factoryOf = async (userId: string, projectId: string) => {
       await save(userId, { projectId, enabled: false });
@@ -578,7 +586,7 @@ describe('factory over tRPC', () => {
 
   test('a run in review or merging is listed with its verdicts and risk', async () => {
     const { createFactoryRunsRepository, withReviewVerdict } =
-      await import('../../services/factory/factory-runs.js');
+      await import('../../services/factory/runs/factory-runs.js');
     const runs = createFactoryRunsRepository();
     const run = await seededRun('waiting_ci');
     const sha = 'c'.repeat(40);
@@ -616,7 +624,8 @@ describe('factory over tRPC', () => {
   });
 
   test('a run enters review or merge only with a pull request and a flow driving it', async () => {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const runs = createFactoryRunsRepository();
     for (const state of ['working', 'queued', 'requested', 'waiting_human', 'stopped'] as const) {
       t.cleanup();
@@ -629,7 +638,7 @@ describe('factory over tRPC', () => {
   });
 
   test('a new verdict of a commit replaces the old one', async () => {
-    const { withReviewVerdict } = await import('../../services/factory/factory-runs.js');
+    const { withReviewVerdict } = await import('../../services/factory/runs/factory-runs.js');
     const at = '2026-11-22T10:00:00.000Z';
     const first = { sha: 'a'.repeat(40), verdict: 'fail' as const, findings: [], reviewedAt: at };
     const other = { sha: 'b'.repeat(40), verdict: 'pass' as const, findings: [], reviewedAt: at };
@@ -943,7 +952,8 @@ describe('factory over tRPC', () => {
 
   // Change factory-agent-roles, phase 2: triage and its two transitions.
   test('a run triaging or waiting on its issue is listed with what triage decided', async () => {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const runs = createFactoryRunsRepository();
     const run = await seededRun('triaging');
     expect((await query('alice', 'runs', { projectId: 'p1' })).body).toMatchObject([
@@ -969,7 +979,8 @@ describe('factory over tRPC', () => {
   });
 
   test('a needs_info run goes back in line to be triaged again, only from needs_info', async () => {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const runs = createFactoryRunsRepository();
     const run = await seededRun('triaging');
     expect((await runs.retriage(run))._unsafeUnwrap()).toBe(false);
@@ -989,7 +1000,8 @@ describe('factory over tRPC', () => {
   });
 
   test('a run whose paths overlap leaves its slot from triaging only, keeping its contract', async () => {
-    const { createFactoryRunsRepository } = await import('../../services/factory/factory-runs.js');
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
     const runs = createFactoryRunsRepository();
     const run = await seededRun('queued');
     expect((await runs.holdForPaths(run.id, [12]))._unsafeUnwrap()).toBe(false);
@@ -1190,7 +1202,7 @@ describe('factory over tRPC', () => {
       const { createFactorySettingsService } =
         await import('../../services/factory/factory-settings.js');
       const { createFactoryRunsRepository, factoryRunBranch } =
-        await import('../../services/factory/factory-runs.js');
+        await import('../../services/factory/runs/factory-runs.js');
       const factoryId = (
         await createFactorySettingsService().factoryId('alice', 'p1')
       )._unsafeUnwrap()!;
@@ -1236,7 +1248,7 @@ describe('factory over tRPC', () => {
     /** A run parked on its spec, with a draft at revision 1. */
     async function draftRun() {
       const { createFactoryRunsRepository } =
-        await import('../../services/factory/factory-runs.js');
+        await import('../../services/factory/runs/factory-runs.js');
       const runs = createFactoryRunsRepository();
       const run = await seededRun('triaging');
       await runs.updateInFlight(run.id, {
@@ -1308,7 +1320,7 @@ describe('factory over tRPC', () => {
       expect(reopened).toMatchObject({ status: 200, body: { state: 'needs_spec' } });
       expect(reopened.body.spec.approved).toBeUndefined();
 
-      const { runs } = await import('../../services/factory/factory-runs.js').then((m) => ({
+      const { runs } = await import('../../services/factory/runs/factory-runs.js').then((m) => ({
         runs: m.createFactoryRunsRepository(),
       }));
       // Another issue: one open run per issue.

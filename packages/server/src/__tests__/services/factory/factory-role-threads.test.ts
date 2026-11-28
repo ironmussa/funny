@@ -5,7 +5,10 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
-import { createFactoryRunsRepository, threadsOf } from '../../../services/factory/factory-runs.js';
+import {
+  createFactoryRunsRepository,
+  threadsOf,
+} from '../../../services/factory/runs/factory-runs.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
 beforeEach(async () => {

@@ -14,13 +14,13 @@ import {
   type FactoryRunSpec,
 } from '@funny/shared/contracts/factory';
 
-import { QUEUE_TRANSITIONS } from '../../../services/factory/factory-runs-model.js';
+import { issueChangedSince } from '../../../services/factory/factory-triage.js';
+import { QUEUE_TRANSITIONS } from '../../../services/factory/runs/factory-runs-model.js';
 import {
   createFactoryRunsRepository,
   flowTransitionFrom,
   threadsOf,
-} from '../../../services/factory/factory-runs.js';
-import { issueChangedSince } from '../../../services/factory/factory-triage.js';
+} from '../../../services/factory/runs/factory-runs.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;

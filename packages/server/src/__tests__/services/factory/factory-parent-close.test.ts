@@ -14,7 +14,7 @@ import {
   parentsToCheck,
   type ParentCloseDeps,
 } from '../../../services/factory/factory-parent-close.js';
-import type { FactoryRunView } from '../../../services/factory/factory-runs-model.js';
+import type { FactoryRunView } from '../../../services/factory/runs/factory-runs-model.js';
 
 const reader = { repo: 'o/r', ownerId: 'u1', projectId: 'p1' };
 const AT = '2026-11-25T10:00:00.000Z';

@@ -22,7 +22,7 @@ import {
   regressionTestRequired,
   type ProofResultBody,
 } from '../factory-proof-runner.js';
-import type { RegressionProofRecord } from '../factory-runs.js';
+import type { RegressionProofRecord } from '../runs/index.js';
 import type { ActionCore } from './core.js';
 import { heldProofRecord, proofFailed, proofUnavailable, type HeldProof } from './shared.js';
 

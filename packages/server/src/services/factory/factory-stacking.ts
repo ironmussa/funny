@@ -18,7 +18,7 @@ import { sleep as interruptibleSleep } from '@funny/shared/async';
 import type { FactoryStackedOn } from '@funny/shared/contracts/factory';
 import { okAsync, type Result } from 'neverthrow';
 
-import type { UpdateRunInput } from './factory-runs.js';
+import type { UpdateRunInput } from './runs/index.js';
 
 /** Where a stacked run's blocker stands. */
 export type BlockerState = 'in-flight' | 'merged' | 'gone';

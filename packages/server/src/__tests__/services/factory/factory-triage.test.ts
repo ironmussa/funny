@@ -9,7 +9,6 @@ import type { FactoryTriage } from '@funny/shared/contracts/factory';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
 import { createFactoryActionProvider } from '../../../services/factory/factory-action-provider.js';
-import type { UpdateRunInput } from '../../../services/factory/factory-runs.js';
 import {
   busyPathsOf,
   globsOverlap,
@@ -30,6 +29,7 @@ import {
   TRIAGE_TOO_BIG_LINE,
   triageComment,
 } from '../../../services/factory/factory-triage.js';
+import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 
 type ProviderDeps = Parameters<typeof createFactoryActionProvider>[0];
 

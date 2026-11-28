@@ -12,9 +12,9 @@ import { contractOf, type FactoryReviewVerdict } from '@funny/shared/contracts/f
 import { err, ok } from 'neverthrow';
 
 import { createFactoryReviewer, type FactoryReviewerDeps } from '../factory-review.js';
-import type { FactoryRunStage } from '../factory-runs.js';
 import { roleThreadWait } from '../factory-thread-waits.js';
 import { createFactoryTriage } from '../factory-triage.js';
+import type { FactoryRunStage } from '../runs/index.js';
 import type { ActionCore } from './core.js';
 import { reviewCounted, type ClassifiedHead, type IssueRunScope } from './shared.js';
 import type { WorktreeBase } from './threads.js';

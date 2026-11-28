@@ -21,7 +21,7 @@ import {
   REVIEWER_DISALLOWED_TOOLS,
 } from '../../../services/factory/factory-review.js';
 import { READ_ONLY_SHELL_RULE } from '../../../services/factory/factory-role-results.js';
-import type { UpdateRunInput } from '../../../services/factory/factory-runs.js';
+import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 
 type ProviderDeps = Parameters<typeof createFactoryActionProvider>[0];
 type PullRequestsPort = ProviderDeps['github']['pullRequests'];

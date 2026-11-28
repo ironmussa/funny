@@ -16,11 +16,9 @@ import {
   storedPromptFilesSchema,
   storedVerdictsSchema,
   type StoredSetupFacts,
-} from '../../services/factory/factory-flow-setup-schemas.js';
-import type {
-  FactoryFlowSetupService,
-  FlowSetupError,
-} from '../../services/factory/factory-flow-setup.js';
+  type FactoryFlowSetupService,
+  type FlowSetupError,
+} from '../../services/factory/flow-setup/index.js';
 
 /** The stored detection facts as the browser shows them. */
 function toViewFacts(stored: StoredSetupFacts | null): FactoryFlowSetupFacts | null {

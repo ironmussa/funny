@@ -22,8 +22,8 @@ import {
 } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-import { db, dbDialect, withDatabaseTransaction } from '../../db/index.js';
-import { factoryRuns, factorySettings } from '../../db/schema.js';
+import { db, dbDialect, withDatabaseTransaction } from '../../../db/index.js';
+import { factoryRuns, factorySettings } from '../../../db/schema.js';
 import {
   storage,
   TERMINAL_STATES,

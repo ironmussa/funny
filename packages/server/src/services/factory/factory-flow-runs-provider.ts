@@ -46,12 +46,6 @@ import type { QueueMember } from './factory-merge-queue.js';
 import { prNumberOf } from './factory-pull-requests.js';
 import { createFactoryQueuePort, type FactoryQueuePort } from './factory-queue-port.js';
 import { readWorkflowFiles } from './factory-readiness.js';
-import {
-  factoryRunBranch,
-  threadsOf,
-  type FactoryRunView,
-  type UpdateRunInput,
-} from './factory-runs.js';
 import { getWatchedFactory, type projectAgentDefaults } from './factory-settings.js';
 import { startSpecWriter } from './factory-spec.js';
 import type { BlockerState } from './factory-stacking.js';
@@ -62,6 +56,12 @@ import {
   type WaitAfter,
 } from './factory-thread-waits.js';
 import { busyPathsOf, type FactorySplitDeps } from './factory-triage.js';
+import {
+  factoryRunBranch,
+  threadsOf,
+  type FactoryRunView,
+  type UpdateRunInput,
+} from './runs/index.js';
 
 /** What orders a run in the merge group: whether it blocks other runs, and its size. */
 export interface MergeOrder {

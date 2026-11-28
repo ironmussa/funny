@@ -19,7 +19,7 @@
  */
 
 import { prNumberOf, type FactoryPullRequests } from './factory-pull-requests.js';
-import { factoryRunBranch, type FactoryRunView } from './factory-runs-model.js';
+import { factoryRunBranch, type FactoryRunView } from './runs/index.js';
 
 /** End states whose open pull request a later merge of the issue supersedes. */
 const SUPERSEDED_STATES: ReadonlySet<FactoryRunView['state']> = new Set(['stopped', 'failed']);

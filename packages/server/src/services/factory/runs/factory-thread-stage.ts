@@ -23,10 +23,10 @@ import { and, eq } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
-import { db, withDatabaseTransaction } from '../../db/index.js';
-import { factoryRuns, stageHistory, threads } from '../../db/schema.js';
-import { log } from '../../lib/logger.js';
-import { relayToUser } from '../browser-events.js';
+import { db, withDatabaseTransaction } from '../../../db/index.js';
+import { factoryRuns, stageHistory, threads } from '../../../db/schema.js';
+import { log } from '../../../lib/logger.js';
+import { relayToUser } from '../../browser-events.js';
 
 type RunThreadStage = Extract<ThreadStage, 'in_progress' | 'review' | 'done'>;
 

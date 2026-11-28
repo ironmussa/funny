@@ -19,7 +19,7 @@ import type {
   FactoryLaneView,
   LaneConflictRecord,
 } from '../../../services/factory/factory-lanes.js';
-import type { LaneConflictsAnswer } from '../../../services/factory/factory-runner-jobs.js';
+import type { LaneConflictsAnswer } from '../../../services/factory/runner-jobs/factory-runner-jobs.js';
 
 const NOW = Date.parse('2026-11-26T12:00:00.000Z');
 

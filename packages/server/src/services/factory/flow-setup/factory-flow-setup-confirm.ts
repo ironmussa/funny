@@ -7,7 +7,7 @@ import type { FactoryFlowSetupRow } from '@funny/shared/repositories';
 import { buildOptOutWorkflowYaml } from '@funny/workflows';
 import { err, ok, type Result } from 'neverthrow';
 
-import { log } from '../../lib/logger.js';
+import { log } from '../../../lib/logger.js';
 import { flowFilePath, sha256Hex } from './factory-flow-setup-helpers.js';
 import {
   parseSetupColumn,

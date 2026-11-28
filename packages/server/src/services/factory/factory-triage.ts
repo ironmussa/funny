@@ -70,8 +70,8 @@ import {
   releaseRoleWorkspace,
 } from './factory-review.js';
 import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
-import { HIGH_RISK_HOLD, type UpdateRunInput } from './factory-runs.js';
 import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import { HIGH_RISK_HOLD, type UpdateRunInput } from './runs/index.js';
 
 /** Why a run parked on its issue waits (shown in the run row). */
 export const NEEDS_INFO_REASON = 'needs info';

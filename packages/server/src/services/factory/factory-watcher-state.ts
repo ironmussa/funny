@@ -34,11 +34,6 @@ import {
 import { type FactoryFlow, type FactoryFlowError } from './factory-flow.js';
 import { type FactoryGithubPort } from './factory-github.js';
 import { type FactoryIncidentsRepository } from './factory-incidents.js';
-import {
-  createFactoryRunsRepository,
-  IN_FLIGHT_STATES,
-  type FactoryRunView,
-} from './factory-runs.js';
 import { setFactoryBlocked, type WatchedFactory } from './factory-settings.js';
 import { closeSupersededPullRequests } from './factory-superseded.js';
 import {
@@ -48,6 +43,11 @@ import {
 } from './factory-thread-requests.js';
 import { type ThreadOutcome, type WaitAfter } from './factory-thread-waits.js';
 import { type FactoryTriggersRepository } from './factory-triggers.js';
+import {
+  createFactoryRunsRepository,
+  IN_FLIGHT_STATES,
+  type FactoryRunView,
+} from './runs/index.js';
 
 /** The in-flight states, widened so a stored state string can be looked up. */
 export const IN_FLIGHT: readonly string[] = IN_FLIGHT_STATES;

@@ -14,7 +14,7 @@
 import type { IssueBlocker } from '@funny/core/github-app';
 import type { FactoryWaitReason } from '@funny/shared/contracts/factory';
 
-import type { FactoryRunState } from './factory-runs.js';
+import type { FactoryRunState } from './runs/index.js';
 
 /** What the factory knows about one issue's runs: the latest one's state. */
 export type LatestRunState = ReadonlyMap<number, FactoryRunState>;

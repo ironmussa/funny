@@ -14,7 +14,7 @@ import type {
   StartThreadInput,
   StartedThread,
   StartThreadError,
-} from '../runner-thread-launcher.js';
+} from '../../runner-thread-launcher.js';
 import type {
   FactoryFlowSetupRunnerClient,
   VerifyFlowSetupResult,

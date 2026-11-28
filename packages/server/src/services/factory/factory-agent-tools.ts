@@ -44,8 +44,8 @@ import {
   specRequestKey,
   type FactoryApprovalRequestRecord,
 } from './factory-approval-requests.js';
-import { createFactoryRunsRepository, type FactoryRunView } from './factory-runs.js';
 import { createFactorySettingsService } from './factory-settings.js';
+import { createFactoryRunsRepository, type FactoryRunView } from './runs/index.js';
 
 /**
  * The controls an agent has: the board's, each a legal transition decided by

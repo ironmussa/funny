@@ -43,8 +43,8 @@ import type { NotifyOutcome } from './factory-flow-runs-support.js';
 import { issueInputs, issueInstruction, type FactoryIssueText } from './factory-issue-text.js';
 import { launchedThread, readOnlyRoleLaunch, releaseRoleWorkspace } from './factory-review.js';
 import { READ_ONLY_SHELL_RULE, readRoleResult } from './factory-role-results.js';
-import type { createFactoryRunsRepository, FactoryRunView } from './factory-runs.js';
 import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import type { createFactoryRunsRepository, FactoryRunView } from './runs/index.js';
 
 /** The role input naming triage's open decisions and findings. */
 export const SPEC_DECISIONS_INPUT = 'spec-decisions.md';

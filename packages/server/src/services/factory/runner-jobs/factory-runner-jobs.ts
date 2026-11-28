@@ -18,9 +18,9 @@ import type {
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
-import { log } from '../../lib/logger.js';
-import { authorizedRunnerRequests, runnerActor, withRunnerFor } from '../runner-access/index.js';
-import type { RunnerPorts } from '../runner-thread-launcher.js';
+import { log } from '../../../lib/logger.js';
+import { authorizedRunnerRequests, runnerActor, withRunnerFor } from '../../runner-access/index.js';
+import type { RunnerPorts } from '../../runner-thread-launcher.js';
 
 /** The prefix of an error that means the runner could not be reached (the wait may ride it out). */
 export const RUNNER_UNAVAILABLE_PREFIX = 'runner unavailable: ';

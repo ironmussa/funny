@@ -40,7 +40,7 @@ import {
   startRunnerJob,
   type FactoryStepJobBody,
   type RegressionProofJobBody,
-} from './factory-runner-jobs.js';
+} from './runner-jobs/index.js';
 
 const ACTIVE_STATUSES = ['running', 'waiting', 'pending', 'setting_up'];
 

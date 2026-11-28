@@ -10,6 +10,7 @@ import type { FactoryFlowSetupRow } from '@funny/shared/repositories';
 import { loadWorkflowCatalog, renderFactoryFlowSetupPrompt } from '@funny/workflows';
 import { err, ok, type Result } from 'neverthrow';
 
+import { type FactoryFlow, loadFactoryFlow, type LoadFactoryFlowDeps } from '../factory-flow.js';
 import { collectBuiltInPrompts, flowFilePath } from './factory-flow-setup-helpers.js';
 import type {
   FlowSetupActor,
@@ -18,7 +19,6 @@ import type {
   SetupServiceContext,
   StoredSetupPromptFile,
 } from './factory-flow-setup-types.js';
-import { type FactoryFlow, loadFactoryFlow, type LoadFactoryFlowDeps } from './factory-flow.js';
 
 interface StartingFlowFile {
   startingFile: string;

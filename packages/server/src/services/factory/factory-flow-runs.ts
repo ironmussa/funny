@@ -74,9 +74,9 @@ import {
   loadFactoryFlow,
   type FactoryFlowContext,
 } from './factory-flow.js';
-import type { UpdateRunInput } from './factory-runs.js';
 import { projectAgentDefaults, type WatchedFactory } from './factory-settings.js';
 import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
+import type { UpdateRunInput } from './runs/index.js';
 
 export {
   admissionPriority,

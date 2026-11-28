@@ -12,11 +12,11 @@
 import type { ActionResult, RunCommandOpts, SpawnAgentOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../lib/logger.js';
-import { factoryRunLabel } from '../factory-runs.js';
 import type { createStacking } from '../factory-stacking.js';
 import { resolveStepOptions, type ResolvedStepOptions } from '../factory-step-options.js';
-import { runStepOnRunner } from '../factory-step-runner.js';
 import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
+import { runStepOnRunner } from '../runner-jobs/index.js';
+import { factoryRunLabel } from '../runs/index.js';
 import type { ActionCore } from './core.js';
 import {
   CLOCK_SLACK_MS,

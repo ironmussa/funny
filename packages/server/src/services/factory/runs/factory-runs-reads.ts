@@ -9,8 +9,8 @@
 import { and, desc, eq, gte, inArray, isNotNull, like, notInArray, or, sql } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 
-import { db } from '../../db/index.js';
-import { factoryRuns, factorySettings } from '../../db/schema.js';
+import { db } from '../../../db/index.js';
+import { factoryRuns, factorySettings } from '../../../db/schema.js';
 import {
   storage,
   toView,

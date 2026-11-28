@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test';
 import type { verifyFlowSetupPollAnswerSchema } from '@ironmussa/funny-runtime/validation/schemas';
 import type { z } from 'zod';
 
-import { decodeVerifyPoll } from '../../../services/factory/factory-flow-setup-runner.js';
+import { decodeVerifyPoll } from '../../../services/factory/flow-setup/factory-flow-setup-runner.js';
 
 const run = (files: string[], exitCode: number) => ({
   command: `bunx jest ${files.join(' ')}`,

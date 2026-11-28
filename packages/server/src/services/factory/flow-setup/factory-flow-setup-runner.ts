@@ -25,13 +25,13 @@ import {
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
-import type { RunnerPorts } from '../runner-thread-launcher.js';
-import { sendAsUser } from '../thread-runner-requests.js';
+import type { RunnerPorts } from '../../runner-thread-launcher.js';
+import { sendAsUser } from '../../thread-runner-requests.js';
+import { RUNNER_UNAVAILABLE_PREFIX } from '../runner-jobs/index.js';
 import {
   toVerifyFlowSetupResult,
   type VerifyFlowSetupResult,
 } from './factory-flow-setup-schemas.js';
-import { RUNNER_UNAVAILABLE_PREFIX } from './factory-runner-jobs.js';
 
 export type { VerifyFlowSetupResult } from './factory-flow-setup-schemas.js';
 

@@ -58,13 +58,6 @@ import {
 } from './factory-pull-requests.js';
 import { replacedPullRequest, type ReplacedPullRequest } from './factory-replaced-pr.js';
 import { retryResumesAtCi, type ReadPullHead } from './factory-retry-resume.js';
-import { factoryRunBranch, RETRYABLE_STATES } from './factory-runs-model.js';
-import {
-  createFactoryRunsRepository,
-  HIGH_RISK_HOLD,
-  threadsOf,
-  type FactoryRunView,
-} from './factory-runs.js';
 import { getWatchedFactory } from './factory-settings.js';
 import { createSpecControls, releaseSpecOf } from './factory-spec-control.js';
 import { onFactorySpecTurn } from './factory-spec.js';
@@ -84,6 +77,14 @@ import {
   splitParkedFactoryRun,
   stopFactoryFlow,
 } from './factory-watcher.js';
+import {
+  factoryRunBranch,
+  RETRYABLE_STATES,
+  createFactoryRunsRepository,
+  HIGH_RISK_HOLD,
+  threadsOf,
+  type FactoryRunView,
+} from './runs/index.js';
 
 export type FactoryRunControlError =
   | {

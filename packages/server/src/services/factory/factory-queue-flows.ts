@@ -38,9 +38,9 @@ import {
 import type { FactoryGithubPort, FactoryRepoReader } from './factory-github.js';
 import type { FactoryQueueError } from './factory-queue.js';
 import { lastMergeDriver, medianOf, readinessOf, readWorkflowFiles } from './factory-readiness.js';
-import type { createFactoryRunsRepository } from './factory-runs.js';
 import { projectAgentDefaults, type WatchedFactory } from './factory-settings.js';
 import type { FactoryTarget } from './factory-watcher.js';
+import type { createFactoryRunsRepository } from './runs/index.js';
 
 export const NOT_RUNNING_HERE = 'The issue factory is not running on this server.';
 

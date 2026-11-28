@@ -19,8 +19,7 @@ import {
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
 import { reviewComment, reviewHeadline } from '../factory-review.js';
-import { classifyRisk, UNREADABLE_RISK_KEY } from '../factory-risk.js';
-import { checkTestWeakening } from '../factory-test-weakening.js';
+import { classifyRisk, UNREADABLE_RISK_KEY, checkTestWeakening } from '../test-guard/index.js';
 import type { ActionCore } from './core.js';
 import { MAX_RECORDED_PATHS, type ClassifiedHead } from './shared.js';
 

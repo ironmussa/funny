@@ -10,11 +10,11 @@
 
 ## 2. Closed groups (moves only)
 
-- [ ] 2.1 Move `test-guard` (`factory-test-weakening.ts`, `factory-risk.ts`), add its `index.ts`, update importers and tests
-- [ ] 2.2 Move `runner-jobs` (`factory-runner-jobs.ts`, `factory-step-runner.ts`), add its index, update importers and tests
-- [ ] 2.3 Move `flow-setup` (the `factory-flow-setup-*` files except `factory-flow-setup-live.ts`), add its index, update importers and tests
-- [ ] 2.4 Move `runs` (the `factory-runs*` files, `factory-step-timings.ts`, `factory-thread-stage.ts`), add its index, update importers and tests
-- [ ] 2.5 Run `bun run lint`, `bun run typecheck` and the factory test suites; commit
+- [x] 2.1 Move `test-guard` (`factory-test-weakening.ts`, `factory-risk.ts`), add its `index.ts`, update importers and tests
+- [x] 2.2 Move `runner-jobs` (`factory-runner-jobs.ts`, `factory-step-runner.ts`), add its index, update importers and tests
+- [x] 2.3 Move `flow-setup` (the `factory-flow-setup-*` files except `factory-flow-setup-live.ts`), add its index, update importers and tests
+- [x] 2.4 Move `runs` (the `factory-runs*` files, `factory-step-timings.ts`, `factory-thread-stage.ts`), add its index, update importers and tests
+- [x] 2.5 Run `bun run lint`, `bun run typecheck` and the factory test suites; commit
 
 ## 3. GitHub and flow
 

@@ -1,31 +1,21 @@
 import type { Activity } from '@funny/shared';
-import { isDestructiveKind } from '@funny/shared/activities';
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleSlash,
-  Loader2,
-  RotateCcw,
-  TriangleAlert,
-  Undo2,
-  X,
-} from 'lucide-react';
+import { RotateCcw, Undo2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { timeAgo } from '@/lib/thread-utils';
-import { cn } from '@/lib/utils';
+
+import { PanelRow, RowAction, type PanelRowStatus } from './PanelRow';
 
 /**
  * The Activity tab of the sidebar footer panel (track-background-activities):
  * the user's clones, worktree setups and git workflows, and what funny did on
- * its own (track-funny-actions): those carry an "Automatic" badge, a
- * destructive kind is marked, and a finished row lists its effects. Rows come ordered
+ * its own (track-funny-actions). A row shows its status icon, title and time,
+ * plus the error or current step when there is one; a finished row's effects
+ * are in the title's hover text. Rows come ordered
  * (running first, then finished newest first) from `useActivities`.
  */
 
@@ -44,17 +34,10 @@ export interface ActivityListProps {
   onClearFinished: () => void;
 }
 
-function StatusIcon({ status }: { status: Activity['status'] }) {
-  switch (status) {
-    case 'running':
-      return <Loader2 className="icon-sm text-muted-foreground animate-spin" aria-hidden />;
-    case 'succeeded':
-      return <CircleCheck className="icon-sm text-status-success" aria-hidden />;
-    case 'failed':
-      return <CircleAlert className="icon-sm text-destructive" aria-hidden />;
-    default:
-      return <CircleSlash className="icon-sm text-status-pending" aria-hidden />;
-  }
+/** An activity's state as the row's icon shows it. */
+function rowStatus(status: Activity['status']): PanelRowStatus {
+  if (status === 'running' || status === 'succeeded' || status === 'failed') return status;
+  return 'stopped';
 }
 
 /** The second line of a row: the error, why it stopped, or the current step. */
@@ -87,58 +70,17 @@ function groupEffects(effects: NonNullable<Activity['effects']>) {
   return [...groups.entries()];
 }
 
-/** What a finished activity removed, stopped or changed. */
-function EffectsList({ activity }: { activity: Activity }) {
-  const { t } = useTranslation();
-  if (activity.status === 'running' || !activity.effects?.length) return null;
-  return (
-    <ul
-      className="text-muted-foreground mt-0.5 flex flex-col text-xs"
-      data-testid={`activity-item-effects-${activity.id}`}
-    >
-      {groupEffects(activity.effects).map(([key, { effect, target, count }]) => (
-        <li
-          key={key}
-          className="truncate"
-          title={target}
-          data-testid={`activity-item-effect-${activity.id}-${effect}`}
-        >
-          {t(`activity.effects.${effect}`)}: {target}
-          {count > 1 ? ` ×${count}` : ''}
-        </li>
-      ))}
-    </ul>
+/**
+ * The row's hover text: its full title, then what it removed, stopped or
+ * changed. The row itself shows only the title and the time.
+ */
+function rowHoverText(activity: Activity, t: (key: string) => string): string {
+  if (activity.status === 'running' || !activity.effects?.length) return activity.title;
+  const effects = groupEffects(activity.effects).map(
+    ([, { effect, target, count }]) =>
+      `${t(`activity.effects.${effect}`)}: ${target}${count > 1 ? ` ×${count}` : ''}`,
   );
-}
-
-function RowAction({
-  label,
-  testId,
-  icon: Icon,
-  onClick,
-}: {
-  label: string;
-  testId: string;
-  icon: typeof X;
-  onClick: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="muted"
-          size="icon-xs"
-          className="size-6"
-          aria-label={label}
-          data-testid={testId}
-          onClick={onClick}
-        >
-          <Icon className="icon-sm" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
-  );
+  return [activity.title, ...effects].join('\n');
 }
 
 /** Retry, restore and dismiss for one row. */
@@ -161,7 +103,7 @@ function RowActions({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex shrink-0 items-center gap-0.5">
+    <>
       {canRetry ? (
         <RowAction
           label={t('activity.retry')}
@@ -186,7 +128,7 @@ function RowActions({
           onClick={onDismiss}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 
@@ -220,66 +162,29 @@ function ActivityRow({
   const when = timeAgo(activity.endedAt ?? activity.startedAt, t, now);
 
   return (
-    <div
-      className="hover:bg-accent group flex items-start gap-2 rounded-md px-2 py-1.5"
-      data-testid={`activity-item-${activity.id}`}
-      data-status={activity.status}
-    >
-      <span className="mt-0.5 shrink-0">
-        <StatusIcon status={activity.status} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          {isDestructiveKind(activity.kind) ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <TriangleAlert
-                  className="icon-sm text-status-pending shrink-0"
-                  aria-label={t('activity.destructive')}
-                  data-testid={`activity-item-destructive-${activity.id}`}
-                />
-              </TooltipTrigger>
-              <TooltipContent>{t('activity.destructive')}</TooltipContent>
-            </Tooltip>
-          ) : null}
-          <span className="truncate text-sm font-medium">{activity.title}</span>
-          {activity.origin !== 'user' ? (
-            <Badge
-              size="xs"
-              variant="outline"
-              weight="normal"
-              className="shrink-0"
-              data-testid={`activity-item-automatic-${activity.id}`}
-            >
-              {t('activity.automatic')}
-            </Badge>
-          ) : null}
-          <span className="text-muted-foreground ml-auto shrink-0 text-xs">{when}</span>
-        </div>
-        {detail ? (
-          <p
-            className={cn(
-              'truncate text-xs',
-              activity.status === 'failed' ? 'text-destructive' : 'text-muted-foreground',
-            )}
-            title={detail}
-            data-testid={`activity-item-detail-${activity.id}`}
-          >
-            {detail}
-          </p>
-        ) : null}
-        <EffectsList activity={activity} />
-      </div>
-      <RowActions
-        activityId={activity.id}
-        canRetry={canRetry}
-        onRetry={onRetry}
-        canRestore={canRestore}
-        onRestore={onRestore}
-        dismissable={dismissable}
-        onDismiss={onDismiss}
-      />
-    </div>
+    <PanelRow
+      testId={`activity-item-${activity.id}`}
+      dataStatus={activity.status}
+      status={rowStatus(activity.status)}
+      statusLabel={activity.status}
+      title={activity.title}
+      hover={rowHoverText(activity, t)}
+      titleTestId={`activity-item-title-${activity.id}`}
+      when={when}
+      detail={detail}
+      detailTestId={`activity-item-detail-${activity.id}`}
+      actions={
+        <RowActions
+          activityId={activity.id}
+          canRetry={canRetry}
+          onRetry={onRetry}
+          canRestore={canRestore}
+          onRestore={onRestore}
+          dismissable={dismissable}
+          onDismiss={onDismiss}
+        />
+      }
+    />
   );
 }
 

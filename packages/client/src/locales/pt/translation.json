@@ -2219,7 +2219,9 @@
     "snapshotGone": "Este snapshot não existe mais no runner.",
     "restoreFailed": "Não foi possível restaurar",
     "restoreTitle": "Restaurar este snapshot?",
-    "restoreDescription": "Devolve o que “{{title}}” removeu. O estado atual é salvo antes, então isso também pode ser desfeito."
+    "restoreDescription": "Devolve o que “{{title}}” removeu. O estado atual é salvo antes, então isso também pode ser desfeito.",
+    "startedAgo": "Iniciou há {{time}}",
+    "startedNow": "Iniciou agora mesmo"
   },
   "factoryView": {
     "title": "Fila da factory",

@@ -2253,7 +2253,9 @@
     "snapshotGone": "Este snapshot ya no existe en el runner.",
     "restoreFailed": "No se pudo restaurar",
     "restoreTitle": "¿Restaurar este snapshot?",
-    "restoreDescription": "Devuelve lo que eliminó «{{title}}». Primero se guarda el estado actual, así que también se puede deshacer."
+    "restoreDescription": "Devuelve lo que eliminó «{{title}}». Primero se guarda el estado actual, así que también se puede deshacer.",
+    "startedAgo": "Inició hace {{time}}",
+    "startedNow": "Inició hace un momento"
   },
   "factoryView": {
     "title": "Cola del factory",

@@ -1,7 +1,6 @@
 /**
- * Activity tab rows (track-funny-actions, design D9): an action funny took on
- * its own carries the automatic badge, a destructive kind is marked, and a
- * finished row lists its effects.
+ * Activity tab rows: one status icon, the title and the time; a finished
+ * row's effects are in the title's hover text, not on the row.
  */
 import { describe, expect, test, vi } from 'bun:test';
 
@@ -46,7 +45,7 @@ describe('ActivityList', () => {
     expect(screen.getByTestId('activity-panel-load-more')).toBeInTheDocument();
   });
 
-  test('an implicit destructive cleanup shows the badge, the marker and its effects', () => {
+  test('an automatic destructive cleanup shows one icon and its title only; effects are on hover', () => {
     renderList([
       buildActivity({
         id: 'c1',
@@ -61,26 +60,16 @@ describe('ActivityList', () => {
         ],
       }),
     ]);
-    expect(screen.getByTestId('activity-item-automatic-c1')).toHaveTextContent(
-      /Automatic|activity\.automatic/,
-    );
-    expect(screen.getByTestId('activity-item-destructive-c1')).toBeInTheDocument();
-    const effects = screen.getByTestId('activity-item-effects-c1');
-    expect(effects).toHaveTextContent(
-      /(Worktree removed|activity\.effects\.worktree-removed): \/wt\/feature/,
-    );
-    expect(effects).toHaveTextContent(
-      /(Branch deleted|activity\.effects\.branch-deleted): feature/,
-    );
-  });
-
-  test('a user-started clone has no badge, marker or effects', () => {
-    renderList([
-      buildActivity({ id: 'u1', status: 'succeeded', endedAt: '2026-11-20T10:05:00.000Z' }),
-    ]);
-    expect(screen.queryByTestId('activity-item-automatic-u1')).toBeNull();
-    expect(screen.queryByTestId('activity-item-destructive-u1')).toBeNull();
-    expect(screen.queryByTestId('activity-item-effects-u1')).toBeNull();
+    const row = screen.getByTestId('activity-item-c1');
+    // The status icon only: no destructive triangle beside it.
+    expect(row.querySelector('.lucide-circle-check')).not.toBeNull();
+    expect(row.querySelector('.lucide-triangle-alert, .lucide-alert-triangle')).toBeNull();
+    expect(row).not.toHaveTextContent(/Automatic|activity\.automatic/);
+    expect(row).not.toHaveTextContent('/wt/feature');
+    const hover = screen.getByTestId('activity-item-title-c1').getAttribute('title') ?? '';
+    expect(hover).toContain('Clean up worktree feature');
+    expect(hover).toMatch(/(Worktree removed|activity\.effects\.worktree-removed): \/wt\/feature/);
+    expect(hover).toMatch(/(Branch deleted|activity\.effects\.branch-deleted): feature/);
   });
 
   test('Restore is shown only where the panel allows it, and calls back', () => {

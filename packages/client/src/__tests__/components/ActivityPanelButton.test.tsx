@@ -112,10 +112,8 @@ describe('ActivityPanelButton: jobs and watchers', () => {
     expect(within(trigger).getByText('2')).toBeInTheDocument();
     fireEvent.click(trigger);
 
-    expect(await screen.findByText('Active')).toBeInTheDocument();
-    expect(screen.getByText('History')).toBeInTheDocument();
     expectBefore(
-      screen.getByTestId('job-row-active-job'),
+      await screen.findByTestId('job-row-active-job'),
       screen.getByTestId('job-row-historical-job'),
     );
 
@@ -126,28 +124,85 @@ describe('ActivityPanelButton: jobs and watchers', () => {
       screen.getByTestId('watcher-row-historical-watcher'),
     );
   });
-  test('limits the preview to ten and searches the complete list', async () => {
-    const jobs = Array.from({ length: 12 }, (_, i) =>
-      makeJob(`job-${i}`, {
-        status: i === 11 ? 'running' : 'exited',
-      }),
+  test('a row shows its title and when it started, or how long ago it ended', async () => {
+    seedBackgroundActivity({
+      jobs: [
+        makeJob('running-job', { status: 'running', startedAt: '2026-01-01T00:00:00.000Z' }),
+        makeJob('done-job', { updatedAt: '2026-01-01T00:10:00.000Z' }),
+      ],
+      watchers: [
+        makeWatcher('pending-watcher', { status: 'pending' }),
+        makeWatcher('done-watcher'),
+      ],
+    });
+    renderWithProviders(<ActivityPanelButton />);
+    fireEvent.click(screen.getByTestId('sidebar-activity'));
+
+    const running = await screen.findByTestId('job-row-running-job');
+    expect(running).toHaveTextContent('running-job');
+    expect(running).toHaveTextContent('activity.startedAgo');
+    // Only the title and the time: no command line.
+    expect(running).not.toHaveTextContent('bun run import');
+    const done = screen.getByTestId('job-row-done-job');
+    expect(done).toHaveTextContent(/^done-job\s*time\./);
+    expect(done).not.toHaveTextContent('activity.startedAgo');
+
+    act(() => useActivityPanelStore.setState({ tab: 'watchers' }));
+    const pending = await screen.findByTestId('watcher-row-pending-watcher');
+    expect(pending).toHaveTextContent('activity.startedAgo');
+    expect(pending).not.toHaveTextContent('checked');
+    expect(screen.getByTestId('watcher-row-done-watcher')).not.toHaveTextContent(
+      'activity.startedAgo',
+    );
+  });
+
+  test('job and watcher rows show a status icon, as activity rows do', async () => {
+    seedBackgroundActivity({
+      jobs: [
+        makeJob('ok-job'),
+        makeJob('bad-job', { exitCode: 1 }),
+        makeJob('live-job', { status: 'running' }),
+        makeJob('stopped-job', { status: 'cancelled' }),
+      ],
+      watchers: [
+        makeWatcher('waiting-watcher', { status: 'pending' }),
+        makeWatcher('done-watcher'),
+        makeWatcher('late-watcher', { status: 'expired' }),
+      ],
+    });
+    renderWithProviders(<ActivityPanelButton />);
+    fireEvent.click(screen.getByTestId('sidebar-activity'));
+
+    const icon = (testId: string) => screen.getByTestId(testId).querySelector('[role="img"]');
+    await screen.findByTestId('job-row-ok-job');
+    expect(icon('job-row-ok-job')).toHaveClass('lucide-circle-check');
+    expect(icon('job-row-bad-job')).toHaveClass('lucide-circle-alert');
+    expect(icon('job-row-live-job')).toHaveClass('animate-spin');
+    expect(icon('job-row-stopped-job')).toHaveClass('lucide-circle-slash');
+
+    act(() => useActivityPanelStore.setState({ tab: 'watchers' }));
+    await screen.findByTestId('watcher-row-waiting-watcher');
+    expect(icon('watcher-row-waiting-watcher')).toHaveClass('lucide-clock');
+    expect(icon('watcher-row-done-watcher')).toHaveClass('lucide-circle-check');
+    expect(icon('watcher-row-late-watcher')).toHaveClass('lucide-circle-alert');
+  });
+
+  test('draws the first page only and loads the rest as it scrolls, with no counter or headers', async () => {
+    const jobs = Array.from({ length: 35 }, (_, i) =>
+      makeJob(`job-${i}`, { status: i === 34 ? 'running' : 'exited' }),
     );
     seedBackgroundActivity({ jobs });
     renderWithProviders(<ActivityPanelButton />);
     fireEvent.click(screen.getByTestId('sidebar-activity'));
     const panel = await screen.findByTestId('watcher-panel');
-    expect(within(panel).getAllByTestId(/^job-row-/)).toHaveLength(10);
-    expect(within(panel).getByTestId('job-row-job-11')).toBeInTheDocument();
+    expect(within(panel).getAllByTestId(/^job-row-/)).toHaveLength(30);
+    // The running job comes first.
+    expect(within(panel).getByTestId('job-row-job-34')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Stop process' })).toBeInTheDocument();
-    fireEvent.click(within(panel).getByRole('button', { name: 'View more (2)' }));
-    const view = await screen.findByTestId('watchers-view');
-    expect(within(view).getAllByTestId(/^job-row-/)).toHaveLength(12);
-    fireEvent.change(within(view).getByPlaceholderText('Search watchers and commands…'), {
-      target: { value: 'job-10' },
-    });
-    expect(within(view).getAllByTestId(/^job-row-/)).toHaveLength(1);
-    fireEvent.click(within(view).getByRole('button', { name: 'Active (1)' }));
-    expect(within(view).getByText('No matching background activity.')).toBeInTheDocument();
+    expect(within(panel).getByTestId('jobs-panel-load-more')).toBeInTheDocument();
+    expect(within(panel).queryByText('History')).toBeNull();
+    expect(within(panel).queryByText(/in history/)).toBeNull();
+    expect(within(panel).queryByRole('button', { name: /View (more|all)/ })).toBeNull();
   });
 
   test('requires confirmation before stopping a process', async () => {

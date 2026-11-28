@@ -2260,7 +2260,9 @@
     "snapshotGone": "This snapshot no longer exists on the runner.",
     "restoreFailed": "Could not restore",
     "restoreTitle": "Restore this snapshot?",
-    "restoreDescription": "Puts back what “{{title}}” removed. The current state is saved first, so this can be undone too."
+    "restoreDescription": "Puts back what “{{title}}” removed. The current state is saved first, so this can be undone too.",
+    "startedAgo": "Started {{time}} ago",
+    "startedNow": "Started just now"
   },
   "factoryView": {
     "title": "Factory queue",

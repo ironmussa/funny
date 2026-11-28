@@ -3,6 +3,7 @@ import { startTransition } from 'react';
 
 import { applyJobEvent, applyWatcherEvent } from '@/data/background/loaders';
 import { applyCommentAdded, applyCommentDeleted } from '@/data/comments/store';
+import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
 import { buildPath } from '@/lib/url';
 import { clientComposition } from '@/platform/client-composition';
 import * as threadMutations from '@/stores/thread-mutations';
@@ -163,12 +164,30 @@ export function handleThreadDeleted(
   navigate?.(buildPath(projectId ? `/projects/${projectId}` : '/'));
 }
 
+function outcomeKey(event: any): string | undefined {
+  if (!event) return undefined;
+  const [d] = turnOutcomesFromEvents([event]).values();
+  return d ? `${d.userMessageId}|${d.status}|${d.completedAt}` : undefined;
+}
+
+/**
+ * The runtime broadcasts a `turn_outcome` with a fresh id, not the id the
+ * server stored. A refetch that already read the stored row (e.g. on the
+ * stopped status) would otherwise get the broadcast appended as a second
+ * outcome, and a stop would show twice: the inline row and the stopped card.
+ */
+function isSameTurnOutcome(a: any, b: any): boolean {
+  const key = outcomeKey(b);
+  return key !== undefined && outcomeKey(a) === key;
+}
+
 export function handleThreadEvent(threadId: string, data: any) {
   startTransition(() => {
     const active = useThreadStore.getState().activeThread;
     if (active && active.id === threadId) {
       const existing = active.threadEvents ?? [];
       if (data.event?.id && existing.some((e: any) => e.id === data.event.id)) return;
+      if (existing.some((e: any) => isSameTurnOutcome(e, data.event))) return;
       useThreadStore.setState({
         activeThread: {
           ...active,

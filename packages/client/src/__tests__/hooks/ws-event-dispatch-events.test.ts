@@ -459,6 +459,34 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     });
   });
 
+  test('thread:event drops a turn_outcome broadcast already loaded under its stored id', async () => {
+    const data = JSON.stringify({
+      userMessageId: 'u1',
+      status: 'stopped',
+      completedAt: '2026-11-28T09:49:26.058Z',
+    });
+    useThreadStore.setState({
+      activeThread: {
+        ...buildThreadWithMessages(),
+        threadEvents: [buildThreadEvent({ id: 'stored-id', type: 'turn_outcome', data })],
+      },
+    });
+
+    captureHandlers()['thread:event']({
+      threadId: 't1',
+      data: { event: { id: 'broadcast-id', type: 'turn_outcome', data } },
+    });
+    captureHandlers()['thread:event']({
+      threadId: 't1',
+      data: { event: { id: 'ev-2', type: 'status' } },
+    });
+
+    await waitFor(() => {
+      const events = useThreadStore.getState().activeThread?.threadEvents ?? [];
+      expect(events.map((e: { id: string }) => e.id)).toEqual(['stored-id', 'ev-2']);
+    });
+  });
+
   test('worktree:setup and worktree:setup_complete route to thread store handlers', async () => {
     const setupCalls: unknown[] = [];
     const completeCalls: unknown[] = [];

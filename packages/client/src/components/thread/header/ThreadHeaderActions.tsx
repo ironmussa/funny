@@ -10,7 +10,6 @@ import { usePanelParam } from '@/hooks/use-panel-param';
 import { usePreviewWindow } from '@/hooks/use-preview-window';
 import { api } from '@/lib/api';
 import * as variant from '@/lib/thread-variant';
-import { resolveThreadBranch } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { useProjectStore } from '@/stores/project-store';
 import type { Editor } from '@/stores/settings-store';
@@ -26,10 +25,8 @@ import {
 import { selectRightPanel, useUIStore } from '@/stores/ui-store';
 
 import { ShareThreadDialog } from './ShareThreadDialog';
-import { StartupCommandsPopover } from './StartupCommandsPopover';
 
 export interface ThreadHeaderActionsProps {
-  hideStartup?: boolean;
   hideTimeline?: boolean;
   trailing?: ReactNode;
 }
@@ -92,7 +89,6 @@ function PreviewButton({
  * same component can be mounted under any thread context.
  */
 export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
-  hideStartup = false,
   renderMoreActions,
   trailing,
 }: ThreadHeaderActionsBaseProps = {}) {
@@ -102,9 +98,6 @@ export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
   const activeThreadProjectId = useThreadProjectId();
   const activeThreadStatus = useThreadStatus();
   const activeThreadWorktreePath = useThreadWorktreePath();
-  const activeThreadBranch = useThreadSelector((thread) =>
-    thread ? resolveThreadBranch(thread) : undefined,
-  );
   const selfUserId = useAuthStore((s) => s.user?.id ?? null);
   const activeThreadIsScratch = useThreadSelector((thread) => variant.isScratch(thread));
   const isThreadOwner = useThreadSelector(
@@ -143,13 +136,6 @@ export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
 
   return (
     <div className="flex shrink-0 items-center gap-2">
-      {!hideStartup && !activeThreadIsScratch && projectId && (
-        <StartupCommandsPopover
-          projectId={projectId}
-          threadId={activeThreadId ?? undefined}
-          worktreeBranch={activeThreadBranch ?? undefined}
-        />
-      )}
       {!activeThreadIsScratch && firstRunningWithPort && (
         <PreviewButton command={firstRunningWithPort} openPreview={openPreview} />
       )}

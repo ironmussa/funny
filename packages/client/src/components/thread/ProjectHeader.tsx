@@ -32,10 +32,9 @@ export const ThreadHeaderActions = memo(function ThreadHeaderActions({
 });
 
 interface ProjectHeaderProps {
-  hideStartup?: boolean;
   hideTimeline?: boolean;
   /**
-   * Suppress the entire thread action cluster (startup, preview, share,
+   * Suppress the entire thread action cluster (preview, share,
    * more). Used by the grid column header (`ThreadColumn`), where those
    * actions are consolidated into the grid's view header bound to the selected
    * thread. `trailing` (e.g. the per-cell remove button) is still rendered.
@@ -46,7 +45,6 @@ interface ProjectHeaderProps {
 }
 
 export const ProjectHeader = memo(function ProjectHeader({
-  hideStartup = false,
   hideTimeline = false,
   hideActions = false,
   leading,
@@ -78,11 +76,7 @@ export const ProjectHeader = memo(function ProjectHeader({
             <div className="flex shrink-0 items-center gap-2">{trailing}</div>
           ) : null
         ) : (
-          <ThreadHeaderActions
-            hideStartup={hideStartup}
-            hideTimeline={hideTimeline}
-            trailing={trailing}
-          />
+          <ThreadHeaderActions hideTimeline={hideTimeline} trailing={trailing} />
         )}
       </div>
     </div>

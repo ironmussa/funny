@@ -14,6 +14,7 @@ import { memo, startTransition, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 
+import { StartupCommandsPopover } from '@/components/thread/header/StartupCommandsPopover';
 import { Button } from '@/components/ui/button';
 import { ShortcutHint } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
@@ -30,7 +31,7 @@ import { scopedViewPath } from '@/lib/project-scope';
 import * as variant from '@/lib/thread-variant';
 import { TOOL_PANELS, type ToolPanelContext, type ToolPanelDef } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
-import { cn } from '@/lib/utils';
+import { cn, resolveThreadBranch } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
@@ -38,6 +39,9 @@ import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadId, useThreadSelector, useThreadWorktreePath } from '@/stores/thread-context';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { selectRightPanel, useUIStore } from '@/stores/ui-store';
+
+/** The panels with a rail icon; the others open from elsewhere (the thread's ⋮ menu). */
+const RAIL_PANELS = TOOL_PANELS.filter((panel) => panel.inRail);
 
 /** What the registry's availability rules need, for the thread the rail acts on. */
 function useToolPanelContext(): ToolPanelContext {
@@ -99,7 +103,7 @@ function RailButton({
   );
 }
 
-/** The comment count badge: up to 99, then "99+". */
+/** A count badge: up to 99, then "99+". */
 const countLabel = (count: number) => (count > 99 ? '99+' : count);
 
 function PanelButton({
@@ -114,7 +118,6 @@ function PanelButton({
   const { t } = useTranslation();
   const togglePanel = useUIStore((s) => s.togglePanel);
   const setPanelParam = usePanelParam();
-  const commentCount = useThreadSelector((thread) => thread?.commentCount ?? 0);
   const title = t(panel.titleKey, panel.titleFallback);
   const Icon = panel.icon;
   return (
@@ -138,14 +141,6 @@ function PanelButton({
       }
     >
       <Icon className="icon-base" />
-      {panel.id === 'comments' && commentCount > 0 && (
-        <span
-          className="bg-status-info text-background text-4xs absolute -top-0.5 -right-0.5 rounded-full px-1 leading-tight"
-          data-testid="tool-rail-comments-count"
-        >
-          {countLabel(commentCount)}
-        </span>
-      )}
     </RailButton>
   );
 }
@@ -428,7 +423,8 @@ function PageButton({ page }: { page: RailPage }) {
 /**
  * The tool rail (openspec `tool-panels`): a column of icons at the right edge
  * of the window. The panel icons come from the registry and open, switch or
- * close the right panel; below them, the test runner, terminal and browser;
+ * close the right panel; below them, the test runner, terminal, startup
+ * commands and browser;
  * then the views (thread list, kanban board and factory queue in the left
  * sidebar, and the full-screen thread grid); last, the automation inbox and
  * analytics.
@@ -450,6 +446,9 @@ export const ToolRail = memo(function ToolRail({
   const threadStatus = useThreadSelector((thread) => thread?.status);
   const rightPanel = useUIStore(selectRightPanel);
   const threadId = useThreadId();
+  const threadBranch = useThreadSelector((thread) =>
+    thread ? resolveThreadBranch(thread) : undefined,
+  );
   // The rail keeps one shape: every icon is always there, and one that does
   // not apply (a scratch thread's review, a thread still setting up) is
   // disabled. Adding and removing icons made the rail jump on every switch.
@@ -465,7 +464,7 @@ export const ToolRail = memo(function ToolRail({
         className,
       )}
     >
-      {TOOL_PANELS.map((panel) => {
+      {RAIL_PANELS.map((panel) => {
         const disabled = noTools || !panel.isAvailable(ctx);
         return (
           <PanelButton
@@ -479,6 +478,12 @@ export const ToolRail = memo(function ToolRail({
       <Separator className="my-1 w-6" />
       <TestsButton disabled={noProjectTools} />
       <TerminalButton projectId={ctx.projectId ?? ''} disabled={noProjectTools} />
+      <StartupCommandsPopover
+        projectId={ctx.projectId ?? ''}
+        threadId={threadId ?? undefined}
+        worktreeBranch={threadBranch ?? undefined}
+        disabled={noProjectTools}
+      />
       <BrowserButton disabled={noTools || !(threadId || ctx.projectId)} />
       <Separator className="my-1 w-6" />
       {LEFT_VIEWS.map((view) => (

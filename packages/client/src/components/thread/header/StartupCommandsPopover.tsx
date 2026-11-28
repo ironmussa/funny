@@ -16,14 +16,16 @@ interface Props {
   projectId: string;
   threadId?: string;
   worktreeBranch?: string;
+  /** Nothing to run it for (no project, a scratch thread, a thread setting up). */
+  disabled?: boolean;
 }
 
 /**
  * Rocket-icon popover that lists the project's startup commands and lets the
- * user start/stop them. Owned by ProjectHeader; extracted so the parent
- * doesn't import the Popover cluster.
+ * user start/stop them. Lives in the tool rail (`ToolRail`), beside the
+ * terminal it opens its commands in, so it opens to the left.
  */
-export function StartupCommandsPopover({ projectId, threadId, worktreeBranch }: Props) {
+export function StartupCommandsPopover({ projectId, threadId, worktreeBranch, disabled }: Props) {
   const { t } = useTranslation();
   const [commands, setCommands] = useState<StartupCommand[]>([]);
   const [open, setOpen] = useState(false);
@@ -90,17 +92,19 @@ export function StartupCommandsPopover({ projectId, threadId, worktreeBranch }: 
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <Button
-              data-testid="header-startup-commands"
-              variant={anyRunning ? 'ghost-success' : 'muted'}
+              data-testid="tool-rail-startup-commands"
+              variant={anyRunning ? 'ghost-success' : open ? 'active' : 'muted'}
               size="icon-sm"
+              disabled={disabled}
+              aria-label={t('startup.title', 'Startup Commands')}
             >
               <Rocket className="icon-base" />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>{t('startup.title', 'Startup Commands')}</TooltipContent>
+        <TooltipContent side="left">{t('startup.title', 'Startup Commands')}</TooltipContent>
       </Tooltip>
-      <PopoverContent align="end" padding="sm" className="w-64" {...contentProps}>
+      <PopoverContent side="left" align="start" padding="sm" className="w-64" {...contentProps}>
         {threadId && (
           <div
             data-testid="startup-worktree-banner"

@@ -40,6 +40,11 @@ export interface ToolPanelDef {
   altKey?: string;
   /** `?panel=<id>` opens it. */
   urlParam: boolean;
+  /**
+   * The rail shows an icon for it. False for a panel about the thread that its
+   * own ⋮ menu already opens (comments, activity).
+   */
+  inRail: boolean;
   isAvailable: (ctx: ToolPanelContext) => boolean;
 }
 
@@ -52,6 +57,7 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     titleFallback: 'Review',
     altKey: 'g',
     urlParam: true,
+    inRail: true,
     // A thread with git, or a project with no thread open (compose mode).
     isAvailable: (ctx) => ctx.canShowGit || (!ctx.hasThread && !!ctx.projectId && !ctx.scratch),
   },
@@ -63,6 +69,7 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     titleFallback: 'Project Files',
     altKey: 'f',
     urlParam: true,
+    inRail: true,
     isAvailable: (ctx) => !ctx.scratch && !!ctx.projectId,
   },
   {
@@ -73,6 +80,8 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     titleFallback: 'Comments',
     altKey: 'm',
     urlParam: true,
+    // The thread's ⋮ menu opens it, with its count (`MoreActionsMenu`).
+    inRail: false,
     isAvailable: (ctx) => ctx.hasThread && ctx.canShowComments,
   },
   {
@@ -82,6 +91,8 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     titleKey: 'activity.title',
     titleFallback: 'Activity',
     urlParam: true,
+    // The thread's ⋮ menu opens it (`MoreActionsMenu`).
+    inRail: false,
     isAvailable: () => true,
   },
 ];

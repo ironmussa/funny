@@ -63,12 +63,19 @@ describe('ToolRail', () => {
     expect(useUIStore.getState().openPanels.right).toBe('files');
     expect(screen.getByTestId('tool-rail-files')).toHaveAttribute('aria-pressed', 'true');
 
-    fireEvent.click(screen.getByTestId('tool-rail-activity'));
-    expect(useUIStore.getState().openPanels.right).toBe('activity');
+    fireEvent.click(screen.getByTestId('tool-rail-review'));
+    expect(useUIStore.getState().openPanels.right).toBe('review');
     expect(screen.getByTestId('tool-rail-files')).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(screen.getByTestId('tool-rail-activity'));
+    fireEvent.click(screen.getByTestId('tool-rail-review'));
     expect(useUIStore.getState().openPanels.right).toBeUndefined();
+  });
+
+  test("the thread's comments and activity panels have no rail icon: its ⋮ menu opens them", () => {
+    seedThread({ commentCount: 3 });
+    renderWithProviders(<ToolRail />, { threadId: 't1' });
+    expect(screen.queryByTestId('tool-rail-comments')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('tool-rail-activity')).not.toBeInTheDocument();
   });
 
   test('toggles the browser panel', () => {
@@ -81,13 +88,18 @@ describe('ToolRail', () => {
     expect(useBrowserPanelStore.getState().open).toBe(false);
   });
 
+  test("the project's startup commands live in the rail, beside the terminal", () => {
+    seedThread({});
+    renderWithProviders(<ToolRail />, { threadId: 't1' });
+    expect(screen.getByTestId('tool-rail-startup-commands')).toBeEnabled();
+  });
+
   test('a scratch thread keeps every icon, with review, files, tests and terminal disabled', () => {
     seedThread({ id: 's1', projectId: '', isScratch: true });
     renderWithProviders(<ToolRail />, { threadId: 's1' });
     expect(screen.getByTestId('tool-rail-browser')).toBeEnabled();
-    expect(screen.getByTestId('tool-rail-activity')).toBeEnabled();
     // Disabled, not removed: the rail has the same icons for every thread.
-    for (const id of ['review', 'files', 'tests', 'terminal']) {
+    for (const id of ['review', 'files', 'tests', 'terminal', 'startup-commands']) {
       expect(screen.getByTestId(`tool-rail-${id}`)).toBeDisabled();
     }
   });
@@ -95,7 +107,7 @@ describe('ToolRail', () => {
   test('a thread still setting up keeps the rail, with its tools disabled', () => {
     seedThread({ status: 'setting_up' });
     renderWithProviders(<ToolRail />, { threadId: 't1' });
-    for (const id of ['review', 'files', 'comments', 'activity', 'tests', 'terminal', 'browser']) {
+    for (const id of ['review', 'files', 'tests', 'terminal', 'startup-commands', 'browser']) {
       expect(screen.getByTestId(`tool-rail-${id}`)).toBeDisabled();
     }
     expect(screen.getByTestId('tool-rail-threads')).toBeEnabled();
@@ -174,7 +186,7 @@ describe('ToolRail', () => {
     }
     expect(screen.getByTestId('tool-rail-tests')).toBeInTheDocument();
     // The panel tools keep their place, disabled, instead of disappearing.
-    for (const id of ['review', 'files', 'comments', 'activity', 'terminal', 'browser']) {
+    for (const id of ['review', 'files', 'terminal', 'startup-commands', 'browser']) {
       expect(screen.getByTestId(`tool-rail-${id}`)).toBeDisabled();
     }
   });

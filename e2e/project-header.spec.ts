@@ -159,7 +159,7 @@ test.describe('13. Project Header - Project-level (no thread)', () => {
   });
 
   test('13.14 Startup commands button', async ({ authedPage: page }) => {
-    const cmdBtn = page.getByTestId('header-startup-commands');
+    const cmdBtn = page.getByTestId('tool-rail-startup-commands');
     if (await cmdBtn.isVisible()) {
       await cmdBtn.click();
       await page.waitForTimeout(300);

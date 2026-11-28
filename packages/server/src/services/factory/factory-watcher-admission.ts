@@ -24,14 +24,18 @@ import {
   waitReasonFor,
   type LatestRunState,
 } from './factory-dependencies.js';
-import { flowReadsOf, loadFactoryFlow } from './factory-flow.js';
-import { READY_ISSUES_PAGE, type FactoryIssue, type FactoryRepoReader } from './factory-github.js';
 import { createFactoryLanesRepository, resolveLane } from './factory-lanes.js';
-import { prNumberOf } from './factory-pull-requests.js';
 import { laneCiWarning, readWorkflowFiles } from './factory-readiness.js';
 import { type WatchedFactory } from './factory-settings.js';
 import { allAwaitApproval, busyPathsOf, overlappingIssues } from './factory-triage.js';
 import { deps, flows, reportBlocked, runs, type LaunchMode } from './factory-watcher-state.js';
+import { flowReadsOf, loadFactoryFlow } from './flow/index.js';
+import {
+  READY_ISSUES_PAGE,
+  type FactoryIssue,
+  type FactoryRepoReader,
+  prNumberOf,
+} from './github/index.js';
 import {
   factoryRunBranch,
   NO_FREE_SLOT,

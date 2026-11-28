@@ -10,7 +10,7 @@ import type { FactoryFlowSetupRow } from '@funny/shared/repositories';
 import { loadWorkflowCatalog, renderFactoryFlowSetupPrompt } from '@funny/workflows';
 import { err, ok, type Result } from 'neverthrow';
 
-import { type FactoryFlow, loadFactoryFlow, type LoadFactoryFlowDeps } from '../factory-flow.js';
+import { type FactoryFlow, loadFactoryFlow, type LoadFactoryFlowDeps } from '../flow/index.js';
 import { collectBuiltInPrompts, flowFilePath } from './factory-flow-setup-helpers.js';
 import type {
   FlowSetupActor,

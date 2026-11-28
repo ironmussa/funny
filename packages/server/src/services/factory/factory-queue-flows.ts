@@ -22,24 +22,22 @@ import { validateSecretName } from '@funny/shared/project-secrets';
 import { err, ok, okAsync, type Result } from 'neverthrow';
 
 import type { FactoryBatchesRepository } from './factory-batches.js';
+import type { FactoryQueueError } from './factory-queue.js';
+import { lastMergeDriver, medianOf, readinessOf, readWorkflowFiles } from './factory-readiness.js';
+import { projectAgentDefaults, type WatchedFactory } from './factory-settings.js';
+import type { FactoryTarget } from './factory-watcher.js';
 import {
   FACTORY_FLOW_INPUTS,
   formatFactoryFlowProblems,
   summarizeFactoryFlow,
   validateFlowForIssuelessRun,
-} from './factory-flow-validation.js';
-import {
   BUILT_IN_FACTORY_FLOWS,
   listFactoryFlows,
   flowReadsOf,
   loadFactoryFlow,
   readFactoryFlowDefinition,
-} from './factory-flow.js';
-import type { FactoryGithubPort, FactoryRepoReader } from './factory-github.js';
-import type { FactoryQueueError } from './factory-queue.js';
-import { lastMergeDriver, medianOf, readinessOf, readWorkflowFiles } from './factory-readiness.js';
-import { projectAgentDefaults, type WatchedFactory } from './factory-settings.js';
-import type { FactoryTarget } from './factory-watcher.js';
+} from './flow/index.js';
+import type { FactoryGithubPort, FactoryRepoReader } from './github/index.js';
 import type { createFactoryRunsRepository } from './runs/index.js';
 
 export const NOT_RUNNING_HERE = 'The issue factory is not running on this server.';

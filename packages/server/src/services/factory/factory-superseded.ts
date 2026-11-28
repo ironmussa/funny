@@ -18,7 +18,7 @@
  * close. A run taken over or retried is back in flight, so it is never one.
  */
 
-import { prNumberOf, type FactoryPullRequests } from './factory-pull-requests.js';
+import { prNumberOf, type FactoryPullRequests } from './github/index.js';
 import { factoryRunBranch, type FactoryRunView } from './runs/index.js';
 
 /** End states whose open pull request a later merge of the issue supersedes. */

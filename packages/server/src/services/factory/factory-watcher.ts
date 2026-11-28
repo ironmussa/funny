@@ -46,14 +46,12 @@ import {
 } from '../workflow-engine/lease-store.js';
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
-import { type FactoryGithubPort } from './factory-github.js';
 import { createFactoryIncidentsRepository } from './factory-incidents.js';
 import { checkLaneConflicts } from './factory-lane-conflicts.js';
 import { watchFinishedLanes } from './factory-lane-finish.js';
 import { createLaneSync } from './factory-lane-sync.js';
 import { createFactoryLanesRepository } from './factory-lanes.js';
 import { closeFinishedParents } from './factory-parent-close.js';
-import { prNumberOf } from './factory-pull-requests.js';
 import { createFactorySentinel } from './factory-sentinel.js';
 import {
   disableFactory,
@@ -100,6 +98,7 @@ import {
   type FactoryWatcherDeps,
   type LaunchMode,
 } from './factory-watcher-state.js';
+import { type FactoryGithubPort, prNumberOf } from './github/index.js';
 import { checkLaneConflictsOnRunner, type FactoryStepJobBody } from './runner-jobs/index.js';
 import {
   createFactoryRunsRepository,

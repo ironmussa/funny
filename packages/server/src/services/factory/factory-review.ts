@@ -54,10 +54,14 @@ import type {
   IssueRunScope,
 } from './factory-action-provider.js';
 import type { IntegrationScope } from './factory-integrate.js';
-import { issueInputs, issueInstruction, type FactoryIssueText } from './factory-issue-text.js';
-import type { FactoryPullRequestRef } from './factory-pull-requests.js';
 import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
 import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import {
+  issueInputs,
+  issueInstruction,
+  type FactoryIssueText,
+  type FactoryPullRequestRef,
+} from './github/index.js';
 import { withReviewVerdict, type UpdateRunInput } from './runs/index.js';
 import { testWeakeningReport, type TestWeakeningFinding } from './test-guard/index.js';
 

@@ -19,7 +19,7 @@ import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
 import { isObject, isString } from '../../lib/value-guards.js';
-import type { FactoryGithubPort, FactoryRepoReader } from './factory-github.js';
+import type { FactoryGithubPort, FactoryRepoReader } from './github/index.js';
 
 /** A branch a queue batch is tested on, to match a workflow's filters with. */
 const QUEUE_BRANCH = 'factory/queue/batch';

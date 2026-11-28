@@ -13,8 +13,8 @@ import type { ActionResult, RunCommandOpts, SpawnAgentOpts } from '@funny/workfl
 
 import { log } from '../../../lib/logger.js';
 import type { createStacking } from '../factory-stacking.js';
-import { resolveStepOptions, type ResolvedStepOptions } from '../factory-step-options.js';
 import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
+import { resolveStepOptions, type ResolvedStepOptions } from '../flow/index.js';
 import { runStepOnRunner } from '../runner-jobs/index.js';
 import { factoryRunLabel } from '../runs/index.js';
 import type { ActionCore } from './core.js';

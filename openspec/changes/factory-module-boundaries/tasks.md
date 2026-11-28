@@ -18,10 +18,10 @@
 
 ## 3. GitHub and flow
 
-- [ ] 3.1 Move `github` (eight files), add its index, update importers and tests
-- [ ] 3.2 Cut `github` → `settings`: read `factoryBaseBranchOf` and either pass the base branch in from the caller or move the function to `github`
-- [ ] 3.3 Move `flow` (`factory-flow.ts`, `factory-flow-validation.ts`, `factory-step-options.ts`), add its index, update importers and tests
-- [ ] 3.4 Run lint, typecheck and the factory test suites; commit
+- [x] 3.1 Move `github` (eight files), add its index, update importers and tests
+- [x] 3.2 Cut `github` → `settings`: read `factoryBaseBranchOf` and either pass the base branch in from the caller or move the function to `github`
+- [x] 3.3 Move `flow` (`factory-flow.ts`, `factory-flow-validation.ts`, `factory-step-options.ts`), add its index, update importers and tests
+- [x] 3.4 Run lint, typecheck and the factory test suites; commit
 
 ## 4. Lanes and settings
 

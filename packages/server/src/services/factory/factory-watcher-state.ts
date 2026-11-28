@@ -31,8 +31,6 @@ import {
   type NotifyOutcome,
   type WaitingNotice,
 } from './factory-flow-runs.js';
-import { type FactoryFlow, type FactoryFlowError } from './factory-flow.js';
-import { type FactoryGithubPort } from './factory-github.js';
 import { type FactoryIncidentsRepository } from './factory-incidents.js';
 import { setFactoryBlocked, type WatchedFactory } from './factory-settings.js';
 import { closeSupersededPullRequests } from './factory-superseded.js';
@@ -43,6 +41,8 @@ import {
 } from './factory-thread-requests.js';
 import { type ThreadOutcome, type WaitAfter } from './factory-thread-waits.js';
 import { type FactoryTriggersRepository } from './factory-triggers.js';
+import { type FactoryFlow, type FactoryFlowError } from './flow/index.js';
+import { type FactoryGithubPort } from './github/index.js';
 import {
   createFactoryRunsRepository,
   IN_FLIGHT_STATES,

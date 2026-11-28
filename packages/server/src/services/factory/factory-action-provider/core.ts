@@ -11,8 +11,7 @@
 import { EMPTY_FACTORY_RUN_METRICS, type FactoryRunMetrics } from '@funny/shared/contracts/factory';
 
 import { metric } from '../../../lib/telemetry.js';
-import type { WaitCiOptions } from '../factory-ci-actions.js';
-import { prNumberOf, type FactoryPullRequestRef } from '../factory-pull-requests.js';
+import { type WaitCiOptions, prNumberOf, type FactoryPullRequestRef } from '../github/index.js';
 import {
   runReaderOf,
   type ClassifiedHead,

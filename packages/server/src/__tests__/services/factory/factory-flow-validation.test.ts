@@ -19,8 +19,11 @@ import {
   requiredFlowInputs,
   TOOL_POLICY_PROVIDERS,
   validateFlowForIssuelessRun,
-} from '../../../services/factory/factory-flow-validation.js';
-import { loadFactoryFlow, type FactoryFlowError } from '../../../services/factory/factory-flow.js';
+} from '../../../services/factory/flow/factory-flow-validation.js';
+import {
+  loadFactoryFlow,
+  type FactoryFlowError,
+} from '../../../services/factory/flow/factory-flow.js';
 
 const HEADER = `name: custom
 nodes:

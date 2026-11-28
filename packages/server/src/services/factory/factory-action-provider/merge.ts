@@ -13,11 +13,11 @@ import type { ActionResult, MergeOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../lib/logger.js';
 import { isString } from '../../../lib/value-guards.js';
-import type { createFactoryCiActions } from '../factory-ci-actions.js';
 import { mergeAsBatch } from '../factory-merge-batch.js';
 import type { createMergeLane } from '../factory-merge-lane.js';
 import { withBatchStats } from '../factory-queue-port.js';
 import type { createStacking } from '../factory-stacking.js';
+import type { createFactoryCiActions } from '../github/index.js';
 import type { FactoryRunStage } from '../runs/index.js';
 import type { ActionCore } from './core.js';
 import type { createMergeHolds } from './holds.js';

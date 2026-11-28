@@ -27,7 +27,7 @@ import type { BaseChanges, PullRequestFiles } from '@funny/core/github-app';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
 import type { ActionResult } from '@funny/workflows/compiler';
 
-import type { FactoryPullRequestRef, FactoryPullRequests } from './factory-pull-requests.js';
+import type { FactoryPullRequestRef, FactoryPullRequests } from './github/index.js';
 
 /** The base is merged in at most this many times in one visit of `merge`. */
 const MAX_BASE_UPDATES = 5;

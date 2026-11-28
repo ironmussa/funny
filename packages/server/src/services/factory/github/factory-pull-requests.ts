@@ -45,8 +45,8 @@ import {
 } from '@funny/core/github-app';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-import { serverActivities, type ServerActivities } from '../activities/server-activities.js';
-import type { AccessLevel, IssueError, RepoToken } from '../github-app/token-issuer.js';
+import { serverActivities, type ServerActivities } from '../../activities/server-activities.js';
+import type { AccessLevel, IssueError, RepoToken } from '../../github-app/token-issuer.js';
 import { retryTransientGithub } from './factory-github-retry.js';
 
 /** The pull request of a run, and whose access caps the token. */

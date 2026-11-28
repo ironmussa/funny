@@ -46,9 +46,9 @@ import type { StartedThread, StartThreadError } from '../runner-thread-launcher.
 import type { FactoryLaunchBody } from './factory-action-provider.js';
 import type { NotifyOutcome } from './factory-flow-runs-support.js';
 import type { FactoryIncidentRecord, FactoryIncidentsRepository } from './factory-incidents.js';
-import { prNumberOf } from './factory-pull-requests.js';
 import { REVIEWER_DISALLOWED_TOOLS } from './factory-review.js';
 import { parseRoleResult, READ_ONLY_SHELL_RULE } from './factory-role-results.js';
+import { prNumberOf } from './github/index.js';
 
 /** A red base branch is the factory's to explain for this long after one of its merges. */
 export const INCIDENT_WINDOW_MS = 24 * 60 * 60 * 1000;

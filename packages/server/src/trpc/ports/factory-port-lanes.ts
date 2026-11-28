@@ -15,7 +15,6 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
 import { serverActivities } from '../../services/activities/server-activities.js';
-import type { FactoryGithubPort } from '../../services/factory/factory-github.js';
 import { createLaneFinish } from '../../services/factory/factory-lane-finish.js';
 import {
   createFactoryLanesRepository,
@@ -29,6 +28,7 @@ import {
   type FactorySettingsError,
 } from '../../services/factory/factory-settings.js';
 import { factoryGithubPort, pokeFactory } from '../../services/factory/factory-watcher.js';
+import type { FactoryGithubPort } from '../../services/factory/github/index.js';
 import { settingsFailure, type FactoryPortDeps } from './factory-port-shared.js';
 
 const SYNC_STATES: readonly FactoryLaneSyncState[] = [

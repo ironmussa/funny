@@ -14,7 +14,7 @@
 
 import { err, ok, type Result } from 'neverthrow';
 
-import { prNumberOf, type FactoryReplacedBy } from './factory-pull-requests.js';
+import { prNumberOf, type FactoryReplacedBy } from './github/index.js';
 import { factoryRunBranch, type FactoryRunView } from './runs/index.js';
 
 type ReplaceableRun = Pick<FactoryRunView, 'id' | 'issueNumber' | 'state' | 'prUrl' | 'startedAt'>;

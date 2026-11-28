@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { okAsync } from 'neverthrow';
 
-import { createFactoryPullRequests } from '../../../services/factory/factory-pull-requests.js';
+import { createFactoryPullRequests } from '../../../services/factory/github/factory-pull-requests.js';
 import { fakeFetch } from '../../helpers/builders-services.js';
 
 const pr = { repo: 'o/r', number: 7, branch: 'factory/7', userId: 'alice', projectId: 'p1' };

@@ -24,7 +24,7 @@ import {
 } from '@funny/core/github-app';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-import { isString } from '../../lib/value-guards.js';
+import { isString } from '../../../lib/value-guards.js';
 import { createFactoryBranchReads } from './factory-branch-reads.js';
 import type { FactoryIssueText } from './factory-issue-text.js';
 

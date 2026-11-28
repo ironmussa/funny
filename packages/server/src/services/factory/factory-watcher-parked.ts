@@ -13,8 +13,6 @@ import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../lib/logger.js';
 import { serverActivities } from '../activities/server-activities.js';
-import { blockedByGithubLimit, nextBlockedCiStep } from './factory-blocked-ci.js';
-import { flowReadsOf, loadFactoryFlow } from './factory-flow.js';
 import {
   proofAllowsMerge,
   proofCheckOf,
@@ -23,7 +21,6 @@ import {
   regressionTestRequired,
   type FactoryProofDeps,
 } from './factory-proof-runner.js';
-import { prNumberOf } from './factory-pull-requests.js';
 import { type WatchedFactory } from './factory-settings.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import {
@@ -33,6 +30,8 @@ import {
   proofs,
   runs,
 } from './factory-watcher-state.js';
+import { flowReadsOf, loadFactoryFlow } from './flow/index.js';
+import { blockedByGithubLimit, nextBlockedCiStep, prNumberOf } from './github/index.js';
 import {
   createFactoryRunsRepository,
   factoryRunBranch,

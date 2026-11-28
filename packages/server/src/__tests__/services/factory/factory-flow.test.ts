@@ -13,7 +13,7 @@ import {
   loadFactoryFlow,
   readFactoryFlowDefinition,
   reviewerSameAsImplementer,
-} from '../../../services/factory/factory-flow.js';
+} from '../../../services/factory/flow/factory-flow.js';
 
 function fromRepository(yaml: string) {
   return {

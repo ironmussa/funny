@@ -14,7 +14,7 @@ import {
   type StepAgentBody,
   type StepOptionsEntry,
 } from '../../../services/factory/factory-action-provider.js';
-import type { StepOverrides } from '../../../services/factory/factory-step-options.js';
+import type { StepOverrides } from '../../../services/factory/flow/factory-step-options.js';
 
 const scope = {
   runId: 'r1',

@@ -13,8 +13,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:te
 
 import { errAsync, okAsync } from 'neverthrow';
 
-import type { FactoryGithubPort } from '../../services/factory/factory-github.js';
 import { startFactoryWatcher, stopFactoryWatcher } from '../../services/factory/factory-watcher.js';
+import type { FactoryGithubPort } from '../../services/factory/github/factory-github.js';
 import type { FactoryRunState } from '../../services/factory/runs/factory-runs.js';
 import { proofReadyFlowFiles, unusedRunnerPorts } from '../helpers/builders-services.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';

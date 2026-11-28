@@ -137,19 +137,6 @@ export const EXCEPTIONS: Array<{ between: [string, string]; reason: string }> = 
  * folder). This list only shrinks; it is removed when the last file moves.
  */
 export const LEGACY_ROOT: LegacyFiles = {
-  'factory-github.ts': 'github',
-  'factory-github-retry.ts': 'github',
-  'factory-pull-requests.ts': 'github',
-  'factory-repo-reads.ts': 'github',
-  'factory-branch-reads.ts': 'github',
-  'factory-issue-text.ts': 'github',
-  'factory-blocked-ci.ts': 'github',
-  'factory-ci-actions.ts': 'github',
-
-  'factory-flow.ts': 'flow',
-  'factory-flow-validation.ts': 'flow',
-  'factory-step-options.ts': 'flow',
-
   'factory-merge-queue.ts': 'landing',
   'factory-batch-leader.ts': 'landing',
   'factory-batch-leader-steps.ts': 'landing',

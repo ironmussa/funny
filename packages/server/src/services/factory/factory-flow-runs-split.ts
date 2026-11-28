@@ -14,7 +14,6 @@ import { err, ok, type Result } from 'neverthrow';
 
 import { scopeOf, splitDepsFor } from './factory-flow-runs-provider.js';
 import type { FactoryFlowRunsDeps, FactoryRunJob } from './factory-flow-runs-support.js';
-import type { FactoryRepoReader } from './factory-github.js';
 import {
   announceSplit,
   isSplitPart,
@@ -22,6 +21,7 @@ import {
   type FactorySplitDeps,
   type SplitWork,
 } from './factory-triage.js';
+import type { FactoryRepoReader } from './github/index.js';
 import type { FactoryRunView } from './runs/index.js';
 
 /** The stored parts of a run parked as too large, or why it cannot be split. */

@@ -24,7 +24,6 @@ import { db } from '../../db/index.js';
 import { factoryRuns } from '../../db/schema.js';
 import { log } from '../../lib/logger.js';
 import type { ServerActivities } from '../activities/server-activities.js';
-import type { FactoryGithubPort, FactoryRepoReader } from './factory-github.js';
 import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
 import {
   factoryLaneFinishBranchOf,
@@ -33,6 +32,7 @@ import {
   requestLaneSync,
   type FactorySettingsError,
 } from './factory-settings.js';
+import type { FactoryGithubPort, FactoryRepoReader } from './github/index.js';
 
 export interface FinishLaneDeps {
   github: Pick<

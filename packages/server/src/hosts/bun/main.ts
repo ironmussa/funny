@@ -384,7 +384,8 @@ async function startIssueFactory(
   browserEvents: { toUser(userId: string, event: BrowserEvent): void },
 ): Promise<void> {
   const { startFactoryWatcher } = await import('../../services/factory/factory-watcher.js');
-  const { createFactoryGithub } = await import('../../services/factory/factory-github.js');
+  const { createFactoryGithub } = await import('../../services/factory/github/index.js');
+  const { factoryBaseBranchOf } = await import('../../services/factory/factory-settings.js');
   const { factorySandboxLauncher } =
     await import('../../services/factory/factory-sandbox-launch.js');
   const { reconcileFactoryFlowSetups } =
@@ -393,7 +394,7 @@ async function startIssueFactory(
   const runControl = createFactoryRunControl();
   await startFactoryWatcher({
     ports,
-    github: createFactoryGithub(ports),
+    github: createFactoryGithub(ports, factoryBaseBranchOf),
     launchSandbox: factorySandboxLauncher(ports, browserEvents),
     browserEvents,
     reconcileFlowSetups: reconcileFactoryFlowSetups,

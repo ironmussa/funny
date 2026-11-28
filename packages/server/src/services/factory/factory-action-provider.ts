@@ -60,11 +60,11 @@ import {
   type FactoryActionProviderDeps,
 } from './factory-action-provider/shared.js';
 import { createStepThreads, runCommandStep } from './factory-action-provider/threads.js';
-import { createFactoryCiActions } from './factory-ci-actions.js';
 import { createEarlyIntegration, createWorkspaceLock } from './factory-early-integration.js';
 import { createFactoryIntegrate } from './factory-integrate.js';
 import { createMergeLane } from './factory-merge-lane.js';
 import { createStacking } from './factory-stacking.js';
+import { createFactoryCiActions } from './github/index.js';
 import type { FactoryRunStage } from './runs/index.js';
 
 export {

@@ -12,12 +12,12 @@ import {
   createFactoryCiActions,
   MERGE_PENDING_TIMEOUT_MS,
   NO_CHECKS_GRACE_MS,
-} from '../../../services/factory/factory-ci-actions.js';
+} from '../../../services/factory/github/factory-ci-actions.js';
 import type {
   FactoryMergeOutcome,
   FactoryPullRequestError,
   FactoryPullRequests,
-} from '../../../services/factory/factory-pull-requests.js';
+} from '../../../services/factory/github/factory-pull-requests.js';
 
 const pr = { repo: 'o/r', number: 7, userId: 'alice', projectId: 'p1' };
 

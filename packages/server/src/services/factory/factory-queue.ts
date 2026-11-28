@@ -40,8 +40,6 @@ import {
   createFactoryBatchesRepository,
   type FactoryBatchesRepository,
 } from './factory-batches.js';
-import { flowReadsOf, loadFactoryFlow } from './factory-flow.js';
-import type { FactoryGithubPort, FactoryIssueDetail, FactoryRepoReader } from './factory-github.js';
 import { createFactoryQueueFlows, flowRefusal, NOT_RUNNING_HERE } from './factory-queue-flows.js';
 import { ciRunsOnQueueBranches, readWorkflowFiles } from './factory-readiness.js';
 import { createFactoryRunControl, releaseStoppedIssue } from './factory-run-control.js';
@@ -57,6 +55,8 @@ import {
   pokeFactory,
   type FactoryTarget,
 } from './factory-watcher.js';
+import { flowReadsOf, loadFactoryFlow } from './flow/index.js';
+import type { FactoryGithubPort, FactoryIssueDetail, FactoryRepoReader } from './github/index.js';
 import { createFactoryRunsRepository, type FactoryRunView } from './runs/index.js';
 
 export type FactoryQueueError =

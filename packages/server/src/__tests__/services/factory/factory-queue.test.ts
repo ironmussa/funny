@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs';
 import type { IssueBlocker } from '@funny/core/github-app';
 import { errAsync, okAsync } from 'neverthrow';
 
-import type { FactoryGithubPort, FactoryIssue } from '../../../services/factory/factory-github.js';
 import {
   createFactoryQueue,
   type FactoryQueueDeps,
@@ -22,6 +21,10 @@ import {
   startFactoryWatcher,
   stopFactoryWatcher,
 } from '../../../services/factory/factory-watcher.js';
+import type {
+  FactoryGithubPort,
+  FactoryIssue,
+} from '../../../services/factory/github/factory-github.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,

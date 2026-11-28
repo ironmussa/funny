@@ -14,8 +14,11 @@ import {
   MAX_MERGE_ROUNDS_TO_AGENT,
   MERGE_HOLD_REASONS,
 } from '../../../services/factory/factory-action-provider.js';
-import { loadFactoryFlow, type FactoryFlowError } from '../../../services/factory/factory-flow.js';
 import { createFactoryIntegrate } from '../../../services/factory/factory-integrate.js';
+import {
+  loadFactoryFlow,
+  type FactoryFlowError,
+} from '../../../services/factory/flow/factory-flow.js';
 import type { FactoryStepDeps } from '../../../services/factory/runner-jobs/factory-step-runner.js';
 import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 

@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { okAsync } from 'neverthrow';
 
 import { repos } from '../../db/repos.js';
-import type { FactoryGithubPort } from '../../services/factory/factory-github.js';
 import { createFactoryLanesRepository } from '../../services/factory/factory-lanes.js';
 import { createFactorySettingsService } from '../../services/factory/factory-settings.js';
+import type { FactoryGithubPort } from '../../services/factory/github/factory-github.js';
 import { createFactoryRunsRepository } from '../../services/factory/runs/factory-runs.js';
 import { lanePortMethods } from '../../trpc/ports/factory-port-lanes.js';
 import type { FactoryPortDeps } from '../../trpc/ports/factory-port-shared.js';

@@ -14,7 +14,7 @@ import type { GithubCallError } from '@funny/core/github-app';
 import { retryAsync } from '@funny/shared/async';
 import { ResultAsync } from 'neverthrow';
 
-import { log } from '../../lib/logger.js';
+import { log } from '../../../lib/logger.js';
 
 /** The wait before each new attempt: three of them, about a minute and a half in all. */
 const TRANSIENT_RETRY_DELAYS_MS: readonly number[] = [5_000, 20_000, 60_000];

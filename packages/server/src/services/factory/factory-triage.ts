@@ -62,7 +62,6 @@ import { err, ok, type Result } from 'neverthrow';
 import { log } from '../../lib/logger.js';
 import type { StartedThread, StartThreadError } from '../runner-thread-launcher.js';
 import type { FactoryLaunchBody, IssueRunScope } from './factory-action-provider.js';
-import { issueInstruction, type FactoryIssueText } from './factory-issue-text.js';
 import {
   contractText,
   launchedThread,
@@ -71,6 +70,7 @@ import {
 } from './factory-review.js';
 import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
 import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import { issueInstruction, type FactoryIssueText } from './github/index.js';
 import { HIGH_RISK_HOLD, type UpdateRunInput } from './runs/index.js';
 
 /** Why a run parked on its issue waits (shown in the run row). */

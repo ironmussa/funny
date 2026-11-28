@@ -49,12 +49,12 @@ import {
 } from '@funny/workflows/compiler';
 import { err, ok, type Result } from 'neverthrow';
 
+import type { FactoryGithubPort, FactoryRepoReader } from '../github/index.js';
 import {
   formatFactoryFlowProblems,
   validateFactoryFlow,
   type FactoryFlowProblem,
 } from './factory-flow-validation.js';
-import type { FactoryGithubPort, FactoryRepoReader } from './factory-github.js';
 import type { ProjectAgentDefaults, StepOverrides } from './factory-step-options.js';
 
 export type FactoryFlowError =

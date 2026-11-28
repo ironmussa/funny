@@ -68,14 +68,14 @@ import {
   type FactoryRunStart,
   type FlowTrace,
 } from './factory-flow-runs-support.js';
+import { projectAgentDefaults, type WatchedFactory } from './factory-settings.js';
+import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
 import {
   isMergeLane,
   flowReadsOf,
   loadFactoryFlow,
   type FactoryFlowContext,
-} from './factory-flow.js';
-import { projectAgentDefaults, type WatchedFactory } from './factory-settings.js';
-import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
+} from './flow/index.js';
 import type { UpdateRunInput } from './runs/index.js';
 
 export {

@@ -40,10 +40,10 @@ import { log } from '../../lib/logger.js';
 import type { StartedThread, StartThreadError } from '../runner-thread-launcher.js';
 import type { FactoryLaunchBody, FactoryThreadMode } from './factory-action-provider.js';
 import type { NotifyOutcome } from './factory-flow-runs-support.js';
-import { issueInputs, issueInstruction, type FactoryIssueText } from './factory-issue-text.js';
 import { launchedThread, readOnlyRoleLaunch, releaseRoleWorkspace } from './factory-review.js';
 import { READ_ONLY_SHELL_RULE, readRoleResult } from './factory-role-results.js';
 import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import { issueInputs, issueInstruction, type FactoryIssueText } from './github/index.js';
 import type { createFactoryRunsRepository, FactoryRunView } from './runs/index.js';
 
 /** The role input naming triage's open decisions and findings. */

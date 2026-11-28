@@ -22,16 +22,16 @@ import {
 } from '@funny/core/github-app';
 import { errAsync, ResultAsync } from 'neverthrow';
 
-import { accessCapToken } from '../github-app/access-cap-token.js';
-import { loadGithubAppConfig, sqlSettingsStore } from '../github-app/app-config.js';
-import { githubRepoOf } from '../github-app/sandbox-tokens.js';
+import { accessCapToken } from '../../github-app/access-cap-token.js';
+import { loadGithubAppConfig, sqlSettingsStore } from '../../github-app/app-config.js';
+import { githubRepoOf } from '../../github-app/sandbox-tokens.js';
 import {
   createGithubAppTokenIssuer,
   type IssueError,
   type RepoToken,
-} from '../github-app/token-issuer.js';
-import type { RunnerPorts } from '../runner-thread-launcher.js';
-import { createSandboxRunnerCalls } from '../thread-sandboxes/sandbox-runner-calls.js';
+} from '../../github-app/token-issuer.js';
+import type { RunnerPorts } from '../../runner-thread-launcher.js';
+import { createSandboxRunnerCalls } from '../../thread-sandboxes/sandbox-runner-calls.js';
 import type { FactoryLaneBranches } from './factory-branch-reads.js';
 import type { FactoryIssueText } from './factory-issue-text.js';
 import { createFactoryPullRequests, type FactoryPullRequests } from './factory-pull-requests.js';
@@ -42,7 +42,6 @@ import {
   type PullRequestLookup,
   type RepoIssue,
 } from './factory-repo-reads.js';
-import { factoryBaseBranchOf } from './factory-settings.js';
 
 /** One open issue the factory may admit. */
 export interface FactoryIssue {
@@ -290,6 +289,8 @@ export async function readerBaseBranch(
 /** The production GitHub side: the project's runner for the repo, the deployment's App for tokens. */
 export function createFactoryGithub(
   ports: RunnerPorts,
+  /** The factory's "merge into" branch setting for an enabler's project, or null. */
+  baseBranchOf: (ownerId: string, projectId: string) => Promise<string | null>,
   fetchImpl: typeof fetch = fetch,
 ): FactoryGithubPort {
   const runnerCalls = createSandboxRunnerCalls({
@@ -319,7 +320,7 @@ export function createFactoryGithub(
         api: GITHUB_API,
         userAgent: USER_AGENT,
       }),
-      () => readerBaseBranch(reader, factoryBaseBranchOf),
+      () => readerBaseBranch(reader, baseBranchOf),
     );
 
   return {

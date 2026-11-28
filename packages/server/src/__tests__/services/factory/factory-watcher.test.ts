@@ -14,14 +14,7 @@ import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 import { log } from '../../../lib/logger.js';
 import { NO_CHANGE_LINE } from '../../../services/factory/factory-action-provider.js';
 import { noteOwnerFollowUp } from '../../../services/factory/factory-follow-ups.js';
-import type { FactoryGithubPort, FactoryIssue } from '../../../services/factory/factory-github.js';
 import { createFactoryLanesRepository } from '../../../services/factory/factory-lanes.js';
-import { prNumberOf } from '../../../services/factory/factory-pull-requests.js';
-import type {
-  FactoryMergeOutcome,
-  FactoryProofCheck,
-  FactoryReplacedBy,
-} from '../../../services/factory/factory-pull-requests.js';
 import {
   createFactoryRunControl,
   onFactoryThreadTerminal,
@@ -37,6 +30,16 @@ import {
   startFactoryWatcher,
   stopFactoryWatcher,
 } from '../../../services/factory/factory-watcher.js';
+import type {
+  FactoryGithubPort,
+  FactoryIssue,
+} from '../../../services/factory/github/factory-github.js';
+import { prNumberOf } from '../../../services/factory/github/factory-pull-requests.js';
+import type {
+  FactoryMergeOutcome,
+  FactoryProofCheck,
+  FactoryReplacedBy,
+} from '../../../services/factory/github/factory-pull-requests.js';
 import {
   createFactoryRunsRepository,
   factoryRunBranch,

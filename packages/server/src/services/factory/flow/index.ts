@@ -1,0 +1,28 @@
+/**
+ * The public entry of the factory's `flow` module (openspec
+ * factory-module-boundaries): the only file code outside the module imports.
+ */
+export {
+  BUILT_IN_FACTORY_FLOWS,
+  type FactoryFlow,
+  type FactoryFlowContext,
+  type FactoryFlowError,
+  type LoadFactoryFlowDeps,
+  flowReadsOf,
+  isMergeLane,
+  listFactoryFlows,
+  loadFactoryFlow,
+  readFactoryFlowDefinition,
+} from './factory-flow.js';
+export {
+  FACTORY_FLOW_INPUTS,
+  formatFactoryFlowProblems,
+  summarizeFactoryFlow,
+  validateFlowForIssuelessRun,
+} from './factory-flow-validation.js';
+export {
+  type ProjectAgentDefaults,
+  type ResolvedStepOptions,
+  type StepOverrides,
+  resolveStepOptions,
+} from './factory-step-options.js';

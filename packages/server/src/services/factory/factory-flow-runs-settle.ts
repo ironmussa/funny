@@ -25,8 +25,9 @@ import {
 import {
   formatFactoryFlowProblems,
   validateFlowForIssuelessRun,
-} from './factory-flow-validation.js';
-import type { FactoryFlow, FactoryFlowError } from './factory-flow.js';
+  type FactoryFlow,
+  type FactoryFlowError,
+} from './flow/index.js';
 import { threadsOf, type UpdateRunInput } from './runs/index.js';
 
 /** How a flow run's progress and end are written, for one `createFactoryFlowRuns`. */

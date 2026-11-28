@@ -41,9 +41,7 @@ import {
   type FactoryRunJob,
   type FlowTrace,
 } from './factory-flow-runs-support.js';
-import type { FactoryFlow } from './factory-flow.js';
 import type { QueueMember } from './factory-merge-queue.js';
-import { prNumberOf } from './factory-pull-requests.js';
 import { createFactoryQueuePort, type FactoryQueuePort } from './factory-queue-port.js';
 import { readWorkflowFiles } from './factory-readiness.js';
 import { getWatchedFactory, type projectAgentDefaults } from './factory-settings.js';
@@ -56,6 +54,8 @@ import {
   type WaitAfter,
 } from './factory-thread-waits.js';
 import { busyPathsOf, type FactorySplitDeps } from './factory-triage.js';
+import type { FactoryFlow } from './flow/index.js';
+import { prNumberOf } from './github/index.js';
 import {
   factoryRunBranch,
   threadsOf,

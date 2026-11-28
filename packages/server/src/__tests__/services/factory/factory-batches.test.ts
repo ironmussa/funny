@@ -7,9 +7,9 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 
 import {
   BATCH_TRANSITIONS,
-  createFactoryBatchesRepository,
   type FactoryBatchMember,
-} from '../../../services/factory/factory-batches.js';
+} from '../../../services/factory/landing/factory-batches.js';
+import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
 import { createTestDb } from '../../helpers/test-db.js';
 
 const batches = createFactoryBatchesRepository();

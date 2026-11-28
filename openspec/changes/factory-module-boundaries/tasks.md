@@ -32,11 +32,11 @@
 
 ## 5. Landing and proof
 
-- [ ] 5.1 Split `factory-batches.ts`: the batch types and the `FactoryBatchesRepository` interface stay with the queue; the drizzle implementation moves to `landing/store/`, the module's declared store adapter
-- [ ] 5.2 Move `landing` (`factory-merge-queue.ts`, `factory-batch-leader.ts`, `factory-batch-leader-steps.ts`, `factory-merge-lane.ts`, the batch files), add its index, update importers and tests
-- [ ] 5.3 Move the type `RegressionProofRecord` to `proof`; `runs` validates the stored JSON without importing it
-- [ ] 5.4 Move `proof` (`factory-proof-runner.ts`), add its index, update importers and tests
-- [ ] 5.5 Run lint, typecheck and the factory test suites; commit
+- [x] 5.1 Split `factory-batches.ts`: the batch types and the `FactoryBatchesRepository` interface stay with the queue; the drizzle implementation moves to `landing/store/`, the module's declared store adapter
+- [x] 5.2 Move `landing` (`factory-merge-queue.ts`, `factory-batch-leader.ts`, `factory-batch-leader-steps.ts`, `factory-merge-lane.ts`, the batch files), add its index, update importers and tests
+- [x] 5.3 Cut `proof` → `runs`: `factory-proof-runner.ts` imports the contract type `FactoryRegressionProof` itself
+- [x] 5.4 Move `proof` (`factory-proof-runner.ts`), add its index, update importers and tests
+- [x] 5.5 Run lint, typecheck and the factory test suites; commit
 
 ## 6. Roles and engine
 

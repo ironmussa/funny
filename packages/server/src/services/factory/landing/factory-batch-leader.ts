@@ -13,7 +13,7 @@
 
 import type { FailingCheck, IntegrationProvider } from '@funny/core/github-app';
 
-import { log } from '../../lib/logger.js';
+import { log } from '../../../lib/logger.js';
 import {
   checksFeedbackOf,
   conflictFeedback,

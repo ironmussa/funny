@@ -16,15 +16,15 @@ import type { IntegrationProvider } from '@funny/core/github-app';
 import { reviewAllowsMerge, type FactoryRunMetrics } from '@funny/shared/contracts/factory';
 
 import { log } from '../../lib/logger.js';
-import { createBatchLeader } from './factory-batch-leader.js';
-import type { FactoryBatchesRepository } from './factory-batches.js';
+import { prNumberOf } from './github/index.js';
 import {
+  createBatchLeader,
+  type FactoryBatchesRepository,
   createMergeQueue,
   type BatchOutcome,
   type BatchStats,
   type QueueMember,
-} from './factory-merge-queue.js';
-import { prNumberOf } from './github/index.js';
+} from './landing/index.js';
 import { factoryRunBranch, type FactoryRunView, type UpdateRunInput } from './runs/index.js';
 import { ciRunsOnQueueBranches, type WatchedFactory } from './settings/index.js';
 

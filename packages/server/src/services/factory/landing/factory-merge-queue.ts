@@ -36,7 +36,7 @@ import {
 } from '@funny/core/github-app';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
 
-import { log } from '../../lib/logger.js';
+import { log } from '../../../lib/logger.js';
 import type {
   FactoryBatch,
   FactoryBatchMember,

@@ -11,8 +11,8 @@
 import { reviewAllowsMerge, type FactoryReviewVerdict } from '@funny/shared/contracts/factory';
 import type { ActionResult, MergeOpts } from '@funny/workflows/compiler';
 
-import type { createMergeLane } from '../factory-merge-lane.js';
 import type { createFactoryReviewer } from '../factory-review.js';
+import type { createMergeLane } from '../landing/index.js';
 import type { ActionCore } from './core.js';
 import { MAX_MERGE_ROUNDS_TO_AGENT, MERGE_HOLD_REASONS, type SentBackMetadata } from './shared.js';
 

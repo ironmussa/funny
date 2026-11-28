@@ -1,0 +1,13 @@
+/**
+ * The public entry of the factory's `proof` module (openspec
+ * factory-module-boundaries): the only file code outside the module imports.
+ */
+export {
+  type FactoryProofDeps,
+  type ProofResultBody,
+  proofAllowsMerge,
+  proofCheckOf,
+  proofRecordOf,
+  proveOnRunner,
+  regressionTestRequired,
+} from './factory-proof-runner.js';

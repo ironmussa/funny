@@ -62,9 +62,9 @@ import {
 import { createStepThreads, runCommandStep } from './factory-action-provider/threads.js';
 import { createEarlyIntegration, createWorkspaceLock } from './factory-early-integration.js';
 import { createFactoryIntegrate } from './factory-integrate.js';
-import { createMergeLane } from './factory-merge-lane.js';
 import { createStacking } from './factory-stacking.js';
 import { createFactoryCiActions } from './github/index.js';
+import { createMergeLane } from './landing/index.js';
 import type { FactoryRunStage } from './runs/index.js';
 
 export {
@@ -86,8 +86,8 @@ export {
   type StepAgentBody,
   type StepOptionsEntry,
 } from './factory-action-provider/shared.js';
-export type { FactoryProofDeps } from './factory-proof-runner.js';
-export { regressionTestRequired } from './factory-proof-runner.js';
+export type { FactoryProofDeps } from './proof/index.js';
+export { regressionTestRequired } from './proof/index.js';
 
 export function createFactoryActionProvider(deps: FactoryActionProviderDeps): ActionProvider {
   const core = createActionCore(deps);

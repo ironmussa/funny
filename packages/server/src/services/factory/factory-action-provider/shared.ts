@@ -28,7 +28,6 @@ import { z } from 'zod';
 import type { StartedThread, StartThreadError } from '../../runner-thread-launcher.js';
 import type { ApprovalMove } from '../factory-approval-carry.js';
 import type { EarlyIntegration } from '../factory-early-integration.js';
-import { proofAllowsMerge, type FactoryProofDeps } from '../factory-proof-runner.js';
 import type { FactoryQueuePort } from '../factory-queue-port.js';
 import type { BlockerState } from '../factory-stacking.js';
 import type { KeptWorktree } from '../factory-thread-requests.js';
@@ -36,6 +35,7 @@ import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 import type { BusyPaths, FactorySplitDeps } from '../factory-triage.js';
 import type { ProjectAgentDefaults, ResolvedStepOptions, StepOverrides } from '../flow/index.js';
 import type { FactoryGithubPort, FactoryIssueText } from '../github/index.js';
+import { proofAllowsMerge, type FactoryProofDeps } from '../proof/index.js';
 import type { FactoryStepDeps } from '../runner-jobs/index.js';
 import {
   HIGH_RISK_HOLD,

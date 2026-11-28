@@ -24,7 +24,6 @@ import {
   NO_CHANGE_TRIAGE_LABEL,
   runReaderOf,
 } from './factory-action-provider.js';
-import { createFactoryBatchesRepository } from './factory-batches.js';
 import type { EarlyIntegration } from './factory-early-integration.js';
 import type { RunSettlement } from './factory-flow-runs-settle.js';
 import {
@@ -41,7 +40,6 @@ import {
   type FactoryRunJob,
   type FlowTrace,
 } from './factory-flow-runs-support.js';
-import type { QueueMember } from './factory-merge-queue.js';
 import { createFactoryQueuePort, type FactoryQueuePort } from './factory-queue-port.js';
 import { startSpecWriter } from './factory-spec.js';
 import type { BlockerState } from './factory-stacking.js';
@@ -54,6 +52,7 @@ import {
 import { busyPathsOf, type FactorySplitDeps } from './factory-triage.js';
 import type { FactoryFlow } from './flow/index.js';
 import { prNumberOf } from './github/index.js';
+import { createFactoryBatchesRepository, type QueueMember } from './landing/index.js';
 import {
   factoryRunBranch,
   threadsOf,

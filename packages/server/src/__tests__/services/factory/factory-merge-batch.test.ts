@@ -10,13 +10,16 @@ import { describe, expect, test } from 'bun:test';
 import type { BranchRules } from '@funny/core/github-app';
 import type { Batch, MemberOutcome } from '@funny/pipelines';
 
-import { createFactoryBatchesRepository } from '../../../services/factory/factory-batches.js';
 import { mergeAsBatch } from '../../../services/factory/factory-merge-batch.js';
-import type { MemberVerdict, QueueMember } from '../../../services/factory/factory-merge-queue.js';
 import {
   createFactoryQueuePort,
   type FactoryQueuePort,
 } from '../../../services/factory/factory-queue-port.js';
+import type {
+  MemberVerdict,
+  QueueMember,
+} from '../../../services/factory/landing/factory-merge-queue.js';
+import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
 import { createFakeHost } from '../../helpers/fake-integration.js';
 import { createTestDb } from '../../helpers/test-db.js';
 

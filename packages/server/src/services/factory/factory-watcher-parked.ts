@@ -13,14 +13,6 @@ import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../lib/logger.js';
 import { serverActivities } from '../activities/server-activities.js';
-import {
-  proofAllowsMerge,
-  proofCheckOf,
-  proofRecordOf,
-  proveOnRunner,
-  regressionTestRequired,
-  type FactoryProofDeps,
-} from './factory-proof-runner.js';
 import { runsPushedCommits } from './factory-thread-waits.js';
 import {
   cleanupMergedFor,
@@ -31,6 +23,14 @@ import {
 } from './factory-watcher-state.js';
 import { flowReadsOf, loadFactoryFlow } from './flow/index.js';
 import { blockedByGithubLimit, nextBlockedCiStep, prNumberOf } from './github/index.js';
+import {
+  proofAllowsMerge,
+  proofCheckOf,
+  proofRecordOf,
+  proveOnRunner,
+  regressionTestRequired,
+  type FactoryProofDeps,
+} from './proof/index.js';
 import {
   createFactoryRunsRepository,
   factoryRunBranch,

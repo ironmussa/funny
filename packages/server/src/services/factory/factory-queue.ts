@@ -36,10 +36,6 @@ import { err, errAsync, ok, okAsync, ResultAsync, type Result } from 'neverthrow
 
 import { log } from '../../lib/logger.js';
 import { scheduleProblem } from '../schedules.js';
-import {
-  createFactoryBatchesRepository,
-  type FactoryBatchesRepository,
-} from './factory-batches.js';
 import { createFactoryQueueFlows, flowRefusal, NOT_RUNNING_HERE } from './factory-queue-flows.js';
 import { createFactoryRunControl, releaseStoppedIssue } from './factory-run-control.js';
 import {
@@ -50,6 +46,7 @@ import {
 } from './factory-watcher.js';
 import { flowReadsOf, loadFactoryFlow } from './flow/index.js';
 import type { FactoryGithubPort, FactoryIssueDetail, FactoryRepoReader } from './github/index.js';
+import { createFactoryBatchesRepository, type FactoryBatchesRepository } from './landing/index.js';
 import { createFactoryRunsRepository, type FactoryRunView } from './runs/index.js';
 import {
   ciRunsOnQueueBranches,

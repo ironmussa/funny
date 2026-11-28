@@ -34,12 +34,12 @@ import type {
   StepAgentBody,
 } from './factory-action-provider.js';
 import { approvalMoveTitle, type ApprovalMove } from './factory-approval-carry.js';
-import type { FactoryBatchesRepository } from './factory-batches.js';
 import { specMarkdown } from './factory-spec.js';
 import type { KeptWorktree } from './factory-thread-requests.js';
 import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
 import type { FactoryFlowContext, FactoryFlow, FactoryFlowError } from './flow/index.js';
 import type { FactoryGithubPort, FactoryIssue } from './github/index.js';
+import type { FactoryBatchesRepository } from './landing/index.js';
 import type { FactoryStepDeps } from './runner-jobs/index.js';
 import {
   REOPENED_STEP,

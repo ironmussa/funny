@@ -13,7 +13,7 @@ import type { ActionResult, RegressionProofOpts } from '@funny/workflows/compile
 
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
-import type { createMergeLane } from '../factory-merge-lane.js';
+import type { createMergeLane } from '../landing/index.js';
 import {
   proofAllowsMerge,
   proofCheckOf,
@@ -21,7 +21,7 @@ import {
   proveOnRunner,
   regressionTestRequired,
   type ProofResultBody,
-} from '../factory-proof-runner.js';
+} from '../proof/index.js';
 import type { RegressionProofRecord } from '../runs/index.js';
 import type { ActionCore } from './core.js';
 import { heldProofRecord, proofFailed, proofUnavailable, type HeldProof } from './shared.js';

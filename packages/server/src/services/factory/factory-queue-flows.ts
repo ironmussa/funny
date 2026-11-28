@@ -21,7 +21,6 @@ import type {
 import { validateSecretName } from '@funny/shared/project-secrets';
 import { err, ok, okAsync, type Result } from 'neverthrow';
 
-import type { FactoryBatchesRepository } from './factory-batches.js';
 import type { FactoryQueueError } from './factory-queue.js';
 import type { FactoryTarget } from './factory-watcher.js';
 import {
@@ -36,6 +35,7 @@ import {
   readFactoryFlowDefinition,
 } from './flow/index.js';
 import type { FactoryGithubPort, FactoryRepoReader } from './github/index.js';
+import type { FactoryBatchesRepository } from './landing/index.js';
 import type { createFactoryRunsRepository } from './runs/index.js';
 import {
   lastMergeDriver,

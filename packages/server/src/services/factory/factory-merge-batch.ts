@@ -15,8 +15,8 @@
 
 import type { Batch } from '@funny/pipelines';
 
-import type { BatchStats, MemberVerdict, QueueMember } from './factory-merge-queue.js';
 import type { FactoryQueuePort, QueueGates } from './factory-queue-port.js';
+import type { BatchStats, MemberVerdict, QueueMember } from './landing/index.js';
 
 /** The run id of a gate holder (`<runId>/<node>/<visit>`). */
 const runIdOf = (holder: string) => holder.split('/')[0] ?? holder;

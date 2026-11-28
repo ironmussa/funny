@@ -463,7 +463,7 @@ export function ChangesToolbar({
   // control here is a git write, which is owner-only server-side.
   if (readOnly) {
     return (
-      <div className="border-sidebar-border flex items-center gap-1 border-b px-2 py-1">
+      <div className="border-sidebar-border flex items-center gap-1 overflow-x-auto border-b px-2 py-1">
         <RefreshButton onRefresh={refresh} loading={loading} />
         <ToolbarCount
           label={t('review.toolbarCount.files', { count: summaries.length })}
@@ -474,7 +474,7 @@ export function ChangesToolbar({
   }
 
   return (
-    <div className="border-sidebar-border flex items-center gap-1 border-b px-2 py-1">
+    <div className="border-sidebar-border flex items-center gap-1 overflow-x-auto border-b px-2 py-1">
       <RefreshButton onRefresh={refresh} loading={loading} />
       <PullFetchButtons
         onPull={handlePull}

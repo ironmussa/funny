@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 
 interface Props {
   label: string;
-  /** `detail` is a second, muted line under the option's label; `icon` sits before the label. */
+  /** `detail` is muted text after the option's label, on its line; `icon` sits before the label. */
   options: FilterOption[];
   selected: Set<string>;
   onToggle: (value: string) => void;
@@ -88,8 +88,8 @@ function FilterOptionRow({
         {isActive && <Check className="icon-2xs" />}
       </span>
       {opt.icon}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span>{opt.label}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2">
+        <span className="shrink-0 whitespace-nowrap">{opt.label}</span>
         {opt.detail && (
           <span className="text-muted-foreground text-2xs truncate font-mono">{opt.detail}</span>
         )}

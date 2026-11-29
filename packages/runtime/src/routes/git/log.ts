@@ -464,12 +464,18 @@ async function answerGraphLog(
   const excludeRefs = focus.value ? [] : await mergedBranchRefs(c, cwd, ghEnv, audience);
   const walk = focus.value ? { revisions: focus.value.revisions } : { all, excludeRefs };
   const [result, unpushedSet, unpulledSet] = await Promise.all([
-    traced(c, 'git.graph_log', ids, () => getGraphLog(cwd, { limit: limit + 1, skip, ...walk })),
+    traced(c, 'git.graph_log', ids, () =>
+      // A focus that hides a base ends its line on the commit it starts from.
+      getGraphLog(cwd, { limit: limit + 1, skip, ...walk, boundary: !!focus.value?.baseRef }),
+    ),
     fetchUnpushedSpanned(c, cwd, ids),
     fetchUnpulledSpanned(c, cwd, ids),
   ]);
   if (result.isErr()) return respondWithLog(c, result, unpushedSet, unpulledSet, limit);
-  const payload = buildLogPayload(result.value, unpushedSet, unpulledSet, limit);
+  // Boundary commits come after the last page's commits and are not paged.
+  const walked = result.value.filter((entry) => !entry.boundary);
+  const payload = buildLogPayload(walked, unpushedSet, unpulledSet, limit);
+  if (!payload.hasMore) payload.entries.push(...result.value.filter((entry) => entry.boundary));
   const entries = await enrichGraphRefsWithPullRequests(
     c,
     cwd,

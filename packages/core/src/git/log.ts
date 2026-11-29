@@ -66,6 +66,12 @@ export interface GitGraphLogEntry extends GitLogEntry {
   /** Parent commit hashes. 0 = root, 1 = normal, 2+ = merge commit. */
   parentHashes: string[];
   /**
+   * A commit just outside the walked revisions: the one a focused branch starts
+   * from (or merged in) on the base whose history is hidden. Shown as the end
+   * of the branch's line; its own parents are left out.
+   */
+  boundary?: true;
+  /**
    * Branch/tag refs decorating this commit, each tagged with its {@link GraphRefKind}.
    * The redundant symbolic refs `HEAD` and `origin/HEAD` are stripped — `HEAD`
    * just points at the checked-out branch (see {@link headBranch}) and
@@ -343,9 +349,17 @@ export function getGraphLog(
      * full ref names and `^<hash>` exclusions. Overrides `all`.
      */
     revisions?: readonly string[];
+    /**
+     * With `revisions` that exclude a base: also return the excluded commits the
+     * walked ones descend from, after the commits and marked `boundary`. Only
+     * when the page reaches the end of the walk: git also marks as boundaries
+     * the commits a page limit cuts off, which are not the base.
+     */
+    boundary?: boolean;
   } = {},
 ): ResultAsync<GitGraphLogEntry[], DomainError> {
   const { limit = 50, skip = 0, all = false, excludeRefs = [], revisions = [] } = opts;
+  const withBoundary = opts.boundary === true && revisions.length > 0;
   if (revisions.some((rev) => !isSafeGitRefArg(rev))) {
     return errAsync(badRequest('Invalid graph revision'));
   }
@@ -357,7 +371,8 @@ export function getGraphLog(
   // The displayed timestamp uses the COMMITTER date (%cI), not the author date:
   // rows are sorted by `--date-order` (committer timestamp), so their labels
   // remain monotonic even for rebased or cherry-picked commits.
-  const format = `%H%x1F%h%x1F%an%x1F%ae%x1F%at%x1F%cn%x1F%ce%x1F%cI%x1F%P%x1F%D%x1F%s%x1F%b%x1E`;
+  // `%m` comes first: `-` on a boundary commit, `>` on a walked one.
+  const format = `%m%x1F%H%x1F%h%x1F%an%x1F%ae%x1F%at%x1F%cn%x1F%ce%x1F%cI%x1F%P%x1F%D%x1F%s%x1F%b%x1E`;
   // `--decorate=full` keeps full ref paths in `%D` so parseRefs can classify
   // each ref as local/remote/tag without guessing from the `origin/` convention.
   const args = [
@@ -369,6 +384,7 @@ export function getGraphLog(
     String(limit),
   ];
   if (skip > 0) args.push(`--skip=${skip}`);
+  if (withBoundary) args.push('--boundary');
   // Exclude checkpoint refs before traversal so they neither create graph lanes
   // nor consume pagination slots. Commits reachable from normal branches remain.
   // `refs/funny/*` holds funny's own snapshots (rewind checkpoints, undo
@@ -388,12 +404,13 @@ export function getGraphLog(
       const result = await gitRead(args, { cwd, reject: false });
       // Empty repo (no commits yet) returns exit code 128 — treat as empty log
       if (result.exitCode !== 0 || !result.stdout.trim()) return [];
-      return result.stdout
+      const entries = result.stdout
         .split(RECORD_SEP)
         .map((record) => record.trim())
         .filter(Boolean)
-        .map((record) => {
+        .map((record): GitGraphLogEntry => {
           const [
+            mark,
             hash,
             shortHash,
             author,
@@ -419,11 +436,18 @@ export function getGraphLog(
             committedAt,
             message,
             body: body.trim(),
-            parentHashes: parents.trim() ? parents.trim().split(' ').filter(Boolean) : [],
+            // A boundary ends the line: what is under it is the hidden base.
+            parentHashes:
+              mark !== '-' && parents.trim() ? parents.trim().split(' ').filter(Boolean) : [],
             refs: refNames,
             headBranch,
+            ...(mark === '-' ? { boundary: true as const } : null),
           };
         });
+      if (!withBoundary) return entries;
+      const walked = entries.filter((entry) => !entry.boundary);
+      // A full page was cut by its limit: its boundaries are the next page's commits.
+      return walked.length >= limit ? walked : entries;
     })(),
     (error) => processError(String(error), 1, ''),
   );

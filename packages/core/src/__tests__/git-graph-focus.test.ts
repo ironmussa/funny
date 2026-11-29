@@ -108,4 +108,46 @@ describe('resolveGraphFocus', () => {
       expect((await resolveGraphFocus(repo, { branch: name })).isErr()).toBe(true);
     }
   });
+
+  describe('the commits a focused branch starts from', () => {
+    const boundaryLog = async (repo: string, limit: number, skip = 0) => {
+      const focus = (
+        await resolveGraphFocus(repo, { branch: 'lane', base: 'main' })
+      )._unsafeUnwrap();
+      return (
+        await getGraphLog(repo, { limit, skip, revisions: focus.revisions, boundary: true })
+      )._unsafeUnwrap();
+    };
+
+    it('come after the branch commits, marked as boundaries and without parents', async () => {
+      const log = await boundaryLog(initRepo(), 50);
+      const boundaries = log.filter((entry) => entry.boundary);
+      // Where the lane forked (m1) and what it merged in from the base (m2).
+      expect(boundaries.map((entry) => entry.message).sort()).toEqual(['m1', 'm2']);
+      expect(boundaries.every((entry) => entry.parentHashes.length === 0)).toBe(true);
+      const firstBoundary = log.findIndex((entry) => entry.boundary);
+      expect(log.slice(firstBoundary).every((entry) => entry.boundary)).toBe(true);
+      // Every parent of a shown commit is now in the list: no line is left hanging.
+      const shown = new Set(log.map((entry) => entry.hash));
+      const hanging = log.flatMap((entry) => entry.parentHashes).filter((p) => !shown.has(p));
+      expect(hanging).toEqual([]);
+    });
+
+    it('are left out of a page its limit cut: those are the next commits', async () => {
+      const page = await boundaryLog(initRepo(), 2);
+      expect(page).toHaveLength(2);
+      expect(page.some((entry) => entry.boundary)).toBe(false);
+    });
+
+    it('are not asked for without the option', async () => {
+      const repo = initRepo();
+      const focus = (
+        await resolveGraphFocus(repo, { branch: 'lane', base: 'main' })
+      )._unsafeUnwrap();
+      const log = (
+        await getGraphLog(repo, { limit: 50, revisions: focus.revisions })
+      )._unsafeUnwrap();
+      expect(log.some((entry) => entry.boundary)).toBe(false);
+    });
+  });
 });

@@ -119,6 +119,20 @@ const FAILED_JOB: ActionJob = {
 
 const RUNS = [run(1), run(2, { conclusion: 'failure' })];
 
+// cmdk (the multi-select filters) scrolls the active option into view; happy-dom has no layout.
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+
+/** Picks a Select option the way a pointer does (base-ui selects on pointer up). */
+async function pickOption(triggerId: string, optionId: string) {
+  fireEvent.click(screen.getByTestId(triggerId));
+  const option = await screen.findByTestId(optionId);
+  fireEvent.pointerDown(option, { pointerType: 'mouse', button: 0 });
+  fireEvent.mouseDown(option, { button: 0 });
+  fireEvent.pointerUp(option, { pointerType: 'mouse', button: 0 });
+  fireEvent.mouseUp(option, { button: 0 });
+  fireEvent.click(option);
+}
+
 function renderTab(props: Partial<Parameters<typeof ActionsTab>[0]> = {}) {
   return renderWithProviders(
     <ActionsTab projectId="project-1" currentBranch="feat/x" visible {...props} />,
@@ -145,10 +159,57 @@ describe('ActionsTab', () => {
     expect(screen.getByTestId('actions-run-1')).toBeTruthy();
     expect(screen.getByTestId('actions-run-2')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('actions-scope-all'));
+    await pickOption('actions-filter-branch', 'actions-filter-branch-all');
     await flushAsyncUpdates();
 
     expect(api.githubActionRuns).toHaveBeenLastCalledWith('project-1', { branch: null });
+    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('All branches');
+
+    // The picker lists the branches by name, the pane's first: back to it.
+    await pickOption('actions-filter-branch', 'actions-filter-branch-option-feat/x');
+    await flushAsyncUpdates();
+
+    // Its runs are still cached, so nothing is asked again.
+    expect(api.githubActionRuns).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('feat/x');
+    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
+  });
+
+  test('the filters narrow the loaded runs by state, workflow, trigger and person, and Clear resets them', async () => {
+    const octo = { login: 'octocat', avatar_url: 'https://x/a.png' };
+    api.githubActionRuns.mockReturnValue(
+      okAsync({
+        runs: [
+          run(1, { name: 'CI', event: 'push', actor: octo }),
+          run(2, { name: 'CI', event: 'push', conclusion: 'failure' }),
+          run(3, { name: 'Security Audit', event: 'schedule' }),
+        ],
+        total_count: 3,
+        hasMore: false,
+      }),
+    );
+    renderTab();
+    await flushAsyncUpdates();
+
+    await pickOption('actions-filter-status', 'actions-filter-status-failed');
+    await flushAsyncUpdates();
+    expect(screen.queryByTestId('actions-run-1')).toBeNull();
+    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
+    expect(screen.queryByTestId('actions-run-3')).toBeNull();
+    expect(screen.getByTestId('actions-count')).toHaveTextContent('1/3');
+
+    fireEvent.click(screen.getByTestId('actions-filter-clear'));
+    fireEvent.click(screen.getByTestId('actions-filter-event'));
+    fireEvent.click(await screen.findByTestId('actions-filter-event-option-schedule'));
+    await flushAsyncUpdates();
+    expect(screen.queryByTestId('actions-run-1')).toBeNull();
+    expect(screen.getByTestId('actions-run-3')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('actions-filter-clear'));
+    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
+    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
+    expect(screen.getByTestId('actions-run-3')).toBeTruthy();
+    expect(screen.queryByTestId('actions-filter-clear')).toBeNull();
   });
 
   test('without a branch it lists every branch', async () => {
@@ -171,6 +232,28 @@ describe('ActionsTab', () => {
     expect<unknown>(getDataLayer().queryClient.getQueryData(['github-rate-limited'])).toBe(false);
   });
 
+  test('a run shows who triggered it and links its commit to GitHub', async () => {
+    api.githubActionRuns.mockReturnValue(
+      okAsync({
+        runs: [run(3, { actor: { login: 'octocat', avatar_url: 'https://x/a.png' } })],
+        total_count: 1,
+        hasMore: false,
+      }),
+    );
+    renderTab();
+    await flushAsyncUpdates();
+
+    expect(screen.getByTestId('actions-run-actor-3')).toHaveTextContent('octocat');
+    const commit = screen.getByTestId('actions-run-commit-3');
+    expect(commit).toHaveAttribute('href', 'https://github.com/acme/repo/commit/abcdef1234');
+    expect(commit).toHaveAttribute('target', '_blank');
+    expect(commit).toHaveTextContent('abcdef1');
+    // The link is not inside the button that expands the run.
+    expect(screen.getByTestId('actions-run-title-3')).not.toContainElement(commit);
+    fireEvent.click(commit);
+    expect(api.githubActionJobs).not.toHaveBeenCalled();
+  });
+
   test("a hidden tab does not fetch an expanded run's jobs", async () => {
     const { rerender } = renderTab();
     await flushAsyncUpdates();
@@ -183,15 +266,22 @@ describe('ActionsTab', () => {
   test('offers a re-run only on a failed run, and not to a read-only viewer', async () => {
     const { unmount } = renderTab();
     await flushAsyncUpdates();
+    fireEvent.click(screen.getByTestId('actions-run-menu-1'));
+    await screen.findByTestId('actions-run-open-1');
     expect(screen.queryByTestId('actions-run-rerun-1')).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await flushAsyncUpdates();
 
-    fireEvent.click(screen.getByTestId('actions-run-rerun-2'));
+    fireEvent.click(screen.getByTestId('actions-run-menu-2'));
+    fireEvent.click(await screen.findByTestId('actions-run-rerun-2'));
     await flushAsyncUpdates();
     expect(api.githubRerunFailedJobs).toHaveBeenCalledWith('project-1', 2);
     unmount();
 
     renderTab({ readOnly: true });
     await flushAsyncUpdates();
+    fireEvent.click(screen.getByTestId('actions-run-menu-2'));
+    await screen.findByTestId('actions-run-open-2');
     expect(screen.queryByTestId('actions-run-rerun-2')).toBeNull();
   });
 

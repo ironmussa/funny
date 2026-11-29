@@ -40,6 +40,13 @@ export function repoActionsUrl(runs: readonly ActionRun[]): string | null {
   return url && at > 0 ? `${url.slice(0, at)}/actions` : null;
 }
 
+/** The run's commit on GitHub, from its run URL (`…/<owner>/<repo>/actions/runs/<id>`). */
+export function runCommitUrl(run: ActionRun): string | null {
+  const at = run.html_url.indexOf('/actions/runs/');
+  if (at <= 0 || !run.head_sha) return null;
+  return `${run.html_url.slice(0, at)}/commit/${run.head_sha}`;
+}
+
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 
 /** A finished run with a failed job, the case GitHub's "Re-run failed jobs" covers. */
@@ -50,4 +57,57 @@ export function canRerunFailed(run: ActionRun): boolean {
 /** A finished job or step that failed. */
 export function isFailed(item: { status: ActionStatus; conclusion: CICheckConclusion }): boolean {
   return item.status === 'completed' && FAILED.has(item.conclusion ?? '');
+}
+
+/** The run states the Actions tab filters by. */
+export type ActionRunStatusFilter = 'all' | 'failed' | 'success' | 'running';
+
+/** What the Actions tab narrows its loaded runs by (the branch scope is asked of GitHub). */
+export interface ActionRunFilters {
+  status: ActionRunStatusFilter;
+  /** Workflow names (`CI`, `Security Audit`); none selected is every workflow. */
+  workflows: string[];
+  /** Triggers (`push`, `schedule`, …); none selected is every trigger. */
+  events: string[];
+  /** Logins of who triggered the run; none selected is everyone. */
+  actors: string[];
+}
+
+export const EMPTY_ACTION_RUN_FILTERS: ActionRunFilters = {
+  status: 'all',
+  workflows: [],
+  events: [],
+  actors: [],
+};
+
+export function hasActiveActionRunFilters(filters: ActionRunFilters): boolean {
+  return (
+    filters.status !== 'all' ||
+    filters.workflows.length > 0 ||
+    filters.events.length > 0 ||
+    filters.actors.length > 0
+  );
+}
+
+function matchesStatus(run: ActionRun, status: ActionRunStatusFilter): boolean {
+  if (status === 'all') return true;
+  if (status === 'running') return run.status !== 'completed';
+  if (status === 'failed') return isFailed(run);
+  return run.status === 'completed' && run.conclusion === 'success';
+}
+
+/** The runs that pass every filter, in their order. */
+export function filterActionRuns(
+  runs: readonly ActionRun[],
+  filters: ActionRunFilters,
+): ActionRun[] {
+  const pick = (selected: string[], value: string | undefined) =>
+    selected.length === 0 || (value !== undefined && selected.includes(value));
+  return runs.filter(
+    (run) =>
+      matchesStatus(run, filters.status) &&
+      pick(filters.workflows, run.name) &&
+      pick(filters.events, run.event) &&
+      pick(filters.actors, run.actor?.login),
+  );
 }

@@ -3,23 +3,25 @@ import { ChevronRight, CircleDashed, ExternalLink, GitPullRequest, RotateCcw } f
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ActionsFilters } from '@/components/ActionsFilters';
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { BranchBadge } from '@/components/BranchBadge';
 import { CommitHash } from '@/components/CommitHash';
+import { ListRowMenu } from '@/components/ListRowMenu';
 import { CheckIcon, MergeStatus, ReviewDecisionBadge } from '@/components/PRSummaryCard';
 import {
   TabToolbar,
   TabToolbarExternalLink,
   TabToolbarRefresh,
-  TabToolbarSpacer,
 } from '@/components/review-pane/TabToolbar';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/toast';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { rerunFailedJobs } from '@/data/github-actions/actions';
 import { useActionJobLog, useActionJobs, useActionRuns } from '@/data/github-actions/hooks';
@@ -30,18 +32,18 @@ import { createAnsiConverter } from '@/lib/ansi-to-html';
 import { sortChecks } from '@/lib/ci-checks';
 import {
   canRerunFailed,
+  EMPTY_ACTION_RUN_FILTERS,
+  filterActionRuns,
+  hasActiveActionRunFilters,
+  type ActionRunFilters,
   formatActionDuration,
   isFailed,
   jobDurationMs,
   repoActionsUrl,
+  runCommitUrl,
   runDurationMs,
 } from '@/lib/github-actions';
-import {
-  listRowActionBusyClassName,
-  listRowActionClassName,
-  listRowClassName,
-  listRowTitleClassName,
-} from '@/lib/list-row-styles';
+import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
 import { shortTimeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
@@ -53,8 +55,6 @@ import { whilePending } from '@/lib/while-pending';
  * check summary (which also counts checks from apps other than Actions) sits on
  * top and opens into the full check list.
  */
-
-type Scope = 'branch' | 'all';
 
 interface ActionsTabProps {
   projectId: string;
@@ -76,8 +76,10 @@ export function ActionsTab({
   readOnly = false,
 }: ActionsTabProps) {
   const { t } = useTranslation();
-  const [scope, setScope] = useState<Scope>('branch');
-  const branch = scope === 'branch' && currentBranch ? currentBranch : null;
+  // `undefined` follows the pane's branch; a picked branch, or `null` for every branch, stays.
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  const [filters, setFilters] = useState<ActionRunFilters>(EMPTY_ACTION_RUN_FILTERS);
+  const branch = picked === undefined ? (currentBranch ?? null) : picked;
   const { page, loading, error, rateLimited } = useActionRuns(
     projectId || undefined,
     branch,
@@ -98,8 +100,10 @@ export function ActionsTab({
     refreshActionRuns(projectId, branch);
     if (prNumber) void fetchPRDetail(projectId, prNumber, { force: true });
   };
-  const runs = page?.runs ?? [];
-  const actionsUrl = repoActionsUrl(runs);
+  const allRuns = page?.runs ?? [];
+  const runs = filterActionRuns(allRuns, filters);
+  const filtered = hasActiveActionRunFilters(filters);
+  const actionsUrl = repoActionsUrl(allRuns);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="actions-tab">
@@ -116,15 +120,23 @@ export function ActionsTab({
             data-testid="actions-open-github"
           />
         )}
-        <ScopeToggle
-          scope={branch ? 'branch' : 'all'}
+        <ActionsFilters
+          runs={allRuns}
+          projectId={projectId}
+          branch={branch}
           currentBranch={currentBranch}
-          onScopeChange={setScope}
+          onBranchChange={setPicked}
+          filters={filters}
+          onFiltersChange={setFilters}
         />
-        <TabToolbarSpacer />
+
         {rateLimited && <RateLimitedNotice />}
         <ToolbarCount
-          label={t('review.toolbarCount.runs', { count: runs.length })}
+          label={
+            filtered
+              ? `${runs.length}/${allRuns.length}`
+              : t('review.toolbarCount.runs', { count: runs.length })
+          }
           testId="actions-count"
         />
       </TabToolbar>
@@ -137,6 +149,7 @@ export function ActionsTab({
         projectId={projectId}
         runs={runs}
         loaded={page !== undefined}
+        filtered={filtered}
         loading={loading}
         error={error}
         readOnly={readOnly}
@@ -154,10 +167,13 @@ function RunList({
   error,
   readOnly,
   visible,
+  filtered,
 }: {
   projectId: string;
   runs: ActionRun[];
   loaded: boolean;
+  /** A filter is on: an empty list says no run matches, not that there are none. */
+  filtered: boolean;
   loading: boolean;
   error: string | null;
   readOnly: boolean;
@@ -183,7 +199,14 @@ function RunList({
   }
   if (runs.length === 0) {
     return (
-      <EmptyState icon={CircleDashed} title={t('review.actions.noRuns', 'No workflow runs')} />
+      <EmptyState
+        icon={CircleDashed}
+        title={
+          filtered
+            ? t('review.actions.noMatchingRuns', 'No runs match the filters')
+            : t('review.actions.noRuns', 'No workflow runs')
+        }
+      />
     );
   }
   return (
@@ -359,77 +382,107 @@ function RunRow({
 
   return (
     <Collapsible open={open} onOpenChange={setOpen} data-testid={`actions-run-${run.id}`}>
-      <div className={cn(listRowClassName, 'items-center')}>
-        <CollapsibleTrigger asChild>
-          <button
-            type="button"
-            className="flex min-w-0 flex-1 items-start gap-2 text-left"
-            data-testid={`actions-run-toggle-${run.id}`}
-          >
-            <span className="mt-1">
-              <CheckIcon check={run} />
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className={cn(listRowTitleClassName, 'truncate')} title={run.display_title}>
-                {run.display_title}
-              </span>
-              <span className="text-muted-foreground flex min-w-0 items-center gap-1">
-                <span className="shrink truncate">{meta}</span>
-                {run.head_branch ? (
-                  <BranchBadge branch={run.head_branch} size="xs" className="shrink-[2]" />
-                ) : null}
-                <CommitHash hash={run.head_sha} />
-                {durationLabel ? <span className="shrink-0">· {durationLabel}</span> : null}
-              </span>
-            </span>
-          </button>
-        </CollapsibleTrigger>
-        <span className="text-muted-foreground shrink-0 tabular-nums">
-          {shortTimeAgo(run.created_at)}
-        </span>
-        {!readOnly && canRerunFailed(run) && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => void handleRerun()}
-                disabled={rerunning}
-                // oxlint-disable-next-line shadcn/require-static-classes -- listRowActionClassName is a static constant from list-row-styles
-                className={cn(listRowActionClassName, rerunning && listRowActionBusyClassName)}
-                aria-label={t('review.actions.rerun', 'Re-run failed jobs')}
-                data-testid={`actions-run-rerun-${run.id}`}
-              >
-                <RotateCcw className={cn('icon-sm', rerunning && 'animate-spin')} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="left">
-              {t('review.actions.rerun', 'Re-run failed jobs')}
-            </TooltipContent>
-          </Tooltip>
-        )}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <a
-              href={run.html_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t('review.actions.openRun', 'Open run on GitHub')}
-              className={listRowActionClassName}
-              data-testid={`actions-run-open-${run.id}`}
+      <div className={listRowClassName}>
+        <div className="flex min-w-0 flex-1 items-start gap-2">
+          {/* The icon and title expand the run; the meta line below holds links. */}
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="flex min-w-0 shrink-0 items-start pt-1"
+              aria-label={run.display_title}
+              data-testid={`actions-run-toggle-${run.id}`}
             >
-              <ExternalLink className="icon-sm" />
-            </a>
-          </TooltipTrigger>
-          <TooltipContent side="left">
+              <CheckIcon check={run} />
+            </button>
+          </CollapsibleTrigger>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className={cn(listRowTitleClassName, 'truncate text-left')}
+                title={run.display_title}
+                tabIndex={-1}
+                data-testid={`actions-run-title-${run.id}`}
+              >
+                {run.display_title}
+              </button>
+            </CollapsibleTrigger>
+            <RunMeta run={run} meta={meta} durationLabel={durationLabel} />
+          </span>
+        </div>
+        <ListRowMenu
+          testId={`actions-run-menu-${run.id}`}
+          time={shortTimeAgo(run.created_at)}
+          busy={rerunning}
+        >
+          {!readOnly && canRerunFailed(run) && (
+            <DropdownMenuItem
+              disabled={rerunning}
+              onClick={() => void handleRerun()}
+              data-testid={`actions-run-rerun-${run.id}`}
+            >
+              <RotateCcw />
+              {t('review.actions.rerun', 'Re-run failed jobs')}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            onClick={() => window.open(run.html_url, '_blank', 'noopener,noreferrer')}
+            data-testid={`actions-run-open-${run.id}`}
+          >
+            <ExternalLink />
             {t('review.actions.openRun', 'Open run on GitHub')}
-          </TooltipContent>
-        </Tooltip>
+          </DropdownMenuItem>
+        </ListRowMenu>
       </div>
       <CollapsibleContent>
         {open && <RunJobs projectId={projectId} run={run} visible={visible} />}
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+/**
+ * Under a run's title: workflow and trigger, who triggered it, its branch, its
+ * commit (a link to the commit on GitHub) and how long it took.
+ */
+function RunMeta({
+  run,
+  meta,
+  durationLabel,
+}: {
+  run: ActionRun;
+  meta: string;
+  durationLabel: string | null;
+}) {
+  const { t } = useTranslation();
+  const commitUrl = runCommitUrl(run);
+  return (
+    <span className="text-muted-foreground flex min-w-0 items-center gap-1">
+      <span className="shrink truncate">{meta}</span>
+      {run.actor ? (
+        <span className="flex min-w-0 shrink-[3]" data-testid={`actions-run-actor-${run.id}`}>
+          <AuthorBadge name={run.actor.login} avatarUrl={run.actor.avatar_url} />
+        </span>
+      ) : null}
+      {run.head_branch ? (
+        <BranchBadge branch={run.head_branch} size="xs" className="shrink-[2]" />
+      ) : null}
+      {commitUrl ? (
+        <a
+          href={commitUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('review.actions.openCommit', 'Open commit on GitHub')}
+          className="hover:text-foreground shrink-0 hover:underline"
+          data-testid={`actions-run-commit-${run.id}`}
+        >
+          <CommitHash hash={run.head_sha} />
+        </a>
+      ) : (
+        <CommitHash hash={run.head_sha} />
+      )}
+      {durationLabel ? <span className="shrink-0">· {durationLabel}</span> : null}
+    </span>
   );
 }
 
@@ -545,48 +598,6 @@ function JobLog({ projectId, jobId }: { projectId: string; jobId: number }) {
 }
 
 // ── Toolbar ─────────────────────────────────────────────────
-
-/** Lists the runs of the pane's branch, or of every branch. */
-function ScopeToggle({
-  scope,
-  currentBranch,
-  onScopeChange,
-}: {
-  scope: Scope;
-  currentBranch?: string;
-  onScopeChange: (scope: Scope) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <ToggleGroup
-      size="sm"
-      value={[scope]}
-      onValueChange={([value]) => {
-        if (value === 'branch' || value === 'all') onScopeChange(value);
-      }}
-      className="h-6"
-    >
-      <ToggleGroupItem
-        value="branch"
-        disabled={!currentBranch}
-        size="xs"
-        truncate
-        className="max-w-40"
-        title={currentBranch}
-        data-testid="actions-scope-branch"
-      >
-        {currentBranch ? (
-          <BranchBadge branch={currentBranch} size="xs" variant="plain" />
-        ) : (
-          t('review.actions.thisBranch', 'This branch')
-        )}
-      </ToggleGroupItem>
-      <ToggleGroupItem value="all" size="xs" data-testid="actions-scope-all">
-        {t('review.actions.allBranches', 'All branches')}
-      </ToggleGroupItem>
-    </ToggleGroup>
-  );
-}
 
 function RateLimitedNotice() {
   const { t } = useTranslation();

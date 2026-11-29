@@ -68,6 +68,21 @@ describe('WorktreeSettings refresh', () => {
     expect(mockListBranches).toHaveBeenCalledTimes(2);
   });
 
+  test('a worktree with no thread shows when it was created, swapping with its ⋮ on hover', async () => {
+    mockListWorktrees.mockReturnValueOnce(
+      okAsync([main, { ...feature, createdAtMs: Date.now() - 3 * 24 * 60 * 60 * 1000 }]),
+    );
+    renderSettings();
+
+    const trigger = await screen.findByTestId('worktree-menu-feature-x');
+    const cell = trigger.closest('.group\\/swap') as HTMLElement;
+    expect(cell).not.toBeNull();
+    expect(cell.firstElementChild).toHaveClass('group-hover:opacity-0');
+    expect(cell.firstElementChild?.textContent?.trim()).toBeTruthy();
+    // The main checkout has no creation date: its ⋮ only shows on hover.
+    expect(screen.getByTestId('worktree-menu-master').closest('.group\\/swap')).toBeNull();
+  });
+
   test('a failed load shows the error in place of the list, not as a banner', async () => {
     mockListWorktrees.mockReturnValueOnce(
       errAsync({ message: 'No runner connected. Check that your runner is online.' }),
@@ -83,16 +98,15 @@ describe('WorktreeSettings refresh', () => {
     expect(screen.getAllByText(/No runner connected/)).toHaveLength(1);
   });
 
-  test('the link icon beside delete opens a worktree in the system file manager', async () => {
+  test('the ⋮ menu opens a worktree in the system file manager', async () => {
     mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
     mockOpenDirectory.mockReturnValue(okAsync({ ok: true }));
     renderSettings();
 
+    fireEvent.click(await screen.findByTestId('worktree-menu-feature-x'));
     const open = await screen.findByTestId('worktree-open-directory-feature-x');
-    // Grouped with the delete action, like the toolbar's icons.
-    const actions = screen.getByTestId('worktree-actions-feature-x');
-    expect(actions).toContainElement(open);
-    expect(actions).toContainElement(screen.getByTestId('worktree-delete-feature-x'));
+    expect(screen.getByTestId('worktree-delete-feature-x')).toBeInTheDocument();
+    // The path is in neither the row nor the menu (the row's tooltip carries it).
     expect(screen.queryByText('/repo/.worktrees/feature-x')).not.toBeInTheDocument();
     fireEvent.click(open);
 

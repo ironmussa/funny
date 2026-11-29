@@ -148,7 +148,8 @@ export function IssueFilterBar({
 
   return (
     <div
-      className="border-sidebar-border flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5"
+      // One line that scrolls sideways when the pane is narrow, like the History filters.
+      className="border-sidebar-border flex items-center gap-1.5 overflow-x-auto border-b px-2 py-1.5 *:shrink-0"
       data-testid="issues-filter-bar"
     >
       {leading}

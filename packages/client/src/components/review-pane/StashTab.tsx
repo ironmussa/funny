@@ -1,27 +1,21 @@
-import { Archive, ArchiveRestore, FileCode, Loader2, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, FileCode, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
 import { FileTree } from '@/components/FileTree';
+import { ListRowMenu } from '@/components/ListRowMenu';
 import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import type { UseStashStateResult } from '@/hooks/use-stash-state';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
-import {
-  listRowActionBusyClassName,
-  listRowActionClassName,
-  listRowDestructiveActionClassName,
-  listRowClassName,
-  listRowTitleClassName,
-} from '@/lib/list-row-styles';
+import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
@@ -279,8 +273,7 @@ function stashTitle(message: string): string {
 }
 
 /**
- * One stash in the list: opens its detail; pop (latest only, and only on the
- * branch it was made on) and drop appear on hover.
+ * One stash in the list: opens its detail; pop and discard are in its ⋮ menu.
  */
 function StashRow({
   entry,
@@ -326,12 +319,20 @@ function StashRow({
       }}
       data-testid={`stash-entry-${idx}`}
     >
+      {/* Icon, title, then its branch right after the title (like the worktree rows). */}
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
+          <Archive
+            className="icon-xs text-muted-foreground"
+            aria-hidden
+            data-testid={`stash-icon-${idx}`}
+          />
+        </span>
         <span className={cn(listRowTitleClassName, 'min-w-0 truncate')}>
           {stashTitle(entry.message)}
         </span>
-        <div className="text-muted-foreground ml-auto flex max-w-[60%] min-w-0 shrink-0 items-center gap-1.5 text-xs">
-          {branch && (
+        {branch && (
+          <span className="flex max-w-[60%] min-w-0 shrink-0 items-center">
             <BranchBadge
               branch={branch}
               size="xs"
@@ -339,50 +340,54 @@ function StashRow({
               highlightLabel={t('review.stashCurrentBranch', 'Current')}
               data-testid={`stash-branch-${idx}`}
             />
-          )}
-          <span className="shrink-0">{timeAgo(entry.createdAt, t, now)}</span>
-        </div>
+          </span>
+        )}
       </div>
-      <ButtonGroup data-testid={`stash-actions-${idx}`}>
-        <StashPopButton
-          idx={idx}
-          otherBranch={otherBranch}
-          busy={stashPopInProgress}
-          disabled={stashPopInProgress || isAgentRunning}
-          onPop={onPop}
-        />
-        <StashDropButton
-          idx={idx}
-          dropping={stashDropInProgress === idx}
-          disabled={!!stashDropInProgress || isAgentRunning}
-          onRequestDrop={onRequestDrop}
-        />
-      </ButtonGroup>
+      <StashRowMenu
+        idx={idx}
+        time={timeAgo(entry.createdAt, t, now)}
+        otherBranch={otherBranch}
+        popping={stashPopInProgress && idx === '0'}
+        dropping={stashDropInProgress === idx}
+        popDisabled={stashPopInProgress || isAgentRunning}
+        dropDisabled={!!stashDropInProgress || isAgentRunning}
+        onPop={onPop}
+        onRequestDrop={onRequestDrop}
+      />
     </div>
   );
 }
 
-/** Pop the stash back into the working tree; only the latest (`stash@{0}`) can be popped. */
-function StashPopButton({
+/**
+ * The row's ⋮ menu: pop (only the latest stash, and only on the branch it was
+ * made on; otherwise the item is disabled and says why) and discard (the
+ * caller confirms).
+ */
+function StashRowMenu({
   idx,
+  time,
   otherBranch,
-  busy,
-  disabled,
+  popping,
+  dropping,
+  popDisabled,
+  dropDisabled,
   onPop,
+  onRequestDrop,
 }: {
   idx: string;
+  /** The stash's age: the ⋮ takes its place on hover. */
+  time: string;
   otherBranch?: string;
-  busy: boolean;
-  disabled: boolean;
+  popping: boolean;
+  dropping: boolean;
+  popDisabled: boolean;
+  dropDisabled: boolean;
   onPop: () => void;
+  onRequestDrop: (idx: string) => void;
 }) {
   const { t } = useTranslation();
-  // A stash that cannot be popped here (made on another branch, or not the
-  // latest) keeps the row's icon color and stays hoverable, so its tooltip can
-  // say why; `aria-disabled` blocks the click. A real `disabled` would dim it
-  // and, through `pointer-events-none`, hide that tooltip.
   const blocked = !!otherBranch || idx !== '0';
-  const label = otherBranch
+  const popLabel = otherBranch
     ? t('review.popStashOtherBranch', {
         branch: otherBranch,
         defaultValue: `Made on ${otherBranch}: switch to that branch to pop it`,
@@ -391,68 +396,24 @@ function StashPopButton({
       ? t('review.popStash', 'Pop stash')
       : t('review.popStashOnlyLatest', 'Only the latest stash can be popped');
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={label}
-          // oxlint-disable-next-line shadcn/require-static-classes -- listRowActionClassName is a static constant from list-row-styles
-          className={cn(listRowActionClassName, busy && idx === '0' && listRowActionBusyClassName)}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (!blocked) onPop();
-          }}
-          disabled={disabled}
-          aria-disabled={blocked || undefined}
-          data-testid={`stash-pop-${idx}`}
-        >
-          {busy && idx === '0' ? (
-            <Loader2 className="icon-sm animate-spin" />
-          ) : (
-            <ArchiveRestore className="icon-sm" />
-          )}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** Ask to discard the stash (the caller confirms). */
-function StashDropButton({
-  idx,
-  dropping,
-  disabled,
-  onRequestDrop,
-}: {
-  idx: string;
-  dropping: boolean;
-  disabled: boolean;
-  onRequestDrop: (idx: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={t('review.dropStash', 'Discard stash')}
-          // oxlint-disable shadcn/require-static-classes -- listRowActionClassName and listRowActionBusyClassName are static constants from list-row-styles
-          className={cn(listRowDestructiveActionClassName, dropping && listRowActionBusyClassName)}
-          // oxlint-enable shadcn/require-static-classes
-          onClick={(e) => {
-            e.stopPropagation();
-            onRequestDrop(idx);
-          }}
-          disabled={disabled}
-          data-testid={`stash-drop-${idx}`}
-        >
-          {dropping ? <Loader2 className="icon-sm animate-spin" /> : <Trash2 className="icon-sm" />}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="top">{t('review.dropStash', 'Discard stash')}</TooltipContent>
-    </Tooltip>
+    <ListRowMenu testId={`stash-menu-${idx}`} time={time} busy={popping || dropping}>
+      <DropdownMenuItem
+        disabled={blocked || popDisabled}
+        onClick={onPop}
+        data-testid={`stash-pop-${idx}`}
+      >
+        <ArchiveRestore />
+        {popLabel}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        variant="destructive"
+        disabled={dropDisabled}
+        onClick={() => onRequestDrop(idx)}
+        data-testid={`stash-drop-${idx}`}
+      >
+        <Trash2 />
+        {t('review.dropStash', 'Discard stash')}
+      </DropdownMenuItem>
+    </ListRowMenu>
   );
 }

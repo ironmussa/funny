@@ -658,6 +658,15 @@ describe('IssuesTab and the issue factory', () => {
     expect(box(2)).toHaveClass('opacity-0');
   });
 
+  test('the filters stay on one line and scroll sideways, like the History filters', async () => {
+    showIssues([issue(1)]);
+    await screen.findByTestId('issue-item-1');
+
+    const bar = screen.getByTestId('issues-filter-bar');
+    expect(bar).toHaveClass('overflow-x-auto', '*:shrink-0');
+    expect(bar).not.toHaveClass('flex-wrap');
+  });
+
   test('a selection replaces the filters above the issues with its actions', async () => {
     showIssues([issue(1)]);
     await screen.findByTestId('issue-item-1');

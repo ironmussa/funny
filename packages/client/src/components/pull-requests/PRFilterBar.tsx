@@ -107,7 +107,8 @@ export function PRFilterBar({
   return (
     <div
       className={cn(
-        'flex flex-wrap items-center gap-1.5',
+        // One line that scrolls sideways when the pane is narrow, like the History filters.
+        'flex items-center gap-1.5 overflow-x-auto *:shrink-0',
         showBorder && 'border-sidebar-border border-b px-2 py-1.5',
         className,
       )}

@@ -412,7 +412,7 @@ function IssuesSelectAll({ selection }: { selection: IssueSelection }) {
         ? 'checked'
         : 'indeterminate';
   return (
-    <span className="icon-base ml-1 grid shrink-0 place-items-center">
+    <span className="icon-sm ml-1 grid shrink-0 place-items-center">
       <TriCheckbox
         state={state}
         onToggle={selection.toggleAll}
@@ -517,16 +517,21 @@ function IssueRow({
   const { t } = useTranslation();
   const factoryRun = factory.active ? factory.latestRun.get(issue.number) : undefined;
   return (
-    <div className={listRowClassName} data-testid={`issue-item-${issue.number}`}>
+    <div
+      // Multi-line row: the state icon stays by the title's first line.
+      // oxlint-disable-next-line shadcn/require-static-classes -- listRowClassName is a static constant from list-row-styles
+      className={cn(listRowClassName, 'items-start py-2.5')}
+      data-testid={`issue-item-${issue.number}`}
+    >
       {canSelectIssue(factory, issue) ? (
         <IssueSelectToggle
           issueNumber={issue.number}
-          icon={<IssueStateIcon state={issue.state} className="icon-base" />}
+          icon={<IssueStateIcon state={issue.state} className="icon-sm" />}
           checked={selected}
           onToggle={onToggle}
         />
       ) : (
-        <IssueStateIcon state={issue.state} className="icon-base mt-0.5 shrink-0" />
+        <IssueStateIcon state={issue.state} className="icon-sm mt-[3px] shrink-0" />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* As on GitHub: the title, its labels right after it on the same line… */}

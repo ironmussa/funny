@@ -140,7 +140,7 @@ export function IssueSelectToggle({
   const { t } = useTranslation();
   return (
     <span
-      className="group/select icon-base relative mt-0.5 shrink-0"
+      className="group/select icon-sm relative mt-[3px] shrink-0"
       data-testid={`issue-select-toggle-${issueNumber}`}
     >
       <span

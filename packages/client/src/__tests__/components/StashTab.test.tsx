@@ -4,11 +4,7 @@ import { fireEvent, screen } from '@testing-library/react';
 
 import { StashTab } from '@/components/review-pane/StashTab';
 import { stashBranch, type UseStashStateResult } from '@/hooks/use-stash-state';
-import {
-  listRowActionBusyClassName,
-  listRowActionClassName,
-  listRowClassName,
-} from '@/lib/list-row-styles';
+import { listRowClassName } from '@/lib/list-row-styles';
 
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
@@ -60,42 +56,76 @@ function renderStash(overrides?: Partial<UseStashStateResult>) {
   );
 }
 
+async function openStashMenu(idx: string) {
+  fireEvent.click(screen.getByTestId(`stash-menu-${idx}`));
+  return screen.findByTestId(`stash-pop-${idx}`);
+}
+
 describe('StashTab rows', () => {
-  test('use the shared list row and hide their actions until hover', () => {
+  test("use the shared list row; the ⋮ menu takes the date's place on hover", async () => {
     renderStash();
 
     const row = screen.getByTestId('stash-entry-0');
     for (const cls of listRowClassName.split(' ')) expect(row).toHaveClass(cls);
+    // An icon leads the row; the branch chip follows the title, not pushed to the right.
+    const content = screen.getByTestId('stash-icon-0').closest('div') as HTMLElement;
+    expect(content).toContainElement(screen.getByTestId('stash-branch-0'));
+    expect(screen.getByTestId('stash-branch-0').parentElement).not.toHaveClass('ml-auto');
 
-    // The discard button swaps the hover color for red; the reveal-on-hover classes are shared.
-    const reveal = listRowActionClassName.split(' ').filter((cls) => cls.includes('opacity'));
-    for (const testId of ['stash-pop-0', 'stash-drop-0']) {
-      const action = screen.getByTestId(testId);
-      for (const cls of reveal) expect(action).toHaveClass(cls);
-    }
+    // As in the sidebar's thread rows: the date and the ⋮ share one cell, and
+    // hovering the row fades the date out and the ⋮ in.
+    const trigger = screen.getByTestId('stash-menu-0');
+    const cell = trigger.closest('.group\\/swap') as HTMLElement;
+    expect(cell).not.toBeNull();
+    const time = cell.firstElementChild as HTMLElement;
+    expect(time).toHaveClass('group-hover:opacity-0');
+    expect(time.textContent?.trim()).toBeTruthy();
+    expect(trigger.parentElement).toHaveClass('opacity-0', 'group-hover:opacity-100');
+    expect(screen.queryByTestId('stash-pop-0')).not.toBeInTheDocument();
+
+    await openStashMenu('0');
+    expect(screen.getByTestId('stash-drop-0')).toBeInTheDocument();
   });
 
-  test('keeps a running action visible while it works', () => {
+  test('keeps the ⋮ on screen with a spinner while an action works', () => {
     renderStash({ stashDropInProgress: '0' });
 
-    const drop = screen.getByTestId('stash-drop-0');
-    expect(drop).toBeDisabled();
-    for (const cls of listRowActionBusyClassName.split(' ')) expect(drop).toHaveClass(cls);
+    const trigger = screen.getByTestId('stash-menu-0');
+    expect(trigger.querySelector('.animate-spin')).not.toBeNull();
+    expect(trigger.parentElement).toHaveClass('opacity-100!');
   });
 
-  test('a disabled action stays hidden until hover instead of showing dimmed', () => {
-    // The pop is disabled while an agent runs; the Button's `disabled:opacity-50`
-    // used to beat `opacity-0` and leave it on screen.
+  test('pops the latest stash and asks to discard from the menu', async () => {
+    const onPop = vi.fn(async () => {});
+    const onRequestDrop = vi.fn();
+    const stash = stashState({ handleStashPop: onPop });
+    renderWithProviders(
+      <StashTab
+        stash={stash}
+        currentBranch="main"
+        isAgentRunning={false}
+        onRequestDrop={onRequestDrop}
+      />,
+    );
+
+    fireEvent.click(await openStashMenu('0'));
+    expect(onPop).toHaveBeenCalledTimes(1);
+
+    await openStashMenu('0');
+    fireEvent.click(screen.getByTestId('stash-drop-0'));
+    expect(onRequestDrop).toHaveBeenCalledWith('0');
+    // A click in the menu does not open the stash's detail.
+    expect(stash.setSelectedStashIndex).not.toHaveBeenCalled();
+  });
+
+  test('disables both actions while an agent runs', async () => {
     renderWithProviders(
       <StashTab stash={stashState()} currentBranch="main" isAgentRunning onRequestDrop={vi.fn()} />,
     );
 
-    for (const testId of ['stash-pop-0', 'stash-drop-0']) {
-      const action = screen.getByTestId(testId);
-      expect(action).toBeDisabled();
-      expect(action).toHaveClass('disabled:opacity-0', 'group-hover:disabled:opacity-50');
-      expect(action).not.toHaveClass('disabled:opacity-50');
-    }
+    const pop = await openStashMenu('0');
+    expect(pop).toHaveAttribute('data-disabled');
+    expect(screen.getByTestId('stash-drop-0')).toHaveAttribute('data-disabled');
   });
 });
 
@@ -130,7 +160,7 @@ describe('StashTab other branches', () => {
     expect(screen.queryByText('Other branches')).not.toBeInTheDocument();
   });
 
-  test('cannot pop a stash made on another branch, even the latest', () => {
+  test('cannot pop a stash made on another branch, even the latest', async () => {
     const onPop = vi.fn(async () => {});
     renderStash({
       handleStashPop: onPop,
@@ -139,13 +169,13 @@ describe('StashTab other branches', () => {
       otherBranchStashGroups: [{ branch: 'feat/x', entries: [other] }],
     });
 
-    const pop = screen.getByTestId('stash-pop-0');
-    // Blocked, not disabled: it keeps its color and its tooltip explains why.
-    expect(pop).toHaveAttribute('aria-disabled', 'true');
-    expect(pop).toHaveAccessibleName('Made on feat/x: switch to that branch to pop it');
+    const pop = await openStashMenu('0');
+    // The item stays in the menu, disabled, and says why.
+    expect(pop).toHaveAttribute('data-disabled');
+    expect(pop).toHaveTextContent('Made on feat/x: switch to that branch to pop it');
     fireEvent.click(pop);
     expect(onPop).not.toHaveBeenCalled();
-    expect(screen.getByTestId('stash-drop-0')).toBeEnabled();
+    expect(screen.getByTestId('stash-drop-0')).not.toHaveAttribute('data-disabled');
   });
 
   test('shows the plain empty state when there are no stashes at all', () => {

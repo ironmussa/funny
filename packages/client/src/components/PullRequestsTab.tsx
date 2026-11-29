@@ -8,23 +8,21 @@ import { BranchBadge } from '@/components/BranchBadge';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { PRCompactIdentity } from '@/components/pull-requests/PRCompactIdentity';
-import { PRCreateThreadButton } from '@/components/pull-requests/PRCreateThreadButton';
 import {
   PRFilterBar,
   EMPTY_PR_FILTERS,
   hasActivePRFilters,
   type PRFilterState,
 } from '@/components/pull-requests/PRFilterBar';
+import { PRRowMenu } from '@/components/pull-requests/PRRowMenu';
 import {
   TabToolbar,
   TabToolbarExternalLink,
   TabToolbarRefresh,
-  TabToolbarSpacer,
 } from '@/components/review-pane/TabToolbar';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { LabelBadge } from '@/components/ui/label-badge';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { applyPRMetadata } from '@/data/git-status/actions';
@@ -38,7 +36,8 @@ import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { listRowClassName } from '@/lib/list-row-styles';
-import { resolveThreadBranch } from '@/lib/utils';
+import { shortTimeAgo } from '@/lib/thread-utils';
+import { cn, resolveThreadBranch } from '@/lib/utils';
 import {
   useThreadId,
   useThreadBranch,
@@ -96,32 +95,30 @@ function PullRequestRow({
     : pr;
 
   return (
-    <div className={listRowClassName} data-testid={`pr-item-${pr.number}`}>
+    <div
+      // Multi-line row: the menu stays by the title line.
+      // oxlint-disable-next-line shadcn/require-static-classes -- listRowClassName is a static constant from list-row-styles
+      className={cn(listRowClassName, 'items-start py-2.5')}
+      data-testid={`pr-item-${pr.number}`}
+    >
       <PRCompactIdentity
         pr={compactPr}
         projectId={projectId}
         onTitleClick={() => onOpen(pr)}
         showStateBadge
+        showMergeLine={false}
+        showUpdated={false}
+        showStats={false}
         numberTestId={`pr-number-link-${pr.number}`}
         titleTestId={`pr-item-open-${pr.number}`}
-        mergeLineTestId={`pr-merge-line-${pr.number}`}
         metaTestId={`pr-meta-${pr.number}`}
         statusTestId={`pr-status-${pr.number}`}
-        contentAfterMerge={
-          pr.labels.length > 0 ? (
-            <div className="flex flex-wrap gap-1">
-              {pr.labels.map((label) => (
-                <LabelBadge key={label.name} color={label.color}>
-                  {label.name}
-                </LabelBadge>
-              ))}
-            </div>
-          ) : null
-        }
       />
-      <PRCreateThreadButton
+      <PRRowMenu
         prNumber={pr.number}
+        url={pr.html_url}
         branch={pr.head.ref}
+        time={pr.updated_at ? shortTimeAgo(pr.updated_at) : undefined}
         onCreateThread={onCreateThread}
       />
     </div>
@@ -174,10 +171,9 @@ function PullRequestsToolbar({
         onStateChange={onStateChange}
         showState
         showBorder={false}
-        className="min-w-max flex-nowrap"
+        // Only the filters scroll sideways; refresh, the GitHub link and the count stay in view.
+        className="min-w-0 flex-1"
       />
-
-      <TabToolbarSpacer />
 
       <ToolbarCount label={t('review.toolbarCount.pullRequests', { count })} testId="prs-count" />
     </TabToolbar>

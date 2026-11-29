@@ -309,23 +309,31 @@ describe('PullRequestsTab', () => {
     expect(screen.queryByTestId('prs-branch-focus-indicator')).not.toBeInTheDocument();
     expect(screen.getByTestId('prs-state-trigger')).toHaveTextContent('Open');
     // The list renders when the query resolves, after the request is made.
-    expect((await screen.findAllByText(/Updated/)).length).toBeGreaterThan(0);
-    expect(screen.getByText('Last commit by')).toBeInTheDocument();
+    expect(await screen.findByText('Last commit by')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
-    const mergeLine = screen.getByTestId('pr-merge-line-52');
+    // The list row leaves out the "wants to merge … into … from …" line.
+    expect(screen.queryByText(/wants to merge/)).not.toBeInTheDocument();
+    // The last update shows in the row's ⋮ slot, not in the meta line.
+    expect(screen.getByTestId('pr-meta-52')).not.toHaveTextContent('Updated');
+    expect(screen.getByTestId('pr-menu-52')).toBeInTheDocument();
     await waitFor(() => {
-      expect(mergeLine).toHaveTextContent('argenisleon wants to merge 2 commits into');
+      expect(screen.getByTestId('pr-status-52')).toHaveTextContent('Ready to merge');
     });
-    expect(mergeLine).toHaveTextContent('qa');
-    expect(mergeLine).toHaveTextContent('from');
-    expect(mergeLine).toHaveTextContent('other-branch');
-    expect(screen.getByTestId('pr-meta-52')).toHaveTextContent('Updated');
-    await waitFor(() => {
-      expect(screen.getByTestId('pr-status-52')).toHaveTextContent('+103');
-    });
-    expect(screen.getByTestId('pr-status-52')).toHaveTextContent('-37');
-    expect(screen.getByTestId('pr-status-52')).toHaveTextContent('2');
-    expect(screen.getByTestId('pr-status-52')).toHaveTextContent('Ready to merge');
+    // The list row leaves out the diff stats (files, lines added and deleted).
+    expect(screen.getByTestId('pr-status-52')).not.toHaveTextContent('+103');
+    expect(screen.getByTestId('pr-status-52')).not.toHaveTextContent('-37');
     expect(screen.queryByTestId('pr-diff-link-52')).not.toBeInTheDocument();
+
+    // Refresh and the GitHub link stay in view: only the filters scroll sideways.
+    const filters = screen.getByTestId('prs-filter-bar');
+    expect(filters).toHaveClass('min-w-0', 'flex-1', 'overflow-x-auto');
+    expect(filters).not.toContainElement(screen.getByTestId('prs-refresh'));
+    await waitFor(() => {
+      expect(screen.getByTestId('prs-open-github')).toHaveAttribute(
+        'href',
+        'https://github.com/acme/repo/pulls',
+      );
+    });
+    expect(filters).not.toContainElement(screen.getByTestId('prs-open-github'));
   });
 });

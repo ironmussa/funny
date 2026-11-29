@@ -15,10 +15,11 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ListRowMenu } from '@/components/ListRowMenu';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -27,15 +28,12 @@ import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
+import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { api } from '@/lib/api';
-import {
-  listRowActionBusyClassName,
-  listRowActionClassName,
-  listRowClassName,
-  listRowDestructiveActionClassName,
-} from '@/lib/list-row-styles';
+import { listRowClassName } from '@/lib/list-row-styles';
 import { useThreadsForProject } from '@/lib/thread-selectors';
+import { timeAgo } from '@/lib/thread-utils';
 import { toastError } from '@/lib/toast-error';
 import { cn } from '@/lib/utils';
 import { withCleanup } from '@/lib/while-pending';
@@ -52,6 +50,8 @@ interface WorktreeInfo {
   branch?: string;
   commit: string;
   isMain: boolean;
+  /** When a linked worktree was created; absent for the main checkout. */
+  createdAtMs?: number;
 }
 
 function normalizePath(path: string): string {
@@ -107,7 +107,7 @@ function lastActivity(threads: Thread[]): string {
 /**
  * The order the list shows worktrees in: the main checkout, then those whose
  * agent is working, then the rest with threads by latest activity, then the
- * ones no thread works in. Stable within each rank.
+ * ones no thread works in, newest first (by creation). Stable within each rank.
  */
 function orderWorktrees(
   worktrees: WorktreeInfo[],
@@ -125,8 +125,12 @@ function orderWorktrees(
       index,
       rank: rank(wt),
       at: lastActivity(threadsByWorktree.get(wt.path) ?? []),
+      created: wt.createdAtMs ?? 0,
     }))
-    .sort((a, b) => a.rank - b.rank || b.at.localeCompare(a.at) || a.index - b.index)
+    .sort(
+      (a, b) =>
+        a.rank - b.rank || b.at.localeCompare(a.at) || b.created - a.created || a.index - b.index,
+    )
     .map(({ wt }) => wt);
 }
 
@@ -231,15 +235,19 @@ function WorktreeCard({
   readOnly: boolean;
 }) {
   const { t } = useTranslation();
+  const now = useMinuteTick();
   const rowKey = worktreeLabel(worktree);
   const hasThreads = threads.length > 0;
+  // A thread row carries its own date; a worktree with no thread shows when it was created.
+  const createdAgo =
+    !hasThreads && worktree.createdAtMs ? timeAgo(worktree.createdAtMs, t, now) : undefined;
   return (
     <div
       // oxlint-disable-next-line shadcn/require-static-classes -- listRowClassName is a static constant from list-row-styles
       className={cn(
         listRowClassName,
         // Thread rows bring the sidebar's own padding; a worktree with no thread is one line.
-        hasThreads ? 'px-1 py-1' : 'items-center py-1.5',
+        hasThreads && 'px-1 py-1',
         active && 'bg-sidebar-selected hover:bg-sidebar-selected',
       )}
       aria-current={active || undefined}
@@ -268,62 +276,38 @@ function WorktreeCard({
           )}
         </div>
       )}
+      {readOnly && createdAgo && (
+        <span
+          className="text-muted-foreground shrink-0 text-xs tabular-nums"
+          data-testid={`worktree-created-${rowKey}`}
+        >
+          {createdAgo}
+        </span>
+      )}
       {!readOnly && (
-        <ButtonGroup data-testid={`worktree-actions-${rowKey}`}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t('sidebar.openDirectory')}
-                onClick={async () => {
-                  const result = await api.openDirectory({ path: worktree.path });
-                  if (result.isErr()) toastError(result.error);
-                }}
-                // oxlint-disable-next-line shadcn/require-static-classes -- listRowActionClassName is a static constant from list-row-styles
-                className={listRowActionClassName}
-                data-testid={`worktree-open-directory-${rowKey}`}
-              >
-                <ExternalLink className="icon-sm" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="top" variant="mono">
-              {worktree.path}
-              {worktree.isMain && (
-                <span className="text-muted-foreground block font-sans">
-                  {t('worktreeSettings.mainDescription')}
-                </span>
-              )}
-            </TooltipContent>
-          </Tooltip>
+        <ListRowMenu testId={`worktree-menu-${rowKey}`} time={createdAgo} busy={removing}>
+          <DropdownMenuItem
+            onClick={async () => {
+              const result = await api.openDirectory({ path: worktree.path });
+              if (result.isErr()) toastError(result.error);
+            }}
+            data-testid={`worktree-open-directory-${rowKey}`}
+          >
+            <ExternalLink />
+            {t('sidebar.openDirectory')}
+          </DropdownMenuItem>
           {!worktree.isMain && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('dialog.deleteWorktree')}
-                  onClick={onRemove}
-                  disabled={removing}
-                  // oxlint-disable shadcn/require-static-classes -- listRowActionClassName and listRowActionBusyClassName are static constants from list-row-styles
-                  className={cn(
-                    listRowDestructiveActionClassName,
-                    removing && listRowActionBusyClassName,
-                  )}
-                  // oxlint-enable shadcn/require-static-classes
-                  data-testid={`worktree-delete-${rowKey}`}
-                >
-                  {removing ? (
-                    <Loader2 className="icon-sm animate-spin" />
-                  ) : (
-                    <Trash2 className="icon-sm" />
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="left">{t('dialog.deleteWorktree')}</TooltipContent>
-            </Tooltip>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={removing}
+              onClick={onRemove}
+              data-testid={`worktree-delete-${rowKey}`}
+            >
+              <Trash2 />
+              {t('dialog.deleteWorktree')}
+            </DropdownMenuItem>
           )}
-        </ButtonGroup>
+        </ListRowMenu>
       )}
     </div>
   );

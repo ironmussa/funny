@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { mocked } from '@funny/test-kit';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { WorktreesPanel } from '@/components/review-pane/panels/WorktreesPanel';
@@ -129,8 +129,9 @@ describe('Worktrees sidebar', () => {
     renderWithProviders(<WorktreesPanel />);
     const label = await screen.findByTestId('worktree-detached-1234567');
     expect(label).toHaveTextContent('1234567');
-    // The path is no longer a row of its own; the open-directory icon carries it.
-    expect(screen.getByTestId('worktree-open-directory-1234567')).toBeInTheDocument();
+    // The path is no longer a row of its own; the row's ⋮ menu carries it.
+    fireEvent.click(screen.getByTestId('worktree-menu-1234567'));
+    expect(await screen.findByTestId('worktree-open-directory-1234567')).toBeInTheDocument();
   });
 
   test('distinguishes the main checkout from the active linked worktree', async () => {
@@ -147,10 +148,9 @@ describe('Worktrees sidebar', () => {
     expect(screen.getByTestId('worktree-row-main')).toContainElement(
       screen.getByTestId('worktree-main-icon'),
     );
-    // It can be opened, but not deleted: its actions hold only the open icon.
-    expect(screen.getByTestId('worktree-actions-main')).toContainElement(
-      screen.getByTestId('worktree-open-directory-main'),
-    );
+    // It can be opened, but not deleted: its menu holds only the open action.
+    fireEvent.click(screen.getByTestId('worktree-menu-main'));
+    expect(await screen.findByTestId('worktree-open-directory-main')).toBeInTheDocument();
     expect(screen.queryByTestId('worktree-delete-main')).not.toBeInTheDocument();
     expect(screen.queryByTestId('worktree-badge-main')).not.toBeInTheDocument();
     // The active worktree shows as a selected row (like the sidebar's selected
@@ -229,14 +229,27 @@ describe('Worktrees sidebar', () => {
     expect(screen.getByTestId('thread-pr-badge-t-wt')).toHaveTextContent('440');
   });
 
-  test('orders the main checkout, then working threads, then by activity, then worktrees with no thread', async () => {
+  test('orders the main checkout, then working threads, then by activity, then worktrees with no thread, newest first', async () => {
     mocked(api.listWorktrees).mockReturnValue(
       okAsync([
-        { path: '/second/orphan', branch: 'orphan', commit: 'a1', isMain: false },
+        {
+          path: '/second/orphan',
+          branch: 'orphan',
+          commit: 'a1',
+          isMain: false,
+          createdAtMs: Date.parse('2026-01-01T00:00:00Z'),
+        },
         { path: '/second/old', branch: 'old', commit: 'a2', isMain: false },
         { path: '/second', branch: 'main', commit: 'a3', isMain: true },
         { path: '/second/recent', branch: 'recent', commit: 'a4', isMain: false },
         { path: '/second/busy', branch: 'busy', commit: 'a5', isMain: false },
+        {
+          path: '/second/orphan-new',
+          branch: 'orphan-new',
+          commit: 'a6',
+          isMain: false,
+          createdAtMs: Date.parse('2026-06-01T00:00:00Z'),
+        },
       ]),
     );
     seedProjectThreads({
@@ -275,6 +288,8 @@ describe('Worktrees sidebar', () => {
       'worktree-row-busy',
       'worktree-row-recent',
       'worktree-row-old',
+      // Worktrees with no thread: the newest first.
+      'worktree-row-orphan-new',
       'worktree-row-orphan',
     ]);
     // A worktree no thread works in says so, its name in the same column as the titles.

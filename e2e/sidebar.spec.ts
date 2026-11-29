@@ -6,8 +6,8 @@ test.describe('2. Sidebar', () => {
 
     await expect(page.getByTestId('sidebar-search')).toBeVisible();
     await expect(page.getByTestId('app-sidebar-view-grid')).toBeVisible();
-    await expect(page.getByTestId('app-sidebar-view-analytics')).toBeVisible();
-    await expect(page.getByTestId('app-sidebar-preferences')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-more')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-user-menu')).toBeVisible();
   });
 
   test('2.2 Global sidebar collapses to icons and expands again', async ({ authedPage: page }) => {
@@ -45,18 +45,21 @@ test.describe('2. Sidebar', () => {
 
   test('2.7 Navigate to /analytics', async ({ authedPage: page }) => {
     await waitForSidebar(page);
+    await page.getByTestId('app-sidebar-more').click();
     await page.getByTestId('app-sidebar-view-analytics').click();
     await expect(page).toHaveURL(/\/analytics/);
   });
 
   test('2.8 Add project navigates to /new', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-add-project').click();
+    await page.getByTestId('app-sidebar-project-switcher').click();
+    await page.getByTestId('app-sidebar-project-add').click();
     await expect(page).toHaveURL(/\/new/);
   });
 
   test('2.19 Settings gear icon opens dialog', async ({ authedPage: page }) => {
     await waitForSidebar(page);
+    await page.getByTestId('app-sidebar-user-menu').click();
     await page.getByTestId('app-sidebar-preferences').click();
 
     // Settings dialog should open

@@ -191,7 +191,7 @@ test.describe('15. WebSocket & Real-Time', () => {
     await page.waitForTimeout(4000);
 
     // The app should still be functional
-    await expect(page.getByTestId('app-sidebar-preferences')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-user-menu')).toBeVisible();
 
     // A new WS instance should have been created (reconnection)
     const wsCount = await page.evaluate(() => {

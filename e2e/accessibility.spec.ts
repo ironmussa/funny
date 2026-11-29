@@ -18,9 +18,9 @@ test.describe('A. Accessibility', () => {
       'app-sidebar-view-kanban',
       'app-sidebar-view-threads',
       'app-sidebar-view-grid',
-      'app-sidebar-view-analytics',
-      'sidebar-add-project',
-      'app-sidebar-preferences',
+      'app-sidebar-more',
+      'app-sidebar-project-switcher',
+      'app-sidebar-user-menu',
     ];
 
     for (const testId of icons) {
@@ -66,6 +66,7 @@ test.describe('A. Accessibility', () => {
 
   test('A.3 Focus returns on dialog close', async ({ authedPage: page }) => {
     // Open settings dialog
+    await page.getByTestId('app-sidebar-user-menu').click();
     const settingsBtn = page.getByTestId('app-sidebar-preferences');
     await settingsBtn.click();
 

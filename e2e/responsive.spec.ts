@@ -51,9 +51,7 @@ test.describe('C. Responsive / Viewport', () => {
     await page.waitForLoadState('networkidle');
 
     // App should still be functional, possibly with collapsed sidebar
-    await expect(
-      page.getByTestId('app-sidebar-preferences').or(page.locator('body')),
-    ).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-user-menu').or(page.locator('body'))).toBeVisible();
 
     // No JavaScript errors
     const errors: string[] = [];

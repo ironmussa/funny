@@ -61,6 +61,7 @@ test.describe('B. Keyboard Shortcuts', () => {
   });
 
   test('B.5 Escape in settings dialog closes it', async ({ authedPage: page }) => {
+    await page.getByTestId('app-sidebar-user-menu').click();
     await page.getByTestId('app-sidebar-preferences').click();
     await expect(page.getByTestId('settings-dialog-save')).toBeVisible();
 

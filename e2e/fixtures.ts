@@ -317,7 +317,7 @@ export { expect };
 export async function waitForSidebar(page: Page) {
   // Wait for either a project item or the "no projects" CTA
   await page
-    .locator('[data-testid="app-sidebar-preferences"]')
+    .locator('[data-testid="app-sidebar-user-menu"]')
     .waitFor({ state: 'visible', timeout: 10000 });
 }
 

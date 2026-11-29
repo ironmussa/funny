@@ -53,7 +53,7 @@ test.describe('18. Edge Cases & UX', () => {
     // During loading, should show skeleton or loading indicator
     // After loading completes, sidebar should be functional
     await waitForSidebar(page);
-    await expect(page.getByTestId('app-sidebar-preferences')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-user-menu')).toBeVisible();
   });
 
   test('18.8 Browser back/forward navigation', async ({ authedPage: page, api, tempRepo }) => {
@@ -107,7 +107,7 @@ test.describe('18. Edge Cases & UX', () => {
 
     // App should handle gracefully without crashing
     // Sidebar should still be functional
-    await expect(page.getByTestId('app-sidebar-preferences')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-user-menu')).toBeVisible();
   });
 
   test('18.4 Multiple projects in sidebar', async ({ api, authedPage: page, tempRepo }) => {

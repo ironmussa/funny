@@ -4,7 +4,7 @@
 
 ### Sidebar
 
-`sidebar-search`, `sidebar-kanban`, `app-sidebar-view-grid`, `app-sidebar-view-analytics`, `sidebar-add-project`, `sidebar-no-projects-cta`, `app-sidebar-logout`, `app-sidebar-preferences`, `archive-thread-cancel`, `archive-thread-confirm`, `delete-thread-cancel`, `delete-thread-confirm`, `rename-project-input`, `rename-project-cancel`, `rename-project-confirm`, `delete-project-cancel`, `delete-project-confirm`
+`sidebar-search`, `sidebar-kanban`, `app-sidebar-view-grid`, `app-sidebar-view-analytics`, `sidebar-no-projects-cta`, `app-sidebar-logout`, `app-sidebar-preferences`, `archive-thread-cancel`, `archive-thread-confirm`, `delete-thread-cancel`, `delete-thread-confirm`, `rename-project-input`, `rename-project-cancel`, `rename-project-confirm`, `delete-project-cancel`, `delete-project-confirm`
 
 ### Project Item
 
@@ -101,7 +101,7 @@
 - [x] 2.5 Navigate to /kanban — Click `sidebar-kanban` navega a `/kanban`
 - [x] 2.6 Navigate to /grid — Click `app-sidebar-view-grid` navega a `/grid`
 - [x] 2.7 Navigate to /analytics — Click `app-sidebar-view-analytics` navega a `/analytics`
-- [x] 2.8 Add project navigates to /new — Click `sidebar-add-project` navega a `/new`
+- [x] 2.8 Add project navigates to /new — Click `app-sidebar-project-switcher` → `app-sidebar-project-add` navega a `/new`
 - [x] 2.9 Project accordion expand/collapse — Click `project-item-{id}` expande/colapsa threads
 - [x] 2.10 Project context menu - rename — `project-menu-rename` + `rename-project-input` + confirm/cancel
 - [x] 2.11 Project context menu - delete — `project-menu-delete` + confirm/cancel
@@ -112,7 +112,7 @@
 - [ ] 2.16 Running threads section — Threads running aparecen en seccion superior
 - [ ] 2.17 Project drag-and-drop reorder — Arrastrar `project-item-{id}` cambia posicion
 - [ ] 2.18 Automation inbox button — Click navega a `/inbox`
-- [x] 2.19 Settings gear icon — Click `app-sidebar-preferences` abre GeneralSettingsDialog
+- [x] 2.19 Settings gear icon — Click `app-sidebar-user-menu` → `app-sidebar-preferences` abre GeneralSettingsDialog
 - [x] 2.20 No projects CTA — `sidebar-no-projects-cta` visible cuando no hay proyectos
 
 ## 3. Gestion de Proyectos (AddProjectView) — `add-project.spec.ts`

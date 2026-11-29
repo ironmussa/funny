@@ -6,7 +6,7 @@ test.describe('1. Authentication & Bootstrap', () => {
 
     await expect(page.locator('#username')).toBeVisible();
     await expect(page.locator('#password')).toBeVisible();
-    await expect(page.getByTestId('app-sidebar-preferences')).not.toBeVisible();
+    await expect(page.getByTestId('app-sidebar-user-menu')).not.toBeVisible();
   });
 
   test('1.2 Bootstrap fetch reports deployment mode', async ({ request, baseURL }) => {

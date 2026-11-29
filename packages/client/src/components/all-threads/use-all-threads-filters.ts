@@ -18,7 +18,7 @@ export function useAllThreadsFilters(
   searchParams: URLSearchParams,
   setSearchParams: SetURLSearchParams,
   viewMode: 'list' | 'board',
-  // The project filter is the caller's: the project scope (`useProjectScope`), in the path.
+  // The project filter is the caller's: the one project of the project scope (`useProjectScope`), or none.
   project: { id: string | null; set: (projectId: string | null) => void },
 ) {
   const projectFilter = project.id;

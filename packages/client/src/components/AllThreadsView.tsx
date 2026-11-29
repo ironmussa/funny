@@ -22,7 +22,7 @@ import { useEscapeToLastThread } from '@/components/all-threads/use-escape-to-la
 import { useLoadMoreServerThreads } from '@/components/all-threads/use-load-more-server-threads';
 import { useGitStatusMaps } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useLoadedThreads, useProjectListTotals } from '@/data/threads/hooks';
+import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
 import { parseRoute } from '@/hooks/route-parser';
 import { useGitStatusScope } from '@/hooks/use-git-status-scope';
 import { useProjectScope } from '@/hooks/use-project-scope';
@@ -45,11 +45,11 @@ export function AllThreadsView() {
   // Filters and sorts by git state across every loaded thread.
   useGitStatusScope({ all: true, projectIds: Object.keys(threadsByProject) });
 
-  // View mode from the route: the list (`/list`, `/projects/<id>/list`), or the board.
+  // View mode from the route: the list (`/list`), or the board.
   // When ?status= param is present, force list view
   const viewMode: 'list' | 'board' =
     !searchParams.get('status') && parseRoute(location.pathname).kanban ? 'board' : 'list';
-  // The project filter is the project scope: the project in the path.
+  // The project filter is the project scope (`?projects=`): the one project picked, or none.
   const scope = useProjectScope();
   const filters = useAllThreadsFilters(searchParams, setSearchParams, viewMode, {
     id: scope.projectId,
@@ -105,7 +105,8 @@ export function AllThreadsView() {
 
   // Rows come from a live query over the threads collection: one project's
   // list, or every loaded project plus scratch.
-  const storeThreads = useLoadedThreads(projectFilter);
+  // Several picked projects narrow the list too; the filter above shows one or none.
+  const storeThreads = useLoadedThreadsIn(scope.projectIds);
 
   // Check if any relevant project has more threads on the server than loaded
   const scratchOnlyFilter = typeFilter.size === 1 && typeFilter.has('scratch');

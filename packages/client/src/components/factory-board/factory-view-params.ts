@@ -1,11 +1,10 @@
 /**
  * The factory view's filters and layout, kept in its search parameters so a
  * filtered view can be linked, survives a reload and follows back / forward
- * (like the threads view's `?project=` / `?status=` / `?search=`):
+ * (like the threads view's `?status=` / `?search=`):
  *
- * - `project` — project ids, comma separated, only for a filter on SEVERAL
- *   projects. One project is the project scope and goes in the path
- *   (`/projects/<id>/factory`, `lib/project-scope.ts`).
+ * - `projects` — the project scope (`lib/project-scope.ts`), shared with every
+ *   scoped view and written through `useProjectScope`, not here
  * - `status` — run states, comma separated
  * - `lane` — lane names (or `~none` for runs without a lane), comma separated
  * - `search` / `cs=1` — the text filter and its case sensitivity
@@ -18,6 +17,7 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useProjectScope } from '@/hooks/use-project-scope';
+import { PROJECTS_PARAM } from '@/lib/project-scope';
 import { type FactoryViewLayout, useFactoryViewStore } from '@/stores/factory-view-store';
 
 export interface FactoryViewFilters {
@@ -43,7 +43,7 @@ export function parseFactoryViewParams(params: URLSearchParams): FactoryViewFilt
     search: params.get('search') ?? '',
     caseSensitive: params.get('cs') === '1',
     states: readList(params, 'status'),
-    projectIds: readList(params, 'project'),
+    projectIds: readList(params, PROJECTS_PARAM),
     lanes: readList(params, 'lane'),
     activeOnly: params.get('active') === '1',
     layout: view === 'list' || view === 'board' || view === 'analytics' ? view : null,
@@ -64,7 +64,6 @@ export function applyFactoryViewPatch(
   if (patch.search !== undefined) writeValue(next, 'search', patch.search);
   if (patch.caseSensitive !== undefined) writeValue(next, 'cs', patch.caseSensitive ? '1' : null);
   if (patch.states !== undefined) writeValue(next, 'status', [...patch.states].join(','));
-  if (patch.projectIds !== undefined) writeValue(next, 'project', [...patch.projectIds].join(','));
   if (patch.lanes !== undefined) writeValue(next, 'lane', [...patch.lanes].join(','));
   if (patch.activeOnly !== undefined) writeValue(next, 'active', patch.activeOnly ? '1' : null);
   if (patch.layout !== undefined) writeValue(next, 'view', patch.layout);
@@ -82,13 +81,13 @@ export function useFactoryViewParams() {
   const scope = useProjectScope();
   const savedLayout = useFactoryViewStore((state) => state.layout);
   const saveLayout = useFactoryViewStore((state) => state.setLayout);
-  const { projectId: scopeProjectId, onScopedView, setProjectId: setScopeProjectId } = scope;
-  const filters = useMemo(() => {
-    const parsed = parseFactoryViewParams(params);
-    // One project is the scope (the path); several are this view's own filter.
-    if (parsed.projectIds.size > 1 || !scopeProjectId) return parsed;
-    return { ...parsed, projectIds: new Set([scopeProjectId]) };
-  }, [params, scopeProjectId]);
+  const { projectIds: scopeProjectIds, onScopedView, setProjectIds: setScopeProjectIds } = scope;
+  // The project filter is the project scope: the query on the factory's own
+  // route, the remembered pick beside a thread.
+  const filters = useMemo(
+    () => ({ ...parseFactoryViewParams(params), projectIds: new Set(scopeProjectIds) }),
+    [params, scopeProjectIds],
+  );
 
   const update = useCallback(
     (patch: FactoryViewPatch) => {
@@ -97,15 +96,13 @@ export function useFactoryViewParams() {
         setParams((current) => applyFactoryViewPatch(current, patch), { replace: true });
         return;
       }
-      // The project filter moves the scope: one navigation writes the path and the other filters.
+      // The project filter moves the scope: one navigation writes it and the other filters.
       const next = applyFactoryViewPatch(params, patch);
-      const single = patch.projectIds.size === 1 ? [...patch.projectIds][0]! : null;
-      if (patch.projectIds.size <= 1) next.delete('project');
-      setScopeProjectId(single, { search: next });
-      // Beside a thread the path is the thread's: only the query can change.
+      setScopeProjectIds([...patch.projectIds], { search: next });
+      // Beside a thread the scope is not in the URL: only the other filters are written.
       if (!onScopedView) setParams(next, { replace: true });
     },
-    [params, setParams, saveLayout, onScopedView, setScopeProjectId],
+    [params, setParams, saveLayout, onScopedView, setScopeProjectIds],
   );
 
   return { filters, layout: filters.layout ?? savedLayout, update };

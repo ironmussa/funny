@@ -3,7 +3,7 @@ import { useMemo, useCallback, useRef, useLayoutEffect, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useProjects } from '@/data/projects/hooks';
-import { useLoadedThreads } from '@/data/threads/hooks';
+import { useLoadedThreadsIn } from '@/data/threads/hooks';
 import { selectActivityThreads } from '@/data/threads/views';
 import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
@@ -47,9 +47,9 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
   const { t: _t } = useTranslation();
   const navigate = useStableNavigate();
   // Every loaded project list plus scratch, from a live query on the threads collection.
-  // With a project picked in the sidebar, only that project's threads.
-  const pickedProjectId = useSidebarProjectStore((s) => s.projectId);
-  const loadedThreads = useLoadedThreads(pickedProjectId);
+  // With projects picked in the global sidebar, only their threads.
+  const pickedProjectIds = useSidebarProjectStore((s) => s.projectIds);
+  const loadedThreads = useLoadedThreadsIn(pickedProjectIds);
   // Highlight follows the URL (or the focused grid cell while on /grid).
   const activeThreadId = useSidebarActiveThreadId();
   const projects = useProjects();
@@ -164,7 +164,9 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
         {totalCount > 5 && (
           <ViewAllButton
             onClick={() =>
-              navigate(buildPath(scopedViewPath('/list?sort=updated&origin=user', pickedProjectId)))
+              navigate(
+                buildPath(scopedViewPath('/list?sort=updated&origin=user', pickedProjectIds)),
+              )
             }
           />
         )}

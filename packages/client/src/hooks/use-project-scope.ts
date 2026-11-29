@@ -2,58 +2,70 @@ import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { parseRoute } from '@/hooks/route-parser';
-import {
-  legacyProjectOf,
-  scopedViewOf,
-  scopedViewPath,
-  withoutLegacyProject,
-} from '@/lib/project-scope';
+import { projectsOf, scopedViewOf, withProjects } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
+interface SetScopeOptions {
+  /** The query to give the scoped view with the new scope (so one navigation changes both). */
+  search?: URLSearchParams;
+  /** Add a history entry, so back undoes the pick. */
+  push?: boolean;
+}
+
 export interface ProjectScope {
-  /** The project the app is narrowed to, or null for every project. */
+  /** The projects the app is narrowed to; none for every project. */
+  projectIds: readonly string[];
+  /** The one project it is narrowed to, or null when none or several are picked. */
   projectId: string | null;
-  /** The location is a scoped view (`/kanban`, `/projects/<id>/kanban`): its path holds the scope. */
+  /** The location is a scoped view (`/kanban`): its query holds the scope. */
   onScopedView: boolean;
   /**
-   * Narrows to a project, or to every project (null). On a scoped view it
-   * moves to that project's path (`/projects/<id>/kanban`), with `search` as
-   * its query when given (so one navigation changes both), and replaces the
-   * history entry unless `push` is set.
+   * Narrows to some projects, or to every project (none). On a scoped view it
+   * rewrites the query (`?projects=a,b`), and replaces the history entry unless
+   * `push` is set.
    */
-  setProjectId: (
-    projectId: string | null,
-    options?: { search?: URLSearchParams; push?: boolean },
-  ) => void;
+  setProjectIds: (projectIds: readonly string[], options?: SetScopeOptions) => void;
+  /** Narrows to one project, or to every project (null). */
+  setProjectId: (projectId: string | null, options?: SetScopeOptions) => void;
 }
 
 /** The project scope (`lib/project-scope.ts`) of the current location. */
 export function useProjectScope(): ProjectScope {
   const { pathname, search, hash } = useLocation();
   const navigate = useNavigate();
-  const storedProjectId = useSidebarProjectStore((s) => s.projectId);
+  const storedProjectIds = useSidebarProjectStore((s) => s.projectIds);
   const route = useMemo(() => parseRoute(pathname), [pathname]);
   const view = scopedViewOf(route);
-  // A scoped view's path decides; an old `?project=` link counts until it is rewritten.
-  const projectId = view ? (route.projectId ?? legacyProjectOf(search)) : storedProjectId;
+  // A scoped view's URL decides; the older path form counts until it is rewritten.
+  const urlKey = view ? (route.projectId ?? projectsOf(search).join(',')) : null;
+  const projectIds = useMemo(
+    () => (urlKey === null ? storedProjectIds : urlKey.split(',').filter((id) => id !== '')),
+    [urlKey, storedProjectIds],
+  );
 
-  const setProjectId = useCallback<ProjectScope['setProjectId']>(
+  const setProjectIds = useCallback<ProjectScope['setProjectIds']>(
     (next, options) => {
-      useSidebarProjectStore.getState().setProjectId(next);
+      useSidebarProjectStore.getState().setProjectIds(next);
       if (!view) return;
       const query = options?.search ? `?${options.search}` : search;
       navigate(
-        {
-          pathname: buildPath(scopedViewPath(view, next)),
-          search: withoutLegacyProject(query),
-          hash,
-        },
+        { pathname: buildPath(view), search: withProjects(query, next), hash },
         { replace: !options?.push },
       );
     },
     [view, search, hash, navigate],
   );
+  const setProjectId = useCallback<ProjectScope['setProjectId']>(
+    (next, options) => setProjectIds(next ? [next] : [], options),
+    [setProjectIds],
+  );
 
-  return { projectId, onScopedView: view !== null, setProjectId };
+  return {
+    projectIds,
+    projectId: projectIds.length === 1 ? projectIds[0]! : null,
+    onScopedView: view !== null,
+    setProjectIds,
+    setProjectId,
+  };
 }

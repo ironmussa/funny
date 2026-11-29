@@ -42,7 +42,8 @@ type TimelineData = AnalyticsTimeline;
 export function AnalyticsView() {
   const { t } = useTranslation();
   const projects = useProjects();
-  // The project shown is the project scope: `/analytics` or `/projects/<id>/analytics`.
+  // The project shown is the project scope (`/analytics?projects=<id>`). The numbers are
+  // for one project or for all: with several picked, they are for all.
   const scope = useProjectScope();
   const projectId = scope.projectId ?? '__all__';
   const setProjectId = (id: string) => scope.setProjectId(id === '__all__' ? null : id);

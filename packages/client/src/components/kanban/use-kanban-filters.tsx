@@ -19,7 +19,7 @@ import { useThreadContentSearch } from '@/hooks/use-thread-content-search';
 interface KanbanFiltersInput {
   threads: Thread[];
   projects: Project[];
-  /** The project scope (in the path), which the project filter changes. */
+  /** The one project of the project scope, which the project filter changes. */
   projectId: string | null;
   setProjectId: (projectId: string | null, opts?: { search?: URLSearchParams }) => void;
 }

@@ -144,6 +144,19 @@ export function useLoadedThreads(projectFilter?: string | null): Thread[] {
   return useMemo(() => deriveOrderedThreads(byId, ids), [byId, ids]);
 }
 
+/**
+ * The loaded threads of the picked projects (the project scope): every loaded
+ * thread when none is picked, as `useLoadedThreads` lists them.
+ */
+export function useLoadedThreadsIn(projectIds: readonly string[]): Thread[] {
+  const threads = useLoadedThreads(projectIds.length === 1 ? projectIds[0] : null);
+  return useMemo(
+    () =>
+      projectIds.length > 1 ? threads.filter((t) => projectIds.includes(t.projectId)) : threads,
+    [threads, projectIds],
+  );
+}
+
 const totalsCache = new WeakMap<object, Record<string, number>>();
 
 /** Server totals per loaded project list, `{ projectId → total }`. */

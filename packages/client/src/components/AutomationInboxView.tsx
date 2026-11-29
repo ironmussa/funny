@@ -43,12 +43,12 @@ export function AutomationInboxView() {
   const { inbox, pendingCount: inboxCount } = useAutomationInbox();
 
   // The project scope is the inbox's project filter: `/inbox` shows every
-  // project, `/projects/<id>/inbox` one. `…/inbox/automations` shows the
+  // project, `/inbox?projects=<id>,<id>` those. `…/inbox/automations` shows the
   // automation list in place of the inbox, for the same scope, without
   // leaving this view for Settings.
   const location = useLocation();
   const scope = useProjectScope();
-  const filters = useInboxFilters(inbox, { id: scope.projectId, set: scope.setProjectId });
+  const filters = useInboxFilters(inbox, { ids: scope.projectIds, set: scope.setProjectIds });
   const selection = useInboxSelection(filters.filtered);
   const mode = parseRoute(location.pathname).inboxAutomations ? 'manage' : 'inbox';
   const manageProjectId = scope.projectId ?? ALL_PROJECTS;
@@ -70,8 +70,8 @@ export function AutomationInboxView() {
   }, [inbox, projects]);
 
   const handleManageAutomations = () => {
-    const singleProjectId = filters.projectFilter.size === 1 ? [...filters.projectFilter][0] : null;
-    openManage(singleProjectId);
+    // The automations of the projects the inbox is narrowed to.
+    navigate(buildPath(scopedViewPath('/inbox/automations', scope.projectIds)));
   };
 
   if (mode === 'manage') {
@@ -87,7 +87,7 @@ export function AutomationInboxView() {
               size="icon-xs"
               aria-label="Back to inbox"
               data-testid="inbox-manage-back"
-              onClick={() => navigate(buildPath(scopedViewPath('/inbox', scope.projectId)))}
+              onClick={() => navigate(buildPath(scopedViewPath('/inbox', scope.projectIds)))}
             >
               <ArrowLeft className="icon-sm" />
             </Button>

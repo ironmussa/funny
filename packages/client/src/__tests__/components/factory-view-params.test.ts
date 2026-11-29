@@ -8,7 +8,7 @@ import {
 describe('factory view search parameters', () => {
   test('reads the filters and ignores an unknown layout', () => {
     const filters = parseFactoryViewParams(
-      new URLSearchParams('project=p1,p2&status=failed&search=Slug&cs=1&active=1&view=grid'),
+      new URLSearchParams('projects=p1,p2&status=failed&search=Slug&cs=1&active=1&view=grid'),
     );
     expect([...filters.projectIds]).toEqual(['p1', 'p2']);
     expect([...filters.states]).toEqual(['failed']);
@@ -22,10 +22,18 @@ describe('factory view search parameters', () => {
     const next = applyFactoryViewPatch(new URLSearchParams('run=r1&status=failed&active=1'), {
       states: new Set(),
       activeOnly: false,
-      projectIds: new Set(['p1', 'p2']),
       layout: 'board',
     });
-    expect(next.toString()).toBe('run=r1&project=p1%2Cp2&view=board');
+    expect(next.toString()).toBe('run=r1&view=board');
+  });
+
+  // The projects are the project scope: `useProjectScope` writes them, not the patch.
+  test('a patch leaves the projects of the link alone', () => {
+    const next = applyFactoryViewPatch(new URLSearchParams('projects=p1'), {
+      projectIds: new Set(['p1', 'p2']),
+      activeOnly: true,
+    });
+    expect(next.toString()).toBe('projects=p1&active=1');
   });
 
   // openspec factory-lanes: the lane filter travels in the link like the others.

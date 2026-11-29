@@ -106,7 +106,7 @@ export function SidebarProjectsSection({
           type="button"
           onClick={() =>
             navigate(
-              buildPath(scopedViewPath('/list', useSidebarProjectStore.getState().projectId)),
+              buildPath(scopedViewPath('/list', useSidebarProjectStore.getState().projectIds)),
             )
           }
           data-testid="sidebar-projects-open-list"

@@ -3,38 +3,43 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { parseRoute } from '@/hooks/route-parser';
 import {
   decideProjectScopeSync,
-  legacyProjectOf,
+  projectsOf,
+  sameProjects,
   scopedViewOf,
   scopedViewPath,
-  withoutLegacyProject,
+  withProjects,
 } from '@/lib/project-scope';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
 describe('scopedViewPath', () => {
   test('every project: the view path alone', () => {
     expect(scopedViewPath('/factory', null)).toBe('/factory');
+    expect(scopedViewPath('/factory', [])).toBe('/factory');
   });
 
-  test('one project: the project comes first in the path', () => {
-    expect(scopedViewPath('/kanban', 'p1')).toBe('/projects/p1/kanban');
-    expect(scopedViewPath('/inbox/automations', 'p1')).toBe('/projects/p1/inbox/automations');
+  test('the picked projects go in the query, one or several', () => {
+    expect(scopedViewPath('/kanban', 'p1')).toBe('/kanban?projects=p1');
+    expect(scopedViewPath('/inbox/automations', ['p1', 'p2'])).toBe(
+      '/inbox/automations?projects=p1%2Cp2',
+    );
   });
 
   test('keeps the view query', () => {
-    expect(scopedViewPath('/list?sort=updated', 'p1')).toBe('/projects/p1/list?sort=updated');
+    expect(scopedViewPath('/list?sort=updated', 'p1')).toBe('/list?sort=updated&projects=p1');
   });
 });
 
 describe('scopedViewOf', () => {
   test.each([
     ['/kanban', '/kanban'],
+    ['/factory', '/factory'],
+    ['/inbox', '/inbox'],
+    ['/inbox/automations', '/inbox/automations'],
+    ['/list', '/list'],
+    ['/analytics', '/analytics'],
+    ['/acme/kanban', '/kanban'],
+    // The older form, with the project in the path, until it is rewritten.
     ['/projects/p1/kanban', '/kanban'],
-    ['/projects/p1/factory', '/factory'],
-    ['/projects/p1/inbox', '/inbox'],
-    ['/projects/p1/inbox/automations', '/inbox/automations'],
-    ['/projects/p1/list', '/list'],
-    ['/projects/p1/analytics', '/analytics'],
-    ['/acme/projects/p1/kanban', '/kanban'],
   ])('%s shows %s', (path, view) => {
     expect(scopedViewOf(parseRoute(path))).toBe(view as ReturnType<typeof scopedViewOf>);
   });
@@ -47,33 +52,53 @@ describe('scopedViewOf', () => {
   );
 });
 
-describe('legacy ?project=', () => {
-  test('a single id is the old form of the scope; a list is not', () => {
-    expect(legacyProjectOf('?project=p1')).toBe('p1');
-    expect(legacyProjectOf('?project=p1,p2')).toBeNull();
-    expect(legacyProjectOf('?left=factory')).toBeNull();
+describe('the projects of a query', () => {
+  test('?projects= names them, without repeats or empty ids', () => {
+    expect(projectsOf('?projects=p1,p2')).toEqual(['p1', 'p2']);
+    expect(projectsOf('?projects=p1,,p1')).toEqual(['p1']);
+    expect(projectsOf('?left=factory')).toEqual([]);
   });
 
-  test('only the single id is removed', () => {
-    expect(withoutLegacyProject('?project=p1&left=factory')).toBe('?left=factory');
-    expect(withoutLegacyProject('?project=p1')).toBe('');
-    expect(withoutLegacyProject('?project=p1,p2')).toBe('?project=p1%2Cp2');
+  test('the older ?project= counts when ?projects= is absent', () => {
+    expect(projectsOf('?project=p1')).toEqual(['p1']);
+    expect(projectsOf('?project=p1,p2')).toEqual(['p1', 'p2']);
+    expect(projectsOf('?project=p1&projects=p2')).toEqual(['p2']);
+  });
+
+  test('writing them removes the older form and keeps the other parameters', () => {
+    expect(withProjects('?project=p1&left=factory', ['p2'])).toBe('?left=factory&projects=p2');
+    expect(withProjects('?projects=p1&status=failed', [])).toBe('?status=failed');
+    expect(withProjects('?projects=p1', [])).toBe('');
+  });
+
+  test('two scopes are the same in any order', () => {
+    expect(sameProjects(['p1', 'p2'], ['p2', 'p1'])).toBe(true);
+    expect(sameProjects(['p1'], ['p1', 'p2'])).toBe(false);
+    expect(sameProjects([], [])).toBe(true);
   });
 });
 
 describe('useSidebarProjectStore', () => {
-  afterEach(() => useSidebarProjectStore.getState().setProjectId(null));
+  afterEach(() => useSidebarProjectStore.getState().setProjectIds([]));
 
-  test('remembers the picked project on the device', () => {
-    useSidebarProjectStore.getState().setProjectId('p1');
-    expect(useSidebarProjectStore.getState().projectId).toBe('p1');
-    expect(localStorage.getItem('funny:sidebar-project')).toBe('p1');
+  test('remembers the picked projects on the device', () => {
+    useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
+    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1', 'p2']);
+    expect(localStorage.getItem('funny:sidebar-projects')).toBe('p1,p2');
   });
 
-  test('forgets it when every project is picked', () => {
+  test('the one project is named only when exactly one is picked', () => {
+    useSidebarProjectStore.getState().setProjectId('p1');
+    expect(useSidebarProjectStore.getState().projectId).toBe('p1');
+    useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
+    expect(useSidebarProjectStore.getState().projectId).toBeNull();
+  });
+
+  test('forgets them when every project is picked', () => {
     useSidebarProjectStore.getState().setProjectId('p1');
     useSidebarProjectStore.getState().setProjectId(null);
-    expect(localStorage.getItem('funny:sidebar-project')).toBeNull();
+    expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
+    expect(localStorage.getItem('funny:sidebar-projects')).toBeNull();
   });
 });
 
@@ -88,42 +113,59 @@ describe('decideProjectScopeSync', () => {
       route: parseRoute(path),
       search,
       previousPathProjectId: null,
-      storedProjectId: null,
+      storedProjectIds: [],
       knownProjectIds: known,
       ...over,
     });
 
   describe('on a scoped view', () => {
-    test('the path project is the scope', () => {
-      expect(decide('/projects/p1/kanban', '')).toEqual({ storedProjectId: 'p1' });
+    test('the query is the scope, one project or several', () => {
+      expect(decide('/kanban', '?projects=p1')).toEqual({ storedProjectIds: ['p1'] });
+      expect(decide('/factory', '?projects=p1,p2&status=failed')).toEqual({
+        storedProjectIds: ['p1', 'p2'],
+      });
     });
 
-    test('no project in the path is every project, whatever was remembered', () => {
-      expect(decide('/kanban', '', { storedProjectId: 'p1' })).toEqual({ storedProjectId: null });
+    test('no project in the query is every project, whatever was remembered', () => {
+      expect(decide('/kanban', '', { storedProjectIds: ['p1'] })).toEqual({ storedProjectIds: [] });
     });
 
-    test('an old ?project= link is rewritten to the path, keeping the other parameters', () => {
+    test('a scope already remembered is not written again', () => {
+      expect(decide('/kanban', '?projects=p2,p1', { storedProjectIds: ['p1', 'p2'] })).toEqual({});
+    });
+
+    test('the older path form is rewritten to the query', () => {
+      expect(decide('/projects/p1/kanban', '?highlight=t1')).toEqual({
+        storedProjectIds: ['p1'],
+        redirect: { path: '/kanban', search: '?highlight=t1&projects=p1' },
+      });
+    });
+
+    test('an old ?project= link is rewritten, keeping the other parameters', () => {
       expect(decide('/factory', '?project=p2&status=failed')).toEqual({
-        storedProjectId: 'p2',
-        redirect: { path: '/projects/p2/factory', search: '?status=failed' },
+        storedProjectIds: ['p2'],
+        redirect: { path: '/factory', search: '?status=failed&projects=p2' },
+      });
+      expect(decide('/factory', '?project=p1,p2')).toEqual({
+        storedProjectIds: ['p1', 'p2'],
+        redirect: { path: '/factory', search: '?projects=p1%2Cp2' },
       });
     });
 
     test('a path project wins over a leftover ?project=', () => {
       expect(decide('/projects/p1/list', '?project=p2')).toEqual({
-        storedProjectId: 'p1',
-        redirect: { path: '/projects/p1/list', search: '' },
+        storedProjectIds: ['p1'],
+        redirect: { path: '/list', search: '?projects=p1' },
       });
     });
 
-    test('an unknown project falls back to every project', () => {
+    test('an unknown project is dropped from the link', () => {
       expect(decide('/projects/gone/inbox/automations', '')).toEqual({
-        storedProjectId: null,
         redirect: { path: '/inbox/automations', search: '' },
       });
-      expect(decide('/kanban', '?project=gone')).toEqual({
-        storedProjectId: null,
-        redirect: { path: '/kanban', search: '' },
+      expect(decide('/kanban', '?projects=gone,p1')).toEqual({
+        storedProjectIds: ['p1'],
+        redirect: { path: '/kanban', search: '?projects=p1' },
       });
     });
 
@@ -131,28 +173,29 @@ describe('decideProjectScopeSync', () => {
       expect(decide('/projects/p1/kanban', '?project=p2', { knownProjectIds: null })).toEqual({});
     });
 
-    test("the factory's filter on several projects stays, as every project", () => {
-      expect(decide('/factory', '?project=p1,p2', { storedProjectId: 'p1' })).toEqual({
-        storedProjectId: null,
-      });
-    });
-
-    test('the list of quick chats keeps the remembered project', () => {
-      expect(decide('/list', '?scratch=1', { storedProjectId: 'p1' })).toEqual({});
+    test('the list of quick chats keeps the remembered projects', () => {
+      expect(decide('/list', '?scratch=1', { storedProjectIds: ['p1'] })).toEqual({});
     });
   });
 
   describe("on a project's own page", () => {
-    test('never carries ?project=', () => {
+    test('the URL carries no scope, in either form', () => {
       expect(decide('/projects/p1/threads/t1', '?project=p1&left=factory')).toEqual({
+        redirect: { path: null, search: '?left=factory' },
+      });
+      expect(decide('/projects/p1/threads/t1', '?left=factory&projects=p1,p2')).toEqual({
         redirect: { path: null, search: '?left=factory' },
       });
     });
 
-    test('with a project picked, entering another project moves the pick', () => {
-      expect(decide('/projects/p2/threads/t1', '', { storedProjectId: 'p1' })).toEqual({
-        storedProjectId: 'p2',
+    test('entering a project the pick leaves out moves the pick to it', () => {
+      expect(decide('/projects/p2/threads/t1', '', { storedProjectIds: ['p1'] })).toEqual({
+        storedProjectIds: ['p2'],
       });
+    });
+
+    test('a project among the picked ones leaves the pick alone', () => {
+      expect(decide('/projects/p2/threads/t1', '', { storedProjectIds: ['p1', 'p2'] })).toEqual({});
     });
 
     test('with every project picked, it stays so', () => {
@@ -162,20 +205,20 @@ describe('decideProjectScopeSync', () => {
     test('a pick changed while staying in the same project is kept', () => {
       expect(
         decide('/projects/p2/threads/t1', '?panel=review', {
-          storedProjectId: 'p1',
+          storedProjectIds: ['p1'],
           previousPathProjectId: 'p2',
         }),
       ).toEqual({});
     });
 
     test('an unknown path project does not become the pick', () => {
-      expect(decide('/projects/gone/threads/t1', '', { storedProjectId: 'p1' })).toEqual({});
+      expect(decide('/projects/gone/threads/t1', '', { storedProjectIds: ['p1'] })).toEqual({});
     });
   });
 
   describe('anywhere else', () => {
-    test('the remembered project stays and the URL is left alone', () => {
-      expect(decide('/grid', '', { storedProjectId: 'p1' })).toEqual({});
+    test('the remembered projects stay and the URL is left alone', () => {
+      expect(decide('/grid', '', { storedProjectIds: ['p1'] })).toEqual({});
     });
 
     test('an old ?project= is removed', () => {

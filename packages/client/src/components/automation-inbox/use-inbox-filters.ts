@@ -61,38 +61,18 @@ function useInboxCounts(inbox: InboxItem[], inProject: InboxItem[]) {
  * multi-select run state / findings / automation chips (an empty set means
  * "any"). Status starts on "pending", the runs still to review.
  *
- * When 0 or 1 project is selected, it stays synced with the caller's project
- * scope (`useProjectScope`). Selecting 2+ projects switches the scope path to
- * all projects while holding the chosen set locally until the scope changes
- * externally or the user clears/narrows back to 0–1 projects.
+ * The project chips are the caller's project scope (`useProjectScope`): the
+ * same set the global sidebar's project selector holds.
  */
 export function useInboxFilters(
   inbox: InboxItem[],
-  project: { id: string | null; set: (projectId: string | null) => void },
+  project: { ids: readonly string[]; set: (projectIds: readonly string[]) => void },
 ) {
   const [search, setSearch] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
-  const [localProjects, setLocalProjects] = useState<{
-    forScope: string | null;
-    ids: Set<string>;
-  } | null>(null);
-  const projectFilter = useMemo<Set<string>>(() => {
-    if (localProjects && localProjects.forScope === project.id) return localProjects.ids;
-    return project.id ? new Set([project.id]) : new Set();
-  }, [localProjects, project.id]);
+  const projectFilter = useMemo<Set<string>>(() => new Set(project.ids), [project.ids]);
   const toggleProject = (projectId: string) => {
-    const next = toggledSet(projectFilter, projectId);
-    if (next.size === 0) {
-      setLocalProjects(null);
-      project.set(null);
-    } else if (next.size === 1) {
-      const [only] = next;
-      setLocalProjects(null);
-      project.set(only);
-    } else {
-      setLocalProjects({ forScope: null, ids: next });
-      if (project.id !== null) project.set(null);
-    }
+    project.set([...toggledSet(projectFilter, projectId)]);
   };
   const [status, setStatus] = useState<InboxStatus>(DEFAULT_STATUS);
   const findings = useChipFilter();
@@ -124,8 +104,7 @@ export function useInboxFilters(
   const counts = useInboxCounts(inbox, inProject);
 
   const resetFilters = () => {
-    setLocalProjects(null);
-    project.set(null);
+    project.set([]);
     setStatus(DEFAULT_STATUS);
     findings.reset();
     runState.reset();

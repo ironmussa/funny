@@ -1,27 +1,32 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
 import { useKanbanFilters } from '@/components/kanban/use-kanban-filters';
 import { KanbanView } from '@/components/KanbanView';
 import { useProjects } from '@/data/projects/hooks';
-import { useLoadedThreads } from '@/data/threads/hooks';
+import { useLoadedThreadsIn } from '@/data/threads/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { useThreadStore } from '@/stores/thread-store';
 
 /**
  * The kanban board, over the whole window (`/kanban` for every project,
- * `/projects/<id>/kanban` for one) or in the left sidebar beside a thread
+ * `/kanban?projects=<id>` for some) or in the left sidebar beside a thread
  * opened from it (`?left=kanban`), where it shows the project picked in the
  * sidebar. `?highlight=<threadId>` marks one card.
  */
 export function KanbanSidebarView() {
   const { t } = useTranslation();
   const projects = useProjects();
-  const { projectId: scopeProjectId, setProjectId } = useProjectScope();
-  // An unknown project (deleted, or not the caller's) shows every project.
-  const projectId = projects.some((p) => p.id === scopeProjectId) ? scopeProjectId : null;
-  const threads = useLoadedThreads(projectId);
+  const { projectIds: scopeProjectIds, setProjectId } = useProjectScope();
+  // An unknown project (deleted, or not the caller's) is left out; none left shows every project.
+  const projectIds = useMemo(
+    () => scopeProjectIds.filter((id) => projects.some((p) => p.id === id)),
+    [scopeProjectIds, projects],
+  );
+  // The one picked project, for what the board offers per project; null with none or several.
+  const projectId = projectIds.length === 1 ? projectIds[0]! : null;
+  const threads = useLoadedThreadsIn(projectIds);
   const [searchParams] = useSearchParams();
   const highlightThreadId = searchParams.get('highlight') ?? undefined;
   const { filtered, toolbar, search, caseSensitive, contentMatches } = useKanbanFilters({
@@ -34,10 +39,10 @@ export function KanbanSidebarView() {
   // The "Archived" column needs archived threads loaded; other loads skip them.
   useEffect(() => {
     for (const project of projects) {
-      if (projectId && project.id !== projectId) continue;
+      if (projectIds.length > 0 && !projectIds.includes(project.id)) continue;
       useThreadStore.getState().loadThreadsForProject(project.id, true);
     }
-  }, [projects, projectId]);
+  }, [projects, projectIds]);
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="kanban-sidebar-view">

@@ -13,7 +13,7 @@ interface CurrentFilters {
 /**
  * The current params with search / case overridden; every other param (the
  * filters, returnThread, highlight) is kept. The project is not a param: it is
- * the project scope, in the path. `overrides.project` only says that it
+ * the project scope, written by `useProjectScope`. `overrides.project` only says that it
  * changes, which drops `returnThread`.
  */
 export function buildAllThreadsSearchParams(

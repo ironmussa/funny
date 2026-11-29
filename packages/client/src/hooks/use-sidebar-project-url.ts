@@ -9,7 +9,7 @@ import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
 /**
  * Keeps the URL and the remembered project scope in step after every
- * navigation, and rewrites old `?project=<id>` links to the path form. The
+ * navigation, and rewrites the older forms of a scoped view's link. The
  * rules are `decideProjectScopeSync` (`lib/project-scope.ts`).
  */
 export function useSidebarProjectUrlSync() {
@@ -26,14 +26,12 @@ export function useSidebarProjectUrlSync() {
       route,
       search,
       previousPathProjectId: previousPathProjectId.current,
-      storedProjectId: store.projectId,
+      storedProjectIds: store.projectIds,
       knownProjectIds: projectsInitialized ? new Set(projects.map((p) => p.id)) : null,
     });
     // Before the projects load nothing was decided: the next run sees the same "previous".
     if (projectsInitialized) previousPathProjectId.current = route.projectId;
-    if (decision.storedProjectId !== undefined && decision.storedProjectId !== store.projectId) {
-      store.setProjectId(decision.storedProjectId);
-    }
+    if (decision.storedProjectIds) store.setProjectIds(decision.storedProjectIds);
     if (decision.redirect) {
       const { path } = decision.redirect;
       const prefix = route.orgSlug ? `/${route.orgSlug}` : '';

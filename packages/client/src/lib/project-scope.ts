@@ -1,30 +1,32 @@
 import type { ParsedRoute } from '@/hooks/route-parser';
 
 /**
- * The project scope: the one project the app is narrowed to, or every project.
- * The sidebar's project dropdown and the project filter of the kanban board,
- * the factory queue, the inbox, the thread list and analytics are the same
- * thing.
+ * The project scope: the projects the app is narrowed to, or every project
+ * (none picked). The global sidebar's project selector and the project filter
+ * of the kanban board, the factory queue, the inbox, the thread list and
+ * analytics are the same thing.
  *
- * In the URL the project always comes first, in the path:
- *
- * - a scoped view: `/kanban` shows every project, `/projects/<id>/kanban` one.
- *   The path alone decides the scope there.
+ * - a scoped view (`/kanban`, `/factory`, `/inbox`, `/list`, `/analytics`): the
+ *   URL alone decides the scope there. `/kanban` shows every project,
+ *   `/kanban?projects=a,b` those two.
  * - a project's own page (`/projects/<id>/threads/<id>`, settings, designs…):
- *   the path names the project the page belongs to. The scope follows it when
- *   a project is picked, and stays on every project otherwise.
+ *   the path names the project the page belongs to, which is not a filter. The
+ *   scope is the one remembered on the device, and follows the page when it
+ *   does not include the page's project.
  * - anything else (`/grid`, `/scratch/…`, preferences): the scope is the one
  *   remembered on the device (`stores/sidebar-project-store.ts`).
  *
- * `?project=<id>` is the old form: a link that still has it is rewritten.
- * `?project=a,b` stays, as the factory's filter on several projects (the scope
- * is then every project).
+ * Two older forms are rewritten: the project in a scoped view's path
+ * (`/projects/<id>/kanban`) and `?project=<id>[,<id>]`.
  */
+
+/** The query parameter a scoped view carries its projects in. */
+export const PROJECTS_PARAM = 'projects';
 
 /** The query parameter older links carry the project in. */
 export const LEGACY_PROJECT_PARAM = 'project';
 
-/** A view that shows every project or one, by its path without a project. */
+/** A view that shows every project or some, by its query. */
 export type ScopedView =
   | '/kanban'
   | '/factory'
@@ -44,27 +46,41 @@ export function scopedViewOf(route: ParsedRoute): ScopedView | null {
   return null;
 }
 
-/**
- * The path of a scoped view for one project, or for every project (null).
- * `view` may carry a query (`/list?sort=updated`), which is kept.
- */
-export function scopedViewPath(view: string, projectId: string | null): string {
-  return projectId ? `/projects/${projectId}${view}` : view;
-}
+const idsOf = (value: string | null): string[] => [
+  ...new Set((value ?? '').split(',').filter((id) => id !== '')),
+];
 
-/** The single project a `?project=` names, or null (absent, or a list of several). */
-export function legacyProjectOf(search: string): string | null {
-  const value = new URLSearchParams(search).get(LEGACY_PROJECT_PARAM);
-  return value && !value.includes(',') ? value : null;
-}
-
-/** `search` without a single-project `?project=` (a list of several is kept). */
-export function withoutLegacyProject(search: string): string {
+/** The projects a query names: `?projects=`, or the older `?project=` when that is absent. */
+export function projectsOf(search: string): string[] {
   const params = new URLSearchParams(search);
-  const value = params.get(LEGACY_PROJECT_PARAM);
-  if (value !== null && !value.includes(',')) params.delete(LEGACY_PROJECT_PARAM);
+  return idsOf(params.get(PROJECTS_PARAM) ?? params.get(LEGACY_PROJECT_PARAM));
+}
+
+/** `search` naming `projectIds` (none: no parameter), without the older `?project=`. */
+export function withProjects(search: string, projectIds: readonly string[]): string {
+  const params = new URLSearchParams(search);
+  params.delete(LEGACY_PROJECT_PARAM);
+  if (projectIds.length > 0) params.set(PROJECTS_PARAM, projectIds.join(','));
+  else params.delete(PROJECTS_PARAM);
   const next = params.toString();
   return next ? `?${next}` : '';
+}
+
+/** Whether two scopes name the same projects, in any order. */
+export function sameProjects(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+/**
+ * The path of a scoped view for some projects (one id or a list), or for every
+ * project (null, or none). `view` may carry a query (`/list?sort=updated`),
+ * which is kept.
+ */
+export function scopedViewPath(view: string, projects: readonly string[] | string | null): string {
+  const projectIds = projects === null ? [] : Array.isArray(projects) ? projects : [projects];
+  const queryAt = view.indexOf('?');
+  const pathname = queryAt === -1 ? view : view.slice(0, queryAt);
+  return pathname + withProjects(queryAt === -1 ? '' : view.slice(queryAt), projectIds);
 }
 
 interface SyncInput {
@@ -73,14 +89,14 @@ interface SyncInput {
   search: string;
   /** The project in the path of the location seen before this one (null: none, or first load). */
   previousPathProjectId: string | null;
-  storedProjectId: string | null;
+  storedProjectIds: readonly string[];
   /** The caller's projects, or null while they load. */
   knownProjectIds: ReadonlySet<string> | null;
 }
 
 export interface SyncDecision {
-  /** The project to remember, when it changes. */
-  storedProjectId?: string | null;
+  /** The projects to remember, when they change. */
+  storedProjectIds?: string[];
   /**
    * Where to go instead, when the URL changes: a path without the organization
    * prefix (null: the current one) and the search to give it.
@@ -88,40 +104,50 @@ export interface SyncDecision {
   redirect?: { path: string | null; search: string };
 }
 
-/** How the URL and the remembered project agree after a navigation (see the rules above). */
+/** How the URL and the remembered projects agree after a navigation (see the rules above). */
 export function decideProjectScopeSync(input: SyncInput): SyncDecision {
   const { route, search, knownProjectIds } = input;
   const view = scopedViewOf(route);
-  const legacy = legacyProjectOf(search);
-  const cleanSearch = withoutLegacyProject(search);
+  const params = new URLSearchParams(search);
+  const hasLegacy = params.has(LEGACY_PROJECT_PARAM);
   const pathProjectId = route.projectId;
 
   if (view) {
     // Which projects exist decides everything here: wait for them.
     if (!knownProjectIds) return {};
-    const wanted = pathProjectId ?? legacy;
-    const projectId = wanted !== null && knownProjectIds.has(wanted) ? wanted : null;
+    // The older path form names one project and wins over the query.
+    const wanted = pathProjectId !== null ? [pathProjectId] : projectsOf(search);
+    const projectIds = wanted.filter((id) => knownProjectIds.has(id));
     const decision: SyncDecision = {};
-    // The list of quick chats (`/list?scratch=1`) belongs to no project: the remembered one stays.
-    const scratchOnly = view === '/list' && new URLSearchParams(search).get('scratch') === '1';
-    if (projectId !== null || !scratchOnly) decision.storedProjectId = projectId;
-    if (projectId !== pathProjectId || legacy !== null) {
-      decision.redirect = { path: scopedViewPath(view, projectId), search: cleanSearch };
+    // The list of quick chats (`/list?scratch=1`) belongs to no project: the remembered ones stay.
+    const scratchOnly = view === '/list' && params.get('scratch') === '1';
+    const remembered = projectIds.length > 0 || !scratchOnly;
+    if (remembered && !sameProjects(projectIds, input.storedProjectIds)) {
+      decision.storedProjectIds = projectIds;
+    }
+    const canonical = withProjects(search, projectIds);
+    // A project that is unknown, or named twice, is dropped from the link.
+    const rewritten = canonical !== withProjects(search, idsOf(params.get(PROJECTS_PARAM)));
+    if (pathProjectId !== null || hasLegacy || rewritten) {
+      decision.redirect = { path: view, search: canonical };
     }
     return decision;
   }
 
   const decision: SyncDecision = {};
-  if (legacy !== null) decision.redirect = { path: null, search: cleanSearch };
-  // Entering another project's page with a project picked: the pick follows.
+  // Outside a scoped view the URL holds no scope: neither form of the parameter stays.
+  if (hasLegacy || params.has(PROJECTS_PARAM)) {
+    decision.redirect = { path: null, search: withProjects(search, []) };
+  }
+  // Entering a project's page that the picked projects leave out: the pick follows.
   if (
     pathProjectId !== null &&
-    input.storedProjectId !== null &&
-    input.storedProjectId !== pathProjectId &&
+    input.storedProjectIds.length > 0 &&
+    !input.storedProjectIds.includes(pathProjectId) &&
     input.previousPathProjectId !== pathProjectId &&
     knownProjectIds?.has(pathProjectId)
   ) {
-    decision.storedProjectId = pathProjectId;
+    decision.storedProjectIds = [pathProjectId];
   }
   return decision;
 }

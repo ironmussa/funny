@@ -260,16 +260,15 @@ function activeOrSelectedThread(): { id: string; projectId: string } | null {
 
 function threadListPath(): string {
   const activeThread = activeOrSelectedThread();
-  const projectId =
-    activeThread?.projectId ||
-    useProjectStore.getState().selectedProjectId ||
-    useSidebarProjectStore.getState().projectId;
+  const projectId = activeThread?.projectId || useProjectStore.getState().selectedProjectId;
   const params = new URLSearchParams();
   if (activeThread?.id && activeThread.projectId === projectId) {
     params.set('returnThread', activeThread.id);
   }
   const qs = params.toString();
-  return scopedViewPath(qs ? `/list?${qs}` : '/list', projectId || null);
+  // Without a thread or a selected project, the list keeps the picked projects.
+  const scope = projectId || useSidebarProjectStore.getState().projectIds;
+  return scopedViewPath(qs ? `/list?${qs}` : '/list', scope);
 }
 
 function openThreadList(e: KeyboardEvent, ctx: ShortcutContext): void {

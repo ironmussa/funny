@@ -331,7 +331,7 @@ describe('AutomationInboxView — run list', () => {
       ],
     });
 
-    renderAt('/projects/proj-1/inbox');
+    renderAt('/inbox?projects=proj-1');
     // Starts scoped to proj-1.
     expect(screen.getByTestId('inbox-row-run-p1')).toBeInTheDocument();
     expect(screen.queryByTestId('inbox-row-run-p2')).toBeNull();
@@ -346,10 +346,10 @@ describe('AutomationInboxView — run list', () => {
     expect(screen.queryByTestId('inbox-row-run-p3')).toBeNull();
     expect(screen.getByTestId('inbox-project-filter')).toHaveTextContent('Project (2)');
 
-    // Unchecking proj-1 narrows back to proj-2 and updates the route scope.
+    // Unchecking proj-1 narrows back to proj-2 and updates the scope in the link.
     fireEvent.click(screen.getByTestId('inbox-project-filter-option-proj-1'));
     expect(screen.queryByTestId('inbox-row-run-p1')).toBeNull();
     expect(screen.getByTestId('inbox-row-run-p2')).toBeInTheDocument();
-    expect(screen.getByTestId('location').textContent).toBe('/projects/proj-2/inbox');
+    expect(screen.getByTestId('location').textContent).toBe('/inbox?projects=proj-2');
   });
 });

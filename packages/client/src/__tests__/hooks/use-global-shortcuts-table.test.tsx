@@ -229,7 +229,7 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
       }),
     );
     press({ key: 'l', ctrlKey: true, shiftKey: true });
-    expect(mockNavigate).toHaveBeenLastCalledWith('/projects/p1/list?returnThread=t1');
+    expect(mockNavigate).toHaveBeenLastCalledWith('/list?returnThread=t1&projects=p1');
   });
 
   test('Ctrl+Shift+F toggles text search', () => {

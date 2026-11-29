@@ -2773,6 +2773,14 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // When a lane was last found to contain its base's head (a sync merged, or
+    // there was nothing to bring in), so the lanes list can say how fresh it is.
+    name: '149_factory_lane_last_synced_at',
+    async up() {
+      await ctx().addColumn('factory_lanes', 'last_synced_at', 'TEXT');
+    },
+  },
 ];
 
 /**

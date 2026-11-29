@@ -149,10 +149,21 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     );
 
     const inSync = {
+      baseBranch: null,
+      resolvedBaseBranch: 'develop',
+      resolvedFinishBranch: 'develop',
+      ciWarning: null,
+      syncThreadId: null,
+      syncAttempts: 0,
+      conflicts: null,
+      conflictsNote: null,
+      openRunCount: 0,
+      mergedRunCount: 0,
       syncState: 'idle' as const,
       syncPrNumber: null,
       syncPrUrl: null,
       syncError: null,
+      lastSyncedAt: null,
       finishPrNumber: null,
       finishPrUrl: null,
       readyToFinish: false,
@@ -164,25 +175,80 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         name: 'auth',
         label: 'feature:auth',
         branch: 'feature/auth',
+        branchUrl: 'https://github.com/acme/app/tree/feature/auth',
+        repoUrl: 'https://github.com/acme/app',
         state: 'active',
         syncState: 'needs_human',
         syncPrNumber: 77,
         syncPrUrl: 'https://github.com/acme/app/pull/77',
         syncError: 'The checks fail.',
+        lastSyncedAt: null,
         finishPrNumber: null,
         finishPrUrl: null,
         readyToFinish: false,
+        baseBranch: null,
+        resolvedBaseBranch: 'develop',
+        resolvedFinishBranch: 'develop',
+        ciWarning: null,
+        syncThreadId: null,
+        syncAttempts: 0,
+        conflicts: null,
+        conflictsNote: null,
+        openRunCount: 0,
+        mergedRunCount: 0,
       },
       {
         projectId: 'p2',
         name: 'auth',
         label: 'lane:auth',
         branch: 'lane/auth',
+        branchUrl: 'https://github.com/acme/app/tree/lane/auth',
+        repoUrl: 'https://github.com/acme/app',
         state: 'active',
         ...inSync,
       },
     ]);
     expect((await port.queueLanes('carol'))._unsafeUnwrap()).toEqual([]);
+  });
+
+  test('queueLanes resolves the branch each lane syncs with and finishes into', async () => {
+    const { github } = makeFakeGithub();
+    const { settings, lanes, port } = makePort(github, []);
+    seedProject(testDb.db, { id: 'p2', userId: 'alice' });
+    // p1: the factory's own "merge into" and "Finish into"; p2: neither set.
+    (
+      await settings.save('alice', 'p1', {
+        enabled: true,
+        baseBranch: 'staging',
+        laneFinishBranch: 'release',
+      })
+    )._unsafeUnwrap();
+    (await settings.save('alice', 'p2', { enabled: true }))._unsafeUnwrap();
+    const p1 = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    const p2 = (await settings.factoryId('alice', 'p2'))._unsafeUnwrap()!;
+    (await lanes.ensure(p1, { name: 'auth', branch: 'lane/auth' }))._unsafeUnwrap();
+    (
+      await lanes.ensure(p1, {
+        name: 'pay',
+        branch: 'lane/pay',
+        baseBranch: 'next',
+        finishBranch: 'main',
+      })
+    )._unsafeUnwrap();
+    (await lanes.ensure(p2, { name: 'docs', branch: 'lane/docs' }))._unsafeUnwrap();
+
+    const listed = (await port.queueLanes('alice'))._unsafeUnwrap();
+    const branches = Object.fromEntries(
+      listed.map((lane) => [lane.name, [lane.resolvedBaseBranch, lane.resolvedFinishBranch]]),
+    );
+    expect(branches).toEqual({
+      // The factory's settings when the lane has no branches of its own.
+      auth: ['staging', 'release'],
+      // The lane's own branches win.
+      pay: ['next', 'main'],
+      // Nothing set anywhere: the repository's default branch, both ways.
+      docs: ['develop', 'develop'],
+    });
   });
 
   test('queueLanes says a lane is ready to finish once a run merged into it and none is open, until its final pull request opens', async () => {
@@ -219,6 +285,8 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     const listed = (await port.queueLanes('alice'))._unsafeUnwrap()[0];
     expect(listed).toMatchObject({
       readyToFinish: false,
+      openRunCount: 0,
+      mergedRunCount: 2,
       finishPrNumber: 90,
       finishPrUrl: 'https://github.com/acme/app/pull/90',
     });

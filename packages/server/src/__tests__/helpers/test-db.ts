@@ -471,6 +471,7 @@ export function createTestDb() {
       sync_started_at TEXT,
       sync_error TEXT,
       last_synced_base_sha TEXT,
+      last_synced_at TEXT,
       finish_pr_number INTEGER,
       base_branch TEXT,
       finish_branch TEXT,

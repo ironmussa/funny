@@ -208,6 +208,8 @@ export const factoryLanes = sqliteTable(
     syncError: text('sync_error'),
     /** The base head the lane's branch last took in. */
     lastSyncedBaseSha: text('last_synced_base_sha'),
+    /** When the lane was last found to contain its base's head (ISO). */
+    lastSyncedAt: text('last_synced_at'),
     /** The pull request that merges the lane into the factory's base, once asked. */
     finishPrNumber: integer('finish_pr_number'),
     /** JSON `{ lane, paths }[]`: the other lanes whose merge with this one conflicts (D7). */

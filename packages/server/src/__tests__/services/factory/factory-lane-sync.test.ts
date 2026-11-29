@@ -233,9 +233,15 @@ describe('a lane sync', () => {
   test('a lane that already contains the base head starts nothing', async () => {
     const { state, sync } = world();
     state.contains['dev-2'] = ['feature/a'];
+    // Never seen to contain its base yet.
+    expect((await lane()).lastSyncedAt).toBeNull();
+    const before = Date.now();
     await sync.tick();
     expect(state.calls).toEqual([]);
     expect(await lane()).toMatchObject({ syncState: 'idle', lastSyncedBaseSha: 'dev-2' });
+    // Seeing that it contains the base is a sync, and its time is recorded.
+    const at = Date.parse((await lane()).lastSyncedAt ?? '');
+    expect(at).toBeGreaterThanOrEqual(before);
   });
 
   test('the base moving again within the hour waits for the hour', async () => {

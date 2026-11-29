@@ -857,24 +857,28 @@ export const openRunsOfLane = (
     rows.map((row) => (row.issueNumber > 0 ? `#${row.issueNumber}` : `run-${row.id.slice(0, 8)}`)),
   );
 
-/** Whether a run of the lane merged into it: the lane has work to finish. */
-export const laneHasMergedRun = (
+/** How many of the lane's runs have not ended, and how many merged into it. */
+export interface LaneRunCounts {
+  open: number;
+  merged: number;
+}
+
+const TERMINAL = new Set<string>(TERMINAL_STATES);
+
+/** The lane's runs counted by where they stand, in one read. */
+export const laneRunCounts = (
   lane: FactoryLaneView,
-): ResultAsync<boolean, FactorySettingsError> =>
+): ResultAsync<LaneRunCounts, FactorySettingsError> =>
   ResultAsync.fromPromise(
     db
-      .select({ id: factoryRuns.id })
+      .select({ state: factoryRuns.state })
       .from(factoryRuns)
-      .where(
-        and(
-          eq(factoryRuns.factoryId, lane.factoryId),
-          eq(factoryRuns.lane, lane.name),
-          eq(factoryRuns.state, 'merged'),
-        ),
-      )
-      .limit(1),
+      .where(and(eq(factoryRuns.factoryId, lane.factoryId), eq(factoryRuns.lane, lane.name))),
     storage,
-  ).map((rows) => rows.length > 0);
+  ).map((rows) => ({
+    open: rows.filter((row) => !TERMINAL.has(row.state)).length,
+    merged: rows.filter((row) => row.state === 'merged').length,
+  }));
 
 /** The settings every lane of a factory was made with: fixed while it has lanes. */
 const LANE_FIXED_FIELDS = ['baseBranch', 'laneLabelPrefix', 'laneBranchPrefix'] as const;

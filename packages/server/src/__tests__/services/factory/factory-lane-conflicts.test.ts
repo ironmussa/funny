@@ -43,6 +43,7 @@ function lane(name: string, over: Partial<FactoryLaneView> = {}): FactoryLaneVie
     syncStartedAt: null,
     syncError: null,
     lastSyncedBaseSha: null,
+    lastSyncedAt: null,
     finishPrNumber: null,
     conflicts: null,
     conflictsCheckedAt: null,

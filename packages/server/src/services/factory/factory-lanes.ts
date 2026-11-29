@@ -102,6 +102,8 @@ export interface FactoryLaneView {
   syncStartedAt: string | null;
   syncError: string | null;
   lastSyncedBaseSha: string | null;
+  /** When the lane was last found to contain its base's head (ISO), or null: never yet. */
+  lastSyncedAt: string | null;
   finishPrNumber: number | null;
   /** The other lanes this one conflicts with (D7); null until the daily check has run. */
   conflicts: FactoryLaneConflict[] | null;
@@ -154,6 +156,7 @@ const toView = (row: Row): FactoryLaneView => ({
   syncStartedAt: row.syncStartedAt ?? null,
   syncError: row.syncError ?? null,
   lastSyncedBaseSha: row.lastSyncedBaseSha ?? null,
+  lastSyncedAt: row.lastSyncedAt ?? null,
   finishPrNumber: row.finishPrNumber ?? null,
   conflicts: readConflicts(row.conflicts ?? null),
   conflictsCheckedAt: row.conflictsCheckedAt ?? null,
@@ -164,8 +167,9 @@ const byName = (factoryId: string, name: string) =>
   and(eq(factoryLanes.factoryId, factoryId), eq(factoryLanes.name, name));
 
 export function createFactoryLanesRepository(
-  deps: { newId: () => string } = { newId: () => crypto.randomUUID() },
+  deps: { newId: () => string; now?: () => Date } = { newId: () => crypto.randomUUID() },
 ) {
+  const now = deps.now ?? (() => new Date());
   const find = (
     factoryId: string,
     name: string,
@@ -195,10 +199,17 @@ export function createFactoryLanesRepository(
      * project and the label prefix of their factory (the factory view's lane
      * filter, D10). Scoped by factory owner, like the view's run list.
      */
-    forOwner(
-      userId: string,
-    ): ResultAsync<
-      Array<FactoryLaneView & { projectId: string; laneLabelPrefix: string }>,
+    forOwner(userId: string): ResultAsync<
+      Array<
+        FactoryLaneView & {
+          projectId: string;
+          laneLabelPrefix: string;
+          /** The factory's "merge into" branch; null: the repository's default branch. */
+          factoryBaseBranch: string | null;
+          /** The factory's "Finish into" branch; null: the lane's base. */
+          factoryFinishBranch: string | null;
+        }
+      >,
       FactoryLanesError
     > {
       return ResultAsync.fromPromise(
@@ -207,6 +218,8 @@ export function createFactoryLanesRepository(
             lane: factoryLanes,
             projectId: factorySettings.projectId,
             laneLabelPrefix: factorySettings.laneLabelPrefix,
+            factoryBaseBranch: factorySettings.baseBranch,
+            factoryFinishBranch: factorySettings.laneFinishBranch,
           })
           .from(factoryLanes)
           .innerJoin(factorySettings, eq(factorySettings.id, factoryLanes.factoryId))
@@ -214,11 +227,15 @@ export function createFactoryLanesRepository(
           .orderBy(asc(factoryLanes.name), asc(factorySettings.projectId)),
         storage,
       ).map((rows) =>
-        rows.map(({ lane, projectId, laneLabelPrefix }) => ({
-          ...toView(lane),
-          projectId,
-          laneLabelPrefix: laneLabelPrefix ?? DEFAULT_LANE_LABEL_PREFIX,
-        })),
+        rows.map(
+          ({ lane, projectId, laneLabelPrefix, factoryBaseBranch, factoryFinishBranch }) => ({
+            ...toView(lane),
+            projectId,
+            laneLabelPrefix: laneLabelPrefix ?? DEFAULT_LANE_LABEL_PREFIX,
+            factoryBaseBranch: factoryBaseBranch || null,
+            factoryFinishBranch: factoryFinishBranch || null,
+          }),
+        ),
       );
     },
 
@@ -312,10 +329,13 @@ export function createFactoryLanesRepository(
         >
       > = {},
     ): ResultAsync<boolean, FactoryLanesError> {
+      const set: Partial<Row> = { ...changes, syncState: move.to };
+      // Recording the base the lane contains is recording when it was seen to.
+      if (changes.lastSyncedBaseSha) set.lastSyncedAt = now().toISOString();
       return ResultAsync.fromPromise(
         db
           .update(factoryLanes)
-          .set({ ...changes, syncState: move.to })
+          .set(set)
           .where(and(eq(factoryLanes.id, laneId), inArray(factoryLanes.syncState, [...move.from])))
           .returning({ id: factoryLanes.id }),
         storage,
@@ -389,6 +409,7 @@ const EMPTY_LANE = {
   syncStartedAt: null,
   syncError: null,
   lastSyncedBaseSha: null,
+  lastSyncedAt: null,
   finishPrNumber: null,
   conflicts: null,
   conflictsCheckedAt: null,

@@ -1336,6 +1336,8 @@ export interface FactoryLane {
   syncStartedAt: string | null;
   syncError: string | null;
   lastSyncedBaseSha: string | null;
+  /** When the lane was last found to contain its base's head (ISO), or null: never yet. */
+  lastSyncedAt: string | null;
   finishPrNumber: number | null;
   finishPrUrl: string | null;
   /**
@@ -1357,15 +1359,44 @@ export type FactoryQueueLane = Pick<
   | 'name'
   | 'label'
   | 'branch'
+  | 'baseBranch'
   | 'state'
+  | 'ciWarning'
   | 'syncState'
   | 'syncPrNumber'
   | 'syncPrUrl'
+  | 'syncThreadId'
+  | 'syncAttempts'
   | 'syncError'
+  | 'lastSyncedAt'
   | 'finishPrNumber'
   | 'finishPrUrl'
+  | 'conflicts'
+  | 'conflictsNote'
 > & {
   projectId: string;
+  /** Runs admitted to the lane that have not ended. */
+  openRunCount: number;
+  /** Runs of the lane that merged into its branch. */
+  mergedRunCount: number;
+  /** The lane's branch on GitHub, or `null` when the repository is not known. */
+  branchUrl: string | null;
+  /**
+   * The repository on GitHub (`https://github.com/<owner>/<repo>`), or `null`
+   * when it is not known: the base and finish branches link from it.
+   */
+  repoUrl: string | null;
+  /**
+   * The branch the lane syncs with: its own base, else the factory's "merge
+   * into" branch, else the repository's default branch; null when GitHub
+   * could not be read.
+   */
+  resolvedBaseBranch: string | null;
+  /**
+   * The branch "Finish lane" merges it into: its own, else the factory's
+   * "Finish into" setting, else its resolved base.
+   */
+  resolvedFinishBranch: string | null;
   /**
    * The lane's work is done and it has no final pull request yet: it is
    * active, its sync is at rest, none of its runs is still open and at least

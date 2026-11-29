@@ -23,10 +23,10 @@ import {
   type FactoryLaneView,
 } from '../../services/factory/factory-lanes.js';
 import {
-  laneHasMergedRun,
+  laneRunCounts,
   openRunsOfLane,
   requestLaneSync,
-  type FactorySettingsError,
+  type LaneRunCounts,
 } from '../../services/factory/factory-settings.js';
 import { factoryGithubPort, pokeFactory } from '../../services/factory/factory-watcher.js';
 import { settingsFailure, type FactoryPortDeps } from './factory-port-shared.js';
@@ -44,6 +44,12 @@ const toSyncState = (value: string): FactoryLaneSyncState =>
 
 const prUrl = (repo: string | null, number: number | null): string | null =>
   repo && number !== null ? `https://github.com/${repo}/pull/${number}` : null;
+
+/** The branch's page on GitHub; each path segment is encoded, the slashes kept. */
+const branchUrl = (repo: string | null, branch: string): string | null =>
+  repo
+    ? `https://github.com/${repo}/tree/${branch.split('/').map(encodeURIComponent).join('/')}`
+    : null;
 
 function toLaneContract(
   lane: FactoryLaneView,
@@ -70,6 +76,7 @@ function toLaneContract(
     syncStartedAt: lane.syncStartedAt,
     syncError: lane.syncError,
     lastSyncedBaseSha: lane.lastSyncedBaseSha,
+    lastSyncedAt: lane.lastSyncedAt,
     finishPrNumber: lane.finishPrNumber,
     finishPrUrl: prUrl(repo, lane.finishPrNumber),
     conflicts: lane.conflicts,
@@ -82,12 +89,13 @@ function toLaneContract(
  * Whether the lane's work is done and waits for "Finish lane": active, its
  * sync at rest, no final pull request yet, no run still open and one merged.
  */
-function readyToFinish(lane: FactoryLaneView) {
-  if (lane.state !== 'active' || lane.syncState !== 'idle' || lane.finishPrNumber !== null) {
-    return okAsync<boolean, FactorySettingsError>(false);
-  }
-  return openRunsOfLane(lane).andThen((open) =>
-    open.length > 0 ? okAsync<boolean, FactorySettingsError>(false) : laneHasMergedRun(lane),
+function readyToFinish(lane: FactoryLaneView, runs: LaneRunCounts): boolean {
+  return (
+    lane.state === 'active' &&
+    lane.syncState === 'idle' &&
+    lane.finishPrNumber === null &&
+    runs.open === 0 &&
+    runs.merged > 0
   );
 }
 
@@ -135,47 +143,75 @@ export function lanePortMethods(
     },
 
     async queueLanes(userId) {
+      const github = getGithub();
+      const repoOfProject = async (
+        projectId: string,
+        withDefault: boolean,
+      ): Promise<{ projectId: string; repo: string | null; defaultBranch: string | null }> => {
+        const repo = github ? await github.resolveRepo(userId, projectId).catch(() => null) : null;
+        if (!github || !repo || !withDefault) return { projectId, repo, defaultBranch: null };
+        const branch = await github.defaultBranch({ repo, ownerId: userId, projectId });
+        return { projectId, repo, defaultBranch: branch.isOk() ? branch.value : null };
+      };
       return lanesRepo
         .forOwner(userId)
         .mapErr((error) => failure(500, error.message))
         .andThen((rows) => {
-          // Only a lane's pull requests need the repository's name, for their links.
-          const github = getGithub();
-          const withPr = [
-            ...new Set(
-              rows
-                .filter((lane) => lane.syncPrNumber !== null || lane.finishPrNumber !== null)
-                .map((lane) => lane.projectId),
-            ),
-          ];
+          // The repository's name, once per project, for the branch and pull request
+          // links, and its default branch when a lane of the project falls back to it.
+          const projectIds = [...new Set(rows.map((lane) => lane.projectId))];
+          const needsDefault = new Set(
+            rows
+              .filter((lane) => !lane.baseBranch && !lane.factoryBaseBranch)
+              .map((lane) => lane.projectId),
+          );
           return ResultAsync.fromSafePromise(
             Promise.all(
-              withPr.map(async (projectId): Promise<[string, string | null]> => [
-                projectId,
-                github ? await github.resolveRepo(userId, projectId).catch(() => null) : null,
-              ]),
+              projectIds.map((projectId) => repoOfProject(projectId, needsDefault.has(projectId))),
             ),
-          ).andThen((repos) => {
-            const repoOf = new Map(repos);
+          ).andThen((resolved) => {
+            const repoOf = new Map(resolved.map((entry) => [entry.projectId, entry.repo]));
+            const defaultOf = new Map(
+              resolved.map((entry) => [entry.projectId, entry.defaultBranch]),
+            );
             return ResultAsync.combine(
               rows.map((lane) =>
-                readyToFinish(lane)
+                laneRunCounts(lane)
                   .mapErr(settingsFailure)
-                  .map((ready): FactoryQueueLane => {
+                  .map((runs): FactoryQueueLane => {
                     const repo = repoOf.get(lane.projectId) ?? null;
+                    const resolvedBase =
+                      lane.baseBranch ??
+                      lane.factoryBaseBranch ??
+                      defaultOf.get(lane.projectId) ??
+                      null;
                     return {
                       projectId: lane.projectId,
                       name: lane.name,
                       label: `${lane.laneLabelPrefix}${lane.name}`,
                       branch: lane.branch,
+                      branchUrl: branchUrl(repo, lane.branch),
+                      repoUrl: repo ? `https://github.com/${repo}` : null,
+                      baseBranch: lane.baseBranch,
+                      resolvedBaseBranch: resolvedBase,
+                      resolvedFinishBranch:
+                        lane.finishBranch ?? lane.factoryFinishBranch ?? resolvedBase,
                       state: lane.state,
+                      ciWarning: lane.ciWarning,
                       syncState: toSyncState(lane.syncState),
                       syncPrNumber: lane.syncPrNumber,
                       syncPrUrl: prUrl(repo, lane.syncPrNumber),
+                      syncThreadId: lane.syncThreadId,
+                      syncAttempts: lane.syncAttempts,
                       syncError: lane.syncError,
+                      lastSyncedAt: lane.lastSyncedAt,
                       finishPrNumber: lane.finishPrNumber,
                       finishPrUrl: prUrl(repo, lane.finishPrNumber),
-                      readyToFinish: ready,
+                      conflicts: lane.conflicts,
+                      conflictsNote: lane.conflictsNote,
+                      openRunCount: runs.open,
+                      mergedRunCount: runs.merged,
+                      readyToFinish: readyToFinish(lane, runs),
                     };
                   }),
               ),

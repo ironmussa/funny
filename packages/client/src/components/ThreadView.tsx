@@ -60,7 +60,11 @@ export function ThreadView({ onReady, covered = false }: ThreadViewProps = {}) {
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const newThreadProjectId = useUIStore((s) => s.newThreadProjectId);
   const newThreadIsScratch = useUIStore((s) => s.newThreadIsScratch);
-  const hasProjects = useProjects().length > 0;
+  const projects = useProjects();
+  const hasProjects = projects.length > 0;
+  // The scope in the URL may still name a project that was removed.
+  const selectedProjectExists =
+    !!selectedProjectId && projects.some((p) => p.id === selectedProjectId);
   const setAddProjectOpen = useUIStore((s) => s.setAddProjectOpen);
   // Prompt handed over by NewThreadInput so the conversation layout stays put
   // while the freshly created thread loads.
@@ -108,7 +112,7 @@ export function ThreadView({ onReady, covered = false }: ThreadViewProps = {}) {
   }
 
   if (!activeThreadId) {
-    if (selectedProjectId && hasProjects) {
+    if (selectedProjectExists) {
       return (
         <div className="flex h-full min-w-0 flex-1 flex-col">
           <FreshNewThreadInput />

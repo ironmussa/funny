@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { projectsOf, scopedViewOf } from '@/lib/project-scope';
+import { projectsOf, scopedViewOf, showsScope } from '@/lib/project-scope';
 import { findToolPanel } from '@/lib/tool-panels/registry';
 import { useProjectStore } from '@/stores/project-store';
 import { getSelectingThreadId, useThreadStore } from '@/stores/thread-store';
@@ -100,12 +100,16 @@ function applyProjectOverlayRoute(parsed: ParsedRoute) {
 }
 
 /**
- * A scoped view (`/kanban?projects=<id>`) narrowed to ONE project is that
- * project's: the tool docks beside it (issues, pull requests, files, terminal)
- * show it. With none or several picked no project is selected.
+ * A scoped view (`/kanban?projects=<id>`) or the threads start page
+ * (`/?projects=<id>`) narrowed to ONE project is that project's: the tool docks
+ * beside it (issues, pull requests, files, terminal) show it, and the start
+ * page opens its compose form instead of asking for a project the selector
+ * already shows. With none or several picked no project is selected.
  */
 function withScopeProject(parsed: ParsedRoute, search: string): ParsedRoute {
-  if (parsed.projectId !== null || !scopedViewOf(parsed)) return parsed;
+  if (parsed.projectId !== null) return parsed;
+  const startPage = showsScope(parsed) && !parsed.liveColumns;
+  if (!scopedViewOf(parsed) && !startPage) return parsed;
   const picked = projectsOf(search);
   return picked.length === 1 ? { ...parsed, projectId: picked[0]! } : parsed;
 }

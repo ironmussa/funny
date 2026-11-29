@@ -10,6 +10,8 @@ export const worktreesApi = {
         commit: string;
         isMain: boolean;
         lastActivityMs?: number;
+        /** When a linked worktree was created; absent for the main checkout. */
+        createdAtMs?: number;
       }>
     >(`/worktrees?projectId=${projectId}`),
   previewWorktree: (projectId: string, branchName: string) =>

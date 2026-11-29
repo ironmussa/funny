@@ -161,6 +161,8 @@ export interface WorktreeInfo {
   commit: string;
   isMain: boolean;
   lastActivityMs?: number;
+  /** When a linked worktree was created (Unix ms); absent for the main checkout. */
+  createdAtMs?: number;
 }
 
 export interface WorktreePreview {
@@ -462,7 +464,7 @@ async function discardFailedWorktree(
   if (!branchExisted) await removeBranch(projectPath, branchName);
 }
 
-type WorktreeEntry = Omit<WorktreeInfo, 'isMain' | 'lastActivityMs'>;
+type WorktreeEntry = Omit<WorktreeInfo, 'isMain' | 'lastActivityMs' | 'createdAtMs'>;
 
 /** Parse `git worktree list --porcelain` output. */
 export function parseWorktreeListPorcelain(output: string): WorktreeEntry[] {
@@ -528,6 +530,7 @@ export function listWorktrees(projectPath: string): ResultAsync<WorktreeInfo[], 
           ...w,
           isMain: normalize(w.path) === normalizedProject,
           lastActivityMs: (await getLastGitActivity(w.path)) ?? undefined,
+          createdAtMs: (await getWorktreeCreatedAt(w.path)) ?? undefined,
         })),
       ),
       (error) => internal(String(error)),
@@ -842,6 +845,23 @@ function resolveGitDir(worktreePath: string): string {
     // Not a file — likely the main worktree where .git is a directory
   }
   return gitPath;
+}
+
+/**
+ * When a linked worktree was created (Unix ms), or null for the main checkout
+ * (its `.git` is a directory) or when it cannot be read. `git worktree add`
+ * writes `commondir` in the worktree's admin dir (`.git/worktrees/<name>/`)
+ * once and never rewrites it, so its mtime is the creation time; git keeps no
+ * other record of it.
+ */
+export async function getWorktreeCreatedAt(worktreePath: string): Promise<number | null> {
+  const gitDir = resolveGitDir(worktreePath);
+  if (gitDir === join(worktreePath, '.git')) return null;
+  try {
+    return (await stat(join(gitDir, 'commondir'))).mtimeMs;
+  } catch {
+    return null;
+  }
 }
 
 /**

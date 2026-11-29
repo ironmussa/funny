@@ -107,3 +107,25 @@ test('pruneOrphanWorktrees deletes nothing when the worktree list cannot be read
   expect(pruned._unsafeUnwrap()).toEqual([]);
   expect(existsSync(resolve(livePath, 'work.txt'))).toBe(true);
 });
+
+test('a linked worktree carries its creation time; the main checkout has none', async () => {
+  const before = Date.now() - 2000;
+  const wt = resolve(TMP, 'linked');
+  executeSync('git', ['worktree', 'add', '-b', 'feat/created', wt], { cwd: repoPath });
+  const after = Date.now() + 2000;
+
+  const result = await listWorktrees(repoPath);
+  if (result.isErr()) throw new Error(result.error.message);
+  const main = result.value.find((w) => w.isMain);
+  const linked = result.value.find((w) => w.branch === 'feat/created');
+  expect(main?.createdAtMs).toBeUndefined();
+  expect(linked?.createdAtMs).toBeGreaterThanOrEqual(before);
+  expect(linked?.createdAtMs).toBeLessThanOrEqual(after);
+
+  // Later git activity in the worktree does not move it.
+  const created = linked?.createdAtMs;
+  executeSync('git', ['commit', '--allow-empty', '-m', 'later'], { cwd: wt });
+  const again = await listWorktrees(repoPath);
+  if (again.isErr()) throw new Error(again.error.message);
+  expect(again.value.find((w) => w.branch === 'feat/created')?.createdAtMs).toBe(created);
+});

@@ -608,7 +608,7 @@
   },
   "graph": {
     "loadMoreAuthors": "Load more authors",
-    "currentBranchScope": "Current branch",
+    "currentBranchScope": "Current",
     "allCommits": "All commits",
     "noAuthors": "No authors found",
     "author": "Author",
@@ -616,8 +616,8 @@
     "pendingPull": "Pending pull",
     "pendingPush": "Pending push",
     "noFilterMatches": "No commits match the filters",
-    "allBranches": "All branches",
-    "unmergedBranches": "Unmerged branches",
+    "allBranches": "All",
+    "unmergedBranches": "Unmerged",
     "commitCount_one": "{{count}} commit",
     "commitCount_other": "{{count}} commits",
     "currentBranch": "{{ref}} (current branch)",
@@ -638,14 +638,16 @@
     "matchCount_one": "{{count}} match",
     "matchCount_other": "{{count}} matches",
     "noMatches": "No commits match your search",
-    "focusBranch": "Focus branch",
+    "focusBranch": "Branch",
+    "focusBoundary": "The branch starts from this commit of its base",
     "focusBranchChip": "Focus on {{branch}} · {{ref}}",
     "focusBranchSearch": "Search branches",
     "noBranches": "No branches found",
     "focusIncludePending": "Include pending branches",
     "focusIncludePendingHint": "Branches that forked from it and are not merged back yet.",
     "clearFocus": "Stop focusing on this branch",
-    "focusOnBranch": "Focus on {{branch}}"
+    "focusOnBranch": "Focus on {{branch}}",
+    "pullBranchFromOrigin": "Pull {{branch}} from origin"
   },
   "settings": {
     "title": "Settings",

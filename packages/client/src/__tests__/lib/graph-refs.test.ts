@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 
 import type { GraphRefDTO } from '@/lib/api/git';
 import {
+  commitSyncActions,
+  type GraphBranchSummary,
   pinThreadBranchFirst,
   foldGraphRefs,
   graphBranchTipHashByLabel,
@@ -608,5 +610,53 @@ describe('threadBaseBranchesAt', () => {
   it('de-duplicates a branch present on two remotes', () => {
     const refs = foldGraphRefs([remote('origin/feat/y'), remote('upstream/feat/y')], null);
     expect(threadBaseBranchesAt(refs)).toEqual(['feat/y']);
+  });
+});
+
+describe('commitSyncActions', () => {
+  const summary = (
+    branch: string,
+    over: Partial<GraphBranchSummary> = {},
+  ): [string, GraphBranchSummary] => [
+    branch,
+    {
+      branch,
+      isCurrent: false,
+      ahead: 0,
+      behind: 0,
+      state: 'synced',
+      primaryAction: 'none',
+      ...over,
+    },
+  ];
+
+  it('pushes a branch ahead of origin or not on it, never one behind or diverged', () => {
+    const summaries = new Map([
+      summary('ahead', { state: 'ahead', ahead: 2, primaryAction: 'push' }),
+      summary('new', { state: 'local-only', primaryAction: 'publish' }),
+      summary('behind', { state: 'behind', behind: 3, primaryAction: 'checkout' }),
+      summary('diverged', { state: 'diverged', primaryAction: 'checkout' }),
+    ]);
+    const refs = foldGraphRefs(
+      [local('ahead'), local('new'), local('behind'), local('diverged')],
+      null,
+    );
+    expect(commitSyncActions(refs, summaries)).toEqual({ push: ['ahead', 'new'], pull: [] });
+  });
+
+  it('pulls only the current branch when it is behind, from its local or remote ref', () => {
+    const summaries = new Map([
+      summary('main', { state: 'behind', behind: 1, isCurrent: true, primaryAction: 'pull' }),
+      summary('lane/x', { state: 'behind', behind: 17, primaryAction: 'checkout' }),
+    ]);
+    expect(
+      commitSyncActions(
+        foldGraphRefs([remote('origin/main'), remote('origin/lane/x')], null),
+        summaries,
+      ),
+    ).toEqual({ push: [], pull: ['main'] });
+    expect(commitSyncActions(foldGraphRefs([local('main')], 'main'), summaries).pull).toEqual([
+      'main',
+    ]);
   });
 });

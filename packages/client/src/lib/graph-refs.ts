@@ -697,3 +697,38 @@ export function graphHeadHash(
   );
   return head?.hash ?? null;
 }
+
+/** The branches a commit row's menu can push or pull. */
+export interface CommitSyncActions {
+  push: string[];
+  pull: string[];
+}
+
+/**
+ * What the commit row's menu offers to push and pull, by the same rule as the
+ * branch card (`primaryAction`): push a local branch that is ahead of its
+ * remote or has none; pull the current branch when it is only behind. A
+ * branch behind or diverged gets no push (git would refuse it), and a branch
+ * that is not checked out gets no pull.
+ */
+export function commitSyncActions(
+  refs: readonly FoldedRef[],
+  summaries: ReadonlyMap<string, GraphBranchSummary>,
+): CommitSyncActions {
+  const push = new Set<string>();
+  const pull = new Set<string>();
+  for (const ref of refs) {
+    if (ref.kind === 'tag' || ref.name === 'HEAD' || isStashRef(ref.name)) continue;
+    const branch = ref.kind === 'remote' ? remoteBranchOf(ref.name) : ref.name;
+    const summary = summaries.get(branch);
+    if (!summary) continue;
+    if (
+      ref.kind === 'local' &&
+      (summary.primaryAction === 'push' || summary.primaryAction === 'publish')
+    ) {
+      push.add(branch);
+    }
+    if (summary.primaryAction === 'pull' && summary.isCurrent) pull.add(branch);
+  }
+  return { push: [...push], pull: [...pull] };
+}

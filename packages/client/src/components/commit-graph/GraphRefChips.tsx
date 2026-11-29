@@ -6,7 +6,6 @@ import {
   CloudDownload,
   Copy,
   Download,
-  ExternalLink,
   Monitor,
   MonitorUp,
   RefreshCw,
@@ -16,6 +15,11 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+  BranchDetailCard,
+  BranchDetailRow,
+  BranchGithubButton,
+} from '@/components/BranchDetailCard';
 import { Button } from '@/components/ui/button';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
@@ -410,54 +414,18 @@ function BranchRefDetail({
       : null;
 
   return (
-    <div className="flex flex-col gap-3 text-xs" data-testid={`graph-branch-detail-${gitRef.name}`}>
-      <div className="min-w-0">
-        <div className="text-muted-foreground text-2xs font-medium uppercase">
-          {t('graph.branch', 'Branch')}
-        </div>
-        <div className="truncate font-mono font-semibold">{summary?.branch ?? gitRef.name}</div>
-      </div>
-
-      <dl className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
-        <dt className="text-muted-foreground">{t('graph.local', 'Local')}</dt>
-        <CopyableRefValue kind="local" value={summary?.localRef} />
-        <dt className="text-muted-foreground">{t('graph.origin', 'Origin')}</dt>
-        <CopyableRefValue kind="remote" value={summary?.remoteRef} />
-        {summary ? (
+    <BranchDetailCard
+      title={t('graph.branch', 'Branch')}
+      branch={summary?.branch ?? gitRef.name}
+      testId={`graph-branch-detail-${gitRef.name}`}
+      actions={
+        githubUrl || (summary && action && ActionIcon) ? (
           <>
-            <dt className="text-muted-foreground">{t('graph.state', 'State')}</dt>
-            <dd>{branchStateLabel(t, summary)}</dd>
-            <dt className="text-muted-foreground">{t('graph.localAhead', 'Ahead')}</dt>
-            <dd>{summary.ahead}</dd>
-            <dt className="text-muted-foreground">{t('graph.originAhead', 'Behind')}</dt>
-            <dd>{summary.behind}</dd>
-            <dt className="text-muted-foreground">{t('graph.action', 'Action')}</dt>
-            <dd>{branchActionTooltip(t, summary)}</dd>
-          </>
-        ) : null}
-      </dl>
-
-      {(githubUrl || (summary && action && ActionIcon)) && (
-        <div className="border-border/70 flex border-t pt-3">
-          <div className="flex flex-wrap gap-2">
             {githubUrl ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                gap="snug"
-                render={
-                  <a
-                    href={githubUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid={`graph-branch-github-${summary?.branch}`}
-                  />
-                }
-              >
-                <ExternalLink className="icon-sm" aria-hidden="true" />
-                {t('graph.viewBranchOnGithub', 'View branch on GitHub')}
-              </Button>
+              <BranchGithubButton
+                href={githubUrl}
+                testId={`graph-branch-github-${summary?.branch}`}
+              />
             ) : null}
             {summary && action && ActionIcon ? (
               <Button
@@ -482,10 +450,29 @@ function BranchRefDetail({
                 {branchActionLabel(t, summary)}
               </Button>
             ) : null}
-          </div>
-        </div>
-      )}
-    </div>
+          </>
+        ) : null
+      }
+    >
+      <dt className="text-muted-foreground">{t('graph.local', 'Local')}</dt>
+      <CopyableRefValue kind="local" value={summary?.localRef} />
+      <dt className="text-muted-foreground">{t('graph.origin', 'Origin')}</dt>
+      <CopyableRefValue kind="remote" value={summary?.remoteRef} />
+      {summary ? (
+        <>
+          <BranchDetailRow label={t('graph.state', 'State')}>
+            {branchStateLabel(t, summary)}
+          </BranchDetailRow>
+          <BranchDetailRow label={t('graph.localAhead', 'Ahead')}>{summary.ahead}</BranchDetailRow>
+          <BranchDetailRow label={t('graph.originAhead', 'Behind')}>
+            {summary.behind}
+          </BranchDetailRow>
+          <BranchDetailRow label={t('graph.action', 'Action')}>
+            {branchActionTooltip(t, summary)}
+          </BranchDetailRow>
+        </>
+      ) : null}
+    </BranchDetailCard>
   );
 }
 

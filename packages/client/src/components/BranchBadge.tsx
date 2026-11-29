@@ -21,6 +21,11 @@ interface BranchBadgeProps {
    */
   highlighted?: boolean;
   highlightLabel?: string;
+  /**
+   * Show the full name in a tooltip (default). Off when the chip is the
+   * trigger of a card that shows the name itself.
+   */
+  tooltip?: boolean;
   className?: string;
   'data-testid'?: string;
 }
@@ -52,6 +57,7 @@ export function BranchBadge({
   variant = 'badge',
   highlighted = false,
   highlightLabel,
+  tooltip = true,
   className,
   'data-testid': testId = 'branch-badge',
 }: BranchBadgeProps) {
@@ -59,41 +65,44 @@ export function BranchBadge({
   const bg = variant === 'badge' ? branchColor(branch) : undefined;
   const outlined = highlighted && !!bg;
 
+  const chip = (
+    <span
+      className={cn(
+        'inline-flex min-w-0 items-center gap-1 font-mono',
+        s.text,
+        // `will-change-transform` gives the chip its own layer, which the
+        // browser places on a whole pixel. The 14px root makes most row
+        // offsets fractional (leading-5 = 17.5px), and without the layer the
+        // background and the text round differently: the name sits up to
+        // 1px off-center depending on where the row lands.
+        variant === 'badge' && ['rounded-full font-medium will-change-transform', s.chip],
+        className,
+        // Last, so the branch color wins over a caller's color classes
+        // (it used to be an inline style).
+        branchColorClasses(bg, outlined),
+      )}
+      style={
+        bg
+          ? {
+              '--branch-badge-bg': bg,
+              '--branch-badge-fg': contrastText(bg),
+              '--branch-badge-outline': outlined ? darkenHex(bg, 0.35) : undefined,
+            }
+          : undefined
+      }
+      data-testid={testId}
+      data-highlighted={highlighted || undefined}
+    >
+      <GitBranch className={cn(s.icon, 'shrink-0')} aria-hidden="true" />
+      <span className="truncate">{branch}</span>
+      {highlighted && highlightLabel ? <span className="sr-only">{highlightLabel}</span> : null}
+    </span>
+  );
+  if (!tooltip) return chip;
+
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          className={cn(
-            'inline-flex min-w-0 items-center gap-1 font-mono',
-            s.text,
-            // `will-change-transform` gives the chip its own layer, which the
-            // browser places on a whole pixel. The 14px root makes most row
-            // offsets fractional (leading-5 = 17.5px), and without the layer the
-            // background and the text round differently: the name sits up to
-            // 1px off-center depending on where the row lands.
-            variant === 'badge' && ['rounded-full font-medium will-change-transform', s.chip],
-            className,
-            // Last, so the branch color wins over a caller's color classes
-            // (it used to be an inline style).
-            branchColorClasses(bg, outlined),
-          )}
-          style={
-            bg
-              ? {
-                  '--branch-badge-bg': bg,
-                  '--branch-badge-fg': contrastText(bg),
-                  '--branch-badge-outline': outlined ? darkenHex(bg, 0.35) : undefined,
-                }
-              : undefined
-          }
-          data-testid={testId}
-          data-highlighted={highlighted || undefined}
-        >
-          <GitBranch className={cn(s.icon, 'shrink-0')} aria-hidden="true" />
-          <span className="truncate">{branch}</span>
-          {highlighted && highlightLabel ? <span className="sr-only">{highlightLabel}</span> : null}
-        </span>
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{chip}</TooltipTrigger>
       <TooltipContent variant="mono">
         {highlighted && highlightLabel ? `${branch} · ${highlightLabel}` : branch}
       </TooltipContent>

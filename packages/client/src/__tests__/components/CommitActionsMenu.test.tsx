@@ -177,4 +177,44 @@ describe('CommitActionsMenu', () => {
 
     expect(screen.queryByTestId('graph-commit-menu-new-thread-feat/x')).not.toBeInTheDocument();
   });
+
+  test('offers pull and push through the branch card handlers', () => {
+    const onPullBranch = vi.fn();
+    const onPushBranch = vi.fn();
+    renderWithProviders(
+      <CommitActionsMenu
+        hash="1111111111111111111111111111111111111111"
+        shortHash="1111111"
+        githubUrl={null}
+        projectModeId="project-1"
+        localBranches={['feat/x']}
+        pullBranches={['main']}
+        onPushBranch={onPushBranch}
+        onPullBranch={onPullBranch}
+        onAfterAction={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    fireEvent.click(screen.getByTestId('graph-commit-menu-pull-main'));
+    expect(onPullBranch).toHaveBeenCalledWith('main');
+
+    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    fireEvent.click(screen.getByTestId('graph-commit-menu-push-feat/x'));
+    expect(onPushBranch).toHaveBeenCalledWith('feat/x');
+  });
+
+  test('has no pull item without a pull handler', () => {
+    renderWithProviders(
+      <CommitActionsMenu
+        hash="1111111111111111111111111111111111111111"
+        shortHash="1111111"
+        githubUrl={null}
+        projectModeId="project-1"
+        pullBranches={['main']}
+        onAfterAction={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    expect(screen.queryByTestId('graph-commit-menu-pull-main')).not.toBeInTheDocument();
+  });
 });

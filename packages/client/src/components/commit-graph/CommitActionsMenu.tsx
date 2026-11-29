@@ -1,5 +1,6 @@
 import {
   Cherry,
+  CloudDownload,
   CloudUpload,
   Copy,
   Crosshair,
@@ -42,11 +43,16 @@ interface Props {
   effectiveThreadId?: string;
   projectModeId: string | null;
   /**
-   * Local-only branches whose tip is THIS commit (folded `local` refs with no
-   * synced remote) — each gets a "Push … to origin" entry. Empty when the commit
-   * is not the tip of an unpushed local branch, in which case no push item shows.
+   * Local branches at THIS commit that can be pushed (ahead of origin, or not
+   * on it: `commitSyncActions`) — each gets a "Push … to origin" entry.
    */
   localBranches?: string[];
+  /** The current branch, when it is at this commit and behind origin: a "Pull" entry. */
+  pullBranches?: string[];
+  /** Push a branch, as the branch card does; without it the menu pushes itself. */
+  onPushBranch?: (branch: string) => void;
+  /** Pull the current branch, as the branch card does. No "Pull" items without it. */
+  onPullBranch?: (branch: string) => void;
   /** Local branches at this commit that can be used as merge/rebase targets. */
   targetBranches?: string[];
   /** Branches at this commit a new thread can start from (see `threadBaseBranchesAt`). */
@@ -79,6 +85,7 @@ interface Props {
 /** Stable empty default for {@link Props.localBranches} — a literal `[]` default
  * would be a fresh reference each render and churn referential equality. */
 const NO_BRANCHES: string[] = [];
+const NO_PULL_BRANCHES: string[] = [];
 const NO_TARGET_BRANCHES: string[] = [];
 const NO_THREAD_BRANCHES: string[] = [];
 const NO_REBASE_EVENTS: GitRebaseReflogEventDTO[] = [];
@@ -100,6 +107,9 @@ export function CommitActionsMenu({
   effectiveThreadId,
   projectModeId,
   localBranches = NO_BRANCHES,
+  pullBranches = NO_PULL_BRANCHES,
+  onPushBranch,
+  onPullBranch,
   targetBranches = NO_TARGET_BRANCHES,
   threadBranches = NO_THREAD_BRANCHES,
   isStashTip = false,
@@ -201,7 +211,12 @@ export function CommitActionsMenu({
           {onFocusBranch && <FocusBranchItems branches={threadBranches} onFocus={onFocusBranch} />}
           {hasGitContext && (
             <>
-              <PushBranchItems branches={localBranches} onPush={(b) => void pushBranch(b)} />
+              <SyncBranchItems
+                pushBranches={localBranches}
+                pullBranches={onPullBranch ? pullBranches : NO_PULL_BRANCHES}
+                onPush={(b) => (onPushBranch ? onPushBranch(b) : void pushBranch(b))}
+                onPull={(b) => onPullBranch?.(b)}
+              />
               <DropdownMenuSeparator />
               {onCreateThreadFromBranch && (
                 <NewThreadItems branches={threadBranches} onCreate={onCreateThreadFromBranch} />
@@ -329,27 +344,48 @@ function RebaseDetailsItem({
   );
 }
 
-/** One "Push <branch> to origin" item per local branch at the commit. */
-function PushBranchItems({
-  branches,
+/** "Pull <branch>" and "Push <branch> to origin" items for the branches at the commit. */
+function SyncBranchItems({
+  pushBranches,
+  pullBranches,
   onPush,
+  onPull,
 }: {
-  branches: string[];
+  pushBranches: string[];
+  pullBranches: string[];
   onPush: (branch: string) => void;
+  onPull: (branch: string) => void;
 }) {
   const { t } = useTranslation();
-  if (branches.length === 0) return null;
+  if (pushBranches.length === 0 && pullBranches.length === 0) return null;
   return (
     <>
       <DropdownMenuSeparator />
-      {branches.map((branch) => (
+      {pullBranches.map((branch) => (
         <DropdownMenuItem
-          key={branch}
+          key={`pull:${branch}`}
+          onClick={() => onPull(branch)}
+          data-testid={`graph-commit-menu-pull-${branch}`}
+        >
+          <CloudDownload className="icon-sm" />
+          <span className="min-w-0 truncate">
+            {t('graph.pullBranchFromOrigin', {
+              branch,
+              defaultValue: `Pull ${branch} from origin`,
+            })}
+          </span>
+        </DropdownMenuItem>
+      ))}
+      {pushBranches.map((branch) => (
+        <DropdownMenuItem
+          key={`push:${branch}`}
           onClick={() => onPush(branch)}
           data-testid={`graph-commit-menu-push-${branch}`}
         >
           <CloudUpload className="icon-sm" />
-          {t('graph.pushBranchToOrigin', { branch, defaultValue: `Push ${branch} to origin` })}
+          <span className="min-w-0 truncate">
+            {t('graph.pushBranchToOrigin', { branch, defaultValue: `Push ${branch} to origin` })}
+          </span>
         </DropdownMenuItem>
       ))}
     </>

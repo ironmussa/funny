@@ -69,4 +69,22 @@ describe('GraphGutter HEAD rail', () => {
     expect(dashed[0].getAttribute('x1')).toBe(dashed[0].getAttribute('x2'));
     expect(dashed[0].getAttribute('x1')).toBe('8');
   });
+
+  test('the commit a focused branch starts from is a hollow ring, with no avatar or initials', () => {
+    const { container, getByTestId } = render(
+      <GraphGutter
+        row={row}
+        laneCount={1}
+        height={22}
+        authorName="Ada Lovelace"
+        avatarUrl="https://example.test/ada.png"
+        boundary
+      />,
+    );
+    const node = getByTestId('graph-node-boundary');
+    expect(node.getAttribute('r')).toBe(String(GRAPH_NODE_RADIUS));
+    expect(node.getAttribute('stroke-dasharray')).toBeTruthy();
+    expect(container.querySelector('image')).toBeNull();
+    expect(container.querySelector('text')).toBeNull();
+  });
 });

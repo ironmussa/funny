@@ -79,11 +79,11 @@ describe('HistoryFilters', () => {
       );
     }
     renderWithProviders(<ScopeHarness initial="all" />);
-    expect(screen.getByTestId('graph-toggle-all-branches')).toHaveTextContent('All branches');
+    expect(screen.getByTestId('graph-toggle-all-branches')).toHaveTextContent('All');
     // Not the default scope: Clear resets it to unmerged branches.
     fireEvent.click(screen.getByTestId('graph-filter-clear'));
     expect(onScope).toHaveBeenCalledWith('unmerged');
-    expect(screen.getByTestId('graph-toggle-all-branches')).toHaveTextContent('Unmerged branches');
+    expect(screen.getByTestId('graph-toggle-all-branches')).toHaveTextContent('Unmerged');
     expect(screen.queryByTestId('graph-filter-clear')).not.toBeInTheDocument();
   });
 

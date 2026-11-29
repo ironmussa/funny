@@ -23,6 +23,11 @@ export interface GraphEntry {
   refs: GraphRefDTO[];
   /** Checked-out branch, set only on the commit HEAD points at (else null). */
   headBranch: string | null;
+  /**
+   * A commit of the hidden base that a focused branch starts from (or merged
+   * in): the end of the branch's line, shown dimmed with a hollow node.
+   */
+  boundary?: boolean;
 }
 
 export function hasDistinctCommitterIdentity(entry: GraphEntry): boolean {

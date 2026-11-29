@@ -74,6 +74,8 @@ interface GitGraphLogEntryDTO extends GitLogEntryDTO {
   parentHashes: string[];
   refs: GraphRefDTO[];
   headBranch: string | null;
+  /** A commit of the hidden base that a focused branch starts from. */
+  boundary?: boolean;
 }
 
 export interface GitRebaseReflogStepDTO {

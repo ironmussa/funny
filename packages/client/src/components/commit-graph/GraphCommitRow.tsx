@@ -1,4 +1,5 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { CommitActionsMenu } from '@/components/commit-graph/CommitActionsMenu';
 import {
@@ -33,6 +34,7 @@ import type { GraphRow } from '@/lib/git-graph-lanes';
 import { githubCommitUrlForRemoteCommit } from '@/lib/github-url';
 import { graphLanePastel } from '@/lib/graph-colors';
 import {
+  commitSyncActions,
   foldGraphRefs,
   type FoldedRef,
   type GraphBranchSummary,
@@ -170,19 +172,12 @@ function useCommitRowRefs(
     }
     return owners;
   }, [foldedRefs]);
-  // Local-only branch tips on this commit — `local` folded refs with no synced
-  // remote (i.e. the ones rendered with the `Monitor` glyph). These are exactly
-  // the branches that have something unpushed, so they drive the menu's "Push …
-  // to origin" entries (Option B: push only surfaces on an unpushed branch tip).
-  // The detached-HEAD pseudo-ref isn't a branch, so it's excluded.
-  const pushableBranches = useMemo(
-    () =>
-      foldedRefs.flatMap((ref) =>
-        ref.kind === 'local' && !ref.syncedRemote && ref.name !== 'HEAD' && !isStashRef(ref.name)
-          ? [ref.name]
-          : [],
-      ),
-    [foldedRefs],
+  // The menu's push / pull entries follow the branch card's rule
+  // (`commitSyncActions`): push a branch ahead of origin or not on it, pull the
+  // current branch when it is behind.
+  const syncActions = useMemo(
+    () => commitSyncActions(foldedRefs, branchSummaryByName),
+    [foldedRefs, branchSummaryByName],
   );
   const targetBranches = useMemo(
     () =>
@@ -201,7 +196,7 @@ function useCommitRowRefs(
   return {
     foldedRefs,
     prOwner,
-    pushableBranches,
+    syncActions,
     targetBranches,
     threadBranches,
     isStashTip,
@@ -308,6 +303,7 @@ export function GraphCommitRow({
     onSelect,
   }: GraphCommitRowProps = { ...shared, ...row };
   // Keep the kebab pinned (and the time hidden) while its dropdown is open.
+  const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const { cachedAvatarUrl, hasDistinctCommitter, cachedCommitterAvatarUrl } = useRowAvatars(
@@ -333,7 +329,7 @@ export function GraphCommitRow({
   // `Monitor` (lives only on this machine), a lone remote-tracking branch shows
   // `Cloud`, a tag shows `Tag`.
   const lanePastel = graphLanePastel(graphRow?.nodeColor ?? 0);
-  const { foldedRefs, prOwner, pushableBranches, targetBranches, threadBranches, isStashTip } =
+  const { foldedRefs, prOwner, syncActions, targetBranches, threadBranches, isStashTip } =
     useCommitRowRefs(entry, threadBranch, branchSummaryByName);
   // The commit's not pushed / not pulled widget. In a row with branch/tag
   // chips it sits beside the first chip, which is where the branch's own count
@@ -390,7 +386,15 @@ export function GraphCommitRow({
         className={cn(
           'group relative flex h-full w-full cursor-pointer items-center gap-2 overflow-hidden pl-3 pr-2 text-left transition-colors',
           selected ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-accent/50',
+          // The base commit a focused branch starts from: there, but not part of the branch.
+          entry.boundary && 'text-muted-foreground',
         )}
+        title={
+          entry.boundary
+            ? t('graph.focusBoundary', 'The branch starts from this commit of its base')
+            : undefined
+        }
+        data-boundary={entry.boundary ? 'true' : undefined}
         data-testid={`graph-commit-${entry.shortHash}`}
       >
         {/* Leader line tying the branch/tag chip to its commit node, so it's
@@ -481,7 +485,10 @@ export function GraphCommitRow({
               githubUrl={githubUrl}
               effectiveThreadId={effectiveThreadId}
               projectModeId={projectModeId}
-              localBranches={pushableBranches}
+              localBranches={syncActions.push}
+              pullBranches={syncActions.pull}
+              onPushBranch={onPushBranch}
+              onPullBranch={onPullCurrentBranch}
               targetBranches={targetBranches}
               threadBranches={threadBranches}
               isStashTip={isStashTip}
@@ -571,6 +578,7 @@ function GraphCommitNode({
           distinctCommitter={hasDistinctCommitter}
           connectUp={connectToWip}
           nodeYFrac={nodeYFrac}
+          boundary={entry.boundary}
         />
         <Tooltip>
           <TooltipTrigger asChild>

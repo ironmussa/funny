@@ -600,7 +600,7 @@
   },
   "graph": {
     "loadMoreAuthors": "Carregar mais autores",
-    "currentBranchScope": "Branch atual",
+    "currentBranchScope": "Atual",
     "allCommits": "Todos os commits",
     "noAuthors": "Nenhum autor encontrado",
     "author": "Autor",
@@ -608,8 +608,8 @@
     "pendingPull": "Pendentes de pull",
     "pendingPush": "Pendentes de push",
     "noFilterMatches": "Nenhum commit corresponde aos filtros",
-    "allBranches": "Todas as ramificações",
-    "unmergedBranches": "Branches não mesclados",
+    "allBranches": "Todas",
+    "unmergedBranches": "Não mesclados",
     "commitCount_one": "{{count}} commit",
     "commitCount_other": "{{count}} commits",
     "currentBranch": "{{ref}} (ramificação atual)",
@@ -628,14 +628,16 @@
     "matchCount_one": "{{count}} resultado",
     "matchCount_other": "{{count}} resultados",
     "noMatches": "Nenhum commit corresponde à sua busca",
-    "focusBranch": "Focar branch",
+    "focusBranch": "Branch",
+    "focusBoundary": "O branch parte deste commit da sua base",
     "focusBranchChip": "Focar {{branch}} · {{ref}}",
     "focusBranchSearch": "Buscar branches",
     "noBranches": "Nenhuma branch encontrada",
     "focusIncludePending": "Incluir branches pendentes",
     "focusIncludePendingHint": "Branches que saíram dela e ainda não voltaram com merge.",
     "clearFocus": "Parar de focar esta branch",
-    "focusOnBranch": "Focar {{branch}}"
+    "focusOnBranch": "Focar {{branch}}",
+    "pullBranchFromOrigin": "Pull de {{branch}} a partir de origin"
   },
   "settings": {
     "title": "Configurações",

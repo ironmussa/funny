@@ -43,6 +43,11 @@ interface Props {
    * horizontal. Rail joints that meet the node (segments with `y = 0.5`) follow.
    */
   nodeYFrac?: number;
+  /**
+   * The commit a focused branch starts from, on the base whose history is
+   * hidden: a hollow ring with no avatar, where the branch's line ends.
+   */
+  boundary?: boolean;
 }
 
 const laneX = (lane: number) => lane * LANE_WIDTH + LANE_WIDTH / 2;
@@ -70,6 +75,7 @@ export const GraphGutter = memo(function GraphGutter({
   distinctCommitter,
   connectUp,
   nodeYFrac = 0.5,
+  boundary = false,
 }: Props) {
   const width = laneCount * LANE_WIDTH;
   const y = (frac: number) => frac * height;
@@ -161,7 +167,18 @@ export const GraphGutter = memo(function GraphGutter({
           strokeDasharray="2 2"
         />
       )}
-      {avatarUrl ? (
+      {boundary ? (
+        <circle
+          cx={nodeX}
+          cy={nodeY}
+          r={avatarR}
+          fill="hsl(var(--background))"
+          stroke={nodeColor}
+          strokeWidth={STROKE_WIDTH}
+          strokeDasharray="2 2"
+          data-testid="graph-node-boundary"
+        />
+      ) : avatarUrl ? (
         <g>
           <defs>
             <clipPath id={clipId}>

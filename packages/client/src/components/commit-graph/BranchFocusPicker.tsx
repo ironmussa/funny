@@ -53,7 +53,7 @@ export function BranchFocusPicker({
             {focus ? (
               <span className="truncate font-mono">{focus.branch}</span>
             ) : (
-              <span>{t('graph.focusBranch', 'Focus branch')}</span>
+              <span>{t('graph.focusBranch', 'Branch')}</span>
             )}
             <ChevronDown className="icon-xs shrink-0 opacity-50" />
           </button>

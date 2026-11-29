@@ -45,9 +45,9 @@ export function HistoryFilters({
 }) {
   const { t } = useTranslation();
   const scopeLabels: Record<GraphBranchScope, string> = {
-    unmerged: t('graph.unmergedBranches', 'Unmerged branches'),
-    all: t('graph.allBranches', 'All branches'),
-    current: t('graph.currentBranchScope', 'Current branch'),
+    unmerged: t('graph.unmergedBranches', 'Unmerged'),
+    all: t('graph.allBranches', 'All'),
+    current: t('graph.currentBranchScope', 'Current'),
   };
   const statusLabels = {
     all: t('graph.allCommits', 'All commits'),

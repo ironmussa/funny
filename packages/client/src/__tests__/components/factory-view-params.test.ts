@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import {
   applyFactoryViewPatch,
+  filterParamsKey,
   parseFactoryViewParams,
 } from '@/components/factory-board/factory-view-params';
 
@@ -45,5 +46,14 @@ describe('factory view search parameters', () => {
     });
     expect(next.get('lane')).toBe('auth');
     expect(applyFactoryViewPatch(next, { lanes: new Set() }).has('lane')).toBe(false);
+  });
+
+  // Opening a thread beside the board changes the URL but not the filters; a
+  // new key would build every card of the board again.
+  test('the filter key ignores parameters that are not filters', () => {
+    const board = filterParamsKey(new URLSearchParams('projects=p1&status=failed'), ['p1']);
+    const beside = filterParamsKey(new URLSearchParams('left=factory&status=failed'), ['p1']);
+    expect(beside).toBe(board);
+    expect(filterParamsKey(new URLSearchParams('status=done'), ['p1'])).not.toBe(board);
   });
 });

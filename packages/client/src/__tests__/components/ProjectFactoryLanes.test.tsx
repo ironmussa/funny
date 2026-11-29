@@ -79,6 +79,7 @@ const lane = (over: Partial<FactoryLane> = {}): FactoryLane => ({
   syncStartedAt: null,
   syncError: null,
   lastSyncedBaseSha: null,
+  lastSyncedAt: null,
   finishPrNumber: null,
   finishPrUrl: null,
   conflicts: null,

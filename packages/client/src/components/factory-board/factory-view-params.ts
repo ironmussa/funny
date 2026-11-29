@@ -50,6 +50,27 @@ export function parseFactoryViewParams(params: URLSearchParams): FactoryViewFilt
   };
 }
 
+/** The search parameters the filters read, in a fixed order. */
+const FILTER_PARAMS = ['search', 'cs', 'status', 'lane', 'active', 'view'] as const;
+
+/**
+ * One string per set of filter values: the filter parameters of `params` and
+ * the project scope. Equal filters give equal keys, whatever else the URL has.
+ */
+export function filterParamsKey(params: URLSearchParams, projectIds: readonly string[]): string {
+  const query = new URLSearchParams();
+  for (const key of FILTER_PARAMS) {
+    const value = params.get(key);
+    if (value !== null) query.set(key, value);
+  }
+  query.set(PROJECTS_PARAM, projectIds.join(','));
+  return query.toString();
+}
+
+function filtersFromKey(key: string): FactoryViewFilters {
+  return parseFactoryViewParams(new URLSearchParams(key));
+}
+
 function writeValue(next: URLSearchParams, key: string, value: string | null) {
   if (value) next.set(key, value);
   else next.delete(key);
@@ -83,11 +104,11 @@ export function useFactoryViewParams() {
   const saveLayout = useFactoryViewStore((state) => state.setLayout);
   const { projectIds: scopeProjectIds, onScopedView, setProjectIds: setScopeProjectIds } = scope;
   // The project filter is the project scope: the query on the factory's own
-  // route, the remembered pick beside a thread.
-  const filters = useMemo(
-    () => ({ ...parseFactoryViewParams(params), projectIds: new Set(scopeProjectIds) }),
-    [params, scopeProjectIds],
-  );
+  // route, the remembered pick beside a thread. The filters are kept by value:
+  // opening or closing a thread beside the board changes the URL but not
+  // them, and new filters would build every card of the board again.
+  const filtersKey = filterParamsKey(params, scopeProjectIds);
+  const filters = useMemo(() => filtersFromKey(filtersKey), [filtersKey]);
 
   const update = useCallback(
     (patch: FactoryViewPatch) => {

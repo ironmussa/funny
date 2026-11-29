@@ -4,7 +4,7 @@
  * run is looked up among the listed runs on every render, so the panel follows
  * it; an id that is not listed (once the runs have loaded) clears the parameter.
  */
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import type { FactoryQueueRun } from '@/lib/api/factory';
@@ -16,9 +16,16 @@ export function useSelectedFactoryRun(runs: readonly FactoryQueueRun[] | undefin
   const selectedId = params.get(PARAM);
   const run = selectedId ? runs?.find((candidate) => candidate.id === selectedId) : undefined;
 
+  // React Router gives a new setter on every navigation; going through a ref
+  // keeps `select` the same, so opening a thread beside the board does not
+  // build every card again.
+  const setParamsRef = useRef(setParams);
+  useLayoutEffect(() => {
+    setParamsRef.current = setParams;
+  }, [setParams]);
   const setSelected = useCallback(
     (id: string | null) =>
-      setParams(
+      setParamsRef.current(
         (current) => {
           const next = new URLSearchParams(current);
           if (id) next.set(PARAM, id);
@@ -27,7 +34,7 @@ export function useSelectedFactoryRun(runs: readonly FactoryQueueRun[] | undefin
         },
         { replace: true },
       ),
-    [setParams],
+    [],
   );
 
   const missing = selectedId !== null && runs !== undefined && run === undefined;

@@ -24,7 +24,6 @@ import {
   useFactoryRunSelection,
 } from '@/components/factory-board/FactoryBulkActions';
 import { FactoryIncidentBanners } from '@/components/factory-board/FactoryHealthHeader';
-import { FactoryLaneSyncStrip } from '@/components/factory-board/FactoryLaneSyncStrip';
 import { FactoryQueueActions } from '@/components/factory-board/FactoryQueueActions';
 import {
   FactoryActiveToggle,
@@ -499,6 +498,7 @@ function useFactoryQueueFilters(
     filtered,
     toolbar,
     layout,
+    projectIds,
     singleProjectId: projectIds.size === 1 ? [...projectIds][0]! : null,
     shown: filtered?.length ?? 0,
   };
@@ -573,17 +573,20 @@ export function FactoryQueueView() {
     [projects],
   );
   const counts = useFactoryQueueCounts(runs, lanes, projectNameById);
-  const { filtered, toolbar, layout, singleProjectId, shown } = useFactoryQueueFilters(
+  const { filtered, toolbar, layout, projectIds, singleProjectId, shown } = useFactoryQueueFilters(
     runs,
     projectNameById,
   );
   const all = runs ?? [];
+  // The incident banners follow the project scope like the
+  // runs do: no project picked is every project.
+  const inScope = (projectId: string) => projectIds.size === 0 || projectIds.has(projectId);
+  const scopedRuns = all.filter((run) => inScope(run.projectId));
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="factory-view">
       <FactoryQueueHeader projects={projects} />
-      <FactoryIncidentBanners runs={all} />
-      <FactoryLaneSyncStrip lanes={lanes} projectNameById={projectNameById} />
+      <FactoryIncidentBanners runs={scopedRuns} />
       <FactoryQueueToolbar {...toolbar} {...counts} runs={all} shown={shown} total={all.length} />
       <FactoryQueueContent
         runs={runs}

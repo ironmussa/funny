@@ -130,6 +130,7 @@ import {
   type FactoryBoardColumnId,
 } from '@/components/factory-board/board-columns';
 import { FactoryBoard } from '@/components/factory-board/FactoryBoard';
+import { FactoryLanesPane } from '@/components/factory-board/FactoryLanesPane';
 import { factoryRunDependencies } from '@/components/factory-board/run-dependencies';
 import { FactoryQueueView } from '@/components/FactoryQueueView';
 import { useFactoryViewStore } from '@/stores/factory-view-store';
@@ -1064,13 +1065,26 @@ describe('FactoryQueueView lane filter', () => {
     name,
     label: `lane:${name}`,
     branch: `lane/${name}`,
+    branchUrl: null,
+    repoUrl: null,
+    resolvedBaseBranch: 'master',
+    resolvedFinishBranch: 'master',
+    baseBranch: null,
     state: 'active',
+    ciWarning: null,
     syncState: 'idle',
     syncPrNumber: null,
     syncPrUrl: null,
+    syncThreadId: null,
+    syncAttempts: 0,
     syncError: null,
+    lastSyncedAt: null,
     finishPrNumber: null,
     finishPrUrl: null,
+    conflicts: null,
+    conflictsNote: null,
+    openRunCount: 0,
+    mergedRunCount: 0,
     readyToFinish: false,
   });
   const renderView = () =>
@@ -1115,82 +1129,13 @@ describe('FactoryQueueView lane filter', () => {
     expect(screen.getByTestId('factory-view-run-a2')).toBeTruthy();
   });
 
-  // A sync is not a run: its state shows above the runs, or a board all in Done hides it.
-  test('a lane whose sync needs a person shows above the runs, with its error, pull request and retry', async () => {
+  // The lanes left the board for the "Lanes" tool dock: nothing above the columns.
+  test('the board shows no lane strip above the runs', () => {
     mocks.queue = [queueRun('done', 'done')];
-    mocks.lanes = [
-      lane('p1', 'auth'),
-      {
-        ...lane('p1', 'posthog'),
-        syncState: 'needs_human',
-        syncPrNumber: 2161,
-        syncPrUrl: 'https://github.com/o/r/pull/2161',
-        syncError: 'The checks of the sync pull request #2161 fail (Semgrep).',
-      },
-    ];
-    renderView();
-
-    // A lane in sync has nothing to say.
-    expect(screen.queryByTestId('factory-view-lane-sync-p1:auth')).toBeNull();
-    const row = screen.getByTestId('factory-view-lane-sync-p1:posthog');
-    expect(row).toHaveTextContent('lane/posthog');
-    expect(row).toHaveTextContent('Sync needs attention');
-    expect(row).toHaveTextContent('The checks of the sync pull request #2161 fail (Semgrep).');
-    expect(screen.getByTestId('factory-view-lane-sync-pr-p1:posthog')).toHaveAttribute(
-      'href',
-      'https://github.com/o/r/pull/2161',
-    );
-
-    fireEvent.click(screen.getByTestId('factory-view-lane-sync-action-p1:posthog'));
-    await waitFor(() => expect(mocks.syncLane).toHaveBeenCalledWith('p1', 'posthog'));
-  });
-
-  test('a sync that waits for a GitHub limit says so, and has no retry (the factory re-runs it)', () => {
-    mocks.lanes = [
-      {
-        ...lane('p1', 'posthog'),
-        syncState: 'checking',
-        syncPrNumber: 2161,
-        syncError: 'GitHub Actions budget exhausted: the checks cannot run.',
-      },
-    ];
-    renderView();
-    expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
-      'Waiting for GitHub',
-    );
-    expect(screen.queryByTestId('factory-view-lane-sync-action-p1:posthog')).toBeNull();
-  });
-
-  test('a lane whose runs all ended is ready to merge, with the button that opens its final pull request', async () => {
     mocks.lanes = [{ ...lane('p1', 'posthog'), readyToFinish: true }];
     renderView();
-    expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
-      'Ready to merge',
-    );
-    fireEvent.click(screen.getByTestId('factory-view-lane-finish-action-p1:posthog'));
-    await waitFor(() => expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog'));
-  });
-
-  test('a lane with its final pull request open links to it, with no button to open another', () => {
-    mocks.lanes = [
-      {
-        ...lane('p1', 'posthog'),
-        finishPrNumber: 2180,
-        finishPrUrl: 'https://github.com/o/r/pull/2180',
-      },
-    ];
-    renderView();
-    expect(screen.getByTestId('factory-view-lane-finish-pr-p1:posthog')).toHaveAttribute(
-      'href',
-      'https://github.com/o/r/pull/2180',
-    );
-    expect(screen.queryByTestId('factory-view-lane-finish-action-p1:posthog')).toBeNull();
-  });
-
-  test('every lane in sync: no strip', () => {
-    mocks.lanes = [lane('p1', 'auth')];
-    renderView();
-    expect(screen.queryByTestId('factory-view-lane-syncs')).toBeNull();
+    expect(screen.queryByTestId('factory-view-lane-p1:posthog')).toBeNull();
+    expect(screen.queryByTestId('factory-lanes-pane')).toBeNull();
   });
 
   test('with more than eight lanes the menu gets a search field that narrows the options', () => {
@@ -1212,5 +1157,314 @@ describe('FactoryQueueView lane filter', () => {
     renderView();
     openFilter();
     expect(screen.queryByTestId('factory-view-lane-filter-search')).toBeNull();
+  });
+});
+
+// openspec factory-lanes D4: the "Lanes" tool dock lists every lane, with the actions on its branch.
+describe('FactoryLanesPane', () => {
+  const lane = (projectId: string, name: string): FactoryQueueLane => ({
+    projectId,
+    name,
+    label: `lane:${name}`,
+    branch: `lane/${name}`,
+    branchUrl: null,
+    repoUrl: null,
+    resolvedBaseBranch: 'master',
+    resolvedFinishBranch: 'master',
+    baseBranch: null,
+    state: 'active',
+    ciWarning: null,
+    syncState: 'idle',
+    syncPrNumber: null,
+    syncPrUrl: null,
+    syncThreadId: null,
+    syncAttempts: 0,
+    syncError: null,
+    lastSyncedAt: null,
+    finishPrNumber: null,
+    finishPrUrl: null,
+    conflicts: null,
+    conflictsNote: null,
+    openRunCount: 0,
+    mergedRunCount: 0,
+    readyToFinish: false,
+  });
+  const renderPane = (entry = '/factory') =>
+    render(
+      <MemoryRouter initialEntries={[entry]}>
+        <TooltipProvider>
+          <FactoryLanesPane />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+
+  beforeEach(() => {
+    mocks.lanes = [];
+    mocks.syncLane.mockClear();
+    mocks.finishLane.mockClear();
+  });
+
+  test('no lane: an empty state', () => {
+    renderPane();
+    expect(screen.getByTestId('factory-lanes-empty')).toBeTruthy();
+  });
+
+  test('the sync action says when the lane was last synced, or that it never was', () => {
+    mocks.lanes = [
+      { ...lane('p1', 'auth'), lastSyncedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() },
+      lane('p1', 'payments'),
+    ];
+    renderPane();
+    const synced = screen.getByTestId('factory-view-lane-sync-action-p1:auth');
+    // Icon only: its name and the last sync are its label (and its tooltip), not row text.
+    expect(synced).toHaveTextContent('');
+    expect(synced.getAttribute('aria-label')).toContain('Sync with base');
+    expect(synced.getAttribute('aria-label')).toContain('Last sync');
+    expect(
+      screen.getByTestId('factory-view-lane-sync-action-p1:payments').getAttribute('aria-label'),
+    ).toContain('No sync recorded');
+    expect(screen.getByTestId('factory-view-lane-p1:auth')).not.toHaveTextContent('Last sync');
+  });
+
+  test('a lane branch links to GitHub, finished or not, when the repository is known', () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'auth'),
+        branchUrl: 'https://github.com/acme/app/tree/lane/auth',
+        repoUrl: 'https://github.com/acme/app',
+      },
+      {
+        ...lane('p1', 'done'),
+        state: 'finished',
+        branchUrl: 'https://github.com/acme/app/tree/lane/done',
+        repoUrl: 'https://github.com/acme/app',
+      },
+      lane('p1', 'payments'),
+    ];
+    renderPane();
+    const link = screen.getByTestId('factory-view-lane-branch-p1:auth');
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toBe('https://github.com/acme/app/tree/lane/auth');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(screen.getByTestId('factory-view-lane-branch-base-p1:auth').getAttribute('href')).toBe(
+      'https://github.com/acme/app/tree/master',
+    );
+    expect(screen.getByTestId('factory-view-lane-branch-p1:done').getAttribute('href')).toBe(
+      'https://github.com/acme/app/tree/lane/done',
+    );
+    // The separate GitHub button is gone: the branch is the link.
+    expect(screen.queryByTestId('factory-view-lane-github-p1:auth')).toBeNull();
+    // No repository known: the chip is not a link.
+    expect(screen.getByTestId('factory-view-lane-branch-p1:payments').tagName).toBe('BUTTON');
+  });
+
+  const hoverChip = (trigger: HTMLElement) => {
+    fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+    fireEvent.mouseEnter(trigger);
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
+    fireEvent.mouseMove(trigger);
+  };
+
+  test('hovering a lane branch shows its card, with the branch on GitHub', async () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'auth'),
+        branchUrl: 'https://github.com/acme/app/tree/lane/auth',
+        repoUrl: 'https://github.com/acme/app',
+        resolvedFinishBranch: 'release/qa',
+        openRunCount: 1,
+        mergedRunCount: 4,
+        finishPrNumber: 12,
+        finishPrUrl: 'https://github.com/acme/app/pull/12',
+      },
+    ];
+    renderPane();
+
+    hoverChip(screen.getByTestId('factory-view-lane-branch-p1:auth'));
+    const card = await screen.findByTestId('factory-view-lane-branch-p1:auth-detail');
+    expect(card).toHaveTextContent('lane/auth');
+    expect(card).toHaveTextContent('1 open · 4 merged');
+    expect(card).toHaveTextContent('Final PR open');
+    expect(screen.getByTestId('factory-view-lane-branch-p1:auth-finish-pr')).toHaveAttribute(
+      'href',
+      'https://github.com/acme/app/pull/12',
+    );
+    expect(screen.getByTestId('factory-view-lane-branch-p1:auth-github')).toHaveAttribute(
+      'href',
+      'https://github.com/acme/app/tree/lane/auth',
+    );
+
+    // The base and finish branches link from the repository, slashes kept.
+    hoverChip(screen.getByTestId('factory-view-lane-branch-finish-p1:auth'));
+    expect(
+      await screen.findByTestId('factory-view-lane-branch-finish-p1:auth-github'),
+    ).toHaveAttribute('href', 'https://github.com/acme/app/tree/release/qa');
+  });
+
+  test('a lane branch card has no GitHub link when the repository is not known', async () => {
+    mocks.lanes = [lane('p1', 'payments')];
+    renderPane();
+    hoverChip(screen.getByTestId('factory-view-lane-branch-base-p1:payments'));
+    expect(
+      await screen.findByTestId('factory-view-lane-branch-base-p1:payments-detail'),
+    ).toHaveTextContent('master');
+    expect(screen.queryByTestId('factory-view-lane-branch-base-p1:payments-github')).toBeNull();
+  });
+
+  test('a lane shows its base branch, its runs, its conflicts and its CI warning', () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'auth'),
+        baseBranch: 'develop',
+        resolvedBaseBranch: 'develop',
+        resolvedFinishBranch: 'release',
+        openRunCount: 2,
+        mergedRunCount: 5,
+        conflicts: [{ lane: 'payments', paths: ['src/api.ts', 'src/db.ts'] }],
+        ciWarning: 'Workflows do not run on lane/* branches.',
+      },
+      lane('p1', 'docs'),
+    ];
+    renderPane();
+    expect(screen.getByTestId('factory-view-lane-base-p1:auth')).toHaveTextContent('develop');
+    expect(screen.getByTestId('factory-view-lane-runs-p1:auth')).toHaveTextContent(
+      '2 open · 5 merged',
+    );
+    expect(screen.getByTestId('factory-view-lane-conflicts-p1:auth')).toHaveTextContent(
+      'Conflicts with 1 lane',
+    );
+    expect(screen.getByTestId('factory-view-lane-ci-warning-p1:auth')).toHaveTextContent(
+      'CI may not run',
+    );
+    expect(screen.getByTestId('factory-view-lane-finish-p1:auth')).toHaveTextContent('release');
+    // A lane with no base of its own shows the branch it falls back to; nothing to warn about.
+    expect(screen.getByTestId('factory-view-lane-base-p1:docs')).toHaveTextContent('master');
+    expect(screen.getByTestId('factory-view-lane-finish-p1:docs')).toHaveTextContent('master');
+    expect(screen.queryByTestId('factory-view-lane-conflicts-p1:docs')).toBeNull();
+    expect(screen.queryByTestId('factory-view-lane-ci-warning-p1:docs')).toBeNull();
+    // A lane that conflicts needs a person: it comes first.
+    const rows = screen.getAllByTestId(/^factory-view-lane-p1:/);
+    expect(rows[0]?.getAttribute('data-testid')).toBe('factory-view-lane-p1:auth');
+  });
+
+  test('a lane whose conflict check could not run says so', () => {
+    mocks.lanes = [{ ...lane('p1', 'auth'), conflictsNote: 'git is too old on the runner' }];
+    renderPane();
+    expect(screen.getByTestId('factory-view-lane-conflicts-note-p1:auth')).toHaveTextContent(
+      'Conflicts not checked',
+    );
+  });
+
+  test('a lane being synced links to its sync thread', () => {
+    mocks.lanes = [
+      { ...lane('p1', 'auth'), syncState: 'needs_human', syncThreadId: 't-sync', syncAttempts: 3 },
+      { ...lane('p1', 'docs'), syncThreadId: 't-old' },
+    ];
+    renderPane();
+    const link = screen.getByTestId('factory-view-lane-sync-thread-p1:auth');
+    expect(link.getAttribute('aria-label')).toContain('Open the sync thread');
+    expect(link.getAttribute('aria-label')).toContain('Attempt 3');
+    // A sync at rest: its old thread is not offered.
+    expect(screen.queryByTestId('factory-view-lane-sync-thread-p1:docs')).toBeNull();
+  });
+
+  test('a lane at rest is listed too, and can be synced with its base', async () => {
+    mocks.lanes = [lane('p1', 'auth')];
+    renderPane();
+    const row = screen.getByTestId('factory-view-lane-p1:auth');
+    expect(row).toHaveTextContent('lane/auth');
+    expect(screen.getByTestId('factory-view-lane-sync-state-p1:auth')).toHaveTextContent('Idle');
+    // The branch, its actions and its state share one line; the branch has no copy button.
+    expect(screen.queryByTestId('factory-view-lane-copy-branch-p1:auth')).toBeNull();
+    // The actions are one button group on the line of the branch and the state.
+    const group = screen.getByTestId('factory-view-lane-actions-p1:auth');
+    const state = screen.getByTestId('factory-view-lane-sync-state-p1:auth');
+    expect(group.getAttribute('role')).toBe('group');
+    expect(group.contains(screen.getByTestId('factory-view-lane-sync-action-p1:auth'))).toBe(true);
+    expect(group.parentElement).toBe(state.parentElement);
+    fireEvent.click(screen.getByTestId('factory-view-lane-sync-action-p1:auth'));
+    await waitFor(() => expect(mocks.syncLane).toHaveBeenCalledWith('p1', 'auth'));
+  });
+
+  test('a lane whose sync needs a person shows its error, pull request and retry', async () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'posthog'),
+        syncState: 'needs_human',
+        syncPrNumber: 2161,
+        syncPrUrl: 'https://github.com/o/r/pull/2161',
+        syncError: 'The checks of the sync pull request #2161 fail (Semgrep).',
+      },
+    ];
+    renderPane();
+    const row = screen.getByTestId('factory-view-lane-p1:posthog');
+    expect(row).toHaveTextContent('Sync needs attention');
+    expect(row).toHaveTextContent('The checks of the sync pull request #2161 fail (Semgrep).');
+    expect(screen.getByTestId('factory-view-lane-sync-pr-p1:posthog')).toHaveAttribute(
+      'href',
+      'https://github.com/o/r/pull/2161',
+    );
+    fireEvent.click(screen.getByTestId('factory-view-lane-sync-action-p1:posthog'));
+    await waitFor(() => expect(mocks.syncLane).toHaveBeenCalledWith('p1', 'posthog'));
+  });
+
+  test('a sync under way or waiting for a GitHub limit has no sync button (the factory re-runs it)', () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'posthog'),
+        syncState: 'checking',
+        syncPrNumber: 2161,
+        syncError: 'GitHub Actions budget exhausted: the checks cannot run.',
+      },
+    ];
+    renderPane();
+    expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
+      'Waiting for GitHub',
+    );
+    expect(screen.queryByTestId('factory-view-lane-sync-action-p1:posthog')).toBeNull();
+  });
+
+  test('a lane whose runs all ended is ready to merge, with the button that opens its final pull request', async () => {
+    mocks.lanes = [{ ...lane('p1', 'posthog'), readyToFinish: true }];
+    renderPane();
+    expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
+      'Ready to merge',
+    );
+    fireEvent.click(screen.getByTestId('factory-view-lane-finish-action-p1:posthog'));
+    await waitFor(() => expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog'));
+  });
+
+  test('a lane with its final pull request open links to it, with no button to open another', () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'posthog'),
+        finishPrNumber: 2180,
+        finishPrUrl: 'https://github.com/o/r/pull/2180',
+      },
+    ];
+    renderPane();
+    expect(screen.getByTestId('factory-view-lane-finish-pr-p1:posthog')).toHaveAttribute(
+      'href',
+      'https://github.com/o/r/pull/2180',
+    );
+    expect(screen.queryByTestId('factory-view-lane-finish-action-p1:posthog')).toBeNull();
+  });
+
+  test('a finished lane is listed last, with no actions', () => {
+    mocks.lanes = [{ ...lane('p1', 'old'), state: 'finished' }, lane('p1', 'auth')];
+    renderPane();
+    const rows = screen.getAllByTestId(/^factory-view-lane-p1:/);
+    expect(rows.map((r) => r.dataset.testid)).toEqual([
+      'factory-view-lane-p1:auth',
+      'factory-view-lane-p1:old',
+    ]);
+    expect(screen.queryByTestId('factory-view-lane-sync-action-p1:old')).toBeNull();
+  });
+
+  test('the list follows the project scope: a lane of a project out of scope is not shown', () => {
+    mocks.lanes = [lane('p1', 'auth'), lane('p2', 'posthog')];
+    renderPane('/factory?projects=p1');
+    expect(screen.getByTestId('factory-view-lane-p1:auth')).toBeTruthy();
+    expect(screen.queryByTestId('factory-view-lane-p2:posthog')).toBeNull();
   });
 });

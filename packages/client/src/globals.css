@@ -1762,14 +1762,14 @@ mark.md-search-match[data-active='true'] {
   --dv-overlay-z-index: 999;
 
   /* Panel content + tab bar surfaces. Only the side docks (review, terminal)
-     show tabs, and their panels have the sidebar color (`RIGHT_PANEL_SURFACE`
-     in App.tsx), so the active tab keeps it too: the underline marks it. */
+     show tabs, and their panels have the thread's background (`RIGHT_PANEL_SURFACE`
+     in App.tsx), so the tab bar and the active tab keep it too: the underline marks it. */
   --dv-group-view-background-color: hsl(var(--background));
-  --dv-tabs-and-actions-container-background-color: hsl(var(--sidebar-background));
-  --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-background));
-  --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--sidebar-background));
-  --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--sidebar-background));
-  --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--sidebar-background));
+  --dv-tabs-and-actions-container-background-color: hsl(var(--background));
+  --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--background));
+  --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--background));
+  --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--background));
+  --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--background));
 
   /* Tab labels */
   --dv-activegroup-visiblepanel-tab-color: hsl(var(--foreground));
@@ -1777,8 +1777,8 @@ mark.md-search-match[data-active='true'] {
   --dv-inactivegroup-visiblepanel-tab-color: hsl(var(--muted-foreground));
   --dv-inactivegroup-hiddenpanel-tab-color: hsl(var(--muted-foreground));
 
-  /* Borders / separators — use sidebar tokens so dividers contrast with the tab bar. */
-  --dv-tab-divider-color: hsl(var(--sidebar-border));
+  /* Borders / separators */
+  --dv-tab-divider-color: hsl(var(--border));
   --dv-separator-border: hsl(var(--border));
   --dv-paneview-header-border-color: hsl(var(--border));
 
@@ -1812,7 +1812,7 @@ mark.md-search-match[data-active='true'] {
 .dockview-theme-funny .dv-groupview.dv-active-group > .dv-tabs-and-actions-container,
 .dockview-theme-funny .dv-groupview.dv-inactive-group > .dv-tabs-and-actions-container {
   box-sizing: border-box;
-  border-bottom: 1px solid hsl(var(--sidebar-border));
+  border-bottom: 1px solid hsl(var(--border));
 }
 
 .dockview-theme-funny

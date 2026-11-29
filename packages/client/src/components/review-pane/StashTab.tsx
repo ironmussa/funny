@@ -326,11 +326,11 @@ function StashRow({
       }}
       data-testid={`stash-entry-${idx}`}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className={cn(listRowTitleClassName, 'line-clamp-2 break-words')}>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className={cn(listRowTitleClassName, 'min-w-0 truncate')}>
           {stashTitle(entry.message)}
         </span>
-        <div className="text-muted-foreground flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
+        <div className="text-muted-foreground ml-auto flex max-w-[60%] min-w-0 shrink-0 items-center gap-1.5 text-xs">
           {branch && (
             <BranchBadge
               branch={branch}

@@ -220,15 +220,22 @@ describe('GitHub App settings', () => {
 
     // An App created before the factory needed to publish its check and its review status.
     expect((await statusWith(sandboxSet)).missingPermissions).toEqual([
+      'actions: write',
       'checks: write',
       'statuses: write',
     ]);
     // One created for the regression proof, before the review gate.
     expect((await statusWith({ ...sandboxSet, checks: 'write' })).missingPermissions).toEqual([
+      'actions: write',
       'statuses: write',
     ]);
+    // One created before the factory re-ran checks a GitHub limit blocked.
     expect(
       (await statusWith({ ...sandboxSet, checks: 'write', statuses: 'write' })).missingPermissions,
+    ).toEqual(['actions: write']);
+    expect(
+      (await statusWith({ ...sandboxSet, actions: 'write', checks: 'write', statuses: 'write' }))
+        .missingPermissions,
     ).toEqual([]);
     // GitHub could not be asked: the screen says nothing.
     expect((await statusWith(null)).missingPermissions).toBeUndefined();
@@ -262,7 +269,7 @@ describe('GitHub App settings', () => {
       pull_requests: 'write',
       issues: 'write',
       workflows: 'write',
-      actions: 'read',
+      actions: 'write',
       checks: 'write',
       statuses: 'write',
       metadata: 'read',

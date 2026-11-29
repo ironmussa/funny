@@ -27,6 +27,11 @@ mock.module('@/data/factory/actions', () => ({
   setFactoryRunLintCleanup: () => ({ orTee: () => undefined }),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
   controlFactoryRun: (...args: unknown[]) => mocks.control(...args),
+  // A retry goes through retryFactoryRun (it may ask to discard unsaved work).
+  retryFactoryRun: (projectId: string, runId: string) => {
+    mocks.control('retry', projectId, runId);
+    return okAsync({ outcome: 'retried', run: mocks.run });
+  },
 }));
 mock.module('@/lib/toast-error', () => ({ toastError: vi.fn() }));
 mock.module('react-i18next', () => ({

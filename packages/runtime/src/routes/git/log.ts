@@ -462,12 +462,12 @@ async function answerGraphLog(
   // Graph view defaults to all refs so divergent branches show; opt out with all=false.
   const all = c.req.query('all') !== 'false';
   const excludeRefs = focus.value ? [] : await mergedBranchRefs(c, cwd, ghEnv, audience);
-  const walk = focus.value ? { revisions: focus.value.revisions } : { all, excludeRefs };
+  // A focus that hides a base ends its line on the commit it starts from.
+  const walk = focus.value
+    ? { revisions: focus.value.revisions, ...(focus.value.baseRef ? { boundary: true } : null) }
+    : { all, excludeRefs };
   const [result, unpushedSet, unpulledSet] = await Promise.all([
-    traced(c, 'git.graph_log', ids, () =>
-      // A focus that hides a base ends its line on the commit it starts from.
-      getGraphLog(cwd, { limit: limit + 1, skip, ...walk, boundary: !!focus.value?.baseRef }),
-    ),
+    traced(c, 'git.graph_log', ids, () => getGraphLog(cwd, { limit: limit + 1, skip, ...walk })),
     fetchUnpushedSpanned(c, cwd, ids),
     fetchUnpulledSpanned(c, cwd, ids),
   ]);

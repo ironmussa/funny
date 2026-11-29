@@ -188,7 +188,7 @@ describe('UserMessageCard', () => {
     const prBadge = screen.getByTestId('user-message-github-pr');
     expect(prBadge).toHaveTextContent('#86');
     expect(prBadge).toHaveAttribute('href', url);
-    expect(prBadge).toHaveClass('h-5');
+    expect(prBadge).toHaveClass('h-4.5');
     expect(prBadge).toHaveClass('text-background/70');
     expect(screen.queryByRole('link', { name: url })).not.toBeInTheDocument();
     expect(screen.getByText(/puedes revisar este PR/)).toBeInTheDocument();

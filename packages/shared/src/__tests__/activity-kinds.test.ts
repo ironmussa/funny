@@ -164,6 +164,8 @@ describe('parseActivityInput for the new kinds', () => {
       base: 'main',
       prNumber: 42,
     },
+    'factory.send': { issueNumbers: [12, 13], flowName: 'issue-to-merge' },
+    'factory.ci_rerun': { issueNumber: 12, prNumber: 90, checks: ['build', 'test'] },
   };
 
   test('every kind has a sample', () => {

@@ -36,28 +36,33 @@ describe('tool panel registry', () => {
   });
 
   test('a project thread with git has every panel', () => {
-    expect(available(ctx())).toEqual(['review', 'files', 'comments', 'activity']);
+    expect(available(ctx())).toEqual(['review', 'files', 'comments', 'activity', 'lanes']);
   });
 
   test('a scratch thread has no review or files', () => {
     expect(
       available(ctx({ scratch: true, projectId: null, canShowGit: false, canShowComments: false })),
-    ).toEqual(['activity']);
+    ).toEqual(['activity', 'lanes']);
   });
 
   test('a read-only share without git view has no review', () => {
-    expect(available(ctx({ canShowGit: false }))).toEqual(['files', 'comments', 'activity']);
+    expect(available(ctx({ canShowGit: false }))).toEqual([
+      'files',
+      'comments',
+      'activity',
+      'lanes',
+    ]);
   });
 
   test('compose mode on a project has review but no comments', () => {
     expect(available(ctx({ hasThread: false, canShowGit: false, canShowComments: false }))).toEqual(
-      ['review', 'files', 'activity'],
+      ['review', 'files', 'activity', 'lanes'],
     );
   });
 });
 
 describe('tool dock catalog', () => {
-  test('holds every panel plus tests, terminal and browser, with unique ids', () => {
+  test('holds every panel (the lanes are view-wide) plus tests, terminal and browser, with unique ids', () => {
     const ids = TOOL_DOCKS.map((d) => d.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
@@ -65,12 +70,20 @@ describe('tool dock catalog', () => {
       'files',
       'comments',
       'activity',
+      'lanes',
       'tests',
       'terminal',
       'browser',
     ]);
     expect(findToolDock('terminal')?.location).toBe('bottom');
     expect(findToolDock('tests')?.owner).toBe('tests');
+  });
+
+  test('the lanes are view-wide: offered with nothing open', () => {
+    expect(findToolDock('lanes')?.viewWide).toBe(true);
+    expect(findToolDock('lanes')?.isAvailable(ctx({ hasThread: false, projectId: null }))).toBe(
+      true,
+    );
   });
 
   test('project tools are not offered on a scratch thread', () => {

@@ -32,6 +32,11 @@ mock.module('@/data/factory/actions', () => ({
   approveFactoryMerge: (...args: unknown[]) => mocks.approve(...args),
   setFactoryRunLintCleanup: (...args: unknown[]) => mocks.lintCleanup(...args),
   markFactoryRunDone: () => ({ orTee: () => undefined }),
+  // A retry goes through retryFactoryRun (it may ask to discard unsaved work).
+  retryFactoryRun: (projectId: string, runId: string) => {
+    mocks.control('retry', projectId, runId);
+    return okAsync({ outcome: 'retried', run: mocks.run });
+  },
 }));
 const toastError = vi.fn();
 mock.module('@/lib/toast-error', () => ({ toastError }));

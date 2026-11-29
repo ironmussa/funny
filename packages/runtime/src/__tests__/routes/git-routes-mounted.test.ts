@@ -1556,6 +1556,7 @@ describe('gitRoutes (mounted)', () => {
         limit: 51,
         skip: 0,
         revisions: ['refs/heads/lane/x', '^def'],
+        boundary: true,
       });
       // The merged-branch filter belongs to the branch scope, not to a focus.
       expect(mocks.listBranchRefs).not.toHaveBeenCalled();

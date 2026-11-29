@@ -97,7 +97,13 @@ export function usePromptEditorHandle(
       },
       getText: () => (alive(editor) ? editor.getText() : ''),
       focus: () => {
-        if (alive(editor)) editor.commands.focus();
+        // Several callers ask in the same tick when a thread opens (thread
+        // change, idle, loaded). Tiptap applies focus on the next frame and
+        // then scrolls the caret into view, which measures every scroll
+        // ancestor: skip it when focused, and let the editor's own caret
+        // handling scroll (scheduleCaretScroll) instead of the whole page.
+        if (alive(editor) && !editor.view.hasFocus())
+          editor.commands.focus(null, { scrollIntoView: false });
       },
       clear: () => {
         if (alive(editor)) editor.commands.clearContent();

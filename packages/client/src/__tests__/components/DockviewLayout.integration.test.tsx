@@ -83,6 +83,11 @@ test('real Dockview switches review tabs and restores the saved layout', async (
 }, 20_000);
 
 test('closing and reopening the right pane keeps the selected review tab', async () => {
+  // The open/close animation runs on requestAnimationFrame; finish it at once
+  // so the test does not depend on frame timing under parallel load.
+  stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
+    setTimeout(() => cb(performance.now() + 10_000), 0),
+  );
   const onActiveRightTabChange = vi.fn();
   function Workspace() {
     const [activeTab, setActiveTab] = useState('graph');

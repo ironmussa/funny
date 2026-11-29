@@ -10,12 +10,15 @@ import { LEFT_VIEW_ROUTES, leftViewOf } from '@/lib/left-view';
  * - a scoped view (`/kanban`, `/factory`, `/inbox`, `/list`, `/analytics`): the
  *   URL alone decides the scope there. `/kanban` shows every project,
  *   `/kanban?projects=a,b` those two.
- * - a project's own page (`/projects/<id>/threads/<id>`, settings, designs…):
- *   the path names the project the page belongs to, which is not a filter. The
- *   scope is the one remembered on the device, and follows the page when it
- *   does not include the page's project.
- * - anything else (`/grid`, `/scratch/…`, preferences): the scope is the one
- *   remembered on the device (`stores/sidebar-project-store.ts`).
+ * - the threads and grid views (`/`, `/projects/<id>`, `/projects/<id>/threads/<id>`,
+ *   `/grid`): the URL shows the scope too (`?projects=a,b`), so every composed
+ *   view's link carries it. A link that names projects sets the scope; a link
+ *   that names none keeps the one remembered on the device and is rewritten to
+ *   show it. The project in the path names the page's project, which is not a
+ *   filter: the scope follows the page when it does not include that project.
+ * - anything else (settings, designs, `/scratch/…`, preferences): the URL holds
+ *   no scope; it is the one remembered on the device
+ *   (`stores/sidebar-project-store.ts`), and follows a project's page the same way.
  *
  * Two older forms are rewritten: the project in a scoped view's path
  * (`/projects/<id>/kanban`) and `?project=<id>[,<id>]`.
@@ -45,6 +48,30 @@ export function scopedViewOf(route: ParsedRoute): ScopedView | null {
   if (route.globalSearch) return '/list';
   if (route.analytics) return '/analytics';
   return null;
+}
+
+/**
+ * Whether the route is a view of the threads or the grid, whose URL shows the
+ * remembered scope (`?projects=`) without being its only source.
+ */
+export function showsScope(route: ParsedRoute): boolean {
+  if (scopedViewOf(route) !== null) return false;
+  if (route.liveColumns) return true;
+  const projectPage =
+    route.settingsPage === null &&
+    route.workflowsProjectId === null &&
+    route.designId === null &&
+    !route.designsList;
+  if (route.projectId !== null) return projectPage;
+  // The start page (`/`): no other page flag set.
+  return (
+    projectPage &&
+    route.threadId === null &&
+    route.preferencesPage === null &&
+    !route.addProject &&
+    !route.scratchNew &&
+    route.externalClaudeSessionId === null
+  );
 }
 
 const idsOf = (value: string | null): string[] => [
@@ -163,20 +190,53 @@ export function decideProjectScopeSync(input: SyncInput): SyncDecision {
     return decision;
   }
 
+  if (showsScope(route)) return decideShownScope(input, params, hasLegacy);
+
   const decision: SyncDecision = {};
-  // Outside a scoped view the URL holds no scope: neither form of the parameter stays.
+  // Outside the views that show it, the URL holds no scope: neither form of the parameter stays.
   if (hasLegacy || params.has(PROJECTS_PARAM)) {
     decision.redirect = { path: null, search: withProjects(search, []) };
   }
-  // Entering a project's page that the picked projects leave out: the pick follows.
+  const followed = followPage(input, input.storedProjectIds);
+  if (followed) decision.storedProjectIds = followed;
+  return decision;
+}
+
+/**
+ * The pick after entering a project's page that `projectIds` leave out: that
+ * project alone (null: unchanged). Staying in the same project keeps the pick.
+ */
+function followPage(input: SyncInput, projectIds: readonly string[]): string[] | null {
+  const pathProjectId = input.route.projectId;
   if (
     pathProjectId !== null &&
-    input.storedProjectIds.length > 0 &&
-    !input.storedProjectIds.includes(pathProjectId) &&
+    projectIds.length > 0 &&
+    !projectIds.includes(pathProjectId) &&
     input.previousPathProjectId !== pathProjectId &&
-    knownProjectIds?.has(pathProjectId)
+    input.knownProjectIds?.has(pathProjectId)
   ) {
-    decision.storedProjectIds = [pathProjectId];
+    return [pathProjectId];
   }
+  return null;
+}
+
+/** The threads and grid views: a scope in the URL sets it, none shows the remembered one. */
+function decideShownScope(
+  input: SyncInput,
+  params: URLSearchParams,
+  hasLegacy: boolean,
+): SyncDecision {
+  const { search, knownProjectIds } = input;
+  // Which projects exist decides which ones the link keeps: wait for them.
+  if (!knownProjectIds) return {};
+  const named = hasLegacy || params.has(PROJECTS_PARAM);
+  const wanted = named
+    ? projectsOf(search).filter((id) => knownProjectIds.has(id))
+    : input.storedProjectIds;
+  const projectIds = followPage(input, wanted) ?? [...wanted];
+  const decision: SyncDecision = {};
+  if (!sameProjects(projectIds, input.storedProjectIds)) decision.storedProjectIds = projectIds;
+  const canonical = withProjects(search, projectIds);
+  if (canonical !== search) decision.redirect = { path: null, search: canonical };
   return decision;
 }

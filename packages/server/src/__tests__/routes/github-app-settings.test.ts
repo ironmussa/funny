@@ -241,7 +241,7 @@ describe('GitHub App settings', () => {
     expect((await statusWith(null)).missingPermissions).toBeUndefined();
 
     // The App has the permission, but one installation has not accepted it yet.
-    const full = { ...sandboxSet, checks: 'write', statuses: 'write' };
+    const full = { ...sandboxSet, actions: 'write', checks: 'write', statuses: 'write' };
     const { admin, anonymous } = setup({
       github: (path) => {
         if (path === '/app') return new Response(JSON.stringify({ permissions: full }));

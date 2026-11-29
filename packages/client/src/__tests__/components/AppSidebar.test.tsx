@@ -251,12 +251,14 @@ describe('AppSidebar', () => {
       expect(screen.getByTestId('app-sidebar-project-item-p2')).toBeInTheDocument();
     });
 
-    test("picking on a project's own page is a filter: the page stays", () => {
+    test("picking on a project's own page is a filter: the page stays and shows the pick", () => {
       useSidebarProjectStore.getState().setProjectId('p1');
       renderSidebar('/projects/p1/threads/t1');
       openMenu();
       fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
-      expect(screen.getByTestId('location').textContent).toBe('/projects/p1/threads/t1');
+      expect(screen.getByTestId('location').textContent).toBe(
+        '/projects/p1/threads/t1?projects=p1%2Cp2',
+      );
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1', 'p2']);
     });
 

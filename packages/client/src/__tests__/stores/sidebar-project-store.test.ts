@@ -9,6 +9,7 @@ import {
   sameProjects,
   scopedViewOf,
   scopedViewPath,
+  showsScope,
   withProjects,
 } from '@/lib/project-scope';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
@@ -29,6 +30,21 @@ describe('scopedViewPath', () => {
   test('keeps the view query', () => {
     expect(scopedViewPath('/list?sort=updated', 'p1')).toBe('/list?sort=updated&projects=p1');
   });
+});
+
+describe('showsScope', () => {
+  test.each(['/grid', '/', '/projects/p1', '/projects/p1/threads/t1', '/acme/grid'])(
+    '%s shows the scope in its URL',
+    (path) => expect(showsScope(parseRoute(path))).toBe(true),
+  );
+
+  test.each([
+    '/kanban',
+    '/scratch/t1',
+    '/projects/p1/settings/general',
+    '/projects/p1/workflows',
+    '/preferences/general',
+  ])('%s does not', (path) => expect(showsScope(parseRoute(path))).toBe(false));
 });
 
 describe('scopedViewOf', () => {
@@ -212,33 +228,62 @@ describe('decideProjectScopeSync', () => {
     });
   });
 
-  describe("on a project's own page", () => {
-    test('the URL carries no scope, in either form', () => {
-      expect(decide('/projects/p1/threads/t1', '?project=p1&left=factory')).toEqual({
-        redirect: { path: null, search: '?left=factory' },
+  describe('on the threads and grid views', () => {
+    test('a link without projects shows the remembered ones', () => {
+      expect(decide('/grid', '', { storedProjectIds: ['p1', 'p2'] })).toEqual({
+        redirect: { path: null, search: '?projects=p1%2Cp2' },
       });
-      expect(decide('/projects/p1/threads/t1', '?left=factory&projects=p1,p2')).toEqual({
-        redirect: { path: null, search: '?left=factory' },
+      expect(
+        decide('/projects/p1/threads/t1', '?left=factory', { storedProjectIds: ['p1', 'p2'] }),
+      ).toEqual({ redirect: { path: null, search: '?left=factory&projects=p1%2Cp2' } });
+    });
+
+    test('with every project picked, the link names none', () => {
+      expect(decide('/grid', '')).toEqual({});
+      expect(decide('/projects/p2/threads/t1', '')).toEqual({});
+      expect(decide('/', '')).toEqual({});
+    });
+
+    test('a link that names projects sets the pick', () => {
+      expect(decide('/grid', '?projects=p1%2Cp2', { storedProjectIds: ['p2'] })).toEqual({
+        storedProjectIds: ['p1', 'p2'],
+      });
+      expect(decide('/projects/p1/threads/t1', '?projects=p1%2Cp2')).toEqual({
+        storedProjectIds: ['p1', 'p2'],
+      });
+    });
+
+    test('a link already showing the pick is left alone', () => {
+      expect(
+        decide('/projects/p1/threads/t1', '?projects=p1%2Cp2', { storedProjectIds: ['p2', 'p1'] }),
+      ).toEqual({});
+    });
+
+    test('an old ?project= and unknown projects are rewritten', () => {
+      expect(decide('/grid', '?project=p1')).toEqual({
+        storedProjectIds: ['p1'],
+        redirect: { path: null, search: '?projects=p1' },
+      });
+      expect(decide('/grid', '?projects=gone,p1')).toEqual({
+        storedProjectIds: ['p1'],
+        redirect: { path: null, search: '?projects=p1' },
       });
     });
 
     test('entering a project the pick leaves out moves the pick to it', () => {
       expect(decide('/projects/p2/threads/t1', '', { storedProjectIds: ['p1'] })).toEqual({
         storedProjectIds: ['p2'],
+        redirect: { path: null, search: '?projects=p2' },
       });
-    });
-
-    test('a project among the picked ones leaves the pick alone', () => {
-      expect(decide('/projects/p2/threads/t1', '', { storedProjectIds: ['p1', 'p2'] })).toEqual({});
-    });
-
-    test('with every project picked, it stays so', () => {
-      expect(decide('/projects/p2/threads/t1', '')).toEqual({});
+      expect(decide('/projects/p2', '?projects=p1')).toEqual({
+        storedProjectIds: ['p2'],
+        redirect: { path: null, search: '?projects=p2' },
+      });
     });
 
     test('a pick changed while staying in the same project is kept', () => {
       expect(
-        decide('/projects/p2/threads/t1', '?panel=review', {
+        decide('/projects/p2/threads/t1', '?panel=review&projects=p1', {
           storedProjectIds: ['p1'],
           previousPathProjectId: 'p2',
         }),
@@ -246,17 +291,35 @@ describe('decideProjectScopeSync', () => {
     });
 
     test('an unknown path project does not become the pick', () => {
-      expect(decide('/projects/gone/threads/t1', '', { storedProjectIds: ['p1'] })).toEqual({});
+      expect(
+        decide('/projects/gone/threads/t1', '?projects=p1', { storedProjectIds: ['p1'] }),
+      ).toEqual({});
+    });
+
+    test('waits for the projects to load', () => {
+      expect(decide('/grid', '?projects=p1', { knownProjectIds: null })).toEqual({});
     });
   });
 
   describe('anywhere else', () => {
     test('the remembered projects stay and the URL is left alone', () => {
-      expect(decide('/grid', '', { storedProjectIds: ['p1'] })).toEqual({});
+      expect(decide('/scratch/t1', '', { storedProjectIds: ['p1'] })).toEqual({});
+      expect(decide('/projects/p1/settings/general', '', { storedProjectIds: ['p1'] })).toEqual({});
     });
 
-    test('an old ?project= is removed', () => {
-      expect(decide('/grid', '?project=p1')).toEqual({ redirect: { path: null, search: '' } });
+    test('the URL carries no scope, in either form', () => {
+      expect(decide('/scratch/t1', '?project=p1')).toEqual({
+        redirect: { path: null, search: '' },
+      });
+      expect(decide('/projects/p1/settings/general', '?projects=p1,p2')).toEqual({
+        redirect: { path: null, search: '' },
+      });
+    });
+
+    test("entering a project's settings that the pick leaves out moves the pick to it", () => {
+      expect(decide('/projects/p2/settings/general', '', { storedProjectIds: ['p1'] })).toEqual({
+        storedProjectIds: ['p2'],
+      });
     });
   });
 });

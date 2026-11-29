@@ -7,6 +7,7 @@ import {
   pickLeavesOutPage,
   projectsOf,
   scopedViewOf,
+  showsScope,
   withProjects,
 } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
@@ -29,8 +30,9 @@ export interface ProjectScope {
   /**
    * Narrows to some projects, or to every project (none). On a scoped view it
    * rewrites the query (`?projects=a,b`), and replaces the history entry unless
-   * `push` is set. On a page of a project the pick leaves out, it leaves that
-   * page (`pathForPick`), as a history entry.
+   * `push` is set; the threads and grid views show it in their query the same
+   * way. On a page of a project the pick leaves out, it leaves that page
+   * (`pathForPick`), as a history entry.
    */
   setProjectIds: (projectIds: readonly string[], options?: SetScopeOptions) => void;
   /** Narrows to one project, or to every project (null). */
@@ -57,8 +59,19 @@ export function useProjectScope(): ProjectScope {
       if (!view) {
         // A page of a project the pick leaves out would keep showing that
         // project (its thread, its issues, its terminal): leave it.
-        if (pickLeavesOutPage(route, next))
-          navigate(buildPath(pathForPick(pathname, search, next)));
+        if (pickLeavesOutPage(route, next)) {
+          const target = pathForPick(pathname, search, next);
+          const shown = !target.includes('?') && showsScope(parseRoute(target));
+          navigate(buildPath(shown ? target + withProjects('', next) : target));
+          return;
+        }
+        // The threads and grid views show the pick in their URL.
+        if (showsScope(route)) {
+          navigate(
+            { pathname, search: withProjects(search, next), hash },
+            { replace: !options?.push },
+          );
+        }
         return;
       }
       const query = options?.search ? `?${options.search}` : search;

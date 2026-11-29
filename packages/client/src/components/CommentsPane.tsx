@@ -76,7 +76,7 @@ export function CommentsPane() {
 
   if (!threadId) {
     return (
-      <div className="bg-sidebar flex h-full w-full flex-col" data-testid="comments-pane">
+      <div className="bg-background flex h-full w-full flex-col" data-testid="comments-pane">
         {header}
         <EmptyState
           fill={false}
@@ -88,7 +88,7 @@ export function CommentsPane() {
   }
 
   return (
-    <div className="bg-sidebar flex h-full w-full flex-col" data-testid="comments-pane">
+    <div className="bg-background flex h-full w-full flex-col" data-testid="comments-pane">
       {header}
 
       <ScrollArea className="min-h-0 flex-1">

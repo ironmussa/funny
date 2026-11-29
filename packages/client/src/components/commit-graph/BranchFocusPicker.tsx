@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Crosshair, X } from 'lucide-react';
+import { Check, ChevronDown, GitBranch, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -49,7 +49,7 @@ export function BranchFocusPicker({
                 : 'border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground bg-transparent',
             )}
           >
-            <Crosshair className="icon-xs shrink-0 opacity-70" />
+            <GitBranch className="icon-xs shrink-0 opacity-70" />
             {focus ? (
               <span className="truncate font-mono">{focus.branch}</span>
             ) : (

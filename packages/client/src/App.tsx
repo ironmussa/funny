@@ -221,13 +221,8 @@ const REVIEW_TABS: Array<{ id: ReviewSubTab; title: string; Panel: ComponentType
   { id: 'issues', title: 'Issues', Panel: IssuesPanel },
 ];
 
-/**
- * The surface of every right-side panel: the sidebar color, like the tool rail
- * and the dock's tab bar. `--background` is redefined so the panels' own bars
- * (`bg-background`) take it too.
- */
-const RIGHT_PANEL_SURFACE =
-  'bg-background h-full w-full overflow-hidden [--background:var(--sidebar-background)]';
+/** The surface of every right-side panel: the same background as the thread in the center. */
+const RIGHT_PANEL_SURFACE = 'bg-background h-full w-full overflow-hidden';
 
 /** A review tab's lazy panel, held back until the primary view is ready. */
 function ReviewTabPanel({ ready, Panel }: { ready: boolean; Panel: ComponentType }) {

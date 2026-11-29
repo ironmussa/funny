@@ -486,7 +486,7 @@ test.describe('J. Performance', () => {
 
   test('J.6 Settings dialog opens quickly', async ({ authedPage: page }) => {
     const start = Date.now();
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await expect(page.getByTestId('settings-dialog-save')).toBeVisible();
     const elapsed = Date.now() - start;
 

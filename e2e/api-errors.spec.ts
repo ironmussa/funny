@@ -43,7 +43,7 @@ test.describe('D. API Error Handling', () => {
     await page.waitForTimeout(1000);
 
     // App should not crash — sidebar should still be visible
-    await expect(page.getByTestId('sidebar-settings')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-preferences')).toBeVisible();
 
     await api.deleteProject(project.id);
   });

@@ -25,7 +25,7 @@ test.describe('17. Grid / Live Columns View', () => {
     await page.goto('/');
     await waitForSidebar(page);
 
-    await page.getByTestId('tool-rail-grid').click();
+    await page.getByTestId('app-sidebar-view-grid').click();
     await page.waitForLoadState('networkidle');
 
     expect(page.url()).toContain('/grid');

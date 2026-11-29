@@ -6,7 +6,7 @@ test.describe('1. Authentication & Bootstrap', () => {
 
     await expect(page.locator('#username')).toBeVisible();
     await expect(page.locator('#password')).toBeVisible();
-    await expect(page.getByTestId('sidebar-settings')).not.toBeVisible();
+    await expect(page.getByTestId('app-sidebar-preferences')).not.toBeVisible();
   });
 
   test('1.2 Bootstrap fetch reports deployment mode', async ({ request, baseURL }) => {
@@ -32,7 +32,7 @@ test.describe('1. Authentication & Bootstrap', () => {
   test('1.7 Logout button is shown after login', async ({ authedPage: page }) => {
     await waitForSidebar(page);
 
-    await page.getByTestId('sidebar-user-menu').click();
-    await expect(page.getByTestId('sidebar-logout')).toBeVisible();
+    await page.getByTestId('app-sidebar-user-menu').click();
+    await expect(page.getByTestId('app-sidebar-logout')).toBeVisible();
   });
 });

@@ -15,13 +15,12 @@ test.describe('A. Accessibility', () => {
   test('A.1 Sidebar navigation icons have accessible labels', async ({ authedPage: page }) => {
     const icons = [
       'sidebar-search',
-      'tool-rail-kanban',
-      'tool-rail-threads',
-      'tool-rail-grid',
-      'tool-rail-analytics',
-      'sidebar-collapse',
+      'app-sidebar-view-kanban',
+      'app-sidebar-view-threads',
+      'app-sidebar-view-grid',
+      'app-sidebar-view-analytics',
       'sidebar-add-project',
-      'sidebar-settings',
+      'app-sidebar-preferences',
     ];
 
     for (const testId of icons) {
@@ -67,7 +66,7 @@ test.describe('A. Accessibility', () => {
 
   test('A.3 Focus returns on dialog close', async ({ authedPage: page }) => {
     // Open settings dialog
-    const settingsBtn = page.getByTestId('sidebar-settings');
+    const settingsBtn = page.getByTestId('app-sidebar-preferences');
     await settingsBtn.click();
 
     await expect(page.getByTestId('settings-dialog-save')).toBeVisible();

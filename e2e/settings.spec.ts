@@ -101,7 +101,7 @@ test.describe('8. Settings Panel', () => {
 test.describe('9. General Settings Dialog (Modal)', () => {
   test('9.1 Theme selection', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
 
     // Theme options should be visible
     await expect(page.getByTestId('settings-dialog-theme-light')).toBeVisible();
@@ -122,7 +122,7 @@ test.describe('9. General Settings Dialog (Modal)', () => {
 
   test('9.2 Default editor selector', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
 
     const editorSelect = page.getByTestId('settings-dialog-editor-select');
     await expect(editorSelect).toBeVisible();
@@ -130,7 +130,7 @@ test.describe('9. General Settings Dialog (Modal)', () => {
 
   test('9.3 Internal editor toggle', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
 
     const toggle = page.getByTestId('settings-dialog-internal-editor');
     if (await toggle.isVisible()) {
@@ -141,7 +141,7 @@ test.describe('9. General Settings Dialog (Modal)', () => {
 
   test('9.4 Language selector', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
 
     const langSelect = page.getByTestId('settings-dialog-language-select');
     await expect(langSelect).toBeVisible();
@@ -149,7 +149,7 @@ test.describe('9. General Settings Dialog (Modal)', () => {
 
   test('9.5 Terminal shell selector', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
 
     const shellSelect = page.getByTestId('settings-dialog-shell-select');
     await expect(shellSelect).toBeVisible();
@@ -157,7 +157,7 @@ test.describe('9. General Settings Dialog (Modal)', () => {
 
   test('9.7 Cancel discards changes', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
 
     await expect(page.getByTestId('settings-dialog-cancel')).toBeVisible();
     await page.getByTestId('settings-dialog-cancel').click();
@@ -168,7 +168,7 @@ test.describe('9. General Settings Dialog (Modal)', () => {
 
   test('9.8 Save persists changes', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
 
     // Intercept the profile save (the `profile.update` tRPC mutation)
     const savePromise = page.waitForResponse(

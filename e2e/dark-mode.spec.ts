@@ -4,7 +4,7 @@ test.describe('F. Dark Mode', () => {
   // Reset to system theme after each test
   test.afterEach(async ({ page }) => {
     try {
-      await page.getByTestId('sidebar-settings').click();
+      await page.getByTestId('app-sidebar-preferences').click();
       await page.waitForTimeout(300);
       await page.getByTestId('settings-dialog-theme-system').click();
       await page.getByTestId('settings-dialog-save').click();
@@ -17,7 +17,7 @@ test.describe('F. Dark Mode', () => {
     await waitForSidebar(page);
 
     // Switch to dark
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await page.getByTestId('settings-dialog-theme-dark').click();
     await page.getByTestId('settings-dialog-save').click();
     await page.waitForTimeout(500);
@@ -41,7 +41,7 @@ test.describe('F. Dark Mode', () => {
 
   test('F.2 Dark mode applies to all views', async ({ authedPage: page, api, tempRepo }) => {
     // Switch to dark
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await page.getByTestId('settings-dialog-theme-dark').click();
     await page.getByTestId('settings-dialog-save').click();
     await page.waitForTimeout(500);
@@ -68,7 +68,7 @@ test.describe('F. Dark Mode', () => {
     await waitForSidebar(page);
 
     // Switch to light
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await page.getByTestId('settings-dialog-theme-light').click();
     await page.getByTestId('settings-dialog-save').click();
     await page.waitForTimeout(500);
@@ -82,7 +82,7 @@ test.describe('F. Dark Mode', () => {
 
   test('F.4 No invisible text in dark mode', async ({ authedPage: page }) => {
     // Switch to dark
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await page.getByTestId('settings-dialog-theme-dark').click();
     await page.getByTestId('settings-dialog-save').click();
     await page.waitForTimeout(500);
@@ -118,7 +118,7 @@ test.describe('F. Dark Mode', () => {
     const themes = ['light', 'dark', 'system'] as const;
 
     for (const theme of themes) {
-      await page.getByTestId('sidebar-settings').click();
+      await page.getByTestId('app-sidebar-preferences').click();
       await page.waitForTimeout(300);
       await page.getByTestId(`settings-dialog-theme-${theme}`).click();
       await page.getByTestId('settings-dialog-save').click();
@@ -126,12 +126,12 @@ test.describe('F. Dark Mode', () => {
     }
 
     // App should still be functional
-    await expect(page.getByTestId('sidebar-settings')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-preferences')).toBeVisible();
   });
 
   test('F.6 System theme respects OS preference', async ({ authedPage: page }) => {
     // Set to system theme
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await page.getByTestId('settings-dialog-theme-system').click();
     await page.getByTestId('settings-dialog-save').click();
     await page.waitForTimeout(500);

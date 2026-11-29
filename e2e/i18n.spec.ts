@@ -5,7 +5,7 @@ test.describe('E. Internationalization (i18n)', () => {
     await waitForSidebar(page);
 
     // Open settings dialog
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await expect(page.getByTestId('settings-dialog-save')).toBeVisible();
 
     // Find and click language selector
@@ -33,7 +33,7 @@ test.describe('E. Internationalization (i18n)', () => {
 
     // Some UI text should now be in Spanish
     // Reopen dialog to verify the label changed
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await page.waitForTimeout(300);
 
     // Verify dialog has Spanish text (e.g., "Guardar" instead of "Save")
@@ -59,7 +59,7 @@ test.describe('E. Internationalization (i18n)', () => {
 
   test('E.2 Language persists after reload', async ({ authedPage: page }) => {
     // Change to Portuguese
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     const langSelect = page.getByTestId('settings-dialog-language-select');
     await langSelect.click();
     await page.waitForTimeout(300);
@@ -87,7 +87,7 @@ test.describe('E. Internationalization (i18n)', () => {
     }
 
     // Reset to English
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await page.waitForTimeout(300);
     const langSelect2 = page.getByTestId('settings-dialog-language-select');
     if (await langSelect2.isVisible()) {
@@ -109,7 +109,7 @@ test.describe('E. Internationalization (i18n)', () => {
   });
 
   test('E.3 All three languages available', async ({ authedPage: page }) => {
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     await expect(page.getByTestId('settings-dialog-language-select')).toBeVisible();
 
     await page.getByTestId('settings-dialog-language-select').click();
@@ -126,7 +126,7 @@ test.describe('E. Internationalization (i18n)', () => {
 
   test('E.4 Long translations do not overflow containers', async ({ authedPage: page }) => {
     // Switch to Spanish (tends to have longer strings)
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
     const langSelect = page.getByTestId('settings-dialog-language-select');
     await langSelect.click();
     await page.waitForTimeout(300);
@@ -149,7 +149,7 @@ test.describe('E. Internationalization (i18n)', () => {
       expect(hasOverflow).toBeFalsy();
 
       // Reset to English
-      await page.getByTestId('sidebar-settings').click();
+      await page.getByTestId('app-sidebar-preferences').click();
       await page.waitForTimeout(300);
       const langSelect2 = page.getByTestId('settings-dialog-language-select');
       await langSelect2.click();

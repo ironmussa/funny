@@ -5,25 +5,22 @@ test.describe('2. Sidebar', () => {
     await waitForSidebar(page);
 
     await expect(page.getByTestId('sidebar-search')).toBeVisible();
-    await expect(page.getByTestId('tool-rail-grid')).toBeVisible();
-    await expect(page.getByTestId('tool-rail-analytics')).toBeVisible();
-    await expect(page.getByTestId('sidebar-settings')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-view-grid')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-view-analytics')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-preferences')).toBeVisible();
   });
 
-  test('2.2 Sidebar collapse/expand', async ({ authedPage: page }) => {
+  test('2.2 Global sidebar collapses to icons and expands again', async ({ authedPage: page }) => {
     await waitForSidebar(page);
+    const sidebar = page.locator('[data-state]:has([data-testid="app-sidebar"])').first();
 
-    // Collapse sidebar
-    await page.getByTestId('sidebar-collapse').click();
+    // Collapsing keeps the views reachable as icons (openspec `composed-views`).
+    await page.keyboard.press('Control+b');
+    await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
+    await expect(page.getByTestId('app-sidebar-view-threads')).toBeVisible();
 
-    // After collapse, the main nav icons should be hidden
-    await expect(page.getByTestId('sidebar-search')).not.toBeVisible();
-
-    // Click the expand button (PanelLeft icon in collapsed strip)
-    // In collapsed state, there should be an expand trigger
-    await page.locator('aside').first().click();
-    // Wait a bit for animation
-    await page.waitForTimeout(300);
+    await page.keyboard.press('Control+b');
+    await expect(sidebar).toHaveAttribute('data-state', 'expanded');
   });
 
   test('2.4 Navigate to /list via search icon', async ({ authedPage: page }) => {
@@ -32,23 +29,23 @@ test.describe('2. Sidebar', () => {
     await expect(page).toHaveURL(/\/list/);
   });
 
-  test('2.5 Kanban opens in the left sidebar from the tool rail', async ({ authedPage: page }) => {
+  test('2.5 Kanban opens from the global sidebar', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('tool-rail-kanban').click();
+    await page.getByTestId('app-sidebar-view-kanban').click();
     await expect(page.getByTestId('kanban-sidebar')).toBeVisible();
-    await page.getByTestId('tool-rail-threads').click();
+    await page.getByTestId('app-sidebar-view-threads').click();
     await expect(page.getByTestId('kanban-sidebar')).toHaveCount(0);
   });
 
   test('2.6 Navigate to /grid', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('tool-rail-grid').click();
+    await page.getByTestId('app-sidebar-view-grid').click();
     await expect(page).toHaveURL(/\/grid/);
   });
 
   test('2.7 Navigate to /analytics', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('tool-rail-analytics').click();
+    await page.getByTestId('app-sidebar-view-analytics').click();
     await expect(page).toHaveURL(/\/analytics/);
   });
 
@@ -60,7 +57,7 @@ test.describe('2. Sidebar', () => {
 
   test('2.19 Settings gear icon opens dialog', async ({ authedPage: page }) => {
     await waitForSidebar(page);
-    await page.getByTestId('sidebar-settings').click();
+    await page.getByTestId('app-sidebar-preferences').click();
 
     // Settings dialog should open
     await expect(page.getByTestId('settings-dialog-save')).toBeVisible();

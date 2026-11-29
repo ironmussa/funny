@@ -6,6 +6,7 @@ import { MarkdownImageCard } from '@/components/MarkdownImageCard';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { ensureHighlight, getFileExtension, highlightCode } from '@/hooks/use-highlight';
+import { prettyJsonFence } from '@/lib/pretty-json';
 import { isExternalUrl } from '@/lib/raw-file-src';
 import { useResolvedMediaSrc } from '@/lib/use-direct-media';
 import { getVisualizerForFence, getVisualizerForFileExt } from '@/lib/visualizer-registry';
@@ -306,17 +307,21 @@ export const baseMarkdownComponents = {
       );
     }
 
+    // JSON on one line (an agent's structured answer) is shown indented.
+    const prettyJson = prettyJsonFence(language ?? '', text);
+    const label = prettyJson ? 'json' : language;
+
     return (
       <div className="group/codeblock relative my-2">
         <pre className="bg-muted overflow-x-auto rounded p-2 font-mono text-sm leading-relaxed">
-          {language && (
+          {label && (
             <div className="text-muted-foreground/80 text-2xs mb-1 tracking-wider uppercase select-none">
-              {language}
+              {label}
             </div>
           )}
-          {children}
+          {prettyJson ? <HighlightedCode code={prettyJson} language="json" /> : children}
         </pre>
-        <CopyButton text={text} />
+        <CopyButton text={prettyJson ?? text} />
       </div>
     );
   },

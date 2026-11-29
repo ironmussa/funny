@@ -216,8 +216,6 @@ function renderInlineContent(
             prNumber={githubPullRequest.prNumber}
             prUrl={githubPullRequest.url}
             projectId={projectId}
-            size="xs"
-            variant="inverse"
             data-testid="user-message-github-pr"
           />,
         );

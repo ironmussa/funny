@@ -188,8 +188,8 @@ describe('UserMessageCard', () => {
     const prBadge = screen.getByTestId('user-message-github-pr');
     expect(prBadge).toHaveTextContent('#86');
     expect(prBadge).toHaveAttribute('href', url);
-    expect(prBadge).toHaveClass('h-4.5');
-    expect(prBadge).toHaveClass('text-background/70');
+    // The same PR chip as everywhere else (lists, history, factory).
+    expect(prBadge.closest('[data-slot="badge"]')).toHaveClass('h-4.5', 'bg-secondary');
     expect(screen.queryByRole('link', { name: url })).not.toBeInTheDocument();
     expect(screen.getByText(/puedes revisar este PR/)).toBeInTheDocument();
     expect(screen.getByText(/pero eta contra QA/)).toBeInTheDocument();

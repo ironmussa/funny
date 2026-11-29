@@ -125,7 +125,6 @@ export function IssueLinkBadges({
           prState={toPRBadgeState(issue.linkedPR.state)}
           prUrl={issue.linkedPR.url}
           projectId={projectId}
-          size="compact"
         />
       )}
     </>

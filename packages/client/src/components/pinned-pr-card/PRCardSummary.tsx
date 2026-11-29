@@ -75,7 +75,6 @@ export function PRCardSummary({
             prState={isMerged ? 'MERGED' : pr.state === 'closed' ? 'CLOSED' : 'OPEN'}
             prUrl={pr.html_url}
             projectId={projectId}
-            size="xxs"
             data-testid={`pinned-pr-link-${pr.number}`}
           />
           <span className="text-sm font-semibold">{pr.title}</span>

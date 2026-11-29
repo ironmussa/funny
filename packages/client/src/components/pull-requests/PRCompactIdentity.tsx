@@ -46,6 +46,12 @@ interface PRCompactIdentityProps {
   onTitleClick?: () => void;
   titleExtra?: ReactNode;
   contentAfterMerge?: ReactNode;
+  /** Show the "<author> wants to merge N commits into <base> from <head>" line. */
+  showMergeLine?: boolean;
+  /** Show "Updated <time>" in the meta line (the PR list shows it in the row's ⋮ slot instead). */
+  showUpdated?: boolean;
+  /** Show the diff stats (files changed, lines added and deleted). */
+  showStats?: boolean;
   showDraftBadge?: boolean;
   showStateBadge?: boolean;
   stats?: {
@@ -83,6 +89,9 @@ export function PRCompactIdentity({
   onTitleClick,
   titleExtra,
   contentAfterMerge,
+  showMergeLine = true,
+  showUpdated = true,
+  showStats = true,
   showDraftBadge = false,
   showStateBadge = false,
   stats,
@@ -103,7 +112,7 @@ export function PRCompactIdentity({
   const resolvedState = resolvePRState(pr, fallbackState);
   const shouldShowStateBadge = showStateBadge && !!pr.draft;
   const mergeLinePr =
-    pr.head && pr.base
+    showMergeLine && pr.head && pr.base
       ? {
           number: pr.number,
           html_url: pr.html_url,
@@ -113,16 +122,18 @@ export function PRCompactIdentity({
           commits: pr.commits,
         }
       : null;
-  const hasMeta = !!pr.updated_at || !!lastCommitAuthor || (showDraftBadge && !!pr.draft);
-  const effectiveStats =
-    stats ??
-    (isNumber(pr.additions) && isNumber(pr.deletions) && isNumber(pr.changed_files)
-      ? {
-          additions: pr.additions,
-          deletions: pr.deletions,
-          changedFiles: pr.changed_files,
-        }
-      : null);
+  const updatedAt = showUpdated ? pr.updated_at : undefined;
+  const hasMeta = !!updatedAt || !!lastCommitAuthor || (showDraftBadge && !!pr.draft);
+  const effectiveStats = !showStats
+    ? null
+    : (stats ??
+      (isNumber(pr.additions) && isNumber(pr.deletions) && isNumber(pr.changed_files)
+        ? {
+            additions: pr.additions,
+            deletions: pr.deletions,
+            changedFiles: pr.changed_files,
+          }
+        : null));
   const effectiveReviewDecision = reviewDecision ?? pr.review_decision ?? null;
   const effectiveMergeableState = mergeableState ?? pr.mergeable_state ?? null;
   const isMerged = resolvedState === 'MERGED';
@@ -138,7 +149,6 @@ export function PRCompactIdentity({
           prState={resolvedState}
           prUrl={pr.html_url}
           projectId={projectId}
-          size="compact"
           className="mt-0.5"
           data-testid={numberTestId}
         />
@@ -175,14 +185,14 @@ export function PRCompactIdentity({
           className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs"
           data-testid={metaTestId}
         >
-          {pr.updated_at ? (
+          {updatedAt ? (
             <span>
-              {t('review.pullRequests.updated', 'Updated')} {timeAgo(pr.updated_at, now)}
+              {t('review.pullRequests.updated', 'Updated')} {timeAgo(updatedAt, now)}
             </span>
           ) : null}
           {lastCommitAuthor ? (
             <>
-              {pr.updated_at ? <span>&middot;</span> : null}
+              {updatedAt ? <span>&middot;</span> : null}
               <span>{t('review.pullRequests.lastCommitBy', 'Last commit by')}</span>
               <AuthorBadge
                 name={lastCommitAuthor.name}
@@ -193,7 +203,7 @@ export function PRCompactIdentity({
           ) : null}
           {showDraftBadge && pr.draft ? (
             <>
-              {pr.updated_at || lastCommitAuthor ? <span>&middot;</span> : null}
+              {updatedAt || lastCommitAuthor ? <span>&middot;</span> : null}
               <LabelBadge tone="neutral">{t('review.pullRequests.draft', 'Draft')}</LabelBadge>
             </>
           ) : null}

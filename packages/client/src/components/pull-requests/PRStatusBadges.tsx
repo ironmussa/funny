@@ -17,21 +17,24 @@ export function ReviewDecisionBadge({ decision }: { decision: string | null }) {
   switch (decision) {
     case 'APPROVED':
       return (
-        <span className="text-status-success flex items-center gap-1 text-xs">
-          <CheckCircle2 className="size-3.5" /> Approved
-        </span>
+        <LabelBadge tone="success">
+          <CheckCircle2 className="size-2.5" />
+          Approved
+        </LabelBadge>
       );
     case 'CHANGES_REQUESTED':
       return (
-        <span className="text-status-error flex items-center gap-1 text-xs">
-          <AlertCircle className="size-3.5" /> Changes requested
-        </span>
+        <LabelBadge tone="danger">
+          <AlertCircle className="size-2.5" />
+          Changes requested
+        </LabelBadge>
       );
     case 'REVIEW_REQUIRED':
       return (
-        <span className="text-status-pending flex items-center gap-1 text-xs">
-          <Clock className="size-3.5" /> Review required
-        </span>
+        <LabelBadge tone="warning">
+          <Clock className="size-2.5" />
+          Review required
+        </LabelBadge>
       );
     default:
       return null;
@@ -43,15 +46,17 @@ export function MergeStatus({ mergeable, merged }: { mergeable: string; merged: 
   switch (mergeable) {
     case 'mergeable':
       return (
-        <span className="text-status-success flex items-center gap-1 text-xs">
-          <GitMerge className="size-3.5" /> Ready to merge
-        </span>
+        <LabelBadge tone="success">
+          <GitMerge className="size-2.5" />
+          Ready to merge
+        </LabelBadge>
       );
     case 'conflicting':
       return (
-        <span className="text-status-error flex items-center gap-1 text-xs">
-          <AlertCircle className="size-3.5" /> Merge conflicts
-        </span>
+        <LabelBadge tone="danger">
+          <AlertCircle className="size-2.5" />
+          Merge conflicts
+        </LabelBadge>
       );
     default:
       return null;

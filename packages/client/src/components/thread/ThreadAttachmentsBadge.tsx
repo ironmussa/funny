@@ -138,7 +138,6 @@ function ThreadTitlePartRenderer({
         prNumber={part.reference.prNumber}
         prUrl={part.reference.url}
         projectId={projectId}
-        size={tokenSize.referenceSize}
         data-testid="thread-title-github-pr"
       />
     );

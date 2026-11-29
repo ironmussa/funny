@@ -30,8 +30,6 @@ export interface ThreadPowerlineProps {
   diffStatsSize?: 'sm' | 'xs' | 'xxs';
   /** Render the PR badge (default true). The sidebar shows it on the title row instead. */
   showPRBadge?: boolean;
-  /** PR badge size variant — rendered when gitStatus carries PR metadata */
-  prBadgeSize?: 'sm' | 'xs' | 'compact' | 'xxs';
   /** data-testid for the PR badge (kept explicit so callers can preserve stable selectors) */
   prBadgeTestId?: string;
   /** Powerline visual style — forwarded to PowerlineBar */
@@ -69,7 +67,6 @@ export function ThreadPowerline({
   gitStatus,
   showDiffStats = true,
   diffStatsSize = 'xs',
-  prBadgeSize = 'compact',
   prBadgeTestId,
   variant,
   copyable = false,
@@ -180,7 +177,6 @@ export function ThreadPowerline({
           prState={prStatus.prState ?? 'OPEN'}
           prUrl={prStatus.prUrl}
           projectId={thread.projectId || undefined}
-          size={prBadgeSize}
           data-testid={prBadgeTestId}
         />
       )}

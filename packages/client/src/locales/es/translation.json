@@ -77,9 +77,12 @@
     "viewDesigns": "Ver diseños",
     "createAutomation": "Crear automatización",
     "browser_panel": "Anotador del navegador",
-    "factory": "Cola del factory",
+    "factory": "Factory",
     "threadsView": "Hilos",
-    "kanbanView": "Kanban"
+    "kanbanView": "Kanban",
+    "projectSettings": "Configuración del proyecto",
+    "allProjects": "Todos los proyectos",
+    "projectsPicked": "{{n}} proyectos"
   },
   "externalClaude": {
     "title": "Claude Code",
@@ -163,6 +166,7 @@
     "openDesign": "Abrir diseño"
   },
   "thread": {
+    "closeBesideBoard": "Cerrar hilo",
     "browserOpenTooltip": "Navegador abierto — haz clic para verlo",
     "claudeContext": "Claude Code · Contexto automático",
     "claudeContextDescription": "Instrucciones proporcionadas a Claude Code; no es un mensaje escrito por ti.",
@@ -922,7 +926,8 @@
     "projectFactorySpecStageDesc": "Cuando la clasificación encuentra decisiones de producto que un issue deja abiertas, un redactor las resuelve con tu equipo en su propio hilo, y la fábrica implementa el issue solo después de que un miembro apruebe la especificación",
     "projectFactoryCommitSpec": "Confirmar especificación",
     "projectFactoryCommitSpecDesc": "Una carpeta del repositorio donde el implementador confirma la especificación aprobada como issue-<número>.md. Vacío: no se confirma",
-    "projectFactoryCommitSpecInvalid": "Usa una carpeta dentro del repositorio, como docs/specs, sin .."
+    "projectFactoryCommitSpecInvalid": "Usa una carpeta dentro del repositorio, como docs/specs, sin ..",
+    "profile": "Perfil"
   },
   "skills": {
     "showingFor": "Mostrando skills para:",
@@ -2272,7 +2277,7 @@
     "laneSyncs": "Sincronización de carriles",
     "laneReady": "Listo para mergear",
     "laneFinishOpen": "PR final abierto",
-    "title": "Cola del factory",
+    "title": "Factory",
     "searchPlaceholder": "Filtrar por issue, proyecto, carril o paso",
     "empty": "No hay nada en el factory",
     "emptyDescription": "Los issues enviados al factory de un proyecto aparecen aquí mientras esperan y se ejecutan.",

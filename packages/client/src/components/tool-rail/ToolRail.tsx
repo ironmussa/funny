@@ -1,47 +1,35 @@
-import {
-  BarChart3,
-  Columns3,
-  Factory,
-  FlaskConical,
-  Globe,
-  Inbox,
-  LayoutGrid,
-  MessagesSquare,
-  Terminal,
-  type LucideIcon,
-} from 'lucide-react';
+import { FlaskConical, Globe, Terminal } from 'lucide-react';
 import { memo, startTransition, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation } from 'react-router-dom';
 
 import { StartupCommandsPopover } from '@/components/thread/header/StartupCommandsPopover';
 import { Button } from '@/components/ui/button';
 import { ShortcutHint } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useAutomationInbox } from '@/data/automations/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useLeftView } from '@/hooks/use-left-view';
+import { useActiveView } from '@/hooks/use-active-view';
 import { usePanelParam } from '@/hooks/use-panel-param';
 import { usePreviewWindow } from '@/hooks/use-preview-window';
 import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
-import { useStableNavigate } from '@/hooks/use-stable-navigate';
-import { LEFT_VIEW_ROUTES, withLeftView, type LeftView } from '@/lib/left-view';
-import { scopedViewPath } from '@/lib/project-scope';
 import * as variant from '@/lib/thread-variant';
-import { TOOL_PANELS, type ToolPanelContext, type ToolPanelDef } from '@/lib/tool-panels/registry';
-import { buildPath } from '@/lib/url';
+import {
+  TOOL_DOCKS,
+  type ToolDockDef,
+  type ToolPanelContext,
+  findToolPanel,
+  type ToolPanelDef,
+} from '@/lib/tool-panels/registry';
 import { cn, resolveThreadBranch } from '@/lib/utils';
+import { viewAcceptsDock } from '@/lib/views/registry';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadId, useThreadSelector, useThreadWorktreePath } from '@/stores/thread-context';
-import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { selectRightPanel, useUIStore } from '@/stores/ui-store';
 
-/** The panels with a rail icon; the others open from elsewhere (the thread's ⋮ menu). */
-const RAIL_PANELS = TOOL_PANELS.filter((panel) => panel.inRail);
+/** The docks with a rail icon; the others open from elsewhere (the thread's ⋮ menu). */
+const RAIL_DOCKS = TOOL_DOCKS.filter((dock) => dock.inRail);
 
 /** What the registry's availability rules need, for the thread the rail acts on. */
 function useToolPanelContext(): ToolPanelContext {
@@ -102,9 +90,6 @@ function RailButton({
     </Tooltip>
   );
 }
-
-/** A count badge: up to 99, then "99+". */
-const countLabel = (count: number) => (count > 99 ? '99+' : count);
 
 function PanelButton({
   panel,
@@ -227,219 +212,56 @@ function BrowserButton({ disabled }: { disabled?: boolean }) {
   );
 }
 
-/** The views the left sidebar can show, in rail order. */
-const LEFT_VIEWS: readonly {
-  mode: LeftView;
-  icon: LucideIcon;
-  labelKey: string;
-  labelFallback: string;
-}[] = [
-  {
-    mode: 'threads',
-    icon: MessagesSquare,
-    labelKey: 'sidebar.threadsView',
-    labelFallback: 'Threads',
-  },
-  { mode: 'kanban', icon: Columns3, labelKey: 'sidebar.kanbanView', labelFallback: 'Kanban' },
-  { mode: 'factory', icon: Factory, labelKey: 'sidebar.factory', labelFallback: 'Factory queue' },
-];
-
-/**
- * Where leaving the grid lands: the thread that was open before it (the grid
- * has no thread in its URL), so the center is not left empty.
- */
-function pathBehindGrid(): string {
-  const last = useThreadHistoryStore.getState().past.at(-1);
-  if (!last) return '/';
-  return variant.getThreadRoute({
-    id: last.threadId,
-    projectId: last.projectId,
-    isScratch: last.isScratch,
-  });
-}
-
-/**
- * Changes the left view, through the URL (`lib/left-view.ts`), so the back
- * button undoes it. The board, the queue and the inbox open alone on their own
- * route. Going back to the thread list keeps the open thread (the `left`
- * parameter goes); from a view with no thread in its URL (a full-window view,
- * the grid) it goes to the thread that was open before.
- */
-function useShowLeftView(): (view: LeftView) => void {
-  const navigate = useStableNavigate();
-  const { pathname, search } = useLocation();
-  const { fillsWindow } = useLeftView();
-  const gridOpen = useUIStore((s) => s.liveColumnsOpen);
-  const setLiveColumnsOpen = useUIStore((s) => s.setLiveColumnsOpen);
-  return (view) => {
-    // The grid's flag and the URL change in the same click (see PageButton).
-    if (gridOpen) setLiveColumnsOpen(false);
-    // The board, the queue and the inbox open on the project picked in the sidebar.
-    if (view !== 'threads') {
-      const projectId = useSidebarProjectStore.getState().projectId;
-      navigate(buildPath(scopedViewPath(LEFT_VIEW_ROUTES[view], projectId)));
-    } else if (fillsWindow || gridOpen) navigate(buildPath(pathBehindGrid()));
-    else navigate(withLeftView(`${pathname}${search}`, null));
-  };
-}
-
-/**
- * Shows one view on the left: the thread list, the kanban board or the factory
- * queue. Pressing the active board or queue goes back to the thread list. The
- * board and the queue open alone, filling the window with no thread; a thread
- * opened from them shows them in the sidebar beside it.
- */
-function LeftViewButton({
-  view,
-  onShowSidebar,
+/** One dock's rail icon, drawn by the store that keeps its open state. */
+function DockButton({
+  dock,
+  ctx,
+  rightPanel,
+  noTools,
+  threadId,
 }: {
-  view: (typeof LEFT_VIEWS)[number];
-  onShowSidebar?: () => void;
+  dock: ToolDockDef;
+  ctx: ToolPanelContext;
+  rightPanel: string | undefined;
+  noTools: boolean;
+  threadId: string | null | undefined;
 }) {
-  const { t } = useTranslation();
-  const showLeftView = useShowLeftView();
-  const current = useLeftView().view;
-  // The views are one choice: while the grid is shown, none of these is lit.
-  const gridOpen = useUIStore((s) => s.liveColumnsOpen);
-  const active = !gridOpen && current === view.mode;
-  const label = t(view.labelKey, view.labelFallback);
-  const Icon = view.icon;
-  return (
-    <RailButton
-      active={active}
-      testId={`tool-rail-${view.mode}`}
-      ariaLabel={label}
-      onClick={() => {
-        if (active && view.mode === 'threads') return;
-        showLeftView(active ? 'threads' : view.mode);
-        if (!active) onShowSidebar?.();
-      }}
-      label={label}
-    >
-      <Icon className="icon-base" />
-    </RailButton>
-  );
+  const disabled = noTools || !dock.isAvailable(ctx);
+  switch (dock.owner) {
+    case 'panels': {
+      const panel = findToolPanel(dock.id);
+      if (!panel) return null;
+      return (
+        <PanelButton
+          panel={panel}
+          active={!disabled && rightPanel === panel.id}
+          disabled={disabled}
+        />
+      );
+    }
+    case 'tests':
+      return <TestsButton disabled={disabled} />;
+    case 'terminal':
+      return <TerminalButton projectId={ctx.projectId ?? ''} disabled={disabled} />;
+    case 'browser':
+      return <BrowserButton disabled={noTools || !(threadId || ctx.projectId)} />;
+  }
 }
 
 /**
- * Opens the automation inbox, which fills the window beside the rail. A thread
- * opened from it shows the inbox as a column beside the thread (like the
- * factory queue). Pressing the button while the inbox shows closes it: back to
- * the thread list. The badge counts the pending runs; the app shell polls them
- * (`useAutomationInboxPolling`).
- */
-function InboxButton() {
-  const { t } = useTranslation();
-  const showLeftView = useShowLeftView();
-  const active = useLeftView().view === 'inbox';
-  const { pendingCount } = useAutomationInbox();
-  const label = t('automationInbox.title', 'Automation Inbox');
-  return (
-    <RailButton
-      active={active}
-      testId="tool-rail-inbox"
-      ariaLabel={label}
-      onClick={() => showLeftView(active ? 'threads' : 'inbox')}
-      label={label}
-    >
-      <Inbox className="icon-base" />
-      {pendingCount > 0 && (
-        <span
-          className="text-3xs absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-white px-0.5 leading-none font-medium text-black"
-          data-testid="tool-rail-inbox-badge"
-        >
-          {countLabel(pendingCount)}
-        </span>
-      )}
-    </RailButton>
-  );
-}
-
-interface RailPage {
-  id: 'grid' | 'analytics';
-  path: string;
-  icon: LucideIcon;
-  labelKey: string;
-  labelFallback: string;
-}
-
-/** The thread grid: a view, so it sits with the sidebar views. */
-const GRID_PAGE: RailPage = {
-  id: 'grid',
-  path: '/grid',
-  icon: LayoutGrid,
-  labelKey: 'sidebar.grid',
-  labelFallback: 'Grid',
-};
-
-const ANALYTICS_PAGE: RailPage = {
-  id: 'analytics',
-  path: '/analytics',
-  icon: BarChart3,
-  labelKey: 'sidebar.analytics',
-  labelFallback: 'Analytics',
-};
-
-/**
- * Opens a page (the thread grid, analytics) through its URL. Pressing
- * analytics again while it is open goes back home; the grid is a view like the
- * thread list, so pressing it while it is shown does nothing.
- *
- * The grid's open flag is set in the same click as the URL: the route sync
- * would only set it after a render in which the URL (`/grid`, no thread) and
- * the flag (closed) disagree, and in that render the app follows no thread, so
- * the rail's thread tools vanish and come back.
- */
-function PageButton({ page }: { page: RailPage }) {
-  const { t } = useTranslation();
-  const navigate = useStableNavigate();
-  const active = useUIStore((s) => (page.id === 'grid' ? s.liveColumnsOpen : s.analyticsOpen));
-  const setLiveColumnsOpen = useUIStore((s) => s.setLiveColumnsOpen);
-  const label = t(page.labelKey, page.labelFallback);
-  const Icon = page.icon;
-  return (
-    <RailButton
-      active={active}
-      testId={`tool-rail-${page.id}`}
-      ariaLabel={label}
-      onClick={() => {
-        if (page.id === 'grid') {
-          if (active) return;
-          // The grid is its own view, with the thread list beside it (`/grid` names no left view).
-          setLiveColumnsOpen(true);
-        }
-        // Analytics opens on the project picked in the sidebar; the grid shows every project.
-        const projectId =
-          page.id === 'analytics' ? useSidebarProjectStore.getState().projectId : null;
-        navigate(buildPath(active ? '/' : scopedViewPath(page.path, projectId)));
-      }}
-      label={label}
-    >
-      <Icon className="icon-base" />
-    </RailButton>
-  );
-}
-
-/**
- * The tool rail (openspec `tool-panels`): a column of icons at the right edge
- * of the window. The panel icons come from the registry and open, switch or
+ * The tool rail (openspec `tool-panels`, `composed-views`): a column of icons
+ * at the right edge of the window, holding only tool docks: the ones the
+ * active view accepts, from the dock catalog. The panel icons open, switch or
  * close the right panel; below them, the test runner, terminal, startup
- * commands and browser;
- * then the views (thread list, kanban board and factory queue in the left
- * sidebar, and the full-screen thread grid); last, the automation inbox and
- * analytics.
+ * commands and browser. The views are in the global sidebar.
  * Rendered inside a `ThreadProvider` for the thread the right pane acts on.
  */
 export const ToolRail = memo(function ToolRail({
   className,
   viewsOnly = false,
-  onShowSidebar,
 }: {
   className?: string;
-  /** Expands the left sidebar when one of its views is chosen. */
-  onShowSidebar?: () => void;
-  /** Nothing to act on (no thread and no selected project): only the view
-   *  toggles work. */
+  /** Nothing to act on (no thread and no selected project): the dock icons stay, disabled. */
   viewsOnly?: boolean;
 }) {
   const ctx = useToolPanelContext();
@@ -454,6 +276,25 @@ export const ToolRail = memo(function ToolRail({
   // disabled. Adding and removing icons made the rail jump on every switch.
   const noTools = viewsOnly || threadStatus === 'setting_up';
   const noProjectTools = noTools || ctx.scratch || !ctx.projectId;
+  // The dock icons follow the active view (openspec `composed-views`): only
+  // the docks it accepts, and none in a single view.
+  const activeView = useActiveView().def;
+  const singleView = activeView.kind === 'single';
+  const railDocks = RAIL_DOCKS.filter((dock) => viewAcceptsDock(activeView, dock.id));
+  const dockButton = (dock: ToolDockDef) => (
+    <DockButton
+      key={dock.id}
+      dock={dock}
+      ctx={ctx}
+      rightPanel={rightPanel}
+      noTools={noTools}
+      threadId={threadId}
+    />
+  );
+  const byId = (id: ToolDockDef['id']) => railDocks.find((dock) => dock.id === id);
+  const tests = byId('tests');
+  const terminal = byId('terminal');
+  const browser = byId('browser');
 
   return (
     <nav
@@ -464,35 +305,23 @@ export const ToolRail = memo(function ToolRail({
         className,
       )}
     >
-      {RAIL_PANELS.map((panel) => {
-        const disabled = noTools || !panel.isAvailable(ctx);
-        return (
-          <PanelButton
-            key={panel.id}
-            panel={panel}
-            active={!disabled && rightPanel === panel.id}
-            disabled={disabled}
-          />
-        );
-      })}
-      <Separator className="my-1 w-6" />
-      <TestsButton disabled={noProjectTools} />
-      <TerminalButton projectId={ctx.projectId ?? ''} disabled={noProjectTools} />
-      <StartupCommandsPopover
-        projectId={ctx.projectId ?? ''}
-        threadId={threadId ?? undefined}
-        worktreeBranch={threadBranch ?? undefined}
-        disabled={noProjectTools}
-      />
-      <BrowserButton disabled={noTools || !(threadId || ctx.projectId)} />
-      <Separator className="my-1 w-6" />
-      {LEFT_VIEWS.map((view) => (
-        <LeftViewButton key={view.mode} view={view} onShowSidebar={onShowSidebar} />
-      ))}
-      <PageButton page={GRID_PAGE} />
-      <Separator className="my-1 w-6" />
-      <InboxButton />
-      <PageButton page={ANALYTICS_PAGE} />
+      {!singleView && (
+        <>
+          {railDocks.filter((dock) => dock.owner === 'panels').map(dockButton)}
+          <Separator className="my-1 w-6" />
+          {tests && dockButton(tests)}
+          {terminal && dockButton(terminal)}
+          {terminal && (
+            <StartupCommandsPopover
+              projectId={ctx.projectId ?? ''}
+              threadId={threadId ?? undefined}
+              worktreeBranch={threadBranch ?? undefined}
+              disabled={noProjectTools}
+            />
+          )}
+          {browser && dockButton(browser)}
+        </>
+      )}
     </nav>
   );
 });

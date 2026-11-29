@@ -233,7 +233,7 @@ function FactoryQueueHeader({
       <div className="min-w-0">
         <h2 className="flex items-center gap-2 text-sm font-medium">
           <Factory className="icon-sm text-muted-foreground" />
-          {t('factoryView.title', 'Factory queue')}
+          {t('factoryView.title', 'Factory')}
         </h2>
       </div>
       {projects.length > 0 && (

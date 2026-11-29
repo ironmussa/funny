@@ -78,9 +78,12 @@
     "viewDesigns": "View designs",
     "createAutomation": "Create automation",
     "browser_panel": "Browser annotator",
-    "factory": "Factory queue",
+    "factory": "Factory",
     "threadsView": "Threads",
-    "kanbanView": "Kanban"
+    "kanbanView": "Kanban",
+    "projectSettings": "Project settings",
+    "allProjects": "All projects",
+    "projectsPicked": "{{n}} projects"
   },
   "externalClaude": {
     "title": "Claude Code",
@@ -164,6 +167,7 @@
     "openDesign": "Open design"
   },
   "thread": {
+    "closeBesideBoard": "Close thread",
     "browserOpenTooltip": "Browser open — click to show it",
     "claudeContext": "Claude Code · Automatic context",
     "claudeContextDescription": "Instructions supplied to Claude Code, not a message written by you.",
@@ -924,7 +928,8 @@
     "projectFactorySpecStageDesc": "When triage finds product decisions an issue leaves open, a spec writer settles them with your team in its own thread, and the factory implements the issue only after a member approves the spec",
     "projectFactoryCommitSpec": "Commit spec",
     "projectFactoryCommitSpecDesc": "A folder in the repository where the implementer commits the approved spec as issue-<number>.md. Empty: the spec is not committed",
-    "projectFactoryCommitSpecInvalid": "Use a folder inside the repository, such as docs/specs, without .."
+    "projectFactoryCommitSpecInvalid": "Use a folder inside the repository, such as docs/specs, without ..",
+    "profile": "Profile"
   },
   "skills": {
     "showingFor": "Showing skills for:",
@@ -2279,7 +2284,7 @@
     "laneSyncs": "Lane syncs",
     "laneReady": "Ready to merge",
     "laneFinishOpen": "Final PR open",
-    "title": "Factory queue",
+    "title": "Factory",
     "searchPlaceholder": "Filter by issue, project, lane or step",
     "empty": "Nothing in the factory",
     "emptyDescription": "Issues sent to a project factory show here while they wait and run.",

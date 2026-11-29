@@ -105,10 +105,9 @@ export function useLayoutReady({
       api.addEdgeGroup('left', {
         id: LEFT_EDGE_ID,
         initialSize: initialLeftWidthResolved,
-        // 40px keeps a thin rail visible when the sidebar is collapsed so the
-        // in-sidebar expand button stays reachable. AppSidebar switches to a
-        // rail-only render when its `state === 'collapsed'`.
-        collapsedSize: 40,
+        // A view with no navigator (openspec `composed-views`) collapses it
+        // completely: the global sidebar, outside the dockview, holds the views.
+        collapsedSize: 0,
         collapsed: !leftPaneOpenRef.current,
       });
       const leftPanel = api.addPanel({

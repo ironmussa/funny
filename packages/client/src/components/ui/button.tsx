@@ -120,6 +120,9 @@ const buttonVariants = cva(
         'hover-fade': 'opacity-0 transition-opacity group-hover:opacity-100',
         // Same, for a parent marked `group/col` (a live column).
         'col-hover-fade': 'opacity-0 transition-opacity group-hover/col:opacity-100',
+        // Same, for the thread panel (`group/thread-panel`): a thread opened beside a board.
+        'thread-panel-hover-fade':
+          'opacity-0 transition-opacity group-hover/thread-panel:opacity-100',
       },
       // Space between the icon and the label: tighter than the default 8px in
       // dense toolbars and chips.

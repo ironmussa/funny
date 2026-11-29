@@ -1,10 +1,6 @@
-import { PanelLeftOpen } from 'lucide-react';
 import { useCallback, useMemo, useRef, startTransition } from 'react';
-import { useTranslation } from 'react-i18next';
 
-import { Button } from '@/components/ui/button';
-import { Sidebar, useSidebar } from '@/components/ui/sidebar';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Sidebar } from '@/components/ui/sidebar';
 import { useProjects } from '@/data/projects/hooks';
 import { useSidebarActions } from '@/hooks/use-sidebar-actions';
 import { useSidebarDragDrop } from '@/hooks/use-sidebar-drag-drop';
@@ -21,42 +17,30 @@ import { useUIStore } from '@/stores/ui-store';
 import { PreferencesPanelBody } from './PreferencesPanel';
 import { SettingsPanelBody } from './SettingsPanel';
 import { SidebarDialogs } from './sidebar/SidebarDialogs';
-import { SidebarFooter } from './sidebar/SidebarFooter';
 import { SidebarProjectsSection } from './sidebar/SidebarProjectsSection';
 import { SidebarScratchSection } from './sidebar/SidebarScratchSection';
 import { SidebarSharedSection } from './sidebar/SidebarSharedSection';
 import { SidebarThreadsSection } from './sidebar/SidebarThreadsSection';
 import { SidebarTopBar } from './sidebar/SidebarTopBar';
 
+/**
+ * The thread list: the navigator of the threads and grid views. Nothing
+ * collapses it; Ctrl+B collapses the global sidebar instead (openspec
+ * `composed-views`).
+ */
 export function AppSidebar({ singleProjectId }: { singleProjectId?: string | null } = {}) {
-  // Keep `AppSidebarBody` mounted while collapsed (hidden via `display: none`)
-  // so expanding the sidebar does not remount every project, thread row, and
-  // drag-and-drop listener on the animation frame.
-  const { state: sidebarState } = useSidebar();
-  const isCollapsed = sidebarState === 'collapsed';
-  return (
-    <>
-      {isCollapsed && <CollapsedSidebarRail />}
-      <div
-        className={cn(isCollapsed ? 'hidden' : 'contents')}
-        aria-hidden={isCollapsed || undefined}
-      >
-        <AppSidebarBody singleProjectId={singleProjectId} />
-      </div>
-    </>
-  );
+  return <AppSidebarBody singleProjectId={singleProjectId} />;
 }
 
 function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }) {
   const navigate = useStableNavigate();
   // project-store
   const allProjects = useProjects();
-  const pickedProjectId = useSidebarProjectStore((s) => s.projectId);
-  const focusedProjectId = singleProjectId ?? pickedProjectId;
-  const projects = useMemo(
-    () => (focusedProjectId ? allProjects.filter((p) => p.id === focusedProjectId) : allProjects),
-    [allProjects, focusedProjectId],
-  );
+  const pickedProjectIds = useSidebarProjectStore((s) => s.projectIds);
+  const projects = useMemo(() => {
+    const focused = singleProjectId ? [singleProjectId] : pickedProjectIds;
+    return focused.length > 0 ? allProjects.filter((p) => focused.includes(p.id)) : allProjects;
+  }, [allProjects, singleProjectId, pickedProjectIds]);
   const projectsInitialized = useProjectStore((s) => s.initialized);
   const storeSelectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const expandedProjects = useProjectStore((s) => s.expandedProjects);
@@ -212,8 +196,6 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
           />
 
           <SidebarSharedSection />
-
-          <SidebarFooter />
         </div>
 
         <SidebarDialogs
@@ -234,32 +216,6 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
           actionLoading={actionLoading}
         />
       </Sidebar>
-    </div>
-  );
-}
-
-/** Thin rail rendered when the sidebar is collapsed. Holds the expand button
- *  inside the sidebar's own column so the user can reopen it without going
- *  through the top bar. The dockview LEFT edge group is sized to match
- *  (`collapsedSize: 40` in DockviewLayout). */
-function CollapsedSidebarRail() {
-  const { t } = useTranslation();
-  const { toggleSidebar } = useSidebar();
-  return (
-    <div className="border-sidebar-border bg-sidebar flex h-full w-full flex-col items-center border-r py-2">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            data-testid="sidebar-expand"
-            variant="muted"
-            size="icon-sm"
-            onClick={toggleSidebar}
-          >
-            <PanelLeftOpen className="icon-base" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="right">{t('sidebar.show', 'Show sidebar')}</TooltipContent>
-      </Tooltip>
     </div>
   );
 }

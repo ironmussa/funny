@@ -1,4 +1,13 @@
-import { Activity, FolderTree, GitCompare, type LucideIcon, MessageSquare } from 'lucide-react';
+import {
+  Activity,
+  FlaskConical,
+  FolderTree,
+  GitCompare,
+  Globe,
+  type LucideIcon,
+  MessageSquare,
+  Terminal,
+} from 'lucide-react';
 
 /**
  * The tool panels: every panel that opens beside the thread is declared here
@@ -107,4 +116,79 @@ export function findToolPanel(id: string | null | undefined): ToolPanelDef | und
 
 export function isRightToolPanelId(id: string | null | undefined): id is RightPanelId {
   return findToolPanel(id)?.location === 'right';
+}
+
+/** Every tool dock of the window (openspec `composed-views`). */
+export type DockId = RightPanelId | 'terminal' | 'browser' | 'tests';
+
+/** Where a dock opens: beside the main dock, under it, or in its place (tests). */
+export type DockLocation = 'right' | 'bottom' | 'center';
+
+/**
+ * Who keeps a dock's open state. The right panels share `ui-store.openPanels`;
+ * the terminal's is per project and the browser's per browser session, so they
+ * keep their own stores (see `stores/dock-state.ts`).
+ */
+export type DockOwner = 'panels' | 'terminal' | 'browser' | 'tests';
+
+export interface ToolDockDef {
+  id: DockId;
+  location: DockLocation;
+  owner: DockOwner;
+  icon: LucideIcon;
+  titleKey: string;
+  titleFallback: string;
+  altKey?: string;
+  inRail: boolean;
+  isAvailable: (ctx: ToolPanelContext) => boolean;
+}
+
+/** The project tools need a project and are not offered on a scratch thread. */
+const projectTools = (ctx: ToolPanelContext) => !ctx.scratch && !!ctx.projectId;
+
+/**
+ * The catalog of every tool dock: the right panels above, then the test
+ * runner, the terminal and the browser. A view lists the ones it accepts
+ * (`lib/views/registry.ts`).
+ */
+export const TOOL_DOCKS: readonly ToolDockDef[] = [
+  ...TOOL_PANELS.map((p): ToolDockDef => ({ ...p, owner: 'panels' })),
+  {
+    id: 'tests',
+    location: 'center',
+    owner: 'tests',
+    icon: FlaskConical,
+    titleKey: 'tests.title',
+    titleFallback: 'Tests',
+    inRail: true,
+    isAvailable: projectTools,
+  },
+  {
+    id: 'terminal',
+    location: 'bottom',
+    owner: 'terminal',
+    icon: Terminal,
+    titleKey: 'terminal.toggle',
+    titleFallback: 'Toggle Terminal',
+    inRail: true,
+    isAvailable: projectTools,
+  },
+  {
+    id: 'browser',
+    location: 'right',
+    owner: 'browser',
+    icon: Globe,
+    titleKey: 'preview.browser',
+    titleFallback: 'Browser',
+    inRail: true,
+    isAvailable: (ctx) => ctx.hasThread || !!ctx.projectId,
+  },
+];
+
+const DOCKS_BY_ID = new Map(TOOL_DOCKS.map((d) => [d.id, d]));
+
+/** The dock with this id, or undefined for an unknown id. */
+export function findToolDock(id: string | null | undefined): ToolDockDef | undefined {
+  // SAFETY: a lookup miss is the answer for any string that is not an id.
+  return id ? DOCKS_BY_ID.get(id as DockId) : undefined;
 }

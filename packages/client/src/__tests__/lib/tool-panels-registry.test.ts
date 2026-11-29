@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
-import { TOOL_PANELS, type ToolPanelContext, findToolPanel } from '@/lib/tool-panels/registry';
+import {
+  TOOL_DOCKS,
+  TOOL_PANELS,
+  type ToolPanelContext,
+  findToolDock,
+  findToolPanel,
+} from '@/lib/tool-panels/registry';
 
 const ctx = (patch: Partial<ToolPanelContext> = {}): ToolPanelContext => ({
   hasThread: true,
@@ -47,5 +53,29 @@ describe('tool panel registry', () => {
     expect(available(ctx({ hasThread: false, canShowGit: false, canShowComments: false }))).toEqual(
       ['review', 'files', 'activity'],
     );
+  });
+});
+
+describe('tool dock catalog', () => {
+  test('holds every panel plus tests, terminal and browser, with unique ids', () => {
+    const ids = TOOL_DOCKS.map((d) => d.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual([
+      'review',
+      'files',
+      'comments',
+      'activity',
+      'tests',
+      'terminal',
+      'browser',
+    ]);
+    expect(findToolDock('terminal')?.location).toBe('bottom');
+    expect(findToolDock('tests')?.owner).toBe('tests');
+  });
+
+  test('project tools are not offered on a scratch thread', () => {
+    const scratch = ctx({ scratch: true, projectId: null, canShowGit: false });
+    expect(findToolDock('terminal')?.isAvailable(scratch)).toBe(false);
+    expect(findToolDock('browser')?.isAvailable(scratch)).toBe(true);
   });
 });

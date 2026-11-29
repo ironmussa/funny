@@ -429,7 +429,7 @@ function ActivityTab({ now, onClose }: { now: number; onClose: () => void }) {
 }
 
 /**
- * The sidebar footer's background panel (track-background-activities): the
+ * The global sidebar's background panel (track-background-activities): the
  * Activity tab lists the operations the user started (clone, worktree setup,
  * git workflow) from the server's activity rows; the Jobs and Watchers tabs
  * list the agents' `funny_spawn` processes and `funny_watch` snoozes as
@@ -466,7 +466,7 @@ export function ActivityPanelButton() {
         />
       </PopoverTrigger>
       <PopoverContent
-        side="top"
+        side="right"
         align="start"
         padding="xs"
         className="w-96"

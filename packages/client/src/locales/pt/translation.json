@@ -77,9 +77,12 @@
     "viewDesigns": "Ver designs",
     "createAutomation": "Criar automação",
     "browser_panel": "Anotador do navegador",
-    "factory": "Fila da factory",
+    "factory": "Factory",
     "threadsView": "Threads",
-    "kanbanView": "Kanban"
+    "kanbanView": "Kanban",
+    "projectSettings": "Configurações do projeto",
+    "allProjects": "Todos os projetos",
+    "projectsPicked": "{{n}} projetos"
   },
   "externalClaude": {
     "title": "Claude Code",
@@ -163,6 +166,7 @@
     "openDesign": "Abrir design"
   },
   "thread": {
+    "closeBesideBoard": "Fechar thread",
     "browserOpenTooltip": "Navegador aberto — clique para vê-lo",
     "claudeContext": "Claude Code · Contexto automático",
     "claudeContextDescription": "Instruções fornecidas ao Claude Code; não é uma mensagem escrita por você.",
@@ -912,7 +916,8 @@
     "projectFactorySpecStageDesc": "Quando a triagem encontra decisões de produto que uma issue deixa em aberto, um redator as resolve com sua equipe na própria thread, e a fábrica implementa a issue só depois que um membro aprova a especificação",
     "projectFactoryCommitSpec": "Fazer commit da especificação",
     "projectFactoryCommitSpecDesc": "Uma pasta do repositório onde o implementador faz commit da especificação aprovada como issue-<número>.md. Vazio: não é feito commit",
-    "projectFactoryCommitSpecInvalid": "Use uma pasta dentro do repositório, como docs/specs, sem .."
+    "projectFactoryCommitSpecInvalid": "Use uma pasta dentro do repositório, como docs/specs, sem ..",
+    "profile": "Perfil"
   },
   "skills": {
     "showingFor": "Mostrando skills para:",
@@ -2238,7 +2243,7 @@
     "laneSyncs": "Sincronização de lanes",
     "laneReady": "Pronto para merge",
     "laneFinishOpen": "PR final aberto",
-    "title": "Fila da factory",
+    "title": "Factory",
     "searchPlaceholder": "Filtrar por issue, projeto, faixa ou etapa",
     "empty": "Nada na factory",
     "emptyDescription": "As issues enviadas à factory de um projeto aparecem aqui enquanto aguardam e executam.",

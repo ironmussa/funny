@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
+
+mock.module('@/lib/browser-session-client', () => ({
+  browserSessionClient: { open: vi.fn(), close: vi.fn(), navigate: vi.fn(), input: vi.fn() },
+}));
+mock.module('@/lib/browser-session-frames', () => ({ clearLatestFrame: vi.fn() }));
+
+import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { closeDock, isDockOpen, openDock, openDocks } from '@/stores/dock-state';
+import { useTerminalStore } from '@/stores/terminal-store';
+import { useUIStore } from '@/stores/ui-store';
+
+const p1 = { projectId: 'p1' };
+const p2 = { projectId: 'p2' };
+
+describe('dock state adapters', () => {
+  beforeEach(() => {
+    useUIStore.setState({ openPanels: {}, testRunnerOpen: false });
+    useTerminalStore.setState({ tabs: [], panelVisibleByProject: {} });
+    useBrowserPanelStore.setState({ open: false });
+  });
+
+  test('right panels share one slot', () => {
+    openDock('review', p1);
+    expect(isDockOpen('review', p1)).toBe(true);
+    openDock('files', p1);
+    expect(isDockOpen('review', p1)).toBe(false);
+    expect(isDockOpen('files', p1)).toBe(true);
+    closeDock('review', p1); // not the open one: nothing happens
+    expect(isDockOpen('files', p1)).toBe(true);
+    closeDock('files', p1);
+    expect(useUIStore.getState().openPanels.right).toBeUndefined();
+  });
+
+  test('the terminal is per project and restoring never starts a shell', () => {
+    openDock('terminal', p1);
+    expect(isDockOpen('terminal', p1)).toBe(false); // no tab yet
+    useTerminalStore.setState({
+      tabs: [{ id: 't1', label: 'T', cwd: '/', alive: true, projectId: 'p1' }],
+    });
+    openDock('terminal', p1);
+    expect(isDockOpen('terminal', p1)).toBe(true);
+    expect(isDockOpen('terminal', p2)).toBe(false);
+    closeDock('terminal', p1);
+    expect(isDockOpen('terminal', p1)).toBe(false);
+    expect(useTerminalStore.getState().tabs).toHaveLength(1);
+  });
+
+  test('the browser and the tests', () => {
+    openDock('browser', p1);
+    openDock('tests', p1);
+    expect(openDocks(p1)).toEqual(['tests', 'browser']);
+    closeDock('browser', p1);
+    closeDock('tests', p1);
+    expect(openDocks(p1)).toEqual([]);
+  });
+});

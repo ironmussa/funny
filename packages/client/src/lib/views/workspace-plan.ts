@@ -1,0 +1,105 @@
+import { parseRoute } from '@/hooks/route-parser';
+import { projectsOf, sameProjects, scopedViewOf } from '@/lib/project-scope';
+import type { DockId } from '@/lib/tool-panels/registry';
+import type { ReviewSubTab } from '@/stores/ui-store';
+
+import { type ComposedViewId, type ViewDef, viewAcceptsDock } from './registry';
+
+/**
+ * What a composed view had when the user left it (openspec `composed-views`):
+ * where it was, which docks were open and the review sub-tab.
+ */
+export interface ViewWorkspace {
+  /** Path and search, as the router had them (org prefix included). */
+  location: string;
+  docks: readonly DockId[];
+  reviewSubTab?: ReviewSubTab;
+}
+
+export type ViewWorkspaces = Partial<Record<ComposedViewId, ViewWorkspace>>;
+
+export interface ViewEntry {
+  /** The view the user was in before, or null on the first view of the session. */
+  from: ViewDef | null;
+  to: ViewDef;
+  /** The saved workspace of `to`, if any. */
+  saved: ViewWorkspace | undefined;
+  /** Entered from the view switcher (not a link, a card or back / forward). */
+  fromSwitcher: boolean;
+  /** The current location is the view's home (no thread named in it). */
+  atHome: boolean;
+  /** The current location (path and search). */
+  location: string;
+  /** The docks open now. */
+  open: readonly DockId[];
+}
+
+export interface ViewEntryPlan {
+  /** Replace the location with this one. */
+  navigateTo?: string;
+  openDocks: DockId[];
+  closeDocks: DockId[];
+  reviewSubTab?: ReviewSubTab;
+}
+
+const EMPTY: ViewEntryPlan = { openDocks: [], closeDocks: [] };
+
+/** The open docks that `view` does not accept. */
+export function unacceptedDocks(view: ViewDef, open: readonly DockId[]): DockId[] {
+  return open.filter((dock) => !viewAcceptsDock(view, dock));
+}
+
+const queryOf = (location: string): string =>
+  location.includes('?') ? location.slice(location.indexOf('?')) : '';
+
+/**
+ * Whether going back to `saved` keeps the project scope of `current`, the
+ * location the view was entered at. On a scoped view (`/kanban`,
+ * `/kanban?projects=a,b`) the query holds the scope the user picked: a saved
+ * board of other projects, or of every project, would undo that pick, and so
+ * would a thread of a project the pick leaves out (its page moves the scope
+ * to it).
+ */
+function keepsProjectScope(saved: string, current: string): boolean {
+  const here = parseRoute(current.split('?')[0] ?? current);
+  if (!scopedViewOf(here)) return true;
+  const picked = here.projectId ? [here.projectId] : projectsOf(queryOf(current));
+  const there = parseRoute(saved.split('?')[0] ?? saved);
+  if (scopedViewOf(there)) {
+    const savedPick = there.projectId ? [there.projectId] : projectsOf(queryOf(saved));
+    return sameProjects(savedPick, picked);
+  }
+  if (picked.length === 0) return true;
+  return there.projectId !== null && picked.includes(there.projectId);
+}
+
+/**
+ * What to do on entering a view. A single view does nothing (it shows no dock;
+ * the open ones wait, hidden, for the next composed view). A composed view is
+ * restored as it was left when it is entered from the view switcher or from a
+ * single view; otherwise (a link, a card, back / forward, a first visit) the
+ * URL wins and only the docks it does not accept close. The saved location
+ * is not restored when it would change the project scope the view was
+ * entered with (`keepsProjectScope`); its docks still are.
+ */
+export function planViewEntry(e: ViewEntry): ViewEntryPlan {
+  if (e.to.kind !== 'composed') return EMPTY;
+  const restore = !!e.saved && (e.fromSwitcher || e.from?.kind === 'single');
+  if (!restore || !e.saved) return { openDocks: [], closeDocks: unacceptedDocks(e.to, e.open) };
+  const saved = e.saved;
+  const wanted = saved.docks.filter((dock) => viewAcceptsDock(e.to, dock));
+  // A link from a single view to a thread keeps that thread; the docks still come back.
+  const plan: ViewEntryPlan = {
+    openDocks: wanted.filter((dock) => !e.open.includes(dock)),
+    closeDocks: e.open.filter((dock) => !wanted.includes(dock)),
+  };
+  if (
+    (e.fromSwitcher || e.atHome) &&
+    saved.location !== e.location &&
+    keepsProjectScope(saved.location, e.location)
+  ) {
+    plan.navigateTo = saved.location;
+  }
+  if (saved.reviewSubTab) plan.reviewSubTab = saved.reviewSubTab;
+  return plan;
+}

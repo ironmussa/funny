@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { AppSidebar as GlobalSidebar } from '@/components/app-sidebar/AppSidebar';
 import { BrowserPanelSlot } from '@/components/browser-panel/BrowserPanelSlot';
 import {
   STORAGE_KEY_FACTORY_LEFT_WIDTH,
@@ -26,13 +27,15 @@ import { OverlayDialogs } from '@/components/OverlayDialogs';
 import { ReviewPaneStateProvider } from '@/components/review-pane/ReviewPaneStateContext';
 import { RunnerOnboardingBanner } from '@/components/RunnerOnboardingBanner';
 import { useTerminalDockview } from '@/components/terminal/TerminalDockview';
+import { CloseBesideBoardButton } from '@/components/thread/header/CloseBesideBoardButton';
 import { ProjectHeader } from '@/components/thread/ProjectHeader';
 import { ToolRail } from '@/components/tool-rail/ToolRail';
 import { LoadingState } from '@/components/ui/loading-state';
-import { SidebarProvider, SidebarInset, useSidebar } from '@/components/ui/sidebar';
+import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { loadTemplates } from '@/data/templates/loaders';
 import { parseRoute } from '@/hooks/route-parser';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
+import { useActiveView } from '@/hooks/use-active-view';
 import { useAppScrollLock } from '@/hooks/use-app-scroll-lock';
 import { useAutomationInboxPolling } from '@/hooks/use-automation-inbox-polling';
 import { CENTER_PANEL_ATTR, useCenterPanelInset } from '@/hooks/use-center-panel-inset';
@@ -44,12 +47,19 @@ import { useRouteSync } from '@/hooks/use-route-sync';
 import { useSidebarProjectUrlSync } from '@/hooks/use-sidebar-project-url';
 import { useTauriAnnotatorEvents } from '@/hooks/use-tauri-annotator-events';
 import { useThreadHistoryTracker } from '@/hooks/use-thread-history-tracker';
+import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
-import { resolveLeftPaneOpen } from '@/lib/app-layout';
 import { effectiveThreadId, isRightPaneVisible } from '@/lib/grid-right-pane';
-import type { LeftView } from '@/lib/left-view';
 import { canDoGitOps } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
+import {
+  type BoardViewId,
+  type ViewDef,
+  boardViewOf,
+  reviewTabFor,
+  viewAcceptsDock,
+  viewHasNavigator,
+} from '@/lib/views/registry';
 import { loadInstalledVisualizers } from '@/lib/visualizer-loader';
 import { preloadAllThreadsView } from '@/platform/shortcut-target-preloads';
 import { preloadThreadView } from '@/platform/thread-view-loader';
@@ -61,7 +71,12 @@ import {
   useThreadViewSelect,
 } from '@/stores/thread-context';
 import { setAppNavigate, useThreadStore } from '@/stores/thread-store';
-import { selectRightPaneOpen, selectRightPanel, useUIStore } from '@/stores/ui-store';
+import {
+  type ReviewSubTab,
+  selectRightPaneOpen,
+  selectRightPanel,
+  useUIStore,
+} from '@/stores/ui-store';
 import { registerBuiltinVisualizers } from '@/visualizers/builtin';
 import { installVisualizerHostGlobals } from '@/visualizers/host-runtime';
 
@@ -191,7 +206,7 @@ const BrowserPanel = lazy(() =>
 );
 
 /** The review pane's dockview tabs, in order. `id` is the `ReviewSubTab`. */
-const REVIEW_TABS: Array<{ id: string; title: string; Panel: ComponentType }> = [
+const REVIEW_TABS: Array<{ id: ReviewSubTab; title: string; Panel: ComponentType }> = [
   { id: 'changes', title: 'Changes', Panel: ChangesPanel },
   { id: 'graph', title: 'History', Panel: GraphPanel },
   { id: 'stash', title: 'Stash', Panel: StashPanel },
@@ -255,8 +270,8 @@ function useRightPaneCanShowGit(liveColumnsOpen: boolean, gridSelectedThreadId: 
  */
 function LeftSidebar() {
   const { view, fillsWindow } = useLeftView();
-  // A view that fills the window is drawn over everything (FullWindowLeftView,
-  // FullWindowInbox): mounting it here as well would load it twice.
+  // A board view that fills the window is drawn over the navigator and the
+  // center (FullWindowBoard): mounting it here as well would load it twice.
   if (fillsWindow) return <div className="bg-sidebar h-full w-full" />;
   if (view === 'threads') {
     return (
@@ -288,39 +303,17 @@ const LEFT_SIDEBAR_VIEWS = {
   inbox: AutomationInboxView,
 };
 
-/** The tool rail, able to expand the left sidebar (it opens the sidebar's views there). */
-function AppToolRail({ viewsOnly }: { viewsOnly: boolean }) {
-  const { setOpen } = useSidebar();
-  return <ToolRail viewsOnly={viewsOnly} onShowSidebar={() => setOpen(true)} />;
-}
-
-/**
- * The inbox over the whole window (`/inbox`). A thread opened from it carries
- * `?left=inbox`, which shows the inbox as a column beside the thread.
- */
-function FullWindowInbox() {
-  return (
-    <div className="bg-background absolute inset-0 z-30 flex">
-      <ErrorBoundary area="automation-inbox">
-        <Suspense>
-          <LeftViewScope value="inbox">
-            <AutomationInboxView />
-          </LeftViewScope>
-        </Suspense>
-      </ErrorBoundary>
-    </div>
-  );
-}
-
-/** Marks the center panel for FullWindowLeftView, which stops at its edges. */
+/** Marks the center panel for FullWindowBoard, which stops at its edges. */
 const centerPanelAttr = { [CENTER_PANEL_ATTR]: '' };
 
 /**
- * The kanban board or the factory queue over the whole window (`/kanban`,
- * `/factory`), with no thread column beside it. A thread opened from it
- * carries `?left=<view>`, which shows the view beside the thread.
+ * A board view (the inbox, the kanban board or the factory queue) over the
+ * navigator and the center (`/inbox`, `/kanban`, `/factory`), with no thread
+ * beside it. A thread opened from it carries `?left=<view>`, which shows the
+ * view beside the thread (openspec `composed-views`).
  */
-function FullWindowLeftView({ mode }: { mode: 'kanban' | 'factory' }) {
+function FullWindowBoard({ mode }: { mode: BoardViewId }) {
+  const View = LEFT_SIDEBAR_VIEWS[mode];
   const [overlayRef, inset] = useCenterPanelInset();
   // SAFETY: only CSS custom properties, which CSSProperties does not list.
   const insetVars = {
@@ -340,7 +333,7 @@ function FullWindowLeftView({ mode }: { mode: 'kanban' | 'factory' }) {
         <Suspense fallback={<SidebarPlaceholder />}>
           <div className="flex h-full w-full" data-testid={`${mode}-full-window`}>
             <LeftViewScope value={mode}>
-              {mode === 'kanban' ? <KanbanSidebarView /> : <FactoryQueueView />}
+              <View />
             </LeftViewScope>
           </div>
         </Suspense>
@@ -349,66 +342,37 @@ function FullWindowLeftView({ mode }: { mode: 'kanban' | 'factory' }) {
   );
 }
 
-/** Whether a view that takes the window's center (or all of it) is open over the left view. */
-function anotherViewOpen(s: ReturnType<typeof useUIStore.getState>): boolean {
-  return [
-    s.generalSettingsOpen,
-    s.settingsOpen,
-    s.analyticsOpen,
-    s.testRunnerOpen,
-    s.automationInboxOpen,
-    s.addProjectOpen,
-    s.liveColumnsOpen,
-    s.allThreadsProjectId != null,
-  ].some(Boolean);
-}
-
-/** The view when it is the board or the queue (the inbox has its own full-window overlay). */
-function boardOrQueue(view: LeftView): 'kanban' | 'factory' | null {
-  return view === 'kanban' || view === 'factory' ? view : null;
-}
-
-/** Which of the board or the queue fills the window, if one does (see FullWindowLeftView). */
-function useLeftViewFillingWindow(
-  workflowsProjectId: string | null,
-  externalClaudeSessionId: string | null,
-): 'kanban' | 'factory' | null {
-  const { view, fillsWindow } = useLeftView();
-  const otherViewOpen = useUIStore(anotherViewOpen);
-  const hidden = [!fillsWindow, otherViewOpen, workflowsProjectId, externalClaudeSessionId].some(
-    Boolean,
-  );
-  return hidden ? null : boardOrQueue(view);
-}
-
-/**
- * Whether the inbox fills the window, sidebar included (it keeps the rail, so
- * the other views stay one click away). It is drawn over the whole dockview:
- * collapsing the sidebar's edge group would still leave its 40px strip. A
- * full-screen view earlier in the overlay cascade wins over it.
- */
-function useInboxFillsWindow(
-  workflowsProjectId: string | null,
-  externalClaudeSessionId: string | null,
-): boolean {
-  const otherViewOpen = useUIStore(
-    (s) => s.generalSettingsOpen || s.settingsOpen || s.analyticsOpen || s.testRunnerOpen,
-  );
-  const inboxOpen = useUIStore((s) => s.automationInboxOpen);
-  return inboxOpen && !otherViewOpen && !workflowsProjectId && !externalClaudeSessionId;
-}
-
 /** The thread panel: its own header (hidden under full-screen views) above the thread. */
 function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: ReactNode }) {
   return (
-    <div className="flex h-full w-full flex-col">
+    // `group/thread-panel`: the close button beside a board shows on hover, as in a grid column.
+    <div className="group/thread-panel flex h-full w-full flex-col">
       {showHeader && (
         <ErrorBoundary area="project-header">
-          <ProjectHeader />
+          <ProjectHeader trailing={<CloseBesideBoardButton />} />
         </ErrorBoundary>
       )}
       <div className="min-h-0 flex-1">{children}</div>
     </div>
+  );
+}
+
+/** The review dock's tabs: the ones the active view shows (openspec `composed-views`). */
+function reviewTabsFor(view: ViewDef, ready: boolean): RightTabSpec[] {
+  return REVIEW_TABS.flatMap(({ id, title, Panel }) =>
+    view.kind === 'composed' && !view.reviewTabs.includes(id)
+      ? []
+      : [
+          {
+            id,
+            title,
+            content: (
+              <ErrorBoundary area={`review-${id}`}>
+                <ReviewTabPanel ready={ready} Panel={Panel} />
+              </ErrorBoundary>
+            ),
+          },
+        ],
   );
 }
 
@@ -450,16 +414,13 @@ export function App() {
   const workflowsProjectId = parsedRoute.workflowsProjectId;
 
   // --- Right panel layout ---
-  const isFullScreenView =
-    settingsOpen ||
-    generalSettingsOpen ||
-    analyticsOpen ||
-    !!workflowsProjectId ||
-    !!externalClaudeSessionId ||
-    testRunnerOpen ||
-    automationInboxOpen ||
-    addProjectOpen ||
-    !!allThreadsProjectId;
+  // The active view (openspec `composed-views`) decides what fills the center
+  // and whether the tools stay around it.
+  const activeView = useActiveView();
+  const activeBoard = boardViewOf(activeView);
+  const boardFillingWindow = activeBoard && activeView.boardFillsWindow ? activeBoard : null;
+  // Drawn over the center: a single view or the tests.
+  const isFullScreenView = activeView.def.kind === 'single' || activeView.testsInCenter;
   // Note: right-pane resize is now handled by dockview's panel splitters.
 
   // Browser annotator panel — now lives as a native dockview panel; resize
@@ -479,7 +440,7 @@ export function App() {
 
   // Sync URL ↔ store
   useRouteSync();
-  // The sidebar's picked project lives in the URL (`?project=<id>`).
+  // The picked projects live in a scoped view's URL (`?projects=<id>,<id>`).
   useSidebarProjectUrlSync();
 
   useProjectsFallbackLoad();
@@ -514,22 +475,24 @@ export function App() {
 
   const leftPanel = <LeftSidebar />;
 
-  // The thread grid is not a full-screen view: it is a center view like the
-  // thread view, with the sidebar, the tools, the terminal and the browser
-  // around it. Analytics and the test runner host the tools too (openspec
-  // `tool-panels`). Other full-screen views (settings, workflows, the inbox…)
-  // take the whole window.
-  const hostsTools = analyticsOpen || testRunnerOpen;
-  const hidesTools = isFullScreenView && !hostsTools;
-  const inboxFillsWindow = useInboxFillsWindow(workflowsProjectId, externalClaudeSessionId);
-  const leftViewFillingWindow = useLeftViewFillingWindow(
-    workflowsProjectId,
-    externalClaudeSessionId,
-  );
-  const showsToolRail = !hidesTools || inboxFillsWindow;
+  // A single view takes the whole window, with no tools around it; a composed
+  // view shows only the docks it accepts (openspec `composed-views`). Each
+  // composed view keeps its own docks across visits.
+  useViewWorkspaces();
+  const viewDef = activeView.def;
+  const hidesTools = viewDef.kind === 'single';
+  const hidesTerminal = hidesTools || !viewAcceptsDock(viewDef, 'terminal');
+  const hidesBrowser = hidesTools || !viewAcceptsDock(viewDef, 'browser');
+  // The rail holds only tool docks; a single view has none (the global sidebar holds the views).
+  const showsToolRail = !hidesTools;
   const toolRailVisible = isRightPaneVisible(true, hidesTools, !!effectiveId || hasSelectedProject);
-  const rightPaneVisible = reviewPaneOpen && toolRailVisible;
-  const reviewSubTab = useUIStore((s) => s.reviewSubTab);
+  const rightPaneVisible =
+    reviewPaneOpen && toolRailVisible && (!rightPaneTab || viewAcceptsDock(viewDef, rightPaneTab));
+  // The review tabs this view shows, and the sub-tab to show when the stored one is not among them.
+  const reviewSubTab = reviewTabFor(
+    viewDef,
+    useUIStore((s) => s.reviewSubTab),
+  );
   const setReviewSubTabStore = useUIStore((s) => s.setReviewSubTab);
 
   // When the user is on the review tab and has git context, the right pane
@@ -540,15 +503,7 @@ export function App() {
     rightPaneVisible && rightPaneTab === 'review' && (activeThreadCanShowGit || hasSelectedProject);
 
   const rightTabs: RightTabSpec[] | undefined = useReviewTabs
-    ? REVIEW_TABS.map(({ id, title, Panel }) => ({
-        id,
-        title,
-        content: (
-          <ErrorBoundary area={`review-${id}`}>
-            <ReviewTabPanel ready={primaryViewReady} Panel={Panel} />
-          </ErrorBoundary>
-        ),
-      }))
+    ? reviewTabsFor(viewDef, primaryViewReady)
     : undefined;
 
   const singleRightPanel =
@@ -678,6 +633,10 @@ export function App() {
 
   return (
     <SidebarProvider defaultOpen={true} className="h-dvh min-h-0 overflow-hidden">
+      {/* The global sidebar: project, views, preferences and user (openspec `composed-views`). */}
+      <ErrorBoundary area="app-sidebar">
+        <GlobalSidebar />
+      </ErrorBoundary>
       <ThreadProvider threadId={effectiveId}>
         <div className="flex min-h-0 flex-1 overflow-hidden" data-testid="main-panel-group">
           <div className="relative flex min-h-0 min-w-0 flex-1">
@@ -696,22 +655,22 @@ export function App() {
                   initialRightWidth: Math.round(window.innerWidth * (reviewPaneWidth / 100)),
                 }}
                 terminalDockview={terminalDockview}
-                hidesTools={hidesTools}
-                hideLeftPane={!!workflowsProjectId}
+                hidesTerminal={hidesTerminal}
+                hidesBrowser={hidesBrowser}
+                hideLeftPane={!viewHasNavigator(viewDef)}
                 browserPanelOpen={browserPanelOpen}
                 togglebrowserPanel={togglebrowserPanel}
                 browserPanelWidth={browserPanelWidth}
               />
             </ReviewPaneStateProvider>
-            {inboxFillsWindow && <FullWindowInbox />}
-            {leftViewFillingWindow && <FullWindowLeftView mode={leftViewFillingWindow} />}
+            {boardFillingWindow && <FullWindowBoard mode={boardFillingWindow} />}
           </div>
           {/* The rail holds the view switches (threads, kanban, factory, grid),
             so it stays whenever the tools are not hidden: with nothing to act
             on (no thread, no project) its tools are disabled, not gone. */}
           {showsToolRail && (
             <ErrorBoundary area="tool-rail">
-              <AppToolRail viewsOnly={!toolRailVisible} />
+              <ToolRail viewsOnly={!toolRailVisible} />
             </ErrorBoundary>
           )}
         </div>
@@ -734,15 +693,15 @@ type RightPaneProps = Pick<
   | 'initialRightWidth'
 >;
 
-/** Reads the sidebar context (cookie-backed `open`) and feeds it into
- *  DockviewLayout as `leftPaneOpen` so the SidebarTopBar collapse button
- *  actually collapses the left edge group. Lives inside <SidebarProvider>. */
+/** The dockview of the window, with the active view's navigator on the left
+ *  (shown only for views that have one; nothing else opens or closes it). */
 function SidebarAwareDockview({
   leftPanel,
   centerPanel,
   rightPane,
   terminalDockview,
-  hidesTools,
+  hidesTerminal,
+  hidesBrowser,
   hideLeftPane,
   browserPanelOpen,
   togglebrowserPanel,
@@ -753,22 +712,18 @@ function SidebarAwareDockview({
   /** The right tool panel (openspec `tool-panels`): one group of the same dockview. */
   rightPane: RightPaneProps;
   terminalDockview: ReturnType<typeof useTerminalDockview>;
-  /** A full-screen view that takes the whole window: no terminal or browser beside it. */
-  hidesTools: boolean;
+  /** The active view shows no terminal (a single view, or one that does not accept it). */
+  hidesTerminal: boolean;
+  /** The active view shows no browser. */
+  hidesBrowser: boolean;
   hideLeftPane: boolean;
   browserPanelOpen: boolean;
   togglebrowserPanel: () => void;
   browserPanelWidth: number;
 }) {
-  const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
   // The board and the factory queue need more room than the thread list: each keeps its width.
   const leftView = useLeftView();
   const leftWidthMode = LEFT_WIDTH_BY_MODE[leftView.view];
-  // A view beside a thread needs the sidebar expanded to be seen.
-  const viewBesideThread = leftView.view !== 'threads' && !leftView.fillsWindow;
-  useEffect(() => {
-    if (viewBesideThread) setSidebarOpen(true);
-  }, [viewBesideThread, leftView.view, setSidebarOpen]);
   const browserPanel = useMemo(
     () => (
       <BrowserPanelSlot>
@@ -783,18 +738,18 @@ function SidebarAwareDockview({
       left={leftPanel}
       center={centerPanel}
       {...rightPane}
-      leftPaneOpen={resolveLeftPaneOpen(sidebarOpen, hideLeftPane)}
+      leftPaneOpen={!hideLeftPane}
       bottomTabs={terminalDockview.bottomTabs}
       activeBottomTab={terminalDockview.activeBottomTab}
       onActiveBottomTabChange={terminalDockview.onActiveBottomTabChange}
       onBottomTabClose={terminalDockview.onBottomTabClose}
       onBottomTabsReorder={terminalDockview.onBottomTabsReorder}
-      bottomPaneOpen={terminalDockview.bottomPaneOpen && !hidesTools}
+      bottomPaneOpen={terminalDockview.bottomPaneOpen && !hidesTerminal}
       bottomPrefixActions={terminalDockview.bottomPrefixActions}
       bottomLeftActions={terminalDockview.bottomLeftActions}
       bottomRightActions={terminalDockview.bottomRightActions}
       browser={browserPanel}
-      browserOpen={browserPanelOpen && !hidesTools}
+      browserOpen={browserPanelOpen && !hidesBrowser}
       onBrowserClose={togglebrowserPanel}
       initialLeftWidth={DEFAULT_SIDEBAR_WIDTH}
       leftWidthMode={leftWidthMode}

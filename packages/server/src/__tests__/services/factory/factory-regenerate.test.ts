@@ -14,7 +14,7 @@ import {
   type ActionResult,
 } from '@funny/workflows/compiler';
 
-import { validateFactoryFlow } from '../../../services/factory/factory-flow-validation.js';
+import { validateFactoryFlow } from '../../../services/factory/flow/factory-flow-validation.js';
 
 const FLOW = `name: codemod
 nodes:

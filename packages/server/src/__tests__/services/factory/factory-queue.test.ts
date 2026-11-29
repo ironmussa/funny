@@ -10,22 +10,25 @@ import { readFileSync } from 'node:fs';
 import type { IssueBlocker } from '@funny/core/github-app';
 import { errAsync, okAsync } from 'neverthrow';
 
-import type { FactoryGithubPort, FactoryIssue } from '../../../services/factory/factory-github.js';
 import {
   createFactoryQueue,
   type FactoryQueueDeps,
-} from '../../../services/factory/factory-queue.js';
-import {
-  createFactoryRunsRepository,
-  type FactoryRunView,
-} from '../../../services/factory/factory-runs.js';
-import { createFactorySettingsService } from '../../../services/factory/factory-settings.js';
-import { createFactoryTriggersRepository } from '../../../services/factory/factory-triggers.js';
+} from '../../../services/factory/engine/factory-queue.js';
 import {
   type CreatePoll,
   startFactoryWatcher,
   stopFactoryWatcher,
-} from '../../../services/factory/factory-watcher.js';
+} from '../../../services/factory/engine/factory-watcher.js';
+import type {
+  FactoryGithubPort,
+  FactoryIssue,
+} from '../../../services/factory/github/factory-github.js';
+import {
+  createFactoryRunsRepository,
+  type FactoryRunView,
+} from '../../../services/factory/runs/factory-runs.js';
+import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
+import { createFactoryTriggersRepository } from '../../../services/factory/settings/factory-triggers.js';
 import type { StartThreadInput } from '../../../services/runner-thread-launcher.js';
 import {
   launchedThread,

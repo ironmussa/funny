@@ -1,0 +1,292 @@
+/**
+ * The issue-factory watcher's process state (`factory-watcher.ts`): its
+ * dependencies, the repositories it acts through while it runs, and the
+ * helpers every part of the watcher shares.
+ *
+ * @domain subdomain: Issue Factory
+ * @domain type: app-service
+ * @domain layer: application
+ */
+
+import type { ConcurrencyGate } from '@funny/pipelines';
+import { errorMessage } from '@funny/shared/errors';
+import { type Result } from 'neverthrow';
+
+import { log } from '../../../lib/logger.js';
+import type { CreationPayload } from '../../../modules/threads/index.js';
+import { type ServerActivities } from '../../activities/server-activities.js';
+import {
+  startThreadOnRunner,
+  type RunnerPorts,
+  type StartedThread,
+  type StartThreadError,
+  type StartThreadInput,
+} from '../../runner-thread-launcher.js';
+import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
+import { type FactoryFlow, type FactoryFlowError } from '../flow/index.js';
+import { type FactoryGithubPort } from '../github/index.js';
+import { type FactoryIncidentsRepository } from '../roles/factory-incidents.js';
+import {
+  createFactoryRunsRepository,
+  IN_FLIGHT_STATES,
+  type FactoryRunView,
+} from '../runs/index.js';
+import {
+  setFactoryBlocked,
+  type WatchedFactory,
+  type FactoryTriggersRepository,
+} from '../settings/index.js';
+import type { FactoryThreadMode, StepAgentBody } from './factory-action-provider.js';
+import {
+  createFactoryFlowRuns,
+  type FactoryFlowRunsDeps,
+  type FactoryRunJob,
+  type NotifyOutcome,
+  type WaitingNotice,
+} from './factory-flow-runs.js';
+import { closeSupersededPullRequests } from './factory-superseded.js';
+import {
+  type BrowserEventsPort,
+  cleanupFactoryWorktrees,
+  type KeptWorktree,
+} from './factory-thread-requests.js';
+import { type ThreadOutcome, type WaitAfter } from './factory-thread-waits.js';
+
+/** The in-flight states, widened so a stored state string can be looked up. */
+export const IN_FLIGHT: readonly string[] = IN_FLIGHT_STATES;
+
+/** A repeating poll — a real interval in production, a fake in tests. */
+export interface FactoryPoll {
+  stop(): void;
+}
+
+/** `onTick` settles when the tick is done and never rejects. */
+export type CreatePoll = (onTick: () => Promise<void>) => FactoryPoll;
+
+export interface FactoryWatcherDeps {
+  ports: RunnerPorts;
+  github: FactoryGithubPort;
+  runs?: ReturnType<typeof createFactoryRunsRepository>;
+  createPoll?: CreatePoll;
+  /**
+   * Settles in-flight guided flow setups (`factory-flow-setup-live.ts`), on start
+   * and on the watcher's timer. Injected so the watcher does not import the
+   * setup service, which reads the watcher's ports.
+   */
+  reconcileFlowSetups?: () => Promise<void>;
+  /**
+   * Retry a run parked on CI that a GitHub limit kept from running, at its CI
+   * step only (`factory-run-control.ts` `resumeBlockedCi`): true when it went
+   * back in flight. Injected so the watcher does not import the run control,
+   * which imports the watcher. Absent: such runs wait for a person.
+   */
+  resumeBlockedCi?: (run: FactoryRunView) => Promise<boolean>;
+  /** Launcher override for tests. */
+  launch?: typeof startThreadOnRunner;
+  /** Access check override for tests; defaults to `steer` via the server's role resolver. */
+  checkAccess?: (userId: string, projectId: string) => Promise<boolean>;
+  /** Records what the watcher does on its own (default: the server's activities). */
+  activities?: Pick<ServerActivities, 'recordServerActivity'>;
+  /**
+   * Start a sandbox thread for the enabler (the sandbox thread launcher of
+   * `thread-sandboxes`, with their own connection). Without it a sandbox
+   * runtime is skipped, never run elsewhere.
+   */
+  launchSandbox?: (
+    userId: string,
+    body: CreationPayload,
+  ) => Promise<Result<StartedThread, StartThreadError>>;
+  /** Override for tests of `runsPushedCommits` (whether the thread is isolated in a sandbox). */
+  runsPushedCommits?: (threadId: string) => Promise<boolean>;
+  /** Runtime resolver override for tests; defaults to the enabler's `project_sandbox_settings`. */
+  resolveRuntime?: (userId: string, projectId: string) => Promise<ThreadRuntimeMode>;
+  /** Thread wait override for tests; defaults to the DB status plus the terminal signal. */
+  waitThread?: (threadId: string, signal: AbortSignal, after?: WaitAfter) => Promise<ThreadOutcome>;
+  /** Last assistant message override for tests; defaults to the stored one. */
+  lastThreadMessage?: (threadId: string) => Promise<string | null>;
+  /** Incidents repository override for tests; defaults to the database's. */
+  incidents?: FactoryIncidentsRepository;
+  /** Follow-up override for tests; defaults to a message on the thread's runner, as the enabler. */
+  followUp?: (
+    userId: string,
+    threadId: string,
+    content: string,
+    expectedBranch?: string,
+    /** The step's agent options, carried on the message body. */
+    options?: Partial<StepAgentBody>,
+  ) => Promise<Result<void, string>>;
+  /** Where the merged-run cleanup tells the enabler's browsers about the cleared threads. */
+  browserEvents?: BrowserEventsPort;
+  /** Merged-run cleanup override for tests; defaults to `cleanupFactoryWorktrees`. */
+  cleanupMerged?: (userId: string, threadIds: string[]) => Promise<void>;
+  /** "No change" cleanup override for tests; defaults to `cleanupFactoryWorktrees` keeping unsaved work. */
+  cleanupUnchanged?: (userId: string, threadIds: string[]) => Promise<KeptWorktree[]>;
+  /** Notification override for tests; defaults to Web Push. */
+  notify?: (userId: string, message: WaitingNotice) => Promise<NotifyOutcome>;
+  /** Flow loader override for tests; defaults to the default branch, then the built-ins. */
+  loadFlow?: (job: FactoryRunJob) => Promise<Result<FactoryFlow, FactoryFlowError>>;
+  /** Proof service override for tests; defaults to runner thread requests. */
+  proof?: FactoryFlowRunsDeps['proof'];
+  /** Factory step override for tests; defaults to the enabler's runner. */
+  steps?: FactoryFlowRunsDeps['steps'];
+  /** The flows' concurrency gate (tests); default: database leases. */
+  gate?: ConcurrencyGate;
+  /** Schedule triggers repository override for tests; defaults to the database's. */
+  triggers?: FactoryTriggersRepository;
+  /** Clock override for tests (schedule triggers). */
+  now?: () => Date;
+}
+
+export let deps: FactoryWatcherDeps | null = null;
+export let runs: ReturnType<typeof createFactoryRunsRepository> | null = null;
+export let flows: ReturnType<typeof createFactoryFlowRuns> | null = null;
+/** The proof service of a thread, as the enabler (the watcher's, or the test's). */
+export let proofs: NonNullable<FactoryWatcherDeps['proof']> | null = null;
+
+/** What the watcher acts through while it runs (null: it is stopped). */
+interface WatcherState {
+  deps: FactoryWatcherDeps | null;
+  runs: ReturnType<typeof createFactoryRunsRepository> | null;
+  flows: ReturnType<typeof createFactoryFlowRuns> | null;
+  proofs: NonNullable<FactoryWatcherDeps['proof']> | null;
+}
+
+/** Set (or, with nulls, clear) the given parts of the watcher's state. */
+export function setWatcherState(next: Partial<WatcherState>): void {
+  if ('deps' in next) deps = next.deps ?? null;
+  if ('runs' in next) runs = next.runs ?? null;
+  if ('flows' in next) flows = next.flows ?? null;
+  if ('proofs' in next) proofs = next.proofs ?? null;
+}
+
+/** The thread modes phase 2 can launch. */
+export type LaunchMode = FactoryThreadMode;
+
+/** Last reason written per factory, so a steady state writes nothing each tick. */
+export const blockedReasons = new Map<string, string | null>();
+
+/** Record why the factory cannot make progress (null: it can), when it changed. */
+export async function reportBlocked(factoryId: string, reason: string | null): Promise<void> {
+  if (blockedReasons.has(factoryId) && blockedReasons.get(factoryId) === reason) return;
+  blockedReasons.set(factoryId, reason);
+  await setFactoryBlocked(factoryId, reason).catch((cause: unknown) =>
+    log.warn('Failed to record why an issue factory is blocked', {
+      namespace: 'factory',
+      factoryId,
+      error: errorMessage(cause),
+    }),
+  );
+}
+
+/** Remove a merged run's worktrees: the test override, else on the enabler's runner. */
+export function cleanupMergedFor(
+  d: FactoryWatcherDeps,
+  userId: string,
+  threadIds: string[],
+): Promise<void> {
+  return d.cleanupMerged
+    ? d.cleanupMerged(userId, threadIds)
+    : cleanupFactoryWorktrees(d.ports, userId, threadIds, d.browserEvents).then(() => undefined);
+}
+
+/**
+ * Close the issue of a run that merged into a lane's branch, with a comment
+ * naming the branch (openspec factory-lanes, D9). GitHub acts on `Closes #N`
+ * only when a pull request merges into the default branch, so a lane's task
+ * would stay open after its work merged. A run on the factory's own branch is
+ * left to GitHub, as before. An issue that is closed already gets no second
+ * comment. Best effort: a failure is logged, and the run stays merged.
+ */
+async function closeLaneIssue(
+  factory: WatchedFactory,
+  repo: string,
+  run: Pick<FactoryRunView, 'id' | 'lane' | 'baseBranch'> & { issueNumber: number },
+): Promise<void> {
+  if (!deps || !run.lane || !run.baseBranch || !deps.github.closeIssue) return;
+  const github = deps.github;
+  const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
+  const issue = await github.getIssue(reader, run.issueNumber);
+  if (issue.isOk() && issue.value.state === 'closed') return;
+  const base = factory.baseBranch || 'the base branch';
+  const told = await github.commentOnIssue(
+    reader,
+    run.issueNumber,
+    `Merged into \`${run.baseBranch}\`, the branch of the lane \`${run.lane}\`. It reaches \`${base}\` when the lane is finished.`,
+  );
+  const closed = await github.closeIssue!(reader, run.issueNumber);
+  const failure = closed.isErr() ? closed.error.message : told.isErr() ? told.error.message : null;
+  if (failure) {
+    log.warn('Issue factory could not close the issue of a run merged into a lane', {
+      namespace: 'factory',
+      runId: run.id,
+      issue: run.issueNumber,
+      lane: run.lane,
+      error: failure,
+    });
+    return;
+  }
+  log.info('Issue factory closed the issue of a run merged into a lane', {
+    namespace: 'factory',
+    runId: run.id,
+    issue: run.issueNumber,
+    lane: run.lane,
+  });
+}
+
+/**
+ * The run `runId` merged: close the pull requests of the issue's earlier runs
+ * that ended without merging (openspec factory-close-superseded-prs), as the
+ * factory's enabler on `repo`. Best effort: it logs and never throws.
+ */
+export async function closeSupersededFor(
+  factory: WatchedFactory,
+  repo: string,
+  runId: string,
+): Promise<void> {
+  if (!deps || !runs) return;
+  const github = deps.github;
+  const repository = runs;
+  try {
+    const merged = (await repository.get(runId)).unwrapOr(null);
+    if (!merged || merged.state !== 'merged' || merged.issueNumber === null) return;
+    await closeLaneIssue(factory, repo, { ...merged, issueNumber: merged.issueNumber });
+    const all = await repository.list(merged.factoryId);
+    if (all.isErr()) return;
+    const outcomes = await closeSupersededPullRequests(
+      {
+        owner: { userId: factory.userId, projectId: factory.projectId, repo },
+        runs: all.value,
+        pullRequests: github.pullRequests,
+      },
+      merged,
+    );
+    if (outcomes.length === 0) return;
+    log.info('Issue factory closed the pull requests a merged run superseded', {
+      namespace: 'factory',
+      factoryId: factory.id,
+      runId,
+      issue: merged.issueNumber,
+      outcomes,
+    });
+  } catch (error: unknown) {
+    log.warn('Issue factory could not close the pull requests a merged run superseded', {
+      namespace: 'factory',
+      runId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/**
+ * Start a run's agent thread where the enabler's runtime says: a sandbox thread
+ * on their own sandbox connection, or a local / worktree thread on their runner.
+ */
+export function launchFor(d: FactoryWatcherDeps) {
+  return async (input: StartThreadInput): Promise<Result<StartedThread, StartThreadError>> => {
+    const { mode, ...body } = input.body;
+    if (mode === 'sandbox' && d.launchSandbox) {
+      return d.launchSandbox(input.userId, { ...body, source: 'factory' });
+    }
+    return (d.launch ?? startThreadOnRunner)(input, d.ports);
+  };
+}

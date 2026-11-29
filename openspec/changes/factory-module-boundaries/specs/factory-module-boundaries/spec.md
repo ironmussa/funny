@@ -70,9 +70,9 @@ The module table SHALL mark each module as allowed or not allowed to import the 
 
 ### Requirement: The check proves its own rules
 
-`fitness:factory-modules --self-test` SHALL classify a fixed set of allowed and forbidden imports and fail when any of them is classified wrongly.
+`fitness:factory-modules` SHALL run a test file that classifies a fixed set of allowed and forbidden imports, and fail when any of them is classified wrongly, before it scans the repository's files.
 
-#### Scenario: The self-test runs in lint
+#### Scenario: The rule tests run in lint
 
 - **WHEN** `bun run lint` runs
-- **THEN** the self-test fixtures are checked before the repository's files
+- **THEN** the rule tests run before the repository's files are scanned, and a failing one fails lint

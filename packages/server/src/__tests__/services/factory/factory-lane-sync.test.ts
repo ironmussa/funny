@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { CiState } from '@funny/core/github-app';
 import { errAsync, okAsync } from 'neverthrow';
 
-import { RERUN_INTERVAL_MS } from '../../../services/factory/factory-blocked-ci.js';
+import { RERUN_INTERVAL_MS } from '../../../services/factory/github/factory-blocked-ci.js';
+import type { FactoryMergeOutcome } from '../../../services/factory/github/factory-pull-requests.js';
 import {
   createLaneSync,
   LANE_SYNC_LIMIT_WAIT_MS,
@@ -18,10 +19,9 @@ import {
   nextLaneSyncState,
   type LaneSyncDeps,
   type LaneSyncState,
-} from '../../../services/factory/factory-lane-sync.js';
-import { createFactoryLanesRepository } from '../../../services/factory/factory-lanes.js';
-import type { FactoryMergeOutcome } from '../../../services/factory/factory-pull-requests.js';
-import { createFactorySettingsService } from '../../../services/factory/factory-settings.js';
+} from '../../../services/factory/lanes/factory-lane-sync.js';
+import { createFactoryLanesRepository } from '../../../services/factory/lanes/factory-lanes.js';
+import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
 import { present } from '../../helpers/builders-services.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 

@@ -14,13 +14,16 @@ import { interpolate } from '@funny/pipelines/templates';
 import { parseWorkflowYaml } from '@funny/workflows';
 import { ok } from 'neverthrow';
 
-import { flowInputsOf } from '../../../services/factory/factory-flow-runs.js';
+import { flowInputsOf } from '../../../services/factory/engine/factory-flow-runs.js';
 import {
   requiredFlowInputs,
   TOOL_POLICY_PROVIDERS,
   validateFlowForIssuelessRun,
-} from '../../../services/factory/factory-flow-validation.js';
-import { loadFactoryFlow, type FactoryFlowError } from '../../../services/factory/factory-flow.js';
+} from '../../../services/factory/flow/factory-flow-validation.js';
+import {
+  loadFactoryFlow,
+  type FactoryFlowError,
+} from '../../../services/factory/flow/factory-flow.js';
 
 const HEADER = `name: custom
 nodes:

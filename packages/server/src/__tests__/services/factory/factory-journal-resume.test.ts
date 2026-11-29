@@ -8,9 +8,9 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { JournalEntry, NodeRunInfo } from '@funny/pipelines';
 import { ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/factory-action-provider.js';
-import { createFactoryRunsRepository } from '../../../services/factory/factory-runs.js';
-import { createFactorySettingsService } from '../../../services/factory/factory-settings.js';
+import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
+import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
+import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
 import { createWorkflowJournalRepository } from '../../../services/workflow-engine/journal-repository.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 

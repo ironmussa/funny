@@ -9,11 +9,14 @@ import { describe, expect, test } from 'bun:test';
 import type { FactoryStackedOn, FactoryWaitReason } from '@funny/shared/contracts/factory';
 import { ok, okAsync } from 'neverthrow';
 
-import { integrateStacked } from '../../../services/factory/factory-early-watch.js';
-import type { FactoryRunView } from '../../../services/factory/factory-runs.js';
-import { createStacking, type BlockerState } from '../../../services/factory/factory-stacking.js';
-import { busyPathsOf } from '../../../services/factory/factory-triage.js';
-import { pathsHeld, stackTarget } from '../../../services/factory/factory-watcher.js';
+import { integrateStacked } from '../../../services/factory/engine/factory-early-watch.js';
+import {
+  createStacking,
+  type BlockerState,
+} from '../../../services/factory/engine/factory-stacking.js';
+import { pathsHeld, stackTarget } from '../../../services/factory/engine/factory-watcher.js';
+import { busyPathsOf } from '../../../services/factory/roles/factory-triage.js';
+import type { FactoryRunView } from '../../../services/factory/runs/factory-runs.js';
 
 const on: FactoryStackedOn = {
   runId: 'blocker-run',

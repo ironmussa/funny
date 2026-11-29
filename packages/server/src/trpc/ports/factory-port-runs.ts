@@ -13,10 +13,10 @@ import {
   recordServerActivity,
   type ServerActivityOutcome,
 } from '../../services/activities/server-activities.js';
-import { publicApprovalRequest } from '../../services/factory/factory-approval-requests.js';
-import { publicIncident } from '../../services/factory/factory-incidents.js';
-import { factoryRunLabel, type FactoryRunView } from '../../services/factory/factory-runs.js';
-import { setFactoryBlocked } from '../../services/factory/factory-settings.js';
+import { publicApprovalRequest } from '../../services/factory/engine/index.js';
+import { publicIncident } from '../../services/factory/roles/index.js';
+import { factoryRunLabel, type FactoryRunView } from '../../services/factory/runs/index.js';
+import { setFactoryBlocked } from '../../services/factory/settings/index.js';
 import { withLaneConflicts } from './factory-port-lanes.js';
 import {
   controlFailure,

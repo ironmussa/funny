@@ -6,12 +6,12 @@ import { describe, expect, test } from 'bun:test';
 
 import { errAsync, okAsync } from 'neverthrow';
 
-import type { FactoryRunView } from '../../../services/factory/factory-runs-model.js';
 import {
   closeSupersededPullRequests,
   recordedHeads,
   supersededPullRequests,
-} from '../../../services/factory/factory-superseded.js';
+} from '../../../services/factory/engine/factory-superseded.js';
+import type { FactoryRunView } from '../../../services/factory/runs/factory-runs-model.js';
 
 const run = (over: Partial<FactoryRunView> & { id: string }): FactoryRunView =>
   ({

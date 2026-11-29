@@ -17,13 +17,13 @@ import {
   MERGE_HOLD_REASONS,
   NO_CHANGE_LINE,
   regressionTestRequired,
-} from '../../../services/factory/factory-action-provider.js';
+} from '../../../services/factory/engine/factory-action-provider.js';
+import type { KeptWorktree } from '../../../services/factory/engine/factory-thread-requests.js';
 import type {
   FactoryMergeOptions,
   FactoryMergeOutcome,
   FactoryProofCheck,
-} from '../../../services/factory/factory-pull-requests.js';
-import type { KeptWorktree } from '../../../services/factory/factory-thread-requests.js';
+} from '../../../services/factory/github/factory-pull-requests.js';
 
 const scope = {
   runId: 'r1',

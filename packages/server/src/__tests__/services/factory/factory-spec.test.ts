@@ -9,8 +9,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import type { FactoryRunSpec, FactorySpec } from '@funny/shared/contracts/factory';
 import { err, ok, okAsync } from 'neverthrow';
 
-import type { FactoryLaunchBody } from '../../../services/factory/factory-action-provider.js';
-import type { FactoryRunView } from '../../../services/factory/factory-runs.js';
+import type { FactoryLaunchBody } from '../../../services/factory/engine/factory-action-provider.js';
 import {
   onFactorySpecTurn,
   PREVIOUS_SPEC_INPUT,
@@ -22,7 +21,8 @@ import {
   specWriterPrompt,
   startSpecWriter,
   type FactorySpecHost,
-} from '../../../services/factory/factory-spec.js';
+} from '../../../services/factory/roles/factory-spec.js';
+import type { FactoryRunView } from '../../../services/factory/runs/factory-runs.js';
 
 const json = (value: unknown) => ['```json', JSON.stringify(value), '```'].join('\n');
 

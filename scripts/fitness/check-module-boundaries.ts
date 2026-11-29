@@ -17,13 +17,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
+import { importsOf } from './imports-of';
 import { walkSources } from './walk-sources';
 
 const ROOT = join(import.meta.dir, '..', '..');
 const SERVER_SRC = 'packages/server/src';
 const MODULES_DIR = `${SERVER_SRC}/modules`;
-
-const IMPORT_RE = /(?:\bfrom\s+|\bimport\s*\(\s*|^\s*import\s+)['"]([^'"]+)['"]/gm;
 
 const INNER_FORBIDDEN: Array<{ name: string; test: (spec: string) => boolean }> = [
   { name: 'hono', test: (s) => s === 'hono' || s.startsWith('hono/') },
@@ -66,14 +65,6 @@ export function classifyOuter(spec: string): string | null {
   const entry = match[2];
   if (entry === 'index' || entry === 'composition') return null;
   return `import modules/${match[1]} through index or composition, not ${entry}`;
-}
-
-function importsOf(source: string): Array<{ spec: string; line: number }> {
-  const found: Array<{ spec: string; line: number }> = [];
-  for (const m of source.matchAll(IMPORT_RE)) {
-    found.push({ spec: m[1], line: source.slice(0, m.index).split('\n').length });
-  }
-  return found;
 }
 
 function runSelfTest(): void {

@@ -33,8 +33,10 @@ import type { DataMessageHandlers } from './data-message-handler-types.js';
 import { AUTOMATION_DATA_HANDLERS } from './data-message-handlers-automations.js';
 import { WATCHER_JOB_DATA_HANDLERS } from './data-message-handlers-watchers-jobs.js';
 import { forgetThreadOwnership } from './data-ownership.js';
-import { onFactoryFlowSetupThreadTerminal } from './factory/factory-flow-setup-live.js';
-import { onFactoryThreadTerminal } from './factory/factory-run-control.js';
+import {
+  onFactoryFlowSetupThreadTerminal,
+  onFactoryThreadTerminal,
+} from './factory/engine/index.js';
 import * as messageQueueRepo from './message-queue-repository.js';
 import * as projectRepo from './project-repository.js';
 import * as startupCommandsRepo from './startup-commands-repository.js';
@@ -661,8 +663,7 @@ const DATA_MESSAGE_HANDLERS: DataMessageHandlers = {
   },
   'data:factory_control_run': async ({ runnerId, ownerId, data }) => {
     const type = 'data:factory_control_run_response';
-    const { isAgentRunControl, AGENT_RUN_CONTROLS } =
-      await import('./factory/factory-agent-tools.js');
+    const { isAgentRunControl, AGENT_RUN_CONTROLS } = await import('./factory/engine/index.js');
     const action = isAgentRunControl(data.action) ? data.action : null;
     if (!action) {
       return {

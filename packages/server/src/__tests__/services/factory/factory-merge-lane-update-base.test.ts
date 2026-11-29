@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { okAsync } from 'neverthrow';
 
-import { createMergeLane } from '../../../services/factory/factory-merge-lane.js';
+import { createMergeLane } from '../../../services/factory/landing/factory-merge-lane.js';
 
 const A = 'a'.repeat(40);
 const BASE = 'f'.repeat(40);

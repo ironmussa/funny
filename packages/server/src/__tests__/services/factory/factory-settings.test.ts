@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { FactoryFlowValidation } from '@funny/shared/contracts/factory';
 import { errAsync, okAsync } from 'neverthrow';
 
-import { createFactoryRunsRepository } from '../../../services/factory/factory-runs.js';
+import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
 import {
   createFactorySettingsService,
   type ValidateFactoryFlow,
-} from '../../../services/factory/factory-settings.js';
+} from '../../../services/factory/settings/factory-settings.js';
 import { present } from '../../helpers/builders-services.js';
 import { createTestDb, seedProject, seedProjectMember } from '../../helpers/test-db.js';
 
@@ -210,7 +210,7 @@ describe('factory lanes in the settings', () => {
     (await svc.save('alice', 'p1', { enabled: true, baseBranch: 'dev' }))._unsafeUnwrap();
     const factoryId = present((await svc.factoryId('alice', 'p1'))._unsafeUnwrap(), 'a factory');
     const { createFactoryLanesRepository } =
-      await import('../../../services/factory/factory-lanes.js');
+      await import('../../../services/factory/lanes/factory-lanes.js');
     (
       await createFactoryLanesRepository().ensure(factoryId, {
         name: 'payments',
@@ -317,7 +317,8 @@ describe('factory lanes in the settings', () => {
   test('sync now: an idle lane forgets its last sync, one waiting for a person tries again', async () => {
     const { svc } = await factoryWithLane();
     void svc;
-    const { requestLaneSync } = await import('../../../services/factory/factory-settings.js');
+    const { requestLaneSync } =
+      await import('../../../services/factory/settings/factory-settings.js');
     testDb.sqlite.run(`UPDATE factory_lanes SET sync_started_at = '2026-11-26T10:00:00Z'`);
     const row = () =>
       present(

@@ -15,20 +15,20 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
 import { serverActivities } from '../../services/activities/server-activities.js';
-import type { FactoryGithubPort } from '../../services/factory/factory-github.js';
-import { createLaneFinish } from '../../services/factory/factory-lane-finish.js';
+import { factoryGithubPort, pokeFactory } from '../../services/factory/engine/index.js';
+import type { FactoryGithubPort } from '../../services/factory/github/index.js';
 import {
   createFactoryLanesRepository,
   type FactoryLanesRepository,
   type FactoryLaneView,
-} from '../../services/factory/factory-lanes.js';
+} from '../../services/factory/lanes/index.js';
 import {
+  createLaneFinish,
   laneRunCounts,
   openRunsOfLane,
   requestLaneSync,
   type LaneRunCounts,
-} from '../../services/factory/factory-settings.js';
-import { factoryGithubPort, pokeFactory } from '../../services/factory/factory-watcher.js';
+} from '../../services/factory/settings/index.js';
 import { settingsFailure, type FactoryPortDeps } from './factory-port-shared.js';
 
 const SYNC_STATES: readonly FactoryLaneSyncState[] = [

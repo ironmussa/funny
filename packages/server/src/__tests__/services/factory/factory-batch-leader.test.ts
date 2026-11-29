@@ -10,15 +10,15 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { EMPTY_FACTORY_RUN_METRICS } from '@funny/shared/contracts/factory';
 import { okAsync } from 'neverthrow';
 
-import { createBatchLeader } from '../../../services/factory/factory-batch-leader.js';
-import { createFactoryBatchesRepository } from '../../../services/factory/factory-batches.js';
+import { withBatchStats } from '../../../services/factory/engine/factory-queue-port.js';
+import { createBatchLeader } from '../../../services/factory/landing/factory-batch-leader.js';
 import {
   createMergeQueue,
   type MemberVerdict,
   type MergeQueueDeps,
   type QueueMember,
-} from '../../../services/factory/factory-merge-queue.js';
-import { withBatchStats } from '../../../services/factory/factory-queue-port.js';
+} from '../../../services/factory/landing/factory-merge-queue.js';
+import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
 import {
   createFakeHost,
   type FakeHost,

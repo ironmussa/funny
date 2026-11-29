@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { getDefaultModel } from '@funny/shared/models';
 
-import { resolveStepOptions } from '../../../services/factory/factory-step-options.js';
+import { resolveStepOptions } from '../../../services/factory/flow/factory-step-options.js';
 
 describe('resolveStepOptions', () => {
   test('a step with nothing set gets the factory defaults, every field explicit', () => {

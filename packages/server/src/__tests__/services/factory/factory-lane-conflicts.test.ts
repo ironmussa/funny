@@ -14,12 +14,12 @@ import {
   LANE_CONFLICT_CHECK_INTERVAL_MS,
   LANE_CONFLICT_RETRY_MS,
   type LaneConflictCheckDeps,
-} from '../../../services/factory/factory-lane-conflicts.js';
+} from '../../../services/factory/lanes/factory-lane-conflicts.js';
 import type {
   FactoryLaneView,
   LaneConflictRecord,
-} from '../../../services/factory/factory-lanes.js';
-import type { LaneConflictsAnswer } from '../../../services/factory/factory-runner-jobs.js';
+} from '../../../services/factory/lanes/factory-lanes.js';
+import type { LaneConflictsAnswer } from '../../../services/factory/runner-jobs/factory-runner-jobs.js';
 
 const NOW = Date.parse('2026-11-26T12:00:00.000Z');
 

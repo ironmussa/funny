@@ -10,7 +10,7 @@ import type { FactoryRunState } from '@funny/shared/contracts/factory';
 import {
   createFactoryRunsRepository,
   flowTransitionFrom,
-} from '../../../services/factory/factory-runs.js';
+} from '../../../services/factory/runs/factory-runs.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;

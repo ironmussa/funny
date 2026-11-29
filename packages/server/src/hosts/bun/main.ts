@@ -323,7 +323,7 @@ export async function startBunServer(opts: BunHostOptions) {
 
     // Stop firing automations and factory polls before the runner transport goes away
     automationScheduler.stopAutomationScheduler();
-    const { stopFactoryWatcher } = await import('../../services/factory/factory-watcher.js');
+    const { stopFactoryWatcher } = await import('../../services/factory/engine/index.js');
     stopFactoryWatcher();
     // Cancelled sandbox setups destroy their machines (bounded wait, under forceExit).
     await sandboxLifecycle.stopSandboxLifecycle();
@@ -377,23 +377,22 @@ export async function startBunServer(opts: BunHostOptions) {
 /**
  * Issue factory: the server polls each enabled factory's repo for labelled
  * issues and runs its flow as the enabler, on their runner or in their sandbox
- * (services/factory/factory-watcher.ts).
+ * (services/factory/engine/factory-watcher.ts).
  */
 async function startIssueFactory(
   ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
   browserEvents: { toUser(userId: string, event: BrowserEvent): void },
 ): Promise<void> {
-  const { startFactoryWatcher } = await import('../../services/factory/factory-watcher.js');
-  const { createFactoryGithub } = await import('../../services/factory/factory-github.js');
-  const { factorySandboxLauncher } =
-    await import('../../services/factory/factory-sandbox-launch.js');
-  const { reconcileFactoryFlowSetups } =
-    await import('../../services/factory/factory-flow-setup-live.js');
-  const { createFactoryRunControl } = await import('../../services/factory/factory-run-control.js');
+  const { startFactoryWatcher } = await import('../../services/factory/engine/index.js');
+  const { createFactoryGithub } = await import('../../services/factory/github/index.js');
+  const { factoryBaseBranchOf } = await import('../../services/factory/settings/index.js');
+  const { factorySandboxLauncher } = await import('../../services/factory/engine/index.js');
+  const { reconcileFactoryFlowSetups } = await import('../../services/factory/engine/index.js');
+  const { createFactoryRunControl } = await import('../../services/factory/engine/index.js');
   const runControl = createFactoryRunControl();
   await startFactoryWatcher({
     ports,
-    github: createFactoryGithub(ports),
+    github: createFactoryGithub(ports, factoryBaseBranchOf),
     launchSandbox: factorySandboxLauncher(ports, browserEvents),
     browserEvents,
     reconcileFlowSetups: reconcileFactoryFlowSetups,

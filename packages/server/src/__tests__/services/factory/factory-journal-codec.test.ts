@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import { nullReporter } from '@funny/pipelines';
 import type { ActionProvider, YamlPipelineContext } from '@funny/workflows/compiler';
 
-import { journalCodec } from '../../../services/factory/factory-flow-runs-support.js';
+import { journalCodec } from '../../../services/factory/engine/factory-flow-runs-support.js';
 
 const live: YamlPipelineContext = {
   // SAFETY: decode never calls the provider; it only carries it into the context.

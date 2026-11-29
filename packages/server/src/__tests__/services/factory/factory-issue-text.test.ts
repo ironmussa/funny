@@ -8,7 +8,7 @@ import {
   issueInputs,
   issueInstruction,
   issueMarkdown,
-} from '../../../services/factory/factory-issue-text.js';
+} from '../../../services/factory/github/factory-issue-text.js';
 
 describe('issueMarkdown', () => {
   test('the title, body and comments, oldest first', () => {

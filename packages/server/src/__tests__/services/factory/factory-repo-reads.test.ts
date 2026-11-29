@@ -9,8 +9,8 @@ import { describe, expect, test } from 'bun:test';
 import { createRepoGithub } from '@funny/core/github-app';
 import { okAsync } from 'neverthrow';
 
-import { readerBaseBranch } from '../../../services/factory/factory-github.js';
-import { createFactoryRepoReads } from '../../../services/factory/factory-repo-reads.js';
+import { readerBaseBranch } from '../../../services/factory/github/factory-github.js';
+import { createFactoryRepoReads } from '../../../services/factory/github/factory-repo-reads.js';
 import { fakeFetch } from '../../helpers/builders-services.js';
 
 function readsOver(routes: Record<string, unknown>, targetBranch: string | null = null) {

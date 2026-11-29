@@ -8,7 +8,7 @@ import { okAsync } from 'neverthrow';
 
 import { audit, type AuditMeta } from '../../lib/audit.js';
 import { serverActivities } from '../../services/activities/server-activities.js';
-import { BUILT_IN_FACTORY_FLOWS } from '../../services/factory/factory-flow.js';
+import { BUILT_IN_FACTORY_FLOWS } from '../../services/factory/flow/index.js';
 import {
   queueFailure,
   settingsFailure,

@@ -11,11 +11,11 @@ import type { ActionResult } from '@funny/workflows/compiler';
 import {
   createEarlyIntegration,
   createWorkspaceLock,
-} from '../../../services/factory/factory-early-integration.js';
+} from '../../../services/factory/engine/factory-early-integration.js';
 import {
   integrateEarly,
   type EarlyCandidate,
-} from '../../../services/factory/factory-early-watch.js';
+} from '../../../services/factory/engine/factory-early-watch.js';
 
 const merged: ActionResult = { ok: true, output: 'merged', metadata: { outcome: 'merged' } };
 const conflict: ActionResult = {

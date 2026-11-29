@@ -73,6 +73,7 @@ describe('lint severity (#465)', () => {
       'src',
       'services',
       'factory',
+      'roles',
       'factory-triage.ts',
     );
     const lines = (await Bun.file(path).text()).split('\n');

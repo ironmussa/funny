@@ -8,13 +8,16 @@ import { describe, expect, test } from 'bun:test';
 
 import { err, ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/factory-action-provider.js';
-import { loadFactoryFlow, type FactoryFlowError } from '../../../services/factory/factory-flow.js';
-import { RUNNER_UNAVAILABLE_PREFIX } from '../../../services/factory/factory-runner-jobs.js';
+import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
+import {
+  loadFactoryFlow,
+  type FactoryFlowError,
+} from '../../../services/factory/flow/factory-flow.js';
+import { RUNNER_UNAVAILABLE_PREFIX } from '../../../services/factory/runner-jobs/factory-runner-jobs.js';
 import {
   runStepOnRunner,
   type FactoryStepDeps,
-} from '../../../services/factory/factory-step-runner.js';
+} from '../../../services/factory/runner-jobs/factory-step-runner.js';
 
 const scope = {
   runId: 'r1',

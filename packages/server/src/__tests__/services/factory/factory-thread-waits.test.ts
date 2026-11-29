@@ -13,7 +13,7 @@ import {
   type ThreadActivity,
   type ThreadRecord,
   type WakeSource,
-} from '../../../services/factory/factory-thread-waits.js';
+} from '../../../services/factory/engine/factory-thread-waits.js';
 import {
   createTestDb,
   seedMessage,

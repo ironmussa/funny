@@ -12,37 +12,40 @@ import { approvalGapFor } from '@funny/shared/contracts/factory';
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import { NO_CHANGE_LINE } from '../../../services/factory/factory-action-provider.js';
-import { noteOwnerFollowUp } from '../../../services/factory/factory-follow-ups.js';
-import type { FactoryGithubPort, FactoryIssue } from '../../../services/factory/factory-github.js';
-import { createFactoryLanesRepository } from '../../../services/factory/factory-lanes.js';
-import { prNumberOf } from '../../../services/factory/factory-pull-requests.js';
-import type {
-  FactoryMergeOutcome,
-  FactoryProofCheck,
-  FactoryReplacedBy,
-} from '../../../services/factory/factory-pull-requests.js';
+import { NO_CHANGE_LINE } from '../../../services/factory/engine/factory-action-provider.js';
+import { noteOwnerFollowUp } from '../../../services/factory/engine/factory-follow-ups.js';
 import {
   createFactoryRunControl,
   onFactoryThreadTerminal,
-} from '../../../services/factory/factory-run-control.js';
-import {
-  createFactoryRunsRepository,
-  factoryRunBranch,
-  REOPENED_STEP,
-  type FactoryRunView,
-} from '../../../services/factory/factory-runs.js';
-import {
-  createFactorySettingsService,
-  listEnabledFactories,
-} from '../../../services/factory/factory-settings.js';
+} from '../../../services/factory/engine/factory-run-control.js';
 import {
   type CreatePoll,
   MAX_ATTEMPTS,
   scheduledFactoryCount,
   startFactoryWatcher,
   stopFactoryWatcher,
-} from '../../../services/factory/factory-watcher.js';
+} from '../../../services/factory/engine/factory-watcher.js';
+import type {
+  FactoryGithubPort,
+  FactoryIssue,
+} from '../../../services/factory/github/factory-github.js';
+import { prNumberOf } from '../../../services/factory/github/factory-pull-requests.js';
+import type {
+  FactoryMergeOutcome,
+  FactoryProofCheck,
+  FactoryReplacedBy,
+} from '../../../services/factory/github/factory-pull-requests.js';
+import { createFactoryLanesRepository } from '../../../services/factory/lanes/factory-lanes.js';
+import {
+  createFactoryRunsRepository,
+  factoryRunBranch,
+  REOPENED_STEP,
+  type FactoryRunView,
+} from '../../../services/factory/runs/factory-runs.js';
+import {
+  createFactorySettingsService,
+  listEnabledFactories,
+} from '../../../services/factory/settings/factory-settings.js';
 import type { StartThreadInput } from '../../../services/runner-thread-launcher.js';
 import { createWorkflowJournalRepository } from '../../../services/workflow-engine/journal-repository.js';
 import {
@@ -818,7 +821,7 @@ describe('factory watcher', () => {
       expect(bases).toEqual(['dev', 'feature/payments', 'feature/payments']);
 
       const { createFactoryLanesRepository } =
-        await import('../../../services/factory/factory-lanes.js');
+        await import('../../../services/factory/lanes/factory-lanes.js');
       const lanes = (await createFactoryLanesRepository().list(factoryId))._unsafeUnwrap();
       expect(lanes).toMatchObject([
         { name: 'payments', branch: 'feature/payments', state: 'active', syncState: 'idle' },
@@ -861,7 +864,7 @@ describe('factory watcher', () => {
       expect(cutFrom).toEqual({ 'feature/payments': 'release', 'feature/search': null });
 
       const { createFactoryLanesRepository } =
-        await import('../../../services/factory/factory-lanes.js');
+        await import('../../../services/factory/lanes/factory-lanes.js');
       const lanes = (await createFactoryLanesRepository().list(factoryId))._unsafeUnwrap();
       expect(
         lanes.map(({ name, baseBranch, finishBranch }) => ({ name, baseBranch, finishBranch })),
@@ -894,7 +897,7 @@ describe('factory watcher', () => {
       expect(runOf(1).waitReason?.kind).toBe('lane-invalid');
       expect(github.ensuredBranches).toEqual([]);
       const { createFactoryLanesRepository } =
-        await import('../../../services/factory/factory-lanes.js');
+        await import('../../../services/factory/lanes/factory-lanes.js');
       expect((await createFactoryLanesRepository().list(factoryId))._unsafeUnwrap()).toEqual([]);
     });
 
@@ -907,7 +910,7 @@ describe('factory watcher', () => {
       expect(runOf(1).waitReason).toMatchObject({ kind: 'lane-invalid' });
       expect(runOf(1).waitReason?.detail).toContain('feature/a');
       const { createFactoryLanesRepository } =
-        await import('../../../services/factory/factory-lanes.js');
+        await import('../../../services/factory/lanes/factory-lanes.js');
       expect((await createFactoryLanesRepository().list(factoryId))._unsafeUnwrap()).toEqual([]);
     });
 

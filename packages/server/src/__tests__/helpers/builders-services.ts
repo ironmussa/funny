@@ -10,7 +10,7 @@ import { SANDBOX_STATES, type SandboxState } from '@funny/shared/sandbox-machine
 import { err, ok, type Result } from 'neverthrow';
 import type { Server as SocketIOServer } from 'socket.io';
 
-import type { FactoryFlowRunsDeps } from '../../services/factory/factory-flow-runs.js';
+import type { FactoryFlowRunsDeps } from '../../services/factory/engine/factory-flow-runs.js';
 import type {
   RunnerPorts,
   StartThreadError,
@@ -172,7 +172,8 @@ export async function passingReview(threadId: string): Promise<string | null> {
     return ['```json', JSON.stringify({ sha: 'sha-head', verdict: 'pass' }), '```'].join('\n');
   }
   // Imported here: this module is loaded by tests that never open a database.
-  const { lastThreadMessage } = await import('../../services/factory/factory-thread-waits.js');
+  const { lastThreadMessage } =
+    await import('../../services/factory/engine/factory-thread-waits.js');
   return lastThreadMessage(threadId);
 }
 

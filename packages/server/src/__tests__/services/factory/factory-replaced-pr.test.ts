@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   replacedPullRequest,
   replacementOf,
-} from '../../../services/factory/factory-replaced-pr.js';
+} from '../../../services/factory/engine/factory-replaced-pr.js';
 
 type Run = Parameters<typeof replacedPullRequest>[0];
 

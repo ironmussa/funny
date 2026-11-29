@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 
-import { resolveLane } from '../../../services/factory/factory-lanes.js';
+import { resolveLane } from '../../../services/factory/lanes/factory-lanes.js';
 
 const prefixes = { laneLabelPrefix: 'feature:', laneBranchPrefix: 'feature/' };
 

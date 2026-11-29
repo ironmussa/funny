@@ -6,11 +6,11 @@
  */
 import { describe, expect, test } from 'bun:test';
 
-import { createFactoryBatchesRepository } from '../../../services/factory/factory-batches.js';
-import { mergePriority } from '../../../services/factory/factory-flow-runs.js';
-import { preferDisjoint } from '../../../services/factory/factory-merge-batch.js';
-import type { QueueMember } from '../../../services/factory/factory-merge-queue.js';
-import { createFactoryQueuePort } from '../../../services/factory/factory-queue-port.js';
+import { mergePriority } from '../../../services/factory/engine/factory-flow-runs.js';
+import { preferDisjoint } from '../../../services/factory/engine/factory-merge-batch.js';
+import { createFactoryQueuePort } from '../../../services/factory/engine/factory-queue-port.js';
+import type { QueueMember } from '../../../services/factory/landing/factory-merge-queue.js';
+import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
 import { createFakeHost } from '../../helpers/fake-integration.js';
 
 /** Waiters in the order the gate grants them: ascending priority. */

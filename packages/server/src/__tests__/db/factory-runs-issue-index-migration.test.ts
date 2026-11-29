@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { sql } from 'drizzle-orm';
 
-import { TERMINAL_STATES } from '../../services/factory/factory-runs-model.js';
+import { TERMINAL_STATES } from '../../services/factory/runs/factory-runs-model.js';
 
 describe('134_factory_runs_issue_index_done_terminal migration', () => {
   test('a run in any terminal state no longer holds its issue; one in flight still does', async () => {

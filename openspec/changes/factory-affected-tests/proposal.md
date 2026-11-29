@@ -28,6 +28,6 @@ _None._
 
 - `packages/workflows/src/schema.ts`: the `affected` block in `regressionProofAction`, and validation that `select_command` is set.
 - `packages/runtime/src/services/regression-proof.ts` and `routes/regression-proof.ts`: the selection and run phase, in the checkouts the proof already prepares, under the proof's shared time budget.
-- `packages/server/src/services/factory/factory-proof-runner.ts`, `factory-action-provider.ts`: read the result, raise the step error that triggers the retry, show it in the check run summary.
+- `packages/server/src/services/factory/proof/factory-proof-runner.ts`, `factory-action-provider.ts`: read the result, raise the step error that triggers the retry, show it in the check run summary.
 - The shared proof result type (`factory_runs.regression_proof` is a JSON text column), so no migration is needed. The run detail on the board shows the new section.
 - `scripts/test-impact.ts`, `.github/workflows/ci.yml` (builds the client map too, which adds CI time), `.funny/workflows/issue-to-merge.yaml`, `packages/workflows/defaults/issue-to-merge.yaml` (documents the option, still off), `openwiki/architecture/issue-factory.md`.

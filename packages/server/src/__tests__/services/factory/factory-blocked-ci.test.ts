@@ -14,11 +14,11 @@ import {
   blockedByGithubLimit,
   nextBlockedCiStep,
   RERUN_INTERVAL_MS,
-} from '../../../services/factory/factory-blocked-ci.js';
+} from '../../../services/factory/github/factory-blocked-ci.js';
 import {
   createFactoryPullRequests,
   workflowRunIdOf,
-} from '../../../services/factory/factory-pull-requests.js';
+} from '../../../services/factory/github/factory-pull-requests.js';
 import { fakeFetch } from '../../helpers/builders-services.js';
 
 const SHA = '10af8c80c2ac4df6a5857b0cd4a9c59ea8cb99e8';

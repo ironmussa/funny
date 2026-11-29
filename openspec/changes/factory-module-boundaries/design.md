@@ -76,22 +76,22 @@ A type-only import counts. A boundary that only types cross today still couples 
 Five imports cross the table today. Each is removed by moving a declaration, not by changing behavior:
 
 1. **`landing` and the database.** `factory-batches.ts` holds both the batch types and the drizzle repository. The types and the `FactoryBatchesRepository` interface stay with the queue; the drizzle implementation becomes the module's one declared store adapter (`landing/store/`), the only file of `landing` allowed the database layer.
-2. **`proof` and `runs`.** `factory-proof-runner.ts` imports the type `RegressionProofRecord` from `factory-runs.ts`. The type moves to `proof` (it describes a proof, not a run) and `runs` imports nothing for it: the column stores it as validated JSON.
-3. **`github` and `settings`.** `factory-github.ts` imports `factoryBaseBranchOf` from `factory-settings.ts`. Task 3.2 reads the function: if it is a pure read of a settings value, the caller passes the branch in; otherwise it moves to `github`.
-4. **`lanes` and `settings`.** `factory-lane-finish.ts` imports `factoryLaneFinishBranchOf`, `openRunsOfLane`, `ownLane` and `requestLaneSync` from `factory-settings.ts`, while `factory-settings.ts` imports the lanes repository and `LANE_SYNC_TRANSITIONS`. The lane helpers move to `lanes`; `settings` keeps importing `lanes`, one direction only.
+2. **`proof` and `runs`.** `factory-proof-runner.ts` imports the type `RegressionProofRecord` from `factory-runs.ts`, which is an alias of the contract's `FactoryRegressionProof` (`@funny/shared/contracts/factory`). `proof` imports the contract type itself; nothing moves and `runs` keeps its alias.
+3. **`github` and `settings`.** `factory-github.ts` imports `factoryBaseBranchOf` from `factory-settings.ts`, a read of one settings column. `createFactoryGithub` takes it as a parameter (`baseBranchOf`) and the host passes the settings function in.
+4. **`lanes` and `settings`.** `factory-lane-finish.ts` imports `factoryLaneFinishBranchOf`, `openRunsOfLane`, `ownLane` and `requestLaneSync` from `factory-settings.ts`, while `factory-settings.ts` imports the lanes repository and `LANE_SYNC_TRANSITIONS`. Moving the helpers to `lanes` is not a move: they check project access, read the settings table and fail with `FactorySettingsError`. What a member does with a lane (own lane, request a sync, remove, finish) lives with the settings today, so `factory-lane-finish.ts` goes to `settings`, and `lanes` keeps the store, the sync and the conflicts. `settings` imports `lanes`, one direction only. Separating the member's lane operations from the settings is a follow-up.
 5. **`runs` and the browser.** `factory-runs-writes.ts` calls `syncRunThreadStages` (`factory-thread-stage.ts`), which relays to the browser. `thread-stage` moves into `runs` with its file, so the import stays inside the module. This keeps the write and its stage sync in one transaction, as now.
 
 If a cut turns out to need a behavior change, that module keeps the import as a named exception in the table (file, import, reason) and the cut becomes a follow-up. The table then shows every remaining exception in one place.
 
 ### D5. A separate check, `fitness:factory-modules`
 
-`scripts/fitness/check-factory-modules.ts`, in `bun run lint`, with the table of D3 as data and a `--self-test` like `check-module-boundaries.ts`. Extending `check-module-boundaries.ts` was rejected: its rules are about the three layers of `modules/`, and the factory's rule is a dependency table. It shares `walk-sources.ts` and the import regular expression.
+`scripts/fitness/check-factory-modules.ts`, in `bun run lint`, with the table of D3 as data and a test file for its rules (`check-factory-modules.test.ts`), which the lint entry runs first. Extending `check-module-boundaries.ts` was rejected: its rules are about the three layers of `modules/`, and the factory's rule is a dependency table. It shares `walk-sources.ts` and the import scanner (`imports-of.ts`).
 
 The check also fails on a source file directly in `services/factory/` and on a folder missing from the table, so the structure cannot erode by addition.
 
 ### D6. `roles` and `engine` are grouped, not separated
 
-`factory-triage.ts`, `factory-review.ts`, `factory-sentinel.ts` and `factory-spec.ts` import `factory-action-provider`, `factory-thread-waits.ts` and `factory-flow-runs-support.ts`, and the engine imports them back. Breaking that cycle means deciding how a role asks for a thread and waits for it, which is a design of its own. In this change the table allows `roles` ↔ `engine` as its one declared cycle, listed as an exception. A later change can replace it with a port.
+`factory-triage.ts`, `factory-review.ts`, `factory-sentinel.ts` and `factory-spec.ts` import `factory-action-provider`, `factory-thread-waits.ts` and `factory-flow-runs-support.ts`, and the engine imports them back. Breaking that cycle means deciding how a role asks for a thread and waits for it, which is a design of its own. In this change the table allows `roles` ↔ `engine` as its one declared cycle, listed as an exception. The two modules import each other's files directly, not through the indexes: an index on a cycle loads both modules whole to resolve one name, which turns today's file-level cycles into a larger one at load time. The rest of the server still reaches both through their indexes. A later change can replace it with a port.
 
 ### D7. File names stay; tests stay where they are
 
@@ -127,7 +127,10 @@ Leaves go first because each one removes files from the root without touching th
 
 No deploy step: the server bundle is the same code at other paths. Rollback is `git revert` of the step. `factory-affected-tests` is implemented after step 5, on `proof/`.
 
-## Open Questions
+## Resolved Questions
 
-- Does `readiness` belong in `settings` or in `engine`? It imports only `github` today; task 1.1 decides from who calls it.
-- Should `factory-agent-tools.ts` be its own module (`agent-tools`), since it is the MCP surface and has its own openspec? It imports `approval-requests`, `runs` and `settings` only.
+- `readiness` goes to `settings`: it imports only `github`, and it describes whether a factory is ready, as the settings screen shows it.
+- `factory-agent-tools.ts` stays in `engine` for now: it imports `approval-requests`, which is the engine's. It can become its own module when the approvals are separated.
+- `factory-flow-setup-live.ts` goes to `engine`, not `flow-setup`: it wires the setup to `settings` and the watcher. The other eight `flow-setup-*` files are the closed group.
+- The table also lists, per module, the server services it may import (`services` in `MODULES`), since those are what a package would need injected.
+- The placement of every file is the `LEGACY_ROOT` table of `scripts/fitness/check-factory-modules.ts`. `--report` on the unmoved tree lists exactly the imports of D4 (cuts 1 to 4; cut 5 stays inside `runs`).

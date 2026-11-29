@@ -14,13 +14,13 @@ import {
   approvalMoveComment,
   approvalMoveTitle,
   type ApprovalCoverageInput,
-} from '../../../services/factory/factory-approval-carry.js';
-import { RUNNER_UNAVAILABLE_PREFIX } from '../../../services/factory/factory-runner-jobs.js';
+} from '../../../services/factory/engine/factory-approval-carry.js';
+import { RUNNER_UNAVAILABLE_PREFIX } from '../../../services/factory/runner-jobs/factory-runner-jobs.js';
 import {
   changeDeltaOnRunner,
   type ChangeDelta,
   type FactoryStepDeps,
-} from '../../../services/factory/factory-step-runner.js';
+} from '../../../services/factory/runner-jobs/factory-step-runner.js';
 
 const delta = (over: Partial<ChangeDelta> = {}): ChangeDelta => ({
   ancestor: true,

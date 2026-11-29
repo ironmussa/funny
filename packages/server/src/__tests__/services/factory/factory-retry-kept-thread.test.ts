@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 
-import { keepsItsCheckout } from '../../../services/factory/factory-run-control.js';
+import { keepsItsCheckout } from '../../../services/factory/engine/factory-run-control.js';
 
 const RUN_BRANCH = 'factory/issue-479-bbd471c3';
 const thread = (over: Partial<Parameters<typeof keepsItsCheckout>[0]> = {}) => ({

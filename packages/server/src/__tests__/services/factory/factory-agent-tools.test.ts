@@ -14,13 +14,13 @@ import {
   isAgentRunControl,
   type FactoryToolAction,
   type ToolThread,
-} from '../../../services/factory/factory-agent-tools.js';
-import { createFactoryApprovalRequestsRepository } from '../../../services/factory/factory-approval-requests.js';
+} from '../../../services/factory/engine/factory-agent-tools.js';
+import { createFactoryApprovalRequestsRepository } from '../../../services/factory/engine/factory-approval-requests.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,
-} from '../../../services/factory/factory-runs.js';
-import { createFactorySettingsService } from '../../../services/factory/factory-settings.js';
+} from '../../../services/factory/runs/factory-runs.js';
+import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
 import { createTestDb, seedProject, seedProjectMember } from '../../helpers/test-db.js';
 
 const thread = (over: Partial<ToolThread> = {}): ToolThread => ({

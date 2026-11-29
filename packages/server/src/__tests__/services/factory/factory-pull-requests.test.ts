@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { errAsync, okAsync } from 'neverthrow';
 
-import { createFactoryPullRequests } from '../../../services/factory/factory-pull-requests.js';
+import { createFactoryPullRequests } from '../../../services/factory/github/factory-pull-requests.js';
 import type { AccessLevel, IssueError } from '../../../services/github-app/token-issuer.js';
 import { fakeFetch } from '../../helpers/builders-services.js';
 

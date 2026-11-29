@@ -1,0 +1,24 @@
+/**
+ * The public entry of the factory's `runs` module (openspec
+ * factory-module-boundaries): the only file code outside the module imports.
+ */
+export {
+  type FactoryRunStage,
+  type FactoryRunState,
+  type FactoryRunView,
+  HIGH_RISK_HOLD,
+  IN_FLIGHT_STATES,
+  NO_FREE_SLOT,
+  REOPENED_STEP,
+  type RegressionProofRecord,
+  type UpdateRunInput,
+  awaitsPullRequest,
+  createFactoryRunsRepository,
+  factoryRunBranch,
+  factoryRunLabel,
+  parseStoredInputs,
+  threadsOf,
+  withReviewVerdict,
+} from './factory-runs.js';
+export { RETRYABLE_STATES, TERMINAL_STATES } from './factory-runs-model.js';
+export { finishRoleThreadStage } from './factory-thread-stage.js';

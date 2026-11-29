@@ -228,19 +228,47 @@ describe('selector hooks over live queries', () => {
 });
 
 describe('selectActivityThreads', () => {
-  test('running first, then most recent; idle, archived and done are excluded; top 5', () => {
+  test('running first, then most recent; idle, archived and done are excluded; top 10', () => {
     const rows = [
       thread('idle', { status: 'idle' }),
       thread('old-running', { status: 'running', createdAt: '2025-01-01T00:00:00.000Z' }),
       thread('done', { status: 'completed', stage: 'done' }),
       thread('arch', { status: 'completed', archived: true }),
-      ...Array.from({ length: 6 }, (_, i) =>
-        thread(`c${i}`, { status: 'completed', completedAt: `2026-02-0${i + 1}T00:00:00.000Z` }),
+      ...Array.from({ length: 11 }, (_, i) =>
+        thread(`c${i}`, {
+          status: 'completed',
+          completedAt: `2026-02-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
+        }),
       ),
     ];
     const { threads, totalCount } = selectActivityThreads(rows);
-    expect(totalCount).toBe(7);
-    expect(threads.map((t) => t.id)).toEqual(['old-running', 'c5', 'c4', 'c3', 'c2']);
+    expect(totalCount).toBe(12);
+    expect(threads.map((t) => t.id)).toEqual([
+      'old-running',
+      'c10',
+      'c9',
+      'c8',
+      'c7',
+      'c6',
+      'c5',
+      'c4',
+      'c3',
+      'c2',
+    ]);
+  });
+
+  test('sorts by creation or by title when asked', () => {
+    const rows = [
+      thread('b', { status: 'completed', title: 'beta', createdAt: '2026-01-01T00:00:00.000Z' }),
+      thread('a', { status: 'running', title: 'Alpha', createdAt: '2026-01-02T00:00:00.000Z' }),
+      thread('c', { status: 'completed', title: 'gamma', createdAt: '2026-01-03T00:00:00.000Z' }),
+    ];
+    expect(selectActivityThreads(rows, 'created').threads.map((t) => t.id)).toEqual([
+      'c',
+      'a',
+      'b',
+    ]);
+    expect(selectActivityThreads(rows, 'title').threads.map((t) => t.id)).toEqual(['a', 'b', 'c']);
   });
 
   test('a thread still setting up its worktree is listed from its first prompt', () => {

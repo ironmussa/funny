@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, test, mock } from 'bun:test';
 
 import type { Thread } from '@funny/shared';
 import { fireEvent, screen } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
@@ -43,6 +44,11 @@ function seedThread(thread: Partial<Thread>) {
   useProjectStore.setState({ selectedProjectId: full.isScratch ? null : 'p1' });
 }
 
+function LocationProbe() {
+  const { pathname, search } = useLocation();
+  return <span data-testid="location">{pathname + search}</span>;
+}
+
 describe('ToolRail', () => {
   beforeEach(() => {
     useBrowserPanelStore.getState().reset();
@@ -51,6 +57,40 @@ describe('ToolRail', () => {
       liveColumnsOpen: false,
       analyticsOpen: false,
       automationInboxOpen: false,
+      testRunnerOpen: false,
+    });
+  });
+
+  describe('tests', () => {
+    const renderRail = (route: string) =>
+      renderWithProviders(
+        <>
+          <ToolRail />
+          <LocationProbe />
+        </>,
+        { threadId: 't1', route },
+      );
+
+    test('the icon opens them over the thread, and pressed again goes back to it', () => {
+      seedThread({});
+      renderRail('/projects/p1/threads/t1');
+      fireEvent.click(screen.getByTestId('tool-rail-tests'));
+      expect(useUIStore.getState().testRunnerOpen).toBe(true);
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/projects/p1/threads/t1?panel=tests',
+      );
+      expect(screen.getByTestId('tool-rail-tests')).toHaveAttribute('aria-pressed', 'true');
+
+      fireEvent.click(screen.getByTestId('tool-rail-tests'));
+      expect(useUIStore.getState().testRunnerOpen).toBe(false);
+      expect(screen.getByTestId('location')).toHaveTextContent(/^\/projects\/p1\/threads\/t1$/);
+      expect(screen.getByTestId('tool-rail-tests')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    test('need a project to run: disabled on a scratch thread', () => {
+      seedThread({ id: 's1', projectId: '', isScratch: true });
+      renderWithProviders(<ToolRail />, { threadId: 's1' });
+      expect(screen.getByTestId('tool-rail-tests')).toBeDisabled();
     });
   });
 
@@ -87,18 +127,18 @@ describe('ToolRail', () => {
     expect(useBrowserPanelStore.getState().open).toBe(false);
   });
 
-  test("the project's startup commands live in the rail, beside the terminal", () => {
+  test('the rail has no startup commands icon', () => {
     seedThread({});
     renderWithProviders(<ToolRail />, { threadId: 't1' });
-    expect(screen.getByTestId('tool-rail-startup-commands')).toBeEnabled();
+    expect(screen.queryByTestId('tool-rail-startup-commands')).not.toBeInTheDocument();
   });
 
-  test('a scratch thread keeps every icon, with review, files, tests and terminal disabled', () => {
+  test('a scratch thread keeps every icon, with review, files and terminal disabled', () => {
     seedThread({ id: 's1', projectId: '', isScratch: true });
     renderWithProviders(<ToolRail />, { threadId: 's1' });
     expect(screen.getByTestId('tool-rail-browser')).toBeEnabled();
     // Disabled, not removed: the rail has the same icons for every thread.
-    for (const id of ['review', 'files', 'tests', 'terminal', 'startup-commands']) {
+    for (const id of ['review', 'files', 'terminal']) {
       expect(screen.getByTestId(`tool-rail-${id}`)).toBeDisabled();
     }
   });
@@ -106,7 +146,7 @@ describe('ToolRail', () => {
   test('a thread still setting up keeps the rail, with its tools disabled', () => {
     seedThread({ status: 'setting_up' });
     renderWithProviders(<ToolRail />, { threadId: 't1' });
-    for (const id of ['review', 'files', 'tests', 'terminal', 'startup-commands', 'browser']) {
+    for (const id of ['review', 'files', 'terminal', 'browser']) {
       expect(screen.getByTestId(`tool-rail-${id}`)).toBeDisabled();
     }
   });
@@ -114,13 +154,13 @@ describe('ToolRail', () => {
   test('with nothing to act on, the dock icons stay, disabled', () => {
     seedThread({});
     renderWithProviders(<ToolRail viewsOnly />, { threadId: 't1' });
-    for (const id of ['review', 'files', 'tests', 'terminal', 'startup-commands', 'browser']) {
+    for (const id of ['review', 'files', 'terminal', 'browser']) {
       expect(screen.getByTestId(`tool-rail-${id}`)).toBeDisabled();
     }
   });
 
   // openspec `composed-views`: the dock icons follow the active view.
-  test('in the factory view the rail offers its docks and no tests icon', () => {
+  test('in the factory view the rail offers its docks', () => {
     seedThread({});
     renderWithProviders(<ToolRail />, {
       threadId: 't1',
@@ -140,7 +180,7 @@ describe('ToolRail', () => {
         .getAllByRole('button')
         .map((b) => b.getAttribute('data-testid'))
         .filter((id) =>
-          ['review', 'files', 'tests', 'terminal', 'browser'].some((d) => id === `tool-rail-${d}`),
+          ['review', 'files', 'terminal', 'browser'].some((d) => id === `tool-rail-${d}`),
         );
       unmount();
       return ids;
@@ -160,7 +200,7 @@ describe('ToolRail', () => {
     seedThread({});
     useUIStore.setState({ analyticsOpen: true });
     renderWithProviders(<ToolRail viewsOnly />, { threadId: 't1' });
-    for (const id of ['review', 'files', 'tests', 'terminal', 'browser', 'startup-commands']) {
+    for (const id of ['review', 'files', 'terminal', 'browser']) {
       expect(screen.queryByTestId(`tool-rail-${id}`)).not.toBeInTheDocument();
     }
     expect(screen.queryByTestId('tool-rail-threads')).not.toBeInTheDocument();

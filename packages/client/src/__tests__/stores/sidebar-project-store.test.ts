@@ -3,6 +3,8 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { parseRoute } from '@/hooks/route-parser';
 import {
   decideProjectScopeSync,
+  pathForPick,
+  pickLeavesOutPage,
   projectsOf,
   sameProjects,
   scopedViewOf,
@@ -75,6 +77,38 @@ describe('the projects of a query', () => {
     expect(sameProjects(['p1', 'p2'], ['p2', 'p1'])).toBe(true);
     expect(sameProjects(['p1'], ['p1', 'p2'])).toBe(false);
     expect(sameProjects([], [])).toBe(true);
+  });
+});
+
+describe('a pick that leaves out the open page', () => {
+  test('is one only for a page of a project that is not picked', () => {
+    const thread = parseRoute('/projects/p1/threads/t1');
+    expect(pickLeavesOutPage(thread, ['p2'])).toBe(true);
+    expect(pickLeavesOutPage(thread, ['p1', 'p2'])).toBe(false);
+    expect(pickLeavesOutPage(thread, [])).toBe(false);
+    expect(pickLeavesOutPage(parseRoute('/grid'), ['p2'])).toBe(false);
+  });
+
+  test('a thread beside a board goes back to the board, for the pick', () => {
+    expect(pathForPick('/projects/p1/threads/t1', '?left=factory&panel=review', ['p2'])).toBe(
+      '/factory?projects=p2',
+    );
+    expect(pathForPick('/projects/p1/threads/t1', '?left=kanban', ['p2', 'p3'])).toBe(
+      '/kanban?projects=p2%2Cp3',
+    );
+  });
+
+  test("one picked project shows the same page of that project, or the project's own", () => {
+    expect(pathForPick('/projects/p1/workflows', '', ['p2'])).toBe('/projects/p2/workflows');
+    expect(pathForPick('/projects/p1/settings/secrets', '', ['p2'])).toBe(
+      '/projects/p2/settings/secrets',
+    );
+    expect(pathForPick('/projects/p1/designs/d1', '', ['p2'])).toBe('/projects/p2/designs');
+    expect(pathForPick('/projects/p1/threads/t1', '', ['p2'])).toBe('/projects/p2');
+  });
+
+  test('several picked projects, with no board open, go to the start', () => {
+    expect(pathForPick('/projects/p1/threads/t1', '', ['p2', 'p3'])).toBe('/');
   });
 });
 

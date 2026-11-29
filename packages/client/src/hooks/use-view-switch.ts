@@ -8,6 +8,7 @@ import { LEFT_VIEW_ROUTES, withLeftView } from '@/lib/left-view';
 import { scopedViewPath } from '@/lib/project-scope';
 import * as variant from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
+import { withoutTestsView } from '@/lib/views/registry';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -19,6 +20,7 @@ export type SwitchableView =
   | 'kanban'
   | 'factory'
   | 'inbox'
+  | 'tests'
   | 'analytics'
   | 'workflows';
 
@@ -47,7 +49,7 @@ export interface ViewSwitch {
  * Opens a view from the view switcher, through its URL, so back undoes it.
  * Every navigation carries `VIEW_SWITCH_STATE`: the view it opens is restored
  * as the user left it (openspec `composed-views`). Choosing the active view
- * does nothing.
+ * does nothing, so no entry toggles: the tests are left by choosing another view.
  *
  * The grid's open flag is set in the same click as the URL: the route sync
  * would only set it after a render in which the URL (`/grid`, no thread) and
@@ -58,14 +60,16 @@ export function useViewSwitch(): ViewSwitch {
   const { pathname, search } = useLocation();
   const activeView = useActiveView();
   const id = activeView.def.id;
-  const active: SwitchableView | null =
-    id === 'threads' ||
-    id === 'grid' ||
-    id === 'kanban' ||
-    id === 'factory' ||
-    id === 'inbox' ||
-    id === 'analytics' ||
-    id === 'workflows'
+  // The tests fill the window over the view they opened from: they are the active view.
+  const active: SwitchableView | null = activeView.testsInCenter
+    ? 'tests'
+    : id === 'threads' ||
+        id === 'grid' ||
+        id === 'kanban' ||
+        id === 'factory' ||
+        id === 'inbox' ||
+        id === 'analytics' ||
+        id === 'workflows'
       ? id
       : null;
   const threadInUrl = activeView.def.kind === 'composed' && !activeView.boardFillsWindow;
@@ -76,6 +80,23 @@ export function useViewSwitch(): ViewSwitch {
       const ui = useUIStore.getState();
       const { projectId, projectIds } = useSidebarProjectStore.getState();
       const go = (path: string) => navigate(path, { state: VIEW_SWITCH_STATE });
+      if (view === 'tests') {
+        // Named by `?panel=tests`, so back leaves it. It fills the window over
+        // the thread list: from another view, over the thread that was open before.
+        const [path = '/', query = ''] = (
+          active === 'threads' ? `${pathname}${search}` : buildPath(pathBehindThreadlessView())
+        ).split('?');
+        const params = new URLSearchParams(query);
+        params.set('panel', 'tests');
+        params.delete('tab');
+        params.delete('left');
+        if (ui.liveColumnsOpen) ui.setLiveColumnsOpen(false);
+        ui.setTestRunnerOpen(true);
+        go(`${path}?${params.toString()}`);
+        return;
+      }
+      // Any other view leaves the tests (and their `?panel=tests`, which would reopen them).
+      if (ui.testRunnerOpen) ui.setTestRunnerOpen(false);
       if (view === 'grid') {
         ui.setLiveColumnsOpen(true);
         go(buildPath('/grid'));
@@ -85,7 +106,8 @@ export function useViewSwitch(): ViewSwitch {
       switch (view) {
         case 'threads':
           // From a thread beside a board, the thread stays and only the board leaves.
-          if (threadInUrl && active !== 'grid') go(withLeftView(`${pathname}${search}`, null));
+          if (threadInUrl && active !== 'grid')
+            go(withLeftView(withoutTestsView(`${pathname}${search}`), null));
           else go(buildPath(pathBehindThreadlessView()));
           return;
         case 'kanban':

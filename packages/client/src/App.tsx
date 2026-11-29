@@ -6,13 +6,13 @@ import {
   useMemo,
   useState,
   type ComponentProps,
-  type CSSProperties,
   type ComponentType,
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { AppSidebar as GlobalSidebar } from '@/components/app-sidebar/AppSidebar';
+import { BoardOverlay, LEFT_PANEL_PROPS } from '@/components/BoardOverlay';
 import { BrowserPanelSlot } from '@/components/browser-panel/BrowserPanelSlot';
 import {
   STORAGE_KEY_FACTORY_LEFT_WIDTH,
@@ -38,11 +38,11 @@ import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useActiveView } from '@/hooks/use-active-view';
 import { useAppScrollLock } from '@/hooks/use-app-scroll-lock';
 import { useAutomationInboxPolling } from '@/hooks/use-automation-inbox-polling';
-import { CENTER_PANEL_ATTR, useCenterPanelInset } from '@/hooks/use-center-panel-inset';
+import { CENTER_PANEL_ATTR } from '@/hooks/use-center-panel-inset';
 import { useDisplayThreadId } from '@/hooks/use-display-thread-id';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
-import { LeftViewScope, useLeftView } from '@/hooks/use-left-view';
+import { useLeftView } from '@/hooks/use-left-view';
 import { useRouteSync } from '@/hooks/use-route-sync';
 import { useSidebarProjectUrlSync } from '@/hooks/use-sidebar-project-url';
 import { useTauriAnnotatorEvents } from '@/hooks/use-tauri-annotator-events';
@@ -51,14 +51,14 @@ import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
 import { effectiveThreadId, isRightPaneVisible } from '@/lib/grid-right-pane';
 import { canDoGitOps } from '@/lib/thread-variant';
+import { findToolDock, type RightPanelId } from '@/lib/tool-panels/registry';
 import { cn } from '@/lib/utils';
 import {
-  type BoardViewId,
   type ViewDef,
   boardViewOf,
   reviewTabFor,
   viewAcceptsDock,
-  viewHasNavigator,
+  showsNavigator,
 } from '@/lib/views/registry';
 import { loadInstalledVisualizers } from '@/lib/visualizer-loader';
 import { preloadAllThreadsView } from '@/platform/shortcut-target-preloads';
@@ -169,6 +169,11 @@ const ProjectFilesPane = lazy(() =>
 const CommentsPane = lazy(() =>
   import('@/components/CommentsPane').then((m) => ({ default: m.CommentsPane })),
 );
+const FactoryLanesPane = lazy(() =>
+  import('@/components/factory-board/FactoryLanesPane').then((m) => ({
+    default: m.FactoryLanesPane,
+  })),
+);
 const SettingsDetailView = lazy(() =>
   import('@/components/SettingsDetailView').then((m) => ({ default: m.SettingsDetailView })),
 );
@@ -216,13 +221,26 @@ const REVIEW_TABS: Array<{ id: ReviewSubTab; title: string; Panel: ComponentType
   { id: 'issues', title: 'Issues', Panel: IssuesPanel },
 ];
 
+/**
+ * The surface of every right-side panel: the sidebar color, like the tool rail
+ * and the dock's tab bar. `--background` is redefined so the panels' own bars
+ * (`bg-background`) take it too.
+ */
+const RIGHT_PANEL_SURFACE =
+  'bg-background h-full w-full overflow-hidden [--background:var(--sidebar-background)]';
+
 /** A review tab's lazy panel, held back until the primary view is ready. */
 function ReviewTabPanel({ ready, Panel }: { ready: boolean; Panel: ComponentType }) {
-  if (!ready) return RIGHT_PANE_LOADING_FALLBACK;
   return (
-    <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
-      <Panel />
-    </Suspense>
+    <div className={RIGHT_PANEL_SURFACE}>
+      {ready ? (
+        <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
+          <Panel />
+        </Suspense>
+      ) : (
+        RIGHT_PANE_LOADING_FALLBACK
+      )}
+    </div>
   );
 }
 
@@ -269,10 +287,7 @@ function useRightPaneCanShowGit(liveColumnsOpen: boolean, gridSelectedThreadId: 
  * (`/kanban`, `/factory`, `/inbox`) the view fills the window instead.
  */
 function LeftSidebar() {
-  const { view, fillsWindow } = useLeftView();
-  // A board view that fills the window is drawn over the navigator and the
-  // center (FullWindowBoard): mounting it here as well would load it twice.
-  if (fillsWindow) return <div className="bg-sidebar h-full w-full" />;
+  const { view } = useLeftView();
   if (view === 'threads') {
     return (
       <ErrorBoundary area="sidebar">
@@ -282,18 +297,10 @@ function LeftSidebar() {
       </ErrorBoundary>
     );
   }
-  const View = LEFT_SIDEBAR_VIEWS[view];
-  return (
-    <ErrorBoundary area={`${view}-sidebar`}>
-      <Suspense fallback={<SidebarPlaceholder />}>
-        <div className="bg-sidebar flex h-full w-full" data-testid={`${view}-sidebar`}>
-          <LeftViewScope value={view}>
-            <View />
-          </LeftViewScope>
-        </div>
-      </Suspense>
-    </ErrorBoundary>
-  );
+  // A board view is drawn over this column (BoardOverlay), never in it: one
+  // board stays mounted when a thread opens beside it and when it closes, so
+  // its cards are not built again each time.
+  return <div className="bg-background h-full w-full" {...LEFT_PANEL_PROPS} />;
 }
 
 /** What takes the thread list's place in the left sidebar, by view. */
@@ -303,44 +310,8 @@ const LEFT_SIDEBAR_VIEWS = {
   inbox: AutomationInboxView,
 };
 
-/** Marks the center panel for FullWindowBoard, which stops at its edges. */
+/** Marks the center panel for BoardOverlay, which stops at its edges. */
 const centerPanelAttr = { [CENTER_PANEL_ATTR]: '' };
-
-/**
- * A board view (the inbox, the kanban board or the factory queue) over the
- * navigator and the center (`/inbox`, `/kanban`, `/factory`), with no thread
- * beside it. A thread opened from it carries `?left=<view>`, which shows the
- * view beside the thread (openspec `composed-views`).
- */
-function FullWindowBoard({ mode }: { mode: BoardViewId }) {
-  const View = LEFT_SIDEBAR_VIEWS[mode];
-  const [overlayRef, inset] = useCenterPanelInset();
-  // SAFETY: only CSS custom properties, which CSSProperties does not list.
-  const insetVars = {
-    '--fw-right': `${inset.right}px`,
-    '--fw-bottom': `${inset.bottom}px`,
-  } as CSSProperties;
-  return (
-    // It covers the sidebar and the center only: the tool panels (review,
-    // files, activity), the browser and the terminal around the center stay
-    // visible and usable beside it.
-    <div
-      ref={overlayRef}
-      className="bg-background absolute top-0 right-[var(--fw-right)] bottom-[var(--fw-bottom)] left-0 z-30 flex"
-      style={insetVars}
-    >
-      <ErrorBoundary area={`${mode}-full-window`}>
-        <Suspense fallback={<SidebarPlaceholder />}>
-          <div className="flex h-full w-full" data-testid={`${mode}-full-window`}>
-            <LeftViewScope value={mode}>
-              <View />
-            </LeftViewScope>
-          </div>
-        </Suspense>
-      </ErrorBoundary>
-    </div>
-  );
-}
 
 /** The thread panel: its own header (hidden under full-screen views) above the thread. */
 function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: ReactNode }) {
@@ -373,6 +344,50 @@ function reviewTabsFor(view: ViewDef, ready: boolean): RightTabSpec[] {
             ),
           },
         ],
+  );
+}
+
+/**
+ * The right pane when it is not the review tabs: one header-less panel for the
+ * open tool dock (lanes, comments, files, activity).
+ */
+function SingleRightPanel({
+  tab,
+  ready,
+  canShowGit,
+  hasSelectedProject,
+}: {
+  tab: RightPanelId | undefined;
+  ready: boolean;
+  canShowGit: boolean;
+  hasSelectedProject: boolean;
+}) {
+  return (
+    <div className={RIGHT_PANEL_SURFACE}>
+      <ErrorBoundary area="right-pane">
+        {ready ? (
+          <Suspense fallback={<LoadingState testId="right-pane-loading" label="Loading…" />}>
+            {tab === 'lanes' ? (
+              <FactoryLanesPane />
+            ) : tab === 'comments' ? (
+              // Comments work for any viewable thread (owner or sharee), with or
+              // without git — unlike files, they are not gated on git context.
+              <CommentsPane />
+            ) : tab === 'files' && (canShowGit || hasSelectedProject) ? (
+              <ProjectFilesPane />
+            ) : tab === 'activity' && !canShowGit && hasSelectedProject ? (
+              // Compose mode (no thread) — activity has nothing to render, so
+              // show the branch-level review instead via tabs at next render.
+              <ReviewPane />
+            ) : (
+              <ActivityPane />
+            )}
+          </Suspense>
+        ) : (
+          <LoadingState testId="right-pane-loading" label="Loading…" />
+        )}
+      </ErrorBoundary>
+    </div>
   );
 }
 
@@ -419,7 +434,14 @@ export function App() {
   const activeView = useActiveView();
   const activeBoard = boardViewOf(activeView);
   const boardFillingWindow = activeBoard && activeView.boardFillsWindow ? activeBoard : null;
-  // Drawn over the center: a single view or the tests.
+  // The board beside a thread opened from it (`?left=<view>`): drawn by the
+  // same BoardOverlay, over the navigator only.
+  const leftView = useLeftView();
+  const boardBeside =
+    activeBoard && !boardFillingWindow && leftView.view === activeBoard ? activeBoard : null;
+  const overlayBoard = boardFillingWindow ?? boardBeside;
+  const boardCoversCenter = boardFillingWindow !== null;
+  // Drawn over the center: a single view or the tests (which also hide the navigator).
   const isFullScreenView = activeView.def.kind === 'single' || activeView.testsInCenter;
   // Note: right-pane resize is now handled by dockview's panel splitters.
 
@@ -486,8 +508,13 @@ export function App() {
   // The rail holds only tool docks; a single view has none (the global sidebar holds the views).
   const showsToolRail = !hidesTools;
   const toolRailVisible = isRightPaneVisible(true, hidesTools, !!effectiveId || hasSelectedProject);
+  // A view-wide dock (the factory's lanes) shows with no thread or project open.
+  const rightPaneViewWide = !!findToolDock(rightPaneTab)?.viewWide;
   const rightPaneVisible =
-    reviewPaneOpen && toolRailVisible && (!rightPaneTab || viewAcceptsDock(viewDef, rightPaneTab));
+    reviewPaneOpen &&
+    !hidesTools &&
+    (toolRailVisible || rightPaneViewWide) &&
+    (!rightPaneTab || viewAcceptsDock(viewDef, rightPaneTab));
   // The review tabs this view shows, and the sub-tab to show when the stored one is not among them.
   const reviewSubTab = reviewTabFor(
     viewDef,
@@ -508,29 +535,12 @@ export function App() {
 
   const singleRightPanel =
     rightPaneVisible && !useReviewTabs ? (
-      <div className="bg-sidebar h-full w-full overflow-hidden">
-        <ErrorBoundary area="right-pane">
-          {primaryViewReady ? (
-            <Suspense fallback={<LoadingState testId="right-pane-loading" label="Loading…" />}>
-              {rightPaneTab === 'comments' ? (
-                // Comments work for any viewable thread (owner or sharee), with or
-                // without git — unlike files, they are not gated on git context.
-                <CommentsPane />
-              ) : rightPaneTab === 'files' && (activeThreadCanShowGit || hasSelectedProject) ? (
-                <ProjectFilesPane />
-              ) : rightPaneTab === 'activity' && !activeThreadCanShowGit && hasSelectedProject ? (
-                // Compose mode (no thread) — activity has nothing to render, so
-                // show the branch-level review instead via tabs at next render.
-                <ReviewPane />
-              ) : (
-                <ActivityPane />
-              )}
-            </Suspense>
-          ) : (
-            <LoadingState testId="right-pane-loading" label="Loading…" />
-          )}
-        </ErrorBoundary>
-      </div>
+      <SingleRightPanel
+        tab={rightPaneTab}
+        ready={primaryViewReady}
+        canShowGit={activeThreadCanShowGit}
+        hasSelectedProject={hasSelectedProject}
+      />
     ) : undefined;
 
   const threadContent = useMemo(
@@ -583,7 +593,7 @@ export function App() {
               )}
             >
               <ThreadProvider threadId={displayThreadId}>
-                <ThreadView onReady={markPrimaryViewReady} />
+                <ThreadView onReady={markPrimaryViewReady} covered={boardCoversCenter} />
               </ThreadProvider>
             </div>
           </Suspense>
@@ -595,6 +605,7 @@ export function App() {
       allThreadsProjectId,
       analyticsOpen,
       automationInboxOpen,
+      boardCoversCenter,
       displayThreadId,
       externalClaudeSessionId,
       generalSettingsOpen,
@@ -657,13 +668,20 @@ export function App() {
                 terminalDockview={terminalDockview}
                 hidesTerminal={hidesTerminal}
                 hidesBrowser={hidesBrowser}
-                hideLeftPane={!viewHasNavigator(viewDef)}
+                hideLeftPane={!showsNavigator(activeView)}
                 browserPanelOpen={browserPanelOpen}
                 togglebrowserPanel={togglebrowserPanel}
                 browserPanelWidth={browserPanelWidth}
               />
             </ReviewPaneStateProvider>
-            {boardFillingWindow && <FullWindowBoard mode={boardFillingWindow} />}
+            {overlayBoard && (
+              <BoardOverlay
+                mode={overlayBoard}
+                view={LEFT_SIDEBAR_VIEWS[overlayBoard]}
+                fillsWindow={boardFillingWindow !== null}
+                fallback={<SidebarPlaceholder />}
+              />
+            )}
           </div>
           {/* The rail holds the view switches (threads, kanban, factory, grid),
             so it stays whenever the tools are not hidden: with nothing to act
@@ -727,7 +745,9 @@ function SidebarAwareDockview({
   const browserPanel = useMemo(
     () => (
       <BrowserPanelSlot>
-        <BrowserPanel />
+        <div className={RIGHT_PANEL_SURFACE}>
+          <BrowserPanel />
+        </div>
       </BrowserPanelSlot>
     ),
     [],

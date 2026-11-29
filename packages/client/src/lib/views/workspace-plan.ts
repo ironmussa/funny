@@ -14,6 +14,12 @@ export interface ViewWorkspace {
   location: string;
   docks: readonly DockId[];
   reviewSubTab?: ReviewSubTab;
+  /**
+   * The view's default docks that were already opened for the user: a default
+   * opens once, so closing it is remembered. Absent in a workspace saved
+   * before the view had defaults.
+   */
+  defaults?: readonly DockId[];
 }
 
 export type ViewWorkspaces = Partial<Record<ComposedViewId, ViewWorkspace>>;
@@ -43,6 +49,40 @@ export interface ViewEntryPlan {
 }
 
 const EMPTY: ViewEntryPlan = { openDocks: [], closeDocks: [] };
+
+/**
+ * Whether `location` can be saved as `view`'s location. A navigation away
+ * from the inbox renders once with the new URL before the route sync clears
+ * the inbox flag (`/analytics`, or the thread the user goes back to, while the
+ * inbox is still the active view); that URL is not the inbox's and must not
+ * overwrite it. A board's location names it (`/inbox`, `?left=inbox`).
+ */
+export function locationBelongsToView(view: ComposedViewId, location: string): boolean {
+  const [path = '', query = ''] = location.split('?');
+  const r = parseRoute(path);
+  if (
+    r.analytics ||
+    r.workflowsProjectId ||
+    r.settingsPage ||
+    r.preferencesPage ||
+    r.addProject ||
+    r.externalClaudeSessionId
+  )
+    return false;
+  const named: ComposedViewId | null = r.inbox
+    ? 'inbox'
+    : r.kanban
+      ? 'kanban'
+      : r.factory
+        ? 'factory'
+        : r.liveColumns
+          ? 'grid'
+          : null;
+  const left = new URLSearchParams(query).get('left');
+  if (view === 'inbox' || view === 'kanban' || view === 'factory')
+    return named === view || (named === null && left === view);
+  return (named === null || named === view) && (view === 'grid' || left === null);
+}
 
 /** The open docks that `view` does not accept. */
 export function unacceptedDocks(view: ViewDef, open: readonly DockId[]): DockId[] {
@@ -84,10 +124,22 @@ function keepsProjectScope(saved: string, current: string): boolean {
  */
 export function planViewEntry(e: ViewEntry): ViewEntryPlan {
   if (e.to.kind !== 'composed') return EMPTY;
+  // A default dock the user has not been shown yet opens, however the view is entered.
+  const shown = e.saved?.defaults ?? [];
+  const fresh = e.to.defaultDocks.filter((dock) => !shown.includes(dock));
   const restore = !!e.saved && (e.fromSwitcher || e.from?.kind === 'single');
-  if (!restore || !e.saved) return { openDocks: [], closeDocks: unacceptedDocks(e.to, e.open) };
+  if (!restore || !e.saved) {
+    return {
+      openDocks: fresh.filter((dock) => !e.open.includes(dock)),
+      closeDocks: unacceptedDocks(e.to, e.open),
+    };
+  }
   const saved = e.saved;
-  const wanted = saved.docks.filter((dock) => viewAcceptsDock(e.to, dock));
+  // The saved docks first: a fresh default in the same place opens last and shows.
+  const wanted = [
+    ...saved.docks.filter((dock) => viewAcceptsDock(e.to, dock) && !fresh.includes(dock)),
+    ...fresh,
+  ];
   // A link from a single view to a thread keeps that thread; the docks still come back.
   const plan: ViewEntryPlan = {
     openDocks: wanted.filter((dock) => !e.open.includes(dock)),

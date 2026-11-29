@@ -31,6 +31,8 @@ import {
 export interface ThreadViewProps {
   /** Called once the primary route has enough data to paint its real view. */
   onReady?: () => void;
+  /** A board fills the window over the center: with no thread, render nothing. */
+  covered?: boolean;
 }
 
 /**
@@ -42,7 +44,7 @@ function FreshNewThreadInput() {
   return <NewThreadInput key={composeId} />;
 }
 
-export function ThreadView({ onReady }: ThreadViewProps = {}) {
+export function ThreadView({ onReady, covered = false }: ThreadViewProps = {}) {
   const { t } = useTranslation();
   useMinuteTick(); // re-render every 60s so timeAgo stays fresh
   const activeThread = useThreadCore();
@@ -81,6 +83,10 @@ export function ThreadView({ onReady }: ThreadViewProps = {}) {
     forgetLastRoute(location.pathname);
     navigate('/', { replace: true });
   }, [loadFailed, location.pathname, navigate]);
+
+  // A board fills the window over the center: a composer here would be built
+  // (with its editor) each time a thread beside the board closes, unseen.
+  if (covered && !activeThreadId) return null;
 
   // Scratch compose: no project / no header — just the prompt input.
   if (newThreadIsScratch && !activeThreadId) {

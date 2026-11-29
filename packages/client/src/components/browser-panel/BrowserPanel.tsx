@@ -31,7 +31,7 @@ export function BrowserPanel() {
   return (
     <div
       data-testid="browser-panel"
-      className="bg-card flex h-full min-h-0 w-full flex-col overflow-hidden"
+      className="bg-background flex h-full min-h-0 w-full flex-col overflow-hidden"
     >
       <section className="border-border shrink-0 border-b" data-section="url-bar">
         <BrowserUrlBar />

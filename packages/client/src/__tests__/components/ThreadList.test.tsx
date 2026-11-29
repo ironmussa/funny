@@ -143,12 +143,12 @@ describe('ThreadList', () => {
     expect(screen.queryByTestId('thread-item-idle-1')).not.toBeInTheDocument();
   });
 
-  test('prioritizes running threads and caps the list at five items', () => {
-    const completed = Array.from({ length: 6 }, (_, i) =>
+  test('prioritizes running threads and caps the list at ten items', () => {
+    const completed = Array.from({ length: 11 }, (_, i) =>
       makeThread(`done-${i}`, {
         status: 'completed',
         title: `Done ${i}`,
-        completedAt: `2026-01-0${i + 1}T00:00:00.000Z`,
+        completedAt: `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
       }),
     );
 
@@ -164,7 +164,7 @@ describe('ThreadList', () => {
     renderWithProviders(<ThreadList {...noopHandlers} />);
 
     expect(screen.getByTestId('thread-item-run-1')).toBeInTheDocument();
-    expect(getVisibleThreadRows()).toHaveLength(5);
+    expect(getVisibleThreadRows()).toHaveLength(10);
     expect(screen.getByText('sidebar.viewAll')).toBeInTheDocument();
   });
 

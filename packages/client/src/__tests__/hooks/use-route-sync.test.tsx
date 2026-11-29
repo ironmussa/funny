@@ -63,6 +63,28 @@ describe('useRouteSync — URL thread id mirror', () => {
     expect(selectProject).toHaveBeenCalledWith(null);
   });
 
+  // The docks beside a board (issues, pull requests, terminal) show the selected project.
+  test.each([
+    ['/factory?projects=p2', 'p2'],
+    ['/kanban?projects=p2', 'p2'],
+    ['/inbox?projects=p2', 'p2'],
+  ])('a scoped view narrowed to one project selects it: %s', async (route, projectId) => {
+    const selectProject = vi.fn();
+    useProjectStore.setState({ initialized: true, selectedProjectId: 'p1', selectProject });
+    renderHook(() => useRouteSync(), { wrapper: wrapperFor(route) });
+    await waitFor(() => expect(selectProject).toHaveBeenCalledWith(projectId));
+  });
+
+  test.each(['/factory', '/factory?projects=p1,p2', '/inbox?projects=p1,p2'])(
+    'a scoped view on none or several projects selects none: %s',
+    async (route) => {
+      const selectProject = vi.fn();
+      useProjectStore.setState({ initialized: true, selectedProjectId: 'p1', selectProject });
+      renderHook(() => useRouteSync(), { wrapper: wrapperFor(route) });
+      await waitFor(() => expect(selectProject).toHaveBeenCalledWith(null));
+    },
+  );
+
   test('opens project workflow routes without leaving settings active', async () => {
     const selectProject = vi.fn();
     useProjectStore.setState({

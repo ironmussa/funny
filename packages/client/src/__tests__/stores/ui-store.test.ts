@@ -194,6 +194,12 @@ describe('useUIStore', () => {
       expect(state.addProjectOpen).toBe(false);
     });
 
+    test('keeps the open right panel', () => {
+      useUIStore.setState({ openPanels: { right: 'review' } });
+      useUIStore.getState().startNewThread('project-1');
+      expect(useUIStore.getState().openPanels).toEqual({ right: 'review' });
+    });
+
     test('bumps the compose id so the compose form remounts even on the same route', () => {
       const before = useUIStore.getState().newThreadComposeId;
       useUIStore.getState().startNewThread('project-1');

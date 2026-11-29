@@ -19,6 +19,7 @@ import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { scopedViewPath } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadId, useThreadProjectId, useThreadSelector } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -102,7 +103,8 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
     if (kanbanContext.threadId) params.set('highlight', kanbanContext.threadId);
     const qs = params.toString();
     const view = qs ? `${basePath}?${qs}` : basePath;
-    navigate(buildPath(scopedViewPath(view, kanbanContext.projectId || null)));
+    // The projects picked now, which may have changed since the thread was opened.
+    navigate(buildPath(scopedViewPath(view, useSidebarProjectStore.getState().projectIds)));
   }, [kanbanContext, navigate, closeRightPanel]);
 
   return (

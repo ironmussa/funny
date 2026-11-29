@@ -76,7 +76,9 @@ describe('useViewWorkspaces', () => {
     expect(useUIStore.getState().openPanels.right).toBe('review');
   });
 
-  test('a dock the next view does not accept closes, and comes back with its view', async () => {
+  // The tests are a view of their own (opened from the global sidebar): the
+  // view under them does not keep them.
+  test('a board closes the tests, and they do not come back with the thread list', async () => {
     start('/scratch/t1');
     await settle();
     act(() => useBrowserPanelStore.setState({ open: true }));
@@ -88,7 +90,9 @@ describe('useViewWorkspaces', () => {
     expect(useBrowserPanelStore.getState().open).toBe(true);
 
     act(() => go('/scratch/t1'));
-    await waitFor(() => expect(useUIStore.getState().testRunnerOpen).toBe(true));
+    await settle();
+    expect(useUIStore.getState().testRunnerOpen).toBe(false);
+    expect(useBrowserPanelStore.getState().open).toBe(true);
   });
 
   test('a link wins over the saved state', async () => {

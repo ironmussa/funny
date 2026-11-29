@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
-import { selectActivityThreads } from '@/data/threads/views';
+import { ACTIVITY_LIMIT, selectActivityThreads } from '@/data/threads/views';
 import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
@@ -19,6 +19,7 @@ import { resolveThreadBranch } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { goToThread } from '@/navigation/go-to-thread';
 import { buildThreadPath } from '@/navigation/thread-paths';
+import { useActivitySortStore } from '@/stores/activity-sort-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
 import { ThreadItem } from './ThreadItem';
@@ -53,13 +54,17 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
   // Highlight follows the URL (or the focused grid cell while on /grid).
   const activeThreadId = useSidebarActiveThreadId();
   const projects = useProjects();
+  const sort = useActivitySortStore((s) => s.sort);
 
   const { threads, totalCount } = useMemo(() => {
     const projectMap = new Map(
       projects.map((p) => [p.id, { name: p.name, path: p.path, color: p.color }]),
     );
     // Factory and automation threads have their own views (queue, inbox).
-    const activity = selectActivityThreads(loadedThreads.filter((th) => !isAutomatedThread(th)));
+    const activity = selectActivityThreads(
+      loadedThreads.filter((th) => !isAutomatedThread(th)),
+      sort,
+    );
     const enriched: EnrichedThread[] = activity.threads.map((thread) => {
       if (isScratch(thread)) {
         return {
@@ -77,7 +82,7 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
       };
     });
     return { threads: enriched, totalCount: activity.totalCount };
-  }, [loadedThreads, projects, _t]);
+  }, [loadedThreads, projects, sort, _t]);
 
   const gitStatusByThread = useSidebarGitStatuses(threads);
 
@@ -161,7 +166,7 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
             onDelete={handleDelete}
           />
         ))}
-        {totalCount > 5 && (
+        {totalCount > ACTIVITY_LIMIT && (
           <ViewAllButton
             onClick={() =>
               navigate(

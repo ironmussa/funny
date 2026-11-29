@@ -42,6 +42,8 @@ export interface ComposedViewDef extends ViewBase {
   id: ComposedViewId;
   /** The tool docks this view accepts. */
   docks: readonly DockId[];
+  /** The docks open the first time the view is entered; closing one is remembered. */
+  defaultDocks: readonly DockId[];
   /** The review sub-tabs shown when the review dock is open here. */
   reviewTabs: readonly ReviewSubTab[];
   /** A board view: its board is the main dock until a thread is opened beside it. */
@@ -73,7 +75,7 @@ const THREAD_DOCKS: readonly DockId[] = [
   'tests',
 ];
 
-/** Inbox, kanban and factory share one definition: same docks, same review tabs. */
+/** Inbox, kanban and factory share these docks and the same review tabs. */
 const BOARD_DOCKS: readonly DockId[] = [
   'review',
   'files',
@@ -83,10 +85,32 @@ const BOARD_DOCKS: readonly DockId[] = [
   'browser',
 ];
 
-const composed = (id: ComposedViewId, board: boolean): ComposedViewDef =>
-  board
-    ? { kind: 'composed', id, docks: BOARD_DOCKS, reviewTabs: BOARD_REVIEW_TABS, board }
-    : { kind: 'composed', id, docks: THREAD_DOCKS, reviewTabs: ALL_REVIEW_TABS, board };
+/** The factory alone has its lanes, and shows them from the start. */
+const FACTORY_ONLY_DOCKS: readonly DockId[] = ['lanes'];
+
+const NO_DOCKS: readonly DockId[] = [];
+
+function composed(id: ComposedViewId, board: boolean): ComposedViewDef {
+  if (!board) {
+    return {
+      kind: 'composed',
+      id,
+      docks: THREAD_DOCKS,
+      defaultDocks: NO_DOCKS,
+      reviewTabs: ALL_REVIEW_TABS,
+      board,
+    };
+  }
+  const factory = id === 'factory';
+  return {
+    kind: 'composed',
+    id,
+    docks: factory ? [...BOARD_DOCKS, ...FACTORY_ONLY_DOCKS] : BOARD_DOCKS,
+    defaultDocks: factory ? FACTORY_ONLY_DOCKS : NO_DOCKS,
+    reviewTabs: BOARD_REVIEW_TABS,
+    board,
+  };
+}
 
 const single = (id: SingleViewId): SingleViewDef => ({ kind: 'single', id });
 
@@ -122,6 +146,28 @@ export function viewHasNavigator(view: ViewDef): boolean {
   return view.kind === 'composed' || view.id === 'preferences' || view.id === 'project-settings';
 }
 
+/**
+ * Whether the active view shows its navigator now. The tests fill the window
+ * like a board (the navigator and the center), with the tool docks beside them.
+ */
+export function showsNavigator(active: ActiveView): boolean {
+  return viewHasNavigator(active.def) && !active.testsInCenter;
+}
+
+/**
+ * `location` (path and query) without `?panel=tests`, the query that names the
+ * tests view. The tests are a view of their own: the workspace of the view
+ * under them never keeps them, and leaving them drops it.
+ */
+export function withoutTestsView(location: string): string {
+  const [path = '', query = ''] = location.split('?');
+  const params = new URLSearchParams(query);
+  if (params.get('panel') !== 'tests') return location;
+  params.delete('panel');
+  const rest = params.toString();
+  return rest ? `${path}?${rest}` : path;
+}
+
 /** Whether `view` accepts `dock`. A single view accepts none. */
 export function viewAcceptsDock(view: ViewDef, dock: DockId): boolean {
   return view.kind === 'composed' && view.docks.includes(dock);
@@ -155,7 +201,7 @@ export interface ActiveView {
    * and the center. Always false for the other views.
    */
   boardFillsWindow: boolean;
-  /** The tests dock takes the main dock's place (threads and grid only). */
+  /** The tests fill the navigator and the main dock (threads and grid only). */
   testsInCenter: boolean;
 }
 

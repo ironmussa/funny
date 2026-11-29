@@ -1,7 +1,9 @@
 import {
   BarChart3,
   Check,
+  ChevronRight,
   ChevronsUpDown,
+  Ellipsis,
   Columns3,
   Factory,
   Folder,
@@ -26,6 +28,8 @@ import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
 import { KeyboardShortcutsDialog } from '@/components/sidebar/KeyboardShortcutsDialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   Command,
   CommandEmpty,
@@ -54,6 +58,11 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarRail,
+  useSidebar,
 } from '@/components/ui/sidebar';
 import { useAutomationInbox } from '@/data/automations/hooks';
 import { useProjects } from '@/data/projects/hooks';
@@ -92,8 +101,8 @@ const COMPOSED_ITEMS: readonly ViewItem[] = [
   },
 ];
 
-/** The single views opened from the switcher. */
-const SINGLE_ITEMS: readonly ViewItem[] = [
+/** The single views under More. */
+const MORE_ITEMS: readonly ViewItem[] = [
   { id: 'analytics', icon: BarChart3, labelKey: 'sidebar.analytics', labelFallback: 'Analytics' },
   {
     id: 'workflows',
@@ -114,8 +123,8 @@ const initials = (name: string | undefined) =>
 
 /**
  * The project selector at the top of the global sidebar: the projects every
- * view shows (none picked: all of them), with a search, plus the settings of
- * the one picked project and adding a project. It is a filter, not a place:
+ * view shows (none picked: all of them), with a search, each project's settings
+ * (an icon shown on hover), and adding a project. It is a filter, not a place:
  * picking never leaves the page. On a scoped view (`/kanban`) the pick is
  * written to its query, as a history entry so back undoes it.
  */
@@ -194,27 +203,35 @@ function ProjectSwitcher() {
                   value={`${p.name} ${p.path ?? ''}`}
                   onSelect={() => toggle(p.id)}
                   textSize="xs"
+                  className="group/project"
                   data-testid={`app-sidebar-project-item-${p.id}`}
                   aria-checked={projectIds.includes(p.id)}
                 >
                   <PickMark picked={projectIds.includes(p.id)} />
                   <Folder className="icon-sm" />
                   <span className="flex-1 truncate">{p.name}</span>
+                  <Button
+                    variant="muted"
+                    size="icon-xs"
+                    className="invisible shrink-0 group-hover/project:visible group-data-[selected=true]/project:visible focus-visible:visible"
+                    aria-label={t('sidebar.projectSettingsOf', 'Settings of {{name}}', {
+                      name: p.name,
+                    })}
+                    title={t('sidebar.projectSettings', 'Project settings')}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      go(`/projects/${p.id}/settings/general`);
+                    }}
+                    data-testid={`app-sidebar-project-settings-${p.id}`}
+                  >
+                    <SlidersHorizontal className="icon-sm" />
+                  </Button>
                 </CommandItem>
               ))}
             </CommandGroup>
             <CommandSeparator />
             <CommandGroup>
-              <CommandItem
-                value={t('sidebar.projectSettings', 'Project settings')}
-                disabled={!single}
-                onSelect={() => single && go(`/projects/${single.id}/settings/general`)}
-                textSize="xs"
-                data-testid="app-sidebar-project-settings"
-              >
-                <SlidersHorizontal className="icon-sm" />
-                {t('sidebar.projectSettings', 'Project settings')}
-              </CommandItem>
               <CommandItem
                 value={t('sidebar.addProject', 'Add project')}
                 onSelect={() => go('/new')}
@@ -281,7 +298,122 @@ function ViewMenu({ items }: { items: readonly ViewItem[] }) {
   );
 }
 
-/** The user's avatar and menu: profile, keyboard shortcuts, logout. */
+interface MoreEntry {
+  id: SwitchableView;
+  icon: LucideIcon;
+  label: string;
+}
+
+/**
+ * The views under More: analytics and, with one project picked, its
+ * workflows. The test runner opens from the tool rail (`ToolRail`).
+ */
+function useMoreEntries(): MoreEntry[] {
+  const { t } = useTranslation();
+  const { projectId: scopeProjectId } = useProjectScope();
+  return MORE_ITEMS.flatMap((item) =>
+    item.needsProject && !scopeProjectId
+      ? []
+      : [{ id: item.id, icon: item.icon, label: t(item.labelKey, item.labelFallback) }],
+  );
+}
+
+/**
+ * More: a sub menu of the less used views. Expanded, it unfolds in place (open
+ * while one of its views is shown); folded to icons, it opens beside the
+ * sidebar.
+ */
+function MoreMenu() {
+  const { t } = useTranslation();
+  const { active, open } = useViewSwitch();
+  const { state, isMobile } = useSidebar();
+  const entries = useMoreEntries();
+  const [expanded, setExpanded] = useState(false);
+  const label = t('sidebar.more', 'More');
+  const anyActive = entries.some((entry) => entry.id === active);
+
+  if (state === 'collapsed' && !isMobile) {
+    return (
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <SidebarMenuButton
+                isActive={anyActive}
+                tooltip={label}
+                data-testid="app-sidebar-more"
+              >
+                <Ellipsis />
+                <span>{label}</span>
+              </SidebarMenuButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="right" align="start" className="w-48">
+              {entries.map((entry) => {
+                const Icon = entry.icon;
+                return (
+                  <DropdownMenuItem
+                    key={entry.id}
+                    data-testid={`app-sidebar-view-${entry.id}`}
+                    onClick={() => open(entry.id)}
+                  >
+                    <Icon className="icon-sm" />
+                    {entry.label}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    );
+  }
+
+  const isOpen = expanded || anyActive;
+  return (
+    <SidebarMenu>
+      <Collapsible open={isOpen} onOpenChange={setExpanded} className="group/more">
+        <SidebarMenuItem>
+          <CollapsibleTrigger asChild>
+            <SidebarMenuButton
+              tooltip={label}
+              aria-expanded={isOpen}
+              data-testid="app-sidebar-more"
+            >
+              <Ellipsis />
+              <span>{label}</span>
+              <ChevronRight className="ml-auto transition-transform group-data-[state=open]/more:rotate-90" />
+            </SidebarMenuButton>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <SidebarMenuSub>
+              {entries.map((entry) => {
+                const Icon = entry.icon;
+                const isActive = active === entry.id;
+                return (
+                  <SidebarMenuSubItem key={entry.id}>
+                    <SidebarMenuSubButton
+                      render={<button type="button" />}
+                      isActive={isActive}
+                      aria-current={isActive ? 'page' : undefined}
+                      data-testid={`app-sidebar-view-${entry.id}`}
+                      onClick={() => open(entry.id)}
+                      className="w-full"
+                    >
+                      <Icon />
+                      <span>{entry.label}</span>
+                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                );
+              })}
+            </SidebarMenuSub>
+          </CollapsibleContent>
+        </SidebarMenuItem>
+      </Collapsible>
+    </SidebarMenu>
+  );
+}
+
+/** The user's avatar and menu: profile, settings, keyboard shortcuts, logout. */
 function UserMenu() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -318,6 +450,13 @@ function UserMenu() {
           {t('settings.profile', 'Profile')}
         </DropdownMenuItem>
         <DropdownMenuItem
+          data-testid="app-sidebar-preferences"
+          onClick={() => navigate(buildPath('/preferences/general'))}
+        >
+          <Settings className="icon-sm" />
+          {t('settings.title')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
           data-testid="app-sidebar-user-shortcuts"
           onClick={() => openShortcuts(true)}
         >
@@ -336,15 +475,16 @@ function UserMenu() {
 
 /**
  * The global sidebar (openspec `composed-views`): at the window's left edge in
- * every view, it holds the project selector, the views, the preferences and
- * the user. It collapses to a column of icons (Ctrl+B / Cmd+B)
+ * every view, it holds the project selector, the views and the user (whose
+ * menu opens the preferences). It collapses to a column of icons (Ctrl+B / Cmd+B)
  * and never hides completely.
  */
 export function AppSidebar() {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
   return (
-    <Sidebar collapsible="icon" data-testid="app-sidebar">
+    // Above the views drawn beside it (single views `z-10`, boards `z-30` in
+    // BoardOverlay) and below dialogs and popovers (`z-50`): its resize
+    // separator overhangs their left edge and must stay reachable.
+    <Sidebar collapsible="icon" data-testid="app-sidebar" className="z-40">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -363,7 +503,7 @@ export function AppSidebar() {
         </SidebarGroup>
         <SidebarGroup>
           <SidebarGroupContent>
-            <ViewMenu items={SINGLE_ITEMS} />
+            <MoreMenu />
           </SidebarGroupContent>
         </SidebarGroup>
         <SidebarGroup>
@@ -371,18 +511,6 @@ export function AppSidebar() {
             <div className="group-data-[collapsible=icon]:hidden">
               <ActivityPanelButton />
             </div>
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  tooltip={t('settings.title')}
-                  data-testid="app-sidebar-preferences"
-                  onClick={() => navigate(buildPath('/preferences/general'))}
-                >
-                  <Settings />
-                  <span>{t('settings.title')}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
@@ -394,6 +522,8 @@ export function AppSidebar() {
         </SidebarMenu>
         <KeyboardShortcutsDialog />
       </SidebarFooter>
+      {/* The separator at its right edge: drag to resize, click to fold to icons. */}
+      <SidebarRail data-testid="app-sidebar-rail" />
     </Sidebar>
   );
 }

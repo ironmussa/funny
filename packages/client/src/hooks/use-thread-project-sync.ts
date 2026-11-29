@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import { projectsOf, scopedViewOf } from '@/lib/project-scope';
 import { findToolPanel } from '@/lib/tool-panels/registry';
 import { useProjectStore } from '@/stores/project-store';
 import { getSelectingThreadId, useThreadStore } from '@/stores/thread-store';
@@ -86,18 +87,35 @@ function applyRootRoute() {
 }
 
 function applyProjectOverlayRoute(parsed: ParsedRoute) {
-  if (!parsed.projectId) return;
   const ps = useProjectStore.getState();
+  // A scoped view with none or several projects picked selects none; a page
+  // that is not about projects (preferences, the grid) leaves the selection.
+  if (!parsed.projectId) {
+    if (scopedViewOf(parsed) && ps.selectedProjectId != null) ps.selectProject(null);
+    return;
+  }
   if (parsed.projectId !== ps.selectedProjectId) {
     ps.selectProject(parsed.projectId);
   }
 }
 
-export function useThreadProjectSync(initialized: boolean, parsed: ParsedRoute) {
+/**
+ * A scoped view (`/kanban?projects=<id>`) narrowed to ONE project is that
+ * project's: the tool docks beside it (issues, pull requests, files, terminal)
+ * show it. With none or several picked no project is selected.
+ */
+function withScopeProject(parsed: ParsedRoute, search: string): ParsedRoute {
+  if (parsed.projectId !== null || !scopedViewOf(parsed)) return parsed;
+  const picked = projectsOf(search);
+  return picked.length === 1 ? { ...parsed, projectId: picked[0]! } : parsed;
+}
+
+export function useThreadProjectSync(initialized: boolean, route: ParsedRoute) {
   const location = useLocation();
 
   useEffect(() => {
     if (!initialized) return;
+    const parsed = withScopeProject(route, location.search);
     if (parsed.threadId) {
       applyThreadRoute(parsed, location.search);
       return;
@@ -115,5 +133,5 @@ export function useThreadProjectSync(initialized: boolean, parsed: ParsedRoute) 
       return;
     }
     applyRootRoute();
-  }, [initialized, parsed, location.search]);
+  }, [initialized, route, location.search]);
 }

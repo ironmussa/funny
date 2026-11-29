@@ -106,22 +106,6 @@ export function openJobLogTerminal(args: {
   });
 }
 
-interface OpenProjectTerminalArgs {
-  projectId: string;
-  cwd: string;
-  shell?: TerminalShell;
-}
-
-/** Open a new terminal tab scoped to a project (cwd = project path). */
-export function openProjectTerminal({
-  projectId,
-  cwd,
-  shell = 'default',
-}: OpenProjectTerminalArgs): void {
-  const { addTab } = useTerminalStore.getState();
-  addTab(buildTab({ projectId, cwd, shell }));
-}
-
 interface OpenThreadTerminalArgs {
   thread: Pick<Thread, 'id' | 'projectId' | 'isScratch' | 'worktreePath' | 'runtime'>;
   shell?: TerminalShell;

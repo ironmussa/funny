@@ -17,12 +17,15 @@ interface ViewWorkspacesState {
   save: (id: ComposedViewId, workspace: ViewWorkspace) => void;
 }
 
+const sameDocks = (a: readonly string[] = [], b: readonly string[] = []) =>
+  a.length === b.length && a.every((d, i) => d === b[i]);
+
 const sameWorkspace = (a: ViewWorkspace | undefined, b: ViewWorkspace) =>
   !!a &&
   a.location === b.location &&
   a.reviewSubTab === b.reviewSubTab &&
-  a.docks.length === b.docks.length &&
-  a.docks.every((d, i) => d === b.docks[i]);
+  sameDocks(a.docks, b.docks) &&
+  sameDocks(a.defaults, b.defaults);
 
 export const useViewWorkspacesStore = create<ViewWorkspacesState>()(
   persist(

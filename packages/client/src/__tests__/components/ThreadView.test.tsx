@@ -290,6 +290,13 @@ describe('ThreadView', () => {
     expect(screen.getByTestId('new-thread-input')).toBeInTheDocument();
   });
 
+  // Closing a thread beside a board that fills the window must not build a
+  // composer (and its editor) under the board, where nobody sees it.
+  test('renders no composer while a board covers the center', () => {
+    renderWithProviders(<ThreadView covered />);
+    expect(screen.queryByTestId('new-thread-input')).toBeNull();
+  });
+
   test('shows new thread input when newThreadProjectId is set', () => {
     useAppStore.setState({ newThreadProjectId: 'p1' });
     renderWithProviders(<ThreadView />);

@@ -73,6 +73,7 @@ export function useLayoutReady({
     isAnimatingRef,
     removeRightPanels,
     suppressCloseRef,
+    syncingRightRef,
     syncBottomPanels,
   } = ops;
   // The open flag as of the latest render, for the one-time reconcile in onReady.
@@ -286,6 +287,7 @@ export function useLayoutReady({
         onBottomTabsReorderRef,
         suppressCloseRef,
         isAnimatingRef,
+        syncingRightRef,
         schedulePersistLayout,
         leftWidthKeyRef,
       });
@@ -307,6 +309,7 @@ export function useLayoutReady({
       removeRightPanels,
       schedulePersistLayout,
       suppressCloseRef,
+      syncingRightRef,
     ],
   );
 }
@@ -321,7 +324,7 @@ type LayoutEventDeps = Pick<
   | 'onBrowserCloseRef'
   | 'onBottomTabsReorderRef'
 > &
-  Pick<LayoutPanelOps, 'suppressCloseRef' | 'isAnimatingRef'> & {
+  Pick<LayoutPanelOps, 'suppressCloseRef' | 'isAnimatingRef' | 'syncingRightRef'> & {
     schedulePersistLayout: (api: DockviewApi) => void;
     leftWidthKeyRef: MutableRefObject<string>;
   };
@@ -338,6 +341,7 @@ function subscribeLayoutEvents(
     onBottomTabsReorderRef,
     suppressCloseRef,
     isAnimatingRef,
+    syncingRightRef,
     schedulePersistLayout,
     leftWidthKeyRef,
   }: LayoutEventDeps,
@@ -346,6 +350,8 @@ function subscribeLayoutEvents(
   api.onDidActivePanelChange((activePanelEvent) => {
     const panel = activePanelEvent.panel;
     if (!panel) return;
+    // A right tab activated while we add or remove the right panels is not a user choice.
+    if (syncingRightRef.current && panel.id.startsWith('right:')) return;
     if (!notifyActiveTab(panel.id, 'right:', activeRightTabRef, onActiveRightTabChangeRef)) {
       notifyActiveTab(panel.id, 'bottom:', activeBottomTabRef, onActiveBottomTabChangeRef);
     }

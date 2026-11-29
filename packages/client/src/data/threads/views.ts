@@ -122,7 +122,24 @@ const ACTIVITY_VISIBLE = new Set([
 ]);
 
 /** How many threads the sidebar Activity section shows. */
-const ACTIVITY_LIMIT = 5;
+export const ACTIVITY_LIMIT = 10;
+
+/**
+ * How the Activity section orders its threads: by last activity (running
+ * threads first), by creation (newest first) or by title.
+ */
+export type ActivitySort = 'activity' | 'created' | 'title';
+
+const ACTIVITY_COMPARATORS: Record<ActivitySort, (a: Thread, b: Thread) => number> = {
+  activity: (a, b) => {
+    const aRunning = a.status === 'running';
+    const bRunning = b.status === 'running';
+    if (aRunning !== bRunning) return aRunning ? -1 : 1;
+    return threadActivityTime(b) - threadActivityTime(a);
+  },
+  created: (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+  title: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }),
+};
 
 /** The Activity section's threads, and how many qualified before the limit. */
 interface ActivityThreads {
@@ -137,6 +154,7 @@ interface ActivityThreads {
  */
 export function selectActivityThreads(
   threads: readonly Thread[],
+  sort: ActivitySort = 'activity',
   limit = ACTIVITY_LIMIT,
 ): ActivityThreads {
   const seen = new Set<string>();
@@ -148,11 +166,6 @@ export function selectActivityThreads(
     seen.add(thread.id);
     visible.push(thread);
   }
-  visible.sort((a, b) => {
-    const aRunning = a.status === 'running';
-    const bRunning = b.status === 'running';
-    if (aRunning !== bRunning) return aRunning ? -1 : 1;
-    return threadActivityTime(b) - threadActivityTime(a);
-  });
+  visible.sort(ACTIVITY_COMPARATORS[sort]);
   return { threads: visible.slice(0, limit), totalCount: visible.length };
 }

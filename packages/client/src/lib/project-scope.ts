@@ -1,4 +1,5 @@
-import type { ParsedRoute } from '@/hooks/route-parser';
+import { parseRoute, type ParsedRoute } from '@/hooks/route-parser';
+import { LEFT_VIEW_ROUTES, leftViewOf } from '@/lib/left-view';
 
 /**
  * The project scope: the projects the app is narrowed to, or every project
@@ -81,6 +82,34 @@ export function scopedViewPath(view: string, projects: readonly string[] | strin
   const queryAt = view.indexOf('?');
   const pathname = queryAt === -1 ? view : view.slice(0, queryAt);
   return pathname + withProjects(queryAt === -1 ? '' : view.slice(queryAt), projectIds);
+}
+
+/**
+ * Where to go when the picked projects leave out the project of the page that
+ * is open, so nothing of that project stays on screen: the board that was
+ * beside the thread, for the pick; the same page of the one picked project
+ * (its settings page, workflows, designs, or the project itself); or the
+ * start, when several are picked and no board is open.
+ */
+export function pathForPick(
+  pathname: string,
+  search: string,
+  projectIds: readonly string[],
+): string {
+  const beside = leftViewOf(pathname, search).view;
+  if (beside !== 'threads') return scopedViewPath(LEFT_VIEW_ROUTES[beside], projectIds);
+  if (projectIds.length !== 1) return '/';
+  const route = parseRoute(pathname);
+  const base = `/projects/${projectIds[0]}`;
+  if (route.settingsPage) return `${base}/settings/${route.settingsPage}`;
+  if (route.workflowsProjectId) return `${base}/workflows`;
+  if (route.designsList || route.designId) return `${base}/designs`;
+  return base;
+}
+
+/** Whether the page at `route` belongs to a project that the pick leaves out. */
+export function pickLeavesOutPage(route: ParsedRoute, projectIds: readonly string[]): boolean {
+  return route.projectId !== null && projectIds.length > 0 && !projectIds.includes(route.projectId);
 }
 
 interface SyncInput {

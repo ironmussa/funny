@@ -81,3 +81,49 @@ test('real Dockview switches review tabs and restores the saved layout', async (
     expect(screen.getByText('Commit buttons')).toBeVisible();
   }, WAIT);
 }, 20_000);
+
+test('closing and reopening the right pane keeps the selected review tab', async () => {
+  const onActiveRightTabChange = vi.fn();
+  function Workspace() {
+    const [activeTab, setActiveTab] = useState('graph');
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen((o) => !o)}>
+          toggle review
+        </button>
+        <DockviewLayout
+          left={<div>Sidebar</div>}
+          center={<div>Thread content</div>}
+          rightTabs={[
+            { id: 'changes', title: 'Changes', content: <div>Commit buttons</div> },
+            { id: 'graph', title: 'History', content: <div>Commit history</div> },
+            { id: 'ci', title: 'Actions', content: <div>Workflow runs</div> },
+          ]}
+          activeRightTab={activeTab}
+          onActiveRightTabChange={(id) => {
+            setActiveTab(id);
+            onActiveRightTabChange(id);
+          }}
+          rightPaneOpen={open}
+        />
+      </>
+    );
+  }
+  render(<Workspace />);
+
+  expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
+  await waitFor(() => expect(screen.getByText('Commit history')).toBeVisible(), WAIT);
+  onActiveRightTabChange.mockClear();
+
+  // Close: dockview activates a neighbour of each active panel it closes.
+  fireEvent.click(screen.getByText('toggle review'));
+  await waitFor(() => expect(screen.queryByText('Commit history')).toBeNull(), WAIT);
+  // Reopen: dockview activates each panel it adds.
+  fireEvent.click(screen.getByText('toggle review'));
+  await waitFor(() => {
+    expect(screen.getByText('Commit history')).toBeVisible();
+    expect(screen.getByText('Workflow runs')).not.toBeVisible();
+  }, WAIT);
+  expect(onActiveRightTabChange).not.toHaveBeenCalled();
+}, 20_000);

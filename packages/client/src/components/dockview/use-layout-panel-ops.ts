@@ -17,6 +17,16 @@ import { readStoredSize, writeStoredSize } from './layout-storage';
 import type { BottomTabSpec } from './types';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
 
+/** Runs `fn` with `flag` set, so the activations it causes are not reported as user choices. */
+function whileSyncing(flag: { current: boolean }, fn: () => void): void {
+  flag.current = true;
+  try {
+    fn();
+  } finally {
+    flag.current = false;
+  }
+}
+
 /** Imperative add/remove/resize operations on DockviewLayout's right, browser
  *  and bottom panels. */
 export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undefined) {
@@ -50,54 +60,66 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
   // panel side actually triggered a spurious shell-level resize that MOVED
   // the sidebar on every toggle. Removed.)
 
+  /** True while the right panels are added or removed programmatically.
+   *  Dockview activates each panel it adds, and a neighbour of each active
+   *  panel it closes; those activations are not the user's choice and must not
+   *  be reported as a tab change (they overwrote the stored review sub-tab, so
+   *  closing and reopening the review pane lost the selected tab). */
+  const syncingRightRef = useRef(false);
+
   // ── Right-pane management ──
   const addRightPanels = useCallback(
     (api: DockviewApi, widthOverride?: number) => {
-      const desiredWidth =
-        widthOverride ?? readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidthRef.current;
-      const tabs = rightTabsRef.current;
-      if (tabs && tabs.length > 0) {
-        let firstPanel: IDockviewPanel | null = null;
-        for (let i = 0; i < tabs.length; i++) {
-          const tab = tabs[i];
+      whileSyncing(syncingRightRef, () => {
+        const desiredWidth =
+          widthOverride ?? readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidthRef.current;
+        const tabs = rightTabsRef.current;
+        if (tabs && tabs.length > 0) {
+          let firstPanel: IDockviewPanel | null = null;
+          for (let i = 0; i < tabs.length; i++) {
+            const tab = tabs[i];
+            const panel = api.addPanel({
+              id: rightPanelId(tab.id),
+              component: 'right-tab',
+              tabComponent: 'right-tab',
+              title: tab.title,
+              params: { hostId: rightPanelId(tab.id) },
+              position:
+                i === 0
+                  ? // ABSOLUTE 'right' — lands at the root grid edge so the
+                    // right group spans full height, even next to the bottom
+                    // (terminals) group below center.
+                    { direction: 'right' }
+                  : { direction: 'within', referencePanel: rightPanelId(tabs[0].id) },
+              initialWidth: i === 0 ? desiredWidth : undefined,
+              renderer: 'always',
+            });
+            if (i === 0) firstPanel = panel;
+          }
+          if (firstPanel) {
+            const desired = activeRightTabRef.current ?? tabs[0].id;
+            const target = api.getPanel(rightPanelId(desired));
+            target?.api.setActive();
+          }
+        } else if (right !== undefined) {
           const panel = api.addPanel({
-            id: rightPanelId(tab.id),
-            component: 'right-tab',
-            tabComponent: 'right-tab',
-            title: tab.title,
-            params: { hostId: rightPanelId(tab.id) },
-            position:
-              i === 0
-                ? // ABSOLUTE 'right' — lands at the root grid edge so the
-                  // right group spans full height, even next to the bottom
-                  // (terminals) group below center.
-                  { direction: 'right' }
-                : { direction: 'within', referencePanel: rightPanelId(tabs[0].id) },
-            initialWidth: i === 0 ? desiredWidth : undefined,
-            renderer: 'always',
+            id: PANEL_RIGHT,
+            component: PANEL_RIGHT,
+            title: 'Review',
+            position: { direction: 'right' },
+            initialWidth: desiredWidth,
           });
-          if (i === 0) firstPanel = panel;
+          hideHeader(panel);
         }
-        if (firstPanel) {
-          const desired = activeRightTabRef.current ?? tabs[0].id;
-          const target = api.getPanel(rightPanelId(desired));
-          target?.api.setActive();
-        }
-      } else if (right !== undefined) {
-        const panel = api.addPanel({
-          id: PANEL_RIGHT,
-          component: PANEL_RIGHT,
-          title: 'Review',
-          position: { direction: 'right' },
-          initialWidth: desiredWidth,
-        });
-        hideHeader(panel);
-      }
+      });
     },
     [activeRightTabRef, hideHeader, initialRightWidthRef, right, rightTabsRef],
   );
 
-  const removeRightPanels = useCallback((api: DockviewApi) => closeRightPanels(api), []);
+  const removeRightPanels = useCallback(
+    (api: DockviewApi) => whileSyncing(syncingRightRef, () => closeRightPanels(api)),
+    [],
+  );
 
   // ── Browser-panel management ──
   /** Add the browser panel to the right of center (between center and right). */
@@ -257,6 +279,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     hideHeader,
     isAnimatingRef,
     suppressCloseRef,
+    syncingRightRef,
     addRightPanels,
     removeRightPanels,
     addBrowserPanel,

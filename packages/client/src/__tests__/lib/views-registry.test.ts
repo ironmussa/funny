@@ -6,6 +6,7 @@ import {
   boardViewOf,
   resolveActiveView,
   reviewTabFor,
+  showsNavigator,
   viewAcceptsDock,
   viewDef,
   viewHasNavigator,
@@ -43,17 +44,19 @@ describe('view registry', () => {
     }
   });
 
-  test('the board views share one definition', () => {
+  test('the board views share their docks and review tabs; the factory adds its lanes', () => {
     const boards = (['inbox', 'kanban', 'factory'] as const).map((id) => {
       const def = viewDef(id);
       if (def.kind !== 'composed') throw new Error(`${id} is not composed`);
       return def;
     });
+    const [inbox, kanban, factory] = boards;
     for (const b of boards) {
       expect(b.board).toBe(true);
-      expect(b.docks).toEqual(boards[0]!.docks);
-      expect(b.reviewTabs).toEqual(boards[0]!.reviewTabs);
+      expect(b.reviewTabs).toEqual(inbox!.reviewTabs);
     }
+    expect(kanban!.docks).toEqual(inbox!.docks);
+    expect(factory!.docks).toEqual([...inbox!.docks, 'lanes']);
   });
 
   test('single views accept no dock; board views refuse tests', () => {
@@ -63,12 +66,39 @@ describe('view registry', () => {
     expect(viewAcceptsDock(viewDef('threads'), 'tests')).toBe(true);
   });
 
+  test('only the factory accepts the lanes dock, and opens it by default', () => {
+    const factory = viewDef('factory');
+    expect(viewAcceptsDock(factory, 'lanes')).toBe(true);
+    expect(factory.kind === 'composed' && factory.defaultDocks).toEqual(['lanes']);
+    for (const id of ['threads', 'grid', 'inbox', 'kanban', 'analytics'] as const) {
+      const view = viewDef(id);
+      expect(viewAcceptsDock(view, 'lanes')).toBe(false);
+      if (view.kind === 'composed') expect(view.defaultDocks).toEqual([]);
+    }
+  });
+
   test('the composed views and the settings have a navigator; workflows and analytics none', () => {
     expect(viewHasNavigator(viewDef('threads'))).toBe(true);
     expect(viewHasNavigator(viewDef('factory'))).toBe(true);
     expect(viewHasNavigator(viewDef('project-settings'))).toBe(true);
     expect(viewHasNavigator(viewDef('workflows'))).toBe(false);
     expect(viewHasNavigator(viewDef('analytics'))).toBe(false);
+  });
+
+  test('the tests fill the window like a board: no navigator beside them', () => {
+    expect(showsNavigator(resolveActiveView(inputs()))).toBe(true);
+    expect(showsNavigator(resolveActiveView(inputs({ testRunnerOpen: true })))).toBe(false);
+    expect(
+      showsNavigator(resolveActiveView(inputs({ testRunnerOpen: true, liveColumnsOpen: true }))),
+    ).toBe(false);
+    // A board view does not accept the tests: the flag is ignored there.
+    expect(
+      showsNavigator(
+        resolveActiveView(
+          inputs({ testRunnerOpen: true, leftView: { view: 'kanban', fillsWindow: false } }),
+        ),
+      ),
+    ).toBe(true);
   });
 
   test('board views show no stash or worktrees tab and fall back to their first tab', () => {

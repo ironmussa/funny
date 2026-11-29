@@ -2,16 +2,15 @@ import { FlaskConical, Globe, Terminal } from 'lucide-react';
 import { memo, startTransition, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { StartupCommandsPopover } from '@/components/thread/header/StartupCommandsPopover';
 import { Button } from '@/components/ui/button';
 import { ShortcutHint } from '@/components/ui/kbd';
-import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjects } from '@/data/projects/hooks';
 import { useActiveView } from '@/hooks/use-active-view';
 import { usePanelParam } from '@/hooks/use-panel-param';
 import { usePreviewWindow } from '@/hooks/use-preview-window';
 import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
+import { useViewSwitch } from '@/hooks/use-view-switch';
 import * as variant from '@/lib/thread-variant';
 import {
   TOOL_DOCKS,
@@ -20,7 +19,7 @@ import {
   findToolPanel,
   type ToolPanelDef,
 } from '@/lib/tool-panels/registry';
-import { cn, resolveThreadBranch } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import { viewAcceptsDock } from '@/lib/views/registry';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
@@ -130,31 +129,6 @@ function PanelButton({
   );
 }
 
-function TestsButton({ disabled }: { disabled?: boolean }) {
-  const { t } = useTranslation();
-  const testRunnerOpen = useUIStore((s) => s.testRunnerOpen);
-  const setTestRunnerOpen = useUIStore((s) => s.setTestRunnerOpen);
-  const setPanelParam = usePanelParam();
-  return (
-    <RailButton
-      active={testRunnerOpen}
-      testId="tool-rail-tests"
-      ariaLabel={t('tests.title', 'Tests')}
-      disabled={disabled}
-      onClick={() =>
-        startTransition(() => {
-          const opening = !testRunnerOpen;
-          setTestRunnerOpen(opening);
-          setPanelParam(opening ? 'tests' : null);
-        })
-      }
-      label={t('tests.title', 'Tests')}
-    >
-      <FlaskConical className="icon-base" />
-    </RailButton>
-  );
-}
-
 function TerminalButton({ projectId, disabled }: { projectId: string; disabled?: boolean }) {
   const { t } = useTranslation();
   const worktreePath = useThreadWorktreePath();
@@ -212,6 +186,31 @@ function BrowserButton({ disabled }: { disabled?: boolean }) {
   );
 }
 
+/**
+ * The test runner. It fills the navigator and the main dock as a view of its
+ * own (`?panel=tests`), so the icon goes through the view switcher: it opens
+ * the tests, and pressed again goes back to the threads.
+ */
+function TestsButton({ disabled }: { disabled?: boolean }) {
+  const { t } = useTranslation();
+  const { active, open } = useViewSwitch();
+  const isOpen = active === 'tests';
+  const title = t('tests.title', 'Tests');
+  return (
+    <RailButton
+      active={isOpen}
+      testId="tool-rail-tests"
+      ariaLabel={title}
+      // Never disabled while open, so the tests can always be left from here.
+      disabled={disabled && !isOpen}
+      onClick={() => open(isOpen ? 'threads' : 'tests')}
+      label={title}
+    >
+      <FlaskConical className="icon-base" />
+    </RailButton>
+  );
+}
+
 /** One dock's rail icon, drawn by the store that keeps its open state. */
 function DockButton({
   dock,
@@ -226,7 +225,8 @@ function DockButton({
   noTools: boolean;
   threadId: string | null | undefined;
 }) {
-  const disabled = noTools || !dock.isAvailable(ctx);
+  // A view-wide dock (the factory's lanes) needs no thread or project.
+  const disabled = (noTools && !dock.viewWide) || !dock.isAvailable(ctx);
   switch (dock.owner) {
     case 'panels': {
       const panel = findToolPanel(dock.id);
@@ -252,8 +252,7 @@ function DockButton({
  * The tool rail (openspec `tool-panels`, `composed-views`): a column of icons
  * at the right edge of the window, holding only tool docks: the ones the
  * active view accepts, from the dock catalog. The panel icons open, switch or
- * close the right panel; below them, the test runner, terminal, startup
- * commands and browser. The views are in the global sidebar.
+ * close the right panel; below them, the tests, the terminal and the browser. The views are in the global sidebar.
  * Rendered inside a `ThreadProvider` for the thread the right pane acts on.
  */
 export const ToolRail = memo(function ToolRail({
@@ -268,14 +267,10 @@ export const ToolRail = memo(function ToolRail({
   const threadStatus = useThreadSelector((thread) => thread?.status);
   const rightPanel = useUIStore(selectRightPanel);
   const threadId = useThreadId();
-  const threadBranch = useThreadSelector((thread) =>
-    thread ? resolveThreadBranch(thread) : undefined,
-  );
   // The rail keeps one shape: every icon is always there, and one that does
   // not apply (a scratch thread's review, a thread still setting up) is
   // disabled. Adding and removing icons made the rail jump on every switch.
   const noTools = viewsOnly || threadStatus === 'setting_up';
-  const noProjectTools = noTools || ctx.scratch || !ctx.projectId;
   // The dock icons follow the active view (openspec `composed-views`): only
   // the docks it accepts, and none in a single view.
   const activeView = useActiveView().def;
@@ -308,17 +303,8 @@ export const ToolRail = memo(function ToolRail({
       {!singleView && (
         <>
           {railDocks.filter((dock) => dock.owner === 'panels').map(dockButton)}
-          <Separator className="my-1 w-6" />
           {tests && dockButton(tests)}
           {terminal && dockButton(terminal)}
-          {terminal && (
-            <StartupCommandsPopover
-              projectId={ctx.projectId ?? ''}
-              threadId={threadId ?? undefined}
-              worktreeBranch={threadBranch ?? undefined}
-              disabled={noProjectTools}
-            />
-          )}
           {browser && dockButton(browser)}
         </>
       )}

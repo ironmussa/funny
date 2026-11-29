@@ -2,6 +2,7 @@ import {
   Activity,
   FlaskConical,
   FolderTree,
+  GitBranch,
   GitCompare,
   Globe,
   type LucideIcon,
@@ -21,7 +22,7 @@ import {
 /** Where a panel opens. `bottom` joins when the terminal becomes a registry entry. */
 export type ToolPanelLocation = 'right';
 
-export type RightPanelId = 'review' | 'files' | 'comments' | 'activity';
+export type RightPanelId = 'review' | 'files' | 'comments' | 'activity' | 'lanes';
 export type ToolPanelId = RightPanelId;
 
 /** What a panel's availability depends on, for the open thread or project. */
@@ -54,6 +55,11 @@ export interface ToolPanelDef {
    * own ⋮ menu already opens (comments, activity).
    */
   inRail: boolean;
+  /**
+   * It lists the view's own data, not the open thread's or project's (the
+   * factory's lanes): it stays enabled with nothing open.
+   */
+  viewWide?: boolean;
   isAvailable: (ctx: ToolPanelContext) => boolean;
 }
 
@@ -104,6 +110,17 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     inRail: false,
     isAvailable: () => true,
   },
+  {
+    id: 'lanes',
+    location: 'right',
+    icon: GitBranch,
+    titleKey: 'factoryView.lanes',
+    titleFallback: 'Lanes',
+    urlParam: true,
+    inRail: true,
+    viewWide: true,
+    isAvailable: () => true,
+  },
 ];
 
 const BY_ID = new Map(TOOL_PANELS.map((p) => [p.id, p]));
@@ -140,6 +157,7 @@ export interface ToolDockDef {
   titleFallback: string;
   altKey?: string;
   inRail: boolean;
+  viewWide?: boolean;
   isAvailable: (ctx: ToolPanelContext) => boolean;
 }
 
@@ -160,6 +178,7 @@ export const TOOL_DOCKS: readonly ToolDockDef[] = [
     icon: FlaskConical,
     titleKey: 'tests.title',
     titleFallback: 'Tests',
+    // It replaces the main dock; its rail icon opens and leaves it (`ToolRail`).
     inRail: true,
     isAvailable: projectTools,
   },

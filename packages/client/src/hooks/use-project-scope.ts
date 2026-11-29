@@ -2,7 +2,13 @@ import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { parseRoute } from '@/hooks/route-parser';
-import { projectsOf, scopedViewOf, withProjects } from '@/lib/project-scope';
+import {
+  pathForPick,
+  pickLeavesOutPage,
+  projectsOf,
+  scopedViewOf,
+  withProjects,
+} from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
@@ -23,7 +29,8 @@ export interface ProjectScope {
   /**
    * Narrows to some projects, or to every project (none). On a scoped view it
    * rewrites the query (`?projects=a,b`), and replaces the history entry unless
-   * `push` is set.
+   * `push` is set. On a page of a project the pick leaves out, it leaves that
+   * page (`pathForPick`), as a history entry.
    */
   setProjectIds: (projectIds: readonly string[], options?: SetScopeOptions) => void;
   /** Narrows to one project, or to every project (null). */
@@ -47,14 +54,20 @@ export function useProjectScope(): ProjectScope {
   const setProjectIds = useCallback<ProjectScope['setProjectIds']>(
     (next, options) => {
       useSidebarProjectStore.getState().setProjectIds(next);
-      if (!view) return;
+      if (!view) {
+        // A page of a project the pick leaves out would keep showing that
+        // project (its thread, its issues, its terminal): leave it.
+        if (pickLeavesOutPage(route, next))
+          navigate(buildPath(pathForPick(pathname, search, next)));
+        return;
+      }
       const query = options?.search ? `?${options.search}` : search;
       navigate(
         { pathname: buildPath(view), search: withProjects(query, next), hash },
         { replace: !options?.push },
       );
     },
-    [view, search, hash, navigate],
+    [view, route, pathname, search, hash, navigate],
   );
   const setProjectId = useCallback<ProjectScope['setProjectId']>(
     (next, options) => setProjectIds(next ? [next] : [], options),

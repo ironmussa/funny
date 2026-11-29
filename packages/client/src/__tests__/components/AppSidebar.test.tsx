@@ -57,7 +57,15 @@ function renderSidebar(route: string) {
   );
 }
 
-const view = (id: string) => screen.getByTestId(`app-sidebar-view-${id}`);
+const MORE_VIEWS = ['analytics', 'workflows'];
+/** A view's entry; one under More opens that sub menu first. */
+const view = (id: string) => {
+  const testId = `app-sidebar-view-${id}`;
+  if (MORE_VIEWS.includes(id) && !screen.queryByTestId(testId)) {
+    fireEvent.click(screen.getByTestId('app-sidebar-more'));
+  }
+  return screen.getByTestId(testId);
+};
 const isActive = (id: string) => view(id).getAttribute('data-active') === 'true';
 
 // cmdk scrolls the highlighted choice into view, which the test DOM does not implement.
@@ -147,8 +155,31 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('nav-state')).toHaveTextContent('{"viewSwitch":true}');
   });
 
-  test('holds the preferences and the user menu', () => {
+  test('analytics and workflows are a sub menu under More; the tests are in the tool rail', () => {
+    useSidebarProjectStore.getState().setProjectId('p1');
     renderSidebar('/');
+    expect(screen.queryByTestId('app-sidebar-view-analytics')).toBeNull();
+    fireEvent.click(screen.getByTestId('app-sidebar-more'));
+    expect(screen.queryByTestId('app-sidebar-view-tests')).toBeNull();
+    expect(screen.getByTestId('app-sidebar-view-workflows')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('app-sidebar-view-analytics'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
+    // Open while one of its views is shown.
+    expect(screen.getByTestId('app-sidebar-more')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('folded to icons, More opens its views beside the sidebar', () => {
+    document.cookie = 'sidebar_state=false; path=/';
+    renderSidebar('/');
+    fireEvent.click(screen.getByTestId('app-sidebar-more'));
+    fireEvent.click(screen.getByTestId('app-sidebar-view-analytics'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
+  });
+
+  test('opens the preferences from the user menu', () => {
+    renderSidebar('/');
+    expect(screen.queryByTestId('app-sidebar-preferences')).toBeNull();
+    fireEvent.click(screen.getByTestId('app-sidebar-user-menu'));
     fireEvent.click(screen.getByTestId('app-sidebar-preferences'));
     expect(screen.getByTestId('location')).toHaveTextContent('/preferences/general');
     expect(screen.getByTestId('app-sidebar-user-menu')).toHaveTextContent('Ana Ruiz');
@@ -229,23 +260,29 @@ describe('AppSidebar', () => {
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1', 'p2']);
     });
 
-    test('workflows and the project settings need exactly one picked project', () => {
+    test('a pick that leaves out the open thread closes it, back to the board', () => {
+      useSidebarProjectStore.getState().setProjectId('p1');
+      renderSidebar('/projects/p1/threads/t1?left=factory&panel=review');
+      openMenu();
+      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
+      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'));
+      expect(screen.getByTestId('location').textContent).toBe('/factory?projects=p2');
+      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
+    });
+
+    test('workflows need exactly one picked project', () => {
       useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
       renderSidebar('/');
       expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
-      openMenu();
-      expect(screen.getByTestId('app-sidebar-project-settings')).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
     });
 
-    test("the project's settings open from its menu, and only with a project picked", () => {
+    test("each project's settings open from its icon, without picking it", () => {
       useSidebarProjectStore.getState().setProjectId('p1');
       renderSidebar('/');
       openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-settings'));
-      expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/settings/general');
+      fireEvent.click(screen.getByTestId('app-sidebar-project-settings-p2'));
+      expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/settings/general');
+      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
     });
 
     test('workflows are offered only with a project picked', () => {

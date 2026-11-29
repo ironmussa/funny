@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { viewDef } from '@/lib/views/registry';
-import { planViewEntry, type ViewEntry } from '@/lib/views/workspace-plan';
+import { locationBelongsToView, planViewEntry, type ViewEntry } from '@/lib/views/workspace-plan';
 
 const entry = (patch: Partial<ViewEntry>): ViewEntry => ({
   from: viewDef('threads'),
@@ -14,7 +14,37 @@ const entry = (patch: Partial<ViewEntry>): ViewEntry => ({
   ...patch,
 });
 
+/** The factory's default docks, already shown: a workspace saved after a first visit. */
+const SHOWN = ['lanes'] as const;
+
 describe('planViewEntry', () => {
+  describe("the factory's lanes open by default", () => {
+    test('on a first visit, from the switcher or a link', () => {
+      expect(planViewEntry(entry({})).openDocks).toEqual(['lanes']);
+      expect(planViewEntry(entry({ fromSwitcher: false })).openDocks).toEqual(['lanes']);
+    });
+
+    test('on a workspace saved before the view had defaults, once', () => {
+      const plan = planViewEntry(entry({ saved: { location: '/factory', docks: ['review'] } }));
+      expect(plan.openDocks).toEqual(['review', 'lanes']);
+      expect(plan.closeDocks).toEqual([]);
+    });
+
+    test('not again once shown: closing them is remembered', () => {
+      const saved = { location: '/factory', docks: [], defaults: ['lanes'] as const };
+      expect(planViewEntry(entry({ saved })).openDocks).toEqual([]);
+      expect(planViewEntry(entry({ saved, open: ['lanes'] })).closeDocks).toEqual(['lanes']);
+    });
+
+    test('another board has none, and closes them on entry', () => {
+      const plan = planViewEntry(
+        entry({ to: viewDef('kanban'), location: '/kanban', open: ['lanes'] }),
+      );
+      expect(plan.openDocks).toEqual([]);
+      expect(plan.closeDocks).toEqual(['lanes']);
+    });
+  });
+
   test('leave the factory and come back: same thread, docks and sub-tab', () => {
     const plan = planViewEntry(
       entry({
@@ -22,6 +52,7 @@ describe('planViewEntry', () => {
           location: '/projects/p/threads/t?left=factory',
           docks: ['review', 'terminal'],
           reviewSubTab: 'ci',
+          defaults: SHOWN,
         },
         open: ['tests'],
       }),
@@ -35,7 +66,9 @@ describe('planViewEntry', () => {
   });
 
   test('a dock the next view does not accept closes on the first visit', () => {
-    const plan = planViewEntry(entry({ open: ['review', 'tests'] }));
+    const plan = planViewEntry(
+      entry({ to: viewDef('kanban'), location: '/kanban', open: ['review', 'tests'] }),
+    );
     expect(plan).toEqual({ openDocks: [], closeDocks: ['tests'] });
   });
 
@@ -71,7 +104,11 @@ describe('planViewEntry', () => {
       entry({
         fromSwitcher: false,
         atHome: false,
-        saved: { location: '/projects/p/threads/a?left=factory', docks: ['review'] },
+        saved: {
+          location: '/projects/p/threads/a?left=factory',
+          docks: ['review'],
+          defaults: SHOWN,
+        },
         location: '/projects/p/threads/b?left=factory&panel=files',
         open: ['files', 'tests'],
       }),
@@ -118,7 +155,11 @@ describe('planViewEntry', () => {
   });
 
   describe('keeps the project scope the view was entered with', () => {
-    const saved = (location: string) => ({ location, docks: ['review' as const] });
+    const saved = (location: string) => ({
+      location,
+      docks: ['review' as const],
+      defaults: SHOWN,
+    });
 
     test('a board saved for every project does not undo the picked project', () => {
       const plan = planViewEntry(
@@ -154,5 +195,39 @@ describe('planViewEntry', () => {
       );
       expect(plan.navigateTo).toBeUndefined();
     });
+  });
+});
+
+// Regression: leaving the inbox saved the next URL (`/analytics`, or the thread
+// the user went back to) as the inbox's location, since the inbox flag was
+// still set in the first render of that URL; entering the inbox again went there.
+describe('locationBelongsToView', () => {
+  test('a URL that names a single view belongs to no composed view', () => {
+    for (const url of [
+      '/analytics?projects=p1',
+      '/projects/p1/workflows',
+      '/preferences/general',
+    ]) {
+      expect(locationBelongsToView('inbox', url)).toBe(false);
+      expect(locationBelongsToView('threads', url)).toBe(false);
+    }
+  });
+
+  test("a board's route belongs only to that board", () => {
+    expect(locationBelongsToView('inbox', '/inbox')).toBe(true);
+    expect(locationBelongsToView('inbox', '/kanban?projects=p1')).toBe(false);
+    expect(locationBelongsToView('threads', '/kanban')).toBe(false);
+    expect(locationBelongsToView('grid', '/grid')).toBe(true);
+  });
+
+  test('a thread belongs to a board only when opened from it', () => {
+    expect(locationBelongsToView('inbox', '/projects/p1/threads/t1')).toBe(false);
+    expect(locationBelongsToView('inbox', '/projects/p1/threads/t1?left=inbox')).toBe(true);
+    expect(locationBelongsToView('threads', '/projects/p1/threads/t1?left=inbox')).toBe(false);
+  });
+
+  test('a thread belongs to the view it is open in', () => {
+    expect(locationBelongsToView('threads', '/projects/p1/threads/t1')).toBe(true);
+    expect(locationBelongsToView('factory', '/projects/p1/threads/t1?left=factory')).toBe(true);
   });
 });

@@ -21,8 +21,8 @@ interface Props {
 }
 
 /**
- * The "Activity" pane at the top of AppSidebar — own scroll area with a sticky
- * collapsible container (matches Quick Chats section behavior).
+ * The "Activity" pane of the thread list: the most recent threads of the
+ * projects in scope, in its own scroll area filling the space above Quick Chats.
  */
 export function SidebarThreadsSection({
   scrollRef,
@@ -37,7 +37,7 @@ export function SidebarThreadsSection({
     <Collapsible
       open={isExpanded}
       onOpenChange={setIsExpanded}
-      className={cn('flex shrink-0 flex-col contain-paint', isExpanded && 'max-h-[40%] min-h-20')}
+      className={cn('flex shrink-0 flex-col contain-paint', isExpanded && 'min-h-20 flex-1')}
     >
       <CollapsibleTrigger asChild>
         <button

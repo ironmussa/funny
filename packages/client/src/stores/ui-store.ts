@@ -578,7 +578,8 @@ function navigationActions(set: SetUIState, get: GetUIState) {
         allThreadsProjectId: null,
         automationInboxOpen: false,
         addProjectOpen: false,
-        openPanels: withRightClosed(get().openPanels),
+        // The open tool panels stay: the review, files and factory panels
+        // follow the project, which the composer keeps.
         testRunnerOpen: false,
       }));
       clearSelectedThread();

@@ -10,8 +10,8 @@ import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
 import type { DockId } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
-import { type ComposedViewId, type ViewDef } from '@/lib/views/registry';
-import { planViewEntry, unacceptedDocks } from '@/lib/views/workspace-plan';
+import { type ComposedViewId, type ViewDef, withoutTestsView } from '@/lib/views/registry';
+import { locationBelongsToView, planViewEntry, unacceptedDocks } from '@/lib/views/workspace-plan';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { closeDock, openDock, type DockScope } from '@/stores/dock-state';
 import { useTerminalStore } from '@/stores/terminal-store';
@@ -98,10 +98,15 @@ export function useViewWorkspaces(): void {
       // A dock the view does not accept never stays open (a link, a shortcut).
       const refused = unacceptedDocks(view.def, open);
       for (const dock of refused) closeDock(dock, scope);
+      // The URL of the view being entered, before its flag is set: not ours.
+      if (!locationBelongsToView(view.def.id, here)) return;
+      // The tests are a view of their own, opened from the tool rail:
+      // the view under them does not keep them.
       save(view.def.id, {
-        location: here,
-        docks: open.filter((dock) => !refused.includes(dock)),
+        location: withoutTestsView(here),
+        docks: open.filter((dock) => dock !== 'tests' && !refused.includes(dock)),
         reviewSubTab,
+        defaults: view.def.defaultDocks,
       });
       return;
     }
@@ -113,10 +118,12 @@ export function useViewWorkspaces(): void {
       committed.current = view.def;
       const to = view.def;
       if (to.kind !== 'composed') return;
+      // A location saved by an older build in the race above is not restored.
+      const saved = savedWorkspace(to.id);
       const plan = planViewEntry({
         from,
         to,
-        saved: savedWorkspace(to.id),
+        saved: saved && locationBelongsToView(to.id, saved.location) ? saved : undefined,
         fromSwitcher: isViewSwitch(navigationState),
         atHome: !parseRoute(location.pathname).threadId,
         location: here,

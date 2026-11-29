@@ -106,20 +106,6 @@ export function openFileInExternalEditor(filePath: string, editor?: Editor): voi
 }
 
 /**
- * Open a directory/project in the external editor.
- * Always uses the external editor — the internal editor cannot open directories.
- */
-export function openDirectoryInEditor(dirPath: string, editor?: Editor): void {
-  const e = editor ?? useSettingsStore.getState().defaultEditor;
-  const uri = toExternalEditorUri(dirPath, e);
-  if (uri) {
-    window.location.href = uri;
-  } else {
-    api.openInEditor(dirPath, e);
-  }
-}
-
-/**
  * Open a file in the internal Monaco editor.
  * Only call this when the user explicitly requests to use the internal editor.
  */

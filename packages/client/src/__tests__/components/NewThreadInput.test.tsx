@@ -408,6 +408,16 @@ describe('NewThreadInput', () => {
     });
   });
 
+  test('keeps the right panel open when the created thread starts', async () => {
+    // Regression: creating a thread used to close the open right panel.
+    useUIStore.setState({ openPanels: { right: 'review' } });
+    renderWithProviders(<NewThreadInput projectIdOverride="p1" />);
+    fireEvent.click(screen.getByTestId('mock-workflow-submit'));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expect(useUIStore.getState().openPanels.right).toBe('review');
+  });
+
   test('does not navigate to the created thread after the form was abandoned', async () => {
     // Regression: Alt+N while "Preparing…" remounts the compose form. The old
     // in-flight create must not pull the user out of the fresh form.

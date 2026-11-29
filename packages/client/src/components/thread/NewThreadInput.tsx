@@ -122,7 +122,6 @@ export function NewThreadInput({
   const clearIssueContext = useUIStore((s) => s.clearIssueContext);
   const cancelNewThreadGlobal = useUIStore((s) => s.cancelNewThread);
   const cancelNewThread = onCancel ?? cancelNewThreadGlobal;
-  const closeRightPanel = useUIStore((s) => s.closeRightPanel);
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   const toolPermissions = useSettingsStore((s) => s.toolPermissions);
 
@@ -172,7 +171,6 @@ export function NewThreadInput({
       if (kind === 'scratch' || kind === 'normal') {
         justSubmittedRef.current = true;
       }
-      if (!isAbandoned()) closeRightPanel();
 
       if (kind === 'scratch') {
         addScratchThread(thread);
@@ -214,7 +212,6 @@ export function NewThreadInput({
       loadThreadsForProject,
       navigate,
       onCreated,
-      closeRightPanel,
       t,
       submittedPromptRef,
       submittedMetadataRef,

@@ -99,7 +99,12 @@ function TimelineComment({ comment, ctx }: { comment: PRIssueComment; ctx: Timel
       data-testid={`issue-detail-comment-${comment.id}`}
     >
       <div className="flex items-center gap-1.5 text-xs">
-        <AuthorBadge name={comment.author} avatarUrl={comment.author_avatar_url} size="xs" />
+        <AuthorBadge
+          name={comment.author}
+          avatarUrl={comment.author_avatar_url}
+          size="xs"
+          variant="plain"
+        />
         <TimeLink at={comment.created_at} url={comment.html_url} now={ctx.now} t={t} />
         {comment.author_association && comment.author_association !== 'NONE' && (
           <Badge size="xs" variant="outline">

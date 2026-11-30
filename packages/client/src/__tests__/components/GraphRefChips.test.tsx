@@ -58,6 +58,12 @@ describe('GraphRefChips', () => {
     );
   });
 
+  test('the branch name is monospace, like every other branch chip (BranchBadge)', () => {
+    renderChips({ kind: 'local', name: 'feat/mono', isCurrent: false });
+
+    expect(screen.getByText('feat/mono')).toHaveClass('font-mono');
+  });
+
   test('a branch with an open PR keeps its normal look', () => {
     const chip = renderChips({
       kind: 'local',
@@ -187,6 +193,9 @@ describe('GraphRefChips', () => {
     );
     // Inset: the refs line clips at the chip's height, so an outer ring is cut.
     expect(threadChip).toHaveClass('[box-shadow:inset_0_0_0_1.5px_var(--graph-ref-chip-outline)]');
+    // No border: a transparent one shows a rim of fill outside the outline.
+    expect(threadChip).toHaveClass('border-0');
+    expect(threadChip).not.toHaveClass('border');
     const masterChip = screen.getByTestId('graph-ref-chip-local:master');
     expect(masterChip.style.getPropertyValue('--graph-ref-chip-outline')).toBe('');
     expect(masterChip).not.toHaveClass(
@@ -221,10 +230,11 @@ describe('GraphRefChips', () => {
     expect(stack).toHaveClass('gap-[var(--graph-ref-chips-gap)]');
     for (const name of ['a', 'b', 'c']) {
       const chip = screen.getByTestId(`graph-ref-chip-local:${name}`);
-      expect(chip.style.getPropertyValue('--graph-ref-chip-height')).toBe(
+      // The chip is BranchBadge's chip, at the height the graph places its node with.
+      expect(chip.style.getPropertyValue('--branch-chip-height')).toBe(
         `${GRAPH_REF_CHIP_HEIGHT_PX}px`,
       );
-      expect(chip).toHaveClass('h-[var(--graph-ref-chip-height)]');
+      expect(chip).toHaveClass('h-[var(--branch-chip-height)]');
     }
   });
 

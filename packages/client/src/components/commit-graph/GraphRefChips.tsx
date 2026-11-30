@@ -15,6 +15,7 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { BRANCH_CHIP_CLASSES, BRANCH_CHIP_HEIGHT_PX } from '@/components/BranchBadge';
 import {
   BranchDetailCard,
   BranchDetailRow,
@@ -38,7 +39,7 @@ import { cn } from '@/lib/utils';
  * font size and the vertically centered stack drifts below the node, by more
  * with every extra chip.
  */
-export const GRAPH_REF_CHIP_HEIGHT_PX = 15;
+export const GRAPH_REF_CHIP_HEIGHT_PX = BRANCH_CHIP_HEIGHT_PX;
 export const GRAPH_REF_CHIP_GAP_PX = 4;
 
 /**
@@ -515,14 +516,17 @@ function GraphRefChip({
       // A merged PR is told by its badge and tooltip, not by fading the chip:
       // opacity would also fade the name and let the row show through.
       className={cn(
-        'inline-flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 shrink items-center gap-0.5 rounded-full bg-[color:var(--graph-ref-chip-bg)] px-1 py-px text-[color:var(--graph-ref-chip-fg)] transition-[filter] hover:brightness-90',
+        // `BranchBadge`'s chip (the shadcn badge at `text-2xs`); its padding is
+        // split with the button inside, which carries the focus ring.
+        BRANCH_CHIP_CLASSES,
+        'max-w-full gap-0.5 bg-[color:var(--graph-ref-chip-bg)] px-1 text-[color:var(--graph-ref-chip-fg)] transition-[filter] hover:brightness-90',
         // The thread's chip is outlined in a darker shade of its own color. The
         // ring is inset: the refs line clips at the chip's exact height, so an
         // outer ring would be cut at the top and bottom.
         isThreadBranch && '[box-shadow:inset_0_0_0_1.5px_var(--graph-ref-chip-outline)]',
       )}
       style={{
-        '--graph-ref-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px`,
+        '--branch-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px`,
         '--graph-ref-chip-bg': color,
         '--graph-ref-chip-fg': textColor,
         '--graph-ref-chip-outline': isThreadBranch ? darkenHex(color, 0.35) : undefined,
@@ -536,7 +540,7 @@ function GraphRefChip({
           <button
             type="button"
             className={cn(
-              'focus-visible:ring-ring/70 inline-flex min-w-0 items-center gap-0.5 rounded-full px-0.5 text-left outline-hidden focus-visible:ring-1',
+              'focus-visible:ring-ring/70 inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left outline-hidden focus-visible:ring-1',
               focusTarget ? 'cursor-pointer' : 'cursor-default',
             )}
             aria-label={
@@ -558,7 +562,8 @@ function GraphRefChip({
             {renderRefIcon(gitRef, summary)}
             <span
               className={cn(
-                'truncate text-2xs leading-tight font-medium whitespace-nowrap',
+                // A branch or tag name is a literal identifier: monospace, like `BranchBadge`.
+                'truncate font-mono text-2xs leading-tight font-medium whitespace-nowrap',
                 gitRef.kind === 'local' && gitRef.isCurrent && 'font-bold',
               )}
             >

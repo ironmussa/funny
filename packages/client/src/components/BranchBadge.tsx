@@ -1,5 +1,6 @@
 import { GitBranch } from 'lucide-react';
 
+import { badgeVariants } from '@/components/ui/badge';
 import { contrastText, darkenHex } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { branchColor } from '@/lib/graph-colors';
@@ -30,16 +31,48 @@ interface BranchBadgeProps {
   'data-testid'?: string;
 }
 
+/**
+ * Height of the `xs` chip, in px (not rem). It is the History graph's ref chip
+ * height too (`GRAPH_REF_CHIP_HEIGHT_PX`): the graph places each node at the
+ * chip's center with px arithmetic, so it must be a whole number of pixels.
+ * 16px is the shadcn badge's height at `text-2xs` (`LabelBadge`'s `h-4.5`,
+ * rounded to a whole pixel).
+ */
+export const BRANCH_CHIP_HEIGHT_PX = 16;
+
+/**
+ * The `xs` branch chip: the shadcn badge (rounded pill, `font-medium`, `gap-1`,
+ * `px-1.5`, its icon size) at the dense lists' text size, like `LabelBadge`.
+ * Shared with the History graph's ref chips (`GraphRefChips`), so a branch
+ * looks the same in every list. The chip shrinks and truncates its name,
+ * unlike a plain badge (`w-fit shrink-0`). Set `--branch-chip-height`.
+ */
+export const BRANCH_CHIP_CLASSES = cn(
+  badgeVariants({ variant: 'outline', size: 'xs' }),
+  // No border: the badge's transparent 1px border shows the fill around the
+  // inset outline of the highlighted chip (a light rim outside the ring).
+  'h-[var(--branch-chip-height)] w-auto min-w-0 shrink justify-start border-0 text-2xs',
+);
+
 const sizeStyles = {
-  // `xs` is the History tab's chip size (16px tall, `text-2xs`).
-  xs: { icon: ICON_SIZE['2xs'], text: 'text-2xs leading-none', chip: 'h-4 px-2' },
-  sm: { icon: ICON_SIZE.xs, text: 'text-xs', chip: 'px-1.5 py-px' },
-  md: { icon: ICON_SIZE.sm, text: 'text-sm', chip: 'px-2 py-0.5' },
+  xs: { icon: ICON_SIZE['2xs'], text: 'text-2xs', badge: BRANCH_CHIP_CLASSES },
+  sm: {
+    icon: ICON_SIZE.xs,
+    text: 'text-xs',
+    badge: cn(badgeVariants({ variant: 'outline', size: 'xs' }), 'py-px'),
+  },
+  md: {
+    icon: ICON_SIZE.sm,
+    text: 'text-sm',
+    badge: badgeVariants({ variant: 'outline', size: 'sm' }),
+  },
 };
 
 const BRANCH_COLOR_CLASSES =
   'bg-[color:var(--branch-badge-bg)] text-[color:var(--branch-badge-fg)]';
-const BRANCH_OUTLINE_CLASS = '[box-shadow:0_0_0_1.5px_var(--branch-badge-outline)]';
+// Inset, like the History chip's outline: an outer ring is clipped by rows
+// that cut at the chip's exact height.
+const BRANCH_OUTLINE_CLASS = '[box-shadow:inset_0_0_0_1.5px_var(--branch-badge-outline)]';
 
 /** Classes that read the branch color variables set in the chip's style. */
 function branchColorClasses(bg: string | undefined, outlined: boolean) {
@@ -68,28 +101,29 @@ export function BranchBadge({
   const chip = (
     <span
       className={cn(
-        'inline-flex min-w-0 items-center gap-1 font-mono',
-        s.text,
+        variant === 'plain' && ['inline-flex min-w-0 items-center gap-1', s.text],
         // `will-change-transform` gives the chip its own layer, which the
         // browser places on a whole pixel. The 14px root makes most row
         // offsets fractional (leading-5 = 17.5px), and without the layer the
         // background and the text round differently: the name sits up to
         // 1px off-center depending on where the row lands.
-        variant === 'badge' && ['rounded-full font-medium will-change-transform', s.chip],
+        variant === 'badge' && [
+          s.badge,
+          'w-auto min-w-0 shrink justify-start border-0 will-change-transform',
+        ],
+        // A branch name is a literal identifier: monospace.
+        'font-mono',
         className,
         // Last, so the branch color wins over a caller's color classes
         // (it used to be an inline style).
         branchColorClasses(bg, outlined),
       )}
-      style={
-        bg
-          ? {
-              '--branch-badge-bg': bg,
-              '--branch-badge-fg': contrastText(bg),
-              '--branch-badge-outline': outlined ? darkenHex(bg, 0.35) : undefined,
-            }
-          : undefined
-      }
+      style={{
+        '--branch-chip-height': size === 'xs' ? `${BRANCH_CHIP_HEIGHT_PX}px` : undefined,
+        '--branch-badge-bg': bg,
+        '--branch-badge-fg': bg ? contrastText(bg) : undefined,
+        '--branch-badge-outline': outlined && bg ? darkenHex(bg, 0.35) : undefined,
+      }}
       data-testid={testId}
       data-highlighted={highlighted || undefined}
     >

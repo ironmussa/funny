@@ -15,7 +15,6 @@ import {
   NotebookPen,
   Plus,
   Settings,
-  SlidersHorizontal,
   User,
   Workflow,
   type LucideIcon,
@@ -308,7 +307,7 @@ function ProjectChoice({
         }}
         data-testid={`app-sidebar-project-settings-${p.id}`}
       >
-        <SlidersHorizontal className="icon-sm" />
+        <Settings className="icon-sm" />
       </Button>
     </CommandItem>
   );

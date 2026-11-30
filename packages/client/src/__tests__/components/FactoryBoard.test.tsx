@@ -1430,7 +1430,7 @@ describe('FactoryLanesPane', () => {
     const row = screen.getByTestId('factory-view-lane-p1:posthog');
     expect(row).toHaveTextContent('Sync needs attention');
     expect(row).toHaveTextContent('The checks of the sync pull request #2161 fail (Semgrep).');
-    expect(screen.getByTestId('factory-view-lane-sync-pr-p1:posthog')).toHaveAttribute(
+    expect(screen.getByTestId('factory-view-lane-sync-pr-p1:posthog-external')).toHaveAttribute(
       'href',
       'https://github.com/o/r/pull/2161',
     );
@@ -1521,11 +1521,15 @@ describe('FactoryLanesPane', () => {
       },
     ];
     await renderPane();
-    expect(screen.getByTestId('factory-view-lane-finish-pr-p1:posthog')).toHaveAttribute(
+    expect(screen.getByTestId('factory-view-lane-finish-pr-p1:posthog-external')).toHaveAttribute(
       'href',
       'https://github.com/o/r/pull/2180',
     );
+    // The app's PR chip, not a text link: it opens in funny's PR view.
+    expect(screen.getByTestId('factory-view-lane-finish-pr-p1:posthog')).toHaveTextContent('#2180');
     expect(screen.queryByTestId('factory-view-lane-finish-action-p1:posthog')).toBeNull();
+    // With the final pull request open, syncing the lane with its base serves nothing.
+    expect(screen.queryByTestId('factory-view-lane-sync-action-p1:posthog')).toBeNull();
     expect(screen.queryByTestId('factory-view-lane-edit-branches-p1:posthog')).toBeNull();
   });
 

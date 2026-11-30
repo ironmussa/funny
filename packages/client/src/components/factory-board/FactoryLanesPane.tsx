@@ -19,7 +19,6 @@ import {
   AlertTriangle,
   ArrowRight,
   CircleDashed,
-  ExternalLink,
   GitMerge,
   MessageSquare,
   RefreshCw,
@@ -58,6 +57,7 @@ import {
 } from './lane-sync';
 import { LaneBranchChip } from './LaneBranchCard';
 import { LaneBranchesEditor } from './LaneBranchesEditor';
+import { LanePrBadge, laneSyncIsOffered } from './LanePrBadge';
 
 const laneKey = (lane: FactoryQueueLane) => `${lane.projectId}:${lane.name}`;
 
@@ -193,6 +193,7 @@ function LaneSyncAction({ lane }: { lane: FactoryQueueLane }) {
   const [busy, setBusy] = useState(false);
   // The factory is syncing it already, or re-runs a sync that waits for GitHub.
   if (lane.state !== 'active' || LANE_SYNC_IN_FLIGHT.has(lane.syncState)) return null;
+  if (!laneSyncIsOffered(lane)) return null;
   const retry = lane.syncState === 'needs_human';
 
   const sync = () => {
@@ -253,30 +254,6 @@ function LaneFinishAction({ lane }: { lane: FactoryQueueLane }) {
       onClick={finish}
       testId={`factory-view-lane-finish-action-${laneKey(lane)}`}
     />
-  );
-}
-
-function LanePrLink({
-  href,
-  label,
-  testId,
-}: {
-  href: string | null;
-  label: string;
-  testId: string;
-}) {
-  if (!href) return null;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 font-mono hover:underline"
-      data-testid={testId}
-    >
-      {label}
-      <ExternalLink className="icon-xs" />
-    </a>
   );
 }
 
@@ -497,20 +474,21 @@ function LaneRow({ lane, projectName }: { lane: FactoryQueueLane; projectName?: 
       {(lane.syncPrNumber !== null || lane.finishPrNumber !== null) && (
         <div className="flex flex-wrap items-center gap-2">
           {lane.syncPrNumber !== null && (
-            <LanePrLink
-              href={lane.syncPrUrl}
-              label={t('settings.projectFactoryLaneSyncPr', 'Sync PR #{{number}}', {
-                number: lane.syncPrNumber,
-              })}
+            <LanePrBadge
+              label={t('factoryView.laneSyncPr', 'Sync PR')}
+              projectId={lane.projectId}
+              prNumber={lane.syncPrNumber}
+              prUrl={lane.syncPrUrl}
               testId={`factory-view-lane-sync-pr-${key}`}
             />
           )}
           {lane.finishPrNumber !== null && (
-            <LanePrLink
-              href={lane.finishPrUrl}
-              label={t('settings.projectFactoryLaneFinishPr', 'Finish PR #{{number}}', {
-                number: lane.finishPrNumber,
-              })}
+            <LanePrBadge
+              label={t('factoryView.laneBranchFinishPr', 'Final PR')}
+              projectId={lane.projectId}
+              prNumber={lane.finishPrNumber}
+              prUrl={lane.finishPrUrl}
+              prState={lane.state === 'finished' ? 'MERGED' : 'OPEN'}
               testId={`factory-view-lane-finish-pr-${key}`}
             />
           )}

@@ -5,7 +5,7 @@
  * warning, and actions (sync/retry, finish lane, remove).
  */
 import type { FactoryLane } from '@funny/shared/contracts/factory';
-import { ExternalLink, GitMerge, RefreshCw, Trash2 } from 'lucide-react';
+import { GitMerge, RefreshCw, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,6 +19,7 @@ import {
   toastLaneFinishStarted,
   toastLaneSyncResult,
 } from '@/components/factory-board/lane-sync';
+import { LanePrBadge, laneSyncIsOffered } from '@/components/factory-board/LanePrBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LabelBadge } from '@/components/ui/label-badge';
@@ -29,37 +30,13 @@ import { toastError } from '@/lib/toast-error';
 
 import { ProjectSettingRow } from './setting-primitives';
 
-function LanePrLink({
-  href,
-  label,
-  testId,
-}: {
-  href: string | null | undefined;
-  label: string;
-  testId: string;
-}) {
-  if (!href) return null;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 font-mono hover:underline"
-      data-testid={testId}
-    >
-      {label}
-      <ExternalLink className="icon-xs" />
-    </a>
-  );
-}
-
 /** Which of a lane's actions can be taken now. */
 function laneActionsAllowed(lane: FactoryLane) {
   const inFlight = LANE_SYNC_IN_FLIGHT.has(lane.syncState);
   const hasOpenRuns = lane.openRuns.length > 0;
   const active = lane.state === 'active';
   return {
-    canSync: active && !inFlight,
+    canSync: active && !inFlight && laneSyncIsOffered(lane),
     // While the factory's agent builds the final pull request, another finish is refused.
     canFinish: active && !hasOpenRuns && lane.finishState !== 'resolving',
     canRemove: !hasOpenRuns && !inFlight,
@@ -227,20 +204,21 @@ function LaneRow({ projectId, lane }: { projectId: string; lane: FactoryLane }) 
         </LabelBadge>
 
         {lane.syncPrNumber && (
-          <LanePrLink
-            href={lane.syncPrUrl}
-            label={t('settings.projectFactoryLaneSyncPr', 'Sync PR #{{number}}', {
-              number: lane.syncPrNumber,
-            })}
+          <LanePrBadge
+            label={t('factoryView.laneSyncPr', 'Sync PR')}
+            projectId={projectId}
+            prNumber={lane.syncPrNumber}
+            prUrl={lane.syncPrUrl}
             testId={`settings-factory-lane-sync-pr-${lane.name}`}
           />
         )}
         {lane.finishPrNumber && (
-          <LanePrLink
-            href={lane.finishPrUrl}
-            label={t('settings.projectFactoryLaneFinishPr', 'Finish PR #{{number}}', {
-              number: lane.finishPrNumber,
-            })}
+          <LanePrBadge
+            label={t('factoryView.laneBranchFinishPr', 'Final PR')}
+            projectId={projectId}
+            prNumber={lane.finishPrNumber}
+            prUrl={lane.finishPrUrl}
+            prState={lane.state === 'finished' ? 'MERGED' : 'OPEN'}
             testId={`settings-factory-lane-finish-pr-${lane.name}`}
           />
         )}

@@ -1,6 +1,6 @@
 import { type DockviewApi, DockviewReact } from 'dockview-react';
 import { useTheme } from 'next-themes';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 import { PANEL_RIGHT } from '@/lib/dockview-right-panels';
@@ -14,17 +14,17 @@ import {
 } from './dockview/BottomHeaderActions';
 import {
   PANEL_BROWSER,
-  PANEL_DESKTOP,
   PANEL_CENTER,
   PANEL_LEFT,
   PANEL_TOP,
+  SIDE_DOCK_IDS,
   STORAGE_KEY_LEFT_WIDTH,
   bottomPanelId,
   rightPanelId,
 } from './dockview/layout-ids';
 import { DockPanelVisibleContext } from './dockview/panel-visibility';
 import { dockviewThemeFor } from './dockview/theme';
-import type { BottomTabSpec, RightTabSpec } from './dockview/types';
+import type { BottomTabSpec, RightTabSpec, SideDockSpec } from './dockview/types';
 import { useLayoutBottomPaneSync } from './dockview/use-layout-bottom-pane-sync';
 import { useLayoutPanelOps } from './dockview/use-layout-panel-ops';
 import { useLayoutPropRefs } from './dockview/use-layout-prop-refs';
@@ -79,12 +79,8 @@ type DockviewLayoutProps = {
   browserTitle?: string;
   /** Fires when the user clicks the browser panel's native X. */
   onBrowserClose?: () => void;
-  /** The Desktop dock — one panel with its own tab, beside the center like the browser. */
-  desktop?: ReactNode;
-  desktopOpen?: boolean;
-  desktopTitle?: string;
-  /** Fires when the user clicks the Desktop dock's native X. */
-  onDesktopClose?: () => void;
+  /** The side docks (Desktop, Files) — one panel each with its own tab, beside the center like the browser. */
+  sideDocks?: readonly SideDockSpec[];
   initialLeftWidth?: number;
   /** Where the left width is remembered: each thing the sidebar shows keeps
    *  its own (`dockview.left_width` when absent). */
@@ -100,7 +96,7 @@ const STATIC_PANEL_IDS = [
   PANEL_CENTER,
   PANEL_RIGHT,
   PANEL_BROWSER,
-  PANEL_DESKTOP,
+  ...SIDE_DOCK_IDS,
   PANEL_TOP,
 ];
 /** Renderers shared by many panels (host id from the panel's `hostId` param). */
@@ -145,10 +141,7 @@ export function DockviewLayout({
   browserOpen = false,
   browserTitle = 'Browser',
   onBrowserClose,
-  desktop,
-  desktopOpen = false,
-  desktopTitle = 'Desktop',
-  onDesktopClose,
+  sideDocks,
   initialLeftWidth = 240,
   leftWidthMode,
   initialRightWidth = 400,
@@ -178,8 +171,7 @@ export function DockviewLayout({
     bottomRightActions,
     browserTitle,
     onBrowserClose,
-    desktopTitle,
-    onDesktopClose,
+    sideDocks,
     initialLeftWidth,
     initialRightWidth,
     initialBottomHeight,
@@ -192,8 +184,16 @@ export function DockviewLayout({
   );
 
   const ops = useLayoutPanelOps(refs, right);
-  const { setBrowserDock, setDesktopDock } = ops;
-  const showsDesktop = desktopOpen && desktop !== undefined;
+  const { setBrowserDock, setSideDock } = ops;
+  // The open side docks, as a stable array that changes only when one opens or closes.
+  const openKey = (sideDocks ?? [])
+    .filter((dock) => dock.open)
+    .map((dock) => dock.id)
+    .join(',');
+  const openSideDocks = useMemo(
+    () => SIDE_DOCK_IDS.filter((id) => openKey.split(',').includes(id)),
+    [openKey],
+  );
 
   const onReady = useLayoutReady({
     apiRef,
@@ -204,22 +204,24 @@ export function DockviewLayout({
     rightPaneOpen,
     browser,
     browserOpen,
-    desktopOpen: showsDesktop,
+    openSideDocks,
     bottomPaneOpen,
     leftWidthKeyRef,
   });
 
   useLeftPaneSync(apiRef, leftPaneOpen);
 
-  // Show / hide the browser and Desktop docks when their open flag changes
+  // Show / hide the browser and the side docks when their open flag changes
   // (the first sync of a mounted layout is done by onReady).
   const showsBrowser = browserOpen && browser !== undefined;
   useEffect(() => {
     if (apiRef.current) setBrowserDock(apiRef.current, showsBrowser);
   }, [showsBrowser, setBrowserDock]);
   useEffect(() => {
-    if (apiRef.current) setDesktopDock(apiRef.current, showsDesktop);
-  }, [showsDesktop, setDesktopDock]);
+    const api = apiRef.current;
+    if (!api) return;
+    for (const id of SIDE_DOCK_IDS) setSideDock(api, id, openSideDocks.includes(id));
+  }, [openSideDocks, setSideDock]);
 
   useLayoutRightPaneSync({
     apiRef,
@@ -290,7 +292,10 @@ export function DockviewLayout({
         return host ? createPortal(tab.content, host, `bottom:${tab.id}`) : null;
       })}
       {browser !== undefined && hosts[PANEL_BROWSER] && createPortal(browser, hosts[PANEL_BROWSER])}
-      {desktop !== undefined && hosts[PANEL_DESKTOP] && createPortal(desktop, hosts[PANEL_DESKTOP])}
+      {sideDocks?.map((dock) => {
+        const host = hosts[dock.id];
+        return host ? createPortal(dock.content, host, `side:${dock.id}`) : null;
+      })}
     </>
   );
 }

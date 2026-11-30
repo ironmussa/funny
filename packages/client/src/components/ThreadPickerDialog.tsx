@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import {
   CommandDialog,
@@ -16,9 +17,7 @@ import { colorFromName } from '@/components/ui/project-chip';
 import { useProjects } from '@/data/projects/hooks';
 import { useThreadsByProject } from '@/lib/thread-selectors';
 import { cleanThreadTitle } from '@/lib/thread-title';
-import { getDisplayThreadStatus, statusConfig } from '@/lib/thread-utils';
-import { cn, resolveThreadBranch } from '@/lib/utils';
-import { useRunnerStatusStore } from '@/stores/runner-status-store';
+import { resolveThreadBranch } from '@/lib/utils';
 
 /** Return the most recent activity timestamp for a thread (completedAt > createdAt). */
 function threadActivityTime(thread: Thread): number {
@@ -66,7 +65,6 @@ function ThreadPickerDialogContent({
   const { t } = useTranslation();
   const threadsByProject = useThreadsByProject();
   const projects = useProjects();
-  const runnerStatus = useRunnerStatusStore((s) => s.status);
   const [search, setSearch] = useState('');
 
   const excludeSet = useMemo(() => new Set(excludeIds), [excludeIds]);
@@ -120,9 +118,6 @@ function ThreadPickerDialogContent({
             }
           >
             {threads.map((thread) => {
-              const displayStatus = getDisplayThreadStatus(thread.status, runnerStatus);
-              const StatusIcon = statusConfig[displayStatus]?.icon;
-              const statusClass = statusConfig[displayStatus]?.className ?? '';
               const { displayTitle } = cleanThreadTitle(thread.title);
               return (
                 <CommandItem
@@ -134,7 +129,10 @@ function ThreadPickerDialogContent({
                     onOpenChange(false);
                   }}
                 >
-                  {StatusIcon && <StatusIcon className={cn('icon-sm shrink-0', statusClass)} />}
+                  {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here. */}
+                  <span className="status-glyph-dots inline-flex shrink-0">
+                    <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
+                  </span>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <ThreadTitle
                       title={thread.title}

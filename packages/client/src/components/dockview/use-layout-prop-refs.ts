@@ -7,7 +7,7 @@ import {
   STORAGE_KEY_RIGHT_WIDTH,
 } from './layout-ids';
 import { readStoredSize } from './layout-storage';
-import type { BottomTabSpec, RightTabSpec } from './types';
+import type { BottomTabSpec, RightTabSpec, SideDockSpec } from './types';
 
 type LayoutPropRefsInput = {
   rightTabs?: RightTabSpec[];
@@ -24,8 +24,7 @@ type LayoutPropRefsInput = {
   bottomRightActions?: ReactNode;
   browserTitle: string;
   onBrowserClose?: () => void;
-  desktopTitle: string;
-  onDesktopClose?: () => void;
+  sideDocks?: readonly SideDockSpec[];
   initialLeftWidth: number;
   initialRightWidth: number;
   initialBottomHeight: number;
@@ -103,8 +102,7 @@ function useRightAndBrowserPropRefs({
   leftPaneOpen,
   browserTitle,
   onBrowserClose,
-  desktopTitle,
-  onDesktopClose,
+  sideDocks,
 }: Pick<
   LayoutPropRefsInput,
   | 'rightTabs'
@@ -113,8 +111,7 @@ function useRightAndBrowserPropRefs({
   | 'leftPaneOpen'
   | 'browserTitle'
   | 'onBrowserClose'
-  | 'desktopTitle'
-  | 'onDesktopClose'
+  | 'sideDocks'
 >) {
   const rightTabsRef = useRef(rightTabs);
   const onActiveRightTabChangeRef = useRef(onActiveRightTabChange);
@@ -122,8 +119,7 @@ function useRightAndBrowserPropRefs({
   const onBrowserCloseRef = useRef(onBrowserClose);
   const leftPaneOpenRef = useRef(leftPaneOpen);
   const browserTitleRef = useRef(browserTitle);
-  const onDesktopCloseRef = useRef(onDesktopClose);
-  const desktopTitleRef = useRef(desktopTitle);
+  const sideDocksRef = useRef(sideDocks);
   useLayoutEffect(() => {
     rightTabsRef.current = rightTabs;
     onActiveRightTabChangeRef.current = onActiveRightTabChange;
@@ -131,11 +127,9 @@ function useRightAndBrowserPropRefs({
     onBrowserCloseRef.current = onBrowserClose;
     leftPaneOpenRef.current = leftPaneOpen;
     browserTitleRef.current = browserTitle;
-    onDesktopCloseRef.current = onDesktopClose;
-    desktopTitleRef.current = desktopTitle;
+    sideDocksRef.current = sideDocks;
   }, [
-    desktopTitle,
-    onDesktopClose,
+    sideDocks,
     activeRightTab,
     browserTitle,
     leftPaneOpen,
@@ -150,8 +144,7 @@ function useRightAndBrowserPropRefs({
     onBrowserCloseRef,
     leftPaneOpenRef,
     browserTitleRef,
-    onDesktopCloseRef,
-    desktopTitleRef,
+    sideDocksRef,
   };
 }
 

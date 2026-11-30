@@ -11,6 +11,7 @@ import { scopedViewPath } from '@/lib/project-scope';
 import { getThreadRoute } from '@/lib/thread-variant';
 import { TOOL_PANELS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import {
@@ -211,7 +212,7 @@ function startNewScratchThread(e: KeyboardEvent, ctx: ShortcutContext): void {
 
 type UIState = ReturnType<typeof useUIStore.getState>;
 
-/** Alt+key toggles: one per tool panel with an `altKey` in the registry, plus share. */
+/** Alt+key toggles: one per tool panel with an `altKey` in the registry, the Files dock, plus share. */
 const PANEL_TOGGLES = new Map<string, (ui: UIState) => void>([
   ...TOOL_PANELS.flatMap((panel): Array<[string, (ui: UIState) => void]> =>
     panel.altKey
@@ -226,6 +227,13 @@ const PANEL_TOGGLES = new Map<string, (ui: UIState) => void>([
         ]
       : [],
   ),
+  [
+    'f',
+    () => {
+      log.info('shortcut.toggle_files');
+      useFilesPanelStore.getState().toggle();
+    },
+  ],
   [
     'h',
     (ui) => {

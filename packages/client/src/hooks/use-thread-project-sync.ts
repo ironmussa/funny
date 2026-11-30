@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 
 import { projectsOf, scopedViewOf, showsScope } from '@/lib/project-scope';
 import { findToolPanel } from '@/lib/tool-panels/registry';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import { getSelectingThreadId, useThreadStore } from '@/stores/thread-store';
 import { useUIStore, type ReviewSubTab } from '@/stores/ui-store';
@@ -28,11 +29,18 @@ function isOverlayActive(parsed: ParsedRoute): boolean {
   );
 }
 
-/** `?panel=<id>` opens a registered tool panel; `?panel=tests` the test runner view. Exported for tests. */
+/**
+ * `?panel=<id>` opens a registered tool panel; `?panel=tests` the test runner
+ * view, `?panel=files` the Files dock. Exported for tests.
+ */
 export function syncPanelParam(search: string, ui: UIState) {
   const panelParam = new URLSearchParams(search).get('panel');
   if (panelParam === 'tests') {
     if (!ui.testRunnerOpen) ui.setTestRunnerOpen(true);
+    return;
+  }
+  if (panelParam === 'files') {
+    useFilesPanelStore.getState().setOpen(true);
     return;
   }
   const panel = findToolPanel(panelParam);

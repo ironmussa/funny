@@ -8,21 +8,23 @@ import {
   LEFT_EDGE_ID,
   PANEL_BROWSER,
   PANEL_CENTER,
-  PANEL_DESKTOP,
   PANEL_LEFT,
   PANEL_TOP,
   RETIRED_LAYOUT_KEYS,
   RETIRED_RIGHT_WIDTH_KEY,
   STORAGE_KEY_BOTTOM_HEIGHT,
   STORAGE_KEY_BROWSER_WIDTH,
-  STORAGE_KEY_DESKTOP_WIDTH,
+  SIDE_DOCK_IDS,
+  type SideDockId,
   STORAGE_KEY_LAYOUT,
   STORAGE_KEY_RIGHT_WIDTH,
   TOP_EDGE_ID,
   isBottomPanelId,
+  isSideDockId,
   notifyActiveTab,
   readBottomOrder,
   sameOrder,
+  sideDockWidthKey,
 } from './layout-ids';
 import { dropRetiredLayouts, restoreStoredLayout, writeStoredSize } from './layout-storage';
 import { persistRightWidth } from './right-pane';
@@ -39,8 +41,8 @@ type LayoutReadyInput = {
   rightPaneOpen: boolean;
   browser: ReactNode | undefined;
   browserOpen: boolean;
-  /** The Desktop dock is shown (its content is always given). */
-  desktopOpen: boolean;
+  /** The side docks shown now (Desktop, Files). */
+  openSideDocks: readonly SideDockId[];
   bottomPaneOpen: boolean;
   /** The key the left width is saved under: it follows what the sidebar shows. */
   leftWidthKeyRef: MutableRefObject<string>;
@@ -57,7 +59,7 @@ export function useLayoutReady({
   rightPaneOpen,
   browser,
   browserOpen,
-  desktopOpen,
+  openSideDocks,
   bottomPaneOpen,
   leftWidthKeyRef,
 }: LayoutReadyInput) {
@@ -70,12 +72,12 @@ export function useLayoutReady({
     onActiveBottomTabChangeRef,
     onBottomTabCloseRef,
     onBrowserCloseRef,
-    onDesktopCloseRef,
+    sideDocksRef,
     onBottomTabsReorderRef,
   } = refs;
   const {
     setBrowserDock,
-    setDesktopDock,
+    setSideDock,
     addRightPanels,
     hideHeader,
     suppressCloseRef,
@@ -155,7 +157,7 @@ export function useLayoutReady({
 
       if (rightPaneOpen) addRightPanels(api);
       if (browserOpen && browser !== undefined) setBrowserDock(api, true);
-      if (desktopOpen) setDesktopDock(api, true);
+      for (const id of openSideDocks) setSideDock(api, id, true);
       // Bottom MUST be added AFTER right so the `direction: 'right'` of the
       // right group lands at the root level (next to center column), not
       // inside a center+bottom sub-column. Order matters.
@@ -163,11 +165,11 @@ export function useLayoutReady({
     },
     [
       setBrowserDock,
-      setDesktopDock,
+      setSideDock,
       addRightPanels,
       browser,
       browserOpen,
-      desktopOpen,
+      openSideDocks,
       bottomPaneOpen,
       hideHeader,
       initialLeftWidthResolved,
@@ -237,19 +239,19 @@ export function useLayoutReady({
           topGroup.setSize({ height: topHeight });
         }
       }
-      // The restored browser and Desktop docks follow their open flags.
+      // The restored browser and side docks follow their open flags.
       setBrowserDock(api, browserOpen && browser !== undefined);
-      setDesktopDock(api, desktopOpen);
+      for (const id of SIDE_DOCK_IDS) setSideDock(api, id, openSideDocks.includes(id));
       return true;
     },
     [
       browser,
       browserOpen,
-      desktopOpen,
+      openSideDocks,
       hideHeader,
       leftPaneOpenRef,
       setBrowserDock,
-      setDesktopDock,
+      setSideDock,
       top,
       topHeight,
     ],
@@ -301,7 +303,7 @@ export function useLayoutReady({
         onActiveBottomTabChangeRef,
         onBottomTabCloseRef,
         onBrowserCloseRef,
-        onDesktopCloseRef,
+        sideDocksRef,
         onBottomTabsReorderRef,
         suppressCloseRef,
         syncingRightRef,
@@ -321,7 +323,7 @@ export function useLayoutReady({
       onBottomTabCloseRef,
       onBottomTabsReorderRef,
       onBrowserCloseRef,
-      onDesktopCloseRef,
+      sideDocksRef,
       reconcileAfterRestore,
       schedulePersistLayout,
       suppressCloseRef,
@@ -339,7 +341,7 @@ type LayoutEventDeps = Pick<
   | 'onActiveBottomTabChangeRef'
   | 'onBottomTabCloseRef'
   | 'onBrowserCloseRef'
-  | 'onDesktopCloseRef'
+  | 'sideDocksRef'
   | 'onBottomTabsReorderRef'
 > &
   Pick<LayoutPanelOps, 'suppressCloseRef' | 'syncingRightRef'> & {
@@ -356,7 +358,7 @@ function subscribeLayoutEvents(
     onActiveBottomTabChangeRef,
     onBottomTabCloseRef,
     onBrowserCloseRef,
-    onDesktopCloseRef,
+    sideDocksRef,
     onBottomTabsReorderRef,
     suppressCloseRef,
     syncingRightRef,
@@ -387,8 +389,8 @@ function subscribeLayoutEvents(
       onBottomTabCloseRef.current?.(tabId);
     } else if (panel.id === PANEL_BROWSER) {
       onBrowserCloseRef.current?.();
-    } else if (panel.id === PANEL_DESKTOP) {
-      onDesktopCloseRef.current?.();
+    } else if (isSideDockId(panel.id)) {
+      sideDocksRef.current?.find((dock) => dock.id === panel.id)?.onClose?.();
     }
   });
 
@@ -407,8 +409,10 @@ function subscribeLayoutEvents(
     if (browserPanel) {
       writeStoredSize(STORAGE_KEY_BROWSER_WIDTH, browserPanel.group.width);
     }
-    const desktopPanel = api.getPanel(PANEL_DESKTOP);
-    if (desktopPanel) writeStoredSize(STORAGE_KEY_DESKTOP_WIDTH, desktopPanel.group.width);
+    for (const id of SIDE_DOCK_IDS) {
+      const sidePanel = api.getPanel(id);
+      if (sidePanel) writeStoredSize(sideDockWidthKey(id), sidePanel.group.width);
+    }
 
     // Persist the FULL layout (positions + sizes + active panels) — this
     // is what lets the user's custom arrangement survive a reload.

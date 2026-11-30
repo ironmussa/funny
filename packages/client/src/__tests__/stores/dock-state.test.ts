@@ -8,6 +8,7 @@ mock.module('@/lib/browser-session-frames', () => ({ clearLatestFrame: vi.fn() }
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { closeDock, isDockOpen, openDock, openDocks } from '@/stores/dock-state';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -20,18 +21,30 @@ describe('dock state adapters', () => {
     useTerminalStore.setState({ tabs: [], panelVisibleByProject: {} });
     useBrowserPanelStore.setState({ open: false });
     useDesktopPanelStore.setState({ open: false });
+    useFilesPanelStore.setState({ open: false });
   });
 
   test('right panels share one slot', () => {
     openDock('review', p1);
     expect(isDockOpen('review', p1)).toBe(true);
-    openDock('files', p1);
+    openDock('comments', p1);
     expect(isDockOpen('review', p1)).toBe(false);
-    expect(isDockOpen('files', p1)).toBe(true);
+    expect(isDockOpen('comments', p1)).toBe(true);
     closeDock('review', p1); // not the open one: nothing happens
-    expect(isDockOpen('files', p1)).toBe(true);
-    closeDock('files', p1);
+    expect(isDockOpen('comments', p1)).toBe(true);
+    closeDock('comments', p1);
     expect(useUIStore.getState().openPanels.right).toBeUndefined();
+  });
+
+  test('the files are their own dock, open beside the right panel', () => {
+    openDock('review', p1);
+    openDock('files', p1);
+    expect(isDockOpen('review', p1)).toBe(true);
+    expect(isDockOpen('files', p1)).toBe(true);
+    expect(openDocks(p1)).toEqual(['review', 'files']);
+    closeDock('files', p1);
+    expect(isDockOpen('files', p1)).toBe(false);
+    expect(isDockOpen('review', p1)).toBe(true);
   });
 
   test('the terminal is per project and restoring never starts a shell', () => {

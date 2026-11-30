@@ -15,6 +15,7 @@ import { locationBelongsToView, planViewEntry, unacceptedDocks } from '@/lib/vie
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { closeDock, openDock, type DockScope } from '@/stores/dock-state';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
 import { savedWorkspace, useViewWorkspacesStore } from '@/stores/view-workspaces';
@@ -53,6 +54,7 @@ function restorableLocation(view: ComposedViewId, location: string): string {
 /** The docks open now, reactively, in catalog order. */
 function useOpenDocks(scope: DockScope): DockId[] {
   const right = useUIStore((s) => s.openPanels.right);
+  const files = useFilesPanelStore((s) => s.open);
   const tests = useUIStore((s) => s.testRunnerOpen);
   const terminal = useTerminalStore((s) =>
     scope.projectId ? (s.panelVisibleByProject[scope.projectId] ?? false) : false,
@@ -62,12 +64,13 @@ function useOpenDocks(scope: DockScope): DockId[] {
   return useMemo(() => {
     const open: DockId[] = [];
     if (right) open.push(right);
+    if (files) open.push('files');
     if (tests) open.push('tests');
     if (terminal) open.push('terminal');
     if (browser) open.push('browser');
     if (desktop) open.push('desktop');
     return open;
-  }, [right, tests, terminal, browser, desktop]);
+  }, [right, files, tests, terminal, browser, desktop]);
 }
 
 /**

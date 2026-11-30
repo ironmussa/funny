@@ -548,8 +548,8 @@ describe('useUIStore', () => {
 
     test('openPanel replaces the panel open in its location', () => {
       useUIStore.getState().openPanel('review');
-      useUIStore.getState().openPanel('files');
-      expect(useUIStore.getState().openPanels).toEqual({ right: 'files' });
+      useUIStore.getState().openPanel('comments');
+      expect(useUIStore.getState().openPanels).toEqual({ right: 'comments' });
     });
 
     test('togglePanel closes the open panel and opens another one', () => {
@@ -562,8 +562,8 @@ describe('useUIStore', () => {
     });
 
     test('every change of the open panels is persisted', () => {
-      useUIStore.getState().openPanel('files');
-      expect(localStorage.getItem('tool_panels.open.right')).toBe('files');
+      useUIStore.getState().openPanel('comments');
+      expect(localStorage.getItem('tool_panels.open.right')).toBe('comments');
       useUIStore.getState().setAnalyticsOpen(true);
       expect(localStorage.getItem('tool_panels.open.right')).toBe('none');
     });
@@ -574,8 +574,8 @@ describe('useUIStore', () => {
 
     test('readOpenPanels seeds from the keys written before tool panels', () => {
       localStorage.setItem('right_pane_open', 'true');
-      localStorage.setItem('right_pane_tab', 'files');
-      expect(readOpenPanels()).toEqual({ right: 'files' });
+      localStorage.setItem('right_pane_tab', 'comments');
+      expect(readOpenPanels()).toEqual({ right: 'comments' });
       localStorage.setItem('right_pane_open', 'false');
       expect(readOpenPanels()).toEqual({});
     });

@@ -23,7 +23,7 @@ import {
 /** Where a panel opens. `bottom` joins when the terminal becomes a registry entry. */
 export type ToolPanelLocation = 'right';
 
-export type RightPanelId = 'review' | 'files' | 'comments' | 'activity' | 'lanes';
+export type RightPanelId = 'review' | 'comments' | 'activity' | 'lanes';
 export type ToolPanelId = RightPanelId;
 
 /** What a panel's availability depends on, for the open thread or project. */
@@ -78,17 +78,6 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     isAvailable: (ctx) => ctx.canShowGit || (!ctx.hasThread && !!ctx.projectId && !ctx.scratch),
   },
   {
-    id: 'files',
-    location: 'right',
-    icon: FolderTree,
-    titleKey: 'projectFiles.title',
-    titleFallback: 'Project Files',
-    altKey: 'f',
-    urlParam: true,
-    inRail: true,
-    isAvailable: (ctx) => !ctx.scratch && !!ctx.projectId,
-  },
-  {
     id: 'comments',
     location: 'right',
     icon: MessageSquare,
@@ -138,18 +127,18 @@ export function isRightToolPanelId(id: string | null | undefined): id is RightPa
 }
 
 /** Every tool dock of the window (openspec `composed-views`). */
-export type DockId = RightPanelId | 'terminal' | 'browser' | 'desktop' | 'tests';
+export type DockId = RightPanelId | 'files' | 'terminal' | 'browser' | 'desktop' | 'tests';
 
 /** Where a dock opens: beside the main dock, under it, or in its place (tests). */
 export type DockLocation = 'right' | 'bottom' | 'center';
 
 /**
  * Who keeps a dock's open state. The right panels share `ui-store.openPanels`;
- * the terminal's is per project, the browser's per browser session and the
- * desktop's its own (it has its own dockview panel, like the browser), so they
- * keep their own stores (see `stores/dock-state.ts`).
+ * the terminal's is per project, the browser's per browser session, and the
+ * files' and desktop's their own (each has its own dockview panel, like the
+ * browser), so they keep their own stores (see `stores/dock-state.ts`).
  */
-export type DockOwner = 'panels' | 'terminal' | 'browser' | 'desktop' | 'tests';
+export type DockOwner = 'panels' | 'files' | 'terminal' | 'browser' | 'desktop' | 'tests';
 
 export interface ToolDockDef {
   id: DockId;
@@ -168,12 +157,25 @@ export interface ToolDockDef {
 const projectTools = (ctx: ToolPanelContext) => !ctx.scratch && !!ctx.projectId;
 
 /**
- * The catalog of every tool dock: the right panels above, then the test
- * runner, the terminal, the browser and the desktop. A view lists the ones it accepts
- * (`lib/views/registry.ts`).
+ * The catalog of every tool dock: the right panels above, then the project
+ * files, the test runner, the terminal, the browser and the desktop. A view
+ * lists the ones it accepts (`lib/views/registry.ts`).
  */
 export const TOOL_DOCKS: readonly ToolDockDef[] = [
   ...TOOL_PANELS.map((p): ToolDockDef => ({ ...p, owner: 'panels' })),
+  {
+    // The project's file tree. Its own dock with a tab, like the desktop, so it
+    // can stay open beside the review panel.
+    id: 'files',
+    location: 'right',
+    owner: 'files',
+    icon: FolderTree,
+    titleKey: 'projectFiles.title',
+    titleFallback: 'Project Files',
+    altKey: 'f',
+    inRail: true,
+    isAvailable: projectTools,
+  },
   {
     id: 'tests',
     location: 'center',

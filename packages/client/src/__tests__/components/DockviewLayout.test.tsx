@@ -238,9 +238,13 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
     expect(api.addPanel.mock.calls.filter(([o]) => o.id === 'browser')).toHaveLength(1);
   });
 
+  const desktopDock = (open: boolean, onClose?: () => void) => [
+    { id: 'desktop' as const, title: 'Escritorio', content: <div />, open, onClose },
+  ];
+
   test('the Desktop dock is its own panel with a tab, hidden and shown in place', () => {
-    const props = { left: <div />, center: <div />, desktop: <div />, desktopTitle: 'Escritorio' };
-    const { rerender } = render(<DockviewLayout {...props} desktopOpen />);
+    const props = { left: <div />, center: <div /> };
+    const { rerender } = render(<DockviewLayout {...props} sideDocks={desktopDock(true)} />);
     const api = dockviewMock.api!;
     const added = lastAddOptions(api, 'desktop') as { title?: string; initialWidth?: number };
     expect(added.title).toBe('Escritorio');
@@ -248,17 +252,19 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
 
     api.getPanel('desktop')!.group.width = 640;
     fireLayoutChange(api);
-    rerender(<DockviewLayout {...props} desktopOpen={false} />);
+    rerender(<DockviewLayout {...props} sideDocks={desktopDock(false)} />);
     expect(api.getPanel('desktop')!.group.api.isVisible).toBe(false);
-    rerender(<DockviewLayout {...props} desktopOpen />);
+    rerender(<DockviewLayout {...props} sideDocks={desktopDock(true)} />);
     expect(api.getPanel('desktop')!.group.width).toBe(640);
     expect(api.addPanel.mock.calls.filter(([o]) => o.id === 'desktop')).toHaveLength(1);
   });
 
   test('closing the Desktop dock from its tab tells the owner; closing it by prop does not', () => {
     const onDesktopClose = vi.fn();
-    const props = { left: <div />, center: <div />, desktop: <div />, onDesktopClose };
-    const { rerender } = render(<DockviewLayout {...props} desktopOpen />);
+    const props = { left: <div />, center: <div /> };
+    const { rerender } = render(
+      <DockviewLayout {...props} sideDocks={desktopDock(true, onDesktopClose)} />,
+    );
     const api = dockviewMock.api!;
     // The mock's close does not report the removal, as dockview does: report it here.
     const reportRemoved = (panel: { id: string }) => {
@@ -268,14 +274,44 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
     };
 
     const panel = api.getPanel('desktop')!;
-    rerender(<DockviewLayout {...props} desktopOpen={false} />);
+    rerender(<DockviewLayout {...props} sideDocks={desktopDock(false, onDesktopClose)} />);
     expect(panel.api.close).not.toHaveBeenCalled();
     expect(onDesktopClose).not.toHaveBeenCalled();
 
-    rerender(<DockviewLayout {...props} desktopOpen />);
+    rerender(<DockviewLayout {...props} sideDocks={desktopDock(true, onDesktopClose)} />);
     panel.api.close();
     reportRemoved(panel);
     expect(onDesktopClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('the Files dock is its own panel beside the Desktop dock, each with its own width', () => {
+    const onFilesClose = vi.fn();
+    const docks = (files: boolean) => [
+      { id: 'desktop' as const, title: 'Desktop', content: <div />, open: true },
+      {
+        id: 'files' as const,
+        title: 'Files',
+        content: <div />,
+        open: files,
+        onClose: onFilesClose,
+      },
+    ];
+    const props = { left: <div />, center: <div />, rightPaneOpen: true };
+    const { rerender } = render(<DockviewLayout {...props} sideDocks={docks(true)} />);
+    const api = dockviewMock.api!;
+    const added = lastAddOptions(api, 'files') as { title?: string; initialWidth?: number };
+    expect(added.title).toBe('Files');
+    expect(added.initialWidth).toBe(320);
+
+    api.getPanel('files')!.group.width = 360;
+    fireLayoutChange(api);
+    expect(localStorage.getItem('dockview.files_width')).toBe('360');
+
+    // Hiding the files leaves the Desktop dock shown.
+    rerender(<DockviewLayout {...props} sideDocks={docks(false)} />);
+    expect(api.getPanel('files')!.group.api.isVisible).toBe(false);
+    expect(api.getPanel('desktop')!.group.api.isVisible).toBe(true);
+    expect(onFilesClose).not.toHaveBeenCalled();
   });
 
   test('re-adds the terminal group at the height the user dragged it to', () => {

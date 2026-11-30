@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { syncPanelParam, syncTabParam } from '@/hooks/use-thread-project-sync';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useUIStore } from '@/stores/ui-store';
 
 const ui = () => useUIStore.getState();
@@ -8,9 +9,10 @@ const ui = () => useUIStore.getState();
 describe('?panel= and ?tab= (tool-panels)', () => {
   beforeEach(() => {
     useUIStore.setState({ openPanels: {}, testRunnerOpen: false, reviewSubTab: 'changes' });
+    useFilesPanelStore.setState({ open: false });
   });
 
-  test.each(['review', 'files', 'comments', 'activity'] as const)(
+  test.each(['review', 'comments', 'activity'] as const)(
     '?panel=%s opens that panel on the right',
     (id) => {
       syncPanelParam(`?panel=${id}`, ui());
@@ -24,10 +26,17 @@ describe('?panel= and ?tab= (tool-panels)', () => {
     expect(ui().openPanels.right).toBeUndefined();
   });
 
+  test('?panel=files opens the Files dock and leaves the right panel alone', () => {
+    useUIStore.setState({ openPanels: { right: 'review' } });
+    syncPanelParam('?panel=files', ui());
+    expect(useFilesPanelStore.getState().open).toBe(true);
+    expect(ui().openPanels.right).toBe('review');
+  });
+
   test('an unknown panel changes nothing', () => {
-    useUIStore.setState({ openPanels: { right: 'files' } });
+    useUIStore.setState({ openPanels: { right: 'comments' } });
     syncPanelParam('?panel=nope', ui());
-    expect(ui().openPanels.right).toBe('files');
+    expect(ui().openPanels.right).toBe('comments');
   });
 
   test('?panel=review&tab=graph opens review on its History tab', () => {

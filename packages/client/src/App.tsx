@@ -21,7 +21,7 @@ import {
   STORAGE_KEY_KANBAN_LEFT_WIDTH,
   STORAGE_KEY_LEFT_WIDTH,
 } from '@/components/dockview/layout-ids';
-import type { RightTabSpec } from '@/components/dockview/types';
+import type { RightTabSpec, SideDockSpec } from '@/components/dockview/types';
 import { DockviewLayout } from '@/components/DockviewLayout';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { OverlayDialogs } from '@/components/OverlayDialogs';
@@ -67,6 +67,7 @@ import { preloadAllThreadsView } from '@/platform/shortcut-target-preloads';
 import { preloadThreadView } from '@/platform/thread-view-loader';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import {
   ThreadProvider,
@@ -385,7 +386,6 @@ function RightPanelContent({
   // Comments work for any viewable thread (owner or sharee), with or without
   // git — unlike files, they are not gated on git context.
   if (tab === 'comments') return <CommentsPane />;
-  if (tab === 'files' && (canShowGit || hasSelectedProject)) return <ProjectFilesPane />;
   // Compose mode (no thread) — activity has nothing to render, so show the
   // branch-level review instead via tabs at next render.
   if (tab === 'activity' && !canShowGit && hasSelectedProject) return <ReviewPane />;
@@ -394,7 +394,7 @@ function RightPanelContent({
 
 /**
  * The right pane when it is not the review tabs: one header-less panel for the
- * open tool dock (lanes, comments, files, activity).
+ * open tool dock (lanes, comments, activity).
  */
 function SingleRightPanel({
   tab,
@@ -541,6 +541,7 @@ export function App() {
   const hidesTerminal = hidesTools || !viewAcceptsDock(viewDef, 'terminal');
   const hidesBrowser = hidesTools || !viewAcceptsDock(viewDef, 'browser');
   const hidesDesktop = hidesTools || !viewAcceptsDock(viewDef, 'desktop');
+  const hidesFiles = hidesTools || !viewAcceptsDock(viewDef, 'files');
   // The rail holds only tool docks; a single view has none (the global sidebar holds the views).
   const showsToolRail = !hidesTools;
   // The rail's tool docks stay whatever is selected: what is selected changes
@@ -706,6 +707,7 @@ export function App() {
                 hidesTerminal={hidesTerminal}
                 hidesBrowser={hidesBrowser}
                 hidesDesktop={hidesDesktop}
+                hidesFiles={hidesFiles}
                 hideLeftPane={!showsNavigator(activeView)}
                 browserPanelOpen={browserPanelOpen}
                 togglebrowserPanel={togglebrowserPanel}
@@ -750,26 +752,63 @@ const DESKTOP_DOCK_PANEL = (
   </div>
 );
 
+/** The Files dock's content: the project's file tree, the same element on every render. */
+const FILES_DOCK_PANEL = (
+  <div className={RIGHT_PANEL_SURFACE}>
+    <ErrorBoundary area="files-panel">
+      <Suspense fallback={<LoadingState testId="files-panel-loading" label="Loading…" />}>
+        <ProjectFilesPane />
+      </Suspense>
+    </ErrorBoundary>
+  </div>
+);
+
 /**
- * The Desktop dock's props for the layout: its own panel with a tab, like the
- * browser's, shown while it is open and the active view accepts it.
+ * The side docks for the layout (Desktop, Files): each its own panel with a
+ * tab, like the browser's, shown while it is open and the active view accepts it.
  */
-function useDesktopDock(
-  hidden: boolean,
-): Pick<
-  ComponentProps<typeof DockviewLayout>,
-  'desktop' | 'desktopOpen' | 'desktopTitle' | 'onDesktopClose'
-> {
+function useSideDocks({
+  hidesDesktop,
+  hidesFiles,
+}: {
+  hidesDesktop: boolean;
+  hidesFiles: boolean;
+}): readonly SideDockSpec[] {
   const { t } = useTranslation();
-  const open = useDesktopPanelStore((s) => s.open);
-  const setOpen = useDesktopPanelStore((s) => s.setOpen);
-  const onDesktopClose = useCallback(() => setOpen(false), [setOpen]);
-  return {
-    desktop: DESKTOP_DOCK_PANEL,
-    desktopOpen: open && !hidden,
-    desktopTitle: t('desktopPanel.title', 'Desktop'),
-    onDesktopClose,
-  };
+  const desktopOpen = useDesktopPanelStore((s) => s.open);
+  const setDesktopOpen = useDesktopPanelStore((s) => s.setOpen);
+  const filesOpen = useFilesPanelStore((s) => s.open);
+  const setFilesOpen = useFilesPanelStore((s) => s.setOpen);
+  const desktopTitle = t('desktopPanel.title', 'Desktop');
+  const filesTitle = t('projectFiles.title', 'Project Files');
+  return useMemo(
+    () => [
+      {
+        id: 'desktop',
+        title: desktopTitle,
+        content: DESKTOP_DOCK_PANEL,
+        open: desktopOpen && !hidesDesktop,
+        onClose: () => setDesktopOpen(false),
+      },
+      {
+        id: 'files',
+        title: filesTitle,
+        content: FILES_DOCK_PANEL,
+        open: filesOpen && !hidesFiles,
+        onClose: () => setFilesOpen(false),
+      },
+    ],
+    [
+      desktopOpen,
+      desktopTitle,
+      filesOpen,
+      filesTitle,
+      hidesDesktop,
+      hidesFiles,
+      setDesktopOpen,
+      setFilesOpen,
+    ],
+  );
 }
 
 type RightPaneProps = Pick<
@@ -792,6 +831,7 @@ function SidebarAwareDockview({
   hidesTerminal,
   hidesBrowser,
   hidesDesktop,
+  hidesFiles,
   hideLeftPane,
   browserPanelOpen,
   togglebrowserPanel,
@@ -808,6 +848,8 @@ function SidebarAwareDockview({
   hidesBrowser: boolean;
   /** The active view shows no Desktop dock. */
   hidesDesktop: boolean;
+  /** The active view shows no Files dock. */
+  hidesFiles: boolean;
   hideLeftPane: boolean;
   browserPanelOpen: boolean;
   togglebrowserPanel: () => void;
@@ -826,7 +868,7 @@ function SidebarAwareDockview({
     ),
     [],
   );
-  const desktopDock = useDesktopDock(hidesDesktop);
+  const sideDocks = useSideDocks({ hidesDesktop, hidesFiles });
 
   return (
     <DockviewLayout
@@ -846,7 +888,7 @@ function SidebarAwareDockview({
       browser={browserPanel}
       browserOpen={browserPanelOpen && !hidesBrowser}
       onBrowserClose={togglebrowserPanel}
-      {...desktopDock}
+      sideDocks={sideDocks}
       initialLeftWidth={DEFAULT_SIDEBAR_WIDTH}
       leftWidthMode={leftWidthMode}
       initialBrowserWidth={browserPanelWidth}

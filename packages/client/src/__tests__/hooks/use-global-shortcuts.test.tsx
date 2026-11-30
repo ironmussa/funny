@@ -26,6 +26,7 @@ mock.module('@/hooks/use-terminal-scope', () => ({
 import { terminalRegistry } from '@/components/terminal/xterm-utils';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -213,11 +214,15 @@ describe('useGlobalShortcuts — Alt+G/F/H/M toggle the right-sidebar panels', (
     expect(useUIStore.getState().openPanels.right !== undefined).toBe(false);
   });
 
-  test('Alt+F opens the file manager panel', () => {
+  test('Alt+F toggles the Files dock, beside the right panel', () => {
+    useFilesPanelStore.setState({ open: false });
     renderShortcuts();
+    pressAlt('g');
     pressAlt('f');
-    expect(useUIStore.getState().openPanels.right !== undefined).toBe(true);
-    expect(useUIStore.getState().openPanels.right).toBe('files');
+    expect(useFilesPanelStore.getState().open).toBe(true);
+    expect(useUIStore.getState().openPanels.right).toBe('review');
+    pressAlt('f');
+    expect(useFilesPanelStore.getState().open).toBe(false);
   });
 
   test('Alt+M opens the comments panel', () => {
@@ -230,9 +235,9 @@ describe('useGlobalShortcuts — Alt+G/F/H/M toggle the right-sidebar panels', (
   test('switching from one panel to another keeps the pane open on the new tab', () => {
     renderShortcuts();
     pressAlt('g');
-    pressAlt('f');
+    pressAlt('m');
     expect(useUIStore.getState().openPanels.right !== undefined).toBe(true);
-    expect(useUIStore.getState().openPanels.right).toBe('files');
+    expect(useUIStore.getState().openPanels.right).toBe('comments');
   });
 
   test('Alt+H toggles the share dialog only when the share dialog is mounted', () => {

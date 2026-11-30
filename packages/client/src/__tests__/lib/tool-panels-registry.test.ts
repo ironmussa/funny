@@ -30,13 +30,15 @@ describe('tool panel registry', () => {
   });
 
   test('looks panels up by id', () => {
-    expect(findToolPanel('files')?.id).toBe('files');
+    expect(findToolPanel('comments')?.id).toBe('comments');
+    // The files are their own dock, not one of the right panels.
+    expect(findToolPanel('files')).toBeUndefined();
     expect(findToolPanel('tests')).toBeUndefined();
     expect(findToolPanel(null)).toBeUndefined();
   });
 
   test('a project thread with git has every panel', () => {
-    expect(available(ctx())).toEqual(['review', 'files', 'comments', 'activity', 'lanes']);
+    expect(available(ctx())).toEqual(['review', 'comments', 'activity', 'lanes']);
   });
 
   test('a scratch thread has no review or files', () => {
@@ -46,17 +48,12 @@ describe('tool panel registry', () => {
   });
 
   test('a read-only share without git view has no review', () => {
-    expect(available(ctx({ canShowGit: false }))).toEqual([
-      'files',
-      'comments',
-      'activity',
-      'lanes',
-    ]);
+    expect(available(ctx({ canShowGit: false }))).toEqual(['comments', 'activity', 'lanes']);
   });
 
   test('compose mode on a project has review but no comments', () => {
     expect(available(ctx({ hasThread: false, canShowGit: false, canShowComments: false }))).toEqual(
-      ['review', 'files', 'activity', 'lanes'],
+      ['review', 'activity', 'lanes'],
     );
   });
 });
@@ -67,10 +64,10 @@ describe('tool dock catalog', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
       'review',
-      'files',
       'comments',
       'activity',
       'lanes',
+      'files',
       'tests',
       'terminal',
       'browser',
@@ -78,6 +75,9 @@ describe('tool dock catalog', () => {
     ]);
     // The desktop is its own dock beside the browser, not one of the right panels.
     expect(findToolDock('desktop')?.owner).toBe('desktop');
+    // So are the files, so they can stay open beside the review panel.
+    expect(findToolDock('files')?.owner).toBe('files');
+    expect(findToolDock('files')?.altKey).toBe('f');
     expect(findToolDock('terminal')?.location).toBe('bottom');
     expect(findToolDock('tests')?.owner).toBe('tests');
   });

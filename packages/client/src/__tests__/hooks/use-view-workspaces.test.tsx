@@ -108,11 +108,11 @@ describe('useViewWorkspaces', () => {
   test('opening a thread beside the queue is not a view change', async () => {
     start('/factory');
     await settle();
-    act(() => useUIStore.getState().openPanel('files'));
+    act(() => useUIStore.getState().openPanel('comments'));
     await settle();
     act(() => go('/scratch/t1?left=factory', false));
     await settle();
-    expect(useUIStore.getState().openPanels.right).toBe('files');
+    expect(useUIStore.getState().openPanels.right).toBe('comments');
     expect(useViewWorkspacesStore.getState().workspaces.factory?.location).toBe(
       '/scratch/t1?left=factory',
     );

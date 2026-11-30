@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
 import {
   CommandDialog,
   CommandEmpty,
@@ -12,8 +13,6 @@ import {
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { useThreadsForProject } from '@/lib/thread-selectors';
-import { statusConfig } from '@/lib/thread-utils';
-import { cn } from '@/lib/utils';
 
 interface Props {
   open: boolean;
@@ -62,8 +61,6 @@ export function ThreadPickerDialog({
         <CommandEmpty>{t('live.noThreads', 'No threads')}</CommandEmpty>
         <CommandGroup heading={t('live.pickThreadTitle', 'Load an existing thread')}>
           {threads.map((thread) => {
-            /* oxlint-disable shadcn/require-static-classes -- statusConfig has 24 thread-status entries; inlining would be unreadable */
-            const { icon: Icon, className } = statusConfig[thread.status] ?? statusConfig.idle;
             const inGrid = gridThreadIds?.has(thread.id);
             return (
               <CommandItem
@@ -72,8 +69,10 @@ export function ThreadPickerDialog({
                 value={`${thread.title} ${thread.id}`}
                 onSelect={() => commit(thread.id)}
               >
-                <Icon className={cn('size-3.5 shrink-0', className)} />
-                {/* oxlint-enable shadcn/require-static-classes */}
+                {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here. */}
+                <span className="status-glyph-dots inline-flex shrink-0">
+                  <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
+                </span>
                 {thread.title ? (
                   <ThreadTitle
                     as="span"

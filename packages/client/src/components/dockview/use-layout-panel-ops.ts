@@ -198,7 +198,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     [activeRightTabRef, addRightPanels, right, rightTabsRef],
   );
 
-  // The browser and Desktop docks: one panel each, beside the center.
+  // The browser and the side docks (Desktop, Files): one panel each, beside the center.
   const sideDocks = useSideDockOps(refs, suppressCloseRef);
 
   // ── Bottom-pane management ──

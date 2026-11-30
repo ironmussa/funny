@@ -270,9 +270,7 @@ test('a dock below the review dock stays below it when either closes and reopens
         rightTabs={[{ id: 'graph', title: 'History', content: <div>Commit history</div> }]}
         activeRightTab="graph"
         rightPaneOpen={review}
-        desktop={<div>Screen</div>}
-        desktopTitle="Desktop"
-        desktopOpen={desktop}
+        sideDocks={[{ id: 'desktop', title: 'Desktop', content: <div>Screen</div>, open: desktop }]}
       />
     );
   }

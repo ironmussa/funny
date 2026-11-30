@@ -19,6 +19,7 @@ mock.module('react-i18next', () => ({
 import { ToolRail } from '@/components/tool-rail/ToolRail';
 import { buildThreadWithMessages, withThreadIndex } from '@/data/threads/testing';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -94,17 +95,30 @@ describe('ToolRail', () => {
     });
   });
 
-  test('opens, switches and closes the right panel', () => {
+  test('the files are their own dock: they stay open beside the right panel', () => {
+    useFilesPanelStore.setState({ open: false });
     seedThread({});
     renderWithProviders(<ToolRail />, { threadId: 't1' });
 
     fireEvent.click(screen.getByTestId('tool-rail-files'));
-    expect(useUIStore.getState().openPanels.right).toBe('files');
+    expect(useFilesPanelStore.getState().open).toBe(true);
+    expect(useUIStore.getState().openPanels.right).toBeUndefined();
     expect(screen.getByTestId('tool-rail-files')).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByTestId('tool-rail-review'));
     expect(useUIStore.getState().openPanels.right).toBe('review');
-    expect(screen.getByTestId('tool-rail-files')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('tool-rail-files')).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByTestId('tool-rail-files'));
+    expect(useFilesPanelStore.getState().open).toBe(false);
+  });
+
+  test('opens and closes the right panel', () => {
+    seedThread({});
+    renderWithProviders(<ToolRail />, { threadId: 't1' });
+
+    fireEvent.click(screen.getByTestId('tool-rail-review'));
+    expect(useUIStore.getState().openPanels.right).toBe('review');
 
     fireEvent.click(screen.getByTestId('tool-rail-review'));
     expect(useUIStore.getState().openPanels.right).toBeUndefined();

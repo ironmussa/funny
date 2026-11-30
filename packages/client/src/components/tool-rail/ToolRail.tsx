@@ -24,6 +24,7 @@ import { viewAcceptsDock } from '@/lib/views/registry';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadId, useThreadSelector, useThreadWorktreePath } from '@/stores/thread-context';
 import { selectRightPanel, useUIStore } from '@/stores/ui-store';
@@ -187,6 +188,33 @@ function BrowserButton({ disabled }: { disabled?: boolean }) {
   );
 }
 
+/** The Files dock: the project's file tree, in its own panel with a tab. */
+function FilesButton({ dock, disabled }: { dock: ToolDockDef; disabled?: boolean }) {
+  const { t } = useTranslation();
+  const open = useFilesPanelStore((s) => s.open);
+  const toggle = useFilesPanelStore((s) => s.toggle);
+  const title = t(dock.titleKey, dock.titleFallback);
+  const Icon = dock.icon;
+  return (
+    <RailButton
+      active={!disabled && open}
+      testId="tool-rail-files"
+      ariaLabel={title}
+      disabled={disabled}
+      onClick={() => startTransition(toggle)}
+      label={
+        dock.altKey ? (
+          <ShortcutHint label={title} keys={['Alt', dock.altKey.toUpperCase()]} />
+        ) : (
+          title
+        )
+      }
+    >
+      <Icon className="icon-base" />
+    </RailButton>
+  );
+}
+
 /** The Desktop dock: what the thread's agent does on the user's desktop, and the live screen. */
 function DesktopButton({ disabled }: { disabled?: boolean }) {
   const { t } = useTranslation();
@@ -260,6 +288,8 @@ function DockButton({
         />
       );
     }
+    case 'files':
+      return <FilesButton dock={dock} disabled={disabled} />;
     case 'tests':
       return <TestsButton disabled={disabled} />;
     case 'terminal':
@@ -275,7 +305,7 @@ function DockButton({
  * The tool rail (openspec `tool-panels`, `composed-views`): a column of icons
  * at the right edge of the window, holding only tool docks: the ones the
  * active view accepts, from the dock catalog. The panel icons open, switch or
- * close the right panel; below them, the tests, the terminal, the browser and the desktop. The views are in the global sidebar.
+ * close the right panel; below them, the files, the tests, the terminal, the browser and the desktop. The views are in the global sidebar.
  * Rendered inside a `ThreadProvider` for the thread the right pane acts on.
  */
 export const ToolRail = memo(function ToolRail({
@@ -310,6 +340,7 @@ export const ToolRail = memo(function ToolRail({
     />
   );
   const byId = (id: ToolDockDef['id']) => railDocks.find((dock) => dock.id === id);
+  const files = byId('files');
   const tests = byId('tests');
   const terminal = byId('terminal');
   const browser = byId('browser');
@@ -327,6 +358,7 @@ export const ToolRail = memo(function ToolRail({
       {!singleView && (
         <>
           {railDocks.filter((dock) => dock.owner === 'panels').map(dockButton)}
+          {files && dockButton(files)}
           {tests && dockButton(tests)}
           {terminal && dockButton(terminal)}
           {browser && dockButton(browser)}

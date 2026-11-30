@@ -123,7 +123,7 @@ describe('DesktopPane', () => {
   describe('live view', () => {
     const status = () => screen.getByTestId('desktop-pane-live-status').textContent;
 
-    test('says why no screen shows: starting, consent, stopped with its reason, paused', async () => {
+    test('says why no screen shows: starting, consent, stopped with its reason', async () => {
       showLive({ state: 'starting', frame: null });
       const first = await renderPane();
       expect(status()).toContain('Starting');
@@ -135,14 +135,24 @@ describe('DesktopPane', () => {
       second.unmount();
 
       showLive({ state: 'stopped', frame: null, reason: 'screen sharing was refused' });
-      const third = await renderPane();
+      await renderPane();
       expect(status()).toBe('screen sharing was refused');
-      third.unmount();
+    });
 
+    test('while it is off, the screen is the capture after the agent’s last action', async () => {
       showLive();
       stream = { allowed: true, paused: true, setPaused };
+      const first = await renderPane();
+      expect(screen.queryByTestId('desktop-pane-live-frame')).toBeNull();
+      expect(screen.getByTestId('desktop-pane-no-frame')).toBeInTheDocument();
+      first.unmount();
+
+      useDesktopPanelStore
+        .getState()
+        .applyFrame({ threadId: 't1', seq: 1, path: '/tmp/a.png', at: 1 });
       await renderPane();
-      expect(status()).toContain('not being sent');
+      expect(screen.getByTestId('desktop-pane-frame')).toBeInTheDocument();
+      expect(screen.getByTestId('desktop-pane-live-toggle')).toBeInTheDocument();
     });
 
     test('shows the JPEG frame, or the canvas of a video stream', async () => {

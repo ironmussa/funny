@@ -2611,7 +2611,6 @@
     "waitingFrame": "The screen shows here after the agent’s next action.",
     "streamStarting": "Starting the live view of your screen…",
     "streamConsent": "Allow screen sharing in the dialog on your desktop to see it here.",
-    "streamPaused": "Live view stopped. Your screen is not being sent.",
     "streamStopped": "The live view stopped.",
     "streamPause": "Stop the live view (your screen stops being sent)",
     "streamResume": "Show my screen live",

@@ -50,13 +50,17 @@ const KIND_H264_DELTA = 2;
 /** A frame larger than this is a broken helper, not a screen. */
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 const DESKTOP_STREAM_KEEPALIVE_MS = 45_000;
-const DESKTOP_STREAM_FPS = 15;
+/**
+ * Low on purpose: the agent acts through the accessibility tree, so the screen
+ * changes in steps (one per action), not as motion worth 15 fps.
+ */
+const DESKTOP_STREAM_FPS = 5;
 const DESKTOP_STREAM_WIDTH = 1280;
 /** The video's bitrate ceiling; a still screen uses far less. */
 const VIDEO_MAX_KBPS = 2500;
 /** A keyframe this often: how long a browser that joined late or lost a frame waits. */
 const VIDEO_KEYFRAME_SECONDS = 2;
-const JPEG_FPS = 8;
+const JPEG_FPS = 4;
 const JPEG_WIDTH = 960;
 const JPEG_QUALITY = 50;
 

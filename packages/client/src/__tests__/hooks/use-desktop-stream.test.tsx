@@ -1,0 +1,34 @@
+/**
+ * The live view of the user's screen starts only when the user asks for it:
+ * the agent acts through the accessibility tree, so the panel opens on the
+ * capture after each action and sends no video until the user starts it.
+ */
+import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
+
+import { act, renderHook } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
+
+const desktopStream = vi.fn(() => okAsync({ state: 'starting' }));
+mock.module('@/lib/api/system', () => ({ systemApi: { desktopStream } }));
+mock.module('@/data/profile/hooks', () => ({
+  useProfile: () => ({ desktopToolsEnabled: true, desktopFramesEnabled: true }),
+}));
+
+import { useDesktopStream } from '@/hooks/use-desktop-stream';
+
+describe('useDesktopStream', () => {
+  beforeEach(() => desktopStream.mockClear());
+
+  test('opens with the live view off and starts it only when asked', () => {
+    const { result, unmount } = renderHook(() => useDesktopStream());
+    expect(result.current.allowed).toBe(true);
+    expect(result.current.paused).toBe(true);
+    expect(desktopStream).not.toHaveBeenCalled();
+
+    act(() => result.current.setPaused(false));
+    expect(desktopStream).toHaveBeenCalledWith('start', expect.any(Boolean));
+
+    unmount();
+    expect(desktopStream).toHaveBeenLastCalledWith('stop');
+  });
+});

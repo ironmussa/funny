@@ -81,12 +81,19 @@ restarts; it does not say which thread holds the desktop at this moment.
 
 ## Live stream of the screen
 
-While the Desktop panel is open, and the user turned on both desktop preferences, the panel
-shows the user's whole screen live. It replaces the per-action captures while it runs.
+When the user turned on both desktop preferences, the Desktop panel can show the user's whole
+screen live, but it opens with the live view **off**: the panel shows the capture after the
+agent's last action, and the user starts the live view with its play button. The agent acts
+through the accessibility tree, without moving the pointer or raising the window, so the
+screen changes in steps (one per action) and the app may not even be in view; a continuous
+video of the whole screen costs CPU and sends everything else on the screen for little gain.
+The live view is for watching something that moves by itself. It replaces the per-action
+captures while it runs, and stops when the user stops it or the panel closes.
 
-The stream is **H.264 video** (up to 1280 px wide, 15 fps, a keyframe every 2 s, constant
-quality under a 2.5 Mbit/s ceiling; measured on a mostly still 1280×800 desktop: about
-90 KB/s). It falls back to **JPEG frames** (960 px, 8 fps, about 1.4 MB/s on the same desktop)
+The stream is **H.264 video** (up to 1280 px wide, 5 fps, a keyframe every 2 s, constant
+quality under a 2.5 Mbit/s ceiling; measured at 15 fps on a mostly still 1280×800 desktop:
+about 90 KB/s). It falls back to **JPEG frames** (960 px, 4 fps; about 1.4 MB/s at 8 fps on the
+same desktop)
 when the runner's GStreamer has no `x264enc`, or when the panel's browser has no WebCodecs
 (`VideoDecoder`): the panel says so on every start (`video: false`), and a running video
 stream then restarts as JPEG and stays JPEG.
@@ -108,8 +115,9 @@ stream then restarts as JPEG and stays JPEG.
   the decoder needs every frame in order. A JPEG frame becomes a 30-second resource of the
   runner's user in the browser panel's store, and the browser gets only its URL
   (`/api/browser-v1/resources/<id>`, which has its own rate limit).
-- **Client** (`hooks/use-desktop-stream.ts`): the panel shows a "Live" badge and a pause
-  button; pausing or closing the panel stops the capture on the runner.
+- **Client** (`hooks/use-desktop-stream.ts`): the live view starts off each time the panel
+  mounts; the play button starts it, the stop button or closing the panel stops the capture
+  on the runner.
   - Video (`lib/realtime/desktop-stream-video.ts`): WebCodecs decodes each frame and draws
     it on the panel's canvas. The codec string comes from the keyframe's parameter set.
     Decoding starts at a keyframe; after a gap in `seq`, a decoder error or a decoder more

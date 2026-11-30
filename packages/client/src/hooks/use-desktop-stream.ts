@@ -19,14 +19,16 @@ const RENEW_MS = 15_000;
 
 /**
  * Keep the live stream of the user's screen running while the Desktop panel
- * is mounted and not paused, and only when the user turned on both desktop
+ * is mounted and the user asked for it (the panel opens with it off: the
+ * agent acts through the accessibility tree, so a capture after each action
+ * shows what changed), and only when the user turned on both desktop
  * preferences. Unmounting (the panel closed) stops it; a tab closed without
  * unmounting stops within the runner's keepalive.
  */
 export function useDesktopStream(): DesktopStreamControl {
   const profile = useProfile();
   const allowed = Boolean(profile?.desktopToolsEnabled && profile.desktopFramesEnabled);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(true);
   const active = allowed && !paused;
 
   useEffect(() => {

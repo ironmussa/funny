@@ -2570,7 +2570,6 @@
     "waitingFrame": "A tela aparece aqui após a próxima ação do agente.",
     "streamStarting": "Iniciando a visualização ao vivo da sua tela…",
     "streamConsent": "Permita o compartilhamento de tela no diálogo da sua área de trabalho para vê-la aqui.",
-    "streamPaused": "Visualização ao vivo parada. Sua tela não está sendo enviada.",
     "streamStopped": "A visualização ao vivo parou.",
     "streamPause": "Parar a visualização ao vivo (sua tela deixa de ser enviada)",
     "streamResume": "Mostrar minha tela ao vivo",

@@ -2604,7 +2604,6 @@
     "waitingFrame": "La pantalla aparece aquí después de la próxima acción del agente.",
     "streamStarting": "Iniciando la vista en vivo de tu pantalla…",
     "streamConsent": "Permite compartir la pantalla en el diálogo de tu escritorio para verla aquí.",
-    "streamPaused": "Vista en vivo detenida. Tu pantalla no se está enviando.",
     "streamStopped": "La vista en vivo se detuvo.",
     "streamPause": "Detener la vista en vivo (tu pantalla deja de enviarse)",
     "streamResume": "Mostrar mi pantalla en vivo",

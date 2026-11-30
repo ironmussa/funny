@@ -39,9 +39,9 @@ import { useThreadId } from '@/stores/thread-context';
 
 /**
  * The Desktop panel: what the open thread's agent does on the user's desktop
- * through `funny_desktop`. On top, the live stream of the user's screen while
- * the panel is open (when both desktop preferences are on), or else the latest
- * capture taken after an action; the agent's actions below, newest first.
+ * through `funny_desktop`. On top, the latest capture taken after an action, or
+ * the live stream of the user's screen when the user starts it (both desktop
+ * preferences on); the agent's actions below, newest first.
  */
 export function DesktopPane() {
   const { t } = useTranslation();
@@ -68,7 +68,7 @@ export function DesktopPane() {
     <div className="flex h-full min-h-0 flex-col" data-testid="desktop-pane">
       <div className="border-border border-b p-2">
         {live.allowed ? (
-          <LiveScreen paused={live.paused} onPausedChange={live.setPaused} />
+          <LiveScreen paused={live.paused} onPausedChange={live.setPaused} lastFrame={frame} />
         ) : (
           <LastCapture frame={frame} />
         )}
@@ -132,16 +132,12 @@ function ActionRow({ action }: { action: WSDesktopActionData }) {
   );
 }
 
-/** Why the live view shows no screen: stopped, waiting for consent, off, or starting. */
+/** Why the running live view shows no screen: waiting for consent, stopped, or starting. */
 function liveStatusMessage(
   t: TFunction,
-  paused: boolean,
   state: DesktopStreamState,
   reason: string | undefined,
 ): string {
-  if (paused) {
-    return t('desktopPanel.streamPaused', 'Live view stopped. Your screen is not being sent.');
-  }
   if (state === 'consent') {
     return t(
       'desktopPanel.streamConsent',
@@ -154,16 +150,20 @@ function liveStatusMessage(
   return t('desktopPanel.streamStarting', 'Starting the live view of your screen…');
 }
 
-/** The live stream of the user's screen: its tools, then the screen or why it is not shown. */
+/**
+ * The screen: its tools, then the capture after the agent's last action while
+ * the live view is off (as it opens), or the live stream and why it shows nothing yet.
+ */
 function LiveScreen({
   paused,
   onPausedChange,
+  lastFrame,
 }: {
   paused: boolean;
   onPausedChange: (paused: boolean) => void;
+  lastFrame: WSDesktopFrameData | undefined;
 }) {
-  const { t } = useTranslation();
-  const { state, reason, frame, video } = useDesktopStreamView();
+  const { state, frame, video } = useDesktopStreamView();
   // What the tools act on: the element showing the screen, and the box that goes full screen.
   const frameRef = useRef<LiveFrameElement | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
@@ -184,27 +184,46 @@ function LiveScreen({
         ref={screenRef}
         className="bg-background [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen>*]:max-h-full [&:fullscreen>*]:w-auto [&:fullscreen>*]:max-w-full"
       >
-        {live && video ? (
-          <LiveVideo size={video} frameRef={frameRef} />
-        ) : live && frame ? (
-          <img
-            ref={(element) => {
-              frameRef.current = element;
-            }}
-            src={frame.src}
-            width={frame.width || undefined}
-            height={frame.height || undefined}
-            alt={t('desktopPanel.streamAlt', 'Live view of your screen')}
-            className="border-border h-auto w-full rounded-md border object-contain"
-            data-testid="desktop-pane-live-frame"
-          />
+        {paused ? (
+          <LastCapture frame={lastFrame} />
         ) : (
-          <p className="text-muted-foreground text-xs" data-testid="desktop-pane-live-status">
-            {liveStatusMessage(t, paused, state, reason)}
-          </p>
+          <StreamedScreen live={live} frameRef={frameRef} />
         )}
       </div>
     </div>
+  );
+}
+
+/** The running live view: the video, the JPEG frame, or why it shows no screen yet. */
+function StreamedScreen({
+  live,
+  frameRef,
+}: {
+  live: boolean;
+  frameRef: MutableRefObject<LiveFrameElement | null>;
+}) {
+  const { t } = useTranslation();
+  const { state, reason, frame, video } = useDesktopStreamView();
+  if (live && video) return <LiveVideo size={video} frameRef={frameRef} />;
+  if (live && frame) {
+    return (
+      <img
+        ref={(element) => {
+          frameRef.current = element;
+        }}
+        src={frame.src}
+        width={frame.width || undefined}
+        height={frame.height || undefined}
+        alt={t('desktopPanel.streamAlt', 'Live view of your screen')}
+        className="border-border h-auto w-full rounded-md border object-contain"
+        data-testid="desktop-pane-live-frame"
+      />
+    );
+  }
+  return (
+    <p className="text-muted-foreground text-xs" data-testid="desktop-pane-live-status">
+      {liveStatusMessage(t, state, reason)}
+    </p>
   );
 }
 

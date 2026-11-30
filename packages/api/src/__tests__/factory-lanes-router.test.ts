@@ -51,6 +51,14 @@ function setup(opts: { capabilities?: Capability[]; factory?: Partial<FactoryPor
         prUrl: 'https://github.com/o/r/pull/42',
       });
     },
+    setLaneBranches: async (userId, input) => {
+      calls.push({ method: 'setLaneBranches', args: [userId, input] });
+      return okAsync({
+        baseBranch: input.baseBranch || null,
+        finishBranch: input.finishBranch || null,
+        baseChanged: input.baseBranch !== undefined,
+      });
+    },
     ...opts.factory,
   };
 
@@ -153,5 +161,45 @@ describe('factory lanes router', () => {
       prNumber: 42,
     });
     expect(calls.map((c) => c.method)).toEqual(['removeLane', 'syncLane', 'finishLane']);
+  });
+
+  test('lanes.setBranches needs steer and at least one branch', async () => {
+    const viewer = setup({ capabilities: ['view'] });
+    const denied = await viewer.call('lanes.setBranches', {
+      projectId: 'p1',
+      name: 'posthog',
+      finishBranch: 'qa',
+    });
+    expect(denied.status).toBe(403);
+    expect(viewer.calls).toHaveLength(0);
+
+    const steerer = setup({ capabilities: ['view', 'steer'] });
+    const empty = await steerer.call('lanes.setBranches', { projectId: 'p1', name: 'posthog' });
+    expect(empty.status).toBe(400);
+    const bad = await steerer.call('lanes.setBranches', {
+      projectId: 'p1',
+      name: 'posthog',
+      baseBranch: 'no spaces',
+    });
+    expect(bad.status).toBe(400);
+    expect(steerer.calls).toHaveLength(0);
+
+    const saved = await steerer.call('lanes.setBranches', {
+      projectId: 'p1',
+      name: 'posthog',
+      baseBranch: 'qa',
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body.result?.data).toEqual({
+      baseBranch: 'qa',
+      finishBranch: null,
+      baseChanged: true,
+    });
+    expect(steerer.calls).toEqual([
+      {
+        method: 'setLaneBranches',
+        args: ['alice', { projectId: 'p1', name: 'posthog', baseBranch: 'qa' }],
+      },
+    ]);
   });
 });

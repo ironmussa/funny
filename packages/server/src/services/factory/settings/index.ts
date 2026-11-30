@@ -2,6 +2,7 @@
  * The public entry of the factory's `settings` module (openspec
  * factory-module-boundaries): the only file code outside the module imports.
  */
+export { createLaneBranches } from './factory-lane-branches.js';
 export { createLaneFinish, watchFinishedLanes } from './factory-lane-finish.js';
 export {
   ciRunsOnQueueBranches,

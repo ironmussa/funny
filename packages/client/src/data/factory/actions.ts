@@ -10,6 +10,7 @@ import type { ResultAsync } from 'neverthrow';
 
 import {
   factoryApi,
+  type FactoryLaneBranchesResult,
   type FactoryLaneFinishResult,
   type FactoryLaneSyncResult,
   type FactoryQueueCiProposal,
@@ -19,6 +20,7 @@ import {
   type FactorySubmitResult,
   type FactoryTrigger,
   type SaveFactorySettingsInput,
+  type SetFactoryLaneBranchesInput,
 } from '@/lib/api/factory';
 
 import type { DataLayer } from '../data-layer';
@@ -404,6 +406,17 @@ export function finishFactoryLane(
 ): ResultAsync<FactoryLaneFinishResult, DomainError> {
   return factoryApi.finishLane(projectId, name).map((result) => {
     refreshFactoryLanes(projectId, layer);
+    return result;
+  });
+}
+
+/** Change a lane's own base (start/sync) or finish branch; empty goes back to the factory's setting. */
+export function setFactoryLaneBranches(
+  input: SetFactoryLaneBranchesInput,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<FactoryLaneBranchesResult, DomainError> {
+  return factoryApi.setLaneBranches(input).map((result) => {
+    refreshFactoryLanes(input.projectId, layer);
     return result;
   });
 }

@@ -79,6 +79,10 @@ import type {
   SaveFactorySettingsInput,
 } from '@funny/shared/contracts/factory';
 import type {
+  FactoryLaneBranchesResult,
+  SetFactoryLaneBranchesInput,
+} from '@funny/shared/contracts/factory-lane-branches';
+import type {
   ConnectExistingGithubAppBody,
   GithubAppAccounts,
   GithubAppManifestStart,
@@ -661,6 +665,14 @@ export interface FactoryPort {
   syncLane(userId: string, projectId: string, name: string): PortResult<FactoryLaneSyncResult>;
   /** Open the final pull request that merges a lane into the factory's base branch. Audited. */
   finishLane(userId: string, projectId: string, name: string): PortResult<FactoryLaneFinishResult>;
+  /**
+   * Change a lane's own base or finish branch (refused while its sync is in
+   * flight or its finish pull request is open). A new base resyncs the lane. Audited.
+   */
+  setLaneBranches(
+    userId: string,
+    input: SetFactoryLaneBranchesInput,
+  ): PortResult<FactoryLaneBranchesResult>;
   /** Start (or return an existing open) guided regression-proof flow setup. */
   startFlowSetup(
     userId: string,

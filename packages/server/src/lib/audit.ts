@@ -54,6 +54,7 @@ type AuditAction =
   | 'factory.incident_closed'
   | 'factory.lane_removed'
   | 'factory.lane_sync_requested'
+  | 'factory.lane_branches_changed'
   | 'factory.lane_finished'
   | 'infra.project_sandbox_cleared'
   | 'runner.remove'

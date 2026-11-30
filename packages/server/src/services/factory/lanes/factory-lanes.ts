@@ -20,7 +20,7 @@ import {
 } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -381,6 +381,43 @@ export function createFactoryLanesRepository(
           .where(eq(factoryLanes.id, laneId)),
         storage,
       ).map(() => undefined);
+    },
+
+    /**
+     * Write the lane's own branches, as a compare-and-set: only while the lane
+     * is active, has no finish pull request, and its sync is in one of
+     * `syncFrom`. A new base forgets the base the lane last synced with and
+     * when its last sync started, so the next tick syncs with the new one at
+     * once. Resolves whether this call wrote.
+     */
+    setBranches(
+      laneId: string,
+      branches: { baseBranch?: string | null; finishBranch?: string | null },
+      syncFrom: readonly string[],
+    ): ResultAsync<boolean, FactoryLanesError> {
+      const set: Partial<Row> = {};
+      if (branches.finishBranch !== undefined) set.finishBranch = branches.finishBranch;
+      if (branches.baseBranch !== undefined) {
+        set.baseBranch = branches.baseBranch;
+        set.lastSyncedBaseSha = null;
+        set.lastSyncedAt = null;
+        set.syncStartedAt = null;
+      }
+      return ResultAsync.fromPromise(
+        db
+          .update(factoryLanes)
+          .set(set)
+          .where(
+            and(
+              eq(factoryLanes.id, laneId),
+              eq(factoryLanes.state, 'active'),
+              isNull(factoryLanes.finishPrNumber),
+              inArray(factoryLanes.syncState, [...syncFrom]),
+            ),
+          )
+          .returning({ id: factoryLanes.id }),
+        storage,
+      ).map((rows) => rows.length > 0);
     },
 
     /** Record (or clear) the pull request that merges the lane into the factory's branch. */

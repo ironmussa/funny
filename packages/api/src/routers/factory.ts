@@ -19,6 +19,7 @@ import {
   saveFactoryTriggerInput,
   submitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
+import { setFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
 
 import { unwrap } from '../failure.js';
 import { projectProcedure, protectedProcedure, router } from '../trpc.js';
@@ -284,6 +285,12 @@ export const factoryRouter = router({
       .input(factoryLaneInput)
       .mutation(async ({ ctx, input }) =>
         unwrap(await ctx.ports.factory.finishLane(ctx.userId, input.projectId, input.name)),
+      ),
+    /** Change a lane's own base or finish branch. */
+    setBranches: projectProcedure('steer', CONTROL_FORBIDDEN)
+      .input(setFactoryLaneBranchesInput)
+      .mutation(async ({ ctx, input }) =>
+        unwrap(await ctx.ports.factory.setLaneBranches(ctx.userId, input)),
       ),
   }),
   /** Guided factory flow configuration setup (openspec factory-flow-bootstrap, D4). */

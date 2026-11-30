@@ -23,6 +23,7 @@ import {
   type FactoryLaneView,
 } from '../../services/factory/lanes/index.js';
 import {
+  createLaneBranches,
   createLaneFinish,
   laneRunCounts,
   openRunsOfLane,
@@ -109,7 +110,10 @@ export interface LanePortOverrides {
 export function lanePortMethods(
   { settings }: FactoryPortDeps,
   overrides: LanePortOverrides = {},
-): Pick<FactoryPort, 'lanes' | 'queueLanes' | 'removeLane' | 'syncLane' | 'finishLane'> {
+): Pick<
+  FactoryPort,
+  'lanes' | 'queueLanes' | 'removeLane' | 'syncLane' | 'finishLane' | 'setLaneBranches'
+> {
   const getGithub = overrides.github ?? factoryGithubPort;
   const lanesRepo = overrides.lanes ?? createFactoryLanesRepository();
   const wake = overrides.wake ?? pokeFactory;
@@ -193,6 +197,7 @@ export function lanePortMethods(
                       branchUrl: branchUrl(repo, lane.branch),
                       repoUrl: repo ? `https://github.com/${repo}` : null,
                       baseBranch: lane.baseBranch,
+                      finishBranch: lane.finishBranch,
                       resolvedBaseBranch: resolvedBase,
                       resolvedFinishBranch:
                         lane.finishBranch ?? lane.factoryFinishBranch ?? resolvedBase,
@@ -251,6 +256,52 @@ export function lanePortMethods(
                 meta: { projectId, lane: name, outcome },
               });
               return { outcome };
+            }),
+        );
+    },
+
+    async setLaneBranches(userId, input) {
+      const { projectId, name } = input;
+      const github = getGithub();
+      const repo = github ? await github.resolveRepo(userId, projectId).catch(() => null) : null;
+      const branches =
+        github?.laneBranches && repo
+          ? github.laneBranches({ repo, ownerId: userId, projectId })
+          : null;
+      return createLaneBranches({
+        lanes: lanesRepo,
+        branchExists: branches
+          ? async (branch) => {
+              const head = await branches.branchHead(branch);
+              return head.isOk() ? head.value !== null : null;
+            }
+          : undefined,
+      })
+        .set(userId, projectId, name, {
+          baseBranch: input.baseBranch,
+          finishBranch: input.finishBranch,
+        })
+        .mapErr(settingsFailure)
+        .andThen((result) =>
+          settings
+            .factoryId(userId, projectId)
+            .mapErr(settingsFailure)
+            .map((factoryId) => {
+              // A new base: the next tick syncs the lane with it.
+              if (factoryId && result.baseChanged) wake(factoryId);
+              audit({
+                action: 'factory.lane_branches_changed',
+                actorId: userId,
+                detail: `Changed the branches of lane ${name} of project ${projectId} (base: ${result.baseBranch ?? 'Merge into'}, finish: ${result.finishBranch ?? 'Finish into'})`,
+                meta: {
+                  projectId,
+                  lane: name,
+                  baseBranch: result.baseBranch,
+                  finishBranch: result.finishBranch,
+                  baseChanged: result.baseChanged,
+                },
+              });
+              return result;
             }),
         );
     },

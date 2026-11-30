@@ -4,7 +4,8 @@
  * the project scope: its branch, where its sync with the base branch stands,
  * when it was last synced, its sync and final pull requests (each branch chip
  * links to GitHub and shows its card on hover), and
- * the actions on the branch: sync it
+ * the actions on the branch: edit the branches it starts from and finishes
+ * into (this lane only), sync it
  * with its base now (or retry a sync that needs a person), "Finish lane" once
  * its runs all ended with work merged into it (it opens the pull request a
  * person merges into the base branch). A sync is not
@@ -49,6 +50,7 @@ import { cn } from '@/lib/utils';
 
 import { LANE_SYNC_IN_FLIGHT, laneSyncIsWaiting, laneSyncLabel, laneSyncTone } from './lane-sync';
 import { LaneBranchChip } from './LaneBranchCard';
+import { LaneBranchesEditor } from './LaneBranchesEditor';
 
 const laneKey = (lane: FactoryQueueLane) => `${lane.projectId}:${lane.name}`;
 
@@ -426,6 +428,7 @@ function LaneRow({ lane, projectName }: { lane: FactoryQueueLane; projectName?: 
             <>
               <LaneSyncAction lane={lane} />
               <LaneFinishAction lane={lane} />
+              <LaneBranchesEditor lane={lane} testKey={key} />
             </>
           )}
           <LaneSyncThreadLink lane={lane} />

@@ -18,6 +18,7 @@ export { createMergeLane } from './factory-merge-lane.js';
 export {
   type BatchOutcome,
   type BatchStats,
+  type MemberHold,
   type MemberVerdict,
   type QueueMember,
   createMergeQueue,

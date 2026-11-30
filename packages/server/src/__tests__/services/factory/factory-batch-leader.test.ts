@@ -16,6 +16,7 @@ import {
   createMergeQueue,
   type MemberVerdict,
   type MergeQueueDeps,
+  type MemberHold,
   type QueueMember,
 } from '../../../services/factory/landing/factory-merge-queue.js';
 import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
@@ -62,7 +63,7 @@ async function lead(
   n: number,
   options: FakeHostOptions & {
     users?: string[];
-    hold?: (member: QueueMember) => string | null;
+    hold?: (member: QueueMember) => MemberHold;
     deps?: Partial<MergeQueueDeps>;
   } = {},
 ) {
@@ -150,11 +151,39 @@ describe('a green batch', () => {
     expect(host.merged.map((m) => m.number)).toEqual([1, 3]);
   });
 
-  test('a member that may not merge (no passing review for its head) is held, not tested', async () => {
-    const { outcome } = await lead(2, {
-      hold: (member) => (member.runId === 'r2' ? 'no review' : null),
+  test('a member the gate holds (a failed review) is held with its reason kind, not tested', async () => {
+    const { outcome } = await lead(3, {
+      hold: (member) =>
+        member.runId === 'r2'
+          ? {
+              kind: 'hold',
+              reason: 'the review of commit h2 did not pass',
+              holdReason: 'review failed',
+            }
+          : null,
     });
-    expect(kinds(outcome.verdicts)).toEqual({ r1: 'merged', r2: 'held' });
+    expect(kinds(outcome.verdicts)).toEqual({ r1: 'merged', r2: 'held', r3: 'merged' });
+    expect(outcome.verdicts.get('r2')).toMatchObject({ holdReason: 'review failed' });
+  });
+
+  // factory-merge-gate D4: a record that does not cover the tested head is
+  // brought up by the member's own merge step, so it waits; it is not parked.
+  test('a member that is not ready waits again; the batch goes on with the others', async () => {
+    const { host, outcome } = await lead(3, {
+      hold: (member) =>
+        member.runId === 'r2' ? { kind: 'not-ready', why: 'commit h2 has no review' } : null,
+    });
+    expect(kinds(outcome.verdicts)).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
+    expect(host.merged.map((m) => m.number)).toEqual([1, 3]);
+  });
+
+  test('a leader that is not ready ends the batch: every member waits again', async () => {
+    const { host, outcome } = await lead(3, {
+      hold: (member) =>
+        member.runId === 'r1' ? { kind: 'not-ready', why: 'commit h1 has no proof' } : null,
+    });
+    expect(kinds(outcome.verdicts)).toEqual({ r1: 'requeued', r2: 'requeued', r3: 'requeued' });
+    expect(host.merged).toEqual([]);
   });
 
   test('a merge refused after the first landed: a partial landing, the rest wait again', async () => {

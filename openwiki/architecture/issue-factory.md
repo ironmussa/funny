@@ -196,8 +196,13 @@ directly; that is the table's one declared exception.
    is one at a time). The run whose `merge` gets the slot leads the batch the gate gathered
    (`factory-merge-batch.ts`, `factory-batch-leader.ts`, `factory-merge-queue.ts`, rows in
    `factory_batches` / `factory_batch_attempts`, `factory-batches.ts`). It re-checks each member
-   from its own run row (a passing review, an accepted risk and a passing proof for the head it is
-   tested at), keeps members whose changed paths do not overlap, builds the batch from base B on
+   from its own run row with the merge gate (`gateHold` in `factory-queue-port.ts`, openspec
+   `factory-merge-gate`), for the head it is tested at: the leader with its own flow's options,
+   every other member with a review and a proof required. A held member (`review failed`,
+   `high risk`) parks with that reason as its `failureReason`; a member that is not ready (no
+   review, risk class or proof of that head) waits again and leads its own merge later, which
+   brings its records up; a leader that is not ready ends the batch, every member waits again and
+   it takes the serial path. It keeps members whose changed paths do not overlap, builds the batch from base B on
    `factory/staging/<id>` with `[skip ci]` merges through the merges API, points
    `factory/queue/<id>` at a tree-identical commit, and waits for the base's required checks, or
    the checks the members' heads reported (none is never green). Green, with the base and every

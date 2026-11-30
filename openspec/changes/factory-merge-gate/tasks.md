@@ -16,8 +16,8 @@
 
 ## 3. Batches ask the gate (D4)
 
-- [ ] 3.1 Make `MergeQueueDeps.hold` answer hold / not ready / null and `eligible` decide `held` or `requeued`; verify with `factory-batch-leader` tests for a held member, a not-ready member, and the batch continuing with the others
-- [ ] 3.2 Replace `reviewHold` / `riskHold` / `proofHold` in `factory-queue-port.ts` with the gate, the leader with its own options and every other member strict, the culprit hold first; verify with `factory-merge-batch` tests for each scenario of the spec delta
-- [ ] 3.3 Store the reason kind as a held member's `failureReason`; verify with a test that a member parked for a failed review has `failureReason: 'review failed'`, and with a client test that the board shows its existing label
-- [ ] 3.4 Verify a leader that is not ready takes the serial path and its members wait again, with a `factory-merge-batch` test
-- [ ] 3.5 Update `openwiki/architecture/issue-factory.md` (batch members: wait again or park) and commit step 2; verify `bun run lint`, `bun run typecheck` and the server factory test suites
+- [x] 3.1 Make `MergeQueueDeps.hold` answer hold / not ready / null and `eligible` decide `held` or `requeued`; verify with `factory-batch-leader` tests for a held member, a not-ready member, and the batch continuing with the others
+- [x] 3.2 Replace `reviewHold` / `riskHold` / `proofHold` in `factory-queue-port.ts` with the gate, the leader with its own options and every other member strict, the culprit hold first; verify with `factory-merge-batch` tests for each scenario of the spec delta
+- [x] 3.3 Store the reason kind as a held member's `failureReason`; verify with a test that a member parked for a failed review has `failureReason: 'review failed'`, and with a client test that the board shows its existing label (already covered: `FactoryBoard.test.tsx`, `factory-board.test.ts`)
+- [x] 3.4 Verify a leader that is not ready takes the serial path and its members wait again, with a `factory-merge-batch` test
+- [x] 3.5 Update `openwiki/architecture/issue-factory.md` (batch members: wait again or park) and commit step 2; verify `bun run lint`, `bun run typecheck` and the server factory test suites

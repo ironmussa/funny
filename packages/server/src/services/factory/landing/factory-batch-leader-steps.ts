@@ -61,17 +61,37 @@ export function decide(progress: Progress, member: QueueMember, verdict: MemberV
   if (!progress.verdicts.has(member.runId)) progress.verdicts.set(member.runId, verdict);
 }
 
-/** Members that may not merge their recorded head are held; the rest go on. */
+/**
+ * Members that may not merge their recorded head are held, and those not ready
+ * wait again (their own merge step brings their records up); the rest go on.
+ * A leader (the first member) that is not ready ends the batch: it takes the
+ * serial path, and every member waits again.
+ */
 export async function eligible(
   { deps }: BatchLeaderContext,
   members: QueueMember[],
   progress: Progress,
 ): Promise<QueueMember[]> {
   const kept: QueueMember[] = [];
-  for (const member of members) {
-    const reason = await deps.hold(member);
-    if (reason) decide(progress, member, { kind: 'held', reason });
-    else kept.push(member);
+  for (const [index, member] of members.entries()) {
+    const hold = await deps.hold(member);
+    if (hold?.kind === 'not-ready' && index === 0) {
+      for (const each of members) {
+        decide(progress, each, {
+          kind: 'requeued',
+          why: each === member ? hold.why : `the batch's leader is not ready: ${hold.why}`,
+        });
+      }
+      return [];
+    }
+    if (!hold) kept.push(member);
+    else if (hold.kind === 'not-ready')
+      decide(progress, member, { kind: 'requeued', why: hold.why });
+    else {
+      const held: Extract<MemberVerdict, { kind: 'held' }> = { kind: 'held', reason: hold.reason };
+      if (hold.holdReason) held.holdReason = hold.holdReason;
+      decide(progress, member, held);
+    }
   }
   return kept;
 }

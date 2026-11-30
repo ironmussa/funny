@@ -51,7 +51,7 @@ async function settleMember(
     });
     return;
   }
-  await queue.recordHeld(member, verdict.reason);
+  await queue.recordHeld(member, verdict);
   batch.settle(holder, { status: 'failed', error: `Not merged: ${verdict.reason}.` });
 }
 

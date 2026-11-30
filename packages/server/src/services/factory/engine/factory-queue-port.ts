@@ -13,7 +13,11 @@
  */
 
 import type { IntegrationProvider } from '@funny/core/github-app';
-import { reviewAllowsMerge, type FactoryRunMetrics } from '@funny/shared/contracts/factory';
+import {
+  HIGH_RISK_HOLD,
+  type FactoryAutoMerge,
+  type FactoryRunMetrics,
+} from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
 import { prNumberOf } from '../github/index.js';
@@ -21,7 +25,9 @@ import {
   createBatchLeader,
   type FactoryBatchesRepository,
   createMergeQueue,
+  mergeGate,
   type BatchOutcome,
+  type MemberHold,
   type BatchStats,
   type QueueMember,
 } from '../landing/index.js';
@@ -56,29 +62,53 @@ function pathsAt(run: FactoryRunView, sha: string): Pick<QueueMember, 'paths'> {
   return paths ? { paths } : {};
 }
 
-/** The run's review of `sha` does not allow a merge, or there is none. */
-function reviewHold(run: FactoryRunView, sha: string): string | null {
-  const verdict = run.reviews.find((review) => review.sha === sha);
-  if (!verdict) return `commit ${sha} has no review`;
-  return reviewAllowsMerge(verdict) ? null : `the review of commit ${sha} did not pass`;
-}
+/** What a member lacks, for the batch's log and the leader's result. */
+const MISSING: Record<'review' | 'risk' | 'proof', string> = {
+  review: 'no review',
+  risk: 'no risk class',
+  proof: 'no regression proof that allows a merge',
+};
 
 /**
- * `sha` is high risk and the factory merges only low-risk changes by itself,
- * unless a member approved merging that very commit.
+ * The merge gate over a member's stored run, for the commit the batch tests
+ * (openspec factory-merge-gate D4): the leader with its own flow's options,
+ * every other member with a review and a proof required (the leader cannot
+ * read their flows; one that waives them merges on its own serial path).
  */
-function riskHold(run: FactoryRunView, sha: string, mergesAll: boolean): string | null {
-  const risk = run.risk;
-  if (mergesAll || risk?.headSha !== sha || risk.level !== 'high') return null;
-  if (run.mergeApproval?.sha === sha) return null;
-  return `the change is high risk (${risk.reasons.join('; ')})`;
-}
-
-/** `sha` has no passing regression proof. */
-function proofHold(run: FactoryRunView, sha: string): string | null {
-  const proof = run.regressionProof;
-  const passed = proof?.headSha === sha && proof.verdict === 'pass';
-  return passed ? null : `commit ${sha} has no passing regression proof`;
+function gateHold(
+  member: QueueMember,
+  run: FactoryRunView,
+  autoMerge: FactoryAutoMerge | undefined,
+  gates: QueueGates,
+): MemberHold {
+  const sha = member.headSha;
+  const leader = member.holder === null;
+  const answer = mergeGate({
+    sha,
+    reviews: run.reviews,
+    risk: run.risk,
+    approvedSha: run.mergeApproval?.sha ?? null,
+    regressionProof: run.regressionProof,
+    autoMerge,
+    requireReview: leader ? gates.requireReview : true,
+    requireRegressionProof: leader ? gates.requireRegressionProof : true,
+  });
+  if (answer.kind === 'merge') return null;
+  if (answer.kind === 'not-ready') {
+    return { kind: 'not-ready', why: `commit ${sha} has ${MISSING[answer.missing]}` };
+  }
+  if (answer.reason === HIGH_RISK_HOLD) {
+    return {
+      kind: 'hold',
+      reason: `the change is high risk (${answer.riskReasons.join('; ')})`,
+      holdReason: HIGH_RISK_HOLD,
+    };
+  }
+  return {
+    kind: 'hold',
+    reason: `the review of commit ${sha} did not pass`,
+    holdReason: answer.reason,
+  };
 }
 
 /** Base branches whose up-to-date rule was learned from a refused merge (D3): batches of one there. */
@@ -140,17 +170,17 @@ export function createFactoryQueuePort(deps: FactoryQueuePortDeps) {
     return `commit ${member.headSha} made a merge queue batch fail before and has not changed since: a person decides`;
   }
 
-  /** Why `member` may not merge its recorded head, or null (the run's own records for that commit). */
-  async function holdOf(member: QueueMember, gates: QueueGates): Promise<string | null> {
+  /**
+   * Whether `member` may merge its recorded head: a culprit back unchanged is
+   * held first (batch history, not a record of the run), then the merge gate.
+   */
+  async function holdOf(member: QueueMember, gates: QueueGates): Promise<MemberHold> {
     const run = await deps.run(member.runId);
-    if (!run) return 'the run is gone';
+    if (!run) return { kind: 'hold', reason: 'the run is gone' };
+    const culprit = await culpritHold(member);
+    if (culprit) return { kind: 'hold', reason: culprit };
     const factory = await deps.factory(run.factoryId);
-    return (
-      (await culpritHold(member)) ??
-      (gates.requireReview ? reviewHold(run, member.headSha) : null) ??
-      riskHold(run, member.headSha, factory?.autoMerge === 'all') ??
-      (gates.requireRegressionProof ? proofHold(run, member.headSha) : null)
-    );
+    return gateHold(member, run, factory?.autoMerge, gates);
   }
 
   return {
@@ -263,9 +293,15 @@ export function createFactoryQueuePort(deps: FactoryQueuePortDeps) {
       await deps.record(member.runId, { metrics: withBatchStats(run.metrics, stats, flake) });
     },
 
-    /** A member may not merge now: its run waits for a person, with the reason. */
-    async recordHeld(member: QueueMember, reason: string): Promise<void> {
-      await deps.record(member.runId, { state: 'waiting_human', failureReason: reason });
+    /**
+     * A member may not merge now: its run waits for a person, with the gate's
+     * reason kind when the gate held it (the board reads it), else the reason.
+     */
+    async recordHeld(member: QueueMember, verdict: { reason: string; holdReason?: string }) {
+      await deps.record(member.runId, {
+        state: 'waiting_human',
+        failureReason: verdict.holdReason ?? verdict.reason,
+      });
     },
   };
 }

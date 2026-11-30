@@ -20,6 +20,7 @@ import type {
   QueueMember,
 } from '../../../services/factory/landing/factory-merge-queue.js';
 import { createFactoryBatchesRepository } from '../../../services/factory/landing/store/factory-batches-store.js';
+import type { FactoryRunView } from '../../../services/factory/runs/index.js';
 import { createFakeHost } from '../../helpers/fake-integration.js';
 import { createTestDb } from '../../helpers/test-db.js';
 
@@ -82,14 +83,29 @@ function fakeQueue(
     recordStats: async (m) => {
       written.push(`stats ${m.runId}`);
     },
-    recordHeld: async (m, reason) => {
-      written.push(`held ${m.runId}: ${reason}`);
+    recordHeld: async (m, verdict) => {
+      written.push(`held ${m.runId}: ${verdict.holdReason ?? verdict.reason}`);
     },
   };
   return { queue, written };
 }
 
 const gates = { requireReview: true, requireRegressionProof: true };
+
+const at = '2026-11-30T00:00:00.000Z';
+
+/** A run whose review, risk class and proof all cover its head `h<n>`. */
+function readyRun(runId: string, over: Partial<FactoryRunView> = {}): FactoryRunView {
+  const sha = `h${runId.slice(1)}`;
+  return {
+    factoryId: 'f1',
+    reviews: [{ sha, verdict: 'pass', findings: [], reviewedAt: at }],
+    risk: { headSha: sha, level: 'low', reasons: [] },
+    mergeApproval: null,
+    regressionProof: { headSha: sha, verdict: 'pass', ranAt: at, allowsMerge: true },
+    ...over,
+  } as FactoryRunView;
+}
 
 describe('mergeAsBatch', () => {
   test('each member is settled with the outcome its merge step would have had', async () => {
@@ -98,7 +114,11 @@ describe('mergeAsBatch', () => {
       r1: { kind: 'merged', sha: 'L1' },
       r2: { kind: 'merged', sha: 'L2' },
       r3: { kind: 'sent_back', why: 'checks', feedback: 'test fails' },
-      r4: { kind: 'held', reason: 'no review' },
+      r4: {
+        kind: 'held',
+        reason: 'the review of commit h4 did not pass',
+        holdReason: 'review failed',
+      },
       r5: { kind: 'requeued', why: 'head moved' },
     });
     const own = await mergeAsBatch({ queue, batch, self: member(1, null), gates });
@@ -117,7 +137,7 @@ describe('mergeAsBatch', () => {
     });
     expect(settled.get('r4/merge/1')).toEqual({
       status: 'failed',
-      error: 'Not merged: no review.',
+      error: 'Not merged: the review of commit h4 did not pass.',
     });
     expect(settled.get('r5/merge/1')).toEqual({ status: 'requeued' });
     expect(written).toEqual([
@@ -125,7 +145,7 @@ describe('mergeAsBatch', () => {
       'merged r2',
       'stats r3',
       'stats r4',
-      'held r4: no review',
+      'held r4: review failed',
       'stats r5',
     ]);
   });
@@ -222,8 +242,7 @@ describe('which base branches batch', () => {
     });
     const queue = createFactoryQueuePort({
       batches: createFactoryBatchesRepository(),
-      run: async () =>
-        ({ factoryId: 'f1', reviews: [], risk: null, regressionProof: null }) as never,
+      run: async (runId) => readyRun(runId),
       factory: async () => null,
       record: async () => undefined,
       integrationFor: (owner) => host.as(owner.userId),
@@ -287,8 +306,7 @@ describe('which base branches batch', () => {
     host.heads.set(2, 'h2');
     const queue = createFactoryQueuePort({
       batches,
-      run: async () =>
-        ({ factoryId: 'f1', reviews: [], risk: null, regressionProof: null }) as never,
+      run: async (runId) => readyRun(runId),
       factory: async () => null,
       record: async () => undefined,
       integrationFor: (owner) => host.as(owner.userId),
@@ -305,5 +323,107 @@ describe('which base branches batch', () => {
       reason: expect.stringContaining('made a merge queue batch fail before'),
     });
     expect(outcome.verdicts.get('r2')?.kind).toBe('merged');
+  });
+});
+
+/**
+ * Batch members ask the merge gate over their stored runs (openspec
+ * factory-merge-gate D4): the scenarios of its spec delta, through the queue
+ * port and a fake host.
+ */
+describe('a batch member and the merge gate', () => {
+  /** Lead r1 (the leader) with r2 and r3, whose runs differ from ready by `runs`. */
+  async function leadWith(runs: Record<string, Partial<FactoryRunView>>, leaderGates = gates) {
+    const testDb = createTestDb();
+    const { setConnection } = await import('../../../db/index.js');
+    setConnection({
+      db: testDb.db,
+      schema: testDb.schema,
+      sqlite: testDb.sqlite,
+      mode: 'sqlite',
+      close: async () => testDb.sqlite.close(),
+    });
+    const host = createFakeHost();
+    const repo = `o/gate-${crypto.randomUUID()}`;
+    const members = [1, 2, 3].map((n) => {
+      host.heads.set(n, `h${n}`);
+      return { ...member(n, n === 1 ? null : `r${n}/merge/1`), repo };
+    });
+    const recorded: Array<{ runId: string; failureReason?: string | null }> = [];
+    const queue = createFactoryQueuePort({
+      batches: createFactoryBatchesRepository(),
+      run: async (runId) => readyRun(runId, runs[runId]),
+      factory: async () => null,
+      record: async (runId, input) => {
+        recorded.push({ runId, failureReason: input.failureReason });
+      },
+      integrationFor: (owner) => host.as(owner.userId),
+      signal: new AbortController().signal,
+      pollMs: 1,
+    });
+    const outcome = await queue.lead(members, leaderGates, () => false);
+    const kinds = Object.fromEntries([...outcome.verdicts].map(([id, v]) => [id, v.kind]));
+    return { outcome, kinds, queue, members, recorded };
+  }
+
+  test('a member whose head was never classified waits again; the others merge', async () => {
+    const { kinds } = await leadWith({ r2: { risk: null } });
+    expect(kinds).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
+  });
+
+  test('a member reviewed before a base merge waits again (its own merge step carries it)', async () => {
+    const { kinds } = await leadWith({
+      r2: { reviews: [{ sha: 'A', verdict: 'pass', findings: [], reviewedAt: at }] },
+    });
+    expect(kinds).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
+  });
+
+  test("a leader whose flow waives the review does not waive a member's", async () => {
+    const { kinds } = await leadWith(
+      { r1: { reviews: [] }, r2: { reviews: [] } },
+      { requireReview: false, requireRegressionProof: true },
+    );
+    expect(kinds).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
+  });
+
+  test('a leader with no proof of its head does not park: every member waits again', async () => {
+    const { kinds, outcome } = await leadWith({ r1: { regressionProof: null } });
+    expect(kinds).toEqual({ r1: 'requeued', r2: 'requeued', r3: 'requeued' });
+    expect(outcome.verdicts.get('r2')).toMatchObject({
+      why: expect.stringContaining("the batch's leader is not ready"),
+    });
+  });
+
+  test('a member whose review failed parks with "review failed"; the batch goes on', async () => {
+    const { kinds, outcome, queue, members, recorded } = await leadWith({
+      r2: { reviews: [{ sha: 'h2', verdict: 'fail', findings: [], reviewedAt: at }] },
+    });
+    expect(kinds).toEqual({ r1: 'merged', r2: 'held', r3: 'merged' });
+    const held = outcome.verdicts.get('r2');
+    expect(held).toMatchObject({ holdReason: 'review failed' });
+    if (held?.kind !== 'held') throw new Error('r2 was not held');
+    await queue.recordHeld(members[1]!, held);
+    expect(recorded.at(-1)).toEqual({ runId: 'r2', failureReason: 'review failed' });
+  });
+
+  test('a high-risk member is held unless a member approved that commit', async () => {
+    const high = { headSha: 'h2', level: 'high' as const, reasons: ['touches .funny/**'] };
+    const held = await leadWith({ r2: { risk: high } });
+    expect(held.outcome.verdicts.get('r2')).toMatchObject({
+      kind: 'held',
+      holdReason: 'high risk',
+    });
+    const approved = await leadWith({
+      r2: { risk: high, mergeApproval: { sha: 'h2', userId: 'bob', at } },
+    });
+    expect(approved.kinds).toEqual({ r1: 'merged', r2: 'merged', r3: 'merged' });
+  });
+
+  test('a skipped proof merges when it allows the merge; an older record does not', async () => {
+    const skip = { headSha: 'h2', verdict: 'skipped' as const, ranAt: at };
+    const allowed = await leadWith({ r2: { regressionProof: { ...skip, allowsMerge: true } } });
+    expect(allowed.kinds).toEqual({ r1: 'merged', r2: 'merged', r3: 'merged' });
+    const old = await leadWith({ r2: { regressionProof: skip } });
+    expect(old.kinds).toEqual({ r1: 'merged', r2: 'requeued', r3: 'merged' });
   });
 });

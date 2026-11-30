@@ -61,17 +61,31 @@ export type MemberVerdict =
   | { kind: 'merged'; sha: string }
   /** Back to its implementer's loop: a conflict onto the batch, or the checks it breaks. */
   | { kind: 'sent_back'; why: 'conflict' | 'checks'; feedback: string }
-  /** It may not merge now (no passing review for its head, high risk, no proof, refused): a person looks. */
-  | { kind: 'held'; reason: string }
+  /**
+   * It may not merge now (a failed review, high risk, refused): a person looks.
+   * `holdReason`: the merge gate's reason kind, stored as the run's
+   * `failureReason`; absent for the queue's own holds, which store `reason`.
+   */
+  | { kind: 'held'; reason: string; holdReason?: string }
   /** Not decided by this batch: it waits in the queue again. */
   | { kind: 'requeued'; why: string };
+
+/** What `MergeQueueDeps.hold` answers about a member that may not merge now. */
+export type MemberHold =
+  | { kind: 'hold'; reason: string; holdReason?: string }
+  | { kind: 'not-ready'; why: string }
+  | null;
 
 export interface MergeQueueDeps {
   batches: FactoryBatchesRepository;
   /** The host, with `userId`'s enabler-capped token for the run's repository. */
   providerFor(member: Pick<QueueMember, 'userId' | 'projectId'>): IntegrationProvider;
-  /** Why `member` may not merge its recorded head, or null when it may (review, risk, proof). */
-  hold(member: QueueMember): Promise<string | null>;
+  /**
+   * Whether `member` may merge its recorded head (the merge gate over its
+   * run's records): null when it may; a hold for a person; or not ready, when
+   * a record does not cover that head yet and its own merge step brings it up.
+   */
+  hold(member: QueueMember): Promise<MemberHold>;
   signal: AbortSignal;
   /** How often CI on a queue branch is looked at (tests shorten it). */
   pollMs?: number;

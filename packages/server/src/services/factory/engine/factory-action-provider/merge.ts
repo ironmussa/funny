@@ -121,7 +121,10 @@ export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
     if (!verdict || verdict.kind === 'requeued') return null;
     if (verdict.kind === 'sent_back') return sentBack(verdict.why, verdict.feedback);
     if (verdict.kind === 'held') {
-      return holdMerge(MERGE_HOLD_REASONS.queue, `Not merged: ${verdict.reason}.`);
+      return holdMerge(
+        verdict.holdReason ?? MERGE_HOLD_REASONS.queue,
+        `Not merged: ${verdict.reason}.`,
+      );
     }
     await deps.record({ state: 'merged', currentStep: null });
     await deps.queue.deleteMergedBranch(self);

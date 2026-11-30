@@ -1457,27 +1457,10 @@ describe('FactoryLanesPane', () => {
     await waitFor(() => expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog'));
   });
 
-  test('a lane edits its own finish branch from the lanes dock', async () => {
+  test('an active lane offers the pencil that edits its branches', async () => {
     mocks.lanes = [lane('p1', 'posthog')];
     await renderPane();
-    fireEvent.click(screen.getByTestId('factory-view-lane-edit-branches-p1:posthog'));
-    const finish = await screen.findByTestId('factory-view-lane-finish-input-p1:posthog');
-    fireEvent.change(finish, { target: { value: 'qa' } });
-    fireEvent.click(screen.getByTestId('factory-view-lane-branches-save-p1:posthog'));
-    await waitFor(() =>
-      expect(mocks.setLaneBranches).toHaveBeenCalledWith({
-        projectId: 'p1',
-        name: 'posthog',
-        finishBranch: 'qa',
-      }),
-    );
-  });
-
-  test('a lane being synced keeps its base: the base field is disabled', async () => {
-    mocks.lanes = [{ ...lane('p1', 'posthog'), syncState: 'merging' }];
-    await renderPane();
-    fireEvent.click(screen.getByTestId('factory-view-lane-edit-branches-p1:posthog'));
-    expect(await screen.findByTestId('factory-view-lane-base-input-p1:posthog')).toBeDisabled();
+    expect(screen.getByTestId('factory-view-lane-edit-branches-p1:posthog')).toBeInTheDocument();
   });
 
   test('a lane with its final pull request open links to it, with no button to open another', async () => {

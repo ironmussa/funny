@@ -2352,6 +2352,8 @@
     "laneSyncNow": "Sync with base",
     "laneEditBranches": "Edit branches",
     "laneEditBranchesHint": "Only this lane changes. Empty follows the factory setting.",
+    "laneEditBranchesTitle": "Branches of lane {{name}}",
+    "laneFactorySetting": "Factory setting",
     "laneReady": "Ready to merge",
     "laneLastSynced": "Last sync: {{time}}",
     "laneNeverSynced": "No sync recorded",

@@ -2345,6 +2345,8 @@
     "laneSyncNow": "Sincronizar con la base",
     "laneEditBranches": "Editar ramas",
     "laneEditBranchesHint": "Solo cambia este lane. Vacío sigue la configuración del factory.",
+    "laneEditBranchesTitle": "Ramas del lane {{name}}",
+    "laneFactorySetting": "Configuración del factory",
     "laneReady": "Listo para mergear",
     "laneLastSynced": "Último sync: {{time}}",
     "laneNeverSynced": "Sin sync registrado",

@@ -13,6 +13,7 @@ import {
   LayoutGrid,
   LogOut,
   MessagesSquare,
+  NotebookPen,
   Plus,
   Settings,
   SlidersHorizontal,
@@ -71,6 +72,7 @@ import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 interface ViewItem {
@@ -137,6 +139,9 @@ function ProjectSwitcher() {
   const navigate = useNavigate();
   const activeOrgName = useAuthStore((s) => s.activeOrgName);
   const [open, setOpen] = useState(false);
+  const scratchPicked = useSidebarProjectStore((s) => s.scratchPicked);
+  const setScratchPicked = useSidebarProjectStore((s) => s.setScratchPicked);
+  const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
 
   const toggle = (id: string) =>
     setProjectIds(
@@ -148,6 +153,7 @@ function ProjectSwitcher() {
     navigate(buildPath(path));
   };
   const name =
+    (picked.length === 0 && scratchPicked ? scratchLabel : null) ??
     single?.name ??
     (picked.length > 1
       ? t('sidebar.projectsPicked', '{{n}} projects', { n: picked.length })
@@ -162,7 +168,13 @@ function ProjectSwitcher() {
           aria-label={t('sidebar.projectPicker', 'Project')}
         >
           <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-md">
-            {single ? <Folder className="icon-base" /> : <Layers className="icon-base" />}
+            {single ? (
+              <Folder className="icon-base" />
+            ) : picked.length === 0 && scratchPicked ? (
+              <NotebookPen className="icon-base" />
+            ) : (
+              <Layers className="icon-base" />
+            )}
           </div>
           <div className="grid flex-1 text-left leading-tight">
             <span className="truncate text-sm font-medium">{name}</span>
@@ -187,13 +199,14 @@ function ProjectSwitcher() {
               <CommandItem
                 value={t('sidebar.allProjects', 'All projects')}
                 onSelect={() => {
+                  setScratchPicked(false);
                   setProjectIds([], { push: true });
                   setOpen(false);
                 }}
                 textSize="xs"
                 data-testid="app-sidebar-project-all"
               >
-                <PickMark picked={picked.length === 0} />
+                <PickMark picked={picked.length === 0 && !scratchPicked} />
                 <Layers className="icon-sm text-muted-foreground" />
                 <span className="flex-1">{t('sidebar.allProjects', 'All projects')}</span>
               </CommandItem>
@@ -229,6 +242,18 @@ function ProjectSwitcher() {
                   </Button>
                 </CommandItem>
               ))}
+              {/* The scratch pads, last: a filter of the thread list like a project. */}
+              <CommandItem
+                value={scratchLabel}
+                onSelect={() => setScratchPicked(!scratchPicked)}
+                textSize="xs"
+                data-testid="app-sidebar-project-scratch"
+                aria-checked={scratchPicked}
+              >
+                <PickMark picked={scratchPicked} />
+                <NotebookPen className="icon-sm" />
+                <span className="flex-1 truncate">{scratchLabel}</span>
+              </CommandItem>
             </CommandGroup>
             <CommandSeparator />
             <CommandGroup>

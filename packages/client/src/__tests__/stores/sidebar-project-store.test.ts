@@ -12,7 +12,7 @@ import {
   showsScope,
   withProjects,
 } from '@/lib/project-scope';
-import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
+import { sidebarThreadFilter, useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
 describe('scopedViewPath', () => {
   test('every project: the view path alone', () => {
@@ -321,5 +321,23 @@ describe('decideProjectScopeSync', () => {
         storedProjectIds: ['p2'],
       });
     });
+  });
+});
+
+describe('sidebarThreadFilter', () => {
+  test('nothing picked: every project and the scratch pads', () => {
+    expect(sidebarThreadFilter([], false)).toEqual({ showProjects: true, showScratch: true });
+  });
+
+  test('projects picked without the scratch pads hide them', () => {
+    expect(sidebarThreadFilter(['p1'], false)).toEqual({ showProjects: true, showScratch: false });
+  });
+
+  test('the scratch pads alone: no project', () => {
+    expect(sidebarThreadFilter([], true)).toEqual({ showProjects: false, showScratch: true });
+  });
+
+  test('projects and the scratch pads: both', () => {
+    expect(sidebarThreadFilter(['p1'], true)).toEqual({ showProjects: true, showScratch: true });
   });
 });

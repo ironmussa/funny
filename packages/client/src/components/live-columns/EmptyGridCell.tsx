@@ -2,6 +2,7 @@ import { ListTree, Plus, Sparkles } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { SCRATCH_PICK } from '@/components/live-columns/scratch-pick';
 import { ThreadPickerDialog } from '@/components/live-columns/ThreadPickerDialog';
 import { NewThreadInput } from '@/components/thread/NewThreadInput';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,13 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   // same way: adopt the project, then tell the parent to clear the entry so
   // the cell isn't repeatedly resurrected.
   const adoptPreset = useStableCallback((presetProjectId: string | null | undefined) => {
+    // The scratch pads were picked: compose a scratch thread.
+    if (presetProjectId === SCRATCH_PICK) {
+      setSelectedProject(null);
+      setScratchMode(true);
+      onConsumePreset?.();
+      return;
+    }
     if (presetProjectId && presetProjectId !== selectedProject) {
       setSelectedProject(presetProjectId);
       setScratchMode(false);

@@ -7,7 +7,7 @@ import { useSidebarActions } from '@/hooks/use-sidebar-actions';
 import { useSidebarDragDrop } from '@/hooks/use-sidebar-drag-drop';
 import { useThreadsByProject } from '@/lib/thread-selectors';
 import { cn } from '@/lib/utils';
-import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
+import { sidebarThreadFilter, useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -31,6 +31,8 @@ export function AppSidebar({ singleProjectId }: { singleProjectId?: string | nul
 function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }) {
   const allProjects = useProjects();
   const pickedProjectIds = useSidebarProjectStore((s) => s.projectIds);
+  const scratchPicked = useSidebarProjectStore((s) => s.scratchPicked);
+  const { showScratch } = sidebarThreadFilter(pickedProjectIds, scratchPicked);
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const generalSettingsOpen = useUIStore((s) => s.generalSettingsOpen);
   const settingsNavOpen = settingsOpen || generalSettingsOpen;
@@ -85,10 +87,13 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
             onDeleteThread={handleDeleteThreadFromList}
           />
 
-          <SidebarScratchSection
-            onRenameThread={handleRenameThread}
-            onDeleteThread={handleDeleteThreadFromList}
-          />
+          {/* Hidden when projects are picked without the scratch pads. */}
+          {showScratch && (
+            <SidebarScratchSection
+              onRenameThread={handleRenameThread}
+              onDeleteThread={handleDeleteThreadFromList}
+            />
+          )}
 
           <SidebarSharedSection />
         </div>

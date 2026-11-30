@@ -203,6 +203,7 @@ describe('AppSidebar', () => {
         buildProject({ id: 'p2', name: 'Beta' }),
       ]);
       useSidebarProjectStore.getState().setProjectId(null);
+      useSidebarProjectStore.getState().setScratchPicked(false);
     });
 
     const openMenu = () => fireEvent.click(screen.getByTestId('app-sidebar-project-switcher'));
@@ -239,6 +240,23 @@ describe('AppSidebar', () => {
       fireEvent.click(screen.getByTestId('app-sidebar-project-all'));
       expect(screen.getByTestId('location').textContent).toBe('/kanban');
       expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
+    });
+
+    test('the scratch pads are the last choice, and all projects clears them', () => {
+      renderSidebar('/kanban');
+      openMenu();
+      const items = screen.getAllByRole('option');
+      const scratch = screen.getByTestId('app-sidebar-project-scratch');
+      // After every project, before adding one.
+      expect(items.indexOf(scratch)).toBe(
+        items.indexOf(screen.getByTestId('app-sidebar-project-item-p2')) + 1,
+      );
+      fireEvent.click(scratch);
+      expect(useSidebarProjectStore.getState().scratchPicked).toBe(true);
+      expect(scratch).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('Quick Chats');
+      fireEvent.click(screen.getByTestId('app-sidebar-project-all'));
+      expect(useSidebarProjectStore.getState().scratchPicked).toBe(false);
     });
 
     test('the search narrows the projects offered', () => {

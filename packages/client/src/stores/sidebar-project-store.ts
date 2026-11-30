@@ -13,6 +13,13 @@ interface SidebarProjectState {
   setProjectIds: (projectIds: readonly string[]) => void;
   /** Pick one project, or every project (null). */
   setProjectId: (projectId: string | null) => void;
+  /**
+   * The scratch pads (quick chats) are picked too. With nothing picked (no
+   * project, no scratch pads) the thread list shows everything; otherwise it
+   * shows the picked projects, and the scratch pads only when this is set.
+   */
+  scratchPicked: boolean;
+  setScratchPicked: (picked: boolean) => void;
 }
 
 const SIDEBAR_PROJECTS_KEY = 'funny:sidebar-projects';
@@ -41,6 +48,25 @@ function storeProjectIds(projectIds: readonly string[]) {
   }
 }
 
+const SIDEBAR_SCRATCH_KEY = 'funny:sidebar-scratch';
+
+function readStoredScratch(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_SCRATCH_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function storeScratch(picked: boolean) {
+  try {
+    if (picked) localStorage.setItem(SIDEBAR_SCRATCH_KEY, '1');
+    else localStorage.removeItem(SIDEBAR_SCRATCH_KEY);
+  } catch {
+    // Storage unavailable (private mode): the choice lasts for this tab only.
+  }
+}
+
 const singleOf = (projectIds: readonly string[]): string | null =>
   projectIds.length === 1 ? projectIds[0]! : null;
 
@@ -55,4 +81,29 @@ export const useSidebarProjectStore = create<SidebarProjectState>((set, get) => 
     set({ projectIds: next, projectId: singleOf(next) });
   },
   setProjectId: (projectId) => get().setProjectIds(projectId ? [projectId] : []),
+  scratchPicked: readStoredScratch(),
+  setScratchPicked: (picked) => {
+    storeScratch(picked);
+    set({ scratchPicked: picked });
+  },
 }));
+
+/** What the thread list shows for a pick. */
+export interface SidebarThreadFilter {
+  /** Threads of projects show (the picked ones, or every one when none is picked). */
+  showProjects: boolean;
+  /** The scratch pads show. */
+  showScratch: boolean;
+}
+
+/** What the thread list shows for the picked projects and scratch pads. */
+export function sidebarThreadFilter(
+  projectIds: readonly string[],
+  scratchPicked: boolean,
+): SidebarThreadFilter {
+  const nothingPicked = projectIds.length === 0 && !scratchPicked;
+  return {
+    showProjects: nothingPicked || projectIds.length > 0,
+    showScratch: nothingPicked || scratchPicked,
+  };
+}

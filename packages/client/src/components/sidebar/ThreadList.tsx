@@ -49,8 +49,15 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
   const navigate = useStableNavigate();
   // Every loaded project list plus scratch, from a live query on the threads collection.
   // With projects picked in the global sidebar, only their threads.
+  // The scratch pads, when picked, are listed beside the picked projects (or alone).
   const pickedProjectIds = useSidebarProjectStore((s) => s.projectIds);
-  const loadedThreads = useLoadedThreadsIn(pickedProjectIds);
+  const scratchPicked = useSidebarProjectStore((s) => s.scratchPicked);
+  const inScope = useLoadedThreadsIn(scratchPicked ? [] : pickedProjectIds);
+  const loadedThreads = useMemo(() => {
+    if (!scratchPicked) return inScope;
+    const picked = new Set(pickedProjectIds);
+    return inScope.filter((th) => isScratch(th) || picked.has(th.projectId));
+  }, [inScope, scratchPicked, pickedProjectIds]);
   // Highlight follows the URL (or the focused grid cell while on /grid).
   const activeThreadId = useSidebarActiveThreadId();
   const projects = useProjects();

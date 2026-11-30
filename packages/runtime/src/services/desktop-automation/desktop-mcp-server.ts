@@ -32,6 +32,7 @@ import {
   desktopStatus,
   desktopWait,
   launchArgs,
+  screenshotArgs,
   listAppsArgs,
   listWindowsArgs,
   snapshotArgs,
@@ -50,7 +51,14 @@ const DESKTOP_INSTRUCTIONS =
   'desktop_snapshot again to VERIFY (an action can report success and do nothing). ' +
   'Prefer fill over type for text fields. Use desktop_launch to open an app. Do ' +
   'not close apps, quit them or send destructive shortcuts; ask the user. Never ' +
-  'read or type passwords: ask the user to do it.';
+  'read or type passwords: ask the user to do it. ' +
+  'Show the user what happened: when you operate an app, take desktop_screenshot ' +
+  'with app=<name> at the moments that matter (the result of the task, an error ' +
+  'or unexpected state, a step that needs their decision), not after every action, ' +
+  'and put the picture in your reply with the markdown image line the tool gives. ' +
+  'The first capture of an app shows the desktop’s window picker: tell the user to ' +
+  'pick that app’s window. Without app the capture is the whole screen as it looks, ' +
+  'where other windows may cover the app.';
 
 type CallToolResult = AgentToolResult;
 
@@ -134,9 +142,9 @@ function desktopToolDefinitions(ctx: DesktopToolContext): AgentToolDefinition[] 
     {
       name: 'desktop_screenshot',
       description:
-        'A picture of the display, only when the accessibility tree is not enough (it costs many tokens). On Wayland the first capture asks the user for consent.',
-      schema: {},
-      run: (_args, extra) => respond(desktopScreenshot(ctx), extra),
+        "A picture to show the user (saved where funny previews it) or to see what the accessibility tree does not tell. With app: only that app's window, even when covered; the first time, the user picks the window in the desktop's dialog. Without app: the whole screen as it looks. It costs many tokens: take it when it matters, not after every action.",
+      schema: screenshotArgs,
+      run: (args, extra) => respond(desktopScreenshot(ctx, args), extra),
     },
   ];
 }

@@ -37,6 +37,7 @@ need focus. Linux (GNOME, X11 and Wayland) is the platform tested so far.
 | `desktop-tree.ts`         | Snapshot tree → compact text with `[ref=@<snapshot>:eN]`, plus ref labels.                                       |
 | `desktop-tools.ts`        | The tools, the per-user lock (one thread holds the desktop for 2 min), the panel events.                         |
 | `desktop-mcp-server.ts`   | The MCP spec served by `agent-mcp-http.ts` at `/mcp/funny_desktop`.                                              |
+| `desktop-window-shot.ts`  | `desktop_screenshot` with `app`: one still of that app's window through the stream's capture helper.             |
 
 Tools (`mcp__funny_desktop__*`): `desktop_status`, `desktop_list_apps`, `desktop_list_windows`,
 `desktop_launch`, `desktop_snapshot`, `desktop_act` (click, fill, type, select, toggle, …, press),
@@ -62,6 +63,20 @@ taken after an action ("Screen captured", or why it was not), and the live view 
 (with its source) and stopping (with why). The captures belong to the thread; the live view
 is one per user, so its starts and stops show in every thread's list
 (`streamNotes` in `stores/desktop-panel-store.ts`, kept while the page lives).
+
+## Captures the agent shows
+
+`desktop_screenshot` saves the picture in the user's assets dir and answers it with the
+markdown line that puts it in the thread. With `app` it captures only that app's window, even
+when other windows cover it (`desktop-window-shot.ts`): `agent-desktop screenshot` sees only
+the screen as it looks, so it runs the live stream's helper in window mode for a moment, keeps
+its second JPEG frame (cropped to the window) and stops it. The first capture of an app shows
+the desktop's window picker; the portal's restore token, kept per user and app in the stream's
+data dir, lets the next captures skip it while the window stays open (`pick: true` asks
+again). On X11 the user clicks the window each time. Without `app` it is the whole screen, as
+before. The server's instructions ask the agent to capture the app at the moments that matter
+(the result, an error, a step that needs the user) and show it, not after every action; the
+per-action frames for the panel are unchanged.
 
 ## The Desktop dock
 

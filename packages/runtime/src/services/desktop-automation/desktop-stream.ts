@@ -91,7 +91,7 @@ export function desktopStreamBackend(
   return null;
 }
 
-interface HelperProcess {
+export interface HelperProcess {
   stdout: ReadableStream<Uint8Array>;
   stderr: ReadableStream<Uint8Array>;
   kill(signal?: number | NodeJS.Signals): void;
@@ -110,11 +110,99 @@ export interface DesktopStreamStartResult {
 }
 
 /** One status line of the helper (its stderr). */
-const helperStatusSchema = z.object({
+export const helperStatusSchema = z.object({
   state: z.enum(['consent', 'live', 'stopped']),
   reason: z.string().optional(),
 });
 export type DesktopStreamHelperStatus = z.infer<typeof helperStatusSchema>;
+
+/** Where the helper and the portal's restore tokens live (owner-only). */
+export const DESKTOP_CAPTURE_DIR = join(DATA_DIR, 'desktop-stream');
+
+/** Start the capture helper: python3 with stdin kept open (it stops when stdin closes). */
+export function spawnCaptureHelper(args: string[]): HelperProcess {
+  return Bun.spawn(['python3', '-I', ...args], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
+}
+
+/**
+ * Write the capture helper into `dataDir` once per version and answer its
+ * path, or null when it cannot be written. Owner-only, since it runs with
+ * the user's rights.
+ */
+export function ensureCaptureHelper(dataDir: string): string | null {
+  const path = join(dataDir, `helper-v${DESKTOP_STREAM_HELPER_VERSION}.py`);
+  try {
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    if (!existsSync(path) || readFileSync(path, 'utf8') !== DESKTOP_STREAM_HELPER_SOURCE) {
+      writeFileSync(path, DESKTOP_STREAM_HELPER_SOURCE, { mode: 0o600 });
+    }
+    chmodSync(path, 0o600);
+    return path;
+  } catch (error) {
+    log.warn('Desktop stream helper could not be written', {
+      namespace: NS,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+/** One frame of the helper's stdout. */
+export interface HelperFrame {
+  payload: Uint8Array;
+  width: number;
+  height: number;
+  /** 0 JPEG, 1 H.264 keyframe, 2 H.264 delta frame. */
+  kind: number;
+}
+
+/** The first frame of `pending`, `more` when it is not complete yet, `broken` when no helper sends it. */
+function nextFrame(pending: Uint8Array): { frame: HelperFrame; size: number } | 'more' | 'broken' {
+  if (pending.length < HEADER_BYTES) return 'more';
+  const view = new DataView(pending.buffer, pending.byteOffset, HEADER_BYTES);
+  const length = view.getUint32(0);
+  const kind = view.getUint32(12);
+  if (length > MAX_FRAME_BYTES) return 'broken';
+  if (pending.length < HEADER_BYTES + length) return 'more';
+  if (kind !== KIND_JPEG && kind !== KIND_H264_KEY && kind !== KIND_H264_DELTA) return 'broken';
+  return {
+    frame: {
+      payload: pending.subarray(HEADER_BYTES, HEADER_BYTES + length),
+      width: view.getUint32(4),
+      height: view.getUint32(8),
+      kind,
+    },
+    size: HEADER_BYTES + length,
+  };
+}
+
+/**
+ * Read the helper's frames: a 16-byte header (u32 length, u32 width, u32
+ * height, u32 kind, big-endian) then the payload. `onFrame` answers false to
+ * stop reading. Answers `broken` on a frame no helper sends, `ended` otherwise.
+ */
+export async function readHelperFrames(
+  stdout: ReadableStream<Uint8Array>,
+  onFrame: (frame: HelperFrame) => boolean | void,
+): Promise<'ended' | 'broken'> {
+  let pending = new Uint8Array(0);
+  try {
+    for await (const chunk of stdout) {
+      const joined = new Uint8Array(pending.length + chunk.length);
+      joined.set(pending);
+      joined.set(chunk, pending.length);
+      pending = joined;
+      for (let next = nextFrame(pending); next !== 'more'; next = nextFrame(pending)) {
+        if (next === 'broken') return 'broken';
+        if (onFrame(next.frame) === false) return 'ended';
+        pending = pending.slice(next.size);
+      }
+    }
+  } catch {
+    // The helper exited; its `exited` reports it.
+  }
+  return 'ended';
+}
 
 export interface DesktopStreamDeps {
   /** Start the helper (tests replace it with a fake). */
@@ -138,11 +226,6 @@ interface Stream {
   stopReason?: string;
 }
 
-function defaultSpawn(args: string[]): HelperProcess {
-  // stdin stays open: the helper stops when it closes (the runner went away).
-  return Bun.spawn(['python3', '-I', ...args], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
-}
-
 function defaultEmit(userId: string, event: DesktopStreamEvent): void {
   if (event.type === 'stream') {
     wsBroker.emitToUser(userId, { type: 'desktop-session:stream', threadId: '', data: event.data });
@@ -156,7 +239,7 @@ function defaultEmit(userId: string, event: DesktopStreamEvent): void {
 }
 
 /** A safe file name for a user id (ids are opaque strings). */
-function fileKey(userId: string): string {
+export function fileKey(userId: string): string {
   return userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120) || 'user';
 }
 
@@ -206,10 +289,10 @@ export class DesktopStreamManager {
   private readonly keepaliveMs: number;
 
   constructor(deps: DesktopStreamDeps = {}) {
-    this.spawnHelper = deps.spawnHelper ?? defaultSpawn;
+    this.spawnHelper = deps.spawnHelper ?? spawnCaptureHelper;
     this.emit = deps.emit ?? defaultEmit;
     this.backend = deps.backend ?? (() => desktopStreamBackend());
-    this.dataDir = deps.dataDir ?? join(DATA_DIR, 'desktop-stream');
+    this.dataDir = deps.dataDir ?? DESKTOP_CAPTURE_DIR;
     this.keepaliveMs = deps.keepaliveMs ?? DESKTOP_STREAM_KEEPALIVE_MS;
   }
 
@@ -246,7 +329,7 @@ export class DesktopStreamManager {
       this.emitState(userId, 'unavailable', reason);
       return { state: 'unavailable', reason };
     }
-    const helper = this.ensureHelperFile();
+    const helper = ensureCaptureHelper(this.dataDir);
     if (!helper) {
       const reason = 'The runner could not write the capture helper.';
       this.emitState(userId, 'unavailable', reason);
@@ -373,55 +456,11 @@ export class DesktopStreamManager {
     this.emitState(stream.userId, state);
   }
 
-  /** Write the helper once per version; owner-only, since it runs with the user's rights. */
-  private ensureHelperFile(): string | null {
-    const path = join(this.dataDir, `helper-v${DESKTOP_STREAM_HELPER_VERSION}.py`);
-    try {
-      mkdirSync(this.dataDir, { recursive: true, mode: 0o700 });
-      if (!existsSync(path) || readFileSync(path, 'utf8') !== DESKTOP_STREAM_HELPER_SOURCE) {
-        writeFileSync(path, DESKTOP_STREAM_HELPER_SOURCE, { mode: 0o600 });
-      }
-      chmodSync(path, 0o600);
-      return path;
-    } catch (error) {
-      log.warn('Desktop stream helper could not be written', {
-        namespace: NS,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return null;
-    }
-  }
-
-  /** Frames: a 16-byte header (u32 length, u32 width, u32 height, u32 kind, big-endian) then the payload. */
   private async readFrames(stream: Stream, stdout: ReadableStream<Uint8Array>): Promise<void> {
-    let pending = new Uint8Array(0);
-    try {
-      for await (const chunk of stdout) {
-        const joined = new Uint8Array(pending.length + chunk.length);
-        joined.set(pending);
-        joined.set(chunk, pending.length);
-        pending = joined;
-        while (pending.length >= HEADER_BYTES) {
-          const view = new DataView(pending.buffer, pending.byteOffset, HEADER_BYTES);
-          const length = view.getUint32(0);
-          if (length > MAX_FRAME_BYTES) {
-            this.stop(stream.userId, 'The capture sent a broken frame.');
-            return;
-          }
-          if (pending.length < HEADER_BYTES + length) break;
-          const kind = view.getUint32(12);
-          if (kind !== KIND_JPEG && kind !== KIND_H264_KEY && kind !== KIND_H264_DELTA) {
-            this.stop(stream.userId, 'The capture sent a broken frame.');
-            return;
-          }
-          const payload = pending.subarray(HEADER_BYTES, HEADER_BYTES + length);
-          this.deliver(stream, payload, view.getUint32(4), view.getUint32(8), kind);
-          pending = pending.slice(HEADER_BYTES + length);
-        }
-      }
-    } catch {
-      // The helper exited; `exited` reports it.
-    }
+    const outcome = await readHelperFrames(stdout, (frame) => {
+      this.deliver(stream, frame.payload, frame.width, frame.height, frame.kind);
+    });
+    if (outcome === 'broken') this.stop(stream.userId, 'The capture sent a broken frame.');
   }
 
   private deliver(

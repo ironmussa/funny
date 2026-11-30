@@ -40,6 +40,7 @@ import {
 } from './desktop-schemas.js';
 import { desktopStream } from './desktop-stream.js';
 import { describeRef, renderTree, snapshotIdOf, type RefLabel } from './desktop-tree.js';
+import { captureWindowShot } from './desktop-window-shot.js';
 
 const NS = 'desktop-tools';
 const MAX_SNAPSHOT_CHARS = 40_000;
@@ -242,6 +243,8 @@ interface Activity {
   app?: string;
   /** The call may have changed the screen: capture a frame after it. */
   changesScreen: boolean;
+  /** The call saved this picture: show it in the panel as the call's frame. */
+  savedFrame?: string;
 }
 
 /**
@@ -261,7 +264,8 @@ function run(
     .map((content) => {
       metric('desktop_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: 'ok' } });
       const seq = emitAction(ctx, { tool, label: activity.label, app: activity.app, ok: true });
-      if (activity.changesScreen) captureFrame(ctx, seq);
+      if (activity.savedFrame) emitFrame(ctx, { seq, path: activity.savedFrame });
+      else if (activity.changesScreen) captureFrame(ctx, seq);
       return content;
     })
     .mapErr((error) => {
@@ -611,19 +615,43 @@ export function desktopWait(
 
 // ── desktop_screenshot ──────────────────────────────────────
 
-export function desktopScreenshot(ctx: DesktopToolContext): ToolResult {
-  if (!ctx.assetsDir) {
-    return errAsync({ code: 'desktop-unavailable', message: 'No assets directory for captures.' });
-  }
-  const path = join(ctx.assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.png`);
+export const screenshotArgs = {
+  app: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Capture only this app’s window (the name desktop_list_apps prints), even when other windows cover it. Without it: the whole screen as it looks.',
+    ),
+  pick: z
+    .boolean()
+    .optional()
+    .describe('With app: ask the user to pick the window again (the wrong one was captured).'),
+};
+
+/** The answer of a capture saved at `path`: the picture, and how to show it to the user. */
+function shotContent(
+  path: string,
+  data: string,
+  mimeType: string,
+  note = '',
+): DesktopToolContent[] {
+  return [
+    { type: 'image', data, mimeType },
+    text(`${note}Saved to ${path}. Show it to the user in your reply as ![capture](${path}).`),
+  ];
+}
+
+/** The whole screen, as it looks (`agent-desktop screenshot`). */
+function screenShot(ctx: DesktopToolContext, assetsDir: string): ToolResult {
+  const path = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.png`);
   return run('screenshot', ctx, { label: 'captured the screen', changesScreen: false }, () =>
     runDesktop(['screenshot', path], anyDataSchema, { timeoutMs: 40_000 }).andThen(() => {
       try {
         const data = readFileSync(path).toString('base64');
-        return okAsync<DesktopToolContent[], DesktopToolError>([
-          { type: 'image', data, mimeType: 'image/png' },
-          text(`Saved to ${path}.`),
-        ]);
+        return okAsync<DesktopToolContent[], DesktopToolError>(
+          shotContent(path, data, 'image/png'),
+        );
       } catch (cause) {
         return errAsync<DesktopToolContent[], DesktopToolError>({
           code: 'action-failed',
@@ -632,4 +660,35 @@ export function desktopScreenshot(ctx: DesktopToolContext): ToolResult {
       }
     }),
   );
+}
+
+/** One app's window (desktop-window-shot.ts), shown in the panel as well. */
+function appShot(
+  ctx: DesktopToolContext,
+  assetsDir: string,
+  app: string,
+  pick: boolean | undefined,
+): ToolResult {
+  const outPath = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.jpg`);
+  const activity = { label: `captured ${app}`, app, changesScreen: false, savedFrame: outPath };
+  return run('screenshot', ctx, activity, () =>
+    captureWindowShot({ userId: ctx.userId, app, outPath, pick }).map((shot) => {
+      const note = shot.picked
+        ? `The user picked the ${app} window; the next captures of it will not ask while it stays open. `
+        : '';
+      return shotContent(shot.path, Buffer.from(shot.data).toString('base64'), 'image/jpeg', note);
+    }),
+  );
+}
+
+export function desktopScreenshot(
+  ctx: DesktopToolContext,
+  args: { app?: string; pick?: boolean } = {},
+): ToolResult {
+  if (!ctx.assetsDir) {
+    return errAsync({ code: 'desktop-unavailable', message: 'No assets directory for captures.' });
+  }
+  return args.app
+    ? appShot(ctx, ctx.assetsDir, args.app, args.pick)
+    : screenShot(ctx, ctx.assetsDir);
 }

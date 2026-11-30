@@ -118,8 +118,10 @@ const buttonVariants = cva(
         none: '',
         hover: 'opacity-0 group-hover:opacity-100',
         'hover-fade': 'opacity-0 transition-opacity group-hover:opacity-100',
-        // Same, for a parent marked `group/col` (a live column).
-        'col-hover-fade': 'opacity-0 transition-opacity group-hover/col:opacity-100',
+        // Same, for a parent marked `group/col` (a live column). A menu trigger
+        // stays shown while its menu is open, after the pointer leaves.
+        'col-hover-fade':
+          'opacity-0 transition-opacity group-hover/col:opacity-100 data-[state=open]:opacity-100',
         // Same, for the thread panel (`group/thread-panel`): a thread opened beside a board.
         'thread-panel-hover-fade':
           'opacity-0 transition-opacity group-hover/thread-panel:opacity-100',

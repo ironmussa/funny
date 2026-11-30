@@ -48,6 +48,8 @@ interface Props {
   onViewOnBoard?: () => void;
   comments?: CommentsMenuAction;
   canShare?: boolean;
+  /** Hide the ⋮ button until the pointer is over its container (a grid column). */
+  reveal?: 'col-hover-fade';
 }
 
 type Menu = ReturnType<typeof useMoreActionsMenu>;
@@ -349,6 +351,7 @@ export const MoreActionsMenu = memo(function MoreActionsMenu({
   onViewOnBoard,
   comments,
   canShare,
+  reveal,
 }: Props) {
   const { t } = useTranslation();
   const menu = useMoreActionsMenu();
@@ -372,7 +375,12 @@ export const MoreActionsMenu = memo(function MoreActionsMenu({
         <Tooltip {...tooltipMenu.tooltipProps}>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <Button data-testid="header-more-actions" variant="muted" size="icon-sm">
+              <Button
+                data-testid="header-more-actions"
+                variant="muted"
+                size="icon-sm"
+                reveal={reveal}
+              >
                 <EllipsisVertical className="icon-base" />
               </Button>
             </DropdownMenuTrigger>

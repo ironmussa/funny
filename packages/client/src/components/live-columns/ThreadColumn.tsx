@@ -265,6 +265,7 @@ function ColumnHeader({
     <ProjectHeader
       hideTimeline
       shareDialog={isSelected}
+      moreActionsReveal="col-hover-fade"
       leading={
         <>
           <GripVertical className="icon-xs text-muted-foreground shrink-0" />

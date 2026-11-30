@@ -14,8 +14,9 @@ import {
 
 export const ThreadHeaderActions = memo(function ThreadHeaderActions({
   hideTimeline = false,
+  moreActionsReveal,
   ...props
-}: ThreadHeaderActionsProps = {}) {
+}: ThreadHeaderActionsProps & { moreActionsReveal?: 'col-hover-fade' } = {}) {
   return (
     <ThreadHeaderActionsBase
       {...props}
@@ -25,6 +26,7 @@ export const ThreadHeaderActions = memo(function ThreadHeaderActions({
           hideTimeline={hideTimeline}
           comments={comments}
           canShare={canShare}
+          reveal={moreActionsReveal}
         />
       )}
     />
@@ -40,6 +42,8 @@ interface ProjectHeaderProps {
   hideActions?: boolean;
   /** Mount the share dialog; see `ThreadHeaderActionsProps.shareDialog`. */
   shareDialog?: boolean;
+  /** Show the ⋮ button only on hover of the grid column, like its X. */
+  moreActionsReveal?: 'col-hover-fade';
   leading?: ReactNode;
   trailing?: ReactNode;
 }
@@ -48,6 +52,7 @@ export const ProjectHeader = memo(function ProjectHeader({
   hideTimeline = false,
   hideActions = false,
   shareDialog = true,
+  moreActionsReveal,
   leading,
   trailing,
 }: ProjectHeaderProps = {}) {
@@ -81,6 +86,7 @@ export const ProjectHeader = memo(function ProjectHeader({
             hideTimeline={hideTimeline}
             trailing={trailing}
             shareDialog={shareDialog}
+            moreActionsReveal={moreActionsReveal}
           />
         )}
       </div>

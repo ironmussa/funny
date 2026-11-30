@@ -25,6 +25,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
+import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadId, useThreadSelector, useThreadWorktreePath } from '@/stores/thread-context';
 import { selectRightPanel, useUIStore } from '@/stores/ui-store';
@@ -188,6 +189,27 @@ function BrowserButton({ disabled }: { disabled?: boolean }) {
   );
 }
 
+/** The Factory lanes dock: the factory's lanes, in their own panel with a tab. */
+function LanesButton({ dock, disabled }: { dock: ToolDockDef; disabled?: boolean }) {
+  const { t } = useTranslation();
+  const open = useLanesPanelStore((s) => s.open);
+  const toggle = useLanesPanelStore((s) => s.toggle);
+  const title = t(dock.titleKey, dock.titleFallback);
+  const Icon = dock.icon;
+  return (
+    <RailButton
+      active={!disabled && open}
+      testId="tool-rail-lanes"
+      ariaLabel={title}
+      disabled={disabled}
+      onClick={() => startTransition(toggle)}
+      label={title}
+    >
+      <Icon className="icon-base" />
+    </RailButton>
+  );
+}
+
 /** The Files dock: the project's file tree, in its own panel with a tab. */
 function FilesButton({ dock, disabled }: { dock: ToolDockDef; disabled?: boolean }) {
   const { t } = useTranslation();
@@ -288,6 +310,8 @@ function DockButton({
         />
       );
     }
+    case 'lanes':
+      return <LanesButton dock={dock} disabled={disabled} />;
     case 'files':
       return <FilesButton dock={dock} disabled={disabled} />;
     case 'tests':
@@ -305,7 +329,7 @@ function DockButton({
  * The tool rail (openspec `tool-panels`, `composed-views`): a column of icons
  * at the right edge of the window, holding only tool docks: the ones the
  * active view accepts, from the dock catalog. The panel icons open, switch or
- * close the right panel; below them, the files, the tests, the terminal, the browser and the desktop. The views are in the global sidebar.
+ * close the right panel; below them, the factory's lanes, the files, the tests, the terminal, the browser and the desktop. The views are in the global sidebar.
  * Rendered inside a `ThreadProvider` for the thread the right pane acts on.
  */
 export const ToolRail = memo(function ToolRail({
@@ -340,6 +364,7 @@ export const ToolRail = memo(function ToolRail({
     />
   );
   const byId = (id: ToolDockDef['id']) => railDocks.find((dock) => dock.id === id);
+  const lanes = byId('lanes');
   const files = byId('files');
   const tests = byId('tests');
   const terminal = byId('terminal');
@@ -358,6 +383,7 @@ export const ToolRail = memo(function ToolRail({
       {!singleView && (
         <>
           {railDocks.filter((dock) => dock.owner === 'panels').map(dockButton)}
+          {lanes && dockButton(lanes)}
           {files && dockButton(files)}
           {tests && dockButton(tests)}
           {terminal && dockButton(terminal)}

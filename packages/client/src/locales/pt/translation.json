@@ -2317,6 +2317,8 @@
     "factoryLanes": "Lanes da fábrica",
     "lanesEmpty": "Nenhuma lane",
     "lanesEmptyHint": "Issues enviadas a uma lane são trabalhadas no seu próprio branch; as lanes aparecem aqui.",
+    "lanesNoMatch": "Nenhuma lane corresponde à busca",
+    "lanesSearch": "Filtrar lanes…",
     "laneSyncNow": "Sincronizar com a base",
     "laneEditBranches": "Editar branches",
     "laneEditBranchesHint": "Só esta lane muda. Vazio segue a configuração do factory.",

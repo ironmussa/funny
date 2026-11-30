@@ -41,7 +41,7 @@ type LayoutReadyInput = {
   rightPaneOpen: boolean;
   browser: ReactNode | undefined;
   browserOpen: boolean;
-  /** The side docks shown now (Desktop, Files). */
+  /** The side docks shown now (Desktop, Files, Factory lanes). */
   openSideDocks: readonly SideDockId[];
   bottomPaneOpen: boolean;
   /** The key the left width is saved under: it follows what the sidebar shows. */

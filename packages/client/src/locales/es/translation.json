@@ -2351,6 +2351,8 @@
     "factoryLanes": "Carriles de la fábrica",
     "lanesEmpty": "No hay carriles",
     "lanesEmptyHint": "Los issues enviados a un carril se trabajan en su propia rama; sus carriles aparecen aquí.",
+    "lanesNoMatch": "Ningún carril coincide con la búsqueda",
+    "lanesSearch": "Filtrar carriles…",
     "laneSyncNow": "Sincronizar con la base",
     "laneEditBranches": "Editar ramas",
     "laneEditBranchesHint": "Solo cambia este lane. Vacío sigue la configuración del factory.",

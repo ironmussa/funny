@@ -8,6 +8,7 @@ import {
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
+import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -15,7 +16,8 @@ import { useUIStore } from '@/stores/ui-store';
  * One way to read, open and close every tool dock (openspec `composed-views`),
  * whatever store keeps its open state: the right panels in `ui-store`, the
  * terminal per project in `terminal-store`, the browser per session in
- * `browser-panel-store`, the files in `files-panel-store`, the desktop in
+ * `browser-panel-store`, the factory's lanes in `lanes-panel-store`, the
+ * files in `files-panel-store`, the desktop in
  * `desktop-panel-store`, the tests in
  * `ui-store`. Nothing moves: each adapter
  * calls its store's own actions.
@@ -81,6 +83,11 @@ const ADAPTERS: Record<DockOwner, DockStateAdapter> = {
       const browser = useBrowserPanelStore.getState();
       if (browser.open) browser.closePanel();
     },
+  },
+  lanes: {
+    isOpen: () => useLanesPanelStore.getState().open,
+    open: () => useLanesPanelStore.getState().setOpen(true),
+    close: () => useLanesPanelStore.getState().setOpen(false),
   },
   files: {
     isOpen: () => useFilesPanelStore.getState().open,

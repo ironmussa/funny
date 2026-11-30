@@ -80,7 +80,7 @@ type DockviewLayoutProps = {
   browserTitle?: string;
   /** Fires when the user clicks the browser panel's native X. */
   onBrowserClose?: () => void;
-  /** The side docks (Desktop, Files) — one panel each with its own tab, beside the center like the browser. */
+  /** The side docks (Desktop, Files, Factory lanes) — one panel each with its own tab, beside the center like the browser. */
   sideDocks?: readonly SideDockSpec[];
   initialLeftWidth?: number;
   /** Where the left width is remembered: each thing the sidebar shows keeps

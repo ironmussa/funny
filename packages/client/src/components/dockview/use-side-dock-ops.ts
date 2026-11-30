@@ -18,7 +18,7 @@ const isBrowserPanel = (id: string) => id === PANEL_BROWSER;
 
 /**
  * Show / hide operations of DockviewLayout's side docks: the browser and the
- * `sideDocks` (Desktop, Files), each one panel with its own tab. Hiding keeps
+ * `sideDocks` (Desktop, Files, Factory lanes), each one panel with its own tab. Hiding keeps
  * the panel where the user put it (`dock-visibility.ts`); the first open adds it.
  *
  * Each is added with `direction: 'right', referencePanel: 'center'`, which

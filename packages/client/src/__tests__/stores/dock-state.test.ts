@@ -9,6 +9,7 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { closeDock, isDockOpen, openDock, openDocks } from '@/stores/dock-state';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
+import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -22,6 +23,7 @@ describe('dock state adapters', () => {
     useBrowserPanelStore.setState({ open: false });
     useDesktopPanelStore.setState({ open: false });
     useFilesPanelStore.setState({ open: false });
+    useLanesPanelStore.setState({ open: false });
   });
 
   test('right panels share one slot', () => {
@@ -45,6 +47,17 @@ describe('dock state adapters', () => {
     closeDock('files', p1);
     expect(isDockOpen('files', p1)).toBe(false);
     expect(isDockOpen('review', p1)).toBe(true);
+  });
+
+  test('the factory lanes are their own dock, open beside the review panel', () => {
+    openDock('review', p1);
+    openDock('lanes', p1);
+    expect(isDockOpen('review', p1)).toBe(true);
+    expect(isDockOpen('lanes', p1)).toBe(true);
+    expect(openDocks(p1)).toEqual(['review', 'lanes']);
+    closeDock('lanes', p1);
+    expect(isDockOpen('lanes', p1)).toBe(false);
+    expect(useUIStore.getState().openPanels.right).toBe('review');
   });
 
   test('the terminal is per project and restoring never starts a shell', () => {

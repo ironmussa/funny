@@ -1239,6 +1239,25 @@ describe('FactoryLanesPane', () => {
     expect(screen.getByTestId('factory-lanes-empty')).toBeTruthy();
   });
 
+  test('the search filters the lanes by branch or pull request, and says when none matches', async () => {
+    mocks.lanes = [
+      lane('p1', 'auth'),
+      { ...lane('p1', 'posthog'), resolvedFinishBranch: 'qa', finishPrNumber: 2183 },
+    ];
+    await renderPane();
+    const input = screen.getByTestId('factory-lanes-search-input');
+    fireEvent.change(input, { target: { value: 'QA' } });
+    expect(screen.queryByTestId('factory-view-lane-p1:auth')).toBeNull();
+    expect(screen.getByTestId('factory-view-lane-p1:posthog')).toBeTruthy();
+    fireEvent.change(input, { target: { value: '#2183' } });
+    expect(screen.getByTestId('factory-view-lane-p1:posthog')).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'lane/auth' } });
+    expect(screen.getByTestId('factory-view-lane-p1:auth')).toBeTruthy();
+    expect(screen.queryByTestId('factory-view-lane-p1:posthog')).toBeNull();
+    fireEvent.change(input, { target: { value: 'nothing-like-it' } });
+    expect(screen.getByTestId('factory-lanes-no-match')).toBeTruthy();
+  });
+
   test('the sync action says when the lane was last synced, or that it never was', async () => {
     mocks.lanes = [
       { ...lane('p1', 'auth'), lastSyncedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() },

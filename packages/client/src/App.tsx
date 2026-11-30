@@ -68,6 +68,7 @@ import { preloadThreadView } from '@/platform/thread-view-loader';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
+import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import {
   ThreadProvider,
@@ -382,7 +383,6 @@ function RightPanelContent({
   canShowGit: boolean;
   hasSelectedProject: boolean;
 }) {
-  if (tab === 'lanes') return <FactoryLanesPane />;
   // Comments work for any viewable thread (owner or sharee), with or without
   // git — unlike files, they are not gated on git context.
   if (tab === 'comments') return <CommentsPane />;
@@ -394,7 +394,7 @@ function RightPanelContent({
 
 /**
  * The right pane when it is not the review tabs: one header-less panel for the
- * open tool dock (lanes, comments, activity).
+ * open tool dock (comments, activity).
  */
 function SingleRightPanel({
   tab,
@@ -542,6 +542,7 @@ export function App() {
   const hidesBrowser = hidesTools || !viewAcceptsDock(viewDef, 'browser');
   const hidesDesktop = hidesTools || !viewAcceptsDock(viewDef, 'desktop');
   const hidesFiles = hidesTools || !viewAcceptsDock(viewDef, 'files');
+  const hidesLanes = hidesTools || !viewAcceptsDock(viewDef, 'lanes');
   // The rail holds only tool docks; a single view has none (the global sidebar holds the views).
   const showsToolRail = !hidesTools;
   // The rail's tool docks stay whatever is selected: what is selected changes
@@ -708,6 +709,7 @@ export function App() {
                 hidesBrowser={hidesBrowser}
                 hidesDesktop={hidesDesktop}
                 hidesFiles={hidesFiles}
+                hidesLanes={hidesLanes}
                 hideLeftPane={!showsNavigator(activeView)}
                 browserPanelOpen={browserPanelOpen}
                 togglebrowserPanel={togglebrowserPanel}
@@ -763,22 +765,38 @@ const FILES_DOCK_PANEL = (
   </div>
 );
 
+/** The Factory lanes dock's content: the factory's lanes, the same element on every render. */
+const LANES_DOCK_PANEL = (
+  <div className={RIGHT_PANEL_SURFACE}>
+    <ErrorBoundary area="lanes-panel">
+      <Suspense fallback={<LoadingState testId="lanes-panel-loading" label="Loading…" />}>
+        <FactoryLanesPane />
+      </Suspense>
+    </ErrorBoundary>
+  </div>
+);
+
 /**
- * The side docks for the layout (Desktop, Files): each its own panel with a
+ * The side docks for the layout (Desktop, Files, Factory lanes): each its own panel with a
  * tab, like the browser's, shown while it is open and the active view accepts it.
  */
 function useSideDocks({
   hidesDesktop,
   hidesFiles,
+  hidesLanes,
 }: {
   hidesDesktop: boolean;
   hidesFiles: boolean;
+  hidesLanes: boolean;
 }): readonly SideDockSpec[] {
   const { t } = useTranslation();
   const desktopOpen = useDesktopPanelStore((s) => s.open);
   const setDesktopOpen = useDesktopPanelStore((s) => s.setOpen);
   const filesOpen = useFilesPanelStore((s) => s.open);
   const setFilesOpen = useFilesPanelStore((s) => s.setOpen);
+  const lanesOpen = useLanesPanelStore((s) => s.open);
+  const setLanesOpen = useLanesPanelStore((s) => s.setOpen);
+  const lanesTitle = t('factoryView.factoryLanes', 'Factory lanes');
   const desktopTitle = t('desktopPanel.title', 'Desktop');
   const filesTitle = t('projectFiles.title', 'Project Files');
   return useMemo(
@@ -797,6 +815,13 @@ function useSideDocks({
         open: filesOpen && !hidesFiles,
         onClose: () => setFilesOpen(false),
       },
+      {
+        id: 'lanes',
+        title: lanesTitle,
+        content: LANES_DOCK_PANEL,
+        open: lanesOpen && !hidesLanes,
+        onClose: () => setLanesOpen(false),
+      },
     ],
     [
       desktopOpen,
@@ -805,8 +830,12 @@ function useSideDocks({
       filesTitle,
       hidesDesktop,
       hidesFiles,
+      hidesLanes,
+      lanesOpen,
+      lanesTitle,
       setDesktopOpen,
       setFilesOpen,
+      setLanesOpen,
     ],
   );
 }
@@ -832,6 +861,7 @@ function SidebarAwareDockview({
   hidesBrowser,
   hidesDesktop,
   hidesFiles,
+  hidesLanes,
   hideLeftPane,
   browserPanelOpen,
   togglebrowserPanel,
@@ -850,6 +880,8 @@ function SidebarAwareDockview({
   hidesDesktop: boolean;
   /** The active view shows no Files dock. */
   hidesFiles: boolean;
+  /** The active view shows no Factory lanes dock. */
+  hidesLanes: boolean;
   hideLeftPane: boolean;
   browserPanelOpen: boolean;
   togglebrowserPanel: () => void;
@@ -868,7 +900,7 @@ function SidebarAwareDockview({
     ),
     [],
   );
-  const sideDocks = useSideDocks({ hidesDesktop, hidesFiles });
+  const sideDocks = useSideDocks({ hidesDesktop, hidesFiles, hidesLanes });
 
   return (
     <DockviewLayout

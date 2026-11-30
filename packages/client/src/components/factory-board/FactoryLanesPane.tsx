@@ -1,5 +1,7 @@
 /**
- * The factory's lanes as a list, in the "Factory lanes" tool dock of the factory view
+ * The factory's lanes as a list, in the "Factory lanes" dock of the factory view
+ * (its own dockview panel with a tab, beside the review panel), with a search
+ * that filters them by name, branch, project or pull request number
  * (openspec factory-lanes D4). One row per lane of the caller's factories in
  * the project scope: its branch, where its sync with the base branch stands,
  * when it was last synced, its sync and final pull requests (each branch chip
@@ -22,7 +24,6 @@ import {
   GitMerge,
   MessageSquare,
   RefreshCw,
-  Route,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +34,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { SearchBar } from '@/components/ui/search-bar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { finishFactoryLane, syncFactoryLane } from '@/data/factory/actions';
 import { useFactoryQueueLanes } from '@/data/factory/hooks';
@@ -519,6 +521,32 @@ function laneRank(lane: FactoryQueueLane): number {
   return 2;
 }
 
+/**
+ * Whether the lane matches the search: its name, its branches (base, lane,
+ * finish), its project's name or the number of one of its pull requests.
+ */
+export function laneMatchesSearch(
+  lane: FactoryQueueLane,
+  query: string,
+  caseSensitive: boolean,
+  projectName?: string,
+): boolean {
+  const needle = caseSensitive ? query.trim() : query.trim().toLowerCase();
+  if (!needle) return true;
+  const fields = [
+    lane.name,
+    lane.branch,
+    lane.resolvedBaseBranch,
+    lane.resolvedFinishBranch,
+    projectName,
+    lane.syncPrNumber !== null ? `#${lane.syncPrNumber}` : null,
+    lane.finishPrNumber !== null ? `#${lane.finishPrNumber}` : null,
+  ];
+  return fields.some(
+    (field) => !!field && (caseSensitive ? field : field.toLowerCase()).includes(needle),
+  );
+}
+
 /** The lanes of the caller's factories in the project scope, in list order. */
 function scopedFactoryLanes(
   lanes: readonly FactoryQueueLane[],
@@ -535,12 +563,22 @@ export function FactoryLanesPane() {
   const lanes = useFactoryQueueLanes();
   const projects = useProjects();
   const { projectIds } = useProjectScope();
+  const [query, setQuery] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const projectNameById = useMemo(
     () => new Map(projects.map((project) => [project.id, project.name])),
     [projects],
   );
-  const shown = useMemo(() => scopedFactoryLanes(lanes ?? [], projectIds), [lanes, projectIds]);
-  const severalProjects = new Set(shown.map((lane) => lane.projectId)).size > 1;
+  const scoped = useMemo(() => scopedFactoryLanes(lanes ?? [], projectIds), [lanes, projectIds]);
+  const shown = useMemo(
+    () =>
+      scoped.filter((lane) =>
+        laneMatchesSearch(lane, query, caseSensitive, projectNameById.get(lane.projectId)),
+      ),
+    [scoped, query, caseSensitive, projectNameById],
+  );
+  const severalProjects = new Set(scoped.map((lane) => lane.projectId)).size > 1;
+  const searching = query.trim().length > 0;
 
   return (
     <section
@@ -548,14 +586,24 @@ export function FactoryLanesPane() {
       aria-label={t('factoryView.factoryLanes', 'Factory lanes')}
       data-testid="factory-lanes-pane"
     >
-      <header className="border-border/50 flex items-center gap-2 border-b px-3 py-2">
-        <Route className="icon-sm text-muted-foreground" />
-        <span className="font-medium">{t('factoryView.factoryLanes', 'Factory lanes')}</span>
-        {lanes && <span className="text-muted-foreground">({shown.length})</span>}
-      </header>
+      {/* The dock's tab says what it is; the top line filters the lanes, like the review's file search. */}
+      <div className="border-sidebar-border bg-background border-b px-2 py-1">
+        <SearchBar
+          query={query}
+          onQueryChange={setQuery}
+          placeholder={t('factoryView.lanesSearch', 'Filter lanes…')}
+          totalMatches={shown.length}
+          resultLabel={searching ? `${shown.length}/${scoped.length}` : `${scoped.length}`}
+          caseSensitive={caseSensitive}
+          onCaseSensitiveChange={setCaseSensitive}
+          onClose={query ? () => setQuery('') : undefined}
+          autoFocus={false}
+          testIdPrefix="factory-lanes-search"
+        />
+      </div>
       {!lanes ? (
         <LoadingState testId="factory-lanes-loading" label={t('common.loading', 'Loading…')} />
-      ) : shown.length === 0 ? (
+      ) : scoped.length === 0 ? (
         <EmptyState
           testId="factory-lanes-empty"
           title={t('factoryView.lanesEmpty', 'No lanes')}
@@ -563,6 +611,11 @@ export function FactoryLanesPane() {
             'factoryView.lanesEmptyHint',
             'Issues sent to a lane are worked on its own branch; its lanes show here.',
           )}
+        />
+      ) : shown.length === 0 ? (
+        <EmptyState
+          testId="factory-lanes-no-match"
+          title={t('factoryView.lanesNoMatch', 'No lane matches the search')}
         />
       ) : (
         <ScrollArea className="min-h-0 flex-1">

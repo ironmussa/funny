@@ -4,6 +4,7 @@ import { useLocation } from 'react-router-dom';
 import { projectsOf, scopedViewOf, showsScope } from '@/lib/project-scope';
 import { findToolPanel } from '@/lib/tool-panels/registry';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
+import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import { getSelectingThreadId, useThreadStore } from '@/stores/thread-store';
 import { useUIStore, type ReviewSubTab } from '@/stores/ui-store';
@@ -31,7 +32,8 @@ function isOverlayActive(parsed: ParsedRoute): boolean {
 
 /**
  * `?panel=<id>` opens a registered tool panel; `?panel=tests` the test runner
- * view, `?panel=files` the Files dock. Exported for tests.
+ * view, `?panel=files` the Files dock, `?panel=lanes` the Factory lanes dock.
+ * Exported for tests.
  */
 export function syncPanelParam(search: string, ui: UIState) {
   const panelParam = new URLSearchParams(search).get('panel');
@@ -41,6 +43,10 @@ export function syncPanelParam(search: string, ui: UIState) {
   }
   if (panelParam === 'files') {
     useFilesPanelStore.getState().setOpen(true);
+    return;
+  }
+  if (panelParam === 'lanes') {
+    useLanesPanelStore.getState().setOpen(true);
     return;
   }
   const panel = findToolPanel(panelParam);

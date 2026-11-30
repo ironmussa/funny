@@ -17,7 +17,7 @@ export type BottomTabSpec = {
   content: ReactNode;
 };
 
-/** A side dock (Desktop, Files): one panel with its own tab, beside the center. */
+/** A side dock (Desktop, Files, Factory lanes): one panel with its own tab, beside the center. */
 export type SideDockSpec = {
   id: SideDockId;
   title: string;

@@ -2358,6 +2358,8 @@
     "factoryLanes": "Factory lanes",
     "lanesEmpty": "No lanes",
     "lanesEmptyHint": "Issues sent to a lane are worked on its own branch; its lanes show here.",
+    "lanesNoMatch": "No lane matches the search",
+    "lanesSearch": "Filter lanes…",
     "laneSyncNow": "Sync with base",
     "laneEditBranches": "Edit branches",
     "laneEditBranchesHint": "Only this lane changes. Empty follows the factory setting.",

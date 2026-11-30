@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 
 import { syncPanelParam, syncTabParam } from '@/hooks/use-thread-project-sync';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
+import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useUIStore } from '@/stores/ui-store';
 
 const ui = () => useUIStore.getState();
@@ -10,6 +11,7 @@ describe('?panel= and ?tab= (tool-panels)', () => {
   beforeEach(() => {
     useUIStore.setState({ openPanels: {}, testRunnerOpen: false, reviewSubTab: 'changes' });
     useFilesPanelStore.setState({ open: false });
+    useLanesPanelStore.setState({ open: false });
   });
 
   test.each(['review', 'comments', 'activity'] as const)(
@@ -30,6 +32,13 @@ describe('?panel= and ?tab= (tool-panels)', () => {
     useUIStore.setState({ openPanels: { right: 'review' } });
     syncPanelParam('?panel=files', ui());
     expect(useFilesPanelStore.getState().open).toBe(true);
+    expect(ui().openPanels.right).toBe('review');
+  });
+
+  test('?panel=lanes opens the Factory lanes dock and leaves the right panel alone', () => {
+    useUIStore.setState({ openPanels: { right: 'review' } });
+    syncPanelParam('?panel=lanes', ui());
+    expect(useLanesPanelStore.getState().open).toBe(true);
     expect(ui().openPanels.right).toBe('review');
   });
 

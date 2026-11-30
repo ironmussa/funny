@@ -7,11 +7,13 @@ export const PANEL_BROWSER = 'browser';
 export const PANEL_DESKTOP = 'desktop';
 /** The Files dock (the project's file tree): one panel with its own tab, like the Desktop's. */
 const PANEL_FILES = 'files';
+/** The Factory lanes dock: one panel with its own tab, like the Files'. */
+const PANEL_LANES = 'lanes';
 /**
  * The side docks: one panel each, with its own tab and close button, beside
  * the center like the browser's. DockviewLayout takes them as `sideDocks`.
  */
-export const SIDE_DOCK_IDS = [PANEL_DESKTOP, PANEL_FILES] as const;
+export const SIDE_DOCK_IDS = [PANEL_DESKTOP, PANEL_FILES, PANEL_LANES] as const;
 export type SideDockId = (typeof SIDE_DOCK_IDS)[number];
 export const isSideDockId = (id: string): id is SideDockId =>
   SIDE_DOCK_IDS.some((dockId) => dockId === id);
@@ -44,10 +46,14 @@ export const STORAGE_KEY_INBOX_LEFT_WIDTH = 'dockview.left_width.inbox';
 export const STORAGE_KEY_RIGHT_WIDTH = 'dockview.right_width';
 export const STORAGE_KEY_BOTTOM_HEIGHT = 'dockview.bottom_height';
 export const STORAGE_KEY_BROWSER_WIDTH = 'dockview.browser_width';
-/** Where a side dock's width is kept (`dockview.desktop_width`, `dockview.files_width`). */
+/** Where a side dock's width is kept (`dockview.desktop_width`, `dockview.files_width`, …). */
 export const sideDockWidthKey = (id: SideDockId) => `dockview.${id}_width`;
 /** A side dock's width the first time it opens. */
-export const DEFAULT_SIDE_DOCK_WIDTH: Record<SideDockId, number> = { desktop: 480, files: 320 };
+export const DEFAULT_SIDE_DOCK_WIDTH: Record<SideDockId, number> = {
+  desktop: 480,
+  files: 320,
+  lanes: 400,
+};
 /** Full serialized layout. The version suffix lets us invalidate stored
  *  layouts after structural code changes (rename, new panel ids, etc.).
  *  v9: the right panels moved here from the inner `CenterDockview`, which is

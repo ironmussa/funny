@@ -33,27 +33,29 @@ describe('tool panel registry', () => {
     expect(findToolPanel('comments')?.id).toBe('comments');
     // The files are their own dock, not one of the right panels.
     expect(findToolPanel('files')).toBeUndefined();
+    // So are the factory's lanes.
+    expect(findToolPanel('lanes')).toBeUndefined();
     expect(findToolPanel('tests')).toBeUndefined();
     expect(findToolPanel(null)).toBeUndefined();
   });
 
   test('a project thread with git has every panel', () => {
-    expect(available(ctx())).toEqual(['review', 'comments', 'activity', 'lanes']);
+    expect(available(ctx())).toEqual(['review', 'comments', 'activity']);
   });
 
   test('a scratch thread has no review or files', () => {
     expect(
       available(ctx({ scratch: true, projectId: null, canShowGit: false, canShowComments: false })),
-    ).toEqual(['activity', 'lanes']);
+    ).toEqual(['activity']);
   });
 
   test('a read-only share without git view has no review', () => {
-    expect(available(ctx({ canShowGit: false }))).toEqual(['comments', 'activity', 'lanes']);
+    expect(available(ctx({ canShowGit: false }))).toEqual(['comments', 'activity']);
   });
 
   test('compose mode on a project has review but no comments', () => {
     expect(available(ctx({ hasThread: false, canShowGit: false, canShowComments: false }))).toEqual(
-      ['review', 'activity', 'lanes'],
+      ['review', 'activity'],
     );
   });
 });
@@ -78,6 +80,8 @@ describe('tool dock catalog', () => {
     // So are the files, so they can stay open beside the review panel.
     expect(findToolDock('files')?.owner).toBe('files');
     expect(findToolDock('files')?.altKey).toBe('f');
+    // And the factory's lanes.
+    expect(findToolDock('lanes')?.owner).toBe('lanes');
     expect(findToolDock('terminal')?.location).toBe('bottom');
     expect(findToolDock('tests')?.owner).toBe('tests');
   });

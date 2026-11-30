@@ -23,7 +23,7 @@ import {
 /** Where a panel opens. `bottom` joins when the terminal becomes a registry entry. */
 export type ToolPanelLocation = 'right';
 
-export type RightPanelId = 'review' | 'comments' | 'activity' | 'lanes';
+export type RightPanelId = 'review' | 'comments' | 'activity';
 export type ToolPanelId = RightPanelId;
 
 /** What a panel's availability depends on, for the open thread or project. */
@@ -57,8 +57,8 @@ export interface ToolPanelDef {
    */
   inRail: boolean;
   /**
-   * It lists the view's own data, not the open thread's or project's (the
-   * factory's lanes): it stays enabled with nothing open.
+   * It lists the view's own data, not the open thread's or project's: it
+   * stays enabled with nothing open.
    */
   viewWide?: boolean;
   isAvailable: (ctx: ToolPanelContext) => boolean;
@@ -100,18 +100,6 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     inRail: false,
     isAvailable: () => true,
   },
-  {
-    id: 'lanes',
-    location: 'right',
-    // Not a branch icon: these are the issue factory's lanes, not git branches.
-    icon: Route,
-    titleKey: 'factoryView.factoryLanes',
-    titleFallback: 'Factory lanes',
-    urlParam: true,
-    inRail: true,
-    viewWide: true,
-    isAvailable: () => true,
-  },
 ];
 
 const BY_ID = new Map(TOOL_PANELS.map((p) => [p.id, p]));
@@ -127,7 +115,14 @@ export function isRightToolPanelId(id: string | null | undefined): id is RightPa
 }
 
 /** Every tool dock of the window (openspec `composed-views`). */
-export type DockId = RightPanelId | 'files' | 'terminal' | 'browser' | 'desktop' | 'tests';
+export type DockId =
+  | RightPanelId
+  | 'lanes'
+  | 'files'
+  | 'terminal'
+  | 'browser'
+  | 'desktop'
+  | 'tests';
 
 /** Where a dock opens: beside the main dock, under it, or in its place (tests). */
 export type DockLocation = 'right' | 'bottom' | 'center';
@@ -135,10 +130,10 @@ export type DockLocation = 'right' | 'bottom' | 'center';
 /**
  * Who keeps a dock's open state. The right panels share `ui-store.openPanels`;
  * the terminal's is per project, the browser's per browser session, and the
- * files' and desktop's their own (each has its own dockview panel, like the
- * browser), so they keep their own stores (see `stores/dock-state.ts`).
+ * lanes', files' and desktop's their own (each has its own dockview panel,
+ * like the browser), so they keep their own stores (see `stores/dock-state.ts`).
  */
-export type DockOwner = 'panels' | 'files' | 'terminal' | 'browser' | 'desktop' | 'tests';
+export type DockOwner = 'panels' | 'lanes' | 'files' | 'terminal' | 'browser' | 'desktop' | 'tests';
 
 export interface ToolDockDef {
   id: DockId;
@@ -157,12 +152,27 @@ export interface ToolDockDef {
 const projectTools = (ctx: ToolPanelContext) => !ctx.scratch && !!ctx.projectId;
 
 /**
- * The catalog of every tool dock: the right panels above, then the project
- * files, the test runner, the terminal, the browser and the desktop. A view
+ * The catalog of every tool dock: the right panels above, the factory's
+ * lanes, then the project files, the test runner, the terminal, the browser and the desktop. A view
  * lists the ones it accepts (`lib/views/registry.ts`).
  */
 export const TOOL_DOCKS: readonly ToolDockDef[] = [
   ...TOOL_PANELS.map((p): ToolDockDef => ({ ...p, owner: 'panels' })),
+  {
+    // The issue factory's lanes. Its own dock with a tab, like the files, so it
+    // can stay open beside the review panel.
+    id: 'lanes',
+    location: 'right',
+    owner: 'lanes',
+    // Not a branch icon: these are the issue factory's lanes, not git branches.
+    icon: Route,
+    titleKey: 'factoryView.factoryLanes',
+    titleFallback: 'Factory lanes',
+    inRail: true,
+    // It lists the factory's own lanes: it needs no thread or project.
+    viewWide: true,
+    isAvailable: () => true,
+  },
   {
     // The project's file tree. Its own dock with a tab, like the desktop, so it
     // can stay open beside the review panel.

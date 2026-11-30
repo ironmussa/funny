@@ -217,6 +217,34 @@ describe('ActionsTab', () => {
     expect(screen.queryByTestId('actions-filter-clear')).toBeNull();
   });
 
+  test('the search row narrows the loaded runs by any part of their title, workflow or branch', async () => {
+    api.githubActionRuns.mockReturnValue(
+      okAsync({
+        runs: [
+          run(1, { display_title: 'fix: gemini adapter', name: 'CI' }),
+          run(2, { display_title: 'docs', name: 'Security Audit' }),
+        ],
+        total_count: 2,
+        hasMore: false,
+      }),
+    );
+    renderTab();
+    await flushAsyncUpdates();
+
+    fireEvent.change(screen.getByTestId('actions-search-input'), { target: { value: 'gemi' } });
+    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
+    expect(screen.queryByTestId('actions-run-2')).toBeNull();
+    expect(screen.getByTestId('actions-count')).toHaveTextContent('1/2');
+
+    fireEvent.change(screen.getByTestId('actions-search-input'), { target: { value: 'audit' } });
+    expect(screen.queryByTestId('actions-run-1')).toBeNull();
+    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('actions-search-close'));
+    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
+    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
+  });
+
   test('without a branch it lists every branch', async () => {
     renderTab({ currentBranch: undefined });
     await flushAsyncUpdates();

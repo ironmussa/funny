@@ -461,7 +461,7 @@ describe('IssuesTab filters', () => {
     const before = calls();
 
     // Part of a word, which GitHub's search would not find: filtered here, at once.
-    fireEvent.change(screen.getByTestId('issues-search'), { target: { value: 'gemi' } });
+    fireEvent.change(screen.getByTestId('issues-search-input'), { target: { value: 'gemi' } });
     expect(screen.getByTestId('issue-item-4')).toBeInTheDocument();
     expect(screen.queryByTestId('issue-item-8')).toBeNull();
     expect(screen.getByTestId('issues-count')).toHaveTextContent('1');
@@ -470,16 +470,16 @@ describe('IssuesTab filters', () => {
     expect(screen.getByTestId('issue-title-4').querySelector('mark')).toHaveTextContent('Gemi');
 
     // Nothing loaded matches: Enter searches every issue on GitHub.
-    fireEvent.change(screen.getByTestId('issues-search'), { target: { value: 'deadlock' } });
+    fireEvent.change(screen.getByTestId('issues-search-input'), { target: { value: 'deadlock' } });
     expect(
       await screen.findByText('Press Enter to search every issue on GitHub'),
     ).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByTestId('issues-search'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTestId('issues-search-input'), { key: 'Enter' });
     await waitFor(() => expect(lastParams()).toMatchObject({ search: 'deadlock' }));
 
     fireEvent.click(screen.getByTestId('issues-filter-clear'));
     await waitFor(() => expect(lastParams()).toMatchObject({ search: '' }));
-    expect(screen.getByTestId('issues-search')).toHaveValue('');
+    expect(screen.getByTestId('issues-search-input')).toHaveValue('');
     expect(await screen.findByTestId('issue-item-8')).toBeInTheDocument();
   });
 

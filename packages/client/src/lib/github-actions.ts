@@ -1,5 +1,7 @@
 import type { ActionJob, ActionRun, ActionStatus, CICheckConclusion } from '@funny/shared';
 
+import { fieldsMatchText } from '@/lib/list-text-match';
+
 /**
  * Pure helpers for the Actions tab: how long a run or job took, and where the
  * repository's Actions page is.
@@ -94,6 +96,25 @@ function matchesStatus(run: ActionRun, status: ActionRunStatusFilter): boolean {
   if (status === 'running') return run.status !== 'completed';
   if (status === 'failed') return isFailed(run);
   return run.status === 'completed' && run.conclusion === 'success';
+}
+
+/**
+ * True when every word of `text` is in the run's title, workflow, number,
+ * trigger, branch, commit or actor, as any part of a word.
+ */
+export function actionRunMatchesText(run: ActionRun, text: string): boolean {
+  return fieldsMatchText(
+    [
+      run.display_title,
+      run.name,
+      String(run.run_number),
+      run.event,
+      run.head_branch,
+      run.head_sha.slice(0, 7),
+      run.actor?.login,
+    ],
+    text,
+  );
 }
 
 /** The runs that pass every filter, in their order. */

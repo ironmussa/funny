@@ -62,12 +62,12 @@ function AuthorAvatar({
 
 /**
  * The chip per size. `xs` is the chip of the issue, PR and git stat chips beside
- * it in a row (`GitStatBadge`: the secondary badge at `stat-group` size), so a
+ * it in a row (`GitStatBadge`: the `chip` badge at `stat-group` size), so a
  * row's chips share one height, fill and text size.
  */
 const BADGE_SIZE_CLASSES: Record<Size, string> = {
-  xs: badgeVariants({ variant: 'secondary', size: 'stat-group' }),
-  sm: cn(badgeVariants({ variant: 'secondary', size: 'xs' }), 'py-px'),
+  xs: badgeVariants({ variant: 'chip', size: 'stat-group' }),
+  sm: cn(badgeVariants({ variant: 'chip', size: 'xs' }), 'py-px'),
 };
 
 /** The classes of the badge's root: the chip, or the bare avatar-and-name row. */

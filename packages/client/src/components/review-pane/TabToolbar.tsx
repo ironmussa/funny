@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { SearchBar, type SearchBarProps } from '@/components/ui/search-bar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -88,5 +89,18 @@ export function TabToolbarExternalLink({
       </TooltipTrigger>
       <TooltipContent side="bottom">{label}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/**
+ * The search line under a review-pane tab's toolbar (Changes, Issues, PRs,
+ * Actions): one full-width search bar with its result count and a clear button.
+ * It never takes the focus on its own.
+ */
+export function TabSearchRow(props: SearchBarProps) {
+  return (
+    <div className="border-sidebar-border bg-background border-b px-2 py-1">
+      <SearchBar autoFocus={false} {...props} />
+    </div>
   );
 }

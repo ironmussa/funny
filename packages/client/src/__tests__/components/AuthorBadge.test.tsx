@@ -20,14 +20,14 @@ describe('AuthorBadge', () => {
     const chip = screen.getByTestId('author-badge');
 
     expect(chip).toHaveAttribute('data-variant', 'badge');
-    // The GitStatBadge spec: the secondary badge at `stat-group` size.
+    // The GitStatBadge spec: the chip badge at `stat-group` size.
     expect(chip).toHaveClass(
       'h-4.5',
       'rounded-full',
       'font-medium',
       'text-2xs',
       'leading-none',
-      'bg-secondary',
+      'bg-chip',
       'text-muted-foreground',
       'min-w-0',
       'shrink',

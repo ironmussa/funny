@@ -3,7 +3,7 @@ import { MAX_ISSUES_PER_SEND } from '@funny/shared/contracts/factory';
 import { MAX_ISSUES_PER_DELETE } from '@funny/shared/contracts/github-issues';
 import type { TFunction } from 'i18next';
 import { CircleCheck, CircleDot } from 'lucide-react';
-import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
@@ -32,6 +32,7 @@ import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import {
   TabToolbar,
   TabToolbarExternalLink,
+  TabSearchRow,
   TabToolbarRefresh,
   TabToolbarSpacer,
 } from '@/components/review-pane/TabToolbar';
@@ -96,191 +97,240 @@ function IssuesContent({ visible }: IssuesTabProps) {
 }
 
 function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: string }) {
-  const { t } = useTranslation();
   const [state, setState] = useState<IssueState>('open');
-  const { filters, setFilters, toggleLabel } = useIssueFilters(projectId);
+  // Filters belong to the project: switching projects starts without any.
+  const [filters, setFilters] = useResettableState<IssueFilterState>(EMPTY_ISSUE_FILTERS, [
+    projectId,
+  ]);
   // What is typed in the search box: filters the loaded issues until Enter sends it to GitHub.
   const [searchText, setSearchText] = useResettableState('', [projectId]);
   const filterOptions = useIssueFilterOptions(projectId, !!visible);
   const [selectedIssue, setSelectedIssue] = useState<EnrichedGitHubIssue | null>(null);
-  const factory = useIssueFactory(projectId);
+  const issues = useProjectIssueList({ projectId, visible, state, filters, searchText });
+  const { list, selection, factory } = issues;
 
-  const fetchPage = useMemo(
-    () => issuesPageFetcher(projectId, state, filters),
-    [projectId, state, filters],
+  // Clicking a label chip on a row toggles that label in the Labels filter, the
+  // same value the filter bar's multi-select sets.
+  const toggleLabel = useCallback(
+    (name: string) => setFilters((current) => withLabelToggled(current, name)),
+    [setFilters],
   );
-
-  const list = usePagedGitHubList({
-    visible,
-    fetchPage,
-    errorFallback: t('issues.error', 'Failed to load issues'),
-  });
-  const { repoInfo } = list;
-  // GitHub was already asked for these words: its answer is the list, matched in the body too.
-  const localText = searchText.trim() === filters.search.trim() ? '' : searchText;
-  const shownIssues = useMemo(() => shownIssueList(list.items, localText), [list.items, localText]);
-  const selection = useIssueSelection(shownIssues, factory, [projectId, state, filters, localText]);
-
-  const handleCreateThread = useIssueThreadCreator(projectId, repoInfo);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="issues-tab">
       <IssuesToolbar
         loading={list.loading}
         onRefresh={list.refresh}
-        repoInfo={repoInfo}
-        count={shownIssues.length}
+        repoInfo={list.repoInfo}
+        count={issues.shown.length}
         filters={
-          <IssuesToolbarFilters
+          <IssuesFiltersOrSelection
             projectId={projectId}
             factory={factory}
             selection={selection}
-            labelsOf={(n) => issueLabelNames(list.items, n)}
-            onDeleted={(deleted) => {
-              selection.leave(deleted);
-              if (deleted.length > 0) list.refresh();
-            }}
-            filterBar={{
-              value: filters,
-              onChange: setFilters,
-              options: filterOptions.options,
-              optionsLoading: filterOptions.loading,
-              state,
-              onStateChange: setState,
-              searchText,
-              onSearchTextChange: setSearchText,
-            }}
+            issues={list.items}
+            onRefresh={list.refresh}
+            filterBar={
+              <IssueFilterBar
+                value={filters}
+                onChange={setFilters}
+                options={filterOptions.options}
+                optionsLoading={filterOptions.loading}
+                state={state}
+                onStateChange={setState}
+                leading={<IssuesSelectAll selection={selection} />}
+                searchText={searchText}
+                onSearchTextChange={setSearchText}
+              />
+            }
           />
         }
       />
+      <IssuesSearchRow
+        text={searchText}
+        onTextChange={setSearchText}
+        submitted={filters.search}
+        onSubmit={(search) => setFilters((current) => ({ ...current, search }))}
+        shown={issues.shown.length}
+        loaded={list.items.length}
+      />
       <IssuesBody
-        projectId={projectId}
-        factory={factory}
-        selected={selection.selected}
-        onToggle={selection.toggle}
-        issues={shownIssues}
+        issues={issues.shown}
         loading={list.loading}
-        highlight={searchText.trim()}
         error={list.error}
         empty={{
+          filtered: isIssueListFiltered(filters, issues.localText),
           state,
-          typedSearch: localText.trim(),
-          filtered: hasActiveIssueFilters(filters) || localText.trim() !== '',
+          typedSearch: issues.localText.trim(),
         }}
-        labels={{ active: filters.labels, onToggle: toggleLabel }}
-        hasMore={list.hasMore}
-        onLoadMore={list.loadMore}
-        onOpenIssue={setSelectedIssue}
+        rows={{
+          projectId,
+          highlight: searchText.trim(),
+          factory,
+          selected: selection.selected,
+          onToggle: selection.toggle,
+          activeLabels: filters.labels,
+          onToggleLabel: toggleLabel,
+          hasMore: list.hasMore,
+          onLoadMore: list.loadMore,
+          onOpenIssue: setSelectedIssue,
+        }}
       />
-      {selectedIssue && (
-        <IssueDetailDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setSelectedIssue(null);
-          }}
-          projectId={projectId}
-          issue={selectedIssue}
-          onCreateThread={handleCreateThread}
-        />
-      )}
+      <SelectedIssueDialog
+        projectId={projectId}
+        issue={selectedIssue}
+        repoInfo={list.repoInfo}
+        onClose={() => setSelectedIssue(null)}
+      />
     </div>
   );
 }
 
+/** The filters with `name` added to the Labels filter, or removed if it was there. */
+function withLabelToggled(filters: IssueFilterState, name: string): IssueFilterState {
+  const labels = filters.labels.includes(name)
+    ? filters.labels.filter((l) => l !== name)
+    : [...filters.labels, name];
+  return { ...filters, labels };
+}
+
 /**
- * The issue filters, which belong to the project: switching projects starts
- * without any. Clicking a label chip on a row toggles that label in the Labels
- * filter, the same value the filter bar's multi-select sets.
+ * The project's issues in a state, with the filters: the paged list from GitHub,
+ * what it shows of it (typed words still filter it), the factory, and the selection.
  */
-function useIssueFilters(projectId: string) {
-  const [filters, setFilters] = useResettableState<IssueFilterState>(EMPTY_ISSUE_FILTERS, [
-    projectId,
-  ]);
-  const toggleLabel = useCallback(
-    (name: string) =>
-      setFilters((current) => ({
-        ...current,
-        labels: current.labels.includes(name)
-          ? current.labels.filter((l) => l !== name)
-          : [...current.labels, name],
-      })),
-    [setFilters],
-  );
-  return { filters, setFilters, toggleLabel };
+function useProjectIssueList({
+  projectId,
+  visible,
+  state,
+  filters,
+  searchText,
+}: {
+  projectId: string;
+  visible?: boolean;
+  state: IssueState;
+  filters: IssueFilterState;
+  searchText: string;
+}) {
+  const { t } = useTranslation();
+  const factory = useIssueFactory(projectId);
+  const fetchPage = useIssuesFetchPage(projectId, state, filters);
+  const list = usePagedGitHubList({
+    visible,
+    fetchPage,
+    errorFallback: t('issues.error', 'Failed to load issues'),
+  });
+  const { localText, shownIssues } = useShownIssues(list.items, searchText, filters.search);
+  const selection = useIssueSelection(shownIssues, factory, [projectId, state, filters, localText]);
+  return { factory, list, localText, shown: shownIssues, selection };
 }
 
-/** Starts a new thread from an issue; undefined until the repository is known. */
-function useIssueThreadCreator(
-  projectId: string,
-  repoInfo: { owner: string; repo: string } | null,
-): ((issue: EnrichedGitHubIssue) => void) | undefined {
+/** The open issue's detail; a new thread can start from it once the repository is known. */
+function SelectedIssueDialog({
+  projectId,
+  issue,
+  repoInfo,
+  onClose,
+}: {
+  projectId: string;
+  issue: EnrichedGitHubIssue | null;
+  repoInfo: { owner: string; repo: string } | null;
+  onClose: () => void;
+}) {
   const startNewThreadFromIssue = useUIStore((s) => s.startNewThreadFromIssue);
-  return useMemo(() => {
-    if (!repoInfo) return undefined;
-    return (issue: EnrichedGitHubIssue) =>
+  const handleCreateThread = useCallback(
+    (picked: EnrichedGitHubIssue) => {
+      if (!repoInfo) return;
       startNewThreadFromIssue(projectId, {
-        prompt: buildIssueThreadPrompt(issue, repoInfo),
-        branchName: issue.suggestedBranchName,
-        title: issue.title,
+        prompt: buildIssueThreadPrompt(picked, repoInfo),
+        branchName: picked.suggestedBranchName,
+        title: picked.title,
       });
-  }, [projectId, repoInfo, startNewThreadFromIssue]);
+    },
+    [projectId, repoInfo, startNewThreadFromIssue],
+  );
+  if (!issue) return null;
+  return (
+    <IssueDetailDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      projectId={projectId}
+      issue={issue}
+      onCreateThread={repoInfo ? handleCreateThread : undefined}
+    />
+  );
 }
 
-/** How one page of the project's issues is fetched for this state and these filters. */
-function issuesPageFetcher(
+/** Loads one page of the project's issues in a state, with the filters. */
+function useIssuesFetchPage(
   projectId: string,
   state: IssueState,
   filters: IssueFilterState,
-): FetchGitHubListPage<EnrichedGitHubIssue> {
-  return (page, signal, cursor) =>
-    api
-      .githubIssuesEnriched(projectId, { state, page, per_page: 30, cursor, ...filters }, signal)
-      .map((data) => ({ ...data, items: data.issues }))
-      .mapErr((error) => {
-        if (!signal.aborted) {
-          log.error('failed to load issues', { projectId, state, error: error.message });
-        }
-        return error;
-      });
+): FetchGitHubListPage<EnrichedGitHubIssue> | null {
+  return useMemo(() => {
+    if (!projectId) return null;
+    return (page, signal, cursor) =>
+      api
+        .githubIssuesEnriched(projectId, { state, page, per_page: 30, cursor, ...filters }, signal)
+        .map((data) => ({ ...data, items: data.issues }))
+        .mapErr((error) => {
+          if (!signal.aborted) {
+            log.error('failed to load issues', { projectId, state, error: error.message });
+          }
+          return error;
+        });
+  }, [projectId, state, filters]);
 }
 
 /**
- * The loaded issues to show: each once (a search's first page carries the
- * issues found by title, which a later page of GitHub's own results can bring
- * again), and only the ones matching the typed words not yet sent to GitHub.
+ * The issues the list shows: each once, and only those matching the words typed
+ * but not yet sent to GitHub (`localText`). Words GitHub was already asked for
+ * filter nothing here: its answer is the list, matched in the body too.
  */
-function shownIssueList(items: EnrichedGitHubIssue[], localText: string): EnrichedGitHubIssue[] {
-  const seen = new Set<number>();
-  return items.filter((issue) => {
-    if (seen.has(issue.number)) return false;
-    seen.add(issue.number);
-    return !localText || issueMatchesText(issue, localText);
-  });
+function useShownIssues(items: EnrichedGitHubIssue[], searchText: string, sentSearch: string) {
+  const localText = searchText.trim() === sentSearch.trim() ? '' : searchText;
+  const shownIssues = useMemo(() => {
+    // A search's first page carries the issues found by title, which a later
+    // page of GitHub's own results can bring again.
+    const seen = new Set<number>();
+    return items.filter((issue) => {
+      if (seen.has(issue.number)) return false;
+      seen.add(issue.number);
+      return !localText || issueMatchesText(issue, localText);
+    });
+  }, [items, localText]);
+  return { localText, shownIssues };
 }
 
-function issueLabelNames(items: EnrichedGitHubIssue[], issueNumber: number): string[] {
-  const issue = items.find((item) => item.number === issueNumber);
-  return issue ? issue.labels.map((label) => label.name) : [];
+/** A filter is set or words are typed: the empty state says no issue matches. */
+function isIssueListFiltered(filters: IssueFilterState, localText: string): boolean {
+  return hasActiveIssueFilters(filters) || localText.trim() !== '';
 }
 
-/** First on the toolbar: the filters, or the selection's actions while issues are selected. */
-function IssuesToolbarFilters({
+/** The filter bar, or the selection's actions in its place while issues are selected. */
+function IssuesFiltersOrSelection({
   projectId,
   factory,
   selection,
-  labelsOf,
-  onDeleted,
+  issues,
+  onRefresh,
   filterBar,
 }: {
   projectId: string;
   factory: IssueFactory;
   selection: IssueSelection;
-  labelsOf: (issueNumber: number) => string[];
-  onDeleted: (deleted: number[]) => void;
-  filterBar: Omit<ComponentProps<typeof IssueFilterBar>, 'leading'>;
+  issues: EnrichedGitHubIssue[];
+  onRefresh: () => void;
+  filterBar: ReactNode;
 }) {
-  const selectAll = <IssuesSelectAll selection={selection} />;
-  if (selection.selected.length === 0) return <IssueFilterBar {...filterBar} leading={selectAll} />;
+  if (selection.selected.length === 0) return filterBar;
+  const labelsOf = (n: number) =>
+    issues.find((issue) => issue.number === n)?.labels.map((label) => label.name) ?? [];
+  const onDeleted = (deleted: number[]) => {
+    selection.leave(deleted);
+    if (deleted.length > 0) onRefresh();
+  };
   return (
     <IssuesSelectionBar
       projectId={projectId}
@@ -291,7 +341,52 @@ function IssuesToolbarFilters({
       onSent={selection.leave}
       onDeleted={onDeleted}
       onClear={selection.clear}
-      leading={selectAll}
+      leading={<IssuesSelectAll selection={selection} />}
+    />
+  );
+}
+
+/**
+ * The search line under the toolbar, laid out like the Changes tab's. Typing
+ * filters the loaded issues at once, by any part of a word; Enter asks GitHub
+ * for the words, so every issue of the repository is searched (there a part of
+ * a word is found in titles only; the body and comments match whole words).
+ */
+function IssuesSearchRow({
+  text,
+  onTextChange,
+  submitted,
+  onSubmit,
+  shown,
+  loaded,
+}: {
+  text: string;
+  onTextChange: (next: string) => void;
+  /** The words GitHub was asked for (the `search` filter). */
+  submitted: string;
+  onSubmit: (search: string) => void;
+  shown: number;
+  loaded: number;
+}) {
+  const { t } = useTranslation();
+  const clear = () => {
+    onTextChange('');
+    if (submitted) onSubmit('');
+  };
+  return (
+    <TabSearchRow
+      query={text}
+      onQueryChange={onTextChange}
+      placeholder={t('review.issues.searchPlaceholder', 'Search issues…')}
+      totalMatches={shown}
+      resultLabel={text ? `${shown}/${loaded}` : ''}
+      onClose={text || submitted ? clear : undefined}
+      onInputKeyDown={(e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        onSubmit(text.trim());
+      }}
+      testIdPrefix="issues-search"
     />
   );
 }
@@ -339,27 +434,16 @@ function emptyIssuesTitle(t: TFunction, filtered: boolean, state: IssueState): s
     : t('review.issues.noClosedIssues', 'No closed issues');
 }
 
-function IssuesError({ error }: { error: string }) {
-  const { t } = useTranslation();
-  return (
-    <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center px-4 py-12 text-center text-sm">
-      <p>{t('issues.error', 'Failed to load issues')}</p>
-      <p className="mt-1 text-xs">{error}</p>
-    </div>
-  );
-}
-
-function IssuesEmpty({
-  filtered,
-  state,
-  typedSearch,
-}: {
+/** No issue to list; typed words not yet sent to GitHub get a hint that Enter searches them. */
+interface IssuesEmptyProps {
   /** A filter is set: the empty state says no issue matches, not that there are none. */
   filtered: boolean;
   state: IssueState;
   /** Typed search words not yet sent to GitHub: the empty state says Enter searches them. */
   typedSearch: string;
-}) {
+}
+
+function IssuesEmpty({ filtered, state, typedSearch }: IssuesEmptyProps) {
   const { t } = useTranslation();
   const hint = t('review.issues.searchEnterHint', 'Press Enter to search every issue on GitHub');
   return (
@@ -371,40 +455,29 @@ function IssuesEmpty({
   );
 }
 
+function IssuesError({ error }: { error: string }) {
+  const { t } = useTranslation();
+  return (
+    <div className="text-muted-foreground flex flex-1 flex-col items-center justify-center px-4 py-12 text-center text-sm">
+      <p>{t('issues.error', 'Failed to load issues')}</p>
+      <p className="mt-1 text-xs">{error}</p>
+    </div>
+  );
+}
+
 function IssuesBody({
-  projectId,
-  factory,
-  selected,
-  onToggle,
   issues,
   loading,
   error,
   empty,
-  highlight,
-  labels,
-  hasMore,
-  onLoadMore,
-  onOpenIssue,
+  rows,
 }: {
-  projectId: string;
-  factory: IssueFactory;
-  selected: number[];
-  onToggle: (issueNumber: number) => void;
   issues: EnrichedGitHubIssue[];
   loading: boolean;
   error: string | null;
-  /** What the empty state says. */
-  empty: ComponentProps<typeof IssuesEmpty>;
-  /** The search words, marked in each title. */
-  highlight: string;
-  /**
-   * The labels filtered on (a row's active label chips show pressed), and the
-   * toggle of a label in the Labels filter when its chip on a row is clicked.
-   */
-  labels: { active: readonly string[]; onToggle: (name: string) => void };
-  hasMore: boolean;
-  onLoadMore: () => void;
-  onOpenIssue: (issue: EnrichedGitHubIssue) => void;
+  /** What the empty list says. */
+  empty: IssuesEmptyProps;
+  rows: IssueRowsProps;
 }) {
   const { t } = useTranslation();
 
@@ -417,28 +490,9 @@ function IssuesBody({
       />
     );
   }
-  if (error) {
-    return <IssuesError error={error} />;
-  }
-  if (issues.length === 0) {
-    return <IssuesEmpty {...empty} />;
-  }
-  return (
-    <IssuesList
-      projectId={projectId}
-      highlight={highlight}
-      factory={factory}
-      selected={selected}
-      onToggle={onToggle}
-      issues={issues}
-      loading={loading}
-      activeLabels={labels.active}
-      onToggleLabel={labels.onToggle}
-      hasMore={hasMore}
-      onLoadMore={onLoadMore}
-      onOpenIssue={onOpenIssue}
-    />
-  );
+  if (error) return <IssuesError error={error} />;
+  if (issues.length === 0) return <IssuesEmpty {...empty} />;
+  return <IssuesList {...rows} issues={issues} loading={loading} />;
 }
 
 /** The most issues one selection takes: what one send or one delete accepts. */
@@ -529,6 +583,23 @@ function IssuesSelectAll({ selection }: { selection: IssueSelection }) {
 }
 
 /** The issues, plus their state in the caller's factory and their selection checkbox. */
+/** What every issue row needs, besides the issue: passed through `IssuesBody` as one object. */
+interface IssueRowsProps {
+  projectId: string;
+  /** The search words, marked in each title. */
+  highlight: string;
+  factory: IssueFactory;
+  selected: number[];
+  onToggle: (issueNumber: number) => void;
+  /** Labels currently filtered on, so a row's active label chips show pressed. */
+  activeLabels: readonly string[];
+  /** Toggle a label in the Labels filter when its chip on a row is clicked. */
+  onToggleLabel: (name: string) => void;
+  hasMore: boolean;
+  onLoadMore: () => void;
+  onOpenIssue: (issue: EnrichedGitHubIssue) => void;
+}
+
 function IssuesList({
   projectId,
   highlight,
@@ -542,20 +613,7 @@ function IssuesList({
   hasMore,
   onLoadMore,
   onOpenIssue,
-}: {
-  projectId: string;
-  highlight: string;
-  factory: IssueFactory;
-  selected: number[];
-  onToggle: (issueNumber: number) => void;
-  issues: EnrichedGitHubIssue[];
-  loading: boolean;
-  activeLabels: readonly string[];
-  onToggleLabel: (name: string) => void;
-  hasMore: boolean;
-  onLoadMore: () => void;
-  onOpenIssue: (issue: EnrichedGitHubIssue) => void;
-}) {
+}: IssueRowsProps & { issues: EnrichedGitHubIssue[]; loading: boolean }) {
   const now = useMinuteTick();
 
   return (

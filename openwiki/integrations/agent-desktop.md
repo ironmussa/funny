@@ -98,7 +98,10 @@ restore token is kept apart from the screen's (`<user>.window.token`), so the ne
 shows the same window without asking while it is open. On X11 the helper runs `xwininfo`
 (x11-utils), which waits for the user to click the window, and captures it with
 `ximagesrc xid=`. While one window streams, **Choose another window** restarts the stream
-with that token forgotten (`pick: true`), so the desktop asks again. A window keeps the size
+with that token forgotten (`pick: true`), so the desktop asks again. GNOME sends a window as a buffer the size of the monitor with the window inside and no crop
+metadata (GStreamer 1.24), so the helper measures the window's opaque pixels (the buffer's
+fourth byte is alpha: the shadow is translucent, the rest transparent) on the first frame and
+every 2 s, and cuts the window out with `videocrop`. A window keeps the size
 it had when the stream started (a resized window is scaled in, with borders), and closing it
 ends the stream. Switching between the screen and a window restarts the stream.
 

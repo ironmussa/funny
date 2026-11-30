@@ -14,7 +14,7 @@ import type { ActionResult, RegressionProofOpts } from '@funny/workflows/compile
 
 import { log } from '../../../../lib/logger.js';
 import { metric } from '../../../../lib/telemetry.js';
-import type { createMergeLane } from '../../landing/index.js';
+import { proofCheck, type createMergeLane } from '../../landing/index.js';
 import {
   proofAllowsMerge,
   proofCheckOf,
@@ -163,7 +163,8 @@ export function createProofGate(core: ActionCore, links: ProofGateLinks) {
     config: RegressionProofOpts,
     sha: string,
   ): Promise<{ held: HeldProof } | { refused: ActionResult }> {
-    if (state.lastProof?.record.headSha !== sha || !state.lastProof.ok) {
+    // The merge gate's proof check: not ready until a proof of `sha` lets it merge.
+    if (proofCheck(sha, state.lastProof?.record)) {
       const proved = await runRegressionProof(config);
       if (!proved.ok) return { refused: proved };
     }

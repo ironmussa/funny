@@ -13,6 +13,7 @@
 
 import {
   HIGH_RISK_HOLD,
+  REVIEW_FAILED_HOLD,
   proofLetsMerge,
   reviewAllowsMerge,
   type FactoryAutoMerge,
@@ -20,9 +21,6 @@ import {
   type FactoryReviewVerdict,
   type FactoryRisk,
 } from '@funny/shared/contracts/factory';
-
-/** The reason the review hold stores on its run. */
-export const REVIEW_FAILED_HOLD = 'review failed';
 
 /** One commit's records, as its run stored them, and what the flow asks of them. */
 export interface MergeGateInput {

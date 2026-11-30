@@ -8,7 +8,7 @@
  * gate, the risk gate, and the merge rounds the implementing agent has left.
  */
 
-import type { FactoryReviewVerdict } from '@funny/shared/contracts/factory';
+import { HIGH_RISK_HOLD, type FactoryReviewVerdict } from '@funny/shared/contracts/factory';
 import type { ActionResult, MergeOpts } from '@funny/workflows/compiler';
 
 import { reviewCheck, riskCheck, type createMergeLane } from '../../landing/index.js';
@@ -122,10 +122,13 @@ export function createMergeHolds(core: ActionCore, links: MergeHoldLinks) {
     const records = await riskRecords(sha);
     const answer = riskCheck({ sha, ...records, autoMerge: deps.autoMerge });
     if (!answer) return null;
+    // The risk check holds only for high risk; not ready means no class of this head.
     const reasons =
-      answer.kind === 'hold' && 'riskReasons' in answer
-        ? answer.riskReasons
-        : [`commit ${sha} could not be classified`];
+      answer.kind === 'not-ready'
+        ? [`commit ${sha} could not be classified`]
+        : answer.reason === HIGH_RISK_HOLD
+          ? answer.riskReasons
+          : [];
     return records.refusal
       ? [...reasons, `a member approved another commit, and ${records.refusal}`]
       : reasons;

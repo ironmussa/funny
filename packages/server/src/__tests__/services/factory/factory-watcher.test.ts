@@ -3353,9 +3353,12 @@ describe('factory operator controls', () => {
       await poll.ticks[0]!();
       await settle();
       expect(github.checks).toEqual([]);
+      // factory-merge-gate D5: the proof of a parked run says whether it lets its
+      // commit merge (a skip, where the issue needs a test: it does not).
       expect((await runById(run.id)).regressionProof).toMatchObject({
         headSha: 'sha-new',
         checkPublished: false,
+        allowsMerge: false,
       });
 
       await poll.ticks[0]!();

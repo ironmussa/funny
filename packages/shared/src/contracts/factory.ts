@@ -715,6 +715,12 @@ export type FactoryStepOverrides = z.infer<typeof factoryStepOverridesSchema>;
  */
 export const HIGH_RISK_HOLD = 'high risk';
 
+/** The reason a run waits for a person because the review of its head did not pass. */
+export const REVIEW_FAILED_HOLD = 'review failed';
+
+/** The reasons the merge gate holds a commit for, as the run stores them in `failureReason`. */
+export type MergeGateHoldReason = typeof HIGH_RISK_HOLD | typeof REVIEW_FAILED_HOLD;
+
 /**
  * A regression proof as the run stores it (change factory-quality-gates): the
  * changed tests must pass on the head and fail by an assertion on the base.

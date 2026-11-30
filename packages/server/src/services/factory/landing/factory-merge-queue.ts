@@ -35,6 +35,7 @@ import {
   type MergeMethod,
 } from '@funny/core/github-app';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
+import type { MergeGateHoldReason } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../lib/logger.js';
 import type {
@@ -66,13 +67,13 @@ export type MemberVerdict =
    * `holdReason`: the merge gate's reason kind, stored as the run's
    * `failureReason`; absent for the queue's own holds, which store `reason`.
    */
-  | { kind: 'held'; reason: string; holdReason?: string }
+  | { kind: 'held'; reason: string; holdReason?: MergeGateHoldReason }
   /** Not decided by this batch: it waits in the queue again. */
   | { kind: 'requeued'; why: string };
 
 /** What `MergeQueueDeps.hold` answers about a member that may not merge now. */
 export type MemberHold =
-  | { kind: 'hold'; reason: string; holdReason?: string }
+  | { kind: 'hold'; reason: string; holdReason?: MergeGateHoldReason }
   | { kind: 'not-ready'; why: string }
   | null;
 

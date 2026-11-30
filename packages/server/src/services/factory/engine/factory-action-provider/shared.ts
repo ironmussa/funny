@@ -11,6 +11,7 @@
 import {
   type FactoryApprovalGap,
   type FactoryApprovalMove,
+  REVIEW_FAILED_HOLD,
   type FactoryAutoMerge,
   type FactoryMergeApproval,
   type FactoryReviewVerdict,
@@ -80,7 +81,7 @@ export const MERGE_HOLD_REASONS = {
   /** The head commit has no verdict of the flow's `review` step. */
   noReview: 'no review',
   /** Its verdict does not allow a merge. */
-  reviewFailed: 'review failed',
+  reviewFailed: REVIEW_FAILED_HOLD,
   /** The change is high risk and the factory merges only low-risk changes; a member may approve it. */
   highRisk: HIGH_RISK_HOLD,
   /** Its merge rounds that reached the implementing agent are spent. */

@@ -28,11 +28,15 @@ import {
   mergeGate,
   type BatchOutcome,
   type MemberHold,
+  type MemberVerdict,
   type BatchStats,
   type QueueMember,
 } from '../landing/index.js';
 import { factoryRunBranch, type FactoryRunView, type UpdateRunInput } from '../runs/index.js';
 import { ciRunsOnQueueBranches, type WatchedFactory } from '../settings/index.js';
+
+/** A member's verdict when the batch holds it for a person. */
+type HeldVerdict = Extract<MemberVerdict, { kind: 'held' }>;
 
 export interface FactoryQueuePortDeps {
   batches: FactoryBatchesRepository;
@@ -297,7 +301,7 @@ export function createFactoryQueuePort(deps: FactoryQueuePortDeps) {
      * A member may not merge now: its run waits for a person, with the gate's
      * reason kind when the gate held it (the board reads it), else the reason.
      */
-    async recordHeld(member: QueueMember, verdict: { reason: string; holdReason?: string }) {
+    async recordHeld(member: QueueMember, verdict: Pick<HeldVerdict, 'reason' | 'holdReason'>) {
       await deps.record(member.runId, {
         state: 'waiting_human',
         failureReason: verdict.holdReason ?? verdict.reason,

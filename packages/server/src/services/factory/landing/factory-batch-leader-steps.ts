@@ -64,8 +64,9 @@ export function decide(progress: Progress, member: QueueMember, verdict: MemberV
 /**
  * Members that may not merge their recorded head are held, and those not ready
  * wait again (their own merge step brings their records up); the rest go on.
- * A leader (the first member) that is not ready ends the batch: it takes the
- * serial path, and every member waits again.
+ * The leader (the member with no gate holder: the run whose `merge` leads)
+ * that is not ready ends the batch: it takes the serial path, and every member
+ * waits again.
  */
 export async function eligible(
   { deps }: BatchLeaderContext,
@@ -73,9 +74,9 @@ export async function eligible(
   progress: Progress,
 ): Promise<QueueMember[]> {
   const kept: QueueMember[] = [];
-  for (const [index, member] of members.entries()) {
+  for (const member of members) {
     const hold = await deps.hold(member);
-    if (hold?.kind === 'not-ready' && index === 0) {
+    if (hold?.kind === 'not-ready' && member.holder === null) {
       for (const each of members) {
         decide(progress, each, {
           kind: 'requeued',

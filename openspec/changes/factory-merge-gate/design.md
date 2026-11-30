@@ -77,14 +77,20 @@ the answers to today's results:
 
 **As built (step 1).** The gate is exported as its three checks (`reviewCheck`, `riskCheck`,
 `proofCheck`) and `mergeGate`, which composes them in that order. Merging alone asks each check
-right after bringing its record up, so the order of side effects (no classification before the
-review hold, the base update only for a high-risk head) is unchanged. The records come from the
-provider's own copies (the reviewer's verdicts, the classified head, `mergeApproved`), not from a
+right after bringing its record up (`proofCheck` inside `proofOfHead`), so the order of side
+effects (no classification before the review hold) is kept. The records come from the provider's
+own copies (the reviewer's verdicts, the classified head, `mergeApproved`), not from a
 `currentRun()` reader: they are the values written to the run at the same moment, and reading them
 back would have meant rewriting every provider fake. The gate takes `approvedSha` (the commit an
-approval covers now) instead of the approval record. A `not-ready: risk` answer, reached only when
-the head could not be read for classification, holds with `high risk`; in that case the update
-with the base cannot read the head either, so no test can tell it from before.
+approval covers now) instead of the approval record.
+
+One behaviour of merging alone changes: a head whose risk class is of another commit (`not-ready:
+risk`) is held with `high risk` ("could not be classified"), and on entry the base is brought in
+first, as for a high-risk head. Before, the risk gate let it through unclassified. It happens when
+the head cannot be read, or when GitHub still answers the old head right after the merge lane
+updated the branch, so the commit merged would have been one whose risk nobody read. It is covered
+by the gate's table ("a risk class of another commit"); no provider test, since faking it needs
+GitHub to answer a different head by call count.
 
 The provider gets one reader of the current run (the job already holds `run`; a `currentRun()`
 dependency replaces `storedProof`, `mergeApproved` and `mergeApproval` as gate inputs). The

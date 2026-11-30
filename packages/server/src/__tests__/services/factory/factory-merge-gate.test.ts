@@ -6,7 +6,10 @@ import type {
   FactoryRisk,
 } from '@funny/shared/contracts/factory';
 
-import { mergeGate, type MergeGateInput } from '../../../services/factory/landing/index.js';
+import {
+  mergeGate,
+  type MergeGateInput,
+} from '../../../services/factory/landing/factory-merge-gate.js';
 
 const SHA = 'head000';
 const OTHER = 'prev000';

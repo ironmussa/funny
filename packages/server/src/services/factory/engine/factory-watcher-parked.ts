@@ -181,7 +181,9 @@ async function settleParkedProof(
 ): Promise<void> {
   const { run, sha } = target;
   const held = run.regressionProof?.headSha === sha ? run.regressionProof : null;
-  const proved = held ?? (await proveParkedHead(target, proofDeps, signal));
+  const ran = held ? null : await proveParkedHead(target, proofDeps, signal);
+  const proved =
+    held ?? (ran && { ...ran, allowsMerge: proofAllowsMerge(ran, target.testRequired) });
   if (!proved) return;
   const reason = held ? run.failureReason : parkedFailureReason(target, proved);
   await publishParkedProof(target, repository, proved, reason);

@@ -9,11 +9,19 @@ import { create } from 'zustand';
 interface GridThreadOpenerState {
   open: ((threadId: string) => void) | null;
   setOpen: (open: ((threadId: string) => void) | null) => void;
+  /**
+   * Add a column composing a new thread on `projectId`; answers the index of
+   * the cell it composes in, or null when the grid has no room for a column.
+   */
+  newThread: ((projectId: string) => number | null) | null;
+  setNewThread: (newThread: ((projectId: string) => number | null) | null) => void;
 }
 
 export const useGridThreadOpener = create<GridThreadOpenerState>()((set) => ({
   open: null,
   setOpen: (open) => set({ open }),
+  newThread: null,
+  setNewThread: (newThread) => set({ newThread }),
 }));
 
 /** Open the thread in the grid when the grid is shown; false when it is not. */
@@ -22,6 +30,19 @@ export function openThreadInGrid(threadId: string): boolean {
   if (!open) return false;
   open(threadId);
   return true;
+}
+
+/**
+ * Start a new thread on `projectId` in a new grid column when the grid is
+ * shown (the command palette's project pick). `shown: false` when the grid is
+ * not mounted; `cellIndex` is null when the grid is full.
+ */
+export function newThreadInGrid(
+  projectId: string,
+): { shown: false } | { shown: true; cellIndex: number | null } {
+  const newThread = useGridThreadOpener.getState().newThread;
+  if (!newThread) return { shown: false };
+  return { shown: true, cellIndex: newThread(projectId) };
 }
 
 /**

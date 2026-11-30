@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { newThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { settingsItems, settingsLabelKeys } from '@/components/settings/items';
 import {
   CommandDialog,
@@ -26,6 +27,8 @@ import { useProjectStore } from '@/stores/project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 const log = createClientLogger('command-palette');
+
+const PROMPT_EDITOR_SELECTOR = '[data-testid="prompt-editor"]';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -121,6 +124,8 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const startNewThread = useUIStore((s) => s.startNewThread);
   const navigatedRef = useRef(false);
+  /** The prompt editor to focus once the palette closes (default: the first one). */
+  const focusSelectorRef = useRef(PROMPT_EDITOR_SELECTOR);
   const listRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState('');
   const { projects, loading, error } = useProjectSearch(open, search, activeOrgId);
@@ -143,6 +148,18 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
   const handleProjectSelect = (projectId: string) => {
     rememberSelectedProject(projects, projectId);
     navigatedRef.current = true;
+
+    // In the grid, the new thread composes in a new column of the grid instead
+    // of leaving it for the single thread view.
+    const grid = newThreadInGrid(projectId);
+    if (grid.shown) {
+      log.info('palette.new_thread_in_grid', { projectId, cellIndex: grid.cellIndex });
+      if (grid.cellIndex !== null) {
+        focusSelectorRef.current = `[data-testid="grid-empty-cell-${grid.cellIndex}"] ${PROMPT_EDITOR_SELECTOR}`;
+      }
+      onOpenChange(false);
+      return;
+    }
 
     // Close the command palette immediately so the UI feels responsive
     onOpenChange(false);
@@ -180,9 +197,11 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
     if (navigatedRef.current) {
       e.preventDefault();
       navigatedRef.current = false;
+      const selector = focusSelectorRef.current;
+      focusSelectorRef.current = PROMPT_EDITOR_SELECTOR;
 
       const focusEditor = () => {
-        const editor = document.querySelector<HTMLElement>('[data-testid="prompt-editor"]');
+        const editor = document.querySelector<HTMLElement>(selector);
         editor?.focus();
       };
 

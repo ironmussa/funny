@@ -25,7 +25,10 @@ import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
 import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-column';
-import { useGridThreadOpenerRegistration } from '@/components/live-columns/use-grid-thread-opener-registration';
+import {
+  useGridNewThreadRegistration,
+  useGridThreadOpenerRegistration,
+} from '@/components/live-columns/use-grid-thread-opener-registration';
 import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
 import { toast } from '@/components/ui/toast';
@@ -198,44 +201,41 @@ export function LiveColumnsView() {
     [gridCells, gridCols, gridRows],
   );
 
-  // Header "+" flow: pick a project, append a new empty column, and pre-select
-  // the project in the new column's top cell. The user types a prompt there to
-  // create a fully-initialized thread (same flow as EmptyGridCell). No draft
-  // thread is created up front.
-  const handleAddColumnWithProject = useCallback(
+  // Header "+" flow: append a column composing on the project in its top cell (the
+  // user types the prompt there, as in EmptyGridCell); no draft thread up front.
+  const addColumn = useCallback(
     (pid: string) => {
       if (gridCols >= MAX_GRID_COLS) {
         toast.info(t('live.gridFull', 'Grid is full'));
-        return;
+        return null;
       }
-      const oldCols = gridCols;
-      const newCols = oldCols + 1;
-      const insertIndex = oldCols;
-
-      setGridCells((prev) => withInsertedColumn(prev, insertIndex, oldCols));
+      const insertIndex = gridCols;
+      setGridCells((prev) => withInsertedColumn(prev, insertIndex, gridCols));
       setPendingProjectByCell((prev) => ({
-        ...withInsertedColumn(prev, insertIndex, oldCols),
+        ...withInsertedColumn(prev, insertIndex, gridCols),
         [insertIndex]: pid,
       }));
       insertColumnAt(insertIndex);
-      localStorage.setItem(GRID_COLS_KEY, String(newCols));
+      localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
       log.info({ projectId: pid, cellIndex: insertIndex }, 'header preset project for new column');
+      return insertIndex;
     },
     [gridCols, insertColumnAt, t],
   );
+  useGridNewThreadRegistration({ gridCells, setGridCells, presetProjectInCell, addColumn });
 
   const handlePickerSelect = useCallback(
     (projectId: string) => {
       const target = pickerTarget;
       if (!target) return;
       if (target.kind === 'new-column') {
-        handleAddColumnWithProject(projectId);
+        addColumn(projectId);
       } else {
         presetProjectInCell(target.cellIndex, projectId);
       }
       setPickerTarget(null);
     },
-    [pickerTarget, handleAddColumnWithProject, presetProjectInCell],
+    [pickerTarget, addColumn, presetProjectInCell],
   );
   const openNewColumnPicker = useCallback(() => setPickerTarget({ kind: 'new-column' }), []);
   useGridNewColumnShortcut({

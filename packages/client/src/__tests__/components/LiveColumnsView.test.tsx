@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 
 import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-constants';
+import { newThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { GRID_CELLS_KEY } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -112,5 +113,46 @@ describe('LiveColumnsView', () => {
     expect(unmountCounts.get('t3') ?? 0).toBe(0);
     expect(mountCounts.get('t2')).toBe(1);
     expect(mountCounts.get('t3')).toBe(1);
+  });
+
+  test('with no thread selected, a project picked in the command palette composes in a new column', () => {
+    localStorage.setItem(GRID_COLS_KEY, '1');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+
+    const { unmount } = renderWithProviders(<LiveColumnsView />);
+
+    let result = { shown: false } as ReturnType<typeof newThreadInGrid>;
+    act(() => {
+      result = newThreadInGrid('p1');
+    });
+
+    expect(result).toEqual({ shown: true, cellIndex: 1 });
+    expect(screen.getByTestId('mock-empty-cell-0')).toBeDefined();
+    expect(screen.getByTestId('mock-empty-cell-1')).toBeDefined();
+
+    unmount();
+    expect(newThreadInGrid('p1')).toEqual({ shown: false });
+  });
+
+  test('a project picked in the command palette composes in place of the selected column thread', () => {
+    localStorage.setItem(GRID_COLS_KEY, '2');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1', '1': 't2' }));
+
+    renderWithProviders(<LiveColumnsView />);
+    act(() => {
+      useUIStore.setState({ gridSelectedThreadId: 't2' });
+    });
+
+    let result = { shown: false } as ReturnType<typeof newThreadInGrid>;
+    act(() => {
+      result = newThreadInGrid('p1');
+    });
+
+    expect(result).toEqual({ shown: true, cellIndex: 1 });
+    expect(screen.getByTestId('mock-thread-column-t1')).toBeDefined();
+    expect(screen.queryByTestId('mock-thread-column-t2')).toBeNull();
+    expect(screen.getByTestId('mock-empty-cell-1')).toBeDefined();
+    expect(screen.queryByTestId('mock-empty-cell-2')).toBeNull();
   });
 });

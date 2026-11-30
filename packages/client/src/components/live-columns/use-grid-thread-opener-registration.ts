@@ -1,7 +1,9 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
+import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
 import type { GridCellAssignments } from '@/lib/grid-storage';
+import { useUIStore } from '@/stores/ui-store';
 
 import { withThreadInFirstCell } from './grid-layout';
 import { useGridColumnFocus, useGridThreadOpener } from './grid-thread-opener';
@@ -34,4 +36,48 @@ export function useGridThreadOpenerRegistration(
       }
     };
   }, [setGridCells, selectThread, cellCount]);
+}
+
+interface GridNewThreadOptions {
+  gridCells: GridCellAssignments;
+  setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
+  /** Compose a new thread on the project in this (empty) cell. */
+  presetProjectInCell: (cellIndex: number, projectId: string) => void;
+  /** Add a column composing on the project; its cell index, or null when the grid is full. */
+  addColumn: (projectId: string) => number | null;
+}
+
+/**
+ * While the grid is mounted, a project picked in the command palette starts a
+ * new thread in the grid instead of the single thread view: in place of the
+ * selected column's thread (which leaves the grid, it is not deleted), like
+ * Alt+N, or in a new column when no thread in the grid is selected.
+ */
+export function useGridNewThreadRegistration(options: GridNewThreadOptions): void {
+  const newThread = useStableCallback((projectId: string): number | null => {
+    const { gridCells, setGridCells, presetProjectInCell, addColumn } = options;
+    const selected = useUIStore.getState().gridSelectedThreadId;
+    const cellKey = selected
+      ? Object.keys(gridCells).find((key) => gridCells[key] === selected)
+      : undefined;
+    if (cellKey === undefined) return addColumn(projectId);
+    const cellIndex = Number(cellKey);
+    setGridCells((prev) => {
+      const updated = { ...prev };
+      delete updated[cellKey];
+      return updated;
+    });
+    useUIStore.getState().setGridSelectedThreadId(null);
+    presetProjectInCell(cellIndex, projectId);
+    log.info({ cellIndex, projectId, replaced: selected }, 'grid.new_thread_in_selected_cell');
+    return cellIndex;
+  });
+  useEffect(() => {
+    useGridThreadOpener.getState().setNewThread(newThread);
+    return () => {
+      if (useGridThreadOpener.getState().newThread === newThread) {
+        useGridThreadOpener.getState().setNewThread(null);
+      }
+    };
+  }, [newThread]);
 }

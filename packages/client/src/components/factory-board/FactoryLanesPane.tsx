@@ -53,6 +53,7 @@ import {
   laneSyncLabel,
   laneSyncTone,
   toastLaneFinishResult,
+  toastLaneFinishStarted,
   toastLaneSyncResult,
 } from './lane-sync';
 import { LaneBranchChip } from './LaneBranchCard';
@@ -229,13 +230,15 @@ function LaneFinishAction({ lane }: { lane: FactoryQueueLane }) {
 
   const finish = () => {
     setBusy(true);
+    const done = toastLaneFinishStarted(lane.name, t);
+    const settled = () => {
+      done();
+      setBusy(false);
+    };
     void finishFactoryLane(lane.projectId, lane.name)
-      .map((result) => toastLaneFinishResult(result, t))
+      .map((result) => toastLaneFinishResult(result, t, lane.branch))
       .orTee((error) => toastError(error, 'factory'))
-      .match(
-        () => setBusy(false),
-        () => setBusy(false),
-      );
+      .match(settled, settled);
   };
 
   return (

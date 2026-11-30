@@ -16,6 +16,7 @@ import {
   laneSyncLabel,
   laneSyncTone,
   toastLaneFinishResult,
+  toastLaneFinishStarted,
   toastLaneSyncResult,
 } from '@/components/factory-board/lane-sync';
 import { Button } from '@/components/ui/button';
@@ -175,13 +176,15 @@ function LaneRow({ projectId, lane }: { projectId: string; lane: FactoryLane }) 
 
   const finish = () => {
     setBusy('finish');
+    const done = toastLaneFinishStarted(lane.name, t);
+    const settled = () => {
+      done();
+      setBusy(null);
+    };
     void finishFactoryLane(projectId, lane.name)
-      .map((result) => toastLaneFinishResult(result, t))
+      .map((result) => toastLaneFinishResult(result, t, lane.branch))
       .orTee((error) => toastError(error, 'factory'))
-      .match(
-        () => setBusy(null),
-        () => setBusy(null),
-      );
+      .match(settled, settled);
   };
 
   const remove = () => {

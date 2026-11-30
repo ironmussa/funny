@@ -119,30 +119,91 @@ export function toastLaneSyncResult(result: FactoryLaneSyncResult, lane: string,
 }
 
 /**
- * Tell the member what "Finish lane" did: the final pull request opened, or a
- * lane commit conflicts with the finish branch and the factory's agent settles
- * it (the pull request opens once it is done).
+ * "Finish lane" answers only once the server has read the branches on GitHub
+ * and, when the finish branch lacks the lane's base, picked the lane's commits
+ * one by one: say at the click that it started and what it is doing. Returns
+ * the function that takes the notice down when the answer is in.
  */
-export function toastLaneFinishResult(result: FactoryLaneFinishResult, t: TFunction) {
+export function toastLaneFinishStarted(lane: string, t: TFunction): () => void {
+  const id = toast.loading(
+    t('settings.projectFactoryLaneFinishStarted', 'Finishing lane {{name}}', { name: lane }),
+    {
+      description: t(
+        'settings.projectFactoryLaneFinishStartedDesc',
+        "Checking the lane's branches on GitHub and preparing its final pull request. When the finish branch lacks the lane's base, the lane's own commits are carried over one by one, which can take a minute.",
+      ),
+      duration: Infinity,
+    },
+  );
+  return () => toast.dismiss(id);
+}
+
+const openPullRequest = (url: string | null, t: TFunction) =>
+  url
+    ? {
+        label: t('settings.projectFactoryLaneFinishOpenPr', 'Open pull request'),
+        onClick: () => window.open(url, '_blank', 'noopener,noreferrer'),
+      }
+    : undefined;
+
+/**
+ * Tell the member what "Finish lane" did and what comes next: the final pull
+ * request opened (from the lane, or from the branch its own commits were
+ * carried onto), or a lane commit conflicts with the finish branch and the
+ * factory's agent settles it (the pull request opens once it is done).
+ * `laneBranch` tells a pull request opened from the lane itself from a carried one.
+ */
+export function toastLaneFinishResult(
+  result: FactoryLaneFinishResult,
+  t: TFunction,
+  laneBranch?: string,
+) {
+  const values = {
+    commit: result.conflict ?? '',
+    base: result.base,
+    branch: result.branch,
+    name: result.lane,
+    number: result.prNumber,
+  };
   if (result.resolving) {
     toast.info(
       t(
-        'settings.projectFactoryLaneFinishResolving',
-        "Commit {{commit}} conflicts with {{base}}: the factory's agent is settling it on {{branch}}, and the final PR of lane {{name}} opens when it is done",
-        {
-          commit: result.conflict ?? '',
-          base: result.base,
-          branch: result.branch,
-          name: result.lane,
-        },
+        'settings.projectFactoryLaneFinishResolvingTitle',
+        "Lane {{name}}: the factory's agent is building the final PR",
+        values,
       ),
+      {
+        description: t(
+          'settings.projectFactoryLaneFinishResolving',
+          "Commit {{commit}} conflicts with {{base}}. The agent settles it on {{branch}}, and the final PR opens on its own when it is done. Follow it from the lane's thread button.",
+          values,
+        ),
+        duration: 12000,
+      },
     );
     return;
   }
+  const carried = laneBranch !== undefined && result.branch !== laneBranch;
   toast.success(
-    t('settings.projectFactoryLaneFinished', 'Opened finish PR #{{number}} for lane {{name}}', {
-      number: result.prNumber,
-      name: result.lane,
-    }),
+    t(
+      'settings.projectFactoryLaneFinished',
+      'Opened finish PR #{{number}} for lane {{name}}',
+      values,
+    ),
+    {
+      description: carried
+        ? t(
+            'settings.projectFactoryLaneFinishedCarried',
+            "From {{branch}} into {{base}}: it carries only the lane's own commits, because {{base}} lacks the branch the lane started from. Review and merge it on GitHub.",
+            values,
+          )
+        : t(
+            'settings.projectFactoryLaneFinishedDirect',
+            'From {{branch}} into {{base}}. Review and merge it on GitHub.',
+            values,
+          ),
+      action: openPullRequest(result.prUrl, t),
+      duration: 10000,
+    },
   );
 }

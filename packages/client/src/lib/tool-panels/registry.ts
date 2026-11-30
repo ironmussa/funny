@@ -1,8 +1,8 @@
 import {
   Activity,
   FlaskConical,
+  FolderGit2,
   FolderTree,
-  GitCompare,
   GitPullRequest,
   Globe,
   type LucideIcon,
@@ -74,11 +74,13 @@ export interface ToolPanelDef {
 
 export const TOOL_PANELS: readonly ToolPanelDef[] = [
   {
+    // The local checkout (Changes, History, Stash, Worktrees); the GitHub panel
+    // holds the repository's GitHub tabs. Its id stays `review` (URLs, saved state).
     id: 'review',
     location: 'right',
-    icon: GitCompare,
-    titleKey: 'review.title',
-    titleFallback: 'Review',
+    icon: FolderGit2,
+    titleKey: 'review.local',
+    titleFallback: 'Local',
     altKey: 'g',
     urlParam: true,
     inRail: true,

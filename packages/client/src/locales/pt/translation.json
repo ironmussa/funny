@@ -321,6 +321,7 @@
   "review": {
     "title": "Revisão",
     "github": "GitHub",
+    "local": "Local",
     "refresh": "Atualizar",
     "noChanges": "Sem alterações",
     "staged": "preparado",

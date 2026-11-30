@@ -48,7 +48,13 @@ import { toastError } from '@/lib/toast-error';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 
-import { LANE_SYNC_IN_FLIGHT, laneSyncIsWaiting, laneSyncLabel, laneSyncTone } from './lane-sync';
+import {
+  LANE_SYNC_IN_FLIGHT,
+  laneSyncIsWaiting,
+  laneSyncLabel,
+  laneSyncTone,
+  toastLaneSyncResult,
+} from './lane-sync';
 import { LaneBranchChip } from './LaneBranchCard';
 import { LaneBranchesEditor } from './LaneBranchesEditor';
 
@@ -149,13 +155,7 @@ function LaneSyncAction({ lane }: { lane: FactoryQueueLane }) {
   const sync = () => {
     setBusy(true);
     void syncFactoryLane(lane.projectId, lane.name)
-      .map(() =>
-        toast.success(
-          t('settings.projectFactoryLaneSyncRequested', 'Sync started for lane {{name}}', {
-            name: lane.name,
-          }),
-        ),
-      )
+      .map((result) => toastLaneSyncResult(result, lane.name, t))
       .orTee((error) => toastError(error, 'factory'))
       .match(
         () => setBusy(false),

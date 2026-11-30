@@ -363,7 +363,7 @@ export function syncActivityInput(
 
 /** Move a lane's sync with `event` (compare-and-set); log and record the move when it won. */
 async function moveLaneSync(
-  deps: LaneSyncDeps,
+  deps: Pick<LaneSyncDeps, 'lanes' | 'activities'>,
   target: LaneSyncTarget,
   lane: FactoryLaneView,
   event: LaneSyncEvent,
@@ -644,6 +644,99 @@ function createLaneSyncChecks(
   return { whenChecking };
 }
 
+/** The head of the branch the lane syncs with, with its name; null when unreadable now. */
+async function readBaseHead(
+  deps: Pick<LaneSyncDeps, 'baseBranch' | 'branches'>,
+  lane: FactoryLaneView,
+): Promise<{ branch: string; sha: string } | null> {
+  const base = await deps.baseBranch(lane);
+  if (!base) return null;
+  const sha = await deps.branches.branchHead(base);
+  return sha.isOk() && sha.value ? { branch: base, sha: sha.value } : null;
+}
+
+/** The lane contains its base's head: remember it (and when), so it is not asked again. */
+async function markUpToDate(
+  deps: Pick<LaneSyncDeps, 'lanes'>,
+  lane: FactoryLaneView,
+  sha: string,
+): Promise<boolean> {
+  const moved = await deps.lanes.moveSync(
+    lane.id,
+    { from: ['idle'], to: 'idle' },
+    { lastSyncedBaseSha: sha },
+  );
+  return moved.isOk() && moved.value;
+}
+
+/** Start a sync that brings the base's head `sha` into the lane (`idle -> merging`). */
+function startLaneSync(
+  deps: Pick<LaneSyncDeps, 'lanes' | 'activities'>,
+  target: LaneSyncTarget,
+  lane: FactoryLaneView,
+  sha: string,
+  now: () => number,
+): Promise<boolean> {
+  return moveLaneSync(deps, target, lane, 'start', {
+    syncBaseSha: sha,
+    syncStartedAt: new Date(now()).toISOString(),
+    syncAttempts: 0,
+    syncError: null,
+    syncPrNumber: null,
+    syncThreadId: null,
+    syncTurnAt: null,
+  });
+}
+
+/** What looking at a lane at once needs: no pull request, merge turn or agent. */
+export type LaneSyncCheckDeps = Pick<
+  LaneSyncDeps,
+  'lanes' | 'branches' | 'baseBranch' | 'activities' | 'now'
+>;
+
+/** What a member's "Sync with base" found when it looked at the lane at once. */
+export type LaneSyncCheck =
+  /** The lane already contains its base's head; its last sync is now. */
+  | { outcome: 'up-to-date'; base: string }
+  /** The base has commits the lane lacks: the sync started (`merging`). */
+  | { outcome: 'started'; base: string }
+  /** The base has commits the lane lacks, and the factory is paused: nothing starts. */
+  | { outcome: 'behind'; base: string }
+  /** Another server or the watcher moved the lane first: its sync is under way. */
+  | { outcome: 'in-flight' }
+  /** GitHub could not be read now: the watcher's next tick looks again. */
+  | { outcome: 'unreadable' };
+
+/**
+ * A member's "Sync with base" on an idle lane: look at the base now instead of
+ * waiting for the watcher's tick, so the member sees what it found. Unlike the
+ * watcher it looks even when the base's head is the one last seen, and it does
+ * not wait for the hour between syncs. The merge itself is the watcher's next
+ * step (`merging`), which the caller wakes it for. A paused factory's watcher
+ * takes no sync step, so with `mayStart` false a behind lane is only reported.
+ */
+export async function checkLaneNow(
+  deps: LaneSyncCheckDeps,
+  target: LaneSyncTarget,
+  lane: FactoryLaneView,
+  { mayStart }: { mayStart: boolean },
+): Promise<LaneSyncCheck> {
+  if (lane.state !== 'active' || lane.syncState !== 'idle') return { outcome: 'in-flight' };
+  const base = await readBaseHead(deps, lane);
+  if (!base) return { outcome: 'unreadable' };
+  const read = await deps.branches.branchContains(lane.branch, base.sha);
+  if (read.isErr()) return { outcome: 'unreadable' };
+  if (read.value) {
+    return (await markUpToDate(deps, lane, base.sha))
+      ? { outcome: 'up-to-date', base: base.branch }
+      : { outcome: 'in-flight' };
+  }
+  if (!mayStart) return { outcome: 'behind', base: base.branch };
+  return (await startLaneSync(deps, target, lane, base.sha, deps.now ?? Date.now))
+    ? { outcome: 'started', base: base.branch }
+    : { outcome: 'in-flight' };
+}
+
 export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
   const now = deps.now ?? Date.now;
 
@@ -655,13 +748,7 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
 
   const failed = (lane: FactoryLaneView, why: string) => move(lane, 'fail', { syncError: why });
 
-  /** The head of the branch the lane syncs with, with its name; null when unreadable now. */
-  async function baseHead(lane: FactoryLaneView): Promise<{ branch: string; sha: string } | null> {
-    const base = await deps.baseBranch(lane);
-    if (!base) return null;
-    const sha = await deps.branches.branchHead(base);
-    return sha.isOk() && sha.value ? { branch: base, sha: sha.value } : null;
-  }
+  const baseHead = (lane: FactoryLaneView) => readBaseHead(deps, lane);
 
   async function contains(branch: string, sha: string): Promise<boolean | null> {
     const read = await deps.branches.branchContains(branch, sha);
@@ -690,25 +777,12 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
     const has = await contains(lane.branch, base.sha);
     if (has === null) return;
     if (has) {
-      // Nothing to bring in: remember the head so it is not asked again.
-      await deps.lanes.moveSync(
-        lane.id,
-        { from: ['idle'], to: 'idle' },
-        { lastSyncedBaseSha: base.sha },
-      );
+      await markUpToDate(deps, lane, base.sha);
       return;
     }
     const last = lane.syncStartedAt ? Date.parse(lane.syncStartedAt) : null;
     if (last !== null && now() - last < LANE_SYNC_MIN_INTERVAL_MS) return;
-    const started = await move(lane, 'start', {
-      syncBaseSha: base.sha,
-      syncStartedAt: new Date(now()).toISOString(),
-      syncAttempts: 0,
-      syncError: null,
-      syncPrNumber: null,
-      syncThreadId: null,
-      syncTurnAt: null,
-    });
+    const started = await startLaneSync(deps, target, lane, base.sha, now);
     if (started) await whenMerging({ ...lane, syncBaseSha: base.sha }, base.branch);
   }
 

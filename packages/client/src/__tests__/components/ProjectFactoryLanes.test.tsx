@@ -18,6 +18,7 @@ const mocks = ((): {
   toastError: ReturnType<typeof vi.fn>;
   toastSuccess: ReturnType<typeof vi.fn>;
   toastInfo: ReturnType<typeof vi.fn>;
+  toastWarning: ReturnType<typeof vi.fn>;
 } => ({
   lanes: [],
   remove: vi.fn(),
@@ -26,6 +27,7 @@ const mocks = ((): {
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
+  toastWarning: vi.fn(),
 }))();
 
 mock.module('@/data/factory/hooks', () => ({
@@ -49,6 +51,7 @@ mock.module('@/components/ui/toast', () => ({
   toast: {
     success: (...args: unknown[]) => mocks.toastSuccess(...args),
     info: (...args: unknown[]) => mocks.toastInfo(...args),
+    warning: (...args: unknown[]) => mocks.toastWarning(...args),
   },
 }));
 mock.module('react-i18next', () => ({
@@ -91,7 +94,7 @@ const lane = (over: Partial<FactoryLane> = {}): FactoryLane => ({
 beforeEach(() => {
   mocks.lanes = [];
   mocks.remove = vi.fn(() => okAsync({ ok: true }));
-  mocks.sync = vi.fn(() => okAsync({ outcome: 'requested' }));
+  mocks.sync = vi.fn(() => okAsync({ outcome: 'up-to-date', base: 'main' }));
   mocks.finish = vi.fn(() =>
     okAsync({
       lane: 'billing',
@@ -104,6 +107,7 @@ beforeEach(() => {
   mocks.toastError = vi.fn();
   mocks.toastSuccess = vi.fn();
   mocks.toastInfo = vi.fn();
+  mocks.toastWarning = vi.fn();
 });
 
 describe('ProjectFactoryLanes', () => {
@@ -295,7 +299,8 @@ describe('ProjectFactoryLanes', () => {
 
     fireEvent.click(screen.getByTestId('settings-factory-lane-sync-billing'));
     await waitFor(() => expect(mocks.sync).toHaveBeenCalledWith('p1', 'billing'));
-    expect(mocks.toastSuccess).toHaveBeenCalled();
+    // The toast says what the sync found, not only that it was asked for.
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Lane billing is already up to date with main');
 
     fireEvent.click(screen.getByTestId('settings-factory-lane-finish-billing'));
     await waitFor(() => expect(mocks.finish).toHaveBeenCalledWith('p1', 'billing'));
@@ -304,5 +309,36 @@ describe('ProjectFactoryLanes', () => {
     fireEvent.click(screen.getByTestId('settings-factory-lane-remove-billing'));
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith('p1', 'billing'));
     expect(mocks.toastError).toHaveBeenCalled();
+  });
+
+  test.each([
+    [{ outcome: 'started', base: 'main' }, 'toastSuccess', 'Syncing main into lane billing'],
+    [
+      { outcome: 'behind', base: 'main' },
+      'toastWarning',
+      'Lane billing is behind main, but the factory is paused: it syncs once the factory runs',
+    ],
+    [{ outcome: 'in-flight' }, 'toastInfo', 'Sync already in progress for lane billing'],
+    [
+      { outcome: 'requested' },
+      'toastInfo',
+      'GitHub could not be read now: the factory checks lane billing on its next pass',
+    ],
+  ] as const)('a sync that comes back %o tells the member so', async (result, kind, text) => {
+    mocks.lanes = [lane()];
+    mocks.sync = vi.fn(() => okAsync(result));
+    render(
+      <ProjectFactoryLanes
+        projectId="p1"
+        label="ready-for-agent"
+        laneLabelPrefix="feature:"
+        laneBranchPrefix="feature/"
+        laneFinishBranch=""
+        rowKey="k1"
+        onSave={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('settings-factory-lane-sync-billing'));
+    await waitFor(() => expect(mocks[kind]).toHaveBeenCalledWith(text));
   });
 });

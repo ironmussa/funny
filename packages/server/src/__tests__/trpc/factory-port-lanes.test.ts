@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 
 import { repos } from '../../db/repos.js';
 import type { FactoryGithubPort } from '../../services/factory/github/factory-github.js';
@@ -14,7 +14,9 @@ import { createTestDb, seedProject, seedProjectMember } from '../helpers/test-db
 let testDb: ReturnType<typeof createTestDb>;
 let ids = 0;
 
-function makeFakeGithub(opts: { existingPr?: number } = {}) {
+function makeFakeGithub(
+  opts: { existingPr?: number; contains?: boolean; unreadable?: boolean } = {},
+) {
   const opened: Array<{ head: string; base: string; title: string; body: string }> = [];
   let nextPr = opts.existingPr ?? 50;
   let openForHead: number | null = opts.existingPr ?? null;
@@ -26,8 +28,11 @@ function makeFakeGithub(opts: { existingPr?: number } = {}) {
     resolveRepo: async () => 'acme/app',
     defaultBranch: () => okAsync('develop'),
     laneBranches: () => ({
-      branchHead: () => okAsync('sha-1'),
-      branchContains: () => okAsync(true),
+      branchHead: () =>
+        opts.unreadable
+          ? errAsync({ kind: 'github', message: 'rate limited' } as never)
+          : okAsync('sha-1'),
+      branchContains: () => okAsync(opts.contains ?? true),
       resetBranch: () => okAsync(undefined),
       mergeInto: () => okAsync('merged' as const),
       deleteBranch: () => okAsync(undefined),
@@ -294,7 +299,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     });
   });
 
-  test('syncLane requests sync for idle, retries needs_human, wakes watcher, and records factory.lane_sync activity', async () => {
+  test('syncLane finds an idle lane up to date at once, retries needs_human, wakes the watcher, and records factory.lane_sync activity', async () => {
     const woken: string[] = [];
     const { github } = makeFakeGithub();
     const { settings, lanes, port } = makePort(github, woken);
@@ -306,8 +311,18 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     )._unsafeUnwrap();
 
     const first = (await port.syncLane('alice', 'p1', 'auth'))._unsafeUnwrap();
-    expect(first).toEqual({ outcome: 'requested' });
-    expect(woken).toEqual([factoryId]);
+    // The lane contains its base's head: it says so, and its last sync is now.
+    expect(first).toEqual({ outcome: 'up-to-date', base: 'develop' });
+    expect(woken).toEqual([]);
+    const synced = (await lanes.find(factoryId, 'auth'))._unsafeUnwrap();
+    expect(synced?.syncState).toBe('idle');
+    expect(synced?.lastSyncedBaseSha).toBe('sha-1');
+    expect(synced?.lastSyncedAt).not.toBeNull();
+
+    // A second click, with the base unchanged, looks again (the watcher would not).
+    testDb.sqlite.query('UPDATE factory_lanes SET last_synced_at = NULL WHERE id = ?').run(lane.id);
+    expect((await port.syncLane('alice', 'p1', 'auth'))._unsafeUnwrap().outcome).toBe('up-to-date');
+    expect((await lanes.find(factoryId, 'auth'))._unsafeUnwrap()?.lastSyncedAt).not.toBeNull();
 
     // Put the lane in needs_human and retry via syncLane.
     testDb.sqlite
@@ -322,10 +337,60 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     // The retried sync's waits count from the retry, not from the sync that failed hours ago.
     const row = (await lanes.find(factoryId, 'auth'))._unsafeUnwrap();
     expect(Date.parse(row?.syncStartedAt ?? '')).toBeGreaterThanOrEqual(before);
-    expect(woken).toEqual([factoryId, factoryId]);
+    expect(woken).toEqual([factoryId]);
 
     const activities = await repos.activities().listByUser('alice');
     expect(activities.some((a) => a.kind === 'factory.lane_sync')).toBe(true);
+  });
+
+  test('syncLane starts the sync at once when the base has commits the lane lacks', async () => {
+    const woken: string[] = [];
+    const { github } = makeFakeGithub({ contains: false });
+    const { settings, lanes, port } = makePort(github, woken);
+    (await settings.save('alice', 'p1', { enabled: true }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'auth', branch: 'feature/auth' }))._unsafeUnwrap();
+
+    const result = (await port.syncLane('alice', 'p1', 'auth'))._unsafeUnwrap();
+    expect(result).toEqual({ outcome: 'started', base: 'develop' });
+    const row = (await lanes.find(factoryId, 'auth'))._unsafeUnwrap();
+    expect(row?.syncState).toBe('merging');
+    expect(row?.syncBaseSha).toBe('sha-1');
+    expect(woken).toEqual([factoryId]);
+
+    // A click while it syncs starts nothing more.
+    expect((await port.syncLane('alice', 'p1', 'auth'))._unsafeUnwrap()).toEqual({
+      outcome: 'in-flight',
+    });
+    expect(woken).toEqual([factoryId]);
+  });
+
+  test('syncLane on a paused factory reports a behind lane without starting a sync', async () => {
+    const woken: string[] = [];
+    const { github } = makeFakeGithub({ contains: false });
+    const { settings, lanes, port } = makePort(github, woken);
+    (await settings.save('alice', 'p1', { enabled: false }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'auth', branch: 'feature/auth' }))._unsafeUnwrap();
+
+    const result = (await port.syncLane('alice', 'p1', 'auth'))._unsafeUnwrap();
+    expect(result).toEqual({ outcome: 'behind', base: 'develop' });
+    expect((await lanes.find(factoryId, 'auth'))._unsafeUnwrap()?.syncState).toBe('idle');
+    expect(woken).toEqual([]);
+  });
+
+  test('syncLane leaves the lane to the watcher when GitHub cannot be read now', async () => {
+    const woken: string[] = [];
+    const { github } = makeFakeGithub({ unreadable: true });
+    const { settings, lanes, port } = makePort(github, woken);
+    (await settings.save('alice', 'p1', { enabled: true }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'auth', branch: 'feature/auth' }))._unsafeUnwrap();
+
+    expect((await port.syncLane('alice', 'p1', 'auth'))._unsafeUnwrap()).toEqual({
+      outcome: 'requested',
+    });
+    expect(woken).toEqual([factoryId]);
   });
 
   test('finishLane refuses while a run is in flight, opens the finish PR listing merged issues, records activity, and returns the same PR on repeat', async () => {

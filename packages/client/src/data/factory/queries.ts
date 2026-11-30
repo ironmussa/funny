@@ -126,6 +126,25 @@ export function factoryQueueRunsQuery() {
 
 const queueLanesKey = ['factory', 'queue-lanes'] as const;
 
+/** How often a lane list is read while one of its lanes is merging its base: a step of seconds. */
+const LANE_MERGING_POLL_MS = 3_000;
+/** How often a lane list is read otherwise: the watcher advances syncs without realtime events. */
+const LANE_POLL_MS = 15_000;
+
+/**
+ * Poll faster while a lane's sync is merging (the step right after a member's
+ * "Sync with base"), so its chip moves on without waiting a whole interval.
+ * Reads the list cached under `key` (a `refetchInterval` gets no typed data).
+ */
+const lanePollInterval =
+  (key: readonly unknown[], layer: () => DataLayer = getDataLayer) =>
+  (): number => {
+    const lanes = layer().queryClient.getQueryData<Pick<FactoryLane, 'syncState'>[]>(key);
+    return lanes?.some((lane) => lane.syncState === 'merging')
+      ? LANE_MERGING_POLL_MS
+      : LANE_POLL_MS;
+  };
+
 /**
  * The lanes of the caller's factories across projects, with or without runs
  * on screen: the factory view's lane filter (openspec factory-lanes D10).
@@ -136,7 +155,7 @@ export function factoryQueueLanesQuery() {
     queryFn: (): Promise<FactoryQueueLane[]> => unwrapResult(factoryApi.listQueueLanes()),
     // The board shows each lane's sync, which the watcher advances without realtime events.
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: lanePollInterval(queueLanesKey),
   };
 }
 
@@ -332,7 +351,7 @@ export function factoryLanesQuery(projectId: string) {
     queryKey: factoryLanesKey(projectId),
     queryFn: (): Promise<FactoryLane[]> => unwrapResult(factoryApi.listLanes(projectId)),
     staleTime: 10_000,
-    refetchInterval: 15_000,
+    refetchInterval: lanePollInterval(factoryLanesKey(projectId)),
   };
 }
 

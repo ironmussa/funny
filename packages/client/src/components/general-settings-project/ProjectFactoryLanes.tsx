@@ -15,6 +15,7 @@ import {
   laneSyncIsWaiting,
   laneSyncLabel,
   laneSyncTone,
+  toastLaneSyncResult,
 } from '@/components/factory-board/lane-sync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -155,23 +156,7 @@ function LaneRow({ projectId, lane }: { projectId: string; lane: FactoryLane }) 
   const sync = () => {
     setBusy('sync');
     void syncFactoryLane(projectId, lane.name)
-      .map((result) => {
-        if (result.outcome === 'in-flight') {
-          toast.info(
-            t(
-              'settings.projectFactoryLaneSyncInFlight',
-              'Sync already in progress for lane {{name}}',
-              { name: lane.name },
-            ),
-          );
-        } else {
-          toast.success(
-            t('settings.projectFactoryLaneSyncRequested', 'Sync started for lane {{name}}', {
-              name: lane.name,
-            }),
-          );
-        }
-      })
+      .map((result) => toastLaneSyncResult(result, lane.name, t))
       .orTee((error) => toastError(error, 'factory'))
       .match(
         () => setBusy(null),

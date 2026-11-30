@@ -7,6 +7,7 @@ import { failure, type ApiFailure, type FactoryPort } from '@funny/api';
 import type {
   FactoryLane,
   FactoryLaneConflict,
+  FactoryLaneSyncResult,
   FactoryLaneSyncState,
   FactoryQueueLane,
   FactoryQueueRun,
@@ -14,10 +15,12 @@ import type {
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
+import { log } from '../../lib/logger.js';
 import { serverActivities } from '../../services/activities/server-activities.js';
 import { factoryGithubPort, pokeFactory } from '../../services/factory/engine/index.js';
 import type { FactoryGithubPort } from '../../services/factory/github/index.js';
 import {
+  checkLaneNow,
   createFactoryLanesRepository,
   type FactoryLanesRepository,
   type FactoryLaneView,
@@ -39,6 +42,13 @@ const SYNC_STATES: readonly FactoryLaneSyncState[] = [
   'checking',
   'needs_human',
 ];
+
+/** The outcomes of a sync request after which the watcher has a step to take. */
+const WAKES: ReadonlySet<FactoryLaneSyncResult['outcome']> = new Set([
+  'retried',
+  'started',
+  'requested',
+]);
 
 const toSyncState = (value: string): FactoryLaneSyncState =>
   SYNC_STATES.find((state) => state === value) ?? 'idle';
@@ -98,6 +108,45 @@ function readyToFinish(lane: FactoryLaneView, runs: LaneRunCounts): boolean {
     runs.open === 0 &&
     runs.merged > 0
   );
+}
+
+/**
+ * Look at an idle lane's base now (`checkLaneNow`), as the factory's owner.
+ * Anything that cannot be read leaves it to the watcher's next pass.
+ */
+async function checkLaneSyncNow(
+  github: FactoryGithubPort | null,
+  lanesRepo: FactoryLanesRepository,
+  ask: { userId: string; projectId: string; factoryId: string; name: string; enabled: boolean },
+): Promise<FactoryLaneSyncResult> {
+  const { userId, projectId, factoryId, name, enabled } = ask;
+  const requested: FactoryLaneSyncResult = { outcome: 'requested' };
+  if (!github?.laneBranches) return requested;
+  const repo = await github.resolveRepo(userId, projectId).catch(() => null);
+  if (!repo) return requested;
+  const lane = await lanesRepo.find(factoryId, name.trim().toLowerCase());
+  if (lane.isErr() || !lane.value) return requested;
+  const reader = { repo, ownerId: userId, projectId };
+  const check = await checkLaneNow(
+    {
+      lanes: lanesRepo,
+      branches: github.laneBranches(reader),
+      baseBranch: async (l) => l.baseBranch ?? (await github.defaultBranch(reader)).unwrapOr(null),
+      activities: serverActivities,
+    },
+    { factoryId, reader },
+    lane.value,
+    { mayStart: enabled },
+  ).catch((cause: unknown) => {
+    log.warn('Issue factory lane sync check failed', {
+      namespace: 'factory',
+      factoryId,
+      lane: name,
+      error: cause instanceof Error ? cause.message : String(cause),
+    });
+    return { outcome: 'unreadable' } as const;
+  });
+  return check.outcome === 'unreadable' ? requested : check;
 }
 
 export interface LanePortOverrides {
@@ -244,19 +293,34 @@ export function lanePortMethods(
       return requestLaneSync(userId, projectId, name)
         .mapErr(settingsFailure)
         .andThen((outcome) =>
-          settings
-            .factoryId(userId, projectId)
+          ResultAsync.combine([
+            settings.factoryId(userId, projectId),
+            settings.get(userId, projectId),
+          ] as const)
             .mapErr(settingsFailure)
-            .map((factoryId) => {
-              if (factoryId && outcome !== 'in-flight') wake(factoryId);
-              audit({
-                action: 'factory.lane_sync_requested',
-                actorId: userId,
-                detail: `Requested sync for lane ${name} of project ${projectId} (${outcome})`,
-                meta: { projectId, lane: name, outcome },
-              });
-              return { outcome };
-            }),
+            .andThen(([factoryId, view]) =>
+              ResultAsync.fromSafePromise(
+                outcome === 'requested' && factoryId
+                  ? checkLaneSyncNow(getGithub(), lanesRepo, {
+                      userId,
+                      projectId,
+                      factoryId,
+                      name,
+                      enabled: view?.enabled ?? false,
+                    })
+                  : Promise.resolve<FactoryLaneSyncResult>({ outcome }),
+              ).map((result) => {
+                // The watcher takes the next step: the merge, or the retried sync.
+                if (factoryId && WAKES.has(result.outcome)) wake(factoryId);
+                audit({
+                  action: 'factory.lane_sync_requested',
+                  actorId: userId,
+                  detail: `Requested sync for lane ${name} of project ${projectId} (${result.outcome})`,
+                  meta: { projectId, lane: name, outcome: result.outcome, base: result.base },
+                });
+                return result;
+              }),
+            ),
         );
     },
 

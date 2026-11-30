@@ -1412,9 +1412,7 @@ export interface FactoryLaneConflict {
   paths: string[];
 }
 
-export interface FactoryLaneSyncResult {
-  outcome: 'retried' | 'requested' | 'in-flight';
-}
+export * from './factory-lane-sync.js';
 
 export interface FactoryLaneFinishResult {
   lane: string;

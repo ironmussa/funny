@@ -6,11 +6,7 @@ import { useGraphLayout } from '@/components/commit-graph/use-graph-layout';
 import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { renderedGraphLaneCount } from '@/lib/commit-graph-layout';
 import type { GraphRow } from '@/lib/git-graph-lanes';
-import {
-  collectCommitAuthors,
-  commitMatchesFilters,
-  type CommitSyncFilter,
-} from '@/lib/git-history-search';
+import { commitMatchesFilters, type CommitSyncFilter } from '@/lib/git-history-search';
 import {
   graphNodeForkedFromRefLabels,
   graphNodeParentLabels,
@@ -74,7 +70,6 @@ export function useGraphView({
   pinnedHash?: string | null;
 }) {
   const isFiltering = searchQuery.trim().length > 0 || syncFilter !== 'all' || authors.length > 0;
-  const authorOptions = useMemo(() => collectCommitAuthors(entries), [entries]);
   const inferredUnpulled = useMemo(() => inferUnpulledHashesFromGraphEntries(entries), [entries]);
   const displayEntries = useMemo(
     () =>
@@ -118,7 +113,6 @@ export function useGraphView({
 
   return {
     isFiltering,
-    authorOptions,
     inferredUnpulled,
     displayEntries,
     rebaseEventsByHash,

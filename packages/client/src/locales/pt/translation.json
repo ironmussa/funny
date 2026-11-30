@@ -606,7 +606,7 @@
     "viewOnGithub": "Ver no GitHub"
   },
   "graph": {
-    "loadMoreAuthors": "Carregar mais autores",
+    "loadingAuthors": "Carregando autores…",
     "currentBranchScope": "Atual",
     "allCommits": "Todos os commits",
     "noAuthors": "Nenhum autor encontrado",

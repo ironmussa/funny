@@ -104,6 +104,8 @@ export {
 export {
   getLog,
   getGraphLog,
+  getGraphAuthors,
+  type GitGraphAuthor,
   listBranchRefs,
   getRebaseReflogEvents,
   getCommitBody,

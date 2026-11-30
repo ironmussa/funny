@@ -16,16 +16,10 @@ export function useGraphFilters() {
   const [syncFilter, setSyncFilter] = useState<CommitSyncFilter>('all');
   const syncFilterRef = useRef<CommitSyncFilter>('all');
   const [authors, setAuthors] = useState<string[]>([]);
-  const [authorOptionsOpen, setAuthorOptionsOpen] = useState(false);
-  const authorOptionsOpenRef = useRef(false);
   const authorsRef = useRef<string[]>([]);
   const updateAuthors = useCallback((next: string[]) => {
     authorsRef.current = next;
     setAuthors(next);
-  }, []);
-  const updateAuthorOptionsOpen = useCallback((open: boolean) => {
-    authorOptionsOpenRef.current = open;
-    setAuthorOptionsOpen(open);
   }, []);
   const setSearchQueryNow = useCallback((next: string) => {
     searchQueryRef.current = next;
@@ -36,13 +30,12 @@ export function useGraphFilters() {
     syncFilterRef.current = next;
     setSyncFilter(next);
   }, []);
-  /** True while any filter (or the author picker) wants more history paged in. */
+  /** True while any filter wants more history paged in. */
   const wantsFilteredHistory = useCallback(
     () =>
       searchQueryRef.current.trim().length > 0 ||
       syncFilterRef.current !== 'all' ||
-      authorsRef.current.length > 0 ||
-      authorOptionsOpenRef.current,
+      authorsRef.current.length > 0,
     [],
   );
   /** Drop the query, sync filter and authors; they belong to the old context. */
@@ -62,8 +55,6 @@ export function useGraphFilters() {
     toggleSyncFilter,
     authors,
     updateAuthors,
-    authorOptionsOpen,
-    updateAuthorOptionsOpen,
     wantsFilteredHistory,
     resetFilters,
   };

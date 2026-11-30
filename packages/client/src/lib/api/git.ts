@@ -49,6 +49,13 @@ function graphScopeQuery(scope: GraphBranchScope, focus: GraphFocusQuery | null)
   return scope === 'unmerged' ? '&all=true&hideMerged=true' : '&all=true';
 }
 
+/** An author of the commits the graph walks (`/graph-authors` endpoints). */
+export interface GraphAuthorDTO {
+  name: string;
+  email: string;
+  commits: number;
+}
+
 interface GraphLogResponse extends LogResponse<GitGraphLogEntryDTO> {
   focus?: GraphFocusInfo | null;
 }
@@ -267,6 +274,17 @@ export const gitApi = {
   ) =>
     request<GraphLogResponse>(
       `/git/${threadId}/graph-log?limit=${limit}${graphScopeQuery(scope, focus)}${skip > 0 ? `&skip=${skip}` : ''}`,
+      { signal },
+    ),
+  /** Every author of the commits the graph walks for `scope` / `focus`, in one request. */
+  getGitGraphAuthors: (
+    threadId: string,
+    scope: GraphBranchScope,
+    focus: GraphFocusQuery | null,
+    signal?: AbortSignal,
+  ) =>
+    request<{ authors: GraphAuthorDTO[] }>(
+      `/git/${threadId}/graph-authors?${graphScopeQuery(scope, focus).slice(1)}`,
       { signal },
     ),
   getReflogEvents: (threadId: string, signal?: AbortSignal) =>
@@ -592,6 +610,16 @@ export const gitApi = {
   ) =>
     request<GraphLogResponse>(
       `/git/project/${projectId}/graph-log?limit=${limit}${graphScopeQuery(scope, focus)}${skip > 0 ? `&skip=${skip}` : ''}`,
+      { signal },
+    ),
+  projectGitGraphAuthors: (
+    projectId: string,
+    scope: GraphBranchScope,
+    focus: GraphFocusQuery | null,
+    signal?: AbortSignal,
+  ) =>
+    request<{ authors: GraphAuthorDTO[] }>(
+      `/git/project/${projectId}/graph-authors?${graphScopeQuery(scope, focus).slice(1)}`,
       { signal },
     ),
   projectReflogEvents: (projectId: string, signal?: AbortSignal) =>

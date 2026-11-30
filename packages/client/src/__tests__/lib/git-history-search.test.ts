@@ -4,6 +4,7 @@ import {
   collectCommitAuthors,
   commitMatchesFilters,
   commitMatchesQuery,
+  mergeAuthorOptions,
   type SearchableCommit,
 } from '@/lib/git-history-search';
 
@@ -136,5 +137,29 @@ describe('author filtering', () => {
       { value: 'Bob', label: 'Bob' },
     ]);
     expect(commitMatchesFilters(later[3], '', 'all', empty, empty, empty, ['Bob'])).toBe(true);
+  });
+});
+
+describe('mergeAuthorOptions', () => {
+  test('lists repository authors not in the loaded commits, without duplicates', () => {
+    const loaded = [c({ author: 'Alice', authorEmail: 'alice@example.com' })];
+    expect(
+      mergeAuthorOptions(
+        [
+          { name: 'Alice', email: 'ALICE@example.com' },
+          { name: 'Zoe', email: 'zoe@example.com' },
+        ],
+        loaded,
+      ),
+    ).toEqual([
+      { value: 'alice@example.com', label: 'Alice <ALICE@example.com>' },
+      { value: 'zoe@example.com', label: 'Zoe <zoe@example.com>' },
+    ]);
+  });
+
+  test('falls back to the loaded commits when the repository authors are unknown', () => {
+    expect(mergeAuthorOptions([], [c({ author: 'Bob' })])).toEqual([
+      { value: 'Bob', label: 'Bob' },
+    ]);
   });
 });

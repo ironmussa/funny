@@ -351,7 +351,6 @@ export function useCommitGraphLog({
     filters.searchQuery,
     filters.syncFilter,
     filters.authors,
-    filters.authorOptionsOpen,
     loadFilteredHistory,
   ]);
 

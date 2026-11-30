@@ -233,11 +233,9 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
         commitCount={displayEntries.length}
         syncFilter={syncFilter}
         authors={authors}
-        hasMoreAuthors={hasMore}
-        onLoadMoreAuthors={loadMore}
-        authorOptions={view.authorOptions}
         onAuthorsChange={filters.updateAuthors}
-        onAuthorOpenChange={filters.updateAuthorOptionsOpen}
+        entries={entries}
+        gitContextKey={gitContextKey}
         onToggleSyncFilter={filters.toggleSyncFilter}
         onRefresh={refreshLog}
         onBranchScopeChange={setBranchScope}

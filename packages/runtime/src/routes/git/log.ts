@@ -9,6 +9,7 @@ import {
   getLog,
   getDefaultBranch,
   getGraphLog,
+  getGraphAuthors,
   listBranchRefs,
   resolveGraphFocus,
   getRebaseReflogEvents,
@@ -448,6 +449,42 @@ async function answerLog(
   return respondWithLog(c, result, unpushedSet, unpulledSet, limit);
 }
 
+/** Which commits the graph walks for this request: its focus, or the branch scope. */
+async function graphWalkOf(
+  c: Context<HonoEnv>,
+  cwd: string,
+  focus: GraphFocus | null,
+  ghEnv: Record<string, string> | undefined,
+  audience: GraphPRAudience,
+) {
+  // A focus that hides a base ends its line on the commit it starts from.
+  if (focus) return { revisions: focus.revisions, ...(focus.baseRef ? { boundary: true } : null) };
+  // Graph view defaults to all refs so divergent branches show; opt out with all=false.
+  const all = c.req.query('all') !== 'false';
+  return { all, excludeRefs: await mergedBranchRefs(c, cwd, ghEnv, audience) };
+}
+
+/**
+ * Every author of the commits the graph walks (same scope and focus query as
+ * graph-log), in one pass, so the author picker does not page the history in.
+ */
+async function answerGraphAuthors(
+  c: Context<HonoEnv>,
+  cwd: string,
+  ids: LogIds,
+  ghEnv: Record<string, string> | undefined,
+  audience: GraphPRAudience,
+): Promise<Response> {
+  const focus = await graphFocusOf(c, cwd);
+  if (focus.isErr()) return resultToResponse(c, focus);
+  const walk = await graphWalkOf(c, cwd, focus.value, ghEnv, audience);
+  const result = await traced(c, 'git.graph_authors', ids, () => getGraphAuthors(cwd, walk));
+  return resultToResponse(
+    c,
+    result.map((authors) => ({ authors })),
+  );
+}
+
 /** The topology-aware log of `cwd`, its branch refs annotated with their cached PRs. */
 async function answerGraphLog(
   c: Context<HonoEnv>,
@@ -459,13 +496,7 @@ async function answerGraphLog(
   const { limit, skip } = parseLogPaging(c);
   const focus = await graphFocusOf(c, cwd);
   if (focus.isErr()) return resultToResponse(c, focus);
-  // Graph view defaults to all refs so divergent branches show; opt out with all=false.
-  const all = c.req.query('all') !== 'false';
-  const excludeRefs = focus.value ? [] : await mergedBranchRefs(c, cwd, ghEnv, audience);
-  // A focus that hides a base ends its line on the commit it starts from.
-  const walk = focus.value
-    ? { revisions: focus.value.revisions, ...(focus.value.baseRef ? { boundary: true } : null) }
-    : { all, excludeRefs };
+  const walk = await graphWalkOf(c, cwd, focus.value, ghEnv, audience);
   const [result, unpushedSet, unpulledSet] = await Promise.all([
     traced(c, 'git.graph_log', ids, () => getGraphLog(cwd, { limit: limit + 1, skip, ...walk })),
     fetchUnpushedSpanned(c, cwd, ids),
@@ -534,6 +565,16 @@ logRoutes.get('/project/:projectId/graph-log', (c) =>
   }),
 );
 
+// GET /api/git/project/:projectId/graph-authors — authors of the graph's commits
+logRoutes.get('/project/:projectId/graph-authors', (c) =>
+  withProjectCheckout(c, async ({ projectId, userId, cwd }) => {
+    const workTreeResult = await requireGitWorkingTree(cwd);
+    if (workTreeResult.isErr()) return resultToResponse(c, workTreeResult);
+    const ghEnv = githubEnvOf(await resolveIdentity(userId, projectId));
+    return answerGraphAuthors(c, cwd, { projectId }, ghEnv, { userId, projectId, threadId: '' });
+  }),
+);
+
 // ─── Thread-scoped routes (on the steer allow-list) ─────
 
 // GET /api/git/:threadId/log
@@ -550,6 +591,16 @@ logRoutes.get('/:threadId/graph-log', (c) =>
     const ghEnv = githubEnvOf(await resolveThreadIdentity(userId, threadId));
     const audience = { userId, projectId: thread.projectId, threadId };
     return answerGraphLog(c, cwd, { threadId }, ghEnv, audience);
+  }),
+);
+
+// GET /api/git/:threadId/graph-authors — authors of the graph's commits. Not on
+// the server's steer allow-list: a sharee's picker falls back to loaded commits.
+logRoutes.get('/:threadId/graph-authors', (c) =>
+  withReadableThread(c, async ({ threadId, userId, cwd }, thread) => {
+    const ghEnv = githubEnvOf(await resolveThreadIdentity(userId, threadId));
+    const audience = { userId, projectId: thread.projectId, threadId };
+    return answerGraphAuthors(c, cwd, { threadId }, ghEnv, audience);
   }),
 );
 

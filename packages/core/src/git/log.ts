@@ -333,6 +333,77 @@ function isFullRefName(ref: string): boolean {
   return /^refs\/(heads|remotes)\/[\w./-]+$/.test(ref) && !ref.includes('..');
 }
 
+/** Which commits the graph walks: HEAD, every ref, or a focus's revisions. */
+interface GraphWalk {
+  all?: boolean;
+  /** With `all`: full ref names left out of the traversal. */
+  excludeRefs?: readonly string[];
+  /** Revisions to walk instead of HEAD or `--all`. Overrides `all`. */
+  revisions?: readonly string[];
+}
+
+/**
+ * The trailing `git log` arguments of a graph walk. Checkpoint refs are excluded
+ * before traversal so they neither create graph lanes nor consume pagination
+ * slots; commits reachable from normal branches remain. `refs/funny/*` holds
+ * funny's own snapshots (rewind checkpoints, undo snapshots): parentless commits
+ * that would show up as unconnected nodes.
+ */
+function graphWalkArgs({ all = false, excludeRefs = [], revisions = [] }: GraphWalk): string[] {
+  if (revisions.length > 0) return [...revisions, '--'];
+  if (!all) return [];
+  return [
+    '--exclude=refs/t3/*',
+    '--exclude=refs/funny/*',
+    ...excludeRefs.filter(isFullRefName).map((ref) => `--exclude=${ref}`),
+    '--all',
+  ];
+}
+
+/** An author of the commits a graph walk reaches. */
+export interface GitGraphAuthor {
+  name: string;
+  email: string;
+  /** Commits of this author in the walk. */
+  commits: number;
+}
+
+/**
+ * Every author of the commits a graph walk reaches, in one `git log` pass, most
+ * commits first. Authors are told apart like the graph's author filter does: by
+ * email (case-insensitive), by name when a commit has no email. Names and emails
+ * are the raw `%an` / `%ae` (no mailmap), the same fields the graph log returns.
+ */
+export function getGraphAuthors(
+  cwd: string,
+  walk: GraphWalk = {},
+): ResultAsync<GitGraphAuthor[], DomainError> {
+  if ((walk.revisions ?? []).some((rev) => !isSafeGitRefArg(rev))) {
+    return errAsync(badRequest('Invalid graph revision'));
+  }
+  const args = ['log', '--format=%an%x1F%ae', ...graphWalkArgs(walk)];
+  return ResultAsync.fromPromise(
+    (async () => {
+      const result = await gitRead(args, { cwd, reject: false });
+      // Empty repo (no commits yet) returns exit code 128: no authors.
+      if (result.exitCode !== 0) return [];
+      const byIdentity = new Map<string, GitGraphAuthor>();
+      for (const line of result.stdout.split('\n')) {
+        const [rawName = '', rawEmail = ''] = line.split('\x1f');
+        const name = rawName.trim();
+        const email = rawEmail.trim();
+        const identity = email.toLowerCase() || name;
+        if (!identity) continue;
+        const known = byIdentity.get(identity);
+        if (known) known.commits += 1;
+        else byIdentity.set(identity, { name, email, commits: 1 });
+      }
+      return [...byIdentity.values()].sort((a, b) => b.commits - a.commits);
+    })(),
+    (error) => processError(String(error), 1, ''),
+  );
+}
+
 export function getGraphLog(
   cwd: string,
   opts: {
@@ -385,20 +456,7 @@ export function getGraphLog(
   ];
   if (skip > 0) args.push(`--skip=${skip}`);
   if (withBoundary) args.push('--boundary');
-  // Exclude checkpoint refs before traversal so they neither create graph lanes
-  // nor consume pagination slots. Commits reachable from normal branches remain.
-  // `refs/funny/*` holds funny's own snapshots (rewind checkpoints, undo
-  // snapshots): parentless commits that would show up as unconnected nodes.
-  if (revisions.length > 0) {
-    args.push(...revisions, '--');
-  } else if (all) {
-    args.push(
-      '--exclude=refs/t3/*',
-      '--exclude=refs/funny/*',
-      ...excludeRefs.filter(isFullRefName).map((ref) => `--exclude=${ref}`),
-      '--all',
-    );
-  }
+  args.push(...graphWalkArgs({ all, excludeRefs, revisions }));
   return ResultAsync.fromPromise(
     (async () => {
       const result = await gitRead(args, { cwd, reject: false });

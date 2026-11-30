@@ -86,3 +86,20 @@ export function collectCommitAuthors(
   }
   return [...authors.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
+
+/**
+ * The author picker's options: the repository's authors (from the server, when
+ * known) together with the authors of the commits already loaded, which cover a
+ * failed or still-pending author request.
+ */
+export function mergeAuthorOptions(
+  repositoryAuthors: readonly { name: string; email: string }[],
+  loadedCommits: SearchableCommit[],
+): { value: string; label: string }[] {
+  const fromRepository = repositoryAuthors.map(({ name, email }): SearchableCommit => ({
+    message: '',
+    author: name,
+    authorEmail: email,
+  }));
+  return collectCommitAuthors([...fromRepository, ...loadedCommits]);
+}

@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { HistoryFilters } from '@/components/commit-graph/HistoryFilters';
 import type { GraphFocusControls } from '@/components/commit-graph/use-commit-graph-log';
+import { useGraphAuthors } from '@/components/commit-graph/use-graph-authors';
 import {
   TabToolbar,
   TabToolbarRefresh,
@@ -19,11 +22,9 @@ export function GraphToolbar({
   syncFilter,
   onToggleSyncFilter,
   authors,
-  authorOptions,
   onAuthorsChange,
-  onAuthorOpenChange,
-  hasMoreAuthors,
-  onLoadMoreAuthors,
+  entries,
+  gitContextKey,
   onRefresh,
   onBranchScopeChange,
   projectId,
@@ -34,11 +35,10 @@ export function GraphToolbar({
   commitCount: number;
   syncFilter: CommitSyncFilter;
   authors: string[];
-  authorOptions: { value: string; label: string }[];
   onAuthorsChange: (authors: string[]) => void;
-  onAuthorOpenChange: (open: boolean) => void;
-  hasMoreAuthors: boolean;
-  onLoadMoreAuthors: () => void;
+  /** Loaded commits: their authors fill the picker until the repository's arrive. */
+  entries: GraphEntry[];
+  gitContextKey: string;
   onToggleSyncFilter: (filter: Exclude<CommitSyncFilter, 'all'>) => void;
   onRefresh: () => void;
   onBranchScopeChange: (scope: GraphBranchScope) => void;
@@ -46,6 +46,14 @@ export function GraphToolbar({
   focus: GraphFocusControls;
 }) {
   const { t } = useTranslation();
+  const [authorsOpen, setAuthorsOpen] = useState(false);
+  const { authorOptions, authorsLoading } = useGraphAuthors({
+    open: authorsOpen,
+    branchScope,
+    focus: focus.query,
+    gitContextKey,
+    entries,
+  });
   return (
     <TabToolbar data-testid="graph-toolbar">
       <TabToolbarRefresh loading={logLoading} onRefresh={onRefresh} data-testid="graph-refresh" />
@@ -57,10 +65,8 @@ export function GraphToolbar({
         authors={authors}
         authorOptions={authorOptions}
         onAuthorsChange={onAuthorsChange}
-        onAuthorOpenChange={onAuthorOpenChange}
-        authorsLoading={logLoading}
-        hasMoreAuthors={hasMoreAuthors}
-        onLoadMoreAuthors={onLoadMoreAuthors}
+        onAuthorOpenChange={setAuthorsOpen}
+        authorsLoading={authorsLoading}
         projectId={projectId}
         focus={focus.query}
         onFocusChange={focus.change}

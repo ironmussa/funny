@@ -20,8 +20,6 @@ export function HistoryFilters({
   onAuthorsChange,
   onAuthorOpenChange,
   authorsLoading,
-  hasMoreAuthors,
-  onLoadMoreAuthors,
   projectId,
   focus = null,
   onFocusChange,
@@ -34,9 +32,8 @@ export function HistoryFilters({
   authorOptions: MultiSelectOption[];
   onAuthorsChange: (authors: string[]) => void;
   onAuthorOpenChange: (open: boolean) => void;
+  /** True while the repository's authors are being loaded. */
   authorsLoading?: boolean;
-  hasMoreAuthors?: boolean;
-  onLoadMoreAuthors?: () => void;
   /** Project whose branches the focus picker lists; no picker without `onFocusChange`. */
   projectId?: string | null;
   /** The focused branch, which replaces the branch scope while set. */
@@ -119,18 +116,13 @@ export function HistoryFilters({
         searchPlaceholder={t('graph.authorPlaceholder', 'Name or email')}
         emptyText={t('graph.noAuthors', 'No authors found')}
         footer={
-          (authorsLoading || hasMoreAuthors) && (
-            <button
-              type="button"
-              disabled={authorsLoading}
-              onClick={onLoadMoreAuthors}
-              className="text-muted-foreground hover:text-foreground w-full border-t px-2 py-2 text-xs disabled:opacity-50"
-              data-testid="graph-author-load-more"
+          authorsLoading && (
+            <div
+              className="text-muted-foreground w-full border-t px-2 py-2 text-center text-xs"
+              data-testid="graph-author-loading"
             >
-              {authorsLoading
-                ? t('history.loadingMore', 'Loading more…')
-                : t('graph.loadMoreAuthors', 'Load more authors')}
-            </button>
+              {t('graph.loadingAuthors', 'Loading authors…')}
+            </div>
           )
         }
         testId="graph-filter-author"

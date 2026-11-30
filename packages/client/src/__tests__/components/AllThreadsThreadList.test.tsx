@@ -97,6 +97,7 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
 function makeList(
   threads: Thread[],
   onSearchKeyDownRef: MutableRefObject<((e: KeyboardEvent) => void) | null>,
+  onThreadSelect?: (thread: Thread) => void,
 ) {
   return (
     <AllThreadsThreadList
@@ -114,8 +115,18 @@ function makeList(
       loadingMore={false}
       onEndReached={vi.fn()}
       onSearchKeyDownRef={onSearchKeyDownRef}
+      onThreadSelect={onThreadSelect}
     />
   );
+}
+
+/** Calls the list's search key handler with a minimal keyboard event. */
+function pressSearchKey(ref: MutableRefObject<((e: KeyboardEvent) => void) | null>, key: string) {
+  act(() => {
+    // SAFETY: the search key handler reads only `key` and calls `preventDefault`.
+    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- test stub with partial shape
+    ref.current?.({ key, preventDefault: vi.fn() } as unknown as KeyboardEvent);
+  });
 }
 
 function expectThreadHighlighted(threadId: string, highlighted: boolean) {
@@ -229,5 +240,18 @@ describe('AllThreadsThreadList', () => {
 
     expectThreadHighlighted('thread-1', true);
     expectThreadHighlighted('thread-2', false);
+  });
+
+  test('Enter hands the highlighted thread to onThreadSelect instead of opening it', () => {
+    const thread = makeThread();
+    const onThreadSelect = vi.fn();
+    const ref: MutableRefObject<((e: KeyboardEvent) => void) | null> = { current: null };
+    renderWithProviders(makeList([thread], ref, onThreadSelect));
+
+    pressSearchKey(ref, 'ArrowDown');
+    pressSearchKey(ref, 'Enter');
+
+    expect(onThreadSelect).toHaveBeenCalledTimes(1);
+    expect(onThreadSelect.mock.calls[0]?.[0]?.id).toBe(thread.id);
   });
 });

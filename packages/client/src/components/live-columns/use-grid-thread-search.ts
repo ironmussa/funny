@@ -36,7 +36,7 @@ interface GridThreadSearchOptions {
  * While the grid is mounted, Ctrl+Alt+L / Ctrl+Shift+L open the thread search as
  * a popup over the grid instead of navigating to the thread list page. The
  * chosen thread opens in a new column at the right; a thread already in the
- * grid is selected where it is. Returns the props of the `ThreadPickerDialog`.
+ * grid is selected where it is. Returns the props of the `ThreadSearchDialog`.
  * Capture phase + stopImmediatePropagation so the global Ctrl+Shift+L never sees it.
  */
 export function useGridThreadSearch(options: GridThreadSearchOptions) {

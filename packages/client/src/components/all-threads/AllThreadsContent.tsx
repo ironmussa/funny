@@ -18,6 +18,8 @@ interface Props {
   loadingMore: boolean;
   onLoadMore: () => void;
   searchKeyDownRef: MutableRefObject<((e: KeyboardEvent) => void) | null>;
+  /** Replaces opening the thread on the page. */
+  onThreadSelect?: (thread: Thread) => void;
 }
 
 /**
@@ -38,6 +40,7 @@ export function AllThreadsContent({
   loadingMore,
   onLoadMore,
   searchKeyDownRef,
+  onThreadSelect,
 }: Props) {
   const { t } = useTranslation();
 
@@ -71,6 +74,7 @@ export function AllThreadsContent({
         loadingMore={loadingMore}
         onEndReached={onLoadMore}
         onSearchKeyDownRef={searchKeyDownRef}
+        onThreadSelect={onThreadSelect}
       />
     </div>
   );

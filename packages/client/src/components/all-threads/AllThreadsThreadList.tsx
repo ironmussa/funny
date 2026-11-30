@@ -53,6 +53,8 @@ interface Props {
   loadingMore: boolean;
   onEndReached: () => void;
   onSearchKeyDownRef: MutableRefObject<((e: KeyboardEvent) => void) | null>;
+  /** Replaces opening the thread on the page (the Ctrl+Shift+L popup, the grid). */
+  onThreadSelect?: (thread: Thread) => void;
   className?: string;
 }
 
@@ -69,6 +71,7 @@ export function AllThreadsThreadList({
   loadingMore,
   onEndReached,
   onSearchKeyDownRef,
+  onThreadSelect,
   className,
 }: Props) {
   const { t } = useTranslation();
@@ -121,6 +124,10 @@ export function AllThreadsThreadList({
 
   const handleThreadSelect = useCallback(
     async (thread: Thread) => {
+      if (onThreadSelect) {
+        onThreadSelect(thread);
+        return;
+      }
       useUIStore.getState().setKanbanContext({
         projectId: projectFilter || undefined,
         search,
@@ -139,7 +146,7 @@ export function AllThreadsThreadList({
         el?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
       });
     },
-    [caseSensitive, handleSelectThread, projectFilter, search, searchParams],
+    [caseSensitive, handleSelectThread, onThreadSelect, projectFilter, search, searchParams],
   );
 
   const handleSearchKeyDown = useCallback(

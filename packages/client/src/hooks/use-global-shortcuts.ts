@@ -4,16 +4,14 @@ import { type NavigateFunction, useNavigate } from 'react-router-dom';
 
 import { terminalRegistry } from '@/components/terminal/xterm-utils';
 import { readProject } from '@/data/projects/read';
-import { listedProjectThreadIds, readThreadIndex, readThreadRow } from '@/data/threads/read';
+import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
 import { createClientLogger } from '@/lib/client-logger';
-import { scopedViewPath } from '@/lib/project-scope';
 import { getThreadRoute } from '@/lib/thread-variant';
 import { TOOL_PANELS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useProjectStore } from '@/stores/project-store';
-import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import {
   SCRATCH_TERMINAL_SCOPE_ID,
   type TerminalTab,
@@ -258,30 +256,10 @@ function togglePanel(e: KeyboardEvent): void {
   PANEL_TOGGLES.get(e.key.toLowerCase())?.(ui);
 }
 
-/** The active thread, falling back to the selected sidebar thread. */
-function activeOrSelectedThread(): { id: string; projectId: string } | null {
-  const threadState = useThreadStore.getState();
-  if (threadState.activeThread) return threadState.activeThread;
-  if (!threadState.selectedThreadId) return null;
-  return readThreadRow(threadState.selectedThreadId) ?? null;
-}
-
-function threadListPath(): string {
-  const activeThread = activeOrSelectedThread();
-  const projectId = activeThread?.projectId || useProjectStore.getState().selectedProjectId;
-  const params = new URLSearchParams();
-  if (activeThread?.id && activeThread.projectId === projectId) {
-    params.set('returnThread', activeThread.id);
-  }
-  const qs = params.toString();
-  // Without a thread or a selected project, the list keeps the picked projects.
-  const scope = projectId || useSidebarProjectStore.getState().projectIds;
-  return scopedViewPath(qs ? `/list?${qs}` : '/list', scope);
-}
-
-function openThreadList(e: KeyboardEvent, ctx: ShortcutContext): void {
+function openThreadSearch(e: KeyboardEvent): void {
   consume(e);
-  ctx.navigate(buildPath(threadListPath()));
+  log.info('shortcut.thread_search');
+  useUIStore.getState().toggleThreadSearch();
 }
 
 function firstTerminalCwd(scopeId: string, worktreePath: string | null | undefined): string {
@@ -421,12 +399,12 @@ const SHORTCUTS: readonly Shortcut[] = [
     run: togglePanel,
   },
   {
-    // Ctrl+Shift+L for thread list/search — scope to current thread's project
-    // by default. (Was Ctrl+Shift+F until text-in-files search took that slot
-    // to match the VSCode convention.)
-    name: 'thread-list',
+    // Ctrl+Shift+L opens the thread search popup (the `/list` search in a
+    // dialog), scoped to the current thread's project by default. (Was
+    // Ctrl+Shift+F until text-in-files search took that slot, as in VSCode.)
+    name: 'thread-search',
     matches: keyCombo({ ctrl: true, shift: true, alt: false }, 'L', 'l'),
-    run: openThreadList,
+    run: openThreadSearch,
   },
   {
     // Ctrl+` to toggle terminal

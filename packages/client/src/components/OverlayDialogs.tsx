@@ -9,6 +9,7 @@ import {
   preloadCommandPalette,
   preloadFileSearchDialog,
   preloadTextSearchDialog,
+  preloadThreadSearchDialog,
   scheduleShortcutTargetPreloads,
 } from '@/platform/shortcut-target-preloads';
 import { useGitHubItemViewerStore } from '@/stores/github-item-viewer-store';
@@ -22,6 +23,7 @@ import { useUIStore } from '@/stores/ui-store';
 const CommandPalette = lazy(preloadCommandPalette);
 const FileSearchDialog = lazy(preloadFileSearchDialog);
 const TextSearchDialog = lazy(preloadTextSearchDialog);
+const ThreadSearchDialog = lazy(preloadThreadSearchDialog);
 const CircuitBreakerDialog = lazy(() =>
   import('@/components/CircuitBreakerDialog').then((m) => ({ default: m.CircuitBreakerDialog })),
 );
@@ -48,7 +50,7 @@ scheduleShortcutTargetPreloads();
  * Stack of global, lazy-loaded overlays rendered once at the root of App.tsx
  * (inside ThreadProvider, so dialogs that read thread context still work):
  * Toaster, workflow error modal, pipeline approval, circuit breaker, command
- * palette, file/text search, the internal Monaco editor, and media preview.
+ * palette, file/text/thread search, the internal Monaco editor, and media preview.
  */
 export function OverlayDialogs() {
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
@@ -57,6 +59,8 @@ export function OverlayDialogs() {
   const setFileSearchOpen = useUIStore((s) => s.setFileSearchOpen);
   const textSearchOpen = useUIStore((s) => s.textSearchOpen);
   const setTextSearchOpen = useUIStore((s) => s.setTextSearchOpen);
+  const threadSearchOpen = useUIStore((s) => s.threadSearchOpen);
+  const setThreadSearchOpen = useUIStore((s) => s.setThreadSearchOpen);
   const internalEditorOpen = useInternalEditorStore((s) => s.isOpen);
   const internalEditorFilePath = useInternalEditorStore((s) => s.filePath);
   const internalEditorContent = useInternalEditorStore((s) => s.initialContent);
@@ -88,6 +92,11 @@ export function OverlayDialogs() {
       <Suspense>
         {textSearchOpen && (
           <TextSearchDialog open={textSearchOpen} onOpenChange={setTextSearchOpen} />
+        )}
+      </Suspense>
+      <Suspense>
+        {threadSearchOpen && (
+          <ThreadSearchDialog open={threadSearchOpen} onOpenChange={setThreadSearchOpen} />
         )}
       </Suspense>
 

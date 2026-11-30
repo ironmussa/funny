@@ -217,19 +217,18 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
     expect(useUIStore.getState().openPanels.right !== undefined).toBe(false);
   });
 
-  test('Ctrl+Shift+L opens the thread list scoped to the selected thread', () => {
+  test('Ctrl+Shift+L toggles the thread search popup without navigating', () => {
+    useUIStore.setState({ threadSearchOpen: false, textSearchOpen: true });
     renderShortcuts();
-    press({ key: 'L', ctrlKey: true, shiftKey: true });
-    expect(mockNavigate).toHaveBeenLastCalledWith('/list');
+    const e = press({ key: 'L', ctrlKey: true, shiftKey: true });
+    expect(e.defaultPrevented).toBe(true);
+    expect(useUIStore.getState().threadSearchOpen).toBe(true);
+    // The search overlays are exclusive.
+    expect(useUIStore.getState().textSearchOpen).toBe(false);
+    expect(mockNavigate).not.toHaveBeenCalled();
 
-    useThreadStore.setState(
-      withThreadIndex({
-        selectedThreadId: 't1',
-        threadsById: { t1: thread('t1', 'p1') },
-      }),
-    );
     press({ key: 'l', ctrlKey: true, shiftKey: true });
-    expect(mockNavigate).toHaveBeenLastCalledWith('/list?returnThread=t1&projects=p1');
+    expect(useUIStore.getState().threadSearchOpen).toBe(false);
   });
 
   test('Ctrl+Shift+F toggles text search', () => {

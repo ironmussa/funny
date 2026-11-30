@@ -22,11 +22,11 @@ import { GridColumnInsertDropTarget } from '@/components/live-columns/GridColumn
 import { GridToolbar } from '@/components/live-columns/GridToolbar';
 import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDialog';
 import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
-import { ThreadPickerDialog } from '@/components/live-columns/ThreadPickerDialog';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
 import { useGridThreadOpenerRegistration } from '@/components/live-columns/use-grid-thread-opener-registration';
 import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
+import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
 import { toast } from '@/components/ui/toast';
 import { fetchForThread } from '@/data/git-status/actions';
 import { useProjects } from '@/data/projects/hooks';
@@ -348,7 +348,7 @@ export function LiveColumnsView() {
         onSelect={handlePickerSelect}
       />
 
-      <ThreadPickerDialog {...threadSearch} gridThreadIds={gridThreadIds} />
+      <ThreadSearchDialog {...threadSearch} />
 
       {lightbox}
     </div>

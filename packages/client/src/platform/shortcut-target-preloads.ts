@@ -9,13 +9,18 @@ export const preloadFileSearchDialog = () =>
 export const preloadAllThreadsView = () =>
   import('@/components/AllThreadsView').then((module) => ({ default: module.AllThreadsView }));
 
+export const preloadThreadSearchDialog = () =>
+  import('@/components/ThreadSearchDialog').then((module) => ({
+    default: module.ThreadSearchDialog,
+  }));
+
 export const preloadTextSearchDialog = () =>
   import('@/components/TextSearchDialog').then((module) => ({ default: module.TextSearchDialog }));
 
 const shortcutTargetPreloads: Array<() => LazyModule<unknown>> = [
   preloadCommandPalette,
   preloadFileSearchDialog,
-  preloadAllThreadsView,
+  preloadThreadSearchDialog,
   preloadTextSearchDialog,
 ];
 

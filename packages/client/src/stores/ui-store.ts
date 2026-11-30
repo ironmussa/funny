@@ -156,6 +156,8 @@ interface UIState {
   commandPaletteOpen: boolean;
   fileSearchOpen: boolean;
   textSearchOpen: boolean;
+  /** The thread search popup (Ctrl+Shift+L): the `/list` search in a dialog. */
+  threadSearchOpen: boolean;
   /**
    * Last text-search query and options, persisted across dialog open/close so
    * the user keeps their workspace when they pop the dialog to peek at a file
@@ -181,11 +183,13 @@ interface UIState {
   setCommandPaletteOpen: (open: boolean) => void;
   setFileSearchOpen: (open: boolean) => void;
   setTextSearchOpen: (open: boolean) => void;
+  setThreadSearchOpen: (open: boolean) => void;
   setTextSearchState: (patch: Partial<UIState['textSearchState']>) => void;
   setKeyboardShortcutsOpen: (open: boolean) => void;
   toggleCommandPalette: () => void;
   toggleFileSearch: () => void;
   toggleTextSearch: () => void;
+  toggleThreadSearch: () => void;
   toggleKeyboardShortcuts: () => void;
   setReviewSubTab: (tab: ReviewSubTab) => void;
   /** Open a tool panel, replacing the panel open in its location. */
@@ -320,6 +324,7 @@ function readInitialUIState() {
     commandPaletteOpen: false,
     fileSearchOpen: false,
     textSearchOpen: false,
+    threadSearchOpen: false,
     textSearchState: {
       query: '',
       caseSensitive: false,
@@ -346,6 +351,7 @@ function overlayActions(set: SetUIState) {
               fileSearchOpen: false,
               textSearchOpen: false,
               keyboardShortcutsOpen: false,
+              threadSearchOpen: false,
             }
           : { commandPaletteOpen: false },
       ),
@@ -357,6 +363,7 @@ function overlayActions(set: SetUIState) {
               commandPaletteOpen: false,
               textSearchOpen: false,
               keyboardShortcutsOpen: false,
+              threadSearchOpen: false,
             }
           : { fileSearchOpen: false },
       ),
@@ -368,8 +375,33 @@ function overlayActions(set: SetUIState) {
               commandPaletteOpen: false,
               fileSearchOpen: false,
               keyboardShortcutsOpen: false,
+              threadSearchOpen: false,
             }
           : { textSearchOpen: false },
+      ),
+    setThreadSearchOpen: (open) =>
+      set(
+        open
+          ? {
+              threadSearchOpen: true,
+              commandPaletteOpen: false,
+              fileSearchOpen: false,
+              textSearchOpen: false,
+              keyboardShortcutsOpen: false,
+            }
+          : { threadSearchOpen: false },
+      ),
+    toggleThreadSearch: () =>
+      set((s) =>
+        s.threadSearchOpen
+          ? { threadSearchOpen: false }
+          : {
+              threadSearchOpen: true,
+              commandPaletteOpen: false,
+              fileSearchOpen: false,
+              textSearchOpen: false,
+              keyboardShortcutsOpen: false,
+            },
       ),
     setTextSearchState: (patch) =>
       set((s) => ({ textSearchState: { ...s.textSearchState, ...patch } })),
@@ -381,6 +413,7 @@ function overlayActions(set: SetUIState) {
               commandPaletteOpen: false,
               fileSearchOpen: false,
               textSearchOpen: false,
+              threadSearchOpen: false,
             }
           : { keyboardShortcutsOpen: false },
       ),
@@ -393,6 +426,7 @@ function overlayActions(set: SetUIState) {
               fileSearchOpen: false,
               textSearchOpen: false,
               keyboardShortcutsOpen: false,
+              threadSearchOpen: false,
             },
       ),
     toggleFileSearch: () =>
@@ -404,6 +438,7 @@ function overlayActions(set: SetUIState) {
               commandPaletteOpen: false,
               textSearchOpen: false,
               keyboardShortcutsOpen: false,
+              threadSearchOpen: false,
             },
       ),
     toggleTextSearch: () =>
@@ -415,6 +450,7 @@ function overlayActions(set: SetUIState) {
               commandPaletteOpen: false,
               fileSearchOpen: false,
               keyboardShortcutsOpen: false,
+              threadSearchOpen: false,
             },
       ),
     toggleKeyboardShortcuts: () =>
@@ -426,6 +462,7 @@ function overlayActions(set: SetUIState) {
               commandPaletteOpen: false,
               fileSearchOpen: false,
               textSearchOpen: false,
+              threadSearchOpen: false,
             },
       ),
   } satisfies Partial<UIState>;

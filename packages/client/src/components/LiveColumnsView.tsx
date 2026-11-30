@@ -24,6 +24,7 @@ import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDial
 import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
+import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-column';
 import { useGridThreadOpenerRegistration } from '@/components/live-columns/use-grid-thread-opener-registration';
 import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
@@ -263,6 +264,8 @@ export function LiveColumnsView() {
     onInsertColumn: insertColumnAt,
   });
 
+  const gridContainerRef = useGridRevealColumn(columnIds, gridCells, gridSelectedThreadId);
+
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden" data-testid="grid-view">
       <GridToolbar
@@ -274,6 +277,7 @@ export function LiveColumnsView() {
       />
 
       <div
+        ref={gridContainerRef}
         data-testid="grid-container"
         className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden p-2"
       >

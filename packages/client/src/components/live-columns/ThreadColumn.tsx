@@ -32,7 +32,7 @@ import { useGridColumnFocus } from './grid-thread-opener';
 const log = createClientLogger('ThreadColumn');
 
 /** How long the column's flash lasts (`grid-column-flash` in globals.css). */
-const GRID_COLUMN_FLASH_MS = 1200;
+const GRID_COLUMN_FLASH_MS = 600;
 
 type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) => void;
 

@@ -326,7 +326,7 @@ mark.md-search-match[data-active='true'] {
 
 @utility grid-column-flash {
   /* Briefly outlines the grid column a thread-list click went to. */
-  animation: grid-column-flash 1.2s ease-out forwards;
+  animation: grid-column-flash 0.6s ease-out forwards;
 }
 
 @keyframes grid-column-flash {

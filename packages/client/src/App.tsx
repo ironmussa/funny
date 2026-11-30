@@ -280,8 +280,9 @@ function useProjectsFallbackLoad() {
 }
 
 /**
- * The browser panel follows the active thread's session, detaching — never
- * closing — the previous one's. Whether it is open does not change with the thread.
+ * The browser panel follows the active thread's session (the grid selection
+ * while the grid is open), detaching — never closing — the previous one's.
+ * Whether it is open does not change with the thread.
  */
 function useBrowserPanelThreadSync(activeThreadId: string | null) {
   const syncBrowserThread = useBrowserPanelStore((s) => s.syncActiveThread);
@@ -484,7 +485,7 @@ export function App() {
   const browserPanelOpen = useBrowserPanelStore((s) => s.open);
   const browserPanelWidth = useBrowserPanelStore((s) => s.browserPanelWidth);
   const togglebrowserPanel = useBrowserPanelStore((s) => s.togglePanel);
-  useBrowserPanelThreadSync(activeThreadId);
+  useBrowserPanelThreadSync(effectiveId);
 
   // Register navigate so the store can trigger navigation (e.g. from toasts)
   useEffect(() => {

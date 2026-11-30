@@ -51,6 +51,20 @@ describe('BrowserControlBar', () => {
     expect(endBrowserSession).toHaveBeenCalled();
   });
 
+  test('renders nothing while a thread session is only being probed', () => {
+    // Switching threads attaches to the new thread's session, which may not
+    // exist: the controls must not flash before the runner answers.
+    useBrowserPanelStore.setState({
+      sessionId: 'thread:t1',
+      sessionThreadId: 't1',
+      sessionStatus: 'attaching',
+    });
+    const { container } = render(<BrowserControlBar />);
+    expect(container).toBeEmptyDOMElement();
+    act(() => useBrowserPanelStore.setState({ sessionStatus: 'ready' }));
+    expect(screen.getByTestId('browser-panel-control-bar')).toBeInTheDocument();
+  });
+
   test('renders nothing without a session', () => {
     const { container } = render(<BrowserControlBar />);
     expect(container).toBeEmptyDOMElement();

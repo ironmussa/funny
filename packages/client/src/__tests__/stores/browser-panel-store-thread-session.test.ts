@@ -13,7 +13,6 @@ interface BrowserPanelMocks {
   close: Mock<(...args: any[]) => any>;
   navigate: Mock<(...args: any[]) => any>;
   input: Mock<(...args: any[]) => any>;
-  urlThreadId: string | null;
 }
 
 const mocks = ((): BrowserPanelMocks => ({
@@ -21,7 +20,6 @@ const mocks = ((): BrowserPanelMocks => ({
   close: vi.fn(),
   navigate: vi.fn(),
   input: vi.fn(),
-  urlThreadId: null,
 }))();
 
 mock.module('@/lib/browser-session-client', () => ({
@@ -33,7 +31,6 @@ mock.module('@/lib/browser-session-client', () => ({
   },
 }));
 mock.module('@/lib/browser-session-frames', () => ({ clearLatestFrame: vi.fn() }));
-mock.module('@/stores/thread-store', () => ({ getUrlThreadId: () => mocks.urlThreadId }));
 
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
@@ -46,18 +43,18 @@ describe('browser panel thread sessions', () => {
     mocks.navigate.mockClear();
     mocks.close.mockClear();
     mocks.input.mockClear();
-    mocks.urlThreadId = null;
   });
 
-  test('opening a URL on a thread uses the thread session id', async () => {
-    mocks.urlThreadId = 't1';
+  // The panel follows the grid selection too, where the URL names no thread.
+  test('opening a URL on the followed thread uses the thread session id', async () => {
+    useBrowserPanelStore.setState({ panelThreadId: 't1' });
     await store().openBrowserSession('https://example.com');
     expect(store().sessionId).toBe('thread:t1');
     expect(store().sessionThreadId).toBe('t1');
     expect(mocks.open).toHaveBeenCalledWith('thread:t1', 'https://example.com');
   });
 
-  test.each(['spawning', 'disconnected', 'too-many-sessions'] as const)(
+  test.each(['spawning', 'attaching', 'disconnected', 'too-many-sessions'] as const)(
     'Go reopens the same session while %s instead of only navigating',
     async (sessionStatus) => {
       useBrowserPanelStore.setState({
@@ -77,7 +74,7 @@ describe('browser panel thread sessions', () => {
   );
 
   test('a failed open leaves spawning and Go can retry', async () => {
-    mocks.urlThreadId = 't1';
+    useBrowserPanelStore.setState({ panelThreadId: 't1' });
     mocks.open.mockImplementationOnce(() => {
       throw new Error('Connection unavailable');
     });
@@ -88,6 +85,13 @@ describe('browser panel thread sessions', () => {
     expect(store().sessionStatus).toBe('spawning');
     expect(store().sessionError).toBeNull();
     expect(mocks.open).toHaveBeenCalledTimes(2);
+  });
+
+  test('attaching probes the thread session without claiming it is spawning', async () => {
+    await store().attachThreadSession('t1');
+    expect(store().sessionId).toBe('thread:t1');
+    expect(store().sessionStatus).toBe('attaching');
+    expect(mocks.open).toHaveBeenCalledWith('thread:t1', '');
   });
 
   test('a failed attach leaves spawning', async () => {
@@ -106,7 +110,7 @@ describe('browser panel thread sessions', () => {
   });
 
   test('closing the panel detaches a thread session instead of closing it', async () => {
-    mocks.urlThreadId = 't1';
+    useBrowserPanelStore.setState({ panelThreadId: 't1' });
     useBrowserPanelStore.setState({ open: true });
     await store().openBrowserSession('https://example.com');
     store().closePanel();

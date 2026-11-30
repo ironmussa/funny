@@ -78,6 +78,7 @@ type BrowserSessionDialog = NonNullable<WSBrowserSessionDialogData['dialog']>;
 type SessionStatus =
   | 'idle' // No session
   | 'spawning' // Open request sent, waiting for `ready`
+  | 'attaching' // Attach-only probe for a thread's session: `ready` if it exists, `not_found` if not
   | 'ready' // Receiving frames
   | 'disconnected' // Session ended (closed, error, runner restart)
   | 'too-many-sessions'; // Runner rejected — over the cap
@@ -648,9 +649,8 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
         return;
       }
 
-      // On a thread, the session is the thread's — shared with its agent.
-      const { getUrlThreadId } = await import('@/stores/thread-store');
-      const threadId = state.sessionThreadId ?? getUrlThreadId();
+      // On a thread (the one the panel follows), the session is the thread's — shared with its agent.
+      const threadId = state.sessionThreadId ?? state.panelThreadId ?? null;
       const sessionId = state.sessionId ?? newPanelSessionId(threadId);
 
       set({
@@ -696,7 +696,9 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
       set({
         sessionId,
         sessionThreadId: threadId,
-        sessionStatus: 'spawning',
+        // Not 'spawning': the thread may have no session, and the session's
+        // controls must not flash before the runner answers `not_found`.
+        sessionStatus: 'attaching',
         sessionError: null,
         tool: 'browse',
         inspectActive: false,

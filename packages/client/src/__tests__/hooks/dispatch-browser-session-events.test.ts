@@ -11,6 +11,8 @@ import { useBrowserLiveThreadsStore } from '@/stores/browser-live-threads-store'
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 const SESSION = 'thread:t1';
+// Some tests replace this action; `reset()` restores state, not actions.
+const realAttachThreadSession = useBrowserPanelStore.getState().attachThreadSession;
 
 function attachingTo(sessionId: string, fields: { url?: string; loadedUrl?: string | null } = {}) {
   useBrowserPanelStore.setState({
@@ -22,6 +24,7 @@ function attachingTo(sessionId: string, fields: { url?: string; loadedUrl?: stri
 }
 
 afterEach(() => {
+  useBrowserPanelStore.setState({ attachThreadSession: realAttachThreadSession });
   useBrowserPanelStore.getState().reset();
   useBrowserLiveThreadsStore.setState({ byThread: {} });
 });
@@ -183,5 +186,30 @@ describe('browser-session:closed', () => {
     dispatchBrowserSessionEvent('browser-session:closed', { sessionId: SESSION, reason: 'user' });
 
     expect(useBrowserPanelStore.getState().sessionStatus).toBe('disconnected');
+  });
+});
+
+describe('browser-session:agent-opened', () => {
+  test('attaches when the agent opens a browser on the thread the panel follows (grid: no URL thread)', () => {
+    useBrowserPanelStore.setState({ panelThreadId: 't1' });
+    dispatchBrowserSessionEvent('browser-session:agent-opened', {
+      sessionId: SESSION,
+      threadId: 't1',
+      url: 'https://example.com/',
+    });
+    const s = useBrowserPanelStore.getState();
+    expect(s.open).toBe(true);
+    expect(s.sessionId).toBe(SESSION);
+    expect(s.sessionThreadId).toBe('t1');
+  });
+
+  test('leaves the panel alone for a thread it does not follow', () => {
+    useBrowserPanelStore.setState({ panelThreadId: 't2' });
+    dispatchBrowserSessionEvent('browser-session:agent-opened', {
+      sessionId: SESSION,
+      threadId: 't1',
+      url: 'https://example.com/',
+    });
+    expect(useBrowserPanelStore.getState().sessionId).toBeNull();
   });
 });

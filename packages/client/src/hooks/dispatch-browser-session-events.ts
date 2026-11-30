@@ -28,7 +28,6 @@ import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session
 import { useBrowserLiveThreadsStore } from '@/stores/browser-live-threads-store';
 import { forgetOwnCloses, takeOwnClose, useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useBrowserPointerStore } from '@/stores/browser-pointer-store';
-import { getUrlThreadId } from '@/stores/thread-store';
 
 const log = createClientLogger('browser-session');
 
@@ -119,7 +118,9 @@ const BROWSER_SESSION_HANDLERS = new Map<string, (data: any) => void>(
 
     'browser-session:agent-opened': (d: { sessionId: string; threadId: string; url: string }) => {
       useBrowserLiveThreadsStore.getState().markOpen(d.threadId);
-      useBrowserPanelStore.getState().handleAgentOpened(d.sessionId, d.threadId, getUrlThreadId());
+      // The thread the panel follows: the URL's, or the grid selection while the grid is open.
+      const panel = useBrowserPanelStore.getState();
+      panel.handleAgentOpened(d.sessionId, d.threadId, panel.panelThreadId ?? null);
     },
 
     'browser-session:controller': (d: { sessionId: string; controller: 'agent' | 'user' }) =>

@@ -48,6 +48,9 @@ export function BrowserControlBar() {
   const dialog = useBrowserPanelStore((s) => s.dialog);
   const setUserControl = useBrowserPanelStore((s) => s.setUserControl);
   const hasSession = useBrowserPanelStore((s) => !!s.sessionId);
+  // A thread's session is only probed until the runner answers: it may not exist.
+  const attaching = useBrowserPanelStore((s) => s.sessionStatus === 'attaching');
+  if (attaching && !dialog) return null;
   if (!sessionThreadId && !dialog && !hasSession) return null;
 
   return (

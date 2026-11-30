@@ -267,6 +267,44 @@ describe('PullRequestsTab', () => {
     });
   });
 
+  test('the search row narrows the loaded pull requests without asking GitHub again', async () => {
+    apiMock.githubPRs.mockReturnValue(
+      okAsync({
+        prs: [
+          makePR({ title: 'feat: gemini provider' }),
+          makePR({
+            number: 52,
+            title: 'docs: readme',
+            html_url: 'https://github.com/acme/repo/pull/52',
+            head: { ref: 'other-branch', label: 'acme:other-branch' },
+          }),
+        ],
+        hasMore: false,
+        owner: 'acme',
+        repo: 'repo',
+      }),
+    );
+    renderWithProviders(
+      <ThreadProvider threadId="thread-pr">
+        <PullRequestsTab visible />
+      </ThreadProvider>,
+    );
+    expect(await screen.findByTestId('pr-item-52')).toBeInTheDocument();
+    const calls = apiMock.githubPRs.mock.calls.length;
+
+    fireEvent.change(screen.getByTestId('prs-search-input'), { target: { value: 'readm' } });
+    expect(screen.getByTestId('pr-item-52')).toBeInTheDocument();
+    expect(screen.getAllByTestId(/^pr-item-\d+$/)).toHaveLength(1);
+    expect(screen.getByTestId('prs-search-count')).toHaveTextContent('1/2');
+
+    fireEvent.change(screen.getByTestId('prs-search-input'), {
+      target: { value: 'nothing-like-this' },
+    });
+    expect(await screen.findByText('No pull requests match these filters')).toBeInTheDocument();
+    expect(apiMock.githubPRs.mock.calls.length).toBe(calls);
+    expect(apiMock.githubPRsSearch).not.toHaveBeenCalled();
+  });
+
   test('loads open pull requests by default without branch toolbar controls', async () => {
     apiMock.githubPRs.mockReturnValue(
       okAsync({

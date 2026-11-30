@@ -469,7 +469,8 @@
       "rebaseAndMerge": "Rebase y merge",
       "rebaseHint": "Rebasar los commits sobre la base",
       "lastCommitBy": "Último commit por",
-      "mergeFailed": "Error al hacer merge del pull request"
+      "mergeFailed": "Error al hacer merge del pull request",
+      "searchPlaceholder": "Buscar pull requests…"
     },
     "ci": {
       "tab": "CI",
@@ -502,7 +503,8 @@
       "showLog": "Ver log",
       "hideLog": "Ocultar log",
       "loadingLog": "Cargando log…",
-      "logTruncated": "Mostrando las últimas líneas hasta el error"
+      "logTruncated": "Mostrando las últimas líneas hasta el error",
+      "searchPlaceholder": "Buscar ejecuciones…"
     },
     "issues": {
       "tab": "Issues",

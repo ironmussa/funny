@@ -2,7 +2,7 @@ import type { FileDiffSummary } from '@funny/shared';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { SearchBar } from '@/components/ui/search-bar';
+import type { SearchBarProps } from '@/components/ui/search-bar';
 import { TabsContent } from '@/components/ui/tabs';
 
 import { PRSummaryCard } from '../PRSummaryCard';
@@ -13,6 +13,7 @@ import {
   CommitDraftDialog,
   RebaseConflictBanner,
 } from './CommitDraftPanel';
+import { TabSearchRow } from './TabToolbar';
 
 interface ReviewChangesTabProps {
   /** Diff-load truncation info — surfaces the yellow banner when files were dropped. */
@@ -22,7 +23,7 @@ interface ReviewChangesTabProps {
   /** Pre-built PRSummaryCard props, or null to hide. */
   prSummary: ComponentProps<typeof PRSummaryCard> | null;
   /** SearchBar bundle for filtering the file list. */
-  search: ComponentProps<typeof SearchBar>;
+  search: SearchBarProps;
   toolbar: ComponentProps<typeof ChangesToolbar>;
   filesPanel: ComponentProps<typeof ChangesFilesPanel>;
   commitDraft: CommitDraftPanelProps;
@@ -65,9 +66,7 @@ export function ReviewChangesTabContent({
 
         {prSummary && <PRSummaryCard {...prSummary} />}
 
-        <div className="border-sidebar-border bg-background border-b px-2 py-1">
-          <SearchBar {...search} />
-        </div>
+        <TabSearchRow {...search} />
 
         <ChangesFilesPanel {...filesPanel} />
 

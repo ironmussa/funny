@@ -1,14 +1,7 @@
 import type { EnrichedGitHubIssue } from '@funny/shared';
 import { findTextSearchMatches, type TextSearchMatch } from '@funny/shared/lib/text-search';
 
-/** The words of a search, lowercased, with a leading `#` dropped (`#8` finds issue 8). */
-function searchWords(text: string): string[] {
-  return text
-    .toLowerCase()
-    .split(/\s+/)
-    .map((word) => word.replace(/^#/, ''))
-    .filter(Boolean);
-}
+import { fieldsMatchText, searchWords } from '@/lib/list-text-match';
 
 /**
  * True when every word of `text` appears somewhere in the issue's number,
@@ -19,17 +12,15 @@ export function issueMatchesText(
   issue: Pick<EnrichedGitHubIssue, 'number' | 'title' | 'labels' | 'user'>,
   text: string,
 ): boolean {
-  const words = searchWords(text);
-  if (words.length === 0) return true;
-  const haystack = [
-    String(issue.number),
-    issue.title,
-    ...issue.labels.map((label) => label.name),
-    issue.user?.login ?? '',
-  ]
-    .join(' ')
-    .toLowerCase();
-  return words.every((word) => haystack.includes(word));
+  return fieldsMatchText(
+    [
+      String(issue.number),
+      issue.title,
+      ...issue.labels.map((label) => label.name),
+      issue.user?.login,
+    ],
+    text,
+  );
 }
 
 /**

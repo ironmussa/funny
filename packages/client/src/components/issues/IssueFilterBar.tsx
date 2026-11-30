@@ -1,21 +1,10 @@
 import type { IssueFilterOptions, PRSortKey } from '@funny/shared';
-import {
-  CircleDot,
-  KanbanSquare,
-  Layers,
-  Milestone,
-  Search,
-  Tag,
-  User,
-  UserCheck,
-  X,
-} from 'lucide-react';
+import { CircleDot, KanbanSquare, Layers, Milestone, Tag, User, UserCheck, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { FilterMenu, SortMenu, type MultiSelectOption } from '@/components/ui/filter-menu';
-import { Input } from '@/components/ui/input';
 
 export type IssueState = 'open' | 'closed';
 
@@ -119,7 +108,7 @@ interface IssueFilterBarProps {
   onStateChange: (next: IssueState) => void;
   /** Shown before the filters: the select-all checkbox. */
   leading?: ReactNode;
-  /** What is typed in the search box (filters the loaded issues; Enter sends it as `search`). */
+  /** What is typed in the tab's search row; Clear empties it with the filters. */
   searchText: string;
   onSearchTextChange: (next: string) => void;
 }
@@ -173,12 +162,6 @@ export function IssueFilterBar({
       data-testid="issues-filter-bar"
     >
       {leading}
-      <IssueSearchInput
-        text={searchText}
-        onTextChange={onSearchTextChange}
-        submitted={value.search}
-        onSubmit={(search) => onChange({ ...value, search })}
-      />
       <SortMenu
         testId="issues-sort-trigger"
         value={value.sort}
@@ -283,66 +266,6 @@ export function IssueFilterBar({
           <X className="icon-xs" />
           {t('review.issues.filter.clear', 'Clear')}
         </Button>
-      )}
-    </div>
-  );
-}
-
-/**
- * The search box. Typing filters the loaded issues at once, by any part of a
- * word (the tab does that with `text`); Enter asks GitHub for the words, so
- * every issue of the repository is searched. There a part of a word is found in titles only; the body and comments match whole words.
- */
-function IssueSearchInput({
-  text,
-  onTextChange,
-  submitted,
-  onSubmit,
-}: {
-  text: string;
-  onTextChange: (next: string) => void;
-  /** The words GitHub was asked for (the `search` filter). */
-  submitted: string;
-  onSubmit: (search: string) => void;
-}) {
-  const { t } = useTranslation();
-  const clear = () => {
-    onTextChange('');
-    if (submitted) onSubmit('');
-  };
-  return (
-    <div className="border-input flex h-6 w-44 items-center gap-1.5 rounded-md border px-2">
-      <Search className="icon-xs text-muted-foreground shrink-0" />
-      <Input
-        variant="bare"
-        textSize="xs"
-        value={text}
-        onChange={(e) => onTextChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            onSubmit(text.trim());
-          } else if (e.key === 'Escape' && text) {
-            e.preventDefault();
-            clear();
-          }
-        }}
-        placeholder={t('review.issues.searchPlaceholder', 'Search issues…')}
-        aria-label={t('review.issues.searchPlaceholder', 'Search issues…')}
-        title={t('review.issues.searchHint', 'Enter searches every issue on GitHub')}
-        className="min-w-0 flex-1"
-        data-testid="issues-search"
-      />
-      {text && (
-        <button
-          type="button"
-          onClick={clear}
-          aria-label={t('common.clear', 'Clear')}
-          className="text-muted-foreground hover:text-foreground flex shrink-0"
-          data-testid="issues-search-clear"
-        >
-          <X className="icon-xs" />
-        </button>
       )}
     </div>
   );

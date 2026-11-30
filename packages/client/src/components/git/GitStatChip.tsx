@@ -14,12 +14,12 @@ export const GIT_STAT_CHIP_CLASS = 'flex shrink-0 items-center gap-0.5 text-2xs 
 export const GIT_STAT_ICON_CLASS = 'icon-xs';
 
 /**
- * The shadcn badge (secondary pill, at the dense cards' size) that holds git stat,
+ * The shadcn badge (`chip` pill, lighter than secondary, at the dense cards' size) that holds git stat,
  * PR, issue and factory chips, so the sidebar, kanban and factory board show
  * them the same way.
  */
 export function GitStatBadge(props: Omit<BadgeProps, 'variant' | 'size'>) {
-  return <Badge variant="secondary" size="stat-group" {...props} />;
+  return <Badge variant="chip" size="stat-group" {...props} />;
 }
 
 export function GitStatChip({

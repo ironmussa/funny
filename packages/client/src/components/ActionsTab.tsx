@@ -10,6 +10,7 @@ import { CommitHash } from '@/components/CommitHash';
 import { ListRowMenu } from '@/components/ListRowMenu';
 import { CheckIcon, MergeStatus, ReviewDecisionBadge } from '@/components/PRSummaryCard';
 import {
+  TabSearchRow,
   TabToolbar,
   TabToolbarExternalLink,
   TabToolbarRefresh,
@@ -32,6 +33,7 @@ import { fetchPRDetail } from '@/data/pull-requests/queries';
 import { createAnsiConverter } from '@/lib/ansi-to-html';
 import { sortChecks } from '@/lib/ci-checks';
 import {
+  actionRunMatchesText,
   canRerunFailed,
   EMPTY_ACTION_RUN_FILTERS,
   filterActionRuns,
@@ -80,6 +82,7 @@ export function ActionsTab({
   // `undefined` follows the pane's branch; a picked branch, or `null` for every branch, stays.
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [filters, setFilters] = useState<ActionRunFilters>(EMPTY_ACTION_RUN_FILTERS);
+  const [search, setSearch] = useState('');
   const branch = picked === undefined ? (currentBranch ?? null) : picked;
   const { page, loading, error, rateLimited } = useActionRuns(
     projectId || undefined,
@@ -102,8 +105,10 @@ export function ActionsTab({
     if (prNumber) void fetchPRDetail(projectId, prNumber, { force: true });
   };
   const allRuns = page?.runs ?? [];
-  const runs = filterActionRuns(allRuns, filters);
-  const filtered = hasActiveActionRunFilters(filters);
+  const runs = filterActionRuns(allRuns, filters).filter((run) =>
+    actionRunMatchesText(run, search),
+  );
+  const filtered = hasActiveActionRunFilters(filters) || search.trim() !== '';
   const actionsUrl = repoActionsUrl(allRuns);
 
   return (
@@ -146,6 +151,16 @@ export function ActionsTab({
       {prNumber ? (
         <PRChecksSection projectId={projectId} prNumber={prNumber} prUrl={prUrl} />
       ) : null}
+
+      <TabSearchRow
+        query={search}
+        onQueryChange={setSearch}
+        placeholder={t('review.actions.searchPlaceholder', 'Search runs…')}
+        totalMatches={runs.length}
+        resultLabel={search ? `${runs.length}/${allRuns.length}` : ''}
+        onClose={search ? () => setSearch('') : undefined}
+        testIdPrefix="actions-search"
+      />
 
       <RunList
         projectId={projectId}

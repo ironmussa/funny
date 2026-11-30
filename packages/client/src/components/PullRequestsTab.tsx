@@ -16,6 +16,7 @@ import {
 } from '@/components/pull-requests/PRFilterBar';
 import { PRRowMenu } from '@/components/pull-requests/PRRowMenu';
 import {
+  TabSearchRow,
   TabToolbar,
   TabToolbarExternalLink,
   TabToolbarRefresh,
@@ -37,6 +38,7 @@ import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { listRowClassName } from '@/lib/list-row-styles';
+import { fieldsMatchText } from '@/lib/list-text-match';
 import { shortTimeAgo } from '@/lib/thread-utils';
 import { cn, resolveThreadBranch } from '@/lib/utils';
 import {
@@ -403,6 +405,24 @@ function useSyncCurrentBranchPR(threadId: string | null | undefined, pr: GitHubP
   }, [threadId, prNumber, prUrl, prState]);
 }
 
+/**
+ * True when every word of `text` is in the pull request's number, title,
+ * branch, author or labels, as any part of a word. It filters the loaded pull
+ * requests while the user types.
+ */
+function prMatchesText(pr: GitHubPR, text: string): boolean {
+  return fieldsMatchText(
+    [
+      String(pr.number),
+      pr.title,
+      pr.head.ref,
+      pr.user?.login,
+      ...pr.labels.map((label) => label.name),
+    ],
+    text,
+  );
+}
+
 function splitByBranch(prs: GitHubPR[], branch: string | undefined) {
   const currentBranchPRs: GitHubPR[] = [];
   if (!branch) return { currentBranchPRs, otherPRs: prs };
@@ -489,7 +509,13 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
 
   const list = usePRList(visible, projectId);
   const { state, filters, searchMode, loading, refresh } = list;
-  const { currentBranchPRs, otherPRs, currentBranch } = useCurrentBranchPRs(list.items, projectId);
+  // Filters the loaded pull requests while typing; resets with the project.
+  const [search, setSearch] = useResettableState('', [projectId]);
+  const shownPRs = useMemo(
+    () => list.items.filter((pr) => prMatchesText(pr, search)),
+    [list.items, search],
+  );
+  const { currentBranchPRs, otherPRs, currentBranch } = useCurrentBranchPRs(shownPRs, projectId);
 
   const createThreadFromPRBranch = useCallback(
     (branch: string) => {
@@ -531,14 +557,24 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
         state={state}
         onStateChange={list.setState}
         repoInfo={list.repoInfo}
-        count={list.items.length}
+        count={shownPRs.length}
+      />
+
+      <TabSearchRow
+        query={search}
+        onQueryChange={setSearch}
+        placeholder={t('review.pullRequests.searchPlaceholder', 'Search pull requests…')}
+        totalMatches={shownPRs.length}
+        resultLabel={search ? `${shownPRs.length}/${list.items.length}` : ''}
+        onClose={search ? () => setSearch('') : undefined}
+        testIdPrefix="prs-search"
       />
 
       <PullRequestsContent
         loading={loading}
-        prCount={list.items.length}
+        prCount={shownPRs.length}
         error={list.error}
-        searchMode={searchMode}
+        searchMode={searchMode || search.trim() !== ''}
         state={state}
         onRefresh={refresh}
         currentBranchPRs={currentBranchPRs}

@@ -99,7 +99,9 @@ describe('PRSummaryCard', () => {
     );
 
     const mergeLine = screen.getByTestId('pr-summary-merge-info');
-    expect(mergeLine).toHaveTextContent('argenisleon wants to merge 2 commits into');
+    // The author is a chip (avatar and name), then the sentence.
+    expect(mergeLine).toHaveTextContent('argenisleon');
+    expect(mergeLine).toHaveTextContent('wants to merge 2 commits into');
     expect(mergeLine).toHaveTextContent('qa');
     expect(mergeLine).toHaveTextContent('from');
     expect(mergeLine).toHaveTextContent('feature/pr-branch');

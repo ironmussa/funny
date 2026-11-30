@@ -26,8 +26,13 @@ mock.module('../../../services/thread-sandboxes/sandbox-lifecycle.js', () => ({
 
 const { RunnerGrpcSessionRegistry } = await import('../../../services/grpc/session-registry.js');
 const { resetRunnerScopeCache } = await import('../../../services/runner-scope.js');
-const { cleanupFactoryWorktrees, freeRunBranchForRetry, sendFactoryFollowUp, stopFactoryThreads } =
-  await import('../../../services/factory/engine/factory-thread-requests.js');
+const {
+  cleanupFactoryWorktrees,
+  freeLaneBranch,
+  freeRunBranchForRetry,
+  sendFactoryFollowUp,
+  stopFactoryThreads,
+} = await import('../../../services/factory/engine/factory-thread-requests.js');
 const { FakeRunnerRequestPort } = await import('../../helpers/runner-port-fakes.js');
 const { createTestDb, seedProject, seedRunner, seedRunnerProjectAssignment, seedThread } =
   await import('../../helpers/test-db.js');
@@ -335,6 +340,87 @@ describe('factory thread requests', () => {
   // Issues #457, #483, #488: a retry archived the old thread but left its
   // worktree on the run's branch. The new thread was put on a branch named from
   // its title, and every later step was refused with 409 until a person removed it.
+  describe("freeing a lane's branch before its agent starts", () => {
+    const BRANCH = 'factory/finish/posthog';
+    const lane = { userId: 'alice', projectId: 'p1', branch: BRANCH };
+    const holder = (id: string, extra: Record<string, unknown> = {}) =>
+      seedThread(testDb.db, {
+        id,
+        projectId: 'p1',
+        userId: 'alice',
+        status: 'completed',
+        mode: 'worktree',
+        branch: BRANCH,
+        worktreePath: `/srv/wt/${id}`,
+        ...extra,
+      });
+    const answer = (body: unknown) => {
+      requests.response = {
+        status: 200,
+        headers: {},
+        body: JSON.stringify(body),
+        bodyEncoding: 'utf8',
+      };
+    };
+    const row = async (id: string) =>
+      (await testDb.db.select().from(threads).where(eq(threads.id, id)))[0]!;
+
+    test("removes the earlier thread's worktree with its local branch", async () => {
+      runner('r-alice', 'alice');
+      holder('t-old');
+      answer({ removed: true });
+
+      expect(await freeLaneBranch(ports(), lane)).toEqual([]);
+
+      expect(JSON.parse(String(requests.requests[0]!.request.body))).toMatchObject({
+        worktreePath: '/srv/wt/t-old',
+        branchName: BRANCH,
+        deleteBranch: true,
+        reason: 'factory-retried',
+      });
+      expect(await row('t-old')).toMatchObject({ worktreePath: null, branch: null });
+    });
+
+    test('commits no remote has stay on the local branch: only the folder goes', async () => {
+      runner('r-alice', 'alice');
+      holder('t-old');
+      answer({ removed: false, dirtyFileCount: 0, unpushedCommitCount: 11 });
+
+      expect(await freeLaneBranch(ports(), lane)).toEqual([]);
+
+      expect(requests.requests).toHaveLength(2);
+      const second = requests.requests[1]!.request;
+      expect(second.path).not.toBe('/api/worktrees/remove-unchanged');
+      expect(JSON.stringify(second)).not.toContain('"deleteBranch":true');
+      expect(await row('t-old')).toMatchObject({ worktreePath: null, branch: null });
+    });
+
+    test('a worktree with uncommitted files is kept and reported', async () => {
+      runner('r-alice', 'alice');
+      holder('t-old');
+      answer({ removed: false, dirtyFileCount: 2, unpushedCommitCount: 1 });
+
+      expect(await freeLaneBranch(ports(), lane)).toEqual([
+        {
+          threadId: 't-old',
+          worktreePath: '/srv/wt/t-old',
+          dirtyFileCount: 2,
+          unpushedCommitCount: 1,
+        },
+      ]);
+      expect(await row('t-old')).toMatchObject({ worktreePath: '/srv/wt/t-old', branch: BRANCH });
+    });
+
+    test('leaves a running thread and another branch alone', async () => {
+      runner('r-alice', 'alice');
+      holder('t-running', { status: 'running' });
+      holder('t-other', { branch: 'factory/finish/other' });
+
+      expect(await freeLaneBranch(ports(), lane)).toEqual([]);
+      expect(requests.requests).toHaveLength(0);
+    });
+  });
+
   describe('freeing the run branch for a retry', () => {
     const RUN_BRANCH = 'factory/issue-483-59664eba';
     const worktreeThread = (id: string, extra: Record<string, unknown> = {}) =>

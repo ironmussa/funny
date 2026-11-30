@@ -21,6 +21,7 @@ import {
   bottomPanelId,
   rightPanelId,
 } from './dockview/layout-ids';
+import { DockPanelVisibleContext } from './dockview/panel-visibility';
 import { dockviewThemeFor } from './dockview/theme';
 import type { BottomTabSpec, RightTabSpec } from './dockview/types';
 import { useLayoutBottomPaneSync } from './dockview/use-layout-bottom-pane-sync';
@@ -137,7 +138,10 @@ export function DockviewLayout({
   initialBrowserWidth = 480,
 }: DockviewLayoutProps) {
   const { resolvedTheme } = useTheme();
-  const { hosts, components, tabComponents } = usePanelHosts(STATIC_PANEL_IDS, DYNAMIC_PANEL_IDS);
+  const { hosts, visible, components, tabComponents } = usePanelHosts(
+    STATIC_PANEL_IDS,
+    DYNAMIC_PANEL_IDS,
+  );
   const apiRef = useRef<DockviewApi | null>(null);
 
   const isTabbedRight = !!(rightTabs && rightTabs.length > 0);
@@ -238,10 +242,14 @@ export function DockviewLayout({
         createPortal(right, hosts[PANEL_RIGHT])}
       {isTabbedRight &&
         rightTabs?.map((tab) => {
-          const host = hosts[rightPanelId(tab.id)];
-          // Every tab stays mounted (`renderer: 'always'`); only the active one
-          // is shown, so a hidden tab cannot paint over or take focus.
-          const active = (activeRightTab ?? rightTabs[0]?.id) === tab.id;
+          const hostId = rightPanelId(tab.id);
+          const host = hosts[hostId];
+          // Every tab stays mounted (`renderer: 'always'`); only the ones shown
+          // are visible, so a hidden tab cannot paint over or take focus. Each
+          // group of a split right pane shows its own active tab, so the
+          // panel's own visibility decides; the stored active tab is only the
+          // fallback until dockview has reported it.
+          const active = visible[hostId] ?? (activeRightTab ?? rightTabs[0]?.id) === tab.id;
           return host
             ? createPortal(
                 <div
@@ -251,7 +259,9 @@ export function DockviewLayout({
                   data-review-tab-content={tab.id}
                   data-testid={`review-tab-content-${tab.id}`}
                 >
-                  {tab.content}
+                  <DockPanelVisibleContext.Provider value={active}>
+                    {tab.content}
+                  </DockPanelVisibleContext.Provider>
                 </div>,
                 host,
                 tab.id,

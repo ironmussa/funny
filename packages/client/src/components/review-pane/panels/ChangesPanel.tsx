@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ActionsTab } from '@/components/ActionsTab';
 import { CommitGraphTab } from '@/components/CommitGraphTab';
+import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { IssuesTab } from '@/components/IssuesTab';
 import { PullRequestsTab } from '@/components/PullRequestsTab';
 
@@ -15,6 +16,7 @@ import { StashTab } from '../StashTab';
 export function ChangesPanel() {
   const { t } = useTranslation();
   const ctx = useReviewPaneContext();
+  const changesShown = useDockPanelVisible(ctx.reviewSubTab === 'changes');
 
   return (
     <div className="flex h-full w-full flex-col text-xs">
@@ -28,7 +30,7 @@ export function ChangesPanel() {
                 prNumber: ctx.gitStatus.prNumber,
                 prUrl: ctx.gitStatus.prUrl ?? '',
                 prState: ctx.gitStatus.prState ?? 'OPEN',
-                visible: ctx.reviewSubTab === 'changes' && ctx.reviewPaneOpen,
+                visible: changesShown && ctx.reviewPaneOpen,
               }
             : null
         }
@@ -150,9 +152,10 @@ export function ChangesPanel() {
 /** Dockview panel: Graph — branch-graph history view. */
 export function GraphPanel() {
   const ctx = useReviewPaneContext();
+  const shown = useDockPanelVisible(ctx.reviewSubTab === 'graph');
   return (
     <div className="flex h-full w-full flex-col text-xs">
-      <CommitGraphTab visible={ctx.reviewSubTab === 'graph' && ctx.reviewPaneOpen} />
+      <CommitGraphTab visible={shown && ctx.reviewPaneOpen} />
     </div>
   );
 }
@@ -175,9 +178,10 @@ export function StashPanel() {
 /** Dockview panel: Pull Requests — self-contained. */
 export function PRsPanel() {
   const ctx = useReviewPaneContext();
+  const shown = useDockPanelVisible(ctx.reviewSubTab === 'prs');
   return (
     <div className="flex h-full w-full flex-col text-xs">
-      <PullRequestsTab visible={ctx.reviewSubTab === 'prs' && ctx.reviewPaneOpen} />
+      <PullRequestsTab visible={shown && ctx.reviewPaneOpen} />
     </div>
   );
 }
@@ -185,6 +189,7 @@ export function PRsPanel() {
 /** Dockview panel: Actions — the repository's workflow runs, plus the PR's checks. */
 export function ActionsPanel() {
   const ctx = useReviewPaneContext();
+  const shown = useDockPanelVisible(ctx.reviewSubTab === 'ci');
   return (
     <div className="flex h-full w-full flex-col text-xs">
       <ActionsTab
@@ -192,7 +197,7 @@ export function ActionsPanel() {
         prNumber={ctx.gitStatus?.prNumber ?? undefined}
         prUrl={ctx.gitStatus?.prUrl ?? undefined}
         currentBranch={ctx.currentBranch}
-        visible={ctx.reviewSubTab === 'ci' && ctx.reviewPaneOpen}
+        visible={shown && ctx.reviewPaneOpen}
         readOnly={ctx.viewerReadOnly}
       />
     </div>
@@ -202,9 +207,10 @@ export function ActionsPanel() {
 /** Dockview panel: Issues — self-contained. */
 export function IssuesPanel() {
   const ctx = useReviewPaneContext();
+  const shown = useDockPanelVisible(ctx.reviewSubTab === 'issues');
   return (
     <div className="flex h-full w-full flex-col text-xs">
-      <IssuesTab visible={ctx.reviewSubTab === 'issues' && ctx.reviewPaneOpen} />
+      <IssuesTab visible={shown && ctx.reviewPaneOpen} />
     </div>
   );
 }

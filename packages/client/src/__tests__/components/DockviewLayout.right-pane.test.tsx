@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { RightTabSpec } from '@/components/dockview/types';
 import { DockviewLayout } from '@/components/DockviewLayout';
@@ -67,6 +67,11 @@ type MockDockviewPanel = {
   component: string;
   params?: { hostId?: string };
   group: MockDockviewGroup;
+  /** Whether the panel is the one its group shows (dockview's `isVisible`). */
+  isVisible: boolean;
+  onDidVisibilityChange: (listener: (e: { isVisible: boolean }) => void) => {
+    dispose: () => void;
+  };
   api: {
     isActive: boolean;
     close: ReturnType<typeof vi.fn>;
@@ -119,12 +124,18 @@ function createMockDockviewApi(): MockDockviewApi {
             : rightGroup;
         if (typeof options.initialWidth === 'number') group.width = options.initialWidth;
 
+        const listeners = new Set<(e: { isVisible: boolean }) => void>();
         const panel: MockDockviewPanel = {
           id: options.id,
           title: options.title ?? options.id,
           component: options.component,
           params: options.params,
           group,
+          isVisible: false,
+          onDidVisibilityChange: (listener) => {
+            listeners.add(listener);
+            return { dispose: () => listeners.delete(listener) };
+          },
           api: {
             isActive: false,
             close: vi.fn(() => {
@@ -136,11 +147,15 @@ function createMockDockviewApi(): MockDockviewApi {
             setActive: vi.fn(() => {
               for (const candidate of api.panels) candidate.api.isActive = false;
               panel.api.isActive = true;
+              showInGroup(api, panel);
             }),
           },
         };
+        visibilityListeners.set(panel, listeners);
 
         api.panels.push(panel);
+        // Like dockview, a new panel becomes the one its group shows.
+        showInGroup(api, panel);
         return panel;
       },
     ),
@@ -160,6 +175,39 @@ function createMockDockviewApi(): MockDockviewApi {
   };
 
   return api;
+}
+
+const visibilityListeners = new WeakMap<
+  MockDockviewPanel,
+  Set<(e: { isVisible: boolean }) => void>
+>();
+
+function setVisible(panel: MockDockviewPanel, isVisible: boolean) {
+  if (panel.isVisible === isVisible) return;
+  panel.isVisible = isVisible;
+  for (const listener of visibilityListeners.get(panel) ?? []) listener({ isVisible });
+}
+
+/** Makes `panel` the one its group shows, hiding the others of that group. */
+function showInGroup(api: MockDockviewApi, panel: MockDockviewPanel) {
+  for (const candidate of api.panels) {
+    if (candidate.group === panel.group) setVisible(candidate, candidate === panel);
+  }
+}
+
+/** Drags `panel` into a group of its own, as splitting the pane does. */
+function splitIntoNewGroup(api: MockDockviewApi, panel: MockDockviewPanel) {
+  const oldGroup = panel.group;
+  panel.group = {
+    width: oldGroup.width,
+    header: { hidden: false },
+    api: { setConstraints: vi.fn() },
+  };
+  showInGroup(api, panel);
+  const left = api.panels.find(
+    (candidate) => candidate.group === oldGroup && candidate.id.startsWith('right:'),
+  );
+  if (left) showInGroup(api, left);
 }
 
 function addPanelTo(
@@ -232,6 +280,33 @@ describe('DockviewLayout right pane', () => {
 
     expect(changesContent).toHaveAttribute('hidden');
     expect(graphContent).not.toHaveAttribute('hidden');
+  });
+
+  // Regression: splitting the review dock into two groups showed only the tab
+  // matching the stored active sub-tab, leaving the other group empty until its
+  // tab was clicked again (which then emptied the first group).
+  test('shows the active tab of every group when the review dock is split', async () => {
+    render(
+      <DockviewLayout
+        left={<div>Sidebar</div>}
+        center={<div>Thread</div>}
+        rightTabs={reviewTabs()}
+        activeRightTab="graph"
+        rightPaneOpen
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Commit history')).toBeInTheDocument();
+    });
+
+    const api = dockviewMock.api!;
+    act(() => splitIntoNewGroup(api, api.getPanel('right:changes')));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('review-tab-content-changes')).not.toHaveAttribute('hidden');
+      expect(screen.getByTestId('review-tab-content-graph')).not.toHaveAttribute('hidden');
+    });
   });
 
   // Regression: the open flag (`tool_panels.open.right`) persists synchronously while

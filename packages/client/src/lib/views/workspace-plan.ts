@@ -55,12 +55,14 @@ const EMPTY: ViewEntryPlan = { openDocks: [], closeDocks: [] };
  * from the inbox renders once with the new URL before the route sync clears
  * the inbox flag (`/analytics`, or the thread the user goes back to, while the
  * inbox is still the active view); that URL is not the inbox's and must not
- * overwrite it. A board's location names it (`/inbox`, `?left=inbox`).
+ * overwrite it. The same goes for the search view (`/list`): saved as the
+ * threads view's location, back from it would restore it and land on it again. A board's location names it (`/inbox`, `?left=inbox`).
  */
 export function locationBelongsToView(view: ComposedViewId, location: string): boolean {
   const [path = '', query = ''] = location.split('?');
   const r = parseRoute(path);
   if (
+    r.globalSearch ||
     r.analytics ||
     r.workflowsProjectId ||
     r.settingsPage ||
@@ -114,13 +116,25 @@ function keepsProjectScope(saved: string, current: string): boolean {
 }
 
 /**
+ * Whether `saved` may be restored as the location of `view`. A board view
+ * (kanban, factory, inbox) opens on its board: a thread that was open beside
+ * it is not brought back, or choosing the board would show that thread and
+ * the user would have to choose the board again.
+ */
+function restoresLocation(view: ViewDef, saved: string): boolean {
+  if (view.kind !== 'composed' || !view.board) return true;
+  return !parseRoute(saved.split('?')[0] ?? saved).threadId;
+}
+
+/**
  * What to do on entering a view. A single view does nothing (it shows no dock;
  * the open ones wait, hidden, for the next composed view). A composed view is
  * restored as it was left when it is entered from the view switcher or from a
  * single view; otherwise (a link, a card, back / forward, a first visit) the
  * URL wins and only the docks it does not accept close. The saved location
  * is not restored when it would change the project scope the view was
- * entered with (`keepsProjectScope`); its docks still are.
+ * entered with (`keepsProjectScope`), nor when it is a thread beside a board
+ * (`restoresLocation`); its docks still are.
  */
 export function planViewEntry(e: ViewEntry): ViewEntryPlan {
   if (e.to.kind !== 'composed') return EMPTY;
@@ -148,6 +162,7 @@ export function planViewEntry(e: ViewEntry): ViewEntryPlan {
   if (
     (e.fromSwitcher || e.atHome) &&
     saved.location !== e.location &&
+    restoresLocation(e.to, saved.location) &&
     keepsProjectScope(saved.location, e.location)
   ) {
     plan.navigateTo = saved.location;

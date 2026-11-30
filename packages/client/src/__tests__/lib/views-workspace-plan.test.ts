@@ -45,7 +45,9 @@ describe('planViewEntry', () => {
     });
   });
 
-  test('leave the factory and come back: same thread, docks and sub-tab', () => {
+  // Regression: choosing the kanban brought back the thread open beside it, and
+  // the board only showed on a second click.
+  test('leave the factory and come back: the board, with its docks and sub-tab', () => {
     const plan = planViewEntry(
       entry({
         saved: {
@@ -58,7 +60,6 @@ describe('planViewEntry', () => {
       }),
     );
     expect(plan).toEqual({
-      navigateTo: '/projects/p/threads/t?left=factory',
       openDocks: ['review', 'terminal'],
       closeDocks: ['tests'],
       reviewSubTab: 'ci',
@@ -179,14 +180,15 @@ describe('planViewEntry', () => {
       expect(plan.navigateTo).toBeUndefined();
     });
 
-    test('a thread of the picked project comes back', () => {
+    test('a thread of the picked project does not come back either: the board opens', () => {
       const plan = planViewEntry(
         entry({
           location: '/projects/p/factory',
           saved: saved('/projects/p/threads/t?left=factory'),
         }),
       );
-      expect(plan.navigateTo).toBe('/projects/p/threads/t?left=factory');
+      expect(plan.navigateTo).toBeUndefined();
+      expect(plan.openDocks).toEqual(['review']);
     });
 
     test('a board saved for one project does not narrow every project', () => {
@@ -205,6 +207,9 @@ describe('locationBelongsToView', () => {
   test('a URL that names a single view belongs to no composed view', () => {
     for (const url of [
       '/analytics?projects=p1',
+      // Regression: back from the search view went to it again.
+      '/list?origin=user&projects=p1',
+      '/projects/p1/list',
       '/projects/p1/workflows',
       '/preferences/general',
     ]) {

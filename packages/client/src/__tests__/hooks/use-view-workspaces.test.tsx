@@ -58,7 +58,8 @@ describe('useViewWorkspaces', () => {
     });
   });
 
-  test('leave the factory and come back: same thread and docks', async () => {
+  // Regression: choosing a board brought back the thread open beside it.
+  test('leave the factory and come back: its board, with the same docks', async () => {
     start('/scratch/t1?left=factory');
     await settle();
     act(() => useUIStore.getState().openPanel('review'));
@@ -70,10 +71,9 @@ describe('useViewWorkspaces', () => {
     await settle();
 
     act(() => go('/factory'));
-    await waitFor(() =>
-      expect(screen.getByTestId('location')).toHaveTextContent('/scratch/t1?left=factory'),
-    );
-    expect(useUIStore.getState().openPanels.right).toBe('review');
+    await waitFor(() => expect(useUIStore.getState().openPanels.right).toBe('review'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/factory');
+    expect(screen.getByTestId('location')).not.toHaveTextContent('/scratch/t1');
   });
 
   // The tests are a view of their own (opened from the global sidebar): the

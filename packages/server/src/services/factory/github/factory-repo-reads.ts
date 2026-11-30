@@ -27,6 +27,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { isString } from '../../../lib/value-guards.js';
 import { createFactoryBranchReads } from './factory-branch-reads.js';
 import type { FactoryIssueText } from './factory-issue-text.js';
+import { createFactoryLanePicks } from './factory-lane-picks.js';
 
 /** An issue as the factory admits it (`FactoryIssue`), with what a send checks. */
 export interface RepoIssue {
@@ -169,6 +170,7 @@ export function createFactoryRepoReads(
     },
 
     ...createFactoryBranchReads(repo, github, mergeTarget),
+    ...createFactoryLanePicks(repo, github),
 
     /** The commit a branch is at, and the verdict of its checks. */
     branchState(branch: string): ResultAsync<{ sha: string; ci: CiState }, GithubCallError> {

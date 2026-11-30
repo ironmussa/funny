@@ -105,6 +105,18 @@ export interface FactoryLaneView {
   /** When the lane was last found to contain its base's head (ISO), or null: never yet. */
   lastSyncedAt: string | null;
   finishPrNumber: number | null;
+  /** Building the finish pull request (D8): `idle` | `resolving` | `needs_human`. */
+  finishState: string;
+  /** The branch the finish pull request being built merges into. */
+  finishInto: string | null;
+  /** The lane's base, which `finishInto` does not contain. */
+  finishFrom: string | null;
+  finishThreadId: string | null;
+  /** When the agent turn the finish last judged ended. */
+  finishTurnAt: string | null;
+  finishAttempts: number;
+  finishStartedAt: string | null;
+  finishError: string | null;
   /** The other lanes this one conflicts with (D7); null until the daily check has run. */
   conflicts: FactoryLaneConflict[] | null;
   conflictsCheckedAt: string | null;
@@ -165,6 +177,30 @@ const syncView = (
   lastSyncedAt: row.lastSyncedAt ?? null,
 });
 
+/** Where building the lane's finish pull request stands (D8). */
+const finishView = (
+  row: Row,
+): Pick<
+  FactoryLaneView,
+  | 'finishState'
+  | 'finishInto'
+  | 'finishFrom'
+  | 'finishThreadId'
+  | 'finishTurnAt'
+  | 'finishAttempts'
+  | 'finishStartedAt'
+  | 'finishError'
+> => ({
+  finishState: row.finishState,
+  finishInto: row.finishInto ?? null,
+  finishFrom: row.finishFrom ?? null,
+  finishThreadId: row.finishThreadId ?? null,
+  finishTurnAt: row.finishTurnAt ?? null,
+  finishAttempts: row.finishAttempts,
+  finishStartedAt: row.finishStartedAt ?? null,
+  finishError: row.finishError ?? null,
+});
+
 /** What the cross-lane conflict check last stored on the lane. */
 const conflictsView = (
   row: Row,
@@ -186,6 +222,7 @@ const toView = (row: Row): FactoryLaneView => ({
   createdAt: row.createdAt,
   ...syncView(row),
   finishPrNumber: row.finishPrNumber ?? null,
+  ...finishView(row),
   ...conflictsView(row),
 });
 
@@ -420,6 +457,45 @@ export function createFactoryLanesRepository(
       ).map((rows) => rows.length > 0);
     },
 
+    /**
+     * Write `changes` and the new finish state only while the lane is active
+     * and its stored finish state is one of `from`: a compare-and-set
+     * (`factory-lane-finishing.ts` names the transitions). Resolves whether
+     * this call made the move.
+     */
+    moveFinish(
+      laneId: string,
+      move: { from: readonly string[]; to: string },
+      changes: Partial<
+        Pick<
+          Row,
+          | 'finishInto'
+          | 'finishFrom'
+          | 'finishThreadId'
+          | 'finishTurnAt'
+          | 'finishAttempts'
+          | 'finishStartedAt'
+          | 'finishError'
+          | 'finishPrNumber'
+        >
+      > = {},
+    ): ResultAsync<boolean, FactoryLanesError> {
+      return ResultAsync.fromPromise(
+        db
+          .update(factoryLanes)
+          .set({ ...changes, finishState: move.to })
+          .where(
+            and(
+              eq(factoryLanes.id, laneId),
+              eq(factoryLanes.state, 'active'),
+              inArray(factoryLanes.finishState, [...move.from]),
+            ),
+          )
+          .returning({ id: factoryLanes.id }),
+        storage,
+      ).map((rows) => rows.length > 0);
+    },
+
     /** Record (or clear) the pull request that merges the lane into the factory's branch. */
     setFinishPullRequest(
       laneId: string,
@@ -474,6 +550,14 @@ const EMPTY_LANE = {
   lastSyncedBaseSha: null,
   lastSyncedAt: null,
   finishPrNumber: null,
+  finishState: 'idle',
+  finishInto: null,
+  finishFrom: null,
+  finishThreadId: null,
+  finishTurnAt: null,
+  finishAttempts: 0,
+  finishStartedAt: null,
+  finishError: null,
   conflicts: null,
   conflictsCheckedAt: null,
   conflictsNote: null,

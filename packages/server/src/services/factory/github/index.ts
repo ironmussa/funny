@@ -8,6 +8,7 @@ export {
   nextBlockedCiStep,
 } from './factory-blocked-ci.js';
 export { type FactoryLaneBranches } from './factory-branch-reads.js';
+export { type LaneOwnCommit } from './factory-lane-picks.js';
 export { type WaitCiOptions, createFactoryCiActions } from './factory-ci-actions.js';
 export {
   type FactoryGithubPort,

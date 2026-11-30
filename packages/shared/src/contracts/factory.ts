@@ -1039,6 +1039,7 @@ export type FactoryFlowValidation =
       warnings: string[];
     };
 
+import type { FactoryLaneConflict } from './factory-lanes.js';
 import type { FactoryFlowInput } from './factory-triggers.js';
 
 export * from './factory-triggers.js';
@@ -1307,121 +1308,7 @@ export const factoryApprovalRequestInput = z
   .object({ projectId, requestId: z.string().min(1) })
   .strict();
 
-export type FactoryLaneState = 'active' | 'finished';
-
-export type FactoryLaneSyncState = 'idle' | 'merging' | 'resolving' | 'checking' | 'needs_human';
-
-/** One lane of a member's issue factory (openspec factory-lanes). */
-export interface FactoryLane {
-  id: string;
-  name: string;
-  /** The label an issue carries to select this lane (`<laneLabelPrefix><name>`). */
-  label: string;
-  branch: string;
-  /** The branch the lane starts from and syncs with; null: the factory's "merge into" branch. */
-  baseBranch: string | null;
-  /** The branch "Finish lane" merges it into; null: the factory's "Finish into" setting. */
-  finishBranch: string | null;
-  state: FactoryLaneState;
-  /** Runs admitted to this lane that have not ended (`#12` or `run-xxxx`). */
-  openRuns: string[];
-  /** Why the repository's workflows may not run for the lane's branch, or null. */
-  ciWarning: string | null;
-  createdAt: string;
-  syncState: FactoryLaneSyncState;
-  syncPrNumber: number | null;
-  syncPrUrl: string | null;
-  syncThreadId: string | null;
-  syncAttempts: number;
-  syncStartedAt: string | null;
-  syncError: string | null;
-  lastSyncedBaseSha: string | null;
-  /** When the lane was last found to contain its base's head (ISO), or null: never yet. */
-  lastSyncedAt: string | null;
-  finishPrNumber: number | null;
-  finishPrUrl: string | null;
-  /**
-   * The other lanes whose branch conflicts with this one's, and the paths
-   * (openspec factory-lanes D7); null until the daily check has run.
-   */
-  conflicts: FactoryLaneConflict[] | null;
-  conflictsCheckedAt: string | null;
-  /** Why the last check could not run (an old git on the runner), or null. */
-  conflictsNote: string | null;
-}
-
-/**
- * A lane as the factory view's lane filter shows it (openspec factory-lanes,
- * D10): every lane of the caller's factories, with or without loaded runs.
- */
-export type FactoryQueueLane = Pick<
-  FactoryLane,
-  | 'name'
-  | 'label'
-  | 'branch'
-  | 'baseBranch'
-  | 'finishBranch'
-  | 'state'
-  | 'ciWarning'
-  | 'syncState'
-  | 'syncPrNumber'
-  | 'syncPrUrl'
-  | 'syncThreadId'
-  | 'syncAttempts'
-  | 'syncError'
-  | 'lastSyncedAt'
-  | 'finishPrNumber'
-  | 'finishPrUrl'
-  | 'conflicts'
-  | 'conflictsNote'
-> & {
-  projectId: string;
-  /** Runs admitted to the lane that have not ended. */
-  openRunCount: number;
-  /** Runs of the lane that merged into its branch. */
-  mergedRunCount: number;
-  /** The lane's branch on GitHub, or `null` when the repository is not known. */
-  branchUrl: string | null;
-  /**
-   * The repository on GitHub (`https://github.com/<owner>/<repo>`), or `null`
-   * when it is not known: the base and finish branches link from it.
-   */
-  repoUrl: string | null;
-  /**
-   * The branch the lane syncs with: its own base, else the factory's "merge
-   * into" branch, else the repository's default branch; null when GitHub
-   * could not be read.
-   */
-  resolvedBaseBranch: string | null;
-  /**
-   * The branch "Finish lane" merges it into: its own, else the factory's
-   * "Finish into" setting, else its resolved base.
-   */
-  resolvedFinishBranch: string | null;
-  /**
-   * The lane's work is done and it has no final pull request yet: it is
-   * active, its sync is at rest, none of its runs is still open and at least
-   * one merged into it. "Finish lane" opens the pull request a person merges.
-   */
-  readyToFinish: boolean;
-};
-
-/** Another lane this one's merge conflicts with, and where. */
-export interface FactoryLaneConflict {
-  lane: string;
-  paths: string[];
-}
-
-export * from './factory-lane-sync.js';
-
-export interface FactoryLaneFinishResult {
-  lane: string;
-  branch: string;
-  /** The branch the pull request merges into. */
-  base: string;
-  prNumber: number;
-  prUrl: string;
-}
+export * from './factory-lanes.js';
 
 export const factoryLaneInput = z
   .object({ projectId, name: z.string().trim().min(1).max(128) })

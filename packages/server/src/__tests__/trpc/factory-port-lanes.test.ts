@@ -15,9 +15,21 @@ let testDb: ReturnType<typeof createTestDb>;
 let ids = 0;
 
 function makeFakeGithub(
-  opts: { existingPr?: number; contains?: boolean; unreadable?: boolean } = {},
+  opts: {
+    existingPr?: number;
+    contains?: boolean;
+    unreadable?: boolean;
+    /** The lane's own commits (`ownCommits`). */
+    own?: Array<{ sha: string; title: string }>;
+    /** The commit whose pick conflicts. */
+    conflictOn?: string;
+    /** The commits `factory/finish/<lane>` already carries (`pickedCommits`). */
+    carried?: string[];
+  } = {},
 ) {
   const opened: Array<{ head: string; base: string; title: string; body: string }> = [];
+  /** What was done to branches: `reset <branch> <sha>`, `pick <sha> onto <branch>`. */
+  const calls: string[] = [];
   let nextPr = opts.existingPr ?? 50;
   let openForHead: number | null = opts.existingPr ?? null;
 
@@ -33,9 +45,18 @@ function makeFakeGithub(
           ? errAsync({ kind: 'github', message: 'rate limited' } as never)
           : okAsync('sha-1'),
       branchContains: () => okAsync(opts.contains ?? true),
-      resetBranch: () => okAsync(undefined),
+      resetBranch: (branch, sha) => {
+        calls.push(`reset ${branch} ${sha}`);
+        return okAsync(undefined);
+      },
       mergeInto: () => okAsync('merged' as const),
       deleteBranch: () => okAsync(undefined),
+      ownCommits: () => okAsync(opts.own ?? []),
+      pickedCommits: () => okAsync(new Set<string>(opts.carried ?? [])),
+      cherryPick: (branch, sha) => {
+        calls.push(`pick ${sha} onto ${branch}`);
+        return okAsync(sha === opts.conflictOn ? ('conflict' as const) : ('picked' as const));
+      },
       openPullRequest: (input) => {
         opened.push(input);
         if (openForHead !== null) return okAsync(openForHead);
@@ -48,7 +69,7 @@ function makeFakeGithub(
     pullRequests: { prState: () => okAsync('open') } as never,
   };
 
-  return { github: github as FactoryGithubPort, opened };
+  return { github: github as FactoryGithubPort, opened, calls };
 }
 
 function makePort(github: FactoryGithubPort, woken: string[]) {
@@ -172,6 +193,9 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
       lastSyncedAt: null,
       finishPrNumber: null,
       finishPrUrl: null,
+      finishState: 'idle' as const,
+      finishThreadId: null,
+      finishError: null,
       readyToFinish: false,
     };
     const listed = (await port.queueLanes('alice'))._unsafeUnwrap();
@@ -191,6 +215,9 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         lastSyncedAt: null,
         finishPrNumber: null,
         finishPrUrl: null,
+        finishState: 'idle',
+        finishThreadId: null,
+        finishError: null,
         readyToFinish: false,
         baseBranch: null,
         finishBranch: null,
@@ -440,6 +467,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
       base: 'develop',
       prNumber: 50,
       prUrl: 'https://github.com/acme/app/pull/50',
+      resolving: false,
     });
     expect(opened).toHaveLength(1);
     expect(opened[0]!.head).toBe('feature/auth');
@@ -522,5 +550,91 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
 
     expect((await port.finishLane('alice', 'p1', 'docs'))._unsafeUnwrap().base).toBe('release');
     expect(opened[0]!.base).toBe('release');
+  });
+
+  test("finishLane picks only the lane's own commits onto a finish branch that lacks the lane's base", async () => {
+    const own = [
+      { sha: 'aaa111', title: 'fix: one' },
+      { sha: 'bbb222', title: 'fix: two' },
+    ];
+    // "qa" does not contain "develop", the branch the lane started from.
+    const { github, opened, calls } = makeFakeGithub({ contains: false, own });
+    const { settings, lanes, port } = makePort(github, []);
+    (await settings.save('alice', 'p1', { enabled: true, laneFinishBranch: 'qa' }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'posthog', branch: 'lane/posthog' }))._unsafeUnwrap();
+
+    const finished = (await port.finishLane('alice', 'p1', 'posthog'))._unsafeUnwrap();
+    expect(finished.base).toBe('qa');
+    expect(calls).toEqual([
+      'reset factory/finish/posthog sha-1',
+      'pick aaa111 onto factory/finish/posthog',
+      'pick bbb222 onto factory/finish/posthog',
+    ]);
+    // The pull request comes from the picked branch, and says why.
+    expect(opened[0]).toMatchObject({ head: 'factory/finish/posthog', base: 'qa' });
+    expect(opened[0]!.body).toContain("only the lane's own 2 commit(s)");
+  });
+
+  test('finishLane hands a pick that conflicts to the agent, and refuses another finish meanwhile', async () => {
+    const own = [
+      { sha: 'aaa111', title: 'fix: one' },
+      { sha: 'bbb222', title: 'fix: two' },
+    ];
+    const woken: string[] = [];
+    const { github, opened } = makeFakeGithub({ contains: false, own, conflictOn: 'bbb222' });
+    const { settings, lanes, port } = makePort(github, woken);
+    (await settings.save('alice', 'p1', { enabled: true, laneFinishBranch: 'qa' }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'posthog', branch: 'lane/posthog' }))._unsafeUnwrap();
+
+    const result = (await port.finishLane('alice', 'p1', 'posthog'))._unsafeUnwrap();
+    expect(result).toEqual({
+      lane: 'posthog',
+      branch: 'factory/finish/posthog',
+      base: 'qa',
+      prNumber: null,
+      prUrl: null,
+      resolving: true,
+      conflict: 'bbb222 fix: two',
+    });
+    expect(opened).toEqual([]);
+    const lane = (await lanes.find(factoryId, 'posthog'))._unsafeUnwrap()!;
+    expect(lane).toMatchObject({
+      finishState: 'resolving',
+      finishInto: 'qa',
+      finishFrom: 'develop',
+      finishPrNumber: null,
+    });
+    // The watcher starts the agent on its next tick.
+    expect(woken).toEqual([factoryId]);
+
+    const listed = (await port.queueLanes('alice'))._unsafeUnwrap();
+    expect(listed[0]).toMatchObject({ finishState: 'resolving', readyToFinish: false });
+
+    const again = (await port.finishLane('alice', 'p1', 'posthog'))._unsafeUnwrapErr();
+    expect(again.message).toContain("The factory's agent is building");
+  });
+
+  test('finishLane uses a finish branch that already carries every commit of the lane', async () => {
+    const own = [
+      { sha: 'aaa111', title: 'fix: one' },
+      { sha: 'bbb222', title: 'fix: two' },
+    ];
+    // A person settled the picks on factory/finish/posthog (with -x).
+    const { github, opened, calls } = makeFakeGithub({
+      contains: false,
+      own,
+      carried: ['aaa111', 'bbb222'],
+    });
+    const { settings, lanes, port } = makePort(github, []);
+    (await settings.save('alice', 'p1', { enabled: true, laneFinishBranch: 'qa' }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'posthog', branch: 'lane/posthog' }))._unsafeUnwrap();
+
+    const result = (await port.finishLane('alice', 'p1', 'posthog'))._unsafeUnwrap();
+    expect(result.resolving).toBe(false);
+    expect(calls).toEqual([]);
+    expect(opened[0]).toMatchObject({ head: 'factory/finish/posthog', base: 'qa' });
   });
 });

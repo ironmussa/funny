@@ -342,7 +342,9 @@ export const ACTIVITY_KINDS = {
       prNumber: z.number().int().optional(),
     }),
   },
-  // factory-lanes (D8): a lane's final pull request opened, or marked finished once merged.
+  // factory-lanes (D8): a lane's final pull request opened, or marked finished once merged;
+  // or, when "Finish into" lacks the lane's base, a pick that conflicted went to the
+  // agent (`resolving`) or to a person (`needs_human`).
   'factory.finish_lane': {
     scope: 'project',
     destructive: false,
@@ -351,8 +353,8 @@ export const ACTIVITY_KINDS = {
       lane: z.string().max(128),
       branch: z.string().max(256),
       base: z.string().max(256).optional(),
-      prNumber: z.number().int(),
-      stage: z.enum(['opened', 'finished']),
+      prNumber: z.number().int().optional(),
+      stage: z.enum(['opened', 'finished', 'resolving', 'needs_human']),
     }),
   },
   // factory-flow-bootstrap (D4): direct commit & push of generated flow config to the default branch.

@@ -5,6 +5,7 @@
  */
 import type {
   FactoryLane,
+  FactoryLaneFinishResult,
   FactoryLaneSyncResult,
   FactoryLaneSyncState,
 } from '@funny/shared/contracts/factory';
@@ -115,4 +116,33 @@ export function toastLaneSyncResult(result: FactoryLaneSyncResult, lane: string,
         ),
       );
   }
+}
+
+/**
+ * Tell the member what "Finish lane" did: the final pull request opened, or a
+ * lane commit conflicts with the finish branch and the factory's agent settles
+ * it (the pull request opens once it is done).
+ */
+export function toastLaneFinishResult(result: FactoryLaneFinishResult, t: TFunction) {
+  if (result.resolving) {
+    toast.info(
+      t(
+        'settings.projectFactoryLaneFinishResolving',
+        "Commit {{commit}} conflicts with {{base}}: the factory's agent is settling it on {{branch}}, and the final PR of lane {{name}} opens when it is done",
+        {
+          commit: result.conflict ?? '',
+          base: result.base,
+          branch: result.branch,
+          name: result.lane,
+        },
+      ),
+    );
+    return;
+  }
+  toast.success(
+    t('settings.projectFactoryLaneFinished', 'Opened finish PR #{{number}} for lane {{name}}', {
+      number: result.prNumber,
+      name: result.lane,
+    }),
+  );
 }

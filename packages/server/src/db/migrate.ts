@@ -2797,6 +2797,22 @@ const migrations: Migration[] = [
       await ctx().addColumn('user_profiles', 'desktop_frames_enabled', 'INTEGER NOT NULL', '1');
     },
   },
+  {
+    // Issue factory lanes: "Finish lane" picks the lane's own commits onto a
+    // "Finish into" branch that lacks the lane's base, with an agent for the
+    // picks that conflict (openspec factory-lanes, D8).
+    name: '152_factory_lane_finish_state',
+    async up() {
+      await ctx().addColumn('factory_lanes', 'finish_state', 'TEXT NOT NULL', "'idle'");
+      await ctx().addColumn('factory_lanes', 'finish_into', 'TEXT');
+      await ctx().addColumn('factory_lanes', 'finish_from', 'TEXT');
+      await ctx().addColumn('factory_lanes', 'finish_thread_id', 'TEXT');
+      await ctx().addColumn('factory_lanes', 'finish_turn_at', 'TEXT');
+      await ctx().addColumn('factory_lanes', 'finish_attempts', 'INTEGER NOT NULL', '0');
+      await ctx().addColumn('factory_lanes', 'finish_started_at', 'TEXT');
+      await ctx().addColumn('factory_lanes', 'finish_error', 'TEXT');
+    },
+  },
 ];
 
 /**

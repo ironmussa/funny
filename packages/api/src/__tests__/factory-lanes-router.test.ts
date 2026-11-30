@@ -49,6 +49,7 @@ function setup(opts: { capabilities?: Capability[]; factory?: Partial<FactoryPor
         base: 'main',
         prNumber: 42,
         prUrl: 'https://github.com/o/r/pull/42',
+        resolving: false,
       });
     },
     setLaneBranches: async (userId, input) => {

@@ -107,6 +107,10 @@ function world(
         state.calls.push(`delete ${branch}`);
         return okAsync(undefined);
       },
+      // A sync picks no commit: only "Finish lane" does.
+      ownCommits: () => okAsync([]),
+      pickedCommits: () => okAsync(new Set<string>()),
+      cherryPick: () => okAsync('empty' as const),
     },
     pullRequests: {
       ciState: () => okAsync(state.ci),

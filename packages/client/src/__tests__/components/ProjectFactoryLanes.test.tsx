@@ -85,6 +85,9 @@ const lane = (over: Partial<FactoryLane> = {}): FactoryLane => ({
   lastSyncedAt: null,
   finishPrNumber: null,
   finishPrUrl: null,
+  finishState: 'idle',
+  finishThreadId: null,
+  finishError: null,
   conflicts: null,
   conflictsCheckedAt: null,
   conflictsNote: null,
@@ -102,6 +105,7 @@ beforeEach(() => {
       base: 'main',
       prNumber: 42,
       prUrl: 'https://github.com/org/repo/pull/42',
+      resolving: false,
     }),
   );
   mocks.toastError = vi.fn();
@@ -340,5 +344,38 @@ describe('ProjectFactoryLanes', () => {
     );
     fireEvent.click(screen.getByTestId('settings-factory-lane-sync-billing'));
     await waitFor(() => expect(mocks[kind]).toHaveBeenCalledWith(text));
+  });
+
+  test('a finish whose pick conflicts says the agent settles it, not that a pull request opened', async () => {
+    mocks.lanes = [lane()];
+    mocks.finish = vi.fn(() =>
+      okAsync({
+        lane: 'billing',
+        branch: 'factory/finish/billing',
+        base: 'qa',
+        prNumber: null,
+        prUrl: null,
+        resolving: true,
+        conflict: 'bbb2222 fix: two',
+      }),
+    );
+    render(
+      <ProjectFactoryLanes
+        projectId="p1"
+        label="ready-for-agent"
+        laneLabelPrefix="feature:"
+        laneBranchPrefix="feature/"
+        laneFinishBranch="qa"
+        rowKey="k1"
+        onSave={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('settings-factory-lane-finish-billing'));
+    await waitFor(() =>
+      expect(mocks.toastInfo).toHaveBeenCalledWith(
+        "Commit bbb2222 fix: two conflicts with qa: the factory's agent is settling it on factory/finish/billing, and the final PR of lane billing opens when it is done",
+      ),
+    );
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
   });
 });

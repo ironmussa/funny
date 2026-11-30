@@ -411,6 +411,9 @@ function fakeGithub(
         return okAsync(laneSync.prNumbers?.[input.head] ?? 77);
       },
       deleteBranch: () => okAsync(undefined),
+      ownCommits: () => okAsync([]),
+      pickedCommits: () => okAsync(new Set<string>()),
+      cherryPick: () => okAsync('empty' as const),
     });
   }
   return port;

@@ -20,6 +20,7 @@ import {
   parseWorkflowInvocation,
   type WorkflowInvocation,
 } from '@/lib/workflow-invocation';
+import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useThreadStore } from '@/stores/thread-store';
@@ -506,6 +507,7 @@ function finishCreatedThread(
     return;
   }
   useThreadStore.setState({ selectedThreadId: threadId });
+  if (path) useBrowserPanelStore.getState().adoptComposeBrowser(threadId);
   cancel();
   if (path) navigate(path, { state });
 }

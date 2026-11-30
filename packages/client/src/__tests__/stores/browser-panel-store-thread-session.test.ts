@@ -302,4 +302,29 @@ describe('browser panel thread sessions', () => {
       expect(store().open).toBe(true);
     });
   });
+  describe('a thread created from the compose view', () => {
+    test('keeps the browser open that the compose view had open', () => {
+      store().syncActiveThread(null);
+      store().togglePanel();
+      expect(store().open).toBe(true);
+      store().adoptComposeBrowser('t-new');
+      store().syncActiveThread('t-new');
+      expect(store().open).toBe(true);
+    });
+
+    test('leaves it closed when the compose view had it closed', () => {
+      store().syncActiveThread(null);
+      store().adoptComposeBrowser('t-new');
+      store().syncActiveThread('t-new');
+      expect(store().open).toBe(false);
+    });
+
+    test("does not move another thread's browser to the new thread", () => {
+      store().syncActiveThread('t1');
+      store().togglePanel();
+      store().adoptComposeBrowser('t-new');
+      store().syncActiveThread('t-new');
+      expect(store().open).toBe(false);
+    });
+  });
 });

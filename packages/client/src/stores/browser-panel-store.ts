@@ -197,6 +197,12 @@ interface BrowserPanelState {
    * becomes active (`syncActiveThread` restores the remembered open state).
    */
   showThreadBrowser: (threadId: string) => void;
+  /**
+   * A thread was just created from the compose view: it keeps the panel as the
+   * compose view had it, so sending the first message does not close the
+   * browser (and lose where the user docked it).
+   */
+  adoptComposeBrowser: (threadId: string) => void;
   /** An agent opened its thread's session — surface it if that thread is active. */
   handleAgentOpened: (sessionId: string, threadId: string, activeThreadId: string | null) => void;
   setSessionViewport: (sessionId: string, width: number, height: number) => void;
@@ -751,6 +757,12 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
         if (!state.open) get().togglePanel();
         return;
       }
+      set({ openByThread: { ...state.openByThread, [threadKey(threadId)]: true } });
+    },
+
+    adoptComposeBrowser: (threadId) => {
+      const state = get();
+      if (state.panelThreadId || !state.open) return;
       set({ openByThread: { ...state.openByThread, [threadKey(threadId)]: true } });
     },
 

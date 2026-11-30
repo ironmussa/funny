@@ -1,6 +1,7 @@
 import type { DockviewApi } from 'dockview-react';
 import { type MutableRefObject, useCallback } from 'react';
 
+import { rememberDockPlacements, rememberedDockPosition } from './dock-placement';
 import {
   DEFAULT_DESKTOP_WIDTH,
   PANEL_BROWSER,
@@ -16,6 +17,7 @@ import type { LayoutPropRefs } from './use-layout-prop-refs';
 function closeSideDock(api: DockviewApi, panelId: string, suppressed: Set<string>): void {
   const panel = api.getPanel(panelId);
   if (!panel) return;
+  rememberDockPlacements(api, [panelId]);
   suppressed.add(panelId);
   panel.api.close();
 }
@@ -27,7 +29,8 @@ function closeSideDock(api: DockviewApi, panelId: string, suppressed: Set<string
  * Both are added with `direction: 'right', referencePanel: 'center'`, which
  * splits center's column horizontally; since the right group was added with an
  * ABSOLUTE 'right' direction (root level), a side dock slots between the
- * center column and the right group: [left | center | dock | right].
+ * center column and the right group: [left | center | dock | right]. A dock
+ * the user moved into another group goes back there (`dock-placement.ts`).
  */
 export function useSideDockOps(
   refs: Pick<LayoutPropRefs, 'browserTitleRef' | 'desktopTitleRef' | 'initialBrowserWidthRef'>,
@@ -41,7 +44,10 @@ export function useSideDockOps(
         id: PANEL_BROWSER,
         component: PANEL_BROWSER,
         title: browserTitleRef.current,
-        position: { direction: 'right', referencePanel: PANEL_CENTER },
+        position: rememberedDockPosition(api, PANEL_BROWSER) ?? {
+          direction: 'right',
+          referencePanel: PANEL_CENTER,
+        },
         // Read the stored width, not the mount-time ref: the browser opens per
         // thread, so it is closed and re-added on every thread switch and must
         // come back at the width the user last dragged it to.
@@ -61,7 +67,10 @@ export function useSideDockOps(
         id: PANEL_DESKTOP,
         component: PANEL_DESKTOP,
         title: desktopTitleRef.current,
-        position: { direction: 'right', referencePanel: PANEL_CENTER },
+        position: rememberedDockPosition(api, PANEL_DESKTOP) ?? {
+          direction: 'right',
+          referencePanel: PANEL_CENTER,
+        },
         initialWidth: readStoredSize(STORAGE_KEY_DESKTOP_WIDTH) ?? DEFAULT_DESKTOP_WIDTH,
       }),
     [desktopTitleRef],

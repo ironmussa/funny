@@ -12,7 +12,9 @@ import {
 } from '@/components/terminal/xterm-utils';
 import { showAgentNotification } from '@/hooks/use-notifications';
 import { sendTerminalRealtime } from '@/hooks/use-ws';
+import { editorFontFamily } from '@/lib/font-families';
 import { markMemoryPhase } from '@/lib/memory-phase';
+import { useSettingsStore } from '@/stores/settings-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 
 type TerminalStoreState = ReturnType<typeof useTerminalStore.getState>;
@@ -47,7 +49,8 @@ function createWebXterm(
   const terminal = new Terminal({
     cursorBlink: true,
     fontSize: codeFontSizePx,
-    fontFamily: '"JetBrains Mono", Menlo, Monaco, Consolas, "Courier New", monospace',
+    // Read at mount; later changes are applied by the component.
+    fontFamily: editorFontFamily(useSettingsStore.getState().monoFont),
     theme: getTerminalTheme(),
     scrollback: 5000,
     allowProposedApi: true,

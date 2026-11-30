@@ -1,7 +1,9 @@
 import {
   createClientPreferencesStore,
   type FontSizePreference,
+  type MonoFontPreference,
   type ThreadViewerPreference,
+  type UiFontPreference,
 } from '@funny/client-core/stores/preferences';
 import type { ToolPermission, UpdateProfileRequest } from '@funny/shared';
 import type { ProfileResponse } from '@funny/shared/contracts/profile';
@@ -10,7 +12,9 @@ import { create } from 'zustand';
 
 import { updateProfile } from '@/data/profile/actions';
 import { systemApi } from '@/lib/api/system';
+import { monoFontStack, uiFontStack } from '@/lib/font-families';
 import { clientComposition } from '@/platform/client-composition';
+import { applyWebFontFamilies } from '@/platform/web/font-family-effects';
 import { applyWebFontSize } from '@/platform/web/font-size-effects';
 
 export type { ToolPermission };
@@ -67,6 +71,8 @@ const DEFAULT_TOOL_PERMISSIONS: Record<string, ToolPermission> = Object.fromEntr
 );
 
 export type FontSize = FontSizePreference;
+export type UiFont = UiFontPreference;
+export type MonoFont = MonoFontPreference;
 
 const FONT_SIZE_VALUES: Record<FontSize, string> = {
   small: '13px',
@@ -194,6 +200,10 @@ function applyFontSize(size: FontSize) {
   );
 }
 
+function applyFontFamilies(uiFont: UiFont, monoFont: MonoFont) {
+  applyWebFontFamilies({ sans: uiFontStack(uiFont), mono: monoFontStack(monoFont) });
+}
+
 interface SettingsState {
   defaultEditor: Editor;
   useInternalEditor: boolean;
@@ -202,6 +212,10 @@ interface SettingsState {
   shellsLoaded: boolean;
   toolPermissions: Record<string, ToolPermission>;
   fontSize: FontSize;
+  /** Interface (sans) font; `theme` keeps the active theme's font. */
+  uiFont: UiFont;
+  /** Monospace font for code, diffs, editors and terminals. */
+  monoFont: MonoFont;
   notificationsEnabled: boolean;
   notificationSoundEnabled: boolean;
   /** `provider:model` keys hidden from the prompt input model picker. */
@@ -214,6 +228,8 @@ interface SettingsState {
   setUseInternalEditor: (use: boolean) => void;
   setTerminalShell: (shell: TerminalShell) => void;
   setFontSize: (size: FontSize) => void;
+  setUiFont: (font: UiFont) => void;
+  setMonoFont: (font: MonoFont) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setNotificationSoundEnabled: (enabled: boolean) => void;
   setPromptModelVisible: (combinedKey: string, visible: boolean) => void;
@@ -258,6 +274,8 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   shellsLoaded: false,
   toolPermissions: { ...DEFAULT_TOOL_PERMISSIONS },
   fontSize: initialPreferences.fontSize,
+  uiFont: initialPreferences.uiFont,
+  monoFont: initialPreferences.monoFont,
   notificationsEnabled: initialPreferences.notificationsEnabled,
   notificationSoundEnabled: initialPreferences.notificationSoundEnabled,
   hiddenPromptModels: initialPreferences.hiddenPromptModels,
@@ -294,6 +312,12 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   },
   setFontSize: (size) => {
     portablePreferences.getState().setFontSize(size);
+  },
+  setUiFont: (font) => {
+    portablePreferences.getState().setUiFont(font);
+  },
+  setMonoFont: (font) => {
+    portablePreferences.getState().setMonoFont(font);
   },
   setThreadViewer: (viewer) => {
     portablePreferences.getState().setThreadViewer(viewer);
@@ -339,15 +363,21 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
 portablePreferences.subscribe((preferences, previous) => {
   useSettingsStore.setState({
     fontSize: preferences.fontSize,
+    uiFont: preferences.uiFont,
+    monoFont: preferences.monoFont,
     threadViewer: preferences.threadViewer,
     notificationsEnabled: preferences.notificationsEnabled,
     notificationSoundEnabled: preferences.notificationSoundEnabled,
     hiddenPromptModels: preferences.hiddenPromptModels,
   });
   if (preferences.fontSize !== previous.fontSize) applyFontSize(preferences.fontSize);
+  if (preferences.uiFont !== previous.uiFont || preferences.monoFont !== previous.monoFont) {
+    applyFontFamilies(preferences.uiFont, preferences.monoFont);
+  }
 });
 
 // CSS mutation remains an intentionally renderer-specific effect.
 applyFontSize(initialPreferences.fontSize);
+applyFontFamilies(initialPreferences.uiFont, initialPreferences.monoFont);
 
 export { editorLabels };

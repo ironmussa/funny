@@ -2,6 +2,7 @@ import { Editor } from '@monaco-editor/react';
 import { useTheme } from 'next-themes';
 
 import '@/lib/monaco-setup';
+import { editorFontFamily } from '@/lib/font-families';
 import { defineFunnyDarkTheme, monacoThemeFor } from '@/lib/monaco-theme';
 import { useSettingsStore, EDITOR_FONT_SIZE_PX } from '@/stores/settings-store';
 
@@ -20,6 +21,7 @@ export function ShellEditor({
 }) {
   const { resolvedTheme } = useTheme();
   const codeFontSizePx = EDITOR_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
+  const codeFontFamily = editorFontFamily(useSettingsStore((s) => s.monoFont));
   const monacoTheme = monacoThemeFor(resolvedTheme);
   const lineCount = Math.max(value.split('\n').length, 3);
   const height = Math.min(Math.max(lineCount * 22 + 16, 100), 400);
@@ -36,7 +38,7 @@ export function ShellEditor({
         options={{
           minimap: { enabled: false },
           fontSize: codeFontSizePx,
-          fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+          fontFamily: codeFontFamily,
           lineNumbers: 'off',
           glyphMargin: false,
           folding: false,

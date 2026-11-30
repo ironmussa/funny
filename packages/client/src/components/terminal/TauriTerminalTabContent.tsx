@@ -11,6 +11,7 @@ import {
   writeAndRepaintTerminal,
 } from '@/components/terminal/xterm-utils';
 import { useStableCallback } from '@/hooks/use-stable-callback';
+import { editorFontFamily } from '@/lib/font-families';
 import { markMemoryPhase } from '@/lib/memory-phase';
 import { cn } from '@/lib/utils';
 import { useSettingsStore, EDITOR_FONT_SIZE_PX } from '@/stores/settings-store';
@@ -43,6 +44,7 @@ export function TauriTerminalTabContent({
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ terminal: any; fitAddon: any } | null>(null);
   const codeFontSizePx = EDITOR_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
+  const codeFontFamily = editorFontFamily(useSettingsStore((s) => s.monoFont));
   useThemeSync(termRef);
 
   // The effect cleanup cancels the pending RAF and invokes the deferred terminal teardown closure.
@@ -64,7 +66,7 @@ export function TauriTerminalTabContent({
       const terminal = new Terminal({
         cursorBlink: true,
         fontSize: codeFontSizePx,
-        fontFamily: '"JetBrains Mono", Menlo, Monaco, Consolas, "Courier New", monospace',
+        fontFamily: codeFontFamily,
         theme: getTerminalTheme(),
         scrollback: 5000,
         allowProposedApi: true,
@@ -165,6 +167,14 @@ export function TauriTerminalTabContent({
       termRef.current.fitAddon.fit();
     }
   }, [codeFontSizePx]);
+
+  // Sync font family when the setting changes
+  useEffect(() => {
+    if (termRef.current) {
+      termRef.current.terminal.options.fontFamily = codeFontFamily;
+      termRef.current.fitAddon.fit();
+    }
+  }, [codeFontFamily]);
 
   return (
     <div

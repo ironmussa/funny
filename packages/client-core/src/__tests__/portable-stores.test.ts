@@ -73,6 +73,27 @@ describe('portable client stores', () => {
     store.dispose();
   });
 
+  test('loads, writes and syncs the interface and monospace font choices', () => {
+    const host = createInMemoryPlatform({
+      storage: {
+        [PREFERENCE_KEYS.uiFont]: 'noto',
+        [PREFERENCE_KEYS.monoFont]: 'not-a-font',
+      },
+    });
+    const store = createClientPreferencesStore({
+      storage: host.platform.storage,
+      diagnostics: host.platform.diagnostics,
+      defaultHiddenPromptModels: () => [],
+    });
+    // An unknown stored value falls back to the theme's font.
+    expect(store.getState()).toMatchObject({ uiFont: 'noto', monoFont: 'theme' });
+    store.getState().setMonoFont('geist-mono');
+    expect(host.controls.storageSnapshot()[PREFERENCE_KEYS.monoFont]).toBe('geist-mono');
+    host.controls.setStorage(PREFERENCE_KEYS.uiFont, 'system');
+    expect(store.getState().uiFont).toBe('system');
+    store.dispose();
+  });
+
   test('opens, probes, resets, and disposes the circuit breaker deterministically', async () => {
     const timers = new Map<number, () => void>();
     let nextTimer = 1;

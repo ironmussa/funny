@@ -4,9 +4,27 @@ import { createStore } from './vanilla-store';
 
 export type FontSizePreference = 'small' | 'default' | 'large';
 export type ThreadViewerPreference = 'virtual' | 'frozen';
+/** Interface (sans) font. `theme` keeps the font the active theme declares. */
+export const UI_FONT_PREFERENCES = ['theme', 'geist', 'noto', 'system'] as const;
+export type UiFontPreference = (typeof UI_FONT_PREFERENCES)[number];
+/** Monospace font (code, diffs, editors, terminals). `theme` keeps the theme's font. */
+export const MONO_FONT_PREFERENCES = [
+  'theme',
+  'jetbrains-mono',
+  'geist-mono',
+  'noto-sans-mono',
+  'system',
+] as const;
+export type MonoFontPreference = (typeof MONO_FONT_PREFERENCES)[number];
+
+function parseChoice<T extends string>(choices: readonly T[], raw: string | null): T {
+  return choices.find((choice) => choice === raw) ?? choices[0];
+}
 
 export const PREFERENCE_KEYS = {
   fontSize: 'funny_font_size',
+  uiFont: 'funny_ui_font',
+  monoFont: 'funny_mono_font',
   threadViewer: 'funny_thread_viewer',
   notificationsEnabled: 'funny_notifications_enabled',
   notificationSoundEnabled: 'funny_notifications_sound',
@@ -16,11 +34,15 @@ export const PREFERENCE_KEYS = {
 
 export interface ClientPreferencesState {
   fontSize: FontSizePreference;
+  uiFont: UiFontPreference;
+  monoFont: MonoFontPreference;
   threadViewer: ThreadViewerPreference;
   notificationsEnabled: boolean;
   notificationSoundEnabled: boolean;
   hiddenPromptModels: string[];
   setFontSize(value: FontSizePreference): void;
+  setUiFont(value: UiFontPreference): void;
+  setMonoFont(value: MonoFontPreference): void;
   setThreadViewer(value: ThreadViewerPreference): void;
   setNotificationsEnabled(value: boolean): void;
   setNotificationSoundEnabled(value: boolean): void;
@@ -72,6 +94,14 @@ export function createClientPreferencesStore(options: {
       fontSizeRaw === 'small' || fontSizeRaw === 'large' || fontSizeRaw === 'default'
         ? fontSizeRaw
         : 'default',
+    uiFont: parseChoice(
+      UI_FONT_PREFERENCES,
+      safeRead(storage, diagnostics, PREFERENCE_KEYS.uiFont),
+    ),
+    monoFont: parseChoice(
+      MONO_FONT_PREFERENCES,
+      safeRead(storage, diagnostics, PREFERENCE_KEYS.monoFont),
+    ),
     threadViewer: threadViewerRaw === 'frozen' ? 'frozen' : 'virtual',
     notificationsEnabled:
       safeRead(storage, diagnostics, PREFERENCE_KEYS.notificationsEnabled) === '1',
@@ -81,6 +111,14 @@ export function createClientPreferencesStore(options: {
     setFontSize(value) {
       set({ fontSize: value });
       storage.write(PREFERENCE_KEYS.fontSize, value);
+    },
+    setUiFont(value) {
+      set({ uiFont: value });
+      storage.write(PREFERENCE_KEYS.uiFont, value);
+    },
+    setMonoFont(value) {
+      set({ monoFont: value });
+      storage.write(PREFERENCE_KEYS.monoFont, value);
     },
     setThreadViewer(value) {
       set({ threadViewer: value });
@@ -106,6 +144,12 @@ export function createClientPreferencesStore(options: {
       if (value === 'small' || value === 'default' || value === 'large') {
         store.setState({ fontSize: value });
       }
+    }
+    if (change.key === PREFERENCE_KEYS.uiFont) {
+      store.setState({ uiFont: parseChoice(UI_FONT_PREFERENCES, change.value) });
+    }
+    if (change.key === PREFERENCE_KEYS.monoFont) {
+      store.setState({ monoFont: parseChoice(MONO_FONT_PREFERENCES, change.value) });
     }
     if (change.key === PREFERENCE_KEYS.threadViewer) {
       store.setState({ threadViewer: change.value === 'frozen' ? 'frozen' : 'virtual' });

@@ -1,7 +1,9 @@
 import { Editor, type BeforeMount, type OnMount } from '@monaco-editor/react';
 
 import '@/lib/monaco-setup';
+import { editorFontFamily } from '@/lib/font-families';
 import { defineFunnyDarkTheme } from '@/lib/monaco-theme';
+import { useSettingsStore } from '@/stores/settings-store';
 
 interface MonacoCodeViewProps {
   language: string;
@@ -106,6 +108,7 @@ export function MonacoCodeView({
   codeFontSizePx,
   wordWrap = 'on',
 }: MonacoCodeViewProps) {
+  const codeFontFamily = editorFontFamily(useSettingsStore((s) => s.monoFont));
   return (
     <Editor
       height="100%"
@@ -118,7 +121,7 @@ export function MonacoCodeView({
       options={{
         minimap: { enabled: showMinimap },
         fontSize: codeFontSizePx,
-        fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+        fontFamily: codeFontFamily,
         lineNumbers: 'on',
         automaticLayout: true,
         scrollBeyondLastLine: false,

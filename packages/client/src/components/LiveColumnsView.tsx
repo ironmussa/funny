@@ -12,6 +12,7 @@ import {
 import {
   createColumnIds,
   insertColumnId,
+  isColumnEmpty,
   removeColumnId,
   resizeColumnIds,
   withInsertedColumn,
@@ -186,12 +187,7 @@ export function LiveColumnsView() {
         return;
       }
 
-      const columnEmpty = Array.from({ length: gridRows }).every((_, r) => {
-        const idx = r * gridCols + col;
-        return !updated[String(idx)];
-      });
-
-      if (!columnEmpty) {
+      if (!isColumnEmpty(updated, col, gridCols, gridRows)) {
         setGridCells(updated);
         return;
       }
@@ -311,6 +307,11 @@ export function LiveColumnsView() {
                           onConsumePreset={() => consumePreset(cellIndex)}
                           onRequestPickProject={() => setPickerTarget({ kind: 'cell', cellIndex })}
                           gridThreadIds={gridThreadIds}
+                          onClose={
+                            gridCols > 1 && isColumnEmpty(gridCells, c, gridCols, gridRows)
+                              ? () => handleRemoveFromGrid(cellIndex)
+                              : undefined
+                          }
                         />
                       </ThreadProvider>
                     )}

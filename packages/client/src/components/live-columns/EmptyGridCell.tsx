@@ -1,4 +1,4 @@
-import { ListTree, Plus, Sparkles } from 'lucide-react';
+import { ListTree, Plus, Sparkles, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,6 +17,8 @@ interface Props {
   onRequestPickProject: () => void;
   /** Thread ids already placed in the grid (for the "in grid" hint). */
   gridThreadIds?: Set<string>;
+  /** Close this empty cell (its column goes when it has nothing else). Absent: not closable. */
+  onClose?: () => void;
 }
 
 export const EmptyGridCell = memo(function EmptyGridCell({
@@ -27,6 +29,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   onConsumePreset,
   onRequestPickProject,
   gridThreadIds,
+  onClose,
 }: Props) {
   const { t } = useTranslation();
   const [selectedProject, setSelectedProject] = useState<string | null>(initialProjectId ?? null);
@@ -56,9 +59,10 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   if (scratchMode) {
     return (
       <div
-        className="border-border/60 bg-muted/10 flex h-full w-full flex-col rounded-sm border-2 border-dashed"
+        className="border-border/60 bg-muted/10 relative flex h-full w-full flex-col rounded-sm border-2 border-dashed"
         data-testid={`grid-empty-cell-${cellIndex}`}
       >
+        <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
         <NewThreadInput isScratchOverride onCreated={onCreated} onCancel={handleCancel} />
       </div>
     );
@@ -67,9 +71,10 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   if (!selectedProject) {
     return (
       <div
-        className="border-border/60 bg-muted/10 hover:border-primary/50 hover:bg-muted/30 flex h-full w-full items-center justify-center gap-2 rounded-sm border-2 border-dashed p-4 transition-colors"
+        className="border-border/60 bg-muted/10 hover:border-primary/50 hover:bg-muted/30 relative flex h-full w-full items-center justify-center gap-2 rounded-sm border-2 border-dashed p-4 transition-colors"
         data-testid={`grid-empty-cell-${cellIndex}`}
       >
+        <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
         <Button
           variant="default"
           size="sm"
@@ -96,9 +101,10 @@ export const EmptyGridCell = memo(function EmptyGridCell({
 
   return (
     <div
-      className="border-border/60 bg-muted/10 flex h-full w-full flex-col rounded-sm border-2 border-dashed"
+      className="border-border/60 bg-muted/10 relative flex h-full w-full flex-col rounded-sm border-2 border-dashed"
       data-testid={`grid-empty-cell-${cellIndex}`}
     >
+      <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
       <NewThreadInput
         projectIdOverride={selectedProject}
         onCreated={onCreated}
@@ -126,3 +132,22 @@ export const EmptyGridCell = memo(function EmptyGridCell({
     </div>
   );
 });
+
+/** The X at the top right of an empty cell; rendered only when the cell can close. */
+function CloseCellButton({ cellIndex, onClose }: { cellIndex: number; onClose?: () => void }) {
+  const { t } = useTranslation();
+  if (!onClose) return null;
+  return (
+    <Button
+      variant="muted"
+      size="icon-xs"
+      className="absolute top-1.5 right-1.5 z-10"
+      aria-label={t('live.closeCell', 'Close')}
+      title={t('live.closeCell', 'Close')}
+      data-testid={`grid-empty-close-${cellIndex}`}
+      onClick={onClose}
+    >
+      <X className="icon-sm" />
+    </Button>
+  );
+}

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   createColumnIds,
   insertColumnId,
+  isColumnEmpty,
   removeColumnId,
   resizeColumnIds,
   withInsertedColumn,
@@ -10,6 +11,14 @@ import {
 } from '@/components/live-columns/grid-layout';
 
 describe('grid-layout', () => {
+  test('isColumnEmpty is true only when no row of the column holds a thread', () => {
+    // 2x2 grid: row 0: [t0, -], row 1: [-, t3]
+    const cells = { '0': 't0', '3': 't3' };
+    expect(isColumnEmpty(cells, 0, 2, 2)).toBe(false);
+    expect(isColumnEmpty(cells, 1, 2, 2)).toBe(false);
+    expect(isColumnEmpty({ '0': 't0' }, 1, 2, 2)).toBe(true);
+  });
+
   test('withoutColumn drops a column and shifts columns to its right left', () => {
     // 3x2 grid:
     // row 0: [t0, t1, t2] -> indices 0, 1, 2

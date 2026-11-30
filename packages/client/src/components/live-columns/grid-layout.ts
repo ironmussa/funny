@@ -16,6 +16,16 @@ export function withoutColumn(assignments: Record<string, string>, col: number, 
   );
 }
 
+/** True when no cell of column `col` (in a `cols` × `rows` grid) holds a value. */
+export function isColumnEmpty(
+  assignments: Record<string, string>,
+  col: number,
+  cols: number,
+  rows: number,
+): boolean {
+  return Array.from({ length: rows }).every((_, r) => !assignments[String(r * cols + col)]);
+}
+
 /**
  * Inserts an empty column at `insertIndex` into a cell-index → value map laid
  * out with `oldCols` columns, shifting columns at or to the right of

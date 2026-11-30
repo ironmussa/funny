@@ -14,6 +14,7 @@ import { useViewSwitch } from '@/hooks/use-view-switch';
 import * as variant from '@/lib/thread-variant';
 import {
   TOOL_DOCKS,
+  type DockOwner,
   type ToolDockDef,
   type ToolPanelContext,
   findToolPanel,
@@ -191,38 +192,31 @@ function BrowserButton({ disabled }: { disabled?: boolean }) {
   );
 }
 
-/** The Factory lanes dock: the factory's lanes, in their own panel with a tab. */
-function LanesButton({ dock, disabled }: { dock: ToolDockDef; disabled?: boolean }) {
-  const { t } = useTranslation();
-  const open = useLanesPanelStore((s) => s.open);
-  const toggle = useLanesPanelStore((s) => s.toggle);
-  const title = t(dock.titleKey, dock.titleFallback);
-  const Icon = dock.icon;
-  return (
-    <RailButton
-      active={!disabled && open}
-      testId="tool-rail-lanes"
-      ariaLabel={title}
-      disabled={disabled}
-      onClick={() => startTransition(toggle)}
-      label={title}
-    >
-      <Icon className="icon-base" />
-    </RailButton>
-  );
-}
+/** The docks whose store keeps only their open flag: each its own panel with a tab. */
+const OPEN_FLAG_DOCKS: Partial<Record<DockOwner, typeof useFilesPanelStore>> = {
+  lanes: useLanesPanelStore,
+  files: useFilesPanelStore,
+};
 
-/** The Files dock: the project's file tree, in its own panel with a tab. */
-function FilesButton({ dock, disabled }: { dock: ToolDockDef; disabled?: boolean }) {
+/** The icon of a dock with its own open-flag store (Factory lanes, Files). */
+function OpenFlagDockButton({
+  dock,
+  store,
+  disabled,
+}: {
+  dock: ToolDockDef;
+  store: typeof useFilesPanelStore;
+  disabled?: boolean;
+}) {
   const { t } = useTranslation();
-  const open = useFilesPanelStore((s) => s.open);
-  const toggle = useFilesPanelStore((s) => s.toggle);
+  const open = store((s) => s.open);
+  const toggle = store((s) => s.toggle);
   const title = t(dock.titleKey, dock.titleFallback);
   const Icon = dock.icon;
   return (
     <RailButton
       active={!disabled && open}
-      testId="tool-rail-files"
+      testId={`tool-rail-${dock.id}`}
       ariaLabel={title}
       disabled={disabled}
       onClick={() => startTransition(toggle)}
@@ -300,6 +294,10 @@ function DockButton({
 }) {
   // A view-wide dock (the factory's lanes) needs no thread or project.
   const disabled = (noTools && !dock.viewWide) || !dock.isAvailable(ctx);
+  const openFlagStore = OPEN_FLAG_DOCKS[dock.owner];
+  if (openFlagStore) {
+    return <OpenFlagDockButton dock={dock} store={openFlagStore} disabled={disabled} />;
+  }
   switch (dock.owner) {
     case 'panels': {
       const panel = findToolPanel(dock.id);
@@ -312,10 +310,6 @@ function DockButton({
         />
       );
     }
-    case 'lanes':
-      return <LanesButton dock={dock} disabled={disabled} />;
-    case 'files':
-      return <FilesButton dock={dock} disabled={disabled} />;
     case 'tests':
       return <TestsButton disabled={disabled} />;
     case 'terminal':

@@ -525,7 +525,7 @@ function laneRank(lane: FactoryQueueLane): number {
  * Whether the lane matches the search: its name, its branches (base, lane,
  * finish), its project's name or the number of one of its pull requests.
  */
-export function laneMatchesSearch(
+function laneMatchesSearch(
   lane: FactoryQueueLane,
   query: string,
   caseSensitive: boolean,
@@ -558,6 +558,59 @@ function scopedFactoryLanes(
     .toSorted((a, b) => laneRank(a) - laneRank(b) || a.branch.localeCompare(b.branch));
 }
 
+/** The lanes below the search: loading, none at all, none matching, or the list. */
+function LanesBody({
+  loaded,
+  scopedCount,
+  shown,
+  projectNameById,
+  severalProjects,
+}: {
+  loaded: boolean;
+  scopedCount: number;
+  shown: readonly FactoryQueueLane[];
+  projectNameById: ReadonlyMap<string, string>;
+  severalProjects: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!loaded) {
+    return <LoadingState testId="factory-lanes-loading" label={t('common.loading', 'Loading…')} />;
+  }
+  if (scopedCount === 0) {
+    return (
+      <EmptyState
+        testId="factory-lanes-empty"
+        title={t('factoryView.lanesEmpty', 'No lanes')}
+        description={t(
+          'factoryView.lanesEmptyHint',
+          'Issues sent to a lane are worked on its own branch; its lanes show here.',
+        )}
+      />
+    );
+  }
+  if (shown.length === 0) {
+    return (
+      <EmptyState
+        testId="factory-lanes-no-match"
+        title={t('factoryView.lanesNoMatch', 'No lane matches the search')}
+      />
+    );
+  }
+  return (
+    <ScrollArea className="min-h-0 flex-1">
+      <ul>
+        {shown.map((lane) => (
+          <LaneRow
+            key={laneKey(lane)}
+            lane={lane}
+            projectName={severalProjects ? projectNameById.get(lane.projectId) : undefined}
+          />
+        ))}
+      </ul>
+    </ScrollArea>
+  );
+}
+
 export function FactoryLanesPane() {
   const { t } = useTranslation();
   const lanes = useFactoryQueueLanes();
@@ -577,7 +630,6 @@ export function FactoryLanesPane() {
       ),
     [scoped, query, caseSensitive, projectNameById],
   );
-  const severalProjects = new Set(scoped.map((lane) => lane.projectId)).size > 1;
   const searching = query.trim().length > 0;
 
   return (
@@ -601,35 +653,13 @@ export function FactoryLanesPane() {
           testIdPrefix="factory-lanes-search"
         />
       </div>
-      {!lanes ? (
-        <LoadingState testId="factory-lanes-loading" label={t('common.loading', 'Loading…')} />
-      ) : scoped.length === 0 ? (
-        <EmptyState
-          testId="factory-lanes-empty"
-          title={t('factoryView.lanesEmpty', 'No lanes')}
-          description={t(
-            'factoryView.lanesEmptyHint',
-            'Issues sent to a lane are worked on its own branch; its lanes show here.',
-          )}
-        />
-      ) : shown.length === 0 ? (
-        <EmptyState
-          testId="factory-lanes-no-match"
-          title={t('factoryView.lanesNoMatch', 'No lane matches the search')}
-        />
-      ) : (
-        <ScrollArea className="min-h-0 flex-1">
-          <ul>
-            {shown.map((lane) => (
-              <LaneRow
-                key={laneKey(lane)}
-                lane={lane}
-                projectName={severalProjects ? projectNameById.get(lane.projectId) : undefined}
-              />
-            ))}
-          </ul>
-        </ScrollArea>
-      )}
+      <LanesBody
+        loaded={lanes !== undefined}
+        scopedCount={scoped.length}
+        shown={shown}
+        projectNameById={projectNameById}
+        severalProjects={new Set(scoped.map((lane) => lane.projectId)).size > 1}
+      />
     </section>
   );
 }

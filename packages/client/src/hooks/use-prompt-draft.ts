@@ -80,11 +80,13 @@ function useEditorAutoFocus(
   useEffect(() => {
     editorRef.current?.focus();
   }, [editorRef, threadId]);
+  // The agent finishing or the thread loading happen on their own, maybe while
+  // the user types in another thread's prompt: never take the caret from it.
   useEffect(() => {
-    if (!running) editorRef.current?.focus();
+    if (!running) editorRef.current?.focusIfFree();
   }, [editorRef, running]);
   useEffect(() => {
-    if (!loading) editorRef.current?.focus();
+    if (!loading) editorRef.current?.focusIfFree();
   }, [editorRef, loading]);
 }
 

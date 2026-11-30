@@ -23,6 +23,7 @@ const SHORTCUTS: Shortcut[] = [
   { keys: ['Ctrl', 'F'], labelKey: 'shortcuts.searchInThread' },
   { keys: ['Ctrl', 'Shift', 'F'], labelKey: 'shortcuts.textSearch' },
   { keys: ['Ctrl', 'Shift', 'L'], labelKey: 'shortcuts.searchAcrossThreads' },
+  { keys: ['Ctrl', 'Alt', 'L'], labelKey: 'shortcuts.gridThreadSearch' },
   { keys: ['Ctrl', 'B'], labelKey: 'shortcuts.toggleSidebar' },
   { keys: ['Ctrl', ','], labelKey: 'shortcuts.projectSettings' },
   { keys: ['Alt', 'N'], labelKey: 'shortcuts.newThread' },

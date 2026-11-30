@@ -98,6 +98,9 @@ test.describe('G. Git Edge Cases', () => {
     await page.waitForTimeout(1500);
 
     // Ensure commit title is empty
+    // The commit draft opens from the Changes toolbar as a dialog.
+    const openCommit = page.getByTestId('review-commit-open');
+    if (await openCommit.isVisible()) await openCommit.click();
     const commitTitle = page.getByTestId('review-commit-title');
     if (await commitTitle.isVisible()) {
       await commitTitle.fill('');

@@ -271,6 +271,30 @@ describe('selectActivityThreads', () => {
     expect(selectActivityThreads(rows, 'title').threads.map((t) => t.id)).toEqual(['a', 'b', 'c']);
   });
 
+  test('pinned threads come first with every sort, so the limit never drops them', () => {
+    const rows = [
+      thread('running', { status: 'running', title: 'alpha' }),
+      ...Array.from({ length: 10 }, (_, i) =>
+        thread(`c${i}`, {
+          status: 'completed',
+          title: `beta ${i}`,
+          completedAt: `2026-02-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`,
+        }),
+      ),
+      thread('pinned-old', {
+        status: 'completed',
+        title: 'zeta',
+        pinned: true,
+        createdAt: '2025-01-01T00:00:00.000Z',
+        completedAt: '2025-01-01T00:00:00.000Z',
+      }),
+    ];
+    for (const sort of ['activity', 'created', 'title'] as const) {
+      const { threads } = selectActivityThreads(rows, sort);
+      expect(threads[0]?.id).toBe('pinned-old');
+    }
+  });
+
   test('a thread still setting up its worktree is listed from its first prompt', () => {
     const rows = [
       thread('older', { status: 'completed', completedAt: '2026-02-01T00:00:00.000Z' }),

@@ -1649,6 +1649,7 @@
     "searchInThread": "Search within current thread",
     "textSearch": "Search text in files",
     "searchAcrossThreads": "Search across threads",
+    "gridThreadSearch": "Grid: search a thread and open it in a new column",
     "toggleSidebar": "Toggle sidebar",
     "projectSettings": "Open project settings",
     "newThread": "Start a new thread",

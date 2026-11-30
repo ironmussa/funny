@@ -9,6 +9,7 @@ import {
   withInsertedColumn,
   withoutColumn,
   withThreadInFirstCell,
+  withThreadInNewColumn,
 } from '@/components/live-columns/grid-layout';
 import {
   openThreadInGrid,
@@ -17,6 +18,17 @@ import {
 } from '@/components/live-columns/grid-thread-opener';
 
 describe('grid-layout', () => {
+  test('withThreadInNewColumn appends a column with the thread in its top cell', () => {
+    // 2x2 grid: row 0: [t0, t1], row 1: [t2, -] -> 3 columns
+    const cells = { '0': 't0', '1': 't1', '2': 't2' };
+    expect(withThreadInNewColumn(cells, 'new', 2)).toEqual({
+      '0': 't0',
+      '1': 't1',
+      '2': 'new',
+      '3': 't2',
+    });
+  });
+
   test('isColumnEmpty is true only when no row of the column holds a thread', () => {
     // 2x2 grid: row 0: [t0, -], row 1: [-, t3]
     const cells = { '0': 't0', '3': 't3' };

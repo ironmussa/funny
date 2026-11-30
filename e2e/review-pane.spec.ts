@@ -104,6 +104,9 @@ test.describe('7. Review Pane', () => {
     await page.getByTestId('review-refresh').click();
     await page.waitForTimeout(1000);
 
+    // The commit draft opens from the Changes toolbar as a dialog.
+    const openCommit = page.getByTestId('review-commit-open');
+    if (await openCommit.isVisible()) await openCommit.click();
     const commitTitle = page.getByTestId('review-commit-title');
     const commitBody = page.getByTestId('review-commit-body');
 
@@ -176,6 +179,9 @@ test.describe('7. Review Pane', () => {
       }
 
       // Fill commit message
+      // The commit draft opens from the Changes toolbar as a dialog.
+      const openCommit = page.getByTestId('review-commit-open');
+      if (await openCommit.isVisible()) await openCommit.click();
       const commitTitle = page.getByTestId('review-commit-title');
       if (await commitTitle.isVisible()) {
         await commitTitle.fill('test: commit dirty files');

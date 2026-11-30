@@ -150,6 +150,7 @@ mock.module('@/components/prompt-editor/PromptEditor', () => {
         },
         getText: () => valueRef.current,
         focus: () => {},
+        focusIfFree: () => {},
         clear: () => {
           setValue('');
           valueRef.current = '';

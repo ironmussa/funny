@@ -22,7 +22,7 @@ interface Props {
 
 /**
  * The "Activity" pane of the thread list: the most recent threads of the
- * projects in scope, in its own scroll area filling the space above Quick Chats.
+ * projects in scope, in its own scroll area filling the sidebar.
  */
 export function SidebarThreadsSection({
   scrollRef,

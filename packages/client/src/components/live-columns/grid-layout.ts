@@ -86,3 +86,15 @@ export function withThreadInFirstCell(
   if (Object.values(assignments).includes(threadId)) return assignments;
   return { ...assignments, '0': threadId };
 }
+
+/**
+ * Places `threadId` in the top cell of a new column appended to a grid laid
+ * out with `oldCols` columns (the thread search popup of the grid).
+ */
+export function withThreadInNewColumn(
+  assignments: GridCellAssignments,
+  threadId: string,
+  oldCols: number,
+): GridCellAssignments {
+  return { ...withInsertedColumn(assignments, oldCols, oldCols), [String(oldCols)]: threadId };
+}

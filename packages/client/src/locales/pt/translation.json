@@ -1608,6 +1608,7 @@
     "searchInThread": "Buscar no thread atual",
     "textSearch": "Buscar texto em arquivos",
     "searchAcrossThreads": "Buscar entre threads",
+    "gridThreadSearch": "Grade: buscar um thread e abri-lo em uma nova coluna",
     "toggleSidebar": "Mostrar/ocultar sidebar",
     "projectSettings": "Abrir configurações do projeto",
     "newThread": "Iniciar novo thread",

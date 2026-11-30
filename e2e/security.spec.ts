@@ -73,6 +73,9 @@ test.describe('L. Security (Client-Side)', () => {
     await page.waitForTimeout(500);
 
     // Try XSS in commit title
+    // The commit draft opens from the Changes toolbar as a dialog.
+    const openCommit = page.getByTestId('review-commit-open');
+    if (await openCommit.isVisible()) await openCommit.click();
     const commitTitle = page.getByTestId('review-commit-title');
     if (await commitTitle.isVisible()) {
       await commitTitle.fill('<script>alert("xss")</script>');

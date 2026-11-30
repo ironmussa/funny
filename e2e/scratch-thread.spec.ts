@@ -1,14 +1,10 @@
 import { test, expect } from './fixtures';
 
 test.describe('Scratch threads', () => {
-  test('user can create a scratch thread from the sidebar', async ({ authedPage: page }) => {
-    // The Scratch section + "+ New" button live in the sidebar between
-    // the Threads section and the Projects section. They are user-scoped
-    // and don’t require a project.
-    const scratchSection = page.getByTestId('sidebar-scratch-section');
-    await expect(scratchSection).toBeVisible();
-
-    await page.getByTestId('sidebar-scratch-new').click();
+  test('user can open the scratch compose form', async ({ authedPage: page }) => {
+    // A scratch thread is started from its route (or the keyboard shortcut).
+    // No project needed.
+    await page.goto('/scratch/new');
 
     // The compose form must render in scratch mode — only prompt + model.
     const composeRoot = page.getByTestId('new-thread-scratch');

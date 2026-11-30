@@ -33,6 +33,7 @@ import { create } from 'zustand';
 
 import {
   addScratchThread as addScratchThreadRow,
+  adoptThreadDetail,
   loadMoreProjectThreads,
   loadProjectThreads,
   loadScratchThreads as loadScratchThreadRows,
@@ -93,6 +94,9 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   loadScratchThreads: () => loadScratchThreadRows(),
   addScratchThread: (thread) => {
     addScratchThreadRow(thread);
+  },
+  adoptCreatedThread: (thread) => {
+    adoptThreadDetail(thread);
   },
   loadSharedThreads: () => loadSharedThreadRows(),
   loadThreadsForProject: (projectId: string, includeArchived: boolean = false) =>

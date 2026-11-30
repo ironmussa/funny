@@ -5,6 +5,7 @@ import { okAsync } from 'neverthrow';
 import type { ReactNode } from 'react';
 
 import { buildProject, withProjects } from '@/data/projects/testing';
+import { readThreadRow } from '@/data/threads/read';
 import { useBranchPickerStore } from '@/stores/branch-picker-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -412,6 +413,28 @@ describe('NewThreadInput', () => {
       }),
     );
     expect(mockListThreads).toHaveBeenCalled();
+    await act(async () => {
+      finishRefresh(await okAsync({ threads: [], total: 0 }));
+    });
+  });
+
+  test('holds the created thread row before the sidebar refresh lands', async () => {
+    // Regression: the thread was selected before its row existed, so the right
+    // pane saw a thread with no project, reset, and blinked on the first prompt.
+    let finishRefresh!: (result: unknown) => void;
+    mockListThreads.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRefresh = resolve;
+      }),
+    );
+    mockCreateIdleThread.mockReturnValueOnce(
+      okAsync({ id: 'thread-row-first', projectId: 'p1', title: 't', status: 'idle' }),
+    );
+    renderWithProviders(<NewThreadInput projectIdOverride="p1" />);
+    fireEvent.click(screen.getByTestId('mock-workflow-submit'));
+
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+    expect(readThreadRow('thread-row-first')?.projectId).toBe('p1');
     await act(async () => {
       finishRefresh(await okAsync({ threads: [], total: 0 }));
     });

@@ -67,6 +67,9 @@ interface ChangesToolbarProps {
   /** A steer sharee viewing read-only (thread-sharing-steer): every git WRITE is
    *  owner-only, so the toolbar collapses to just Refresh. */
   readOnly?: boolean;
+
+  /** The commit popover's button, placed between pull and push. */
+  commitSlot?: ReactNode;
 }
 
 /**
@@ -456,6 +459,7 @@ export function ChangesToolbar({
   gitStatus,
   isAgentRunning,
   readOnly,
+  commitSlot,
 }: ChangesToolbarProps) {
   const { t } = useTranslation();
 
@@ -484,6 +488,7 @@ export function ChangesToolbar({
         unpulledCommitCount={gitStatus?.unpulledCommitCount ?? 0}
         testIdPrefix="review"
       />
+      {commitSlot}
       <PublishOrPushButton
         remoteUrl={remoteUrl}
         setPublishDialogOpen={setPublishDialogOpen}

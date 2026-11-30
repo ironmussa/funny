@@ -149,7 +149,8 @@ interface ActivityThreads {
 
 /**
  * Sidebar Activity: threads that ran or are running, not archived and not
- * done. Running threads first, then most recent activity, so a long-running
+ * done. Pinned threads first whatever the sort, so the limit never drops
+ * them; then running threads, then most recent activity, so a long-running
  * thread with an old `createdAt` never drops out of the top entries.
  */
 export function selectActivityThreads(
@@ -166,6 +167,7 @@ export function selectActivityThreads(
     seen.add(thread.id);
     visible.push(thread);
   }
-  visible.sort(ACTIVITY_COMPARATORS[sort]);
+  const compare = ACTIVITY_COMPARATORS[sort];
+  visible.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || compare(a, b));
   return { threads: visible.slice(0, limit), totalCount: visible.length };
 }

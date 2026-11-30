@@ -9,6 +9,12 @@ export interface PromptEditorHandle {
   getText(): string;
   /** Focus the editor */
   focus(): void;
+  /**
+   * Focus the editor unless another text field holds focus. For focus the user
+   * did not ask for (the agent finished, the thread loaded): it must never pull
+   * the caret out of a field the user is typing in.
+   */
+  focusIfFree(): void;
   /** Clear the editor */
   clear(): void;
   /** Check if the editor is empty */

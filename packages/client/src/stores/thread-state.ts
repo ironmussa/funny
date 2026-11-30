@@ -51,6 +51,12 @@ export interface ThreadState {
   loadSharedThreads: () => Promise<void>;
   /** Add a freshly created scratch thread to the local cache. */
   addScratchThread: (thread: Thread) => void;
+  /**
+   * Hold the row of a thread the user just created, before its project's list
+   * refresh lands, so whatever follows the selection (the review pane) sees its
+   * project at once instead of a thread with none.
+   */
+  adoptCreatedThread: (thread: Thread) => void;
   /** Load the next page of threads for a project (appends to existing list) */
   loadMoreThreads: (projectId: string, includeArchived?: boolean) => Promise<void>;
   selectThread: (threadId: string | null) => Promise<void>;

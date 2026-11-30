@@ -116,6 +116,30 @@ describe('PromptEditor', () => {
     expect(document.activeElement).toBe(typing);
   });
 
+  test('focusIfFree does not take the caret from another prompt being typed in', async () => {
+    // Regression: when a thread's agent finished, its composer focused itself
+    // (useEditorAutoFocus on running → idle), pulling the caret out of the
+    // prompt the user was typing in for another thread.
+    const first = render(<PromptEditor placeholder="Typing here" />);
+    const typing = first.getByTestId('prompt-editor');
+    await waitFor(() => expect(document.activeElement).toBe(typing));
+
+    const ref = createRef<PromptEditorHandle>();
+    const second = render(<PromptEditor ref={ref} placeholder="Finished thread" />);
+    await waitFor(() => expect(ref.current).not.toBeNull());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    act(() => ref.current?.focusIfFree());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(document.activeElement).toBe(typing);
+
+    // With no other text field focused it still takes focus.
+    act(() => typing.blur());
+    act(() => ref.current?.focusIfFree());
+    const [, finished] = second.getAllByTestId('prompt-editor');
+    await waitFor(() => expect(document.activeElement).toBe(finished));
+  });
+
   test('shows the placeholder while disabled', () => {
     // Regression: the read-only prompt dock in the thread preparation view
     // rendered empty because TipTap hides placeholders on non-editable editors.

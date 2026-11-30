@@ -8,7 +8,11 @@ import { TabsContent } from '@/components/ui/tabs';
 import { PRSummaryCard } from '../PRSummaryCard';
 import { ChangesFilesPanel } from './ChangesFilesPanel';
 import { ChangesToolbar } from './ChangesToolbar';
-import { CommitDraftPanel } from './CommitDraftPanel';
+import {
+  type CommitDraftPanelProps,
+  CommitDraftDialog,
+  RebaseConflictBanner,
+} from './CommitDraftPanel';
 
 interface ReviewChangesTabProps {
   /** Diff-load truncation info — surfaces the yellow banner when files were dropped. */
@@ -21,11 +25,11 @@ interface ReviewChangesTabProps {
   search: ComponentProps<typeof SearchBar>;
   toolbar: ComponentProps<typeof ChangesToolbar>;
   filesPanel: ComponentProps<typeof ChangesFilesPanel>;
-  commitDraft: ComponentProps<typeof CommitDraftPanel>;
+  commitDraft: CommitDraftPanelProps;
 }
 
 /**
- * The "Changes" tab body — toolbar, file search, file tree, and commit draft.
+ * The "Changes" tab body — toolbar, file search, file tree; the commit draft opens from the toolbar.
  * Extracted from ReviewPane.tsx so the orchestrator stops directly importing
  * five children just to forward their props.
  */
@@ -57,7 +61,7 @@ export function ReviewChangesTabContent({
           </div>
         )}
 
-        <ChangesToolbar {...toolbar} />
+        <ChangesToolbar {...toolbar} commitSlot={<CommitDraftDialog {...commitDraft} />} />
 
         {prSummary && <PRSummaryCard {...prSummary} />}
 
@@ -67,7 +71,7 @@ export function ReviewChangesTabContent({
 
         <ChangesFilesPanel {...filesPanel} />
 
-        <CommitDraftPanel {...commitDraft} />
+        <RebaseConflictBanner {...commitDraft} />
       </div>
     </div>
   );

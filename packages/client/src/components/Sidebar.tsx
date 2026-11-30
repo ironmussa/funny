@@ -7,14 +7,13 @@ import { useSidebarActions } from '@/hooks/use-sidebar-actions';
 import { useSidebarDragDrop } from '@/hooks/use-sidebar-drag-drop';
 import { useThreadsByProject } from '@/lib/thread-selectors';
 import { cn } from '@/lib/utils';
-import { sidebarThreadFilter, useSidebarProjectStore } from '@/stores/sidebar-project-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
 import { PreferencesPanelBody } from './PreferencesPanel';
 import { SettingsPanelBody } from './SettingsPanel';
 import { SidebarDialogs } from './sidebar/SidebarDialogs';
-import { SidebarScratchSection } from './sidebar/SidebarScratchSection';
 import { SidebarSharedSection } from './sidebar/SidebarSharedSection';
 import { SidebarThreadsSection } from './sidebar/SidebarThreadsSection';
 import { SidebarTopBar } from './sidebar/SidebarTopBar';
@@ -31,8 +30,6 @@ export function ThreadSidebar({ singleProjectId }: { singleProjectId?: string | 
 function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }) {
   const allProjects = useProjects();
   const pickedProjectIds = useSidebarProjectStore((s) => s.projectIds);
-  const scratchPicked = useSidebarProjectStore((s) => s.scratchPicked);
-  const { showScratch } = sidebarThreadFilter(pickedProjectIds, scratchPicked);
   const settingsOpen = useUIStore((s) => s.settingsOpen);
   const generalSettingsOpen = useUIStore((s) => s.generalSettingsOpen);
   const settingsNavOpen = settingsOpen || generalSettingsOpen;
@@ -86,14 +83,6 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
             onArchiveThread={handleArchiveThreadFromList}
             onDeleteThread={handleDeleteThreadFromList}
           />
-
-          {/* Hidden when projects are picked without the scratch pads. */}
-          {showScratch && (
-            <SidebarScratchSection
-              onRenameThread={handleRenameThread}
-              onDeleteThread={handleDeleteThreadFromList}
-            />
-          )}
 
           <SidebarSharedSection />
         </div>

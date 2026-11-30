@@ -117,6 +117,7 @@ export function NewThreadInput({
   } = useComposeProject(projectIdOverride, isScratchOverride);
   const newThreadIdleOnly = useUIStore((s) => s.newThreadIdleOnly);
   const addScratchThread = useThreadStore((s) => s.addScratchThread);
+  const adoptCreatedThread = useThreadStore((s) => s.adoptCreatedThread);
   const activeDesignId = useUIStore((s) => s.activeDesignId);
   const issueContext = useUIStore((s) => s.newThreadIssueContext);
   const clearIssueContext = useUIStore((s) => s.clearIssueContext);
@@ -175,6 +176,10 @@ export function NewThreadInput({
       if (kind === 'scratch') {
         addScratchThread(thread);
       } else {
+        // The row first: the thread is selected below, before the list
+        // refresh lands, and the right pane must not see a thread with no
+        // project in between (it reset and blinked).
+        if (kind === 'normal' && thread?.id) adoptCreatedThread(thread);
         // Idle + normal both refresh the project's thread list.
         await refreshCreatedProject(effectiveProjectId, kind, loadThreadsForProject);
       }
@@ -205,6 +210,7 @@ export function NewThreadInput({
     [
       activeDesignId,
       addScratchThread,
+      adoptCreatedThread,
       cancelNewThread,
       effectiveProjectId,
       isAbandoned,

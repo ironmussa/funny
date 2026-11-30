@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ImageLightbox } from '@/components/ImageLightbox';
 import { EmptyGridCell } from '@/components/live-columns/EmptyGridCell';
 import {
   GRID_COLS_KEY,
@@ -23,13 +22,16 @@ import { GridColumnInsertDropTarget } from '@/components/live-columns/GridColumn
 import { GridToolbar } from '@/components/live-columns/GridToolbar';
 import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDialog';
 import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
+import { ThreadPickerDialog } from '@/components/live-columns/ThreadPickerDialog';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
 import { useGridThreadOpenerRegistration } from '@/components/live-columns/use-grid-thread-opener-registration';
+import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
 import { toast } from '@/components/ui/toast';
 import { fetchForThread } from '@/data/git-status/actions';
 import { useProjects } from '@/data/projects/hooks';
 import { isProjectListed } from '@/data/threads/read';
+import { useImageLightbox } from '@/hooks/use-image-lightbox';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { createClientLogger } from '@/lib/client-logger';
 import { firstPlacedThreadId, resolveGridSelection } from '@/lib/grid-selection';
@@ -44,8 +46,6 @@ let nextColumnIdSeq = 0;
 function allocColumnId(): string {
   return `col-${nextColumnIdSeq++}`;
 }
-
-type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) => void;
 
 export function LiveColumnsView() {
   const { t } = useTranslation();
@@ -84,14 +84,7 @@ export function LiveColumnsView() {
   }, [projectIdsKey, loadThreadsForProject]);
 
   // --- Image lightbox (shared across all columns) ---
-  const [lightboxImages, setLightboxImages] = useState<{ src: string; alt: string }[]>([]);
-  const [lightboxIndex, setLightboxIndex] = useState(0);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
-  const openLightbox = useCallback<OpenLightboxFn>((images, index) => {
-    setLightboxImages(images);
-    setLightboxIndex(index);
-    setLightboxOpen(true);
-  }, []);
+  const { openLightbox, lightbox } = useImageLightbox();
 
   const [gridCells, setGridCells] = useState<GridCellAssignments>(getGridCells);
   // Threads currently placed in the grid — used by the per-cell thread picker
@@ -253,6 +246,15 @@ export function LiveColumnsView() {
     pickProjectForCell: (cellIndex) => setPickerTarget({ kind: 'cell', cellIndex }),
   });
 
+  // Ctrl+Alt+L / Ctrl+Shift+L: search a thread in a popup, open it in a new column.
+  const threadSearch = useGridThreadSearch({
+    gridThreadIds,
+    gridCols,
+    setGridCells,
+    setPendingProjectByCell,
+    insertColumnAt,
+  });
+
   const isDragging = useGridDragMonitor({
     gridCols,
     t,
@@ -346,12 +348,9 @@ export function LiveColumnsView() {
         onSelect={handlePickerSelect}
       />
 
-      <ImageLightbox
-        images={lightboxImages}
-        initialIndex={lightboxIndex}
-        open={lightboxOpen}
-        onClose={() => setLightboxOpen(false)}
-      />
+      <ThreadPickerDialog {...threadSearch} gridThreadIds={gridThreadIds} />
+
+      {lightbox}
     </div>
   );
 }

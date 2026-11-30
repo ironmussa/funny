@@ -1642,6 +1642,7 @@
     "searchInThread": "Buscar dentro del hilo actual",
     "textSearch": "Buscar texto en archivos",
     "searchAcrossThreads": "Buscar entre hilos",
+    "gridThreadSearch": "Grilla: buscar un hilo y abrirlo en una nueva columna",
     "toggleSidebar": "Mostrar/ocultar sidebar",
     "projectSettings": "Abrir configuración del proyecto",
     "newThread": "Iniciar un nuevo hilo",

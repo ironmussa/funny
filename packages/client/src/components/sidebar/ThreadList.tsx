@@ -22,6 +22,7 @@ import { goToThread } from '@/navigation/go-to-thread';
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useActivitySortStore } from '@/stores/activity-sort-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
+import { useThreadStore } from '@/stores/thread-store';
 
 import { ThreadItem } from './ThreadItem';
 import { ViewAllButton } from './ViewAllButton';
@@ -138,6 +139,14 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
     [onArchiveThread],
   );
 
+  const pinThread = useThreadStore((s) => s.pinThread);
+  const handlePin = useCallback(
+    (thread: EnrichedThread) => {
+      pinThread(thread.id, thread.projectId, !thread.pinned);
+    },
+    [pinThread],
+  );
+
   const handleDelete = useCallback(
     (thread: EnrichedThread) => {
       onDeleteThread(
@@ -173,6 +182,7 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
             onSelect={handleSelect}
             onRename={handleRename}
             onArchive={handleArchive}
+            onPin={handlePin}
             onDelete={handleDelete}
           />
         ))}
@@ -200,6 +210,7 @@ const ThreadListItem = memo(function ThreadListItem({
   onSelect,
   onRename,
   onArchive,
+  onPin,
   onDelete,
 }: {
   thread: EnrichedThread;
@@ -209,6 +220,7 @@ const ThreadListItem = memo(function ThreadListItem({
   onSelect: (threadId: string, projectId: string) => void;
   onRename: (thread: EnrichedThread, newTitle: string) => void;
   onArchive: (thread: EnrichedThread) => void;
+  onPin: (thread: EnrichedThread) => void;
   onDelete: (thread: EnrichedThread) => void;
 }) {
   const { t } = useTranslation();
@@ -232,6 +244,7 @@ const ThreadListItem = memo(function ThreadListItem({
     [onRename, threadRef],
   );
   const handleArchive = useCallback(() => onArchive(threadRef.current), [onArchive, threadRef]);
+  const handlePin = useCallback(() => onPin(threadRef.current), [onPin, threadRef]);
   const handleDelete = useCallback(() => onDelete(threadRef.current), [onDelete, threadRef]);
 
   return (
@@ -248,6 +261,7 @@ const ThreadListItem = memo(function ThreadListItem({
         onSelect={handleSelect}
         onRename={handleRename}
         onArchive={isRunning ? undefined : handleArchive}
+        onPin={handlePin}
         onDelete={handleDelete}
       />
     </div>

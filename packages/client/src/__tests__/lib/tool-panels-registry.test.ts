@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  REVIEW_TAB_GROUPS,
   TOOL_DOCKS,
   TOOL_PANELS,
   type ToolPanelContext,
   findToolDock,
   findToolPanel,
+  reviewPanelOf,
 } from '@/lib/tool-panels/registry';
 
 const ctx = (patch: Partial<ToolPanelContext> = {}): ToolPanelContext => ({
@@ -39,7 +41,7 @@ describe('tool panel registry', () => {
   });
 
   test('a project thread with git has every panel', () => {
-    expect(available(ctx())).toEqual(['review', 'comments', 'activity', 'lanes']);
+    expect(available(ctx())).toEqual(['review', 'github', 'comments', 'activity', 'lanes']);
   });
 
   test('a scratch thread has no review or files', () => {
@@ -54,7 +56,7 @@ describe('tool panel registry', () => {
 
   test('compose mode on a project has review but no comments', () => {
     expect(available(ctx({ hasThread: false, canShowGit: false, canShowComments: false }))).toEqual(
-      ['review', 'activity', 'lanes'],
+      ['review', 'github', 'activity', 'lanes'],
     );
   });
 
@@ -66,7 +68,12 @@ describe('tool panel registry', () => {
       canShowComments: false,
     });
     expect(available(nothingOpen)).toEqual(['activity', 'lanes']);
-    expect(available({ ...nothingOpen, board: true })).toEqual(['review', 'activity', 'lanes']);
+    expect(available({ ...nothingOpen, board: true })).toEqual([
+      'review',
+      'github',
+      'activity',
+      'lanes',
+    ]);
   });
 
   test('a board does not enable review for an open thread without git', () => {
@@ -76,12 +83,36 @@ describe('tool panel registry', () => {
   });
 });
 
+describe('review tab groups', () => {
+  test('every review sub-tab is in exactly one group', () => {
+    const all = [...REVIEW_TAB_GROUPS.review, ...REVIEW_TAB_GROUPS.github];
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual([
+      'changes',
+      'ci',
+      'graph',
+      'issues',
+      'prs',
+      'stash',
+      'worktrees',
+    ]);
+  });
+
+  test('the local checkout tabs are the review panel, the GitHub ones the GitHub panel', () => {
+    expect(REVIEW_TAB_GROUPS.review).toEqual(['changes', 'graph', 'stash', 'worktrees']);
+    expect(REVIEW_TAB_GROUPS.github).toEqual(['prs', 'ci', 'issues']);
+    expect(reviewPanelOf('stash')).toBe('review');
+    expect(reviewPanelOf('ci')).toBe('github');
+  });
+});
+
 describe('tool dock catalog', () => {
   test('holds every panel (the lanes are view-wide) plus tests, terminal and browser, with unique ids', () => {
     const ids = TOOL_DOCKS.map((d) => d.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
       'review',
+      'github',
       'comments',
       'activity',
       'lanes',

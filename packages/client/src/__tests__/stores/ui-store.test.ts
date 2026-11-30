@@ -47,6 +47,7 @@ describe('useUIStore', () => {
       openPanels: {},
       reviewPaneWidth: 28,
       reviewSubTab: 'changes',
+      reviewSubTabByPanel: { review: 'changes', github: 'prs' },
       settingsOpen: false,
       activeSettingsPage: null,
       settingsReturnPath: null,
@@ -113,6 +114,46 @@ describe('useUIStore', () => {
 
     test('analyticsOpen is false', () => {
       expect(useUIStore.getState().analyticsOpen).toBe(false);
+    });
+  });
+
+  describe('review and GitHub panels', () => {
+    test('each panel reopens on the sub-tab it last showed', () => {
+      const ui = () => useUIStore.getState();
+      ui().openPanel('review');
+      ui().setReviewSubTab('stash');
+      ui().openPanel('github');
+      expect(ui().reviewSubTab).toBe('prs');
+      ui().setReviewSubTab('issues');
+      ui().togglePanel('review');
+      expect(ui().openPanels.right).toBe('review');
+      expect(ui().reviewSubTab).toBe('stash');
+      ui().openPanel('github');
+      expect(ui().reviewSubTab).toBe('issues');
+    });
+
+    test('choosing a sub-tab of the other group switches the open panel', () => {
+      useUIStore.getState().openPanel('review');
+      useUIStore.getState().setReviewSubTab('ci');
+      expect(useUIStore.getState().openPanels.right).toBe('github');
+      useUIStore.getState().setReviewSubTab('graph');
+      expect(useUIStore.getState().openPanels.right).toBe('review');
+    });
+
+    test('a sub-tab chosen with another panel open leaves that panel alone', () => {
+      useUIStore.getState().openPanel('activity');
+      useUIStore.getState().setReviewSubTab('prs');
+      expect(useUIStore.getState().openPanels.right).toBe('activity');
+    });
+
+    test('openReviewTab opens the panel that holds the tab, on that tab', () => {
+      useUIStore.getState().openReviewTab('worktrees');
+      expect(useUIStore.getState().openPanels.right).toBe('review');
+      expect(useUIStore.getState().reviewSubTab).toBe('worktrees');
+      useUIStore.getState().closeRightPanel();
+      useUIStore.getState().openReviewTab('prs');
+      expect(useUIStore.getState().openPanels.right).toBe('github');
+      expect(useUIStore.getState().reviewSubTab).toBe('prs');
     });
   });
 

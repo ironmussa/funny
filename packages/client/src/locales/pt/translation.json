@@ -320,6 +320,7 @@
   },
   "review": {
     "title": "Revisão",
+    "github": "GitHub",
     "refresh": "Atualizar",
     "noChanges": "Sem alterações",
     "staged": "preparado",

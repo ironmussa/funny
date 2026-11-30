@@ -12,7 +12,7 @@ describe('?panel= and ?tab= (tool-panels)', () => {
     useFilesPanelStore.setState({ open: false });
   });
 
-  test.each(['review', 'comments', 'activity'] as const)(
+  test.each(['review', 'github', 'comments', 'activity'] as const)(
     '?panel=%s opens that panel on the right',
     (id) => {
       syncPanelParam(`?panel=${id}`, ui());
@@ -44,5 +44,11 @@ describe('?panel= and ?tab= (tool-panels)', () => {
     syncTabParam('?panel=review&tab=graph', ui());
     expect(ui().openPanels.right).toBe('review');
     expect(ui().reviewSubTab).toBe('graph');
+  });
+
+  test('?tab=issues opens the GitHub panel on its Issues tab', () => {
+    syncTabParam('?tab=issues', ui());
+    expect(ui().openPanels.right).toBe('github');
+    expect(ui().reviewSubTab).toBe('issues');
   });
 });

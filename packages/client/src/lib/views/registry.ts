@@ -76,6 +76,7 @@ const BOARD_THREAD_REVIEW_TABS: readonly ReviewSubTab[] = ['changes', 'graph'];
 
 const THREAD_DOCKS: readonly DockId[] = [
   'review',
+  'github',
   'files',
   'comments',
   'activity',
@@ -88,6 +89,7 @@ const THREAD_DOCKS: readonly DockId[] = [
 /** Inbox, kanban and factory share these docks and the same review tabs. */
 const BOARD_DOCKS: readonly DockId[] = [
   'review',
+  'github',
   'files',
   'comments',
   'activity',

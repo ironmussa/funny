@@ -287,16 +287,8 @@ function openRetryTarget(activity: Activity, navigate: (path: string) => void): 
       useUIStore.getState().setAddProjectOpen(true);
     },
     openReviewPane: () => useUIStore.getState().openPanel('review'),
-    openWorktrees: () => {
-      const ui = useUIStore.getState();
-      ui.setReviewSubTab('worktrees');
-      ui.openPanel('review');
-    },
-    openPullRequests: () => {
-      const ui = useUIStore.getState();
-      ui.setReviewSubTab('prs');
-      ui.openPanel('review');
-    },
+    openWorktrees: () => useUIStore.getState().openReviewTab('worktrees'),
+    openPullRequests: () => useUIStore.getState().openReviewTab('prs'),
   });
 }
 

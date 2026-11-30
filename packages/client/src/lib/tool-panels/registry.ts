@@ -3,6 +3,7 @@ import {
   FlaskConical,
   FolderTree,
   GitCompare,
+  GitPullRequest,
   Globe,
   type LucideIcon,
   MessageSquare,
@@ -10,6 +11,8 @@ import {
   Route,
   Terminal,
 } from 'lucide-react';
+
+import type { ReviewSubTab } from '@/stores/ui-store';
 
 /**
  * The tool panels: every panel that opens beside the thread is declared here
@@ -23,7 +26,7 @@ import {
 /** Where a panel opens. `bottom` joins when the terminal becomes a registry entry. */
 export type ToolPanelLocation = 'right';
 
-export type RightPanelId = 'review' | 'comments' | 'activity' | 'lanes';
+export type RightPanelId = 'review' | 'github' | 'comments' | 'activity' | 'lanes';
 export type ToolPanelId = RightPanelId;
 
 /** What a panel's availability depends on, for the open thread or project. */
@@ -85,6 +88,21 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
       ctx.canShowGit || (!ctx.hasThread && (ctx.board || (!!ctx.projectId && !ctx.scratch))),
   },
   {
+    // The repository on GitHub (PRs, Actions, Issues); the review panel keeps
+    // the local checkout's tabs. Both are tabs of the same right pane
+    // (`REVIEW_TAB_GROUPS`), split so neither shows a row of seven tabs.
+    id: 'github',
+    location: 'right',
+    icon: GitPullRequest,
+    titleKey: 'review.github',
+    titleFallback: 'GitHub',
+    altKey: 'p',
+    urlParam: true,
+    inRail: true,
+    isAvailable: (ctx) =>
+      ctx.canShowGit || (!ctx.hasThread && (ctx.board || (!!ctx.projectId && !ctx.scratch))),
+  },
+  {
     id: 'comments',
     location: 'right',
     icon: MessageSquare,
@@ -120,6 +138,28 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     isAvailable: () => true,
   },
 ];
+
+/** The right panels whose content is review sub-tabs (one dockview tab each). */
+export type ReviewGroupPanelId = 'review' | 'github';
+
+/**
+ * Which review sub-tabs each panel shows: the local checkout in the review
+ * panel, the repository on GitHub in the GitHub panel. Every sub-tab is in
+ * exactly one group.
+ */
+export const REVIEW_TAB_GROUPS: Readonly<Record<ReviewGroupPanelId, readonly ReviewSubTab[]>> = {
+  review: ['changes', 'graph', 'stash', 'worktrees'],
+  github: ['prs', 'ci', 'issues'],
+};
+
+export function isReviewGroupPanel(id: string | null | undefined): id is ReviewGroupPanelId {
+  return id === 'review' || id === 'github';
+}
+
+/** The panel that shows `tab`. */
+export function reviewPanelOf(tab: ReviewSubTab): ReviewGroupPanelId {
+  return REVIEW_TAB_GROUPS.github.includes(tab) ? 'github' : 'review';
+}
 
 const BY_ID = new Map(TOOL_PANELS.map((p) => [p.id, p]));
 

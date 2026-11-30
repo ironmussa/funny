@@ -135,7 +135,7 @@ export function useViewSwitch(): ViewSwitch {
       if (ui.testRunnerOpen) ui.setTestRunnerOpen(false);
       if (view === 'grid') {
         ui.setLiveColumnsOpen(true);
-        go(buildPath('/grid'));
+        go(buildPath('/threads'));
         return;
       }
       if (ui.liveColumnsOpen) ui.setLiveColumnsOpen(false);

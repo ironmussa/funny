@@ -17,7 +17,7 @@ test.describe('2. Sidebar', () => {
     // Collapsing keeps the views reachable as icons (openspec `composed-views`).
     await page.keyboard.press('Control+b');
     await expect(sidebar).toHaveAttribute('data-state', 'collapsed');
-    await expect(page.getByTestId('app-sidebar-view-threads')).toBeVisible();
+    await expect(page.getByTestId('app-sidebar-view-grid')).toBeVisible();
 
     await page.keyboard.press('Control+b');
     await expect(sidebar).toHaveAttribute('data-state', 'expanded');
@@ -33,14 +33,14 @@ test.describe('2. Sidebar', () => {
     await waitForSidebar(page);
     await page.getByTestId('app-sidebar-view-kanban').click();
     await expect(page.getByTestId('kanban-sidebar')).toBeVisible();
-    await page.getByTestId('app-sidebar-view-threads').click();
+    await page.goBack();
     await expect(page.getByTestId('kanban-sidebar')).toHaveCount(0);
   });
 
-  test('2.6 Navigate to /grid', async ({ authedPage: page }) => {
+  test('2.6 Navigate to /threads', async ({ authedPage: page }) => {
     await waitForSidebar(page);
     await page.getByTestId('app-sidebar-view-grid').click();
-    await expect(page).toHaveURL(/\/grid/);
+    await expect(page).toHaveURL(/\/threads/);
   });
 
   test('2.7 Navigate to /analytics', async ({ authedPage: page }) => {

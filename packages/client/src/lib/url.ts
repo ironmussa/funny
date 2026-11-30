@@ -11,6 +11,7 @@ const STATIC_ROUTES = new Set([
   'analytics',
   'factory',
   'grid',
+  'threads',
   'new',
   'invite',
   'scratch',

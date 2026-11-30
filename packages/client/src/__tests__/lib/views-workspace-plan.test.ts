@@ -222,7 +222,15 @@ describe('locationBelongsToView', () => {
     expect(locationBelongsToView('inbox', '/inbox')).toBe(true);
     expect(locationBelongsToView('inbox', '/kanban?projects=p1')).toBe(false);
     expect(locationBelongsToView('threads', '/kanban')).toBe(false);
+    expect(locationBelongsToView('grid', '/threads?projects=p1')).toBe(true);
     expect(locationBelongsToView('grid', '/grid')).toBe(true);
+  });
+
+  // Regression: a grid workspace saved at the threads start page was restored
+  // on entering the grid, so `/threads` jumped to `/?projects=…`.
+  test('the grid lives only at its own route', () => {
+    expect(locationBelongsToView('grid', '/?projects=p1')).toBe(false);
+    expect(locationBelongsToView('grid', '/projects/p1/threads/t1')).toBe(false);
   });
 
   test('a thread belongs to a board only when opened from it', () => {

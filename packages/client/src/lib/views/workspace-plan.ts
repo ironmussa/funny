@@ -90,7 +90,10 @@ export function locationBelongsToView(view: ComposedViewId, location: string): b
   const left = new URLSearchParams(query).get('left');
   if (view === 'inbox' || view === 'kanban' || view === 'factory')
     return named === view || (named === null && left === view);
-  return (named === null || named === view) && (view === 'grid' || left === null);
+  // The grid opens threads in its cells, never in the URL: only its own route
+  // is its location. The start page (`/?projects=…`) is the threads view's.
+  if (view === 'grid') return named === 'grid';
+  return named === null && left === null;
 }
 
 /** The open docks that `view` does not accept. */

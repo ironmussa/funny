@@ -13,7 +13,7 @@ test.describe('17. Grid / Live Columns View', () => {
   });
 
   test('17.1 Grid view shows empty state with no active threads', async ({ authedPage: page }) => {
-    await page.goto('/grid');
+    await page.goto('/threads');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(1000);
 
@@ -28,18 +28,18 @@ test.describe('17. Grid / Live Columns View', () => {
     await page.getByTestId('app-sidebar-view-grid').click();
     await page.waitForLoadState('networkidle');
 
-    expect(page.url()).toContain('/grid');
+    expect(page.url()).toContain('/threads');
   });
 
   test('17.3 Grid view has add thread button', async ({ authedPage: page }) => {
-    await page.goto('/grid');
+    await page.goto('/threads');
     await page.waitForLoadState('networkidle');
 
     await expect(page.getByTestId('grid-add-thread')).toBeVisible();
   });
 
   test('17.4 Add thread button opens project picker', async ({ authedPage: page }) => {
-    await page.goto('/grid');
+    await page.goto('/threads');
     await page.waitForLoadState('networkidle');
 
     await page.getByTestId('grid-add-thread').click();
@@ -51,7 +51,7 @@ test.describe('17. Grid / Live Columns View', () => {
   });
 
   test('17.5 Grid view shows title "Grid"', async ({ authedPage: page }) => {
-    await page.goto('/grid');
+    await page.goto('/threads');
     await page.waitForLoadState('networkidle');
 
     // The grid view should show the title
@@ -86,7 +86,7 @@ test.describe('17. Grid / Live Columns View', () => {
       }
     });
 
-    await page.goto('/grid');
+    await page.goto('/threads');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(2000);
 
@@ -101,7 +101,7 @@ test.describe('17. Grid / Live Columns View', () => {
   });
 
   test('17.7 Grid empty state shows descriptive text', async ({ authedPage: page }) => {
-    await page.goto('/grid');
+    await page.goto('/threads');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(1000);
 
@@ -113,7 +113,7 @@ test.describe('17. Grid / Live Columns View', () => {
   });
 
   test('17.8 Grid persists size in localStorage', async ({ authedPage: page }) => {
-    await page.goto('/grid');
+    await page.goto('/threads');
     await page.waitForLoadState('networkidle');
 
     // Check localStorage for grid size values
@@ -142,7 +142,7 @@ test.describe('17. Grid / Live Columns View', () => {
     const p2 = await api.createProject(`Grid2-${Date.now()}`, tempRepo);
     const p3 = await api.createProject(`Grid3-${Date.now()}`, tempRepo);
 
-    await page.goto('/grid');
+    await page.goto('/threads');
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(1000);
 

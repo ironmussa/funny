@@ -10,7 +10,6 @@ import {
   Inbox,
   Keyboard,
   Layers,
-  LayoutGrid,
   LogOut,
   MessagesSquare,
   NotebookPen,
@@ -87,12 +86,11 @@ interface ViewItem {
 /** The composed views, in switcher order. */
 const COMPOSED_ITEMS: readonly ViewItem[] = [
   {
-    id: 'threads',
+    id: 'grid',
     icon: MessagesSquare,
     labelKey: 'sidebar.threadsView',
     labelFallback: 'Threads',
   },
-  { id: 'grid', icon: LayoutGrid, labelKey: 'sidebar.grid', labelFallback: 'Grid' },
   { id: 'kanban', icon: Columns3, labelKey: 'sidebar.kanbanView', labelFallback: 'Kanban' },
   { id: 'factory', icon: Factory, labelKey: 'sidebar.factory', labelFallback: 'Factory' },
   {

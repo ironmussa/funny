@@ -16,7 +16,6 @@ test.describe('A. Accessibility', () => {
     const icons = [
       'sidebar-search',
       'app-sidebar-view-kanban',
-      'app-sidebar-view-threads',
       'app-sidebar-view-grid',
       'app-sidebar-more',
       'app-sidebar-project-switcher',

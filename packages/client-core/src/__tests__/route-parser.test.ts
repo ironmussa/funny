@@ -27,6 +27,8 @@ describe('renderer-neutral route parser', () => {
       projectId: 'p1',
       settingsPage: 'git',
     });
+    expect(parseClientRoute('/threads').liveColumns).toBe(true);
+    // The old address still opens it.
     expect(parseClientRoute('/grid').liveColumns).toBe(true);
     expect(parseClientRoute('/inbox')).toMatchObject({ inbox: true, inboxAutomations: false });
     expect(parseClientRoute('/inbox/automations')).toMatchObject({

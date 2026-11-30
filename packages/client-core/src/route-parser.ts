@@ -32,6 +32,7 @@ const STATIC_ROUTES = new Set([
   'analytics',
   'factory',
   'grid',
+  'threads',
   'new',
   'invite',
   'scratch',
@@ -161,7 +162,8 @@ export function parseClientRoute(pathname: string): ParsedClientRoute {
   if (project) return { ...result, projectId: project.projectId ?? null };
   const scopedView = parseScopedView(path);
   if (scopedView) return { ...result, ...scopedView };
-  if (path === '/grid') return { ...result, liveColumns: true };
+  // `/grid` is the old address of the threads grid, kept for saved links.
+  if (path === '/threads' || path === '/grid') return { ...result, liveColumns: true };
   if (path === '/new') return { ...result, addProject: true };
   if (path === '/scratch/new') return { ...result, scratchNew: true };
   const externalSession = matchPath('/external/claude/:sessionId', path);

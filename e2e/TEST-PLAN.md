@@ -99,7 +99,7 @@
 - [ ] 2.3 Sidebar width persistence — Redimensionar guarda ancho en localStorage (`sidebar_width`)
 - [x] 2.4 Navigate to /list — Click `sidebar-search` navega a `/list`
 - [x] 2.5 Navigate to /kanban — Click `sidebar-kanban` navega a `/kanban`
-- [x] 2.6 Navigate to /grid — Click `app-sidebar-view-grid` navega a `/grid`
+- [x] 2.6 Navigate to /threads — Click `app-sidebar-view-grid` navega a `/threads`
 - [x] 2.7 Navigate to /analytics — Click `app-sidebar-view-analytics` navega a `/analytics`
 - [x] 2.8 Add project navigates to /new — Click `app-sidebar-project-switcher` → `app-sidebar-project-add` navega a `/new`
 - [x] 2.9 Project accordion expand/collapse — Click `project-item-{id}` expande/colapsa threads
@@ -347,7 +347,7 @@
 ## 17. Grid/Live Columns View — `grid-view.spec.ts`
 
 - [x] 17.1 Grid view shows empty state — `grid-empty-state` visible sin threads activos
-- [x] 17.2 Grid view accessible via tool rail — `app-sidebar-view-grid` navega a /grid
+- [x] 17.2 Grid view accessible via tool rail — `app-sidebar-view-grid` navega a /threads
 - [x] 17.3 Grid view has add thread button — `grid-add-thread` visible
 - [x] 17.4 Add thread button opens project picker — Popover muestra proyectos
 - [x] 17.5 Grid view shows title — `grid-view` visible con "Grid" text

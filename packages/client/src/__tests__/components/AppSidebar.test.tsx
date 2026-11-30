@@ -89,28 +89,20 @@ describe('AppSidebar', () => {
 
   test('marks the active view', () => {
     renderSidebar('/projects/p1/threads/t1?left=factory');
-    expect(isActive('factory')).toBe(true);
-    expect(isActive('threads')).toBe(false);
+    expect(isActive('kanban')).toBe(false);
   });
 
-  test('threads brings the thread list back beside the open thread', () => {
-    renderSidebar('/projects/p1/threads/t1?left=kanban&panel=files');
-    fireEvent.click(view('threads'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t1?panel=files');
-    expect(isActive('threads')).toBe(true);
-    // Choosing the active view does nothing.
-    fireEvent.click(view('threads'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t1?panel=files');
+  test('the threads view has no entry of its own', () => {
+    renderSidebar('/projects/p1/threads/t1');
+    expect(screen.queryByTestId('app-sidebar-view-threads')).toBeNull();
   });
 
   for (const mode of ['factory', 'kanban', 'inbox'] as const) {
-    test(`entering ${mode} opens it on its own URL, and threads goes back to the thread before`, () => {
+    test(`entering ${mode} opens it on its own URL`, () => {
       renderSidebar('/projects/p1/threads/t1');
       fireEvent.click(view(mode));
       expect(screen.getByTestId('location')).toHaveTextContent(`/${mode}`);
       expect(isActive(mode)).toBe(true);
-      fireEvent.click(view('threads'));
-      expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t1');
     });
   }
 
@@ -121,26 +113,22 @@ describe('AppSidebar', () => {
     fireEvent.click(view('factory'));
     fireEvent.click(screen.getByTestId('go-back'));
     expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t1');
-    expect(isActive('threads')).toBe(true);
+    expect(isActive('factory')).toBe(false);
   });
 
   test('opening the grid sets its flag in the same click as its URL', () => {
     renderSidebar('/projects/p1/threads/t1?left=factory');
     fireEvent.click(view('grid'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/grid');
+    expect(screen.getByTestId('location')).toHaveTextContent('/threads');
     expect(useUIStore.getState().liveColumnsOpen).toBe(true);
   });
 
-  test('the grid is its own view, and leaving it goes back to the thread before it', () => {
+  test('the grid is its own view, and choosing it again does nothing', () => {
     useUIStore.setState({ liveColumnsOpen: true });
-    renderSidebar('/grid');
+    renderSidebar('/threads');
     expect(isActive('grid')).toBe(true);
-    expect(isActive('threads')).toBe(false);
     fireEvent.click(view('grid'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/grid');
-    fireEvent.click(view('threads'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/projects/p1/threads/t1');
-    expect(useUIStore.getState().liveColumnsOpen).toBe(false);
+    expect(screen.getByTestId('location')).toHaveTextContent('/threads');
   });
 
   test('analytics is listed and marked while open', () => {

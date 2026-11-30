@@ -19,6 +19,8 @@ const mocks = ((): {
   toastSuccess: ReturnType<typeof vi.fn>;
   toastInfo: ReturnType<typeof vi.fn>;
   toastWarning: ReturnType<typeof vi.fn>;
+  toastLoading: ReturnType<typeof vi.fn>;
+  toastDismiss: ReturnType<typeof vi.fn>;
 } => ({
   lanes: [],
   remove: vi.fn(),
@@ -28,6 +30,8 @@ const mocks = ((): {
   toastSuccess: vi.fn(),
   toastInfo: vi.fn(),
   toastWarning: vi.fn(),
+  toastLoading: vi.fn(),
+  toastDismiss: vi.fn(),
 }))();
 
 mock.module('@/data/factory/hooks', () => ({
@@ -52,6 +56,8 @@ mock.module('@/components/ui/toast', () => ({
     success: (...args: unknown[]) => mocks.toastSuccess(...args),
     info: (...args: unknown[]) => mocks.toastInfo(...args),
     warning: (...args: unknown[]) => mocks.toastWarning(...args),
+    loading: (...args: unknown[]) => mocks.toastLoading(...args),
+    dismiss: (...args: unknown[]) => mocks.toastDismiss(...args),
   },
 }));
 mock.module('react-i18next', () => ({
@@ -112,6 +118,8 @@ beforeEach(() => {
   mocks.toastSuccess = vi.fn();
   mocks.toastInfo = vi.fn();
   mocks.toastWarning = vi.fn();
+  mocks.toastLoading = vi.fn(() => 'finish-toast');
+  mocks.toastDismiss = vi.fn();
 });
 
 describe('ProjectFactoryLanes', () => {
@@ -308,6 +316,19 @@ describe('ProjectFactoryLanes', () => {
 
     fireEvent.click(screen.getByTestId('settings-factory-lane-finish-billing'));
     await waitFor(() => expect(mocks.finish).toHaveBeenCalledWith('p1', 'billing'));
+    // At the click a notice says the finish started and what it does; the
+    // answer takes it down and says where the pull request goes.
+    expect(mocks.toastLoading).toHaveBeenCalledWith(
+      'Finishing lane billing',
+      expect.objectContaining({ description: expect.stringContaining('final pull request') }),
+    );
+    await waitFor(() => expect(mocks.toastDismiss).toHaveBeenCalledWith('finish-toast'));
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(
+      'Opened finish PR #42 for lane billing',
+      expect.objectContaining({
+        description: 'From feature/billing into main. Review and merge it on GitHub.',
+      }),
+    );
 
     mocks.remove = vi.fn(() => errAsync({ type: 'CONFLICT', message: 'Lane has open runs' }));
     fireEvent.click(screen.getByTestId('settings-factory-lane-remove-billing'));
@@ -373,9 +394,14 @@ describe('ProjectFactoryLanes', () => {
     fireEvent.click(screen.getByTestId('settings-factory-lane-finish-billing'));
     await waitFor(() =>
       expect(mocks.toastInfo).toHaveBeenCalledWith(
-        "Commit bbb2222 fix: two conflicts with qa: the factory's agent is settling it on factory/finish/billing, and the final PR of lane billing opens when it is done",
+        "Lane billing: the factory's agent is building the final PR",
+        expect.objectContaining({
+          description:
+            "Commit bbb2222 fix: two conflicts with qa. The agent settles it on factory/finish/billing, and the final PR opens on its own when it is done. Follow it from the lane's thread button.",
+        }),
       ),
     );
+    expect(mocks.toastDismiss).toHaveBeenCalledWith('finish-toast');
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
   });
 });

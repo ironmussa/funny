@@ -1,8 +1,9 @@
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { type ReactNode, useCallback, useRef } from 'react';
 
-import { PANEL_RIGHT, closeRightPanels } from '@/lib/dockview-right-panels';
+import { PANEL_RIGHT, closeRightPanels, isRightPanelId } from '@/lib/dockview-right-panels';
 
+import { rememberDockPlacements, rememberedDockPosition } from './dock-placement';
 import {
   PANEL_CENTER,
   STORAGE_KEY_BOTTOM_HEIGHT,
@@ -70,7 +71,10 @@ function addRightTabPanels(
       // The first tab takes an ABSOLUTE 'right': it lands at the root grid
       // edge, so the right group spans full height, even next to the bottom
       // (terminals) group below center.
-      position: first ? { direction: 'right' } : { direction: 'within', referencePanel: firstId },
+      // A tab the user moved into another group goes back there.
+      position:
+        rememberedDockPosition(api, rightPanelId(tab.id)) ??
+        (first ? { direction: 'right' } : { direction: 'within', referencePanel: firstId }),
       initialWidth: first ? width : undefined,
       renderer: 'always',
     });
@@ -141,7 +145,14 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
   );
 
   const removeRightPanels = useCallback(
-    (api: DockviewApi) => whileSyncing(syncingRightRef, () => closeRightPanels(api)),
+    (api: DockviewApi) =>
+      whileSyncing(syncingRightRef, () => {
+        rememberDockPlacements(
+          api,
+          api.panels.filter((p) => isRightPanelId(p.id)).map((p) => p.id),
+        );
+        closeRightPanels(api);
+      }),
     [],
   );
 

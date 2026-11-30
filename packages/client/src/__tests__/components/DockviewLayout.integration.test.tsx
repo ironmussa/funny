@@ -132,3 +132,69 @@ test('closing and reopening the right pane keeps the selected review tab', async
   }, WAIT);
   expect(onActiveRightTabChange).not.toHaveBeenCalled();
 }, 20_000);
+
+type GridNode = { type: 'branch' | 'leaf'; data: GridNode[] | { views: string[] } };
+
+/** Move the browser panel of a saved layout into the group of `targetPanel`. */
+function nestBrowserIn(layout: { grid: { root: GridNode } }, targetPanel: string) {
+  const visit = (node: GridNode): boolean => {
+    if (node.type === 'leaf') return false;
+    const children = node.data as GridNode[];
+    const own = children.findIndex(
+      (c) => c.type === 'leaf' && (c.data as { views: string[] }).views.includes('browser'),
+    );
+    if (own !== -1) children.splice(own, 1);
+    for (const c of children) {
+      if (c.type === 'leaf' && (c.data as { views: string[] }).views.includes(targetPanel)) {
+        (c.data as { views: string[] }).views.push('browser');
+      } else visit(c);
+    }
+    return own !== -1;
+  };
+  visit(layout.grid.root);
+}
+
+/** The labels of the tabs that share a group with the tab labelled `label`. */
+function tabsBeside(label: string): string[] {
+  const container = screen.getByText(label).closest('.dv-tabs-container');
+  return Array.from(container?.querySelectorAll('.dv-tab') ?? []).map(
+    (tab) => tab.textContent ?? '',
+  );
+}
+
+test('a browser nested in the review group goes back there when it reopens', async () => {
+  function Workspace({ browserOpen }: { browserOpen: boolean }) {
+    return (
+      <DockviewLayout
+        left={<div>Sidebar</div>}
+        center={<div>Thread content</div>}
+        rightTabs={[{ id: 'changes', title: 'Changes', content: <div>Commit buttons</div> }]}
+        activeRightTab="changes"
+        browser={<div>Browser page</div>}
+        browserTitle="Browser"
+        browserOpen={browserOpen}
+      />
+    );
+  }
+  const first = render(<Workspace browserOpen />);
+  expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
+  await waitFor(() => {
+    const saved = JSON.parse(localStorage.getItem('dockview.layout.v9') ?? 'null');
+    expect(Object.keys(saved?.panels ?? {})).toContain('browser');
+  }, WAIT);
+  first.unmount();
+
+  // The user dragged the browser in as a tab beside the review tabs.
+  const saved = JSON.parse(localStorage.getItem('dockview.layout.v9') ?? 'null');
+  nestBrowserIn(saved, 'right:changes');
+  localStorage.setItem('dockview.layout.v9', JSON.stringify(saved));
+
+  const { rerender } = render(<Workspace browserOpen />);
+  await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Browser']), WAIT);
+
+  // A thread switch (or the first message of a new thread) closes it, another reopens it.
+  rerender(<Workspace browserOpen={false} />);
+  await waitFor(() => expect(screen.queryByText('Browser')).toBeNull(), WAIT);
+  rerender(<Workspace browserOpen />);
+  await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Browser']), WAIT);
+}, 20_000);

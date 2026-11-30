@@ -21,6 +21,12 @@ mock.module('@/lib/api/profile', () => ({
 import { writeProfile } from '@/data/profile/queries';
 import { resyncDataLayer } from '@/data/resync';
 import { useThreadRecap, type RecapOpen } from '@/data/thread-recap/hooks';
+import { contentFitsInView } from '@/data/thread-recap/offer';
+import {
+  recordThreadFitsInView,
+  recordThreadOpened,
+  useThreadOpenStore,
+} from '@/stores/thread-read-store';
 
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 
@@ -236,5 +242,84 @@ describe('useThreadRecap', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(second.result.current).toEqual({ state: 'ready', key: 't1:m9', recap: 'Did things.' });
     expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  test('a thread that fits in its viewport sends no recap request', async () => {
+    seedProfile();
+    generate.mockReturnValue(okAsync({ recap: 'x', newestMessageId: 'm9' }));
+
+    const { result } = renderHook(() =>
+      useThreadRecap(thread, 'user-1', opened({ fitsInView: true }), notDismissed),
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(result.current).toEqual({ state: 'hidden' });
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  test('a thread longer than its viewport asks for a recap', async () => {
+    seedProfile();
+    generate.mockReturnValue(okAsync({ recap: 'Did things.', newestMessageId: 'm9' }));
+
+    const { result } = renderHook(() =>
+      useThreadRecap(thread, 'user-1', opened({ fitsInView: false }), notDismissed),
+    );
+    await waitFor(() => expect(result.current.state).toBe('ready'));
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  test('an open not measured yet waits, then asks once the wait runs out', async () => {
+    seedProfile();
+    generate.mockReturnValue(okAsync({ recap: 'Did things.', newestMessageId: 'm9' }));
+
+    const unmeasured = opened({ fitsInView: null, openedAt: Date.now() });
+    const { result } = renderHook(() => useThreadRecap(thread, 'user-1', unmeasured, notDismissed));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(result.current).toEqual({ state: 'hidden' });
+    expect(generate).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(result.current.state).toBe('ready'), { timeout: 3000 });
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('contentFitsInView', () => {
+  const base = { scrollHeight: 600, clientHeight: 600, hasMore: false, hasMoreAfter: false };
+
+  test('content no taller than the viewport fits', () => {
+    expect(contentFitsInView(base)).toBe(true);
+  });
+
+  test('content taller than the viewport does not fit', () => {
+    expect(contentFitsInView({ ...base, scrollHeight: 900 })).toBe(false);
+  });
+
+  test('a page left to load never fits', () => {
+    expect(contentFitsInView({ ...base, hasMore: true })).toBe(false);
+    expect(contentFitsInView({ ...base, hasMoreAfter: true })).toBe(false);
+  });
+});
+
+describe('recordThreadFitsInView', () => {
+  afterEach(() => useThreadOpenStore.setState({ byThread: {} }));
+
+  const activity = {
+    createdAt: null,
+    newestMessageId: 'm1',
+    newestActivityAt: null,
+  };
+
+  test('an open starts unmeasured and keeps the first measurement', () => {
+    recordThreadOpened('t1', activity, 1000);
+    expect(useThreadOpenStore.getState().byThread.t1?.fitsInView).toBeNull();
+
+    recordThreadFitsInView('t1', 1000, true);
+    recordThreadFitsInView('t1', 1000, false);
+    expect(useThreadOpenStore.getState().byThread.t1?.fitsInView).toBe(true);
+  });
+
+  test('a measurement of an older open is ignored', () => {
+    recordThreadOpened('t1', activity, 2000);
+    recordThreadFitsInView('t1', 1000, true);
+    expect(useThreadOpenStore.getState().byThread.t1?.fitsInView).toBeNull();
   });
 });

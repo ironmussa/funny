@@ -23,6 +23,7 @@ describe('recordThreadOpened', () => {
       createdAt: null,
       newestMessageId: 'm2',
       newestActivityAt: '2026-11-24T11:00:00.000Z',
+      fitsInView: null,
     });
   });
 

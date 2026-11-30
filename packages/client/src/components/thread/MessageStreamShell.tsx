@@ -9,6 +9,7 @@ import { TrailingFactoryCards } from './FactoryTimelineCards';
 import type { MessageStreamProps } from './message-stream-types';
 import { MessageStreamStatusTail } from './MessageStreamStatusTail';
 import { ProviderAuthRecovery } from './ProviderAuthRecovery';
+import { useReportOpenFit } from './use-report-open-fit';
 import { useTurnEndHover } from './use-turn-end-hover';
 
 interface MessageStreamShellProps {
@@ -99,6 +100,13 @@ export function MessageStreamShell({
   footer,
 }: MessageStreamShellProps) {
   useTurnEndHover(contentStackRef);
+  useReportOpenFit({
+    threadId: copyThreadId,
+    scrollViewportRef,
+    messageCount: messages?.length ?? 0,
+    pagination,
+    compact,
+  });
   const showAuthRecovery = copyThreadId && !isRunning && !isExternal;
   return (
     <div

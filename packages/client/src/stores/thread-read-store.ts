@@ -32,6 +32,13 @@ export interface ThreadOpenSnapshot {
   createdAt: string | null;
   newestMessageId: string | null;
   newestActivityAt: string | null;
+  /**
+   * Whether the whole loaded thread fit in the viewport once it was laid out
+   * on open (no scrollbar, no older or newer page to load): the owner sees
+   * everything, so no recap is offered. `null` from the open until the stream
+   * measures it.
+   */
+  fitsInView?: boolean | null;
 }
 
 interface ThreadOpenState {
@@ -46,12 +53,12 @@ export const useThreadOpenStore = create<ThreadOpenState>(() => ({ byThread: {} 
  */
 export function recordThreadOpened(
   threadId: string,
-  activity: Omit<ThreadOpenSnapshot, 'readAt' | 'openedAt'>,
+  activity: Omit<ThreadOpenSnapshot, 'readAt' | 'openedAt' | 'fitsInView'>,
   openedAt: number = Date.now(),
 ): void {
   const readAt = useThreadReadStore.getState().readAt[threadId] ?? null;
   useThreadOpenStore.setState((s) => ({
-    byThread: { ...s.byThread, [threadId]: { ...activity, readAt, openedAt } },
+    byThread: { ...s.byThread, [threadId]: { ...activity, readAt, openedAt, fitsInView: null } },
   }));
 }
 
@@ -60,4 +67,16 @@ export function useThreadOpenSnapshot(
   threadId: string | null | undefined,
 ): ThreadOpenSnapshot | undefined {
   return useThreadOpenStore((s) => (threadId ? s.byThread[threadId] : undefined));
+}
+
+/**
+ * Record whether the thread fit in the viewport for the open that started at
+ * `openedAt`. The first measurement of an open wins; a stale open is ignored.
+ */
+export function recordThreadFitsInView(threadId: string, openedAt: number, fits: boolean): void {
+  useThreadOpenStore.setState((s) => {
+    const snapshot = s.byThread[threadId];
+    if (!snapshot || snapshot.openedAt !== openedAt || snapshot.fitsInView !== null) return s;
+    return { byThread: { ...s.byThread, [threadId]: { ...snapshot, fitsInView: fits } } };
+  });
 }

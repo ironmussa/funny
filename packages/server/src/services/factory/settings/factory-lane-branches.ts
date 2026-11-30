@@ -72,7 +72,7 @@ const sameBranch = (a: string | null, b: string | null): boolean =>
   (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
 
 /** Why `branch` cannot be a lane's base or finish branch, or null. */
-export function laneBranchProblem(
+function laneBranchProblem(
   branch: string,
   lane: Pick<FactoryLaneView, 'branch'>,
   laneBranchPrefix: string,
@@ -85,6 +85,33 @@ export function laneBranchProblem(
   if (lowered.startsWith(SYNC_SCRATCH_PREFIX)) return `"${branch}" is a lane sync's scratch branch`;
   return null;
 }
+
+/** The fields that really change: each present only when it differs from the lane's own. */
+function changedBranches(lane: FactoryLaneView, change: LaneBranchesChange): LaneBranchesWrite {
+  const write: LaneBranchesWrite = {};
+  const base = normalize(change.baseBranch);
+  const finish = normalize(change.finishBranch);
+  if (base !== undefined && !sameBranch(base, lane.baseBranch)) write.baseBranch = base;
+  if (finish !== undefined && !sameBranch(finish, lane.finishBranch)) write.finishBranch = finish;
+  return write;
+}
+
+/** Why the lane's branches cannot take `write` now, or null. */
+function laneRefusal(lane: FactoryLaneView, write: LaneBranchesWrite): string | null {
+  if (lane.state !== 'active')
+    return `The lane ${lane.name} is finished: its branches cannot change`;
+  if (lane.finishPrNumber !== null) {
+    return `The lane ${lane.name} has its finish pull request #${lane.finishPrNumber} open: close it on GitHub first`;
+  }
+  if (write.baseBranch === undefined || BASE_EDITABLE_SYNC.includes(lane.syncState)) return null;
+  return lane.syncState === 'needs_human'
+    ? `The lane ${lane.name}'s sync waits for a person: settle or retry it before changing its base`
+    : `The lane ${lane.name} is being synced: change its base when the sync ends`;
+}
+
+/** The branches `write` names (a cleared one names none). */
+const namedBranches = (write: LaneBranchesWrite): string[] =>
+  [write.baseBranch, write.finishBranch].filter((branch): branch is string => !!branch);
 
 const lanePrefixOf = (factoryId: string): ResultAsync<string, FactorySettingsError> =>
   ResultAsync.fromPromise(
@@ -115,70 +142,50 @@ export function createLaneBranches(deps: LaneBranchesDeps) {
     prefix: string,
     change: LaneBranchesChange,
   ): ResultAsync<FactoryLaneBranchesResult, FactorySettingsError> {
-    const base = normalize(change.baseBranch);
-    const finish = normalize(change.finishBranch);
-    const baseChanged = base !== undefined && !sameBranch(base, lane.baseBranch);
-    const finishChanged = finish !== undefined && !sameBranch(finish, lane.finishBranch);
-    const current: FactoryLaneBranchesResult = {
-      baseBranch: lane.baseBranch,
-      finishBranch: lane.finishBranch,
-      baseChanged: false,
-    };
-    if (!baseChanged && !finishChanged) return okAsync(current);
-
-    if (lane.state !== 'active') {
-      return errAsync(invalid(`The lane ${lane.name} is finished: its branches cannot change`));
+    const write = changedBranches(lane, change);
+    const named = namedBranches(write);
+    if (write.baseBranch === undefined && write.finishBranch === undefined) {
+      return okAsync({
+        baseBranch: lane.baseBranch,
+        finishBranch: lane.finishBranch,
+        baseChanged: false,
+      });
     }
-    if (lane.finishPrNumber !== null) {
-      return errAsync(
-        invalid(
-          `The lane ${lane.name} has its finish pull request #${lane.finishPrNumber} open: close it on GitHub first`,
-        ),
-      );
-    }
-    if (baseChanged && !BASE_EDITABLE_SYNC.includes(lane.syncState)) {
-      return errAsync(
-        invalid(
-          lane.syncState === 'needs_human'
-            ? `The lane ${lane.name}'s sync waits for a person: settle or retry it before changing its base`
-            : `The lane ${lane.name} is being synced: change its base when the sync ends`,
-        ),
-      );
-    }
-    for (const branch of [baseChanged ? base : null, finishChanged ? finish : null]) {
-      const problem = branch ? laneBranchProblem(branch, lane, prefix) : null;
-      if (problem) return errAsync(invalid(problem));
-    }
-
-    const named = [baseChanged ? base : null, finishChanged ? finish : null].filter(
-      (branch): branch is string => !!branch,
+    const refusal =
+      laneRefusal(lane, write) ??
+      named.map((branch) => laneBranchProblem(branch, lane, prefix)).find(Boolean);
+    if (refusal) return errAsync(invalid(refusal));
+    return ResultAsync.fromSafePromise(missingBranch(named)).andThen((missing) =>
+      missing
+        ? errAsync<FactoryLaneBranchesResult, FactorySettingsError>(
+            invalid(`The branch "${missing}" does not exist in the repository`),
+          )
+        : store(lane, write),
     );
-    return ResultAsync.fromSafePromise(missingBranch(named)).andThen((missing) => {
-      if (missing) {
-        return errAsync<FactoryLaneBranchesResult, FactorySettingsError>(
-          invalid(`The branch "${missing}" does not exist in the repository`),
-        );
-      }
-      const branches: LaneBranchesWrite = {};
-      if (baseChanged) branches.baseBranch = base;
-      if (finishChanged) branches.finishBranch = finish;
-      return deps.lanes
-        .setBranches(lane.id, branches, baseChanged ? BASE_EDITABLE_SYNC : ANY_SYNC)
-        .mapErr((error): FactorySettingsError => ({ kind: 'storage', message: error.message }))
-        .andThen((written) =>
-          written
-            ? okAsync<FactoryLaneBranchesResult, FactorySettingsError>({
-                baseBranch: baseChanged ? (base ?? null) : lane.baseBranch,
-                finishBranch: finishChanged ? (finish ?? null) : lane.finishBranch,
-                baseChanged,
-              })
-            : errAsync<FactoryLaneBranchesResult, FactorySettingsError>(
-                invalid(
-                  `The lane ${lane.name} changed meanwhile (a sync or a finish started): try again`,
-                ),
+  }
+
+  function store(
+    lane: FactoryLaneView,
+    write: LaneBranchesWrite,
+  ): ResultAsync<FactoryLaneBranchesResult, FactorySettingsError> {
+    const baseChanged = write.baseBranch !== undefined;
+    return deps.lanes
+      .setBranches(lane.id, write, baseChanged ? BASE_EDITABLE_SYNC : ANY_SYNC)
+      .mapErr((error): FactorySettingsError => ({ kind: 'storage', message: error.message }))
+      .andThen((written) =>
+        written
+          ? okAsync<FactoryLaneBranchesResult, FactorySettingsError>({
+              baseBranch: write.baseBranch === undefined ? lane.baseBranch : write.baseBranch,
+              finishBranch:
+                write.finishBranch === undefined ? lane.finishBranch : write.finishBranch,
+              baseChanged,
+            })
+          : errAsync<FactoryLaneBranchesResult, FactorySettingsError>(
+              invalid(
+                `The lane ${lane.name} changed meanwhile (a sync or a finish started): try again`,
               ),
-        );
-    });
+            ),
+      );
   }
 
   async function missingBranch(branches: string[]): Promise<string | null> {

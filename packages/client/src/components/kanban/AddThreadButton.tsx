@@ -1,5 +1,5 @@
 import type { Project } from '@funny/shared';
-import { Plus } from 'lucide-react';
+import { SquarePen } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -36,7 +36,7 @@ export function AddThreadButton({ projectId, projects, onSelect }: Props) {
             onClick={() => onSelect(projectId)}
             aria-label={t('kanban.addThread')}
           >
-            <Plus className="icon-base" />
+            <SquarePen className="icon-base" />
           </button>
         </TooltipTrigger>
         <TooltipContent>{t('kanban.addThread')}</TooltipContent>
@@ -64,7 +64,7 @@ export function AddThreadButton({ projectId, projects, onSelect }: Props) {
               className="text-muted-foreground hover:bg-accent hover:text-foreground ml-auto rounded p-0.5 transition-colors"
               aria-label={t('kanban.addThread')}
             >
-              <Plus className="icon-base" />
+              <SquarePen className="icon-base" />
             </button>
           </PopoverTrigger>
         </TooltipTrigger>

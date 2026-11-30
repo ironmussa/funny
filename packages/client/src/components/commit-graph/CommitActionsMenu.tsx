@@ -11,7 +11,7 @@ import {
   Hash,
   History,
   MoreVertical,
-  Plus,
+  SquarePen,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
@@ -430,7 +430,7 @@ function NewThreadItems({
       onClick={() => onCreate(branch)}
       data-testid={`graph-commit-menu-new-thread-${branch}`}
     >
-      <Plus className="icon-sm" />
+      <SquarePen className="icon-sm" />
       <span className="min-w-0 truncate">
         {t('graph.newThreadFromBranch', { branch, defaultValue: `New thread from ${branch}` })}
       </span>

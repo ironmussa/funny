@@ -1,4 +1,4 @@
-import { ExternalLink, Plus } from 'lucide-react';
+import { ExternalLink, SquarePen } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -34,7 +34,7 @@ export function PRRowMenu({ prNumber, url, branch, time, onCreateThread }: PRRow
           onClick={() => onCreateThread(branch)}
           data-testid={`pr-create-thread-${prNumber}`}
         >
-          <Plus />
+          <SquarePen />
           {t('review.pullRequests.createThreadFromBranch', 'New thread from branch')}
         </DropdownMenuItem>
       )}

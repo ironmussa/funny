@@ -1,4 +1,4 @@
-import { ChevronRight, NotebookPen, Plus } from 'lucide-react';
+import { ChevronRight, NotebookPen, SquarePen } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -86,7 +86,7 @@ export function SidebarScratchSection({ onRenameThread, onDeleteThread }: Props)
                   }}
                   aria-label={t('sidebar.scratchNew', { defaultValue: 'New quick chat' })}
                 >
-                  <Plus className="icon-sm" />
+                  <SquarePen className="icon-sm" />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="right">

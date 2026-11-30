@@ -1,4 +1,4 @@
-import { ListTree, Plus, Search, Sparkles, X } from 'lucide-react';
+import { ListTree, Search, Sparkles, SquarePen, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -90,7 +90,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
           data-testid={`grid-empty-new-${cellIndex}`}
           onClick={onRequestPickProject}
         >
-          <Plus className="icon-sm" />
+          <SquarePen className="icon-sm" />
           {t('live.newThread', 'New thread')}
         </Button>
         <Button

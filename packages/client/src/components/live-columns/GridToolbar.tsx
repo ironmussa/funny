@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { SquarePen } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 import {
@@ -35,14 +35,13 @@ export function GridToolbar({
   const controls = (
     <div className="flex items-center gap-1" data-testid="grid-toolbar">
       <Button
-        variant="outline"
-        size="icon"
-        className="size-7"
+        variant="muted"
+        size="icon-sm"
         data-testid="grid-new-thread"
         disabled={gridCols >= MAX_GRID_COLS}
         onClick={onNewColumn}
       >
-        <Plus className="icon-base" />
+        <SquarePen className="icon-base" />
       </Button>
       <GridPicker
         cols={gridCols}

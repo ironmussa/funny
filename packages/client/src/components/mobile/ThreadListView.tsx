@@ -1,5 +1,5 @@
 import type { Project, Thread } from '@funny/shared';
-import { ArrowLeft, Plus, Search, Settings } from 'lucide-react';
+import { ArrowLeft, Search, Settings, SquarePen } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -74,7 +74,7 @@ export function ThreadListView({
           className="hover:bg-accent rounded p-1.5"
           data-testid="mobile-thread-new"
         >
-          <Plus className="icon-sm" />
+          <SquarePen className="icon-sm" />
         </button>
         <button
           onClick={onSettings}

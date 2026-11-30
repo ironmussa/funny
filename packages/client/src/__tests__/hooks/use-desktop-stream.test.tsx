@@ -15,9 +15,13 @@ mock.module('@/data/profile/hooks', () => ({
 }));
 
 import { useDesktopStream } from '@/hooks/use-desktop-stream';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
 describe('useDesktopStream', () => {
-  beforeEach(() => desktopStream.mockClear());
+  beforeEach(() => {
+    desktopStream.mockClear();
+    useDesktopPanelStore.setState({ streamSource: 'screen' });
+  });
 
   test('opens with the live view off and starts it only when asked', () => {
     const { result, unmount } = renderHook(() => useDesktopStream());
@@ -26,9 +30,46 @@ describe('useDesktopStream', () => {
     expect(desktopStream).not.toHaveBeenCalled();
 
     act(() => result.current.setPaused(false));
-    expect(desktopStream).toHaveBeenCalledWith('start', expect.any(Boolean));
+    expect(desktopStream).toHaveBeenCalledWith('start', {
+      video: expect.any(Boolean),
+      source: 'screen',
+      pick: false,
+    });
 
     unmount();
     expect(desktopStream).toHaveBeenLastCalledWith('stop');
+  });
+
+  test('switching to one window restarts a running stream, and pick asks for another', () => {
+    const { result, unmount } = renderHook(() => useDesktopStream());
+    // Stopped: choosing the source sends nothing.
+    act(() => result.current.setSource('window'));
+    expect(desktopStream).not.toHaveBeenCalled();
+    act(() => result.current.pickWindow());
+    expect(desktopStream).not.toHaveBeenCalled();
+
+    act(() => result.current.setPaused(false));
+    expect(desktopStream).toHaveBeenLastCalledWith(
+      'start',
+      expect.objectContaining({ source: 'window', pick: false }),
+    );
+
+    act(() => result.current.setSource('screen'));
+    expect(desktopStream).toHaveBeenLastCalledWith(
+      'start',
+      expect.objectContaining({ source: 'screen' }),
+    );
+    // The whole screen has no window to pick.
+    const calls = desktopStream.mock.calls.length;
+    act(() => result.current.pickWindow());
+    expect(desktopStream.mock.calls.length).toBe(calls);
+
+    act(() => result.current.setSource('window'));
+    act(() => result.current.pickWindow());
+    expect(desktopStream).toHaveBeenLastCalledWith(
+      'start',
+      expect.objectContaining({ source: 'window', pick: true }),
+    );
+    unmount();
   });
 });

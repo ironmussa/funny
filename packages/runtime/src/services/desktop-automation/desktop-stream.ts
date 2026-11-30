@@ -21,10 +21,11 @@
  * relays them to the runner's user).
  */
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
 import type {
+  DesktopStreamSource,
   DesktopStreamState,
   WSDesktopStreamFrameData,
   WSDesktopStreamStateData,
@@ -68,6 +69,13 @@ const JPEG_QUALITY = 50;
 export interface DesktopStreamStartOptions {
   /** The panel's browser decodes H.264 (WebCodecs). False asks for JPEG frames. */
   video?: boolean;
+  /** The whole screen (default) or one window the user picks. Another source restarts the stream. */
+  source?: DesktopStreamSource;
+  /**
+   * Forget the window picked before and ask the user again (`source: 'window'`
+   * only): the stream restarts and the desktop shows its window picker.
+   */
+  pick?: boolean;
 }
 
 export type DesktopStreamBackend = 'portal' | 'x11';
@@ -123,6 +131,7 @@ interface Stream {
   seq: number;
   /** Whether the helper may encode video (false: JPEG frames only). */
   video: boolean;
+  source: DesktopStreamSource;
   renewedAt: number;
   proc: HelperProcess | null;
   watchdog: ReturnType<typeof setInterval> | null;
@@ -149,6 +158,43 @@ function defaultEmit(userId: string, event: DesktopStreamEvent): void {
 /** A safe file name for a user id (ids are opaque strings). */
 function fileKey(userId: string): string {
   return userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120) || 'user';
+}
+
+/**
+ * The portal's restore token per source: the screen's and the picked window's
+ * are kept apart, so switching between them never asks again for the other.
+ */
+function tokenFileName(userId: string, source: DesktopStreamSource): string {
+  return source === 'window' ? `${fileKey(userId)}.window.token` : `${fileKey(userId)}.token`;
+}
+
+/** Drop a restore token, so the desktop asks for the window again. */
+function forgetToken(path: string): void {
+  try {
+    rmSync(path, { force: true });
+  } catch (error) {
+    log.warn('Desktop stream token could not be removed', {
+      namespace: NS,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+/** Why a running stream must restart for a new `start`, or null when it is a renewal. */
+function restartReason(
+  stream: Stream,
+  wanted: { video: boolean; source: DesktopStreamSource; pick: boolean },
+): string | null {
+  // A browser that cannot decode video joined: restart as JPEG frames, which
+  // every browser shows. It never switches back while it runs.
+  if (stream.video && !wanted.video) return 'Restarting for a browser without video decoding.';
+  if (stream.source !== wanted.source) {
+    return wanted.source === 'window'
+      ? 'Switching to one window.'
+      : 'Switching to the whole screen.';
+  }
+  if (wanted.pick) return 'Picking another window.';
+  return null;
 }
 
 export class DesktopStreamManager {
@@ -183,16 +229,16 @@ export class DesktopStreamManager {
    */
   start(userId: string, options: DesktopStreamStartOptions = {}): DesktopStreamStartResult {
     const video = options.video !== false;
+    const source = options.source ?? 'screen';
+    const pick = source === 'window' && options.pick === true;
     const existing = this.streams.get(userId);
     if (existing && existing.state !== 'stopped') {
-      if (existing.video && !video) {
-        // A browser that cannot decode video joined: restart as JPEG frames,
-        // which every browser shows. It never switches back while it runs.
-        this.stop(userId, 'Restarting for a browser without video decoding.');
-      } else {
+      const restart = restartReason(existing, { video, source, pick });
+      if (!restart) {
         existing.renewedAt = Date.now();
         return { state: existing.state };
       }
+      this.stop(userId, restart);
     }
     const backend = this.backend();
     if (!backend) {
@@ -207,11 +253,15 @@ export class DesktopStreamManager {
       return { state: 'unavailable', reason };
     }
 
+    const tokenFile = join(this.dataDir, tokenFileName(userId, source));
+    if (pick) forgetToken(tokenFile);
+
     const stream: Stream = {
       userId,
       state: 'starting',
       seq: 0,
       video,
+      source,
       renewedAt: Date.now(),
       proc: null,
       watchdog: null,
@@ -226,7 +276,9 @@ export class DesktopStreamManager {
         '--backend',
         backend,
         '--token-file',
-        join(this.dataDir, `${fileKey(userId)}.token`),
+        tokenFile,
+        '--source',
+        source,
         '--codec',
         video ? 'auto' : 'jpeg',
         '--fps',
@@ -268,9 +320,9 @@ export class DesktopStreamManager {
     });
     metric('desktop_stream.starts', 1, {
       type: 'sum',
-      attributes: { backend, codec: video ? 'auto' : 'jpeg' },
+      attributes: { backend, codec: video ? 'auto' : 'jpeg', source },
     });
-    log.info('Desktop stream started', { namespace: NS, userId, backend, video });
+    log.info('Desktop stream started', { namespace: NS, userId, backend, video, source });
     return { state: 'starting' };
   }
 

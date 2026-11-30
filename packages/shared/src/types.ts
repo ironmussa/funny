@@ -629,6 +629,7 @@ export type {
   WSDesktopStreamFrameData,
   WSDesktopStreamStateData,
   DesktopStreamState,
+  DesktopStreamSource,
   WSEventType,
 } from './types/ws-events.js';
 import type { ImageAttachment } from './types/messages.js';

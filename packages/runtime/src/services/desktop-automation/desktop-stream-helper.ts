@@ -8,11 +8,15 @@
  * Python + GStreamer program the runner writes to a file and runs. Kept here
  * as a string, so the runtime build carries it without bundling a .py asset.
  *
- * Linux only. On Wayland it asks the ScreenCast portal for the screen (GNOME
- * shows its consent dialog the first time; the portal's restore token, kept
- * in `--token-file`, makes later starts skip it) and reads the PipeWire
- * stream; on X11 it reads the display with `ximagesrc`. Each frame is scaled
- * to `--width` and limited to `--fps`.
+ * Linux only. On Wayland it asks the ScreenCast portal for the screen, or with
+ * `--source window` for one window (GNOME shows its dialog, where the user
+ * picks the window, the first time; the portal's restore token, kept in
+ * `--token-file`, makes later starts skip it while that window is open) and
+ * reads the PipeWire stream. On X11 it reads the display with `ximagesrc`, or
+ * with `--source window` the window the user clicks (`xwininfo`, from
+ * x11-utils, waits for that click). Each frame is scaled to `--width` and
+ * limited to `--fps`; a window keeps the size it had when the stream started
+ * (a resized window is scaled into it, with borders).
  *
  * Video (`--codec h264`, or `auto` when GStreamer has `x264enc`): H.264
  * constrained baseline, Annex B, one access unit per frame, no B-frames, a
@@ -31,10 +35,10 @@
  * `x264enc` (gstreamer1.0-plugins-ugly) is optional.
  */
 
-export const DESKTOP_STREAM_HELPER_VERSION = 2;
+export const DESKTOP_STREAM_HELPER_VERSION = 3;
 
 export const DESKTOP_STREAM_HELPER_SOURCE = String.raw`#!/usr/bin/env python3
-import argparse, json, os, signal, struct, sys
+import argparse, json, os, re, signal, struct, subprocess, sys
 
 def status(state, reason=None):
     entry = {"state": state}
@@ -55,6 +59,7 @@ except Exception as error:  # noqa: BLE001
 parser = argparse.ArgumentParser()
 parser.add_argument("--backend", choices=["portal", "x11"], required=True)
 parser.add_argument("--token-file", required=True)
+parser.add_argument("--source", choices=["screen", "window"], default="screen")
 parser.add_argument("--codec", choices=["auto", "h264", "jpeg"], default="auto")
 parser.add_argument("--fps", type=int, default=15)
 parser.add_argument("--width", type=int, default=1280)
@@ -136,7 +141,7 @@ def run_pipeline(source, screen=None):
         # nothing, a moving one stays under --max-kbps. No frame may be dropped
         # after the encoder, so the sink does not drop.
         desc = (
-            source + " ! videoconvert ! videoscale ! " + scaled_caps(args.width, screen) +
+            source + " ! videoconvert ! videoscale add-borders=true ! " + scaled_caps(args.width, screen) +
             " ! videorate drop-only=true ! video/x-raw,framerate=%d/1 ! videoconvert ! "
             "video/x-raw,format=I420 ! "
             "x264enc tune=zerolatency speed-preset=veryfast pass=qual quantizer=24 "
@@ -147,7 +152,7 @@ def run_pipeline(source, screen=None):
         ) % (args.fps, max(1, args.fps * args.keyframe_seconds), args.max_kbps, args.max_kbps)
     else:
         desc = (
-            source + " ! videoconvert ! videoscale ! " + scaled_caps(args.jpeg_width, screen) +
+            source + " ! videoconvert ! videoscale add-borders=true ! " + scaled_caps(args.jpeg_width, screen) +
             " ! videorate drop-only=true ! "
             "video/x-raw,framerate=%d/1 ! jpegenc quality=%d ! "
             "appsink name=sink emit-signals=true max-buffers=1 drop=true sync=false"
@@ -166,7 +171,7 @@ def run_pipeline(source, screen=None):
             error, _debug = message.parse_error()
             stop("capture failed: %s" % error)
         elif message.type == Gst.MessageType.EOS:
-            stop("the screen stream ended")
+            stop("the window was closed" if args.source == "window" else "the screen stream ended")
 
     gbus.connect("message", on_message)
     pipeline.set_state(Gst.State.PLAYING)
@@ -225,7 +230,8 @@ def on_session(code, results):
         return stop("the screen-cast portal refused a session (%d)" % code)
     state["session"] = results["session_handle"]
     options = {
-        "types": GLib.Variant("u", 1),
+        # 1: a monitor, 2: a window (the user picks it in the desktop's dialog).
+        "types": GLib.Variant("u", 2 if args.source == "window" else 1),
         "multiple": GLib.Variant("b", False),
         "cursor_mode": GLib.Variant("u", 2),
         "persist_mode": GLib.Variant("u", 2),
@@ -237,7 +243,7 @@ def on_session(code, results):
 
 def on_selected(code, _results):
     if code != 0:
-        return stop("the screen-cast portal refused the screen (%d)" % code)
+        return stop("the screen-cast portal refused the %s (%d)" % (args.source, code))
     if not read_token():
         status("consent")
     portal_call("Start", [state["session"], "", {}], on_started)
@@ -294,6 +300,28 @@ else:
             pass
         run_pipeline("ximagesrc use-damage=false show-pointer=true", screen)
         return False
-    GLib.idle_add(start_x11)
+
+    def start_x11_window():
+        # xwininfo waits for the user's click on a window, like the portal's dialog.
+        status("consent")
+        try:
+            picked = subprocess.run(["xwininfo"], stdin=subprocess.DEVNULL, capture_output=True,
+                                    text=True, timeout=120)
+        except FileNotFoundError:
+            return stop("picking a window needs xwininfo (x11-utils)")
+        except subprocess.TimeoutExpired:
+            return stop("no window was picked")
+        found = re.search(r"Window id: (0x[0-9a-fA-F]+)", picked.stdout or "")
+        if picked.returncode != 0 or not found:
+            return stop("no window was picked")
+        size = None
+        width = re.search(r"Width: (\d+)", picked.stdout)
+        height = re.search(r"Height: (\d+)", picked.stdout)
+        if width and height:
+            size = (int(width.group(1)), int(height.group(1)))
+        run_pipeline("ximagesrc xid=%d use-damage=false show-pointer=true" % int(found.group(1), 16), size)
+        return False
+
+    GLib.idle_add(start_x11_window if args.source == "window" else start_x11)
 loop.run()
 `;

@@ -576,6 +576,9 @@ export interface WSDesktopStreamFrameData {
 /** Where the live desktop stream is: asked to start, waiting for the desktop's consent, live, or off. */
 export type DesktopStreamState = 'starting' | 'consent' | 'live' | 'stopped' | 'unavailable';
 
+/** What the live desktop stream shows: the whole screen, or one window the user picks. */
+export type DesktopStreamSource = 'screen' | 'window';
+
 export interface WSDesktopStreamStateData {
   state: DesktopStreamState;
   /** Why it stopped or is unavailable, for the panel. */

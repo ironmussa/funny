@@ -83,12 +83,24 @@ restarts; it does not say which thread holds the desktop at this moment.
 
 When the user turned on both desktop preferences, the Desktop panel can show the user's whole
 screen live, but it opens with the live view **off**: the panel shows the capture after the
-agent's last action, and the user starts the live view with its play button. The agent acts
+agent's last action, and the user starts the live view with its **Start** button (**Stop**
+ends it). The agent acts
 through the accessibility tree, without moving the pointer or raising the window, so the
 screen changes in steps (one per action) and the app may not even be in view; a continuous
 video of the whole screen costs CPU and sends everything else on the screen for little gain.
 The live view is for watching something that moves by itself. It replaces the per-action
 captures while it runs, and stops when the user stops it or the panel closes.
+
+The live view shows the **whole screen** or **one window** (the selector beside Start, kept
+while the page is open, `streamSource` in `stores/desktop-panel-store.ts`). With one window,
+on Wayland the portal asks for `types: 2` and GNOME's dialog lists the windows to pick; its
+restore token is kept apart from the screen's (`<user>.window.token`), so the next start
+shows the same window without asking while it is open. On X11 the helper runs `xwininfo`
+(x11-utils), which waits for the user to click the window, and captures it with
+`ximagesrc xid=`. While one window streams, **Choose another window** restarts the stream
+with that token forgotten (`pick: true`), so the desktop asks again. A window keeps the size
+it had when the stream started (a resized window is scaled in, with borders), and closing it
+ends the stream. Switching between the screen and a window restarts the stream.
 
 The stream is **H.264 video** (up to 1280 px wide, 5 fps, a keyframe every 2 s, constant
 quality under a 2.5 Mbit/s ceiling; measured at 15 fps on a mostly still 1280×800 desktop:
@@ -116,8 +128,9 @@ stream then restarts as JPEG and stays JPEG.
   runner's user in the browser panel's store, and the browser gets only its URL
   (`/api/browser-v1/resources/<id>`, which has its own rate limit).
 - **Client** (`hooks/use-desktop-stream.ts`): the live view starts off each time the panel
-  mounts; the play button starts it, the stop button or closing the panel stops the capture
-  on the runner.
+  mounts; Start starts it, Stop or closing the panel stops the capture on the runner. Every
+  start and renewal sends the source (`POST /api/desktop/stream { source, pick }`); the
+  runner restarts its stream when the source changes or `pick` is set.
   - Video (`lib/realtime/desktop-stream-video.ts`): WebCodecs decodes each frame and draws
     it on the panel's canvas. The codec string comes from the keyframe's parameter set.
     Decoding starts at a keyframe; after a gap in `seq`, a decoder error or a decoder more

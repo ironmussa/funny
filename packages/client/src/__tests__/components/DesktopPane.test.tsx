@@ -17,7 +17,13 @@ mock.module('react-i18next', () => ({
 mock.module('@/components/ui/toast', () => ({ toast }));
 
 const setPaused = vi.fn();
-let stream = { allowed: false, paused: false, setPaused };
+const setSource = vi.fn();
+const pickWindow = vi.fn();
+type Source = 'screen' | 'window';
+function control(allowed: boolean, paused: boolean, source: Source = 'screen') {
+  return { allowed, paused, setPaused, source, setSource, pickWindow };
+}
+let stream = control(false, false);
 mock.module('@/hooks/use-desktop-stream', () => ({ useDesktopStream: () => stream }));
 
 const capture = vi.fn();
@@ -43,14 +49,16 @@ async function renderPane(threadId: string | null = 't1') {
 }
 
 function showLive(over: Partial<ReturnType<typeof useDesktopPanelStore.getState>['stream']> = {}) {
-  stream = { allowed: true, paused: false, setPaused };
+  stream = control(true, false);
   useDesktopPanelStore.setState({ stream: { state: 'live', frame, video: null, ...over } });
 }
 
 describe('DesktopPane', () => {
   beforeEach(() => {
-    stream = { allowed: false, paused: false, setPaused };
+    stream = control(false, false);
     setPaused.mockClear();
+    setSource.mockClear();
+    pickWindow.mockClear();
     toast.success.mockClear();
     toast.error.mockClear();
     capture.mockReset();
@@ -60,6 +68,7 @@ describe('DesktopPane', () => {
       byThread: {},
       usedBy: {},
       stream: { state: 'stopped', frame: null, video: null },
+      streamSource: 'screen',
     });
   });
 
@@ -141,7 +150,7 @@ describe('DesktopPane', () => {
 
     test('while it is off, the screen is the capture after the agent’s last action', async () => {
       showLive();
-      stream = { allowed: true, paused: true, setPaused };
+      stream = control(true, true);
       const first = await renderPane();
       expect(screen.queryByTestId('desktop-pane-live-frame')).toBeNull();
       expect(screen.getByTestId('desktop-pane-no-frame')).toBeInTheDocument();
@@ -175,10 +184,50 @@ describe('DesktopPane', () => {
       expect(setPaused).toHaveBeenCalledWith(true);
       first.unmount();
 
-      stream = { allowed: true, paused: true, setPaused };
+      stream = control(true, true);
       await renderPane();
       fireEvent.click(screen.getByTestId('desktop-pane-live-toggle'));
       expect(setPaused).toHaveBeenCalledWith(false);
+    });
+
+    test('the start / stop button says what it does', async () => {
+      stream = control(true, true);
+      const first = await renderPane();
+      expect(screen.getByTestId('desktop-pane-live-toggle').textContent).toContain('Start');
+      first.unmount();
+
+      showLive();
+      await renderPane();
+      expect(screen.getByTestId('desktop-pane-live-toggle').textContent).toContain('Stop');
+    });
+
+    test('one window: the source shows it, and a running window stream can pick another', async () => {
+      showLive();
+      const first = await renderPane();
+      expect(screen.getByTestId('desktop-pane-live-source').textContent).toContain('Whole screen');
+      expect(screen.queryByTestId('desktop-pane-live-pick-window')).toBeNull();
+      first.unmount();
+
+      showLive();
+      stream = control(true, false, 'window');
+      const second = await renderPane();
+      expect(screen.getByTestId('desktop-pane-live-source').textContent).toContain('One window');
+      fireEvent.click(screen.getByTestId('desktop-pane-live-pick-window'));
+      expect(pickWindow).toHaveBeenCalledTimes(1);
+      second.unmount();
+
+      // Stopped, there is no window to replace.
+      stream = control(true, true, 'window');
+      await renderPane();
+      expect(screen.queryByTestId('desktop-pane-live-pick-window')).toBeNull();
+    });
+
+    test('waiting for a window says how to pick it', async () => {
+      showLive({ state: 'consent', frame: null });
+      stream = control(true, false, 'window');
+      useDesktopPanelStore.setState({ streamSource: 'window' });
+      await renderPane();
+      expect(status()).toContain('Pick the window');
     });
 
     test('the frame tools are off until a frame shows', async () => {

@@ -1,6 +1,12 @@
-import type { DesktopStreamState, WSDesktopActionData, WSDesktopFrameData } from '@funny/shared';
+import type {
+  DesktopStreamSource,
+  DesktopStreamState,
+  WSDesktopActionData,
+  WSDesktopFrameData,
+} from '@funny/shared';
 import type { TFunction } from 'i18next';
 import {
+  AppWindow,
   Camera,
   CircleAlert,
   CircleCheck,
@@ -18,9 +24,16 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useDesktopStream } from '@/hooks/use-desktop-stream';
+import { type DesktopStreamControl, useDesktopStream } from '@/hooks/use-desktop-stream';
 import { sendFileToComposer } from '@/lib/composer-attachments';
 import {
   captureLiveFrame,
@@ -32,6 +45,7 @@ import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
 import { cn } from '@/lib/utils';
 import {
   type DesktopStreamVideoSize,
+  useDesktopPanelStore,
   useDesktopStreamView,
   useDesktopThreadView,
 } from '@/stores/desktop-panel-store';
@@ -68,7 +82,7 @@ export function DesktopPane() {
     <div className="flex h-full min-h-0 flex-col" data-testid="desktop-pane">
       <div className="border-border border-b p-2">
         {live.allowed ? (
-          <LiveScreen paused={live.paused} onPausedChange={live.setPaused} lastFrame={frame} />
+          <LiveScreen control={live} lastFrame={frame} />
         ) : (
           <LastCapture frame={frame} />
         )}
@@ -132,12 +146,19 @@ function ActionRow({ action }: { action: WSDesktopActionData }) {
   );
 }
 
-/** Why the running live view shows no screen: waiting for consent, stopped, or starting. */
+/** Why the running live view shows no screen: waiting for consent (or a window), stopped, or starting. */
 function liveStatusMessage(
   t: TFunction,
   state: DesktopStreamState,
   reason: string | undefined,
+  source: DesktopStreamSource,
 ): string {
+  if (state === 'consent' && source === 'window') {
+    return t(
+      'desktopPanel.streamPickWindow',
+      'Pick the window to show: in the dialog on your desktop, or by clicking it.',
+    );
+  }
   if (state === 'consent') {
     return t(
       'desktopPanel.streamConsent',
@@ -155,14 +176,13 @@ function liveStatusMessage(
  * the live view is off (as it opens), or the live stream and why it shows nothing yet.
  */
 function LiveScreen({
-  paused,
-  onPausedChange,
+  control,
   lastFrame,
 }: {
-  paused: boolean;
-  onPausedChange: (paused: boolean) => void;
+  control: DesktopStreamControl;
   lastFrame: WSDesktopFrameData | undefined;
 }) {
+  const { paused } = control;
   const { state, frame, video } = useDesktopStreamView();
   // What the tools act on: the element showing the screen, and the box that goes full screen.
   const frameRef = useRef<LiveFrameElement | null>(null);
@@ -172,13 +192,7 @@ function LiveScreen({
 
   return (
     <div className="flex flex-col gap-2" data-testid="desktop-pane-live">
-      <LiveToolbar
-        paused={paused}
-        onPausedChange={onPausedChange}
-        showing={showing}
-        frameRef={frameRef}
-        screenRef={screenRef}
-      />
+      <LiveToolbar control={control} showing={showing} frameRef={frameRef} screenRef={screenRef} />
       {/* Full screen shows this box alone: the screen, centered, as large as it fits. */}
       <div
         ref={screenRef}
@@ -204,6 +218,7 @@ function StreamedScreen({
 }) {
   const { t } = useTranslation();
   const { state, reason, frame, video } = useDesktopStreamView();
+  const source = useDesktopPanelStore((panel) => panel.streamSource);
   if (live && video) return <LiveVideo size={video} frameRef={frameRef} />;
   if (live && frame) {
     return (
@@ -222,7 +237,7 @@ function StreamedScreen({
   }
   return (
     <p className="text-muted-foreground text-xs" data-testid="desktop-pane-live-status">
-      {liveStatusMessage(t, state, reason)}
+      {liveStatusMessage(t, state, reason, source)}
     </p>
   );
 }
@@ -274,19 +289,73 @@ function useIsFullscreen(ref: RefObject<HTMLElement | null>): boolean {
 }
 
 /**
- * The live view's tools: stop / start, copy the current frame, attach it to
- * the open thread's next message, and full screen. The frame tools need a
- * frame on screen.
+ * Start / stop the live view, what it shows (the whole screen or one window),
+ * and, while one window streams, picking another one.
+ */
+function StreamControls({ control }: { control: DesktopStreamControl }) {
+  const { t } = useTranslation();
+  const { paused, setPaused, source, setSource, pickWindow } = control;
+  return (
+    <div className="flex items-center gap-1">
+      <Button
+        variant={paused ? 'default' : 'muted-destructive'}
+        size="2xs"
+        onClick={() => setPaused(!paused)}
+        title={
+          paused
+            ? t('desktopPanel.streamResume', 'Show my screen live')
+            : t('desktopPanel.streamPause', 'Stop the live view (your screen stops being sent)')
+        }
+        data-testid="desktop-pane-live-toggle"
+      >
+        {paused ? <Play /> : <Square />}
+        {paused ? t('desktopPanel.streamStart', 'Start') : t('desktopPanel.streamStop', 'Stop')}
+      </Button>
+      <Select
+        value={source}
+        onValueChange={(value) => setSource(value === 'window' ? 'window' : 'screen')}
+      >
+        <SelectTrigger
+          size="xs"
+          className="w-auto"
+          aria-label={t('desktopPanel.streamSource', 'What the live view shows')}
+          data-testid="desktop-pane-live-source"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="screen" data-testid="desktop-pane-live-source-screen">
+            {t('desktopPanel.sourceScreen', 'Whole screen')}
+          </SelectItem>
+          <SelectItem value="window" data-testid="desktop-pane-live-source-window">
+            {t('desktopPanel.sourceWindow', 'One window')}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      {!paused && source === 'window' ? (
+        <ToolButton
+          icon={AppWindow}
+          label={t('desktopPanel.pickWindow', 'Choose another window')}
+          testId="desktop-pane-live-pick-window"
+          onClick={pickWindow}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The live view's tools: start / stop and what it shows, then copy the
+ * current frame, attach it to the open thread's next message, and full
+ * screen. The frame tools need a frame on screen.
  */
 function LiveToolbar({
-  paused,
-  onPausedChange,
+  control,
   showing,
   frameRef,
   screenRef,
 }: {
-  paused: boolean;
-  onPausedChange: (paused: boolean) => void;
+  control: DesktopStreamControl;
   showing: boolean;
   frameRef: RefObject<LiveFrameElement | null>;
   screenRef: RefObject<HTMLDivElement | null>;
@@ -327,7 +396,9 @@ function LiveToolbar({
   };
 
   return (
-    <div className="flex items-center" data-testid="desktop-pane-toolbar">
+    <div className="flex flex-wrap items-center gap-1" data-testid="desktop-pane-toolbar">
+      <StreamControls control={control} />
+      <div className="flex-1" />
       <ToolButton
         icon={Camera}
         label={t('desktopPanel.toolCopy', 'Copy the screen to the clipboard')}
@@ -352,18 +423,6 @@ function LiveToolbar({
         testId="desktop-pane-fullscreen"
         disabled={!showing}
         onClick={toggleFullscreen}
-      />
-      {/* The same control as the browser panel's Stop: a small square, and a play to start again. */}
-      <ToolButton
-        icon={paused ? Play : Square}
-        label={
-          paused
-            ? t('desktopPanel.streamResume', 'Show my screen live')
-            : t('desktopPanel.streamPause', 'Stop the live view (your screen stops being sent)')
-        }
-        testId="desktop-pane-live-toggle"
-        destructive={!paused}
-        onClick={() => onPausedChange(!paused)}
       />
     </div>
   );

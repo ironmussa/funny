@@ -1,4 +1,9 @@
-import type { DesktopStreamState, WSDesktopActionData, WSDesktopFrameData } from '@funny/shared';
+import type {
+  DesktopStreamSource,
+  DesktopStreamState,
+  WSDesktopActionData,
+  WSDesktopFrameData,
+} from '@funny/shared';
 import { create } from 'zustand';
 
 /**
@@ -57,6 +62,9 @@ interface DesktopPanelState {
     /** The size of the decoded video, when the stream is video (the panel draws it on a canvas). */
     video: DesktopStreamVideoSize | null;
   };
+  /** What the live view shows: the whole screen or one window. Kept while the page lives. */
+  streamSource: DesktopStreamSource;
+  setStreamSource: (source: DesktopStreamSource) => void;
   applyStreamState: (state: DesktopStreamState, reason?: string) => void;
   applyStreamVideo: (size: DesktopStreamVideoSize) => void;
   applyStreamFrame: (frame: DesktopStreamFrame) => void;
@@ -79,6 +87,9 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
   replaceUsedBy: (threadIds) =>
     set({ usedBy: Object.fromEntries(threadIds.map((id) => [id, true as const])) }),
   stream: { state: 'stopped', frame: null, video: null },
+  streamSource: 'screen',
+  setStreamSource: (streamSource) =>
+    set((state) => (state.streamSource === streamSource ? state : { streamSource })),
   applyStreamState: (state, reason) =>
     set((current) => {
       // A stopped stream shows no stale screen.

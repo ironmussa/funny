@@ -6,17 +6,21 @@ import { loadThreadScrollPosition, saveThreadScrollPosition } from '@/lib/thread
 import { type MemoizedMessageListHandle } from './MemoizedMessageList';
 import {
   getDistanceFromBottom,
-  getLastMessage,
   LOAD_MORE_THRESHOLD_PX,
   STICKY_BOTTOM_THRESHOLD_PX,
-  type MessageStreamScrollMessage,
 } from './message-stream-scroll-utils';
 import type { MessageStreamProps } from './message-stream-types';
+import { useVisibleMessageObserver } from './use-message-stream-scroll-effects';
 
 type UseFrozenScrollOptions = Pick<
   MessageStreamProps,
-  'threadId' | 'status' | 'messages' | 'waitingReason' | 'pagination' | 'compact' | 'initInfo'
+  'threadId' | 'pagination' | 'compact' | 'onVisibleMessageChange'
 >;
+
+// The saved position only matters once the scroll has stopped, and reading it
+// measures rows: it is taken this long after the last scroll event, not on
+// every frame of a scroll.
+const SAVE_AFTER_SCROLL_MS = 150;
 
 /**
  * Scroll orchestration for the frozen viewer. Deliberately simpler than
@@ -29,18 +33,16 @@ type UseFrozenScrollOptions = Pick<
  * - bidirectional infinite scroll via IntersectionObserver sentinels wired to
  *   the existing `hasMore` / `hasMoreAfter` windowed pagination (§6.3),
  * - per-thread position persistence via the list's visible-anchor handle (§6.4),
- * - sticky-bottom that follows streaming output unless the user scrolled up
+ * - sticky-bottom that follows the content's growth unless the user scrolled up
  *   (§6.5) — the one thing native anchoring does NOT do, since it anchors to a
  *   visible row rather than the bottom edge.
  */
 export function useFrozenScroll({
   threadId,
-  status,
-  messages,
   pagination,
+  compact = false,
+  onVisibleMessageChange,
 }: UseFrozenScrollOptions) {
-  const scrollMessages: MessageStreamScrollMessage[] = messages ?? [];
-
   const scrollViewportRef = useRef<HTMLDivElement>(null);
   const contentStackRef = useRef<HTMLDivElement>(null);
   const scrollDownRef = useRef<HTMLDivElement>(null);
@@ -50,7 +52,6 @@ export function useFrozenScroll({
 
   const threadIdRef = useRef(threadId);
   const userHasScrolledUpRef = useRef(false);
-  const saveRafRef = useRef<number | null>(null);
 
   // Latest pagination state, read from inside stable observers/listeners so
   // they never close over stale flags.
@@ -60,12 +61,14 @@ export function useFrozenScroll({
     paginationRef.current = pagination;
   }, [pagination, threadId]);
 
+  /** Shows the scroll-down button away from the bottom; answers whether the viewport is at it. */
   const updateScrollDownButton = useCallback((viewport: HTMLDivElement) => {
     const hasOverflow = viewport.scrollHeight > viewport.clientHeight + 10;
     const atBottom = getDistanceFromBottom(viewport) <= STICKY_BOTTOM_THRESHOLD_PX;
     if (scrollDownRef.current) {
       scrollDownRef.current.style.display = hasOverflow && !atBottom ? 'block' : 'none';
     }
+    return atBottom;
   }, []);
 
   const saveScrollPosition = useCallback((id: string) => {
@@ -122,47 +125,48 @@ export function useFrozenScroll({
     return () => cancelAnimationFrame(raf1);
   }, [threadId, updateScrollDownButton]);
 
-  // Save on unmount so a thread switch persists the last position.
-  useEffect(() => {
-    return () => {
-      if (saveRafRef.current !== null) cancelAnimationFrame(saveRafRef.current);
-      saveScrollPosition(threadIdRef.current);
-    };
-  }, [saveScrollPosition]);
-
   // ── Native scroll listener: track pin state, persist, toggle button ─────
   useEffect(() => {
     const viewport = scrollViewportRef.current;
     if (!viewport) return;
+    let saveTimer: number | undefined;
     const onScroll = () => {
-      const atBottom = getDistanceFromBottom(viewport) <= STICKY_BOTTOM_THRESHOLD_PX;
-      userHasScrolledUpRef.current = !atBottom;
-      updateScrollDownButton(viewport);
-      if (saveRafRef.current !== null) return;
-      saveRafRef.current = requestAnimationFrame(() => {
-        saveRafRef.current = null;
-        saveScrollPosition(threadIdRef.current);
-      });
+      userHasScrolledUpRef.current = !updateScrollDownButton(viewport);
+      window.clearTimeout(saveTimer);
+      // The thread the scroll happened in: a save that fires after a switch
+      // must not record the next thread's position.
+      const scrolledThreadId = threadIdRef.current;
+      saveTimer = window.setTimeout(
+        () => saveScrollPosition(scrolledThreadId),
+        SAVE_AFTER_SCROLL_MS,
+      );
     };
     viewport.addEventListener('scroll', onScroll, { passive: true });
-    return () => viewport.removeEventListener('scroll', onScroll);
+    return () => {
+      viewport.removeEventListener('scroll', onScroll);
+      // Its dependencies never change, so this is the unmount: the pending
+      // save is taken now, and a thread switch keeps the last position.
+      window.clearTimeout(saveTimer);
+      saveScrollPosition(threadIdRef.current);
+    };
   }, [saveScrollPosition, updateScrollDownButton]);
 
-  // ── Sticky-bottom: follow streaming output unless the user scrolled up ──
-  const lastMessage = getLastMessage(scrollMessages);
-  const fingerprint = [
-    lastMessage?.id,
-    lastMessage?.content?.length,
-    lastMessage?.toolCalls?.length,
-    status,
-    scrollMessages.length,
-  ].join(':');
-  useLayoutEffect(() => {
+  // ── Sticky-bottom: follow the content's growth unless the user scrolled up ──
+  // Observing the content's size covers every way it grows (streamed text, a
+  // tool call's output, an image that loads, the status tail), which a
+  // fingerprint of the last message did not, and runs after the browser's own
+  // layout instead of forcing one on every streamed chunk.
+  useEffect(() => {
     const viewport = scrollViewportRef.current;
-    if (!viewport || userHasScrolledUpRef.current) return;
-    viewport.scrollTop = viewport.scrollHeight;
-    updateScrollDownButton(viewport);
-  }, [fingerprint, updateScrollDownButton]);
+    const content = contentStackRef.current;
+    if (!viewport || !content || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!userHasScrolledUpRef.current) viewport.scrollTop = viewport.scrollHeight;
+      updateScrollDownButton(viewport);
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [updateScrollDownButton]);
 
   // ── Bidirectional infinite scroll via IntersectionObserver (§6.3) ───────
   useEffect(() => {
@@ -179,9 +183,7 @@ export function useFrozenScroll({
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
           if (entry.target === top && p.hasMore) {
-            // Native overflow-anchor holds the position when older rows are
-            // prepended; still capture an anchor as a belt-and-suspenders hint.
-            messageListRef.current?.captureScrollAnchor();
+            // Native overflow-anchor holds the position when older rows are prepended.
             p.load();
           } else if (entry.target === bottom && p.hasMoreAfter && p.loadAfter) {
             p.loadAfter();
@@ -194,6 +196,15 @@ export function useFrozenScroll({
     if (bottom) observer.observe(bottom);
     return () => observer.disconnect();
   }, [threadId, pagination?.hasMore, pagination?.hasMoreAfter, pagination?.loadingMore]);
+
+  // The prompt timeline highlights the prompt the user is reading.
+  useVisibleMessageObserver({
+    compact,
+    onVisibleMessageChange,
+    scrollViewportRef,
+    threadId,
+    userHasScrolledUpRef,
+  });
 
   return {
     scrollViewportRef,

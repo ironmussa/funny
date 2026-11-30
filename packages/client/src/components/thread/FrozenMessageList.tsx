@@ -2,23 +2,135 @@ import { useCallback, useImperativeHandle, useMemo, useRef, memo, type CSSProper
 
 import { isUserCardMessage } from '@/lib/render-items';
 
-import { FrozenViewerContext } from './frozen-message-context';
+import {
+  createNearObserver,
+  FrozenViewerContext,
+  type ObserveNear,
+} from './frozen-message-context';
+import { sameVirtualRow } from './frozen-row-equality';
 import {
   useContainerWidth,
   useGroupedRenderItems,
   useListFontConfig,
   usePretextWarmup,
 } from './MemoizedMessageList.hooks';
-import { estimateVirtualRowHeight } from './MemoizedMessageList.measurement';
-import { UserMessageRenderer, VirtualRowContent } from './MemoizedMessageList.renderers';
+import { createRowEstimateCache } from './MemoizedMessageList.measurement';
+import {
+  UserMessageRenderer,
+  VirtualRowContent,
+  type VirtualRowContentProps,
+} from './MemoizedMessageList.renderers';
 import type {
   MemoizedMessageListProps,
   MessageListScrollAnchor,
 } from './MemoizedMessageList.types';
-import { buildVirtualRows, getRowSectionId } from './MemoizedMessageList.virtualRows';
+import {
+  buildVirtualRows,
+  getRowSectionId,
+  type VirtualRow,
+} from './MemoizedMessageList.virtualRows';
+
+/** A sticky user row: the header of its section, stuck to the viewport's top. */
+const STICKY_ROW_SELECTOR = '[data-section-msg-id]';
+
+/** The id of the user message a row shows as a card, when it is one. */
+function userRowMessageId(row: VirtualRow): string | undefined {
+  return row.type === 'item' && row.item.type === 'message' && isUserCardMessage(row.item.msg)
+    ? row.item.msg.id
+    : undefined;
+}
+
+function isUserRow(row: VirtualRow) {
+  return userRowMessageId(row) !== undefined;
+}
+
+interface VisibleRow {
+  row: HTMLElement;
+  top: number;
+}
 
 /**
- * Frozen viewer — in-flow list renderer (experimental `threadViewer=frozen`).
+ * The rows that reach below the viewport's top, in document order. Sections
+ * first: the ones above the viewport are skipped with one measurement each
+ * instead of one per row.
+ */
+function* rowsReachingBelow(container: HTMLElement, vpTop: number): Generator<VisibleRow> {
+  for (const section of container.querySelectorAll<HTMLElement>('[data-frozen-section]')) {
+    if (section.getBoundingClientRect().bottom <= vpTop) continue;
+    for (const row of section.querySelectorAll<HTMLElement>('[data-virtual-row-key]')) {
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom > vpTop) yield { row, top: rect.top };
+    }
+  }
+}
+
+/**
+ * The row a saved scroll position is anchored to: the first visible one that
+ * is not a stuck section header. A stuck header sits at the viewport's top
+ * wherever the user is inside its section, so it says nothing about the
+ * position: anchoring to it reopened the thread at the start of the section.
+ * It is used only when no other row is visible.
+ */
+function findVisibleAnchorRow(container: HTMLElement, vpTop: number): VisibleRow | null {
+  let stickyFallback: VisibleRow | null = null;
+  for (const visible of rowsReachingBelow(container, vpTop)) {
+    if (!visible.row.matches(STICKY_ROW_SELECTOR)) return visible;
+    if (!stickyFallback) stickyFallback = visible;
+  }
+  return stickyFallback;
+}
+
+type FrozenRowProps = VirtualRowContentProps & {
+  /** Height the browser assumes for the row until it has rendered it once. */
+  estimate: number;
+};
+
+/**
+ * One in-flow row. Memoized on what the row shows (`sameVirtualRow`), because
+ * the list mounts every loaded row and rebuilds its row objects on each
+ * streamed chunk: without it a chunk re-rendered the whole thread.
+ */
+const FrozenRow = memo(
+  function FrozenRow({ estimate, ...content }: FrozenRowProps) {
+    const row = content.row;
+    const userMessageId = userRowMessageId(row);
+    const userRow = userMessageId !== undefined;
+    // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
+    // ghost of the stuck header when neighboring content-visibility rows
+    // repaint during scroll. Other rows skip offscreen paint natively.
+    const rowStyle: CSSProperties | undefined = userRow
+      ? undefined
+      : { '--frozen-row-estimate': `${estimate}px` };
+    return (
+      <div
+        data-virtual-row-key={row.key}
+        data-turn-section={getRowSectionId(row)}
+        {...(userRow ? { 'data-section-msg-id': userMessageId } : {})}
+        // Opaque bg so content scrolling under the stuck header cannot bleed
+        // through the transparent padding around the card.
+        className={
+          userRow
+            ? 'bg-background sticky top-0 z-20 [transform:translateZ(0)] [overflow-anchor:auto]'
+            : '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
+        }
+        style={rowStyle}
+      >
+        <VirtualRowContent {...content} />
+      </div>
+    );
+  },
+  (prev, next) => {
+    // SAFETY: the keys of a props object are the names of its props.
+    for (const key of Object.keys(next) as (keyof FrozenRowProps)[]) {
+      if (key === 'row') continue;
+      if (!Object.is(prev[key], next[key])) return false;
+    }
+    return sameVirtualRow(prev.row, next.row);
+  },
+);
+
+/**
+ * Frozen viewer — the in-flow list renderer of every thread.
  *
  * Unlike `MemoizedMessageList` (absolute-positioned TanStack Virtual rows +
  * hand-rolled scroll anchoring), every loaded row is mounted in normal document
@@ -32,7 +144,7 @@ import { buildVirtualRows, getRowSectionId } from './MemoizedMessageList.virtual
  *
  * This reuses the existing per-row renderer (`VirtualRowContent`) and the same
  * imperative handle contract as the virtual list, so it drops into
- * `MessageStream` behind the flag with the surrounding chrome untouched. It also
+ * `MessageStream` with the surrounding chrome untouched. It also
  * provides `FrozenViewerContext`, which makes assistant markdown freeze to
  * static HTML offscreen (`FrozenMessage`) so memory stays bounded by the visible
  * rows. The sticky section header is still pending (§6.7).
@@ -79,6 +191,11 @@ export const FrozenMessageList = memo(function FrozenMessageList({
   const containerRef = useRef<HTMLDivElement>(null);
   const containerWidth = useContainerWidth(containerRef);
   usePretextWarmup(groupedItems, fontConfig);
+  // An estimate only seeds a row's height until the browser has rendered it
+  // (`contain-intrinsic-size: auto` then remembers the real one), so it is
+  // computed once per row content and layout, not on every render.
+  const estimateCache = useMemo(() => createRowEstimateCache(), []);
+  const layoutKey = `${fontConfig.proseFont}:${fontConfig.proseLineHeight}:${fontConfig.codeLineHeight}:${containerWidth}`;
 
   // ── Scroll anchoring (native): capture the top-most visible row + its offset,
   // restore by nudging scrollTop so the same row lands at the same place. Shares
@@ -91,14 +208,10 @@ export const FrozenMessageList = memo(function FrozenMessageList({
     const container = containerRef.current;
     if (!viewport || !container) return null;
     const vpTop = viewport.getBoundingClientRect().top;
-    const rows = container.querySelectorAll<HTMLElement>('[data-virtual-row-key]');
-    for (const row of rows) {
-      const rect = row.getBoundingClientRect();
-      if (rect.bottom > vpTop) {
-        return { key: row.dataset.virtualRowKey!, offsetFromViewportTop: rect.top - vpTop };
-      }
-    }
-    return null;
+    const anchor = findVisibleAnchorRow(container, vpTop);
+    return anchor
+      ? { key: anchor.row.dataset.virtualRowKey!, offsetFromViewportTop: anchor.top - vpTop }
+      : null;
   }, [scrollRef]);
 
   const captureScrollAnchor = useCallback(() => {
@@ -157,7 +270,22 @@ export const FrozenMessageList = memo(function FrozenMessageList({
     [captureScrollAnchor, restoreScrollAnchor, captureVisibleAnchor, scrollToRowByAttr, scrollRef],
   );
 
-  const frozenCtxValue = useMemo(() => ({ scrollRootRef: scrollRef }), [scrollRef]);
+  // Created on the first message that asks, in an effect: the scroll viewport
+  // element exists by then, and a ref is not read during render.
+  const nearObserverRef = useRef<ObserveNear | null>(null);
+  const observeNear = useCallback<ObserveNear>(
+    (el, onChange) => {
+      if (!nearObserverRef.current) {
+        nearObserverRef.current = createNearObserver(() => scrollRef.current);
+      }
+      return nearObserverRef.current(el, onChange);
+    },
+    [scrollRef],
+  );
+  const frozenCtxValue = useMemo(
+    () => ({ scrollRootRef: scrollRef, observeNear }),
+    [scrollRef, observeNear],
+  );
 
   // A restored long-thread window can sit before the newest user prompt. Keep
   // that prompt in a separate sticky card until its real row arrives through
@@ -184,9 +312,7 @@ export const FrozenMessageList = memo(function FrozenMessageList({
     const out: { key: string; rows: typeof virtualRows }[] = [];
     let current: { key: string; rows: typeof virtualRows } | null = null;
     for (const row of virtualRows) {
-      const isUserRow =
-        row.type === 'item' && row.item.type === 'message' && isUserCardMessage(row.item.msg);
-      if (isUserRow || current === null) {
+      if (isUserRow(row) || current === null) {
         current = { key: row.key, rows: [row] };
         out.push(current);
       } else {
@@ -196,55 +322,28 @@ export const FrozenMessageList = memo(function FrozenMessageList({
     return out;
   }, [virtualRows]);
 
-  const renderRow = (row: (typeof virtualRows)[number]) => {
-    const userItem =
-      row.type === 'item' && row.item.type === 'message' && isUserCardMessage(row.item.msg)
-        ? row.item
-        : null;
-    const isUserRow = userItem !== null;
-    const estimate = Math.round(estimateVirtualRowHeight(row, containerWidth, fontConfig));
-    // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
-    // ghost of the stuck header when neighboring content-visibility rows
-    // repaint during scroll. Other rows skip offscreen paint natively.
-    const rowStyle: CSSProperties | undefined = isUserRow
-      ? undefined
-      : { '--frozen-row-estimate': `${estimate}px` };
-    return (
-      <div
-        key={row.key}
-        data-virtual-row-key={row.key}
-        data-turn-section={getRowSectionId(row)}
-        {...(userItem ? { 'data-section-msg-id': userItem.msg.id } : {})}
-        // Opaque bg so content scrolling under the stuck header cannot bleed
-        // through the transparent padding around the card.
-        className={
-          isUserRow
-            ? 'bg-background sticky top-0 z-20 [transform:translateZ(0)] [overflow-anchor:auto]'
-            : '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
-        }
-        style={rowStyle}
-      >
-        <VirtualRowContent
-          row={row}
-          threadId={threadId}
-          changeSummaryRunning={changeSummaryRunning}
-          onSessionReverted={onSessionReverted}
-          snapshotMap={snapshotMap}
-          isWaiting={isWaiting}
-          onSend={onSend}
-          onToolRespond={onToolRespond}
-          onOpenLightbox={onOpenLightbox}
-          onFork={onFork}
-          onRewind={onRewind}
-          onForkAndRewind={onForkAndRewind}
-          forkingMessageId={forkingMessageId}
-          rewindDisabled={rewindDisabled}
-          rewindDisabledReason={rewindDisabledReason}
-          scrollToUserMessagePosition={scrollToUserMessagePosition}
-        />
-      </div>
-    );
-  };
+  const renderRow = (row: VirtualRow) => (
+    <FrozenRow
+      key={row.key}
+      row={row}
+      estimate={Math.round(estimateCache.estimate(row, containerWidth, fontConfig, layoutKey))}
+      threadId={threadId}
+      changeSummaryRunning={changeSummaryRunning}
+      onSessionReverted={onSessionReverted}
+      snapshotMap={snapshotMap}
+      isWaiting={isWaiting}
+      onSend={onSend}
+      onToolRespond={onToolRespond}
+      onOpenLightbox={onOpenLightbox}
+      onFork={onFork}
+      onRewind={onRewind}
+      onForkAndRewind={onForkAndRewind}
+      forkingMessageId={forkingMessageId}
+      rewindDisabled={rewindDisabled}
+      rewindDisabledReason={rewindDisabledReason}
+      scrollToUserMessagePosition={scrollToUserMessagePosition}
+    />
+  );
 
   return (
     <FrozenViewerContext.Provider value={frozenCtxValue}>

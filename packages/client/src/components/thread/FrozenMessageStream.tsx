@@ -17,7 +17,6 @@ export function FrozenMessageStream(props: MessageStreamProps) {
     status,
     messages,
     lastUserMessage,
-    initInfo,
     resultInfo,
     waitingReason,
     pendingPermission,
@@ -49,12 +48,9 @@ export function FrozenMessageStream(props: MessageStreamProps) {
     bottomSentinelRef,
   } = useFrozenScroll({
     threadId,
-    status,
-    messages,
-    waitingReason,
     pagination,
     compact,
-    initInfo,
+    onVisibleMessageChange: props.onVisibleMessageChange,
   });
 
   const { listProps, handlePermissionApprove, handlePermissionAlwaysAllow, handlePermissionDeny } =

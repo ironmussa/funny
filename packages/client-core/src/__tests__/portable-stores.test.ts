@@ -59,14 +59,11 @@ describe('portable client stores', () => {
     });
     expect(store.getState()).toMatchObject({
       fontSize: 'large',
-      threadViewer: 'virtual',
       hiddenPromptModels: ['claude:opus'],
     });
     store.getState().setNotificationsEnabled(true);
-    store.getState().setThreadViewer('frozen');
     expect(host.controls.storageSnapshot()).toMatchObject({
       [PREFERENCE_KEYS.notificationsEnabled]: '1',
-      [PREFERENCE_KEYS.threadViewer]: 'frozen',
     });
     host.controls.setStorage(PREFERENCE_KEYS.fontSize, 'small');
     expect(store.getState().fontSize).toBe('small');

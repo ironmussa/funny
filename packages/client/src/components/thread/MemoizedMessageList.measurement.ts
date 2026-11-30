@@ -147,7 +147,7 @@ export function estimateItemHeight(
   return 60;
 }
 
-export function estimateVirtualRowHeight(
+function estimateVirtualRowHeight(
   row: VirtualRow | undefined,
   containerWidth: number,
   fonts: FontConfig,

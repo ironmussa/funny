@@ -17,12 +17,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { updateProfile } from '@/data/profile/actions';
 import { cn } from '@/lib/utils';
-import {
-  type FontChoice,
-  type FontSize,
-  type ThreadViewer,
-  useSettingsStore,
-} from '@/stores/settings-store';
+import { type FontChoice, type FontSize, useSettingsStore } from '@/stores/settings-store';
 
 import { toastSettingsSaved } from './preferences-hooks';
 
@@ -282,44 +277,7 @@ function FontFamilyCard() {
   );
 }
 
-function ThreadViewerCard() {
-  const { t } = useTranslation();
-  const threadViewer = useSettingsStore((s) => s.threadViewer);
-  const setThreadViewer = useSettingsStore((s) => s.setThreadViewer);
-
-  return (
-    <div className="settings-card">
-      <SettingRow
-        settingId="appearance.thread-viewer"
-        title={t('settings.threadViewer', 'Thread viewer')}
-        description={t(
-          'settings.threadViewerDesc',
-          'Frozen renders messages in normal document flow (native scroll, find-in-page across the whole thread). Virtual is the current renderer.',
-        )}
-      >
-        <Select
-          value={threadViewer}
-          // SAFETY: v comes from this Select, whose items are only 'virtual' and 'frozen', the ThreadViewer values.
-          onValueChange={(v) => setThreadViewer(v as ThreadViewer)}
-        >
-          <SelectTrigger className="w-[140px]" data-testid="preferences-thread-viewer-select">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="virtual">
-              {t('settings.threadViewerVirtual', 'Virtual (default)')}
-            </SelectItem>
-            <SelectItem value="frozen">
-              {t('settings.threadViewerFrozen', 'Frozen (experimental)')}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-      </SettingRow>
-    </div>
-  );
-}
-
-/** Settings > Appearance: theme, fonts, font size and the experimental thread viewer. */
+/** Settings > Appearance: theme, fonts and font size. */
 export function AppearancePreferencesSection() {
   const { t } = useTranslation();
   return (
@@ -338,7 +296,6 @@ export function AppearancePreferencesSection() {
       <SettingsSection settingId="appearance.experimental" className="mt-6">
         {t('settings.experimental', 'Experimental')}
       </SettingsSection>
-      <ThreadViewerCard />
     </>
   );
 }

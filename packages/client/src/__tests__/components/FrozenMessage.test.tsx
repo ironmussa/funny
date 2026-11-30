@@ -13,6 +13,10 @@ import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { act, render } from '@testing-library/react';
 import { useEffect } from 'react';
 
+import {
+  createNearObserver,
+  FrozenViewerContext,
+} from '@/components/thread/frozen-message-context';
 import { FrozenMessage } from '@/components/thread/FrozenMessage';
 
 import { buildIntersectionEntry } from '../helpers/builders-components';
@@ -24,11 +28,12 @@ setDefaultTimeout(60_000);
 // Track live Sätteri mounts so we can prove the fiber tree is dropped
 // when frozen (the memory goal), rather than relying on DOM text (the captured
 // static HTML legitimately still contains the rendered markup).
-const live = (() => ({ mounts: 0 }))();
+const live = (() => ({ mounts: 0, totalMounts: 0 }))();
 mock.module('@/components/thread/MessageContent', () => ({
   MessageContent: ({ content }: { content: string }) => {
     useEffect(() => {
       live.mounts += 1;
+      live.totalMounts += 1;
       return () => {
         live.mounts -= 1;
       };
@@ -63,6 +68,8 @@ function setIntersecting(isIntersecting: boolean) {
     }
   }
 }
+
+const sharedViewer = { scrollRootRef: { current: null }, observeNear: createNearObserver() };
 
 describe('FrozenMessage', () => {
   beforeEach(() => {
@@ -156,5 +163,54 @@ describe('FrozenMessage', () => {
     const frozen = getByTestId('frozen-message');
     expect(frozen).toHaveClass('h-[var(--frozen-message-height)]');
     expect(frozen.style.getPropertyValue('--frozen-message-height')).toBe('96px');
+  });
+
+  test('keeps the live markdown tree mounted when the content changes', () => {
+    live.mounts = 0;
+    live.totalMounts = 0;
+    const { getByTestId, rerender } = render(<FrozenMessage content="streaming" />);
+
+    rerender(<FrozenMessage content="streaming a" />);
+    rerender(<FrozenMessage content="streaming a reply" />);
+
+    // A streamed chunk updates the tree in place: a remount per chunk is a
+    // full markdown mount per chunk.
+    expect(live.totalMounts).toBe(1);
+    expect(getByTestId('live-md').textContent).toContain('streaming a reply');
+  });
+
+  test('shares one observer between the messages of a list', () => {
+    render(
+      <FrozenViewerContext.Provider value={sharedViewer}>
+        <FrozenMessage content="one" />
+        <FrozenMessage content="two" />
+        <FrozenMessage content="three" />
+      </FrozenViewerContext.Provider>,
+    );
+
+    expect(observers).toHaveLength(1);
+    expect(observers[0].targets).toHaveLength(3);
+  });
+
+  test('a frozen row whose content changes shows the new content, then freezes it', async () => {
+    live.mounts = 0;
+    const { getByTestId, rerender } = render(<FrozenMessage content="first version" />);
+    act(() => setIntersecting(false));
+    expect(getByTestId('frozen-message').dataset.frozen).toBe('true');
+
+    rerender(<FrozenMessage content="second version" />);
+    // Never the markup captured from the older content.
+    const el = getByTestId('frozen-message');
+    expect(el.dataset.frozen).toBe('false');
+    expect(el.textContent).toContain('second version');
+    expect(el.textContent).not.toContain('first version');
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    const refrozen = getByTestId('frozen-message');
+    expect(refrozen.dataset.frozen).toBe('true');
+    expect(refrozen.textContent).toContain('second version');
+    expect(live.mounts).toBe(0);
   });
 });

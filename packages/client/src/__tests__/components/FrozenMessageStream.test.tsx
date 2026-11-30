@@ -153,4 +153,50 @@ describe('FrozenMessageStream infinite scroll', () => {
     act(() => ref.current!.scrollToBottom());
     expect(viewport.scrollTop).toBe(5000);
   });
+
+  describe('sticky bottom', () => {
+    const resizeCallbacks: (() => void)[] = [];
+    class MockResizeObserver {
+      constructor(cb: () => void) {
+        resizeCallbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+
+    function renderWithViewport() {
+      resizeCallbacks.length = 0;
+      stubGlobal('ResizeObserver', MockResizeObserver);
+      const { container } = render(<FrozenMessageStream {...baseProps()} />);
+      const viewport = expectInstance(container.firstElementChild, HTMLDivElement);
+      const size = { scrollHeight: 5000 };
+      Object.defineProperty(viewport, 'scrollHeight', {
+        configurable: true,
+        get: () => size.scrollHeight,
+      });
+      Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => 500 });
+      const grow = (scrollHeight: number) => {
+        size.scrollHeight = scrollHeight;
+        act(() => resizeCallbacks.forEach((cb) => cb()));
+      };
+      return { viewport, grow };
+    }
+
+    test('follows content that grows without a new message (tool output, an image)', () => {
+      const { viewport, grow } = renderWithViewport();
+      grow(6200);
+      expect(viewport.scrollTop).toBe(6200);
+    });
+
+    test('leaves the position alone once the user scrolled up', () => {
+      const { viewport, grow } = renderWithViewport();
+      viewport.scrollTop = 1000;
+      act(() => {
+        viewport.dispatchEvent(new Event('scroll'));
+      });
+      grow(6200);
+      expect(viewport.scrollTop).toBe(1000);
+    });
+  });
 });

@@ -18,7 +18,6 @@ import {
   loadThreadScrollFetchOptions,
   saveThreadScrollPosition,
 } from '@/lib/thread-scroll-position';
-import { useSettingsStore } from '@/stores/settings-store';
 
 import { expectInstance } from '../helpers/builders-components';
 import { mockT } from '../helpers/mock-i18n';
@@ -142,7 +141,10 @@ mock.module('@/components/D4CAnimation', () => ({
 }));
 
 // Imported after the mocks, which bun does not hoist.
-const { MessageStream } = await import('@/components/thread/MessageStream');
+// These tests cover the virtual stream, which the app no longer renders.
+const { VirtualMessageStream: MessageStream } =
+  await import('@/components/thread/VirtualMessageStream');
+const { MessageStream: AppMessageStream } = await import('@/components/thread/MessageStream');
 
 function makeMessages(assistantContent: string) {
   return [
@@ -1578,26 +1580,11 @@ describe('MessageStream viewer selection', () => {
   });
   afterEach(() => {
     unstubAllGlobals();
-    // The stream is still mounted here (cleanup runs after this hook).
-    act(() => useSettingsStore.getState().setThreadViewer('virtual'));
   });
 
-  test('renders the virtual list by default', () => {
-    const { queryByTestId } = render(
-      <MessageStream
-        threadId="t1"
-        status="idle"
-        messages={makeMessages('done')}
-        onSend={() => {}}
-      />,
-    );
-    expect(queryByTestId('frozen-message-list-mock')).toBeNull();
-  });
-
-  test('renders the frozen list when threadViewer=frozen', () => {
-    useSettingsStore.getState().setThreadViewer('frozen');
+  test('the app renders the frozen list, with no setting to choose another', () => {
     const { getByTestId } = render(
-      <MessageStream
+      <AppMessageStream
         threadId="t1"
         status="idle"
         messages={makeMessages('done')}

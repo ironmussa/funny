@@ -74,8 +74,12 @@ function domAttributes(props: Record<string, unknown>): Record<string, unknown> 
   );
 }
 
+const userCardRenders = new Map<string, number>();
 mock.module('@/components/thread/UserMessageCard', () => ({
-  UserMessageCard: ({ content, ...props }: any) => <div {...domAttributes(props)}>{content}</div>,
+  UserMessageCard: ({ content, ...props }: any) => {
+    userCardRenders.set(content, (userCardRenders.get(content) ?? 0) + 1);
+    return <div {...domAttributes(props)}>{content}</div>;
+  },
 }));
 
 // Imported after the mocks, which bun does not hoist.
@@ -114,6 +118,46 @@ function Harness({
       </div>
     </TooltipProvider>
   );
+}
+
+// Stable props: a list whose parent re-renders it with the same handlers.
+const stableProps = {
+  knownIds: new Set<string>(),
+  snapshotMap: new Map<string, number>(),
+  onSend: () => {},
+  onOpenLightbox: () => {},
+};
+
+function StableHarness({ messages }: { messages: any[] }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  return (
+    <TooltipProvider>
+      <div ref={scrollRef} data-testid="viewport" className="overflow-auto">
+        <FrozenMessageList
+          messages={messages}
+          threadId="thread-1"
+          threadStatus="running"
+          scrollRef={scrollRef}
+          {...stableProps}
+        />
+      </div>
+    </TooltipProvider>
+  );
+}
+
+/** Gives an element a fixed box, as jsdom lays nothing out. */
+function placeAt(el: Element, top: number, bottom: number) {
+  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
+    top,
+    bottom,
+    height: bottom - top,
+    left: 0,
+    right: 800,
+    width: 800,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  });
 }
 
 class NoopIntersectionObserver {
@@ -299,5 +343,48 @@ describe('FrozenMessageList', () => {
     expect(handle.hasHiddenItems()).toBe(false);
     expect(() => handle.expandToItem('msg-0')).not.toThrow();
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  test('a streamed chunk re-renders the row that changed, not the whole thread', () => {
+    const fx = makeLongThread({ messageCount: 10, seed: 5, toolCallRatio: 1 });
+    const { rerender } = render(<StableHarness messages={fx.messages} />);
+    userCardRenders.clear();
+
+    const last = fx.messages[fx.messages.length - 1];
+    const streamed = [...fx.messages.slice(0, -1), { ...last, content: `${last.content} more` }];
+    rerender(<StableHarness messages={streamed} />);
+
+    const rerendered = [...userCardRenders.entries()].filter(
+      ([content]) => content !== `${last.content} more`,
+    );
+    expect(rerendered).toEqual([]);
+  });
+
+  test('anchors to the first visible row, not to the stuck section header', () => {
+    const handleRef = createRef<MemoizedMessageListHandle>();
+    const { container } = render(<Harness handleRef={handleRef} />);
+    const viewport = container.querySelector('.overflow-auto')!;
+    placeAt(viewport, 100, 700);
+
+    const sections = container.querySelectorAll('[data-frozen-section]');
+    // The first section is above the viewport, the second one covers it.
+    placeAt(sections[0], -900, 40);
+    placeAt(sections[1], 40, 2000);
+    for (const row of sections[0].querySelectorAll('[data-virtual-row-key]')) {
+      placeAt(row, -900, 40);
+    }
+    const rows = [...sections[1].querySelectorAll<HTMLElement>('[data-virtual-row-key]')];
+    const [header, ...content] = rows;
+    expect(header.hasAttribute('data-section-msg-id')).toBe(true);
+    // The header is stuck at the viewport's top while the user reads further down.
+    placeAt(header, 100, 160);
+    placeAt(content[0], 60, 90);
+    placeAt(content[1], 90, 500);
+    for (const row of content.slice(2)) placeAt(row, 500, 2000);
+
+    expect(handleRef.current!.captureVisibleAnchor()).toEqual({
+      key: content[1].dataset.virtualRowKey!,
+      offsetFromViewportTop: -10,
+    });
   });
 });

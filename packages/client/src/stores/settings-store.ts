@@ -3,7 +3,6 @@ import {
   type ClientPreferencesState,
   type FontChoice,
   type FontSizePreference,
-  type ThreadViewerPreference,
 } from '@funny/client-core/stores/preferences';
 import type { ToolPermission, UpdateProfileRequest } from '@funny/shared';
 import type { ProfileResponse } from '@funny/shared/contracts/profile';
@@ -143,14 +142,6 @@ export const DIFF_ROW_HEIGHT_PX: Record<FontSize, number> = {
 };
 
 /**
- * Thread viewer engine — experimental. `virtual` is the current TanStack
- * Virtual renderer (`MemoizedMessageList`); `frozen` is the in-flow,
- * native-scroll frozen-message viewer. Client-only, localStorage-backed (no
- * server profile field): it's a rendering preference, not account state.
- */
-export type ThreadViewer = ThreadViewerPreference;
-
-/**
  * Default models shown in the dropdown on first run. Only essential models
  * are visible — users can enable more from Settings > Models.
  */
@@ -265,7 +256,6 @@ interface SettingsState {
   /** `provider:model` keys hidden from the prompt input model picker. */
   hiddenPromptModels: string[];
   /** Experimental thread viewer engine (client-only, localStorage-backed). */
-  threadViewer: ThreadViewer;
   _initialized: boolean;
   initializeFromProfile: (profile: ProfileResponse) => void;
   setDefaultEditor: (editor: Editor) => void;
@@ -281,7 +271,6 @@ interface SettingsState {
   setNotificationSoundEnabled: (enabled: boolean) => void;
   setPromptModelVisible: (combinedKey: string, visible: boolean) => void;
   resetPromptModelVisibility: () => void;
-  setThreadViewer: (viewer: ThreadViewer) => void;
   fetchAvailableShells: () => Promise<void>;
   setToolPermission: (toolName: string, permission: ToolPermission) => void;
   resetToolPermissions: () => void;
@@ -329,7 +318,6 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   notificationsEnabled: initialPreferences.notificationsEnabled,
   notificationSoundEnabled: initialPreferences.notificationSoundEnabled,
   hiddenPromptModels: initialPreferences.hiddenPromptModels,
-  threadViewer: initialPreferences.threadViewer,
   _initialized: false,
 
   initializeFromProfile: (profile) => {
@@ -378,9 +366,6 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setCodeLigatures: (enabled) => {
     portablePreferences.getState().setCodeLigatures(enabled);
   },
-  setThreadViewer: (viewer) => {
-    portablePreferences.getState().setThreadViewer(viewer);
-  },
   setNotificationsEnabled: (enabled) => {
     portablePreferences.getState().setNotificationsEnabled(enabled);
   },
@@ -427,7 +412,6 @@ portablePreferences.subscribe((preferences, previous) => {
     readingFont: preferences.readingFont,
     terminalFont: preferences.terminalFont,
     codeLigatures: preferences.codeLigatures,
-    threadViewer: preferences.threadViewer,
     notificationsEnabled: preferences.notificationsEnabled,
     notificationSoundEnabled: preferences.notificationSoundEnabled,
     hiddenPromptModels: preferences.hiddenPromptModels,

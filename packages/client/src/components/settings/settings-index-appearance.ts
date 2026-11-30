@@ -96,16 +96,4 @@ export const APPEARANCE_ENTRIES = [
     title: 'settings.experimental',
     titleDefault: 'Experimental',
   },
-  {
-    id: 'appearance.thread-viewer',
-    scope: 'preferences',
-    page: 'appearance',
-    kind: 'row',
-    title: 'settings.threadViewer',
-    titleDefault: 'Thread viewer',
-    description: 'settings.threadViewerDesc',
-    descriptionDefault:
-      'Frozen renders messages in normal document flow (native scroll, find-in-page across the whole thread). Virtual is the current renderer.',
-    keywords: ['frozen', 'virtual', 'renderer'],
-  },
 ] as const satisfies readonly SettingsIndexEntry[];

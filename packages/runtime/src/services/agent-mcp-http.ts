@@ -37,6 +37,8 @@ export interface AgentToolContext {
   userId: string;
   cwd?: string;
   assetsDir?: string;
+  /** `funny_desktop`: false when the thread owner turned the panel's screen captures off. */
+  desktopFrames?: boolean;
   /** The adapter supports native background execution and completion delivery. */
   nativeBackgroundJobs?: boolean;
   /** False for a thread that may not schedule a deferred wake: `funny_watch` is not listed. */

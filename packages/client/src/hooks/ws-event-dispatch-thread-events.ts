@@ -6,6 +6,7 @@ import { applyCommentAdded, applyCommentDeleted } from '@/data/comments/store';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
 import { buildPath } from '@/lib/url';
 import { clientComposition } from '@/platform/client-composition';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import * as threadMutations from '@/stores/thread-mutations';
 import { patchThreadRow } from '@/stores/thread-row-writes';
 import { useThreadStore } from '@/stores/thread-store';
@@ -157,6 +158,7 @@ export function handleThreadDeleted(
   // elsewhere): drop it from every list and leave its detail view if open.
   const wasOpen = clientComposition.platform.navigation.current().pathname.includes(threadId);
   withPresenceStore((store) => store.clearThread(threadId));
+  useDesktopPanelStore.getState().clearThread(threadId);
   useThreadStore.getState().handleThreadDeleted(threadId);
   if (!wasOpen) return;
   const navigate = getNavigate();

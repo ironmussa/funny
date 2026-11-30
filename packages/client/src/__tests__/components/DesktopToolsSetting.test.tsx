@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+
+import type { DesktopAvailability, UserProfile } from '@funny/shared';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
+
+import { mockT } from '../helpers/mock-i18n';
+
+const updateProfile = vi.fn();
+mock.module('@/lib/api/profile', () => ({
+  profileApi: { getProfile: vi.fn(), updateProfile, completeSetup: vi.fn() },
+}));
+mock.module('react-i18next', () => ({
+  useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+mock.module('@/components/ui/toast', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+let availability: { availability?: DesktopAvailability; loading: boolean; failed: boolean } = {
+  loading: true,
+  failed: false,
+};
+mock.module('@/data/runner/hooks', () => ({ useDesktopAvailability: () => availability }));
+
+import { DesktopToolsSetting } from '@/components/settings/DesktopToolsSetting';
+import { profileQuery, writeProfile } from '@/data/profile/queries';
+import { getDataLayer } from '@/data/runtime';
+
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
+
+function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+  return {
+    id: 'p1',
+    userId: 'user-1',
+    gitName: null,
+    gitEmail: null,
+    providerKeys: {},
+    hasGithubToken: false,
+    hasAssemblyaiKey: false,
+    hasMinimaxApiKey: false,
+    setupCompleted: true,
+    defaultEditor: null,
+    useInternalEditor: null,
+    terminalShell: null,
+    toolPermissions: null,
+    theme: null,
+    runnerInviteToken: null,
+    utilityModel: null,
+    threadRecapEnabled: true,
+    threadRecapMinAbsenceMinutes: 5,
+    desktopToolsEnabled: false,
+    desktopFramesEnabled: true,
+    createdAt: '2026-11-29T00:00:00.000Z',
+    updatedAt: '2026-11-29T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const cached = () => getDataLayer().queryClient.getQueryData<UserProfile>(profileQuery().queryKey);
+
+beforeEach(() => {
+  updateProfile.mockReset();
+  availability = { loading: true, failed: false };
+  installTestDataLayer();
+});
+afterEach(() => resetTestDataLayer());
+
+describe('DesktopToolsSetting', () => {
+  test('off by default; turning it on saves desktopToolsEnabled', async () => {
+    writeProfile(profile());
+    updateProfile.mockReturnValue(okAsync(profile({ desktopToolsEnabled: true })));
+    render(<DesktopToolsSetting />);
+
+    const toggle = screen.getByTestId('settings-desktop-tools-toggle');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ desktopToolsEnabled: true }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
+    expect(cached()?.desktopToolsEnabled).toBe(true);
+  });
+
+  test('screen captures: on by default, off while the tools are off, saved when turned off', async () => {
+    writeProfile(profile());
+    const { unmount } = render(<DesktopToolsSetting />);
+    const off = screen.getByTestId('settings-desktop-frames-toggle');
+    expect(off).toHaveAttribute('aria-checked', 'true');
+    expect(off).toBeDisabled();
+    unmount();
+
+    writeProfile(profile({ desktopToolsEnabled: true }));
+    updateProfile.mockReturnValue(
+      okAsync(profile({ desktopToolsEnabled: true, desktopFramesEnabled: false })),
+    );
+    render(<DesktopToolsSetting />);
+    const toggle = screen.getByTestId('settings-desktop-frames-toggle');
+    expect(toggle).not.toBeDisabled();
+    fireEvent.click(toggle);
+
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith({ desktopFramesEnabled: false }),
+    );
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  test('says why the runner cannot offer the tools', () => {
+    writeProfile(profile());
+    availability = {
+      availability: { available: false, reason: 'not-installed', platform: 'linux' },
+      loading: false,
+      failed: false,
+    };
+    render(<DesktopToolsSetting />);
+    expect(screen.getByText(/settings\.desktopToolsNotInstalled/)).toBeInTheDocument();
+  });
+
+  test('says the runner can offer them, with the session and version', () => {
+    writeProfile(profile());
+    availability = {
+      availability: { available: true, platform: 'linux', session: 'wayland', version: '1.0.2' },
+      loading: false,
+      failed: false,
+    };
+    render(<DesktopToolsSetting />);
+    expect(screen.getByText(/settings\.desktopToolsAvailable/)).toBeInTheDocument();
+  });
+});

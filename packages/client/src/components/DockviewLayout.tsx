@@ -14,6 +14,7 @@ import {
 } from './dockview/BottomHeaderActions';
 import {
   PANEL_BROWSER,
+  PANEL_DESKTOP,
   PANEL_CENTER,
   PANEL_LEFT,
   PANEL_TOP,
@@ -78,6 +79,12 @@ type DockviewLayoutProps = {
   browserTitle?: string;
   /** Fires when the user clicks the browser panel's native X. */
   onBrowserClose?: () => void;
+  /** The Desktop dock — one panel with its own tab, beside the center like the browser. */
+  desktop?: ReactNode;
+  desktopOpen?: boolean;
+  desktopTitle?: string;
+  /** Fires when the user clicks the Desktop dock's native X. */
+  onDesktopClose?: () => void;
   initialLeftWidth?: number;
   /** Where the left width is remembered: each thing the sidebar shows keeps
    *  its own (`dockview.left_width` when absent). */
@@ -88,7 +95,14 @@ type DockviewLayoutProps = {
 };
 
 /** Panels with one renderer each (host id = component id). */
-const STATIC_PANEL_IDS = [PANEL_LEFT, PANEL_CENTER, PANEL_RIGHT, PANEL_BROWSER, PANEL_TOP];
+const STATIC_PANEL_IDS = [
+  PANEL_LEFT,
+  PANEL_CENTER,
+  PANEL_RIGHT,
+  PANEL_BROWSER,
+  PANEL_DESKTOP,
+  PANEL_TOP,
+];
 /** Renderers shared by many panels (host id from the panel's `hostId` param). */
 const DYNAMIC_PANEL_IDS = ['right-tab', 'bottom-tab'];
 
@@ -131,6 +145,10 @@ export function DockviewLayout({
   browserOpen = false,
   browserTitle = 'Browser',
   onBrowserClose,
+  desktop,
+  desktopOpen = false,
+  desktopTitle = 'Desktop',
+  onDesktopClose,
   initialLeftWidth = 240,
   leftWidthMode,
   initialRightWidth = 400,
@@ -160,6 +178,8 @@ export function DockviewLayout({
     bottomRightActions,
     browserTitle,
     onBrowserClose,
+    desktopTitle,
+    onDesktopClose,
     initialLeftWidth,
     initialRightWidth,
     initialBottomHeight,
@@ -172,7 +192,8 @@ export function DockviewLayout({
   );
 
   const ops = useLayoutPanelOps(refs, right);
-  const { addBrowserPanel, removeBrowserPanel } = ops;
+  const { addBrowserPanel, removeBrowserPanel, addDesktopPanel, removeDesktopPanel } = ops;
+  const showsDesktop = desktopOpen && desktop !== undefined;
 
   const onReady = useLayoutReady({
     apiRef,
@@ -183,6 +204,7 @@ export function DockviewLayout({
     rightPaneOpen,
     browser,
     browserOpen,
+    desktopOpen: showsDesktop,
     bottomPaneOpen,
     leftWidthKeyRef,
   });
@@ -202,6 +224,15 @@ export function DockviewLayout({
       removeBrowserPanel(api);
     }
   }, [browserOpen, browser, addBrowserPanel, removeBrowserPanel]);
+
+  // The Desktop dock, the same way.
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const existing = api.getPanel(PANEL_DESKTOP);
+    if (showsDesktop && !existing) addDesktopPanel(api);
+    else if (!showsDesktop && existing) removeDesktopPanel(api);
+  }, [showsDesktop, addDesktopPanel, removeDesktopPanel]);
 
   useLayoutRightPaneSync({
     apiRef,
@@ -273,6 +304,7 @@ export function DockviewLayout({
         return host ? createPortal(tab.content, host, `bottom:${tab.id}`) : null;
       })}
       {browser !== undefined && hosts[PANEL_BROWSER] && createPortal(browser, hosts[PANEL_BROWSER])}
+      {desktop !== undefined && hosts[PANEL_DESKTOP] && createPortal(desktop, hosts[PANEL_DESKTOP])}
     </>
   );
 }

@@ -12,6 +12,7 @@ import { buildThread } from '@/data/threads/testing';
 import type { FactoryRun } from '@/lib/api/factory';
 import { useBrowserLiveThreadsStore } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useThreadActiveToolStore } from '@/stores/thread-active-tool-store';
 
 import { buildJob, buildWatcher } from '../../helpers/builders-lib';
@@ -325,6 +326,39 @@ describe('ThreadItem', () => {
       useBrowserPanelStore.setState({ showThreadBrowser: restore });
     }
   });
+
+  test('shows a desktop icon on a thread that used the desktop, and opens the Desktop dock', () => {
+    useDesktopPanelStore.setState({ open: false, usedBy: {}, byThread: {} });
+    const onSelect = vi.fn();
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ id: 't-6', projectId: 'p-1', isScratch: false, status: 'idle' })}
+        projectPath="/repo"
+        isSelected={false}
+        onSelect={onSelect}
+      />,
+    );
+    expect(screen.queryByTestId('thread-desktop-open-t-6')).not.toBeInTheDocument();
+
+    act(() =>
+      useDesktopPanelStore.getState().applyAction({
+        threadId: 't-6',
+        seq: 1,
+        tool: 'act',
+        label: 'click button "7"',
+        ok: true,
+        at: Date.now(),
+      }),
+    );
+    fireEvent.click(screen.getByTestId('thread-desktop-open-t-6'));
+    expect(useDesktopPanelStore.getState().open).toBe(true);
+    expect(onSelect).toHaveBeenCalled();
+
+    act(() => useDesktopPanelStore.getState().clearThread('t-6'));
+    expect(screen.queryByTestId('thread-desktop-open-t-6')).not.toBeInTheDocument();
+    useDesktopPanelStore.setState({ open: false });
+  });
+
   describe('a factory thread whose run works outside the agent', () => {
     const run = (over: Partial<FactoryRun> = {}): FactoryRun =>
       buildFactoryRun({

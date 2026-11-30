@@ -3,6 +3,8 @@ import type { DockviewApi } from 'dockview-react';
 export const PANEL_LEFT = 'left';
 export const PANEL_CENTER = 'center';
 export const PANEL_BROWSER = 'browser';
+/** The Desktop dock: one panel with its own tab, beside the center like the browser's. */
+export const PANEL_DESKTOP = 'desktop';
 export const PANEL_TOP = 'top';
 /** Id of the LEFT-edge group container. The left sidebar panel lives INSIDE
  *  this group; the group itself is created once via `addEdgeGroup('left', ...)`
@@ -32,6 +34,9 @@ export const STORAGE_KEY_INBOX_LEFT_WIDTH = 'dockview.left_width.inbox';
 export const STORAGE_KEY_RIGHT_WIDTH = 'dockview.right_width';
 export const STORAGE_KEY_BOTTOM_HEIGHT = 'dockview.bottom_height';
 export const STORAGE_KEY_BROWSER_WIDTH = 'dockview.browser_width';
+export const STORAGE_KEY_DESKTOP_WIDTH = 'dockview.desktop_width';
+/** The Desktop dock's width the first time it opens. */
+export const DEFAULT_DESKTOP_WIDTH = 480;
 /** Full serialized layout. The version suffix lets us invalidate stored
  *  layouts after structural code changes (rename, new panel ids, etc.).
  *  v9: the right panels moved here from the inner `CenterDockview`, which is

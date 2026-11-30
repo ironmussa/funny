@@ -1,25 +1,53 @@
-import { CircleAlert, CircleCheck, Monitor } from 'lucide-react';
+import {
+  Camera,
+  CircleAlert,
+  CircleCheck,
+  Maximize,
+  Minimize,
+  Monitor,
+  Paperclip,
+  Play,
+  Square,
+  type LucideIcon,
+} from 'lucide-react';
+import { type MutableRefObject, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { toast } from '@/components/ui/toast';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useDesktopStream } from '@/hooks/use-desktop-stream';
+import { sendFileToComposer } from '@/lib/composer-attachments';
+import {
+  captureLiveFrame,
+  copyPngToClipboard,
+  type LiveFrameElement,
+} from '@/lib/desktop-frame-capture';
 import { toRawFileSrc } from '@/lib/raw-file-src';
+import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
 import { cn } from '@/lib/utils';
-import { useDesktopThreadView } from '@/stores/desktop-panel-store';
+import {
+  type DesktopStreamVideoSize,
+  useDesktopStreamView,
+  useDesktopThreadView,
+} from '@/stores/desktop-panel-store';
 import { useThreadId } from '@/stores/thread-context';
 
 /**
  * The Desktop panel: what the open thread's agent does on the user's desktop
- * through `funny_desktop`. The latest capture of the screen on top (taken by
- * the runner after each action that may change it) and the agent's actions
- * below, newest first.
+ * through `funny_desktop`. On top, the live stream of the user's screen while
+ * the panel is open (when both desktop preferences are on), or else the latest
+ * capture taken after an action; the agent's actions below, newest first.
  */
 export function DesktopPane() {
   const { t } = useTranslation();
   const threadId = useThreadId();
   const { actions, frame } = useDesktopThreadView(threadId);
+  const live = useDesktopStream();
 
-  if (!actions.length && !frame) {
+  if (!actions.length && !frame && !live.allowed) {
     return (
       <EmptyState
         icon={Monitor}
@@ -37,7 +65,9 @@ export function DesktopPane() {
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="desktop-pane">
       <div className="border-border border-b p-2">
-        {frame?.path ? (
+        {live.allowed ? (
+          <LiveScreen paused={live.paused} onPausedChange={live.setPaused} />
+        ) : frame?.path ? (
           <img
             src={toRawFileSrc(frame.path)}
             alt={t('desktopPanel.frameAlt', 'The screen after the agent’s last action')}
@@ -85,5 +115,249 @@ export function DesktopPane() {
         </ol>
       </ScrollArea>
     </div>
+  );
+}
+
+/** The live stream of the user's screen: its tools, then the screen or why it is not shown. */
+function LiveScreen({
+  paused,
+  onPausedChange,
+}: {
+  paused: boolean;
+  onPausedChange: (paused: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const { state, reason, frame, video } = useDesktopStreamView();
+  // What the tools act on: the element showing the screen, and the box that goes full screen.
+  const frameRef = useRef<LiveFrameElement | null>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const showing = !paused && state === 'live' && (!!video || !!frame);
+
+  const message = paused
+    ? t('desktopPanel.streamPaused', 'Live view stopped. Your screen is not being sent.')
+    : state === 'consent'
+      ? t(
+          'desktopPanel.streamConsent',
+          'Allow screen sharing in the dialog on your desktop to see it here.',
+        )
+      : state === 'unavailable' || state === 'stopped'
+        ? (reason ?? t('desktopPanel.streamStopped', 'The live view stopped.'))
+        : t('desktopPanel.streamStarting', 'Starting the live view of your screen…');
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="desktop-pane-live">
+      <LiveToolbar
+        paused={paused}
+        onPausedChange={onPausedChange}
+        showing={showing}
+        frameRef={frameRef}
+        screenRef={screenRef}
+      />
+      {/* Full screen shows this box alone: the screen, centered, as large as it fits. */}
+      <div
+        ref={screenRef}
+        className="bg-background [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen>*]:max-h-full [&:fullscreen>*]:w-auto [&:fullscreen>*]:max-w-full"
+      >
+        {!paused && state === 'live' && video ? (
+          <LiveVideo size={video} frameRef={frameRef} />
+        ) : !paused && state === 'live' && frame ? (
+          <img
+            ref={(element) => {
+              frameRef.current = element;
+            }}
+            src={frame.src}
+            width={frame.width || undefined}
+            height={frame.height || undefined}
+            alt={t('desktopPanel.streamAlt', 'Live view of your screen')}
+            className="border-border h-auto w-full rounded-md border object-contain"
+            data-testid="desktop-pane-live-frame"
+          />
+        ) : (
+          <p className="text-muted-foreground text-xs" data-testid="desktop-pane-live-status">
+            {message}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One small icon of the live view's toolbar, like the browser panel's. */
+function ToolButton({
+  icon: Icon,
+  label,
+  testId,
+  onClick,
+  disabled,
+  destructive,
+}: {
+  icon: LucideIcon;
+  label: string;
+  testId: string;
+  onClick: () => void;
+  disabled?: boolean;
+  destructive?: boolean;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant={destructive ? 'muted-destructive' : 'muted'}
+          size="icon-xs"
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+          data-testid={testId}
+        >
+          <Icon className="icon-xs" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Whether `ref`'s element is the one shown full screen. */
+function useIsFullscreen(ref: RefObject<HTMLElement | null>): boolean {
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const sync = () => setFullscreen(!!ref.current && document.fullscreenElement === ref.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, [ref]);
+  return fullscreen;
+}
+
+/**
+ * The live view's tools: stop / start, copy the current frame, attach it to
+ * the open thread's next message, and full screen. The frame tools need a
+ * frame on screen.
+ */
+function LiveToolbar({
+  paused,
+  onPausedChange,
+  showing,
+  frameRef,
+  screenRef,
+}: {
+  paused: boolean;
+  onPausedChange: (paused: boolean) => void;
+  showing: boolean;
+  frameRef: RefObject<LiveFrameElement | null>;
+  screenRef: RefObject<HTMLDivElement | null>;
+}) {
+  const { t } = useTranslation();
+  const threadId = useThreadId();
+  const fullscreen = useIsFullscreen(screenRef);
+  const noFrame = t('desktopPanel.noFrame', 'There is no frame to capture yet.');
+
+  const copyFrame = async () => {
+    try {
+      const png = await captureLiveFrame(frameRef.current);
+      if (!png) return void toast.error(noFrame);
+      if (await copyPngToClipboard(png)) {
+        toast.success(t('desktopPanel.frameCopied', 'Screen copied to the clipboard'));
+      } else {
+        toast.error(t('desktopPanel.clipboardUnavailable', 'This browser cannot copy images.'));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const attachFrame = async () => {
+    const png = await captureLiveFrame(frameRef.current).catch(() => null);
+    if (!png) return void toast.error(noFrame);
+    const file = new File([png], `desktop-${Date.now()}.png`, { type: 'image/png' });
+    if (threadId && sendFileToComposer(threadId, file)) {
+      toast.success(t('desktopPanel.frameAttached', 'Screen attached to your next message'));
+    } else {
+      toast.error(t('desktopPanel.noComposer', 'Open a thread to attach the screen to it.'));
+    }
+  };
+
+  const toggleFullscreen = () => {
+    const request = fullscreen ? document.exitFullscreen() : screenRef.current?.requestFullscreen();
+    request?.catch((error: Error) => toast.error(error.message));
+  };
+
+  return (
+    <div className="flex items-center" data-testid="desktop-pane-toolbar">
+      <ToolButton
+        icon={Camera}
+        label={t('desktopPanel.toolCopy', 'Copy the screen to the clipboard')}
+        testId="desktop-pane-copy-frame"
+        disabled={!showing}
+        onClick={() => void copyFrame()}
+      />
+      <ToolButton
+        icon={Paperclip}
+        label={t('desktopPanel.toolAttach', 'Attach the screen to your next message')}
+        testId="desktop-pane-attach-frame"
+        disabled={!showing || !threadId}
+        onClick={() => void attachFrame()}
+      />
+      <ToolButton
+        icon={fullscreen ? Minimize : Maximize}
+        label={
+          fullscreen
+            ? t('desktopPanel.toolExitFullscreen', 'Exit full screen')
+            : t('desktopPanel.toolFullscreen', 'Full screen')
+        }
+        testId="desktop-pane-fullscreen"
+        disabled={!showing}
+        onClick={toggleFullscreen}
+      />
+      {/* The same control as the browser panel's Stop: a small square, and a play to start again. */}
+      <ToolButton
+        icon={paused ? Play : Square}
+        label={
+          paused
+            ? t('desktopPanel.streamResume', 'Show my screen live')
+            : t('desktopPanel.streamPause', 'Stop the live view (your screen stops being sent)')
+        }
+        testId="desktop-pane-live-toggle"
+        destructive={!paused}
+        onClick={() => onPausedChange(!paused)}
+      />
+    </div>
+  );
+}
+
+/**
+ * The video stream: the decoder draws each frame on this canvas. Its pixel size
+ * is the video's, which also gives the box its aspect ratio.
+ */
+function LiveVideo({
+  size,
+  frameRef,
+}: {
+  size: DesktopStreamVideoSize;
+  frameRef: MutableRefObject<LiveFrameElement | null>;
+}) {
+  const { t } = useTranslation();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    frameRef.current = canvas;
+    const detach = desktopStreamVideo.attach(canvas);
+    return () => {
+      detach();
+      if (frameRef.current === canvas) frameRef.current = null;
+    };
+  }, [frameRef]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      role="img"
+      aria-label={t('desktopPanel.streamAlt', 'Live view of your screen')}
+      className="border-border h-auto w-full rounded-md border"
+      width={size.width}
+      height={size.height}
+      data-testid="desktop-pane-live-video"
+    />
   );
 }

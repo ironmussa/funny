@@ -24,6 +24,8 @@ type LayoutPropRefsInput = {
   bottomRightActions?: ReactNode;
   browserTitle: string;
   onBrowserClose?: () => void;
+  desktopTitle: string;
+  onDesktopClose?: () => void;
   initialLeftWidth: number;
   initialRightWidth: number;
   initialBottomHeight: number;
@@ -101,6 +103,8 @@ function useRightAndBrowserPropRefs({
   leftPaneOpen,
   browserTitle,
   onBrowserClose,
+  desktopTitle,
+  onDesktopClose,
 }: Pick<
   LayoutPropRefsInput,
   | 'rightTabs'
@@ -109,6 +113,8 @@ function useRightAndBrowserPropRefs({
   | 'leftPaneOpen'
   | 'browserTitle'
   | 'onBrowserClose'
+  | 'desktopTitle'
+  | 'onDesktopClose'
 >) {
   const rightTabsRef = useRef(rightTabs);
   const onActiveRightTabChangeRef = useRef(onActiveRightTabChange);
@@ -116,6 +122,8 @@ function useRightAndBrowserPropRefs({
   const onBrowserCloseRef = useRef(onBrowserClose);
   const leftPaneOpenRef = useRef(leftPaneOpen);
   const browserTitleRef = useRef(browserTitle);
+  const onDesktopCloseRef = useRef(onDesktopClose);
+  const desktopTitleRef = useRef(desktopTitle);
   useLayoutEffect(() => {
     rightTabsRef.current = rightTabs;
     onActiveRightTabChangeRef.current = onActiveRightTabChange;
@@ -123,7 +131,11 @@ function useRightAndBrowserPropRefs({
     onBrowserCloseRef.current = onBrowserClose;
     leftPaneOpenRef.current = leftPaneOpen;
     browserTitleRef.current = browserTitle;
+    onDesktopCloseRef.current = onDesktopClose;
+    desktopTitleRef.current = desktopTitle;
   }, [
+    desktopTitle,
+    onDesktopClose,
     activeRightTab,
     browserTitle,
     leftPaneOpen,
@@ -138,6 +150,8 @@ function useRightAndBrowserPropRefs({
     onBrowserCloseRef,
     leftPaneOpenRef,
     browserTitleRef,
+    onDesktopCloseRef,
+    desktopTitleRef,
   };
 }
 

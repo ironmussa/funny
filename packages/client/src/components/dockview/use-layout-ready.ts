@@ -7,12 +7,14 @@ import {
   LEFT_EDGE_ID,
   PANEL_BROWSER,
   PANEL_CENTER,
+  PANEL_DESKTOP,
   PANEL_LEFT,
   PANEL_TOP,
   RETIRED_LAYOUT_KEYS,
   RETIRED_RIGHT_WIDTH_KEY,
   STORAGE_KEY_BOTTOM_HEIGHT,
   STORAGE_KEY_BROWSER_WIDTH,
+  STORAGE_KEY_DESKTOP_WIDTH,
   STORAGE_KEY_LAYOUT,
   STORAGE_KEY_RIGHT_WIDTH,
   TOP_EDGE_ID,
@@ -36,6 +38,8 @@ type LayoutReadyInput = {
   rightPaneOpen: boolean;
   browser: ReactNode | undefined;
   browserOpen: boolean;
+  /** The Desktop dock is shown (its content is always given). */
+  desktopOpen: boolean;
   bottomPaneOpen: boolean;
   /** The key the left width is saved under: it follows what the sidebar shows. */
   leftWidthKeyRef: MutableRefObject<string>;
@@ -52,6 +56,7 @@ export function useLayoutReady({
   rightPaneOpen,
   browser,
   browserOpen,
+  desktopOpen,
   bottomPaneOpen,
   leftWidthKeyRef,
 }: LayoutReadyInput) {
@@ -64,10 +69,12 @@ export function useLayoutReady({
     onActiveBottomTabChangeRef,
     onBottomTabCloseRef,
     onBrowserCloseRef,
+    onDesktopCloseRef,
     onBottomTabsReorderRef,
   } = refs;
   const {
     addBrowserPanel,
+    addDesktopPanel,
     addRightPanels,
     hideHeader,
     isAnimatingRef,
@@ -147,6 +154,7 @@ export function useLayoutReady({
 
       if (rightPaneOpen) addRightPanels(api);
       if (browserOpen && browser !== undefined) addBrowserPanel(api);
+      if (desktopOpen) addDesktopPanel(api);
       // Bottom MUST be added AFTER right so the `direction: 'right'` of the
       // right group lands at the root level (next to center column), not
       // inside a center+bottom sub-column. Order matters.
@@ -154,9 +162,11 @@ export function useLayoutReady({
     },
     [
       addBrowserPanel,
+      addDesktopPanel,
       addRightPanels,
       browser,
       browserOpen,
+      desktopOpen,
       bottomPaneOpen,
       hideHeader,
       initialLeftWidthResolved,
@@ -233,9 +243,24 @@ export function useLayoutReady({
           existingBrowser.api.close();
         }
       }
+      // The same for the Desktop dock: its open flag is not kept across reloads.
+      const existingDesktop = desktopOpen ? undefined : api.getPanel(PANEL_DESKTOP);
+      if (existingDesktop) {
+        suppressCloseRef.current.add(PANEL_DESKTOP);
+        existingDesktop.api.close();
+      }
       return true;
     },
-    [browser, browserOpen, hideHeader, leftPaneOpenRef, suppressCloseRef, top, topHeight],
+    [
+      browser,
+      browserOpen,
+      desktopOpen,
+      hideHeader,
+      leftPaneOpenRef,
+      suppressCloseRef,
+      top,
+      topHeight,
+    ],
   );
 
   const schedulePersistLayout = useDebouncedLayoutPersist(STORAGE_KEY_LAYOUT);
@@ -284,6 +309,7 @@ export function useLayoutReady({
         onActiveBottomTabChangeRef,
         onBottomTabCloseRef,
         onBrowserCloseRef,
+        onDesktopCloseRef,
         onBottomTabsReorderRef,
         suppressCloseRef,
         isAnimatingRef,
@@ -305,6 +331,7 @@ export function useLayoutReady({
       onBottomTabCloseRef,
       onBottomTabsReorderRef,
       onBrowserCloseRef,
+      onDesktopCloseRef,
       reconcileAfterRestore,
       removeRightPanels,
       schedulePersistLayout,
@@ -322,6 +349,7 @@ type LayoutEventDeps = Pick<
   | 'onActiveBottomTabChangeRef'
   | 'onBottomTabCloseRef'
   | 'onBrowserCloseRef'
+  | 'onDesktopCloseRef'
   | 'onBottomTabsReorderRef'
 > &
   Pick<LayoutPanelOps, 'suppressCloseRef' | 'isAnimatingRef' | 'syncingRightRef'> & {
@@ -338,6 +366,7 @@ function subscribeLayoutEvents(
     onActiveBottomTabChangeRef,
     onBottomTabCloseRef,
     onBrowserCloseRef,
+    onDesktopCloseRef,
     onBottomTabsReorderRef,
     suppressCloseRef,
     isAnimatingRef,
@@ -369,6 +398,8 @@ function subscribeLayoutEvents(
       onBottomTabCloseRef.current?.(tabId);
     } else if (panel.id === PANEL_BROWSER) {
       onBrowserCloseRef.current?.();
+    } else if (panel.id === PANEL_DESKTOP) {
+      onDesktopCloseRef.current?.();
     }
   });
 
@@ -393,6 +424,8 @@ function subscribeLayoutEvents(
     if (browserPanel) {
       writeStoredSize(STORAGE_KEY_BROWSER_WIDTH, browserPanel.group.width);
     }
+    const desktopPanel = api.getPanel(PANEL_DESKTOP);
+    if (desktopPanel) writeStoredSize(STORAGE_KEY_DESKTOP_WIDTH, desktopPanel.group.width);
 
     // Persist the FULL layout (positions + sizes + active panels) — this
     // is what lets the user's custom arrangement survive a reload.

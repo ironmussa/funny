@@ -106,6 +106,8 @@ export const updateProfileBody = z.object({
   theme: z.string().optional(),
   utilityModel: UtilityModelSetting.nullable().optional(),
   threadRecapEnabled: z.boolean().optional(),
+  desktopToolsEnabled: z.boolean().optional(),
+  desktopFramesEnabled: z.boolean().optional(),
   threadRecapMinAbsenceMinutes: z
     .number()
     .int()

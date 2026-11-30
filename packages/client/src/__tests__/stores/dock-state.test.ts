@@ -6,6 +6,7 @@ mock.module('@/lib/browser-session-client', () => ({
 mock.module('@/lib/browser-session-frames', () => ({ clearLatestFrame: vi.fn() }));
 
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { closeDock, isDockOpen, openDock, openDocks } from '@/stores/dock-state';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -18,6 +19,7 @@ describe('dock state adapters', () => {
     useUIStore.setState({ openPanels: {}, testRunnerOpen: false });
     useTerminalStore.setState({ tabs: [], panelVisibleByProject: {} });
     useBrowserPanelStore.setState({ open: false });
+    useDesktopPanelStore.setState({ open: false });
   });
 
   test('right panels share one slot', () => {
@@ -53,5 +55,15 @@ describe('dock state adapters', () => {
     closeDock('browser', p1);
     closeDock('tests', p1);
     expect(openDocks(p1)).toEqual([]);
+  });
+
+  test('the desktop is its own dock: it opens beside a right panel, not in its slot', () => {
+    openDock('review', p1);
+    openDock('desktop', p1);
+    expect(isDockOpen('review', p1)).toBe(true);
+    expect(isDockOpen('desktop', p1)).toBe(true);
+    expect(openDocks(p1)).toEqual(['review', 'desktop']);
+    closeDock('desktop', p1);
+    expect(openDocks(p1)).toEqual(['review']);
   });
 });

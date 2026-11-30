@@ -1,4 +1,10 @@
-import type { ExternalClaudeSession, ExternalClaudeTranscript, Thread } from '@funny/shared';
+import type {
+  DesktopAvailability,
+  DesktopStreamState,
+  ExternalClaudeSession,
+  ExternalClaudeTranscript,
+  Thread,
+} from '@funny/shared';
 import type { AdvertisedProvider } from '@funny/shared/runner-protocol';
 
 import { request, requestInThread } from './_core';
@@ -102,6 +108,19 @@ export interface ProviderSetupStatus {
 }
 
 export const systemApi = {
+  /** Whether the user's runner can give agents the desktop tools (Preferences switch). */
+  desktopAvailability: () => request<DesktopAvailability>('/desktop/availability'),
+
+  /** The user's threads whose agent used the desktop (the sidebar's desktop marks). */
+  desktopThreads: () => request<{ threadIds: string[] }>('/desktop/threads'),
+
+  /** Start (and renew) or stop the live stream of the user's screen for the Desktop panel. */
+  desktopStream: (action: 'start' | 'stop', video?: boolean) =>
+    request<{ state: DesktopStreamState; reason?: string }>('/desktop/stream', {
+      method: 'POST',
+      body: JSON.stringify(action === 'start' ? { action, video } : { action }),
+    }),
+
   providerSetupStatus: (provider: string, projectId?: string | null) =>
     request<ProviderSetupStatus>(
       `/system/providers/${encodeURIComponent(provider)}/setup${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`,

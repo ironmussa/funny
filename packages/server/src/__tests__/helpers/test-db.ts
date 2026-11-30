@@ -241,6 +241,8 @@ export function createTestDb() {
       utility_model TEXT,
       thread_recap_enabled INTEGER NOT NULL DEFAULT 1,
       thread_recap_min_absence_minutes INTEGER NOT NULL DEFAULT 5,
+      desktop_tools_enabled INTEGER NOT NULL DEFAULT 0,
+      desktop_frames_enabled INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     )

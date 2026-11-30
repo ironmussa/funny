@@ -4,10 +4,13 @@ import { type ReactNode, useCallback, useRef } from 'react';
 import { PANEL_RIGHT, closeRightPanels } from '@/lib/dockview-right-panels';
 
 import {
+  DEFAULT_DESKTOP_WIDTH,
   PANEL_BROWSER,
+  PANEL_DESKTOP,
   PANEL_CENTER,
   STORAGE_KEY_BOTTOM_HEIGHT,
   STORAGE_KEY_BROWSER_WIDTH,
+  STORAGE_KEY_DESKTOP_WIDTH,
   STORAGE_KEY_RIGHT_WIDTH,
   bottomPanelId,
   isBottomPanelId,
@@ -39,6 +42,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     bottomTabsRef,
     activeBottomTabRef,
     browserTitleRef,
+    desktopTitleRef,
   } = refs;
 
   // ── Helpers ──
@@ -151,6 +155,26 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     const panel = api.getPanel(PANEL_BROWSER);
     if (!panel) return;
     suppressCloseRef.current.add(PANEL_BROWSER);
+    panel.api.close();
+  }, []);
+
+  // ── Desktop-dock management (the same shape as the browser panel) ──
+  const addDesktopPanel = useCallback(
+    (api: DockviewApi) =>
+      api.addPanel({
+        id: PANEL_DESKTOP,
+        component: PANEL_DESKTOP,
+        title: desktopTitleRef.current,
+        position: { direction: 'right', referencePanel: PANEL_CENTER },
+        initialWidth: readStoredSize(STORAGE_KEY_DESKTOP_WIDTH) ?? DEFAULT_DESKTOP_WIDTH,
+      }),
+    [desktopTitleRef],
+  );
+
+  const removeDesktopPanel = useCallback((api: DockviewApi) => {
+    const panel = api.getPanel(PANEL_DESKTOP);
+    if (!panel) return;
+    suppressCloseRef.current.add(PANEL_DESKTOP);
     panel.api.close();
   }, []);
 
@@ -284,6 +308,8 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     removeRightPanels,
     addBrowserPanel,
     removeBrowserPanel,
+    addDesktopPanel,
+    removeDesktopPanel,
     collapseBottomPane,
     expandBottomPane,
     removeBottomPanels,

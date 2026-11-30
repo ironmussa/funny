@@ -434,6 +434,8 @@ export type WSEvent =
   | { type: 'clone:progress'; threadId: string; data: WSCloneProgressData }
   | { type: 'desktop-session:action'; threadId: ''; data: WSDesktopActionData }
   | { type: 'desktop-session:frame'; threadId: ''; data: WSDesktopFrameData }
+  | { type: 'desktop-session:stream'; threadId: ''; data: WSDesktopStreamFrameData }
+  | { type: 'desktop-session:stream-state'; threadId: ''; data: WSDesktopStreamStateData }
   | { type: 'activity:updated'; threadId: ''; data: WSActivityUpdatedData }
   | { type: 'activity:removed'; threadId: ''; data: WSActivityRemovedData }
   | { type: 'activity:progress'; threadId: ''; data: WSActivityProgressData }
@@ -541,6 +543,43 @@ export interface WSDesktopFrameData {
   seq: number;
   path?: string;
   unavailable?: string;
+  at: number;
+}
+
+/**
+ * One frame of the live desktop stream (the runner owner's whole screen, while
+ * their Desktop panel is open), base64 in `data` as the runner sends it.
+ *
+ * - `h264`: one Annex B access unit (constrained baseline, no B-frames). It
+ *   reaches the browser inline and in order: a delta frame needs every frame
+ *   since the last `key` one, so after a gap in `seq` the browser waits for
+ *   the next keyframe.
+ * - `jpeg` (the default when `codec` is absent): the server keeps the image as
+ *   a short-lived resource and sends the browser only its `url`, which the
+ *   panel fetches (a newer frame skips the ones in between).
+ */
+export interface WSDesktopStreamFrameData {
+  /** Monotonic per stream, starting at 1. */
+  seq: number;
+  width: number;
+  height: number;
+  at: number;
+  codec?: 'jpeg' | 'h264';
+  /** `h264` only: a keyframe, decodable without the frames before it. */
+  key?: boolean;
+  /** The frame, base64. A JPEG's bytes never reach the browser (`url` does). */
+  data?: string;
+  /** `jpeg`, server → browser only: where to fetch the frame (`/api/browser-v1/resources/<id>`). */
+  url?: string;
+}
+
+/** Where the live desktop stream is: asked to start, waiting for the desktop's consent, live, or off. */
+export type DesktopStreamState = 'starting' | 'consent' | 'live' | 'stopped' | 'unavailable';
+
+export interface WSDesktopStreamStateData {
+  state: DesktopStreamState;
+  /** Why it stopped or is unavailable, for the panel. */
+  reason?: string;
   at: number;
 }
 

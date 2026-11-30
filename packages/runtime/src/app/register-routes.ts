@@ -4,6 +4,7 @@ import { mutationRateLimit } from '../middleware/rate-limit.js';
 import browseRoutes from '../routes/browse.js';
 import { browserSessionRoutes } from '../routes/browser-session.js';
 import { designProjectRoutes } from '../routes/designs.js';
+import { desktopRoutes } from '../routes/desktop.js';
 import { factoryFlowSetupRoutes } from '../routes/factory-flow-setup.js';
 import { factoryStepRoutes } from '../routes/factory-steps.js';
 import filesRoutes from '../routes/files.js';
@@ -58,5 +59,6 @@ export function registerRoutes(app: Hono<HonoEnv>): void {
   app.route('/api/workflows', workflowRuntimeRoutes);
   app.route('/api/projects', designProjectRoutes);
   app.route('/api/browser-session', browserSessionRoutes);
+  app.route('/api/desktop', desktopRoutes);
   app.route('/api/search', textSearchRoutes);
 }

@@ -97,6 +97,16 @@ export interface UserProfile {
   threadRecapEnabled: boolean;
   /** Minutes the user must be away from a thread before a recap is offered. */
   threadRecapMinAbsenceMinutes: number;
+  /**
+   * Whether this user's agents may operate the desktop apps of their own
+   * computer (`funny_desktop`). Off until the user turns it on.
+   */
+  desktopToolsEnabled: boolean;
+  /**
+   * Whether funny captures the screen after each desktop action, to show it in
+   * the desktop panel. On by default; the agent never sees these captures.
+   */
+  desktopFramesEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -122,4 +132,6 @@ export interface UpdateProfileRequest {
   utilityModel?: UtilityModelSetting | null;
   threadRecapEnabled?: boolean;
   threadRecapMinAbsenceMinutes?: number;
+  desktopToolsEnabled?: boolean;
+  desktopFramesEnabled?: boolean;
 }

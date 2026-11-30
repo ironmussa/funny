@@ -13,6 +13,7 @@ import { buildPath } from '@/lib/url';
 import { type ComposedViewId, type ViewDef, withoutTestsView } from '@/lib/views/registry';
 import { locationBelongsToView, planViewEntry, unacceptedDocks } from '@/lib/views/workspace-plan';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { closeDock, openDock, type DockScope } from '@/stores/dock-state';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -35,7 +36,7 @@ function isViewSwitch(state: ViewNavigationState | null | undefined): boolean {
 /** Where each composed view starts when its saved location no longer resolves. */
 const HOME_ROUTES: Record<ComposedViewId, string> = {
   threads: '/',
-  grid: '/grid',
+  grid: '/threads',
   inbox: '/inbox',
   kanban: '/kanban',
   factory: '/factory',
@@ -57,14 +58,16 @@ function useOpenDocks(scope: DockScope): DockId[] {
     scope.projectId ? (s.panelVisibleByProject[scope.projectId] ?? false) : false,
   );
   const browser = useBrowserPanelStore((s) => s.open);
+  const desktop = useDesktopPanelStore((s) => s.open);
   return useMemo(() => {
     const open: DockId[] = [];
     if (right) open.push(right);
     if (tests) open.push('tests');
     if (terminal) open.push('terminal');
     if (browser) open.push('browser');
+    if (desktop) open.push('desktop');
     return open;
-  }, [right, tests, terminal, browser]);
+  }, [right, tests, terminal, browser, desktop]);
 }
 
 /**

@@ -119,6 +119,10 @@ const server = Bun.serve({
 
 // ── Shutdown registry ──────────────────────────────────────────
 shutdownManager.register('http-server', () => server.stop(true), ShutdownPhase.SERVER);
+shutdownManager.register('desktop-stream', async () => {
+  const { desktopStream } = await import('./services/desktop-automation/desktop-stream.js');
+  desktopStream.stopAll();
+});
 
 shutdownManager.register(
   'process-exit',

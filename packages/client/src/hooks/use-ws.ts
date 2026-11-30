@@ -38,6 +38,7 @@ import { clientComposition } from '@/platform/client-composition';
 import { useAuthStore } from '@/stores/auth-store';
 import { loadLiveBrowserThreads } from '@/stores/browser-live-threads-store';
 import { useCircuitBreakerStore } from '@/stores/circuit-breaker-store';
+import { loadDesktopThreads } from '@/stores/desktop-threads-loader';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import type { ThreadState } from '@/stores/thread-state';
@@ -180,6 +181,7 @@ function connect() {
       void useThreadStore.getState().loadSharedThreads();
       recoverBrowserPanelSession();
       void loadLiveBrowserThreads();
+      void loadDesktopThreads();
     }
     if (
       (scope.kind === ScopeKind.THREAD_STREAM || scope.kind === ScopeKind.THREAD_PRESENCE) &&
@@ -199,6 +201,7 @@ function connect() {
     // Realtime events are not replayed on (re)connect: ask the runner which
     // threads hold a live browser so the sidebar marks survive a reload.
     void loadLiveBrowserThreads();
+    void loadDesktopThreads();
     void realtimePort
       .negotiate(
         create(NegotiationRequestSchema, {

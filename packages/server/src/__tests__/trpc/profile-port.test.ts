@@ -104,6 +104,33 @@ describe('profile router: utility model and thread recap', () => {
     expect(profile.gitName).toBe('Alice');
   });
 
+  test('the desktop tools are off by default and the switch saves on insert and update', async () => {
+    expect((await caller().profile.get()).desktopToolsEnabled).toBe(false);
+
+    const inserted = await caller().profile.update({ desktopToolsEnabled: true });
+    expect(inserted.desktopToolsEnabled).toBe(true);
+    expect((await caller().profile.get()).desktopToolsEnabled).toBe(true);
+
+    await caller().profile.update({ gitName: 'Alice' });
+    expect((await caller().profile.get()).desktopToolsEnabled).toBe(true);
+
+    await caller().profile.update({ desktopToolsEnabled: false });
+    expect((await caller().profile.get()).desktopToolsEnabled).toBe(false);
+  });
+
+  test('the desktop panel captures are on by default and the switch saves', async () => {
+    expect((await caller().profile.get()).desktopFramesEnabled).toBe(true);
+
+    const inserted = await caller().profile.update({ desktopFramesEnabled: false });
+    expect(inserted.desktopFramesEnabled).toBe(false);
+
+    await caller().profile.update({ gitName: 'Alice' });
+    expect((await caller().profile.get()).desktopFramesEnabled).toBe(false);
+
+    await caller().profile.update({ desktopFramesEnabled: true });
+    expect((await caller().profile.get()).desktopFramesEnabled).toBe(true);
+  });
+
   test('the recap absence defaults to 5 minutes, saves, and refuses values out of range', async () => {
     expect((await caller().profile.get()).threadRecapMinAbsenceMinutes).toBe(5);
 

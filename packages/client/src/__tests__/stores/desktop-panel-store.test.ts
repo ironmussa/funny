@@ -12,7 +12,7 @@ const action = (seq: number, threadId = 't1') => ({
 });
 
 describe('desktop-panel-store', () => {
-  beforeEach(() => useDesktopPanelStore.setState({ byThread: {} }));
+  beforeEach(() => useDesktopPanelStore.setState({ byThread: {}, usedBy: {} }));
 
   test('keeps actions per thread, ordered and without duplicates', () => {
     const store = useDesktopPanelStore.getState();
@@ -40,5 +40,31 @@ describe('desktop-panel-store', () => {
     store.applyAction(action(1, 't2'));
     store.clearThread('t1');
     expect(Object.keys(useDesktopPanelStore.getState().byThread)).toEqual(['t2']);
+  });
+
+  describe('threads that used the desktop', () => {
+    const marked = () => Object.keys(useDesktopPanelStore.getState().usedBy).sort();
+
+    test('an action marks its thread, and the mark stays', () => {
+      const store = useDesktopPanelStore.getState();
+      store.applyAction(action(1));
+      store.applyAction(action(1, 't2'));
+      store.applyAction(action(2));
+      expect(marked()).toEqual(['t1', 't2']);
+    });
+
+    test('the runner’s list replaces the marks on connect', () => {
+      const store = useDesktopPanelStore.getState();
+      store.applyAction(action(1));
+      store.replaceUsedBy(['t2', 't3']);
+      expect(marked()).toEqual(['t2', 't3']);
+    });
+
+    test('a deleted thread loses its mark, even with no actions loaded', () => {
+      const store = useDesktopPanelStore.getState();
+      store.replaceUsedBy(['t1', 't2']);
+      store.clearThread('t1');
+      expect(marked()).toEqual(['t2']);
+    });
   });
 });

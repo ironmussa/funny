@@ -10,22 +10,33 @@ need focus. Linux (GNOME, X11 and Wayland) is the platform tested so far.
 
 - Install the CLI on the runner: `npm install -g agent-desktop` (or set
   `FUNNY_AGENT_DESKTOP_BIN`). On Windows the native `.exe` is used, never npm's `.cmd` shim.
-- Start the runner with `FUNNY_DESKTOP_TOOLS=1`, inside the user's graphical session
-  (Linux needs `DISPLAY` / `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS` and the AT-SPI bus).
-- Only threads allowed by `canUseDesktop` (`runtime/services/thread-context.ts`) get the
-  server: never read-only roles, sandboxes, automations or factory runs.
+- Run the runner inside the user's graphical session (Linux needs `DISPLAY` /
+  `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS` and the AT-SPI bus).
+- Each user turns it on for their own agents in **Preferences › General › Let agents use my
+  desktop** (`user_profiles.desktop_tools_enabled`, off by default). The runner reads the thread
+  owner's profile at every agent start (`withDesktopMcpServer` in
+  `runtime/services/agent-startup/agent-profile.ts`), so it applies to the next start without a
+  restart. Beside the switch, `GET /api/desktop/availability` (`runtime/routes/desktop.ts`,
+  `desktop-availability.ts`) says whether the runner can offer the tools and why not:
+  `not-installed`, `no-graphical-session` or `no-accessibility`.
+- The server is added only when all hold: the owner's switch is on, the runner can offer it
+  (binary found, graphical session), and `canUseDesktop` (`runtime/services/thread-context.ts`)
+  allows the thread: never read-only roles, sandboxes, automations or factory runs.
+- Known gap: a steer sharee's follow-up starts the owner's agent with the owner's tools, desktop
+  included (the runtime does not yet know at agent start who sent the message).
 
 ## Code
 
 `packages/runtime/src/services/desktop-automation/`:
 
-| File                    | Role                                                                                                             |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `desktop-cli.ts`        | Finds the binary, runs one command, parses its envelope, maps error codes. Never passes `--force` or `--headed`. |
-| `desktop-schemas.ts`    | zod schemas of the CLI output funny reads.                                                                       |
-| `desktop-tree.ts`       | Snapshot tree → compact text with `[ref=@<snapshot>:eN]`, plus ref labels.                                       |
-| `desktop-tools.ts`      | The tools, the per-user lock (one thread holds the desktop for 2 min), the panel events.                         |
-| `desktop-mcp-server.ts` | The MCP spec served by `agent-mcp-http.ts` at `/mcp/funny_desktop`.                                              |
+| File                      | Role                                                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `desktop-availability.ts` | Whether the runner can offer the tools (binary, graphical session, `status`).                                    |
+| `desktop-cli.ts`          | Finds the binary, runs one command, parses its envelope, maps error codes. Never passes `--force` or `--headed`. |
+| `desktop-schemas.ts`      | zod schemas of the CLI output funny reads.                                                                       |
+| `desktop-tree.ts`         | Snapshot tree → compact text with `[ref=@<snapshot>:eN]`, plus ref labels.                                       |
+| `desktop-tools.ts`        | The tools, the per-user lock (one thread holds the desktop for 2 min), the panel events.                         |
+| `desktop-mcp-server.ts`   | The MCP spec served by `agent-mcp-http.ts` at `/mcp/funny_desktop`.                                              |
 
 Tools (`mcp__funny_desktop__*`): `desktop_status`, `desktop_list_apps`, `desktop_list_windows`,
 `desktop_launch`, `desktop_snapshot`, `desktop_act` (click, fill, type, select, toggle, …, press),
@@ -41,10 +52,71 @@ Both are user-scoped events relayed only to the runner owner (`isRunnerUserEvent
 client keeps them in `stores/desktop-panel-store.ts` and shows them in the **Desktop** right
 panel (`components/DesktopPane.tsx`, dock id `desktop`), which opens by itself the first time
 the open thread's agent acts. On Wayland the first capture shows the desktop's consent dialog;
-a refusal or timeout turns captures off until the runner restarts. `FUNNY_DESKTOP_FRAMES=0`
-turns them off.
+a refusal or timeout turns captures off until the runner restarts. Each user turns the
+captures off in **Preferences › General › Show my screen in the desktop panel**
+(`desktopFramesEnabled`, on by default, read at each agent start); `desktop_screenshot`, which
+the agent asks for, still works.
 
-## Known limits (Linux)
+## The Desktop dock
+
+The Desktop panel is its own tool dock, like the browser: a dockview panel with a "Desktop"
+tab and a close button, beside the main dock (`PANEL_DESKTOP` in
+`components/dockview/layout-ids.ts`, added and removed by `DockviewLayout`), so it stays open
+next to the review or files panel instead of taking their slot. Its open state is `open` in
+`stores/desktop-panel-store.ts` (owner `desktop` in the dock catalog), not kept across
+reloads; its width is. The rail's monitor icon toggles it, the first desktop action of the
+open thread's agent opens it, and closing it stops the live stream.
+
+## Threads that used the desktop
+
+The sidebar marks a thread whose agent used the desktop with a monitor icon, beside the
+browser icon (`DesktopInUseIcon` in `components/sidebar/ThreadItemRows.tsx`); clicking it opens
+the Desktop panel. It works like the browser mark: the runner keeps the user's threads that
+used the desktop since it started (`desktopThreadsOf` in `desktop-tools.ts`,
+`GET /api/desktop/threads`), the client asks on every connect (`loadDesktopThreads`), and a
+`desktop-session:action` event adds a thread meanwhile (`usedBy` in
+`stores/desktop-panel-store.ts`). A deleted thread loses its mark. Unlike a browser, the
+desktop has nothing to close, so the mark stays until the thread is deleted or the runner
+restarts; it does not say which thread holds the desktop at this moment.
+
+## Live stream of the screen
+
+While the Desktop panel is open, and the user turned on both desktop preferences, the panel
+shows the user's whole screen live. It replaces the per-action captures while it runs.
+
+The stream is **H.264 video** (up to 1280 px wide, 15 fps, a keyframe every 2 s, constant
+quality under a 2.5 Mbit/s ceiling; measured on a mostly still 1280×800 desktop: about
+90 KB/s). It falls back to **JPEG frames** (960 px, 8 fps, about 1.4 MB/s on the same desktop)
+when the runner's GStreamer has no `x264enc`, or when the panel's browser has no WebCodecs
+(`VideoDecoder`): the panel says so on every start (`video: false`), and a running video
+stream then restarts as JPEG and stays JPEG.
+
+- **Runner** (`services/desktop-automation/desktop-stream.ts`): one stream per user, started
+  and renewed by the panel (`POST /api/desktop/stream`, every 15 s); a stream nobody renewed for
+  45 s stops, so a closed tab never leaves the screen streaming. The capture is a Python +
+  GStreamer helper (`desktop-stream-helper.ts`, written owner-only to
+  `<data dir>/desktop-stream/`): on Wayland the ScreenCast portal (`pipewiresrc`), on X11
+  `ximagesrc`. GNOME asks for consent the first time; the portal's restore token is kept in
+  `<data dir>/desktop-stream/<user>.token` (0600), so later starts do not ask. The helper
+  writes each frame with a 16-byte header (length, width, height, kind: JPEG, H.264 keyframe
+  or H.264 delta frame); a video frame is one Annex B access unit, constrained baseline, no
+  B-frames. Needs python3 with PyGObject and GStreamer's `pipewiresrc` / `ximagesrc`,
+  `jpegenc`, `videoscale` (shipped with GNOME); `x264enc` (`gstreamer1.0-plugins-ugly`) for
+  video. Linux only for now.
+- **Server** (`services/desktop-stream-frames.ts`): a video frame goes on to the runner's
+  user inline in the `desktop-session:stream` event (frames over 1 MB are dropped), because
+  the decoder needs every frame in order. A JPEG frame becomes a 30-second resource of the
+  runner's user in the browser panel's store, and the browser gets only its URL
+  (`/api/browser-v1/resources/<id>`, which has its own rate limit).
+- **Client** (`hooks/use-desktop-stream.ts`): the panel shows a "Live" badge and a pause
+  button; pausing or closing the panel stops the capture on the runner.
+  - Video (`lib/realtime/desktop-stream-video.ts`): WebCodecs decodes each frame and draws
+    it on the panel's canvas. The codec string comes from the keyframe's parameter set.
+    Decoding starts at a keyframe; after a gap in `seq`, a decoder error or a decoder more
+    than 30 frames behind, frames are dropped until the next keyframe. There is no request
+    for a keyframe: the two-second interval is the longest wait.
+  - JPEG (`lib/realtime/desktop-stream-frames.ts`): one fetch at a time, a newer reference
+    skips the ones in between.
 
 - An action can answer `ok` and do nothing (GTK4 drops a click within ~250 ms of the previous
   one); the tools wait 350 ms after each action and tell the agent to verify.

@@ -27,10 +27,19 @@ import {
 import type { AttachmentLimits } from '@funny/shared/models';
 import { getAttachmentLimits } from '@funny/shared/models';
 import type { TFunction } from 'i18next';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 
 import { toast } from '@/components/ui/toast';
 import { threadsApi } from '@/lib/api/threads';
+import { onComposerFile } from '@/lib/composer-attachments';
 
 import type { AttachedTextFile } from './prompt-submit';
 
@@ -279,6 +288,12 @@ export function usePromptAttachments({
     },
     [attachmentLimits, provider, projectId, t, threadId],
   );
+
+  // A file handed to this thread's composer from elsewhere (the Desktop dock's frame).
+  useEffect(() => {
+    if (!threadId) return;
+    return onComposerFile(threadId, (file) => void addFile(file));
+  }, [threadId, addFile]);
 
   const removeImage = useCallback((index: number) => {
     setImages((prev) => prev.filter((_, i) => i !== index));

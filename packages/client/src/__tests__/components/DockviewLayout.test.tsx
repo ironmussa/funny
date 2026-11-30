@@ -229,6 +229,46 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
     expect(lastAddOptions(api, 'browser').initialWidth).toBe(900);
   });
 
+  test('the Desktop dock is its own panel with a tab, and comes back at its width', () => {
+    const props = { left: <div />, center: <div />, desktop: <div />, desktopTitle: 'Escritorio' };
+    const { rerender } = render(<DockviewLayout {...props} desktopOpen />);
+    const api = dockviewMock.api!;
+    const added = lastAddOptions(api, 'desktop') as { title?: string; initialWidth?: number };
+    expect(added.title).toBe('Escritorio');
+    expect(added.initialWidth).toBe(480);
+
+    api.getPanel('desktop')!.group.width = 640;
+    fireLayoutChange(api);
+    rerender(<DockviewLayout {...props} desktopOpen={false} />);
+    expect(api.getPanel('desktop')).toBeUndefined();
+    rerender(<DockviewLayout {...props} desktopOpen />);
+    expect(lastAddOptions(api, 'desktop').initialWidth).toBe(640);
+  });
+
+  test('closing the Desktop dock from its tab tells the owner; closing it by prop does not', () => {
+    const onDesktopClose = vi.fn();
+    const props = { left: <div />, center: <div />, desktop: <div />, onDesktopClose };
+    const { rerender } = render(<DockviewLayout {...props} desktopOpen />);
+    const api = dockviewMock.api!;
+    // The mock's close does not report the removal, as dockview does: report it here.
+    const reportRemoved = (panel: { id: string }) => {
+      for (const call of api.onDidRemovePanel.mock.calls) {
+        (call[0] as (removed: { id: string }) => void)(panel);
+      }
+    };
+
+    const first = api.getPanel('desktop')!;
+    rerender(<DockviewLayout {...props} desktopOpen={false} />);
+    reportRemoved(first);
+    expect(onDesktopClose).not.toHaveBeenCalled();
+
+    rerender(<DockviewLayout {...props} desktopOpen />);
+    const second = api.getPanel('desktop')!;
+    second.api.close();
+    reportRemoved(second);
+    expect(onDesktopClose).toHaveBeenCalledTimes(1);
+  });
+
   test('re-adds the terminal group at the height the user dragged it to', () => {
     const tabs = terminalTabs();
     const props = { left: <div />, center: <div />, bottomPaneOpen: true };

@@ -1,3 +1,4 @@
+import type { DesktopAvailability } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 
@@ -85,6 +86,16 @@ export function setActiveBuiltins(ids: string[], layer: DataLayer = getDataLayer
     activeBuiltins: ids,
   }));
 }
+
+// ── Desktop tools (`GET /api/desktop/availability`) ─────────
+
+/** Whether the user's runner can offer `funny_desktop`; shown beside the Preferences switch. */
+export const desktopAvailabilityQuery = {
+  queryKey: ['desktop-availability'] as const,
+  queryFn: (): Promise<DesktopAvailability> =>
+    unwrapResult(systemApi.desktopAvailability()).catch(warnAndRethrow('desktop availability')),
+  staleTime: 60_000,
+};
 
 // ── Sandbox connections (change thread-sandboxes) ───────────
 

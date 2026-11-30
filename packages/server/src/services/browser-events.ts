@@ -37,6 +37,7 @@ import {
   isString,
   isSymbol,
 } from '../lib/value-guards.js';
+import { desktopStreamPublication } from './desktop-stream-frames.js';
 import type {
   BrowserDeliveryClass,
   BrowserEvent,
@@ -91,6 +92,12 @@ export function relayToUser(userId: string, event: BrowserEvent): void {
     const browserSession = browserSessionPublication(userId, event);
     if (browserSession) browserEvents?.publish(browserSession);
     else log.warn('Dropping unmapped browser-session event', { type: event.type });
+    return;
+  }
+  if (event.type === 'desktop-session:stream') {
+    // A JPEG's bytes never travel in the event (a reference does); video frames do.
+    const frame = desktopStreamPublication(userId, event);
+    if (frame) browserEvents?.toUser(userId, frame);
     return;
   }
   browserEvents?.toUser(userId, event);

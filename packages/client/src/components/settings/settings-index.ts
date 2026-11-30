@@ -96,6 +96,15 @@ const ENTRIES = [
     description: 'settings.notificationsSoundDesc',
     keywords: ['sound', 'audio', 'sonido'],
   },
+  {
+    id: 'general.desktop-tools',
+    scope: 'preferences',
+    page: 'general',
+    kind: 'row',
+    title: 'settings.desktopTools',
+    description: 'settings.desktopToolsDesc',
+    keywords: ['desktop', 'escritorio', 'computer use', 'agent-desktop', 'screenshot', 'captura'],
+  },
 
   // ── Preferences › Models ──────────────────────────────────────────────
   {

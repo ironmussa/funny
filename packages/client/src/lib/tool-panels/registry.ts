@@ -23,7 +23,7 @@ import {
 /** Where a panel opens. `bottom` joins when the terminal becomes a registry entry. */
 export type ToolPanelLocation = 'right';
 
-export type RightPanelId = 'review' | 'files' | 'comments' | 'activity' | 'lanes' | 'desktop';
+export type RightPanelId = 'review' | 'files' | 'comments' | 'activity' | 'lanes';
 export type ToolPanelId = RightPanelId;
 
 /** What a panel's availability depends on, for the open thread or project. */
@@ -112,17 +112,6 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     isAvailable: () => true,
   },
   {
-    // What the thread's agent does on the user's desktop (`funny_desktop`).
-    id: 'desktop',
-    location: 'right',
-    icon: Monitor,
-    titleKey: 'desktopPanel.title',
-    titleFallback: 'Desktop',
-    urlParam: true,
-    inRail: true,
-    isAvailable: (ctx) => ctx.hasThread,
-  },
-  {
     id: 'lanes',
     location: 'right',
     // Not a branch icon: these are the issue factory's lanes, not git branches.
@@ -149,17 +138,18 @@ export function isRightToolPanelId(id: string | null | undefined): id is RightPa
 }
 
 /** Every tool dock of the window (openspec `composed-views`). */
-export type DockId = RightPanelId | 'terminal' | 'browser' | 'tests';
+export type DockId = RightPanelId | 'terminal' | 'browser' | 'desktop' | 'tests';
 
 /** Where a dock opens: beside the main dock, under it, or in its place (tests). */
 export type DockLocation = 'right' | 'bottom' | 'center';
 
 /**
  * Who keeps a dock's open state. The right panels share `ui-store.openPanels`;
- * the terminal's is per project and the browser's per browser session, so they
+ * the terminal's is per project, the browser's per browser session and the
+ * desktop's its own (it has its own dockview panel, like the browser), so they
  * keep their own stores (see `stores/dock-state.ts`).
  */
-export type DockOwner = 'panels' | 'terminal' | 'browser' | 'tests';
+export type DockOwner = 'panels' | 'terminal' | 'browser' | 'desktop' | 'tests';
 
 export interface ToolDockDef {
   id: DockId;
@@ -179,7 +169,7 @@ const projectTools = (ctx: ToolPanelContext) => !ctx.scratch && !!ctx.projectId;
 
 /**
  * The catalog of every tool dock: the right panels above, then the test
- * runner, the terminal and the browser. A view lists the ones it accepts
+ * runner, the terminal, the browser and the desktop. A view lists the ones it accepts
  * (`lib/views/registry.ts`).
  */
 export const TOOL_DOCKS: readonly ToolDockDef[] = [
@@ -214,6 +204,18 @@ export const TOOL_DOCKS: readonly ToolDockDef[] = [
     titleFallback: 'Browser',
     inRail: true,
     isAvailable: (ctx) => ctx.hasThread || !!ctx.projectId,
+  },
+  {
+    // What the thread's agent does on the user's desktop (`funny_desktop`),
+    // and the live view of the user's screen. Its own dock, beside the browser.
+    id: 'desktop',
+    location: 'right',
+    owner: 'desktop',
+    icon: Monitor,
+    titleKey: 'desktopPanel.title',
+    titleFallback: 'Desktop',
+    inRail: true,
+    isAvailable: (ctx) => ctx.hasThread,
   },
 ];
 

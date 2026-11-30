@@ -864,6 +864,10 @@ export const userProfiles = pgTable('user_profiles', {
   threadRecapEnabled: integer('thread_recap_enabled').notNull().default(1),
   /** Minutes away from a thread before a recap is offered (thread-recap). */
   threadRecapMinAbsenceMinutes: integer('thread_recap_min_absence_minutes').notNull().default(5),
+  /** 1 = the user's agents may operate their desktop apps (`funny_desktop`); off by default. */
+  desktopToolsEnabled: integer('desktop_tools_enabled').notNull().default(0),
+  /** 0 = no screen capture after desktop actions for the panel (replaces FUNNY_DESKTOP_FRAMES=0). */
+  desktopFramesEnabled: integer('desktop_frames_enabled').notNull().default(1),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

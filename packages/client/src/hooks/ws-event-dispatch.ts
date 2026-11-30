@@ -22,6 +22,8 @@ import { closePreviewForCommand } from '@/hooks/use-preview-window';
 import { validateContainerUrl } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
+import { pushDesktopStreamFrame } from '@/lib/realtime/desktop-stream-frames';
+import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
 import { metric, startSpan } from '@/lib/telemetry';
 import { openThreadId } from '@/lib/thread-context-source';
 import { clientComposition } from '@/platform/client-composition';
@@ -32,7 +34,6 @@ import { useProjectStore } from '@/stores/project-store';
 import { notifyPtySessionLost, useTerminalStore } from '@/stores/terminal-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { handleWSAgentAccount } from '@/stores/thread-ws-handlers';
-import { useUIStore } from '@/stores/ui-store';
 
 import { dispatchBrowserSessionEvent } from './dispatch-browser-session-events';
 import { dispatchTestEvent } from './dispatch-test-events';
@@ -281,8 +282,7 @@ function applyDesktopAction(data: WSDesktopActionData): void {
   useDesktopPanelStore.getState().applyAction(data);
   if (desktopPanelOpenedFor.has(data.threadId) || openThreadId() !== data.threadId) return;
   desktopPanelOpenedFor.add(data.threadId);
-  const ui = useUIStore.getState();
-  if (ui.openPanels.right === undefined) ui.openPanel('desktop');
+  useDesktopPanelStore.getState().setOpen(true);
 }
 
 /** Run a thread-store action inside a React transition (store read lazily). */
@@ -616,6 +616,11 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'clone:progress': noop,
   'desktop-session:action': (_threadId, data) => applyDesktopAction(data),
   'desktop-session:frame': (_threadId, data) => useDesktopPanelStore.getState().applyFrame(data),
+  'desktop-session:stream': (_threadId, data) => pushDesktopStreamFrame(data),
+  'desktop-session:stream-state': (_threadId, data) => {
+    useDesktopPanelStore.getState().applyStreamState(data.state, data.reason);
+    if (data.state === 'stopped' || data.state === 'unavailable') desktopStreamVideo.reset();
+  },
   'activity:updated': (_threadId, data) => {
     const outcome = applyActivityUpdated(data);
     if (outcome?.becameFailed) notifyActivityFailed(outcome.activity);
@@ -716,6 +721,8 @@ const ALL_EVENT_TYPES = [
   'clone:progress',
   'desktop-session:action',
   'desktop-session:frame',
+  'desktop-session:stream',
+  'desktop-session:stream-state',
   'activity:updated',
   'activity:removed',
   'activity:progress',

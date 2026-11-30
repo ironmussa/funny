@@ -165,6 +165,8 @@ export type {
   BrowserSessionAgentActionKind,
 } from './types/browser-session.js';
 export { threadBrowserSessionId, threadIdFromBrowserSessionId } from './types/browser-session.js';
+export type { DesktopAvailability, DesktopUnavailableReason } from './types/desktop.js';
+export { DESKTOP_HOLD_MS } from './types/desktop.js';
 
 export type {
   FunnyPortGroup,
@@ -624,6 +626,9 @@ export type {
   WSCloneProgressData,
   WSDesktopActionData,
   WSDesktopFrameData,
+  WSDesktopStreamFrameData,
+  WSDesktopStreamStateData,
+  DesktopStreamState,
   WSEventType,
 } from './types/ws-events.js';
 import type { ImageAttachment } from './types/messages.js';

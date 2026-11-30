@@ -1,5 +1,5 @@
 import type { GitStatusInfo, Thread } from '@funny/shared';
-import { Bot, Factory, Globe, NotebookPen } from 'lucide-react';
+import { Bot, Factory, Globe, Monitor, NotebookPen } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,6 +15,7 @@ import { canShowPowerline, isFactoryThread, isScratch } from '@/lib/thread-varia
 import { cn } from '@/lib/utils';
 import { useThreadHasLiveBrowser } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useDesktopPanelStore, useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 import { useThreadActiveTool, type ActiveTool } from '@/stores/thread-active-tool-store';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
@@ -276,6 +277,36 @@ function LiveBrowserIcon({ threadId }: { threadId: string }) {
   );
 }
 
+/**
+ * The thread's agent is using the user's desktop. Clicking it shows the Desktop
+ * panel; the click goes on to the row, which opens the thread. A `span` for
+ * the same reason as the browser icon.
+ */
+function DesktopInUseIcon({ threadId }: { threadId: string }) {
+  const { t } = useTranslation();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-testid={`thread-desktop-open-${threadId}`}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey) return;
+            useDesktopPanelStore.getState().setOpen(true);
+          }}
+          className="text-muted-foreground hover:text-foreground flex shrink-0 cursor-pointer items-center leading-none"
+        >
+          <Monitor className="icon-xs" />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {t('thread.desktopInUseTooltip', {
+          defaultValue: 'Using your desktop — click to show it',
+        })}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 interface ThreadItemMetaRowProps {
   thread: Thread;
   subtitle?: string;
@@ -301,15 +332,16 @@ function hasPowerlineInfo(thread: Thread, subtitle?: string): boolean {
 function hasMetaContent(
   showPowerline: boolean,
   scratch: boolean,
-  liveBrowser: boolean,
+  liveSurface: boolean,
   { metadataBadge }: ThreadItemMetaRowProps,
 ): boolean {
-  return showPowerline || scratch || liveBrowser || !!metadataBadge;
+  return showPowerline || scratch || liveSurface || !!metadataBadge;
 }
 
 function resolveMetaRow(
   props: ThreadItemMetaRowProps,
-  liveBrowser: boolean,
+  /** The thread shows a live browser or desktop icon. */
+  liveSurface: boolean,
   activeTool: ActiveTool | undefined,
 ) {
   const { thread, subtitle, contentSnippet, search } = props;
@@ -327,7 +359,7 @@ function resolveMetaRow(
     snippetKind,
     scratch,
     showPowerline,
-    visible: snippetKind !== null || hasMetaContent(showPowerline, scratch, liveBrowser, props),
+    visible: snippetKind !== null || hasMetaContent(showPowerline, scratch, liveSurface, props),
   };
 }
 
@@ -336,7 +368,8 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
   const liveBrowser = useThreadHasLiveBrowser(thread.id);
   const activeTool = useThreadActiveTool(thread.id);
-  const row = resolveMetaRow(props, liveBrowser, activeTool);
+  const usesDesktop = useThreadUsesDesktop(thread.id);
+  const row = resolveMetaRow(props, liveBrowser || usesDesktop, activeTool);
   if (!row.visible) return null;
 
   return (
@@ -356,6 +389,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
         />
       )}
       {liveBrowser && <LiveBrowserIcon threadId={thread.id} />}
+      {usesDesktop && <DesktopInUseIcon threadId={thread.id} />}
       {row.scratch && <ScratchBadge threadId={thread.id} />}
       {metadataBadge}
       <ThreadSnippet

@@ -1,0 +1,66 @@
+import type { WSDesktopStreamFrameData } from '@funny/shared';
+
+import { createClientLogger } from '@/lib/client-logger';
+import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
+import { createLatestFrameFetcher } from '@/lib/realtime/latest-frame-fetcher';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+
+/**
+ * Video frames of the live desktop stream go to the decoder
+ * (desktop-stream-video.ts). JPEG frames arrive as references
+ * (`desktop-session:stream` with a `url`). At most one fetch runs at a time
+ * and only the newest reference waits behind it, so a slow connection skips
+ * frames instead of queueing them. Each fetched JPEG becomes an object URL
+ * the panel store owns.
+ */
+
+const log = createClientLogger('desktop-stream');
+const RESOURCE_PREFIX = '/api/browser-v1/resources/';
+/** Metadata of references not fetched yet; skipped ones fall off the oldest end. */
+const MAX_WAITING = 8;
+
+type FrameMeta = Pick<WSDesktopStreamFrameData, 'seq' | 'width' | 'height' | 'at'>;
+
+const metaByUrl = new Map<string, FrameMeta>();
+const metaBySrc = new Map<string, FrameMeta>();
+
+const fetcher = createLatestFrameFetcher({
+  fetch: async (url) => {
+    const meta = metaByUrl.get(url);
+    metaByUrl.delete(url);
+    const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
+    if (!response.ok) throw new Error(`desktop-frame-${response.status}`);
+    const src = URL.createObjectURL(await response.blob());
+    if (meta) metaBySrc.set(src, meta);
+    return src;
+  },
+  deliver: (_key, src) => {
+    const meta = metaBySrc.get(src);
+    metaBySrc.delete(src);
+    if (!meta) {
+      URL.revokeObjectURL(src);
+      return;
+    }
+    useDesktopPanelStore.getState().applyStreamFrame({ src, ...meta });
+  },
+  onError: (error) =>
+    log.warn('desktop stream frame unavailable', {
+      error: error instanceof Error ? error.message : String(error),
+    }),
+});
+
+/** A stream frame arrived from the server: a video frame inline, or a JPEG's reference. */
+export function pushDesktopStreamFrame(data: WSDesktopStreamFrameData): void {
+  if (data.codec === 'h264') {
+    desktopStreamVideo.push(data);
+    return;
+  }
+  if (!data.url?.startsWith(RESOURCE_PREFIX)) return;
+  metaByUrl.set(data.url, { seq: data.seq, width: data.width, height: data.height, at: data.at });
+  while (metaByUrl.size > MAX_WAITING) {
+    const oldest = metaByUrl.keys().next().value;
+    if (oldest === undefined) break;
+    metaByUrl.delete(oldest);
+  }
+  fetcher.push('desktop', data.url);
+}

@@ -22,7 +22,7 @@
 import { readFileSync, unlinkSync } from 'fs';
 import { join } from 'path';
 
-import type { WSDesktopActionData, WSDesktopFrameData } from '@funny/shared';
+import { DESKTOP_HOLD_MS, type WSDesktopActionData, type WSDesktopFrameData } from '@funny/shared';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -38,13 +38,14 @@ import {
   snapshotDataSchema,
   statusDataSchema,
 } from './desktop-schemas.js';
+import { desktopStream } from './desktop-stream.js';
 import { describeRef, renderTree, snapshotIdOf, type RefLabel } from './desktop-tree.js';
 
 const NS = 'desktop-tools';
 const MAX_SNAPSHOT_CHARS = 40_000;
 /** GTK4 drops a second click on one button within ~250 ms; let the UI settle. */
 const SETTLE_MS = 350;
-const HOLD_MS = 2 * 60_000;
+const HOLD_MS = DESKTOP_HOLD_MS;
 const MAX_WAIT_MS = 60_000;
 const FRAMES_KEPT = 3;
 
@@ -57,6 +58,12 @@ export interface DesktopToolContext {
   threadId: string;
   /** Per-user previewable assets dir: frames and screenshots are saved here. */
   assetsDir?: string;
+  /**
+   * False when the user turned off the panel's screen captures in Preferences
+   * (`desktopFramesEnabled`, read at each agent start). `desktop_screenshot`,
+   * which the agent asks for, still works.
+   */
+  desktopFrames?: boolean;
 }
 
 type ToolResult = ResultAsync<DesktopToolContent[], DesktopToolError>;
@@ -74,6 +81,8 @@ interface ThreadDesktopState {
 const threads = new Map<string, ThreadDesktopState>();
 /** userId → the thread holding the user's desktop and when it last acted. */
 const holders = new Map<string, { threadId: string; at: number }>();
+/** userId → the threads whose agent used that user's desktop, until each is deleted. */
+const threadsByUser = new Map<string, Set<string>>();
 /** userId → why frames cannot be captured (consent denied, no display). */
 const framesUnavailable = new Map<string, string>();
 const frameInFlight = new Set<string>();
@@ -93,12 +102,23 @@ export function releaseDesktopThread(threadId: string): void {
   for (const [userId, holder] of holders) {
     if (holder.threadId === threadId) holders.delete(userId);
   }
+  for (const used of threadsByUser.values()) used.delete(threadId);
+}
+
+/**
+ * The user's threads whose agent used the desktop since this runner started.
+ * The sidebar marks them, as it marks the threads with a live browser; the
+ * client asks on every connect, since realtime events are not replayed.
+ */
+export function desktopThreadsOf(userId: string): string[] {
+  return [...(threadsByUser.get(userId) ?? [])];
 }
 
 /** Reset every piece of state (tests). */
 export function resetDesktopTools(): void {
   threads.clear();
   holders.clear();
+  threadsByUser.clear();
   framesUnavailable.clear();
   frameInFlight.clear();
 }
@@ -113,6 +133,12 @@ function claimDesktop(ctx: DesktopToolContext): DesktopToolError | null {
     };
   }
   holders.set(ctx.userId, { threadId: ctx.threadId, at: now });
+  let used = threadsByUser.get(ctx.userId);
+  if (!used) {
+    used = new Set();
+    threadsByUser.set(ctx.userId, used);
+  }
+  used.add(ctx.threadId);
   return null;
 }
 
@@ -143,13 +169,16 @@ function emitFrame(ctx: DesktopToolContext, data: Omit<WSDesktopFrameData, 'thre
 /**
  * Capture the display after an action, for the panel. Never blocks the tool:
  * runs after it answered, one capture per user at a time (a capture asked
- * while one runs is skipped). Turned off with FUNNY_DESKTOP_FRAMES=0. On
+ * while one runs is skipped). Turned off by the user in Preferences
+ * (`ctx.desktopFrames === false`). On
  * Wayland the first capture shows the desktop's consent dialog; a refusal or
  * a timeout stops captures until the runner restarts, so the dialog is never
  * asked in a loop.
  */
 function captureFrame(ctx: DesktopToolContext, seq: number): void {
-  if (process.env.FUNNY_DESKTOP_FRAMES === '0' || !ctx.assetsDir) return;
+  if (ctx.desktopFrames === false || !ctx.assetsDir) return;
+  // The live stream already shows the screen.
+  if (desktopStream.isLive(ctx.userId)) return;
   const unavailable = framesUnavailable.get(ctx.userId);
   if (unavailable) {
     emitFrame(ctx, { seq, unavailable });

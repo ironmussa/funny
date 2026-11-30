@@ -53,6 +53,8 @@ export function isRunnerUserEventType(type: string): boolean {
     type.startsWith('browser-session:') ||
     type === 'desktop-session:action' ||
     type === 'desktop-session:frame' ||
+    type === 'desktop-session:stream' ||
+    type === 'desktop-session:stream-state' ||
     type === 'clone:progress' ||
     type === 'activity:progress'
   );

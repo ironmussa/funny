@@ -1,3 +1,4 @@
+import type { DesktopAvailability } from '@funny/shared';
 import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 import { useMemo } from 'react';
 
@@ -6,6 +7,7 @@ import type { InfraConnection, ProjectSandboxSettings, SandboxProviderInfo } fro
 import { useDataQueries, useDataQuery } from '../hooks';
 import {
   acpModelQueries,
+  desktopAvailabilityQuery,
   IDLE_MODELS,
   projectSandboxQuery,
   runnerProvidersQuery,
@@ -26,6 +28,19 @@ const LOADING_MODELS: ProviderModels = { ...IDLE_MODELS, status: 'loading' };
 export function useRunnerProviders(): RunnerProviders {
   const { data } = useDataQuery(runnerProvidersQuery);
   return data ?? UNKNOWN_RUNNER_PROVIDERS;
+}
+
+/** What `useDesktopAvailability` returns. */
+interface DesktopAvailabilityRead {
+  availability: DesktopAvailability | undefined;
+  loading: boolean;
+  failed: boolean;
+}
+
+/** Whether the user's runner can give agents the desktop tools. */
+export function useDesktopAvailability(): DesktopAvailabilityRead {
+  const { data, isFetching, isError } = useDataQuery(desktopAvailabilityQuery);
+  return { availability: data, loading: isFetching, failed: isError };
 }
 
 /** What `useSandboxConnections` returns. */

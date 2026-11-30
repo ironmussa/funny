@@ -2781,6 +2781,22 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_lanes', 'last_synced_at', 'TEXT');
     },
   },
+  {
+    // Agent desktop: the user turns `funny_desktop` on for their own agents in
+    // Preferences (replaces the runner's FUNNY_DESKTOP_TOOLS). Off for everyone.
+    name: '150_user_profiles_desktop_tools_enabled',
+    async up() {
+      await ctx().addColumn('user_profiles', 'desktop_tools_enabled', 'INTEGER NOT NULL', '0');
+    },
+  },
+  {
+    // Agent desktop: the screen captures for the desktop panel are a user
+    // preference (replaces the runner's FUNNY_DESKTOP_FRAMES=0). On for everyone.
+    name: '151_user_profiles_desktop_frames_enabled',
+    async up() {
+      await ctx().addColumn('user_profiles', 'desktop_frames_enabled', 'INTEGER NOT NULL', '1');
+    },
+  },
 ];
 
 /**

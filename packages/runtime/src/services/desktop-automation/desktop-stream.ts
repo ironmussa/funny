@@ -1,0 +1,424 @@
+/**
+ * @domain subdomain: Desktop Automation
+ * @domain subdomain-type: supporting
+ * @domain type: application-service
+ * @domain layer: application
+ * @domain depends: desktop-stream-helper, WSBroker
+ *
+ * The live desktop stream: while a user's Desktop panel is open, the runner
+ * captures that user's screen and sends it to them (`desktop-session:stream`)
+ * as H.264 video, one frame per event, or as JPEG frames when the runner has
+ * no encoder or the panel's browser cannot decode video, with the stream's state
+ * (`desktop-session:stream-state`). One stream per user, started and kept
+ * alive by the panel (`POST /api/desktop/stream`): a stream nobody renewed
+ * for KEEPALIVE_MS stops, so a closed tab never leaves the screen streaming.
+ *
+ * The capture runs in a helper process (desktop-stream-helper.ts). On Wayland
+ * the desktop asks for consent the first time; the portal's restore token is
+ * kept in the data dir (owner-only), so later starts do not ask again.
+ *
+ * Events go to the runner owner only, like every desktop event (the server
+ * relays them to the runner's user).
+ */
+
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
+
+import type {
+  DesktopStreamState,
+  WSDesktopStreamFrameData,
+  WSDesktopStreamStateData,
+} from '@funny/shared';
+import { parseStoredJson } from '@funny/shared/json-validation';
+import { z } from 'zod';
+
+import { DATA_DIR } from '../../lib/data-dir.js';
+import { log } from '../../lib/logger.js';
+import { metric } from '../../lib/telemetry.js';
+import { wsBroker } from '../ws-broker.js';
+import {
+  DESKTOP_STREAM_HELPER_SOURCE,
+  DESKTOP_STREAM_HELPER_VERSION,
+} from './desktop-stream-helper.js';
+
+const NS = 'desktop-stream';
+const HEADER_BYTES = 16;
+/** The helper's frame kinds (its header's fourth word). */
+const KIND_JPEG = 0;
+const KIND_H264_KEY = 1;
+const KIND_H264_DELTA = 2;
+/** A frame larger than this is a broken helper, not a screen. */
+const MAX_FRAME_BYTES = 4 * 1024 * 1024;
+export const DESKTOP_STREAM_KEEPALIVE_MS = 45_000;
+export const DESKTOP_STREAM_FPS = 15;
+export const DESKTOP_STREAM_WIDTH = 1280;
+/** The video's bitrate ceiling; a still screen uses far less. */
+const VIDEO_MAX_KBPS = 2500;
+/** A keyframe this often: how long a browser that joined late or lost a frame waits. */
+const VIDEO_KEYFRAME_SECONDS = 2;
+const JPEG_FPS = 8;
+const JPEG_WIDTH = 960;
+const JPEG_QUALITY = 50;
+
+/** What a `start` asks for. */
+export interface DesktopStreamStartOptions {
+  /** The panel's browser decodes H.264 (WebCodecs). False asks for JPEG frames. */
+  video?: boolean;
+}
+
+export type DesktopStreamBackend = 'portal' | 'x11';
+
+/** The capture backend for this runner's session, or null when it has no screen to capture. */
+export function desktopStreamBackend(
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): DesktopStreamBackend | null {
+  if (platform !== 'linux') return null;
+  if (env.WAYLAND_DISPLAY) return 'portal';
+  if (env.DISPLAY) return 'x11';
+  return null;
+}
+
+interface HelperProcess {
+  stdout: ReadableStream<Uint8Array>;
+  stderr: ReadableStream<Uint8Array>;
+  kill(signal?: number | NodeJS.Signals): void;
+  exited: Promise<number>;
+}
+
+/** What the stream tells the user's browsers. */
+export type DesktopStreamEvent =
+  | { type: 'stream'; data: WSDesktopStreamFrameData }
+  | { type: 'state'; data: WSDesktopStreamStateData };
+
+/** The state after a `start` call, with why it is unavailable. */
+export interface DesktopStreamStartResult {
+  state: DesktopStreamState;
+  reason?: string;
+}
+
+/** One status line of the helper (its stderr). */
+const helperStatusSchema = z.object({
+  state: z.enum(['consent', 'live', 'stopped']),
+  reason: z.string().optional(),
+});
+export type DesktopStreamHelperStatus = z.infer<typeof helperStatusSchema>;
+
+export interface DesktopStreamDeps {
+  /** Start the helper (tests replace it with a fake). */
+  spawnHelper?: (args: string[]) => HelperProcess;
+  emit?: (userId: string, event: DesktopStreamEvent) => void;
+  backend?: () => DesktopStreamBackend | null;
+  dataDir?: string;
+  keepaliveMs?: number;
+}
+
+interface Stream {
+  userId: string;
+  state: DesktopStreamState;
+  seq: number;
+  /** Whether the helper may encode video (false: JPEG frames only). */
+  video: boolean;
+  renewedAt: number;
+  proc: HelperProcess | null;
+  watchdog: ReturnType<typeof setInterval> | null;
+  stopReason?: string;
+}
+
+function defaultSpawn(args: string[]): HelperProcess {
+  // stdin stays open: the helper stops when it closes (the runner went away).
+  return Bun.spawn(['python3', '-I', ...args], { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' });
+}
+
+function defaultEmit(userId: string, event: DesktopStreamEvent): void {
+  if (event.type === 'stream') {
+    wsBroker.emitToUser(userId, { type: 'desktop-session:stream', threadId: '', data: event.data });
+  } else {
+    wsBroker.emitToUser(userId, {
+      type: 'desktop-session:stream-state',
+      threadId: '',
+      data: event.data,
+    });
+  }
+}
+
+/** A safe file name for a user id (ids are opaque strings). */
+function fileKey(userId: string): string {
+  return userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120) || 'user';
+}
+
+export class DesktopStreamManager {
+  private readonly streams = new Map<string, Stream>();
+  private readonly spawnHelper: (args: string[]) => HelperProcess;
+  private readonly emit: NonNullable<DesktopStreamDeps['emit']>;
+  private readonly backend: () => DesktopStreamBackend | null;
+  private readonly dataDir: string;
+  private readonly keepaliveMs: number;
+
+  constructor(deps: DesktopStreamDeps = {}) {
+    this.spawnHelper = deps.spawnHelper ?? defaultSpawn;
+    this.emit = deps.emit ?? defaultEmit;
+    this.backend = deps.backend ?? (() => desktopStreamBackend());
+    this.dataDir = deps.dataDir ?? join(DATA_DIR, 'desktop-stream');
+    this.keepaliveMs = deps.keepaliveMs ?? DESKTOP_STREAM_KEEPALIVE_MS;
+  }
+
+  /** Whether the user's screen is streaming now (per-action captures are then skipped). */
+  isLive(userId: string): boolean {
+    return this.streams.get(userId)?.state === 'live';
+  }
+
+  /** The user's stream state, `stopped` when there is none. */
+  stateOf(userId: string): DesktopStreamState {
+    return this.streams.get(userId)?.state ?? 'stopped';
+  }
+
+  /**
+   * Start the user's stream, or renew it when it runs. Answers the state after
+   * the call: `unavailable` (with a reason) when this runner has no screen.
+   */
+  start(userId: string, options: DesktopStreamStartOptions = {}): DesktopStreamStartResult {
+    const video = options.video !== false;
+    const existing = this.streams.get(userId);
+    if (existing && existing.state !== 'stopped') {
+      if (existing.video && !video) {
+        // A browser that cannot decode video joined: restart as JPEG frames,
+        // which every browser shows. It never switches back while it runs.
+        this.stop(userId, 'Restarting for a browser without video decoding.');
+      } else {
+        existing.renewedAt = Date.now();
+        return { state: existing.state };
+      }
+    }
+    const backend = this.backend();
+    if (!backend) {
+      const reason = 'This runner has no graphical session to stream.';
+      this.emitState(userId, 'unavailable', reason);
+      return { state: 'unavailable', reason };
+    }
+    const helper = this.ensureHelperFile();
+    if (!helper) {
+      const reason = 'The runner could not write the capture helper.';
+      this.emitState(userId, 'unavailable', reason);
+      return { state: 'unavailable', reason };
+    }
+
+    const stream: Stream = {
+      userId,
+      state: 'starting',
+      seq: 0,
+      video,
+      renewedAt: Date.now(),
+      proc: null,
+      watchdog: null,
+    };
+    this.streams.set(userId, stream);
+    this.emitState(userId, 'starting');
+
+    let proc: HelperProcess;
+    try {
+      proc = this.spawnHelper([
+        helper,
+        '--backend',
+        backend,
+        '--token-file',
+        join(this.dataDir, `${fileKey(userId)}.token`),
+        '--codec',
+        video ? 'auto' : 'jpeg',
+        '--fps',
+        String(DESKTOP_STREAM_FPS),
+        '--width',
+        String(DESKTOP_STREAM_WIDTH),
+        '--max-kbps',
+        String(VIDEO_MAX_KBPS),
+        '--keyframe-seconds',
+        String(VIDEO_KEYFRAME_SECONDS),
+        '--jpeg-fps',
+        String(JPEG_FPS),
+        '--jpeg-width',
+        String(JPEG_WIDTH),
+        '--quality',
+        String(JPEG_QUALITY),
+      ]);
+    } catch (error) {
+      const reason = `python3 could not start: ${error instanceof Error ? error.message : String(error)}`;
+      this.finish(stream, reason);
+      return { state: 'unavailable', reason };
+    }
+    stream.proc = proc;
+    stream.watchdog = setInterval(
+      () => {
+        if (Date.now() - stream.renewedAt > this.keepaliveMs) {
+          this.stop(userId, 'The Desktop panel closed.');
+        }
+      },
+      Math.min(5_000, this.keepaliveMs),
+    );
+
+    void this.readFrames(stream, proc.stdout);
+    void this.readStatus(stream, proc.stderr);
+    void proc.exited.then((code) => {
+      if (this.streams.get(userId) === stream) {
+        this.finish(stream, stream.stopReason ?? `The capture stopped (exit ${code}).`);
+      }
+    });
+    metric('desktop_stream.starts', 1, {
+      type: 'sum',
+      attributes: { backend, codec: video ? 'auto' : 'jpeg' },
+    });
+    log.info('Desktop stream started', { namespace: NS, userId, backend, video });
+    return { state: 'starting' };
+  }
+
+  /** Stop the user's stream (the panel closed, or the user paused it). */
+  stop(userId: string, reason?: string): void {
+    const stream = this.streams.get(userId);
+    if (!stream) return;
+    stream.stopReason = reason;
+    if (stream.proc) {
+      try {
+        stream.proc.kill('SIGTERM');
+      } catch {
+        // Already gone.
+      }
+    }
+    this.finish(stream, reason);
+  }
+
+  /** Stop every stream (runner shutdown, tests). */
+  stopAll(): void {
+    for (const userId of [...this.streams.keys()]) this.stop(userId);
+  }
+
+  private finish(stream: Stream, reason?: string): void {
+    if (stream.watchdog) clearInterval(stream.watchdog);
+    stream.watchdog = null;
+    if (this.streams.get(stream.userId) !== stream) return;
+    this.streams.delete(stream.userId);
+    stream.state = 'stopped';
+    this.emitState(stream.userId, 'stopped', reason);
+    log.info('Desktop stream stopped', {
+      namespace: NS,
+      userId: stream.userId,
+      frames: stream.seq,
+      reason,
+    });
+  }
+
+  private emitState(userId: string, state: DesktopStreamState, reason?: string): void {
+    const data: WSDesktopStreamStateData = { state, at: Date.now() };
+    if (reason) data.reason = reason;
+    this.emit(userId, { type: 'state', data });
+  }
+
+  private setState(stream: Stream, state: DesktopStreamState): void {
+    if (stream.state === state || this.streams.get(stream.userId) !== stream) return;
+    stream.state = state;
+    this.emitState(stream.userId, state);
+  }
+
+  /** Write the helper once per version; owner-only, since it runs with the user's rights. */
+  private ensureHelperFile(): string | null {
+    const path = join(this.dataDir, `helper-v${DESKTOP_STREAM_HELPER_VERSION}.py`);
+    try {
+      mkdirSync(this.dataDir, { recursive: true, mode: 0o700 });
+      if (!existsSync(path) || readFileSync(path, 'utf8') !== DESKTOP_STREAM_HELPER_SOURCE) {
+        writeFileSync(path, DESKTOP_STREAM_HELPER_SOURCE, { mode: 0o600 });
+      }
+      chmodSync(path, 0o600);
+      return path;
+    } catch (error) {
+      log.warn('Desktop stream helper could not be written', {
+        namespace: NS,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /** Frames: a 16-byte header (u32 length, u32 width, u32 height, u32 kind, big-endian) then the payload. */
+  private async readFrames(stream: Stream, stdout: ReadableStream<Uint8Array>): Promise<void> {
+    let pending = new Uint8Array(0);
+    try {
+      for await (const chunk of stdout) {
+        const joined = new Uint8Array(pending.length + chunk.length);
+        joined.set(pending);
+        joined.set(chunk, pending.length);
+        pending = joined;
+        while (pending.length >= HEADER_BYTES) {
+          const view = new DataView(pending.buffer, pending.byteOffset, HEADER_BYTES);
+          const length = view.getUint32(0);
+          if (length > MAX_FRAME_BYTES) {
+            this.stop(stream.userId, 'The capture sent a broken frame.');
+            return;
+          }
+          if (pending.length < HEADER_BYTES + length) break;
+          const kind = view.getUint32(12);
+          if (kind !== KIND_JPEG && kind !== KIND_H264_KEY && kind !== KIND_H264_DELTA) {
+            this.stop(stream.userId, 'The capture sent a broken frame.');
+            return;
+          }
+          const payload = pending.subarray(HEADER_BYTES, HEADER_BYTES + length);
+          this.deliver(stream, payload, view.getUint32(4), view.getUint32(8), kind);
+          pending = pending.slice(HEADER_BYTES + length);
+        }
+      }
+    } catch {
+      // The helper exited; `exited` reports it.
+    }
+  }
+
+  private deliver(
+    stream: Stream,
+    payload: Uint8Array,
+    width: number,
+    height: number,
+    kind: number,
+  ): void {
+    if (this.streams.get(stream.userId) !== stream) return;
+    this.setState(stream, 'live');
+    stream.seq += 1;
+    const data: WSDesktopStreamFrameData = {
+      seq: stream.seq,
+      width,
+      height,
+      at: Date.now(),
+      codec: kind === KIND_JPEG ? 'jpeg' : 'h264',
+      data: Buffer.from(payload).toString('base64'),
+    };
+    if (kind !== KIND_JPEG) data.key = kind === KIND_H264_KEY;
+    this.emit(stream.userId, { type: 'stream', data });
+  }
+
+  /** Status: one JSON object per line on stderr. */
+  private async readStatus(stream: Stream, stderr: ReadableStream<Uint8Array>): Promise<void> {
+    const decoder = new TextDecoder();
+    let buffered = '';
+    try {
+      for await (const chunk of stderr) {
+        buffered += decoder.decode(chunk, { stream: true });
+        let newline = buffered.indexOf('\n');
+        while (newline >= 0) {
+          this.onStatusLine(stream, buffered.slice(0, newline));
+          buffered = buffered.slice(newline + 1);
+          newline = buffered.indexOf('\n');
+        }
+        if (buffered.length > 8_192) buffered = buffered.slice(-8_192);
+      }
+    } catch {
+      // The helper exited.
+    }
+  }
+
+  private onStatusLine(stream: Stream, line: string): void {
+    // GStreamer warnings and other noise are not status lines.
+    if (!line.startsWith('{')) return;
+    const parsed = parseStoredJson(helperStatusSchema, line, 'desktop stream helper status');
+    if (!parsed.ok) return;
+    const { state, reason } = parsed.value;
+    if (state === 'consent' || state === 'live') this.setState(stream, state);
+    else stream.stopReason = reason?.slice(0, 300) ?? stream.stopReason;
+  }
+}
+
+export const desktopStream = new DesktopStreamManager();

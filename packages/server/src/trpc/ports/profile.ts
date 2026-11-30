@@ -28,6 +28,8 @@ const defaultProfile = (userId: string) => ({
   utilityModel: null,
   threadRecapEnabled: true,
   threadRecapMinAbsenceMinutes: DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
+  desktopToolsEnabled: false,
+  desktopFramesEnabled: true,
 });
 
 export const profilePort: ProfilePort = {

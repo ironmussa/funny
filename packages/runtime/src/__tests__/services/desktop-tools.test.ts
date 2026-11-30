@@ -24,7 +24,10 @@ const emitToUser = vi.fn();
 mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
-mock.module('../../services/service-registry.js', () => ({ getServices: vi.fn() }));
+const getProfile = vi.fn();
+mock.module('../../services/service-registry.js', () => ({
+  getServices: () => ({ profile: { getProfile } }),
+}));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser } }));
 
 import { stopAgentMcpHttp } from '../../services/agent-mcp-http.js';
@@ -37,6 +40,8 @@ import {
 import {
   desktopAct,
   desktopSnapshot,
+  desktopThreadsOf,
+  releaseDesktopThread,
   resetDesktopTools,
 } from '../../services/desktop-automation/desktop-tools.js';
 import { renderTree, snapshotIdOf } from '../../services/desktop-automation/desktop-tree.js';
@@ -131,13 +136,11 @@ esac
     );
     chmodSync(bin, 0o755);
     process.env.FUNNY_AGENT_DESKTOP_BIN = bin;
-    process.env.FUNNY_DESKTOP_FRAMES = '0';
     resetDesktopBinary();
   });
 
   afterAll(() => {
     delete process.env.FUNNY_AGENT_DESKTOP_BIN;
-    delete process.env.FUNNY_DESKTOP_FRAMES;
     resetDesktopBinary();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -149,6 +152,12 @@ esac
   });
 
   const ctx = { userId: 'u1', threadId: 't1' };
+
+  async function waitForCall(command: string): Promise<void> {
+    for (let i = 0; i < 50 && !readFileSync(callLog, 'utf8').includes(command); i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
 
   test('snapshot then click a ref from it; the panel hears both', async () => {
     const snap = await desktopSnapshot(ctx, { app: 'calc' });
@@ -183,12 +192,39 @@ esac
     expect(result._unsafeUnwrapErr().code).toBe('policy-denied');
   });
 
+  test('lists the user’s threads that used the desktop, until each is released', async () => {
+    expect(desktopThreadsOf('u1')).toEqual([]);
+    await desktopSnapshot(ctx, { app: 'calc' });
+    expect(desktopThreadsOf('u1')).toEqual([ctx.threadId]);
+    // Another user's threads are never listed.
+    expect(desktopThreadsOf('u2')).toEqual([]);
+    releaseDesktopThread(ctx.threadId);
+    expect(desktopThreadsOf('u1')).toEqual([]);
+  });
+
   test('one thread at a time per user', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });
     const other = await desktopSnapshot({ userId: 'u1', threadId: 't2' }, { app: 'calc' });
     expect(other._unsafeUnwrapErr().code).toBe('desktop-busy');
     const otherUser = await desktopSnapshot({ userId: 'u2', threadId: 't3' }, { app: 'calc' });
     expect(otherUser.isOk()).toBe(true);
+  });
+
+  test('captures a frame after an action unless the user turned captures off', async () => {
+    const withFrames = { ...ctx, assetsDir: dir };
+    await desktopSnapshot(withFrames, { app: 'calc' });
+    writeFileSync(callLog, '');
+    await desktopAct(withFrames, { action: 'click', ref: '@snapA:e1' });
+    await waitForCall('screenshot');
+    expect(readFileSync(callLog, 'utf8')).toContain(`screenshot ${dir}`);
+
+    resetDesktopTools();
+    const off = { ...withFrames, desktopFrames: false };
+    await desktopSnapshot(off, { app: 'calc' });
+    writeFileSync(callLog, '');
+    await desktopAct(off, { action: 'click', ref: '@snapA:e1' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(readFileSync(callLog, 'utf8')).not.toContain('screenshot');
   });
 
   test('never forwards --headed or --force', async () => {
@@ -199,10 +235,29 @@ esac
 });
 
 describe('who gets funny_desktop', () => {
+  const env = { ...process.env };
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'desktop-gate-'));
+    const bin = join(dir, 'agent-desktop');
+    writeFileSync(bin, '#!/bin/sh\nexit 0\n');
+    chmodSync(bin, 0o755);
+    process.env.FUNNY_AGENT_DESKTOP_BIN = bin;
+    process.env.WAYLAND_DISPLAY = 'wayland-0';
+    resetDesktopBinary();
+    getProfile.mockReset();
+    getProfile.mockResolvedValue({ desktopToolsEnabled: true });
+  });
+
   afterEach(() => {
-    delete process.env.FUNNY_DESKTOP_TOOLS;
+    process.env = { ...env };
+    resetDesktopBinary();
+    rmSync(dir, { recursive: true, force: true });
     stopAgentMcpHttp();
   });
+
+  const thread = { id: 't1', userId: 'u1', source: 'web' } as never;
 
   test('canUseDesktop refuses read-only, sandbox, automation and factory threads', () => {
     expect(canUseDesktop({ source: 'web' })).toBe(true);
@@ -213,11 +268,35 @@ describe('who gets funny_desktop', () => {
     expect(canUseDesktop(undefined)).toBe(false);
   });
 
-  test('off unless FUNNY_DESKTOP_TOOLS=1', async () => {
-    const thread = { id: 't1', userId: 'u1', source: 'web' } as never;
-    expect(await withDesktopMcpServer('t1', thread, {})).toEqual({});
-    process.env.FUNNY_DESKTOP_TOOLS = '1';
+  test('on when the owner turned it on and the runner can offer it', async () => {
     const servers = await withDesktopMcpServer('t1', thread, {});
     expect(Object.keys(servers ?? {})).toEqual(['funny_desktop']);
+    expect(getProfile).toHaveBeenCalledWith('u1');
+  });
+
+  test('off while the owner has not turned it on', async () => {
+    getProfile.mockResolvedValue({ desktopToolsEnabled: false });
+    expect(await withDesktopMcpServer('t1', thread, {})).toEqual({});
+    getProfile.mockResolvedValue(null);
+    expect(await withDesktopMcpServer('t1', thread, {})).toEqual({});
+  });
+
+  test('off when agent-desktop is not installed', async () => {
+    process.env.FUNNY_AGENT_DESKTOP_BIN = join(dir, 'missing');
+    resetDesktopBinary();
+    expect(await withDesktopMcpServer('t1', thread, {})).toEqual({});
+  });
+
+  test('off on Linux without a graphical session', async () => {
+    if (process.platform !== 'linux') return;
+    delete process.env.WAYLAND_DISPLAY;
+    delete process.env.DISPLAY;
+    expect(await withDesktopMcpServer('t1', thread, {})).toEqual({});
+  });
+
+  test('off for a thread canUseDesktop refuses, without reading the profile', async () => {
+    const factory = { id: 't2', userId: 'u1', source: 'factory' } as never;
+    expect(await withDesktopMcpServer('t2', factory, {})).toEqual({});
+    expect(getProfile).not.toHaveBeenCalled();
   });
 });

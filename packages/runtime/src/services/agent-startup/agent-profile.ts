@@ -71,9 +71,10 @@ export async function withWatchMcpServer(
 
 /**
  * Add the `funny_desktop` server (operate the user's desktop apps through
- * agent-desktop) for a thread `canUseDesktop` allows. Off unless the runner
- * sets `FUNNY_DESKTOP_TOOLS=1`: the desktop is the user's own computer, so it
- * is opted into, not on by default.
+ * agent-desktop) for a thread `canUseDesktop` allows, when the thread owner
+ * turned it on in Preferences (`desktopToolsEnabled`, off by default: the
+ * desktop is the user's own computer) and this runner can offer it
+ * (agent-desktop installed, a graphical session).
  */
 export async function withDesktopMcpServer(
   threadId: string,
@@ -81,9 +82,13 @@ export async function withDesktopMcpServer(
   mcpServers: AgentMcpServers | undefined,
 ): Promise<AgentMcpServers | undefined> {
   const userId = thread?.userId;
-  if (!userId || process.env.FUNNY_DESKTOP_TOOLS !== '1') return mcpServers;
+  if (!userId) return mcpServers;
   const { canUseDesktop, tmpAssetsPathFor } = await import('../thread-context.js');
   if (!canUseDesktop(thread)) return mcpServers;
+  const { canOfferDesktopTools } = await import('../desktop-automation/desktop-availability.js');
+  if (!canOfferDesktopTools()) return mcpServers;
+  const profile = await getServices().profile.getProfile(userId);
+  if (!profile?.desktopToolsEnabled) return mcpServers;
   const { DESKTOP_MCP_SERVER } = await import('../desktop-automation/desktop-mcp-server.js');
   const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');
   return {
@@ -92,6 +97,7 @@ export async function withDesktopMcpServer(
       threadId,
       userId,
       assetsDir: tmpAssetsPathFor(userId),
+      desktopFrames: profile.desktopFramesEnabled !== false,
     }),
   };
 }

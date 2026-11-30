@@ -9,6 +9,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { AppSidebar as GlobalSidebar } from '@/components/app-sidebar/AppSidebar';
@@ -64,6 +65,7 @@ import { loadInstalledVisualizers } from '@/lib/visualizer-loader';
 import { preloadAllThreadsView } from '@/platform/shortcut-target-preloads';
 import { preloadThreadView } from '@/platform/thread-view-loader';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import {
   ThreadProvider,
@@ -347,7 +349,7 @@ function reviewTabsFor(view: ViewDef, ready: boolean): RightTabSpec[] {
 
 /**
  * The right pane when it is not the review tabs: one header-less panel for the
- * open tool dock (lanes, desktop, comments, files, activity).
+ * open tool dock (lanes, comments, files, activity).
  */
 function SingleRightPanel({
   tab,
@@ -367,8 +369,6 @@ function SingleRightPanel({
           <Suspense fallback={<LoadingState testId="right-pane-loading" label="Loading…" />}>
             {tab === 'lanes' ? (
               <FactoryLanesPane />
-            ) : tab === 'desktop' ? (
-              <DesktopPane />
             ) : tab === 'comments' ? (
               // Comments work for any viewable thread (owner or sharee), with or
               // without git — unlike files, they are not gated on git context.
@@ -505,6 +505,7 @@ export function App() {
   const hidesTools = viewDef.kind === 'single';
   const hidesTerminal = hidesTools || !viewAcceptsDock(viewDef, 'terminal');
   const hidesBrowser = hidesTools || !viewAcceptsDock(viewDef, 'browser');
+  const hidesDesktop = hidesTools || !viewAcceptsDock(viewDef, 'desktop');
   // The rail holds only tool docks; a single view has none (the global sidebar holds the views).
   const showsToolRail = !hidesTools;
   const toolRailVisible = isRightPaneVisible(true, hidesTools, !!effectiveId || hasSelectedProject);
@@ -668,6 +669,7 @@ export function App() {
                 terminalDockview={terminalDockview}
                 hidesTerminal={hidesTerminal}
                 hidesBrowser={hidesBrowser}
+                hidesDesktop={hidesDesktop}
                 hideLeftPane={!showsNavigator(activeView)}
                 browserPanelOpen={browserPanelOpen}
                 togglebrowserPanel={togglebrowserPanel}
@@ -720,6 +722,7 @@ function SidebarAwareDockview({
   terminalDockview,
   hidesTerminal,
   hidesBrowser,
+  hidesDesktop,
   hideLeftPane,
   browserPanelOpen,
   togglebrowserPanel,
@@ -734,6 +737,8 @@ function SidebarAwareDockview({
   hidesTerminal: boolean;
   /** The active view shows no browser. */
   hidesBrowser: boolean;
+  /** The active view shows no Desktop dock. */
+  hidesDesktop: boolean;
   hideLeftPane: boolean;
   browserPanelOpen: boolean;
   togglebrowserPanel: () => void;
@@ -749,6 +754,23 @@ function SidebarAwareDockview({
           <BrowserPanel />
         </div>
       </BrowserPanelSlot>
+    ),
+    [],
+  );
+  // The Desktop dock: its own panel with a tab, like the browser's.
+  const { t } = useTranslation();
+  const desktopOpen = useDesktopPanelStore((s) => s.open);
+  const setDesktopOpen = useDesktopPanelStore((s) => s.setOpen);
+  const closeDesktop = useCallback(() => setDesktopOpen(false), [setDesktopOpen]);
+  const desktopPanel = useMemo(
+    () => (
+      <div className={RIGHT_PANEL_SURFACE}>
+        <ErrorBoundary area="desktop-panel">
+          <Suspense fallback={<LoadingState testId="desktop-panel-loading" label="Loading…" />}>
+            <DesktopPane />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
     ),
     [],
   );
@@ -771,6 +793,10 @@ function SidebarAwareDockview({
       browser={browserPanel}
       browserOpen={browserPanelOpen && !hidesBrowser}
       onBrowserClose={togglebrowserPanel}
+      desktop={desktopPanel}
+      desktopOpen={desktopOpen && !hidesDesktop}
+      desktopTitle={t('desktopPanel.title', 'Desktop')}
+      onDesktopClose={closeDesktop}
       initialLeftWidth={DEFAULT_SIDEBAR_WIDTH}
       leftWidthMode={leftWidthMode}
       initialBrowserWidth={browserPanelWidth}

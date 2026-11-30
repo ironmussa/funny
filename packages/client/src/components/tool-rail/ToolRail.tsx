@@ -1,4 +1,4 @@
-import { FlaskConical, Globe, Terminal } from 'lucide-react';
+import { FlaskConical, Globe, Monitor, Terminal } from 'lucide-react';
 import { memo, startTransition, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 import { viewAcceptsDock } from '@/lib/views/registry';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadId, useThreadSelector, useThreadWorktreePath } from '@/stores/thread-context';
 import { selectRightPanel, useUIStore } from '@/stores/ui-store';
@@ -186,6 +187,26 @@ function BrowserButton({ disabled }: { disabled?: boolean }) {
   );
 }
 
+/** The Desktop dock: what the thread's agent does on the user's desktop, and the live screen. */
+function DesktopButton({ disabled }: { disabled?: boolean }) {
+  const { t } = useTranslation();
+  const open = useDesktopPanelStore((s) => s.open);
+  const setOpen = useDesktopPanelStore((s) => s.setOpen);
+  const title = t('desktopPanel.title', 'Desktop');
+  return (
+    <RailButton
+      active={open}
+      testId="tool-rail-desktop"
+      ariaLabel={title}
+      disabled={disabled}
+      onClick={() => setOpen(!open)}
+      label={title}
+    >
+      <Monitor className="icon-base" />
+    </RailButton>
+  );
+}
+
 /**
  * The test runner. It fills the navigator and the main dock as a view of its
  * own (`?panel=tests`), so the icon goes through the view switcher: it opens
@@ -245,6 +266,8 @@ function DockButton({
       return <TerminalButton projectId={ctx.projectId ?? ''} disabled={disabled} />;
     case 'browser':
       return <BrowserButton disabled={noTools || !(threadId || ctx.projectId)} />;
+    case 'desktop':
+      return <DesktopButton disabled={disabled} />;
   }
 }
 
@@ -252,7 +275,7 @@ function DockButton({
  * The tool rail (openspec `tool-panels`, `composed-views`): a column of icons
  * at the right edge of the window, holding only tool docks: the ones the
  * active view accepts, from the dock catalog. The panel icons open, switch or
- * close the right panel; below them, the tests, the terminal and the browser. The views are in the global sidebar.
+ * close the right panel; below them, the tests, the terminal, the browser and the desktop. The views are in the global sidebar.
  * Rendered inside a `ThreadProvider` for the thread the right pane acts on.
  */
 export const ToolRail = memo(function ToolRail({
@@ -290,6 +313,7 @@ export const ToolRail = memo(function ToolRail({
   const tests = byId('tests');
   const terminal = byId('terminal');
   const browser = byId('browser');
+  const desktop = byId('desktop');
 
   return (
     <nav
@@ -306,6 +330,7 @@ export const ToolRail = memo(function ToolRail({
           {tests && dockButton(tests)}
           {terminal && dockButton(terminal)}
           {browser && dockButton(browser)}
+          {desktop && dockButton(desktop)}
         </>
       )}
     </nav>

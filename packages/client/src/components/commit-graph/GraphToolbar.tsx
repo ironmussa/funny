@@ -14,7 +14,7 @@ import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import type { GraphBranchScope } from '@/lib/api/git';
 import type { CommitSyncFilter } from '@/lib/git-history-search';
 
-/** Toolbar: refresh, branch scope, sync filters, and a commit counter. */
+/** Toolbar: the filters, refresh, and a commit counter at the right edge. */
 export function GraphToolbar({
   logLoading,
   branchScope,
@@ -56,7 +56,6 @@ export function GraphToolbar({
   });
   return (
     <TabToolbar data-testid="graph-toolbar">
-      <TabToolbarRefresh loading={logLoading} onRefresh={onRefresh} data-testid="graph-refresh" />
       <HistoryFilters
         branchScope={branchScope}
         onBranchScopeChange={onBranchScopeChange}
@@ -71,6 +70,7 @@ export function GraphToolbar({
         focus={focus.query}
         onFocusChange={focus.change}
       />
+      <TabToolbarRefresh loading={logLoading} onRefresh={onRefresh} data-testid="graph-refresh" />
       <TabToolbarSpacer />
       <ToolbarCount
         label={t('graph.commitCount', {

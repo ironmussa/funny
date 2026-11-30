@@ -300,7 +300,7 @@ describe('IssuesTab remote checks', () => {
             state: 'open',
             html_url: 'https://github.com/acme/repo/issues/8',
             labels: [{ name: 'ready-for-agent', color: '0e8a16' }],
-            comments: 0,
+            comments: 3,
             created_at: '2026-01-01T00:00:00Z',
             user: { login: 'octo', avatar_url: '' },
             linkedBranch: 'factory/issue-8',
@@ -320,12 +320,21 @@ describe('IssuesTab remote checks', () => {
     expect(links).toHaveTextContent('#33');
     expect(within(links).queryByTestId('issue-label-8-ready-for-agent')).toBeNull();
     const label = within(tags).getByTestId('issue-label-8-ready-for-agent');
-    // Next to the title, a label goes without the tag icon, as on GitHub.
+    // A label goes without the tag icon, as on GitHub.
     expect(label.querySelector('svg')).toBeNull();
     expect(within(tags).queryByTestId('issue-linked-branch-8')).toBeNull();
-    expect(screen.getByTestId('issue-title-8').parentElement).toContainElement(tags);
+    // On the date's line, right after it and spaced apart; not on the title's line.
+    expect(screen.getByTestId('issue-title-8').parentElement).not.toContainElement(tags);
     const meta = screen.getByTestId('issue-meta-8');
-    expect(meta).toHaveTextContent(/^#8octo opened \S+ ago$/);
+    expect(meta).toContainElement(tags);
+    expect(tags).not.toHaveClass('ml-auto');
+    expect(tags).toHaveClass('flex', 'gap-1');
+    // Who opened it is the author chip (avatar + login), linking to their GitHub profile.
+    expect(meta).toHaveTextContent(/^#8O?octo opened \S+ agoready-for-agent$/);
+    const author = within(meta).getByTestId('author-badge');
+    expect(author).toHaveTextContent(/octo$/);
+    expect(author).toHaveAttribute('href', 'https://github.com/octo');
+    expect(author).toHaveAttribute('target', '_blank');
     // The number sits in the factory board's issue chip: monospace and muted.
     const number = within(meta).getByTestId('issue-number-8');
     expect(number).toHaveTextContent('#8');
@@ -333,12 +342,12 @@ describe('IssuesTab remote checks', () => {
     expect(number).toHaveClass('text-muted-foreground');
     // The row's leading icon already shows the state: the chip repeats no icon.
     expect(number.querySelector('svg')).toBeNull();
-    // The chip carries the only link to GitHub on the row.
+    // The number chip carries the link to the issue on GitHub.
     expect(within(meta).getByTestId('issue-number-8-external')).toHaveAttribute(
       'href',
       'https://github.com/acme/repo/issues/8',
     );
-    // No comments: no counter.
+    // The row shows no comment counter, even for an issue with comments.
     expect(screen.queryByTestId('issue-comments-8')).toBeNull();
   });
 });
@@ -416,7 +425,8 @@ describe('IssuesTab filters', () => {
     const lastParams = () => apiMock.githubIssuesEnriched.mock.calls.at(-1)?.[1];
     expect(lastParams()).toMatchObject({ state: 'open', labels: [], types: [] });
 
-    fireEvent.click(screen.getByTestId('issues-filter-labels'));
+    fireEvent.click(screen.getByTestId('issues-filters'));
+    fireEvent.click(await screen.findByTestId('issues-filter-labels'));
     fireEvent.click(await screen.findByTestId('issues-filter-labels-option-ENV · PROD'));
     await waitFor(() => expect(lastParams()).toMatchObject({ labels: ['ENV · PROD'] }));
     // A filter that matches nothing says so, not that the repository has no issues.
@@ -430,6 +440,63 @@ describe('IssuesTab filters', () => {
 
     fireEvent.click(screen.getByTestId('issues-filter-clear'));
     await waitFor(() => expect(lastParams()).toMatchObject({ labels: [], types: [] }));
+  });
+
+  test('typing filters the loaded issues by part of a word; Enter asks GitHub; Clear empties it', async () => {
+    apiMock.githubIssuesEnriched.mockReturnValue(
+      okAsync({
+        owner: 'acme',
+        repo: 'repo',
+        hasMore: false,
+        issues: [
+          { ...issue(4), title: 'Gemini: support thinking effort' },
+          { ...issue(8), title: 'Context usage not shown with Cursor' },
+        ],
+      }),
+    );
+    renderWithProviders(<IssuesTab visible />);
+    await screen.findByTestId('issue-item-4');
+    const calls = () => apiMock.githubIssuesEnriched.mock.calls.length;
+    const lastParams = () => apiMock.githubIssuesEnriched.mock.calls.at(-1)?.[1];
+    const before = calls();
+
+    // Part of a word, which GitHub's search would not find: filtered here, at once.
+    fireEvent.change(screen.getByTestId('issues-search'), { target: { value: 'gemi' } });
+    expect(screen.getByTestId('issue-item-4')).toBeInTheDocument();
+    expect(screen.queryByTestId('issue-item-8')).toBeNull();
+    expect(screen.getByTestId('issues-count')).toHaveTextContent('1');
+    expect(calls()).toBe(before);
+    // The typed part is marked in the title.
+    expect(screen.getByTestId('issue-title-4').querySelector('mark')).toHaveTextContent('Gemi');
+
+    // Nothing loaded matches: Enter searches every issue on GitHub.
+    fireEvent.change(screen.getByTestId('issues-search'), { target: { value: 'deadlock' } });
+    expect(
+      await screen.findByText('Press Enter to search every issue on GitHub'),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId('issues-search'), { key: 'Enter' });
+    await waitFor(() => expect(lastParams()).toMatchObject({ search: 'deadlock' }));
+
+    fireEvent.click(screen.getByTestId('issues-filter-clear'));
+    await waitFor(() => expect(lastParams()).toMatchObject({ search: '' }));
+    expect(screen.getByTestId('issues-search')).toHaveValue('');
+    expect(await screen.findByTestId('issue-item-8')).toBeInTheDocument();
+  });
+
+  test('an issue GitHub answers twice shows once', async () => {
+    // A search's first page carries the issues found by title; a later page can repeat one.
+    apiMock.githubIssuesEnriched.mockReturnValue(
+      okAsync({
+        owner: 'acme',
+        repo: 'repo',
+        hasMore: false,
+        issues: [issue(4), issue(8), issue(4)],
+      }),
+    );
+    renderWithProviders(<IssuesTab visible />);
+    await screen.findByTestId('issue-item-8');
+    expect(screen.getAllByTestId('issue-item-4')).toHaveLength(1);
+    expect(screen.getByTestId('issues-count')).toHaveTextContent('2');
   });
 
   test('clicking a label chip on a row filters by it, and clicking it again clears it', async () => {
@@ -685,6 +752,20 @@ describe('IssuesTab and the issue factory', () => {
     const bar = screen.getByTestId('issues-filter-bar');
     expect(bar).toHaveClass('overflow-x-auto', '*:shrink-0');
     expect(bar).not.toHaveClass('flex-wrap');
+
+    // One line: the filters, then refresh and the GitHub link, then the count at the right.
+    const toolbar = screen.getByTestId('issues-toolbar');
+    expect(toolbar).toContainElement(bar);
+    const order = ['issues-filter-bar', 'issues-refresh', 'issues-count'].map((id) =>
+      screen.getByTestId(id),
+    );
+    for (const [before, after] of [
+      [order[0], order[1]],
+      [order[1], order[2]],
+    ] as const) {
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(toolbar).toContainElement(order[2]);
   });
 
   test('a selection replaces the filters above the issues with its actions', async () => {
@@ -696,6 +777,12 @@ describe('IssuesTab and the issue factory', () => {
 
     expect(screen.queryByTestId('issues-filter-bar')).toBeNull();
     const bar = screen.getByTestId('issues-selection-bar');
+    // On the toolbar line, in the filters' place, not on a row of its own.
+    expect(screen.getByTestId('issues-toolbar')).toContainElement(bar);
+    expect(
+      bar.compareDocumentPosition(screen.getByTestId('issues-refresh')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const row = screen.getByTestId('issue-item-1');
     expect(bar.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(bar).getByTestId('issues-selection-send-factory')).toBeEnabled();

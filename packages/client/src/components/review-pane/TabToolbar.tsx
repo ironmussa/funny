@@ -8,8 +8,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * The bar at the top of a review-pane tab (History, PRs, Actions, Issues):
- * refresh first, then the tab's filters, then a spacer and the trailing
- * actions (counts, "open on GitHub"). It stays on one line: when the pane is
+ * the tab's filters first, then refresh and "open on GitHub", then a spacer
+ * and the count at the right edge. It stays on one line: when the pane is
  * too narrow for it, it scrolls sideways.
  */
 export function TabToolbar({

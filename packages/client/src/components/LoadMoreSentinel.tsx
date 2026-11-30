@@ -61,15 +61,19 @@ export function LoadMoreSentinel({
   }, [el, hasMore, loading]);
 
   if (!hasMore) return null;
+  // The ScrollArea viewport forces its direct `div` children to `display: block`
+  // (`[&>div]:block!`), so the centering lives on an inner element.
   return (
     <div
       key={itemCount}
       ref={setEl}
-      className={cn('flex justify-center py-2', className)}
+      className={cn('py-4', className)}
       data-testid={testId}
       aria-busy={loading}
     >
-      {loading ? <Loader2 className="icon-xs text-muted-foreground animate-spin" /> : null}
+      <div className="flex min-h-4 items-center justify-center">
+        {loading ? <Loader2 className="icon-sm text-muted-foreground animate-spin" /> : null}
+      </div>
     </div>
   );
 }

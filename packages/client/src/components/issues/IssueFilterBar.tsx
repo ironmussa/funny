@@ -1,10 +1,10 @@
 import type { IssueFilterOptions, PRSortKey } from '@funny/shared';
 import {
-  ArrowUpDown,
   CircleDot,
   KanbanSquare,
   Layers,
   Milestone,
+  Search,
   Tag,
   User,
   UserCheck,
@@ -14,14 +14,16 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
-import { FilterMultiSelect, type MultiSelectOption } from '@/components/ui/filter-multi-select';
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
+import { FilterMenu, SortMenu, type MultiSelectOption } from '@/components/ui/filter-menu';
+import { Input } from '@/components/ui/input';
 
 export type IssueState = 'open' | 'closed';
 
 /** The Issues panel's filters, as on GitHub's issue list. Values are what GitHub's search takes. */
 export interface IssueFilterState {
   sort: PRSortKey;
+  /** Whole words GitHub finds in the title, body or comments (sent on Enter). */
+  search: string;
   authors: string[];
   labels: string[];
   /** `owner/number` of each project. */
@@ -33,6 +35,7 @@ export interface IssueFilterState {
 
 export const EMPTY_ISSUE_FILTERS: IssueFilterState = {
   sort: 'newest',
+  search: '',
   authors: [],
   labels: [],
   projects: [],
@@ -45,7 +48,7 @@ const LIST_KEYS = ['authors', 'labels', 'projects', 'milestones', 'assignees', '
 
 /** True when any filter other than the sort is set. */
 export function hasActiveIssueFilters(f: IssueFilterState): boolean {
-  return LIST_KEYS.some((key) => f[key].length > 0);
+  return f.search.trim() !== '' || LIST_KEYS.some((key) => f[key].length > 0);
 }
 
 const SORT_KEYS: PRSortKey[] = [
@@ -98,7 +101,13 @@ function useOptions(options: IssueFilterOptions | null) {
     value: m.title,
     label: m.title,
   }));
-  return { labels, users, projects, milestones, types: source.types };
+  // GitHub names issue type colors (`RED`), so the dot uses a theme class, not a hex.
+  const types: MultiSelectOption[] = source.types.map((type) => ({
+    value: type.name,
+    label: type.name,
+    dotClassName: TYPE_DOT_CLASS.get(type.color) ?? 'bg-muted-foreground',
+  }));
+  return { labels, users, projects, milestones, types };
 }
 
 interface IssueFilterBarProps {
@@ -110,6 +119,9 @@ interface IssueFilterBarProps {
   onStateChange: (next: IssueState) => void;
   /** Shown before the filters: the select-all checkbox. */
   leading?: ReactNode;
+  /** What is typed in the search box (filters the loaded issues; Enter sends it as `search`). */
+  searchText: string;
+  onSearchTextChange: (next: string) => void;
 }
 
 export function IssueFilterBar({
@@ -120,13 +132,19 @@ export function IssueFilterBar({
   state,
   onStateChange,
   leading,
+  searchText,
+  onSearchTextChange,
 }: IssueFilterBarProps) {
   const { t } = useTranslation();
   const opts = useOptions(options);
-  const set =
-    <K extends keyof IssueFilterState>(key: K) =>
-    (next: IssueFilterState[K]) =>
-      onChange({ ...value, [key]: next });
+  /** The parts of a multi-value section that read and write one list of the filters. */
+  const multi = (key: (typeof LIST_KEYS)[number], testId: string, icon: ReactNode) => ({
+    kind: 'multi' as const,
+    testId,
+    icon,
+    selected: value[key],
+    onChange: (next: string[]) => onChange({ ...value, [key]: next }),
+  });
 
   const stateLabel = (s: IssueState): string =>
     s === 'open' ? t('issues.open', 'Open') : t('issues.closed', 'Closed');
@@ -145,118 +163,121 @@ export function IssueFilterBar({
   const searchUsers = t('review.issues.filter.searchUsers', 'Search users…');
   const noUsers = t('review.issues.filter.noUsers', 'No users');
   const usersDisabled = optionsLoading || opts.users.length === 0;
+  const anyone = t('filters.anyone', 'Anyone');
+  const any = t('filters.any', 'Any');
 
   return (
     <div
-      // One line that scrolls sideways when the pane is narrow, like the History filters.
-      className="border-sidebar-border flex items-center gap-1.5 overflow-x-auto border-b px-2 py-1.5 *:shrink-0"
+      // Sits first on the tab's toolbar line and scrolls sideways when the pane is narrow.
+      className="flex min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden *:shrink-0"
       data-testid="issues-filter-bar"
     >
       {leading}
-      <Select
-        value={state}
-        onValueChange={(v) => {
-          if (v === 'open' || v === 'closed') onStateChange(v);
-        }}
-      >
-        <SelectTrigger size="xs" className="w-auto" data-testid="issues-state-trigger">
-          <CircleDot className="icon-xs opacity-70" />
-          <span>{stateLabel(state)}</span>
-        </SelectTrigger>
-        <SelectContent>
-          {STATE_KEYS.map((s) => (
-            <SelectItem key={s} value={s} textSize="xs" data-testid={`issues-filter-${s}`}>
-              {stateLabel(s)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <FilterMultiSelect
-        icon={<User className="icon-xs opacity-70" />}
-        label={t('review.issues.filter.author', 'Author')}
-        options={opts.users}
-        selected={value.authors}
-        onChange={set('authors')}
-        searchPlaceholder={searchUsers}
-        emptyText={noUsers}
-        disabled={usersDisabled}
-        testId="issues-filter-author"
+      <IssueSearchInput
+        text={searchText}
+        onTextChange={onSearchTextChange}
+        submitted={value.search}
+        onSubmit={(search) => onChange({ ...value, search })}
       />
-      <FilterMultiSelect
-        icon={<Tag className="icon-xs opacity-70" />}
-        label={t('review.issues.filter.labels', 'Labels')}
-        options={opts.labels}
-        selected={value.labels}
-        onChange={set('labels')}
-        searchPlaceholder={t('review.issues.filter.searchLabels', 'Search labels…')}
-        emptyText={t('review.issues.filter.noLabels', 'No labels')}
-        disabled={optionsLoading || opts.labels.length === 0}
-        testId="issues-filter-labels"
-      />
-      <FilterMultiSelect
-        icon={<KanbanSquare className="icon-xs opacity-70" />}
-        label={t('review.issues.filter.projects', 'Projects')}
-        options={opts.projects}
-        selected={value.projects}
-        onChange={set('projects')}
-        searchPlaceholder={t('review.issues.filter.searchProjects', 'Search projects…')}
-        emptyText={t('review.issues.filter.noProjects', 'No projects')}
-        disabled={optionsLoading || opts.projects.length === 0}
-        testId="issues-filter-projects"
-      />
-      <FilterMultiSelect
-        icon={<Milestone className="icon-xs opacity-70" />}
-        label={t('review.issues.filter.milestones', 'Milestones')}
-        options={opts.milestones}
-        selected={value.milestones}
-        onChange={set('milestones')}
-        searchPlaceholder={t('review.issues.filter.searchMilestones', 'Search milestones…')}
-        emptyText={t('review.issues.filter.noMilestones', 'No milestones')}
-        disabled={optionsLoading || opts.milestones.length === 0}
-        testId="issues-filter-milestones"
-      />
-      <FilterMultiSelect
-        icon={<UserCheck className="icon-xs opacity-70" />}
-        label={t('review.issues.filter.assignees', 'Assignees')}
-        options={opts.users}
-        selected={value.assignees}
-        onChange={set('assignees')}
-        searchPlaceholder={searchUsers}
-        emptyText={noUsers}
-        disabled={usersDisabled}
-        testId="issues-filter-assignees"
-      />
-      <IssueTypeFilter
-        types={opts.types}
-        selected={value.types}
-        onChange={set('types')}
-        disabled={optionsLoading || opts.types.length === 0}
-      />
-
-      <Select
+      <SortMenu
+        testId="issues-sort-trigger"
         value={value.sort}
-        // SAFETY: v comes from this Select, whose items are only SORT_KEYS, a PRSortKey[].
-        onValueChange={(v) => onChange({ ...value, sort: v as PRSortKey })}
-      >
-        <SelectTrigger size="xs" className="w-auto" data-testid="issues-sort-trigger">
-          <ArrowUpDown className="icon-xs opacity-70" />
-          <span>{sortLabel(value.sort)}</span>
-        </SelectTrigger>
-        <SelectContent>
-          {SORT_KEYS.map((key) => (
-            <SelectItem key={key} value={key} textSize="xs" data-testid={`issues-sort-${key}`}>
-              {sortLabel(key)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        choices={SORT_KEYS.map((key) => ({
+          value: key,
+          label: sortLabel(key),
+          testId: `issues-sort-${key}`,
+        }))}
+        onChange={(next) => {
+          const sort = SORT_KEYS.find((key) => key === next);
+          if (sort) onChange({ ...value, sort });
+        }}
+      />
+      <FilterMenu
+        testId="issues-filters"
+        sections={[
+          {
+            kind: 'single',
+            testId: 'issues-state-trigger',
+            icon: <CircleDot className="icon-xs" />,
+            label: t('review.issues.filter.state', 'State'),
+            value: state,
+            defaultValue: 'open',
+            choices: STATE_KEYS.map((s) => ({
+              value: s,
+              label: stateLabel(s),
+              testId: `issues-filter-${s}`,
+            })),
+            onChange: (next) => {
+              const picked = STATE_KEYS.find((s) => s === next);
+              if (picked) onStateChange(picked);
+            },
+          },
+          {
+            ...multi('authors', 'issues-filter-author', <User className="icon-xs" />),
+            label: t('review.issues.filter.author', 'Author'),
+            anyLabel: anyone,
+            options: opts.users,
+            searchPlaceholder: searchUsers,
+            emptyText: noUsers,
+            disabled: usersDisabled,
+          },
+          {
+            ...multi('labels', 'issues-filter-labels', <Tag className="icon-xs" />),
+            label: t('review.issues.filter.labels', 'Labels'),
+            anyLabel: any,
+            options: opts.labels,
+            searchPlaceholder: t('review.issues.filter.searchLabels', 'Search labels…'),
+            emptyText: t('review.issues.filter.noLabels', 'No labels'),
+            disabled: optionsLoading || opts.labels.length === 0,
+          },
+          {
+            ...multi('assignees', 'issues-filter-assignees', <UserCheck className="icon-xs" />),
+            label: t('review.issues.filter.assignees', 'Assignees'),
+            anyLabel: anyone,
+            options: opts.users,
+            searchPlaceholder: searchUsers,
+            emptyText: noUsers,
+            disabled: usersDisabled,
+          },
+          {
+            ...multi('types', 'issues-filter-types', <Layers className="icon-xs" />),
+            label: t('review.issues.filter.types', 'Types'),
+            anyLabel: any,
+            options: opts.types,
+            searchPlaceholder: t('review.issues.filter.searchTypes', 'Search types…'),
+            emptyText: t('review.issues.filter.noTypes', 'No types'),
+            disabled: optionsLoading || opts.types.length === 0,
+          },
+          {
+            ...multi('milestones', 'issues-filter-milestones', <Milestone className="icon-xs" />),
+            label: t('review.issues.filter.milestones', 'Milestones'),
+            anyLabel: any,
+            options: opts.milestones,
+            searchPlaceholder: t('review.issues.filter.searchMilestones', 'Search milestones…'),
+            emptyText: t('review.issues.filter.noMilestones', 'No milestones'),
+            disabled: optionsLoading || opts.milestones.length === 0,
+            separatorBefore: true,
+          },
+          {
+            ...multi('projects', 'issues-filter-projects', <KanbanSquare className="icon-xs" />),
+            label: t('review.issues.filter.projects', 'Projects'),
+            anyLabel: t('filters.allProjects', 'All projects'),
+            options: opts.projects,
+            searchPlaceholder: t('review.issues.filter.searchProjects', 'Search projects…'),
+            emptyText: t('review.issues.filter.noProjects', 'No projects'),
+            disabled: optionsLoading || opts.projects.length === 0,
+          },
+        ]}
+      />
 
-      {hasActiveIssueFilters(value) && (
+      {(hasActiveIssueFilters(value) || searchText.trim() !== '') && (
         <Button
           variant="ghost"
           size="xs"
-          onClick={() => onChange({ ...EMPTY_ISSUE_FILTERS, sort: value.sort })}
+          onClick={() => {
+            onSearchTextChange('');
+            onChange({ ...EMPTY_ISSUE_FILTERS, sort: value.sort });
+          }}
           data-testid="issues-filter-clear"
         >
           <X className="icon-xs" />
@@ -267,35 +288,62 @@ export function IssueFilterBar({
   );
 }
 
-/** Issue types: GitHub names their colors (`RED`), so the dot uses a theme class, not a hex. */
-function IssueTypeFilter({
-  types,
-  selected,
-  onChange,
-  disabled,
+/**
+ * The search box. Typing filters the loaded issues at once, by any part of a
+ * word (the tab does that with `text`); Enter asks GitHub for the words, so
+ * every issue of the repository is searched. There a part of a word is found in titles only; the body and comments match whole words.
+ */
+function IssueSearchInput({
+  text,
+  onTextChange,
+  submitted,
+  onSubmit,
 }: {
-  types: IssueFilterOptions['types'];
-  selected: string[];
-  onChange: (next: string[]) => void;
-  disabled: boolean;
+  text: string;
+  onTextChange: (next: string) => void;
+  /** The words GitHub was asked for (the `search` filter). */
+  submitted: string;
+  onSubmit: (search: string) => void;
 }) {
   const { t } = useTranslation();
-  const options: MultiSelectOption[] = types.map((type) => ({
-    value: type.name,
-    label: type.name,
-    dotClassName: TYPE_DOT_CLASS.get(type.color) ?? 'bg-muted-foreground',
-  }));
+  const clear = () => {
+    onTextChange('');
+    if (submitted) onSubmit('');
+  };
   return (
-    <FilterMultiSelect
-      icon={<Layers className="icon-xs opacity-70" />}
-      label={t('review.issues.filter.types', 'Types')}
-      options={options}
-      selected={selected}
-      onChange={onChange}
-      searchPlaceholder={t('review.issues.filter.searchTypes', 'Search types…')}
-      emptyText={t('review.issues.filter.noTypes', 'No types')}
-      disabled={disabled}
-      testId="issues-filter-types"
-    />
+    <div className="border-input flex h-6 w-44 items-center gap-1.5 rounded-md border px-2">
+      <Search className="icon-xs text-muted-foreground shrink-0" />
+      <Input
+        variant="bare"
+        textSize="xs"
+        value={text}
+        onChange={(e) => onTextChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            onSubmit(text.trim());
+          } else if (e.key === 'Escape' && text) {
+            e.preventDefault();
+            clear();
+          }
+        }}
+        placeholder={t('review.issues.searchPlaceholder', 'Search issues…')}
+        aria-label={t('review.issues.searchPlaceholder', 'Search issues…')}
+        title={t('review.issues.searchHint', 'Enter searches every issue on GitHub')}
+        className="min-w-0 flex-1"
+        data-testid="issues-search"
+      />
+      {text && (
+        <button
+          type="button"
+          onClick={clear}
+          aria-label={t('common.clear', 'Clear')}
+          className="text-muted-foreground hover:text-foreground flex shrink-0"
+          data-testid="issues-search-clear"
+        >
+          <X className="icon-xs" />
+        </button>
+      )}
+    </div>
   );
 }

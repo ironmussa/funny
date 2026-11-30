@@ -3,8 +3,7 @@ import { CircleDot, Workflow, X, Zap, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchFilterPicker } from '@/components/BranchFilterPicker';
-import { FilterMultiSelect, type MultiSelectOption } from '@/components/ui/filter-multi-select';
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
+import { FilterMenu, type MultiSelectOption } from '@/components/ui/filter-menu';
 import {
   EMPTY_ACTION_RUN_FILTERS,
   hasActiveActionRunFilters,
@@ -73,7 +72,7 @@ export function ActionsFilters({
   return (
     <div
       // Only the filters scroll sideways; refresh, the GitHub link and the count stay in view.
-      className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto *:shrink-0"
+      className="flex min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden *:shrink-0"
       data-testid="actions-filter-bar"
     >
       <BranchFilterPicker
@@ -83,57 +82,63 @@ export function ActionsFilters({
         currentBranch={currentBranch}
         testId="actions-filter-branch"
       />
-      <Select
-        value={filters.status}
-        // SAFETY: value comes from this Select, whose items are only the STATUSES.
-        onValueChange={(value) => set({ status: value as ActionRunStatusFilter })}
-      >
-        <SelectTrigger size="xs" className="w-auto" data-testid="actions-filter-status">
-          <CircleDot className="icon-xs opacity-70" />
-          <span>{statusLabels[filters.status]}</span>
-        </SelectTrigger>
-        <SelectContent>
-          {STATUSES.map((status) => (
-            <SelectItem
-              key={status}
-              value={status}
-              textSize="xs"
-              data-testid={`actions-filter-status-${status}`}
-            >
-              {statusLabels[status]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <FilterMultiSelect
-        icon={<Workflow className="icon-xs opacity-70" />}
-        label={t('review.actions.filter.workflow', 'Workflow')}
-        options={optionsOf(runs.map((run) => run.name))}
-        selected={filters.workflows}
-        onChange={(workflows) => set({ workflows })}
-        searchPlaceholder={t('review.actions.filter.searchWorkflows', 'Search workflows…')}
-        emptyText={t('review.actions.filter.noWorkflows', 'No workflows')}
-        testId="actions-filter-workflow"
-      />
-      <FilterMultiSelect
-        icon={<Zap className="icon-xs opacity-70" />}
-        label={t('review.actions.filter.event', 'Event')}
-        options={optionsOf(runs.map((run) => run.event))}
-        selected={filters.events}
-        onChange={(events) => set({ events })}
-        searchPlaceholder={t('review.actions.filter.searchEvents', 'Search events…')}
-        emptyText={t('review.actions.filter.noEvents', 'No events')}
-        testId="actions-filter-event"
-      />
-      <FilterMultiSelect
-        icon={<User className="icon-xs opacity-70" />}
-        label={t('review.actions.filter.actor', 'Actor')}
-        options={actorOptions(runs)}
-        selected={filters.actors}
-        onChange={(actors) => set({ actors })}
-        searchPlaceholder={t('review.actions.filter.searchActors', 'Search users…')}
-        emptyText={t('review.actions.filter.noActors', 'No users')}
-        testId="actions-filter-actor"
+      <FilterMenu
+        testId="actions-filters"
+        sections={[
+          {
+            kind: 'single',
+            testId: 'actions-filter-status',
+            icon: <CircleDot className="icon-xs" />,
+            label: t('review.actions.filter.state', 'State'),
+            value: filters.status,
+            defaultValue: 'all',
+            choices: STATUSES.map((status) => ({
+              value: status,
+              label: statusLabels[status],
+              testId: `actions-filter-status-${status}`,
+            })),
+            onChange: (value) => {
+              const status = STATUSES.find((s) => s === value);
+              if (status) set({ status });
+            },
+          },
+          {
+            kind: 'multi',
+            testId: 'actions-filter-workflow',
+            icon: <Workflow className="icon-xs" />,
+            label: t('review.actions.filter.workflow', 'Workflow'),
+            anyLabel: t('filters.all', 'All'),
+            options: optionsOf(runs.map((run) => run.name)),
+            selected: filters.workflows,
+            onChange: (workflows) => set({ workflows }),
+            searchPlaceholder: t('review.actions.filter.searchWorkflows', 'Search workflows…'),
+            emptyText: t('review.actions.filter.noWorkflows', 'No workflows'),
+          },
+          {
+            kind: 'multi',
+            testId: 'actions-filter-event',
+            icon: <Zap className="icon-xs" />,
+            label: t('review.actions.filter.event', 'Event'),
+            anyLabel: t('filters.any', 'Any'),
+            options: optionsOf(runs.map((run) => run.event)),
+            selected: filters.events,
+            onChange: (events) => set({ events }),
+            searchPlaceholder: t('review.actions.filter.searchEvents', 'Search events…'),
+            emptyText: t('review.actions.filter.noEvents', 'No events'),
+          },
+          {
+            kind: 'multi',
+            testId: 'actions-filter-actor',
+            icon: <User className="icon-xs" />,
+            label: t('review.actions.filter.actor', 'Actor'),
+            anyLabel: t('filters.anyone', 'Anyone'),
+            options: actorOptions(runs),
+            selected: filters.actors,
+            onChange: (actors) => set({ actors }),
+            searchPlaceholder: t('review.actions.filter.searchActors', 'Search users…'),
+            emptyText: t('review.actions.filter.noActors', 'No users'),
+          },
+        ]}
       />
       {hasActiveActionRunFilters(filters) && (
         <button

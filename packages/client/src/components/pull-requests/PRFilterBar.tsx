@@ -1,9 +1,14 @@
 import type { PRFilterOptions, PRSortKey } from '@funny/shared';
-import { ArrowUpDown, CircleDot, Tag, User, UserCheck, Eye, X } from 'lucide-react';
+import { CircleDot, Tag, User, UserCheck, Eye, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FilterMultiSelect, type MultiSelectOption } from '@/components/ui/filter-multi-select';
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
+import {
+  FilterMenu,
+  SortMenu,
+  type FilterSection,
+  type MultiSelectOption,
+} from '@/components/ui/filter-menu';
 import { cn } from '@/lib/utils';
 
 /** The full set of PR filter/sort state owned by the parent. */
@@ -103,99 +108,109 @@ export function PRFilterBar({
 
   const usersDisabled = optionsLoading || userOptions.length === 0;
   const anyActive = hasActivePRFilters(value);
+  const searchUsers = t('review.pullRequests.filter.searchUsers', 'Search users…');
+  const noUsers = t('review.pullRequests.filter.noUsers', 'No users');
+  const anyone = t('filters.anyone', 'Anyone');
+
+  const userSection = (
+    testId: string,
+    icon: ReactNode,
+    label: string,
+    key: 'authors' | 'assignees' | 'reviewers',
+  ): FilterSection => ({
+    kind: 'multi',
+    testId,
+    icon,
+    label,
+    anyLabel: anyone,
+    options: userOptions,
+    selected: value[key],
+    onChange: (next) => onChange({ ...value, [key]: next }),
+    searchPlaceholder: searchUsers,
+    emptyText: noUsers,
+    disabled: usersDisabled,
+  });
+
+  const sections: FilterSection[] = [
+    ...(showState
+      ? [
+          {
+            kind: 'single',
+            testId: 'prs-state-trigger',
+            icon: <CircleDot className="icon-xs" />,
+            label: t('review.pullRequests.filter.state', 'State'),
+            value: state,
+            // The list opens on open pull requests.
+            defaultValue: 'open',
+            choices: STATE_KEYS.map((s) => ({
+              value: s,
+              label: stateLabel(s),
+              testId: `prs-filter-${s}`,
+            })),
+            onChange: (next) => {
+              const picked = STATE_KEYS.find((s) => s === next);
+              if (picked) onStateChange(picked);
+            },
+          } satisfies FilterSection,
+        ]
+      : []),
+    {
+      kind: 'multi',
+      testId: 'prs-filter-labels',
+      icon: <Tag className="icon-xs" />,
+      label: t('review.pullRequests.filter.labels', 'Labels'),
+      anyLabel: t('filters.any', 'Any'),
+      options: labelOptions,
+      selected: value.labels,
+      onChange: (labels) => onChange({ ...value, labels }),
+      searchPlaceholder: t('review.pullRequests.filter.searchLabels', 'Search labels…'),
+      emptyText: t('review.pullRequests.filter.noLabels', 'No labels'),
+      disabled: optionsLoading || labelOptions.length === 0,
+    },
+    userSection(
+      'prs-filter-author',
+      <User className="icon-xs" />,
+      t('review.pullRequests.filter.author', 'Author'),
+      'authors',
+    ),
+    userSection(
+      'prs-filter-assignee',
+      <UserCheck className="icon-xs" />,
+      t('review.pullRequests.filter.assignee', 'Assignee'),
+      'assignees',
+    ),
+    userSection(
+      'prs-filter-reviewer',
+      <Eye className="icon-xs" />,
+      t('review.pullRequests.filter.reviewer', 'Reviewer'),
+      'reviewers',
+    ),
+  ];
 
   return (
     <div
       className={cn(
         // One line that scrolls sideways when the pane is narrow, like the History filters.
-        'flex items-center gap-1.5 overflow-x-auto *:shrink-0',
+        'flex items-center gap-1.5 overflow-x-auto overflow-y-hidden *:shrink-0',
         showBorder && 'border-sidebar-border border-b px-2 py-1.5',
         className,
       )}
       data-testid="prs-filter-bar"
     >
-      {showState && (
-        <Select
-          value={state}
-          // SAFETY: v comes from this Select, whose items are only STATE_KEYS, a PRStateFilter[].
-          onValueChange={(v) => onStateChange(v as PRStateFilter)}
-        >
-          <SelectTrigger size="xs" className="w-auto" data-testid="prs-state-trigger">
-            <CircleDot className="icon-xs opacity-70" />
-            <span>{stateLabel(state)}</span>
-          </SelectTrigger>
-          <SelectContent>
-            {STATE_KEYS.map((s) => (
-              <SelectItem key={s} value={s} textSize="xs" data-testid={`prs-filter-${s}`}>
-                {stateLabel(s)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-
-      <Select
+      <SortMenu
+        testId="prs-sort-trigger"
         value={value.sort}
-        // SAFETY: v comes from this Select, whose items are only SORT_KEYS, a PRSortKey[].
-        onValueChange={(v) => onChange({ ...value, sort: v as PRSortKey })}
-      >
-        <SelectTrigger size="xs" className="w-auto" data-testid="prs-sort-trigger">
-          <ArrowUpDown className="icon-xs opacity-70" />
-          <span>{sortLabel(value.sort)}</span>
-        </SelectTrigger>
-        <SelectContent>
-          {SORT_KEYS.map((key) => (
-            <SelectItem key={key} value={key} textSize="xs" data-testid={`prs-sort-${key}`}>
-              {sortLabel(key)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <FilterMultiSelect
-        icon={<Tag className="icon-xs opacity-70" />}
-        label={t('review.pullRequests.filter.labels', 'Labels')}
-        options={labelOptions}
-        selected={value.labels}
-        onChange={(labels) => onChange({ ...value, labels })}
-        searchPlaceholder={t('review.pullRequests.filter.searchLabels', 'Search labels…')}
-        emptyText={t('review.pullRequests.filter.noLabels', 'No labels')}
-        disabled={optionsLoading || labelOptions.length === 0}
-        testId="prs-filter-labels"
+        choices={SORT_KEYS.map((key) => ({
+          value: key,
+          label: sortLabel(key),
+          testId: `prs-sort-${key}`,
+        }))}
+        onChange={(next) => {
+          const sort = SORT_KEYS.find((key) => key === next);
+          if (sort) onChange({ ...value, sort });
+        }}
       />
-      <FilterMultiSelect
-        icon={<User className="icon-xs opacity-70" />}
-        label={t('review.pullRequests.filter.author', 'Author')}
-        options={userOptions}
-        selected={value.authors}
-        onChange={(authors) => onChange({ ...value, authors })}
-        searchPlaceholder={t('review.pullRequests.filter.searchUsers', 'Search users…')}
-        emptyText={t('review.pullRequests.filter.noUsers', 'No users')}
-        disabled={usersDisabled}
-        testId="prs-filter-author"
-      />
-      <FilterMultiSelect
-        icon={<UserCheck className="icon-xs opacity-70" />}
-        label={t('review.pullRequests.filter.assignee', 'Assignee')}
-        options={userOptions}
-        selected={value.assignees}
-        onChange={(assignees) => onChange({ ...value, assignees })}
-        searchPlaceholder={t('review.pullRequests.filter.searchUsers', 'Search users…')}
-        emptyText={t('review.pullRequests.filter.noUsers', 'No users')}
-        disabled={usersDisabled}
-        testId="prs-filter-assignee"
-      />
-      <FilterMultiSelect
-        icon={<Eye className="icon-xs opacity-70" />}
-        label={t('review.pullRequests.filter.reviewer', 'Reviewer')}
-        options={userOptions}
-        selected={value.reviewers}
-        onChange={(reviewers) => onChange({ ...value, reviewers })}
-        searchPlaceholder={t('review.pullRequests.filter.searchUsers', 'Search users…')}
-        emptyText={t('review.pullRequests.filter.noUsers', 'No users')}
-        disabled={usersDisabled}
-        testId="prs-filter-reviewer"
-      />
+      <FilterMenu testId="prs-filters" sections={sections} />
 
       {anyActive && (
         <button

@@ -2,10 +2,11 @@ import type { EnrichedGitHubIssue } from '@funny/shared';
 import { MAX_ISSUES_PER_SEND } from '@funny/shared/contracts/factory';
 import { MAX_ISSUES_PER_DELETE } from '@funny/shared/contracts/github-issues';
 import type { TFunction } from 'i18next';
-import { CircleCheck, CircleDot, MessageSquare } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { CircleCheck, CircleDot } from 'lucide-react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssueLabelBadges, IssueLinkBadges } from '@/components/IssueBadges';
 import { IssueChip } from '@/components/IssueChip';
@@ -36,6 +37,7 @@ import {
 } from '@/components/review-pane/TabToolbar';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { EmptyState } from '@/components/ui/empty-state';
+import { HighlightText } from '@/components/ui/highlight-text';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
@@ -47,6 +49,7 @@ import { useResettableState } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { buildIssueThreadPrompt } from '@/lib/build-issue-thread-prompt';
 import { createClientLogger } from '@/lib/client-logger';
+import { issueMatchesText, issueTitleHighlights } from '@/lib/issue-text-match';
 import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/ui-store';
@@ -100,6 +103,8 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
   const [filters, setFilters] = useResettableState<IssueFilterState>(EMPTY_ISSUE_FILTERS, [
     projectId,
   ]);
+  // What is typed in the search box: filters the loaded issues until Enter sends it to GitHub.
+  const [searchText, setSearchText] = useResettableState('', [projectId]);
   const filterOptions = useIssueFilterOptions(projectId, !!visible);
   const [selectedIssue, setSelectedIssue] = useState<EnrichedGitHubIssue | null>(null);
   const factory = useIssueFactory(projectId);
@@ -124,7 +129,19 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
     errorFallback: t('issues.error', 'Failed to load issues'),
   });
   const { repoInfo } = list;
-  const selection = useIssueSelection(list.items, factory, [projectId, state, filters]);
+  // GitHub was already asked for these words: its answer is the list, matched in the body too.
+  const localText = searchText.trim() === filters.search.trim() ? '' : searchText;
+  const shownIssues = useMemo(() => {
+    // A search's first page carries the issues found by title, which a later
+    // page of GitHub's own results can bring again.
+    const seen = new Set<number>();
+    return list.items.filter((issue) => {
+      if (seen.has(issue.number)) return false;
+      seen.add(issue.number);
+      return !localText || issueMatchesText(issue, localText);
+    });
+  }, [list.items, localText]);
+  const selection = useIssueSelection(shownIssues, factory, [projectId, state, filters, localText]);
 
   const handleCreateThread = useCallback(
     (issue: EnrichedGitHubIssue) => {
@@ -157,47 +174,54 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
         loading={list.loading}
         onRefresh={list.refresh}
         repoInfo={repoInfo}
-        count={list.items.length}
+        count={shownIssues.length}
+        filters={
+          // While issues are selected, their actions take the filters' place.
+          selection.selected.length > 0 ? (
+            <IssuesSelectionBar
+              projectId={projectId}
+              factory={factory}
+              selected={selection.selected}
+              sendable={selection.sendable}
+              labelsOf={(n) =>
+                list.items.find((issue) => issue.number === n)?.labels.map((label) => label.name) ??
+                []
+              }
+              onSent={selection.leave}
+              onDeleted={(deleted) => {
+                selection.leave(deleted);
+                if (deleted.length > 0) list.refresh();
+              }}
+              onClear={selection.clear}
+              leading={<IssuesSelectAll selection={selection} />}
+            />
+          ) : (
+            <IssueFilterBar
+              value={filters}
+              onChange={setFilters}
+              options={filterOptions.options}
+              optionsLoading={filterOptions.loading}
+              state={state}
+              onStateChange={setState}
+              leading={<IssuesSelectAll selection={selection} />}
+              searchText={searchText}
+              onSearchTextChange={setSearchText}
+            />
+          )
+        }
       />
-      {/* While issues are selected, their actions take the filters' place. */}
-      {selection.selected.length > 0 ? (
-        <IssuesSelectionBar
-          projectId={projectId}
-          factory={factory}
-          selected={selection.selected}
-          sendable={selection.sendable}
-          labelsOf={(n) =>
-            list.items.find((issue) => issue.number === n)?.labels.map((label) => label.name) ?? []
-          }
-          onSent={selection.leave}
-          onDeleted={(deleted) => {
-            selection.leave(deleted);
-            if (deleted.length > 0) list.refresh();
-          }}
-          onClear={selection.clear}
-          leading={<IssuesSelectAll selection={selection} />}
-        />
-      ) : (
-        <IssueFilterBar
-          value={filters}
-          onChange={setFilters}
-          options={filterOptions.options}
-          optionsLoading={filterOptions.loading}
-          state={state}
-          onStateChange={setState}
-          leading={<IssuesSelectAll selection={selection} />}
-        />
-      )}
       <IssuesBody
         projectId={projectId}
         factory={factory}
         selected={selection.selected}
         onToggle={selection.toggle}
-        issues={list.items}
+        issues={shownIssues}
         loading={list.loading}
+        typedSearch={localText.trim()}
+        highlight={searchText.trim()}
         error={list.error}
         state={state}
-        filtered={hasActiveIssueFilters(filters)}
+        filtered={hasActiveIssueFilters(filters) || localText.trim() !== ''}
         activeLabels={filters.labels}
         onToggleLabel={toggleLabel}
         hasMore={list.hasMore}
@@ -224,16 +248,20 @@ function IssuesToolbar({
   onRefresh,
   repoInfo,
   count,
+  filters,
 }: {
   loading: boolean;
   onRefresh: () => void;
   repoInfo: { owner: string; repo: string } | null;
   count: number;
+  /** First on the line: the filters, or the selection's actions while issues are selected. */
+  filters?: ReactNode;
 }) {
   const { t } = useTranslation();
 
   return (
     <TabToolbar data-testid="issues-toolbar">
+      {filters}
       <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="issues-refresh" />
 
       {repoInfo && (
@@ -278,6 +306,8 @@ function IssuesBody({
   error,
   state,
   filtered,
+  typedSearch,
+  highlight,
   activeLabels,
   onToggleLabel,
   hasMore,
@@ -294,6 +324,10 @@ function IssuesBody({
   state: IssueState;
   /** A filter is set: the empty state says no issue matches, not that there are none. */
   filtered: boolean;
+  /** Typed search words not yet sent to GitHub: the empty state says Enter searches them. */
+  typedSearch: string;
+  /** The search words, marked in each title. */
+  highlight: string;
   /** Labels currently filtered on, so a row's active label chips show pressed. */
   activeLabels: readonly string[];
   /** Toggle a label in the Labels filter when its chip on a row is clicked. */
@@ -317,11 +351,22 @@ function IssuesBody({
     return <IssuesError error={error} />;
   }
   if (issues.length === 0) {
-    return <EmptyState icon={CircleDot} title={emptyIssuesTitle(t, filtered, state)} />;
+    return (
+      <EmptyState
+        icon={CircleDot}
+        title={emptyIssuesTitle(t, filtered, state)}
+        description={
+          typedSearch
+            ? t('review.issues.searchEnterHint', 'Press Enter to search every issue on GitHub')
+            : undefined
+        }
+      />
+    );
   }
   return (
     <IssuesList
       projectId={projectId}
+      highlight={highlight}
       factory={factory}
       selected={selected}
       onToggle={onToggle}
@@ -426,6 +471,7 @@ function IssuesSelectAll({ selection }: { selection: IssueSelection }) {
 /** The issues, plus their state in the caller's factory and their selection checkbox. */
 function IssuesList({
   projectId,
+  highlight,
   factory,
   selected,
   onToggle,
@@ -438,6 +484,7 @@ function IssuesList({
   onOpenIssue,
 }: {
   projectId: string;
+  highlight: string;
   factory: IssueFactory;
   selected: number[];
   onToggle: (issueNumber: number) => void;
@@ -460,6 +507,7 @@ function IssuesList({
             <IssueRow
               key={issue.number}
               projectId={projectId}
+              highlight={highlight}
               issue={issue}
               now={now}
               factory={factory}
@@ -495,6 +543,7 @@ function IssueStateIcon({ state, className }: { state: string; className?: strin
 
 function IssueRow({
   projectId,
+  highlight,
   issue,
   now,
   factory,
@@ -505,6 +554,7 @@ function IssueRow({
   onToggleLabel,
 }: {
   projectId: string;
+  highlight: string;
   issue: EnrichedGitHubIssue;
   now: number;
   factory: IssueFactory;
@@ -516,6 +566,10 @@ function IssueRow({
 }) {
   const { t } = useTranslation();
   const factoryRun = factory.active ? factory.latestRun.get(issue.number) : undefined;
+  const titleRanges = useMemo(
+    () => issueTitleHighlights(issue.title, highlight),
+    [issue.title, highlight],
+  );
   return (
     <div
       // Multi-line row: the state icon stays by the title's first line.
@@ -534,7 +588,7 @@ function IssueRow({
         <IssueStateIcon state={issue.state} className="icon-sm mt-[3px] shrink-0" />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {/* As on GitHub: the title, its labels right after it on the same line… */}
+        {/* The title on its own line… */}
         <p className="min-w-0 leading-5">
           <button
             type="button"
@@ -545,21 +599,10 @@ function IssueRow({
             )}
             data-testid={`issue-title-${issue.number}`}
           >
-            {issue.title}
+            <HighlightText text={issue.title} ranges={titleRanges} />
           </button>
-          {issue.labels.length > 0 && (
-            <span data-testid={`issue-tags-${issue.number}`}>
-              <IssueLabelBadges
-                issue={issue}
-                plain
-                className="ml-1 align-middle"
-                activeLabels={activeLabels}
-                onLabelClick={onToggleLabel}
-              />
-            </span>
-          )}
         </p>
-        {/* …then the number (the thread list's chip), who opened it and when. */}
+        {/* …then the number (the thread list's chip), who opened it and when, and its labels right after. */}
         <div
           className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs"
           data-testid={`issue-meta-${issue.number}`}
@@ -572,16 +615,42 @@ function IssueRow({
             showStateIcon={false}
             data-testid={`issue-number-${issue.number}`}
           />
-          <span>
-            {issue.user
-              ? t('issues.openedBy', '{{author}} opened {{time}} ago', {
-                  author: issue.user.login,
-                  time: timeAgo(issue.created_at, now),
-                })
-              : t('issues.opened', 'opened {{time}} ago', {
-                  time: timeAgo(issue.created_at, now),
-                })}
+          <span className="flex min-w-0 items-center gap-1">
+            {issue.user ? (
+              <Trans
+                i18nKey="issues.openedBy"
+                defaults="<author/> opened {{time}} ago"
+                values={{ time: timeAgo(issue.created_at, now) }}
+                components={{
+                  author: (
+                    <AuthorBadge
+                      name={issue.user.login}
+                      avatarUrl={issue.user.avatar_url}
+                      githubLogin={issue.user.login}
+                      className="shrink-0"
+                    />
+                  ),
+                }}
+              />
+            ) : (
+              t('issues.opened', 'opened {{time}} ago', {
+                time: timeAgo(issue.created_at, now),
+              })
+            )}
           </span>
+          {issue.labels.length > 0 && (
+            <span
+              className="flex flex-wrap items-center gap-1"
+              data-testid={`issue-tags-${issue.number}`}
+            >
+              <IssueLabelBadges
+                issue={issue}
+                plain
+                activeLabels={activeLabels}
+                onLabelClick={onToggleLabel}
+              />
+            </span>
+          )}
         </div>
         {/* funny's own: the linked branch and pull request… */}
         <div
@@ -604,19 +673,6 @@ function IssueRow({
           </div>
         )}
       </div>
-
-      {issue.comments > 0 && (
-        <button
-          type="button"
-          onClick={() => onOpen(issue)}
-          className="text-muted-foreground hover:text-primary flex shrink-0 cursor-pointer items-center gap-1 pt-0.5 text-xs transition-colors"
-          aria-label={t('issues.commentCount', '{{count}} comments', { count: issue.comments })}
-          data-testid={`issue-comments-${issue.number}`}
-        >
-          <MessageSquare className="icon-sm" />
-          {issue.comments}
-        </button>
-      )}
     </div>
   );
 }

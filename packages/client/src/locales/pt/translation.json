@@ -524,7 +524,8 @@
         "noTypes": "Nenhum tipo",
         "clear": "Limpar",
         "filterByLabel": "Filtrar pela etiqueta “{{label}}”",
-        "removeLabelFilter": "Remover o filtro da etiqueta “{{label}}”"
+        "removeLabelFilter": "Remover o filtro da etiqueta “{{label}}”",
+        "state": "Estado"
       },
       "sort": {
         "newest": "Mais recentes",
@@ -532,7 +533,10 @@
         "recentlyUpdated": "Atualizadas recentemente",
         "leastRecentlyUpdated": "Atualizadas há mais tempo",
         "mostCommented": "Mais comentadas"
-      }
+      },
+      "searchPlaceholder": "Buscar issues…",
+      "searchHint": "Enter busca em todas as issues do GitHub",
+      "searchEnterHint": "Pressione Enter para buscar em todas as issues do GitHub"
     },
     "progress": {
       "description": "Progresso da operação git",
@@ -646,7 +650,9 @@
     "focusIncludePendingHint": "Branches que saíram dela e ainda não voltaram com merge.",
     "clearFocus": "Parar de focar esta branch",
     "focusOnBranch": "Focar {{branch}}",
-    "pullBranchFromOrigin": "Pull de {{branch}} a partir de origin"
+    "pullBranchFromOrigin": "Pull de {{branch}} a partir de origin",
+    "branches": "Branches",
+    "syncStatus": "Status"
   },
   "settings": {
     "title": "Configurações",
@@ -1777,7 +1783,7 @@
       "unassigned": "removeu a atribuição de",
       "commitReferenced": "adicionou um commit que referencia esta issue"
     },
-    "openedBy": "{{author}} abriu há {{time}}",
+    "openedBy": "<author/> abriu há {{time}}",
     "opened": "aberta há {{time}}",
     "commentCount_one": "{{count}} comentário",
     "commentCount_other": "{{count}} comentários"
@@ -2644,5 +2650,13 @@
     "clipboardUnavailable": "Este navegador não consegue copiar imagens.",
     "frameAttached": "Tela anexada à sua próxima mensagem",
     "noComposer": "Abra um thread para anexar a tela a ele."
+  },
+  "filters": {
+    "filters": "Filtros",
+    "sort": "Ordenar",
+    "anyone": "Qualquer pessoa",
+    "any": "Qualquer",
+    "all": "Todos",
+    "allProjects": "Todos os projetos"
   }
 }

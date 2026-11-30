@@ -194,6 +194,7 @@ describe('ActionsTab', () => {
     renderTab();
     await flushAsyncUpdates();
 
+    fireEvent.click(screen.getByTestId('actions-filters'));
     await pickOption('actions-filter-status', 'actions-filter-status-failed');
     await flushAsyncUpdates();
     expect(screen.queryByTestId('actions-run-1')).toBeNull();
@@ -202,7 +203,8 @@ describe('ActionsTab', () => {
     expect(screen.getByTestId('actions-count')).toHaveTextContent('1/3');
 
     fireEvent.click(screen.getByTestId('actions-filter-clear'));
-    fireEvent.click(screen.getByTestId('actions-filter-event'));
+    fireEvent.click(screen.getByTestId('actions-filters'));
+    fireEvent.click(await screen.findByTestId('actions-filter-event'));
     fireEvent.click(await screen.findByTestId('actions-filter-event-option-schedule'));
     await flushAsyncUpdates();
     expect(screen.queryByTestId('actions-run-1')).toBeNull();

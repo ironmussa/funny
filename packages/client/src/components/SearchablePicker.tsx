@@ -62,12 +62,12 @@ function DefaultPickerTrigger({
       {title ? (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="truncate font-mono">{displayValue}</span>
+            <span className="min-w-0 flex-1 truncate text-left font-mono">{displayValue}</span>
           </TooltipTrigger>
           <TooltipContent variant="mono">{title}</TooltipContent>
         </Tooltip>
       ) : (
-        <span className="truncate font-mono">{displayValue}</span>
+        <span className="min-w-0 flex-1 truncate text-left font-mono">{displayValue}</span>
       )}
       <ChevronDown className="icon-xs shrink-0 opacity-60" />
     </button>

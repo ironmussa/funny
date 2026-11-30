@@ -154,35 +154,33 @@ export function IssuesSelectionBar({
 
   return (
     <div
-      className="border-sidebar-border flex flex-col gap-1.5 border-b px-2 py-1.5 text-xs"
+      // Takes the filters' place on the tab's toolbar line.
+      className="flex min-w-0 items-center gap-1.5 overflow-x-auto text-xs *:shrink-0"
       data-testid="issues-selection-bar"
     >
-      <div className="flex min-h-6 items-center gap-1.5">
-        {leading}
-        <span className="text-muted-foreground" data-testid="issues-selection-count">
-          {t('issues.selectedCount', { count: selected.length })}
-        </span>
-        <Button variant="muted" size="xs" onClick={onClear} data-testid="issues-selection-clear">
-          {t('issues.clearSelection')}
-        </Button>
-        <div className="min-w-0 flex-1" />
-        <SendToFactoryButton
-          sendOff={sendOff}
-          sendableCount={sendable.length}
-          selectedCount={selected.length}
-          onSend={() => setSending(true)}
-        />
-        <Button
-          variant="destructive"
-          size="xs"
-          onClick={() => setConfirming(true)}
-          disabled={deleting}
-          data-testid="issues-selection-delete"
-        >
-          <Trash2 className="icon-xs" />
-          {t('issues.delete')}
-        </Button>
-      </div>
+      {leading}
+      <span className="text-muted-foreground" data-testid="issues-selection-count">
+        {t('issues.selectedCount', { count: selected.length })}
+      </span>
+      <Button variant="muted" size="xs" onClick={onClear} data-testid="issues-selection-clear">
+        {t('issues.clearSelection')}
+      </Button>
+      <SendToFactoryButton
+        sendOff={sendOff}
+        sendableCount={sendable.length}
+        selectedCount={selected.length}
+        onSend={() => setSending(true)}
+      />
+      <Button
+        variant="destructive"
+        size="xs"
+        onClick={() => setConfirming(true)}
+        disabled={deleting}
+        data-testid="issues-selection-delete"
+      >
+        <Trash2 className="icon-xs" />
+        {t('issues.delete')}
+      </Button>
       {factory.settings && sendable.length > 0 && (
         <IssuesFactorySendDialog
           open={sending}

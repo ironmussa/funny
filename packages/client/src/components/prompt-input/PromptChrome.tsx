@@ -172,11 +172,20 @@ interface PromptInputFrameProps {
   overlays?: React.ReactNode;
 }
 
-/** Outer padding / max-width wrappers (tighter for the new-thread composer). */
+/**
+ * Outer padding / max-width wrappers (tighter for the new-thread composer, and
+ * at the bottom of a grid cell, `data-grid-cell`, where the cell's border
+ * already closes the column).
+ */
 export function PromptInputFrame({ isNewThread, children, overlays }: PromptInputFrameProps) {
   return (
     <div className={cn(!isNewThread && 'px-3 sm:px-4')}>
-      <div className={cn('mx-auto w-full max-w-3xl min-w-0', isNewThread ? 'pb-0' : 'pb-4')}>
+      <div
+        className={cn(
+          'mx-auto w-full max-w-3xl min-w-0',
+          isNewThread ? 'pb-0' : 'pb-4 [[data-grid-cell]_&]:pb-1.5',
+        )}
+      >
         {children}
       </div>
       {overlays}

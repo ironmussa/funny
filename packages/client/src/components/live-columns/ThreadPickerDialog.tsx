@@ -9,6 +9,8 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { useLoadedThreadsIn } from '@/data/threads/hooks';
+import { useProjectScope } from '@/hooks/use-project-scope';
 import { useThreadsForProject } from '@/lib/thread-selectors';
 import { statusConfig } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
@@ -16,8 +18,11 @@ import { cn } from '@/lib/utils';
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Project whose threads are offered. */
-  projectId: string;
+  /**
+   * Project whose threads are offered. Without one, the loaded threads of the
+   * picked projects (the project scope; every project when none is picked).
+   */
+  projectId?: string;
   /** Called with the chosen thread id. */
   onSelect: (threadId: string) => void;
   /** Thread ids already placed in the grid — rendered with an "in grid" hint. */
@@ -25,8 +30,8 @@ interface Props {
 }
 
 /**
- * Modal thread picker for an empty grid cell. Lists the threads of a single
- * project so the user can load an existing thread into the cell instead of
+ * Modal thread picker for an empty grid cell. Lists the threads of one
+ * project (or of the project scope) so the user can load an existing thread into the cell instead of
  * creating a new one. Mirrors {@link ProjectPickerDialog}'s CommandDialog shape.
  */
 export function ThreadPickerDialog({
@@ -37,7 +42,10 @@ export function ThreadPickerDialog({
   gridThreadIds,
 }: Props) {
   const { t } = useTranslation();
-  const threads = useThreadsForProject(projectId);
+  const { projectIds } = useProjectScope();
+  const projectThreads = useThreadsForProject(projectId ?? '');
+  const scopedThreads = useLoadedThreadsIn(projectIds);
+  const threads = projectId ? projectThreads : scopedThreads;
 
   const commit = (threadId: string) => {
     onSelect(threadId);

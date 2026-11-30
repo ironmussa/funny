@@ -1634,6 +1634,7 @@
     "toggleSidebar": "Mostrar/ocultar sidebar",
     "projectSettings": "Abrir configuración del proyecto",
     "newThread": "Iniciar un nuevo hilo",
+    "newGridColumn": "Nueva columna en la grilla",
     "newScratchThread": "Iniciar un nuevo scratchpad",
     "nextThread": "Ir al siguiente hilo",
     "prevThread": "Ir al hilo anterior",

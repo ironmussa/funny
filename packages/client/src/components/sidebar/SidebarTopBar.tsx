@@ -1,6 +1,7 @@
-import { ArrowDownUp, Search } from 'lucide-react';
+import { ListFilter, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useGridToolbarSlot } from '@/components/live-columns/grid-toolbar-slot';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -25,20 +26,25 @@ const SORT_OPTIONS: ReadonlyArray<{ value: ActivitySort; labelKey: string; fallb
 ];
 
 /**
- * Top of the thread list: the search shortcut and the sort of the Activity
- * section. The project, the organization, the views, the preferences and the
- * user are in the global sidebar (openspec `composed-views`), and nothing
- * collapses the thread list.
+ * Top of the thread list: the grid view's controls (in the grid view), the
+ * search shortcut and the sort of the Activity section. The project, the
+ * organization, the views, the preferences and the user are in the global
+ * sidebar (openspec `composed-views`), and nothing collapses the thread list.
  */
 export function SidebarTopBar() {
   const { t } = useTranslation();
   const navigate = useStableNavigate();
   const sort = useActivitySortStore((s) => s.sort);
   const setSort = useActivitySortStore((s) => s.setSort);
+  const setGridToolbarSlot = useGridToolbarSlot((s) => s.setElement);
 
   return (
     <SidebarHeader>
-      <div className="flex items-center justify-end gap-0.5">
+      <div className="flex items-center gap-0.5">
+        {/* The grid view's controls (new column, grid size) are rendered here
+            by `LiveColumnsView`; empty in every other view. */}
+        <div ref={setGridToolbarSlot} className="mr-auto flex min-w-0 items-center" />
+
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -67,7 +73,7 @@ export function SidebarTopBar() {
                   data-testid="sidebar-sort"
                   aria-label={t('sidebar.sort', 'Sort')}
                 >
-                  <ArrowDownUp className="icon-base" />
+                  <ListFilter className="icon-base" />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>

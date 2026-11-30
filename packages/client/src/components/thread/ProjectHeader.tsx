@@ -35,11 +35,11 @@ interface ProjectHeaderProps {
   hideTimeline?: boolean;
   /**
    * Suppress the entire thread action cluster (preview, share,
-   * more). Used by the grid column header (`ThreadColumn`), where those
-   * actions are consolidated into the grid's view header bound to the selected
-   * thread. `trailing` (e.g. the per-cell remove button) is still rendered.
+   * more). `trailing` is still rendered.
    */
   hideActions?: boolean;
+  /** Mount the share dialog; see `ThreadHeaderActionsProps.shareDialog`. */
+  shareDialog?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
 }
@@ -47,6 +47,7 @@ interface ProjectHeaderProps {
 export const ProjectHeader = memo(function ProjectHeader({
   hideTimeline = false,
   hideActions = false,
+  shareDialog = true,
   leading,
   trailing,
 }: ProjectHeaderProps = {}) {
@@ -76,7 +77,11 @@ export const ProjectHeader = memo(function ProjectHeader({
             <div className="flex shrink-0 items-center gap-2">{trailing}</div>
           ) : null
         ) : (
-          <ThreadHeaderActions hideTimeline={hideTimeline} trailing={trailing} />
+          <ThreadHeaderActions
+            hideTimeline={hideTimeline}
+            trailing={trailing}
+            shareDialog={shareDialog}
+          />
         )}
       </div>
     </div>

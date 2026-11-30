@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 
 import { renderWithProviders } from '../../helpers/render';
 
@@ -23,7 +23,7 @@ mock.module('@/components/thread/NewThreadInput', () => ({
 const { EmptyGridCell } = await import('@/components/live-columns/EmptyGridCell');
 const { SCRATCH_PICK } = await import('@/components/live-columns/scratch-pick');
 
-const renderCell = (initialProjectId?: string) => {
+const renderCell = (initialProjectId?: string, onClose?: () => void) => {
   const onConsumePreset = mock(() => {});
   renderWithProviders(
     <EmptyGridCell
@@ -33,6 +33,7 @@ const renderCell = (initialProjectId?: string) => {
       initialProjectId={initialProjectId}
       onConsumePreset={onConsumePreset}
       onRequestPickProject={() => {}}
+      onClose={onClose}
     />,
   );
   return { onConsumePreset };
@@ -58,5 +59,23 @@ describe('EmptyGridCell presets', () => {
     expect(input).toHaveAttribute('data-scratch', 'true');
     expect(input).toHaveAttribute('data-project', '');
     expect(onConsumePreset).toHaveBeenCalled();
+  });
+});
+
+describe('EmptyGridCell close', () => {
+  test.each([
+    ['the choices', undefined],
+    ['a thread composer', 'p1'],
+    ['a scratch composer', SCRATCH_PICK],
+  ])('%s shows an X that closes the cell', (_label, preset) => {
+    const onClose = mock(() => {});
+    renderCell(preset, onClose);
+    fireEvent.click(screen.getByTestId('grid-empty-close-0'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('a cell that cannot close shows no X', () => {
+    renderCell('p1');
+    expect(screen.queryByTestId('grid-empty-close-0')).not.toBeInTheDocument();
   });
 });

@@ -1600,6 +1600,7 @@
     "toggleSidebar": "Mostrar/ocultar sidebar",
     "projectSettings": "Abrir configurações do projeto",
     "newThread": "Iniciar novo thread",
+    "newGridColumn": "Nova coluna na grade",
     "newScratchThread": "Iniciar novo scratchpad",
     "nextThread": "Ir para o próximo thread",
     "prevThread": "Ir para o thread anterior",

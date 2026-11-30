@@ -12,6 +12,7 @@ import {
 import {
   createColumnIds,
   insertColumnId,
+  isColumnEmpty,
   removeColumnId,
   resizeColumnIds,
   withInsertedColumn,
@@ -24,6 +25,7 @@ import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDial
 import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
+import { useGridThreadOpenerRegistration } from '@/components/live-columns/use-grid-thread-opener-registration';
 import { toast } from '@/components/ui/toast';
 import { fetchForThread } from '@/data/git-status/actions';
 import { useProjects } from '@/data/projects/hooks';
@@ -174,6 +176,8 @@ export function LiveColumnsView() {
     },
     [setGridSelectedThreadId],
   );
+  useGridThreadOpenerRegistration(setGridCells, setGridSelectedThreadId);
+
   const handleRemoveFromGrid = useCallback(
     (cellIndex: number) => {
       const updated = { ...gridCells };
@@ -186,12 +190,7 @@ export function LiveColumnsView() {
         return;
       }
 
-      const columnEmpty = Array.from({ length: gridRows }).every((_, r) => {
-        const idx = r * gridCols + col;
-        return !updated[String(idx)];
-      });
-
-      if (!columnEmpty) {
+      if (!isColumnEmpty(updated, col, gridCols, gridRows)) {
         setGridCells(updated);
         return;
       }
@@ -245,7 +244,14 @@ export function LiveColumnsView() {
     [pickerTarget, handleAddColumnWithProject, presetProjectInCell],
   );
   const openNewColumnPicker = useCallback(() => setPickerTarget({ kind: 'new-column' }), []);
-  useGridNewColumnShortcut(gridCols, openNewColumnPicker);
+  useGridNewColumnShortcut({
+    gridCols,
+    gridCells,
+    setGridCells,
+    openNewColumnPicker,
+    presetProjectInCell,
+    pickProjectForCell: (cellIndex) => setPickerTarget({ kind: 'cell', cellIndex }),
+  });
 
   const isDragging = useGridDragMonitor({
     gridCols,
@@ -262,7 +268,6 @@ export function LiveColumnsView() {
         gridRows={gridRows}
         setGridCols={setGridCols}
         setGridRows={setGridRows}
-        gridSelectedThreadId={gridSelectedThreadId}
         onNewColumn={openNewColumnPicker}
       />
 
@@ -311,6 +316,11 @@ export function LiveColumnsView() {
                           onConsumePreset={() => consumePreset(cellIndex)}
                           onRequestPickProject={() => setPickerTarget({ kind: 'cell', cellIndex })}
                           gridThreadIds={gridThreadIds}
+                          onClose={
+                            gridCols > 1 && isColumnEmpty(gridCells, c, gridCols, gridRows)
+                              ? () => handleRemoveFromGrid(cellIndex)
+                              : undefined
+                          }
                         />
                       </ThreadProvider>
                     )}

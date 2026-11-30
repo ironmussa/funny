@@ -1,3 +1,5 @@
+import type { GridCellAssignments } from '@/lib/grid-storage';
+
 /**
  * Drops column `col` from a cell-index → value map laid out with `oldCols`
  * columns, shifting the columns to its right one step left.
@@ -14,6 +16,16 @@ export function withoutColumn(assignments: Record<string, string>, col: number, 
       return [[String(oldRow * newCols + newCol), val] as const];
     }),
   );
+}
+
+/** True when no cell of column `col` (in a `cols` × `rows` grid) holds a value. */
+export function isColumnEmpty(
+  assignments: Record<string, string>,
+  col: number,
+  cols: number,
+  rows: number,
+): boolean {
+  return Array.from({ length: rows }).every((_, r) => !assignments[String(r * cols + col)]);
 }
 
 /**
@@ -60,4 +72,17 @@ export function removeColumnId(ids: string[], col: number): string[] {
 /** Inserts `id` at `insertIndex`, preserving the IDs of all other columns. */
 export function insertColumnId(ids: string[], insertIndex: number, id: string): string[] {
   return [...ids.slice(0, insertIndex), id, ...ids.slice(insertIndex)];
+}
+
+/**
+ * Where a thread opened from the thread list goes while the grid is shown: a
+ * thread already in a cell stays where it is (the caller selects it); any other
+ * thread takes the first cell, replacing the thread there.
+ */
+export function withThreadInFirstCell(
+  assignments: GridCellAssignments,
+  threadId: string,
+): GridCellAssignments {
+  if (Object.values(assignments).includes(threadId)) return assignments;
+  return { ...assignments, '0': threadId };
 }

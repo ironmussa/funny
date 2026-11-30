@@ -2,6 +2,7 @@ import type { Thread, ThreadStatus, GitStatusInfo } from '@funny/shared';
 import { useMemo, useCallback, useRef, useLayoutEffect, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
 import { ACTIVITY_LIMIT, selectActivityThreads } from '@/data/threads/views';
@@ -105,6 +106,8 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
   // ThreadItem is memo'd, so stable references prevent unnecessary re-renders.
   const handleSelect = useCallback(
     async (threadId: string, projectId: string) => {
+      // In the grid view the thread opens in the grid, not in the single view.
+      if (openThreadInGrid(threadId)) return;
       const thread = threadsRef.current.find((th) => th.id === threadId);
       // Expand/select project, kick hydration, and navigate — all via the one
       // facade. Falls back to a non-scratch target when the row isn't in the

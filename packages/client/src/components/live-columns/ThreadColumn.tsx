@@ -19,7 +19,12 @@ import { ThreadProvider } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
+import { useGridColumnFocus } from './grid-thread-opener';
+
 const log = createClientLogger('ThreadColumn');
+
+/** How long the column's flash lasts (`grid-column-flash` in globals.css). */
+const GRID_COLUMN_FLASH_MS = 1200;
 
 type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) => void;
 
@@ -49,8 +54,8 @@ export const ThreadColumn = memo(function ThreadColumn({
   const dragHandleRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Grid selection: the grid's consolidated header action bar + the global
-  // right pane act on the selected thread. Any pointer-down inside this column
+  // Grid selection: the global right pane (and the share dialog) act on the
+  // selected thread. Any pointer-down inside this column
   // selects it (capture phase, so inner handlers can't swallow it).
   const isSelected = useUIStore((s) => s.gridSelectedThreadId === threadId);
   const setGridSelectedThreadId = useUIStore((s) => s.setGridSelectedThreadId);
@@ -125,6 +130,35 @@ export const ThreadColumn = memo(function ThreadColumn({
     return () => window.removeEventListener('keydown', handler, true);
   }, [threadId, setSearchOpen]);
 
+  // Opened from the thread list: put the cursor in this column's prompt and
+  // flash its border. The prompt mounts with the conversation, a few frames
+  // after the payload loads, so look for it for a short while. The request is
+  // cleared when the flash is over (nonce-guarded, so a newer one survives).
+  const focusRequest = useGridColumnFocus((s) =>
+    s.request?.threadId === threadId ? s.request : null,
+  );
+  const flashNonce = focusRequest && !loading ? focusRequest.nonce : null;
+  useEffect(() => {
+    if (flashNonce === null) return;
+    log.info({ threadId }, 'grid.focus_column');
+    const deadline = performance.now() + 1000;
+    let frame = 0;
+    const focusPrompt = () => {
+      const editor = columnRef.current?.querySelector<HTMLElement>('[data-testid="prompt-editor"]');
+      if (editor) editor.focus();
+      else if (performance.now() < deadline) frame = requestAnimationFrame(focusPrompt);
+    };
+    frame = requestAnimationFrame(focusPrompt);
+    const timer = setTimeout(
+      () => useGridColumnFocus.getState().consume(flashNonce),
+      GRID_COLUMN_FLASH_MS,
+    );
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [flashNonce, threadId]);
+
   if (loading) {
     return (
       <div className="border-border flex min-h-0 flex-1 rounded-sm border">
@@ -151,6 +185,7 @@ export const ThreadColumn = memo(function ThreadColumn({
           isSelected && 'border-primary/25',
         )}
         data-testid={`grid-column-${threadId}`}
+        data-grid-cell
         data-selected={isSelected ? 'true' : undefined}
         onPointerDownCapture={selectThisColumn}
         onPointerEnter={() => {
@@ -160,10 +195,22 @@ export const ThreadColumn = memo(function ThreadColumn({
           isHoveredRef.current = false;
         }}
       >
+        {flashNonce !== null && (
+          <div
+            key={flashNonce}
+            aria-hidden
+            className="grid-column-flash pointer-events-none absolute inset-0 z-40 rounded-sm"
+            data-testid={`grid-column-flash-${threadId}`}
+          />
+        )}
+
         <div ref={dragHandleRef} className="shrink-0 cursor-grab active:cursor-grabbing">
+          {/* Each cell carries its own thread actions (preview, share, ⋮). Only the
+              selected cell mounts the share dialog: a pointer-down selects the cell
+              before its menu opens, so the dialog that opens is this cell's. */}
           <ProjectHeader
-            hideActions
             hideTimeline
+            shareDialog={isSelected}
             leading={
               <>
                 <GripVertical className="icon-xs text-muted-foreground shrink-0" />

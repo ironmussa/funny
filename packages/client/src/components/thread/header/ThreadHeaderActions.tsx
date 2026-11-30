@@ -29,6 +29,12 @@ import { ShareThreadDialog } from './ShareThreadDialog';
 export interface ThreadHeaderActionsProps {
   hideTimeline?: boolean;
   trailing?: ReactNode;
+  /**
+   * Mount the thread's share dialog (default true). Its open state is one flag
+   * in the UI store, so where several headers show at once (grid cells) only
+   * one of them may mount it, or every owned cell's dialog would open together.
+   */
+  shareDialog?: boolean;
 }
 
 /** The comments pane toggle, shown as an item of the "More actions" menu. */
@@ -91,6 +97,7 @@ function PreviewButton({
 export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
   renderMoreActions,
   trailing,
+  shareDialog = true,
 }: ThreadHeaderActionsBaseProps = {}) {
   const { t } = useTranslation();
   const setPanelParam = usePanelParam();
@@ -139,7 +146,7 @@ export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
       {!activeThreadIsScratch && firstRunningWithPort && (
         <PreviewButton command={firstRunningWithPort} openPreview={openPreview} />
       )}
-      {canShare && activeThreadId && projectId && (
+      {shareDialog && canShare && activeThreadId && projectId && (
         <ShareThreadDialog threadId={activeThreadId} projectId={projectId} />
       )}
       {activeThreadId &&

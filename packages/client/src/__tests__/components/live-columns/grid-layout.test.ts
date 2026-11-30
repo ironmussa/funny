@@ -1,15 +1,30 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 
 import {
   createColumnIds,
   insertColumnId,
+  isColumnEmpty,
   removeColumnId,
   resizeColumnIds,
   withInsertedColumn,
   withoutColumn,
+  withThreadInFirstCell,
 } from '@/components/live-columns/grid-layout';
+import {
+  openThreadInGrid,
+  useGridColumnFocus,
+  useGridThreadOpener,
+} from '@/components/live-columns/grid-thread-opener';
 
 describe('grid-layout', () => {
+  test('isColumnEmpty is true only when no row of the column holds a thread', () => {
+    // 2x2 grid: row 0: [t0, -], row 1: [-, t3]
+    const cells = { '0': 't0', '3': 't3' };
+    expect(isColumnEmpty(cells, 0, 2, 2)).toBe(false);
+    expect(isColumnEmpty(cells, 1, 2, 2)).toBe(false);
+    expect(isColumnEmpty({ '0': 't0' }, 1, 2, 2)).toBe(true);
+  });
+
   test('withoutColumn drops a column and shifts columns to its right left', () => {
     // 3x2 grid:
     // row 0: [t0, t1, t2] -> indices 0, 1, 2
@@ -86,5 +101,59 @@ describe('grid-layout', () => {
 
     // Shrinking preserves the prefix IDs
     expect(resizeColumnIds(afterInsert, 2, nextId)).toEqual(['col-3', 'col-1']);
+  });
+
+  test('withThreadInFirstCell replaces the first cell with a thread not in the grid', () => {
+    expect(withThreadInFirstCell({ '0': 't0', '1': 't1' }, 'new')).toEqual({
+      '0': 'new',
+      '1': 't1',
+    });
+    expect(withThreadInFirstCell({}, 'new')).toEqual({ '0': 'new' });
+  });
+
+  test('withThreadInFirstCell leaves a thread already in the grid where it is', () => {
+    const assignments = { '0': 't0', '3': 't3' };
+    expect(withThreadInFirstCell(assignments, 't3')).toBe(assignments);
+  });
+});
+
+describe('openThreadInGrid', () => {
+  afterEach(() => useGridThreadOpener.setState({ open: null }));
+
+  test('is false while the grid is not shown, so the caller navigates', () => {
+    expect(openThreadInGrid('t1')).toBe(false);
+  });
+
+  test('hands the thread to the grid while it is shown', () => {
+    const opened: string[] = [];
+    useGridThreadOpener.getState().setOpen((id) => opened.push(id));
+    expect(openThreadInGrid('t1')).toBe(true);
+    expect(opened).toEqual(['t1']);
+  });
+});
+
+describe('useGridColumnFocus', () => {
+  afterEach(() => useGridColumnFocus.setState({ request: null }));
+
+  test('asking the same thread again makes a new request, so the column flashes again', () => {
+    const { requestFocus } = useGridColumnFocus.getState();
+    requestFocus('t1');
+    const first = useGridColumnFocus.getState().request;
+    requestFocus('t1');
+    const second = useGridColumnFocus.getState().request;
+    expect(first?.threadId).toBe('t1');
+    expect(second?.threadId).toBe('t1');
+    expect(second?.nonce).not.toBe(first?.nonce);
+  });
+
+  test('consuming an older request leaves a newer one in place', () => {
+    const { requestFocus, consume } = useGridColumnFocus.getState();
+    requestFocus('t1');
+    const older = useGridColumnFocus.getState().request!.nonce;
+    requestFocus('t2');
+    consume(older);
+    expect(useGridColumnFocus.getState().request?.threadId).toBe('t2');
+    consume(useGridColumnFocus.getState().request!.nonce);
+    expect(useGridColumnFocus.getState().request).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { ChevronRight, NotebookPen, Plus } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { ViewAllButton } from '@/components/sidebar/ViewAllButton';
 import { Button } from '@/components/ui/button';
@@ -137,6 +138,7 @@ function ScratchThreadRow({
   const navigate = useStableNavigate();
 
   const handleSelect = useCallback(() => {
+    if (openThreadInGrid(thread.id)) return;
     navigate(buildPath(getThreadRoute(thread)));
   }, [navigate, thread]);
 

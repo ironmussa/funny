@@ -2,6 +2,7 @@ import { ChevronRight, Users } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
@@ -82,8 +83,9 @@ function SharedThreadRow({
   const href = buildPath(getThreadRoute(thread));
 
   const handleSelect = useCallback(() => {
+    if (openThreadInGrid(thread.id)) return;
     navigate(href);
-  }, [navigate, href]);
+  }, [navigate, href, thread.id]);
 
   return (
     <ThreadItem

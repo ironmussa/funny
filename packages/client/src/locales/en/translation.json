@@ -1641,6 +1641,7 @@
     "toggleSidebar": "Toggle sidebar",
     "projectSettings": "Open project settings",
     "newThread": "Start a new thread",
+    "newGridColumn": "New column in the grid",
     "newScratchThread": "Start a new scratch thread",
     "nextThread": "Go to next thread",
     "prevThread": "Go to previous thread",

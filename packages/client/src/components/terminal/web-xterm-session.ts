@@ -1,8 +1,8 @@
 import type { RefObject } from 'react';
 
 import {
-  attachWebglRenderer,
   createResizeScheduler,
+  createXterm,
   getTerminalTheme,
   getXtermModules,
   refitAndRepaintVisibleTerminal,
@@ -12,9 +12,7 @@ import {
 } from '@/components/terminal/xterm-utils';
 import { showAgentNotification } from '@/hooks/use-notifications';
 import { sendTerminalRealtime } from '@/hooks/use-ws';
-import { editorFontFamily } from '@/lib/font-families';
 import { markMemoryPhase } from '@/lib/memory-phase';
-import { useSettingsStore } from '@/stores/settings-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 
 type TerminalStoreState = ReturnType<typeof useTerminalStore.getState>;
@@ -32,51 +30,6 @@ export interface WebXtermSessionOptions {
   send: (event: { type: 'DATA_RECEIVED' } | { type: 'TERM_READY' }) => void;
   registerPtyCallback: TerminalStoreState['registerPtyCallback'];
   unregisterPtyCallback: TerminalStoreState['unregisterPtyCallback'];
-}
-
-type XtermModules = Awaited<ReturnType<typeof getXtermModules>>;
-
-/**
- * Build the tab's xterm.js terminal with its addons in `container`, register
- * it for search and lookup, and route Ctrl/Cmd+F to the search overlay.
- */
-function createWebXterm(
-  { Terminal, FitAddon, WebLinksAddon, SearchAddon, WebglAddon }: XtermModules,
-  id: string,
-  codeFontSizePx: number,
-  container: HTMLDivElement,
-) {
-  const terminal = new Terminal({
-    cursorBlink: true,
-    fontSize: codeFontSizePx,
-    // Read at mount; later changes are applied by the component.
-    fontFamily: editorFontFamily(useSettingsStore.getState().monoFont),
-    theme: getTerminalTheme(),
-    scrollback: 5000,
-    allowProposedApi: true,
-  });
-
-  const fitAddon = new FitAddon();
-  const webLinksAddon = new WebLinksAddon();
-  const searchAddon = new SearchAddon();
-  terminal.loadAddon(fitAddon);
-  terminal.loadAddon(webLinksAddon);
-  terminal.loadAddon(searchAddon);
-  terminal.open(container);
-  attachWebglRenderer(terminal, WebglAddon);
-  searchAddonRegistry.set(id, searchAddon);
-  terminalRegistry.set(id, terminal);
-  terminal.attachCustomKeyEventHandler((e) => {
-    if (e.type !== 'keydown') return true;
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
-      e.preventDefault();
-      e.stopPropagation();
-      window.dispatchEvent(new CustomEvent('terminal:search-open', { detail: { id } }));
-      return false;
-    }
-    return true;
-  });
-  return { terminal, fitAddon };
 }
 
 /** Whether the tab was created within the last second (so it should take focus). */
@@ -146,7 +99,7 @@ export function mountWebXterm(options: WebXtermSessionOptions): () => void {
     const container = liveContainer();
     if (!container) return;
 
-    const { terminal, fitAddon } = createWebXterm(modules, id, codeFontSizePx, container);
+    const { terminal, fitAddon } = createXterm(modules, id, codeFontSizePx, container);
     termRef.current = { terminal, fitAddon };
 
     // Phase boundary for a memory profiling run: xterm buffers and the WebGL

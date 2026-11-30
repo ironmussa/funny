@@ -1,9 +1,9 @@
 import {
   createClientPreferencesStore,
+  type ClientPreferencesState,
+  type FontChoice,
   type FontSizePreference,
-  type MonoFontPreference,
   type ThreadViewerPreference,
-  type UiFontPreference,
 } from '@funny/client-core/stores/preferences';
 import type { ToolPermission, UpdateProfileRequest } from '@funny/shared';
 import type { ProfileResponse } from '@funny/shared/contracts/profile';
@@ -12,9 +12,14 @@ import { create } from 'zustand';
 
 import { updateProfile } from '@/data/profile/actions';
 import { systemApi } from '@/lib/api/system';
-import { monoFontStack, uiFontStack } from '@/lib/font-families';
+import {
+  catalogFontsToLoad,
+  fontCssValues,
+  primaryFamilies,
+  type SlotFonts,
+} from '@/lib/font-families';
 import { clientComposition } from '@/platform/client-composition';
-import { applyWebFontFamilies } from '@/platform/web/font-family-effects';
+import { applyWebFontFamilies, loadWebFonts } from '@/platform/web/font-family-effects';
 import { applyWebFontSize } from '@/platform/web/font-size-effects';
 
 export type { ToolPermission };
@@ -71,8 +76,7 @@ const DEFAULT_TOOL_PERMISSIONS: Record<string, ToolPermission> = Object.fromEntr
 );
 
 export type FontSize = FontSizePreference;
-export type UiFont = UiFontPreference;
-export type MonoFont = MonoFontPreference;
+export type { FontChoice };
 
 const FONT_SIZE_VALUES: Record<FontSize, string> = {
   small: '13px',
@@ -200,8 +204,42 @@ function applyFontSize(size: FontSize) {
   );
 }
 
-function applyFontFamilies(uiFont: UiFont, monoFont: MonoFont) {
-  applyWebFontFamilies({ sans: uiFontStack(uiFont), mono: monoFontStack(monoFont) });
+function slotFonts(preferences: ClientPreferencesState): SlotFonts {
+  return {
+    ui: preferences.uiFont,
+    reading: preferences.readingFont,
+    code: preferences.monoFont,
+    terminal: preferences.terminalFont,
+  };
+}
+
+let fontApplication = 0;
+
+/**
+ * Load the fonts the choices use, then point the CSS variables at them. Only
+ * the latest call applies, so quick changes cannot land out of order. At
+ * startup the variables are set at once too: the page should not first render
+ * in the theme's fonts while the chosen ones download.
+ */
+function applyFontFamilies(preferences: ClientPreferencesState, immediate = false) {
+  const fonts = slotFonts(preferences);
+  const ligatures = preferences.codeLigatures;
+  const application = ++fontApplication;
+  if (immediate) applyWebFontFamilies(fontCssValues(fonts), ligatures);
+  const loaders = catalogFontsToLoad(fonts).flatMap((font) => (font.load ? [font.load] : []));
+  void loadWebFonts(loaders, primaryFamilies(fonts)).then(() => {
+    if (application === fontApplication) applyWebFontFamilies(fontCssValues(fonts), ligatures);
+  });
+}
+
+function fontsChanged(next: ClientPreferencesState, previous: ClientPreferencesState): boolean {
+  return (
+    next.uiFont !== previous.uiFont ||
+    next.monoFont !== previous.monoFont ||
+    next.readingFont !== previous.readingFont ||
+    next.terminalFont !== previous.terminalFont ||
+    next.codeLigatures !== previous.codeLigatures
+  );
 }
 
 interface SettingsState {
@@ -212,10 +250,16 @@ interface SettingsState {
   shellsLoaded: boolean;
   toolPermissions: Record<string, ToolPermission>;
   fontSize: FontSize;
-  /** Interface (sans) font; `theme` keeps the active theme's font. */
-  uiFont: UiFont;
-  /** Monospace font for code, diffs, editors and terminals. */
-  monoFont: MonoFont;
+  /** Interface font; `theme` keeps the active theme's font. */
+  uiFont: FontChoice;
+  /** Code font: editors, diffs, code blocks, and terminals while `terminalFont` is `inherit`. */
+  monoFont: FontChoice;
+  /** Chat messages and rendered markdown; `inherit` follows `uiFont`. */
+  readingFont: FontChoice;
+  /** Terminal panes; `inherit` follows `monoFont`. */
+  terminalFont: FontChoice;
+  /** Programming ligatures in editors, diffs and code blocks (never terminals). */
+  codeLigatures: boolean;
   notificationsEnabled: boolean;
   notificationSoundEnabled: boolean;
   /** `provider:model` keys hidden from the prompt input model picker. */
@@ -228,8 +272,11 @@ interface SettingsState {
   setUseInternalEditor: (use: boolean) => void;
   setTerminalShell: (shell: TerminalShell) => void;
   setFontSize: (size: FontSize) => void;
-  setUiFont: (font: UiFont) => void;
-  setMonoFont: (font: MonoFont) => void;
+  setUiFont: (font: FontChoice) => void;
+  setMonoFont: (font: FontChoice) => void;
+  setReadingFont: (font: FontChoice) => void;
+  setTerminalFont: (font: FontChoice) => void;
+  setCodeLigatures: (enabled: boolean) => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setNotificationSoundEnabled: (enabled: boolean) => void;
   setPromptModelVisible: (combinedKey: string, visible: boolean) => void;
@@ -276,6 +323,9 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   fontSize: initialPreferences.fontSize,
   uiFont: initialPreferences.uiFont,
   monoFont: initialPreferences.monoFont,
+  readingFont: initialPreferences.readingFont,
+  terminalFont: initialPreferences.terminalFont,
+  codeLigatures: initialPreferences.codeLigatures,
   notificationsEnabled: initialPreferences.notificationsEnabled,
   notificationSoundEnabled: initialPreferences.notificationSoundEnabled,
   hiddenPromptModels: initialPreferences.hiddenPromptModels,
@@ -318,6 +368,15 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   },
   setMonoFont: (font) => {
     portablePreferences.getState().setMonoFont(font);
+  },
+  setReadingFont: (font) => {
+    portablePreferences.getState().setReadingFont(font);
+  },
+  setTerminalFont: (font) => {
+    portablePreferences.getState().setTerminalFont(font);
+  },
+  setCodeLigatures: (enabled) => {
+    portablePreferences.getState().setCodeLigatures(enabled);
   },
   setThreadViewer: (viewer) => {
     portablePreferences.getState().setThreadViewer(viewer);
@@ -365,19 +424,20 @@ portablePreferences.subscribe((preferences, previous) => {
     fontSize: preferences.fontSize,
     uiFont: preferences.uiFont,
     monoFont: preferences.monoFont,
+    readingFont: preferences.readingFont,
+    terminalFont: preferences.terminalFont,
+    codeLigatures: preferences.codeLigatures,
     threadViewer: preferences.threadViewer,
     notificationsEnabled: preferences.notificationsEnabled,
     notificationSoundEnabled: preferences.notificationSoundEnabled,
     hiddenPromptModels: preferences.hiddenPromptModels,
   });
   if (preferences.fontSize !== previous.fontSize) applyFontSize(preferences.fontSize);
-  if (preferences.uiFont !== previous.uiFont || preferences.monoFont !== previous.monoFont) {
-    applyFontFamilies(preferences.uiFont, preferences.monoFont);
-  }
+  if (fontsChanged(preferences, previous)) applyFontFamilies(preferences);
 });
 
 // CSS mutation remains an intentionally renderer-specific effect.
 applyFontSize(initialPreferences.fontSize);
-applyFontFamilies(initialPreferences.uiFont, initialPreferences.monoFont);
+applyFontFamilies(initialPreferences, true);
 
 export { editorLabels };

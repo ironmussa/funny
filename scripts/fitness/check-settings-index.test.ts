@@ -20,6 +20,11 @@ describe('fitness:settings-index', () => {
     expect(dup.violations.some((v) => v.includes('duplicate id `a.one`'))).toBe(true);
   });
 
+  test('refuses an id another index file already declares', () => {
+    const part = readIndexIds("  {\n    id: 'a.two',\n  },", 'part.ts', ['a.one', 'a.two']);
+    expect(part.violations).toEqual(['part.ts:2: duplicate id `a.two`']);
+  });
+
   test('finds rendered ids and reports the ones nobody renders', () => {
     const scanned = scanFile(PAGE, '<SettingRow settingId="a.one" title="x" />');
     expect(scanned).toEqual({ rendered: ['a.one'], violations: [] });

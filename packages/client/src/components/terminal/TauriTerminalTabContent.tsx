@@ -1,17 +1,17 @@
 import { useEffect, useRef } from 'react';
 
 import {
-  attachWebglRenderer,
   createResizeScheduler,
+  createXterm,
   getTerminalTheme,
   isTauri,
   searchAddonRegistry,
   terminalRegistry,
+  useTerminalFontFamily,
   useThemeSync,
   writeAndRepaintTerminal,
 } from '@/components/terminal/xterm-utils';
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { editorFontFamily } from '@/lib/font-families';
 import { markMemoryPhase } from '@/lib/memory-phase';
 import { cn } from '@/lib/utils';
 import { useSettingsStore, EDITOR_FONT_SIZE_PX } from '@/stores/settings-store';
@@ -44,8 +44,8 @@ export function TauriTerminalTabContent({
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ terminal: any; fitAddon: any } | null>(null);
   const codeFontSizePx = EDITOR_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
-  const codeFontFamily = editorFontFamily(useSettingsStore((s) => s.monoFont));
   useThemeSync(termRef);
+  useTerminalFontFamily(termRef);
 
   // The effect cleanup cancels the pending RAF and invokes the deferred terminal teardown closure.
   // The font size is a one-shot read at mount: a later change is synced below.
@@ -63,35 +63,12 @@ export function TauriTerminalTabContent({
 
       if (!isMounted || !containerRef.current) return;
 
-      const terminal = new Terminal({
-        cursorBlink: true,
-        fontSize: codeFontSizePx,
-        fontFamily: codeFontFamily,
-        theme: getTerminalTheme(),
-        scrollback: 5000,
-        allowProposedApi: true,
-      });
-
-      const fitAddon = new FitAddon();
-      const webLinksAddon = new WebLinksAddon();
-      const searchAddon = new SearchAddon();
-      terminal.loadAddon(fitAddon);
-      terminal.loadAddon(webLinksAddon);
-      terminal.loadAddon(searchAddon);
-      terminal.open(containerRef.current);
-      attachWebglRenderer(terminal, WebglAddon);
-      searchAddonRegistry.set(id, searchAddon);
-      terminalRegistry.set(id, terminal);
-      terminal.attachCustomKeyEventHandler((e) => {
-        if (e.type !== 'keydown') return true;
-        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
-          e.preventDefault();
-          e.stopPropagation();
-          window.dispatchEvent(new CustomEvent('terminal:search-open', { detail: { id } }));
-          return false;
-        }
-        return true;
-      });
+      const { terminal, fitAddon } = createXterm(
+        { Terminal, FitAddon, WebLinksAddon, SearchAddon, WebglAddon },
+        id,
+        codeFontSizePx,
+        containerRef.current,
+      );
       termRef.current = { terminal, fitAddon };
       markMemoryPhase('terminal-open');
       // Re-apply theme after terminal is attached to DOM
@@ -167,14 +144,6 @@ export function TauriTerminalTabContent({
       termRef.current.fitAddon.fit();
     }
   }, [codeFontSizePx]);
-
-  // Sync font family when the setting changes
-  useEffect(() => {
-    if (termRef.current) {
-      termRef.current.terminal.options.fontFamily = codeFontFamily;
-      termRef.current.fitAddon.fit();
-    }
-  }, [codeFontFamily]);
 
   return (
     <div

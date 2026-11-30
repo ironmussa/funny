@@ -1,3 +1,4 @@
+mod fonts;
 mod pty;
 
 use tauri::Emitter;
@@ -169,6 +170,7 @@ pub fn run() {
             open_annotator,
             close_annotator,
             annotator_send,
+            fonts::list_font_families,
         ])
         .setup(|app| {
             // Spawn the server sidecar on startup

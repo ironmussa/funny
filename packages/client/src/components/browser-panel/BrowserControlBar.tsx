@@ -42,53 +42,67 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
  * session), plus the pending JavaScript dialog, which freezes the page until
  * someone answers it.
  */
+/**
+ * The session the strip shows controls for. A thread's session is only probed
+ * until the runner answers (it may not exist), so none is shown meanwhile.
+ */
+function shownSession(s: {
+  sessionId: string | null;
+  sessionThreadId: string | null;
+  sessionStatus: string;
+}) {
+  if (s.sessionStatus === 'attaching') return { threadId: null, live: false };
+  return { threadId: s.sessionThreadId, live: !!s.sessionId };
+}
+
 export function BrowserControlBar() {
-  const sessionThreadId = useBrowserPanelStore((s) => s.sessionThreadId);
-  const controller = useBrowserPanelStore((s) => s.controller);
+  const sessionThreadId = useBrowserPanelStore((s) => shownSession(s).threadId);
+  const hasSession = useBrowserPanelStore((s) => shownSession(s).live);
   const dialog = useBrowserPanelStore((s) => s.dialog);
-  const setUserControl = useBrowserPanelStore((s) => s.setUserControl);
-  const hasSession = useBrowserPanelStore((s) => !!s.sessionId);
-  // A thread's session is only probed until the runner answers: it may not exist.
-  const attaching = useBrowserPanelStore((s) => s.sessionStatus === 'attaching');
-  if (attaching && !dialog) return null;
   if (!sessionThreadId && !dialog && !hasSession) return null;
 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1">
-        {sessionThreadId && (
-          <div
-            role="group"
-            aria-label="Browser control"
-            className="border-border inline-flex w-fit items-center rounded-md border"
-            data-testid="browser-panel-control-bar"
-          >
-            <span
-              className={cn(
-                'bg-muted/50 inline-flex items-center gap-1.5 rounded-l-md font-medium whitespace-nowrap',
-                FIELD_SIZE.xs,
-              )}
-              data-testid="browser-panel-controller"
-            >
-              {controller === 'user' ? <Hand className="icon-xs" /> : <Bot className="icon-xs" />}
-              {controller === 'user' ? 'You control' : 'Agent controls'}
-            </span>
-            <Button
-              variant="ghost"
-              size="xs"
-              segment="end"
-              onClick={() => void setUserControl(controller !== 'user')}
-              data-testid={
-                controller === 'user' ? 'browser-panel-hand-back' : 'browser-panel-take-over'
-              }
-            >
-              {controller === 'user' ? 'Hand back to agent' : 'Take over'}
-            </Button>
-          </div>
-        )}
+        {sessionThreadId && <ControllerToggle />}
         {hasSession && <SessionActions />}
       </div>
       {dialog && <BrowserDialogPrompt dialog={dialog} />}
+    </div>
+  );
+}
+
+/** Who drives a thread-bound page (agent or user), with Take over / Hand back. */
+function ControllerToggle() {
+  const controller = useBrowserPanelStore((s) => s.controller);
+  const setUserControl = useBrowserPanelStore((s) => s.setUserControl);
+  const userControls = controller === 'user';
+  return (
+    <div
+      role="group"
+      aria-label="Browser control"
+      className="border-border inline-flex w-fit items-center rounded-md border"
+      data-testid="browser-panel-control-bar"
+    >
+      <span
+        className={cn(
+          'bg-muted/50 inline-flex items-center gap-1.5 rounded-l-md font-medium whitespace-nowrap',
+          FIELD_SIZE.xs,
+        )}
+        data-testid="browser-panel-controller"
+      >
+        {userControls ? <Hand className="icon-xs" /> : <Bot className="icon-xs" />}
+        {userControls ? 'You control' : 'Agent controls'}
+      </span>
+      <Button
+        variant="ghost"
+        size="xs"
+        segment="end"
+        onClick={() => void setUserControl(!userControls)}
+        data-testid={userControls ? 'browser-panel-hand-back' : 'browser-panel-take-over'}
+      >
+        {userControls ? 'Hand back to agent' : 'Take over'}
+      </Button>
     </div>
   );
 }

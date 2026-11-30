@@ -936,6 +936,64 @@ describe('factory action provider regression proof outcomes', () => {
   });
 });
 
+describe('the recorded proof says whether it allows a merge (factory-merge-gate D5)', () => {
+  const rules = [{ globs: ['**/*.test.ts'], command: 'bun test {{files}}' }];
+
+  /** The regression proofs the run recorded after proving `verdict`. */
+  async function recorded(verdict: string, opts: { requireTest?: 'never' } = {}) {
+    const proofs: unknown[] = [];
+    const { provider } = providerWith({
+      threadIds: ['t1'],
+      record: async (input) => {
+        if (input.regressionProof) proofs.push(input.regressionProof);
+      },
+      proof: {
+        startProof: async () => ok({ proofId: 'p1', state: 'running' }),
+        pollProof: async () =>
+          ok({ state: 'done', result: { verdict, headSha: 'sha-head', failureKind: 'test' } }),
+      },
+    });
+    await provider.regressionProof!({ rules, ...opts });
+    return proofs;
+  }
+
+  test('a pass allows it', async () => {
+    expect(await recorded('pass')).toMatchObject([{ verdict: 'pass', allowsMerge: true }]);
+  });
+
+  test('a skip allows it only when the issue needs no test', async () => {
+    expect(await recorded('skipped', { requireTest: 'never' })).toMatchObject([
+      { verdict: 'skipped', allowsMerge: true },
+    ]);
+    expect(await recorded('skipped')).toMatchObject([{ verdict: 'skipped', allowsMerge: false }]);
+  });
+
+  test('a fail does not', async () => {
+    expect(await recorded('fail')).toMatchObject([{ verdict: 'fail', allowsMerge: false }]);
+  });
+
+  test('a stored skip reused when no test is needed is recorded as allowing it', async () => {
+    const proofs: unknown[] = [];
+    const { provider } = providerWith({
+      threadIds: ['t1'],
+      prUrl: 'https://github.com/o/r/pull/9',
+      record: async (input) => {
+        if (input.regressionProof) proofs.push(input.regressionProof);
+      },
+      storedProof: { headSha: 'sha-head', verdict: 'skipped', ranAt: '2026-11-30T00:00:00.000Z' },
+      proof: {
+        startProof: async () => {
+          throw new Error('a reused proof does not run');
+        },
+        pollProof: async () => ok({ state: 'done', result: { verdict: 'pass' } }),
+      },
+    });
+    const result = await provider.regressionProof!({ rules, requireTest: 'never' });
+    expect(result).toMatchObject({ ok: true, metadata: { reused: true } });
+    expect(proofs.at(0)).toMatchObject({ headSha: 'sha-head', allowsMerge: true });
+  });
+});
+
 describe('factory action provider proof counters (task 4.7)', () => {
   const rules = [{ globs: ['**/*.test.ts'], command: 'bun test {{files}}' }];
   const metricSpy = spyOn(telemetry, 'metric');

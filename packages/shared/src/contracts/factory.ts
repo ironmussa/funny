@@ -709,6 +709,13 @@ export type FactoryStepOverride = z.infer<typeof factoryStepOverrideSchema>;
 export type FactoryStepOverrides = z.infer<typeof factoryStepOverridesSchema>;
 
 /**
+ * The reason a run waits for a person because its change is high risk and the
+ * factory merges only low-risk changes by itself: the one hold a member's
+ * merge approval answers.
+ */
+export const HIGH_RISK_HOLD = 'high risk';
+
+/**
  * A regression proof as the run stores it (change factory-quality-gates): the
  * changed tests must pass on the head and fail by an assertion on the base.
  */
@@ -738,9 +745,21 @@ export const factoryRegressionProofSchema = z.object({
    * failed and is tried again; absent on proofs stored before it was tracked.
    */
   checkPublished: z.boolean().optional(),
+  /**
+   * Whether this proof lets its commit merge: a pass, or a skip when the issue
+   * needs no regression test. Decided when it is recorded, where the issue's
+   * labels are known. Absent on proofs stored before it was: read as
+   * `verdict === 'pass'` (`proofLetsMerge`).
+   */
+  allowsMerge: z.boolean().optional(),
 });
 
 export type FactoryRegressionProof = z.infer<typeof factoryRegressionProofSchema>;
+
+/** Whether a stored proof lets its commit merge; a record from before `allowsMerge` only when it passed. */
+export function proofLetsMerge(proof: Pick<FactoryRegressionProof, 'verdict' | 'allowsMerge'>) {
+  return proof.allowsMerge ?? proof.verdict === 'pass';
+}
 
 /** A run of the caller's factories as the factory view lists it: with its project. */
 export interface FactoryQueueRun extends FactoryRun {

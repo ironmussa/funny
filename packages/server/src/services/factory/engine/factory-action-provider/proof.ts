@@ -9,6 +9,7 @@
  * commit that only merges the base into it.
  */
 
+import { proofLetsMerge } from '@funny/shared/contracts/factory';
 import type { ActionResult, RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../../lib/logger.js';
@@ -63,8 +64,11 @@ export function createProofGate(core: ActionCore, links: ProofGateLinks) {
   }
 
   async function reusedProof(testRequired: boolean): Promise<ActionResult | null> {
-    const record = heldProofRecord(state.lastProof?.record ?? deps.storedProof, testRequired);
-    if (!record || (await pullHeadSha()) !== record.headSha) return null;
+    const held = heldProofRecord(state.lastProof?.record ?? deps.storedProof, testRequired);
+    if (!held || (await pullHeadSha()) !== held.headSha) return null;
+    // The issue's labels may have changed since it was recorded: say what holds now.
+    const record = { ...held, allowsMerge: true };
+    if (!proofLetsMerge(held)) await deps.record({ regressionProof: record });
     state.lastProof = {
       record,
       testRequired,
@@ -114,7 +118,11 @@ export function createProofGate(core: ActionCore, links: ProofGateLinks) {
   ): Promise<ActionResult> {
     const proved = proofRecordOf(result);
     const checkPublished = await publishCheck(proved, testRequired);
-    const proofRecord = { ...proved, checkPublished };
+    const proofRecord = {
+      ...proved,
+      checkPublished,
+      allowsMerge: proofAllowsMerge(result, testRequired),
+    };
     await deps.record({ regressionProof: proofRecord });
     const meta = { ...proofRecord };
     // What the merge gate holds: only a proof that names its commit.

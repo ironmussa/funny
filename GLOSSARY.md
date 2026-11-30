@@ -68,6 +68,12 @@ The rule that the issue factory merges one pull request at a time per repository
 branch, on a commit that has the current base.
 _Avoid_: Merge agent (no agent merges), merge queue (that is GitHub's own feature)
 
+**Merge gate**:
+The rule that decides whether the issue factory may merge one commit of a pull request,
+from what the factory run recorded for that commit: merge, hold for a person, or not ready.
+_Avoid_: Gate (alone: the node that gathers waiting runs into a batch is the batch gate),
+approval check
+
 **Factory settings**:
 One user's configuration of their issue factory: the projects it watches and how it
 works on them.

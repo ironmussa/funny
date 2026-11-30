@@ -8,11 +8,12 @@
  * gate, the risk gate, and the merge rounds the implementing agent has left.
  */
 
-import { reviewAllowsMerge, type FactoryReviewVerdict } from '@funny/shared/contracts/factory';
+import type { FactoryReviewVerdict } from '@funny/shared/contracts/factory';
 import type { ActionResult, MergeOpts } from '@funny/workflows/compiler';
 
-import type { createMergeLane } from '../../landing/index.js';
+import { reviewCheck, riskCheck, type createMergeLane } from '../../landing/index.js';
 import type { createFactoryReviewer } from '../../roles/factory-review.js';
+import type { RiskRecords } from './approvals.js';
 import type { ActionCore } from './core.js';
 import { MAX_MERGE_ROUNDS_TO_AGENT, MERGE_HOLD_REASONS, type SentBackMetadata } from './shared.js';
 
@@ -20,14 +21,14 @@ import { MAX_MERGE_ROUNDS_TO_AGENT, MERGE_HOLD_REASONS, type SentBackMetadata } 
 interface MergeHoldLinks {
   reviewer: Pick<ReturnType<typeof createFactoryReviewer>, 'verdicts'>;
   lane: Pick<ReturnType<typeof createMergeLane>, 'isBaseMergeOf' | 'updateBase'>;
-  riskReasons(sha: string): Promise<string[] | null>;
+  riskRecords(sha: string): Promise<RiskRecords>;
   carryChecks(from: string, to: string): Promise<void>;
 }
 
 /** The gates `merge` checks and the ways it ends without merging. */
 export function createMergeHolds(core: ActionCore, links: MergeHoldLinks) {
   const { deps, state, count, pullRequest } = core;
-  const { reviewer, lane, riskReasons, carryChecks } = links;
+  const { reviewer, lane, riskRecords, carryChecks } = links;
   /** Leave the run for a person instead of merging, with why. Not ok, so the flow stops here. */
   async function holdMerge(reason: string, error: string): Promise<ActionResult> {
     await deps.record({ state: 'waiting_human', failureReason: reason });
@@ -94,22 +95,40 @@ export function createMergeHolds(core: ActionCore, links: MergeHoldLinks) {
     // history may be rewritten, and its review gate still applies.
     const rewritten = opts.regenerate ? null : await historyRewritten(sha);
     if (rewritten) return rewritten;
-    if (opts.requireReview !== false) {
-      const verdict = await verdictOf(sha);
-      if (!verdict) {
-        return holdMerge(
-          MERGE_HOLD_REASONS.noReview,
-          `Not merged: commit ${sha} has no review. A flow's merge needs a passing review step for the commit it merges, or \`require_review: false\`.`,
-        );
-      }
-      if (!reviewAllowsMerge(verdict)) {
-        return holdMerge(
-          MERGE_HOLD_REASONS.reviewFailed,
-          `Not merged: the review of commit ${sha} did not pass.`,
-        );
-      }
+    if (opts.requireReview === false) return null;
+    const verdict = await verdictOf(sha);
+    const answer = reviewCheck(sha, verdict ? [verdict] : []);
+    if (answer?.kind === 'not-ready') {
+      return holdMerge(
+        MERGE_HOLD_REASONS.noReview,
+        `Not merged: commit ${sha} has no review. A flow's merge needs a passing review step for the commit it merges, or \`require_review: false\`.`,
+      );
+    }
+    if (answer) {
+      return holdMerge(
+        MERGE_HOLD_REASONS.reviewFailed,
+        `Not merged: the review of commit ${sha} did not pass.`,
+      );
     }
     return null;
+  }
+
+  /**
+   * Why the factory does not merge `sha` by itself, from the gate's risk check
+   * over the records brought up to it; null when it may. A head that could not
+   * be classified is held: what was not read was not checked.
+   */
+  async function riskReasons(sha: string): Promise<string[] | null> {
+    const records = await riskRecords(sha);
+    const answer = riskCheck({ sha, ...records, autoMerge: deps.autoMerge });
+    if (!answer) return null;
+    const reasons =
+      answer.kind === 'hold' && 'riskReasons' in answer
+        ? answer.riskReasons
+        : [`commit ${sha} could not be classified`];
+    return records.refusal
+      ? [...reasons, `a member approved another commit, and ${records.refusal}`]
+      : reasons;
   }
 
   /** The risk gate of `mergeHeld`: a high-risk change waits for a member's approval. */

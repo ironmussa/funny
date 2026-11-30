@@ -155,7 +155,7 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
   const holds = createMergeHolds(core, {
     reviewer,
     lane,
-    riskReasons: approvals.riskReasons,
+    riskRecords: approvals.riskRecords,
     carryChecks,
   });
   const { provedMerge } = createMergeStep(core, {

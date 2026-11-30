@@ -9,7 +9,7 @@
  * reasons that hold a merge when it does not.
  */
 
-import type { FactoryMergeApproval } from '@funny/shared/contracts/factory';
+import type { FactoryMergeApproval, FactoryRisk } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../../lib/logger.js';
 import { changeDeltaOnRunner, type ChangeDelta } from '../../runner-jobs/index.js';
@@ -22,6 +22,13 @@ import {
 } from '../factory-approval-carry.js';
 import type { ActionCore } from './core.js';
 import type { ClassifiedHead } from './shared.js';
+
+/** What the risk check reads of a head, brought up to it (`riskRecords`). */
+export interface RiskRecords {
+  risk: FactoryRisk | null;
+  approvedSha: string | null;
+  refusal: string;
+}
 
 /** What the approvals read of the rest of the provider. */
 interface ApprovalLinks {
@@ -53,19 +60,19 @@ export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
   }
 
   /**
-   * Why the factory does not merge `sha` by itself: the reasons its change is
-   * high risk, when no member approved it. Null when it may.
+   * The risk records of `sha`, brought up to it: its class (classified now
+   * when it was not), and a member's approval of another commit moved to it
+   * when it covers it. `refusal` says why an approval of another commit does
+   * not ('' when there is none to move).
    */
-  async function riskReasons(sha: string): Promise<string[] | null> {
-    if (deps.autoMerge === 'all') return null;
+  async function riskRecords(sha: string): Promise<RiskRecords> {
+    if (deps.autoMerge === 'all') return { risk: null, approvedSha: null, refusal: '' };
     const change = await classifyHead();
-    if (change?.sha !== sha || change.risk.level !== 'high') return null;
-    if (await deps.mergeApproved?.(sha)) return null;
-    const refusal = await approvalNotMoved(sha, change.risk.keys);
-    if (refusal === null) return null;
-    return refusal
-      ? [...change.risk.reasons, `a member approved another commit, and ${refusal}`]
-      : change.risk.reasons;
+    const risk = change?.sha === sha ? { ...change.risk, headSha: sha } : null;
+    if (risk?.level !== 'high') return { risk, approvedSha: null, refusal: '' };
+    if (await deps.mergeApproved?.(sha)) return { risk, approvedSha: sha, refusal: '' };
+    const refusal = await approvalNotMoved(sha, risk.keys);
+    return { risk, approvedSha: refusal === null ? sha : null, refusal: refusal ?? '' };
   }
 
   /** Why the approval of another commit does not cover a head, by `approved..head`: asked once. */
@@ -182,5 +189,5 @@ export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
     return delta.value;
   }
 
-  return { riskReasons, carryApprovalAcrossBaseMerge };
+  return { riskRecords, carryApprovalAcrossBaseMerge };
 }

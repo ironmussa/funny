@@ -5,6 +5,15 @@
 export { createBatchLeader } from './factory-batch-leader.js';
 export { type FactoryBatchesRepository } from './factory-batches.js';
 export { createFactoryBatchesRepository } from './store/factory-batches-store.js';
+export {
+  mergeGate,
+  proofCheck,
+  reviewCheck,
+  riskCheck,
+  REVIEW_FAILED_HOLD,
+  type MergeGateAnswer,
+  type MergeGateInput,
+} from './factory-merge-gate.js';
 export { createMergeLane } from './factory-merge-lane.js';
 export {
   type BatchOutcome,

@@ -248,7 +248,15 @@ directly; that is the table's one declared exception.
    bot's check or approval is not a review), the branch still contains the commit reviewed
    before it, and the risk class is one the factory merges by itself (`auto_merge`: `low_risk`
    by default). Otherwise the run waits for a person with the reason (`no review`,
-   `review failed`, `high risk`, `branch history rewritten`). Then it brings the branch up to
+   `review failed`, `high risk`, `branch history rewritten`). The rule itself is the **merge gate**
+   (`landing/factory-merge-gate.ts`, openspec `factory-merge-gate`): a pure decision over one
+   commit's records (review verdicts, risk class, the commit a merge approval covers, regression
+   proof) that answers merge, hold (`review failed`, `high risk`) or not ready (no review, risk
+   class or proof of that commit). `merge` first brings the records up to the head (carries them
+   across a base merge, moves an approval, classifies, proves) and then asks its checks
+   (`reviewCheck`, `riskCheck`, `proofCheck`); do not decide a merge anywhere else. A stored proof
+   says whether it lets its commit merge (`allowsMerge`: a pass, or a skip when the issue needs no
+   test; `proofLetsMerge` reads an older record as `verdict === 'pass'`). Then it brings the branch up to
    date with its base (update-branch, checks again) or, where the base requires GitHub's merge
    queue, enqueues and follows; a conflict or checks failing on the current base end the step
    with `outcome: sent_back` and the merge loop goes back to `address`. Unless

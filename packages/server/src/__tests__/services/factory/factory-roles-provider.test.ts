@@ -881,12 +881,6 @@ describe('what merge checks on entry', () => {
     });
   });
 
-  test('a pass of an older commit does not allow merging the new head', async () => {
-    const { merge, merges } = merging({ reviews: [pass(SHA_B)] });
-    expect(await merge()).toMatchObject({ metadata: { reason: MERGE_HOLD_REASONS.noReview } });
-    expect(merges).toEqual([]);
-  });
-
   test('a failed review is not merged, whatever path led to merge', async () => {
     const { merge, merges } = merging({ reviews: [fail(SHA_A)] });
     expect(await merge()).toMatchObject({

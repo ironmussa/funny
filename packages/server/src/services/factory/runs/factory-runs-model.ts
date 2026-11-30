@@ -328,12 +328,8 @@ export const REOPENED_STEP = 'retrying';
  */
 export const FAILED_RUN_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
-/**
- * The reason a run waits for a person because its change is high risk and the
- * factory merges only low-risk changes by itself: the one hold a member's
- * merge approval answers.
- */
-export const HIGH_RISK_HOLD = 'high risk';
+/** The high-risk hold reason, declared with the merge gate's reasons in the shared contract. */
+export { HIGH_RISK_HOLD } from '@funny/shared/contracts/factory';
 
 /** The branch a run's agent pushes and opens its pull request from. */
 export const factoryRunBranch = (run: Pick<FactoryRunView, 'id' | 'issueNumber'>): string =>

@@ -122,15 +122,15 @@ messages are loaded.
 - **WHEN** 500 messages are loaded with a tail of 30
 - **THEN** live markdown component instances number ~30 (plus islands), not 500
 
-### Requirement: Viewer flag with the virtualizer as fallback
+### Requirement: The frozen viewer is the only thread viewer
 
-Viewer selection SHALL be controlled by a `threadViewer` setting
-(`'virtual' | 'frozen'`, default `virtual` until rollout). The `virtual` path
-(current `MemoizedMessageList`) MUST remain functional and unchanged while the
-flag exists.
+Every thread SHALL render through the frozen viewer. There is no setting that
+selects another viewer: the `threadViewer` preference and its Appearance row
+were removed once the frozen viewer was accepted.
 
-#### Scenario: Flag off uses the current viewer
+#### Scenario: No viewer selection
 
-- **WHEN** `threadViewer` is `virtual`
-- **THEN** threads render through the existing virtualized list with no
-  behavior change
+- **WHEN** a user opens Preferences > Appearance
+- **THEN** no thread viewer selection is offered
+- **AND** threads render through the frozen viewer whatever value an older
+  client stored on the device

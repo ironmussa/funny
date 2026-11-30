@@ -2,6 +2,7 @@ import type { FileDiffSummary, GitHubPR, PRCommit, PRDetail, PRFile } from '@fun
 import { FileCode, GitCommitHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -150,10 +151,25 @@ function PRDetailInfoTab({
               >
                 <div className="flex flex-col gap-0.5 py-0.5">
                   <span className="text-compact truncate">{firstLine(c.message)}</span>
-                  <span className="text-muted-foreground text-2xs">
+                  <span className="text-muted-foreground text-2xs flex items-center gap-1">
                     <span className="font-mono">{shortSha(c.sha)}</span>
-                    {c.author?.login && <> &middot; {c.author.login}</>}
-                    {c.date && <> &middot; {new Date(c.date).toLocaleDateString()}</>}
+                    {c.author?.login && (
+                      <>
+                        <span>&middot;</span>
+                        {/* No link: a click here picks the commit. */}
+                        <AuthorBadge
+                          name={c.author.login}
+                          avatarUrl={c.author.avatar_url}
+                          className="shrink-0"
+                        />
+                      </>
+                    )}
+                    {c.date && (
+                      <>
+                        <span>&middot;</span>
+                        <span>{new Date(c.date).toLocaleDateString()}</span>
+                      </>
+                    )}
                   </span>
                 </div>
               </SelectItem>

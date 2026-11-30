@@ -2,10 +2,14 @@ import { create, type StoreApi } from 'zustand';
 
 import { readProject } from '@/data/projects/read';
 import {
+  REVIEW_TAB_GROUPS,
+  type ReviewGroupPanelId,
   type RightPanelId,
   type ToolPanelId,
   findToolPanel,
+  isReviewGroupPanel,
   isRightToolPanelId,
+  reviewPanelOf,
 } from '@/lib/tool-panels/registry';
 
 import { useProjectStore } from './project-store';
@@ -134,6 +138,8 @@ interface UIState {
   activePreferencesPage: string | null;
   timelineVisible: boolean;
   reviewSubTab: ReviewSubTab;
+  /** The last sub-tab shown in each review panel, restored when it opens again. */
+  reviewSubTabByPanel: Record<ReviewGroupPanelId, ReviewSubTab>;
   kanbanContext: {
     projectId?: string;
     search?: string;
@@ -191,7 +197,13 @@ interface UIState {
   toggleTextSearch: () => void;
   toggleThreadSearch: () => void;
   toggleKeyboardShortcuts: () => void;
+  /**
+   * Show a review sub-tab. When the other review panel (review / GitHub) is the
+   * one open, the panel that holds `tab` takes its place.
+   */
   setReviewSubTab: (tab: ReviewSubTab) => void;
+  /** Open the review panel that holds `tab`, on that tab. */
+  openReviewTab: (tab: ReviewSubTab) => void;
   /** Open a tool panel, replacing the panel open in its location. */
   openPanel: (id: ToolPanelId) => void;
   /** Close the panel open on the right. */
@@ -262,6 +274,7 @@ type GetUIState = StoreApi<UIState>['getState'];
 
 /** Initial UI state, with the persisted panes read from localStorage. */
 function readInitialUIState() {
+  const storedReviewSubTab = readStoredReviewSubTab();
   return {
     openPanels: readOpenPanels(),
     reviewPaneWidth: (() => {
@@ -309,14 +322,11 @@ function readInitialUIState() {
         return false;
       }
     })(),
-    reviewSubTab: ((): ReviewSubTab => {
-      try {
-        const stored = localStorage.getItem(REVIEW_SUB_TAB_KEY);
-        const match = VALID_REVIEW_SUB_TABS.find((tab) => tab === stored);
-        if (match) return match;
-      } catch {}
-      return 'changes';
-    })(),
+    reviewSubTab: storedReviewSubTab,
+    reviewSubTabByPanel: {
+      review: reviewPanelOf(storedReviewSubTab) === 'review' ? storedReviewSubTab : 'changes',
+      github: reviewPanelOf(storedReviewSubTab) === 'github' ? storedReviewSubTab : 'prs',
+    },
     kanbanContext: null,
     pendingThreadSearch: null,
     newThreadIssueContext: null,
@@ -468,6 +478,30 @@ function overlayActions(set: SetUIState) {
   } satisfies Partial<UIState>;
 }
 
+/** The review sub-tab stored on this device, or Changes. */
+function readStoredReviewSubTab(): ReviewSubTab {
+  try {
+    const stored = localStorage.getItem(REVIEW_SUB_TAB_KEY);
+    const match = VALID_REVIEW_SUB_TABS.find((tab) => tab === stored);
+    if (match) return match;
+  } catch {}
+  return 'changes';
+}
+
+/**
+ * Opening a review panel shows the sub-tab it last showed, unless the current
+ * one is already its own.
+ */
+function reviewSubTabFor(
+  s: Pick<UIState, 'reviewSubTab' | 'reviewSubTabByPanel'>,
+  id: ToolPanelId,
+): ReviewSubTab {
+  if (!isReviewGroupPanel(id) || REVIEW_TAB_GROUPS[id].includes(s.reviewSubTab)) {
+    return s.reviewSubTab;
+  }
+  return s.reviewSubTabByPanel[id];
+}
+
 /** Tool panels (openspec `tool-panels`) and the right pane's persisted layout. */
 function rightPaneActions(set: SetUIState, get: GetUIState) {
   return {
@@ -475,23 +509,40 @@ function rightPaneActions(set: SetUIState, get: GetUIState) {
       try {
         localStorage.setItem(REVIEW_SUB_TAB_KEY, tab);
       } catch {}
-      set({ reviewSubTab: tab });
+      const owner = reviewPanelOf(tab);
+      set((s) => {
+        // The other review panel is open: the one that holds the tab replaces it.
+        const switches = isReviewGroupPanel(s.openPanels.right) && s.openPanels.right !== owner;
+        return {
+          reviewSubTab: tab,
+          reviewSubTabByPanel: { ...s.reviewSubTabByPanel, [owner]: tab },
+          openPanels: switches ? { ...s.openPanels, right: owner } : s.openPanels,
+        };
+      });
+    },
+    openReviewTab: (tab) => {
+      get().setReviewSubTab(tab);
+      get().openPanel(reviewPanelOf(tab));
     },
     openPanel: (id) => {
       const panel = findToolPanel(id);
       if (!panel) return;
-      set((s) => ({ openPanels: { ...s.openPanels, [panel.location]: id } }));
+      set((s) => ({
+        openPanels: { ...s.openPanels, [panel.location]: id },
+        reviewSubTab: reviewSubTabFor(s, id),
+      }));
     },
     closeRightPanel: () => set((s) => ({ openPanels: withRightClosed(s.openPanels) })),
     togglePanel: (id) => {
       const panel = findToolPanel(id);
       if (!panel) return;
-      set((s) => ({
-        openPanels: {
-          ...s.openPanels,
-          [panel.location]: s.openPanels[panel.location] === id ? undefined : id,
-        },
-      }));
+      set((s) => {
+        const opening = s.openPanels[panel.location] !== id;
+        return {
+          openPanels: { ...s.openPanels, [panel.location]: opening ? id : undefined },
+          reviewSubTab: opening ? reviewSubTabFor(s, id) : s.reviewSubTab,
+        };
+      });
     },
     setTestRunnerOpen: (open) => {
       if (open) {

@@ -15,6 +15,7 @@ import {
   issueRestSort,
   qualifierValue,
   readIssueFilters,
+  searchTextTerms,
 } from '../../routes/github/issue-filters.js';
 import { issueSearchQuery } from '../../routes/github/issues-graphql.js';
 
@@ -73,6 +74,39 @@ describe('issueFilterTerms', () => {
     expect(issueFilterTerms(filters({ labels: ['""'], authors: ['"'] }))).toEqual([
       'sort:created-desc',
     ]);
+  });
+});
+
+describe('searchTextTerms', () => {
+  test('each word is a quoted literal, so it cannot be a qualifier or an operator', () => {
+    expect(searchTextTerms('  cursor   acp ')).toEqual(['"cursor"', '"acp"']);
+    expect(searchTextTerms('repo:other/repo OR x" is:pr "')).toEqual([
+      '"repo:other/repo"',
+      '"OR"',
+      '"x"',
+      '"is:pr"',
+    ]);
+    expect(searchTextTerms('"" \u0000')).toEqual([]);
+  });
+
+  test('keeps at most ten words', () => {
+    expect(searchTextTerms(Array.from({ length: 15 }, (_, i) => `w${i}`).join(' '))).toHaveLength(
+      10,
+    );
+  });
+
+  test('come first among the filter terms', () => {
+    expect(issueFilterTerms(filters({ search: 'gemini acp', labels: ['bug'] }))).toEqual([
+      '"gemini"',
+      '"acp"',
+      'label:bug',
+      'sort:created-desc',
+    ]);
+  });
+
+  test('read from the search query param', async () => {
+    expect((await read('search=gemini%20acp')).search).toBe('gemini acp');
+    expect((await read('')).search).toBe('');
   });
 });
 

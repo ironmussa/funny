@@ -27,7 +27,6 @@ describe('clearUserClientState', () => {
     const kept: Record<string, string> = {
       theme: 'dark',
       [PREFERENCE_KEYS.fontSize]: 'large',
-      [PREFERENCE_KEYS.threadViewer]: 'frozen',
       [PREFERENCE_KEYS.notificationsEnabled]: '1',
       [PREFERENCE_KEYS.notificationSoundEnabled]: '0',
       'funny:setupCompleted': 'true',

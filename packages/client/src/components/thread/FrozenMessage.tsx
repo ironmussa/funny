@@ -1,6 +1,6 @@
-import { memo, useContext, useEffect, useRef, useState } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { FrozenViewerContext } from './frozen-message-context';
+import { createNearObserver, FrozenViewerContext } from './frozen-message-context';
 import { MessageContent } from './MessageContent';
 
 /**
@@ -19,28 +19,44 @@ import { MessageContent } from './MessageContent';
  * Bootstrap: a row renders live first (even offscreen — `content-visibility`
  * skips its paint), then freezes a couple frames later once its markdown has
  * settled. Rows re-hydrate to live React when they scroll back near.
+ *
+ * A content change (the message that is streaming) keeps the same live tree:
+ * the captured markup belongs to the content it was taken from, so a newer
+ * content renders live at once, and the row freezes again only after the
+ * content has stopped changing for `REFREEZE_IDLE_MS`. Remounting the markdown
+ * tree on every chunk, as a `key={content}` did, cost a full mount per chunk.
  */
-// How far outside the viewport a message stays live before freezing. Generous
-// so scrolling does not thrash the live<->frozen swap near the fold.
-const FREEZE_MARGIN_PX = 1500;
+const REFREEZE_IDLE_MS = 300;
+const MARKUP_RETRY_MS = 16;
+
+interface CapturedMarkup {
+  /** The content the markup was rendered from. */
+  content: string;
+  html: string;
+  /**
+   * The static markup is semantically identical but can have a slightly
+   * different box tree. The frozen row keeps the live height so its
+   * replacement cannot move the rows that remain in the viewport.
+   */
+  height: number;
+}
 
 export const FrozenMessage = memo(function FrozenMessage({ content }: { content: string }) {
-  // A content change must discard any previously captured markup. Using a key
-  // gives React that reset at the component boundary rather than resetting
-  // several pieces of state from an effect after an outdated frame has painted.
-  return <FrozenMessageInstance key={content} content={content} />;
-});
-
-function FrozenMessageInstance({ content }: { content: string }) {
   const ctx = useContext(FrozenViewerContext);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const capturedHtmlRef = useRef<string | null>(null);
   const nearRef = useRef(true);
-  const [mode, setMode] = useState<'live' | 'frozen'>('live');
-  const [frozenHeight, setFrozenHeight] = useState<number | null>(null);
-  // The effect checks the ref (captured once); the frozen render reads this copy.
-  const [capturedHtml, setCapturedHtml] = useState<string | null>(null);
+  const contentRef = useRef(content);
+  const capturedRef = useRef<CapturedMarkup | null>(null);
+  const settleRef = useRef<() => void>(() => {});
+  const [far, setFar] = useState(false);
+  // The effects check the ref; the frozen render reads this copy.
+  const [captured, setCaptured] = useState<CapturedMarkup | null>(null);
 
+  useLayoutEffect(() => {
+    contentRef.current = content;
+  }, [content]);
+
+  // One observer subscription for the life of the row, whatever its content.
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
@@ -51,47 +67,39 @@ function FrozenMessageInstance({ content }: { content: string }) {
       retryTimer = window.setTimeout(() => {
         retryTimer = undefined;
         settle();
-      }, 16);
+      }, MARKUP_RETRY_MS);
     };
 
     const settle = () => {
       if (nearRef.current) {
-        setMode('live');
+        setFar(false);
         return;
       }
       // Far offscreen: capture the live HTML (if it has rendered) and freeze.
-      if (capturedHtmlRef.current === null) {
-        const el2 = wrapperRef.current;
+      const current = contentRef.current;
+      if (capturedRef.current?.content !== current) {
+        const live = wrapperRef.current;
         // Do not freeze the temporary plain-text loading state. Wait for
         // compiler HTML or the explicit safe error state instead.
-        if (!el2?.querySelector('[data-testid="satteri-markdown"], [data-satteri-error]')) {
+        if (!live?.querySelector('[data-testid="satteri-markdown"], [data-satteri-error]')) {
           scheduleRetry();
           return;
         }
-        const html = el2?.innerHTML ?? '';
-        if (html && el2?.firstElementChild) {
-          capturedHtmlRef.current = html;
-          setCapturedHtml(html);
-          // The static markup is semantically identical but can have a
-          // slightly different box tree. Retain the live height while this
-          // offscreen row is frozen so its replacement cannot move the rows
-          // that remain in the viewport.
-          setFrozenHeight(el2.getBoundingClientRect().height);
-        }
+        const html = live.innerHTML;
+        if (!html || !live.firstElementChild) return;
+        const next = { content: current, html, height: live.getBoundingClientRect().height };
+        capturedRef.current = next;
+        setCaptured(next);
       }
-      if (capturedHtmlRef.current !== null) setMode('frozen');
+      setFar(true);
     };
+    settleRef.current = settle;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          nearRef.current = entry.isIntersecting;
-        }
-        settle();
-      },
-      { root: ctx?.scrollRootRef.current ?? null, rootMargin: `${FREEZE_MARGIN_PX}px 0px` },
-    );
-    observer.observe(el);
+    const observeNear = ctx?.observeNear ?? createNearObserver();
+    const stopObserving = observeNear(el, (near) => {
+      nearRef.current = near;
+      settle();
+    });
 
     // Post-mount capture pass: markdown settles within a frame or two (its chunk
     // is prefetched), so an initially-offscreen row can freeze without ever
@@ -99,24 +107,30 @@ function FrozenMessageInstance({ content }: { content: string }) {
     const raf = requestAnimationFrame(() => requestAnimationFrame(settle));
 
     return () => {
-      observer.disconnect();
+      stopObserving();
       cancelAnimationFrame(raf);
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      settleRef.current = () => {};
     };
-  }, [content, ctx]);
+  }, [ctx]);
 
-  if (mode === 'frozen' && capturedHtml !== null) {
+  // A row that changed while far away freezes again once it stops changing.
+  useEffect(() => {
+    if (capturedRef.current === null || capturedRef.current.content === content) return;
+    const timer = window.setTimeout(() => settleRef.current(), REFREEZE_IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [content]);
+
+  if (far && captured !== null && captured.content === content) {
     return (
       <div
         ref={wrapperRef}
         data-testid="frozen-message"
         data-frozen="true"
-        className={frozenHeight !== null ? 'h-[var(--frozen-message-height)]' : undefined}
-        style={
-          frozenHeight !== null ? { '--frozen-message-height': `${frozenHeight}px` } : undefined
-        }
+        className="h-[var(--frozen-message-height)]"
+        style={{ '--frozen-message-height': `${captured.height}px` }}
         // eslint-disable-next-line react-dom/no-dangerously-set-innerhtml -- sanitized Sätteri output, re-inserted verbatim
-        dangerouslySetInnerHTML={{ __html: capturedHtml }}
+        dangerouslySetInnerHTML={{ __html: captured.html }}
       />
     );
   }
@@ -126,4 +140,4 @@ function FrozenMessageInstance({ content }: { content: string }) {
       <MessageContent content={content} />
     </div>
   );
-}
+});

@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import type { GitHubPR } from '@funny/shared';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { PinnedPRCard } from '@/components/PinnedPRCard';
@@ -124,7 +124,10 @@ describe('PinnedPRCard', () => {
     await flushAsyncUpdates();
 
     const mergeLine = screen.getByTestId('pinned-pr-merge-line-51');
-    expect(mergeLine).toHaveTextContent('argenisleon wants to merge 2 commits into');
+    expect(mergeLine).toHaveTextContent('wants to merge 2 commits into');
+    const author = within(mergeLine).getByTestId('author-badge');
+    expect(author).toHaveTextContent(/argenisleon$/);
+    expect(author).toHaveAttribute('href', 'https://github.com/argenisleon');
     expect(mergeLine).toHaveTextContent('qa');
     expect(mergeLine).toHaveTextContent('from');
     expect(mergeLine).toHaveTextContent('feature/pr-branch');

@@ -37,7 +37,13 @@ export function EditableComment({
   return (
     <>
       <div className="flex items-center gap-1.5 text-xs">
-        <AuthorBadge name={c.author} avatarUrl={c.author_avatar_url} size="xs" variant="plain" />
+        <AuthorBadge
+          name={c.author}
+          avatarUrl={c.author_avatar_url}
+          githubLogin={c.author}
+          size="xs"
+          variant="plain"
+        />
         <span className="text-muted-foreground">{timeAgo(c.created_at, now)}</span>
         {c.author_association && c.author_association !== 'NONE' && (
           <Badge size="xxs" variant="outline">
@@ -138,7 +144,13 @@ export function ReviewCard({ rv, now }: { rv: PRReview; now: number }) {
       data-testid={`pinned-pr-review-${rv.id}`}
     >
       <div className="flex items-center gap-1.5 text-xs">
-        <AuthorBadge name={rv.author} avatarUrl={rv.author_avatar_url} size="xs" variant="plain" />
+        <AuthorBadge
+          name={rv.author}
+          avatarUrl={rv.author_avatar_url}
+          githubLogin={rv.author}
+          size="xs"
+          variant="plain"
+        />
         <Badge variant={s.variant} size="xxs">
           {s.label}
         </Badge>

@@ -17,13 +17,9 @@ import {
   trpcProcedure,
 } from './mock-helpers';
 
-const THREAD_VIEWER_STORAGE_KEY = 'funny_thread_viewer';
 const PROFILE_TURNS = 108;
 
-type Viewer = 'virtual' | 'frozen';
-
 type ViewerProfile = {
-  viewer: Viewer;
   heapBytes: number;
   domNodes: number;
   renderedRows: number;
@@ -113,25 +109,21 @@ function longThreadConversation(threadId: string, projectId: string) {
   });
 }
 
-async function installLayoutShiftObserver(page: Page, viewer: Viewer) {
-  await page.addInitScript(
-    ({ storageKey, selectedViewer }) => {
-      localStorage.setItem(storageKey, selectedViewer);
-      const entries: Array<{ value: number; hadRecentInput: boolean }> = [];
-      window.threadViewerLayoutShifts = entries;
-      if (!PerformanceObserver.supportedEntryTypes?.includes('layout-shift')) return;
-      new PerformanceObserver((list) => {
-        for (const layoutShift of list.getEntries()) {
-          if (!(layoutShift instanceof LayoutShift)) continue;
-          entries.push({
-            value: layoutShift.value,
-            hadRecentInput: layoutShift.hadRecentInput,
-          });
-        }
-      }).observe({ type: 'layout-shift', buffered: true });
-    },
-    { storageKey: THREAD_VIEWER_STORAGE_KEY, selectedViewer: viewer },
-  );
+async function installLayoutShiftObserver(page: Page) {
+  await page.addInitScript(() => {
+    const entries: Array<{ value: number; hadRecentInput: boolean }> = [];
+    window.threadViewerLayoutShifts = entries;
+    if (!PerformanceObserver.supportedEntryTypes?.includes('layout-shift')) return;
+    new PerformanceObserver((list) => {
+      for (const layoutShift of list.getEntries()) {
+        if (!(layoutShift instanceof LayoutShift)) continue;
+        entries.push({
+          value: layoutShift.value,
+          hadRecentInput: layoutShift.hadRecentInput,
+        });
+      }
+    }).observe({ type: 'layout-shift', buffered: true });
+  });
 }
 
 async function installStartupWebVitalsObserver(page: Page) {
@@ -317,7 +309,7 @@ async function sweepThreadViewport(page: Page) {
   });
 }
 
-async function collectViewerProfile(page: Page, viewer: Viewer): Promise<ViewerProfile> {
+async function collectViewerProfile(page: Page): Promise<ViewerProfile> {
   await page.waitForTimeout(750);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('HeapProfiler.collectGarbage').catch(() => {});
@@ -325,11 +317,10 @@ async function collectViewerProfile(page: Page, viewer: Viewer): Promise<ViewerP
   await cdp.detach();
 
   return page.evaluate(
-    ({ selectedViewer, heapBytes }) => {
+    ({ heapBytes }) => {
       const layoutShifts = window.threadViewerLayoutShifts ?? [];
       const values = layoutShifts.map((entry) => entry.value);
       return {
-        viewer: selectedViewer,
         heapBytes,
         domNodes: document.querySelectorAll('*').length,
         renderedRows: document.querySelectorAll('[data-virtual-row-key]').length,
@@ -343,20 +334,19 @@ async function collectViewerProfile(page: Page, viewer: Viewer): Promise<ViewerP
         largestLayoutShift: values.length === 0 ? 0 : Math.max(...values),
       } satisfies ViewerProfile;
     },
-    { selectedViewer: viewer, heapBytes: heapUsage.usedSize },
+    { heapBytes: heapUsage.usedSize },
   );
 }
 
 async function profileThreadViewer(
   context: BrowserContext,
-  viewer: Viewer,
   threadUrl: string,
   threadId: string,
   conversation: ReturnType<typeof longThreadConversation>,
 ) {
   const page = await context.newPage();
   try {
-    await installLayoutShiftObserver(page, viewer);
+    await installLayoutShiftObserver(page);
     await mockThreadResponse(page, threadId, conversation);
     await page.goto(threadUrl, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-virtual-row-key]').first().waitFor({ state: 'attached' });
@@ -366,7 +356,7 @@ async function profileThreadViewer(
       window.threadViewerLayoutShifts = [];
     });
     await sweepThreadViewport(page);
-    return await collectViewerProfile(page, viewer);
+    return await collectViewerProfile(page);
   } finally {
     await page.close();
   }
@@ -528,7 +518,7 @@ test.describe('J. Performance', () => {
     }
   });
 
-  test('J.8 profiles layout shifts and memory for a long thread in both viewers', async ({
+  test('J.8 profiles layout shifts and memory for a long thread', async ({
     api,
     authedPage,
     browser,
@@ -551,55 +541,27 @@ test.describe('J. Performance', () => {
     const storageState = await authedPage.context().storageState();
     const threadUrl = `${baseURL}/projects/${projectId}/threads/${threadId}`;
 
-    // Separate, fresh contexts prevent React state and the HTTP cache from one
-    // viewer contaminating the other measurement.
-    const virtualContext = await browser.newContext({ storageState });
+    // A fresh context keeps earlier tests' React state and HTTP cache out of the measurement.
+    const context = await browser.newContext({ storageState });
     try {
-      const virtual = await profileThreadViewer(
-        virtualContext,
-        'virtual',
-        threadUrl,
-        threadId,
-        conversation,
-      );
-      await virtualContext.close();
-      const frozenContext = await browser.newContext({ storageState });
-      try {
-        const frozen = await profileThreadViewer(
-          frozenContext,
-          'frozen',
-          threadUrl,
-          threadId,
-          conversation,
-        );
+      const profile = await profileThreadViewer(context, threadUrl, threadId, conversation);
 
-        const report = {
-          fixture: { turns: PROFILE_TURNS, messages: PROFILE_TURNS * 2 },
-          virtual,
-          frozen,
-          deltas: {
-            heapBytes: frozen.heapBytes - virtual.heapBytes,
-            heapPercent: ((frozen.heapBytes - virtual.heapBytes) / virtual.heapBytes) * 100,
-            domNodes: frozen.domNodes - virtual.domNodes,
-            cls: frozen.cls - virtual.cls,
-          },
-        };
-        await testInfo.attach('thread-viewer-profile.json', {
-          body: JSON.stringify(report, null, 2),
-          contentType: 'application/json',
-        });
+      await testInfo.attach('thread-viewer-profile.json', {
+        body: JSON.stringify(
+          { fixture: { turns: PROFILE_TURNS, messages: PROFILE_TURNS * 2 }, profile },
+          null,
+          2,
+        ),
+        contentType: 'application/json',
+      });
 
-        // This verifies the long-thread sweep actually traversed the frozen
-        // lifecycle; the measurements above are deliberately recorded rather
-        // than thresholded until we establish a stable cross-machine baseline.
-        expect(frozen.frozenMessages).toBeGreaterThan(0);
-        expect(frozen.liveFrozenMessages).toBeGreaterThan(0);
-        expect(frozen.domNodes).toBeGreaterThan(virtual.domNodes);
-      } finally {
-        await frozenContext.close();
-      }
+      // This verifies the long-thread sweep actually traversed the frozen
+      // lifecycle; the measurements above are deliberately recorded rather
+      // than thresholded until we establish a stable cross-machine baseline.
+      expect(profile.frozenMessages).toBeGreaterThan(0);
+      expect(profile.liveFrozenMessages).toBeGreaterThan(0);
     } finally {
-      await virtualContext.close();
+      await context.close();
       await api.deleteProject(project.id).catch(() => {});
       removeTempDir(profileRepo);
     }
@@ -805,10 +767,6 @@ test.describe('J. Performance', () => {
     const page = await context.newPage();
 
     try {
-      await page.addInitScript(
-        ({ storageKey, viewer }) => localStorage.setItem(storageKey, viewer),
-        { storageKey: THREAD_VIEWER_STORAGE_KEY, viewer: 'frozen' },
-      );
       await installStartupWebVitalsObserver(page);
       await mockThreadResponse(page, threadId, conversation);
       await page.goto(`${baseURL}/projects/${project.id}/threads/${threadId}`, {

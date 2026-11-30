@@ -351,7 +351,7 @@ function TurnEndBar({
   );
 }
 
-type VirtualRowContentProps = ToolRendererCommonProps &
+export type VirtualRowContentProps = ToolRendererCommonProps &
   Omit<UserMessageRendererProps, 'item' | 'includeItemKey' | 'includeUserObserver'> & {
     row: VirtualRow;
     threadId: string;

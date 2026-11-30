@@ -19,6 +19,7 @@ import {
   TabToolbar,
   TabToolbarExternalLink,
   TabToolbarRefresh,
+  TabToolbarSpacer,
 } from '@/components/review-pane/TabToolbar';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { Button } from '@/components/ui/button';
@@ -152,16 +153,6 @@ function PullRequestsToolbar({
 
   return (
     <TabToolbar data-testid="prs-toolbar">
-      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
-
-      {repoInfo ? (
-        <TabToolbarExternalLink
-          href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/pulls`}
-          label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
-          data-testid="prs-open-github"
-        />
-      ) : null}
-
       <PRFilterBar
         value={filters}
         onChange={onFiltersChange}
@@ -172,8 +163,20 @@ function PullRequestsToolbar({
         showState
         showBorder={false}
         // Only the filters scroll sideways; refresh, the GitHub link and the count stay in view.
-        className="min-w-0 flex-1"
+        className="min-w-0"
       />
+
+      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
+
+      {repoInfo ? (
+        <TabToolbarExternalLink
+          href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/pulls`}
+          label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
+          data-testid="prs-open-github"
+        />
+      ) : null}
+
+      <TabToolbarSpacer />
 
       <ToolbarCount label={t('review.toolbarCount.pullRequests', { count })} testId="prs-count" />
     </TabToolbar>

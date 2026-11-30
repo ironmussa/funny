@@ -86,6 +86,8 @@ export const githubApi = {
       types?: string[];
       /** `owner/number` of each project. */
       projects?: string[];
+      /** Words to find in the title, body or comments. */
+      search?: string;
     },
     signal?: AbortSignal,
   ) => {
@@ -101,6 +103,8 @@ export const githubApi = {
       const values = params?.[key];
       if (values?.length) p.set(key, values.join(','));
     }
+    const search = params?.search?.trim();
+    if (search) p.set('search', search);
     return request<{
       issues: import('@funny/shared').EnrichedGitHubIssue[];
       hasMore: boolean;

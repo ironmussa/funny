@@ -40,12 +40,15 @@ function FilterHarness() {
 describe('HistoryFilters', () => {
   test('loads the author list on open, searches options, supports multiple selections and clears', async () => {
     renderWithProviders(<FilterHarness />);
-    fireEvent.click(screen.getByTestId('graph-filter-author'));
+    fireEvent.click(screen.getByTestId('graph-filters'));
+    fireEvent.click(await screen.findByTestId('graph-filter-author'));
     expect(onOpen).toHaveBeenCalledWith(true);
+    expect(screen.getByTestId('graph-filter-author-value')).toHaveTextContent('Anyone');
     const alice = await screen.findByTestId('graph-filter-author-option-alice@example.com');
     fireEvent.click(alice);
     fireEvent.click(screen.getByTestId('graph-filter-author-option-bob@example.com'));
-    expect(screen.getByTestId('graph-filter-author')).toHaveTextContent('2');
+    expect(screen.getByTestId('graph-filter-author-value')).toHaveTextContent('2');
+    expect(screen.getByTestId('graph-filters-count')).toHaveTextContent('1');
     fireEvent.change(screen.getByTestId('graph-filter-author-search'), {
       target: { value: 'bob@' },
     });
@@ -53,12 +56,12 @@ describe('HistoryFilters', () => {
       screen.queryByTestId('graph-filter-author-option-alice@example.com'),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('graph-filter-author-option-bob@example.com')).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByTestId('graph-filter-author-search'), { key: 'Escape' });
     fireEvent.click(screen.getByTestId('graph-filter-clear'));
-    expect(screen.getByTestId('graph-filter-author')).toHaveTextContent(/^Author$/);
+    expect(screen.queryByTestId('graph-filters-count')).not.toBeInTheDocument();
+    expect(screen.getByTestId('graph-filter-author-value')).toHaveTextContent('Anyone');
   });
 
-  test('opens on unmerged branches and offers all / current, clearing back to unmerged', () => {
+  test('opens on unmerged branches and offers all / current, clearing back to unmerged', async () => {
     const onScope = vi.fn();
     function ScopeHarness({ initial }: { initial: GraphBranchScope }) {
       const [scope, setScope] = useState<GraphBranchScope>(initial);
@@ -79,12 +82,20 @@ describe('HistoryFilters', () => {
       );
     }
     renderWithProviders(<ScopeHarness initial="all" />);
-    expect(screen.getByTestId('graph-toggle-all-branches')).toHaveTextContent('All');
+    expect(screen.getByTestId('graph-filters-count')).toHaveTextContent('1');
+    fireEvent.click(screen.getByTestId('graph-filters'));
+    expect(await screen.findByTestId('graph-toggle-all-branches-value')).toHaveTextContent('All');
     // Not the default scope: Clear resets it to unmerged branches.
     fireEvent.click(screen.getByTestId('graph-filter-clear'));
     expect(onScope).toHaveBeenCalledWith('unmerged');
-    expect(screen.getByTestId('graph-toggle-all-branches')).toHaveTextContent('Unmerged');
+    expect(screen.getByTestId('graph-toggle-all-branches-value')).toHaveTextContent('Unmerged');
     expect(screen.queryByTestId('graph-filter-clear')).not.toBeInTheDocument();
+
+    // Picking a scope in its panel closes the menu.
+    fireEvent.click(screen.getByTestId('graph-toggle-all-branches'));
+    fireEvent.click(await screen.findByTestId('graph-branch-scope-current'));
+    expect(onScope).toHaveBeenLastCalledWith('current');
+    expect(screen.getByTestId('graph-filters-count')).toHaveTextContent('1');
   });
 
   test('focuses on a branch picked from the project, which replaces the branch scope until cleared', async () => {
@@ -116,9 +127,17 @@ describe('HistoryFilters', () => {
     fireEvent.click(await screen.findByTestId('graph-focus-branch-option-lane/posthog'));
     expect(onFocus).toHaveBeenLastCalledWith({ branch: 'lane/posthog', includePending: false });
     expect(screen.getByTestId('graph-focus-branch')).toHaveTextContent('lane/posthog');
-    expect(screen.getByTestId('graph-toggle-all-branches')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('graph-filters'));
+    // A menu item, disabled the ARIA way.
+    expect(await screen.findByTestId('graph-toggle-all-branches')).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
     fireEvent.click(screen.getByTestId('graph-focus-clear'));
     expect(onFocus).toHaveBeenLastCalledWith(null);
-    expect(screen.getByTestId('graph-toggle-all-branches')).not.toBeDisabled();
+    expect(screen.getByTestId('graph-toggle-all-branches')).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 });

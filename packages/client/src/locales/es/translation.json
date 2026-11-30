@@ -326,6 +326,7 @@
   },
   "review": {
     "title": "Revisión",
+    "github": "GitHub",
     "refresh": "Actualizar",
     "noChanges": "Sin cambios",
     "staged": "preparado",
@@ -530,7 +531,8 @@
         "noTypes": "Sin tipos",
         "clear": "Limpiar",
         "filterByLabel": "Filtrar por la etiqueta «{{label}}»",
-        "removeLabelFilter": "Quitar el filtro de la etiqueta «{{label}}»"
+        "removeLabelFilter": "Quitar el filtro de la etiqueta «{{label}}»",
+        "state": "Estado"
       },
       "sort": {
         "newest": "Más recientes",
@@ -538,7 +540,10 @@
         "recentlyUpdated": "Actualizados recientemente",
         "leastRecentlyUpdated": "Actualizados hace más tiempo",
         "mostCommented": "Más comentados"
-      }
+      },
+      "searchPlaceholder": "Buscar issues…",
+      "searchHint": "Enter busca en todos los issues de GitHub",
+      "searchEnterHint": "Pulsa Enter para buscar en todos los issues de GitHub"
     },
     "progress": {
       "description": "Progreso de operación git",
@@ -576,7 +581,8 @@
       "runs_one": "{{count}} ejecución",
       "runs_other": "{{count}} ejecuciones"
     },
-    "noContext": "Selecciona un hilo o un proyecto para ver sus cambios"
+    "noContext": "Selecciona un hilo o un proyecto para ver sus cambios",
+    "noThread": "Abre un hilo para ver sus cambios y su historial"
   },
   "newThread": {
     "title": "Nuevo Hilo",
@@ -653,7 +659,9 @@
     "focusIncludePendingHint": "Ramas que salieron de ella y aún no han vuelto a hacer merge.",
     "clearFocus": "Dejar de enfocar esta rama",
     "focusOnBranch": "Enfocar {{branch}}",
-    "pullBranchFromOrigin": "Pull de {{branch}} desde origin"
+    "pullBranchFromOrigin": "Pull de {{branch}} desde origin",
+    "branches": "Ramas",
+    "syncStatus": "Estado"
   },
   "settings": {
     "title": "Configuración",
@@ -1810,7 +1818,7 @@
       "unassigned": "desasignó a",
       "commitReferenced": "añadió un commit que referencia este issue"
     },
-    "openedBy": "{{author}} lo abrió hace {{time}}",
+    "openedBy": "<author/> lo abrió hace {{time}}",
     "opened": "abierto hace {{time}}",
     "commentCount_one": "{{count}} comentario",
     "commentCount_other": "{{count}} comentarios"
@@ -2679,5 +2687,13 @@
     "clipboardUnavailable": "Este navegador no puede copiar imágenes.",
     "frameAttached": "Pantalla adjunta a tu próximo mensaje",
     "noComposer": "Abre un hilo para adjuntarle la pantalla."
+  },
+  "filters": {
+    "filters": "Filtros",
+    "sort": "Ordenar",
+    "anyone": "Cualquiera",
+    "any": "Cualquiera",
+    "all": "Todos",
+    "allProjects": "Todos los proyectos"
   }
 }

@@ -81,7 +81,14 @@ export function PRCardSummary({
         </div>
         <PRMergeLine pr={pr} data-testid={`pinned-pr-merge-line-${pr.number}`} />
         <div className="text-muted-foreground text-2xs flex items-center gap-1.5">
-          {pr.user && <AuthorBadge name={pr.user.login} avatarUrl={pr.user.avatar_url} size="xs" />}
+          {pr.user && (
+            <AuthorBadge
+              name={pr.user.login}
+              avatarUrl={pr.user.avatar_url}
+              githubLogin={pr.user.login}
+              size="xs"
+            />
+          )}
           {pr.user ? <span>&middot;</span> : null}
           <span>
             {t('review.pullRequests.updated', 'Updated')} {timeAgo(pr.updated_at, now)}
@@ -93,6 +100,7 @@ export function PRCardSummary({
               <AuthorBadge
                 name={lastCommitAuthor.name}
                 avatarUrl={lastCommitAuthor.avatarUrl}
+                githubLogin={lastCommitAuthor.login}
                 size="xs"
               />
             </>

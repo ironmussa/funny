@@ -12,7 +12,6 @@ import { discardPendingPersistWrites } from '@/stores/throttled-json-storage';
 const KEPT_KEYS = new Set<string>([
   'theme', // next-themes
   PREFERENCE_KEYS.fontSize,
-  PREFERENCE_KEYS.threadViewer,
   PREFERENCE_KEYS.notificationsEnabled,
   PREFERENCE_KEYS.notificationSoundEnabled,
   // Cache of the profile's setup flag so a reload does not flash the setup

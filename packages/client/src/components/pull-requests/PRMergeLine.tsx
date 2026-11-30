@@ -1,6 +1,7 @@
 import { ExternalLink, FileCode } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { BranchBadge } from '@/components/BranchBadge';
 import { cn } from '@/lib/utils';
 
@@ -8,7 +9,7 @@ interface PRMergeLineProps {
   pr: {
     number: number;
     html_url?: string;
-    user: { login: string } | null;
+    user: { login: string; avatar_url?: string } | null;
     head: { ref: string };
     base: { ref: string };
     commits?: number;
@@ -44,10 +45,19 @@ export function PRMergeLine({ pr, showDiffLink = true, className, ...props }: PR
     >
       {hasMergeInfo ? (
         <>
-          <span>
+          {pr.user ? (
+            <AuthorBadge
+              name={pr.user.login}
+              avatarUrl={pr.user.avatar_url}
+              githubLogin={pr.user.login}
+              className="shrink-0"
+            />
+          ) : (
             <span className="text-foreground font-medium">
-              {pr.user?.login ?? t('review.pullRequests.unknownAuthor', 'unknown')}
-            </span>{' '}
+              {t('review.pullRequests.unknownAuthor', 'unknown')}
+            </span>
+          )}
+          <span>
             {t('review.pullRequests.wantsToMerge', 'wants to merge')}{' '}
             <span className="text-foreground font-medium">
               {hasCommitCount

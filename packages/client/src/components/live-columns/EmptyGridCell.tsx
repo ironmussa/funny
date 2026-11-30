@@ -67,7 +67,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   if (scratchMode) {
     return (
       <div
-        className="border-border/60 bg-muted/10 relative flex h-full w-full flex-col rounded-sm border-2 border-dashed"
+        className="border-border/60 bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-sm border-2 border-dashed"
         data-testid={`grid-empty-cell-${cellIndex}`}
       >
         <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
@@ -125,7 +125,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
 
   return (
     <div
-      className="border-border/60 bg-muted/10 relative flex h-full w-full flex-col rounded-sm border-2 border-dashed"
+      className="border-border/60 bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-sm border-2 border-dashed"
       data-testid={`grid-empty-cell-${cellIndex}`}
     >
       <CloseCellButton cellIndex={cellIndex} onClose={onClose} />

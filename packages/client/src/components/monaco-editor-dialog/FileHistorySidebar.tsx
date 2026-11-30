@@ -1,6 +1,7 @@
 import { History } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { formatBlameLineRanges, type BlameHistoryEntry } from '@/lib/editor-blame-history';
@@ -44,7 +45,13 @@ export function FileHistorySidebar({
               data-testid={`editor-history-entry-${entry.shortHash}`}
             >
               <div className="flex min-w-0 items-center justify-between gap-2">
-                <span className="min-w-0 truncate text-sm font-medium">{entry.author}</span>
+                {/* A git author (no GitHub login), so no link: a click here picks the commit. */}
+                <AuthorBadge
+                  name={entry.author}
+                  size="sm"
+                  variant="plain"
+                  className="text-sm font-medium"
+                />
                 <span className="text-muted-foreground text-compact shrink-0 font-mono">
                   {entry.shortHash}
                 </span>

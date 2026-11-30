@@ -53,12 +53,17 @@ import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
 import { effectiveThreadId, isRightPaneVisible } from '@/lib/grid-right-pane';
 import { canDoGitOps } from '@/lib/thread-variant';
-import type { RightPanelId } from '@/lib/tool-panels/registry';
+import {
+  REVIEW_TAB_GROUPS,
+  type RightPanelId,
+  isReviewGroupPanel,
+} from '@/lib/tool-panels/registry';
 import { cn } from '@/lib/utils';
 import {
   type ViewDef,
   boardViewOf,
   reviewTabFor,
+  reviewTabNeedsThread,
   viewAcceptsDock,
   showsNavigator,
 } from '@/lib/views/registry';
@@ -236,16 +241,21 @@ const RIGHT_PANEL_SURFACE = 'bg-background h-full w-full overflow-hidden';
 function ReviewTabPanel({
   ready,
   hasContext,
+  needsThread,
   Panel,
 }: {
   ready: boolean;
   /** A thread with git or a project is selected; without one the tab shows an empty state. */
   hasContext: boolean;
+  /** The tab shows only an open thread's git here, and none is open: it says so. */
+  needsThread: boolean;
   Panel: ComponentType;
 }) {
   return (
     <div className={RIGHT_PANEL_SURFACE}>
-      {!hasContext ? (
+      {needsThread ? (
+        <NoReviewThread />
+      ) : !hasContext ? (
         <NoReviewContext />
       ) : ready ? (
         <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
@@ -265,6 +275,17 @@ function NoReviewContext() {
     <EmptyState
       testId="review-no-context"
       title={t('review.noContext', 'Select a thread or a project to see its changes')}
+    />
+  );
+}
+
+/** A board's Changes and History are the open thread's: with none open, say so. */
+function NoReviewThread() {
+  const { t } = useTranslation();
+  return (
+    <EmptyState
+      testId="review-no-thread"
+      title={t('review.noThread', 'Open a thread to see its changes and history')}
     />
   );
 }
@@ -354,10 +375,21 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
   );
 }
 
-/** The review dock's tabs: the ones the active view shows (openspec `composed-views`). */
-function reviewTabsFor(view: ViewDef, ready: boolean, hasContext: boolean): RightTabSpec[] {
+/**
+ * The dockview tabs of the open review panel (review or GitHub): its group's tabs
+ * that the active view shows (openspec `composed-views`). None for any other panel.
+ */
+function reviewTabsFor(
+  view: ViewDef,
+  panel: RightPanelId | undefined,
+  ready: boolean,
+  hasContext: boolean,
+  hasThreadGit: boolean,
+): RightTabSpec[] | undefined {
+  if (!isReviewGroupPanel(panel)) return undefined;
   return REVIEW_TABS.flatMap(({ id, title, Panel }) =>
-    view.kind === 'composed' && !view.reviewTabs.includes(id)
+    !REVIEW_TAB_GROUPS[panel].includes(id) ||
+    (view.kind === 'composed' && !view.reviewTabs.includes(id))
       ? []
       : [
           {
@@ -365,7 +397,12 @@ function reviewTabsFor(view: ViewDef, ready: boolean, hasContext: boolean): Righ
             title,
             content: (
               <ErrorBoundary area={`review-${id}`}>
-                <ReviewTabPanel ready={ready} hasContext={hasContext} Panel={Panel} />
+                <ReviewTabPanel
+                  ready={ready}
+                  hasContext={hasContext}
+                  needsThread={!hasThreadGit && reviewTabNeedsThread(view, id)}
+                  Panel={Panel}
+                />
               </ErrorBoundary>
             ),
           },
@@ -560,20 +597,18 @@ export function App() {
   );
   const setReviewSubTabStore = useUIStore((s) => s.setReviewSubTab);
 
-  // When the user is on the review tab and has git context, the right pane
-  // is split into native dockview tabs (Changes/History/Stash/PRs/Actions/Issues). For the
-  // other top-level tabs (files / activity / project-mode), we fall back to a
-  // single header-less panel.
-  // They stay tabs without one (an empty state inside each), so a selection
-  // change never rebuilds the pane and loses how the user arranged it.
-  const useReviewTabs = rightPaneVisible && rightPaneTab === 'review';
-
-  const rightTabs: RightTabSpec[] | undefined = useReviewTabs
-    ? reviewTabsFor(viewDef, primaryViewReady, reviewHasContext)
-    : undefined;
+  // The review and GitHub panels are dockview tabs, kept (empty) without a selection so a
+  // selection change never rebuilds the pane; every other panel is a single panel.
+  const rightTabs = reviewTabsFor(
+    viewDef,
+    rightPaneVisible ? rightPaneTab : undefined,
+    primaryViewReady,
+    reviewHasContext,
+    activeThreadCanShowGit,
+  );
 
   const singleRightPanel =
-    rightPaneVisible && !useReviewTabs ? (
+    rightPaneVisible && !rightTabs ? (
       <SingleRightPanel
         tab={rightPaneTab}
         ready={primaryViewReady}

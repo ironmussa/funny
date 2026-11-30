@@ -327,6 +327,7 @@
   },
   "review": {
     "title": "Review",
+    "github": "GitHub",
     "refresh": "Refresh",
     "noChanges": "No changes",
     "staged": "staged",
@@ -532,7 +533,8 @@
         "noTypes": "No types",
         "clear": "Clear",
         "filterByLabel": "Filter by label “{{label}}”",
-        "removeLabelFilter": "Remove the “{{label}}” label filter"
+        "removeLabelFilter": "Remove the “{{label}}” label filter",
+        "state": "State"
       },
       "sort": {
         "newest": "Newest",
@@ -540,7 +542,10 @@
         "recentlyUpdated": "Recently updated",
         "leastRecentlyUpdated": "Least recently updated",
         "mostCommented": "Most commented"
-      }
+      },
+      "searchPlaceholder": "Search issues…",
+      "searchHint": "Enter searches every issue on GitHub",
+      "searchEnterHint": "Press Enter to search every issue on GitHub"
     },
     "progress": {
       "description": "Git operation progress",
@@ -578,7 +583,8 @@
       "runs_one": "{{count}} run",
       "runs_other": "{{count}} runs"
     },
-    "noContext": "Select a thread or a project to see its changes"
+    "noContext": "Select a thread or a project to see its changes",
+    "noThread": "Open a thread to see its changes and history"
   },
   "newThread": {
     "title": "New Thread",
@@ -655,7 +661,9 @@
     "focusIncludePendingHint": "Branches that forked from it and are not merged back yet.",
     "clearFocus": "Stop focusing on this branch",
     "focusOnBranch": "Focus on {{branch}}",
-    "pullBranchFromOrigin": "Pull {{branch}} from origin"
+    "pullBranchFromOrigin": "Pull {{branch}} from origin",
+    "branches": "Branches",
+    "syncStatus": "Status"
   },
   "settings": {
     "title": "Settings",
@@ -1817,7 +1825,7 @@
       "unassigned": "unassigned",
       "commitReferenced": "added a commit that referenced this issue"
     },
-    "openedBy": "{{author}} opened {{time}} ago",
+    "openedBy": "<author/> opened {{time}} ago",
     "opened": "opened {{time}} ago",
     "commentCount_one": "{{count}} comment",
     "commentCount_other": "{{count}} comments"
@@ -2686,5 +2694,13 @@
     "clipboardUnavailable": "This browser cannot copy images.",
     "frameAttached": "Screen attached to your next message",
     "noComposer": "Open a thread to attach the screen to it."
+  },
+  "filters": {
+    "filters": "Filters",
+    "sort": "Sort",
+    "anyone": "Anyone",
+    "any": "Any",
+    "all": "All",
+    "allProjects": "All projects"
   }
 }

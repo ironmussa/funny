@@ -102,6 +102,7 @@ function TimelineComment({ comment, ctx }: { comment: PRIssueComment; ctx: Timel
         <AuthorBadge
           name={comment.author}
           avatarUrl={comment.author_avatar_url}
+          githubLogin={comment.author}
           size="xs"
           variant="plain"
         />
@@ -135,7 +136,14 @@ function TimeLink({ at, url, now, t }: { at: string; url?: string; now: number; 
 
 function Actor({ actor }: { actor: IssueTimelineActor | null }) {
   if (!actor) return null;
-  return <AuthorBadge name={actor.login} avatarUrl={actor.avatar_url} size="xs" />;
+  return (
+    <AuthorBadge
+      name={actor.login}
+      avatarUrl={actor.avatar_url}
+      githubLogin={actor.login}
+      size="xs"
+    />
+  );
 }
 
 /**

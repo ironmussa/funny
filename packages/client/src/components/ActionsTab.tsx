@@ -13,6 +13,7 @@ import {
   TabToolbar,
   TabToolbarExternalLink,
   TabToolbarRefresh,
+  TabToolbarSpacer,
 } from '@/components/review-pane/TabToolbar';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { Button } from '@/components/ui/button';
@@ -108,6 +109,15 @@ export function ActionsTab({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="actions-tab">
       <TabToolbar data-testid="actions-toolbar">
+        <ActionsFilters
+          runs={allRuns}
+          projectId={projectId}
+          branch={branch}
+          currentBranch={currentBranch}
+          onBranchChange={setPicked}
+          filters={filters}
+          onFiltersChange={setFilters}
+        />
         <TabToolbarRefresh
           loading={loading}
           onRefresh={handleRefresh}
@@ -120,15 +130,7 @@ export function ActionsTab({
             data-testid="actions-open-github"
           />
         )}
-        <ActionsFilters
-          runs={allRuns}
-          projectId={projectId}
-          branch={branch}
-          currentBranch={currentBranch}
-          onBranchChange={setPicked}
-          filters={filters}
-          onFiltersChange={setFilters}
-        />
+        <TabToolbarSpacer />
 
         {rateLimited && <RateLimitedNotice />}
         <ToolbarCount
@@ -461,7 +463,11 @@ function RunMeta({
       <span className="shrink truncate">{meta}</span>
       {run.actor ? (
         <span className="flex min-w-0 shrink-[3]" data-testid={`actions-run-actor-${run.id}`}>
-          <AuthorBadge name={run.actor.login} avatarUrl={run.actor.avatar_url} />
+          <AuthorBadge
+            name={run.actor.login}
+            avatarUrl={run.actor.avatar_url}
+            githubLogin={run.actor.login}
+          />
         </span>
       ) : null}
       {run.head_branch ? (

@@ -11,7 +11,6 @@ import {
   trpcInput,
 } from './mock-helpers';
 
-const THREAD_VIEWER_STORAGE_KEY = 'funny_thread_viewer';
 const TOTAL_MESSAGES = 500;
 const WINDOW_SIZE = 50;
 
@@ -28,13 +27,6 @@ function longThreadMessages(threadId: string) {
           ? `History request ${index}: preserve the reading position.`
           : `history-marker-${index} — rendered Markdown reply ${index} with **formatting** and a table.`,
     }),
-  );
-}
-
-async function setFrozenViewer(page: Page) {
-  await page.addInitScript(
-    (storageKey) => localStorage.setItem(storageKey, 'frozen'),
-    THREAD_VIEWER_STORAGE_KEY,
   );
 }
 
@@ -192,7 +184,6 @@ test.describe('J.14 Long thread history (500 messages)', () => {
     // app creates it. Keep the authenticated context, then start a fresh page.
     await setupWSIntercept(page);
     await page.goto('about:blank');
-    await setFrozenViewer(page);
     await mockPaginatedThreadResponse(page, historyThread.id, history, historyMessages, {
       initialWindowStart: 225,
       initialWindowSize: WINDOW_SIZE,

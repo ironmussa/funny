@@ -307,7 +307,9 @@ describe('PullRequestsTab', () => {
     });
     expect(screen.queryByTestId('prs-toggle-view-all')).not.toBeInTheDocument();
     expect(screen.queryByTestId('prs-branch-focus-indicator')).not.toBeInTheDocument();
-    expect(screen.getByTestId('prs-state-trigger')).toHaveTextContent('Open');
+    fireEvent.click(screen.getByTestId('prs-filters'));
+    expect(await screen.findByTestId('prs-state-trigger-value')).toHaveTextContent('Open');
+    fireEvent.keyDown(screen.getByTestId('prs-filters-menu'), { key: 'Escape' });
     // The list renders when the query resolves, after the request is made.
     expect(await screen.findByText('Last commit by')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
@@ -326,7 +328,7 @@ describe('PullRequestsTab', () => {
 
     // Refresh and the GitHub link stay in view: only the filters scroll sideways.
     const filters = screen.getByTestId('prs-filter-bar');
-    expect(filters).toHaveClass('min-w-0', 'flex-1', 'overflow-x-auto');
+    expect(filters).toHaveClass('min-w-0', 'overflow-x-auto');
     expect(filters).not.toContainElement(screen.getByTestId('prs-refresh'));
     await waitFor(() => {
       expect(screen.getByTestId('prs-open-github')).toHaveAttribute(

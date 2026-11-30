@@ -76,15 +76,22 @@ export function insertColumnId(ids: string[], insertIndex: number, id: string): 
 
 /**
  * Where a thread opened from the thread list goes while the grid is shown: a
- * thread already in a cell stays where it is (the caller selects it); any other
- * thread takes the first cell, replacing the thread there.
+ * thread already in a visible cell (index below `cellCount`) stays where it is
+ * (the caller selects it); any other thread takes the first cell, replacing
+ * the thread there. Assignments outlive a smaller layout (a 3×1 grid set to
+ * 1×1 keeps cells 1 and 2), so a thread only in such a hidden cell moves to
+ * the first one instead of being selected out of sight.
  */
 export function withThreadInFirstCell(
   assignments: GridCellAssignments,
   threadId: string,
+  cellCount: number,
 ): GridCellAssignments {
-  if (Object.values(assignments).includes(threadId)) return assignments;
-  return { ...assignments, '0': threadId };
+  const entries = Object.entries(assignments);
+  const visible = entries.some(([key, id]) => id === threadId && Number(key) < cellCount);
+  if (visible) return assignments;
+  const rest = entries.filter(([key, id]) => id !== threadId || key === '0');
+  return { ...Object.fromEntries(rest), '0': threadId };
 }
 
 /**

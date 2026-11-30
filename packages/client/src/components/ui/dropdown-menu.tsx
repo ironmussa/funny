@@ -9,6 +9,7 @@ const DropdownMenu = MenuPrimitive.Root;
 const DropdownMenuGroup = MenuPrimitive.Group;
 const DropdownMenuPortal = MenuPrimitive.Portal;
 const DropdownMenuSub = MenuPrimitive.SubmenuRoot;
+const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup;
 
 function isNonButtonIntrinsicElement(element: React.ReactElement): boolean {
   return String(element.type) === element.type && element.type !== 'button';
@@ -243,6 +244,32 @@ function DropdownMenuCheckboxItem({
   );
 }
 
+function DropdownMenuRadioItem({
+  className,
+  size,
+  children,
+  ref,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof MenuPrimitive.RadioItem> &
+  VariantProps<typeof dropdownMenuItemVariants> & {
+    ref?: React.Ref<HTMLDivElement>;
+  }) {
+  return (
+    <MenuPrimitive.RadioItem
+      ref={ref}
+      className={cn(dropdownMenuItemVariants({ size }), 'pl-7', className)}
+      {...props}
+    >
+      <span className="absolute left-2 flex size-3.5 items-center justify-center">
+        <MenuPrimitive.RadioItemIndicator>
+          <Check className="size-3.5" />
+        </MenuPrimitive.RadioItemIndicator>
+      </span>
+      {children}
+    </MenuPrimitive.RadioItem>
+  );
+}
+
 function DropdownMenuLabel({
   className,
   inset,
@@ -367,6 +394,8 @@ export {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuGroup,

@@ -37,7 +37,7 @@ function stepElapsed(step: TaskStep, now: number): number | undefined {
 
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 
-/** What the tool said it checked (files, lines, rules), and "no issues" once it passed clean. */
+/** What the tool said it checked (files, lines, rules), and "no issues" once it passed clean, beside the step name. */
 function StepStats({ step, t }: { step: TaskStep; t: TFunction }) {
   const parts = [
     step.files !== undefined && t('taskProgress.files', { count: step.files }),
@@ -49,7 +49,7 @@ function StepStats({ step, t }: { step: TaskStep; t: TFunction }) {
   if (!parts.length && !clean) return null;
   return (
     <span
-      className="text-muted-foreground flex flex-wrap gap-x-2 pl-5 tabular-nums"
+      className="text-muted-foreground flex min-w-0 gap-x-2 overflow-hidden whitespace-nowrap tabular-nums"
       data-testid={`task-progress-stats-${step.name}`}
     >
       {parts.map((part) => (
@@ -112,6 +112,7 @@ function StepRow({ step, now, t }: { step: TaskStep; now: number; t: TFunction }
         <span className="truncate font-medium" title={step.id}>
           {step.name}
         </span>
+        <StepStats step={step} t={t} />
         <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-2 tabular-nums">
           {showUnits && (
             <span data-testid={`task-progress-units-${step.name}`}>
@@ -122,7 +123,6 @@ function StepRow({ step, now, t }: { step: TaskStep; now: number; t: TFunction }
           {elapsed !== undefined && <span>{formatDuration(elapsed, t)}</span>}
         </span>
       </div>
-      <StepStats step={step} t={t} />
       <StepDetail step={step} t={t} />
     </li>
   );

@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { BRANCH_CHIP_HEIGHT_PX } from '@/components/BranchBadge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { badgeVariants } from '@/components/ui/badge';
 import { authorAvatarUrl } from '@/lib/author-avatar';
@@ -17,12 +16,18 @@ export interface AuthorBadgeProps {
   email?: string | null;
   size?: Size;
   /**
-   * `badge` (default): a quiet pill (the shadcn badge, `subtle`) with the
-   * avatar inside, the same chip as a branch (`BranchBadge`) at that size,
-   * for a user in a row's metadata or a sentence.
+   * `badge` (default): a quiet pill with the avatar inside, the same chip as
+   * the issue and PR chips beside it (`GitStatBadge`), for a user in a row's
+   * metadata or a sentence.
    * `plain`: avatar and name with no chip, for a comment's header.
    */
   variant?: 'badge' | 'plain';
+  /**
+   * The user's GitHub login: the badge links to their GitHub profile (a new
+   * tab). Pass it wherever the name is a GitHub user; leave it out for a git
+   * author, who has no profile.
+   */
+  githubLogin?: string | null;
   className?: string;
   children?: ReactNode;
 }
@@ -55,21 +60,24 @@ function AuthorAvatar({
   );
 }
 
-/** Height and text size of the chip, per size. */
+/**
+ * The chip per size. `xs` is the chip of the issue, PR and git stat chips beside
+ * it in a row (`GitStatBadge`: the secondary badge at `stat-group` size), so a
+ * row's chips share one height, fill and text size.
+ */
 const BADGE_SIZE_CLASSES: Record<Size, string> = {
-  xs: 'h-[var(--author-chip-height)] text-2xs',
-  sm: 'py-px text-xs',
+  xs: badgeVariants({ variant: 'secondary', size: 'stat-group' }),
+  sm: cn(badgeVariants({ variant: 'secondary', size: 'xs' }), 'py-px'),
 };
 
 /** The classes of the badge's root: the chip, or the bare avatar-and-name row. */
 function authorBadgeClasses(badge: boolean, size: Size) {
   if (!badge) return 'flex min-w-0 items-center gap-1 truncate';
   return [
-    badgeVariants({ variant: 'subtle', size: 'xs' }),
-    // The branch chip's shape: it shrinks and truncates, no border,
-    // and the round avatar sits close to the pill's round end.
-    'w-auto min-w-0 shrink justify-start border-0 pl-0.5',
     BADGE_SIZE_CLASSES[size],
+    // Muted text like the issue chip; it shrinks and truncates the name, and
+    // the round avatar sits close to the pill's round end.
+    'text-muted-foreground w-auto min-w-0 shrink justify-start pl-0.5',
   ];
 }
 
@@ -104,6 +112,7 @@ export function AuthorBadge({
   email,
   size = 'xs',
   variant = 'badge',
+  githubLogin,
   className,
   children,
 }: AuthorBadgeProps) {
@@ -113,17 +122,44 @@ export function AuthorBadge({
   // Serve from the short-TTL blob cache so re-rendering many badges (e.g. the
   // commit graph) doesn't re-hit GitHub for the same image.
   const cachedUrl = useCachedAvatar(url);
-  const chipHeight = badge && size === 'xs';
 
-  return (
-    <span
-      className={cn(authorBadgeClasses(badge, size), className)}
-      style={chipHeight ? { '--author-chip-height': `${BRANCH_CHIP_HEIGHT_PX}px` } : undefined}
-      data-testid="author-badge"
-      data-variant={variant}
-    >
+  const href = githubLogin ? githubProfileUrl(githubLogin) : undefined;
+  const rootProps = {
+    className: cn(
+      authorBadgeClasses(badge, size),
+      href && 'hover:text-foreground cursor-pointer hover:underline',
+      className,
+    ),
+    'data-testid': 'author-badge',
+    'data-variant': variant,
+  };
+  const content = (
+    <>
       <AuthorAvatar badge={badge} size={size} name={name} url={cachedUrl} />
       <span className="truncate">{children ?? name}</span>
-    </span>
+    </>
   );
+
+  if (href) {
+    return (
+      <a
+        {...rootProps}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        // A badge inside a clickable row opens the link, not the row.
+        onClick={(event) => event.stopPropagation()}
+      >
+        {content}
+      </a>
+    );
+  }
+  return <span {...rootProps}>{content}</span>;
+}
+
+/** The GitHub profile URL of a login; a bot (`name[bot]`) links to its app page. */
+export function githubProfileUrl(login: string): string {
+  const bot = /^(.+)\[bot\]$/.exec(login);
+  if (bot) return `https://github.com/apps/${encodeURIComponent(bot[1])}`;
+  return `https://github.com/${encodeURIComponent(login)}`;
 }

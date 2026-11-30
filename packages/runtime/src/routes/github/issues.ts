@@ -9,6 +9,7 @@ import { fetchIssueFilterOptions } from './issue-filter-options.js';
 import { type IssueFilters, issueRestSort, readIssueFilters } from './issue-filters.js';
 import { linkIssues, type LinkablePR } from './issue-links.js';
 import { fetchIssueTimeline } from './issue-timeline.js';
+import { findIssuesByTitle, withTitleMatches } from './issue-title-scan.js';
 import { fetchIssuesWithLinks, issueSearchQuery } from './issues-graphql.js';
 import { type GithubListContext, readGithubListContext } from './list-context.js';
 import { positiveIntParam } from './query.js';
@@ -57,7 +58,24 @@ function suggestBranchName(number: number, title: string): string {
  */
 async function loadIssuesPage(ctx: GithubListContext, token: string | null, filters: IssueFilters) {
   const { owner, repo, state, page, perPage, cursor } = ctx;
-  if (token) return fetchIssuesWithLinks(owner, repo, { state, perPage, cursor, token, filters });
+  if (token) {
+    const page = fetchIssuesWithLinks(owner, repo, { state, perPage, cursor, token, filters });
+    // GitHub's search finds whole words only, so the first page of a search
+    // also carries the issues whose title holds the words as part of a word.
+    if (cursor || !filters.search.trim()) return page;
+    const byTitle = findIssuesByTitle({ owner, repo, state, token, filters }).catch(
+      (error: Error) => {
+        log.warn('issue title scan failed', {
+          namespace: 'github-issues',
+          repo: `${owner}/${repo}`,
+          error: error.message,
+        });
+        return null;
+      },
+    );
+    const [found, titles] = await Promise.all([page, byTitle]);
+    return titles ? withTitleMatches(found, titles) : found;
+  }
   const rest = await fetchRepoIssues(owner, repo, {
     state,
     page,

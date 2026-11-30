@@ -1,6 +1,7 @@
 import type { PRReviewThread } from '@funny/shared';
 import { CheckCircle2, Clock, MessageSquare } from 'lucide-react';
 
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { cn } from '@/lib/utils';
 
@@ -59,14 +60,14 @@ export function DiffCommentThread({ thread, className }: DiffCommentThreadProps)
             data-testid={`comment-${comment.id}`}
           >
             <div className="mb-1 flex items-center gap-1.5">
-              {comment.author_avatar_url && (
-                <img
-                  src={comment.author_avatar_url}
-                  alt={comment.author}
-                  className="size-4 rounded-full"
-                />
-              )}
-              <span className="text-compact font-medium">{comment.author}</span>
+              <AuthorBadge
+                name={comment.author}
+                avatarUrl={comment.author_avatar_url}
+                githubLogin={comment.author}
+                size="xs"
+                variant="plain"
+                className="text-compact font-medium"
+              />
               {comment.author_association && comment.author_association !== 'NONE' && (
                 <span className="bg-muted text-muted-foreground text-3xs rounded px-1">
                   {comment.author_association.toLowerCase()}

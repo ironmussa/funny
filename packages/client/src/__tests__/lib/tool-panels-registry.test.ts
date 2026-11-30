@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  REVIEW_TAB_GROUPS,
   TOOL_DOCKS,
   TOOL_PANELS,
   type ToolPanelContext,
   findToolDock,
   findToolPanel,
+  reviewPanelOf,
 } from '@/lib/tool-panels/registry';
 
 const ctx = (patch: Partial<ToolPanelContext> = {}): ToolPanelContext => ({
@@ -14,6 +16,7 @@ const ctx = (patch: Partial<ToolPanelContext> = {}): ToolPanelContext => ({
   scratch: false,
   canShowGit: true,
   canShowComments: true,
+  board: false,
   ...patch,
 });
 
@@ -40,7 +43,7 @@ describe('tool panel registry', () => {
   });
 
   test('a project thread with git has every panel', () => {
-    expect(available(ctx())).toEqual(['review', 'comments', 'activity']);
+    expect(available(ctx())).toEqual(['review', 'github', 'comments', 'activity']);
   });
 
   test('a scratch thread has no review or files', () => {
@@ -55,8 +58,48 @@ describe('tool panel registry', () => {
 
   test('compose mode on a project has review but no comments', () => {
     expect(available(ctx({ hasThread: false, canShowGit: false, canShowComments: false }))).toEqual(
-      ['review', 'activity'],
+      ['review', 'github', 'activity'],
     );
+  });
+
+  test('a board with nothing open keeps review, which says what to open', () => {
+    const nothingOpen = ctx({
+      hasThread: false,
+      projectId: null,
+      canShowGit: false,
+      canShowComments: false,
+    });
+    expect(available(nothingOpen)).toEqual(['activity']);
+    expect(available({ ...nothingOpen, board: true })).toEqual(['review', 'github', 'activity']);
+  });
+
+  test('a board does not enable review for an open thread without git', () => {
+    expect(
+      available(ctx({ board: true, scratch: true, projectId: null, canShowGit: false })),
+    ).toEqual(['comments', 'activity']);
+  });
+});
+
+describe('review tab groups', () => {
+  test('every review sub-tab is in exactly one group', () => {
+    const all = [...REVIEW_TAB_GROUPS.review, ...REVIEW_TAB_GROUPS.github];
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual([
+      'changes',
+      'ci',
+      'graph',
+      'issues',
+      'prs',
+      'stash',
+      'worktrees',
+    ]);
+  });
+
+  test('the local checkout tabs are the review panel, the GitHub ones the GitHub panel', () => {
+    expect(REVIEW_TAB_GROUPS.review).toEqual(['changes', 'graph', 'stash', 'worktrees']);
+    expect(REVIEW_TAB_GROUPS.github).toEqual(['prs', 'ci', 'issues']);
+    expect(reviewPanelOf('stash')).toBe('review');
+    expect(reviewPanelOf('ci')).toBe('github');
   });
 });
 
@@ -66,6 +109,7 @@ describe('tool dock catalog', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toEqual([
       'review',
+      'github',
       'comments',
       'activity',
       'lanes',

@@ -17,10 +17,12 @@ const log = createClientLogger('LiveColumnsView');
 export function useGridThreadOpenerRegistration(
   setGridCells: Dispatch<SetStateAction<GridCellAssignments>>,
   selectThread: (threadId: string) => void,
+  /** Cells the layout shows (columns × rows); assignments beyond it are hidden. */
+  cellCount: number,
 ): void {
   useEffect(() => {
     const open = (threadId: string) => {
-      setGridCells((prev) => withThreadInFirstCell(prev, threadId));
+      setGridCells((prev) => withThreadInFirstCell(prev, threadId, cellCount));
       selectThread(threadId);
       useGridColumnFocus.getState().requestFocus(threadId);
       log.info({ threadId }, 'grid.open_from_thread_list');
@@ -31,5 +33,5 @@ export function useGridThreadOpenerRegistration(
         useGridThreadOpener.getState().setOpen(null);
       }
     };
-  }, [setGridCells, selectThread]);
+  }, [setGridCells, selectThread, cellCount]);
 }

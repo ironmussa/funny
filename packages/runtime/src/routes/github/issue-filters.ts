@@ -1,6 +1,6 @@
 /**
- * The Issues panel's filters, as on GitHub's issue list: author, labels,
- * projects, milestones, assignees, issue types and the sort order. They become
+ * The Issues panel's filters, as on GitHub's issue list: the search words,
+ * author, labels, projects, milestones, assignees, issue types and the sort order. They become
  * qualifiers of GitHub's advanced issue search (`ISSUE_ADVANCED`), so every
  * filter applies to the whole repository, not to the loaded page.
  *
@@ -20,6 +20,8 @@ export interface IssueFilters {
   types: string[];
   /** `owner/number`, what the `project:` qualifier takes. */
   projects: string[];
+  /** Words to find in the title, body or comments; each one is searched as literal text. */
+  search: string;
   sort: PRSortKey;
 }
 
@@ -44,6 +46,8 @@ function isSortKey(v: string | undefined): v is PRSortKey {
 /** At most this many values per filter: GitHub caps a search query at 5 boolean operators per group anyway. */
 const MAX_VALUES = 10;
 const MAX_VALUE_LENGTH = 100;
+/** At most this many search words, each at most {@link MAX_VALUE_LENGTH} characters. */
+const MAX_SEARCH_WORDS = 10;
 
 /** Comma-separated query param → trimmed, de-duped, non-empty values (at most {@link MAX_VALUES}). */
 function listQuery(raw: string | undefined): string[] {
@@ -65,6 +69,7 @@ export const EMPTY_ISSUE_FILTERS: IssueFilters = {
   milestones: [],
   types: [],
   projects: [],
+  search: '',
   sort: 'newest',
 };
 
@@ -77,6 +82,7 @@ export function readIssueFilters(c: Context): IssueFilters {
     milestones: listQuery(c.req.query('milestones')),
     types: listQuery(c.req.query('types')),
     projects: listQuery(c.req.query('projects')).filter((p) => PROJECT_REF.test(p)),
+    search: (c.req.query('search') ?? '').slice(0, MAX_SEARCH_WORDS * MAX_VALUE_LENGTH),
     sort: isSortKey(sort) ? sort : 'newest',
   };
 }
@@ -98,6 +104,23 @@ function qualifierTerm(name: string, value: string): string[] {
   return v ? [`${name}:${v}`] : [];
 }
 
+/**
+ * The search words as quoted terms: quotes and control characters dropped, so a
+ * word is always literal text and never a qualifier (`repo:x`) or an operator (`OR`).
+ */
+export function searchTextTerms(search: string): string[] {
+  return (
+    search
+      // oxlint-disable-next-line no-control-regex -- control characters are what is removed
+      .replace(/["\u0000-\u001f\u007f]/g, ' ')
+      .split(/\s+/)
+      .map((word) => word.slice(0, MAX_VALUE_LENGTH))
+      .filter(Boolean)
+      .slice(0, MAX_SEARCH_WORDS)
+      .map((word) => `"${word}"`)
+  );
+}
+
 /** `name:a` for one value, `(name:a OR name:b)` for several: any of them matches. */
 function anyOf(name: string, values: string[]): string[] {
   const terms = values.flatMap((v) => qualifierTerm(name, v));
@@ -106,12 +129,13 @@ function anyOf(name: string, values: string[]): string[] {
 }
 
 /**
- * The search terms of the filters. Labels must ALL be on the issue (as when
+ * The search terms of the filters: the search words first. Labels must ALL be on the issue (as when
  * several labels are picked on GitHub); for the other filters ANY selected
  * value matches. The sort qualifier comes last.
  */
 export function issueFilterTerms(filters: IssueFilters): string[] {
   return [
+    ...searchTextTerms(filters.search),
     ...filters.labels.flatMap((l) => qualifierTerm('label', l)),
     ...anyOf('author', filters.authors),
     ...anyOf('assignee', filters.assignees),

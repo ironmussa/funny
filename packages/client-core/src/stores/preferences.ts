@@ -3,7 +3,6 @@ import type { PortableStore } from './thread-read';
 import { createStore } from './vanilla-store';
 
 export type FontSizePreference = 'small' | 'default' | 'large';
-export type ThreadViewerPreference = 'virtual' | 'frozen';
 /**
  * A font choice for one slot (interface, reading, code, terminal), stored as a
  * string so the values saved before installed fonts existed stay valid:
@@ -91,7 +90,6 @@ export const PREFERENCE_KEYS = {
   readingFont: 'funny_reading_font',
   terminalFont: 'funny_terminal_font',
   codeLigatures: 'funny_code_ligatures',
-  threadViewer: 'funny_thread_viewer',
   notificationsEnabled: 'funny_notifications_enabled',
   notificationSoundEnabled: 'funny_notifications_sound',
   hiddenPromptModels: 'funny_hidden_prompt_models',
@@ -108,7 +106,6 @@ export interface ClientPreferencesState {
   terminalFont: FontChoice;
   /** Programming ligatures in editors, diffs and code blocks (never terminals). */
   codeLigatures: boolean;
-  threadViewer: ThreadViewerPreference;
   notificationsEnabled: boolean;
   notificationSoundEnabled: boolean;
   hiddenPromptModels: string[];
@@ -118,7 +115,6 @@ export interface ClientPreferencesState {
   setReadingFont(value: FontChoice): void;
   setTerminalFont(value: FontChoice): void;
   setCodeLigatures(value: boolean): void;
-  setThreadViewer(value: ThreadViewerPreference): void;
   setNotificationsEnabled(value: boolean): void;
   setNotificationSoundEnabled(value: boolean): void;
   setHiddenPromptModels(value: string[]): void;
@@ -173,7 +169,6 @@ export function createClientPreferencesStore(options: {
   const { storage, diagnostics } = options;
   const version = options.hiddenPromptModelsVersion ?? '1';
   const fontSizeRaw = safeRead(storage, diagnostics, PREFERENCE_KEYS.fontSize);
-  const threadViewerRaw = safeRead(storage, diagnostics, PREFERENCE_KEYS.threadViewer);
   const storedVersion = safeRead(storage, diagnostics, PREFERENCE_KEYS.hiddenPromptModelsVersion);
   let hiddenPromptModels = options.defaultHiddenPromptModels();
   if (storedVersion === version) {
@@ -207,7 +202,6 @@ export function createClientPreferencesStore(options: {
       TERMINAL_FONT,
     ),
     codeLigatures: safeRead(storage, diagnostics, PREFERENCE_KEYS.codeLigatures) === '1',
-    threadViewer: threadViewerRaw === 'frozen' ? 'frozen' : 'virtual',
     notificationsEnabled:
       safeRead(storage, diagnostics, PREFERENCE_KEYS.notificationsEnabled) === '1',
     notificationSoundEnabled:
@@ -241,10 +235,6 @@ export function createClientPreferencesStore(options: {
       set({ codeLigatures: value });
       storage.write(PREFERENCE_KEYS.codeLigatures, value ? '1' : '0');
     },
-    setThreadViewer(value) {
-      set({ threadViewer: value });
-      storage.write(PREFERENCE_KEYS.threadViewer, value);
-    },
     setNotificationsEnabled(value) {
       set({ notificationsEnabled: value });
       storage.write(PREFERENCE_KEYS.notificationsEnabled, value ? '1' : '0');
@@ -268,9 +258,6 @@ export function createClientPreferencesStore(options: {
     }
     const fontPatch = fontPreferencePatch(change.key, change.value);
     if (fontPatch) store.setState(fontPatch);
-    if (change.key === PREFERENCE_KEYS.threadViewer) {
-      store.setState({ threadViewer: change.value === 'frozen' ? 'frozen' : 'virtual' });
-    }
     if (change.key === PREFERENCE_KEYS.notificationsEnabled) {
       store.setState({ notificationsEnabled: change.value === '1' });
     }

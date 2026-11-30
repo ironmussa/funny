@@ -53,16 +53,21 @@ export function syncPanelParam(search: string, ui: UIState) {
   if (panel?.urlParam && ui.openPanels[panel.location] !== panel.id) ui.openPanel(panel.id);
 }
 
-const VALID_TABS: ReviewSubTab[] = ['changes', 'graph', 'stash', 'worktrees', 'prs', 'issues'];
+const VALID_TABS: ReviewSubTab[] = [
+  'changes',
+  'graph',
+  'stash',
+  'worktrees',
+  'prs',
+  'ci',
+  'issues',
+];
 
 export function syncTabParam(search: string, ui: UIState) {
   const rawTab = new URLSearchParams(search).get('tab');
   const tabParam = VALID_TABS.find((tab) => tab === rawTab);
   if (!tabParam || tabParam === ui.reviewSubTab) return;
-  ui.setReviewSubTab(tabParam);
-  if (ui.openPanels.right !== 'review') {
-    ui.openPanel('review');
-  }
+  ui.openReviewTab(tabParam);
 }
 
 function applyThreadRoute(parsed: ParsedRoute, search: string) {

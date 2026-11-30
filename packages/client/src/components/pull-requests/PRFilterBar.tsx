@@ -3,9 +3,9 @@ import { CircleDot, Tag, User, UserCheck, Eye, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { GitHubSortMenu } from '@/components/review-pane/GitHubSortMenu';
 import {
   FilterMenu,
-  SortMenu,
   type FilterSection,
   type MultiSelectOption,
 } from '@/components/ui/filter-menu';
@@ -34,14 +34,6 @@ export function hasActivePRFilters(f: PRFilterState): boolean {
     f.labels.length > 0 || f.authors.length > 0 || f.assignees.length > 0 || f.reviewers.length > 0
   );
 }
-
-const SORT_KEYS: PRSortKey[] = [
-  'newest',
-  'oldest',
-  'recently-updated',
-  'least-recently-updated',
-  'most-commented',
-];
 
 /** Open/closed/all state filter — mirrors the GitHub `state` query param. */
 type PRStateFilter = 'open' | 'closed' | 'all';
@@ -197,18 +189,11 @@ export function PRFilterBar({
       )}
       data-testid="prs-filter-bar"
     >
-      <SortMenu
-        testId="prs-sort-trigger"
+      <GitHubSortMenu
+        testIdPrefix="prs"
         value={value.sort}
-        choices={SORT_KEYS.map((key) => ({
-          value: key,
-          label: sortLabel(key),
-          testId: `prs-sort-${key}`,
-        }))}
-        onChange={(next) => {
-          const sort = SORT_KEYS.find((key) => key === next);
-          if (sort) onChange({ ...value, sort });
-        }}
+        labelOf={sortLabel}
+        onChange={(sort) => onChange({ ...value, sort })}
       />
       <FilterMenu testId="prs-filters" sections={sections} />
 

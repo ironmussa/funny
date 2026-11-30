@@ -13,8 +13,9 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { GitHubSortMenu } from '@/components/review-pane/GitHubSortMenu';
 import { Button } from '@/components/ui/button';
-import { FilterMenu, SortMenu, type MultiSelectOption } from '@/components/ui/filter-menu';
+import { FilterMenu, type MultiSelectOption } from '@/components/ui/filter-menu';
 import { Input } from '@/components/ui/input';
 
 export type IssueState = 'open' | 'closed';
@@ -50,14 +51,6 @@ const LIST_KEYS = ['authors', 'labels', 'projects', 'milestones', 'assignees', '
 export function hasActiveIssueFilters(f: IssueFilterState): boolean {
   return f.search.trim() !== '' || LIST_KEYS.some((key) => f[key].length > 0);
 }
-
-const SORT_KEYS: PRSortKey[] = [
-  'newest',
-  'oldest',
-  'recently-updated',
-  'least-recently-updated',
-  'most-commented',
-];
 
 const STATE_KEYS: IssueState[] = ['open', 'closed'];
 
@@ -179,18 +172,11 @@ export function IssueFilterBar({
         submitted={value.search}
         onSubmit={(search) => onChange({ ...value, search })}
       />
-      <SortMenu
-        testId="issues-sort-trigger"
+      <GitHubSortMenu
+        testIdPrefix="issues"
         value={value.sort}
-        choices={SORT_KEYS.map((key) => ({
-          value: key,
-          label: sortLabel(key),
-          testId: `issues-sort-${key}`,
-        }))}
-        onChange={(next) => {
-          const sort = SORT_KEYS.find((key) => key === next);
-          if (sort) onChange({ ...value, sort });
-        }}
+        labelOf={sortLabel}
+        onChange={(sort) => onChange({ ...value, sort })}
       />
       <FilterMenu
         testId="issues-filters"

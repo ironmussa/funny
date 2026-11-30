@@ -106,7 +106,12 @@ describe('lane finishing (D8)', () => {
     await createLaneFinishing({ lanes, branches, agent }, target).tick(factoryId);
 
     expect(started).toHaveLength(1);
-    expect(started[0]).toMatchObject({ branch: 'factory/finish/posthog', baseBranch: 'qa' });
+    // From the finish branch itself, not `qa`: it already holds the factory's picks.
+    expect(started[0]).toMatchObject({
+      branch: 'factory/finish/posthog',
+      baseBranch: 'factory/finish/posthog',
+    });
+    expect(started[0]!.prompt).toContain('git fetch origin factory/finish/posthog');
     expect(started[0]!.prompt).toContain(`git cherry-pick -x`);
     expect(started[0]!.prompt).toContain(OWN[1]!.sha);
     expect(started[0]!.prompt).not.toContain(OWN[0]!.sha);

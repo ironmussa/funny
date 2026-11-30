@@ -328,7 +328,7 @@ function finishPrompt(
   return [
     `This branch, \`${scratch}\`, was cut from \`origin/${into}\` to carry the lane \`${lane.branch}\` into \`${into}\`. \`${into}\` does not contain \`${from}\`, the branch the lane started from, so only the lane's own commits are carried, not \`${from}\`.`,
     '',
-    `Run \`git fetch origin ${lane.branch}\`, then pick each of these commits, in this order, with \`git cherry-pick -x <sha>\` (keep the "(cherry picked from commit …)" line: the factory reads it to know the branch carries the commit):`,
+    `It may already hold some of the lane's commits. Before anything else run \`git fetch origin ${scratch} ${lane.branch}\` and, if \`origin/${scratch}\` has commits this checkout lacks, bring them in with \`git merge --ff-only origin/${scratch}\` (or rebase onto it): never force-push over them. Then pick each of these commits, in this order, with \`git cherry-pick -x <sha>\` (keep the "(cherry picked from commit …)" line: the factory reads it to know the branch carries the commit):`,
     ...remaining.map((commit) => `- ${commit.sha} ${commit.title}`),
     '',
     `A pick may conflict where the commit relies on code of \`${from}\` that \`${into}\` lacks. Settle each conflict so the commit does on \`${into}\` what it was meant to do, and nothing more: do not bring in other commits of \`${from}\`.`,
@@ -410,7 +410,10 @@ export function createLaneFinishing(deps: LaneFinishDeps, target: LaneFinishTarg
       title: `[Factory finish] ${lane.branch} -> ${into}`.slice(0, 200),
       prompt,
       branch: scratch,
-      baseBranch: into,
+      // The worktree starts from the remote finish branch, which already holds
+      // the commits the factory picked: from `into` the agent's copy would
+      // lack them, and its push would be refused or would drop them.
+      baseBranch: scratch,
     });
     if ('error' in started) {
       await failed(lane, `The agent could not start: ${started.error}`);

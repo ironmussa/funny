@@ -492,6 +492,22 @@ export const factoryLanes = pgTable(
     lastSyncedAt: text('last_synced_at'),
     /** The pull request that merges the lane into the factory's base, once asked. */
     finishPrNumber: integer('finish_pr_number'),
+    /**
+     * Building the finish pull request when "Finish into" lacks the lane's base
+     * (D8): `idle` | `resolving` (an agent settles the picks that conflict) |
+     * `needs_human`.
+     */
+    finishState: text('finish_state').notNull().default('idle'),
+    /** The branch the finish pull request being built merges into. */
+    finishInto: text('finish_into'),
+    /** The lane's base, which `finish_into` does not contain. */
+    finishFrom: text('finish_from'),
+    finishThreadId: text('finish_thread_id'),
+    /** When the agent turn the finish last judged ended. */
+    finishTurnAt: text('finish_turn_at'),
+    finishAttempts: integer('finish_attempts').notNull().default(0),
+    finishStartedAt: text('finish_started_at'),
+    finishError: text('finish_error'),
     /** JSON `{ lane, paths }[]`: the other lanes whose merge with this one conflicts (D7). */
     conflicts: text('conflicts'),
     /** When the cross-lane conflict check last ran for this lane. */

@@ -15,12 +15,12 @@ import {
   laneSyncIsWaiting,
   laneSyncLabel,
   laneSyncTone,
+  toastLaneFinishResult,
   toastLaneSyncResult,
 } from '@/components/factory-board/lane-sync';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LabelBadge } from '@/components/ui/label-badge';
-import { toast } from '@/components/ui/toast';
 import { finishFactoryLane, removeFactoryLane, syncFactoryLane } from '@/data/factory/actions';
 import { useFactoryLanes } from '@/data/factory/hooks';
 import type { SaveFactorySettingsInput } from '@/lib/api/factory';
@@ -52,6 +52,19 @@ function LanePrLink({
   );
 }
 
+/** Which of a lane's actions can be taken now. */
+function laneActionsAllowed(lane: FactoryLane) {
+  const inFlight = LANE_SYNC_IN_FLIGHT.has(lane.syncState);
+  const hasOpenRuns = lane.openRuns.length > 0;
+  const active = lane.state === 'active';
+  return {
+    canSync: active && !inFlight,
+    // While the factory's agent builds the final pull request, another finish is refused.
+    canFinish: active && !hasOpenRuns && lane.finishState !== 'resolving',
+    canRemove: !hasOpenRuns && !inFlight,
+  };
+}
+
 function LaneActions({
   lane,
   busy,
@@ -66,11 +79,7 @@ function LaneActions({
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
-  const inFlight = LANE_SYNC_IN_FLIGHT.has(lane.syncState);
-  const hasOpenRuns = lane.openRuns.length > 0;
-  const canSync = lane.state === 'active' && !inFlight;
-  const canFinish = lane.state === 'active' && !hasOpenRuns;
-  const canRemove = !hasOpenRuns && !inFlight;
+  const { canSync, canFinish, canRemove } = laneActionsAllowed(lane);
   const isBusy = busy !== null;
 
   return (
@@ -167,15 +176,7 @@ function LaneRow({ projectId, lane }: { projectId: string; lane: FactoryLane }) 
   const finish = () => {
     setBusy('finish');
     void finishFactoryLane(projectId, lane.name)
-      .map((result) => {
-        toast.success(
-          t(
-            'settings.projectFactoryLaneFinished',
-            'Opened finish PR #{{number}} for lane {{name}}',
-            { number: result.prNumber, name: lane.name },
-          ),
-        );
-      })
+      .map((result) => toastLaneFinishResult(result, t))
       .orTee((error) => toastError(error, 'factory'))
       .match(
         () => setBusy(null),

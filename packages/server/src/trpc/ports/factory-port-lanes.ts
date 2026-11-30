@@ -7,6 +7,7 @@ import { failure, type ApiFailure, type FactoryPort } from '@funny/api';
 import type {
   FactoryLane,
   FactoryLaneConflict,
+  FactoryLaneFinishState,
   FactoryLaneSyncResult,
   FactoryLaneSyncState,
   FactoryQueueLane,
@@ -50,6 +51,17 @@ const WAKES: ReadonlySet<FactoryLaneSyncResult['outcome']> = new Set([
   'requested',
 ]);
 
+const FINISH_STATES: readonly FactoryLaneFinishState[] = ['idle', 'resolving', 'needs_human'];
+
+/** Where building the lane's finish pull request stands, as the contract says it. */
+const finishContract = (
+  lane: FactoryLaneView,
+): Pick<FactoryLane, 'finishState' | 'finishThreadId' | 'finishError'> => ({
+  finishState: FINISH_STATES.find((state) => state === lane.finishState) ?? 'idle',
+  finishThreadId: lane.finishThreadId,
+  finishError: lane.finishError,
+});
+
 const toSyncState = (value: string): FactoryLaneSyncState =>
   SYNC_STATES.find((state) => state === value) ?? 'idle';
 
@@ -90,6 +102,7 @@ function toLaneContract(
     lastSyncedAt: lane.lastSyncedAt,
     finishPrNumber: lane.finishPrNumber,
     finishPrUrl: prUrl(repo, lane.finishPrNumber),
+    ...finishContract(lane),
     conflicts: lane.conflicts,
     conflictsCheckedAt: lane.conflictsCheckedAt,
     conflictsNote: lane.conflictsNote,
@@ -104,6 +117,7 @@ function readyToFinish(lane: FactoryLaneView, runs: LaneRunCounts): boolean {
   return (
     lane.state === 'active' &&
     lane.syncState === 'idle' &&
+    lane.finishState !== 'resolving' &&
     lane.finishPrNumber === null &&
     runs.open === 0 &&
     runs.merged > 0
@@ -261,6 +275,7 @@ export function lanePortMethods(
                       lastSyncedAt: lane.lastSyncedAt,
                       finishPrNumber: lane.finishPrNumber,
                       finishPrUrl: prUrl(repo, lane.finishPrNumber),
+                      ...finishContract(lane),
                       conflicts: lane.conflicts,
                       conflictsNote: lane.conflictsNote,
                       openRunCount: runs.open,

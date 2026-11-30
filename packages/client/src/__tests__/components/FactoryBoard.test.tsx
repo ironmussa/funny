@@ -80,6 +80,7 @@ mock.module('@/data/factory/actions', () => ({
       base: 'main',
       prNumber: 9,
       prUrl: '',
+      resolving: false,
     });
   },
   setFactoryLaneBranches: (...args: unknown[]) => {
@@ -1103,6 +1104,9 @@ describe('FactoryQueueView lane filter', () => {
     lastSyncedAt: null,
     finishPrNumber: null,
     finishPrUrl: null,
+    finishState: 'idle',
+    finishThreadId: null,
+    finishError: null,
     conflicts: null,
     conflictsNote: null,
     openRunCount: 0,
@@ -1206,6 +1210,9 @@ describe('FactoryLanesPane', () => {
     lastSyncedAt: null,
     finishPrNumber: null,
     finishPrUrl: null,
+    finishState: 'idle',
+    finishThreadId: null,
+    finishError: null,
     conflicts: null,
     conflictsNote: null,
     openRunCount: 0,
@@ -1454,6 +1461,48 @@ describe('FactoryLanesPane', () => {
       'Ready to merge',
     );
     fireEvent.click(screen.getByTestId('factory-view-lane-finish-action-p1:posthog'));
+    await waitFor(() => expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog'));
+  });
+
+  test('a lane whose final pull request the agent is building says so, links to its thread, and offers no finish', async () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'posthog'),
+        resolvedFinishBranch: 'qa',
+        finishState: 'resolving',
+        finishThreadId: 't-finish',
+      },
+    ];
+    await renderPane();
+    expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
+      'Building final PR',
+    );
+    expect(
+      screen.getByTestId('factory-view-lane-finish-thread-p1:posthog').getAttribute('aria-label'),
+    ).toContain('Open the thread building the final PR');
+    expect(screen.queryByTestId('factory-view-lane-finish-action-p1:posthog')).toBeNull();
+  });
+
+  test('a lane whose final pull request needs a person shows why, and finishes again', async () => {
+    mocks.lanes = [
+      {
+        ...lane('p1', 'posthog'),
+        readyToFinish: true,
+        finishState: 'needs_human',
+        finishThreadId: 't-finish',
+        finishError: 'The agent did not carry every commit in 3 attempts.',
+      },
+    ];
+    await renderPane();
+    expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
+      'Final PR needs attention',
+    );
+    expect(screen.getByTestId('factory-view-lane-finish-error-p1:posthog')).toHaveTextContent(
+      'in 3 attempts',
+    );
+    const again = screen.getByTestId('factory-view-lane-finish-action-p1:posthog');
+    expect(again.getAttribute('aria-label')).toContain('Finish lane again');
+    fireEvent.click(again);
     await waitFor(() => expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog'));
   });
 

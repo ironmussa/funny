@@ -49,6 +49,31 @@ const FACTORY_SETTING = '__factory_setting__';
 
 const NO_BRANCHES: string[] = [];
 
+/** The repository's branches for the picker: the ones on origin first, then local ones. */
+function useLaneBranchOptions(projectId: string) {
+  const { data } = useDataQuery(projectBranchesQuery(projectId));
+  const remote = data?.remoteBranches ?? NO_BRANCHES;
+  const local = data?.branches ?? NO_BRANCHES;
+  // The factory works on GitHub: the branches on origin first.
+  return {
+    remote,
+    branches: [...new Set([...remote, ...local])],
+    defaultBranch: data?.defaultBranch,
+  };
+}
+
+/** A branch the lane can no longer change: shown as text, not as a picker. */
+function LockedBranchValue({ text, testId }: { text: string; testId: string }) {
+  return (
+    <span
+      className="border-input bg-muted/40 text-muted-foreground flex h-9 items-center rounded-md border px-3 text-xs"
+      data-testid={testId}
+    >
+      {text}
+    </span>
+  );
+}
+
 /** One branch of the lane: a searchable dropdown of the repository's branches. */
 function LaneBranchField({
   projectId,
@@ -73,26 +98,18 @@ function LaneBranchField({
   onChange: (branch: string) => void;
   testId: string;
 }) {
-  const { data } = useDataQuery(projectBranchesQuery(projectId));
-  const remote = data?.remoteBranches ?? NO_BRANCHES;
-  // The factory works on GitHub: the branches on origin first, then local ones.
-  const branches = [...new Set([...remote, ...(data?.branches ?? NO_BRANCHES)])];
+  const { remote, branches, defaultBranch } = useLaneBranchOptions(projectId);
   const shownFactory = factoryDetail ? `${factoryLabel} (${factoryDetail})` : factoryLabel;
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-sm font-medium">{label}</span>
       {disabled ? (
-        <span
-          className="border-input bg-muted/40 text-muted-foreground flex h-9 items-center rounded-md border px-3 text-xs"
-          data-testid={testId}
-        >
-          {value || shownFactory}
-        </span>
+        <LockedBranchValue text={value || shownFactory} testId={testId} />
       ) : (
         <BranchPicker
           branches={branches}
           remoteBranches={remote}
-          defaultBranch={data?.defaultBranch}
+          defaultBranch={defaultBranch}
           selected={value}
           onChange={(branch) => onChange(branch === FACTORY_SETTING ? '' : branch)}
           extraItems={[

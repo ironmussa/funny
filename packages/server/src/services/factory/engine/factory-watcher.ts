@@ -47,6 +47,7 @@ import {
 import { type FactoryGithubPort, prNumberOf } from '../github/index.js';
 import {
   checkLaneConflicts,
+  createLaneFinishing,
   createLaneSync,
   createFactoryLanesRepository,
 } from '../lanes/index.js';
@@ -75,6 +76,7 @@ import {
 } from '../settings/index.js';
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
+import { laneAgent } from './factory-lane-agent.js';
 import { closeFinishedParents } from './factory-parent-close.js';
 import {
   type BrowserEventsPort,
@@ -418,18 +420,22 @@ async function fire(id: string): Promise<void> {
  * carries no run's base: "the base" here is the factory's own branch.
  */
 async function syncLanes(factory: WatchedFactory, repo: string, mode: LaunchMode): Promise<void> {
-  if (!deps?.github.laneBranches) return;
+  const laneBranches = deps?.github.laneBranches;
+  if (!deps || !laneBranches) return;
   const d = deps;
   const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
   const github = deps.github;
+  const branches = laneBranches(reader);
+  const activities = deps.activities ?? serverActivities;
+  const agent = laneAgent(d, factory, mode);
   await createLaneSync(
     {
       lanes: laneRows,
-      branches: github.laneBranches!(reader),
+      branches,
       pullRequests: github.pullRequests,
       baseBranch: async (lane) =>
         lane.baseBranch ?? (await github.defaultBranch(reader)).unwrapOr(null),
-      activities: deps.activities ?? serverActivities,
+      activities,
       mergeTurn: {
         holders: async (group) => {
           // A lease whose server stopped is not a holder.
@@ -439,41 +445,14 @@ async function syncLanes(factory: WatchedFactory, repo: string, mode: LaunchMode
         take: (group, holder, until) => putLease(group, holder, Date.now(), until),
         release: (group, holder) => deleteLease(group, holder),
       },
-      agent: {
-        start: async (input) => {
-          const launched = await launchFor(d)({
-            userId: factory.userId,
-            body: {
-              projectId: factory.projectId,
-              title: input.title,
-              mode,
-              // The scratch branch is the lane's head: the thread works on it and pushes it.
-              baseBranch: input.baseBranch,
-              baseFromRemote: mode === 'worktree',
-              branch: input.branch,
-              requireBranch: true,
-              source: 'factory',
-              permissionMode: 'autoEdit',
-              prompt: input.prompt,
-            },
-          });
-          if (launched.isErr()) return { error: launched.error.message };
-          return launched.value.threadId
-            ? { threadId: launched.value.threadId }
-            : { error: 'the runner returned no thread' };
-        },
-        followUp: async (threadId, content, branch) => {
-          const send =
-            d.followUp ??
-            ((userId: string, id: string, text: string, expected?: string) =>
-              sendFactoryFollowUp(d.ports, userId, id, text, expected));
-          return (await send(factory.userId, threadId, content, branch)).isOk();
-        },
-        turn: syncThreadTurn,
-      },
+      agent,
     },
     { factoryId: factory.id, reader },
   ).tick();
+  // A finish whose picks conflicted: its agent, then its pull request (D8).
+  await createLaneFinishing({ lanes: laneRows, branches, agent, activities }, { reader }).tick(
+    factory.id,
+  );
 }
 
 const laneRows = createFactoryLanesRepository();
@@ -731,17 +710,6 @@ const clearedRedCommits = new (class extends Set<string> {
     return super.add(key);
   }
 })();
-
-/** A sync agent's thread: its stored status and when its last turn ended, or null when it is gone. */
-async function syncThreadTurn(
-  threadId: string,
-): Promise<{ status: string; completedAt: string | null } | null> {
-  const [row] = await db
-    .select({ status: threads.status, completedAt: threads.completedAt })
-    .from(threads)
-    .where(eq(threads.id, threadId));
-  return row ? { status: row.status, completedAt: row.completedAt ?? null } : null;
-}
 
 /** A thread's stored status, or null when it is gone. */
 async function sentinelThreadStatus(threadId: string): Promise<string | null> {

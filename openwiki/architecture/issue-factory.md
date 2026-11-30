@@ -763,6 +763,19 @@ A factory can work on several long-lived feature branches in parallel (openspec 
   that a person merges it (`finish_pr_number`, `factory.finish_lane` activity). When the watcher
   sees that pull request merged, it marks the lane `finished` (compare-and-set from `active`),
   stops its syncs, and routes any later issue naming that lane to **Merge into**.
+- **Finish into lacking the lane's base**: when **Finish into** does not contain the branch the
+  lane started from (a lane cut from `main` finishing into a `qa` that lacks `main`), a pull
+  request from the lane would carry every commit of that base. "Finish lane" then picks only the
+  lane's own commits (not its merges of the base) onto `factory/finish/<lane>`, cut from **Finish
+  into**, on GitHub (`cherryPick` in `github/factory-lane-picks.ts`: GitHub has no cherry-pick
+  endpoint, so each pick is a merge onto a commit with the branch's tree and the picked commit's
+  parent), each with the `(cherry picked from commit …)` line of `git cherry-pick -x`, and opens
+  the pull request from there. A pick that conflicts goes to an agent (`finish_state`
+  `idle → resolving`, migration 152; `lanes/factory-lane-finishing.ts`): a thread on the enabler's
+  runtime, on that branch, picks the remaining commits with `-x` and settles the conflicts; the
+  watcher opens the pull request once the branch carries every commit (read from those lines).
+  Three turns or three hours, then `needs_human`: a person settles it on the same branch (with
+  `-x`) and asks for "Finish lane" again, which uses a branch that already carries every commit.
 - **Finish into**: a lane still starts from and syncs with **Merge into**; only its final pull
   request targets **Finish into**. With **Merge into** `master` and **Finish into** `qa`, fixes cut
   from production collect on the lane and land on QA together. It is not fixed while lanes exist,

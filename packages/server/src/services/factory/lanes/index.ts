@@ -5,8 +5,7 @@
 export { checkLaneConflicts } from './factory-lane-conflicts.js';
 export {
   LANE_SYNC_TRANSITIONS,
-  type LaneSyncCheck,
-  type LaneSyncCheckDeps,
+  type LaneSyncDeps,
   checkLaneNow,
   createLaneSync,
   syncActivityInput,
@@ -17,3 +16,11 @@ export {
   createFactoryLanesRepository,
   resolveLane,
 } from './factory-lanes.js';
+export {
+  buildFinishBranch,
+  type CarriedCommits,
+  createLaneFinishing,
+  handFinishToAgent,
+  laneFinishBranch,
+  openFinishPullRequest,
+} from './factory-lane-finishing.js';

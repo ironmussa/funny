@@ -1,0 +1,68 @@
+/**
+ * The agent of a lane's sync or finish (openspec factory-lanes, D4 and D8):
+ * a thread on the factory enabler's runtime, on the factory's scratch branch.
+ */
+import { eq } from 'drizzle-orm';
+
+import { db } from '../../../db/index.js';
+import { threads } from '../../../db/schema.js';
+import type { LaneSyncDeps } from '../lanes/index.js';
+import type { WatchedFactory } from '../settings/index.js';
+import { sendFactoryFollowUp } from './factory-thread-requests.js';
+import { launchFor, type FactoryWatcherDeps, type LaunchMode } from './factory-watcher-state.js';
+
+type LaneAgent = NonNullable<LaneSyncDeps['agent']>;
+
+/** A sync agent's thread: its stored status and when its last turn ended, or null when it is gone. */
+async function syncThreadTurn(
+  threadId: string,
+): Promise<{ status: string; completedAt: string | null } | null> {
+  const [row] = await db
+    .select({ status: threads.status, completedAt: threads.completedAt })
+    .from(threads)
+    .where(eq(threads.id, threadId));
+  return row ? { status: row.status, completedAt: row.completedAt ?? null } : null;
+}
+
+/**
+ * The agent of a lane's sync or finish: a thread on the enabler's runtime, on
+ * the factory's scratch branch, which it pushes.
+ */
+export function laneAgent(
+  d: FactoryWatcherDeps,
+  factory: WatchedFactory,
+  mode: LaunchMode,
+): LaneAgent {
+  return {
+    start: async (input) => {
+      const launched = await launchFor(d)({
+        userId: factory.userId,
+        body: {
+          projectId: factory.projectId,
+          title: input.title,
+          mode,
+          // The scratch branch is the lane's head: the thread works on it and pushes it.
+          baseBranch: input.baseBranch,
+          baseFromRemote: mode === 'worktree',
+          branch: input.branch,
+          requireBranch: true,
+          source: 'factory',
+          permissionMode: 'autoEdit',
+          prompt: input.prompt,
+        },
+      });
+      if (launched.isErr()) return { error: launched.error.message };
+      return launched.value.threadId
+        ? { threadId: launched.value.threadId }
+        : { error: 'the runner returned no thread' };
+    },
+    followUp: async (threadId, content, branch) => {
+      const send =
+        d.followUp ??
+        ((userId: string, id: string, text: string, expected?: string) =>
+          sendFactoryFollowUp(d.ports, userId, id, text, expected));
+      return (await send(factory.userId, threadId, content, branch)).isOk();
+    },
+    turn: syncThreadTurn,
+  };
+}

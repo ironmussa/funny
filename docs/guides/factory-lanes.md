@@ -65,3 +65,12 @@ Lanes**. The factory opens a pull request from the lane branch into **Merge into
 lane's merged issues for a person to review and merge (and starts a sync first if the lane is
 behind). Once that pull request is merged, the factory marks the lane `finished`, stops syncing it,
 and routes any future issue carrying its label to **Merge into**.
+
+When **Finish into** does not contain the branch the lane started from (for example a lane cut
+from `main` that finishes into a `qa` without `main`), the pull request would carry every commit of
+`main` that `qa` lacks. The factory then copies only the lane's own commits onto
+`factory/finish/<lane>`, cut from **Finish into**, and opens the pull request from there. If one of
+them conflicts, the factory's agent settles it (the lane shows **Building final PR** and links to
+its thread) and the pull request opens when it is done. If the agent cannot, the lane shows **Final
+PR needs attention**: settle it on `factory/finish/<lane>` with `git cherry-pick -x` and click
+**Finish lane again**.

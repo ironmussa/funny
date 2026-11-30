@@ -385,6 +385,20 @@ describe('sending issues', () => {
     expect(runs.find((r) => r.issueNumber === 12)!.requestedRoute).toBeNull();
   });
 
+  test("a send's stacking choice is kept on its runs, with no branch named", async () => {
+    const { factoryId, queue } = await setUp();
+
+    const sent = await queue.submit(factoryId, {
+      issueNumbers: [12],
+      flowName: 'issue-to-pr',
+      route: { dependencies: 'stack' },
+    });
+
+    expect(sent._unsafeUnwrap().accepted).toEqual([12]);
+    const [run] = await runsOf(factoryId);
+    expect(run!.requestedRoute).toEqual({ dependencies: 'stack' });
+  });
+
   test('a send that names a branch GitHub does not have is refused, and queues nothing', async () => {
     const { factoryId, queue } = await setUp({ script: { branches: ['release'] } });
 
@@ -397,6 +411,22 @@ describe('sending issues', () => {
     expect(sent._unsafeUnwrapErr()).toMatchObject({
       kind: 'invalid',
       message: 'The branch relase does not exist on GitHub.',
+    });
+    expect(await runsOf(factoryId)).toEqual([]);
+  });
+
+  test('a send that starts from a branch GitHub does not have is refused', async () => {
+    const { factoryId, queue } = await setUp({ script: { branches: ['release'] } });
+
+    const sent = await queue.submit(factoryId, {
+      issueNumbers: [12],
+      flowName: 'issue-to-pr',
+      route: { baseBranch: 'release', startBranch: 'mian' },
+    });
+
+    expect(sent._unsafeUnwrapErr()).toMatchObject({
+      kind: 'invalid',
+      message: 'The branch mian does not exist on GitHub.',
     });
     expect(await runsOf(factoryId)).toEqual([]);
   });

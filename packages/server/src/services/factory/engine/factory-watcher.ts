@@ -48,6 +48,7 @@ import { type FactoryGithubPort, prNumberOf } from '../github/index.js';
 import {
   checkLaneConflicts,
   createLaneFinishing,
+  createLaneFinishReport,
   createLaneSync,
   createFactoryLanesRepository,
 } from '../lanes/index.js';
@@ -76,7 +77,7 @@ import {
 } from '../settings/index.js';
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
-import { laneAgent } from './factory-lane-agent.js';
+import { laneAgent, laneFinishAnalyst } from './factory-lane-agent.js';
 import { closeFinishedParents } from './factory-parent-close.js';
 import {
   type BrowserEventsPort,
@@ -110,7 +111,12 @@ import {
   type LaunchMode,
 } from './factory-watcher-state.js';
 
-export { MAX_ATTEMPTS, pathsHeld, stackTarget } from './factory-watcher-admission.js';
+export {
+  dependenciesOf,
+  MAX_ATTEMPTS,
+  pathsHeld,
+  stackTarget,
+} from './factory-watcher-admission.js';
 export type { CreatePoll, FactoryWatcherDeps } from './factory-watcher-state.js';
 
 /** How often each factory polls GitHub while the server is up. */
@@ -450,9 +456,19 @@ async function syncLanes(factory: WatchedFactory, repo: string, mode: LaunchMode
     { factoryId: factory.id, reader },
   ).tick();
   // A finish whose picks conflicted: its agent, then its pull request (D8).
-  await createLaneFinishing({ lanes: laneRows, branches, agent, activities }, { reader }).tick(
-    factory.id,
-  );
+  const reports = github.laneReports?.(reader);
+  await createLaneFinishing(
+    { lanes: laneRows, branches, reports, agent, activities },
+    { reader },
+  ).tick(factory.id);
+  // An open finish pull request's description: its CI and its analysis, as they come.
+  if (reports) {
+    await createLaneFinishReport({
+      lanes: laneRows,
+      reports,
+      analyst: laneFinishAnalyst(d, factory, mode),
+    }).tick(factory.id);
+  }
 }
 
 const laneRows = createFactoryLanesRepository();

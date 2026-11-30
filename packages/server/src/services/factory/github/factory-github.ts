@@ -34,6 +34,7 @@ import type { RunnerPorts } from '../../runner-thread-launcher.js';
 import { createSandboxRunnerCalls } from '../../thread-sandboxes/sandbox-runner-calls.js';
 import type { FactoryLaneBranches } from './factory-branch-reads.js';
 import type { FactoryIssueText } from './factory-issue-text.js';
+import type { FactoryLaneReportReads } from './factory-lane-report-reads.js';
 import { createFactoryPullRequests, type FactoryPullRequests } from './factory-pull-requests.js';
 import {
   createFactoryRepoReads,
@@ -122,8 +123,16 @@ export interface FactoryGithubPort {
     branch: string,
     state?: PullRequestLookup,
   ): ResultAsync<FactoryPullRequestFound | null, GithubCallError>;
-  /** Whether `branch` has commits the DEFAULT branch does not (none when it is absent). */
-  branchAhead(reader: FactoryRepoReader, branch: string): ResultAsync<boolean, GithubCallError>;
+  /**
+   * Whether `branch` has commits the DEFAULT branch does not (none when it is
+   * absent); `against` names another branch to compare with (the one a run
+   * started from, when not its base).
+   */
+  branchAhead(
+    reader: FactoryRepoReader,
+    branch: string,
+    against?: string,
+  ): ResultAsync<boolean, GithubCallError>;
   /** Swap an issue's label (see `relabelIssue` in `factory-repo-reads.ts`). */
   relabelIssue(
     reader: FactoryRepoReader,
@@ -199,6 +208,11 @@ export interface FactoryGithubPort {
    * D4). Absent: this factory syncs no lane.
    */
   laneBranches?(reader: FactoryRepoReader): FactoryLaneBranches;
+  /**
+   * What the description of a lane's finish pull request is built from, and
+   * its one write (the finish body). Absent: the description names the issues only.
+   */
+  laneReports?(reader: FactoryRepoReader): FactoryLaneReportReads;
   /** The commit merged pull request `number` made, or null when it is not merged. */
   mergeCommit?(
     reader: FactoryRepoReader,
@@ -346,7 +360,7 @@ export function createFactoryGithub(
     defaultBranchHead: (reader) => reads(reader).defaultBranchHead(),
     readFileAt: (reader, path, ref) => reads(reader).readFileAt(path, ref),
     findPullRequest: (reader, branch, state) => reads(reader).findPullRequest(branch, state),
-    branchAhead: (reader, branch) => reads(reader).branchAhead(branch),
+    branchAhead: (reader, branch, against) => reads(reader).branchAhead(branch, against),
     defaultBranch: (reader) => reads(reader).defaultBranch(),
     relabelIssue: (reader, issueNumber, labels) => reads(reader).relabelIssue(issueNumber, labels),
     commentOnIssue: (reader, issueNumber, body) => reads(reader).commentOnIssue(issueNumber, body),
@@ -356,6 +370,7 @@ export function createFactoryGithub(
     branchContains: (reader, branch, sha) => reads(reader).branchContains(branch, sha),
     mergeCommit: (reader, number) => reads(reader).mergeCommit(number),
     laneBranches: (reader) => reads(reader),
+    laneReports: (reader) => reads(reader),
     branchState: (reader, branch) => reads(reader).branchState(branch),
     mergeCommitState: (reader, number) => reads(reader).mergeCommitState(number),
     issueText: (reader, issueNumber) => reads(reader).issueText(issueNumber),

@@ -14,7 +14,11 @@ import {
   createStacking,
   type BlockerState,
 } from '../../../services/factory/engine/factory-stacking.js';
-import { pathsHeld, stackTarget } from '../../../services/factory/engine/factory-watcher.js';
+import {
+  dependenciesOf,
+  pathsHeld,
+  stackTarget,
+} from '../../../services/factory/engine/factory-watcher.js';
 import { busyPathsOf } from '../../../services/factory/roles/factory-triage.js';
 import type { FactoryRunView } from '../../../services/factory/runs/factory-runs.js';
 
@@ -133,6 +137,27 @@ describe('admission with dependencies: stack', () => {
         blockers: [7],
       }),
     ).toBeNull();
+  });
+});
+
+describe('the send chooses wait or stack', () => {
+  const factory = (dependencies: 'wait' | 'stack') => ({ dependencies });
+  test("a send's choice wins over the factory's setting", () => {
+    expect(dependenciesOf(factory('wait'), { requestedRoute: { dependencies: 'stack' } })).toEqual({
+      dependencies: 'stack',
+    });
+    expect(dependenciesOf(factory('stack'), { requestedRoute: { dependencies: 'wait' } })).toEqual({
+      dependencies: 'wait',
+    });
+  });
+
+  test("a send that chose nothing follows the factory's setting", () => {
+    expect(dependenciesOf(factory('stack'), { requestedRoute: null })).toEqual({
+      dependencies: 'stack',
+    });
+    expect(dependenciesOf(factory('wait'), { requestedRoute: { baseBranch: 'qa' } })).toEqual({
+      dependencies: 'wait',
+    });
   });
 });
 

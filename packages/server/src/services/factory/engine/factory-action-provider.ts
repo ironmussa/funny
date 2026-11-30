@@ -122,7 +122,10 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
       return result;
     },
   });
-  const { agentStep, worktreeBase } = createStepThreads(core, { stacking });
+  const { agentStep, worktreeBase } = createStepThreads(core, {
+    stacking,
+    startBranch: deps.startBranch ?? null,
+  });
   const enterStage = async (stage: FactoryRunStage) =>
     deps.enterStage
       ? deps.enterStage(stage)

@@ -452,6 +452,26 @@ describe('issue-to-merge workflow', () => {
   });
 
   // Change factory-agent-roles, phase 2: triage comes first in both built-ins.
+  test('the implementing agent is asked for a reviewable pull request body', async () => {
+    for (const flow of ['issue-to-merge', 'issue-to-pr']) {
+      const r = await run([green], flow);
+      expect(r.outcome).toBe('completed');
+      // Problem and fix, evidence, reversibility and blast radius (the `pr` skill's template).
+      for (const section of [
+        '## Summary',
+        '## Evidence',
+        '**Before:**',
+        '**After:**',
+        '## Merge Danger',
+        '**Door:**',
+        '**Blast Radius:**',
+      ]) {
+        expect(r.prompts[0]).toContain(section);
+      }
+      expect(r.prompts[0]).toContain('Closes #');
+    }
+  });
+
   describe('triage', () => {
     test('the implementing agent gets the contract triage wrote', async () => {
       for (const flow of ['issue-to-merge', 'issue-to-pr']) {

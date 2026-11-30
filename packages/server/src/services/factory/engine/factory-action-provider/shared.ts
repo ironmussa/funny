@@ -281,6 +281,11 @@ export interface FactoryActionProviderDeps {
   queue?: FactoryQueuePort;
   /** The run this one is stacked on (openspec factory-integration D10), or null. */
   stackedOn?: FactoryStackedOn | null;
+  /**
+   * The branch the run starts from when a send chose another than the one it
+   * merges into (`startBranchOf`); null or absent, it starts from its base.
+   */
+  startBranch?: string | null;
   /** Where the blocker of a stacked run stands. */
   blockerState?: () => Promise<BlockerState>;
   /** Point the run's pull request at another base branch (a stacked run, once its blocker landed). */

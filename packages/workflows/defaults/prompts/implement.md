@@ -32,7 +32,7 @@ How to work:
 - Work on the branch `{{branch}}`. You may already be on it (check with
   `git branch --show-current`); otherwise create it from
   {{#stack_branch}}`origin/{{stack_branch}}`: this issue builds on the pull request
-  from that branch, which has not merged yet{{/stack_branch}}{{^stack_branch}}{{#base_branch}}`origin/{{base_branch}}`{{/base_branch}}{{^base_branch}}the default branch{{/base_branch}}{{/stack_branch}}.
+  from that branch, which has not merged yet{{/stack_branch}}{{^stack_branch}}{{#start_branch}}`origin/{{start_branch}}`{{/start_branch}}{{^start_branch}}{{#base_branch}}`origin/{{base_branch}}`{{/base_branch}}{{^base_branch}}the default branch{{/base_branch}}{{/start_branch}}{{/stack_branch}}.
 - Read the code around the change before editing, follow the conventions
   you find, and keep the change to what the issue asks.
 - **If the issue is ambiguous or large**, do its smallest useful part that
@@ -47,9 +47,37 @@ How to work:
   passes with it. Run the **full test suite** of each package you change.
 - Commit, push the branch `{{branch}}` to `origin`, and open a pull
   request from it against {{#stack_branch}}`{{stack_branch}}`{{/stack_branch}}{{^stack_branch}}{{#base_branch}}`{{base_branch}}`{{/base_branch}}{{^base_branch}}the default branch{{/base_branch}}{{/stack_branch}}. Its body contains
-  `Closes #{{issue_number}}` and says:
-  - **What changed**, and why that fixes the issue.
-  - **How it was tested**, including how the regression test was shown to
-    fail without the fix.
-  - **Decisions** you made where the issue left a choice open.
+  `Closes #{{issue_number}}` and follows this template, with brief prose
+  and no preamble:
+
+  ```markdown
+  ## Summary
+
+  <the problem in one or two sentences, then the fix shown as the smallest
+  view that makes it clear: a `diff` sketch of the logic, a call tree, a
+  file tree or a mermaid diagram>
+
+  ## Evidence
+
+  - **Before:** <the regression test failing without the fix: its name and
+    the failing output, or the observed wrong behaviour>
+    **After:** <the same test passing, and the test suites you ran with
+    their results>
+
+  ## Merge Danger
+
+  **Door:** <two-way if reverting the commit undoes it; one-way if it
+  migrates data, deletes or renames something consumers use, or changes a
+  public API; say which and why>
+
+  **Blast Radius:** <one word: narrow, moderate or wide>
+
+  <what could break and for whom: callers, screens, data, other services>
+
+  ## Decisions
+
+  <choices you made where the issue left one open; omit the section if none>
+  ```
+
+  Evidence is output you saw, never a claim you did not check.
 - End with a short summary of what you changed and why.

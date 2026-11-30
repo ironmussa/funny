@@ -9,6 +9,12 @@ export {
 } from './factory-blocked-ci.js';
 export { type FactoryLaneBranches } from './factory-branch-reads.js';
 export { type LaneOwnCommit } from './factory-lane-picks.js';
+export {
+  type FactoryLaneReportReads,
+  type LaneChangedFile,
+  type LaneCheckRun,
+  type LanePickPair,
+} from './factory-lane-report-reads.js';
 export { type WaitCiOptions, createFactoryCiActions } from './factory-ci-actions.js';
 export {
   type FactoryGithubPort,

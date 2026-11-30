@@ -286,6 +286,7 @@ export const FACTORY_FLOW_INPUTS: ReadonlySet<string> = new Set([
   'base_branch',
   'factory_id',
   'stack_branch',
+  'start_branch',
   'spec',
   'spec_commit_path',
 ]);

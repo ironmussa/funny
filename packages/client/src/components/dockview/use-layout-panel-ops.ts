@@ -1,9 +1,9 @@
-import type { DockviewApi, IDockviewPanel } from 'dockview-react';
+import type { AddPanelPositionOptions, DockviewApi, IDockviewPanel } from 'dockview-react';
 import { type ReactNode, useCallback, useRef } from 'react';
 
-import { PANEL_RIGHT, closeRightPanels, isRightPanelId } from '@/lib/dockview-right-panels';
+import { PANEL_RIGHT, isRightPanelId } from '@/lib/dockview-right-panels';
 
-import { rememberDockPlacements, rememberedDockPosition } from './dock-placement';
+import { rememberedDockPosition } from './dock-placement';
 import {
   PANEL_CENTER,
   STORAGE_KEY_BOTTOM_HEIGHT,
@@ -12,7 +12,7 @@ import {
   isBottomPanelId,
   rightPanelId,
 } from './layout-ids';
-import { readStoredSize, writeStoredSize } from './layout-storage';
+import { readStoredSize } from './layout-storage';
 import type { BottomTabSpec, RightTabSpec } from './types';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
 import { useSideDockOps } from './use-side-dock-ops';
@@ -32,11 +32,6 @@ function bottomPanelIds(api: DockviewApi): Set<string> {
   return new Set(api.panels.filter((p) => isBottomPanelId(p.id)).map((p) => p.id));
 }
 
-/** Whether a terminal panel sits in a group that also holds another dock's panels. */
-function sharesGroupWithOtherDocks(panel: IDockviewPanel): boolean {
-  return panel.group.panels.some((p) => !isBottomPanelId(p.id));
-}
-
 /**
  * Close the bottom panels that are no longer wanted, marking each as closed by
  * us so the close does not bounce back to the store.
@@ -54,37 +49,58 @@ function closeBottomPanelsNotIn(
   }
 }
 
-/**
- * Add the right group's tabs: the first one creates the group, the others join
- * it, and the stored active tab (or the first) is shown.
- */
-function addRightTabPanels(
+/** One panel of the right pane: a review tab, or the single header-less panel. */
+type RightPanelSpec = { id: string; title: string; tab: boolean };
+
+/** The right panels the props want: the review tabs, or the single panel. */
+function wantedRightPanels(tabs: RightTabSpec[] | undefined, hasSingle: boolean): RightPanelSpec[] {
+  if (tabs && tabs.length > 0) {
+    return tabs.map((t) => ({ id: rightPanelId(t.id), title: t.title, tab: true }));
+  }
+  return hasSingle ? [{ id: PANEL_RIGHT, title: 'Review', tab: false }] : [];
+}
+
+function addRightPanel(
   api: DockviewApi,
-  tabs: RightTabSpec[],
-  width: number,
-  activeTabId: string | undefined,
+  spec: RightPanelSpec,
+  position: AddPanelPositionOptions,
+  initialWidth?: number,
 ): void {
-  const firstId = rightPanelId(tabs[0].id);
-  tabs.forEach((tab, index) => {
-    const first = index === 0;
+  if (spec.tab) {
     api.addPanel({
-      id: rightPanelId(tab.id),
+      id: spec.id,
       component: 'right-tab',
       tabComponent: 'right-tab',
-      title: tab.title,
-      params: { hostId: rightPanelId(tab.id) },
-      // The first tab takes an ABSOLUTE 'right': it lands at the root grid
-      // edge, so the right group spans full height, even next to the bottom
-      // (terminals) group below center.
-      // A tab the user moved into another group goes back there.
-      position:
-        rememberedDockPosition(api, rightPanelId(tab.id)) ??
-        (first ? { direction: 'right' } : { direction: 'within', referencePanel: firstId }),
-      initialWidth: first ? width : undefined,
+      params: { hostId: spec.id },
       renderer: 'always',
+      title: spec.title,
+      position,
+      initialWidth,
     });
-  });
-  api.getPanel(rightPanelId(activeTabId ?? tabs[0].id))?.api.setActive();
+  } else {
+    api.addPanel({
+      id: spec.id,
+      component: PANEL_RIGHT,
+      title: spec.title,
+      position,
+      initialWidth,
+    });
+  }
+}
+
+/** A group holding only the single right panel has no tab bar; any other shows it. */
+function syncRightHeaders(api: DockviewApi): void {
+  for (const panel of api.panels) {
+    if (!isRightPanelId(panel.id)) continue;
+    panel.group.header.hidden = panel.group.panels.every((p) => p.id === PANEL_RIGHT);
+  }
+}
+
+/** Show the stored active review tab (or the first), or the single panel. */
+function activateRightPanel(api: DockviewApi, specs: RightPanelSpec[], activeTabId?: string) {
+  const wanted = activeTabId ? rightPanelId(activeTabId) : undefined;
+  const target = specs.find((s) => s.id === wanted) ?? specs[0];
+  if (target) api.getPanel(target.id)?.api.setActive();
 }
 
 /** Imperative add/remove/resize operations on DockviewLayout's right, browser
@@ -104,20 +120,6 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     panel.group.header.hidden = true;
   }, []);
 
-  // ── Animation state ──
-  /** True while a panel toggle animation is running. While true, the
-   *  `onDidLayoutChange` persistence write is skipped so intermediate-frame
-   *  sizes don't clobber the user's real width in localStorage. */
-  const isAnimatingRef = useRef(false);
-
-  // (Previously here: `pinLeftWidth` + `leftPinnedWidthRef`. They captured the
-  // left sidebar's width at animation start and restored it on end to undo
-  // `Sizing.Distribute` redistribution from `panel.api.close()`. Now that the
-  // sidebar lives in an edge group with `LayoutPriority.Low`, the splitview
-  // never takes from it in the first place — and calling `setSize` on the
-  // panel side actually triggered a spurious shell-level resize that MOVED
-  // the sidebar on every toggle. Removed.)
-
   /** True while the right panels are added or removed programmatically.
    *  Dockview activates each panel it adds, and a neighbour of each active
    *  panel it closes; those activations are not the user's choice and must not
@@ -125,45 +127,76 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
    *  closing and reopening the review pane lost the selected tab). */
   const syncingRightRef = useRef(false);
 
+  /** Panel ids that we're closing programmatically — used to suppress the
+   *  owner's close callback (`onBottomTabClose`, `onBrowserClose`, …) so the
+   *  store doesn't bounce. */
+  const suppressCloseRef = useRef<Set<string>>(new Set());
+
   // ── Right-pane management ──
+  /** Add the right pane when it has no panel: the first one at the root's
+   *  right edge (full height, beside the terminals), the others as its tabs.
+   *  A panel the user had moved into another dock's group goes back there. */
   const addRightPanels = useCallback(
-    (api: DockviewApi, widthOverride?: number) => {
+    (api: DockviewApi) => {
       whileSyncing(syncingRightRef, () => {
-        const desiredWidth =
-          widthOverride ?? readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidthRef.current;
-        const tabs = rightTabsRef.current;
-        if (tabs && tabs.length > 0) {
-          addRightTabPanels(api, tabs, desiredWidth, activeRightTabRef.current);
-        } else if (right !== undefined) {
-          const panel = api.addPanel({
-            id: PANEL_RIGHT,
-            component: PANEL_RIGHT,
-            title: 'Review',
-            position: { direction: 'right' },
-            initialWidth: desiredWidth,
-          });
-          hideHeader(panel);
-        }
+        const specs = wantedRightPanels(rightTabsRef.current, right !== undefined);
+        const width = readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidthRef.current;
+        specs.forEach((spec, index) => {
+          const first = index === 0;
+          addRightPanel(
+            api,
+            spec,
+            rememberedDockPosition(api, spec.id) ??
+              (first
+                ? { direction: 'right' }
+                : { direction: 'within', referencePanel: specs[0].id }),
+            first ? width : undefined,
+          );
+        });
+        syncRightHeaders(api);
+        activateRightPanel(api, specs, activeRightTabRef.current);
       });
     },
-    [activeRightTabRef, hideHeader, initialRightWidthRef, right, rightTabsRef],
+    [activeRightTabRef, initialRightWidthRef, right, rightTabsRef],
   );
 
-  const removeRightPanels = useCallback(
-    (api: DockviewApi) =>
+  /** Bring the right panels in line with the props one by one, in place: a
+   *  new panel joins the group of one already there BEFORE the stale ones
+   *  close, so the pane never leaves the place the user gave it. */
+  const syncRightPanels = useCallback(
+    (api: DockviewApi) => {
+      const existing = api.panels.filter((p) => isRightPanelId(p.id)).map((p) => p.id);
+      if (existing.length === 0) {
+        addRightPanels(api);
+        return;
+      }
+      const specs = wantedRightPanels(rightTabsRef.current, right !== undefined);
+      const wanted = new Set(specs.map((spec) => spec.id));
+      const missing = specs.filter((spec) => !existing.includes(spec.id));
+      const stale = existing.filter((id) => !wanted.has(id));
+      if (missing.length === 0 && stale.length === 0) return;
       whileSyncing(syncingRightRef, () => {
-        rememberDockPlacements(
-          api,
-          api.panels.filter((p) => isRightPanelId(p.id)).map((p) => p.id),
-        );
-        closeRightPanels(api);
-      }),
-    [],
+        const anchor = existing.find((id) => wanted.has(id)) ?? existing[0];
+        for (const spec of missing) {
+          addRightPanel(
+            api,
+            spec,
+            rememberedDockPosition(api, spec.id) ?? {
+              direction: 'within',
+              referencePanel: anchor,
+            },
+          );
+        }
+        for (const id of stale) {
+          suppressCloseRef.current.add(id);
+          api.getPanel(id)?.api.close();
+        }
+        syncRightHeaders(api);
+        if (missing.length > 0) activateRightPanel(api, specs, activeRightTabRef.current);
+      });
+    },
+    [activeRightTabRef, addRightPanels, right, rightTabsRef],
   );
-
-  /** Panel ids that we're closing programmatically — used to suppress the
-   *  `onBottomTabClose` callback so the store doesn't bounce. */
-  const suppressCloseRef = useRef<Set<string>>(new Set());
 
   // The browser and Desktop docks: one panel each, beside the center.
   const sideDocks = useSideDockOps(refs, suppressCloseRef);
@@ -177,9 +210,13 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
         component: 'bottom-tab',
         title: tab.title,
         params: { hostId: bottomPanelId(tab.id) },
-        position: { direction: 'below', referencePanel: PANEL_CENTER },
-        // Stored height, not the mount-time ref: the bottom group is removed
-        // when the terminal scope has no tabs and re-added on the way back.
+        // A terminal the user had moved into another dock's group goes back there.
+        position: rememberedDockPosition(api, bottomPanelId(tab.id)) ?? {
+          direction: 'below',
+          referencePanel: PANEL_CENTER,
+        },
+        // Stored height, not the mount-time ref: the group is added again after
+        // the user closed every terminal tab.
         initialHeight:
           heightOverride ??
           readStoredSize(STORAGE_KEY_BOTTOM_HEIGHT) ??
@@ -203,44 +240,6 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
       });
     },
     [],
-  );
-
-  const getCurrentBottomHeight = useCallback((api: DockviewApi): number | null => {
-    const p = api.panels.find((panel) => isBottomPanelId(panel.id));
-    if (!p) return null;
-    const h = p.group.height;
-    return Number.isFinite(h) && h > 0 ? h : null;
-  }, []);
-
-  const collapseBottomPane = useCallback(
-    (api: DockviewApi) => {
-      const p = api.panels.find((panel) => isBottomPanelId(panel.id));
-      // A terminal the user docked into another group: that group is not ours to size.
-      if (!p || sharesGroupWithOtherDocks(p)) return;
-      const currentHeight = getCurrentBottomHeight(api);
-      if (currentHeight) writeStoredSize(STORAGE_KEY_BOTTOM_HEIGHT, currentHeight);
-      p.group.api.setConstraints({
-        minimumHeight: 0,
-        maximumHeight: Number.MAX_SAFE_INTEGER,
-      });
-      p.api.setSize({ height: 0 });
-    },
-    [getCurrentBottomHeight],
-  );
-
-  const expandBottomPane = useCallback(
-    (api: DockviewApi) => {
-      const p = api.panels.find((panel) => isBottomPanelId(panel.id));
-      if (!p || sharesGroupWithOtherDocks(p)) return;
-      const nextHeight =
-        readStoredSize(STORAGE_KEY_BOTTOM_HEIGHT) ?? initialBottomHeightRef.current;
-      p.group.api.setConstraints({
-        minimumHeight: 100,
-        maximumHeight: Number.MAX_SAFE_INTEGER,
-      });
-      p.api.setSize({ height: nextHeight });
-    },
-    [initialBottomHeightRef],
   );
 
   /** Sync dockview's bottom panels to match `bottomTabs` exactly, doing
@@ -279,14 +278,11 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
 
   return {
     hideHeader,
-    isAnimatingRef,
     suppressCloseRef,
     syncingRightRef,
     addRightPanels,
-    removeRightPanels,
+    syncRightPanels,
     ...sideDocks,
-    collapseBottomPane,
-    expandBottomPane,
     syncBottomPanels,
   };
 }

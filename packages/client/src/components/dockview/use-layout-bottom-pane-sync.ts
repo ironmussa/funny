@@ -1,6 +1,7 @@
 import type { DockviewApi } from 'dockview-react';
 import { type MutableRefObject, useEffect, useRef } from 'react';
 
+import { hideDock, showDock } from './dock-visibility';
 import {
   PANEL_CENTER,
   STORAGE_KEY_BOTTOM_HEIGHT,
@@ -32,27 +33,21 @@ export function useLayoutBottomPaneSync({
   bottomPaneOpen,
 }: BottomPaneSyncInput) {
   const { initialBottomHeightRef } = refs;
-  const { collapseBottomPane, expandBottomPane, syncBottomPanels } = ops;
+  const { syncBottomPanels } = ops;
 
   // ── Bottom-pane effects ──
-  // Keep bottom panels mounted when the pane is hidden, even when the current
-  // terminal scope has no tabs (a grid column or thread of another project):
-  // closing the panels destroys the group and the place the user docked it,
-  // so hide the group by collapsing its height. The stale panels are replaced
-  // in place by the next scope's tabs (`syncBottomPanels`).
-  // This must react to the prop because dockview owns the imperative panel tree.
+  // Show or hide the terminal group, never remove it (`dock-visibility.ts`):
+  // a scope with no terminals (a grid column of another project) only hides
+  // it, and the next scope's tabs replace the stale ones in place
+  // (`syncBottomPanels`). This must react to the prop because dockview owns
+  // the imperative panel tree.
+  const { suppressCloseRef } = ops;
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
-    const hasBottom = api.panels.some((p) => isBottomPanelId(p.id));
-    if (bottomPaneOpen && !hasBottom) {
-      syncBottomPanels(api);
-    } else if (bottomPaneOpen && hasBottom) {
-      expandBottomPane(api);
-    } else if (!bottomPaneOpen && hasBottom) {
-      collapseBottomPane(api);
-    }
-  }, [apiRef, bottomPaneOpen, collapseBottomPane, expandBottomPane, syncBottomPanels]);
+    if (!bottomPaneOpen) hideDock(api, isBottomPanelId, suppressCloseRef.current);
+    else if (!showDock(api, isBottomPanelId)) syncBottomPanels(api);
+  }, [apiRef, bottomPaneOpen, suppressCloseRef, syncBottomPanels]);
 
   // ── Popout / re-dock a bottom panel via a window event ──
   // The TerminalDockview's "Detach" button dispatches `dockview:popout-bottom`

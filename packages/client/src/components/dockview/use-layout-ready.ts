@@ -3,6 +3,7 @@ import { type MutableRefObject, type ReactNode, useCallback, useLayoutEffect, us
 
 import { isRightPanelId } from '@/lib/dockview-right-panels';
 
+import { hideDock, showDock } from './dock-visibility';
 import {
   LEFT_EDGE_ID,
   PANEL_BROWSER,
@@ -45,14 +46,6 @@ type LayoutReadyInput = {
   leftWidthKeyRef: MutableRefObject<string>;
 };
 
-/** Close a panel a restored layout brought back, without telling its owner it was closed. */
-function closeRestoredPanel(api: DockviewApi, panelId: string, suppressed: Set<string>): void {
-  const panel = api.getPanel(panelId);
-  if (!panel) return;
-  suppressed.add(panelId);
-  panel.api.close();
-}
-
 /** Builds or restores DockviewLayout's grid when dockview is ready, and
  *  subscribes to its panel/layout events. Returns the `onReady` handler. */
 export function useLayoutReady({
@@ -81,21 +74,21 @@ export function useLayoutReady({
     onBottomTabsReorderRef,
   } = refs;
   const {
-    addBrowserPanel,
-    addDesktopPanel,
+    setBrowserDock,
+    setDesktopDock,
     addRightPanels,
     hideHeader,
-    isAnimatingRef,
-    removeRightPanels,
     suppressCloseRef,
     syncingRightRef,
     syncBottomPanels,
   } = ops;
   // The open flag as of the latest render, for the one-time reconcile in onReady.
   const rightPaneOpenRef = useRef(rightPaneOpen);
+  const bottomPaneOpenRef = useRef(bottomPaneOpen);
   useLayoutEffect(() => {
     rightPaneOpenRef.current = rightPaneOpen;
-  }, [rightPaneOpen]);
+    bottomPaneOpenRef.current = bottomPaneOpen;
+  }, [rightPaneOpen, bottomPaneOpen]);
 
   /** Build the initial layout from scratch (no saved layout available). */
   const buildDefaultLayout = useCallback(
@@ -161,16 +154,16 @@ export function useLayoutReady({
       }
 
       if (rightPaneOpen) addRightPanels(api);
-      if (browserOpen && browser !== undefined) addBrowserPanel(api);
-      if (desktopOpen) addDesktopPanel(api);
+      if (browserOpen && browser !== undefined) setBrowserDock(api, true);
+      if (desktopOpen) setDesktopDock(api, true);
       // Bottom MUST be added AFTER right so the `direction: 'right'` of the
       // right group lands at the root level (next to center column), not
       // inside a center+bottom sub-column. Order matters.
       if (bottomPaneOpen) syncBottomPanels(api);
     },
     [
-      addBrowserPanel,
-      addDesktopPanel,
+      setBrowserDock,
+      setDesktopDock,
       addRightPanels,
       browser,
       browserOpen,
@@ -244,10 +237,9 @@ export function useLayoutReady({
           topGroup.setSize({ height: topHeight });
         }
       }
-      // The browser and Desktop docks do not keep their open flag across reloads.
-      if (!browserOpen || browser === undefined)
-        closeRestoredPanel(api, PANEL_BROWSER, suppressCloseRef.current);
-      if (!desktopOpen) closeRestoredPanel(api, PANEL_DESKTOP, suppressCloseRef.current);
+      // The restored browser and Desktop docks follow their open flags.
+      setBrowserDock(api, browserOpen && browser !== undefined);
+      setDesktopDock(api, desktopOpen);
       return true;
     },
     [
@@ -256,7 +248,8 @@ export function useLayoutReady({
       desktopOpen,
       hideHeader,
       leftPaneOpenRef,
-      suppressCloseRef,
+      setBrowserDock,
+      setDesktopDock,
       top,
       topHeight,
     ],
@@ -283,22 +276,22 @@ export function useLayoutReady({
       if (!restored) {
         buildDefaultLayout(event.api);
       } else {
-        // Reconcile the restored right panels with the open flag. The flag
-        // (`tool_panels.open.right`) is written synchronously on toggle while
-        // the layout snapshot is debounced, and the close path removes panels
-        // while persistence is suppressed by `isAnimatingRef`, so after a
-        // reload the stored layout can still hold right panels the flag says
-        // are closed. Restored verbatim they render a zombie pane: visible,
-        // but every open-gated review refresh stays off, leaving the Changes
-        // tab stuck on a stale "No changes" for dirty worktrees.
-        const hasRight = event.api.panels.some((p) => isRightPanelId(p.id));
-        if (!rightPaneOpenRef.current && hasRight) {
-          removeRightPanels(event.api);
-          schedulePersistLayout(event.api);
-        } else if (rightPaneOpenRef.current && !hasRight) {
+        // Reconcile the restored right pane and terminal group with their
+        // open flags: the flag is written at once on toggle while the layout
+        // snapshot is debounced, so after a reload they can disagree. Restored
+        // verbatim a closed pane would render a zombie: visible, but every
+        // open-gated review refresh off. Hidden, it keeps its place.
+        if (!rightPaneOpenRef.current) {
+          hideDock(event.api, isRightPanelId, suppressCloseRef.current);
+        } else if (!showDock(event.api, isRightPanelId)) {
           addRightPanels(event.api);
-          schedulePersistLayout(event.api);
         }
+        if (!bottomPaneOpenRef.current) {
+          hideDock(event.api, isBottomPanelId, suppressCloseRef.current);
+        } else if (!showDock(event.api, isBottomPanelId)) {
+          syncBottomPanels(event.api);
+        }
+        schedulePersistLayout(event.api);
       }
 
       subscribeLayoutEvents(event.api, {
@@ -311,7 +304,6 @@ export function useLayoutReady({
         onDesktopCloseRef,
         onBottomTabsReorderRef,
         suppressCloseRef,
-        isAnimatingRef,
         syncingRightRef,
         schedulePersistLayout,
         leftWidthKeyRef,
@@ -323,7 +315,6 @@ export function useLayoutReady({
       addRightPanels,
       apiRef,
       buildDefaultLayout,
-      isAnimatingRef,
       leftWidthKeyRef,
       onActiveBottomTabChangeRef,
       onActiveRightTabChangeRef,
@@ -332,9 +323,9 @@ export function useLayoutReady({
       onBrowserCloseRef,
       onDesktopCloseRef,
       reconcileAfterRestore,
-      removeRightPanels,
       schedulePersistLayout,
       suppressCloseRef,
+      syncBottomPanels,
       syncingRightRef,
     ],
   );
@@ -351,7 +342,7 @@ type LayoutEventDeps = Pick<
   | 'onDesktopCloseRef'
   | 'onBottomTabsReorderRef'
 > &
-  Pick<LayoutPanelOps, 'suppressCloseRef' | 'isAnimatingRef' | 'syncingRightRef'> & {
+  Pick<LayoutPanelOps, 'suppressCloseRef' | 'syncingRightRef'> & {
     schedulePersistLayout: (api: DockviewApi) => void;
     leftWidthKeyRef: MutableRefObject<string>;
   };
@@ -368,7 +359,6 @@ function subscribeLayoutEvents(
     onDesktopCloseRef,
     onBottomTabsReorderRef,
     suppressCloseRef,
-    isAnimatingRef,
     syncingRightRef,
     schedulePersistLayout,
     leftWidthKeyRef,
@@ -407,12 +397,6 @@ function subscribeLayoutEvents(
   // group's panels on any layout change and diff against the previous order.
   let lastBottomOrder = readBottomOrder(api);
   api.onDidLayoutChange(() => {
-    // While a toggle animation is in flight, skip persistence — the
-    // intermediate frame widths/heights would otherwise overwrite the
-    // user's real values in localStorage (e.g. animating to 0 would
-    // persist a width of 0 for the right pane).
-    if (isAnimatingRef.current) return;
-
     // Persist left/right/browser widths and bottom height (cheap, always)
     const lp = api.getPanel(PANEL_LEFT);
     if (lp) writeStoredSize(leftWidthKeyRef.current, lp.group.width);

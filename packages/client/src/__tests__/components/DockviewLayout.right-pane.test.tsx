@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
 
-import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
+import { unstubAllGlobals } from '@funny/test-kit';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { RightTabSpec } from '@/components/dockview/types';
@@ -56,10 +56,34 @@ mock.module('dockview-react', async () => {
 type MockDockviewGroup = {
   width: number;
   header: { hidden: boolean };
+  /** The panels of the group, in the order they were added. */
+  readonly panels: MockDockviewPanel[];
   api: {
     setConstraints: ReturnType<typeof vi.fn>;
+    /** Whether the group is shown in the grid (a hidden group keeps its place). */
+    isVisible: boolean;
+    setVisible: (visible: boolean) => void;
   };
 };
+
+/** A group of `api`, holding the panels whose `group` is it. */
+function createMockGroup(api: { panels: MockDockviewPanel[] }, width = 400): MockDockviewGroup {
+  const group: MockDockviewGroup = {
+    width,
+    header: { hidden: false },
+    get panels() {
+      return api.panels.filter((panel) => panel.group === group);
+    },
+    api: {
+      setConstraints: vi.fn(),
+      isVisible: true,
+      setVisible: (visible) => {
+        group.api.isVisible = visible;
+      },
+    },
+  };
+  return group;
+}
 
 type MockDockviewPanel = {
   id: string;
@@ -94,14 +118,6 @@ type MockDockviewApi = {
 };
 
 function createMockDockviewApi(): MockDockviewApi {
-  const rightGroup: MockDockviewGroup = {
-    width: 400,
-    header: { hidden: false },
-    api: {
-      setConstraints: vi.fn(),
-    },
-  };
-
   const edgeGroups = new Map<
     string,
     { isCollapsed: () => boolean; onDidDimensionsChange: () => { dispose: () => void } }
@@ -117,11 +133,13 @@ function createMockDockviewApi(): MockDockviewApi {
         initialWidth?: number;
         position?: { direction?: string; referencePanel?: string };
       }) => {
-        const group =
+        // Like dockview: `within` joins the reference panel's group, any other
+        // position makes a new group.
+        const reference =
           options.position?.direction === 'within' && options.position.referencePanel
-            ? (api.panels.find((panel) => panel.id === options.position?.referencePanel)?.group ??
-              rightGroup)
-            : rightGroup;
+            ? api.panels.find((panel) => panel.id === options.position?.referencePanel)
+            : undefined;
+        const group = reference?.group ?? createMockGroup(api);
         if (typeof options.initialWidth === 'number') group.width = options.initialWidth;
 
         const listeners = new Set<(e: { isVisible: boolean }) => void>();
@@ -198,11 +216,7 @@ function showInGroup(api: MockDockviewApi, panel: MockDockviewPanel) {
 /** Drags `panel` into a group of its own, as splitting the pane does. */
 function splitIntoNewGroup(api: MockDockviewApi, panel: MockDockviewPanel) {
   const oldGroup = panel.group;
-  panel.group = {
-    width: oldGroup.width,
-    header: { hidden: false },
-    api: { setConstraints: vi.fn() },
-  };
+  panel.group = createMockGroup(api, oldGroup.width);
   showInGroup(api, panel);
   const left = api.panels.find(
     (candidate) => candidate.group === oldGroup && candidate.id.startsWith('right:'),
@@ -315,7 +329,7 @@ describe('DockviewLayout right pane', () => {
   // them verbatim rendered a "zombie" review pane — visible, but with every
   // reviewPaneOpen-gated refresh off, leaving the Changes tab stuck on a stale
   // "No changes" for dirty worktrees.
-  test('removes restored right panels when the pane flag says closed', async () => {
+  test('hides restored right panels when the pane flag says closed, keeping their place', async () => {
     localStorage.setItem(SAVED_LAYOUT_KEY, JSON.stringify({ grid: {}, panels: {} }));
     const api = dockviewMock.api!;
     api.fromJSON = vi.fn(() => {
@@ -345,8 +359,15 @@ describe('DockviewLayout right pane', () => {
     );
 
     await waitFor(() => {
-      expect(api.panels.map((panel) => panel.id)).toEqual(['left', 'center']);
+      const changes = api.panels.find((panel) => panel.id === 'right:changes');
+      expect(changes?.group.api.isVisible).toBe(false);
     });
+    expect(api.panels.map((panel) => panel.id)).toEqual([
+      'left',
+      'center',
+      'right:changes',
+      'right:graph',
+    ]);
   });
 
   test('re-adds right panels when the flag says open but the restored layout lost them', async () => {
@@ -376,49 +397,32 @@ describe('DockviewLayout right pane', () => {
     });
   });
 
-  // Regression: the close path removes panels while the layout persister is
-  // suppressed (isAnimatingRef), so the stored layout kept the right panels
-  // forever — the entry point for the zombie-pane divergence above.
-  test('persists the layout after the pane closes', async () => {
-    // The close animation runs on requestAnimationFrame; finish it at once so
-    // the test does not depend on frame timing under parallel load.
-    stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
-      setTimeout(() => cb(performance.now() + 10_000), 0),
-    );
+  // Closing the pane hides its group instead of removing its panels, so a
+  // dock the user put beside or below it does not jump when it comes back.
+  test('closing and reopening the pane hides and shows the same group', async () => {
     const api = dockviewMock.api!;
-    const { rerender } = render(
+    const workspace = (open: boolean) => (
       <DockviewLayout
         left={<div>Sidebar</div>}
         center={<div>Thread</div>}
         rightTabs={reviewTabs()}
         activeRightTab="changes"
-        rightPaneOpen
-      />,
+        rightPaneOpen={open}
+      />
     );
-
+    const { rerender } = render(workspace(true));
     await waitFor(() => {
       expect(api.panels.some((panel) => panel.id === 'right:changes')).toBe(true);
     });
-    expect(localStorage.getItem(SAVED_LAYOUT_KEY)).toBeNull();
+    const group = api.panels.find((panel) => panel.id === 'right:changes')!.group;
 
-    rerender(
-      <DockviewLayout
-        left={<div>Sidebar</div>}
-        center={<div>Thread</div>}
-        rightTabs={reviewTabs()}
-        activeRightTab="changes"
-        rightPaneOpen={false}
-      />,
-    );
+    rerender(workspace(false));
+    await waitFor(() => expect(group.api.isVisible).toBe(false));
+    expect(api.panels.find((panel) => panel.id === 'right:changes')?.group).toBe(group);
 
-    await waitFor(
-      () => {
-        expect(api.panels.some((panel) => panel.id === 'right:changes')).toBe(false);
-        expect(localStorage.getItem(SAVED_LAYOUT_KEY)).not.toBeNull();
-      },
-      // The 500 ms debounced save, with room for parallel load.
-      { timeout: 3000 },
-    );
+    rerender(workspace(true));
+    await waitFor(() => expect(group.api.isVisible).toBe(true));
+    expect(api.addPanel.mock.calls.filter(([o]) => o.id === 'right:changes')).toHaveLength(1);
   });
 });
 

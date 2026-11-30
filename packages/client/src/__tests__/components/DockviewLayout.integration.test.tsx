@@ -121,10 +121,10 @@ test('closing and reopening the right pane keeps the selected review tab', async
   await waitFor(() => expect(screen.getByText('Commit history')).toBeVisible(), WAIT);
   onActiveRightTabChange.mockClear();
 
-  // Close: dockview activates a neighbour of each active panel it closes.
+  // Close: the pane's group is hidden, its panels stay where they are.
   fireEvent.click(screen.getByText('toggle review'));
-  await waitFor(() => expect(screen.queryByText('Commit history')).toBeNull(), WAIT);
-  // Reopen: dockview activates each panel it adds.
+  await waitFor(() => expect(screen.getByText('Commit history')).not.toBeVisible(), WAIT);
+  // Reopen: the same group shows again.
   fireEvent.click(screen.getByText('toggle review'));
   await waitFor(() => {
     expect(screen.getByText('Commit history')).toBeVisible();
@@ -234,4 +234,85 @@ test('the terminal group keeps its place when the selection has no terminals', a
   await waitFor(() => expect(screen.getByText('Terminal b')).toBeVisible(), WAIT);
   expect(screen.getByText('Terminal b').closest('.dv-groupview')).toBe(group);
   expect(screen.queryByText('Terminal a')).toBeNull();
+}, 20_000);
+
+type SavedNode = {
+  type: 'branch' | 'leaf';
+  data: SavedNode[] | { views: string[] };
+  size?: number;
+  visible?: boolean;
+};
+
+const leafViews = (node: SavedNode) =>
+  node.type === 'leaf' ? (node.data as { views: string[] }).views : [];
+
+/** The column holding only the leaves of `a` and `b` (one above the other), if any. */
+function branchHolding(node: SavedNode, a: string, b: string): SavedNode | undefined {
+  if (node.type === 'leaf') return undefined;
+  const children = node.data as SavedNode[];
+  const holds = (id: string) => children.some((c) => leafViews(c).includes(id));
+  if (children.length === 2 && holds(a) && holds(b)) return node;
+  for (const c of children) {
+    const found = branchHolding(c, a, b);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+const readSaved = () => JSON.parse(localStorage.getItem('dockview.layout.v9') ?? 'null');
+
+test('a dock below the review dock stays below it when either closes and reopens', async () => {
+  function Workspace({ review, desktop }: { review: boolean; desktop: boolean }) {
+    return (
+      <DockviewLayout
+        left={<div>Sidebar</div>}
+        center={<div>Thread content</div>}
+        rightTabs={[{ id: 'graph', title: 'History', content: <div>Commit history</div> }]}
+        activeRightTab="graph"
+        rightPaneOpen={review}
+        desktop={<div>Screen</div>}
+        desktopTitle="Desktop"
+        desktopOpen={desktop}
+      />
+    );
+  }
+  const first = render(<Workspace review desktop />);
+  expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
+  await waitFor(() => expect(Object.keys(readSaved()?.panels ?? {})).toContain('desktop'), WAIT);
+  first.unmount();
+
+  // The user dragged the Desktop below the review dock: one column, two groups.
+  const saved = readSaved();
+  const root = saved.grid.root as SavedNode;
+  const children = root.data as SavedNode[];
+  const desktopLeaf = children.find((c) => leafViews(c).includes('desktop'))!;
+  const reviewLeaf = children.find((c) => leafViews(c).includes('right:graph'))!;
+  children.splice(children.indexOf(desktopLeaf), 1);
+  children[children.indexOf(reviewLeaf)] = {
+    type: 'branch',
+    size: reviewLeaf.size,
+    data: [
+      { ...reviewLeaf, size: 300 },
+      { ...desktopLeaf, size: 300 },
+    ],
+  };
+  localStorage.setItem('dockview.layout.v9', JSON.stringify(saved));
+
+  const { rerender } = render(<Workspace review desktop />);
+  await waitFor(() => expect(screen.getByText('Screen')).toBeVisible(), WAIT);
+  expect(branchHolding(readSaved().grid.root, 'right:graph', 'desktop')).toBeDefined();
+
+  // Close and reopen the review dock, then the Desktop: nothing moves.
+  localStorage.removeItem('dockview.layout.v9');
+  rerender(<Workspace review={false} desktop />);
+  rerender(<Workspace review desktop />);
+  rerender(<Workspace review desktop={false} />);
+  rerender(<Workspace review desktop />);
+  await waitFor(() => {
+    expect(screen.getByText('Commit history')).toBeVisible();
+    expect(screen.getByText('Screen')).toBeVisible();
+  }, WAIT);
+  // The layout saved after the toggles (debounced) still has them in one column.
+  await waitFor(() => expect(readSaved()).not.toBeNull(), WAIT);
+  expect(branchHolding(readSaved().grid.root, 'right:graph', 'desktop')).toBeDefined();
 }, 20_000);

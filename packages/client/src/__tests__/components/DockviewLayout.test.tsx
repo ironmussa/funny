@@ -47,6 +47,9 @@ type MockDockviewGroup = {
   api: {
     location: { type: 'grid' };
     setConstraints: ReturnType<typeof vi.fn>;
+    /** Whether the group is shown in the grid (a hidden group keeps its place). */
+    isVisible: boolean;
+    setVisible: (visible: boolean) => void;
   };
 };
 
@@ -94,6 +97,10 @@ function createGroup(id: string, height = 300): MockDockviewGroup {
     api: {
       location: { type: 'grid' },
       setConstraints: vi.fn(),
+      isVisible: true,
+      setVisible: (visible) => {
+        group.api.isVisible = visible;
+      },
     },
   };
   return group;
@@ -185,12 +192,12 @@ describe('DockviewLayout bottom pane visibility', () => {
     expect(api.panels.filter((panel) => panel.id.startsWith('bottom:'))).toHaveLength(2);
     expect(bottomPanels[0].api.close).not.toHaveBeenCalled();
     expect(bottomPanels[1].api.close).not.toHaveBeenCalled();
-    expect(bottomPanels[0].group.height).toBe(0);
+    expect(bottomPanels[0].group.api.isVisible).toBe(false);
 
     rerender(<DockviewLayout left={<div />} center={<div />} bottomTabs={tabs} bottomPaneOpen />);
 
     expect(api.panels.filter((panel) => panel.id.startsWith('bottom:'))).toHaveLength(2);
-    expect(bottomPanels[0].group.height).toBe(280);
+    expect(bottomPanels[0].group.api.isVisible).toBe(true);
   });
 });
 
@@ -212,7 +219,7 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
     return calls[calls.length - 1]?.[0] as { initialWidth?: number; initialHeight?: number };
   }
 
-  test('re-opens the browser at the width the user dragged it to', () => {
+  test('hides and shows the browser in place, at the width the user dragged it to', () => {
     const props = { left: <div />, center: <div />, browser: <div />, initialBrowserWidth: 480 };
     const { rerender } = render(<DockviewLayout {...props} browserOpen />);
     const api = dockviewMock.api!;
@@ -221,15 +228,17 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
     api.getPanel('browser')!.group.width = 900;
     fireLayoutChange(api);
 
-    // Switching to a thread without the browser closes it; coming back re-adds it.
+    // Closing hides its group: the panel keeps its place and the width dragged to.
     rerender(<DockviewLayout {...props} browserOpen={false} />);
-    expect(api.getPanel('browser')).toBeUndefined();
+    expect(api.getPanel('browser')!.group.api.isVisible).toBe(false);
     rerender(<DockviewLayout {...props} browserOpen />);
 
-    expect(lastAddOptions(api, 'browser').initialWidth).toBe(900);
+    expect(api.getPanel('browser')!.group.api.isVisible).toBe(true);
+    expect(api.getPanel('browser')!.group.width).toBe(900);
+    expect(api.addPanel.mock.calls.filter(([o]) => o.id === 'browser')).toHaveLength(1);
   });
 
-  test('the Desktop dock is its own panel with a tab, and comes back at its width', () => {
+  test('the Desktop dock is its own panel with a tab, hidden and shown in place', () => {
     const props = { left: <div />, center: <div />, desktop: <div />, desktopTitle: 'Escritorio' };
     const { rerender } = render(<DockviewLayout {...props} desktopOpen />);
     const api = dockviewMock.api!;
@@ -240,9 +249,10 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
     api.getPanel('desktop')!.group.width = 640;
     fireLayoutChange(api);
     rerender(<DockviewLayout {...props} desktopOpen={false} />);
-    expect(api.getPanel('desktop')).toBeUndefined();
+    expect(api.getPanel('desktop')!.group.api.isVisible).toBe(false);
     rerender(<DockviewLayout {...props} desktopOpen />);
-    expect(lastAddOptions(api, 'desktop').initialWidth).toBe(640);
+    expect(api.getPanel('desktop')!.group.width).toBe(640);
+    expect(api.addPanel.mock.calls.filter(([o]) => o.id === 'desktop')).toHaveLength(1);
   });
 
   test('closing the Desktop dock from its tab tells the owner; closing it by prop does not', () => {
@@ -257,15 +267,14 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
       }
     };
 
-    const first = api.getPanel('desktop')!;
+    const panel = api.getPanel('desktop')!;
     rerender(<DockviewLayout {...props} desktopOpen={false} />);
-    reportRemoved(first);
+    expect(panel.api.close).not.toHaveBeenCalled();
     expect(onDesktopClose).not.toHaveBeenCalled();
 
     rerender(<DockviewLayout {...props} desktopOpen />);
-    const second = api.getPanel('desktop')!;
-    second.api.close();
-    reportRemoved(second);
+    panel.api.close();
+    reportRemoved(panel);
     expect(onDesktopClose).toHaveBeenCalledTimes(1);
   });
 

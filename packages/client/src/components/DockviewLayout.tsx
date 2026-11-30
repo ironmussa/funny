@@ -192,7 +192,7 @@ export function DockviewLayout({
   );
 
   const ops = useLayoutPanelOps(refs, right);
-  const { addBrowserPanel, removeBrowserPanel, addDesktopPanel, removeDesktopPanel } = ops;
+  const { setBrowserDock, setDesktopDock } = ops;
   const showsDesktop = desktopOpen && desktop !== undefined;
 
   const onReady = useLayoutReady({
@@ -211,32 +211,18 @@ export function DockviewLayout({
 
   useLeftPaneSync(apiRef, leftPaneOpen);
 
-  // Open/close the browser panel reactively when the prop changes. The
-  // `reconcileAfterRestore` already pruned the panel on mount if the store
-  // said closed, so this effect just needs to react to subsequent toggles.
+  // Show / hide the browser and Desktop docks when their open flag changes
+  // (the first sync of a mounted layout is done by onReady).
+  const showsBrowser = browserOpen && browser !== undefined;
   useEffect(() => {
-    const api = apiRef.current;
-    if (!api) return;
-    const existing = api.getPanel(PANEL_BROWSER);
-    if (browserOpen && browser !== undefined && !existing) {
-      addBrowserPanel(api);
-    } else if ((!browserOpen || browser === undefined) && existing) {
-      removeBrowserPanel(api);
-    }
-  }, [browserOpen, browser, addBrowserPanel, removeBrowserPanel]);
-
-  // The Desktop dock, the same way.
+    if (apiRef.current) setBrowserDock(apiRef.current, showsBrowser);
+  }, [showsBrowser, setBrowserDock]);
   useEffect(() => {
-    const api = apiRef.current;
-    if (!api) return;
-    const existing = api.getPanel(PANEL_DESKTOP);
-    if (showsDesktop && !existing) addDesktopPanel(api);
-    else if (!showsDesktop && existing) removeDesktopPanel(api);
-  }, [showsDesktop, addDesktopPanel, removeDesktopPanel]);
+    if (apiRef.current) setDesktopDock(apiRef.current, showsDesktop);
+  }, [showsDesktop, setDesktopDock]);
 
   useLayoutRightPaneSync({
     apiRef,
-    refs,
     ops,
     right,
     rightTabs,

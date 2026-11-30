@@ -1,7 +1,8 @@
 import type { DockviewApi } from 'dockview-react';
 import { type MutableRefObject, useCallback } from 'react';
 
-import { rememberDockPlacements, rememberedDockPosition } from './dock-placement';
+import { rememberedDockPosition } from './dock-placement';
+import { hideDock, showDock } from './dock-visibility';
 import {
   DEFAULT_DESKTOP_WIDTH,
   PANEL_BROWSER,
@@ -13,18 +14,13 @@ import {
 import { readStoredSize } from './layout-storage';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
 
-/** Close a side dock's panel, marked as closed by us so its owner is not told. */
-function closeSideDock(api: DockviewApi, panelId: string, suppressed: Set<string>): void {
-  const panel = api.getPanel(panelId);
-  if (!panel) return;
-  rememberDockPlacements(api, [panelId]);
-  suppressed.add(panelId);
-  panel.api.close();
-}
+const isBrowserPanel = (id: string) => id === PANEL_BROWSER;
+const isDesktopPanel = (id: string) => id === PANEL_DESKTOP;
 
 /**
- * Add / remove operations of DockviewLayout's side docks: the browser and the
- * Desktop, each one panel with its own tab.
+ * Show / hide operations of DockviewLayout's side docks: the browser and the
+ * Desktop, each one panel with its own tab. Hiding keeps the panel where the
+ * user put it (`dock-visibility.ts`); the first open adds it.
  *
  * Both are added with `direction: 'right', referencePanel: 'center'`, which
  * splits center's column horizontally; since the right group was added with an
@@ -56,9 +52,12 @@ export function useSideDockOps(
     [browserTitleRef, initialBrowserWidthRef],
   );
 
-  const removeBrowserPanel = useCallback(
-    (api: DockviewApi) => closeSideDock(api, PANEL_BROWSER, suppressCloseRef.current),
-    [suppressCloseRef],
+  const setBrowserDock = useCallback(
+    (api: DockviewApi, open: boolean) => {
+      if (!open) hideDock(api, isBrowserPanel, suppressCloseRef.current);
+      else if (!showDock(api, isBrowserPanel)) addBrowserPanel(api);
+    },
+    [addBrowserPanel, suppressCloseRef],
   );
 
   const addDesktopPanel = useCallback(
@@ -76,10 +75,13 @@ export function useSideDockOps(
     [desktopTitleRef],
   );
 
-  const removeDesktopPanel = useCallback(
-    (api: DockviewApi) => closeSideDock(api, PANEL_DESKTOP, suppressCloseRef.current),
-    [suppressCloseRef],
+  const setDesktopDock = useCallback(
+    (api: DockviewApi, open: boolean) => {
+      if (!open) hideDock(api, isDesktopPanel, suppressCloseRef.current);
+      else if (!showDock(api, isDesktopPanel)) addDesktopPanel(api);
+    },
+    [addDesktopPanel, suppressCloseRef],
   );
 
-  return { addBrowserPanel, removeBrowserPanel, addDesktopPanel, removeDesktopPanel };
+  return { setBrowserDock, setDesktopDock };
 }

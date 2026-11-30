@@ -22,6 +22,7 @@ describe('split shared entry points keep their exports', () => {
       'BUILTIN_AGENT_TEMPLATES',
       'DEEPAGENT_TOOLS',
       'DEFAULT_PROVIDER_RESOURCE_DESCRIPTOR',
+      'DESKTOP_HOLD_MS',
       'FILE_MUTATING_TOOLS',
       'HOOK_TYPES',
       'PROVIDER_RESOURCE_DESCRIPTORS',

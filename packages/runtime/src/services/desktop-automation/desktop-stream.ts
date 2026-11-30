@@ -49,9 +49,9 @@ const KIND_H264_KEY = 1;
 const KIND_H264_DELTA = 2;
 /** A frame larger than this is a broken helper, not a screen. */
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
-export const DESKTOP_STREAM_KEEPALIVE_MS = 45_000;
-export const DESKTOP_STREAM_FPS = 15;
-export const DESKTOP_STREAM_WIDTH = 1280;
+const DESKTOP_STREAM_KEEPALIVE_MS = 45_000;
+const DESKTOP_STREAM_FPS = 15;
+const DESKTOP_STREAM_WIDTH = 1280;
 /** The video's bitrate ceiling; a still screen uses far less. */
 const VIDEO_MAX_KBPS = 2500;
 /** A keyframe this often: how long a browser that joined late or lost a frame waits. */

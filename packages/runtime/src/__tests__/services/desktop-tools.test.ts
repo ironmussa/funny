@@ -281,6 +281,13 @@ describe('who gets funny_desktop', () => {
     expect(await withDesktopMcpServer('t1', thread, {})).toEqual({});
   });
 
+  test('off, and the agent still starts, when the preferences cannot be read', async () => {
+    getProfile.mockRejectedValue(new Error('the server did not answer'));
+    const servers = {};
+    // The servers it was given come back untouched: the start goes on without funny_desktop.
+    expect(await withDesktopMcpServer('t1', thread, servers)).toBe(servers);
+  });
+
   test('off when agent-desktop is not installed', async () => {
     process.env.FUNNY_AGENT_DESKTOP_BIN = join(dir, 'missing');
     resetDesktopBinary();

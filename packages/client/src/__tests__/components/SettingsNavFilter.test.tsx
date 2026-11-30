@@ -113,7 +113,8 @@ describe('SettingsNavFilter', () => {
     const input = screen.getByTestId('settings-filter-input');
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(useSettingsFilterStore.getState().focusId).toBe('appearance.font-size');
+    // The fonts setting comes before the font size in the Appearance page.
+    expect(useSettingsFilterStore.getState().focusId).toBe('appearance.fonts');
   });
 
   test('the cross-surface hint counts the other surface and opens it', () => {

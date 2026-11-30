@@ -21,7 +21,7 @@ import { statusDataSchema } from './desktop-schemas.js';
 const STATUS_TIMEOUT_MS = 5_000;
 
 /** True when the runner can reach a graphical session: the cheap check, no CLI run. */
-export function hasGraphicalSession(
+function hasGraphicalSession(
   platform: string = process.platform,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {

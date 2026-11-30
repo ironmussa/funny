@@ -26,7 +26,7 @@ export interface DesktopThreadView {
   frame?: WSDesktopFrameData;
 }
 
-export interface DesktopStreamFrame {
+interface DesktopStreamFrame {
   /** An object URL of the JPEG. */
   src: string;
   seq: number;

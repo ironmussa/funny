@@ -1,5 +1,6 @@
 import type { AgentProvider } from '@funny/shared';
 
+import { log } from '../../lib/logger.js';
 import { claudeProfileEnv } from '../../utils/claude-profile-paths.js';
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
@@ -70,6 +71,24 @@ export async function withWatchMcpServer(
 }
 
 /**
+ * The thread owner's desktop preferences, or null when they cannot be read.
+ * A failed read leaves the agent without the desktop tools: it must never stop
+ * the agent from starting.
+ */
+async function desktopPreferences(userId: string) {
+  try {
+    return (await getServices().profile.getProfile(userId)) ?? null;
+  } catch (error) {
+    log.warn('Could not read the desktop preferences; starting without funny_desktop', {
+      namespace: 'desktop-automation',
+      userId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+}
+
+/**
  * Add the `funny_desktop` server (operate the user's desktop apps through
  * agent-desktop) for a thread `canUseDesktop` allows, when the thread owner
  * turned it on in Preferences (`desktopToolsEnabled`, off by default: the
@@ -87,7 +106,7 @@ export async function withDesktopMcpServer(
   if (!canUseDesktop(thread)) return mcpServers;
   const { canOfferDesktopTools } = await import('../desktop-automation/desktop-availability.js');
   if (!canOfferDesktopTools()) return mcpServers;
-  const profile = await getServices().profile.getProfile(userId);
+  const profile = await desktopPreferences(userId);
   if (!profile?.desktopToolsEnabled) return mcpServers;
   const { DESKTOP_MCP_SERVER } = await import('../desktop-automation/desktop-mcp-server.js');
   const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');

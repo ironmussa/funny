@@ -40,9 +40,9 @@ import {
   type DesktopToolContext,
 } from './desktop-tools.js';
 
-export const DESKTOP_MCP_SERVER_NAME = 'funny_desktop';
+const DESKTOP_MCP_SERVER_NAME = 'funny_desktop';
 
-export const DESKTOP_INSTRUCTIONS =
+const DESKTOP_INSTRUCTIONS =
   "These tools operate the desktop apps of the user's own computer (the runner) " +
   'through the accessibility tree: no screenshots needed and no mouse moved. The ' +
   'user watches every action in funny. Flow: desktop_list_apps → desktop_snapshot ' +

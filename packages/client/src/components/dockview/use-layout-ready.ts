@@ -45,6 +45,14 @@ type LayoutReadyInput = {
   leftWidthKeyRef: MutableRefObject<string>;
 };
 
+/** Close a panel a restored layout brought back, without telling its owner it was closed. */
+function closeRestoredPanel(api: DockviewApi, panelId: string, suppressed: Set<string>): void {
+  const panel = api.getPanel(panelId);
+  if (!panel) return;
+  suppressed.add(panelId);
+  panel.api.close();
+}
+
 /** Builds or restores DockviewLayout's grid when dockview is ready, and
  *  subscribes to its panel/layout events. Returns the `onReady` handler. */
 export function useLayoutReady({
@@ -236,19 +244,10 @@ export function useLayoutReady({
           topGroup.setSize({ height: topHeight });
         }
       }
-      if (!browserOpen || browser === undefined) {
-        const existingBrowser = api.getPanel(PANEL_BROWSER);
-        if (existingBrowser) {
-          suppressCloseRef.current.add(PANEL_BROWSER);
-          existingBrowser.api.close();
-        }
-      }
-      // The same for the Desktop dock: its open flag is not kept across reloads.
-      const existingDesktop = desktopOpen ? undefined : api.getPanel(PANEL_DESKTOP);
-      if (existingDesktop) {
-        suppressCloseRef.current.add(PANEL_DESKTOP);
-        existingDesktop.api.close();
-      }
+      // The browser and Desktop docks do not keep their open flag across reloads.
+      if (!browserOpen || browser === undefined)
+        closeRestoredPanel(api, PANEL_BROWSER, suppressCloseRef.current);
+      if (!desktopOpen) closeRestoredPanel(api, PANEL_DESKTOP, suppressCloseRef.current);
       return true;
     },
     [

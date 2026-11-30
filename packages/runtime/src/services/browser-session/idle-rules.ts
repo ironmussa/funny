@@ -16,8 +16,8 @@ import { metric } from '../../lib/telemetry.js';
 import { isAgentRunning } from '../agent-runner-control.js';
 import { NS, type BrowserSession } from './session-record.js';
 
-export const THREAD_IDLE_TIMEOUT_MS = 5 * 60_000;
-export const THREAD_WATCHED_IDLE_TIMEOUT_MS = 30 * 60_000;
+const THREAD_IDLE_TIMEOUT_MS = 5 * 60_000;
+const THREAD_WATCHED_IDLE_TIMEOUT_MS = 30 * 60_000;
 
 /** Whether a thread's agent runs now. */
 export function threadAgentRunning(threadId: string): boolean {
@@ -38,7 +38,7 @@ type IdleFields = Pick<
  * How long a thread-bound session whose agent stopped has been unused, when
  * that is past its limit; null while it stays open.
  */
-export function idlePastLimit(s: IdleFields, now: number): number | null {
+function idlePastLimit(s: IdleFields, now: number): number | null {
   // Without a panel, the moment it went away counts as the last use.
   const lastUse = Math.max(
     s.lastAgentActivity,

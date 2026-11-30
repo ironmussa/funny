@@ -11,7 +11,7 @@
 
 import { z } from 'zod';
 
-export const envelopeErrorSchema = z.object({
+const envelopeErrorSchema = z.object({
   code: z.string().optional(),
   message: z.string().optional(),
   suggestion: z.string().optional(),
@@ -43,7 +43,7 @@ export interface DesktopNode {
   children_count?: number;
 }
 
-export const desktopNodeSchema: z.ZodType<DesktopNode> = z.lazy(() =>
+const desktopNodeSchema: z.ZodType<DesktopNode> = z.lazy(() =>
   z.object({
     role: z.string().optional(),
     name: z.string().nullish(),

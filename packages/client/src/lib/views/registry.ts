@@ -46,6 +46,12 @@ export interface ComposedViewDef extends ViewBase {
   defaultDocks: readonly DockId[];
   /** The review sub-tabs shown when the review dock is open here. */
   reviewTabs: readonly ReviewSubTab[];
+  /**
+   * The review sub-tabs that show only an open thread's git here. Without one
+   * they explain what to open instead of falling back to the project's own
+   * checkout, which a board's work (worktrees, sandboxes) never touches.
+   */
+  threadReviewTabs: readonly ReviewSubTab[];
   /** A board view: its board is the main dock until a thread is opened beside it. */
   board: boolean;
 }
@@ -64,6 +70,9 @@ const ALL_REVIEW_TABS: readonly ReviewSubTab[] = [
 
 /** Board views drop the local-checkout tabs (stash, worktrees). */
 const BOARD_REVIEW_TABS: readonly ReviewSubTab[] = ['changes', 'graph', 'prs', 'ci', 'issues'];
+
+/** On a board, Changes and History are the open thread's, never the local checkout's. */
+const BOARD_THREAD_REVIEW_TABS: readonly ReviewSubTab[] = ['changes', 'graph'];
 
 const THREAD_DOCKS: readonly DockId[] = [
   'review',
@@ -100,6 +109,7 @@ function composed(id: ComposedViewId, board: boolean): ComposedViewDef {
       docks: THREAD_DOCKS,
       defaultDocks: NO_DOCKS,
       reviewTabs: ALL_REVIEW_TABS,
+      threadReviewTabs: [],
       board,
     };
   }
@@ -110,6 +120,7 @@ function composed(id: ComposedViewId, board: boolean): ComposedViewDef {
     docks: factory ? [...BOARD_DOCKS, ...FACTORY_ONLY_DOCKS] : BOARD_DOCKS,
     defaultDocks: factory ? FACTORY_ONLY_DOCKS : NO_DOCKS,
     reviewTabs: BOARD_REVIEW_TABS,
+    threadReviewTabs: BOARD_THREAD_REVIEW_TABS,
     board,
   };
 }
@@ -168,6 +179,11 @@ export function withoutTestsView(location: string): string {
   params.delete('panel');
   const rest = params.toString();
   return rest ? `${path}?${rest}` : path;
+}
+
+/** Whether `tab` shows only an open thread's git in `view`. */
+export function reviewTabNeedsThread(view: ViewDef, tab: ReviewSubTab): boolean {
+  return view.kind === 'composed' && view.threadReviewTabs.includes(tab);
 }
 
 /** Whether `view` accepts `dock`. A single view accepts none. */

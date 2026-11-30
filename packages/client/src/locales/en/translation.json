@@ -578,7 +578,8 @@
       "runs_one": "{{count}} run",
       "runs_other": "{{count}} runs"
     },
-    "noContext": "Select a thread or a project to see its changes"
+    "noContext": "Select a thread or a project to see its changes",
+    "noThread": "Open a thread to see its changes and history"
   },
   "newThread": {
     "title": "New Thread",

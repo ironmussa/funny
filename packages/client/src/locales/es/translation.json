@@ -576,7 +576,8 @@
       "runs_one": "{{count}} ejecución",
       "runs_other": "{{count}} ejecuciones"
     },
-    "noContext": "Selecciona un hilo o un proyecto para ver sus cambios"
+    "noContext": "Selecciona un hilo o un proyecto para ver sus cambios",
+    "noThread": "Abre un hilo para ver sus cambios y su historial"
   },
   "newThread": {
     "title": "Nuevo Hilo",

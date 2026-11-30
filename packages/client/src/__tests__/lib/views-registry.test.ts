@@ -6,6 +6,7 @@ import {
   boardViewOf,
   resolveActiveView,
   reviewTabFor,
+  reviewTabNeedsThread,
   showsNavigator,
   viewAcceptsDock,
   viewDef,
@@ -105,6 +106,16 @@ describe('view registry', () => {
     expect(reviewTabFor(viewDef('factory'), 'stash')).toBe('changes');
     expect(reviewTabFor(viewDef('factory'), 'ci')).toBe('ci');
     expect(reviewTabFor(viewDef('threads'), 'worktrees')).toBe('worktrees');
+  });
+
+  test("a board's Changes and History need an open thread; the repo tabs and the thread views do not", () => {
+    for (const board of ['factory', 'kanban', 'inbox'] as const) {
+      expect(reviewTabNeedsThread(viewDef(board), 'changes')).toBe(true);
+      expect(reviewTabNeedsThread(viewDef(board), 'graph')).toBe(true);
+      expect(reviewTabNeedsThread(viewDef(board), 'prs')).toBe(false);
+    }
+    expect(reviewTabNeedsThread(viewDef('threads'), 'changes')).toBe(false);
+    expect(reviewTabNeedsThread(viewDef('grid'), 'graph')).toBe(false);
   });
 });
 

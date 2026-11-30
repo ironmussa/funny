@@ -59,6 +59,7 @@ import {
   type ViewDef,
   boardViewOf,
   reviewTabFor,
+  reviewTabNeedsThread,
   viewAcceptsDock,
   showsNavigator,
 } from '@/lib/views/registry';
@@ -235,16 +236,21 @@ const RIGHT_PANEL_SURFACE = 'bg-background h-full w-full overflow-hidden';
 function ReviewTabPanel({
   ready,
   hasContext,
+  needsThread,
   Panel,
 }: {
   ready: boolean;
   /** A thread with git or a project is selected; without one the tab shows an empty state. */
   hasContext: boolean;
+  /** The tab shows only an open thread's git here, and none is open: it says so. */
+  needsThread: boolean;
   Panel: ComponentType;
 }) {
   return (
     <div className={RIGHT_PANEL_SURFACE}>
-      {!hasContext ? (
+      {needsThread ? (
+        <NoReviewThread />
+      ) : !hasContext ? (
         <NoReviewContext />
       ) : ready ? (
         <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
@@ -264,6 +270,17 @@ function NoReviewContext() {
     <EmptyState
       testId="review-no-context"
       title={t('review.noContext', 'Select a thread or a project to see its changes')}
+    />
+  );
+}
+
+/** A board's Changes and History are the open thread's: with none open, say so. */
+function NoReviewThread() {
+  const { t } = useTranslation();
+  return (
+    <EmptyState
+      testId="review-no-thread"
+      title={t('review.noThread', 'Open a thread to see its changes and history')}
     />
   );
 }
@@ -354,7 +371,12 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
 }
 
 /** The review dock's tabs: the ones the active view shows (openspec `composed-views`). */
-function reviewTabsFor(view: ViewDef, ready: boolean, hasContext: boolean): RightTabSpec[] {
+function reviewTabsFor(
+  view: ViewDef,
+  ready: boolean,
+  hasContext: boolean,
+  hasThreadGit: boolean,
+): RightTabSpec[] {
   return REVIEW_TABS.flatMap(({ id, title, Panel }) =>
     view.kind === 'composed' && !view.reviewTabs.includes(id)
       ? []
@@ -364,7 +386,12 @@ function reviewTabsFor(view: ViewDef, ready: boolean, hasContext: boolean): Righ
             title,
             content: (
               <ErrorBoundary area={`review-${id}`}>
-                <ReviewTabPanel ready={ready} hasContext={hasContext} Panel={Panel} />
+                <ReviewTabPanel
+                  ready={ready}
+                  hasContext={hasContext}
+                  needsThread={!hasThreadGit && reviewTabNeedsThread(view, id)}
+                  Panel={Panel}
+                />
               </ErrorBoundary>
             ),
           },
@@ -568,7 +595,7 @@ export function App() {
   const useReviewTabs = rightPaneVisible && rightPaneTab === 'review';
 
   const rightTabs: RightTabSpec[] | undefined = useReviewTabs
-    ? reviewTabsFor(viewDef, primaryViewReady, reviewHasContext)
+    ? reviewTabsFor(viewDef, primaryViewReady, reviewHasContext, activeThreadCanShowGit)
     : undefined;
 
   const singleRightPanel =

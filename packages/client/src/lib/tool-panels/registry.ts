@@ -38,6 +38,11 @@ export interface ToolPanelContext {
   canShowGit: boolean;
   /** `canShowComments` for the open thread. */
   canShowComments: boolean;
+  /**
+   * The active view is a board (inbox, kanban, factory): with nothing open,
+   * the review dock stays enabled and says what to open.
+   */
+  board: boolean;
 }
 
 export interface ToolPanelDef {
@@ -74,8 +79,10 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     altKey: 'g',
     urlParam: true,
     inRail: true,
-    // A thread with git, or a project with no thread open (compose mode).
-    isAvailable: (ctx) => ctx.canShowGit || (!ctx.hasThread && !!ctx.projectId && !ctx.scratch),
+    // A thread with git, or a project with no thread open (compose mode). On a
+    // board with nothing open it stays enabled: its tabs say what to open.
+    isAvailable: (ctx) =>
+      ctx.canShowGit || (!ctx.hasThread && (ctx.board || (!!ctx.projectId && !ctx.scratch))),
   },
   {
     id: 'comments',

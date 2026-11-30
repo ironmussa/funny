@@ -14,6 +14,7 @@ const ctx = (patch: Partial<ToolPanelContext> = {}): ToolPanelContext => ({
   scratch: false,
   canShowGit: true,
   canShowComments: true,
+  board: false,
   ...patch,
 });
 
@@ -55,6 +56,23 @@ describe('tool panel registry', () => {
     expect(available(ctx({ hasThread: false, canShowGit: false, canShowComments: false }))).toEqual(
       ['review', 'activity', 'lanes'],
     );
+  });
+
+  test('a board with nothing open keeps review, which says what to open', () => {
+    const nothingOpen = ctx({
+      hasThread: false,
+      projectId: null,
+      canShowGit: false,
+      canShowComments: false,
+    });
+    expect(available(nothingOpen)).toEqual(['activity', 'lanes']);
+    expect(available({ ...nothingOpen, board: true })).toEqual(['review', 'activity', 'lanes']);
+  });
+
+  test('a board does not enable review for an open thread without git', () => {
+    expect(
+      available(ctx({ board: true, scratch: true, projectId: null, canShowGit: false })),
+    ).toEqual(['comments', 'activity', 'lanes']);
   });
 });
 

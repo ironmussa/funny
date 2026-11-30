@@ -48,7 +48,9 @@ function useToolPanelContext(): ToolPanelContext {
       ),
   );
   const canShowComments = useThreadSelector((thread) => variant.canShowComments(thread));
-  return { hasThread: !!threadId, projectId, scratch, canShowGit, canShowComments };
+  const view = useActiveView().def;
+  const board = view.kind === 'composed' && view.board;
+  return { hasThread: !!threadId, projectId, scratch, canShowGit, canShowComments, board };
 }
 
 interface RailButtonProps {

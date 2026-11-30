@@ -116,16 +116,22 @@ describe('grid-layout', () => {
   });
 
   test('withThreadInFirstCell replaces the first cell with a thread not in the grid', () => {
-    expect(withThreadInFirstCell({ '0': 't0', '1': 't1' }, 'new')).toEqual({
+    expect(withThreadInFirstCell({ '0': 't0', '1': 't1' }, 'new', 2)).toEqual({
       '0': 'new',
       '1': 't1',
     });
-    expect(withThreadInFirstCell({}, 'new')).toEqual({ '0': 'new' });
+    expect(withThreadInFirstCell({}, 'new', 1)).toEqual({ '0': 'new' });
   });
 
   test('withThreadInFirstCell leaves a thread already in the grid where it is', () => {
     const assignments = { '0': 't0', '3': 't3' };
-    expect(withThreadInFirstCell(assignments, 't3')).toBe(assignments);
+    expect(withThreadInFirstCell(assignments, 't3', 4)).toBe(assignments);
+  });
+
+  test('withThreadInFirstCell moves a thread out of a cell the layout hides', () => {
+    // A 3x1 grid set to 1x1 keeps cells 1 and 2: clicking t2 must show it.
+    const assignments = { '0': 't0', '1': 't1', '2': 't2' };
+    expect(withThreadInFirstCell(assignments, 't2', 1)).toEqual({ '0': 't2', '1': 't1' });
   });
 });
 

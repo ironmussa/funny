@@ -29,6 +29,7 @@ const mocks = ((): {
   markDone: ReturnType<typeof vi.fn>;
   syncLane: ReturnType<typeof vi.fn>;
   finishLane: ReturnType<typeof vi.fn>;
+  setLaneBranches: ReturnType<typeof vi.fn>;
   hold: ReturnType<typeof vi.fn>;
   release: ReturnType<typeof vi.fn>;
   /** Runs whose retry the server answers with unsaved work, unless discarding. */
@@ -44,6 +45,7 @@ const mocks = ((): {
   markDone: vi.fn(),
   syncLane: vi.fn(),
   finishLane: vi.fn(),
+  setLaneBranches: vi.fn(),
   hold: vi.fn(),
   release: vi.fn(),
   unsaved: {},
@@ -79,6 +81,10 @@ mock.module('@/data/factory/actions', () => ({
       prNumber: 9,
       prUrl: '',
     });
+  },
+  setFactoryLaneBranches: (...args: unknown[]) => {
+    mocks.setLaneBranches(...args);
+    return okAsync({ baseBranch: null, finishBranch: 'qa', baseChanged: false });
   },
   syncFactoryLane: (...args: unknown[]) => {
     mocks.syncLane(...args);
@@ -1085,6 +1091,7 @@ describe('FactoryQueueView lane filter', () => {
     resolvedBaseBranch: 'master',
     resolvedFinishBranch: 'master',
     baseBranch: null,
+    finishBranch: null,
     state: 'active',
     ciWarning: null,
     syncState: 'idle',
@@ -1187,6 +1194,7 @@ describe('FactoryLanesPane', () => {
     resolvedBaseBranch: 'master',
     resolvedFinishBranch: 'master',
     baseBranch: null,
+    finishBranch: null,
     state: 'active',
     ciWarning: null,
     syncState: 'idle',
@@ -1449,6 +1457,29 @@ describe('FactoryLanesPane', () => {
     await waitFor(() => expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog'));
   });
 
+  test('a lane edits its own finish branch from the lanes dock', async () => {
+    mocks.lanes = [lane('p1', 'posthog')];
+    await renderPane();
+    fireEvent.click(screen.getByTestId('factory-view-lane-edit-branches-p1:posthog'));
+    const finish = await screen.findByTestId('factory-view-lane-finish-input-p1:posthog');
+    fireEvent.change(finish, { target: { value: 'qa' } });
+    fireEvent.click(screen.getByTestId('factory-view-lane-branches-save-p1:posthog'));
+    await waitFor(() =>
+      expect(mocks.setLaneBranches).toHaveBeenCalledWith({
+        projectId: 'p1',
+        name: 'posthog',
+        finishBranch: 'qa',
+      }),
+    );
+  });
+
+  test('a lane being synced keeps its base: the base field is disabled', async () => {
+    mocks.lanes = [{ ...lane('p1', 'posthog'), syncState: 'merging' }];
+    await renderPane();
+    fireEvent.click(screen.getByTestId('factory-view-lane-edit-branches-p1:posthog'));
+    expect(await screen.findByTestId('factory-view-lane-base-input-p1:posthog')).toBeDisabled();
+  });
+
   test('a lane with its final pull request open links to it, with no button to open another', async () => {
     mocks.lanes = [
       {
@@ -1463,6 +1494,7 @@ describe('FactoryLanesPane', () => {
       'https://github.com/o/r/pull/2180',
     );
     expect(screen.queryByTestId('factory-view-lane-finish-action-p1:posthog')).toBeNull();
+    expect(screen.queryByTestId('factory-view-lane-edit-branches-p1:posthog')).toBeNull();
   });
 
   test('a finished lane is listed last, with no actions', async () => {

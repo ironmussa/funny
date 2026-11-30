@@ -774,8 +774,18 @@ A factory can work on several long-lived feature branches in parallel (openspec 
   a lane the send makes, the lane is cut from the chosen **Starts from** and keeps it and
   **Finish into** on its row (`factory_lanes.base_branch`, `finish_branch`; null: the factory's
   settings): it syncs with its own base and finishes into its own branch, then the factory's
-  **Finish into**, then its base. A lane that exists keeps its branches. A send naming a branch
-  GitHub does not have is refused.
+  **Finish into**, then its base. A send does not change the branches of a lane that exists; a
+  send naming a branch GitHub does not have is refused.
+- **Changing a lane's branches** (`factory.lanes.setBranches`, `settings/factory-lane-branches.ts`,
+  the pencil of a lane in the factory view's **Factory lanes** dock, `LaneBranchesEditor.tsx`):
+  a member with `steer` sets that lane's own base and
+  finish branch (empty: back to the factory's setting). Refused once the lane is finished, while
+  its finish pull request is open, for the lane's own branch, another lane's branch, a sync
+  scratch branch or a branch GitHub does not have. The finish branch may change in any sync state.
+  A new base only while the sync is `idle`: the compare-and-set (`setBranches`) clears
+  `last_synced_base_sha` and `sync_started_at`, so the next tick merges the new base into the lane
+  through the usual sync pull request (or finds it there already). Whatever the new base has that
+  the old one did not comes into the lane with it. Audited as `factory.lane_branches_changed`.
 
 ## Enable gate and guided flow setup
 

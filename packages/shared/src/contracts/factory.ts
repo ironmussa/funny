@@ -1360,6 +1360,7 @@ export type FactoryQueueLane = Pick<
   | 'label'
   | 'branch'
   | 'baseBranch'
+  | 'finishBranch'
   | 'state'
   | 'ciWarning'
   | 'syncState'

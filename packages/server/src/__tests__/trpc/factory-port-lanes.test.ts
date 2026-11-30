@@ -150,6 +150,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
 
     const inSync = {
       baseBranch: null,
+      finishBranch: null,
       resolvedBaseBranch: 'develop',
       resolvedFinishBranch: 'develop',
       ciWarning: null,
@@ -187,6 +188,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         finishPrUrl: null,
         readyToFinish: false,
         baseBranch: null,
+        finishBranch: null,
         resolvedBaseBranch: 'develop',
         resolvedFinishBranch: 'develop',
         ciWarning: null,

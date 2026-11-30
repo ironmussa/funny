@@ -8,6 +8,7 @@ import type {
   SaveFactoryTriggerInput,
   SubmitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
+import type { SetFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
 
 import { trpc, trpcCall } from './_trpc';
 
@@ -36,6 +37,10 @@ export type {
   FactoryWaitReason,
   SaveFactorySettingsInput,
 } from '@funny/shared/contracts/factory';
+export type {
+  FactoryLaneBranchesResult,
+  SetFactoryLaneBranchesInput,
+} from '@funny/shared/contracts/factory-lane-branches';
 
 const procedures = trpc.factory;
 
@@ -105,6 +110,8 @@ export const factoryApi = {
     trpcCall(() => procedures.lanes.sync.mutate({ projectId, name })),
   finishLane: (projectId: string, name: string) =>
     trpcCall(() => procedures.lanes.finish.mutate({ projectId, name })),
+  setLaneBranches: (input: SetFactoryLaneBranchesInput) =>
+    trpcCall(() => procedures.lanes.setBranches.mutate(input)),
   // Guided flow setup (openspec factory-flow-bootstrap).
   startFlowSetup: (projectId: string, flowName?: string) =>
     trpcCall(() => procedures.startFlowSetup.mutate({ projectId, flowName })),

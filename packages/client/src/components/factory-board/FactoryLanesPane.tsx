@@ -1,5 +1,5 @@
 /**
- * The factory's lanes as a list, in the "Lanes" tool dock of the factory view
+ * The factory's lanes as a list, in the "Factory lanes" tool dock of the factory view
  * (openspec factory-lanes D4). One row per lane of the caller's factories in
  * the project scope: its branch, where its sync with the base branch stands,
  * when it was last synced, its sync and final pull requests (each branch chip
@@ -19,10 +19,10 @@ import {
   ArrowRight,
   CircleDashed,
   ExternalLink,
-  GitBranch,
   GitMerge,
   MessageSquare,
   RefreshCw,
+  Route,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -507,12 +507,12 @@ export function FactoryLanesPane() {
   return (
     <section
       className="flex h-full min-h-0 flex-col text-xs"
-      aria-label={t('factoryView.lanes', 'Lanes')}
+      aria-label={t('factoryView.factoryLanes', 'Factory lanes')}
       data-testid="factory-lanes-pane"
     >
       <header className="border-border/50 flex items-center gap-2 border-b px-3 py-2">
-        <GitBranch className="icon-sm text-muted-foreground" />
-        <span className="font-medium">{t('factoryView.lanes', 'Lanes')}</span>
+        <Route className="icon-sm text-muted-foreground" />
+        <span className="font-medium">{t('factoryView.factoryLanes', 'Factory lanes')}</span>
         {lanes && <span className="text-muted-foreground">({shown.length})</span>}
       </header>
       {!lanes ? (

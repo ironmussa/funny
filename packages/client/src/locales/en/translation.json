@@ -2305,6 +2305,7 @@
   },
   "factoryView": {
     "lanes": "Lanes",
+    "factoryLanes": "Factory lanes",
     "lanesEmpty": "No lanes",
     "lanesEmptyHint": "Issues sent to a lane are worked on its own branch; its lanes show here.",
     "laneSyncNow": "Sync with base",

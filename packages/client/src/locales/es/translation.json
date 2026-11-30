@@ -2298,6 +2298,7 @@
   },
   "factoryView": {
     "lanes": "Carriles",
+    "factoryLanes": "Carriles de la fábrica",
     "lanesEmpty": "No hay carriles",
     "lanesEmptyHint": "Los issues enviados a un carril se trabajan en su propia rama; sus carriles aparecen aquí.",
     "laneSyncNow": "Sincronizar con la base",

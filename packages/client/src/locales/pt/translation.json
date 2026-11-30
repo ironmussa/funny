@@ -2264,6 +2264,7 @@
   },
   "factoryView": {
     "lanes": "Lanes",
+    "factoryLanes": "Lanes da fábrica",
     "lanesEmpty": "Nenhuma lane",
     "lanesEmptyHint": "Issues enviadas a uma lane são trabalhadas no seu próprio branch; as lanes aparecem aqui.",
     "laneSyncNow": "Sincronizar com a base",

@@ -2,12 +2,12 @@ import {
   Activity,
   FlaskConical,
   FolderTree,
-  GitBranch,
   GitCompare,
   Globe,
   type LucideIcon,
   MessageSquare,
   Monitor,
+  Route,
   Terminal,
 } from 'lucide-react';
 
@@ -125,9 +125,10 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
   {
     id: 'lanes',
     location: 'right',
-    icon: GitBranch,
-    titleKey: 'factoryView.lanes',
-    titleFallback: 'Lanes',
+    // Not a branch icon: these are the issue factory's lanes, not git branches.
+    icon: Route,
+    titleKey: 'factoryView.factoryLanes',
+    titleFallback: 'Factory lanes',
     urlParam: true,
     inRail: true,
     viewWide: true,

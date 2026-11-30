@@ -1,5 +1,5 @@
 import type { Project } from '@funny/shared';
-import { ChevronLeft, Columns3, Search } from 'lucide-react';
+import { ArrowLeft, Columns3, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
@@ -29,12 +29,13 @@ export function AllThreadsHeader({
       {projectFilter && (
         <TooltipIconButton
           variant="muted"
+          size="icon-sm"
+          className="shrink-0"
           data-testid="all-threads-back"
           onClick={onBack}
-
           tooltip={t('common.back')}
         >
-          <ChevronLeft className="icon-base" />
+          <ArrowLeft className="icon-base" />
         </TooltipIconButton>
       )}
       <div className="min-w-0 flex-1">

@@ -36,6 +36,7 @@ const SERVER_NAMES = new Map<string, string>(
     github: 'GitHub',
     funny: 'funny',
     funny_browser: 'Browser',
+    funny_desktop: 'Desktop',
     cua_repl: 'REPL',
     'coplay-mcp': 'Coplay',
   } satisfies Record<string, string>),
@@ -72,6 +73,14 @@ const KNOWN_ACTIONS = new Map<string, string>(
     'funny_browser/browser_set_appearance': 'browserSetAppearance',
     'funny_browser/browser_recording_start': 'browserRecordingStart',
     'funny_browser/browser_recording_stop': 'browserRecordingStop',
+    'funny_desktop/desktop_status': 'desktopStatus',
+    'funny_desktop/desktop_list_apps': 'desktopListApps',
+    'funny_desktop/desktop_list_windows': 'desktopListWindows',
+    'funny_desktop/desktop_launch': 'desktopLaunch',
+    'funny_desktop/desktop_snapshot': 'desktopSnapshot',
+    'funny_desktop/desktop_act': 'desktopAct',
+    'funny_desktop/desktop_wait': 'desktopWait',
+    'funny_desktop/desktop_screenshot': 'desktopScreenshot',
   } satisfies Record<string, string>),
 );
 

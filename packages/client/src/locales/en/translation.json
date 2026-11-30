@@ -1113,7 +1113,15 @@
       "browserSetAppearance": "Set appearance",
       "browserRecordingStart": "Start recording",
       "browserRecordingStop": "Stop recording",
-      "showInBrowserPanel": "Show in browser panel"
+      "showInBrowserPanel": "Show in browser panel",
+      "desktopStatus": "Desktop status",
+      "desktopListApps": "List apps",
+      "desktopListWindows": "List windows",
+      "desktopLaunch": "Open app",
+      "desktopSnapshot": "Read window",
+      "desktopAct": "Act on element",
+      "desktopWait": "Wait",
+      "desktopScreenshot": "Capture screen"
     }
   },
   "plan": {
@@ -2576,5 +2584,12 @@
       "failed": "Failed",
       "archived": "Archived"
     }
+  },
+  "desktopPanel": {
+    "title": "Desktop",
+    "emptyTitle": "No desktop activity",
+    "emptyDescription": "When this thread’s agent operates your desktop apps, you see each action and the screen here.",
+    "frameAlt": "The screen after the agent’s last action",
+    "waitingFrame": "The screen shows here after the agent’s next action."
   }
 }

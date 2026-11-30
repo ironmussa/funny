@@ -432,6 +432,8 @@ export type WSEvent =
   | { type: 'worktree:setup'; threadId: string; data: WSWorktreeSetupData }
   | { type: 'worktree:setup_complete'; threadId: string; data: WSWorktreeSetupCompleteData }
   | { type: 'clone:progress'; threadId: string; data: WSCloneProgressData }
+  | { type: 'desktop-session:action'; threadId: ''; data: WSDesktopActionData }
+  | { type: 'desktop-session:frame'; threadId: ''; data: WSDesktopFrameData }
   | { type: 'activity:updated'; threadId: ''; data: WSActivityUpdatedData }
   | { type: 'activity:removed'; threadId: ''; data: WSActivityRemovedData }
   | { type: 'activity:progress'; threadId: ''; data: WSActivityProgressData }
@@ -508,6 +510,38 @@ export interface WSOrgInvitationData {
 export interface WSWorktreeSetupCompleteData {
   branch: string;
   worktreePath?: string;
+}
+
+/**
+ * What a thread's agent did on the user's desktop (`funny_desktop`). User-scoped
+ * like browser-session events: the thread travels in `data`, and only the
+ * runner owner receives it.
+ */
+export interface WSDesktopActionData {
+  threadId: string;
+  /** Monotonic per thread, so the panel can order and de-duplicate. */
+  seq: number;
+  /** The tool without its prefix: `snapshot`, `act`, `launch`, … */
+  tool: string;
+  /** One line for the user: `click button "7" · gnome-calculator`. */
+  label: string;
+  app?: string;
+  ok: boolean;
+  error?: string;
+  at: number;
+}
+
+/**
+ * A capture of the user's display after an agent action, saved in the user's
+ * assets directory (read through the raw-file route). `unavailable` instead of
+ * `path` when the desktop gives no pixels (Wayland consent denied, no display).
+ */
+export interface WSDesktopFrameData {
+  threadId: string;
+  seq: number;
+  path?: string;
+  unavailable?: string;
+  at: number;
 }
 
 export interface WSCloneProgressData {

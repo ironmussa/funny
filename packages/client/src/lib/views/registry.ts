@@ -72,6 +72,7 @@ const THREAD_DOCKS: readonly DockId[] = [
   'activity',
   'terminal',
   'browser',
+  'desktop',
   'tests',
 ];
 
@@ -83,6 +84,7 @@ const BOARD_DOCKS: readonly DockId[] = [
   'activity',
   'terminal',
   'browser',
+  'desktop',
 ];
 
 /** The factory alone has its lanes, and shows them from the start. */

@@ -1,14 +1,14 @@
 import type { AgentProvider } from '@funny/shared';
 
 import type { RuntimeThreadRecord } from '../server-interfaces.js';
-import { withBrowserMcpServer, withWatchMcpServer } from './agent-profile.js';
+import { withBrowserMcpServer, withDesktopMcpServer, withWatchMcpServer } from './agent-profile.js';
 import { loadProjectMcpServers, type AgentMcpServers } from './load-mcp-servers.js';
 import { resolveAgentTemplate, type AgentTemplateResolution } from './resolve-agent-template.js';
 
 /**
  * Resolve the MCP servers, tool restrictions and template wiring for a spawn:
  * project MCP servers (when none were explicitly provided), the Deep Agent
- * template, then funny's own servers (`funny`, `funny_browser`), which every
+ * template, then funny's own servers (`funny`, `funny_browser`, `funny_desktop`), which every
  * agent reaches the same way.
  */
 export async function resolveAgentTooling(input: {
@@ -46,8 +46,9 @@ export async function resolveAgentTooling(input: {
     provider,
     thread,
   );
+  const withBrowser = await withBrowserMcpServer(threadId, thread?.userId, withWatch, input.cwd);
   return {
     ...template,
-    mcpServers: await withBrowserMcpServer(threadId, thread?.userId, withWatch, input.cwd),
+    mcpServers: await withDesktopMcpServer(threadId, thread, withBrowser),
   };
 }

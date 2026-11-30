@@ -1,0 +1,149 @@
+/**
+ * @domain subdomain: Desktop Automation
+ * @domain subdomain-type: supporting
+ * @domain type: adapter
+ * @domain layer: application
+ * @domain depends: desktop-tools
+ *
+ * The `funny_desktop` tools, bound to one spawn's thread and user. Tool names
+ * as seen by the model: `mcp__funny_desktop__desktop_<name>`. Served over
+ * loopback HTTP (`agent-mcp-http.ts`) like `funny_browser`, and listed in
+ * `PERMISSION_GATED_MCP_SERVERS` (sdk-claude) so Claude's calls follow the
+ * thread's permission mode.
+ */
+
+import type { ResultAsync } from 'neverthrow';
+
+import type {
+  AgentMcpServerSpec,
+  AgentToolDefinition,
+  AgentToolExtra,
+  AgentToolResult,
+} from '../agent-mcp-http.js';
+import type { DesktopToolError } from './desktop-cli.js';
+import {
+  actArgs,
+  desktopAct,
+  desktopLaunch,
+  desktopListApps,
+  desktopListWindows,
+  desktopScreenshot,
+  desktopSnapshot,
+  desktopStatus,
+  desktopWait,
+  launchArgs,
+  listAppsArgs,
+  listWindowsArgs,
+  snapshotArgs,
+  waitArgs,
+  type DesktopToolContent,
+  type DesktopToolContext,
+} from './desktop-tools.js';
+
+export const DESKTOP_MCP_SERVER_NAME = 'funny_desktop';
+
+export const DESKTOP_INSTRUCTIONS =
+  "These tools operate the desktop apps of the user's own computer (the runner) " +
+  'through the accessibility tree: no screenshots needed and no mouse moved. The ' +
+  'user watches every action in funny. Flow: desktop_list_apps → desktop_snapshot ' +
+  'with app=<name> → desktop_act with a ref from the LATEST snapshot → ' +
+  'desktop_snapshot again to VERIFY (an action can report success and do nothing). ' +
+  'Prefer fill over type for text fields. Use desktop_launch to open an app. Do ' +
+  'not close apps, quit them or send destructive shortcuts; ask the user. Never ' +
+  'read or type passwords: ask the user to do it.';
+
+type CallToolResult = AgentToolResult;
+
+function signalOf(extra: AgentToolExtra | undefined): AbortSignal | undefined {
+  const signal = extra?.signal;
+  return signal instanceof AbortSignal ? signal : undefined;
+}
+
+async function respond(
+  outcome: ResultAsync<DesktopToolContent[], DesktopToolError>,
+  extra: AgentToolExtra | undefined,
+): Promise<CallToolResult> {
+  const signal = signalOf(extra);
+  const aborted = new Promise<CallToolResult>((resolve) => {
+    if (!signal) return;
+    const onAbort = () =>
+      resolve({
+        content: [{ type: 'text', text: 'cancelled: the call was interrupted.' }],
+        isError: true,
+      });
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  const settled = outcome.match(
+    (content): CallToolResult => ({ content }),
+    (error): CallToolResult => ({
+      content: [{ type: 'text', text: `${error.code}: ${error.message}` }],
+      isError: true,
+    }),
+  );
+  return Promise.race([settled, aborted]);
+}
+
+function desktopToolDefinitions(ctx: DesktopToolContext): AgentToolDefinition[] {
+  return [
+    {
+      name: 'desktop_status',
+      description:
+        'Is the desktop reachable: platform, session (X11 / Wayland), accessibility permissions, what works here.',
+      schema: {},
+      run: (_args, extra) => respond(desktopStatus(ctx), extra),
+    },
+    {
+      name: 'desktop_list_apps',
+      description: 'The apps open on the desktop, with the names desktop_snapshot takes.',
+      schema: listAppsArgs,
+      run: (args, extra) => respond(desktopListApps(ctx, args), extra),
+    },
+    {
+      name: 'desktop_list_windows',
+      description: 'The open windows (title, app, windowId), optionally of one app.',
+      schema: listWindowsArgs,
+      run: (args, extra) => respond(desktopListWindows(ctx, args), extra),
+    },
+    {
+      name: 'desktop_launch',
+      description: 'Open an app (or attach to it if it is running).',
+      schema: launchArgs,
+      run: (args, extra) => respond(desktopLaunch(ctx, args), extra),
+    },
+    {
+      name: 'desktop_snapshot',
+      description:
+        "Accessibility tree of an app's window with refs (@<snapshot>:eN) for desktop_act. A new snapshot replaces the previous one's refs.",
+      schema: snapshotArgs,
+      run: (args, extra) => respond(desktopSnapshot(ctx, args), extra),
+    },
+    {
+      name: 'desktop_act',
+      description:
+        'One action on an element by ref: click, right_click, double_click, fill, type, clear, select, toggle, check, uncheck, expand, collapse, focus, scroll_to; or press a key combo.',
+      schema: actArgs,
+      run: (args, extra) => respond(desktopAct(ctx, args), extra),
+    },
+    {
+      name: 'desktop_wait',
+      description: 'Wait for text or a window to appear, or a fixed pause.',
+      schema: waitArgs,
+      run: (args, extra) => respond(desktopWait(ctx, args), extra),
+    },
+    {
+      name: 'desktop_screenshot',
+      description:
+        'A picture of the display, only when the accessibility tree is not enough (it costs many tokens). On Wayland the first capture asks the user for consent.',
+      schema: {},
+      run: (_args, extra) => respond(desktopScreenshot(ctx), extra),
+    },
+  ];
+}
+
+/** The `funny_desktop` server as served to every agent (`agent-mcp-http.ts`). */
+export const DESKTOP_MCP_SERVER: AgentMcpServerSpec = {
+  name: DESKTOP_MCP_SERVER_NAME,
+  instructions: DESKTOP_INSTRUCTIONS,
+  tools: desktopToolDefinitions,
+};

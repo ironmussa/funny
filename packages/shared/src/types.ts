@@ -622,6 +622,8 @@ export type {
   WSOrgInvitationData,
   WSWorktreeSetupCompleteData,
   WSCloneProgressData,
+  WSDesktopActionData,
+  WSDesktopFrameData,
   WSEventType,
 } from './types/ws-events.js';
 import type { ImageAttachment } from './types/messages.js';

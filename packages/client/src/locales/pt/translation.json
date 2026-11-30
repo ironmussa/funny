@@ -1101,7 +1101,15 @@
       "browserSetAppearance": "Alterar aparência",
       "browserRecordingStart": "Iniciar gravação",
       "browserRecordingStop": "Parar gravação",
-      "showInBrowserPanel": "Ver no painel do navegador"
+      "showInBrowserPanel": "Ver no painel do navegador",
+      "desktopStatus": "Status da área de trabalho",
+      "desktopListApps": "Listar apps",
+      "desktopListWindows": "Listar janelas",
+      "desktopLaunch": "Abrir app",
+      "desktopSnapshot": "Ler janela",
+      "desktopAct": "Agir no elemento",
+      "desktopWait": "Esperar",
+      "desktopScreenshot": "Capturar tela"
     }
   },
   "plan": {
@@ -2535,5 +2543,12 @@
       "failed": "Falhou",
       "archived": "Arquivada"
     }
+  },
+  "desktopPanel": {
+    "title": "Área de trabalho",
+    "emptyTitle": "Sem atividade na área de trabalho",
+    "emptyDescription": "Quando o agente deste thread usar seus apps de desktop, você verá cada ação e a tela aqui.",
+    "frameAlt": "A tela após a última ação do agente",
+    "waitingFrame": "A tela aparece aqui após a próxima ação do agente."
   }
 }

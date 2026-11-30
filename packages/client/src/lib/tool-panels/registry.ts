@@ -7,6 +7,7 @@ import {
   Globe,
   type LucideIcon,
   MessageSquare,
+  Monitor,
   Terminal,
 } from 'lucide-react';
 
@@ -22,7 +23,7 @@ import {
 /** Where a panel opens. `bottom` joins when the terminal becomes a registry entry. */
 export type ToolPanelLocation = 'right';
 
-export type RightPanelId = 'review' | 'files' | 'comments' | 'activity' | 'lanes';
+export type RightPanelId = 'review' | 'files' | 'comments' | 'activity' | 'lanes' | 'desktop';
 export type ToolPanelId = RightPanelId;
 
 /** What a panel's availability depends on, for the open thread or project. */
@@ -109,6 +110,17 @@ export const TOOL_PANELS: readonly ToolPanelDef[] = [
     // The thread's ⋮ menu opens it (`MoreActionsMenu`).
     inRail: false,
     isAvailable: () => true,
+  },
+  {
+    // What the thread's agent does on the user's desktop (`funny_desktop`).
+    id: 'desktop',
+    location: 'right',
+    icon: Monitor,
+    titleKey: 'desktopPanel.title',
+    titleFallback: 'Desktop',
+    urlParam: true,
+    inRail: true,
+    isAvailable: (ctx) => ctx.hasThread,
   },
   {
     id: 'lanes',

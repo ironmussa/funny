@@ -70,6 +70,33 @@ export async function withWatchMcpServer(
 }
 
 /**
+ * Add the `funny_desktop` server (operate the user's desktop apps through
+ * agent-desktop) for a thread `canUseDesktop` allows. Off unless the runner
+ * sets `FUNNY_DESKTOP_TOOLS=1`: the desktop is the user's own computer, so it
+ * is opted into, not on by default.
+ */
+export async function withDesktopMcpServer(
+  threadId: string,
+  thread: RuntimeThreadRecord | undefined,
+  mcpServers: AgentMcpServers | undefined,
+): Promise<AgentMcpServers | undefined> {
+  const userId = thread?.userId;
+  if (!userId || process.env.FUNNY_DESKTOP_TOOLS !== '1') return mcpServers;
+  const { canUseDesktop, tmpAssetsPathFor } = await import('../thread-context.js');
+  if (!canUseDesktop(thread)) return mcpServers;
+  const { DESKTOP_MCP_SERVER } = await import('../desktop-automation/desktop-mcp-server.js');
+  const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');
+  return {
+    ...(mcpServers ?? {}),
+    [DESKTOP_MCP_SERVER.name]: grantAgentMcpHttp(DESKTOP_MCP_SERVER, {
+      threadId,
+      userId,
+      assetsDir: tmpAssetsPathFor(userId),
+    }),
+  };
+}
+
+/**
  * Inject the `funny_browser` server (agent browser tools over the thread's
  * browser session). Every agent gets the same loopback HTTP server, whatever
  * its provider. Kill switch: `FUNNY_BROWSER_TOOLS=0`.

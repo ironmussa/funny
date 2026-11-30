@@ -63,9 +63,13 @@ const dlog = createDebugLogger('sdk');
 /**
  * MCP servers whose tools must go through the thread's permission mode instead
  * of being auto-allowed. `funny_browser` acts on real (often logged-in) web
- * pages, so in an ask-before-acting mode each action is approved by the user.
+ * pages and `funny_desktop` on the user's own desktop apps, so in an
+ * ask-before-acting mode each action is approved by the user.
  */
-const PERMISSION_GATED_MCP_SERVERS: ReadonlySet<string> = new Set(['funny_browser']);
+const PERMISSION_GATED_MCP_SERVERS: ReadonlySet<string> = new Set([
+  'funny_browser',
+  'funny_desktop',
+]);
 
 /** `mcp__<server>__*` allow-list entries for every server that is not permission-gated. */
 export function mcpAutoAllowWildcards(serverNames: string[]): string[] {

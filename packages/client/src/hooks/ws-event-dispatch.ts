@@ -4,6 +4,7 @@ import {
   type RealtimeEffect,
   type RealtimeEvent,
 } from '@funny/client-core';
+import type { WSDesktopActionData } from '@funny/shared';
 import { isTerminalSessionUnavailable } from '@funny/shared/socket-events';
 import { startTransition } from 'react';
 import type { Socket } from 'socket.io-client';
@@ -22,13 +23,16 @@ import { validateContainerUrl } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
 import { metric, startSpan } from '@/lib/telemetry';
+import { openThreadId } from '@/lib/thread-context-source';
 import { clientComposition } from '@/platform/client-composition';
 import { notifyActivityFailed } from '@/stores/activity-notifications';
 import { useCheckRunsStore } from '@/stores/check-runs-store';
+import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import { notifyPtySessionLost, useTerminalStore } from '@/stores/terminal-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { handleWSAgentAccount } from '@/stores/thread-ws-handlers';
+import { useUIStore } from '@/stores/ui-store';
 
 import { dispatchBrowserSessionEvent } from './dispatch-browser-session-events';
 import { dispatchTestEvent } from './dispatch-test-events';
@@ -267,6 +271,19 @@ type WebEventType = (typeof ALL_EVENT_TYPES)[number];
 type WebEventHandler = (threadId: string, data: any, type: string) => void;
 
 function noop(): void {}
+
+/**
+ * Record a desktop action and, the first time the open thread's agent acts on
+ * the desktop, open the Desktop panel so the user sees it work.
+ */
+const desktopPanelOpenedFor = new Set<string>();
+function applyDesktopAction(data: WSDesktopActionData): void {
+  useDesktopPanelStore.getState().applyAction(data);
+  if (desktopPanelOpenedFor.has(data.threadId) || openThreadId() !== data.threadId) return;
+  desktopPanelOpenedFor.add(data.threadId);
+  const ui = useUIStore.getState();
+  if (ui.openPanels.right === undefined) ui.openPanel('desktop');
+}
 
 /** Run a thread-store action inside a React transition (store read lazily). */
 function inTransition(
@@ -597,6 +614,8 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'test:error': testEventHandler,
   'test:action': testEventHandler,
   'clone:progress': noop,
+  'desktop-session:action': (_threadId, data) => applyDesktopAction(data),
+  'desktop-session:frame': (_threadId, data) => useDesktopPanelStore.getState().applyFrame(data),
   'activity:updated': (_threadId, data) => {
     const outcome = applyActivityUpdated(data);
     if (outcome?.becameFailed) notifyActivityFailed(outcome.activity);
@@ -695,6 +714,8 @@ const ALL_EVENT_TYPES = [
   'test:error',
   'test:action',
   'clone:progress',
+  'desktop-session:action',
+  'desktop-session:frame',
   'activity:updated',
   'activity:removed',
   'activity:progress',

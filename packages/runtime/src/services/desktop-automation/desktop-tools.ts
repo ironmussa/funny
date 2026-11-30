@@ -1,0 +1,579 @@
+/**
+ * @domain subdomain: Desktop Automation
+ * @domain subdomain-type: supporting
+ * @domain type: application-service
+ * @domain layer: application
+ * @domain depends: agent-desktop CLI, WSBroker
+ *
+ * The operations behind the `funny_desktop` MCP server. Each acts on the
+ * desktop of the runner's user through `agent-desktop` (see desktop-cli.ts):
+ * read an app's accessibility tree, act on an element by ref, launch an app,
+ * wait. `ctx.threadId` / `ctx.userId` come from the spawn, never the model.
+ *
+ * The user watches it in funny: every call emits `desktop-session:action`
+ * (what the agent did, on which element) and, after a call that may change
+ * the screen, `desktop-session:frame` with a capture of the display saved in
+ * the user's assets directory. Both are addressed to the runner owner only.
+ *
+ * One desktop per user: the thread that acted last holds it for HOLD_MS, and
+ * another thread's calls answer `desktop-busy` meanwhile.
+ */
+
+import { readFileSync, unlinkSync } from 'fs';
+import { join } from 'path';
+
+import type { WSDesktopActionData, WSDesktopFrameData } from '@funny/shared';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+import { z } from 'zod';
+
+import { log } from '../../lib/logger.js';
+import { metric } from '../../lib/telemetry.js';
+import { wsBroker } from '../ws-broker.js';
+import { runDesktop, type DesktopToolError } from './desktop-cli.js';
+import {
+  actionDataSchema,
+  anyDataSchema,
+  listAppsDataSchema,
+  listWindowsDataSchema,
+  snapshotDataSchema,
+  statusDataSchema,
+} from './desktop-schemas.js';
+import { describeRef, renderTree, snapshotIdOf, type RefLabel } from './desktop-tree.js';
+
+const NS = 'desktop-tools';
+const MAX_SNAPSHOT_CHARS = 40_000;
+/** GTK4 drops a second click on one button within ~250 ms; let the UI settle. */
+const SETTLE_MS = 350;
+const HOLD_MS = 2 * 60_000;
+const MAX_WAIT_MS = 60_000;
+const FRAMES_KEPT = 3;
+
+export type DesktopToolContent =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string };
+
+export interface DesktopToolContext {
+  userId: string;
+  threadId: string;
+  /** Per-user previewable assets dir: frames and screenshots are saved here. */
+  assetsDir?: string;
+}
+
+type ToolResult = ResultAsync<DesktopToolContent[], DesktopToolError>;
+
+// ── State ───────────────────────────────────────────────────
+
+interface ThreadDesktopState {
+  snapshotId: string | null;
+  refs: Map<string, RefLabel>;
+  app?: string;
+  seq: number;
+  frames: string[];
+}
+
+const threads = new Map<string, ThreadDesktopState>();
+/** userId → the thread holding the user's desktop and when it last acted. */
+const holders = new Map<string, { threadId: string; at: number }>();
+/** userId → why frames cannot be captured (consent denied, no display). */
+const framesUnavailable = new Map<string, string>();
+const frameInFlight = new Set<string>();
+
+function stateOf(threadId: string): ThreadDesktopState {
+  let s = threads.get(threadId);
+  if (!s) {
+    s = { snapshotId: null, refs: new Map(), seq: 0, frames: [] };
+    threads.set(threadId, s);
+  }
+  return s;
+}
+
+/** Forget a thread (deleted) and release the desktop if it held it. */
+export function releaseDesktopThread(threadId: string): void {
+  threads.delete(threadId);
+  for (const [userId, holder] of holders) {
+    if (holder.threadId === threadId) holders.delete(userId);
+  }
+}
+
+/** Reset every piece of state (tests). */
+export function resetDesktopTools(): void {
+  threads.clear();
+  holders.clear();
+  framesUnavailable.clear();
+  frameInFlight.clear();
+}
+
+function claimDesktop(ctx: DesktopToolContext): DesktopToolError | null {
+  const now = Date.now();
+  const holder = holders.get(ctx.userId);
+  if (holder && holder.threadId !== ctx.threadId && now - holder.at < HOLD_MS) {
+    return {
+      code: 'desktop-busy',
+      message: `Another thread is using the desktop. Try again in ${Math.ceil((HOLD_MS - (now - holder.at)) / 1000)} s, or ask the user.`,
+    };
+  }
+  holders.set(ctx.userId, { threadId: ctx.threadId, at: now });
+  return null;
+}
+
+// ── Events for the panel ────────────────────────────────────
+
+function emitAction(
+  ctx: DesktopToolContext,
+  data: Omit<WSDesktopActionData, 'threadId' | 'seq' | 'at'>,
+): number {
+  const s = stateOf(ctx.threadId);
+  s.seq += 1;
+  wsBroker.emitToUser(ctx.userId, {
+    type: 'desktop-session:action',
+    threadId: '',
+    data: { ...data, threadId: ctx.threadId, seq: s.seq, at: Date.now() },
+  });
+  return s.seq;
+}
+
+function emitFrame(ctx: DesktopToolContext, data: Omit<WSDesktopFrameData, 'threadId' | 'at'>) {
+  wsBroker.emitToUser(ctx.userId, {
+    type: 'desktop-session:frame',
+    threadId: '',
+    data: { ...data, threadId: ctx.threadId, at: Date.now() },
+  });
+}
+
+/**
+ * Capture the display after an action, for the panel. Never blocks the tool:
+ * runs after it answered, one capture per user at a time (a capture asked
+ * while one runs is skipped). Turned off with FUNNY_DESKTOP_FRAMES=0. On
+ * Wayland the first capture shows the desktop's consent dialog; a refusal or
+ * a timeout stops captures until the runner restarts, so the dialog is never
+ * asked in a loop.
+ */
+function captureFrame(ctx: DesktopToolContext, seq: number): void {
+  if (process.env.FUNNY_DESKTOP_FRAMES === '0' || !ctx.assetsDir) return;
+  const unavailable = framesUnavailable.get(ctx.userId);
+  if (unavailable) {
+    emitFrame(ctx, { seq, unavailable });
+    return;
+  }
+  if (frameInFlight.has(ctx.userId)) return;
+  frameInFlight.add(ctx.userId);
+  const path = join(ctx.assetsDir, `desktop-${ctx.threadId}-${seq}.png`);
+  void runDesktop(['screenshot', path], anyDataSchema, { timeoutMs: 40_000 })
+    .match(
+      () => {
+        const s = stateOf(ctx.threadId);
+        s.frames.push(path);
+        while (s.frames.length > FRAMES_KEPT) {
+          const old = s.frames.shift();
+          if (old) safeUnlink(old);
+        }
+        emitFrame(ctx, { seq, path });
+      },
+      (error) => {
+        const reason = frameUnavailableReason(error);
+        framesUnavailable.set(ctx.userId, reason);
+        log.info('Desktop frame capture disabled', {
+          namespace: NS,
+          userId: ctx.userId,
+          code: error.code,
+        });
+        emitFrame(ctx, { seq, unavailable: reason });
+      },
+    )
+    .finally(() => frameInFlight.delete(ctx.userId));
+}
+
+/** What the panel says when the screen cannot be captured. */
+function frameUnavailableReason(error: DesktopToolError): string {
+  if (error.code === 'perm-denied') {
+    return 'The desktop refused screen captures. Allow screenshots for funny in the system privacy settings to see the screen here.';
+  }
+  if (error.code === 'action-timeout') {
+    return 'Nobody answered the screen-capture consent dialog. Answer it on the desktop, then restart the runner.';
+  }
+  return `Screen capture is not available: ${error.message.slice(0, 200)}`;
+}
+
+function safeUnlink(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch {
+    // Already gone.
+  }
+}
+
+// ── Plumbing ────────────────────────────────────────────────
+
+function text(value: string): DesktopToolContent {
+  return { type: 'text', text: value };
+}
+
+interface Activity {
+  label: string;
+  app?: string;
+  /** The call may have changed the screen: capture a frame after it. */
+  changesScreen: boolean;
+}
+
+/**
+ * Run one tool: claim the desktop, run, record metrics, emit the activity and
+ * (for a call that may change the screen) a frame.
+ */
+function run(
+  tool: string,
+  ctx: DesktopToolContext,
+  activity: Activity,
+  fn: () => ResultAsync<DesktopToolContent[], DesktopToolError>,
+): ToolResult {
+  const busy = claimDesktop(ctx);
+  if (busy) return errAsync(busy);
+  const started = Date.now();
+  return fn()
+    .map((content) => {
+      metric('desktop_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: 'ok' } });
+      const seq = emitAction(ctx, { tool, label: activity.label, app: activity.app, ok: true });
+      if (activity.changesScreen) captureFrame(ctx, seq);
+      return content;
+    })
+    .mapErr((error) => {
+      metric('desktop_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: error.code } });
+      log.info('Desktop tool failed', {
+        namespace: NS,
+        tool,
+        threadId: ctx.threadId,
+        code: error.code,
+        ms: Date.now() - started,
+      });
+      emitAction(ctx, {
+        tool,
+        label: activity.label,
+        app: activity.app,
+        ok: false,
+        error: error.code,
+      });
+      return error;
+    });
+}
+
+function sleep(ms: number): ResultAsync<void, DesktopToolError> {
+  return ResultAsync.fromSafePromise(new Promise<void>((r) => setTimeout(r, ms)));
+}
+
+// ── desktop_status ──────────────────────────────────────────
+
+export function desktopStatus(ctx: DesktopToolContext): ToolResult {
+  return run('status', ctx, { label: 'checked the desktop', changesScreen: false }, () =>
+    runDesktop(['status'], statusDataSchema).map((d) => {
+      const lines = [
+        `platform: ${d.platform ?? process.platform}`,
+        `session: ${process.env.XDG_SESSION_TYPE ?? 'unknown'}${process.env.XDG_CURRENT_DESKTOP ? ` (${process.env.XDG_CURRENT_DESKTOP})` : ''}`,
+        `permissions: ${JSON.stringify(d.permissions ?? {})}`,
+        `surfaces: ${JSON.stringify(d.supported_surfaces ?? [])}`,
+        `agent-desktop: ${d.version ?? 'unknown'}`,
+      ];
+      if (d.supported_surfaces?.length === 0) {
+        lines.push(
+          'No surfaces: the accessibility bus did not answer. The runner must run inside the user’s graphical session.',
+        );
+      }
+      if (process.env.XDG_SESSION_TYPE === 'wayland') {
+        lines.push(
+          'Wayland: double click, hover, drag and window focus are not available; click, fill, select, toggle and scroll_to work.',
+        );
+      }
+      return [text(lines.join('\n'))];
+    }),
+  );
+}
+
+// ── desktop_list_apps / desktop_list_windows ────────────────
+
+export const listAppsArgs = {
+  all: z
+    .boolean()
+    .optional()
+    .describe('Include background processes (daemons, shell helpers). Default: foreground apps.'),
+};
+
+export function desktopListApps(ctx: DesktopToolContext, args: { all?: boolean }): ToolResult {
+  return run('list_apps', ctx, { label: 'listed the open apps', changesScreen: false }, () =>
+    runDesktop(['list-apps'], listAppsDataSchema).map(({ apps }) => {
+      const shown = args.all ? apps : apps.filter((a) => a.presentation !== 'background');
+      const lines = shown.map(
+        (a) => `- ${a.name ?? '?'} (pid ${a.pid ?? '?'})${a.bundle_id ? ` ${a.bundle_id}` : ''}`,
+      );
+      return [text(lines.length ? lines.join('\n') : 'No apps found.')];
+    }),
+  );
+}
+
+export const listWindowsArgs = {
+  app: z.string().min(1).optional().describe('Only this app (the name desktop_list_apps prints).'),
+};
+
+export function desktopListWindows(ctx: DesktopToolContext, args: { app?: string }): ToolResult {
+  const cli = ['list-windows', ...(args.app ? ['--app', args.app] : [])];
+  return run(
+    'list_windows',
+    ctx,
+    { label: 'listed the windows', app: args.app, changesScreen: false },
+    () =>
+      runDesktop(cli, listWindowsDataSchema).map((list) => {
+        const lines = list.map(
+          (w) =>
+            `- ${JSON.stringify(w.title ?? '')} app=${w.app_name ?? '?'} windowId=${w.id ?? '?'}${w.is_focused ? ' (focused)' : ''}${w.minimized ? ' (minimized)' : ''}`,
+        );
+        return [text(lines.length ? lines.join('\n') : 'No windows found.')];
+      }),
+  );
+}
+
+// ── desktop_launch ──────────────────────────────────────────
+
+export const launchArgs = {
+  app: z.string().min(1).describe('App name, desktop entry id or bundle id.'),
+  args: z
+    .array(z.string())
+    .max(20)
+    .optional()
+    .describe(
+      'Command-line arguments for the app (e.g. --force-renderer-accessibility for Chrome).',
+    ),
+};
+
+export function desktopLaunch(
+  ctx: DesktopToolContext,
+  args: { app: string; args?: string[] },
+): ToolResult {
+  const cli = ['launch', args.app, ...(args.args ?? []).map((a) => `--arg=${a}`)];
+  return run(
+    'launch',
+    ctx,
+    { label: `opened ${args.app}`, app: args.app, changesScreen: true },
+    () =>
+      runDesktop(cli, anyDataSchema, { timeoutMs: 40_000 }).map(() => [
+        text(`Launched ${args.app}. Take a desktop_snapshot with app="${args.app}" to see it.`),
+      ]),
+  );
+}
+
+// ── desktop_snapshot ────────────────────────────────────────
+
+export const snapshotArgs = {
+  app: z.string().min(1).optional().describe('App name from desktop_list_apps.'),
+  windowId: z.string().min(1).optional().describe('One window, from desktop_list_windows.'),
+  interactiveOnly: z
+    .boolean()
+    .optional()
+    .describe('Only elements you can act on (default true). False also shows text and values.'),
+  maxDepth: z.number().int().min(1).max(40).optional().describe('Tree depth (default 10).'),
+  root: z.string().optional().describe('Start from this ref of the latest snapshot.'),
+};
+
+export function desktopSnapshot(
+  ctx: DesktopToolContext,
+  args: {
+    app?: string;
+    windowId?: string;
+    interactiveOnly?: boolean;
+    maxDepth?: number;
+    root?: string;
+  },
+): ToolResult {
+  if (!args.app && !args.windowId) {
+    return errAsync({
+      code: 'invalid-arguments',
+      message: 'Give app or windowId (see desktop_list_apps / desktop_list_windows).',
+    });
+  }
+  const cli = ['snapshot', '--compact'];
+  if (args.app) cli.push('--app', args.app);
+  if (args.windowId) cli.push('--window-id', args.windowId);
+  if (args.interactiveOnly !== false) cli.push('-i');
+  if (args.maxDepth) cli.push('--max-depth', String(args.maxDepth));
+  if (args.root) cli.push('--root', args.root);
+  return run(
+    'snapshot',
+    ctx,
+    { label: `read ${args.app ?? 'a window'}`, app: args.app, changesScreen: false },
+    () =>
+      runDesktop(cli, snapshotDataSchema, { timeoutMs: 30_000 }).map((d) => {
+        const rendered = renderTree(d.tree, MAX_SNAPSHOT_CHARS);
+        const s = stateOf(ctx.threadId);
+        s.snapshotId = d.snapshot_id ?? null;
+        s.refs = rendered.refs;
+        s.app = d.app ?? args.app;
+        const header = `Snapshot ${s.snapshotId ?? '?'} · ${s.app ?? '?'} · ${JSON.stringify(d.window?.title ?? '')} · ${rendered.refs.size} refs${d.complete === false ? ' · INCOMPLETE (the app was still loading: snapshot again)' : ''}`;
+        const empty =
+          rendered.refs.size === 0
+            ? '\nNo actionable elements. An Electron or Chromium app may need its accessibility turned on (GNOME: toolkit-accessibility; Chrome: --force-renderer-accessibility).'
+            : '';
+        return [text(`${header}\n${rendered.text}${empty}`)];
+      }),
+  );
+}
+
+// ── desktop_act ─────────────────────────────────────────────
+
+/** The ref actions the agent may name, and the CLI command of each. */
+const REF_ACTION_NAMES = [
+  'click',
+  'right_click',
+  'double_click',
+  'fill',
+  'type',
+  'clear',
+  'select',
+  'toggle',
+  'check',
+  'uncheck',
+  'expand',
+  'collapse',
+  'focus',
+  'scroll_to',
+] as const;
+
+const REF_ACTIONS = {
+  click: 'click',
+  right_click: 'right-click',
+  double_click: 'double-click',
+  fill: 'set-value',
+  type: 'type',
+  clear: 'clear',
+  select: 'select',
+  toggle: 'toggle',
+  check: 'check',
+  uncheck: 'uncheck',
+  expand: 'expand',
+  collapse: 'collapse',
+  focus: 'focus',
+  scroll_to: 'scroll-to',
+} as const satisfies Record<(typeof REF_ACTION_NAMES)[number], string>;
+
+type RefAction = (typeof REF_ACTION_NAMES)[number];
+const VALUE_ACTIONS: ReadonlySet<string> = new Set(['fill', 'type', 'select']);
+
+export const actArgs = {
+  action: z
+    .enum([...REF_ACTION_NAMES, 'press'])
+    .describe(
+      'fill sets a text field’s value (prefer it to type); type sends characters; press sends a key combo (keys) to an app.',
+    ),
+  ref: z.string().optional().describe('A ref (@<snapshot>:eN) from the LATEST desktop_snapshot.'),
+  value: z.string().optional().describe('Text for fill / type, the option for select.'),
+  keys: z.string().optional().describe('Key combo for press: return, escape, ctrl+s, shift+tab …'),
+  app: z.string().optional().describe('Target app for press.'),
+};
+
+export function desktopAct(
+  ctx: DesktopToolContext,
+  args: { action: RefAction | 'press'; ref?: string; value?: string; keys?: string; app?: string },
+): ToolResult {
+  const s = stateOf(ctx.threadId);
+  if (args.action === 'press') {
+    if (!args.keys) return errAsync({ code: 'invalid-arguments', message: 'press needs keys.' });
+    const app = args.app ?? s.app;
+    const cli = ['press', args.keys, ...(app ? ['--app', app] : [])];
+    return run('act', ctx, { label: `pressed ${args.keys}`, app, changesScreen: true }, () =>
+      runDesktop(cli, anyDataSchema).andThen(() =>
+        sleep(SETTLE_MS).map(() => [
+          text(`Pressed ${args.keys}. Take a desktop_snapshot to verify the effect.`),
+        ]),
+      ),
+    );
+  }
+  const ref = args.ref;
+  if (!ref) return errAsync({ code: 'invalid-arguments', message: `${args.action} needs a ref.` });
+  if (VALUE_ACTIONS.has(args.action) && args.value === undefined) {
+    return errAsync({ code: 'invalid-arguments', message: `${args.action} needs a value.` });
+  }
+  const sid = snapshotIdOf(ref);
+  if (!sid || sid !== s.snapshotId) {
+    return errAsync({
+      code: 'stale-ref',
+      message: `${ref} is not from this thread's latest snapshot. Take a new desktop_snapshot and use a ref from it.`,
+    });
+  }
+  const target = describeRef(s.refs.get(ref), ref);
+  const cli: string[] = [REF_ACTIONS[args.action], ref];
+  if (args.value !== undefined && VALUE_ACTIONS.has(args.action)) cli.push(args.value);
+  const verb = args.action.replace('_', ' ');
+  const label =
+    args.action === 'fill' || args.action === 'type'
+      ? `${verb} ${target}`
+      : `${verb} ${target}${args.value ? ` → ${JSON.stringify(args.value.slice(0, 40))}` : ''}`;
+  return run('act', ctx, { label, app: s.app, changesScreen: true }, () =>
+    runDesktop(cli, actionDataSchema).andThen((d) => {
+      const disposition = d.disposition?.delivery;
+      return sleep(SETTLE_MS).map(() => [
+        text(
+          `${verb} on ${target}: ${disposition ?? 'done'}. ` +
+            'An action can report success and do nothing: verify with desktop_snapshot (or desktop_wait) before the next step.',
+        ),
+      ]);
+    }),
+  );
+}
+
+// ── desktop_wait ────────────────────────────────────────────
+
+export const waitArgs = {
+  ms: z.number().int().min(0).max(MAX_WAIT_MS).optional().describe('Fixed pause.'),
+  text: z.string().optional().describe('Wait until this text appears in the app’s tree.'),
+  window: z.string().optional().describe('Wait until a window with this title appears.'),
+  app: z.string().optional().describe('Scope text / window waits to this app.'),
+  timeoutMs: z.number().int().min(100).max(MAX_WAIT_MS).optional(),
+};
+
+export function desktopWait(
+  ctx: DesktopToolContext,
+  args: { ms?: number; text?: string; window?: string; app?: string; timeoutMs?: number },
+): ToolResult {
+  const timeout = args.timeoutMs ?? 15_000;
+  const cli = ['wait'];
+  if (args.text) cli.push('--text', args.text);
+  else if (args.window) cli.push('--window', args.window);
+  else if (args.ms !== undefined) cli.push(String(args.ms));
+  else return errAsync({ code: 'invalid-arguments', message: 'Give ms, text or window.' });
+  if ((args.text || args.window) && args.app) cli.push('--app', args.app);
+  if (args.text || args.window) cli.push('--timeout', String(timeout));
+  const what = args.text
+    ? `text ${JSON.stringify(args.text)}`
+    : args.window
+      ? `window ${JSON.stringify(args.window)}`
+      : `${args.ms} ms`;
+  return run(
+    'wait',
+    ctx,
+    { label: `waited for ${what}`, app: args.app, changesScreen: false },
+    () =>
+      runDesktop(cli, anyDataSchema, { timeoutMs: timeout + 5_000 }).map(() => [
+        text(`Done waiting for ${what}.`),
+      ]),
+  );
+}
+
+// ── desktop_screenshot ──────────────────────────────────────
+
+export function desktopScreenshot(ctx: DesktopToolContext): ToolResult {
+  if (!ctx.assetsDir) {
+    return errAsync({ code: 'desktop-unavailable', message: 'No assets directory for captures.' });
+  }
+  const path = join(ctx.assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.png`);
+  return run('screenshot', ctx, { label: 'captured the screen', changesScreen: false }, () =>
+    runDesktop(['screenshot', path], anyDataSchema, { timeoutMs: 40_000 }).andThen(() => {
+      try {
+        const data = readFileSync(path).toString('base64');
+        return okAsync<DesktopToolContent[], DesktopToolError>([
+          { type: 'image', data, mimeType: 'image/png' },
+          text(`Saved to ${path}.`),
+        ]);
+      } catch (cause) {
+        return errAsync<DesktopToolContent[], DesktopToolError>({
+          code: 'action-failed',
+          message: `The capture was not saved: ${String(cause)}`,
+        });
+      }
+    }),
+  );
+}

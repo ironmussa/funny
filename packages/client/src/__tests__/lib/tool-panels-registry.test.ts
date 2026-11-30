@@ -36,13 +36,20 @@ describe('tool panel registry', () => {
   });
 
   test('a project thread with git has every panel', () => {
-    expect(available(ctx())).toEqual(['review', 'files', 'comments', 'activity', 'lanes']);
+    expect(available(ctx())).toEqual([
+      'review',
+      'files',
+      'comments',
+      'activity',
+      'desktop',
+      'lanes',
+    ]);
   });
 
   test('a scratch thread has no review or files', () => {
     expect(
       available(ctx({ scratch: true, projectId: null, canShowGit: false, canShowComments: false })),
-    ).toEqual(['activity', 'lanes']);
+    ).toEqual(['activity', 'desktop', 'lanes']);
   });
 
   test('a read-only share without git view has no review', () => {
@@ -50,6 +57,7 @@ describe('tool panel registry', () => {
       'files',
       'comments',
       'activity',
+      'desktop',
       'lanes',
     ]);
   });
@@ -70,6 +78,7 @@ describe('tool dock catalog', () => {
       'files',
       'comments',
       'activity',
+      'desktop',
       'lanes',
       'tests',
       'terminal',

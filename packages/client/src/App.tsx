@@ -166,6 +166,9 @@ const ActivityPane = lazy(() =>
 const ProjectFilesPane = lazy(() =>
   import('@/components/ProjectFilesPane').then((m) => ({ default: m.ProjectFilesPane })),
 );
+const DesktopPane = lazy(() =>
+  import('@/components/DesktopPane').then((m) => ({ default: m.DesktopPane })),
+);
 const CommentsPane = lazy(() =>
   import('@/components/CommentsPane').then((m) => ({ default: m.CommentsPane })),
 );
@@ -344,7 +347,7 @@ function reviewTabsFor(view: ViewDef, ready: boolean): RightTabSpec[] {
 
 /**
  * The right pane when it is not the review tabs: one header-less panel for the
- * open tool dock (lanes, comments, files, activity).
+ * open tool dock (lanes, desktop, comments, files, activity).
  */
 function SingleRightPanel({
   tab,
@@ -364,6 +367,8 @@ function SingleRightPanel({
           <Suspense fallback={<LoadingState testId="right-pane-loading" label="Loading…" />}>
             {tab === 'lanes' ? (
               <FactoryLanesPane />
+            ) : tab === 'desktop' ? (
+              <DesktopPane />
             ) : tab === 'comments' ? (
               // Comments work for any viewable thread (owner or sharee), with or
               // without git — unlike files, they are not gated on git context.

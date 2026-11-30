@@ -123,6 +123,27 @@ export function canScheduleWakes(thread: { source?: string | null } | undefined)
 }
 
 /**
+ * Returns true for a thread whose agent may operate the user's desktop
+ * (`funny_desktop`). The desktop is the runner owner's own computer, so only a
+ * thread the owner drives gets it: never a read-only role (reviewer, triage,
+ * sentinel), a sandbox (its runner has no desktop), an automation or a factory
+ * run (nobody watches them).
+ */
+export function canUseDesktop(
+  thread:
+    | { readOnly?: number | boolean | null; runtime?: string | null; source?: string | null }
+    | undefined,
+): boolean {
+  if (!thread) return false;
+  if (isReadOnlyThread(thread) || thread.runtime === 'sandbox') return false;
+  return (
+    thread.source !== 'automation' &&
+    thread.source !== 'factory' &&
+    thread.source !== 'factory-setup'
+  );
+}
+
+/**
  * Returns true for a thread that runs in its own sandbox (thread-sandboxes).
  * Its checkout lives on the sandbox runner, so its git status is never the
  * project checkout's: it gets its own status key, and a project runner's bulk

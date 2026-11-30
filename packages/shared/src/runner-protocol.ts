@@ -50,7 +50,11 @@ export const RUNNER_GRPC_WS_MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
  */
 export function isRunnerUserEventType(type: string): boolean {
   return (
-    type.startsWith('browser-session:') || type === 'clone:progress' || type === 'activity:progress'
+    type.startsWith('browser-session:') ||
+    type === 'desktop-session:action' ||
+    type === 'desktop-session:frame' ||
+    type === 'clone:progress' ||
+    type === 'activity:progress'
   );
 }
 

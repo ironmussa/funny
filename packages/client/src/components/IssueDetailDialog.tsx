@@ -116,6 +116,7 @@ export function IssueDetailDialog({
                   <AuthorBadge
                     name={issue.user.login}
                     avatarUrl={issue.user.avatar_url}
+                    githubLogin={issue.user.login}
                     size="xs"
                   />
                 )}

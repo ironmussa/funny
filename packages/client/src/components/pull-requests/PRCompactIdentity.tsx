@@ -197,6 +197,7 @@ export function PRCompactIdentity({
               <AuthorBadge
                 name={lastCommitAuthor.name}
                 avatarUrl={lastCommitAuthor.avatarUrl}
+                githubLogin={lastCommitAuthor.login}
                 size="xs"
               />
             </>

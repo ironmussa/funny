@@ -3,6 +3,7 @@ import { CircleDot, CircleCheck, MessageSquare, ExternalLink, Plus } from 'lucid
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AuthorBadge } from '@/components/AuthorBadge';
 import { IssueBadges } from '@/components/IssueBadges';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { Button } from '@/components/ui/button';
@@ -175,7 +176,12 @@ export function IssuesDialog({ projectId, open, onOpenChange, onCreateThread }: 
                         {timeAgo(issue.created_at, now)}
                       </span>
                       {issue.user && (
-                        <span className="text-muted-foreground text-xs">{issue.user.login}</span>
+                        <AuthorBadge
+                          name={issue.user.login}
+                          avatarUrl={issue.user.avatar_url}
+                          githubLogin={issue.user.login}
+                          className="shrink-0"
+                        />
                       )}
                       {issue.comments > 0 && (
                         <span className="text-muted-foreground flex items-center gap-0.5 text-xs">

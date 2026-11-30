@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import type { GitHubPR, PRDetail } from '@funny/shared';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { PRDetailDialog } from '@/components/PRDetailDialog';
@@ -147,8 +147,12 @@ describe('PRDetailDialog', () => {
     expect(screen.getByTestId('pr-detail-title')).toHaveTextContent(
       'fix(core): throttle public auth token endpoints',
     );
-    expect(screen.getByTestId('pr-detail-merge-line')).toHaveTextContent(
-      'argenisleon wants to merge 2 commits into',
+    const mergeLine = screen.getByTestId('pr-detail-merge-line');
+    expect(mergeLine).toHaveTextContent('wants to merge 2 commits into');
+    // The author is the author chip, linking to their GitHub profile.
+    expect(within(mergeLine).getByTestId('author-badge')).toHaveAttribute(
+      'href',
+      'https://github.com/argenisleon',
     );
     expect(screen.queryByText('Open')).not.toBeInTheDocument();
     await waitFor(() => {

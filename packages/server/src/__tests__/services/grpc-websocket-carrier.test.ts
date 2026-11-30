@@ -80,6 +80,15 @@ function openClient(port: number | undefined, path: string, token?: string): Pro
   });
 }
 
+/** Polls until `condition` holds: a fixed sleep flakes on a loaded machine (pre-push). */
+async function waitUntil(condition: () => boolean, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('condition not met in time');
+    await Bun.sleep(5);
+  }
+}
+
 function nextMessage(ws: WebSocket): Promise<Uint8Array> {
   return new Promise((resolve) => {
     ws.onmessage = (event) => resolve(new Uint8Array(expectInstance(event.data, ArrayBuffer)));
@@ -131,7 +140,7 @@ describe('runner gRPC WebSocket carrier', () => {
     const carrier = carrierFor(echo.port, { maxConnections: 1 });
     const server = startServer(carrier);
     await openClient(server.port, carrier.path);
-    await Bun.sleep(20);
+    await waitUntil(() => carrier.activeConnections() === 1);
     await expect(openClient(server.port, carrier.path)).rejects.toThrow();
     const plain = await fetch(`http://127.0.0.1:${server.port}${carrier.path}`);
     expect(plain.status).toBe(426);
@@ -253,7 +262,8 @@ describe('runner gRPC WebSocket carrier — upgrade authentication', () => {
   test('a silent tokenless socket is closed after the first-byte deadline; a token keeps it', async () => {
     const echo = startEchoListener();
     const carrier = carrierFor(echo.port, {
-      unauthenticated: { maxConnections: 4, maxPerAddress: 4, firstByteMs: 100 },
+      // Long enough that `talking` sends its byte in time on a loaded machine.
+      unauthenticated: { maxConnections: 4, maxPerAddress: 4, firstByteMs: 400 },
     });
     const server = startServer(carrier);
 
@@ -266,7 +276,8 @@ describe('runner gRPC WebSocket carrier — upgrade authentication', () => {
     expect([...(await reply)]).toEqual([1, 2, 3]);
 
     const authenticated = await openClient(server.port, carrier.path, VALID_TOKEN);
-    await Bun.sleep(250);
+    // Past the first-byte deadline of the sockets opened after `silent` closed.
+    await Bun.sleep(600);
     expect(authenticated.readyState).toBe(WebSocket.OPEN);
     expect(talking.readyState).toBe(WebSocket.OPEN);
     // Closed and silent sockets gave their tokenless slots back.

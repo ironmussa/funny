@@ -7,6 +7,8 @@ import { ProjectSettingsView } from '@/components/mobile/ProjectSettingsView';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { useProjectStore } from '@/stores/project-store';
 
+import { flushAsyncUpdates } from '../helpers/render';
+
 // Mobile project settings: the list shows every project option, tapping one
 // drills into its page, and Back returns to the list (not out of settings).
 
@@ -36,16 +38,17 @@ beforeEach(() => {
 });
 
 describe('ProjectSettingsView — list → detail → back', () => {
-  test('points the project store at the project on mount', () => {
+  test('points the project store at the project on mount', async () => {
     render(
       <MemoryRouter>
         <ProjectSettingsView projectId="p1" onBack={() => {}} />
       </MemoryRouter>,
     );
+    await flushAsyncUpdates();
     expect(useProjectStore.getState().selectedProjectId).toBe('p1');
   });
 
-  test('lists project options and drills into a page, then back', () => {
+  test('lists project options and drills into a page, then back', async () => {
     const onBack = vi.fn();
     render(
       <MemoryRouter initialEntries={['/acme/projects/p1?view=settings']}>
@@ -53,6 +56,8 @@ describe('ProjectSettingsView — list → detail → back', () => {
         <Location />
       </MemoryRouter>,
     );
+
+    await flushAsyncUpdates();
 
     // The list shows multiple options (general, mcp-server, …). Archived
     // Threads is now a per-project view (scoped to the active project), so it
@@ -88,11 +93,12 @@ function Location() {
   return <div data-testid="location">{location.pathname + location.search}</div>;
 }
 
-test('opens a settings subsection directly from its URL', () => {
+test('opens a settings subsection directly from its URL', async () => {
   render(
     <MemoryRouter initialEntries={['/projects/p1/settings/mcp-server']}>
       <ProjectSettingsView projectId="p1" onBack={() => {}} />
     </MemoryRouter>,
   );
+  await flushAsyncUpdates();
   expect(screen.getByTestId('settings-page-content')).toHaveAttribute('data-page', 'mcp-server');
 });

@@ -5,8 +5,7 @@
  */
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
-import { waitFor } from '@funny/test-kit';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 

@@ -109,12 +109,16 @@ describe('BrowserControlBar', () => {
     expect(answerDialog).toHaveBeenLastCalledWith(true, undefined);
   });
 
-  test('the viewport menu offers DevTools device presets and marks the current size', () => {
+  test('the viewport menu offers DevTools device presets and marks the current size', async () => {
     useBrowserPanelStore.setState({ sessionId: 'thread:t1', sessionThreadId: 't1' });
     const { rerender } = render(<BrowserControlBar />);
-    const openMenu = () => fireEvent.click(screen.getByTestId('browser-panel-viewport-menu'));
+    const openMenu = () =>
+      act(async () => {
+        fireEvent.click(screen.getByTestId('browser-panel-viewport-menu'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
 
-    openMenu();
+    await openMenu();
     expect(screen.getByTestId('browser-panel-viewport-desktop')).toHaveAttribute(
       'aria-checked',
       'true',
@@ -124,7 +128,7 @@ describe('BrowserControlBar', () => {
 
     act(() => useBrowserPanelStore.setState({ viewport: { width: 375, height: 667 } }));
     rerender(<BrowserControlBar />);
-    openMenu();
+    await openMenu();
     expect(screen.getByTestId('browser-panel-viewport-iphone-se')).toHaveAttribute(
       'aria-checked',
       'true',

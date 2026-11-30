@@ -4,10 +4,25 @@ import type { EnrichedGitHubIssue, IssueTimelineItem, PRIssueComment } from '@fu
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { err, ok } from 'neverthrow';
 
+import { mockT } from '../helpers/mock-i18n';
+
 const mocks = (() => ({ githubIssueTimeline: vi.fn() }))();
 mock.module('@/lib/api', () => ({ api: { githubIssueTimeline: mocks.githubIssueTimeline } }));
 mock.module('@/components/MarkdownBody', () => ({
   MarkdownBody: ({ body }: { body: string }) => <div>{body}</div>,
+}));
+/** `mockT`, plus `{{var}}` interpolation for a fallback given with its values. */
+const t = (
+  key: string,
+  fallback?: string | Record<string, unknown>,
+  vars?: Record<string, unknown>,
+) =>
+  typeof fallback === 'string' && vars
+    ? fallback.replace(/\{\{(\w+)\}\}/g, (_m, name) => String(vars[name] ?? ''))
+    : mockT(key, fallback);
+mock.module('react-i18next', () => ({
+  useTranslation: () => ({ t, i18n: { language: 'en' } }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
 }));
 mock.module('@/components/IssueBadges', () => ({ IssueBadges: () => null }));
 

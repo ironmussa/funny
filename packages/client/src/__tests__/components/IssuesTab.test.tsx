@@ -101,6 +101,23 @@ const filterOptions = {
 mock.module('@/data/issue-filters/hooks', () => ({
   useIssueFilterOptions: () => ({ options: filterOptions, loading: false }),
 }));
+const EMPTY_BRANCHES = {
+  branches: [] as string[],
+  remoteBranches: [] as string[],
+  defaultBranch: null,
+  currentBranch: null,
+};
+const actualBranches = { ...(await import('@/data/projects/branches')) };
+// The send dialog's branch picker reads the branches from the data layer: answer them at once.
+mock.module('@/data/projects/branches', () => ({
+  ...actualBranches,
+  projectBranchesQuery: (projectId: string) => ({
+    queryKey: ['test-project-branches', projectId],
+    queryFn: async () => EMPTY_BRANCHES,
+    initialData: EMPTY_BRANCHES,
+    staleTime: Infinity,
+  }),
+}));
 const actualProjectHooks = { ...(await import('@/data/projects/hooks')) };
 mock.module('@/data/projects/hooks', () => ({
   ...actualProjectHooks,
@@ -506,7 +523,10 @@ describe('IssuesTab and the issue factory', () => {
     showIssues([issue(1)]);
     await screen.findByTestId('issue-item-1');
 
-    fireEvent.click(screen.getByTestId('issues-factory-retry'));
+    factory.retry.mockResolvedValue(undefined);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('issues-factory-retry'));
+    });
     expect(factory.retry).toHaveBeenCalledWith('project-1');
   });
 

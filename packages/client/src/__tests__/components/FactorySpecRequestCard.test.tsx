@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
 
 import type { FactoryApprovalRequest, FactorySpec } from '@funny/shared/contracts/factory';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -109,7 +109,7 @@ beforeEach(() => {
 });
 
 describe('a spec approval request in the thread', () => {
-  test('shows the run’s draft, not a commit, and approves the revision asked about', () => {
+  test('shows the run’s draft, not a commit, and approves the revision asked about', async () => {
     renderCard();
     const card = screen.getByTestId('factory-spec-request-card-q1');
     expect(card).toHaveAttribute('data-outcome', 'pending');
@@ -119,7 +119,9 @@ describe('a spec approval request in the thread', () => {
     );
     expect(screen.queryByTestId('factory-approval-sha-q1')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('factory-spec-request-approve-q1'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('factory-spec-request-approve-q1'));
+    });
     expect(mocks.approveSpec).toHaveBeenCalledWith('p1', 'r1', 2);
   });
 

@@ -1,17 +1,21 @@
 import { describe, expect, test, vi } from 'bun:test';
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 
+/** Base UI's ScrollArea measures itself on a later tick: let that land inside act. */
+const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
 describe('ScrollArea', () => {
-  test('does not apply fade-mask viewport classes by default', () => {
+  test('does not apply fade-mask viewport classes by default', async () => {
     const { container } = render(
       <ScrollArea viewportProps={{ className: 'test-scroll-area-viewport' }}>
         <div>Content</div>
       </ScrollArea>,
     );
+    await settle();
 
     const viewport = container.querySelector<HTMLDivElement>('.test-scroll-area-viewport')!;
     expect(viewport.className).not.toContain('fade-');
@@ -19,12 +23,13 @@ describe('ScrollArea', () => {
     expect(screen.queryByTestId('scroll-area-fade-bottom')).not.toBeInTheDocument();
   });
 
-  test('keeps edge fade overlays disabled for opt-in scroll areas', () => {
+  test('keeps edge fade overlays disabled for opt-in scroll areas', async () => {
     const { container } = render(
       <ScrollArea edgeFade viewportProps={{ className: 'test-scroll-area-viewport' }}>
         <div>Content</div>
       </ScrollArea>,
     );
+    await settle();
 
     const viewport = container.querySelector<HTMLDivElement>('.test-scroll-area-viewport')!;
     Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 100 });
@@ -50,7 +55,7 @@ describe('ScrollArea', () => {
     expect(screen.queryByTestId('scroll-area-fade-bottom')).not.toBeInTheDocument();
   });
 
-  test('forwards viewport refs and clears them on unmount', () => {
+  test('forwards viewport refs and clears them on unmount', async () => {
     const objectRef = createRef<HTMLDivElement>();
     const callbackRef = vi.fn<(node: HTMLDivElement | null) => void>();
 
@@ -59,6 +64,7 @@ describe('ScrollArea', () => {
         <div>Content</div>
       </ScrollArea>,
     );
+    await settle();
 
     expect(objectRef.current).toBeInstanceOf(HTMLDivElement);
 

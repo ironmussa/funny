@@ -25,7 +25,7 @@ import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
 
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 function LocationProbe() {
   const { pathname, search, state } = useLocation();
@@ -143,11 +143,12 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('nav-state')).toHaveTextContent('{"viewSwitch":true}');
   });
 
-  test('analytics and workflows are a sub menu under More; the tests are in the tool rail', () => {
+  test('analytics and workflows are a sub menu under More; the tests are in the tool rail', async () => {
     useSidebarProjectStore.getState().setProjectId('p1');
     renderSidebar('/');
     expect(screen.queryByTestId('app-sidebar-view-analytics')).toBeNull();
     fireEvent.click(screen.getByTestId('app-sidebar-more'));
+    await flushAsyncUpdates();
     expect(screen.queryByTestId('app-sidebar-view-tests')).toBeNull();
     expect(screen.getByTestId('app-sidebar-view-workflows')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('app-sidebar-view-analytics'));
@@ -156,24 +157,26 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('app-sidebar-more')).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('folded to icons, More opens its views beside the sidebar', () => {
+  test('folded to icons, More opens its views beside the sidebar', async () => {
     document.cookie = 'sidebar_state=false; path=/';
     renderSidebar('/');
     fireEvent.click(screen.getByTestId('app-sidebar-more'));
+    await flushAsyncUpdates();
     fireEvent.click(screen.getByTestId('app-sidebar-view-analytics'));
     expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
   });
 
-  test('opens the preferences from the user menu', () => {
+  test('opens the preferences from the user menu', async () => {
     renderSidebar('/');
     expect(screen.queryByTestId('app-sidebar-preferences')).toBeNull();
     fireEvent.click(screen.getByTestId('app-sidebar-user-menu'));
+    await flushAsyncUpdates();
     fireEvent.click(screen.getByTestId('app-sidebar-preferences'));
     expect(screen.getByTestId('location')).toHaveTextContent('/preferences/general');
     expect(screen.getByTestId('app-sidebar-user-menu')).toHaveTextContent('Ana Ruiz');
   });
 
-  test('Ctrl+B collapses it to icons and expands it again', () => {
+  test('Ctrl+B collapses it to icons and expands it again', async () => {
     renderSidebar('/');
     const sidebar = () => document.querySelector('[data-state]');
     expect(sidebar()?.getAttribute('data-state')).toBe('expanded');
@@ -194,20 +197,23 @@ describe('AppSidebar', () => {
       useSidebarProjectStore.getState().setScratchPicked(false);
     });
 
-    const openMenu = () => fireEvent.click(screen.getByTestId('app-sidebar-project-switcher'));
+    const openMenu = async () => {
+      fireEvent.click(screen.getByTestId('app-sidebar-project-switcher'));
+      await flushAsyncUpdates();
+    };
 
-    test('a board view moves to the picked project, and all projects is a choice', () => {
+    test('a board view moves to the picked project, and all projects is a choice', async () => {
       renderSidebar('/kanban');
       expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('All projects');
-      openMenu();
+      await openMenu();
       fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
       expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p2');
       expect(useSidebarProjectStore.getState().projectId).toBe('p2');
     });
 
-    test('several projects are picked, and the board shows them all', () => {
+    test('several projects are picked, and the board shows them all', async () => {
       renderSidebar('/kanban');
-      openMenu();
+      await openMenu();
       fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'));
       fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
       expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p1%2Cp2');
@@ -221,18 +227,18 @@ describe('AppSidebar', () => {
       expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('Beta');
     });
 
-    test('all projects clears the pick', () => {
+    test('all projects clears the pick', async () => {
       useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
       renderSidebar('/kanban?projects=p1,p2');
-      openMenu();
+      await openMenu();
       fireEvent.click(screen.getByTestId('app-sidebar-project-all'));
       expect(screen.getByTestId('location').textContent).toBe('/kanban');
       expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
     });
 
-    test('the scratch pads are the last choice, and all projects clears them', () => {
+    test('the scratch pads are the last choice, and all projects clears them', async () => {
       renderSidebar('/kanban');
-      openMenu();
+      await openMenu();
       const items = screen.getAllByRole('option');
       const scratch = screen.getByTestId('app-sidebar-project-scratch');
       // After every project, before adding one.
@@ -247,9 +253,9 @@ describe('AppSidebar', () => {
       expect(useSidebarProjectStore.getState().scratchPicked).toBe(false);
     });
 
-    test('the search narrows the projects offered', () => {
+    test('the search narrows the projects offered', async () => {
       renderSidebar('/kanban');
-      openMenu();
+      await openMenu();
       fireEvent.change(screen.getByTestId('app-sidebar-project-search'), {
         target: { value: 'bet' },
       });
@@ -257,10 +263,10 @@ describe('AppSidebar', () => {
       expect(screen.getByTestId('app-sidebar-project-item-p2')).toBeInTheDocument();
     });
 
-    test("picking on a project's own page is a filter: the page stays and shows the pick", () => {
+    test("picking on a project's own page is a filter: the page stays and shows the pick", async () => {
       useSidebarProjectStore.getState().setProjectId('p1');
       renderSidebar('/projects/p1/threads/t1');
-      openMenu();
+      await openMenu();
       fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
       expect(screen.getByTestId('location').textContent).toBe(
         '/projects/p1/threads/t1?projects=p1%2Cp2',
@@ -268,10 +274,10 @@ describe('AppSidebar', () => {
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1', 'p2']);
     });
 
-    test('a pick that leaves out the open thread closes it, back to the board', () => {
+    test('a pick that leaves out the open thread closes it, back to the board', async () => {
       useSidebarProjectStore.getState().setProjectId('p1');
       renderSidebar('/projects/p1/threads/t1?left=factory&panel=review');
-      openMenu();
+      await openMenu();
       fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
       fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'));
       expect(screen.getByTestId('location').textContent).toBe('/factory?projects=p2');
@@ -284,10 +290,10 @@ describe('AppSidebar', () => {
       expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
     });
 
-    test("each project's settings open from its icon, without picking it", () => {
+    test("each project's settings open from its icon, without picking it", async () => {
       useSidebarProjectStore.getState().setProjectId('p1');
       renderSidebar('/');
-      openMenu();
+      await openMenu();
       fireEvent.click(screen.getByTestId('app-sidebar-project-settings-p2'));
       expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/settings/general');
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);

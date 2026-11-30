@@ -13,7 +13,7 @@ import {
 } from '@/components/tool-cards/mcp-tool';
 import { McpToolCard } from '@/components/tool-cards/McpToolCard';
 
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
@@ -149,15 +149,16 @@ describe('McpToolCard', () => {
     displayTime: '1m',
   };
 
-  test('header shows server, tool, title, duration and a readable preview', () => {
+  test('header shows server, tool, title, duration and a readable preview', async () => {
     renderWithProviders(<McpToolCard {...props} />);
     expect(screen.getByText('REPL · tools.mcp.runJavaScript')).toBeInTheDocument();
     expect(screen.getByText('Resolve the Cloudflare panel')).toBeInTheDocument();
     expect(screen.getByText('1ms')).toBeInTheDocument();
     expect(screen.getByText('→ Browser Interaction Troubleshooting')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('expanded, the result is rendered as content and the raw JSON is one click away', () => {
+  test('expanded, the result is rendered as content and the raw JSON is one click away', async () => {
     renderWithProviders(<McpToolCard {...props} />);
     fireEvent.click(screen.getByTestId('mcp-tool-card-toggle'));
     expect(screen.queryByText(/"_meta"/)).not.toBeInTheDocument();
@@ -165,9 +166,10 @@ describe('McpToolCard', () => {
 
     fireEvent.click(screen.getByTestId('mcp-tool-card-raw-toggle'));
     expect(screen.getByText(/_meta/)).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('an error result is flagged in the header', () => {
+  test('an error result is flagged in the header', async () => {
     renderWithProviders(
       <McpToolCard
         {...props}
@@ -175,9 +177,10 @@ describe('McpToolCard', () => {
       />,
     );
     expect(screen.getByTestId('mcp-tool-card-error')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('a saved browser recording is previewed as a video', () => {
+  test('a saved browser recording is previewed as a video', async () => {
     const output = JSON.stringify({
       content: [{ type: 'text', text: 'Recording saved: /tmp/assets/rec.mp4\n2s, 12 frames.' }],
     });
@@ -195,5 +198,6 @@ describe('McpToolCard', () => {
     expect(preview.querySelector('video')?.getAttribute('src')).toBe(
       '/api/files/raw?path=%2Ftmp%2Fassets%2Frec.mp4',
     );
+    await flushAsyncUpdates();
   });
 });

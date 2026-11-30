@@ -11,6 +11,15 @@ import type { TreeRow } from '@/components/FileTree';
 // file list: they pin the exact markup and per-row behavior so splitting the
 // rows into subcomponents stays a pure refactor.
 
+mock.module('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: string | { defaultValue?: string }) =>
+      typeof opts === 'string' ? opts : (opts?.defaultValue ?? key),
+    i18n: { language: 'en' },
+  }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+
 mock.module('@tanstack/react-virtual', () => ({
   useVirtualizer: ({ count }: { count: number }) => ({
     getTotalSize: () => count * 24,

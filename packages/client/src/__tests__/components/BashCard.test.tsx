@@ -4,6 +4,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { BashCard } from '@/components/tool-cards/BashCard';
 
+import { flushAsyncUpdates } from '../helpers/render';
+
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => key,
@@ -13,7 +15,7 @@ mock.module('react-i18next', () => ({
 }));
 
 describe('BashCard', () => {
-  test('renders object-valued commands without throwing', () => {
+  test('renders object-valued commands without throwing', async () => {
     render(
       <BashCard
         parsed={{ command: { cmd: 'npm', args: ['test'] } }}
@@ -24,9 +26,10 @@ describe('BashCard', () => {
 
     expect(screen.getByText(/"cmd": "npm"/)).toBeInTheDocument();
     expect(screen.getByText('tests passed')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('keeps agent-run command output collapsed by default', () => {
+  test('keeps agent-run command output collapsed by default', async () => {
     render(<BashCard parsed={{ command: 'bun test' }} output="tests passed" />);
 
     expect(screen.getByRole('button', { name: /tools\.runCommand/i })).toHaveAttribute(
@@ -34,9 +37,10 @@ describe('BashCard', () => {
       'false',
     );
     expect(screen.queryByText('tests passed')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('opens shell escape command output by default', () => {
+  test('opens shell escape command output by default', async () => {
     render(<BashCard parsed={{ command: 'bun test' }} output="tests passed" author="shell" />);
 
     expect(screen.getByRole('button', { name: /tools\.runCommand/i })).toHaveAttribute(
@@ -45,12 +49,13 @@ describe('BashCard', () => {
     );
     expect(screen.getByText('bun test')).toBeInTheDocument();
     expect(screen.getByText('tests passed')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 });
 
 // A theme can hide a collapsed card's outline (Minimal sets
 // --tool-card-border-color: transparent); an open card always shows it.
-test('BashCard marks its container expanded so it keeps a border when open', () => {
+test('BashCard marks its container expanded so it keeps a border when open', async () => {
   const { container } = render(<BashCard parsed={{ command: 'bun test' }} output="ok" />);
   const card = container.firstElementChild!;
   expect(card).toHaveAttribute('data-expanded', 'false');
@@ -58,10 +63,11 @@ test('BashCard marks its container expanded so it keeps a border when open', () 
 
   fireEvent.click(screen.getByRole('button', { name: /tools\.runCommand/i }));
   expect(card).toHaveAttribute('data-expanded', 'true');
+  await flushAsyncUpdates();
 });
 
 describe('BashCard search output', () => {
-  test('shows rg output grouped by file', () => {
+  test('shows rg output grouped by file', async () => {
     render(
       <BashCard
         parsed={{ command: 'rg -n "lint" src' }}
@@ -74,5 +80,6 @@ describe('BashCard search output', () => {
     expect(screen.getAllByText('src/a.ts')).toHaveLength(1);
     expect(screen.getByText('const lint = 1;')).toBeInTheDocument();
     expect(screen.getByText('9')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 });

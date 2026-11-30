@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 
 import { fireEvent, screen, within } from '@testing-library/react';
 
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 const { ToolCallCard } = await import('@/components/ToolCallCard');
 const { ToolCallGroup } = await import('@/components/ToolCallGroup');
@@ -29,10 +29,11 @@ describe('Subagent tool calls', () => {
       expect(screen.getByText('WebFetch')).toBeInTheDocument();
       expect(await screen.findByText('Sandbox report', { selector: 'strong' })).toBeInTheDocument();
       expect(screen.getByTestId('task-card')).not.toHaveTextContent('tools-used-before-summary');
+      await flushAsyncUpdates();
     },
   );
 
-  test('a metadata-only completed result does not show a running indicator', () => {
+  test('a metadata-only completed result does not show a running indicator', async () => {
     renderWithProviders(
       <ToolCallCard
         name="Agent"
@@ -43,6 +44,7 @@ describe('Subagent tool calls', () => {
     fireEvent.click(screen.getByTestId('task-card-toggle'));
     expect(screen.getByText('WebFetch')).toBeInTheDocument();
     expect(screen.getByTestId('task-card').querySelector('.animate-spin')).toBeNull();
+    await flushAsyncUpdates();
   });
 
   test.each([
@@ -54,9 +56,10 @@ describe('Subagent tool calls', () => {
     );
     fireEvent.click(screen.getByTestId('task-card-toggle'));
     expect(await screen.findByText(output)).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test.each(['Task', 'Agent'])('%s expands grouped commands and their output', (name) => {
+  test.each(['Task', 'Agent'])('%s expands grouped commands and their output', async (name) => {
     renderWithProviders(
       <ToolCallCard
         name={name}
@@ -83,9 +86,10 @@ describe('Subagent tool calls', () => {
     expect(screen.getByText('Second result')).toBeInTheDocument();
     fireEvent.click(group);
     expect(screen.queryByText('First result')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('grouped subagent commands show their own time', () => {
+  test('grouped subagent commands show their own time', async () => {
     const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
     renderWithProviders(
       <ToolCallCard
@@ -113,11 +117,12 @@ describe('Subagent tool calls', () => {
     fireEvent.click(group);
     expect(screen.getByRole('button', { name: /echo first/ })).toHaveTextContent('20m');
     expect(screen.getByRole('button', { name: /echo second/ })).toHaveTextContent('5m');
+    await flushAsyncUpdates();
   });
 
   test.each(['Task', 'Agent'])(
     '%s keeps agent icons in groups and cards with hidden labels',
-    (name) => {
+    async (name) => {
       const call = { id: 'agent', name, input: { description: 'Inspect dependencies' } };
       renderWithProviders(
         <ToolCallGroup
@@ -133,6 +138,7 @@ describe('Subagent tool calls', () => {
       expect(
         within(card).getByTestId('task-card-toggle').querySelector('.lucide-bot'),
       ).toBeInTheDocument();
+      await flushAsyncUpdates();
     },
   );
 });

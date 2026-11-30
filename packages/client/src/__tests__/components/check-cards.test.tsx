@@ -8,7 +8,7 @@ import { ok, err } from 'neverthrow';
 import { CheckRunCard } from '@/components/tool-cards/check-cards';
 import { useCheckRunsStore } from '@/stores/check-runs-store';
 
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 const apiMock = (() => ({ readFile: vi.fn() }))();
 mock.module('@/lib/api', () => ({ api: apiMock }));
@@ -92,7 +92,7 @@ describe('CheckRunCard', () => {
     expect(summary.textContent).toContain('error src/a.ts:3:5 nope');
   });
 
-  test('a finished call shows the command it ran', () => {
+  test('a finished call shows the command it ran', async () => {
     apiMock.readFile.mockResolvedValue(ok({ content: testRun('failed') }));
     renderRun(
       { kind: 'test', scope: ['src/a.test.ts'] },
@@ -104,6 +104,7 @@ describe('CheckRunCard', () => {
     expect(command.textContent).toBe('$ bun test src/a.test.ts');
     expect(command.getAttribute('title')).toContain('/repo');
     expect(screen.queryByTestId('check-run-scope')).toBeNull();
+    await flushAsyncUpdates();
   });
 
   test('a running call shows the scope and filter it asked for', () => {

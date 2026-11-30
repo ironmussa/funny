@@ -1,4 +1,15 @@
-import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  spyOn,
+  test,
+  vi,
+  mock,
+} from 'bun:test';
 
 // Window events must go through jsdom (see the helper).
 import { mocked, waitFor } from '@funny/test-kit';
@@ -153,6 +164,7 @@ import {
   registerSocketIOHandlers,
   unregisterSocketIOHandlers,
 } from '@/hooks/ws-event-dispatch';
+import { gitApi } from '@/lib/api/git';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { getProjectIdForThread } from '@/stores/thread-store-internals';
@@ -164,6 +176,19 @@ function captureHandlers() {
   registerSocketIOHandlers(socket);
   return handlers;
 }
+
+// A git event refreshes the thread's status; keep that request off the network.
+const gitStatusSpy: Array<{ mockRestore: () => void }> = [];
+beforeAll(() => {
+  gitStatusSpy.push(
+    spyOn(gitApi, 'getGitStatus').mockImplementation(
+      () => Promise.resolve({ isOk: () => false, isErr: () => true }) as never,
+    ),
+  );
+});
+afterAll(() => {
+  for (const spy of gitStatusSpy.splice(0)) spy.mockRestore();
+});
 
 describe('ws-event-dispatch — thread/git/terminal events', () => {
   beforeEach(() => {

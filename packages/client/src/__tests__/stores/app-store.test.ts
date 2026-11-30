@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
+import { beforeAll, describe, test, expect, spyOn, vi, beforeEach, mock } from 'bun:test';
 
 import type { DomainError } from '@funny/shared/errors';
 import { okAsync, errAsync } from 'neverthrow';
@@ -7,6 +7,7 @@ import { readProjects } from '@/data/projects/read';
 import { buildProject } from '@/data/projects/testing';
 import { readThreadIndex } from '@/data/threads/read';
 import { buildThread, buildThreadWithMessages, withThreadIndex } from '@/data/threads/testing';
+import { gitApi } from '@/lib/api/git';
 import { useAppStore } from '@/stores/app-store';
 import { readActiveThreadView } from '@/stores/thread-view';
 
@@ -38,6 +39,15 @@ mock.module('@/lib/api/projects', () => ({ projectsApi: mockProjectsApi }));
 mock.module('@/lib/api/threads', () => ({ threadsApi: mockThreadsApi }));
 
 const mockApi = { ...mockProjectsApi, ...mockThreadsApi };
+
+// The git status loader reads gitApi directly; keep it off the network. Never
+// restored: loads the last tests start can land after the file's tests end, and
+// this file's global (setup.ts makes every file run in its own) dies with it.
+beforeAll(() => {
+  spyOn(gitApi, 'getGitStatuses').mockImplementation(
+    () => ({ isOk: () => false, isErr: () => true }) as never,
+  );
+});
 
 describe('AppStore', () => {
   beforeEach(() => {

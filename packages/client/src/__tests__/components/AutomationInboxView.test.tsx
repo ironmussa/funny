@@ -1,16 +1,22 @@
-import { beforeEach, describe, expect, test, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, mock } from 'bun:test';
 
 import type { Automation, InboxItem } from '@funny/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 import { seedAutomations } from '@/data/automations/testing';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 import { LeftViewScope } from '@/hooks/use-left-view';
+import { api } from '@/lib/api';
+import { gitApi } from '@/lib/api/git';
+import { projectsApi } from '@/lib/api/projects';
+import { threadsApi } from '@/lib/api/threads';
 import { setActiveOrgSlug } from '@/lib/url-state';
 import { useProjectStore } from '@/stores/project-store';
 import { useUIStore } from '@/stores/ui-store';
+
+import { flushAsyncUpdates } from '../helpers/render';
 
 const actualLoaders = { ...(await import('@/data/automations/loaders')) };
 mock.module('@/data/automations/loaders', () => ({
@@ -32,6 +38,30 @@ automationsApi.triageRun = (runId, status) => {
 };
 
 const { AutomationInboxView } = await import('@/components/AutomationInboxView');
+
+// Opening a run's thread beside the inbox loads that thread; keep it off the network.
+const notReachable = () =>
+  errAsync({ type: 'INTERNAL', message: 'not reachable in tests' } as never);
+const spies: Array<{ mockRestore: () => void }> = [];
+
+beforeEach(() => {
+  spies.push(
+    spyOn(threadsApi, 'listThreads').mockImplementation(notReachable),
+    spyOn(api, 'getThread').mockImplementation(notReachable),
+    spyOn(api, 'getThreadEvents').mockImplementation(notReachable),
+    spyOn(api, 'listThreads').mockImplementation(notReachable),
+    spyOn(threadsApi, 'getThread').mockImplementation(notReachable),
+    spyOn(threadsApi, 'getThreadEvents').mockImplementation(notReachable),
+    spyOn(gitApi, 'getGitStatuses').mockImplementation(notReachable),
+    spyOn(projectsApi, 'listBranches').mockImplementation(notReachable),
+  );
+});
+
+afterEach(async () => {
+  // Let the work the last render queued land inside act before the test ends.
+  await flushAsyncUpdates();
+  for (const spy of spies.splice(0)) spy.mockRestore();
+});
 
 const automation: Automation = {
   id: 'auto-1',
@@ -93,7 +123,7 @@ describe('AutomationInboxView — Manage Automations', () => {
     useProjectStore.setState({ selectedProjectId: 'proj-1' });
   });
 
-  test('shows the automation list in place instead of navigating to settings', () => {
+  test('shows the automation list in place instead of navigating to settings', async () => {
     render(
       <MemoryRouter initialEntries={['/inbox']}>
         <Routes>
@@ -112,6 +142,7 @@ describe('AutomationInboxView — Manage Automations', () => {
 
     expect(screen.queryByText('Daily Issue Triage')).toBeNull();
     fireEvent.click(screen.getByTestId('inbox-manage-automations'));
+    await flushAsyncUpdates();
 
     expect(screen.getByTestId('location').textContent).toBe('/inbox/automations');
     // Opens on "All projects": every project's automations, grouped by project.
@@ -127,29 +158,33 @@ describe('AutomationInboxView — Manage Automations', () => {
     expect(screen.queryByText('Daily Issue Triage')).toBeNull();
   });
 
-  test('opens the automation list straight from its URL, scoped to the project in its path', () => {
+  test('opens the automation list straight from its URL, scoped to the project in its path', async () => {
     renderAt('/projects/proj-2/inbox/automations');
+    await flushAsyncUpdates();
 
     expect(screen.getByTestId('inbox-manage-project')).toHaveTextContent('aries');
     expect(screen.getByText('Weekly Report')).toBeInTheDocument();
     expect(screen.queryByText('Daily Issue Triage')).toBeNull();
   });
 
-  test('an unknown ?project= shows every project', () => {
+  test('an unknown ?project= shows every project', async () => {
     renderAt('/inbox/automations?project=gone');
+    await flushAsyncUpdates();
 
     expect(screen.getByText('Daily Issue Triage')).toBeInTheDocument();
     expect(screen.getByText('Weekly Report')).toBeInTheDocument();
   });
 
-  test('editing an automation shows its project, so it can be moved', () => {
+  test('editing an automation shows its project, so it can be moved', async () => {
     render(
       <MemoryRouter initialEntries={['/inbox']}>
         <AutomationInboxView />
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByTestId('inbox-manage-automations'));
+    await flushAsyncUpdates();
     fireEvent.click(screen.getByTestId('automation-edit-auto-2'));
+    await flushAsyncUpdates();
 
     expect(screen.getByTestId('automation-form-project')).toHaveTextContent('aries');
   });
@@ -307,7 +342,7 @@ describe('AutomationInboxView — run list', () => {
     expect(screen.getByTestId('inbox-selected-count')).toHaveTextContent('3 selected');
   });
 
-  test('allows selecting multiple projects at once in the project filter', () => {
+  test('allows selecting multiple projects at once in the project filter', async () => {
     seedProjects([
       buildProject({ id: 'proj-1', name: 'funny' }),
       buildProject({ id: 'proj-2', name: 'aries' }),
@@ -339,6 +374,7 @@ describe('AutomationInboxView — run list', () => {
 
     // Open the project filter and add proj-2 alongside proj-1.
     fireEvent.click(screen.getByTestId('inbox-project-filter'));
+    await flushAsyncUpdates();
     fireEvent.click(screen.getByTestId('inbox-project-filter-option-proj-2'));
 
     expect(screen.getByTestId('inbox-row-run-p1')).toBeInTheDocument();

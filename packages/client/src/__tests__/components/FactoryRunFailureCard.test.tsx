@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
 
 import type { Thread } from '@funny/shared';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 
 describe('FactoryRunFailureCard', () => {
-  test('shows where the pipeline stopped, why, and lets the member retry it', () => {
+  test('shows where the pipeline stopped, why, and lets the member retry it', async () => {
     render(<FactoryRunFailureCard threadId="t1" agentRunning={false} />, {
       wrapper: TooltipProvider,
     });
@@ -96,7 +96,9 @@ describe('FactoryRunFailureCard', () => {
     expect(card).toHaveTextContent('Factory · #224');
     expect(screen.getByTestId('factory-run-failure-pr')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('factory-run-failure-retry'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('factory-run-failure-retry'));
+    });
     expect(mocks.control).toHaveBeenCalledWith('retry', 'p1', 'r1');
   });
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 
 import { CloseBesideBoardButton } from '@/components/thread/header/CloseBesideBoardButton';
@@ -24,7 +24,8 @@ function renderAt(route: string) {
 }
 
 afterEach(() => {
-  useSidebarProjectStore.getState().setProjectId(null);
+  // The button is still mounted: the store write is a React update.
+  act(() => useSidebarProjectStore.getState().setProjectId(null));
 });
 
 describe('CloseBesideBoardButton', () => {

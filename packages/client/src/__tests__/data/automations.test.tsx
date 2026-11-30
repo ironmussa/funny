@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:tes
 
 import type { Automation, AutomationRun, InboxItem } from '@funny/shared';
 import type { DomainError } from '@funny/shared/errors';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import {
@@ -80,7 +80,7 @@ describe('automations', () => {
     await waitFor(() => expect(result.current.map((a) => a.id)).toEqual(['new', 'a1']));
 
     api.createAutomation.mockReturnValueOnce(errAsync(failure));
-    expect((await createAutomation(newAutomation)).isErr()).toBe(true);
+    expect((await act(() => createAutomation(newAutomation))).isErr()).toBe(true);
     expect(effects.emit).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }));
   });
 
@@ -159,7 +159,9 @@ describe('inbox', () => {
     await waitFor(() => expect(result.current.inbox).toHaveLength(2));
     expect(result.current.pendingCount).toBe(1);
 
-    handleRunCompleted({ automationId: 'a1', runId: 'r9', threadId: 't1', hasFindings: true });
+    act(() =>
+      handleRunCompleted({ automationId: 'a1', runId: 'r9', threadId: 't1', hasFindings: true }),
+    );
     await waitFor(() => expect(result.current.pendingCount).toBe(2));
     expect(api.getAutomationInbox).not.toHaveBeenCalled();
   });

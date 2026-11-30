@@ -1,9 +1,17 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, mock, test } from 'bun:test';
 
 import { render, screen } from '@testing-library/react';
 
 import { AutoResumeMarker } from '@/components/thread/AutoResumeMarker';
 import { TooltipProvider } from '@/components/ui/tooltip';
+
+mock.module('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en' },
+  }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
 
 describe('AutoResumeMarker', () => {
   test('shows a divider with the resume time instead of the prompt', () => {

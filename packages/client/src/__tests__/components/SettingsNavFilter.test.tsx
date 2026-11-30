@@ -58,7 +58,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useSettingsFilterStore.getState().reset();
+  // Still mounted: the store write is a React update.
+  act(() => useSettingsFilterStore.getState().reset());
 });
 
 describe('SettingsNavFilter', () => {

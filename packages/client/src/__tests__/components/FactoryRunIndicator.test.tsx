@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -77,10 +77,16 @@ beforeEach(() => {
   mocks.control.mockImplementation(() => okAsync(runOf()));
 });
 
+/** Clicks an element, letting the popover's positioning and the retry settle inside act. */
+const click = (element: Element) =>
+  act(async () => {
+    fireEvent.click(element);
+  });
+
 /** Render the footer icon and open its popover. */
-function openIndicator() {
+async function openIndicator() {
   render(<FactoryRunIndicator projectId="p1" threadId="t1" />, { wrapper: TooltipProvider });
-  fireEvent.click(screen.getByTestId('factory-run-indicator'));
+  await click(screen.getByTestId('factory-run-indicator'));
 }
 
 describe('FactoryRunIndicator', () => {
@@ -107,14 +113,14 @@ describe('FactoryRunIndicator', () => {
     }
   });
 
-  test('the icon names the step the run is on; its popover lists every step', () => {
+  test('the icon names the step the run is on; its popover lists every step', async () => {
     mocks.run = runOf();
     render(<FactoryRunIndicator projectId="p1" threadId="t1" />, { wrapper: TooltipProvider });
     const icon = screen.getByTestId('factory-run-indicator');
     expect(icon).toHaveTextContent('implement');
     expect(screen.queryByTestId('factory-run-popover')).toBeNull();
 
-    fireEvent.click(icon);
+    await click(icon);
     expect(screen.getByTestId('factory-run-popover')).toHaveTextContent('Factory · #235');
     expect(screen.getByTestId('factory-run-flow')).toHaveTextContent('issue-to-merge');
     expect(statuses()).toEqual(['current', 'pending', 'pending', 'pending']);
@@ -124,7 +130,7 @@ describe('FactoryRunIndicator', () => {
 
   // The incident of issue #343: the run failed at pull-request while the
   // thread kept working, and the thread said nothing about it.
-  test('a run that failed names the failed step, says why, and offers a retry', () => {
+  test('a run that failed names the failed step, says why, and offers a retry', async () => {
     mocks.run = runOf({
       state: 'failed',
       currentStep: 'pull-request',
@@ -134,16 +140,16 @@ describe('FactoryRunIndicator', () => {
     render(<FactoryRunIndicator projectId="p1" threadId="t1" />, { wrapper: TooltipProvider });
     expect(screen.getByTestId('factory-run-indicator')).toHaveTextContent('pull-request');
 
-    fireEvent.click(screen.getByTestId('factory-run-indicator'));
+    await click(screen.getByTestId('factory-run-indicator'));
     expect(statuses()).toEqual(['done', 'failed', 'pending', 'pending']);
     expect(screen.getByTestId('factory-run-failure')).toHaveTextContent('No open pull request');
     expect(screen.queryByTestId('factory-run-stop')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('factory-run-retry'));
+    await click(screen.getByTestId('factory-run-retry'));
     expect(mocks.control).toHaveBeenCalledWith('retry', 'p1', 'r1');
   });
 
-  test('a merged run names its state and links the pull request', () => {
+  test('a merged run names its state and links the pull request', async () => {
     mocks.run = runOf({
       state: 'merged',
       currentStep: null,
@@ -152,7 +158,7 @@ describe('FactoryRunIndicator', () => {
     render(<FactoryRunIndicator projectId="p1" threadId="t1" />, { wrapper: TooltipProvider });
     expect(screen.getByTestId('factory-run-indicator')).toHaveTextContent('Merged');
 
-    fireEvent.click(screen.getByTestId('factory-run-indicator'));
+    await click(screen.getByTestId('factory-run-indicator'));
     expect(statuses()).toEqual(['done', 'done', 'done', 'done']);
     expect(screen.getByTestId('factory-run-pr')).toHaveTextContent('#9');
     expect(screen.getByTestId('factory-run-pr-external')).toHaveAttribute(
@@ -161,10 +167,10 @@ describe('FactoryRunIndicator', () => {
     );
   });
 
-  test('a caller who cannot steer the project sees the run but no controls', () => {
+  test('a caller who cannot steer the project sees the run but no controls', async () => {
     mocks.canSteer = false;
     mocks.run = runOf({ state: 'failed', currentStep: 'pull-request', failureReason: 'x' });
-    openIndicator();
+    await openIndicator();
     expect(screen.getByTestId('factory-run-popover')).toBeInTheDocument();
     expect(screen.queryByTestId('factory-run-retry')).toBeNull();
   });

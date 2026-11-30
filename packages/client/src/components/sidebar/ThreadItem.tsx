@@ -450,8 +450,12 @@ export const ThreadItem = memo(function ThreadItem({
         <ThreadStatusPin thread={thread} onPin={handlePin} hoverGroup="thread" showStatusTooltip />
       </div>
 
-      <button
-        type="button"
+      {/* A `div` with the button role, not a `<button>`: the title row holds the
+          PR chip, itself a button and a GitHub link, and HTML does not allow
+          either inside a `<button>`. `rowHandlers` handles Enter and Space. */}
+      <div
+        role="button"
+        tabIndex={0}
         data-testid={`thread-item-${thread.id}`}
         {...rowHandlers}
         className="focus-visible:ring-ring flex min-w-0 flex-1 cursor-pointer flex-col gap-1 overflow-hidden bg-transparent py-1.5 pl-1.5 text-left focus:outline-hidden focus-visible:ring-1"
@@ -475,7 +479,7 @@ export const ThreadItem = memo(function ThreadItem({
           contentSnippet={contentSnippet}
           search={search}
         />
-      </button>
+      </div>
       <ThreadItemTrailing
         thread={thread}
         displayTime={displayTime}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { ArchivedThreadsSettings } from '@/components/ArchivedThreadsSettings';
 import { withProjects } from '@/data/projects/testing';
@@ -101,8 +101,10 @@ describe('ArchivedThreadsSettings first page', () => {
     // The newer search answers first, then the superseded first page.
     second.settle(3);
     await waitFor(() => expect(screen.getByTestId('archived-thread-count')).toHaveTextContent('3'));
-    first.settle(7);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await act(async () => {
+      first.settle(7);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     expect(screen.queryByTestId('archived-loading')).toBeNull();
     expect(screen.getByTestId('archived-thread-count')).toHaveTextContent('3');
   });

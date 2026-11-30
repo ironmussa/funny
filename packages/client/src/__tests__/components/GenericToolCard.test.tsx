@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { GenericToolCard } from '@/components/tool-cards/GenericToolCard';
 
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
@@ -15,7 +15,7 @@ mock.module('react-i18next', () => ({
 }));
 
 describe('GenericToolCard', () => {
-  test('shows an image from an ACP agent result instead of its JSON', () => {
+  test('shows an image from an ACP agent result instead of its JSON', async () => {
     const output = JSON.stringify({
       content: [
         { type: 'text', text: 'Rendered chart' },
@@ -41,9 +41,10 @@ describe('GenericToolCard', () => {
     const img = screen.getByRole('img', { name: 'image/png' });
     expect(img).toHaveAttribute('src', 'data:image/png;base64,iVBORw0K');
     expect(screen.queryByText(/"type":"image"/)).toBeNull();
+    await flushAsyncUpdates();
   });
 
-  test('keeps the WebFetch link separate from the expand button', () => {
+  test('keeps the WebFetch link separate from the expand button', async () => {
     renderWithProviders(
       <GenericToolCard
         name="WebFetch"
@@ -64,6 +65,7 @@ describe('GenericToolCard', () => {
     expect(expandButton).not.toContainElement(link);
     fireEvent.click(link);
     expect(expandButton).toHaveAttribute('aria-expanded', 'false');
+    await flushAsyncUpdates();
   });
 
   test('syntax highlights JSON-valued tool parameters', async () => {

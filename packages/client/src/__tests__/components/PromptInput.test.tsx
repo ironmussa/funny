@@ -42,6 +42,15 @@ mock.module('@/lib/api/infra', () => ({
     getProjectSandbox: vi.fn(() => okAsync({ settings: null })),
   },
 }));
+// The project's execution-profile binding loads on mount; answer it instead of
+// letting the request leave the test.
+mock.module('@/lib/api/agent-execution-profiles', () => ({
+  agentExecutionProfilesApi: {
+    getProjectAgentProfileBinding: vi.fn((projectId: string) =>
+      okAsync({ projectId, profile: null }),
+    ),
+  },
+}));
 mock.module('@/lib/api/profile', () => ({
   profileApi: { getProfile: vi.fn(() => okAsync({})), updateProfile: vi.fn(() => okAsync({})) },
 }));

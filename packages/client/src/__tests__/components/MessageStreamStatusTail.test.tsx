@@ -46,7 +46,7 @@ describe('MessageStreamStatusTail', () => {
       expect(screen.getByText('thread.reconnectingRunner')).toBeInTheDocument();
       expect(screen.queryByText('thread.agentWorking')).toBeNull();
     } finally {
-      useRunnerStatusStore.getState().reset();
+      act(() => useRunnerStatusStore.getState().reset());
     }
   });
 
@@ -56,7 +56,7 @@ describe('MessageStreamStatusTail', () => {
       render(<MessageStreamStatusTail {...baseProps} status="running" isRunning />);
       expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
     } finally {
-      useRunnerStatusStore.getState().reset();
+      act(() => useRunnerStatusStore.getState().reset());
     }
   });
 

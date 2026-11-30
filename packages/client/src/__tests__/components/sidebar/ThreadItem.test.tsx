@@ -288,6 +288,49 @@ describe('ThreadItem', () => {
     expect(screen.getByTestId('thread-git-stats-t-3')).toContainElement(badge);
   });
 
+  test('the PR chip is clickable inside the row without a button inside a button', () => {
+    const onSelect = vi.fn();
+    const { container } = renderWithProviders(
+      <ThreadItem
+        thread={makeThread({
+          id: 't-4',
+          projectId: 'p-1',
+          isScratch: false,
+          status: 'idle',
+          branch: 'feat/pr',
+        })}
+        projectPath="/repo"
+        subtitle="repo"
+        isSelected={false}
+        onSelect={onSelect}
+        gitStatus={{
+          threadId: 't-4',
+          branchKey: 'p-1:feat/pr',
+          state: 'pushed',
+          dirtyFileCount: 0,
+          unpushedCommitCount: 0,
+          unpulledCommitCount: 0,
+          hasRemoteBranch: true,
+          isMergedIntoBase: false,
+          linesAdded: 0,
+          linesDeleted: 0,
+          prNumber: 52,
+          prState: 'OPEN',
+          prUrl: 'https://github.com/o/r/pull/52',
+        }}
+      />,
+    );
+
+    // HTML forbids a button or a link inside a <button>; the row is a role=button div.
+    expect(container.querySelector('button button, button a')).not.toBeInTheDocument();
+    const row = screen.getByTestId('thread-item-t-4');
+    expect(row).toHaveAttribute('role', 'button');
+    expect(row).toContainElement(screen.getByTestId('thread-pr-badge-t-4'));
+
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
   test('shows a browser icon while the thread has a live browser session', () => {
     useBrowserLiveThreadsStore.setState({ byThread: { 't-4': true } });
     renderWithProviders(

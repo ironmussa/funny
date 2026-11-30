@@ -1,4 +1,14 @@
-import { beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  spyOn,
+  test,
+  vi,
+  type Mock,
+  mock,
+} from 'bun:test';
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
@@ -54,25 +64,39 @@ mock.module('@/stores/auth-store', () => ({
 }));
 
 import { ProjectSandboxSetting } from '@/components/general-settings-project/ProjectSandboxSetting';
+import { projectsApi } from '@/lib/api/projects';
+
+import { flushAsyncUpdates } from '../helpers/render';
+
+const roleSpies: Array<{ mockRestore: () => void }> = [];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  roleSpies.push(
+    spyOn(projectsApi, 'getMyProjectRole').mockReturnValue(okAsync({ role: 'owner' }) as never),
+  );
   mocks.connections = [{ id: 'c1', provider: 'instabox', label: 'funny-laptop' }];
   mocks.settings = null;
   mocks.save.mockReturnValue(okAsync(null));
   mocks.clear.mockReturnValue(okAsync(null));
 });
 
+afterEach(() => {
+  for (const spy of roleSpies.splice(0)) spy.mockRestore();
+});
+
 describe('ProjectSandboxSetting', () => {
-  test('without connections it links to Settings > Sandboxes', () => {
+  test('without connections it links to Settings > Sandboxes', async () => {
     mocks.connections = [];
     render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
     fireEvent.click(screen.getByTestId('settings-project-sandbox-add-connection'));
     expect(mocks.navigate).toHaveBeenCalledWith(expect.stringContaining('/preferences/sandboxes'));
   });
 
-  test('not configured: only the connection picker, set to None', () => {
+  test('not configured: only the connection picker, set to None', async () => {
     render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
     expect(screen.getByTestId('settings-project-sandbox-connection')).toHaveTextContent('None');
     expect(screen.queryByTestId('settings-project-sandbox-size')).toBeNull();
   });
@@ -81,6 +105,7 @@ describe('ProjectSandboxSetting', () => {
     // jsdom has no scrollIntoView; the open Radix Select calls it.
     Element.prototype.scrollIntoView = vi.fn();
     render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
     fireEvent.click(screen.getByTestId('settings-project-sandbox-connection'));
     const option = await screen.findByRole('option', { name: /funny-laptop/ });
     fireEvent.pointerDown(option);
@@ -89,7 +114,7 @@ describe('ProjectSandboxSetting', () => {
     expect(mocks.save).toHaveBeenCalledWith('p1', { mode: 'local', connectionId: 'c1' });
   });
 
-  test('configured: the connection and size are shown', () => {
+  test('configured: the connection and size are shown', async () => {
     mocks.settings = {
       projectId: 'p1',
       connectionId: 'c1',
@@ -97,6 +122,7 @@ describe('ProjectSandboxSetting', () => {
       mode: 'sandbox',
     };
     render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
     // The connection name and its provider, so two same-named connections differ.
     expect(screen.getByTestId('settings-project-sandbox-connection')).toHaveTextContent(
       'funny-laptop · InstaBox',

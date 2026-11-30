@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import type { UserProfile } from '@funny/shared';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 const generate = vi.fn();
@@ -130,7 +130,7 @@ describe('useThreadRecap', () => {
     generate.mockReturnValue(okAsync({ recap: 'x', newestMessageId: 'm9' }));
 
     const { result } = renderHook(() => useThreadRecap(thread, 'user-1', opened(), notDismissed));
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(result.current).toEqual({ state: 'hidden' });
     expect(generate).not.toHaveBeenCalled();
   });
@@ -140,7 +140,7 @@ describe('useThreadRecap', () => {
     seedProfile({ threadRecapMinAbsenceMinutes: 30 });
     generate.mockReturnValue(okAsync({ recap: 'x', newestMessageId: 'm9' }));
     const short = renderHook(() => useThreadRecap(thread, 'user-1', opened(), notDismissed));
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(short.result.current).toEqual({ state: 'hidden' });
     expect(generate).not.toHaveBeenCalled();
     short.unmount();
@@ -156,7 +156,7 @@ describe('useThreadRecap', () => {
 
   test('no request before the profile is known', async () => {
     renderHook(() => useThreadRecap(thread, 'user-1', opened(), notDismissed));
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(generate).not.toHaveBeenCalled();
   });
 
@@ -181,7 +181,7 @@ describe('useThreadRecap', () => {
       const { result } = renderHook(hook);
       expect(result.current).toEqual({ state: 'hidden' });
     }
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(generate).not.toHaveBeenCalled();
   });
 
@@ -196,7 +196,7 @@ describe('useThreadRecap', () => {
     const other = renderHook(() =>
       useThreadRecap({ ...thread, id: 't2' }, 'user-1', opened(), notDismissed),
     );
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(other.result.current).toEqual({ state: 'hidden' });
     expect(generate).toHaveBeenCalledTimes(1);
   });
@@ -222,7 +222,7 @@ describe('useThreadRecap', () => {
     const second = renderHook(() =>
       useThreadRecap(thread, 'user-1', opened({ openedAt: NOW + 60_000 }), notDismissed),
     );
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(second.result.current).toEqual({ state: 'hidden' });
     expect(generate).toHaveBeenCalledTimes(1);
   });
@@ -234,12 +234,12 @@ describe('useThreadRecap', () => {
     await waitFor(() => expect(first.result.current.state).toBe('ready'));
 
     // Reconnect while the card is shown, then reopen the thread later.
-    await resyncDataLayer();
+    await act(() => resyncDataLayer());
     first.unmount();
     const second = renderHook(() =>
       useThreadRecap(thread, 'user-1', opened({ openedAt: NOW + 60_000 }), notDismissed),
     );
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(second.result.current).toEqual({ state: 'ready', key: 't1:m9', recap: 'Did things.' });
     expect(generate).toHaveBeenCalledTimes(1);
   });
@@ -251,7 +251,7 @@ describe('useThreadRecap', () => {
     const { result } = renderHook(() =>
       useThreadRecap(thread, 'user-1', opened({ fitsInView: true }), notDismissed),
     );
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(result.current).toEqual({ state: 'hidden' });
     expect(generate).not.toHaveBeenCalled();
   });

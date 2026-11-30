@@ -31,13 +31,15 @@ import { DesktopPane } from '@/components/DesktopPane';
 import { onComposerFile } from '@/lib/composer-attachments';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 const PNG = new Blob(['png'], { type: 'image/png' });
 const frame = { src: 'blob:frame', seq: 1, width: 960, height: 600, at: 1 };
 
-function renderPane(threadId: string | null = 't1') {
-  return renderWithProviders(<DesktopPane />, { threadId });
+async function renderPane(threadId: string | null = 't1') {
+  const view = renderWithProviders(<DesktopPane />, { threadId });
+  await flushAsyncUpdates();
+  return view;
 }
 
 function showLive(over: Partial<ReturnType<typeof useDesktopPanelStore.getState>['stream']> = {}) {
@@ -63,12 +65,12 @@ describe('DesktopPane', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  test('with nothing to show, it says so', () => {
-    renderPane();
+  test('with nothing to show, it says so', async () => {
+    await renderPane();
     expect(screen.getByTestId('desktop-pane-empty')).toBeInTheDocument();
   });
 
-  test('lists the agent’s actions newest first, with the failed one marked', () => {
+  test('lists the agent’s actions newest first, with the failed one marked', async () => {
     const store = useDesktopPanelStore.getState();
     store.applyAction({
       threadId: 't1',
@@ -88,7 +90,7 @@ describe('DesktopPane', () => {
       error: 'stale ref',
       at: 2,
     });
-    renderPane();
+    await renderPane();
     const rows = screen.getByTestId('desktop-pane-actions').querySelectorAll('li');
     expect([...rows].map((row) => row.getAttribute('data-testid'))).toEqual([
       'desktop-action-2',
@@ -101,11 +103,11 @@ describe('DesktopPane', () => {
     expect(screen.getByTestId('desktop-pane-no-frame')).toBeInTheDocument();
   });
 
-  test('without the live view, it shows the last capture, or why there is none', () => {
+  test('without the live view, it shows the last capture, or why there is none', async () => {
     useDesktopPanelStore
       .getState()
       .applyFrame({ threadId: 't1', seq: 1, path: '/tmp/a.png', at: 1 });
-    const { unmount } = renderPane();
+    const { unmount } = await renderPane();
     expect(screen.getByTestId('desktop-pane-frame')).toBeInTheDocument();
     unmount();
 
@@ -114,64 +116,64 @@ describe('DesktopPane', () => {
         .getState()
         .applyFrame({ threadId: 't1', seq: 2, unavailable: 'consent denied', at: 2 }),
     );
-    renderPane();
+    await renderPane();
     expect(screen.getByTestId('desktop-pane-no-frame').textContent).toBe('consent denied');
   });
 
   describe('live view', () => {
     const status = () => screen.getByTestId('desktop-pane-live-status').textContent;
 
-    test('says why no screen shows: starting, consent, stopped with its reason, paused', () => {
+    test('says why no screen shows: starting, consent, stopped with its reason, paused', async () => {
       showLive({ state: 'starting', frame: null });
-      const first = renderPane();
+      const first = await renderPane();
       expect(status()).toContain('Starting');
       first.unmount();
 
       showLive({ state: 'consent', frame: null });
-      const second = renderPane();
+      const second = await renderPane();
       expect(status()).toContain('Allow screen sharing');
       second.unmount();
 
       showLive({ state: 'stopped', frame: null, reason: 'screen sharing was refused' });
-      const third = renderPane();
+      const third = await renderPane();
       expect(status()).toBe('screen sharing was refused');
       third.unmount();
 
       showLive();
       stream = { allowed: true, paused: true, setPaused };
-      renderPane();
+      await renderPane();
       expect(status()).toContain('not being sent');
     });
 
-    test('shows the JPEG frame, or the canvas of a video stream', () => {
+    test('shows the JPEG frame, or the canvas of a video stream', async () => {
       showLive();
-      const first = renderPane();
+      const first = await renderPane();
       expect(screen.getByTestId('desktop-pane-live-frame').getAttribute('src')).toBe('blob:frame');
       first.unmount();
 
       showLive({ frame: null, video: { width: 1280, height: 800 } });
-      renderPane();
+      await renderPane();
       const canvas = screen.getByTestId('desktop-pane-live-video');
       expect(canvas.getAttribute('width')).toBe('1280');
       expect(canvas.getAttribute('height')).toBe('800');
     });
 
-    test('the stop button stops the live view, and starts it again when stopped', () => {
+    test('the stop button stops the live view, and starts it again when stopped', async () => {
       showLive();
-      const first = renderPane();
+      const first = await renderPane();
       fireEvent.click(screen.getByTestId('desktop-pane-live-toggle'));
       expect(setPaused).toHaveBeenCalledWith(true);
       first.unmount();
 
       stream = { allowed: true, paused: true, setPaused };
-      renderPane();
+      await renderPane();
       fireEvent.click(screen.getByTestId('desktop-pane-live-toggle'));
       expect(setPaused).toHaveBeenCalledWith(false);
     });
 
-    test('the frame tools are off until a frame shows', () => {
+    test('the frame tools are off until a frame shows', async () => {
       showLive({ state: 'starting', frame: null });
-      renderPane();
+      await renderPane();
       for (const id of ['copy-frame', 'attach-frame', 'fullscreen']) {
         expect(screen.getByTestId(`desktop-pane-${id}`)).toBeDisabled();
       }
@@ -180,7 +182,7 @@ describe('DesktopPane', () => {
 
     test('copies the frame to the clipboard, and says when it cannot', async () => {
       showLive();
-      renderPane();
+      await renderPane();
       capture.mockResolvedValue(PNG);
       copy.mockResolvedValue(true);
       fireEvent.click(screen.getByTestId('desktop-pane-copy-frame'));
@@ -198,7 +200,7 @@ describe('DesktopPane', () => {
 
     test('attaches the frame to the open thread’s composer as a PNG file', async () => {
       showLive();
-      renderPane();
+      await renderPane();
       capture.mockResolvedValue(PNG);
       const received: File[] = [];
       const off = onComposerFile('t1', (file) => void received.push(file));
@@ -214,9 +216,9 @@ describe('DesktopPane', () => {
       await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     });
 
-    test('attaching needs an open thread', () => {
+    test('attaching needs an open thread', async () => {
       showLive();
-      renderPane(null);
+      await renderPane(null);
       expect(screen.getByTestId('desktop-pane-attach-frame')).toBeDisabled();
       expect(screen.getByTestId('desktop-pane-copy-frame')).not.toBeDisabled();
     });

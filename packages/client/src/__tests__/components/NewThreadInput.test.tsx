@@ -60,6 +60,14 @@ mock.module('@/hooks/use-branch-switch', () => ({
   }),
 }));
 
+// The sandbox toggle and connection list load on mount; answer them here.
+mock.module('@/lib/api/infra', () => ({
+  infraApi: {
+    listInfraConnections: vi.fn(() => okAsync({ connections: [] })),
+    getProjectSandbox: vi.fn(() => okAsync({ settings: null })),
+  },
+}));
+
 mock.module('@/lib/api', async () => {
   const { okAsync: okAsyncResult } = await import('neverthrow');
   return {
@@ -205,8 +213,9 @@ describe('NewThreadInput', () => {
     });
   });
 
-  test('renders scratch compose UI when scratch mode is active', () => {
+  test('renders scratch compose UI when scratch mode is active', async () => {
     renderWithProviders(<NewThreadInput isScratchOverride />);
+    await flushAsyncUpdates();
 
     expect(screen.getByTestId('new-thread-scratch')).toBeInTheDocument();
     expect(screen.getByTestId('new-thread-scratch-label')).toHaveTextContent('New scratch thread');

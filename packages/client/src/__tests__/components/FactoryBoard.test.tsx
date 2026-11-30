@@ -7,8 +7,9 @@ import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import type { Thread } from '@funny/shared';
 import type { FactoryQueueLane, FactoryUnsavedWorktree } from '@funny/shared/contracts/factory';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
+import type { ReactElement } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -61,6 +62,7 @@ mock.module('@/lib/thread-selectors', () => ({
 }));
 mock.module('@/data/projects/hooks', () => ({
   useCanSteerProject: () => true,
+  useProjectGitHubRepoUrl: () => undefined,
   useProjects: () => [
     { id: 'p1', name: 'funny' },
     { id: 'p2', name: 'other' },
@@ -169,6 +171,19 @@ const renderBoard = (runs: FactoryQueueRun[], singleProjectId: string | null = n
       </TooltipProvider>
     </MemoryRouter>,
   );
+
+/** Renders and lets the async layout updates (scroll areas, popovers) settle inside act. */
+const renderSettled = async (ui: ReactElement) => {
+  const result = render(ui);
+  await act(async () => {});
+  return result;
+};
+
+/** Clicks a control that opens a popover, letting its positioning settle inside act. */
+const clickSettled = (target: string | HTMLElement) =>
+  act(async () => {
+    fireEvent.click(typeof target === 'string' ? screen.getByTestId(target) : target);
+  });
 
 beforeEach(() => {
   mocks.queue = [];
@@ -486,7 +501,7 @@ describe('FactoryBoard', () => {
     expect(
       retry.compareDocumentPosition(threadLink) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    fireEvent.click(retry);
+    await clickSettled(retry);
     expect(mocks.control).toHaveBeenCalledWith('retry', 'p1', 'r1');
     expect(mocks.navigate).toHaveBeenCalledTimes(1);
   });
@@ -584,7 +599,7 @@ describe('FactoryBoard', () => {
     fireEvent.keyDown(screen.getByTestId('factory-board-card-r1'), { key: 'Enter' });
     expect(mocks.navigate).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByTestId('factory-board-more-r1'));
-    fireEvent.click(await screen.findByTestId('factory-board-retry-r1'));
+    await clickSettled(await screen.findByTestId('factory-board-retry-r1'));
     expect(mocks.control).toHaveBeenCalledWith('retry', 'p1', 'r1');
     fireEvent.click(screen.getByTestId('factory-board-pr-r1'));
     expect(mocks.navigate).toHaveBeenCalledTimes(2);
@@ -815,7 +830,7 @@ describe('state dot and selection', () => {
     expect(screen.queryByTestId('factory-board-dot-triaging')).toBeNull();
   });
 
-  test('picking runs offers retry to the retryable ones and stop to the unfinished ones', () => {
+  test('picking runs offers retry to the retryable ones and stop to the unfinished ones', async () => {
     mocks.queue = [
       queueRun('broken', 'failed'),
       queueRun('busy', 'working'),
@@ -845,14 +860,14 @@ describe('state dot and selection', () => {
     expect(screen.getByTestId('factory-bulk-retry')).toHaveTextContent('Retry (1)');
     expect(screen.getByTestId('factory-bulk-stop')).toHaveTextContent('Stop (1)');
 
-    fireEvent.click(screen.getByTestId('factory-bulk-retry'));
+    await clickSettled('factory-bulk-retry');
     expect(mocks.control.mock.calls).toEqual([['retry', 'p1', 'broken']]);
     // The selection clears once the action is sent.
     expect(screen.queryByTestId('factory-bulk-actions')).toBeNull();
 
     fireEvent.click(screen.getByTestId('factory-board-select-busy'));
-    fireEvent.click(screen.getByTestId('factory-bulk-stop'));
-    fireEvent.click(screen.getByTestId('confirm-dialog-confirm'));
+    await clickSettled('factory-bulk-stop');
+    await clickSettled('confirm-dialog-confirm');
     expect(mocks.control.mock.calls.at(-1)).toEqual(['stop', 'p1', 'busy']);
   });
 
@@ -969,12 +984,12 @@ describe('time on the board', () => {
 });
 
 describe('FactoryQueueView layouts', () => {
-  test('filters apply to the board, and the layout survives a remount', () => {
+  test('filters apply to the board, and the layout survives a remount', async () => {
     mocks.queue = [
       queueRun('busy', 'working'),
       queueRun('merged', 'merged', { completedAt: recent() }),
     ];
-    const { unmount } = render(
+    const { unmount } = await renderSettled(
       <MemoryRouter>
         <TooltipProvider>
           <FactoryQueueView />
@@ -984,13 +999,13 @@ describe('FactoryQueueView layouts', () => {
     fireEvent.click(screen.getByTestId('factory-view-layout-board'));
     expect(screen.getByTestId('factory-board')).toBeTruthy();
     expect(screen.getByTestId('factory-board-card-merged')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('factory-view-active-filter'));
+    await clickSettled('factory-view-active-filter');
     fireEvent.click(screen.getByTestId('factory-view-show-active'));
     expect(screen.queryByTestId('factory-board-card-merged')).toBeNull();
     expect(screen.getByTestId('factory-board-card-busy')).toBeTruthy();
     unmount();
 
-    render(
+    await renderSettled(
       <MemoryRouter>
         <TooltipProvider>
           <FactoryQueueView />
@@ -1003,12 +1018,12 @@ describe('FactoryQueueView layouts', () => {
     );
   });
 
-  test('the analytics layout shows the figures, the filters only change the integration ones', () => {
+  test('the analytics layout shows the figures, the filters only change the integration ones', async () => {
     mocks.queue = [
       queueRun('busy', 'working', { startedAt: recent() }),
       queueRun('other', 'merged', { projectId: 'p2', startedAt: recent(), completedAt: recent() }),
     ];
-    render(
+    await renderSettled(
       <MemoryRouter initialEntries={['/factory?project=p1']}>
         <TooltipProvider>
           <FactoryQueueView />
@@ -1016,7 +1031,7 @@ describe('FactoryQueueView layouts', () => {
       </MemoryRouter>,
     );
     expect(screen.queryByTestId('factory-view-health')).toBeNull();
-    fireEvent.click(screen.getByTestId('factory-view-layout-analytics'));
+    await clickSettled('factory-view-layout-analytics');
     expect(screen.getByTestId('factory-analytics')).toBeTruthy();
     expect(screen.queryByTestId('factory-view-list')).toBeNull();
     expect(screen.getByTestId('factory-view-health-in-flight')).toHaveTextContent('1');
@@ -1024,7 +1039,7 @@ describe('FactoryQueueView layouts', () => {
     expect(screen.getByTestId('factory-metric-runs')).toHaveTextContent('1');
   });
 
-  test('a link names the filters and the layout, and changing them updates the link', () => {
+  test('a link names the filters and the layout, and changing them updates the link', async () => {
     mocks.queue = [
       queueRun('busy', 'working'),
       queueRun('broken', 'failed'),
@@ -1034,7 +1049,7 @@ describe('FactoryQueueView layouts', () => {
       return <output data-testid="location">{useLocation().search}</output>;
     }
     const search = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
-    render(
+    await renderSettled(
       <MemoryRouter initialEntries={['/factory?project=p1&status=failed&view=board']}>
         <TooltipProvider>
           <FactoryQueueView />
@@ -1047,7 +1062,7 @@ describe('FactoryQueueView layouts', () => {
     expect(screen.queryByTestId('factory-board-card-busy')).toBeNull();
     expect(screen.queryByTestId('factory-board-card-other')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('factory-view-active-filter'));
+    await clickSettled('factory-view-active-filter');
     fireEvent.click(screen.getByTestId('factory-view-show-active'));
     expect(search().get('active')).toBe('1');
     fireEvent.click(screen.getByTestId('factory-view-clear-filters'));
@@ -1088,39 +1103,39 @@ describe('FactoryQueueView lane filter', () => {
     readyToFinish: false,
   });
   const renderView = () =>
-    render(
+    renderSettled(
       <MemoryRouter>
         <TooltipProvider>
           <FactoryQueueView />
         </TooltipProvider>
       </MemoryRouter>,
     );
-  const openFilter = () => fireEvent.click(screen.getByTestId('factory-view-lane-filter'));
+  const openFilter = () => clickSettled('factory-view-lane-filter');
 
-  test('no lane anywhere: the filter is hidden', () => {
+  test('no lane anywhere: the filter is hidden', async () => {
     mocks.queue = [queueRun('busy', 'working')];
-    renderView();
+    await renderView();
     expect(screen.queryByTestId('factory-view-lane-filter')).toBeNull();
   });
 
-  test('a lane with no loaded run is an option, with its label and branch', () => {
+  test('a lane with no loaded run is an option, with its label and branch', async () => {
     mocks.queue = [queueRun('busy', 'working')];
     mocks.lanes = [lane('p1', 'auth')];
-    renderView();
-    openFilter();
+    await renderView();
+    await openFilter();
     const option = screen.getByTestId('factory-view-lane-filter-option-p1:auth');
     expect(option).toHaveTextContent('auth');
     expect(option).toHaveTextContent('lane:auth → lane/auth');
   });
 
-  test('two projects with a lane of the same name: two options, each keeping its own runs', () => {
+  test('two projects with a lane of the same name: two options, each keeping its own runs', async () => {
     mocks.queue = [
       queueRun('a1', 'working', { lane: 'auth' }),
       queueRun('a2', 'working', { lane: 'auth', projectId: 'p2' }),
     ];
     mocks.lanes = [lane('p1', 'auth'), lane('p2', 'auth')];
-    renderView();
-    openFilter();
+    await renderView();
+    await openFilter();
     expect(screen.getByTestId('factory-view-lane-filter-option-p1:auth')).toHaveTextContent(
       'auth · funny',
     );
@@ -1130,21 +1145,21 @@ describe('FactoryQueueView lane filter', () => {
   });
 
   // The lanes left the board for the "Lanes" tool dock: nothing above the columns.
-  test('the board shows no lane strip above the runs', () => {
+  test('the board shows no lane strip above the runs', async () => {
     mocks.queue = [queueRun('done', 'done')];
     mocks.lanes = [{ ...lane('p1', 'posthog'), readyToFinish: true }];
-    renderView();
+    await renderView();
     expect(screen.queryByTestId('factory-view-lane-p1:posthog')).toBeNull();
     expect(screen.queryByTestId('factory-lanes-pane')).toBeNull();
   });
 
-  test('with more than eight lanes the menu gets a search field that narrows the options', () => {
+  test('with more than eight lanes the menu gets a search field that narrows the options', async () => {
     mocks.queue = [queueRun('busy', 'working')];
     mocks.lanes = Array.from({ length: 9 }, (_, i) => lane('p1', `lane${i}`)).concat(
       lane('p1', 'payments'),
     );
-    renderView();
-    openFilter();
+    await renderView();
+    await openFilter();
     fireEvent.change(screen.getByTestId('factory-view-lane-filter-search'), {
       target: { value: 'paym' },
     });
@@ -1152,10 +1167,10 @@ describe('FactoryQueueView lane filter', () => {
     expect(screen.queryByTestId('factory-view-lane-filter-option-p1:lane0')).toBeNull();
   });
 
-  test('a few lanes: no search field', () => {
+  test('a few lanes: no search field', async () => {
     mocks.lanes = [lane('p1', 'auth')];
-    renderView();
-    openFilter();
+    await renderView();
+    await openFilter();
     expect(screen.queryByTestId('factory-view-lane-filter-search')).toBeNull();
   });
 });
@@ -1190,7 +1205,7 @@ describe('FactoryLanesPane', () => {
     readyToFinish: false,
   });
   const renderPane = (entry = '/factory') =>
-    render(
+    renderSettled(
       <MemoryRouter initialEntries={[entry]}>
         <TooltipProvider>
           <FactoryLanesPane />
@@ -1204,17 +1219,17 @@ describe('FactoryLanesPane', () => {
     mocks.finishLane.mockClear();
   });
 
-  test('no lane: an empty state', () => {
-    renderPane();
+  test('no lane: an empty state', async () => {
+    await renderPane();
     expect(screen.getByTestId('factory-lanes-empty')).toBeTruthy();
   });
 
-  test('the sync action says when the lane was last synced, or that it never was', () => {
+  test('the sync action says when the lane was last synced, or that it never was', async () => {
     mocks.lanes = [
       { ...lane('p1', 'auth'), lastSyncedAt: new Date(Date.now() - 2 * 3_600_000).toISOString() },
       lane('p1', 'payments'),
     ];
-    renderPane();
+    await renderPane();
     const synced = screen.getByTestId('factory-view-lane-sync-action-p1:auth');
     // Icon only: its name and the last sync are its label (and its tooltip), not row text.
     expect(synced).toHaveTextContent('');
@@ -1226,7 +1241,7 @@ describe('FactoryLanesPane', () => {
     expect(screen.getByTestId('factory-view-lane-p1:auth')).not.toHaveTextContent('Last sync');
   });
 
-  test('a lane branch links to GitHub, finished or not, when the repository is known', () => {
+  test('a lane branch links to GitHub, finished or not, when the repository is known', async () => {
     mocks.lanes = [
       {
         ...lane('p1', 'auth'),
@@ -1241,7 +1256,7 @@ describe('FactoryLanesPane', () => {
       },
       lane('p1', 'payments'),
     ];
-    renderPane();
+    await renderPane();
     const link = screen.getByTestId('factory-view-lane-branch-p1:auth');
     expect(link.tagName).toBe('A');
     expect(link.getAttribute('href')).toBe('https://github.com/acme/app/tree/lane/auth');
@@ -1278,7 +1293,7 @@ describe('FactoryLanesPane', () => {
         finishPrUrl: 'https://github.com/acme/app/pull/12',
       },
     ];
-    renderPane();
+    await renderPane();
 
     hoverChip(screen.getByTestId('factory-view-lane-branch-p1:auth'));
     const card = await screen.findByTestId('factory-view-lane-branch-p1:auth-detail');
@@ -1303,7 +1318,7 @@ describe('FactoryLanesPane', () => {
 
   test('a lane branch card has no GitHub link when the repository is not known', async () => {
     mocks.lanes = [lane('p1', 'payments')];
-    renderPane();
+    await renderPane();
     hoverChip(screen.getByTestId('factory-view-lane-branch-base-p1:payments'));
     expect(
       await screen.findByTestId('factory-view-lane-branch-base-p1:payments-detail'),
@@ -1311,7 +1326,7 @@ describe('FactoryLanesPane', () => {
     expect(screen.queryByTestId('factory-view-lane-branch-base-p1:payments-github')).toBeNull();
   });
 
-  test('a lane shows its base branch, its runs, its conflicts and its CI warning', () => {
+  test('a lane shows its base branch, its runs, its conflicts and its CI warning', async () => {
     mocks.lanes = [
       {
         ...lane('p1', 'auth'),
@@ -1325,7 +1340,7 @@ describe('FactoryLanesPane', () => {
       },
       lane('p1', 'docs'),
     ];
-    renderPane();
+    await renderPane();
     expect(screen.getByTestId('factory-view-lane-base-p1:auth')).toHaveTextContent('develop');
     expect(screen.getByTestId('factory-view-lane-runs-p1:auth')).toHaveTextContent(
       '2 open · 5 merged',
@@ -1347,20 +1362,20 @@ describe('FactoryLanesPane', () => {
     expect(rows[0]?.getAttribute('data-testid')).toBe('factory-view-lane-p1:auth');
   });
 
-  test('a lane whose conflict check could not run says so', () => {
+  test('a lane whose conflict check could not run says so', async () => {
     mocks.lanes = [{ ...lane('p1', 'auth'), conflictsNote: 'git is too old on the runner' }];
-    renderPane();
+    await renderPane();
     expect(screen.getByTestId('factory-view-lane-conflicts-note-p1:auth')).toHaveTextContent(
       'Conflicts not checked',
     );
   });
 
-  test('a lane being synced links to its sync thread', () => {
+  test('a lane being synced links to its sync thread', async () => {
     mocks.lanes = [
       { ...lane('p1', 'auth'), syncState: 'needs_human', syncThreadId: 't-sync', syncAttempts: 3 },
       { ...lane('p1', 'docs'), syncThreadId: 't-old' },
     ];
-    renderPane();
+    await renderPane();
     const link = screen.getByTestId('factory-view-lane-sync-thread-p1:auth');
     expect(link.getAttribute('aria-label')).toContain('Open the sync thread');
     expect(link.getAttribute('aria-label')).toContain('Attempt 3');
@@ -1370,7 +1385,7 @@ describe('FactoryLanesPane', () => {
 
   test('a lane at rest is listed too, and can be synced with its base', async () => {
     mocks.lanes = [lane('p1', 'auth')];
-    renderPane();
+    await renderPane();
     const row = screen.getByTestId('factory-view-lane-p1:auth');
     expect(row).toHaveTextContent('lane/auth');
     expect(screen.getByTestId('factory-view-lane-sync-state-p1:auth')).toHaveTextContent('Idle');
@@ -1396,7 +1411,7 @@ describe('FactoryLanesPane', () => {
         syncError: 'The checks of the sync pull request #2161 fail (Semgrep).',
       },
     ];
-    renderPane();
+    await renderPane();
     const row = screen.getByTestId('factory-view-lane-p1:posthog');
     expect(row).toHaveTextContent('Sync needs attention');
     expect(row).toHaveTextContent('The checks of the sync pull request #2161 fail (Semgrep).');
@@ -1408,7 +1423,7 @@ describe('FactoryLanesPane', () => {
     await waitFor(() => expect(mocks.syncLane).toHaveBeenCalledWith('p1', 'posthog'));
   });
 
-  test('a sync under way or waiting for a GitHub limit has no sync button (the factory re-runs it)', () => {
+  test('a sync under way or waiting for a GitHub limit has no sync button (the factory re-runs it)', async () => {
     mocks.lanes = [
       {
         ...lane('p1', 'posthog'),
@@ -1417,7 +1432,7 @@ describe('FactoryLanesPane', () => {
         syncError: 'GitHub Actions budget exhausted: the checks cannot run.',
       },
     ];
-    renderPane();
+    await renderPane();
     expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
       'Waiting for GitHub',
     );
@@ -1426,7 +1441,7 @@ describe('FactoryLanesPane', () => {
 
   test('a lane whose runs all ended is ready to merge, with the button that opens its final pull request', async () => {
     mocks.lanes = [{ ...lane('p1', 'posthog'), readyToFinish: true }];
-    renderPane();
+    await renderPane();
     expect(screen.getByTestId('factory-view-lane-sync-state-p1:posthog')).toHaveTextContent(
       'Ready to merge',
     );
@@ -1434,7 +1449,7 @@ describe('FactoryLanesPane', () => {
     await waitFor(() => expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog'));
   });
 
-  test('a lane with its final pull request open links to it, with no button to open another', () => {
+  test('a lane with its final pull request open links to it, with no button to open another', async () => {
     mocks.lanes = [
       {
         ...lane('p1', 'posthog'),
@@ -1442,7 +1457,7 @@ describe('FactoryLanesPane', () => {
         finishPrUrl: 'https://github.com/o/r/pull/2180',
       },
     ];
-    renderPane();
+    await renderPane();
     expect(screen.getByTestId('factory-view-lane-finish-pr-p1:posthog')).toHaveAttribute(
       'href',
       'https://github.com/o/r/pull/2180',
@@ -1450,9 +1465,9 @@ describe('FactoryLanesPane', () => {
     expect(screen.queryByTestId('factory-view-lane-finish-action-p1:posthog')).toBeNull();
   });
 
-  test('a finished lane is listed last, with no actions', () => {
+  test('a finished lane is listed last, with no actions', async () => {
     mocks.lanes = [{ ...lane('p1', 'old'), state: 'finished' }, lane('p1', 'auth')];
-    renderPane();
+    await renderPane();
     const rows = screen.getAllByTestId(/^factory-view-lane-p1:/);
     expect(rows.map((r) => r.dataset.testid)).toEqual([
       'factory-view-lane-p1:auth',
@@ -1461,9 +1476,9 @@ describe('FactoryLanesPane', () => {
     expect(screen.queryByTestId('factory-view-lane-sync-action-p1:old')).toBeNull();
   });
 
-  test('the list follows the project scope: a lane of a project out of scope is not shown', () => {
+  test('the list follows the project scope: a lane of a project out of scope is not shown', async () => {
     mocks.lanes = [lane('p1', 'auth'), lane('p2', 'posthog')];
-    renderPane('/factory?projects=p1');
+    await renderPane('/factory?projects=p1');
     expect(screen.getByTestId('factory-view-lane-p1:auth')).toBeTruthy();
     expect(screen.queryByTestId('factory-view-lane-p2:posthog')).toBeNull();
   });

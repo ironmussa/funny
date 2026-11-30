@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { mockT } from '../helpers/mock-i18n';
@@ -120,7 +120,9 @@ describe('WorktreeSettings refresh', () => {
 
     // A refresh that never answers: the list stays, no full-pane loading state.
     mockListWorktrees.mockReturnValueOnce(new Promise(() => {}));
-    fireEvent.click(screen.getByTestId('worktree-settings-refresh'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('worktree-settings-refresh'));
+    });
 
     expect(screen.getByText('master')).toBeInTheDocument();
     expect(screen.queryByTestId('worktree-settings-loading')).not.toBeInTheDocument();

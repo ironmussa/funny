@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { advanceTimersByTimeAsync, waitFor } from '@funny/test-kit';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor as rtlWaitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import type { FactorySettings } from '@/lib/api/factory';
@@ -64,7 +64,7 @@ describe('factory settings read', () => {
   test('a failed read is reported as failed, not as "no factory"', async () => {
     api.getSettings.mockReturnValue(down());
     const { result } = renderHook(() => useSettingsState());
-    await waitFor(() => expect(result.current.failed).toBe(true));
+    await rtlWaitFor(() => expect(result.current.failed).toBe(true));
     expect(result.current.settings).toBeUndefined();
   });
 
@@ -72,10 +72,10 @@ describe('factory settings read', () => {
     vi.useFakeTimers();
     api.getSettings.mockReturnValueOnce(down()).mockReturnValue(okAsync(settings));
     const { result } = renderHook(() => useSettingsState());
-    await waitFor(() => expect(result.current.failed).toBe(true));
+    await act(() => waitFor(() => expect(result.current.failed).toBe(true)));
 
     await act(() => advanceTimersByTimeAsync(FACTORY_SETTINGS_RETRY_MS));
-    await waitFor(() => expect(result.current.settings).toEqual(settings));
+    await act(() => waitFor(() => expect(result.current.settings).toEqual(settings)));
     expect(result.current.failed).toBe(false);
   });
 
@@ -83,7 +83,7 @@ describe('factory settings read', () => {
     vi.useFakeTimers();
     api.getSettings.mockReturnValue(okAsync(null));
     const { result } = renderHook(() => useSettingsState());
-    await waitFor(() => expect(result.current.settings).toBeNull());
+    await act(() => waitFor(() => expect(result.current.settings).toBeNull()));
 
     await act(() => advanceTimersByTimeAsync(FACTORY_SETTINGS_RETRY_MS * 3));
     expect(api.getSettings).toHaveBeenCalledTimes(1);
@@ -92,7 +92,7 @@ describe('factory settings read', () => {
   test('retryFactorySettings reads them again at once', async () => {
     api.getSettings.mockReturnValueOnce(down()).mockReturnValue(okAsync(settings));
     const { result } = renderHook(() => useSettingsState());
-    await waitFor(() => expect(result.current.failed).toBe(true));
+    await rtlWaitFor(() => expect(result.current.failed).toBe(true));
 
     await act(() => retryFactorySettings('p1'));
     expect(result.current.settings).toEqual(settings);

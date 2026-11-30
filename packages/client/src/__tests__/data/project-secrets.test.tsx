@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { deleteProjectSecret, setProjectSecret } from '@/data/project-secrets/actions';
@@ -40,13 +40,15 @@ describe('project secrets (project-secrets)', () => {
 
     api.setProjectSecret.mockReturnValue(okAsync(secret()));
     api.listProjectSecrets.mockReturnValue(okAsync([secret()]));
-    const saved = await setProjectSecret({
-      projectId: 'p1',
-      scope: 'project',
-      name: 'API_KEY',
-      value: 'v',
-      allowInSandbox: false,
-    });
+    const saved = await act(() =>
+      setProjectSecret({
+        projectId: 'p1',
+        scope: 'project',
+        name: 'API_KEY',
+        value: 'v',
+        allowInSandbox: false,
+      }),
+    );
 
     expect(saved.isOk()).toBe(true);
     await waitFor(() => expect(result.current).toEqual([secret()]));
@@ -61,13 +63,15 @@ describe('project secrets (project-secrets)', () => {
     api.setProjectSecret.mockReturnValue(
       errAsync({ type: 'BAD_REQUEST', message: 'This name is reserved' }),
     );
-    const refused = await setProjectSecret({
-      projectId: 'p1',
-      scope: 'project',
-      name: 'NODE_OPTIONS',
-      value: 'v',
-      allowInSandbox: false,
-    });
+    const refused = await act(() =>
+      setProjectSecret({
+        projectId: 'p1',
+        scope: 'project',
+        name: 'NODE_OPTIONS',
+        value: 'v',
+        allowInSandbox: false,
+      }),
+    );
 
     expect(refused.isErr() && refused.error.message).toBe('This name is reserved');
     expect(api.listProjectSecrets).toHaveBeenCalledTimes(1);
@@ -81,7 +85,7 @@ describe('project secrets (project-secrets)', () => {
 
     api.deleteProjectSecret.mockReturnValue(okAsync({ ok: true }));
     api.listProjectSecrets.mockReturnValue(okAsync([]));
-    expect((await deleteProjectSecret('p1', 's1')).isOk()).toBe(true);
+    expect((await act(() => deleteProjectSecret('p1', 's1'))).isOk()).toBe(true);
 
     expect(api.deleteProjectSecret).toHaveBeenCalledWith('p1', 's1');
     await waitFor(() => expect(result.current).toEqual([]));

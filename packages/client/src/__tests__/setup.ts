@@ -1,7 +1,30 @@
 import '@testing-library/jest-dom';
-import { afterAll, afterEach, vi } from 'bun:test';
+import { afterAll, afterEach, beforeEach, vi } from 'bun:test';
 
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
+
+// `findBy*` / `waitFor` give up after 1 s by default. Under `bun test --parallel`
+// (the pre-push hook) a loaded machine runs past that, and a different file fails
+// each time (EditFileCard's diff loads took 1.3 s). A wait that succeeds returns
+// as soon as it does, so only a test that would fail anyway waits longer.
+configure({ asyncUtilTimeout: 5_000 });
+
+// These tests need one global per test file: `mock.module` replaces a module for
+// the whole process, so in a shared run a file sees the mocks of the files before
+// it and fails for reasons that are not its own (11 of 134 tests in one such run).
+// `bun test --parallel` (the package's `test` script) and `bun test --isolate` give
+// each file a fresh global, where this preload runs again. bunfig cannot turn
+// isolation on, so a plain `bun test a.test.ts b.test.ts` is stopped here instead.
+const testFilesInThisGlobal = new Set<string>();
+beforeEach(() => {
+  testFilesInThisGlobal.add(Bun.main);
+  if (testFilesInThisGlobal.size > 1) {
+    throw new Error(
+      'Several client test files share one global, so their mock.module calls leak into each other. ' +
+        'Run them with `bun test --isolate <files>` or `bun run test` (which uses --parallel).',
+    );
+  }
+});
 
 // Polyfill requestIdleCallback / cancelIdleCallback (not in jsdom). Backed by a
 // near-zero setTimeout so idle-deferred work (sidebar git status, MCP server

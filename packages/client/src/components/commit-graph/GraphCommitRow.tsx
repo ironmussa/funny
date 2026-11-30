@@ -690,6 +690,38 @@ interface GraphCommitRefsLineProps extends Pick<
   syncMarkers: ReactNode;
 }
 
+/** What follows a chip on the refs line: the sync widget on the first chip, the branch's PR once. */
+function refLineTrailing(
+  gitRef: CommitRowRefs['foldedRefs'][number],
+  {
+    foldedRefs,
+    prOwner,
+    prProjectId,
+    syncMarkers,
+  }: Pick<GraphCommitRefsLineProps, 'foldedRefs' | 'prOwner' | 'prProjectId' | 'syncMarkers'>,
+): ReactNode {
+  const markers = gitRef === foldedRefs[0] ? syncMarkers : null;
+  // Each pull request sits on the line of its branch, once: a folded
+  // pair or two refs of one PR show it on the first.
+  const pr = gitRef.pullRequest;
+  if (!pr || prOwner.get(pullRequestKey(pr)) !== gitRef) return markers;
+  return (
+    <>
+      {markers}
+      <PRBadge
+        prNumber={pr.number}
+        prState={pr.state}
+        prUrl={pr.url}
+        projectId={prProjectId}
+        // The same PR chip as the factory board cards (`FactoryRunCard`).
+        variant="chip"
+        className="shrink-0"
+        data-testid={`graph-pr-badge-${pr.number}`}
+      />
+    </>
+  );
+}
+
 /** The branch/tag chips and PR badges on their own line above the commit title. */
 function GraphCommitRefsLine({
   foldedRefs,
@@ -731,28 +763,9 @@ function GraphCommitRefsLine({
         color={color}
         searchQuery={searchQuery}
         threadBranch={threadBranch}
-        trailing={(gitRef) => {
-          const markers = gitRef === foldedRefs[0] ? syncMarkers : null;
-          // Each pull request sits on the line of its branch, once: a folded
-          // pair or two refs of one PR show it on the first.
-          const pr = gitRef.pullRequest;
-          if (!pr || prOwner.get(pullRequestKey(pr)) !== gitRef) return markers;
-          return (
-            <>
-              {markers}
-              <PRBadge
-                prNumber={pr.number}
-                prState={pr.state}
-                prUrl={pr.url}
-                projectId={prProjectId}
-                // The same PR chip as the factory board cards (`FactoryRunCard`).
-                variant="chip"
-                className="shrink-0"
-                data-testid={`graph-pr-badge-${pr.number}`}
-              />
-            </>
-          );
-        }}
+        trailing={(gitRef) =>
+          refLineTrailing(gitRef, { foldedRefs, prOwner, prProjectId, syncMarkers })
+        }
         onFocusBranch={onFocusBranch}
         onPushBranch={onPushBranch}
         onPullCurrentBranch={onPullCurrentBranch}

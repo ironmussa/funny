@@ -30,6 +30,16 @@ mock.module('@/lib/api/system', () => {
   };
 });
 
+// The project's execution-profile binding loads on mount; answer it instead of
+// letting the request leave the test.
+mock.module('@/lib/api/agent-execution-profiles', () => ({
+  agentExecutionProfilesApi: {
+    getProjectAgentProfileBinding: vi.fn((projectId: string) =>
+      okAsync({ projectId, profile: null }),
+    ),
+  },
+}));
+
 mock.module('@/components/ui/toast', () => ({
   toast: { warning: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }));

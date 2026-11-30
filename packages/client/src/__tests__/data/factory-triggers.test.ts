@@ -4,8 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
-import { waitFor } from '@funny/test-kit';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import type { FactoryTrigger } from '@/lib/api/factory';

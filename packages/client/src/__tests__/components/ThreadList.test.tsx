@@ -2,6 +2,7 @@ import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
 import type { GitStatusInfo, Thread } from '@funny/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { errAsync, okAsync } from 'neverthrow';
 
 import { ThreadList } from '@/components/sidebar/ThreadList';
 import { seedGitStatus } from '@/data/git-status/testing';
@@ -17,6 +18,39 @@ import { seedThreads } from '../helpers/seed-thread-state';
 
 const mockNavigate = vi.fn();
 const mockEnsureBranch = vi.fn().mockResolvedValue(true);
+
+// The list loads the project's git statuses on mount; the tests seed them instead.
+const actualLibApiGit = { ...(await import('@/lib/api/git')) };
+mock.module('@/lib/api/git', () => ({
+  ...actualLibApiGit,
+  gitApi: {
+    ...actualLibApiGit.gitApi,
+    getGitStatuses: vi.fn(() => okAsync({ statuses: [] })),
+  },
+}));
+
+// Selecting a row loads its thread, events and the project's branches; answer them
+// here instead of letting the requests leave the test.
+const offline = () => errAsync({ type: 'INTERNAL' as const, message: 'offline in tests' });
+const actualLibApi = { ...(await import('@/lib/api')) };
+mock.module('@/lib/api', () => ({
+  ...actualLibApi,
+  api: {
+    ...actualLibApi.api,
+    getThread: vi.fn(offline),
+    getThreadEvents: vi.fn(offline),
+  },
+}));
+const actualLibApiProjects = { ...(await import('@/lib/api/projects')) };
+mock.module('@/lib/api/projects', () => ({
+  ...actualLibApiProjects,
+  projectsApi: {
+    ...actualLibApiProjects.projectsApi,
+    listBranches: vi.fn(() =>
+      okAsync({ branches: [], remoteBranches: [], defaultBranch: 'main', currentBranch: 'main' }),
+    ),
+  },
+}));
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({

@@ -7,6 +7,8 @@ import {
   ToolContentArea,
 } from '@/components/tool-cards/MobileContentPreview';
 
+import { flushAsyncUpdates } from '../helpers/render';
+
 const viewport = (() => ({ mobile: true }))();
 mock.module('@/hooks/use-mobile', () => ({ useIsMobile: () => viewport.mobile }));
 mock.module('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -39,9 +41,10 @@ describe('mobile thread content', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'tools.closeViewer' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByTestId('mobile-content-preview')).toBe(preview);
+    await flushAsyncUpdates();
   });
 
-  test('uses the specialized diff viewer when provided', () => {
+  test('uses the specialized diff viewer when provided', async () => {
     const onExpand = vi.fn();
     render(
       <MobileContentPreview label="View full diff" onExpand={onExpand}>
@@ -51,9 +54,10 @@ describe('mobile thread content', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View full diff' }));
     expect(onExpand).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('retains desktop scrolling and has no mobile controls', () => {
+  test('retains desktop scrolling and has no mobile controls', async () => {
     viewport.mobile = false;
     const { container } = render(
       <ToolContentArea viewportProps={{ className: 'max-h-[50vh]' }}>
@@ -64,5 +68,6 @@ describe('mobile thread content', () => {
       'max-h-[50vh]',
     );
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 });

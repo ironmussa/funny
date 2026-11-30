@@ -2,6 +2,8 @@ import { describe, expect, test, mock } from 'bun:test';
 
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { flushAsyncUpdates } from '../helpers/render';
+
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => key,
@@ -38,7 +40,7 @@ mock.module('@/components/tool-cards/dispatch', () => ({
 const { ToolCallCard } = await import('@/components/ToolCallCard');
 
 describe('ToolCallCard', () => {
-  test('suppresses ProviderError output when it duplicates the input error', () => {
+  test('suppresses ProviderError output when it duplicates the input error', async () => {
     const providerError =
       '**Provider stderr:** \u001b[2m2026-07-09T02:17:01.652760Z\u001b[0m \u001b[31mERROR\u001b[0m invalid_token';
 
@@ -56,9 +58,10 @@ describe('ToolCallCard', () => {
     expect(screen.queryByText('tools.output')).not.toBeInTheDocument();
     expect(container.textContent).not.toContain('\u001b[');
     expect(container.innerHTML).toContain('color');
+    await flushAsyncUpdates();
   });
 
-  test('keeps ProviderError output when it adds distinct details', () => {
+  test('keeps ProviderError output when it adds distinct details', async () => {
     const providerError =
       '**Provider stderr:** \u001b[2m2026-07-09T02:17:01.652760Z\u001b[0m \u001b[31mERROR\u001b[0m invalid_token';
 
@@ -74,9 +77,10 @@ describe('ToolCallCard', () => {
 
     expect(screen.getByText('tools.output')).toBeInTheDocument();
     expect(screen.getByText(/Retry failed after refresh/)).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('does not crash when the summary resolves to a non-string value', () => {
+  test('does not crash when the summary resolves to a non-string value', async () => {
     // `getSummary`'s `as string` casts are unsafe: an MCP tool can supply a
     // non-string field (here a number), which reaches the summary untouched.
     // Stripping ANSI must not call `.replace` on it and blow up the thread view.
@@ -85,5 +89,6 @@ describe('ToolCallCard', () => {
     ).not.toThrow();
 
     expect(screen.getByText('12345')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 });

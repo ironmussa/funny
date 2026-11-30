@@ -1,14 +1,40 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, vi } from 'bun:test';
 
 import { renderHook, waitFor } from '@testing-library/react';
+import { errAsync } from 'neverthrow';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 
 import { buildThreadWithMessages } from '@/data/threads/testing';
 import { useRouteSync } from '@/hooks/use-route-sync';
+import { api } from '@/lib/api';
+import { gitApi } from '@/lib/api/git';
+import { projectsApi } from '@/lib/api/projects';
+import { threadsApi } from '@/lib/api/threads';
 import { useProjectStore } from '@/stores/project-store';
 import { getUrlThreadId, useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
+
+import { flushAsyncUpdates } from '../helpers/render';
+
+// Selecting a project loads its threads, branches and git status; none of that
+// is under test here, so keep it off the network.
+const apiSpies: Array<{ mockRestore: () => void }> = [];
+function stubProjectLoads() {
+  const unreachable = () =>
+    errAsync({ type: 'INTERNAL', message: 'not reachable in tests' } as never);
+  apiSpies.push(
+    spyOn(api, 'listThreads').mockImplementation(unreachable),
+    spyOn(api, 'listBranches').mockImplementation(unreachable),
+    spyOn(api, 'getGitStatuses').mockImplementation(unreachable),
+    spyOn(threadsApi, 'listThreads').mockImplementation(unreachable),
+    spyOn(projectsApi, 'listBranches').mockImplementation(unreachable),
+    spyOn(gitApi, 'getGitStatuses').mockImplementation(unreachable),
+  );
+}
+function restoreProjectLoads() {
+  for (const spy of apiSpies.splice(0)) spy.mockRestore();
+}
 
 function wrapperFor(route: string) {
   return ({ children }: { children: ReactNode }) => (
@@ -24,8 +50,14 @@ describe('useRouteSync — URL thread id mirror', () => {
   beforeEach(() => {
     useProjectStore.setState({ initialized: true });
     useThreadStore.setState({ selectThread: vi.fn().mockResolvedValue(undefined) });
+    stubProjectLoads();
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(async () => {
+    // Let the loads the render started reach the stubs before they are removed.
+    await flushAsyncUpdates();
+    restoreProjectLoads();
+    vi.restoreAllMocks();
+  });
 
   test('mirrors a project thread route into the store layer', () => {
     renderHook(() => useRouteSync(), { wrapper: wrapperFor('/projects/p1/threads/T123') });

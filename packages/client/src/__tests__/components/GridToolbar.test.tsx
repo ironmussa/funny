@@ -31,7 +31,7 @@ function renderToolbar() {
 
 describe('GridToolbar', () => {
   afterEach(() => {
-    useGridToolbarSlot.setState({ element: null });
+    act(() => useGridToolbarSlot.setState({ element: null }));
     document.querySelectorAll('[data-testid="slot"]').forEach((el) => el.remove());
   });
 

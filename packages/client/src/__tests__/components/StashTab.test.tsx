@@ -7,7 +7,7 @@ import { stashBranch, type UseStashStateResult } from '@/hooks/use-stash-state';
 import { listRowClassName } from '@/lib/list-row-styles';
 
 import { mockT } from '../helpers/mock-i18n';
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }),
@@ -45,8 +45,8 @@ function stashState(overrides: Partial<UseStashStateResult> = {}): UseStashState
   };
 }
 
-function renderStash(overrides?: Partial<UseStashStateResult>) {
-  return renderWithProviders(
+async function renderStash(overrides?: Partial<UseStashStateResult>) {
+  const view = renderWithProviders(
     <StashTab
       stash={stashState(overrides)}
       currentBranch="main"
@@ -54,6 +54,8 @@ function renderStash(overrides?: Partial<UseStashStateResult>) {
       onRequestDrop={vi.fn()}
     />,
   );
+  await flushAsyncUpdates();
+  return view;
 }
 
 async function openStashMenu(idx: string) {
@@ -63,7 +65,7 @@ async function openStashMenu(idx: string) {
 
 describe('StashTab rows', () => {
   test("use the shared list row; the ⋮ menu takes the date's place on hover", async () => {
-    renderStash();
+    await renderStash();
 
     const row = screen.getByTestId('stash-entry-0');
     for (const cls of listRowClassName.split(' ')) expect(row).toHaveClass(cls);
@@ -87,8 +89,8 @@ describe('StashTab rows', () => {
     expect(screen.getByTestId('stash-drop-0')).toBeInTheDocument();
   });
 
-  test('keeps the ⋮ on screen with a spinner while an action works', () => {
-    renderStash({ stashDropInProgress: '0' });
+  test('keeps the ⋮ on screen with a spinner while an action works', async () => {
+    await renderStash({ stashDropInProgress: '0' });
 
     const trigger = screen.getByTestId('stash-menu-0');
     expect(trigger.querySelector('.animate-spin')).not.toBeNull();
@@ -107,6 +109,7 @@ describe('StashTab rows', () => {
         onRequestDrop={onRequestDrop}
       />,
     );
+    await flushAsyncUpdates();
 
     fireEvent.click(await openStashMenu('0'));
     expect(onPop).toHaveBeenCalledTimes(1);
@@ -122,6 +125,7 @@ describe('StashTab rows', () => {
     renderWithProviders(
       <StashTab stash={stashState()} currentBranch="main" isAgentRunning onRequestDrop={vi.fn()} />,
     );
+    await flushAsyncUpdates();
 
     const pop = await openStashMenu('0');
     expect(pop).toHaveAttribute('data-disabled');
@@ -136,10 +140,10 @@ describe('StashTab other branches', () => {
     createdAt: Date.now(),
   };
 
-  test('lists every stash in one list, marking the current branch with a chip', () => {
+  test('lists every stash in one list, marking the current branch with a chip', async () => {
     const mine = { index: 'stash@{0}', message: 'On main: wip', createdAt: Date.now() };
     const theirs = { ...other, index: 'stash@{1}' };
-    renderStash({
+    await renderStash({
       stashEntries: [mine, theirs],
       filteredStashEntries: [mine],
       otherBranchStashGroups: [{ branch: 'feat/x', entries: [theirs] }],
@@ -162,7 +166,7 @@ describe('StashTab other branches', () => {
 
   test('cannot pop a stash made on another branch, even the latest', async () => {
     const onPop = vi.fn(async () => {});
-    renderStash({
+    await renderStash({
       handleStashPop: onPop,
       stashEntries: [other],
       filteredStashEntries: [],
@@ -178,8 +182,8 @@ describe('StashTab other branches', () => {
     expect(screen.getByTestId('stash-drop-0')).not.toHaveAttribute('data-disabled');
   });
 
-  test('shows the plain empty state when there are no stashes at all', () => {
-    renderStash({ stashEntries: [], filteredStashEntries: [] });
+  test('shows the plain empty state when there are no stashes at all', async () => {
+    await renderStash({ stashEntries: [], filteredStashEntries: [] });
 
     expect(screen.queryByTestId('stash-list')).not.toBeInTheDocument();
     expect(screen.getByText('No stashed changes on main')).toBeInTheDocument();
@@ -187,7 +191,7 @@ describe('StashTab other branches', () => {
 });
 
 describe('stashBranch', () => {
-  test('reads the branch from both stash message forms', () => {
+  test('reads the branch from both stash message forms', async () => {
     expect(stashBranch('On main: wip')).toBe('main');
     expect(stashBranch('WIP on feat/x: abc123 msg')).toBe('feat/x');
     expect(stashBranch('autostash')).toBeNull();
@@ -195,24 +199,24 @@ describe('stashBranch', () => {
 });
 
 describe('StashTab toolbar', () => {
-  test('refresh re-reads the stash list and the count shows every stash', () => {
+  test('refresh re-reads the stash list and the count shows every stash', async () => {
     const refreshStashList = vi.fn(async () => {});
-    renderStash({ refreshStashList });
+    await renderStash({ refreshStashList });
 
     expect(screen.getByTestId('stash-count')).toHaveTextContent('review.toolbarCount.stashes:1');
     fireEvent.click(screen.getByTestId('stash-refresh'));
     expect(refreshStashList).toHaveBeenCalledTimes(1);
   });
 
-  test('keeps the toolbar when there are no stashes', () => {
-    renderStash({ stashEntries: [], filteredStashEntries: [] });
+  test('keeps the toolbar when there are no stashes', async () => {
+    await renderStash({ stashEntries: [], filteredStashEntries: [] });
 
     expect(screen.getByTestId('stash-refresh')).toBeInTheDocument();
     expect(screen.getByTestId('stash-count')).toHaveTextContent('review.toolbarCount.stashes:0');
   });
 
-  test('disables refresh while the list loads', () => {
-    renderStash({ stashListLoading: true });
+  test('disables refresh while the list loads', async () => {
+    await renderStash({ stashListLoading: true });
     expect(screen.getByTestId('stash-refresh')).toBeDisabled();
   });
 });

@@ -4,6 +4,15 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { err } from 'neverthrow';
 import { MemoryRouter } from 'react-router-dom';
 
+mock.module('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: string | { defaultValue?: string }) =>
+      typeof opts === 'string' ? opts : (opts?.defaultValue ?? key),
+    i18n: { language: 'en' },
+  }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
+
 const mocks = (() => ({ analyticsOverview: vi.fn(), analyticsTimeline: vi.fn() }))();
 mock.module('@/lib/api', () => ({
   api: { analyticsOverview: mocks.analyticsOverview, analyticsTimeline: mocks.analyticsTimeline },

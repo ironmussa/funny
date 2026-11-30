@@ -11,6 +11,8 @@ interface PluginBuild {
 // The client's tsconfig has no Bun globals; this file only runs under bun test.
 interface BunPluginHost {
   plugin(p: { name: string; setup(build: PluginBuild): void }): void;
+  /** The test file running now (`setup.ts` checks each file has its own global). */
+  readonly main: string;
 }
 declare const Bun: BunPluginHost;
 

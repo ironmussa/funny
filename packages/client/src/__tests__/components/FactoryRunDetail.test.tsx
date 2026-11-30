@@ -24,6 +24,8 @@ const mocks = ((): {
 
 mock.module('@/data/factory/hooks', () => ({
   useFactoryQueueRuns: () => mocks.queue,
+  useFactoryQueueLanes: () => [],
+  usePendingApprovalRequestOfRun: () => null,
   useFactorySettings: (projectId: string) =>
     mocks.incidents[projectId] ? { incident: mocks.incidents[projectId] } : null,
 }));
@@ -32,6 +34,7 @@ mock.module('@/lib/thread-selectors', () => ({
 }));
 mock.module('@/data/projects/hooks', () => ({
   useCanSteerProject: () => true,
+  useProjectGitHubRepoUrl: () => undefined,
   useProjects: () => [{ id: 'p1', name: 'funny' }],
 }));
 mock.module('@/data/factory/actions', () => ({
@@ -95,8 +98,9 @@ function LocationProbe() {
   }, [current]);
   return null;
 }
-const renderView = (url: string) =>
-  render(
+/** Renders, then lets the async layout updates (scroll areas, popovers) settle inside act. */
+const renderView = async (url: string) => {
+  const view = render(
     <MemoryRouter initialEntries={[url]}>
       <TooltipProvider>
         <FactoryQueueView />
@@ -104,6 +108,9 @@ const renderView = (url: string) =>
       </TooltipProvider>
     </MemoryRouter>,
   );
+  await act(async () => {});
+  return view;
+};
 
 beforeEach(() => {
   mocks.queue = [];
@@ -347,7 +354,7 @@ describe('the spec tab (openspec factory-spec-stage)', () => {
     expect(screen.queryByTestId('factory-spec-approve')).toBeNull();
   });
 
-  test('a draft is approved naming the revision shown', () => {
+  test('a draft is approved naming the revision shown', async () => {
     mocks.approveSpec = vi.fn();
     renderBody(
       queueRun({
@@ -359,7 +366,9 @@ describe('the spec tab (openspec factory-spec-stage)', () => {
     expect(screen.getByTestId('factory-spec-decisions')).toHaveTextContent(
       'Where does it live? — In the user menu',
     );
-    fireEvent.click(screen.getByTestId('factory-spec-approve'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('factory-spec-approve'));
+    });
     expect(mocks.approveSpec).toHaveBeenCalledWith('p1', expect.any(String), 3);
   });
 
@@ -465,7 +474,7 @@ describe('the step timeline', () => {
 describe('the run search parameter', () => {
   test('a link to a listed run opens its panel; closing removes the parameter', async () => {
     mocks.queue = [queueRun({ id: 'r1', state: 'working' })];
-    renderView('/factory?run=r1');
+    await renderView('/factory?run=r1');
     expect(await screen.findByTestId('factory-run-detail')).toBeTruthy();
     fireEvent.keyDown(screen.getByTestId('factory-run-detail'), { key: 'Escape' });
     await waitFor(() => expect(location).toBe('/factory'));
@@ -473,20 +482,20 @@ describe('the run search parameter', () => {
 
   test('a run that is not listed opens nothing and the parameter goes away', async () => {
     mocks.queue = [queueRun({ id: 'r1' })];
-    renderView('/factory?run=gone');
+    await renderView('/factory?run=gone');
     await waitFor(() => expect(location).toBe('/factory'));
     expect(screen.queryByTestId('factory-run-detail')).toBeNull();
   });
 
-  test('while the runs load, the parameter is kept', () => {
+  test('while the runs load, the parameter is kept', async () => {
     mocks.queue = undefined;
-    renderView('/factory?run=r1');
+    await renderView('/factory?run=r1');
     expect(location).toBe('/factory?run=r1');
   });
 
   test('the list row details button opens the panel, and the panel follows the run', async () => {
     mocks.queue = [queueRun({ id: 'r1', state: 'reviewing' })];
-    const view = renderView('/factory');
+    const view = await renderView('/factory');
     fireEvent.click(screen.getByTestId('factory-view-details-r1'));
     expect(await screen.findByTestId('factory-run-detail-state')).toHaveTextContent('In review');
     expect(location).toBe('/factory?run=r1');
@@ -506,21 +515,23 @@ describe('the run search parameter', () => {
 });
 
 describe('the analytics layout', () => {
-  test('the list header shows no health figures', () => {
+  test('the list header shows no health figures', async () => {
     mocks.queue = [queueRun({ id: 'a', state: 'working' })];
-    renderView('/factory?view=list');
+    await renderView('/factory?view=list');
     expect(screen.queryByTestId('factory-view-health')).toBeNull();
     expect(screen.queryByTestId('factory-metrics')).toBeNull();
   });
 
-  test('its health figures cover every listed run, whatever the filters', () => {
+  test('its health figures cover every listed run, whatever the filters', async () => {
     mocks.queue = [
       queueRun({ id: 'a', state: 'working' }),
       queueRun({ id: 'b', state: 'failed', projectId: 'p2' }),
     ];
-    renderView('/factory?view=analytics');
+    await renderView('/factory?view=analytics');
     expect(screen.getByTestId('factory-view-health-in-flight')).toHaveTextContent('1');
-    fireEvent.click(screen.getByTestId('factory-view-active-filter'));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('factory-view-active-filter'));
+    });
     fireEvent.click(screen.getByTestId('factory-view-show-active'));
     fireEvent.change(screen.getByTestId('factory-view-search-input'), {
       target: { value: '#999' },
@@ -530,7 +541,7 @@ describe('the analytics layout', () => {
     expect(screen.getByTestId('factory-view-health-first-pass')).toHaveTextContent('—');
   });
 
-  test('a banner for the project whose factory has an open incident, none for the other', () => {
+  test('a banner for the project whose factory has an open incident, none for the other', async () => {
     mocks.queue = [queueRun({ id: 'a' }), queueRun({ id: 'b', projectId: 'p2' })];
     mocks.incidents = {
       p2: {
@@ -550,7 +561,7 @@ describe('the analytics layout', () => {
         },
       },
     };
-    renderView('/factory');
+    await renderView('/factory');
     expect(screen.queryByTestId('factory-view-incident-p1')).toBeNull();
     const banner = screen.getByTestId('factory-view-incident-p2');
     expect(banner).toHaveTextContent('main');

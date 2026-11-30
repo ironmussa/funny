@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test, vi, mock } from 'bun:test';
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
@@ -47,11 +47,23 @@ mock.module('@/stores/auth-store', () => ({
 }));
 
 import { PreferencesContent } from '@/components/general-settings/PreferencesContent';
+import { systemApi } from '@/lib/api/system';
 import { useSettingsStore } from '@/stores/settings-store';
+
+const desktopSpies: Array<{ mockRestore: () => void }> = [];
+
+afterEach(() => {
+  for (const spy of desktopSpies.splice(0)) spy.mockRestore();
+});
 
 describe('PreferencesContent', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    desktopSpies.push(
+      spyOn(systemApi, 'desktopAvailability').mockReturnValue(
+        okAsync({ available: false, platform: 'linux' }) as never,
+      ),
+    );
     installTestDataLayer();
     mocks.isAdmin = true;
     mocks.getProfile.mockReturnValue(okAsync({ providerKeys: { github: true } }));

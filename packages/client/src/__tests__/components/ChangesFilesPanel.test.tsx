@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, mock } from 'bun:test';
 
 import type { FileDiffSummary } from '@funny/shared';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { type ComponentProps, type ReactNode } from 'react';
 
 import { ChangesFilesPanel } from '@/components/review-pane/ChangesFilesPanel';
@@ -113,14 +113,17 @@ describe('ChangesFilesPanel keyboard accessibility', () => {
     expect(props.loadDiffForFile).toHaveBeenCalledWith('src/example.ts');
   });
 
-  it('keeps checkbox and menu activation isolated from the file button', () => {
+  it('keeps checkbox and menu activation isolated from the file button', async () => {
     const setSelectedFile = vi.fn();
     const loadDiffForFile = vi.fn(async () => {});
     const toggleFile = vi.fn();
     renderPanel({ setSelectedFile, loadDiffForFile, toggleFile });
 
     fireEvent.click(screen.getByTestId('review-file-checkbox-src/example.ts'));
-    fireEvent.click(screen.getAllByRole('button', { name: 'More actions' }).at(-1)!);
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole('button', { name: 'More actions' }).at(-1)!);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
     expect(toggleFile).toHaveBeenCalledWith('src/example.ts');
     expect(setSelectedFile).not.toHaveBeenCalled();

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { render } from '@testing-library/react';
+import { act, render, type RenderResult } from '@testing-library/react';
+import type { ReactElement } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -12,6 +13,16 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
+
+/** Base UI's ScrollArea measures itself on a later tick: let that settle inside act. */
+async function renderSettled(ui: ReactElement): Promise<RenderResult> {
+  let result!: RenderResult;
+  await act(async () => {
+    result = render(ui);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  return result;
+}
 
 // Issue #453 moved the classes call sites wrote by hand (and shadcn/no-restyle
 // reported) into variants. Each case pins that the variant renders the same
@@ -97,13 +108,16 @@ describe('Badge variants', () => {
 });
 
 describe('container variants', () => {
-  test('ScrollArea muted / muted-outline / divided', () => {
-    const base = () => render(<ScrollArea>x</ScrollArea>).container.firstElementChild;
-    const now = (variant: 'muted' | 'muted-outline' | 'divided') =>
-      classSet(render(<ScrollArea variant={variant}>x</ScrollArea>).container.firstElementChild);
-    expect(now('muted')).toEqual(withOld(base(), 'bg-muted rounded'));
-    expect(now('muted-outline')).toEqual(withOld(base(), 'border-border bg-muted rounded border'));
-    expect(now('divided')).toEqual(withOld(base(), 'border-border/40 border-t'));
+  test('ScrollArea muted / muted-outline / divided', async () => {
+    const root = async (variant?: 'muted' | 'muted-outline' | 'divided') =>
+      (await renderSettled(<ScrollArea variant={variant}>x</ScrollArea>)).container
+        .firstElementChild;
+    const base = await root();
+    expect(classSet(await root('muted'))).toEqual(withOld(base, 'bg-muted rounded'));
+    expect(classSet(await root('muted-outline'))).toEqual(
+      withOld(base, 'border-border bg-muted rounded border'),
+    );
+    expect(classSet(await root('divided'))).toEqual(withOld(base, 'border-border/40 border-t'));
   });
 
   test('SearchBar floating = the find bar hand-written in ThreadSearchBar', () => {
@@ -205,14 +219,17 @@ describe('#556 field and container variants', () => {
     );
   });
 
-  test('ScrollArea muted-outline-faint / outline', () => {
-    const base = () => render(<ScrollArea>x</ScrollArea>).container.firstElementChild;
-    const now = (variant: 'muted-outline-faint' | 'outline') =>
-      classSet(render(<ScrollArea variant={variant}>x</ScrollArea>).container.firstElementChild);
-    expect(now('muted-outline-faint')).toEqual(
-      withOld(base(), 'border-border/50 bg-muted rounded border'),
+  test('ScrollArea muted-outline-faint / outline', async () => {
+    const root = async (variant?: 'muted-outline-faint' | 'outline') =>
+      (await renderSettled(<ScrollArea variant={variant}>x</ScrollArea>)).container
+        .firstElementChild;
+    const base = await root();
+    expect(classSet(await root('muted-outline-faint'))).toEqual(
+      withOld(base, 'border-border/50 bg-muted rounded border'),
     );
-    expect(now('outline')).toEqual(withOld(base(), 'border-border/40 border-r py-3'));
+    expect(classSet(await root('outline'))).toEqual(
+      withOld(base, 'border-border/40 border-r py-3'),
+    );
   });
 
   test('SearchBar column-overlay = the live column find bar over floating', () => {

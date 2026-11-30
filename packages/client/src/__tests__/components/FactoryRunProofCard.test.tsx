@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import type { Thread } from '@funny/shared';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -30,10 +30,15 @@ mock.module('@/data/factory/hooks', () => ({
   useFactoryRunForThread: () => mocks.run,
   useLaterRunOfIssue: () => mocks.laterRun,
   useFactoryQueueRuns: () => mocks.queue,
+  useFactoryQueueLanes: () => [],
+  useActiveFactoryRunForThread: () => null,
+  useFactorySettings: () => null,
+  usePendingApprovalRequestOfRun: () => null,
 }));
 mock.module('@/lib/thread-selectors', () => ({ useThreadById: () => mocks.thread }));
 mock.module('@/data/projects/hooks', () => ({
   useCanSteerProject: () => true,
+  useProjectGitHubRepoUrl: () => undefined,
   useProjects: () => [{ id: 'p1', name: 'funny' }],
 }));
 mock.module('@/data/factory/actions', () => ({
@@ -220,7 +225,7 @@ describe('the "no change" outcome', () => {
 });
 
 describe('the "regression proof not configured" blocker', () => {
-  test('a queued issue whose flow has no proof rules says so in the factory view', () => {
+  test('a queued issue whose flow has no proof rules says so in the factory view', async () => {
     mocks.queue = [
       {
         ...runOf({
@@ -235,13 +240,15 @@ describe('the "regression proof not configured" blocker', () => {
       },
     ];
     // The view's search bar and status pins carry tooltips.
-    render(
-      <MemoryRouter>
-        <TooltipProvider>
-          <FactoryQueueView />
-        </TooltipProvider>
-      </MemoryRouter>,
-    );
+    await act(async () => {
+      render(
+        <MemoryRouter>
+          <TooltipProvider>
+            <FactoryQueueView />
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+    });
     expect(screen.getByTestId('factory-view-run-r2')).toHaveTextContent(
       'Regression proof not configured',
     );

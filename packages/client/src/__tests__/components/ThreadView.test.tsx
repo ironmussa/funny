@@ -3,7 +3,7 @@ import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 import { act, screen, waitFor } from '@testing-library/react';
 
 import { buildMessage } from '../helpers/builders-components';
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 // ── IntersectionObserver polyfill for jsdom ─────────────────────
 class MockIntersectionObserver {
@@ -45,6 +45,31 @@ mock.module('@/lib/api', async () => {
     },
   };
 });
+
+// The recap card reads the profile; answer it here instead of letting the request
+// leave the test (a relative URL has no host under happy-dom).
+mock.module('@/lib/api/profile', async () => {
+  const { errAsync } = await import('neverthrow');
+  return {
+    profileApi: {
+      getProfile: () => errAsync({ type: 'INTERNAL', message: 'offline in tests' }),
+      updateProfile: vi.fn(),
+      completeSetup: vi.fn(),
+    },
+  };
+});
+
+// Text measurement needs a canvas, which happy-dom does not have.
+mock.module('@/hooks/use-pretext', () => ({
+  getCachedPrepared: () => null,
+  isPretextReady: () => false,
+  layoutSync: () => ({ height: 0 }),
+  prepareBatch: () => {},
+  makeProseFont: () => '14px sans-serif',
+  makeMonoFont: () => '14px monospace',
+  preloadPretext: () => {},
+  ensurePretextLoaded: () => new Promise(() => {}),
+}));
 
 mock.module('@/components/ImageLightbox', () => ({
   ImageLightbox: () => null,
@@ -207,9 +232,10 @@ describe('ThreadView', () => {
     await waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
     // The root path must not restore the dead route.
     expect(localStorage.getItem('funny_last_route')).toBeNull();
+    await flushAsyncUpdates();
   });
 
-  test('keeps the submitted prompt in the conversation layout while a new thread loads', () => {
+  test('keeps the submitted prompt in the conversation layout while a new thread loads', async () => {
     renderWithProviders(<ThreadView />, {
       route: {
         pathname: '/projects/p1/threads/t-new',
@@ -225,9 +251,10 @@ describe('ThreadView', () => {
     expect(screen.getByText('thread.model.gpt-5 · Medium')).toBeInTheDocument();
     expect(screen.getByText('prompt.auto')).toBeInTheDocument();
     expect(screen.queryByTestId('thread-loading-placeholder')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('shows known message metadata while the worktree is setting up', () => {
+  test('shows known message metadata while the worktree is setting up', async () => {
     useAppStore.setState({
       selectedThreadId: 't1',
       activeThread: buildThreadWithMessages({
@@ -251,9 +278,10 @@ describe('ThreadView', () => {
     expect(screen.getByTestId('thread-preparation-view')).toBeInTheDocument();
     expect(screen.getByText('thread.model.gpt-6-astra · Medium')).toBeInTheDocument();
     expect(screen.getByText('prompt.plan')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('shows the user message images while the worktree is setting up', () => {
+  test('shows the user message images while the worktree is setting up', async () => {
     useAppStore.setState({
       selectedThreadId: 't1',
       activeThread: buildThreadWithMessages({
@@ -276,34 +304,39 @@ describe('ThreadView', () => {
       'src',
       'data:image/png;base64,AAAA',
     );
+    await flushAsyncUpdates();
   });
 
-  test('shows empty state when no thread or project selected', () => {
+  test('shows empty state when no thread or project selected', async () => {
     useAppStore.setState({ selectedProjectId: null });
     renderWithProviders(<ThreadView />);
     expect(screen.getByText('thread.selectOrCreate')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('shows new thread input when project is selected but no thread', () => {
+  test('shows new thread input when project is selected but no thread', async () => {
     // With selectedProjectId set but no thread, shows NewThreadInput
     renderWithProviders(<ThreadView />);
     expect(screen.getByTestId('new-thread-input')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
   // Closing a thread beside a board that fills the window must not build a
   // composer (and its editor) under the board, where nobody sees it.
-  test('renders no composer while a board covers the center', () => {
+  test('renders no composer while a board covers the center', async () => {
     renderWithProviders(<ThreadView covered />);
     expect(screen.queryByTestId('new-thread-input')).toBeNull();
+    await flushAsyncUpdates();
   });
 
-  test('shows new thread input when newThreadProjectId is set', () => {
+  test('shows new thread input when newThreadProjectId is set', async () => {
     useAppStore.setState({ newThreadProjectId: 'p1' });
     renderWithProviders(<ThreadView />);
     expect(screen.getByTestId('new-thread-input')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('renders user and assistant messages from active thread', () => {
+  test('renders user and assistant messages from active thread', async () => {
     useAppStore.setState({
       selectedThreadId: 't1',
       activeThread: buildThreadWithMessages({
@@ -324,9 +357,10 @@ describe('ThreadView', () => {
     // The user message text may appear in multiple places (message + sticky header)
     expect(screen.getAllByText('Hello agent').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Hello human').length).toBeGreaterThan(0);
+    await flushAsyncUpdates();
   });
 
-  test('shows tool call cards for messages with toolCalls', () => {
+  test('shows tool call cards for messages with toolCalls', async () => {
     useAppStore.setState({
       selectedThreadId: 't1',
       activeThread: buildThreadWithMessages({
@@ -360,9 +394,10 @@ describe('ThreadView', () => {
 
     // ToolCallCard mock renders the tool name
     expect(screen.getByText('Read')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('shows running indicator when status is running', () => {
+  test('shows running indicator when status is running', async () => {
     useAppStore.setState({
       selectedThreadId: 't1',
       activeThread: buildThreadWithMessages({
@@ -377,9 +412,10 @@ describe('ThreadView', () => {
 
     renderWithProviders(<ThreadView />, { route: '/projects/p1/threads/t1' });
     expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('shows result card when thread completed with resultInfo', () => {
+  test('shows result card when thread completed with resultInfo', async () => {
     useAppStore.setState({
       selectedThreadId: 't1',
       activeThread: {
@@ -396,9 +432,10 @@ describe('ThreadView', () => {
 
     renderWithProviders(<ThreadView />, { route: '/projects/p1/threads/t1' });
     expect(screen.getByTestId('agent-result-card')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('shows generic waiting actions when status is waiting without reason', () => {
+  test('shows generic waiting actions when status is waiting without reason', async () => {
     useAppStore.setState({
       selectedThreadId: 't1',
       activeThread: buildThreadWithMessages({
@@ -413,5 +450,6 @@ describe('ThreadView', () => {
 
     renderWithProviders(<ThreadView />, { route: '/projects/p1/threads/t1' });
     expect(screen.getByText('thread.acceptContinue')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 });

@@ -6,6 +6,7 @@ import { okAsync } from 'neverthrow';
 
 import { ActionsTab } from '@/components/ActionsTab';
 import { createDataLayer } from '@/data/data-layer';
+import { seedProjectCurrentBranches } from '@/data/projects/testing';
 import { seedPR } from '@/data/pull-requests/queries';
 import { getDataLayer, replaceDataLayer } from '@/data/runtime';
 import { sortChecks } from '@/lib/ci-checks';
@@ -142,6 +143,8 @@ function renderTab(props: Partial<Parameters<typeof ActionsTab>[0]> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   replaceDataLayer(createDataLayer({ userId: null }));
+  // The branch picker's listing, so it does not request it.
+  seedProjectCurrentBranches({ 'project-1': 'feat/x' });
   api.githubActionRuns.mockReturnValue(okAsync({ runs: RUNS, total_count: 2, hasMore: false }));
   api.githubActionJobs.mockReturnValue(okAsync({ jobs: [FAILED_JOB] }));
   api.githubActionJobLog.mockReturnValue(
@@ -306,9 +309,10 @@ describe('ActionsTab', () => {
     expect(log.innerHTML).not.toContain('\x1b');
   });
 
-  test("shows the PR's check summary and opens its checks failures first", () => {
+  test("shows the PR's check summary and opens its checks failures first", async () => {
     seedPR('project-1', 51, { detail: DETAIL });
     renderTab({ prNumber: 51 });
+    await flushAsyncUpdates();
 
     expect(screen.getByTestId('ci-summary-counts')).toBeTruthy();
     fireEvent.click(screen.getByTestId('actions-pr-checks-toggle'));

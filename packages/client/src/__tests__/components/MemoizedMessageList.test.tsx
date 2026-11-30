@@ -60,8 +60,17 @@ mock.module('@/components/thread/MessageContent', () => ({
   CopyButton: () => null,
 }));
 
+// Only DOM attributes and handlers reach the div: component props (`forkDisabled`, …) would warn.
+function domAttributes(props: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(props).filter(([key]) =>
+      /^(data-|aria-|on[A-Z])|^(id|className|role)$/.test(key),
+    ),
+  );
+}
+
 mock.module('@/components/thread/UserMessageCard', () => ({
-  UserMessageCard: ({ content, ...props }: any) => <div {...props}>{content}</div>,
+  UserMessageCard: ({ content, ...props }: any) => <div {...domAttributes(props)}>{content}</div>,
 }));
 
 mock.module('@/components/thread/GitEventCard', () => ({
@@ -816,14 +825,29 @@ describe('MemoizedMessageList virtualization', () => {
       return viewport;
     };
     const runMicrotasks = () => Promise.resolve().then(() => Promise.resolve());
+    // These tests are about WHEN React commits a notification that arrives outside any
+    // event handler. act() would flush it itself and hide the answer, so the check runs
+    // with React's act environment off for just that window.
+    const notifyOutsideAct = async (notify: () => void) => {
+      const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      const previous = env.IS_REACT_ACT_ENVIRONMENT;
+      env.IS_REACT_ACT_ENVIRONMENT = false;
+      try {
+        notify();
+        await runMicrotasks();
+      } finally {
+        env.IS_REACT_ACT_ENVIRONMENT = previous;
+      }
+    };
 
     test('commits the moved rows before the next task', async () => {
       const viewport = await mountAtFirstRows();
 
       virtualizerMockState.start = 10;
       viewport.scrollTop = 500;
-      virtualizerMockState.lastOptions.onChange(virtualizerMockState.instance, false);
-      await runMicrotasks();
+      await notifyOutsideAct(() =>
+        virtualizerMockState.lastOptions.onChange(virtualizerMockState.instance, false),
+      );
 
       expect(viewport.querySelector('[data-index="10"]')).toBeTruthy();
       expect(viewport.querySelector('[data-index="0"]')).toBeNull();
@@ -834,8 +858,9 @@ describe('MemoizedMessageList virtualization', () => {
 
       virtualizerMockState.start = 10;
       viewport.scrollTop = 500;
-      virtualizerMockState.lastOptions.onChange(virtualizerMockState.instance, true);
-      await runMicrotasks();
+      await notifyOutsideAct(() =>
+        virtualizerMockState.lastOptions.onChange(virtualizerMockState.instance, true),
+      );
 
       expect(viewport.querySelector('[data-index="10"]')).toBeNull();
     });
@@ -846,8 +871,9 @@ describe('MemoizedMessageList virtualization', () => {
       fireEvent.scroll(viewport);
 
       virtualizerMockState.start = 10;
-      virtualizerMockState.lastOptions.onChange(virtualizerMockState.instance, false);
-      await runMicrotasks();
+      await notifyOutsideAct(() =>
+        virtualizerMockState.lastOptions.onChange(virtualizerMockState.instance, false),
+      );
 
       expect(viewport.querySelector('[data-index="10"]')).toBeNull();
     });

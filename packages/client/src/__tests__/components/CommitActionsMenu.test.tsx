@@ -1,6 +1,6 @@
 import { describe, expect, test, vi, mock } from 'bun:test';
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 
 import { CommitActionsMenu } from '@/components/commit-graph/CommitActionsMenu';
 
@@ -13,6 +13,14 @@ mock.module('react-i18next', () => ({
   }),
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
+
+/** Open the ⋮ menu and let its popup position settle inside act. */
+async function openMenu() {
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
 
 describe('CommitActionsMenu', () => {
   const rebaseEvent = {
@@ -33,7 +41,7 @@ describe('CommitActionsMenu', () => {
     commitPairs: [],
   };
 
-  test('shows GitHub action when a remote commit URL is available', () => {
+  test('shows GitHub action when a remote commit URL is available', async () => {
     renderWithProviders(
       <CommitActionsMenu
         hash="1111111111111111111111111111111111111111"
@@ -44,12 +52,12 @@ describe('CommitActionsMenu', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
 
     expect(screen.getByTestId('graph-commit-menu-github-1111111')).toBeInTheDocument();
   });
 
-  test('offers "Discard stash" only on the stash tip', () => {
+  test('offers "Discard stash" only on the stash tip', async () => {
     const { unmount } = renderWithProviders(
       <CommitActionsMenu
         hash="1111111111111111111111111111111111111111"
@@ -60,7 +68,7 @@ describe('CommitActionsMenu', () => {
         onAfterAction={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
     expect(screen.getByTestId('graph-commit-menu-drop-stash-1111111')).toBeInTheDocument();
     unmount();
 
@@ -73,11 +81,11 @@ describe('CommitActionsMenu', () => {
         onAfterAction={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
     expect(screen.queryByTestId('graph-commit-menu-drop-stash-1111111')).not.toBeInTheDocument();
   });
 
-  test('hides GitHub action when the commit is local-only', () => {
+  test('hides GitHub action when the commit is local-only', async () => {
     renderWithProviders(
       <CommitActionsMenu
         hash="1111111111111111111111111111111111111111"
@@ -88,12 +96,12 @@ describe('CommitActionsMenu', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
 
     expect(screen.queryByTestId('graph-commit-menu-github-1111111')).not.toBeInTheDocument();
   });
 
-  test('shows rebase details action when the row has rebase metadata', () => {
+  test('shows rebase details action when the row has rebase metadata', async () => {
     const onSelectRebaseEvent = vi.fn();
     renderWithProviders(
       <CommitActionsMenu
@@ -107,7 +115,7 @@ describe('CommitActionsMenu', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
 
     const item = screen.getByTestId('graph-commit-menu-rebase-details-1111111');
     expect(item).toHaveTextContent('View rebase details: feature/auth -> main');
@@ -117,7 +125,7 @@ describe('CommitActionsMenu', () => {
     expect(onSelectRebaseEvent).toHaveBeenCalledWith(rebaseEvent);
   });
 
-  test('shows merge and rebase actions for target branches', () => {
+  test('shows merge and rebase actions for target branches', async () => {
     renderWithProviders(
       <CommitActionsMenu
         hash="1111111111111111111111111111111111111111"
@@ -129,7 +137,7 @@ describe('CommitActionsMenu', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
 
     expect(screen.getByTestId('graph-commit-menu-merge-current-into-master')).toHaveTextContent(
       'Merge current branch into master',
@@ -139,7 +147,7 @@ describe('CommitActionsMenu', () => {
     );
   });
 
-  test('starts a new thread from a branch at the commit', () => {
+  test('starts a new thread from a branch at the commit', async () => {
     const onCreateThreadFromBranch = vi.fn();
     renderWithProviders(
       <CommitActionsMenu
@@ -153,7 +161,7 @@ describe('CommitActionsMenu', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
 
     const item = screen.getByTestId('graph-commit-menu-new-thread-feat/x');
     expect(item).toHaveTextContent('New thread from feat/x');
@@ -161,7 +169,7 @@ describe('CommitActionsMenu', () => {
     expect(onCreateThreadFromBranch).toHaveBeenCalledWith('feat/x');
   });
 
-  test('hides new-thread items without a handler', () => {
+  test('hides new-thread items without a handler', async () => {
     renderWithProviders(
       <CommitActionsMenu
         hash="1111111111111111111111111111111111111111"
@@ -173,12 +181,12 @@ describe('CommitActionsMenu', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
 
     expect(screen.queryByTestId('graph-commit-menu-new-thread-feat/x')).not.toBeInTheDocument();
   });
 
-  test('offers pull and push through the branch card handlers', () => {
+  test('offers pull and push through the branch card handlers', async () => {
     const onPullBranch = vi.fn();
     const onPushBranch = vi.fn();
     renderWithProviders(
@@ -194,16 +202,16 @@ describe('CommitActionsMenu', () => {
         onAfterAction={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
     fireEvent.click(screen.getByTestId('graph-commit-menu-pull-main'));
     expect(onPullBranch).toHaveBeenCalledWith('main');
 
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
     fireEvent.click(screen.getByTestId('graph-commit-menu-push-feat/x'));
     expect(onPushBranch).toHaveBeenCalledWith('feat/x');
   });
 
-  test('has no pull item without a pull handler', () => {
+  test('has no pull item without a pull handler', async () => {
     renderWithProviders(
       <CommitActionsMenu
         hash="1111111111111111111111111111111111111111"
@@ -214,7 +222,7 @@ describe('CommitActionsMenu', () => {
         onAfterAction={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByTestId('graph-commit-more-1111111'));
+    await openMenu();
     expect(screen.queryByTestId('graph-commit-menu-pull-main')).not.toBeInTheDocument();
   });
 });

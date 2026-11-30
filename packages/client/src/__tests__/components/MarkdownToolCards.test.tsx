@@ -5,7 +5,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { ReadFileCard } from '@/components/tool-cards/ReadFileCard';
 import { WriteFileCard } from '@/components/tool-cards/WriteFileCard';
 
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 mock.module('@/components/thread/MessageContent', () => ({
   MessageContent: ({ content }: { content: string }) => (
@@ -14,7 +14,7 @@ mock.module('@/components/thread/MessageContent', () => ({
 }));
 
 describe('Markdown tool card previews', () => {
-  test('Write defaults to preview and toggles to source for .markdown files', () => {
+  test('Write defaults to preview and toggles to source for .markdown files', async () => {
     renderWithProviders(
       <WriteFileCard parsed={{ file_path: 'docs/guide.markdown', content: '# Guide' }} />,
     );
@@ -28,9 +28,10 @@ describe('Markdown tool card previews', () => {
     expect(toggle).toHaveAttribute('aria-label', 'Preview');
     expect(screen.queryByTestId('rendered-markdown')).not.toBeInTheDocument();
     expect(screen.getByText('# Guide')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('Read defaults to preview and strips tool line prefixes', () => {
+  test('Read defaults to preview and strips tool line prefixes', async () => {
     renderWithProviders(
       <ReadFileCard parsed={{ file_path: 'docs/guide.mdx' }} output={'   1→# Guide\n   2→Body'} />,
     );
@@ -40,5 +41,6 @@ describe('Markdown tool card previews', () => {
     const toggle = screen.getByTestId('read-file-toggle-markdown');
     expect(toggle).toHaveAttribute('aria-label', 'View source');
     expect(screen.getByTestId('rendered-markdown')).toHaveTextContent('# Guide Body');
+    await flushAsyncUpdates();
   });
 });

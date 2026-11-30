@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import type { GitStatusInfo, Thread } from '@funny/shared';
 import { act, screen } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
 import type { KeyboardEvent, MutableRefObject } from 'react';
 
 import { AllThreadsThreadList } from '@/components/all-threads/AllThreadsThreadList';
@@ -10,6 +11,16 @@ import { buildThread } from '@/data/threads/testing';
 
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
+
+// The list loads the project's git statuses on mount; the tests seed them instead.
+const actualLibApiGit = { ...(await import('@/lib/api/git')) };
+mock.module('@/lib/api/git', () => ({
+  ...actualLibApiGit,
+  gitApi: {
+    ...actualLibApiGit.gitApi,
+    getGitStatuses: vi.fn(() => okAsync({ statuses: [] })),
+  },
+}));
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({

@@ -2,13 +2,22 @@
  * Activity tab rows: one status icon, the title and the time; a finished
  * row's effects are in the title's hover text, not on the row.
  */
-import { describe, expect, test, vi } from 'bun:test';
+import { describe, expect, test, vi, mock } from 'bun:test';
 
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { ACTIVITY_PAGE_SIZE, ActivityList } from '@/components/sidebar/ActivityList';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildActivity } from '@/data/activities/testing';
+
+mock.module('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, opts?: string | { defaultValue?: string }) =>
+      typeof opts === 'string' ? opts : (opts?.defaultValue ?? key),
+    i18n: { language: 'en' },
+  }),
+  initReactI18next: { type: '3rdParty', init: () => {} },
+}));
 
 function renderList(
   activities: ReturnType<typeof buildActivity>[],

@@ -4,7 +4,7 @@ import { fireEvent, screen } from '@testing-library/react';
 
 import { ReadFileCard } from '@/components/tool-cards/ReadFileCard';
 
-import { renderWithProviders } from '../helpers/render';
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 const OUTPUT = '   1→const answer = 42;\n   2→export default answer;';
 
@@ -13,7 +13,7 @@ describe('ReadFileCard', () => {
   test.each([
     ['absent', {}],
     ['empty', { file_path: '' }],
-  ])('shows a degraded card when file_path is %s', (_case, parsed) => {
+  ])('shows a degraded card when file_path is %s', async (_case, parsed) => {
     renderWithProviders(<ReadFileCard parsed={parsed} output={OUTPUT} />);
 
     expect(screen.getByTestId('read-file-path-unavailable')).toHaveTextContent('path unavailable');
@@ -30,9 +30,10 @@ describe('ReadFileCard', () => {
     expect(screen.getByText('const answer = 42;')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 
-  test('keeps the open link, file name and extension badge when file_path is present', () => {
+  test('keeps the open link, file name and extension badge when file_path is present', async () => {
     renderWithProviders(
       <ReadFileCard parsed={{ file_path: '/repo/src/answer.ts' }} output={OUTPUT} />,
     );
@@ -45,5 +46,6 @@ describe('ReadFileCard', () => {
     expect(screen.getByText('answer.ts')).toBeInTheDocument();
     expect(screen.getByText('ts')).toBeInTheDocument();
     expect(screen.queryByText('path unavailable')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
   });
 });

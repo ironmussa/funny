@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:test';
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent as rtlFireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import type { FactoryFlowValidation, FactoryReadiness, FactorySettings } from '@/lib/api/factory';
@@ -22,6 +22,13 @@ interface FactoryMocks {
   readiness: FactoryReadiness | undefined;
 }
 
+const EMPTY_BRANCHES = {
+  branches: [] as string[],
+  remoteBranches: [] as string[],
+  defaultBranch: null,
+  currentBranch: null,
+};
+
 const mocks = ((): FactoryMocks => ({
   settings: null,
   save: vi.fn(),
@@ -35,9 +42,26 @@ const mocks = ((): FactoryMocks => ({
   readiness: undefined,
 }))();
 
-mock.module('@/data/projects/hooks', () => ({ useCanSteerProject: () => mocks.canSteer }));
+const actualBranches = await import('@/data/projects/branches');
+
+mock.module('@/data/projects/hooks', () => ({
+  useCanSteerProject: () => mocks.canSteer,
+  useProjectById: () => ({ id: 'p1', name: 'funny' }),
+}));
+// The base-branch picker reads the branches from the data layer: answer them at once.
+mock.module('@/data/projects/branches', () => ({
+  ...actualBranches,
+  projectBranchesQuery: (projectId: string) => ({
+    queryKey: ['test-project-branches', projectId],
+    queryFn: async () => EMPTY_BRANCHES,
+    initialData: EMPTY_BRANCHES,
+    staleTime: Infinity,
+  }),
+}));
 
 mock.module('@/data/factory/hooks', () => ({
+  useFactoryTriggers: () => [],
+  useFactoryFlowSetup: () => null,
   useFactoryReadiness: () => mocks.readiness,
   useFactorySettings: () => mocks.settings,
   useFactoryLanes: () => [],
@@ -105,6 +129,22 @@ const configured = (over: Partial<FactorySettings> = {}): FactorySettings => ({
   ...over,
 });
 
+/** A user event whose save settles inside act, so the row's re-read of the confirmed value is observed. */
+const fireEvent = {
+  click: (element: Element) =>
+    act(async () => {
+      rtlFireEvent.click(element);
+    }),
+  blur: (element: Element, init?: Parameters<typeof rtlFireEvent.blur>[1]) =>
+    act(async () => {
+      rtlFireEvent.blur(element, init);
+    }),
+  change: (element: Element, init?: Parameters<typeof rtlFireEvent.change>[1]) =>
+    act(async () => {
+      rtlFireEvent.change(element, init);
+    }),
+};
+
 const pressed = (v: string) =>
   screen.getByTestId(`settings-factory-${v}`).getAttribute('aria-pressed');
 
@@ -122,33 +162,33 @@ beforeEach(() => {
 });
 
 describe('ProjectFactorySetting', () => {
-  test('hidden from a caller who cannot start threads on the project (a viewer)', () => {
+  test('hidden from a caller who cannot start threads on the project (a viewer)', async () => {
     mocks.canSteer = false;
     mocks.settings = configured();
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.queryByTestId('settings-factory-on')).toBeNull();
   });
 
-  test('is its own settings section, headed "Issue factory"', () => {
+  test('is its own settings section, headed "Issue factory"', async () => {
     render(<ProjectFactorySetting projectId="p1" />);
     const section = screen.getByTestId('settings-factory-section');
     expect(section.querySelector('h3')).toHaveTextContent('Issue factory');
     expect(section).toContainElement(screen.getByTestId('settings-factory-on'));
   });
 
-  test('off by default, with no detail rows', () => {
+  test('off by default, with no detail rows', async () => {
     render(<ProjectFactorySetting projectId="p1" />);
     expect(pressed('off')).toBe('true');
     expect(screen.queryByTestId('settings-factory-label')).toBeNull();
   });
 
-  test('turning it on saves enabled', () => {
+  test('turning it on saves enabled', async () => {
     render(<ProjectFactorySetting projectId="p1" />);
-    fireEvent.click(screen.getByTestId('settings-factory-on'));
+    await fireEvent.click(screen.getByTestId('settings-factory-on'));
     expect(mocks.save).toHaveBeenCalledWith({ projectId: 'p1', enabled: true });
   });
 
-  test('enabled shows the detail rows with their values', () => {
+  test('enabled shows the detail rows with their values', async () => {
     mocks.settings = configured({ label: 'bug', maxConcurrent: 4 });
     render(<ProjectFactorySetting projectId="p1" />);
     expect(pressed('on')).toBe('true');
@@ -156,11 +196,11 @@ describe('ProjectFactorySetting', () => {
     expect(screen.getByTestId('settings-factory-concurrency')).toHaveValue(4);
   });
 
-  test('editing the label saves it, carrying the enabled flag', () => {
+  test('editing the label saves it, carrying the enabled flag', async () => {
     mocks.settings = configured();
     render(<ProjectFactorySetting projectId="p1" />);
     const input = screen.getByTestId('settings-factory-label');
-    fireEvent.blur(input, { target: { value: 'needs-agent' } });
+    await fireEvent.blur(input, { target: { value: 'needs-agent' } });
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
@@ -168,10 +208,12 @@ describe('ProjectFactorySetting', () => {
     });
   });
 
-  test('an out-of-range concurrency is not saved', () => {
+  test('an out-of-range concurrency is not saved', async () => {
     mocks.settings = configured();
     render(<ProjectFactorySetting projectId="p1" />);
-    fireEvent.blur(screen.getByTestId('settings-factory-concurrency'), { target: { value: '99' } });
+    await fireEvent.blur(screen.getByTestId('settings-factory-concurrency'), {
+      target: { value: '99' },
+    });
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
@@ -182,8 +224,8 @@ describe('ProjectFactorySetting', () => {
     );
     render(<ProjectFactorySetting projectId="p1" />);
     const input = screen.getByTestId('settings-factory-label');
-    fireEvent.change(input, { target: { value: 'rejected' } });
-    fireEvent.blur(input);
+    await fireEvent.change(input, { target: { value: 'rejected' } });
+    await fireEvent.blur(input);
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
     await waitFor(() =>
@@ -193,7 +235,7 @@ describe('ProjectFactorySetting', () => {
 });
 
 describe('factory blocked reason', () => {
-  test('why the factory cannot make progress is shown, and nothing when it can', () => {
+  test('why the factory cannot make progress is shown, and nothing when it can', async () => {
     mocks.settings = configured({ blockedReason: 'Waiting for your runner' });
     const { unmount } = render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-blocked')).toHaveTextContent(
@@ -220,7 +262,7 @@ describe('enable gate and flow readiness', () => {
     warnings: [],
   });
 
-  test('disables enable with reason and shows Generate configuration when flow is not proof-ready', () => {
+  test('disables enable with reason and shows Generate configuration when flow is not proof-ready', async () => {
     mocks.validation = validFlow(false);
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-on')).toBeDisabled();
@@ -230,7 +272,7 @@ describe('enable gate and flow readiness', () => {
     expect(screen.getByTestId('factory-generate-config')).toBeInTheDocument();
   });
 
-  test('disables enable with reason and hides Generate configuration when flow is invalid', () => {
+  test('disables enable with reason and hides Generate configuration when flow is invalid', async () => {
     mocks.validation = {
       ok: false,
       message: 'The flow has 1 problem: permission_mode ask is not allowed',
@@ -244,7 +286,7 @@ describe('enable gate and flow readiness', () => {
     expect(screen.queryByTestId('factory-generate-config')).toBeNull();
   });
 
-  test('disables enable with reason and hides Generate configuration when flow could not be checked', () => {
+  test('disables enable with reason and hides Generate configuration when flow could not be checked', async () => {
     mocks.validationError = new Error('GitHub App is not installed');
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-on')).toBeDisabled();
@@ -257,7 +299,7 @@ describe('enable gate and flow readiness', () => {
     expect(screen.queryByTestId('factory-generate-config')).toBeNull();
   });
 
-  test('shows Generate configuration for an already-enabled factory blocked by missing proof rules', () => {
+  test('shows Generate configuration for an already-enabled factory blocked by missing proof rules', async () => {
     mocks.settings = configured({
       enabled: true,
       blockedReason: 'regression proof not configured',
@@ -279,7 +321,7 @@ describe('enable gate and flow readiness', () => {
       }),
     );
     render(<ProjectFactorySetting projectId="p1" />);
-    fireEvent.click(screen.getByTestId('settings-factory-on'));
+    await fireEvent.click(screen.getByTestId('settings-factory-on'));
     await waitFor(() =>
       expect(screen.getByTestId('settings-factory-save-error')).toHaveTextContent(
         'The flow has no regression proof rules',
@@ -293,7 +335,7 @@ describe('review and merge settings', () => {
   const blur = (testId: string, value: string) =>
     fireEvent.blur(screen.getByTestId(testId), { target: { value } });
 
-  test('hidden while the factory is paused, shown with their values when it runs', () => {
+  test('hidden while the factory is paused, shown with their values when it runs', async () => {
     mocks.settings = configured({ enabled: false });
     const { unmount } = render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.queryByTestId('settings-factory-automerge-low')).toBeNull();
@@ -313,19 +355,19 @@ describe('review and merge settings', () => {
     expect(screen.getByTestId('settings-factory-limit-implement')).toHaveValue(null);
   });
 
-  test('choosing what merges by itself saves it', () => {
+  test('choosing what merges by itself saves it', async () => {
     mocks.settings = configured();
     render(<ProjectFactorySetting projectId="p1" />);
-    fireEvent.click(screen.getByTestId('settings-factory-automerge-all'));
+    await fireEvent.click(screen.getByTestId('settings-factory-automerge-all'));
     expect(mocks.save).toHaveBeenCalledWith({ projectId: 'p1', enabled: true, autoMerge: 'all' });
   });
 
-  test('sensitive paths are saved as a list, and an unchanged list is not saved', () => {
+  test('sensitive paths are saved as a list, and an unchanged list is not saved', async () => {
     mocks.settings = configured({ sensitivePaths: ['billing/**'] });
     render(<ProjectFactorySetting projectId="p1" />);
-    blur('settings-factory-sensitive-paths', ' billing/** ');
+    await blur('settings-factory-sensitive-paths', ' billing/** ');
     expect(mocks.save).not.toHaveBeenCalled();
-    blur('settings-factory-sensitive-paths', 'billing/**, infra/**,, billing/**');
+    await blur('settings-factory-sensitive-paths', 'billing/**, infra/**,, billing/**');
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
@@ -333,12 +375,12 @@ describe('review and merge settings', () => {
     });
   });
 
-  test('the size gate is off by default and hides its line limit until it is on', () => {
+  test('the size gate is off by default and hides its line limit until it is on', async () => {
     mocks.settings = configured();
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-size-gate')).not.toBeChecked();
     expect(screen.queryByTestId('settings-factory-max-low-risk-lines')).toBeNull();
-    fireEvent.click(screen.getByTestId('settings-factory-size-gate'));
+    await fireEvent.click(screen.getByTestId('settings-factory-size-gate'));
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
@@ -346,15 +388,15 @@ describe('review and merge settings', () => {
     });
   });
 
-  test('the size limit is saved when it is a whole number in range', () => {
+  test('the size limit is saved when it is a whole number in range', async () => {
     mocks.settings = configured({ sizeGateEnabled: true });
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-max-low-risk-lines')).toHaveValue(400);
-    blur('settings-factory-max-low-risk-lines', '400');
-    blur('settings-factory-max-low-risk-lines', '5');
-    blur('settings-factory-max-low-risk-lines', 'abc');
+    await blur('settings-factory-max-low-risk-lines', '400');
+    await blur('settings-factory-max-low-risk-lines', '5');
+    await blur('settings-factory-max-low-risk-lines', 'abc');
     expect(mocks.save).not.toHaveBeenCalled();
-    blur('settings-factory-max-low-risk-lines', '800');
+    await blur('settings-factory-max-low-risk-lines', '800');
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
@@ -363,16 +405,16 @@ describe('review and merge settings', () => {
   });
 
   // openspec factory-approval-survives-integration, 4.4.
-  test('the adjustment an approval follows is off by default and saved within its range', () => {
+  test('the adjustment an approval follows is off by default and saved within its range', async () => {
     mocks.settings = configured();
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-approval-adjust-max-lines')).toHaveValue(0);
-    blur('settings-factory-approval-adjust-max-lines', '0');
-    blur('settings-factory-approval-adjust-max-lines', '201');
-    blur('settings-factory-approval-adjust-max-lines', '');
-    blur('settings-factory-approval-adjust-max-lines', 'abc');
+    await blur('settings-factory-approval-adjust-max-lines', '0');
+    await blur('settings-factory-approval-adjust-max-lines', '201');
+    await blur('settings-factory-approval-adjust-max-lines', '');
+    await blur('settings-factory-approval-adjust-max-lines', 'abc');
     expect(mocks.save).not.toHaveBeenCalled();
-    blur('settings-factory-approval-adjust-max-lines', '50');
+    await blur('settings-factory-approval-adjust-max-lines', '50');
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
@@ -380,10 +422,10 @@ describe('review and merge settings', () => {
     });
   });
 
-  test('the globs left out of the size are saved as a list', () => {
+  test('the globs left out of the size are saved as a list', async () => {
     mocks.settings = configured();
     render(<ProjectFactorySetting projectId="p1" />);
-    blur('settings-factory-size-ignored-paths', '**/generated/**, , **/generated/**');
+    await blur('settings-factory-size-ignored-paths', '**/generated/**, , **/generated/**');
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
@@ -391,35 +433,35 @@ describe('review and merge settings', () => {
     });
   });
 
-  test('a stage limit is saved with the other limits; emptying it removes it', () => {
+  test('a stage limit is saved with the other limits; emptying it removes it', async () => {
     mocks.settings = configured({ stageLimits: { implement: 3 } });
     render(<ProjectFactorySetting projectId="p1" />);
-    blur('settings-factory-limit-review', '1');
+    await blur('settings-factory-limit-review', '1');
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
       stageLimits: { implement: 3, review: 1 },
     });
     mocks.save.mockClear();
-    blur('settings-factory-limit-implement', '');
+    await blur('settings-factory-limit-implement', '');
     expect(mocks.save).toHaveBeenCalledWith({ projectId: 'p1', enabled: true, stageLimits: {} });
   });
 
-  test('an out-of-range or unchanged stage limit is not saved, and merge has no input', () => {
+  test('an out-of-range or unchanged stage limit is not saved, and merge has no input', async () => {
     mocks.settings = configured({ stageLimits: { review: 2 } });
     render(<ProjectFactorySetting projectId="p1" />);
-    blur('settings-factory-limit-review', '0');
-    blur('settings-factory-limit-review', '99');
-    blur('settings-factory-limit-review', '2');
+    await blur('settings-factory-limit-review', '0');
+    await blur('settings-factory-limit-review', '99');
+    await blur('settings-factory-limit-review', '2');
     expect(mocks.save).not.toHaveBeenCalled();
     expect(screen.queryByTestId('settings-factory-limit-merge')).toBeNull();
   });
 
   // openspec factory-integration 5.2: stacked pull requests.
-  test('choosing to stack on blockers in progress saves it', () => {
+  test('choosing to stack on blockers in progress saves it', async () => {
     mocks.settings = configured();
     render(<ProjectFactorySetting projectId="p1" />);
-    fireEvent.click(screen.getByTestId('settings-factory-dependencies-stack'));
+    await fireEvent.click(screen.getByTestId('settings-factory-dependencies-stack'));
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
@@ -428,7 +470,7 @@ describe('review and merge settings', () => {
   });
 
   // openspec factory-integration 6.1: how the repository merges, and why.
-  test('a repository that cannot batch says why and what to change', () => {
+  test('a repository that cannot batch says why and what to change', async () => {
     mocks.settings = configured();
     mocks.readiness = {
       mode: 'serial',
@@ -456,12 +498,12 @@ describe('review and merge settings', () => {
     );
     expect(screen.queryByTestId('settings-factory-readiness-ci-time')).toBeNull();
     // The CI trigger is offered as a factory run, never as an edit made here.
-    fireEvent.click(screen.getByTestId('settings-factory-propose-queue-ci'));
+    await fireEvent.click(screen.getByTestId('settings-factory-propose-queue-ci'));
     expect(mocks.proposeQueueCi).toHaveBeenCalledWith('p1');
     mocks.readiness = undefined;
   });
 
-  test('a batching repository shows its merge driver, CI time against the wait, and advice', () => {
+  test('a batching repository shows its merge driver, CI time against the wait, and advice', async () => {
     mocks.settings = configured();
     mocks.readiness = {
       mode: 'batches',
@@ -487,33 +529,33 @@ describe('review and merge settings', () => {
   });
 
   // openspec factory-integration 4.6: the merge queue's batches.
-  test('the batch size and wait are saved together; out of range or unchanged, nothing is saved', () => {
+  test('the batch size and wait are saved together; out of range or unchanged, nothing is saved', async () => {
     mocks.settings = configured({ batch: { size: 5, waitSeconds: 60 } });
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-batch-size')).toHaveValue(5);
     expect(screen.getByTestId('settings-factory-batch-wait')).toHaveValue(60);
-    blur('settings-factory-batch-size', '3');
+    await blur('settings-factory-batch-size', '3');
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
       batch: { size: 3, waitSeconds: 60 },
     });
     mocks.save.mockClear();
-    blur('settings-factory-batch-wait', '0');
+    await blur('settings-factory-batch-wait', '0');
     expect(mocks.save).toHaveBeenCalledWith({
       projectId: 'p1',
       enabled: true,
       batch: { size: 5, waitSeconds: 0 },
     });
     mocks.save.mockClear();
-    blur('settings-factory-batch-size', '0');
-    blur('settings-factory-batch-size', '11');
-    blur('settings-factory-batch-wait', '601');
-    blur('settings-factory-batch-wait', '60');
+    await blur('settings-factory-batch-size', '0');
+    await blur('settings-factory-batch-size', '11');
+    await blur('settings-factory-batch-wait', '601');
+    await blur('settings-factory-batch-wait', '60');
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  test('a reviewer on the same model as the implementer is called out; a different one is not', () => {
+  test('a reviewer on the same model as the implementer is called out; a different one is not', async () => {
     mocks.settings = configured();
     mocks.sameReviewer = true;
     const { unmount } = render(<ProjectFactorySetting projectId="p1" />);
@@ -543,7 +585,7 @@ describe('an incident', () => {
     ...over,
   });
 
-  test('is shown with what the factory found, in place of the plain reason', () => {
+  test('is shown with what the factory found, in place of the plain reason', async () => {
     mocks.settings = configured({
       blockedReason: 'Incident: the base branch main of o/r is red',
       incident: incident({
@@ -570,7 +612,7 @@ describe('an incident', () => {
     expect(screen.queryByTestId('settings-factory-blocked')).toBeNull();
   });
 
-  test('says so while the factory is still looking, and when it could not name a merge', () => {
+  test('says so while the factory is still looking, and when it could not name a merge', async () => {
     mocks.settings = configured({ incident: incident({ state: 'investigating' }) });
     const { unmount } = render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-incident')).toHaveTextContent(
@@ -590,7 +632,7 @@ describe('an incident', () => {
   test('a member closes it, and a refusal is shown', async () => {
     mocks.settings = configured({ incident: incident() });
     render(<ProjectFactorySetting projectId="p1" />);
-    fireEvent.click(screen.getByTestId('settings-factory-incident-close'));
+    await fireEvent.click(screen.getByTestId('settings-factory-incident-close'));
     expect(mocks.closeIncident).toHaveBeenCalledWith('p1');
 
     mocks.closeIncident.mockImplementation(() =>
@@ -599,11 +641,11 @@ describe('an incident', () => {
     await waitFor(() =>
       expect(screen.getByTestId('settings-factory-incident-close')).not.toBeDisabled(),
     );
-    fireEvent.click(screen.getByTestId('settings-factory-incident-close'));
+    await fireEvent.click(screen.getByTestId('settings-factory-incident-close'));
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalled());
   });
 
-  test('without an incident the plain reason shows as before', () => {
+  test('without an incident the plain reason shows as before', async () => {
     mocks.settings = configured({ blockedReason: 'The runner is offline', incident: null });
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.getByTestId('settings-factory-blocked')).toHaveTextContent(
@@ -614,21 +656,21 @@ describe('an incident', () => {
 });
 
 describe('factory mode', () => {
-  test('manual mode hides the label; switching the mode saves it with the enabled flag', () => {
+  test('manual mode hides the label; switching the mode saves it with the enabled flag', async () => {
     mocks.settings = configured({ mode: 'manual' });
     render(<ProjectFactorySetting projectId="p1" />);
     expect(pressed('mode-manual')).toBe('true');
     expect(screen.queryByTestId('settings-factory-label')).toBeNull();
 
-    fireEvent.click(screen.getByTestId('settings-factory-mode-automatic'));
+    await fireEvent.click(screen.getByTestId('settings-factory-mode-automatic'));
     expect(mocks.save).toHaveBeenCalledWith({ projectId: 'p1', enabled: true, mode: 'automatic' });
   });
 
-  test('the mode can change while the factory is paused, keeping it paused', () => {
+  test('the mode can change while the factory is paused, keeping it paused', async () => {
     mocks.settings = configured({ enabled: false, mode: 'automatic' });
     render(<ProjectFactorySetting projectId="p1" />);
 
-    fireEvent.click(screen.getByTestId('settings-factory-mode-manual'));
+    await fireEvent.click(screen.getByTestId('settings-factory-mode-manual'));
 
     expect(mocks.save).toHaveBeenCalledWith({ projectId: 'p1', enabled: false, mode: 'manual' });
   });
@@ -648,7 +690,7 @@ describe('agent step options', () => {
     ...over,
   });
 
-  test('Validate flow shows each problem with its step and field', () => {
+  test('Validate flow shows each problem with its step and field', async () => {
     mocks.settings = configured();
     mocks.validation = {
       ok: false,
@@ -660,7 +702,7 @@ describe('agent step options', () => {
     };
     render(<ProjectFactorySetting projectId="p1" />);
     expect(screen.queryByTestId('settings-factory-problems')).toBeNull();
-    fireEvent.click(screen.getByTestId('settings-factory-validate-flow'));
+    await fireEvent.click(screen.getByTestId('settings-factory-validate-flow'));
     const problems = screen.getAllByTestId('settings-factory-problem').map((li) => li.textContent);
     expect(problems).toEqual([
       'implement · permission_mode: cannot run unattended',
@@ -668,7 +710,7 @@ describe('agent step options', () => {
     ]);
   });
 
-  test('a valid flow lists its agent steps, their options, warnings and unused overrides', () => {
+  test('a valid flow lists its agent steps, their options, warnings and unused overrides', async () => {
     mocks.settings = configured({ stepOverrides: { review: { model: 'haiku' } } });
     mocks.validation = {
       ok: true,
@@ -685,18 +727,18 @@ describe('agent step options', () => {
       warnings: ['Step ci.before_retry continues the implementing thread on haiku'],
     };
     render(<ProjectFactorySetting projectId="p1" />);
-    fireEvent.click(screen.getByTestId('settings-factory-validate-flow'));
+    await fireEvent.click(screen.getByTestId('settings-factory-validate-flow'));
     expect(screen.getByTestId('settings-factory-flow-source').textContent).toContain('abc1234');
     expect(screen.getByTestId('settings-factory-step-implement-resolved').textContent).toBe(
       'claude · opus · high · autoEdit',
     );
     expect(screen.getByTestId('settings-factory-step-advise-own-thread')).toBeTruthy();
     expect(screen.getByTestId('settings-factory-flow-warning').textContent).toContain('haiku');
-    fireEvent.click(screen.getByTestId('settings-factory-unused-review-remove'));
+    await fireEvent.click(screen.getByTestId('settings-factory-unused-review-remove'));
     expect(mocks.save).toHaveBeenCalledWith({ projectId: 'p1', enabled: true, stepOverrides: {} });
   });
 
-  test('withStepOverride sets, clears, and drops a model the new provider lacks', () => {
+  test('withStepOverride sets, clears, and drops a model the new provider lacks', async () => {
     expect(withStepOverride({}, 'ci.before_retry', 'model', 'haiku')).toEqual({
       'ci.before_retry': { model: 'haiku' },
     });

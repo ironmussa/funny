@@ -65,8 +65,17 @@ mock.module('@/components/thread/MessageContent', () => ({
   MessageContent: ({ content }: any) => <div>{content}</div>,
   CopyButton: () => null,
 }));
+// Only DOM attributes and handlers reach the div: component props (`forkDisabled`, …) would warn.
+function domAttributes(props: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(props).filter(([key]) =>
+      /^(data-|aria-|on[A-Z])|^(id|className|role)$/.test(key),
+    ),
+  );
+}
+
 mock.module('@/components/thread/UserMessageCard', () => ({
-  UserMessageCard: ({ content, ...props }: any) => <div {...props}>{content}</div>,
+  UserMessageCard: ({ content, ...props }: any) => <div {...domAttributes(props)}>{content}</div>,
 }));
 
 // Imported after the mocks, which bun does not hoist.

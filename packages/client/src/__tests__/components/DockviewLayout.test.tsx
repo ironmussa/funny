@@ -47,6 +47,7 @@ type MockDockviewGroup = {
   api: {
     location: { type: 'grid' };
     setConstraints: ReturnType<typeof vi.fn>;
+    setSize: (size: { width?: number }) => void;
     /** Whether the group is shown in the grid (a hidden group keeps its place). */
     isVisible: boolean;
     setVisible: (visible: boolean) => void;
@@ -67,6 +68,7 @@ type MockDockviewPanel = {
 
 type MockDockviewApi = {
   panels: MockDockviewPanel[];
+  readonly groups: MockDockviewGroup[];
   addPanel: ReturnType<typeof vi.fn>;
   getPanel: ReturnType<typeof vi.fn>;
   addEdgeGroup: ReturnType<typeof vi.fn>;
@@ -97,6 +99,7 @@ function createGroup(id: string, height = 300): MockDockviewGroup {
     api: {
       location: { type: 'grid' },
       setConstraints: vi.fn(),
+      setSize: (size) => group.setSize(size),
       isVisible: true,
       setVisible: (visible) => {
         group.api.isVisible = visible;
@@ -110,6 +113,10 @@ function createMockDockviewApi(): MockDockviewApi {
   const edgeGroups = new Map<string, MockDockviewGroup>();
   const api = {
     panels: new Array<MockDockviewPanel>(),
+    /** The groups that hold a panel, edge groups included, like dockview's. */
+    get groups(): MockDockviewGroup[] {
+      return [...new Set(api.panels.map((panel) => panel.group))];
+    },
     addPanel: vi.fn(
       (options: { id: string; title?: string; position?: any; initialHeight?: number }) => {
         let group: MockDockviewGroup | undefined;
@@ -374,6 +381,24 @@ describe('DockviewLayout keeps a left width per sidebar mode', () => {
     expect(leftEdge().setSize).toHaveBeenLastCalledWith({ width: 820 });
     expect(localStorage.getItem('dockview.left_width')).toBe('310');
     expect(localStorage.getItem('dockview.left_width.factory')).toBe('820');
+  });
+
+  // Regression: dockview lays the grid out proportionally, so dragging the
+  // left sidebar's sash also moved the right pane's sash.
+  test('the right pane keeps its width when the sidebar is resized; the center absorbs it', async () => {
+    render(<DockviewLayout {...props} leftWidthMode={threads} right={<div />} rightPaneOpen />);
+    const api = dockviewMock.api!;
+    const right = api.panels.find((panel) => panel.id === 'right')!.group;
+    const center = api.getPanel('center').group as MockDockviewGroup;
+    right.width = 400;
+    center.width = 900;
+    // The left grows by 60; dockview scales the grid down, the right with it.
+    drag(leftEdge().width + 60);
+    right.width = 380;
+    center.width = 860;
+    await Promise.resolve();
+    expect(right.width).toBe(400);
+    expect(center.width).toBe(840);
   });
 
   test('the collapsed strip is not saved as a width', () => {

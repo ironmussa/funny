@@ -5,8 +5,6 @@
 export { checkLaneConflicts } from './factory-lane-conflicts.js';
 export {
   LANE_SYNC_TRANSITIONS,
-  type LaneSyncCheck,
-  type LaneSyncCheckDeps,
   checkLaneNow,
   createLaneSync,
   syncActivityInput,

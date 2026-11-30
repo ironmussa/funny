@@ -13,9 +13,9 @@ mock.module('@/components/FileSearchDialog', () => {
   loaded.push('file-search');
   return { FileSearchDialog: () => null };
 });
-mock.module('@/components/AllThreadsView', () => {
-  loaded.push('all-threads');
-  return { AllThreadsView: () => null };
+mock.module('@/components/ThreadSearchDialog', () => {
+  loaded.push('thread-search');
+  return { ThreadSearchDialog: () => null };
 });
 mock.module('@/components/TextSearchDialog', () => {
   loaded.push('text-search');
@@ -40,6 +40,6 @@ describe('scheduleShortcutTargetPreloads', () => {
     window.dispatchEvent(new Event('load'));
     await runAllTimersAsync();
 
-    expect(loaded).toEqual(['command-palette', 'file-search', 'all-threads', 'text-search']);
+    expect(loaded).toEqual(['command-palette', 'file-search', 'thread-search', 'text-search']);
   });
 });

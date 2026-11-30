@@ -6,7 +6,7 @@ export const PANEL_BROWSER = 'browser';
 /** The Desktop dock: one panel with its own tab, beside the center like the browser's. */
 export const PANEL_DESKTOP = 'desktop';
 /** The Files dock (the project's file tree): one panel with its own tab, like the Desktop's. */
-export const PANEL_FILES = 'files';
+const PANEL_FILES = 'files';
 /**
  * The side docks: one panel each, with its own tab and close button, beside
  * the center like the browser's. DockviewLayout takes them as `sideDocks`.

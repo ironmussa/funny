@@ -36,6 +36,68 @@ interface ThreadSearchInput {
 }
 
 /**
+ * Fetch threads including archived when either the archived toggle is on OR
+ * we're in board view (the Kanban "Archived" column needs them loaded to be
+ * populated). Initial loads elsewhere use includeArchived=false; this tops the
+ * buckets up, and replaceProjectThreads keeps archived resident across later
+ * non-archived refreshes.
+ */
+function useLoadArchivedThreads({
+  showArchived,
+  viewMode,
+  projectFilter,
+  projects,
+}: {
+  showArchived: boolean;
+  viewMode: 'list' | 'board';
+  projectFilter: string | null;
+  projects: ReadonlyArray<{ id: string }>;
+}) {
+  useEffect(() => {
+    if (!showArchived && viewMode !== 'board') return;
+    const targets = projectFilter ? [projectFilter] : projects.map((p) => p.id);
+    for (const pid of targets) {
+      useThreadStore.getState().loadThreadsForProject(pid, true);
+    }
+  }, [showArchived, viewMode, projectFilter, projects]);
+}
+
+/**
+ * The threads the search runs over: the board always includes archived ones
+ * (its archived column); the list only when "show archived" is on.
+ */
+function useVisibleThreads<T extends { archived?: boolean }>(
+  threads: T[],
+  showArchived: boolean,
+  viewMode: 'list' | 'board',
+): T[] {
+  return useMemo(
+    () => (viewMode === 'board' || showArchived ? threads : threads.filter((t) => !t.archived)),
+    [threads, showArchived, viewMode],
+  );
+}
+
+/** The loaded threads and projects the search reads, with git state for every loaded thread. */
+function useThreadSearchSources() {
+  const threadsByProject = useThreadsByProject();
+  const threadTotalByProject = useProjectListTotals();
+  const loadMoreThreads = useThreadStore((s) => s.loadMoreThreads);
+  const projects = useProjects();
+  // Filters and sorts by git state across every loaded thread.
+  useGitStatusScope({ all: true, projectIds: Object.keys(threadsByProject) });
+  return { threadsByProject, threadTotalByProject, loadMoreThreads, projects };
+}
+
+/** The project the filter names, or null when it names none. */
+function findProject<P extends { id: string }>(projects: P[], id: string | null): P | null {
+  return id ? (projects.find((p) => p.id === id) ?? null) : null;
+}
+
+/** Whether the type filter keeps only scratch threads. */
+const isScratchOnly = (types: ReadonlySet<string>): boolean =>
+  types.size === 1 && types.has('scratch');
+
+/**
  * The state of the thread search (text, filters, sort, the filtered rows):
  * the one behind the `/list` page and the Ctrl+Shift+L popup.
  */
@@ -45,13 +107,9 @@ export function useThreadSearch({
   viewMode,
   scope,
 }: ThreadSearchInput) {
-  const threadsByProject = useThreadsByProject();
-  const threadTotalByProject = useProjectListTotals();
-  const loadMoreThreads = useThreadStore((s) => s.loadMoreThreads);
-  const projects = useProjects();
+  const { threadsByProject, threadTotalByProject, loadMoreThreads, projects } =
+    useThreadSearchSources();
   const { statusByBranch, threadToBranchKey } = useGitStatusMaps();
-  // Filters and sorts by git state across every loaded thread.
-  useGitStatusScope({ all: true, projectIds: Object.keys(threadsByProject) });
 
   const filters = useAllThreadsFilters(searchParams, setSearchParams, viewMode, {
     id: scope.projectId,
@@ -63,22 +121,11 @@ export function useThreadSearch({
   const buildSearchParams = (overrides?: SearchParamOverrides) =>
     buildAllThreadsSearchParams(searchParams, { projectFilter, search, caseSensitive }, overrides);
 
-  const filteredProject = projectFilter ? projects.find((p) => p.id === projectFilter) : null;
+  const filteredProject = findProject(projects, projectFilter);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchKeyDownRef = useRef<((e: React.KeyboardEvent) => void) | null>(null);
 
-  // Fetch threads including archived when either the archived toggle is on OR
-  // we're in board view (the Kanban "Archived" column needs them loaded to be
-  // populated). Initial loads elsewhere use includeArchived=false; this tops
-  // the buckets up, and replaceProjectThreads keeps archived resident across
-  // later non-archived refreshes.
-  useEffect(() => {
-    if (!showArchived && viewMode !== 'board') return;
-    const targets = projectFilter ? [projectFilter] : projects.map((p) => p.id);
-    for (const pid of targets) {
-      useThreadStore.getState().loadThreadsForProject(pid, true);
-    }
-  }, [showArchived, viewMode, projectFilter, projects]);
+  useLoadArchivedThreads({ showArchived, viewMode, projectFilter, projects });
 
   const contentMatches = useThreadContentSearch(search, projectFilter, caseSensitive);
   const { projectInfoById, projectNameById } = useProjectMaps(projects);
@@ -89,7 +136,7 @@ export function useThreadSearch({
   const storeThreads = useLoadedThreadsIn(scope.projectIds);
 
   // Check if any relevant project has more threads on the server than loaded
-  const scratchOnlyFilter = typeFilter.size === 1 && typeFilter.has('scratch');
+  const scratchOnlyFilter = isScratchOnly(typeFilter);
   const loadMore = useLoadMoreServerThreads({
     scratchOnlyFilter,
     projectFilter,
@@ -100,13 +147,7 @@ export function useThreadSearch({
     showArchived,
   });
 
-  const allThreads = useMemo(() => {
-    // Board view always includes archived (they appear in the archived column)
-    if (viewMode === 'board') return storeThreads;
-    // List view: filter out archived unless showArchived is toggled on
-    if (showArchived) return storeThreads;
-    return storeThreads.filter((t) => !t.archived);
-  }, [storeThreads, showArchived, viewMode]);
+  const allThreads = useVisibleThreads(storeThreads, showArchived, viewMode);
 
   const filtered = useMemo(
     () =>

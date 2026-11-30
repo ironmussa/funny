@@ -57,6 +57,12 @@ captures off in **Preferences › General › Show my screen in the desktop pane
 (`desktopFramesEnabled`, on by default, read at each agent start); `desktop_screenshot`, which
 the agent asks for, still works.
 
+The panel's activity list shows, beside the agent's actions and newest first, each capture
+taken after an action ("Screen captured", or why it was not), and the live view starting
+(with its source) and stopping (with why). The captures belong to the thread; the live view
+is one per user, so its starts and stops show in every thread's list
+(`streamNotes` in `stores/desktop-panel-store.ts`, kept while the page lives).
+
 ## The Desktop dock
 
 The Desktop panel is its own tool dock, like the browser: a dockview panel with a "Desktop"

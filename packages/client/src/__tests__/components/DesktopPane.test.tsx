@@ -68,6 +68,7 @@ describe('DesktopPane', () => {
       byThread: {},
       usedBy: {},
       stream: { state: 'stopped', frame: null, video: null },
+      streamNotes: [],
       streamSource: 'screen',
     });
   });
@@ -127,6 +128,31 @@ describe('DesktopPane', () => {
     );
     await renderPane();
     expect(screen.getByTestId('desktop-pane-no-frame').textContent).toBe('consent denied');
+  });
+
+  test('the activity list shows starts, stops and captures among the actions, newest first', async () => {
+    const store = useDesktopPanelStore.getState();
+    store.applyAction({ threadId: 't1', seq: 1, tool: 'act', label: 'click 7', ok: true, at: 100 });
+    store.applyFrame({ threadId: 't1', seq: 1, path: '/tmp/a.png', at: 100 });
+    useDesktopPanelStore.setState({
+      streamNotes: [
+        { id: 'live-started-200', kind: 'live-started', at: 200, detail: 'window' },
+        { id: 'live-stopped-300', kind: 'live-stopped', at: 300, detail: 'Paused' },
+      ],
+    });
+    await renderPane();
+    const rows = [...screen.getByTestId('desktop-pane-actions').children].map((row) =>
+      row.getAttribute('data-testid'),
+    );
+    expect(rows).toEqual([
+      'desktop-note-live-stopped-300',
+      'desktop-note-live-started-200',
+      'desktop-note-capture-1',
+      'desktop-action-1',
+    ]);
+    expect(screen.getByTestId('desktop-note-live-started-200').textContent).toContain('one window');
+    expect(screen.getByTestId('desktop-note-live-stopped-300').textContent).toContain('Paused');
+    expect(screen.getByTestId('desktop-note-capture-1').textContent).toContain('Screen captured');
   });
 
   describe('live view', () => {

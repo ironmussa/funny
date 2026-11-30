@@ -26,9 +26,24 @@ import { create } from 'zustand';
 
 const MAX_ACTIONS = 50;
 
+/**
+ * Something the panel did that the activity list shows beside the agent's
+ * actions: the live view started or stopped, or a capture of the screen was
+ * taken after an action (or could not be).
+ */
+export interface DesktopPanelNote {
+  id: string;
+  kind: 'live-started' | 'live-stopped' | 'captured' | 'capture-unavailable';
+  at: number;
+  /** The live view's source when it started, why it stopped, or why a capture is unavailable. */
+  detail?: string;
+}
+
 export interface DesktopThreadView {
   actions: WSDesktopActionData[];
   frame?: WSDesktopFrameData;
+  /** The captures taken after this thread's actions. */
+  notes?: DesktopPanelNote[];
 }
 
 interface DesktopStreamFrame {
@@ -62,6 +77,8 @@ interface DesktopPanelState {
     /** The size of the decoded video, when the stream is video (the panel draws it on a canvas). */
     video: DesktopStreamVideoSize | null;
   };
+  /** The live view starting and stopping (one stream per user, so shown in every thread's list). */
+  streamNotes: DesktopPanelNote[];
   /** What the live view shows: the whole screen or one window. Kept while the page lives. */
   streamSource: DesktopStreamSource;
   setStreamSource: (source: DesktopStreamSource) => void;
@@ -74,6 +91,29 @@ interface DesktopPanelState {
 }
 
 const EMPTY: DesktopThreadView = { actions: [] };
+const NO_NOTES: DesktopPanelNote[] = [];
+
+function withNote(notes: DesktopPanelNote[] | undefined, note: DesktopPanelNote) {
+  return [...(notes ?? []), note].slice(-MAX_ACTIONS);
+}
+
+/** The note a stream state change leaves in the list, or null when it is not a start or a stop. */
+function streamNote(
+  from: DesktopStreamState,
+  to: DesktopStreamState,
+  source: DesktopStreamSource,
+  reason: string | undefined,
+): DesktopPanelNote | null {
+  const at = Date.now();
+  if (to === 'live' && from !== 'live') {
+    return { id: `live-started-${at}`, kind: 'live-started', at, detail: source };
+  }
+  const running = from === 'starting' || from === 'consent' || from === 'live';
+  if ((to === 'stopped' || to === 'unavailable') && running) {
+    return { id: `live-stopped-${at}`, kind: 'live-stopped', at, detail: reason };
+  }
+  return null;
+}
 
 function revoke(frame: DesktopStreamFrame | null | undefined): void {
   if (frame && typeof URL !== 'undefined' && URL.revokeObjectURL) URL.revokeObjectURL(frame.src);
@@ -87,6 +127,7 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
   replaceUsedBy: (threadIds) =>
     set({ usedBy: Object.fromEntries(threadIds.map((id) => [id, true as const])) }),
   stream: { state: 'stopped', frame: null, video: null },
+  streamNotes: [],
   streamSource: 'screen',
   setStreamSource: (streamSource) =>
     set((state) => (state.streamSource === streamSource ? state : { streamSource })),
@@ -97,7 +138,9 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
       const off = state === 'stopped' || state === 'unavailable';
       const frame = off ? null : current.stream.frame;
       const video = off ? null : current.stream.video;
-      return { stream: { state, reason, frame, video } };
+      const note = streamNote(current.stream.state, state, current.streamSource, reason);
+      const stream = { state, reason, frame, video };
+      return note ? { stream, streamNotes: withNote(current.streamNotes, note) } : { stream };
     }),
   applyStreamVideo: (size) =>
     set((current) => {
@@ -106,7 +149,9 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
         return current;
       }
       revoke(frame);
-      return { stream: { state: 'live', frame: null, video: size } };
+      const stream = { state: 'live' as const, frame: null, video: size };
+      const note = streamNote(state, 'live', current.streamSource, undefined);
+      return note ? { stream, streamNotes: withNote(current.streamNotes, note) } : { stream };
     }),
   applyStreamFrame: (frame) =>
     set((current) => {
@@ -116,7 +161,9 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
         return current;
       }
       revoke(previous);
-      return { stream: { state: 'live', frame, video: null } };
+      const stream = { state: 'live' as const, frame, video: null };
+      const note = streamNote(current.stream.state, 'live', current.streamSource, undefined);
+      return note ? { stream, streamNotes: withNote(current.streamNotes, note) } : { stream };
     }),
   applyAction: (data) =>
     set((state) => {
@@ -134,7 +181,18 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
       const view = state.byThread[data.threadId] ?? EMPTY;
       // A late capture never replaces a newer one.
       if (view.frame && view.frame.seq > data.seq) return state;
-      return { byThread: { ...state.byThread, [data.threadId]: { ...view, frame: data } } };
+      const id = `capture-${data.seq}`;
+      const notes = view.notes?.some((n) => n.id === id)
+        ? view.notes
+        : withNote(view.notes, {
+            id,
+            kind: data.path ? 'captured' : 'capture-unavailable',
+            at: data.at,
+            detail: data.unavailable,
+          });
+      return {
+        byThread: { ...state.byThread, [data.threadId]: { ...view, frame: data, notes } },
+      };
     }),
   clearThread: (threadId) =>
     set((state) => {
@@ -153,6 +211,11 @@ export function useThreadUsesDesktop(threadId: string): boolean {
 /** The desktop activity of one thread (a stable empty view when it has none). */
 export function useDesktopThreadView(threadId: string | null | undefined): DesktopThreadView {
   return useDesktopPanelStore((s) => (threadId ? (s.byThread[threadId] ?? EMPTY) : EMPTY));
+}
+
+/** The live view's start and stop notes (the same in every thread's list). */
+export function useDesktopStreamNotes(): DesktopPanelNote[] {
+  return useDesktopPanelStore((s) => s.streamNotes ?? NO_NOTES);
 }
 
 /** The live stream of the user's screen. */

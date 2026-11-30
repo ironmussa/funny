@@ -44,8 +44,10 @@ import { toRawFileSrc } from '@/lib/raw-file-src';
 import { desktopStreamVideo } from '@/lib/realtime/desktop-stream-video';
 import { cn } from '@/lib/utils';
 import {
+  type DesktopPanelNote,
   type DesktopStreamVideoSize,
   useDesktopPanelStore,
+  useDesktopStreamNotes,
   useDesktopStreamView,
   useDesktopThreadView,
 } from '@/stores/desktop-panel-store';
@@ -60,7 +62,8 @@ import { useThreadId } from '@/stores/thread-context';
 export function DesktopPane() {
   const { t } = useTranslation();
   const threadId = useThreadId();
-  const { actions, frame } = useDesktopThreadView(threadId);
+  const { actions, frame, notes } = useDesktopThreadView(threadId);
+  const streamNotes = useDesktopStreamNotes();
   const live = useDesktopStream();
 
   if (!actions.length && !frame && !live.allowed) {
@@ -89,9 +92,13 @@ export function DesktopPane() {
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <ol className="flex flex-col gap-1 p-2" data-testid="desktop-pane-actions">
-          {[...actions].reverse().map((action) => (
-            <ActionRow key={action.seq} action={action} />
-          ))}
+          {activityEntries(actions, notes, streamNotes).map((entry) =>
+            entry.note ? (
+              <NoteRow key={entry.note.id} note={entry.note} />
+            ) : (
+              <ActionRow key={entry.action.seq} action={entry.action} />
+            ),
+          )}
         </ol>
       </ScrollArea>
     </div>
@@ -116,6 +123,73 @@ function LastCapture({ frame }: { frame: WSDesktopFrameData | undefined }) {
       {frame?.unavailable ??
         t('desktopPanel.waitingFrame', 'The screen shows here after the agent’s next action.')}
     </p>
+  );
+}
+
+type ActivityEntry =
+  | { at: number; action: WSDesktopActionData; note?: undefined }
+  | { at: number; note: DesktopPanelNote; action?: undefined };
+
+/**
+ * The activity list, newest first: the agent's actions, the captures taken
+ * after them, and the live view starting and stopping.
+ */
+function activityEntries(
+  actions: WSDesktopActionData[],
+  notes: DesktopPanelNote[] | undefined,
+  streamNotes: DesktopPanelNote[],
+): ActivityEntry[] {
+  const entries: ActivityEntry[] = [
+    ...actions.map((action) => ({ at: action.at, action })),
+    ...[...(notes ?? []), ...streamNotes].map((note) => ({ at: note.at, note })),
+  ];
+  // Stable: an action and the capture taken after it keep their order on a tie.
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => b.entry.at - a.entry.at || b.index - a.index)
+    .map(({ entry }) => entry);
+}
+
+/** What a note says in the list. */
+function noteLabel(t: TFunction, note: DesktopPanelNote): string {
+  switch (note.kind) {
+    case 'live-started':
+      return note.detail === 'window'
+        ? t('desktopPanel.noteLiveStartedWindow', 'Live view started · one window')
+        : t('desktopPanel.noteLiveStartedScreen', 'Live view started · whole screen');
+    case 'live-stopped':
+      return t('desktopPanel.noteLiveStopped', 'Live view stopped');
+    case 'captured':
+      return t('desktopPanel.noteCaptured', 'Screen captured');
+    case 'capture-unavailable':
+      return t('desktopPanel.noteCaptureUnavailable', 'Screen not captured');
+  }
+}
+
+const NOTE_ICONS: Record<DesktopPanelNote['kind'], LucideIcon> = {
+  'live-started': Play,
+  'live-stopped': Square,
+  captured: Camera,
+  'capture-unavailable': CircleAlert,
+};
+
+/** A start, stop or capture in the activity list, quieter than the agent's actions. */
+function NoteRow({ note }: { note: DesktopPanelNote }) {
+  const { t } = useTranslation();
+  const Icon = NOTE_ICONS[note.kind];
+  const detail = note.kind === 'live-started' ? undefined : note.detail;
+  return (
+    <li
+      className="text-muted-foreground flex items-start gap-2 rounded-md px-2 py-1 text-xs"
+      data-testid={`desktop-note-${note.id}`}
+    >
+      <Icon className="mt-0.5 size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 break-words">
+        {noteLabel(t, note)}
+        {detail ? <span> · {detail}</span> : null}
+      </span>
+      <time className="text-2xs shrink-0">{new Date(note.at).toLocaleTimeString()}</time>
+    </li>
   );
 }
 

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 /** A side dock's open flag, kept across reloads. */
-export interface DockOpenState {
+interface DockOpenState {
   /** The dock is shown. */
   open: boolean;
   setOpen: (open: boolean) => void;

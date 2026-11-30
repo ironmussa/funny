@@ -286,7 +286,7 @@ export function LiveColumnsView() {
           {columnIds.flatMap((colId, c) => [
             <div
               key={colId}
-              className="flex h-full min-w-[280px] flex-1 flex-col gap-2"
+              className="flex h-full min-w-[500px] flex-1 flex-col gap-2"
               data-testid={`grid-col-${c}`}
             >
               {Array.from({ length: gridRows }, (_, r) => {

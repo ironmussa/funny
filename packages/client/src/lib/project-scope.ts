@@ -28,7 +28,7 @@ import { LEFT_VIEW_ROUTES, leftViewOf } from '@/lib/left-view';
 export const PROJECTS_PARAM = 'projects';
 
 /** The query parameter older links carry the project in. */
-export const LEGACY_PROJECT_PARAM = 'project';
+const LEGACY_PROJECT_PARAM = 'project';
 
 /** A view that shows every project or some, by its query. */
 export type ScopedView =
@@ -162,34 +162,12 @@ export interface SyncDecision {
 
 /** How the URL and the remembered projects agree after a navigation (see the rules above). */
 export function decideProjectScopeSync(input: SyncInput): SyncDecision {
-  const { route, search, knownProjectIds } = input;
+  const { route, search } = input;
   const view = scopedViewOf(route);
   const params = new URLSearchParams(search);
   const hasLegacy = params.has(LEGACY_PROJECT_PARAM);
-  const pathProjectId = route.projectId;
 
-  if (view) {
-    // Which projects exist decides everything here: wait for them.
-    if (!knownProjectIds) return {};
-    // The older path form names one project and wins over the query.
-    const wanted = pathProjectId !== null ? [pathProjectId] : projectsOf(search);
-    const projectIds = wanted.filter((id) => knownProjectIds.has(id));
-    const decision: SyncDecision = {};
-    // The list of quick chats (`/list?scratch=1`) belongs to no project: the remembered ones stay.
-    const scratchOnly = view === '/list' && params.get('scratch') === '1';
-    const remembered = projectIds.length > 0 || !scratchOnly;
-    if (remembered && !sameProjects(projectIds, input.storedProjectIds)) {
-      decision.storedProjectIds = projectIds;
-    }
-    const canonical = withProjects(search, projectIds);
-    // A project that is unknown, or named twice, is dropped from the link.
-    const rewritten = canonical !== withProjects(search, idsOf(params.get(PROJECTS_PARAM)));
-    if (pathProjectId !== null || hasLegacy || rewritten) {
-      decision.redirect = { path: view, search: canonical };
-    }
-    return decision;
-  }
-
+  if (view) return decideScopedView(input, view, params, hasLegacy);
   if (showsScope(route)) return decideShownScope(input, params, hasLegacy);
 
   const decision: SyncDecision = {};
@@ -199,6 +177,36 @@ export function decideProjectScopeSync(input: SyncInput): SyncDecision {
   }
   const followed = followPage(input, input.storedProjectIds);
   if (followed) decision.storedProjectIds = followed;
+  return decision;
+}
+
+/** A scoped view (`/kanban`, `/list`, …): its query is the scope, in the canonical form. */
+function decideScopedView(
+  input: SyncInput,
+  view: NonNullable<ReturnType<typeof scopedViewOf>>,
+  params: URLSearchParams,
+  hasLegacy: boolean,
+): SyncDecision {
+  const { route, search, knownProjectIds } = input;
+  const pathProjectId = route.projectId;
+  // Which projects exist decides everything here: wait for them.
+  if (!knownProjectIds) return {};
+  // The older path form names one project and wins over the query.
+  const wanted = pathProjectId !== null ? [pathProjectId] : projectsOf(search);
+  const projectIds = wanted.filter((id) => knownProjectIds.has(id));
+  const decision: SyncDecision = {};
+  // The list of quick chats (`/list?scratch=1`) belongs to no project: the remembered ones stay.
+  const scratchOnly = view === '/list' && params.get('scratch') === '1';
+  const remembered = projectIds.length > 0 || !scratchOnly;
+  if (remembered && !sameProjects(projectIds, input.storedProjectIds)) {
+    decision.storedProjectIds = projectIds;
+  }
+  const canonical = withProjects(search, projectIds);
+  // A project that is unknown, or named twice, is dropped from the link.
+  const rewritten = canonical !== withProjects(search, idsOf(params.get(PROJECTS_PARAM)));
+  if (pathProjectId !== null || hasLegacy || rewritten) {
+    decision.redirect = { path: view, search: canonical };
+  }
   return decision;
 }
 

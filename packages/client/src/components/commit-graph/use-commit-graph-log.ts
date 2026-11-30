@@ -146,22 +146,41 @@ interface UseCommitGraphLogOptions {
   onContextReset: () => void;
 }
 
-/** The log's state, the refs the loaders read synchronously, and the sink a loaded page is written into. */
-function useGraphLogState() {
-  const [entries, setEntries] = useState<GraphEntry[]>([]);
+/** Whether a page is being fetched or the last one failed, and the request's guards. */
+function useGraphLogRequestState() {
   const [logLoading, setLogLoading] = useState(false);
   const [logErrorMessage, setLogErrorMessage] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const hasMoreRef = useRef(false);
-  const [branchScope, setBranchScope] = useState<GraphBranchScope>(DEFAULT_GRAPH_BRANCH_SCOPE);
-  const [focus, setFocus] = useState<GraphFocusQuery | null>(null);
-  const [focusInfo, setFocusInfo] = useState<GraphFocusInfo | null>(null);
-  const [unpushed, setUnpushed] = useState<Set<string>>(new Set());
-  const [unpulled, setUnpulled] = useState<Set<string>>(new Set());
-
   const loadingRef = useRef(false);
   const loadedRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  /** Abort the request in flight and forget that anything was loaded. */
+  const resetRequest = () => {
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
+    loadingRef.current = false;
+    loadedRef.current = false;
+    setLogErrorMessage(null);
+  };
+  return {
+    resetRequest,
+    logLoading,
+    setLogLoading,
+    logErrorMessage,
+    setLogErrorMessage,
+    loadingRef,
+    loadedRef,
+    abortRef,
+  };
+}
+
+/** The loaded pages: the commits, what is not pushed / pulled, and the sink a new page is written into. */
+function useGraphLogPages(setLogErrorMessage: Dispatch<SetStateAction<string | null>>) {
+  const [entries, setEntries] = useState<GraphEntry[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const hasMoreRef = useRef(false);
+  const [focusInfo, setFocusInfo] = useState<GraphFocusInfo | null>(null);
+  const [unpushed, setUnpushed] = useState<Set<string>>(new Set());
+  const [unpulled, setUnpulled] = useState<Set<string>>(new Set());
   // Synchronous mirror of the loaded entries so the background pager can append
   // without a stale closure over React state.
   const entriesRef = useRef<GraphEntry[]>([]);
@@ -179,36 +198,138 @@ function useGraphLogState() {
       setLogErrorMessage,
       setFocusInfo,
     }),
-    [],
+    [setLogErrorMessage],
   );
-
+  /** Drop every loaded page. */
+  const resetPages = () => {
+    entriesRef.current = [];
+    loadedLogSkipRef.current = 0;
+    setEntries([]);
+    hasMoreRef.current = false;
+    setHasMore(false);
+    setUnpushed(new Set());
+    setUnpulled(new Set());
+    setFocusInfo(null);
+  };
   return {
+    resetPages,
     entries,
-    setEntries,
-    logLoading,
-    setLogLoading,
-    logErrorMessage,
-    setLogErrorMessage,
     hasMore,
-    setHasMore,
     hasMoreRef,
-    branchScope,
-    setBranchScope,
-    focus,
-    setFocus,
     focusInfo,
-    setFocusInfo,
     unpushed,
-    setUnpushed,
     unpulled,
-    setUnpulled,
-    loadingRef,
-    loadedRef,
-    abortRef,
-    entriesRef,
     loadedLogSkipRef,
     pageSink,
   };
+}
+
+/** The log's state, the refs the loaders read synchronously, and the sink a loaded page is written into. */
+function useGraphLogState() {
+  const request = useGraphLogRequestState();
+  const pages = useGraphLogPages(request.setLogErrorMessage);
+  const [branchScope, setBranchScope] = useState<GraphBranchScope>(DEFAULT_GRAPH_BRANCH_SCOPE);
+  const [focus, setFocus] = useState<GraphFocusQuery | null>(null);
+  return { ...request, ...pages, branchScope, setBranchScope, focus, setFocus };
+}
+
+type GraphLogState = ReturnType<typeof useGraphLogState>;
+type LoadGraphLog = (skip?: number, append?: boolean) => Promise<GraphLogPage | null>;
+
+/** Identifies what the log shows: the thread or project, the branch scope and the focus. */
+function graphContextKey(
+  effectiveThreadId: string | undefined,
+  projectModeId: string | null,
+  contextProjectId: string | null | undefined,
+  branchScope: GraphBranchScope,
+  focus: GraphFocusQuery | null,
+): string {
+  const focusKey = focus ? `${focus.branch}:${focus.includePending}` : '';
+  return `${effectiveThreadId || projectModeId || ''}::${
+    contextProjectId ?? projectModeId ?? ''
+  }::${branchScope}::${focusKey}`;
+}
+
+/**
+ * Pages in more history while a filter is active: when the search query is
+ * typed, and after initial loads, refreshes and pages already in flight.
+ */
+function useFilteredHistoryPaging(
+  state: Pick<
+    GraphLogState,
+    'hasMoreRef' | 'loadingRef' | 'loadedLogSkipRef' | 'logLoading' | 'logErrorMessage'
+  >,
+  loadLog: LoadGraphLog,
+  filters: GraphFilters,
+  visible: boolean | undefined,
+) {
+  const { hasMoreRef, loadingRef, loadedLogSkipRef, logLoading, logErrorMessage } = state;
+  const { wantsFilteredHistory, setSearchQuery } = filters;
+  const loadFilteredHistory = useCallback(async () => {
+    if (!hasMoreRef.current || loadingRef.current) return;
+    await pageWhileFiltering(loadLog, wantsFilteredHistory, hasMoreRef, loadedLogSkipRef);
+  }, [loadLog, wantsFilteredHistory, loadingRef, hasMoreRef, loadedLogSkipRef]);
+
+  const updateSearchQuery = useCallback(
+    (nextQuery: string) => {
+      setSearchQuery(nextQuery);
+      if (nextQuery.trim().length > 0) {
+        void loadFilteredHistory();
+      }
+    },
+    [loadFilteredHistory, setSearchQuery],
+  );
+
+  // Resume filtering after initial loads, refreshes, and pages already in flight.
+  useEffect(() => {
+    if (visible && !logLoading && !logErrorMessage) void loadFilteredHistory();
+  }, [
+    visible,
+    logLoading,
+    logErrorMessage,
+    filters.searchQuery,
+    filters.syncFilter,
+    filters.authors,
+    loadFilteredHistory,
+  ]);
+
+  return updateSearchQuery;
+}
+
+/**
+ * Loads the first page: again on every context change (thread / project,
+ * branch scope, focus), after dropping what belonged to the old context, and
+ * on first reveal if the tab mounted while hidden.
+ */
+function useGraphLogContextLoad({
+  gitContextKey,
+  canLoad,
+  hasLoaded,
+  loadFirstPage,
+  resetContext,
+}: {
+  gitContextKey: string;
+  /** The tab is visible and has a thread or project to read. */
+  canLoad: boolean | undefined;
+  hasLoaded: () => boolean;
+  loadFirstPage: () => void;
+  /** Drops the state that belongs to the old context. */
+  resetContext: () => void;
+}) {
+  // (Re)load whenever the context (thread/project or all-branches toggle) changes.
+  const resetOnContextChange = useStableCallback(() => {
+    resetContext();
+    if (canLoad) loadFirstPage();
+  });
+  useEffect(() => {
+    resetOnContextChange();
+  }, [gitContextKey, resetOnContextChange]);
+
+  // Load on first reveal if the tab mounted while hidden.
+  useEffect(() => {
+    // eslint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- first reveal intentionally triggers the initial graph fetch once.
+    if (canLoad && !hasLoaded()) loadFirstPage();
+  }, [canLoad, hasLoaded, loadFirstPage]);
 }
 
 /**
@@ -227,37 +348,35 @@ export function useCommitGraphLog({
   onContextReset,
 }: UseCommitGraphLogOptions) {
   const { t } = useTranslation();
+  const state = useGraphLogState();
   const {
     entries,
-    setEntries,
     logLoading,
     setLogLoading,
     logErrorMessage,
     setLogErrorMessage,
     hasMore,
-    setHasMore,
-    hasMoreRef,
     branchScope,
     setBranchScope,
     focus,
     setFocus,
     focusInfo,
-    setFocusInfo,
     unpushed,
-    setUnpushed,
     unpulled,
-    setUnpulled,
     loadingRef,
     loadedRef,
     abortRef,
-    entriesRef,
     loadedLogSkipRef,
     pageSink,
-  } = useGraphLogState();
+  } = state;
 
-  const gitContextKey = `${effectiveThreadId || projectModeId || ''}::${
-    contextProjectId ?? projectModeId ?? ''
-  }::${branchScope}::${focus ? `${focus.branch}:${focus.includePending}` : ''}`;
+  const gitContextKey = graphContextKey(
+    effectiveThreadId,
+    projectModeId,
+    contextProjectId,
+    branchScope,
+    focus,
+  );
 
   const loadLog = useCallback(
     async (skip = 0, append = false): Promise<GraphLogPage | null> => {
@@ -325,34 +444,7 @@ export function useCommitGraphLog({
     refresh: loadLog,
   });
 
-  const { wantsFilteredHistory, setSearchQuery, resetFilters } = filters;
-  const loadFilteredHistory = useCallback(async () => {
-    if (!hasMoreRef.current || loadingRef.current) return;
-    await pageWhileFiltering(loadLog, wantsFilteredHistory, hasMoreRef, loadedLogSkipRef);
-  }, [loadLog, wantsFilteredHistory, loadingRef, hasMoreRef, loadedLogSkipRef]);
-
-  const updateSearchQuery = useCallback(
-    (nextQuery: string) => {
-      setSearchQuery(nextQuery);
-      if (nextQuery.trim().length > 0) {
-        void loadFilteredHistory();
-      }
-    },
-    [loadFilteredHistory, setSearchQuery],
-  );
-
-  // Resume filtering after initial loads, refreshes, and pages already in flight.
-  useEffect(() => {
-    if (visible && !logLoading && !logErrorMessage) void loadFilteredHistory();
-  }, [
-    visible,
-    logLoading,
-    logErrorMessage,
-    filters.searchQuery,
-    filters.syncFilter,
-    filters.authors,
-    loadFilteredHistory,
-  ]);
+  const updateSearchQuery = useFilteredHistoryPaging(state, loadLog, filters, visible);
 
   // Focusing from a commit row keeps whether pending branches were included.
   const focusBranch = useCallback(
@@ -371,41 +463,21 @@ export function useCommitGraphLog({
     loadLog(0, false);
   }, [loadLog, loadedRef]);
 
-  // (Re)load whenever the context (thread/project or all-branches toggle) changes.
-  const resetOnContextChange = useStableCallback(() => {
-    abortRef.current?.abort();
-    abortRef.current = new AbortController();
-    loadingRef.current = false;
-    loadedRef.current = false;
-    entriesRef.current = [];
-    loadedLogSkipRef.current = 0;
-    setEntries([]);
-    hasMoreRef.current = false;
-    setHasMore(false);
-    setLogErrorMessage(null);
-    setUnpushed(new Set());
-    setUnpulled(new Set());
-    setFocusInfo(null);
-    onContextReset();
-    // Drop the filter query — it belongs to the old context.
-    resetFilters();
-    if (visible && hasGitContext) {
-      loadedRef.current = true;
-      loadLog(0, false);
-    }
+  const hasLoaded = useCallback(() => loadedRef.current, [loadedRef]);
+  const { resetFilters } = filters;
+  useGraphLogContextLoad({
+    gitContextKey,
+    canLoad: visible && hasGitContext,
+    hasLoaded,
+    loadFirstPage: refreshLog,
+    resetContext: () => {
+      state.resetRequest();
+      state.resetPages();
+      onContextReset();
+      // Drop the filter query — it belongs to the old context.
+      resetFilters();
+    },
   });
-  useEffect(() => {
-    resetOnContextChange();
-  }, [gitContextKey, resetOnContextChange]);
-
-  // Load on first reveal if the tab mounted while hidden.
-  useEffect(() => {
-    if (visible && hasGitContext && !loadedRef.current) {
-      loadedRef.current = true;
-      // eslint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- first reveal intentionally triggers the initial graph fetch once.
-      loadLog(0, false);
-    }
-  }, [visible, hasGitContext, loadLog, loadedRef]);
 
   return {
     entries,

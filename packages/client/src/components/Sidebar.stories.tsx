@@ -12,7 +12,7 @@ import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
-import { AppSidebar } from './Sidebar';
+import { ThreadSidebar } from './Sidebar';
 
 /** Signed-in admin, closed settings and the given thread selection (rows seeded separately). */
 function seedSessionAndSelection(selectedThreadId: string | null) {
@@ -252,11 +252,11 @@ function SidebarWrapper({ children }: { children: React.ReactNode }) {
 // ── Meta ─────────────────────────────────────────────────────────
 
 const meta = {
-  title: 'Sidebar/AppSidebar',
-  component: AppSidebar,
+  title: 'Sidebar/ThreadSidebar',
+  component: ThreadSidebar,
   parameters: { layout: 'fullscreen' },
   tags: ['autodocs'],
-} satisfies Meta<typeof AppSidebar>;
+} satisfies Meta<typeof ThreadSidebar>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -269,7 +269,7 @@ export const Default: Story = {
     seedDefault();
     return (
       <SidebarWrapper>
-        <AppSidebar />
+        <ThreadSidebar />
       </SidebarWrapper>
     );
   },
@@ -281,7 +281,7 @@ export const Empty: Story = {
     seedEmpty();
     return (
       <SidebarWrapper>
-        <AppSidebar />
+        <ThreadSidebar />
       </SidebarWrapper>
     );
   },
@@ -346,7 +346,7 @@ export const SingleProjectNoActive: Story = {
     });
     return (
       <SidebarWrapper>
-        <AppSidebar />
+        <ThreadSidebar />
       </SidebarWrapper>
     );
   },

@@ -18,7 +18,7 @@ import {
   Split,
   Square,
 } from 'lucide-react';
-import { memo, type ReactNode, useState } from 'react';
+import { type ComponentProps, memo, type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BOARD_CARD_TITLE_CLASS, BoardCard } from '@/components/board/BoardCard';
@@ -473,6 +473,70 @@ function withThreadItems(menuItems: ReactNode, threadItems: ReactNode): ReactNod
   );
 }
 
+/** A run with a thread: the thread's kanban card, with the run's chips, links and menu. */
+function ThreadFactoryRunCard({
+  run,
+  thread,
+  projectName,
+  gitStatus,
+  testId,
+  stepTime,
+  menuItems,
+  threadItems,
+  status,
+  dependencyIcon,
+  onOpen,
+  children,
+}: {
+  run: Props['run'];
+  thread: ComponentProps<typeof KanbanCard>['thread'];
+  projectName: Props['projectName'];
+  gitStatus: ComponentProps<typeof KanbanCard>['gitStatus'];
+  testId: string;
+  stepTime: ReactNode;
+  menuItems: ReactNode;
+  threadItems: ReactNode;
+  status: ReactNode;
+  dependencyIcon: ReactNode;
+  onOpen: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <KanbanCard
+      thread={thread}
+      projectInfo={projectName ? { name: projectName } : undefined}
+      stage={thread.stage ?? 'in_progress'}
+      gitStatus={gitStatus}
+      onOpen={onOpen}
+      draggable={false}
+      testId={testId}
+      menuItems={menuItems}
+      menuEndItems={threadItems}
+      time={stepTime ? null : undefined}
+      title={factoryRunCardTitle(t, run, thread.title)}
+      status={status}
+      // No powerline: each of the run's threads has its own worktree and diff,
+      // so the card links the threads (under its chips) instead of one branch.
+      footerLead={
+        <>
+          <FactoryRunProblemIcon run={run} />
+          <FactoryRunInfoChip
+            projectName={projectName}
+            stepTime={stepTime}
+            testId={`factory-board-info-${run.id}`}
+          />
+          <FactoryRunLastThreadLink run={run} />
+          <FactoryRunIssueChip run={run} />
+          {dependencyIcon}
+        </>
+      }
+    >
+      {children}
+    </KanbanCard>
+  );
+}
+
 /** The time in the step, in the info chip's tooltip, in place of the card's age. */
 function runStepTime(run: Props['run'], now: Props['now']) {
   return timeInCurrentStep(run) && run.currentStep ? (
@@ -497,7 +561,6 @@ export const FactoryRunCard = memo(function FactoryRunCard({
   selecting,
   onToggleSelected,
 }: Props) {
-  const { t } = useTranslation();
   const threadId = factoryRunCardThread(run);
   const thread = useThreadById(threadId);
   // A triage still working has no card thread yet (`threadIds` is empty until a
@@ -560,37 +623,21 @@ export const FactoryRunCard = memo(function FactoryRunCard({
 
   return (
     <>
-      <KanbanCard
+      <ThreadFactoryRunCard
+        run={run}
         thread={thread}
-        projectInfo={projectName ? { name: projectName } : undefined}
-        stage={thread.stage ?? 'in_progress'}
+        projectName={projectName}
         gitStatus={withRunPullRequest(gitStatus, run, thread.id, prState)}
-        onOpen={open}
-        draggable={false}
         testId={testId}
+        stepTime={stepTime}
         menuItems={menuItems}
-        menuEndItems={threadItems}
-        time={stepTime ? null : undefined}
-        title={factoryRunCardTitle(t, run, thread.title)}
+        threadItems={threadItems}
         status={status}
-        // No powerline: each of the run's threads has its own worktree and diff,
-        // so the card links the threads (under its chips) instead of one branch.
-        footerLead={
-          <>
-            <FactoryRunProblemIcon run={run} />
-            <FactoryRunInfoChip
-              projectName={projectName}
-              stepTime={stepTime}
-              testId={`factory-board-info-${run.id}`}
-            />
-            <FactoryRunLastThreadLink run={run} />
-            <FactoryRunIssueChip run={run} />
-            {dependencyIcon}
-          </>
-        }
+        dependencyIcon={dependencyIcon}
+        onOpen={open}
       >
         {body}
-      </KanbanCard>
+      </ThreadFactoryRunCard>
       {dialog}
     </>
   );

@@ -50,6 +50,30 @@ export interface ViewEntryPlan {
 
 const EMPTY: ViewEntryPlan = { openDocks: [], closeDocks: [] };
 
+type Route = ReturnType<typeof parseRoute>;
+
+/** Whether the route is a single view's (search, analytics, settings, …): no composed view owns it. */
+function isSingleViewRoute(r: Route): boolean {
+  return Boolean(
+    r.globalSearch ||
+    r.analytics ||
+    r.workflowsProjectId ||
+    r.settingsPage ||
+    r.preferencesPage ||
+    r.addProject ||
+    r.externalClaudeSessionId,
+  );
+}
+
+/** The composed view the route's path names (null: the threads view's paths). */
+function composedViewNamedBy(r: Route): ComposedViewId | null {
+  if (r.inbox) return 'inbox';
+  if (r.kanban) return 'kanban';
+  if (r.factory) return 'factory';
+  if (r.liveColumns) return 'grid';
+  return null;
+}
+
 /**
  * Whether `location` can be saved as `view`'s location. A navigation away
  * from the inbox renders once with the new URL before the route sync clears
@@ -61,25 +85,8 @@ const EMPTY: ViewEntryPlan = { openDocks: [], closeDocks: [] };
 export function locationBelongsToView(view: ComposedViewId, location: string): boolean {
   const [path = '', query = ''] = location.split('?');
   const r = parseRoute(path);
-  if (
-    r.globalSearch ||
-    r.analytics ||
-    r.workflowsProjectId ||
-    r.settingsPage ||
-    r.preferencesPage ||
-    r.addProject ||
-    r.externalClaudeSessionId
-  )
-    return false;
-  const named: ComposedViewId | null = r.inbox
-    ? 'inbox'
-    : r.kanban
-      ? 'kanban'
-      : r.factory
-        ? 'factory'
-        : r.liveColumns
-          ? 'grid'
-          : null;
+  if (isSingleViewRoute(r)) return false;
+  const named = composedViewNamedBy(r);
   const left = new URLSearchParams(query).get('left');
   if (view === 'inbox' || view === 'kanban' || view === 'factory')
     return named === view || (named === null && left === view);

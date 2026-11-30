@@ -90,6 +90,287 @@ const NO_TARGET_BRANCHES: string[] = [];
 const NO_THREAD_BRANCHES: string[] = [];
 const NO_REBASE_EVENTS: GitRebaseReflogEventDTO[] = [];
 
+type CommitActions = ReturnType<typeof useCommitActions>;
+
+/** Copies a hash to the clipboard and says so in a toast. */
+function useCopyHash(shortHash: string) {
+  const { t } = useTranslation();
+  return (value: string) =>
+    void navigator.clipboard.writeText(value).then(
+      () =>
+        toast.success(
+          t('history.hashCopied', {
+            hash: shortHash,
+            defaultValue: `Copied ${shortHash}`,
+          }),
+        ),
+      () => toast.error(t('history.hashCopyFailed', 'Failed to copy hash')),
+    );
+}
+
+/** The items that need no git context: copy the SHA, open the commit on GitHub. */
+function CommitInfoItems({
+  hash,
+  shortHash,
+  githubUrl,
+}: Pick<Props, 'hash' | 'shortHash' | 'githubUrl'>) {
+  const { t } = useTranslation();
+  const copy = useCopyHash(shortHash);
+  return (
+    <>
+      <DropdownMenuItem
+        onClick={() => copy(hash)}
+        data-testid={`graph-commit-menu-copy-sha-${shortHash}`}
+      >
+        <Hash className="icon-sm" />
+        {t('graph.copySha', 'Copy commit SHA')}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => copy(shortHash)}
+        data-testid={`graph-commit-menu-copy-short-${shortHash}`}
+      >
+        <Copy className="icon-sm" />
+        {t('graph.copyShortSha', 'Copy short SHA')}
+      </DropdownMenuItem>
+      {githubUrl && (
+        <DropdownMenuItem
+          onClick={() => window.open(githubUrl, '_blank', 'noopener,noreferrer')}
+          data-testid={`graph-commit-menu-github-${shortHash}`}
+        >
+          <ExternalLink className="icon-sm" />
+          {t('history.viewOnGithub', 'View on GitHub')}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+}
+
+/** "Merge current branch into <branch>" then "Rebase current branch onto <branch>", per target branch. */
+function TargetBranchItems({
+  branches,
+  request,
+}: {
+  branches: string[];
+  request: CommitActions['request'];
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {branches.map((branch) => (
+        <DropdownMenuItem
+          key={`merge-current-into:${branch}`}
+          onClick={() => request('merge-current-into', branch)}
+          data-testid={`graph-commit-menu-merge-current-into-${branch}`}
+        >
+          <GitMerge className="icon-sm" />
+          {t('graph.mergeCurrentIntoBranch', {
+            branch,
+            defaultValue: `Merge current branch into ${branch}`,
+          })}
+        </DropdownMenuItem>
+      ))}
+      {branches.map((branch) => (
+        <DropdownMenuItem
+          key={`rebase-current-onto:${branch}`}
+          onClick={() => request('rebase-current-onto', branch)}
+          data-testid={`graph-commit-menu-rebase-current-onto-${branch}`}
+        >
+          <GitBranch className="icon-sm" />
+          {t('graph.rebaseCurrentOntoBranch', {
+            branch,
+            defaultValue: `Rebase current branch onto ${branch}`,
+          })}
+        </DropdownMenuItem>
+      ))}
+    </>
+  );
+}
+
+/** The actions on the commit itself: cherry-pick, checkout, revert, discard stash, reset. */
+function CommitHistoryItems({
+  hash,
+  shortHash,
+  isStashTip,
+  request,
+}: {
+  hash: string;
+  shortHash: string;
+  isStashTip: boolean;
+  request: CommitActions['request'];
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <DropdownMenuItem
+        onClick={() => request('cherry-pick', hash)}
+        data-testid={`graph-commit-menu-cherry-pick-${shortHash}`}
+      >
+        <Cherry className="icon-sm" />
+        {t('graph.cherryPick', 'Cherry-pick onto current branch')}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        onClick={() => request('checkout', hash)}
+        data-testid={`graph-commit-menu-checkout-${shortHash}`}
+      >
+        <GitBranch className="icon-sm" />
+        {t('history.checkout', 'Checkout')}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => request('revert', hash)}
+        data-testid={`graph-commit-menu-revert-${shortHash}`}
+      >
+        <RotateCcw className="icon-sm" />
+        {t('history.revert', 'Revert')}
+      </DropdownMenuItem>
+      {isStashTip && (
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => request('drop-stash', hash)}
+          data-testid={`graph-commit-menu-drop-stash-${shortHash}`}
+        >
+          <Trash2 className="icon-sm" />
+          {t('graph.dropStash', 'Discard stash')}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem
+        variant="destructive"
+        onClick={() => request('reset', hash)}
+        data-testid={`graph-commit-menu-reset-${shortHash}`}
+      >
+        <History className="icon-sm" />
+        {t('graph.resetToHere', 'Reset branch to here')}
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/** The props the trigger and the dialogs use; the rest say which items the menu shows. */
+type MenuShellKeys =
+  | 'effectiveThreadId'
+  | 'projectModeId'
+  | 'onAfterAction'
+  | 'onOpenChange'
+  | 'triggerClassName'
+  | 'triggerVariant';
+
+/** What the git items need from {@link useCommitActions} and the menu around them. */
+interface CommitGitActions {
+  request: CommitActions['request'];
+  /** Pushes a branch from the menu itself, when the parent gives no `onPushBranch`. */
+  pushBranch: CommitActions['pushBranch'];
+  /** Opens the "Create branch" dialog. */
+  onCreateBranch: () => void;
+}
+
+type CommitGitItemsProps = CommitGitActions &
+  Pick<
+    Props,
+    | 'hash'
+    | 'shortHash'
+    | 'localBranches'
+    | 'pullBranches'
+    | 'onPushBranch'
+    | 'onPullBranch'
+    | 'targetBranches'
+    | 'isStashTip'
+    | 'onCreateThreadFromBranch'
+  > & { threadBranches: string[] };
+
+/** Everything the menu offers once there is a git context: sync, threads, branches, history. */
+function CommitGitItems({
+  hash,
+  shortHash,
+  localBranches = NO_BRANCHES,
+  pullBranches = NO_PULL_BRANCHES,
+  onPushBranch,
+  onPullBranch,
+  targetBranches = NO_TARGET_BRANCHES,
+  threadBranches,
+  isStashTip = false,
+  onCreateThreadFromBranch,
+  request,
+  pushBranch,
+  onCreateBranch,
+}: CommitGitItemsProps) {
+  const { t } = useTranslation();
+  const push = onPushBranch ?? ((branch: string) => void pushBranch(branch));
+  return (
+    <>
+      <SyncBranchItems
+        pushBranches={localBranches}
+        pullBranches={onPullBranch ? pullBranches : NO_PULL_BRANCHES}
+        onPush={(b) => push(b)}
+        onPull={(b) => onPullBranch?.(b)}
+      />
+      <DropdownMenuSeparator />
+      {onCreateThreadFromBranch && (
+        <NewThreadItems branches={threadBranches} onCreate={onCreateThreadFromBranch} />
+      )}
+      <DropdownMenuItem
+        onClick={onCreateBranch}
+        data-testid={`graph-commit-menu-create-branch-${shortHash}`}
+      >
+        <GitBranchPlus className="icon-sm" />
+        {t('graph.createBranchHere', 'Create branch from here')}
+      </DropdownMenuItem>
+      <TargetBranchItems branches={targetBranches} request={request} />
+      <CommitHistoryItems
+        hash={hash}
+        shortHash={shortHash}
+        isStashTip={isStashTip}
+        request={request}
+      />
+    </>
+  );
+}
+
+type CommitMenuItemsProps = Omit<Props, MenuShellKeys> &
+  CommitGitActions & {
+    hasGitContext: boolean;
+    /** Closes the dropdown (after picking a rebase event, which opens a dialog). */
+    onClose: () => void;
+  };
+
+/** The menu's items, in order: commit info, rebase details, focus, then the git actions. */
+function CommitMenuItems({
+  hash,
+  shortHash,
+  githubUrl,
+  threadBranches = NO_THREAD_BRANCHES,
+  onFocusBranch,
+  rebaseEvents = NO_REBASE_EVENTS,
+  onSelectRebaseEvent,
+  hasGitContext,
+  onClose,
+  ...gitItems
+}: CommitMenuItemsProps) {
+  return (
+    <>
+      <CommitInfoItems hash={hash} shortHash={shortHash} githubUrl={githubUrl} />
+      {onSelectRebaseEvent && (
+        <RebaseDetailsItem
+          events={rebaseEvents}
+          shortHash={shortHash}
+          onSelect={(event) => {
+            onSelectRebaseEvent(event);
+            onClose();
+          }}
+        />
+      )}
+      {onFocusBranch && <FocusBranchItems branches={threadBranches} onFocus={onFocusBranch} />}
+      {hasGitContext && (
+        <CommitGitItems
+          {...gitItems}
+          hash={hash}
+          shortHash={shortHash}
+          threadBranches={threadBranches}
+        />
+      )}
+    </>
+  );
+}
+
 /**
  * Three-dots (kebab) menu for a commit row in the graph — the app-standard
  * affordance (mirrors the sidebar/kanban row menus) for per-row actions: copy
@@ -101,28 +382,15 @@ const NO_REBASE_EVENTS: GitRebaseReflogEventDTO[] = [];
  * kebabs; the parent row supplies the `group` class.
  */
 export function CommitActionsMenu({
-  hash,
-  shortHash,
-  githubUrl,
   effectiveThreadId,
   projectModeId,
-  localBranches = NO_BRANCHES,
-  pullBranches = NO_PULL_BRANCHES,
-  onPushBranch,
-  onPullBranch,
-  targetBranches = NO_TARGET_BRANCHES,
-  threadBranches = NO_THREAD_BRANCHES,
-  isStashTip = false,
-  onCreateThreadFromBranch,
-  onFocusBranch,
-  rebaseEvents = NO_REBASE_EVENTS,
-  onSelectRebaseEvent,
   onAfterAction,
   onOpenChange,
   triggerClassName,
   triggerVariant = 'muted',
+  ...items
 }: Props) {
-  const { t } = useTranslation();
+  const { hash, shortHash } = items;
   const [open, setOpen] = useState(false);
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
@@ -136,18 +404,6 @@ export function CommitActionsMenu({
       onAfterAction,
     });
 
-  const copy = (value: string) =>
-    void navigator.clipboard.writeText(value).then(
-      () =>
-        toast.success(
-          t('history.hashCopied', {
-            hash: shortHash,
-            defaultValue: `Copied ${shortHash}`,
-          }),
-        ),
-      () => toast.error(t('history.hashCopyFailed', 'Failed to copy hash')),
-    );
-
   return (
     <>
       <DropdownMenu open={open} onOpenChange={handleOpenChange}>
@@ -156,7 +412,7 @@ export function CommitActionsMenu({
             variant={triggerVariant}
             size="icon-xs"
             tabIndex={-1}
-            onClick={(e) => e.stopPropagation()}
+            onClick={stopPropagation}
             // oxlint-disable shadcn/require-static-classes -- triggerClassName is a caller-provided prop; listRowActionClassName is a static constant
             className={cn(
               triggerClassName
@@ -169,133 +425,15 @@ export function CommitActionsMenu({
             <MoreVertical className="icon-sm" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent
-          align="end"
-          side="bottom"
-          className="w-64"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <DropdownMenuItem
-            onClick={() => copy(hash)}
-            data-testid={`graph-commit-menu-copy-sha-${shortHash}`}
-          >
-            <Hash className="icon-sm" />
-            {t('graph.copySha', 'Copy commit SHA')}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => copy(shortHash)}
-            data-testid={`graph-commit-menu-copy-short-${shortHash}`}
-          >
-            <Copy className="icon-sm" />
-            {t('graph.copyShortSha', 'Copy short SHA')}
-          </DropdownMenuItem>
-          {githubUrl && (
-            <DropdownMenuItem
-              onClick={() => window.open(githubUrl, '_blank', 'noopener,noreferrer')}
-              data-testid={`graph-commit-menu-github-${shortHash}`}
-            >
-              <ExternalLink className="icon-sm" />
-              {t('history.viewOnGithub', 'View on GitHub')}
-            </DropdownMenuItem>
-          )}
-          {onSelectRebaseEvent && (
-            <RebaseDetailsItem
-              events={rebaseEvents}
-              shortHash={shortHash}
-              onSelect={(event) => {
-                onSelectRebaseEvent(event);
-                handleOpenChange(false);
-              }}
-            />
-          )}
-          {onFocusBranch && <FocusBranchItems branches={threadBranches} onFocus={onFocusBranch} />}
-          {hasGitContext && (
-            <>
-              <SyncBranchItems
-                pushBranches={localBranches}
-                pullBranches={onPullBranch ? pullBranches : NO_PULL_BRANCHES}
-                onPush={(b) => (onPushBranch ? onPushBranch(b) : void pushBranch(b))}
-                onPull={(b) => onPullBranch?.(b)}
-              />
-              <DropdownMenuSeparator />
-              {onCreateThreadFromBranch && (
-                <NewThreadItems branches={threadBranches} onCreate={onCreateThreadFromBranch} />
-              )}
-              <DropdownMenuItem
-                onClick={() => setCreateBranchOpen(true)}
-                data-testid={`graph-commit-menu-create-branch-${shortHash}`}
-              >
-                <GitBranchPlus className="icon-sm" />
-                {t('graph.createBranchHere', 'Create branch from here')}
-              </DropdownMenuItem>
-              {targetBranches.map((branch) => (
-                <DropdownMenuItem
-                  key={`merge-current-into:${branch}`}
-                  onClick={() => request('merge-current-into', branch)}
-                  data-testid={`graph-commit-menu-merge-current-into-${branch}`}
-                >
-                  <GitMerge className="icon-sm" />
-                  {t('graph.mergeCurrentIntoBranch', {
-                    branch,
-                    defaultValue: `Merge current branch into ${branch}`,
-                  })}
-                </DropdownMenuItem>
-              ))}
-              {targetBranches.map((branch) => (
-                <DropdownMenuItem
-                  key={`rebase-current-onto:${branch}`}
-                  onClick={() => request('rebase-current-onto', branch)}
-                  data-testid={`graph-commit-menu-rebase-current-onto-${branch}`}
-                >
-                  <GitBranch className="icon-sm" />
-                  {t('graph.rebaseCurrentOntoBranch', {
-                    branch,
-                    defaultValue: `Rebase current branch onto ${branch}`,
-                  })}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuItem
-                onClick={() => request('cherry-pick', hash)}
-                data-testid={`graph-commit-menu-cherry-pick-${shortHash}`}
-              >
-                <Cherry className="icon-sm" />
-                {t('graph.cherryPick', 'Cherry-pick onto current branch')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => request('checkout', hash)}
-                data-testid={`graph-commit-menu-checkout-${shortHash}`}
-              >
-                <GitBranch className="icon-sm" />
-                {t('history.checkout', 'Checkout')}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => request('revert', hash)}
-                data-testid={`graph-commit-menu-revert-${shortHash}`}
-              >
-                <RotateCcw className="icon-sm" />
-                {t('history.revert', 'Revert')}
-              </DropdownMenuItem>
-              {isStashTip && (
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() => request('drop-stash', hash)}
-                  data-testid={`graph-commit-menu-drop-stash-${shortHash}`}
-                >
-                  <Trash2 className="icon-sm" />
-                  {t('graph.dropStash', 'Discard stash')}
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => request('reset', hash)}
-                data-testid={`graph-commit-menu-reset-${shortHash}`}
-              >
-                <History className="icon-sm" />
-                {t('graph.resetToHere', 'Reset branch to here')}
-              </DropdownMenuItem>
-            </>
-          )}
+        <DropdownMenuContent align="end" side="bottom" className="w-64" onClick={stopPropagation}>
+          <CommitMenuItems
+            {...items}
+            hasGitContext={hasGitContext}
+            request={request}
+            pushBranch={pushBranch}
+            onCreateBranch={() => setCreateBranchOpen(true)}
+            onClose={() => handleOpenChange(false)}
+          />
         </DropdownMenuContent>
       </DropdownMenu>
       <CommitActionConfirm pending={pending} onConfirm={confirm} onCancel={cancel} />
@@ -307,6 +445,11 @@ export function CommitActionsMenu({
       />
     </>
   );
+}
+
+/** Keeps a click inside the menu from reaching the commit row under it. */
+function stopPropagation(event: { stopPropagation: () => void }) {
+  event.stopPropagation();
 }
 
 /** "View rebase details" for the commit's rebase events, or nothing when it has none. */

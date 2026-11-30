@@ -338,6 +338,8 @@ function createLaneSyncAgent({ deps, now, move, failed, contains }: LaneSyncAgen
   return { openSyncPullRequest, askAgent, whenResolving };
 }
 
+type LaneSyncAgent = ReturnType<typeof createLaneSyncAgent>;
+
 /** What a `factory.lane_sync` activity records. */
 export type LaneSyncActivityInput = {
   lane: string;
@@ -472,17 +474,19 @@ function createLaneSyncLimit(
   return { whenLimited, forget: (lane: FactoryLaneView) => limitReruns.delete(lane.id) };
 }
 
-export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
-  const now = deps.now ?? Date.now;
+/**
+ * The part of a lane sync that waits for its pull request's checks: handing
+ * failing ones to the agent, replacing a closed pull request, and merging the
+ * pull request into the lane once they are green.
+ */
+function createLaneSyncChecks(
+  { deps, now, move, failed }: Pick<LaneSyncAgentContext, 'deps' | 'now' | 'move' | 'failed'>,
+  target: LaneSyncTarget,
+  { openSyncPullRequest, askAgent }: Pick<LaneSyncAgent, 'openSyncPullRequest' | 'askAgent'>,
+  limit: ReturnType<typeof createLaneSyncLimit>,
+) {
   const { repo } = target.reader;
-
-  const move = (
-    lane: FactoryLaneView,
-    event: LaneSyncEvent,
-    changes: Parameters<FactoryLanesRepository['moveSync']>[2] = {},
-  ) => moveLaneSync(deps, target, lane, event, changes);
-
-  const failed = (lane: FactoryLaneView, why: string) => move(lane, 'fail', { syncError: why });
+  const whenLimited = limit.whenLimited;
 
   const pullRequestOf = (lane: FactoryLaneView, number: number): FactoryPullRequestRef => ({
     repo,
@@ -491,6 +495,165 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
     userId: target.reader.ownerId,
     projectId: target.reader.projectId,
   });
+
+  /** Why checks that are not green stop the sync, or null while it should keep waiting. */
+  function checksProblem(lane: FactoryLaneView, ci: CiState): string | null {
+    if (ci.kind === 'failing' || ci.kind === 'blocked') {
+      const names = ci.checks.map((check) => check.name).join(', ');
+      return `The checks of the sync pull request #${lane.syncPrNumber} fail (${names}).`;
+    }
+    if (ci.kind !== 'none') return null;
+    const started = lane.syncStartedAt ? Date.parse(lane.syncStartedAt) : now();
+    return now() - started > LANE_SYNC_NO_CHECKS_MS
+      ? `No check ran for the sync pull request #${lane.syncPrNumber}: the repository's workflows may not run for pull requests into ${lane.branch}.`
+      : null;
+  }
+
+  /**
+   * A sync pull request that was closed without merging has no checks to wait
+   * for: GitHub closes it when a retry puts the scratch branch back at the
+   * lane's head, a moment before the merge commit lands. Open another one from
+   * the scratch branch and wait for its checks. Answers whether it handled the
+   * tick.
+   */
+  async function replaceClosedPullRequest(
+    lane: FactoryLaneView,
+    pr: FactoryPullRequestRef,
+  ): Promise<boolean> {
+    const state = await deps.pullRequests.prState(pr);
+    if (state.isErr() || state.value !== 'closed') return false;
+    const from = (await deps.baseBranch(lane)) ?? 'the base branch';
+    const number = await openSyncPullRequest(lane, from);
+    if (number === null) return true;
+    await move(lane, 'reopened', {
+      syncPrNumber: number,
+      syncStartedAt: new Date(now()).toISOString(),
+      syncError: null,
+    });
+    return true;
+  }
+
+  /** Failing checks are code: the agent's, like a conflict. */
+  async function whenFailing(
+    lane: FactoryLaneView,
+    pr: FactoryPullRequestRef,
+    ci: CiState,
+    checks: FailingCheck[],
+  ): Promise<void> {
+    const from = (await deps.baseBranch(lane)) ?? 'the base branch';
+    const failing = checks
+      .map((check) => `- ${check.name}${check.excerpt ? `\n${check.excerpt}` : ''}`)
+      .join('\n');
+    await askAgent(lane, 'red', {
+      from,
+      problem: checksProblem(lane, ci) ?? 'The checks of the sync pull request fail.',
+      ask: [
+        `After merging \`origin/${from}\` into \`${laneSyncBranch(lane)}\`, these checks of its pull request #${pr.number} fail:`,
+        failing,
+        'Fix what the merge broke on this branch.',
+        RULES,
+      ].join('\n\n'),
+    });
+  }
+
+  /** Checks with no verdict yet: keep waiting, or tell a person why the sync stops. */
+  async function whenWaiting(lane: FactoryLaneView, ci: CiState): Promise<void> {
+    // The checks ran again after a limit: its note no longer describes the lane.
+    if (ci.kind === 'pending' && lane.syncError) {
+      await move(lane, 'limited', { syncError: null });
+    }
+    const problem = checksProblem(lane, ci);
+    if (problem) await failed(lane, problem);
+  }
+
+  /** What checks that are not green ask for. Answers whether they are green. */
+  async function whenNotGreen(
+    lane: FactoryLaneView,
+    pr: FactoryPullRequestRef,
+    ci: CiState,
+  ): Promise<boolean> {
+    if (ci.kind === 'none' && (await replaceClosedPullRequest(lane, pr))) return false;
+    if (ci.kind === 'failing') {
+      await whenFailing(lane, pr, ci, ci.checks);
+      return false;
+    }
+    if (ci.kind === 'blocked' && ci.checks.every((check) => check.cause)) {
+      await whenLimited(lane, pr, ci.checks);
+      return false;
+    }
+    if (ci.kind === 'green') return true;
+    await whenWaiting(lane, ci);
+    return false;
+  }
+
+  /** Whether anyone but `holder` holds the merge group. */
+  const heldByAnother = async (group: string, holder: string): Promise<boolean> =>
+    (await deps.mergeTurn.holders(group)).some((other) => other !== holder);
+
+  /** Merge the sync's pull request at `sha` with a merge commit, and record what GitHub answered. */
+  async function mergeIntoLane(
+    lane: FactoryLaneView,
+    pr: FactoryPullRequestRef,
+    sha: string,
+  ): Promise<void> {
+    const outcome = await deps.pullRequests.merge(pr, { sha, method: 'merge', deleteBranch: true });
+    if (outcome.isErr()) return;
+    if (outcome.value.kind === 'merged') {
+      await move(lane, 'merged', {
+        lastSyncedBaseSha: lane.syncBaseSha,
+        syncBaseSha: null,
+        syncPrNumber: null,
+        syncError: null,
+      });
+      limit.forget(lane);
+      await deps.branches.deleteBranch(laneSyncBranch(lane));
+    } else if (outcome.value.kind === 'not-mergeable') {
+      await failed(
+        lane,
+        `GitHub refused to merge the sync pull request #${pr.number} with a merge commit: ${outcome.value.reason}. The repository must allow merge commits.`,
+      );
+    }
+  }
+
+  async function whenChecking(lane: FactoryLaneView): Promise<void> {
+    if (lane.syncPrNumber === null) {
+      await failed(lane, 'The sync has no pull request. Retry it.');
+      return;
+    }
+    const pr = pullRequestOf(lane, lane.syncPrNumber);
+    const ci = await deps.pullRequests.ciState(pr);
+    if (ci.isErr()) return;
+    if (!(await whenNotGreen(lane, pr, ci.value))) return;
+    const head = await deps.pullRequests.pullHead(pr);
+    if (head.isErr()) return;
+
+    // One merge into the lane at a time: the lane's runs merge under this group.
+    const group = laneMergeGroup(repo, lane.branch);
+    const holder = `lane-sync:${lane.id}`;
+    if (await heldByAnother(group, holder)) return;
+    await deps.mergeTurn.take(group, holder, now() + MERGE_TURN_MS);
+    try {
+      // A run was granted the group at the same moment: it goes first.
+      if (await heldByAnother(group, holder)) return;
+      await mergeIntoLane(lane, pr, head.value.sha);
+    } finally {
+      await deps.mergeTurn.release(group, holder);
+    }
+  }
+
+  return { whenChecking };
+}
+
+export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
+  const now = deps.now ?? Date.now;
+
+  const move = (
+    lane: FactoryLaneView,
+    event: LaneSyncEvent,
+    changes: Parameters<FactoryLanesRepository['moveSync']>[2] = {},
+  ) => moveLaneSync(deps, target, lane, event, changes);
+
+  const failed = (lane: FactoryLaneView, why: string) => move(lane, 'fail', { syncError: why });
 
   /** The head of the branch the lane syncs with, with its name; null when unreadable now. */
   async function baseHead(lane: FactoryLaneView): Promise<{ branch: string; sha: string } | null> {
@@ -514,7 +677,12 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
   });
 
   const limit = createLaneSyncLimit({ deps, now, move, failed }, target);
-  const whenLimited = limit.whenLimited;
+  const { whenChecking } = createLaneSyncChecks(
+    { deps, now, move, failed },
+    target,
+    { openSyncPullRequest, askAgent },
+    limit,
+  );
 
   async function whenIdle(lane: FactoryLaneView): Promise<void> {
     const base = await baseHead(lane);
@@ -588,120 +756,6 @@ export function createLaneSync(deps: LaneSyncDeps, target: LaneSyncTarget) {
     }
     const number = await openSyncPullRequest(lane, from);
     if (number !== null) await move(lane, 'clean', { syncPrNumber: number });
-  }
-
-  /** Why checks that are not green stop the sync, or null while it should keep waiting. */
-  function checksProblem(lane: FactoryLaneView, ci: CiState): string | null {
-    if (ci.kind === 'failing' || ci.kind === 'blocked') {
-      const names = ci.checks.map((check) => check.name).join(', ');
-      return `The checks of the sync pull request #${lane.syncPrNumber} fail (${names}).`;
-    }
-    if (ci.kind !== 'none') return null;
-    const started = lane.syncStartedAt ? Date.parse(lane.syncStartedAt) : now();
-    return now() - started > LANE_SYNC_NO_CHECKS_MS
-      ? `No check ran for the sync pull request #${lane.syncPrNumber}: the repository's workflows may not run for pull requests into ${lane.branch}.`
-      : null;
-  }
-
-  /**
-   * A sync pull request that was closed without merging has no checks to wait
-   * for: GitHub closes it when a retry puts the scratch branch back at the
-   * lane's head, a moment before the merge commit lands. Open another one from
-   * the scratch branch and wait for its checks. Answers whether it handled the
-   * tick.
-   */
-  async function replaceClosedPullRequest(
-    lane: FactoryLaneView,
-    pr: FactoryPullRequestRef,
-  ): Promise<boolean> {
-    const state = await deps.pullRequests.prState(pr);
-    if (state.isErr() || state.value !== 'closed') return false;
-    const from = (await deps.baseBranch(lane)) ?? 'the base branch';
-    const number = await openSyncPullRequest(lane, from);
-    if (number === null) return true;
-    await move(lane, 'reopened', {
-      syncPrNumber: number,
-      syncStartedAt: new Date(now()).toISOString(),
-      syncError: null,
-    });
-    return true;
-  }
-
-  async function whenChecking(lane: FactoryLaneView): Promise<void> {
-    if (lane.syncPrNumber === null) {
-      await failed(lane, 'The sync has no pull request. Retry it.');
-      return;
-    }
-    const pr = pullRequestOf(lane, lane.syncPrNumber);
-    const ci = await deps.pullRequests.ciState(pr);
-    if (ci.isErr()) return;
-    if (ci.value.kind === 'none' && (await replaceClosedPullRequest(lane, pr))) return;
-    if (ci.value.kind === 'failing') {
-      // Failing checks are code: the agent's, like a conflict.
-      const from = (await deps.baseBranch(lane)) ?? 'the base branch';
-      const failing = ci.value.checks
-        .map((check) => `- ${check.name}${check.excerpt ? `\n${check.excerpt}` : ''}`)
-        .join('\n');
-      await askAgent(lane, 'red', {
-        from,
-        problem: checksProblem(lane, ci.value) ?? 'The checks of the sync pull request fail.',
-        ask: [
-          `After merging \`origin/${from}\` into \`${laneSyncBranch(lane)}\`, these checks of its pull request #${pr.number} fail:`,
-          failing,
-          'Fix what the merge broke on this branch.',
-          RULES,
-        ].join('\n\n'),
-      });
-      return;
-    }
-    if (ci.value.kind === 'blocked' && ci.value.checks.every((check) => check.cause)) {
-      await whenLimited(lane, pr, ci.value.checks);
-      return;
-    }
-    if (ci.value.kind !== 'green') {
-      // The checks ran again after a limit: its note no longer describes the lane.
-      if (ci.value.kind === 'pending' && lane.syncError) {
-        await move(lane, 'limited', { syncError: null });
-      }
-      const problem = checksProblem(lane, ci.value);
-      if (problem) await failed(lane, problem);
-      return;
-    }
-    const head = await deps.pullRequests.pullHead(pr);
-    if (head.isErr()) return;
-
-    // One merge into the lane at a time: the lane's runs merge under this group.
-    const group = laneMergeGroup(repo, lane.branch);
-    const holder = `lane-sync:${lane.id}`;
-    if ((await deps.mergeTurn.holders(group)).some((other) => other !== holder)) return;
-    await deps.mergeTurn.take(group, holder, now() + MERGE_TURN_MS);
-    try {
-      // A run was granted the group at the same moment: it goes first.
-      if ((await deps.mergeTurn.holders(group)).some((other) => other !== holder)) return;
-      const outcome = await deps.pullRequests.merge(pr, {
-        sha: head.value.sha,
-        method: 'merge',
-        deleteBranch: true,
-      });
-      if (outcome.isErr()) return;
-      if (outcome.value.kind === 'merged') {
-        await move(lane, 'merged', {
-          lastSyncedBaseSha: lane.syncBaseSha,
-          syncBaseSha: null,
-          syncPrNumber: null,
-          syncError: null,
-        });
-        limit.forget(lane);
-        await deps.branches.deleteBranch(laneSyncBranch(lane));
-      } else if (outcome.value.kind === 'not-mergeable') {
-        await failed(
-          lane,
-          `GitHub refused to merge the sync pull request #${pr.number} with a merge commit: ${outcome.value.reason}. The repository must allow merge commits.`,
-        );
-      }
-    } finally {
-      await deps.mergeTurn.release(group, holder);
-    }
   }
 
   async function whenNeedsHuman(lane: FactoryLaneView): Promise<void> {

@@ -4,21 +4,17 @@ import { type ReactNode, useCallback, useRef } from 'react';
 import { PANEL_RIGHT, closeRightPanels } from '@/lib/dockview-right-panels';
 
 import {
-  DEFAULT_DESKTOP_WIDTH,
-  PANEL_BROWSER,
-  PANEL_DESKTOP,
   PANEL_CENTER,
   STORAGE_KEY_BOTTOM_HEIGHT,
-  STORAGE_KEY_BROWSER_WIDTH,
-  STORAGE_KEY_DESKTOP_WIDTH,
   STORAGE_KEY_RIGHT_WIDTH,
   bottomPanelId,
   isBottomPanelId,
   rightPanelId,
 } from './layout-ids';
 import { readStoredSize, writeStoredSize } from './layout-storage';
-import type { BottomTabSpec } from './types';
+import type { BottomTabSpec, RightTabSpec } from './types';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
+import { useSideDockOps } from './use-side-dock-ops';
 
 /** Runs `fn` with `flag` set, so the activations it causes are not reported as user choices. */
 function whileSyncing(flag: { current: boolean }, fn: () => void): void {
@@ -30,19 +26,68 @@ function whileSyncing(flag: { current: boolean }, fn: () => void): void {
   }
 }
 
+/** The ids of the bottom group's panels. */
+function bottomPanelIds(api: DockviewApi): Set<string> {
+  return new Set(api.panels.filter((p) => isBottomPanelId(p.id)).map((p) => p.id));
+}
+
+/**
+ * Close the bottom panels that are no longer wanted, marking each as closed by
+ * us so the close does not bounce back to the store.
+ */
+function closeBottomPanelsNotIn(
+  api: DockviewApi,
+  existingIds: Set<string>,
+  wantedIds: Set<string>,
+  suppressed: Set<string>,
+): void {
+  for (const id of existingIds) {
+    if (wantedIds.has(id)) continue;
+    suppressed.add(id);
+    api.getPanel(id)?.api.close();
+  }
+}
+
+/**
+ * Add the right group's tabs: the first one creates the group, the others join
+ * it, and the stored active tab (or the first) is shown.
+ */
+function addRightTabPanels(
+  api: DockviewApi,
+  tabs: RightTabSpec[],
+  width: number,
+  activeTabId: string | undefined,
+): void {
+  const firstId = rightPanelId(tabs[0].id);
+  tabs.forEach((tab, index) => {
+    const first = index === 0;
+    api.addPanel({
+      id: rightPanelId(tab.id),
+      component: 'right-tab',
+      tabComponent: 'right-tab',
+      title: tab.title,
+      params: { hostId: rightPanelId(tab.id) },
+      // The first tab takes an ABSOLUTE 'right': it lands at the root grid
+      // edge, so the right group spans full height, even next to the bottom
+      // (terminals) group below center.
+      position: first ? { direction: 'right' } : { direction: 'within', referencePanel: firstId },
+      initialWidth: first ? width : undefined,
+      renderer: 'always',
+    });
+  });
+  api.getPanel(rightPanelId(activeTabId ?? tabs[0].id))?.api.setActive();
+}
+
 /** Imperative add/remove/resize operations on DockviewLayout's right, browser
  *  and bottom panels. */
 export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undefined) {
   const {
     initialRightWidthRef,
     initialBottomHeightRef,
-    initialBrowserWidthRef,
     rightTabsRef,
     activeRightTabRef,
     bottomTabsRef,
     activeBottomTabRef,
-    browserTitleRef,
-    desktopTitleRef,
   } = refs;
 
   // ── Helpers ──
@@ -79,32 +124,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
           widthOverride ?? readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidthRef.current;
         const tabs = rightTabsRef.current;
         if (tabs && tabs.length > 0) {
-          let firstPanel: IDockviewPanel | null = null;
-          for (let i = 0; i < tabs.length; i++) {
-            const tab = tabs[i];
-            const panel = api.addPanel({
-              id: rightPanelId(tab.id),
-              component: 'right-tab',
-              tabComponent: 'right-tab',
-              title: tab.title,
-              params: { hostId: rightPanelId(tab.id) },
-              position:
-                i === 0
-                  ? // ABSOLUTE 'right' — lands at the root grid edge so the
-                    // right group spans full height, even next to the bottom
-                    // (terminals) group below center.
-                    { direction: 'right' }
-                  : { direction: 'within', referencePanel: rightPanelId(tabs[0].id) },
-              initialWidth: i === 0 ? desiredWidth : undefined,
-              renderer: 'always',
-            });
-            if (i === 0) firstPanel = panel;
-          }
-          if (firstPanel) {
-            const desired = activeRightTabRef.current ?? tabs[0].id;
-            const target = api.getPanel(rightPanelId(desired));
-            target?.api.setActive();
-          }
+          addRightTabPanels(api, tabs, desiredWidth, activeRightTabRef.current);
         } else if (right !== undefined) {
           const panel = api.addPanel({
             id: PANEL_RIGHT,
@@ -125,58 +145,12 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     [],
   );
 
-  // ── Browser-panel management ──
-  /** Add the browser panel to the right of center (between center and right). */
-  const addBrowserPanel = useCallback(
-    (api: DockviewApi) => {
-      return api.addPanel({
-        id: PANEL_BROWSER,
-        component: PANEL_BROWSER,
-        title: browserTitleRef.current,
-        // `direction: 'right', referencePanel: 'center'` splits center's column
-        // horizontally; since the right group was added with an ABSOLUTE 'right'
-        // direction (root level), the new browser panel slots between the center
-        // column and the right group → [left | center | browser | right].
-        position: { direction: 'right', referencePanel: PANEL_CENTER },
-        // Read the stored width, not the mount-time ref: the browser opens per
-        // thread, so it is closed and re-added on every thread switch and must
-        // come back at the width the user last dragged it to.
-        initialWidth: readStoredSize(STORAGE_KEY_BROWSER_WIDTH) ?? initialBrowserWidthRef.current,
-      });
-    },
-    [browserTitleRef, initialBrowserWidthRef],
-  );
-
   /** Panel ids that we're closing programmatically — used to suppress the
    *  `onBottomTabClose` callback so the store doesn't bounce. */
   const suppressCloseRef = useRef<Set<string>>(new Set());
 
-  const removeBrowserPanel = useCallback((api: DockviewApi) => {
-    const panel = api.getPanel(PANEL_BROWSER);
-    if (!panel) return;
-    suppressCloseRef.current.add(PANEL_BROWSER);
-    panel.api.close();
-  }, []);
-
-  // ── Desktop-dock management (the same shape as the browser panel) ──
-  const addDesktopPanel = useCallback(
-    (api: DockviewApi) =>
-      api.addPanel({
-        id: PANEL_DESKTOP,
-        component: PANEL_DESKTOP,
-        title: desktopTitleRef.current,
-        position: { direction: 'right', referencePanel: PANEL_CENTER },
-        initialWidth: readStoredSize(STORAGE_KEY_DESKTOP_WIDTH) ?? DEFAULT_DESKTOP_WIDTH,
-      }),
-    [desktopTitleRef],
-  );
-
-  const removeDesktopPanel = useCallback((api: DockviewApi) => {
-    const panel = api.getPanel(PANEL_DESKTOP);
-    if (!panel) return;
-    suppressCloseRef.current.add(PANEL_DESKTOP);
-    panel.api.close();
-  }, []);
+  // The browser and Desktop docks: one panel each, beside the center.
+  const sideDocks = useSideDockOps(refs, suppressCloseRef);
 
   // ── Bottom-pane management ──
   /** Add the FIRST bottom panel (creates the group below center). */
@@ -264,17 +238,9 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
   const syncBottomPanels = useCallback(
     (api: DockviewApi) => {
       const desired = bottomTabsRef.current ?? [];
-      const existingIds = new Set(api.panels.filter((p) => isBottomPanelId(p.id)).map((p) => p.id));
+      const existingIds = bottomPanelIds(api);
       const desiredIds = new Set(desired.map((t) => bottomPanelId(t.id)));
-
-      // Remove panels that are no longer wanted.
-      for (const id of existingIds) {
-        if (!desiredIds.has(id)) {
-          // suppressCloseEvent: avoid bouncing back to the store as a close.
-          suppressCloseRef.current.add(id);
-          api.getPanel(id)?.api.close();
-        }
-      }
+      closeBottomPanelsNotIn(api, existingIds, desiredIds, suppressCloseRef.current);
 
       // Add panels that are wanted but missing.
       for (const tab of desired) {
@@ -306,10 +272,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     syncingRightRef,
     addRightPanels,
     removeRightPanels,
-    addBrowserPanel,
-    removeBrowserPanel,
-    addDesktopPanel,
-    removeDesktopPanel,
+    ...sideDocks,
     collapseBottomPane,
     expandBottomPane,
     removeBottomPanels,

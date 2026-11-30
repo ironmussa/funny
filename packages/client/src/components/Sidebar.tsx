@@ -24,7 +24,7 @@ import { SidebarTopBar } from './sidebar/SidebarTopBar';
  * collapses it; Ctrl+B collapses the global sidebar instead (openspec
  * `composed-views`).
  */
-export function AppSidebar({ singleProjectId }: { singleProjectId?: string | null } = {}) {
+export function ThreadSidebar({ singleProjectId }: { singleProjectId?: string | null } = {}) {
   return <AppSidebarBody singleProjectId={singleProjectId} />;
 }
 

@@ -494,43 +494,70 @@ export const actArgs = {
   app: z.string().optional().describe('Target app for press.'),
 };
 
+/** Send a key combo to an app: the one given, else the app of the thread's latest snapshot. */
+function pressKeys(
+  ctx: DesktopToolContext,
+  keys: string | undefined,
+  app: string | undefined,
+): ToolResult {
+  if (!keys) return errAsync({ code: 'invalid-arguments', message: 'press needs keys.' });
+  const cli = ['press', keys, ...(app ? ['--app', app] : [])];
+  return run('act', ctx, { label: `pressed ${keys}`, app, changesScreen: true }, () =>
+    runDesktop(cli, anyDataSchema).andThen(() =>
+      sleep(SETTLE_MS).map(() => [
+        text(`Pressed ${keys}. Take a desktop_snapshot to verify the effect.`),
+      ]),
+    ),
+  );
+}
+
+/** How the activity names a ref action; what fill and type wrote is left out. */
+function refActionLabel(
+  action: RefAction,
+  verb: string,
+  target: string,
+  value: string | undefined,
+): string {
+  if (action === 'fill' || action === 'type') return `${verb} ${target}`;
+  return `${verb} ${target}${value ? ` → ${JSON.stringify(value.slice(0, 40))}` : ''}`;
+}
+
+/** Why a ref action cannot run as asked, or null when it can. */
+function refActionProblem(
+  action: RefAction,
+  ref: string,
+  value: string | undefined,
+  snapshotId: string | null,
+): { code: 'invalid-arguments' | 'stale-ref'; message: string } | null {
+  if (VALUE_ACTIONS.has(action) && value === undefined) {
+    return { code: 'invalid-arguments', message: `${action} needs a value.` };
+  }
+  const sid = snapshotIdOf(ref);
+  if (!sid || sid !== snapshotId) {
+    return {
+      code: 'stale-ref',
+      message: `${ref} is not from this thread's latest snapshot. Take a new desktop_snapshot and use a ref from it.`,
+    };
+  }
+  return null;
+}
+
 export function desktopAct(
   ctx: DesktopToolContext,
   args: { action: RefAction | 'press'; ref?: string; value?: string; keys?: string; app?: string },
 ): ToolResult {
   const s = stateOf(ctx.threadId);
-  if (args.action === 'press') {
-    if (!args.keys) return errAsync({ code: 'invalid-arguments', message: 'press needs keys.' });
-    const app = args.app ?? s.app;
-    const cli = ['press', args.keys, ...(app ? ['--app', app] : [])];
-    return run('act', ctx, { label: `pressed ${args.keys}`, app, changesScreen: true }, () =>
-      runDesktop(cli, anyDataSchema).andThen(() =>
-        sleep(SETTLE_MS).map(() => [
-          text(`Pressed ${args.keys}. Take a desktop_snapshot to verify the effect.`),
-        ]),
-      ),
-    );
-  }
+  if (args.action === 'press') return pressKeys(ctx, args.keys, args.app ?? s.app);
+  const action = args.action;
   const ref = args.ref;
-  if (!ref) return errAsync({ code: 'invalid-arguments', message: `${args.action} needs a ref.` });
-  if (VALUE_ACTIONS.has(args.action) && args.value === undefined) {
-    return errAsync({ code: 'invalid-arguments', message: `${args.action} needs a value.` });
-  }
-  const sid = snapshotIdOf(ref);
-  if (!sid || sid !== s.snapshotId) {
-    return errAsync({
-      code: 'stale-ref',
-      message: `${ref} is not from this thread's latest snapshot. Take a new desktop_snapshot and use a ref from it.`,
-    });
-  }
+  if (!ref) return errAsync({ code: 'invalid-arguments', message: `${action} needs a ref.` });
+  const problem = refActionProblem(action, ref, args.value, s.snapshotId);
+  if (problem) return errAsync(problem);
   const target = describeRef(s.refs.get(ref), ref);
-  const cli: string[] = [REF_ACTIONS[args.action], ref];
-  if (args.value !== undefined && VALUE_ACTIONS.has(args.action)) cli.push(args.value);
-  const verb = args.action.replace('_', ' ');
-  const label =
-    args.action === 'fill' || args.action === 'type'
-      ? `${verb} ${target}`
-      : `${verb} ${target}${args.value ? ` → ${JSON.stringify(args.value.slice(0, 40))}` : ''}`;
+  const cli: string[] = [REF_ACTIONS[action], ref];
+  if (args.value !== undefined && VALUE_ACTIONS.has(action)) cli.push(args.value);
+  const verb = action.replace('_', ' ');
+  const label = refActionLabel(action, verb, target, args.value);
   return run('act', ctx, { label, app: s.app, changesScreen: true }, () =>
     runDesktop(cli, actionDataSchema).andThen((d) => {
       const disposition = d.disposition?.delivery;

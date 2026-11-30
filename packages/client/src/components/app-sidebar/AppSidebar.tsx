@@ -143,21 +143,18 @@ function ProjectSwitcher() {
   const setScratchPicked = useSidebarProjectStore((s) => s.setScratchPicked);
   const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
 
-  const toggle = (id: string) =>
-    setProjectIds(
-      projectIds.includes(id) ? projectIds.filter((other) => other !== id) : [...projectIds, id],
-      { push: true },
-    );
+  const scratchOnly = picked.length === 0 && scratchPicked;
+
+  const toggle = (id: string) => setProjectIds(toggledPick(projectIds, id), { push: true });
   const go = (path: string) => {
     setOpen(false);
     navigate(buildPath(path));
   };
-  const name =
-    (picked.length === 0 && scratchPicked ? scratchLabel : null) ??
-    single?.name ??
-    (picked.length > 1
-      ? t('sidebar.projectsPicked', '{{n}} projects', { n: picked.length })
-      : t('sidebar.allProjects', 'All projects'));
+  const pickAll = () => {
+    setScratchPicked(false);
+    setProjectIds([], { push: true });
+    setOpen(false);
+  };
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -168,16 +165,12 @@ function ProjectSwitcher() {
           aria-label={t('sidebar.projectPicker', 'Project')}
         >
           <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-md">
-            {single ? (
-              <Folder className="icon-base" />
-            ) : picked.length === 0 && scratchPicked ? (
-              <NotebookPen className="icon-base" />
-            ) : (
-              <Layers className="icon-base" />
-            )}
+            <PickIcon single={single !== null} scratchOnly={scratchOnly} />
           </div>
           <div className="grid flex-1 text-left leading-tight">
-            <span className="truncate text-sm font-medium">{name}</span>
+            <span className="truncate text-sm font-medium">
+              <PickName picked={picked} scratchLabel={scratchOnly ? scratchLabel : null} />
+            </span>
             {activeOrgName && (
               <span className="text-muted-foreground truncate text-xs">{activeOrgName}</span>
             )}
@@ -198,11 +191,7 @@ function ProjectSwitcher() {
             <CommandGroup>
               <CommandItem
                 value={t('sidebar.allProjects', 'All projects')}
-                onSelect={() => {
-                  setScratchPicked(false);
-                  setProjectIds([], { push: true });
-                  setOpen(false);
-                }}
+                onSelect={pickAll}
                 textSize="xs"
                 data-testid="app-sidebar-project-all"
               >
@@ -211,36 +200,13 @@ function ProjectSwitcher() {
                 <span className="flex-1">{t('sidebar.allProjects', 'All projects')}</span>
               </CommandItem>
               {projects.map((p) => (
-                <CommandItem
+                <ProjectChoice
                   key={p.id}
-                  value={`${p.name} ${p.path ?? ''}`}
-                  onSelect={() => toggle(p.id)}
-                  textSize="xs"
-                  className="group/project"
-                  data-testid={`app-sidebar-project-item-${p.id}`}
-                  aria-checked={projectIds.includes(p.id)}
-                >
-                  <PickMark picked={projectIds.includes(p.id)} />
-                  <Folder className="icon-sm" />
-                  <span className="flex-1 truncate">{p.name}</span>
-                  <Button
-                    variant="muted"
-                    size="icon-xs"
-                    className="invisible shrink-0 group-hover/project:visible group-data-[selected=true]/project:visible focus-visible:visible"
-                    aria-label={t('sidebar.projectSettingsOf', 'Settings of {{name}}', {
-                      name: p.name,
-                    })}
-                    title={t('sidebar.projectSettings', 'Project settings')}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      go(`/projects/${p.id}/settings/general`);
-                    }}
-                    data-testid={`app-sidebar-project-settings-${p.id}`}
-                  >
-                    <SlidersHorizontal className="icon-sm" />
-                  </Button>
-                </CommandItem>
+                  project={p}
+                  picked={projectIds.includes(p.id)}
+                  onToggle={toggle}
+                  onOpenSettings={go}
+                />
               ))}
               {/* The scratch pads, last: a filter of the thread list like a project. */}
               <CommandItem
@@ -274,6 +240,81 @@ function ProjectSwitcher() {
   );
 }
 
+/** The pick with `id` added, or removed when it was in it. */
+const toggledPick = (projectIds: readonly string[], id: string): string[] =>
+  projectIds.includes(id) ? projectIds.filter((other) => other !== id) : [...projectIds, id];
+
+/** The icon of the project selector's button: one project, the quick chats alone, or several. */
+function PickIcon({ single, scratchOnly }: { single: boolean; scratchOnly: boolean }) {
+  if (single) return <Folder className="icon-base" />;
+  if (scratchOnly) return <NotebookPen className="icon-base" />;
+  return <Layers className="icon-base" />;
+}
+
+/**
+ * What the project selector's button names: the quick chats when they alone
+ * are picked (`scratchLabel`, null otherwise), the one project, or how many.
+ */
+function PickName({
+  picked,
+  scratchLabel,
+}: {
+  picked: readonly { name: string }[];
+  scratchLabel: string | null;
+}) {
+  const { t } = useTranslation();
+  if (scratchLabel !== null) return scratchLabel;
+  if (picked.length === 1) return picked[0]!.name;
+  if (picked.length > 1) return t('sidebar.projectsPicked', '{{n}} projects', { n: picked.length });
+  return t('sidebar.allProjects', 'All projects');
+}
+
+/** A project in the project selector: its pick mark, its name and, on hover, its settings. */
+function ProjectChoice({
+  project: p,
+  picked,
+  onToggle,
+  onOpenSettings,
+}: {
+  project: { id: string; name: string; path?: string | null };
+  picked: boolean;
+  onToggle: (id: string) => void;
+  /** Opens a path and closes the selector. */
+  onOpenSettings: (path: string) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <CommandItem
+      value={`${p.name} ${p.path ?? ''}`}
+      onSelect={() => onToggle(p.id)}
+      textSize="xs"
+      className="group/project"
+      data-testid={`app-sidebar-project-item-${p.id}`}
+      aria-checked={picked}
+    >
+      <PickMark picked={picked} />
+      <Folder className="icon-sm" />
+      <span className="flex-1 truncate">{p.name}</span>
+      <Button
+        variant="muted"
+        size="icon-xs"
+        className="invisible shrink-0 group-hover/project:visible group-data-[selected=true]/project:visible focus-visible:visible"
+        aria-label={t('sidebar.projectSettingsOf', 'Settings of {{name}}', {
+          name: p.name,
+        })}
+        title={t('sidebar.projectSettings', 'Project settings')}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpenSettings(`/projects/${p.id}/settings/general`);
+        }}
+        data-testid={`app-sidebar-project-settings-${p.id}`}
+      >
+        <SlidersHorizontal className="icon-sm" />
+      </Button>
+    </CommandItem>
+  );
+}
 /** The box before a choice of the project selector, checked when it is picked. */
 function PickMark({ picked }: { picked: boolean }) {
   return (

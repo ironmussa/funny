@@ -854,7 +854,7 @@ function resolveGitDir(worktreePath: string): string {
  * once and never rewrites it, so its mtime is the creation time; git keeps no
  * other record of it.
  */
-export async function getWorktreeCreatedAt(worktreePath: string): Promise<number | null> {
+async function getWorktreeCreatedAt(worktreePath: string): Promise<number | null> {
   const gitDir = resolveGitDir(worktreePath);
   if (gitDir === join(worktreePath, '.git')) return null;
   try {

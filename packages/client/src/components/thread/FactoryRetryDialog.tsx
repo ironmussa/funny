@@ -20,7 +20,7 @@ import { metric } from '@/lib/telemetry';
 import { toastError } from '@/lib/toast-error';
 
 /** A run to retry, with the project it belongs to. */
-export interface FactoryRetryTarget {
+interface FactoryRetryTarget {
   projectId: string;
   run: Pick<FactoryRun, 'id' | 'issueNumber' | 'issueTitle'>;
 }

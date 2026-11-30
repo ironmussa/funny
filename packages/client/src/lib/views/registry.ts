@@ -254,8 +254,3 @@ export function boardViewOf(view: ActiveView): BoardViewId | null {
 function isBoardViewId(id: ViewId): id is BoardViewId {
   return id === 'inbox' || id === 'kanban' || id === 'factory';
 }
-
-/** Whether `id` names a composed view. */
-export function isComposedViewId(id: string): id is ComposedViewId {
-  return VIEWS.some((v) => v.kind === 'composed' && v.id === id);
-}

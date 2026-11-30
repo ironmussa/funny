@@ -35,21 +35,49 @@ function quote(value: string, max = 120): string {
   return JSON.stringify(flat.length > max ? `${flat.slice(0, max)}…` : flat);
 }
 
-function lineFor(node: DesktopNode): string | null {
-  const name = node.name?.trim() || '';
-  const value = node.value ?? null;
-  if (!name && !node.ref_id && (value === null || value === '')) return null;
+/** Whether a node's value is worth printing: absent and empty values are not. */
+function hasValue(value: string | null | undefined): value is string {
+  return value != null && value !== '';
+}
+
+/** What names the node: its role, its name and its ref. */
+function identityParts(node: DesktopNode, name: string): string[] {
   const parts = [node.role ?? 'node'];
   if (name) parts.push(quote(name));
   if (node.ref_id) parts.push(`[ref=${node.ref_id}]`);
-  if (value !== null && value !== '') parts.push(`value=${quote(value, 200)}`);
+  return parts;
+}
+
+/** The node's value and its states. */
+function stateParts(node: DesktopNode): string[] {
+  const parts: string[] = [];
+  if (hasValue(node.value)) parts.push(`value=${quote(node.value, 200)}`);
   if (node.states?.length) parts.push(`(${node.states.join(', ')})`);
+  return parts;
+}
+
+/** The actions of a node with a ref, without the implied ones. */
+function actionParts(node: DesktopNode): string[] {
+  if (!node.ref_id) return [];
   const actions = (node.available_actions ?? []).filter((a) => !IMPLIED_ACTIONS.has(a));
-  if (node.ref_id && actions.length) parts.push(`{${actions.join(', ')}}`);
-  if (node.children_count && !node.children?.length) {
-    parts.push(`… ${node.children_count} children`);
-  }
-  return parts.join(' ');
+  return actions.length ? [`{${actions.join(', ')}}`] : [];
+}
+
+/** How many children the snapshot left out below the node. */
+function hiddenChildrenParts(node: DesktopNode): string[] {
+  if (!node.children_count) return [];
+  return node.children?.length ? [] : [`… ${node.children_count} children`];
+}
+
+function lineFor(node: DesktopNode): string | null {
+  const name = node.name?.trim() || '';
+  if (!name && !node.ref_id && !hasValue(node.value)) return null;
+  return [
+    ...identityParts(node, name),
+    ...stateParts(node),
+    ...actionParts(node),
+    ...hiddenChildrenParts(node),
+  ].join(' ');
 }
 
 /** Render a snapshot tree, at most `maxChars` characters of text. */

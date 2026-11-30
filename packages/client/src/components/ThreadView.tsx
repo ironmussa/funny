@@ -1,5 +1,5 @@
 import { FolderOpen, Rocket, Plus } from 'lucide-react';
-import { useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -44,101 +44,133 @@ function FreshNewThreadInput() {
   return <NewThreadInput key={composeId} />;
 }
 
-export function ThreadView({ onReady, covered = false }: ThreadViewProps = {}) {
-  const { t } = useTranslation();
-  useMinuteTick(); // re-render every 60s so timeAgo stays fresh
-  const activeThread = useThreadCore();
-  // Which thread is active is the URL's call, not the async selectedThreadId.
-  const urlThreadId = useActiveThreadId();
-  // A thread that failed to load (deleted, no access, timeout) is treated as no
-  // thread at all: the view falls back to the regular "select or add a project"
-  // screen, and the effect below leaves the dead route.
-  const loadFailed = useThreadStore((s) => !!urlThreadId && s.threadLoadFailedId === urlThreadId);
-  const activeThreadId = loadFailed ? null : urlThreadId;
-  const isThreadSwitching =
-    !!activeThreadId && !!activeThread && activeThread.id !== activeThreadId;
-  const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
-  const newThreadProjectId = useUIStore((s) => s.newThreadProjectId);
-  const newThreadIsScratch = useUIStore((s) => s.newThreadIsScratch);
-  const projects = useProjects();
-  const hasProjects = projects.length > 0;
-  // The scope in the URL may still name a project that was removed.
-  const selectedProjectExists =
-    !!selectedProjectId && projects.some((p) => p.id === selectedProjectId);
-  const setAddProjectOpen = useUIStore((s) => s.setAddProjectOpen);
-  // Prompt handed over by NewThreadInput so the conversation layout stays put
-  // while the freshly created thread loads.
+/** The prompt (and its settings) NewThreadInput handed over with the navigation to the created thread. */
+interface PendingPrompt {
+  pendingPrompt?: string;
+  pendingMetadata?: PreparationMessageMetadata;
+}
+
+/**
+ * The prompt handed over by NewThreadInput so the conversation layout stays put
+ * while the freshly created thread loads.
+ */
+function usePendingPrompt(): PendingPrompt {
+  const location = useLocation();
+  // SAFETY: the only navigation that sets router state on a thread route is finishCreatedThread in NewThreadInput, which passes { pendingPrompt, pendingMetadata }; any other entry has null state.
+  return (location.state as PendingPrompt | null) ?? {};
+}
+
+/** Leaves the route of a thread that failed to load, for the start page. */
+function useLeaveFailedThread(loadFailed: boolean): void {
   const location = useLocation();
   const navigate = useNavigate();
-  // SAFETY: the only navigation that sets router state on a thread route is finishCreatedThread in NewThreadInput, which passes { pendingPrompt, pendingMetadata }; any other entry has null state.
-  const { pendingPrompt, pendingMetadata } =
-    (location.state as {
-      pendingPrompt?: string;
-      pendingMetadata?: PreparationMessageMetadata;
-    } | null) ?? {};
-
-  useEffect(() => {
-    if (!activeThreadId || activeThread) onReady?.();
-  }, [activeThread, activeThreadId, onReady]);
-
   useEffect(() => {
     if (!loadFailed) return;
     // Otherwise the root path would restore this dead route on the next visit.
     forgetLastRoute(location.pathname);
     navigate('/', { replace: true });
   }, [loadFailed, location.pathname, navigate]);
+}
 
-  // A board fills the window over the center: a composer here would be built
-  // (with its editor) each time a thread beside the board closes, unseen.
-  if (covered && !activeThreadId) return null;
+/** No project to compose in: says to pick or add one, with the button that adds one. */
+function AddProjectPrompt({ hasProjects }: { hasProjects: boolean }) {
+  const { t } = useTranslation();
+  const setAddProjectOpen = useUIStore((s) => s.setAddProjectOpen);
+  return (
+    <EmptyState
+      icon={hasProjects ? Rocket : FolderOpen}
+      title={hasProjects ? t('thread.selectOrCreate') : t('thread.addProjectFirst')}
+      description={hasProjects ? t('thread.threadsRunParallel') : t('thread.addProjectDescription')}
+      action={
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setAddProjectOpen(true)}
+          data-testid="thread-empty-add-project"
+        >
+          <Plus className="icon-sm" />
+          {t('sidebar.addProject')}
+        </Button>
+      }
+    />
+  );
+}
 
-  // Scratch compose: no project / no header — just the prompt input.
-  if (newThreadIsScratch && !activeThreadId) {
+/**
+ * The center with no thread open: the compose form (a quick chat, a project's
+ * "+", or the selected project), else the prompt to pick or add a project.
+ * ProjectHeader is rendered at the app shell level, so there is no header here.
+ */
+function NoThreadBody() {
+  const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
+  const newThreadProjectId = useUIStore((s) => s.newThreadProjectId);
+  const newThreadIsScratch = useUIStore((s) => s.newThreadIsScratch);
+  const projects = useProjects();
+  // The scope in the URL may still name a project that was removed.
+  const selectedProjectExists =
+    !!selectedProjectId && projects.some((p) => p.id === selectedProjectId);
+  if (newThreadIsScratch || newThreadProjectId || selectedProjectExists)
+    return <FreshNewThreadInput />;
+  return <AddProjectPrompt hasProjects={projects.length > 0} />;
+}
+
+/** A thread whose payload is still loading: its prompt when it was just created, else a spinner. */
+function LoadingThreadBody({ pendingPrompt, pendingMetadata }: PendingPrompt) {
+  const { t } = useTranslation();
+  const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
+  if (pendingPrompt)
     return (
-      <div className="flex h-full min-w-0 flex-1 flex-col">
-        <FreshNewThreadInput />
-      </div>
+      <ThreadPreparationView
+        prompt={pendingPrompt}
+        metadata={pendingMetadata}
+        projectId={selectedProjectId ?? undefined}
+      />
     );
-  }
+  return (
+    <LoadingState testId="thread-loading-placeholder" label={t('common.preparing', 'Preparing…')} />
+  );
+}
 
-  // Show new thread input when a project's "+" was clicked. ProjectHeader
-  // is rendered at the app shell level (top edge group), so no header here.
-  if (newThreadProjectId && !activeThreadId) {
-    return (
-      <div className="flex h-full min-w-0 flex-1 flex-col">
-        <FreshNewThreadInput />
+/** The open thread dimmed under a spinner, while the payload of the thread in the URL loads. */
+function SwitchingThread({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex h-full min-w-0 flex-1 flex-col" data-testid="thread-switching">
+      {children}
+      <div
+        className="bg-background/40 pointer-events-none absolute inset-0 z-10 flex items-start justify-center pt-16"
+        aria-hidden
+      >
+        <LoadingState fill={false} testId="thread-switching-spinner" />
       </div>
-    );
-  }
+    </div>
+  );
+}
+
+export function ThreadView({ onReady, covered = false }: ThreadViewProps = {}) {
+  useMinuteTick(); // re-render every 60s so timeAgo stays fresh
+  const activeThread = useThreadCore();
+  // Which thread is active is the URL's call, not the async selectedThreadId.
+  const urlThreadId = useActiveThreadId();
+  // A thread that failed to load (deleted, no access, timeout) is treated as no
+  // thread at all: the view falls back to the regular "select or add a project"
+  // screen, and `useLeaveFailedThread` leaves the dead route.
+  const loadFailed = useThreadStore((s) => !!urlThreadId && s.threadLoadFailedId === urlThreadId);
+  const activeThreadId = loadFailed ? null : urlThreadId;
+  const { pendingPrompt, pendingMetadata } = usePendingPrompt();
+
+  useEffect(() => {
+    if (!activeThreadId || activeThread) onReady?.();
+  }, [activeThread, activeThreadId, onReady]);
+
+  useLeaveFailedThread(loadFailed);
 
   if (!activeThreadId) {
-    if (selectedProjectExists) {
-      return (
-        <div className="flex h-full min-w-0 flex-1 flex-col">
-          <FreshNewThreadInput />
-        </div>
-      );
-    }
+    // A board fills the window over the center: a composer here would be built
+    // (with its editor) each time a thread beside the board closes, unseen.
+    if (covered) return null;
     return (
       <div className="flex h-full min-w-0 flex-1 flex-col">
-        <EmptyState
-          icon={hasProjects ? Rocket : FolderOpen}
-          title={hasProjects ? t('thread.selectOrCreate') : t('thread.addProjectFirst')}
-          description={
-            hasProjects ? t('thread.threadsRunParallel') : t('thread.addProjectDescription')
-          }
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setAddProjectOpen(true)}
-              data-testid="thread-empty-add-project"
-            >
-              <Plus className="icon-sm" />
-              {t('sidebar.addProject')}
-            </Button>
-          }
-        />
+        <NoThreadBody />
       </div>
     );
   }
@@ -146,37 +178,14 @@ export function ThreadView({ onReady, covered = false }: ThreadViewProps = {}) {
   if (!activeThread) {
     return (
       <div className="flex h-full min-w-0 flex-1 flex-col">
-        {pendingPrompt ? (
-          <ThreadPreparationView
-            prompt={pendingPrompt}
-            metadata={pendingMetadata}
-            projectId={selectedProjectId ?? undefined}
-          />
-        ) : (
-          <LoadingState
-            testId="thread-loading-placeholder"
-            label={t('common.preparing', 'Preparing…')}
-          />
-        )}
+        <LoadingThreadBody pendingPrompt={pendingPrompt} pendingMetadata={pendingMetadata} />
       </div>
     );
   }
 
   const threadBody = <ThreadBody activeThread={activeThread} pendingMetadata={pendingMetadata} />;
 
-  if (isThreadSwitching) {
-    return (
-      <div className="relative flex h-full min-w-0 flex-1 flex-col" data-testid="thread-switching">
-        {threadBody}
-        <div
-          className="bg-background/40 pointer-events-none absolute inset-0 z-10 flex items-start justify-center pt-16"
-          aria-hidden
-        >
-          <LoadingState fill={false} testId="thread-switching-spinner" />
-        </div>
-      </div>
-    );
-  }
+  if (activeThread.id !== activeThreadId) return <SwitchingThread>{threadBody}</SwitchingThread>;
 
   return <div className={cn('flex h-full min-w-0 flex-1 flex-col')}>{threadBody}</div>;
 }

@@ -482,7 +482,7 @@ function laneRank(lane: FactoryQueueLane): number {
 }
 
 /** The lanes of the caller's factories in the project scope, in list order. */
-export function scopedFactoryLanes(
+function scopedFactoryLanes(
   lanes: readonly FactoryQueueLane[],
   projectIds: readonly string[],
 ): FactoryQueueLane[] {

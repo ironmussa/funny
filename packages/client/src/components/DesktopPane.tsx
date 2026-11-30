@@ -1,3 +1,5 @@
+import type { DesktopStreamState, WSDesktopActionData, WSDesktopFrameData } from '@funny/shared';
+import type { TFunction } from 'i18next';
 import {
   Camera,
   CircleAlert,
@@ -57,7 +59,7 @@ export function DesktopPane() {
           'desktopPanel.emptyDescription',
           'When this thread’s agent operates your desktop apps, you see each action and the screen here.',
         )}
-        data-testid="desktop-pane-empty"
+        testId="desktop-pane-empty"
       />
     );
   }
@@ -67,55 +69,89 @@ export function DesktopPane() {
       <div className="border-border border-b p-2">
         {live.allowed ? (
           <LiveScreen paused={live.paused} onPausedChange={live.setPaused} />
-        ) : frame?.path ? (
-          <img
-            src={toRawFileSrc(frame.path)}
-            alt={t('desktopPanel.frameAlt', 'The screen after the agent’s last action')}
-            className="border-border w-full rounded-md border object-contain"
-            data-testid="desktop-pane-frame"
-          />
         ) : (
-          <p className="text-muted-foreground text-xs" data-testid="desktop-pane-no-frame">
-            {frame?.unavailable ??
-              t(
-                'desktopPanel.waitingFrame',
-                'The screen shows here after the agent’s next action.',
-              )}
-          </p>
+          <LastCapture frame={frame} />
         )}
       </div>
       <ScrollArea className="min-h-0 flex-1">
         <ol className="flex flex-col gap-1 p-2" data-testid="desktop-pane-actions">
           {[...actions].reverse().map((action) => (
-            <li
-              key={action.seq}
-              className={cn(
-                'flex items-start gap-2 rounded-md px-2 py-1 text-xs',
-                !action.ok && 'text-destructive',
-              )}
-              data-testid={`desktop-action-${action.seq}`}
-            >
-              {action.ok ? (
-                <CircleCheck className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
-              ) : (
-                <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-              )}
-              <span className="min-w-0 flex-1 break-words">
-                {action.label}
-                {action.app ? <span className="text-muted-foreground"> · {action.app}</span> : null}
-                {action.error ? (
-                  <span className="text-muted-foreground"> · {action.error}</span>
-                ) : null}
-              </span>
-              <time className="text-2xs text-muted-foreground shrink-0">
-                {new Date(action.at).toLocaleTimeString()}
-              </time>
-            </li>
+            <ActionRow key={action.seq} action={action} />
           ))}
         </ol>
       </ScrollArea>
     </div>
   );
+}
+
+/** The capture taken after the agent's last action, or why there is none. */
+function LastCapture({ frame }: { frame: WSDesktopFrameData | undefined }) {
+  const { t } = useTranslation();
+  if (frame?.path) {
+    return (
+      <img
+        src={toRawFileSrc(frame.path)}
+        alt={t('desktopPanel.frameAlt', 'The screen after the agent’s last action')}
+        className="border-border w-full rounded-md border object-contain"
+        data-testid="desktop-pane-frame"
+      />
+    );
+  }
+  return (
+    <p className="text-muted-foreground text-xs" data-testid="desktop-pane-no-frame">
+      {frame?.unavailable ??
+        t('desktopPanel.waitingFrame', 'The screen shows here after the agent’s next action.')}
+    </p>
+  );
+}
+
+/** One thing the agent did on the desktop. */
+function ActionRow({ action }: { action: WSDesktopActionData }) {
+  return (
+    <li
+      className={cn(
+        'flex items-start gap-2 rounded-md px-2 py-1 text-xs',
+        !action.ok && 'text-destructive',
+      )}
+      data-testid={`desktop-action-${action.seq}`}
+    >
+      {action.ok ? (
+        <CircleCheck className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
+      ) : (
+        <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+      )}
+      <span className="min-w-0 flex-1 break-words">
+        {action.label}
+        {action.app ? <span className="text-muted-foreground"> · {action.app}</span> : null}
+        {action.error ? <span className="text-muted-foreground"> · {action.error}</span> : null}
+      </span>
+      <time className="text-2xs text-muted-foreground shrink-0">
+        {new Date(action.at).toLocaleTimeString()}
+      </time>
+    </li>
+  );
+}
+
+/** Why the live view shows no screen: stopped, waiting for consent, off, or starting. */
+function liveStatusMessage(
+  t: TFunction,
+  paused: boolean,
+  state: DesktopStreamState,
+  reason: string | undefined,
+): string {
+  if (paused) {
+    return t('desktopPanel.streamPaused', 'Live view stopped. Your screen is not being sent.');
+  }
+  if (state === 'consent') {
+    return t(
+      'desktopPanel.streamConsent',
+      'Allow screen sharing in the dialog on your desktop to see it here.',
+    );
+  }
+  if (state === 'unavailable' || state === 'stopped') {
+    return reason ?? t('desktopPanel.streamStopped', 'The live view stopped.');
+  }
+  return t('desktopPanel.streamStarting', 'Starting the live view of your screen…');
 }
 
 /** The live stream of the user's screen: its tools, then the screen or why it is not shown. */
@@ -131,18 +167,8 @@ function LiveScreen({
   // What the tools act on: the element showing the screen, and the box that goes full screen.
   const frameRef = useRef<LiveFrameElement | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
-  const showing = !paused && state === 'live' && (!!video || !!frame);
-
-  const message = paused
-    ? t('desktopPanel.streamPaused', 'Live view stopped. Your screen is not being sent.')
-    : state === 'consent'
-      ? t(
-          'desktopPanel.streamConsent',
-          'Allow screen sharing in the dialog on your desktop to see it here.',
-        )
-      : state === 'unavailable' || state === 'stopped'
-        ? (reason ?? t('desktopPanel.streamStopped', 'The live view stopped.'))
-        : t('desktopPanel.streamStarting', 'Starting the live view of your screen…');
+  const live = !paused && state === 'live';
+  const showing = live && (!!video || !!frame);
 
   return (
     <div className="flex flex-col gap-2" data-testid="desktop-pane-live">
@@ -158,9 +184,9 @@ function LiveScreen({
         ref={screenRef}
         className="bg-background [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen>*]:max-h-full [&:fullscreen>*]:w-auto [&:fullscreen>*]:max-w-full"
       >
-        {!paused && state === 'live' && video ? (
+        {live && video ? (
           <LiveVideo size={video} frameRef={frameRef} />
-        ) : !paused && state === 'live' && frame ? (
+        ) : live && frame ? (
           <img
             ref={(element) => {
               frameRef.current = element;
@@ -174,7 +200,7 @@ function LiveScreen({
           />
         ) : (
           <p className="text-muted-foreground text-xs" data-testid="desktop-pane-live-status">
-            {message}
+            {liveStatusMessage(t, paused, state, reason)}
           </p>
         )}
       </div>

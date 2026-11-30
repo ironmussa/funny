@@ -302,9 +302,7 @@ export function GraphCommitRow({
     rowHeight,
     onSelect,
   }: GraphCommitRowProps = { ...shared, ...row };
-  // Keep the kebab pinned (and the time hidden) while its dropdown is open.
   const { t } = useTranslation();
-  const [menuOpen, setMenuOpen] = useState(false);
 
   const { cachedAvatarUrl, hasDistinctCommitter, cachedCommitterAvatarUrl } = useRowAvatars(
     entry,
@@ -329,8 +327,8 @@ export function GraphCommitRow({
   // `Monitor` (lives only on this machine), a lone remote-tracking branch shows
   // `Cloud`, a tag shows `Tag`.
   const lanePastel = graphLanePastel(graphRow?.nodeColor ?? 0);
-  const { foldedRefs, prOwner, syncActions, targetBranches, threadBranches, isStashTip } =
-    useCommitRowRefs(entry, threadBranch, branchSummaryByName);
+  const rowRefs = useCommitRowRefs(entry, threadBranch, branchSummaryByName);
+  const { foldedRefs, prOwner } = rowRefs;
   // The commit's not pushed / not pulled widget. In a row with branch/tag
   // chips it sits beside the first chip, which is where the branch's own count
   // would be; otherwise it ends the title line.
@@ -346,10 +344,6 @@ export function GraphCommitRow({
   );
 
   const githubUrl = githubCommitUrlForRemoteCommit(githubBrowseBaseUrl, entry.hash, unpushed);
-  const commitTime = useMemo(
-    () => <GraphCommitTime committedAt={entry.committedAt} />,
-    [entry.committedAt],
-  );
 
   // When the row carries a branch/tag powerline, raise the node to the chip's
   // vertical center so the leader line is a straight horizontal that exits the
@@ -466,44 +460,107 @@ export function GraphCommitRow({
             {foldedRefs.length === 0 && syncMarkers}
           </div>
         </div>
-        {/* Time ↔ kebab swap (same component as the sidebar thread rows): the
-            relative date rests here and the per-commit actions menu reveals on
-            hover, so the two share one cell instead of each reserving width. */}
-        {/* Aligned with the title line, not the row's middle: in a row with
-            branch/tag chips the middle is the chip line. */}
-        <div
-          className="mt-[var(--graph-time-margin-top)] flex h-[var(--graph-time-line-height)] min-w-12 shrink-0 items-center self-start"
-          style={{
-            '--graph-time-line-height': `${titleLineH}px`,
-            '--graph-time-margin-top': `${titleYForRow(entry, rowHeight) - titleLineH / 2}px`,
-          }}
-        >
-          <HoverTimeMenu time={commitTime} timeTone="subtle" open={menuOpen} className="min-w-12">
-            <CommitActionsMenu
-              hash={entry.hash}
-              shortHash={entry.shortHash}
-              githubUrl={githubUrl}
-              effectiveThreadId={effectiveThreadId}
-              projectModeId={projectModeId}
-              localBranches={syncActions.push}
-              pullBranches={syncActions.pull}
-              onPushBranch={onPushBranch}
-              onPullBranch={onPullCurrentBranch}
-              targetBranches={targetBranches}
-              threadBranches={threadBranches}
-              isStashTip={isStashTip}
-              onCreateThreadFromBranch={onCreateThreadFromBranch ?? undefined}
-              onFocusBranch={onFocusBranch}
-              rebaseEvents={rebaseEvents}
-              onSelectRebaseEvent={onSelectRebaseEvent}
-              onAfterAction={onAfterAction}
-              onOpenChange={setMenuOpen}
-              triggerClassName="shrink-0"
-              triggerVariant="muted-strong"
-            />
-          </HoverTimeMenu>
-        </div>
+        <GraphCommitRowActions
+          entry={entry}
+          rowHeight={rowHeight}
+          githubUrl={githubUrl}
+          refs={rowRefs}
+          effectiveThreadId={effectiveThreadId}
+          projectModeId={projectModeId}
+          onPushBranch={onPushBranch}
+          onPullCurrentBranch={onPullCurrentBranch}
+          onCreateThreadFromBranch={onCreateThreadFromBranch}
+          onFocusBranch={onFocusBranch}
+          rebaseEvents={rebaseEvents}
+          onSelectRebaseEvent={onSelectRebaseEvent}
+          onAfterAction={onAfterAction}
+        />
       </div>
+    </div>
+  );
+}
+
+interface GraphCommitRowActionsProps extends Pick<
+  GraphCommitRowProps,
+  | 'entry'
+  | 'rowHeight'
+  | 'effectiveThreadId'
+  | 'projectModeId'
+  | 'onPushBranch'
+  | 'onPullCurrentBranch'
+  | 'onCreateThreadFromBranch'
+  | 'onFocusBranch'
+  | 'rebaseEvents'
+  | 'onSelectRebaseEvent'
+  | 'onAfterAction'
+> {
+  /** The commit's page on GitHub, or null when it has none. */
+  githubUrl: string | null;
+  /** The row's refs: what the menu offers to push, pull, merge into or start a thread from. */
+  refs: CommitRowRefs;
+}
+
+/**
+ * The row's last cell. Time ↔ kebab swap (same component as the sidebar thread
+ * rows): the relative date rests here and the per-commit actions menu reveals
+ * on hover, so the two share one cell instead of each reserving width.
+ */
+function GraphCommitRowActions({
+  entry,
+  rowHeight,
+  githubUrl,
+  refs,
+  effectiveThreadId,
+  projectModeId,
+  onPushBranch,
+  onPullCurrentBranch,
+  onCreateThreadFromBranch,
+  onFocusBranch,
+  rebaseEvents,
+  onSelectRebaseEvent,
+  onAfterAction,
+}: GraphCommitRowActionsProps) {
+  // Keep the kebab pinned (and the time hidden) while its dropdown is open.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const commitTime = useMemo(
+    () => <GraphCommitTime committedAt={entry.committedAt} />,
+    [entry.committedAt],
+  );
+  const titleLineH = Math.round(TITLE_PX * 1.5);
+  return (
+    // Aligned with the title line, not the row's middle: in a row with
+    // branch/tag chips the middle is the chip line.
+    <div
+      className="mt-[var(--graph-time-margin-top)] flex h-[var(--graph-time-line-height)] min-w-12 shrink-0 items-center self-start"
+      style={{
+        '--graph-time-line-height': `${titleLineH}px`,
+        '--graph-time-margin-top': `${titleYForRow(entry, rowHeight) - titleLineH / 2}px`,
+      }}
+    >
+      <HoverTimeMenu time={commitTime} timeTone="subtle" open={menuOpen} className="min-w-12">
+        <CommitActionsMenu
+          hash={entry.hash}
+          shortHash={entry.shortHash}
+          githubUrl={githubUrl}
+          effectiveThreadId={effectiveThreadId}
+          projectModeId={projectModeId}
+          localBranches={refs.syncActions.push}
+          pullBranches={refs.syncActions.pull}
+          onPushBranch={onPushBranch}
+          onPullBranch={onPullCurrentBranch}
+          targetBranches={refs.targetBranches}
+          threadBranches={refs.threadBranches}
+          isStashTip={refs.isStashTip}
+          onCreateThreadFromBranch={onCreateThreadFromBranch ?? undefined}
+          onFocusBranch={onFocusBranch}
+          rebaseEvents={rebaseEvents}
+          onSelectRebaseEvent={onSelectRebaseEvent}
+          onAfterAction={onAfterAction}
+          onOpenChange={setMenuOpen}
+          triggerClassName="shrink-0"
+          triggerVariant="muted-strong"
+        />
+      </HoverTimeMenu>
     </div>
   );
 }

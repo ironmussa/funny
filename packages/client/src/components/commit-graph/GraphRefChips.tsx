@@ -390,6 +390,83 @@ function CopyableRefValue({
   );
 }
 
+/** The card's push / pull button for the branch, pulsing while its action runs. */
+function BranchActionButton({
+  summary,
+  action,
+  actionInProgress,
+  onPushBranch,
+  onPullCurrentBranch,
+}: {
+  summary: GraphBranchSummary;
+  action: NonNullable<ReturnType<typeof branchActionForRef>>;
+  actionInProgress: string | null;
+  onPushBranch: (branch: string) => void;
+  onPullCurrentBranch: (branch: string) => void;
+}) {
+  const { t } = useTranslation();
+  const ActionIcon = action.icon;
+  const busy = actionInProgress === action.key;
+  const run = action.type === 'push' ? onPushBranch : onPullCurrentBranch;
+  return (
+    <Button
+      type="button"
+      variant="default"
+      size="xs"
+      aria-label={branchActionTooltip(t, summary)}
+      gap="snug"
+      disabled={!!actionInProgress}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        run(summary.branch);
+      }}
+      data-testid={`graph-branch-action-${summary.branch}`}
+    >
+      <ActionIcon
+        className={cn('icon-sm', busy && 'animate-pulse')}
+        data-testid={`graph-branch-action-icon-${summary.branch}`}
+      />
+      {branchActionLabel(t, summary)}
+    </Button>
+  );
+}
+
+/** The card's rows about the branch against origin: state, ahead, behind, what to do. */
+function BranchSummaryRows({ summary }: { summary: GraphBranchSummary }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <BranchDetailRow label={t('graph.state', 'State')}>
+        {branchStateLabel(t, summary)}
+      </BranchDetailRow>
+      <BranchDetailRow label={t('graph.localAhead', 'Ahead')}>{summary.ahead}</BranchDetailRow>
+      <BranchDetailRow label={t('graph.originAhead', 'Behind')}>{summary.behind}</BranchDetailRow>
+      <BranchDetailRow label={t('graph.action', 'Action')}>
+        {branchActionTooltip(t, summary)}
+      </BranchDetailRow>
+    </>
+  );
+}
+
+/** The branch's page on GitHub, when the repository is there and the branch is on origin. */
+function githubUrlForBranch(
+  githubBrowseBaseUrl: string | null,
+  summary: GraphBranchSummary | undefined,
+): string | null {
+  if (!githubBrowseBaseUrl || !summary?.remoteRef) return null;
+  return githubBranchUrl(githubBrowseBaseUrl, summary.branch);
+}
+
+interface BranchRefDetailProps {
+  gitRef: FoldedRef;
+  summary: GraphBranchSummary | undefined;
+  githubBrowseBaseUrl: string | null;
+  actionInProgress: string | null;
+  onPushBranch: (branch: string) => void;
+  onPullCurrentBranch: (branch: string) => void;
+}
+
 function BranchRefDetail({
   gitRef,
   summary,
@@ -397,22 +474,23 @@ function BranchRefDetail({
   actionInProgress,
   onPushBranch,
   onPullCurrentBranch,
-}: {
-  gitRef: FoldedRef;
-  summary: GraphBranchSummary | undefined;
-  githubBrowseBaseUrl: string | null;
-  actionInProgress: string | null;
-  onPushBranch: (branch: string) => void;
-  onPullCurrentBranch: (branch: string) => void;
-}) {
+}: BranchRefDetailProps) {
   const { t } = useTranslation();
   const action = branchActionForRef(gitRef, summary);
-  const ActionIcon = action?.icon;
-  const busy = !!action && actionInProgress === action.key;
-  const githubUrl =
-    githubBrowseBaseUrl && summary?.remoteRef
-      ? githubBranchUrl(githubBrowseBaseUrl, summary.branch)
-      : null;
+  const githubUrl = githubUrlForBranch(githubBrowseBaseUrl, summary);
+  const githubButton = githubUrl ? (
+    <BranchGithubButton href={githubUrl} testId={`graph-branch-github-${summary?.branch}`} />
+  ) : null;
+  const actionButton =
+    summary && action ? (
+      <BranchActionButton
+        summary={summary}
+        action={action}
+        actionInProgress={actionInProgress}
+        onPushBranch={onPushBranch}
+        onPullCurrentBranch={onPullCurrentBranch}
+      />
+    ) : null;
 
   return (
     <BranchDetailCard
@@ -420,37 +498,10 @@ function BranchRefDetail({
       branch={summary?.branch ?? gitRef.name}
       testId={`graph-branch-detail-${gitRef.name}`}
       actions={
-        githubUrl || (summary && action && ActionIcon) ? (
+        githubButton || actionButton ? (
           <>
-            {githubUrl ? (
-              <BranchGithubButton
-                href={githubUrl}
-                testId={`graph-branch-github-${summary?.branch}`}
-              />
-            ) : null}
-            {summary && action && ActionIcon ? (
-              <Button
-                type="button"
-                variant="default"
-                size="xs"
-                aria-label={branchActionTooltip(t, summary)}
-                gap="snug"
-                disabled={!!actionInProgress}
-                onClick={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (action.type === 'push') onPushBranch(summary.branch);
-                  else onPullCurrentBranch(summary.branch);
-                }}
-                data-testid={`graph-branch-action-${summary.branch}`}
-              >
-                <ActionIcon
-                  className={cn('icon-sm', busy && 'animate-pulse')}
-                  data-testid={`graph-branch-action-icon-${summary.branch}`}
-                />
-                {branchActionLabel(t, summary)}
-              </Button>
-            ) : null}
+            {githubButton}
+            {actionButton}
           </>
         ) : null
       }
@@ -459,53 +510,71 @@ function BranchRefDetail({
       <CopyableRefValue kind="local" value={summary?.localRef} />
       <dt className="text-muted-foreground">{t('graph.origin', 'Origin')}</dt>
       <CopyableRefValue kind="remote" value={summary?.remoteRef} />
-      {summary ? (
-        <>
-          <BranchDetailRow label={t('graph.state', 'State')}>
-            {branchStateLabel(t, summary)}
-          </BranchDetailRow>
-          <BranchDetailRow label={t('graph.localAhead', 'Ahead')}>{summary.ahead}</BranchDetailRow>
-          <BranchDetailRow label={t('graph.originAhead', 'Behind')}>
-            {summary.behind}
-          </BranchDetailRow>
-          <BranchDetailRow label={t('graph.action', 'Action')}>
-            {branchActionTooltip(t, summary)}
-          </BranchDetailRow>
-        </>
-      ) : null}
+      {summary ? <BranchSummaryRows summary={summary} /> : null}
     </BranchDetailCard>
   );
 }
 
-function GraphRefChip({
+/** The chip's accessible name: what a click does (focus the branch), then what the ref is. */
+function refChipAriaLabel(
+  t: ReturnType<typeof useTranslation>['t'],
+  focusTarget: string | null,
+  refLabel: string,
+): string {
+  if (!focusTarget) return refLabel;
+  return t('graph.focusBranchChip', {
+    branch: focusTarget,
+    ref: refLabel,
+    defaultValue: `Focus on ${focusTarget} · ${refLabel}`,
+  });
+}
+
+/** The ref's name in the chip, bold for the current branch, with the search match highlighted. */
+function RefChipName({
   gitRef,
-  summary,
-  githubBrowseBaseUrl,
-  actionInProgress,
-  color,
-  textColor,
   hasSearchQuery,
   searchQuery,
-  isThreadBranch,
-  onFocusBranch,
-  onPushBranch,
-  onPullCurrentBranch,
 }: {
   gitRef: FoldedRef;
-  summary: GraphBranchSummary | undefined;
-  githubBrowseBaseUrl: string | null;
-  actionInProgress: string | null;
+  hasSearchQuery: boolean;
+  searchQuery: string;
+}) {
+  const displayName = displayNameForRef(gitRef);
+  return (
+    <span
+      className={cn(
+        // A branch or tag name is a literal identifier: monospace, like `BranchBadge`.
+        'truncate font-mono text-2xs leading-tight font-medium whitespace-nowrap',
+        gitRef.kind === 'local' && gitRef.isCurrent && 'font-bold',
+      )}
+    >
+      {hasSearchQuery ? <HighlightText text={displayName} query={searchQuery} /> : displayName}
+    </span>
+  );
+}
+
+interface GraphRefChipProps extends BranchRefDetailProps {
   color: string;
   textColor: string;
   hasSearchQuery: boolean;
   searchQuery: string;
   isThreadBranch: boolean;
   onFocusBranch?: (branch: string) => void;
-  onPushBranch: (branch: string) => void;
-  onPullCurrentBranch: (branch: string) => void;
-}) {
+}
+
+function GraphRefChip({
+  gitRef,
+  summary,
+  color,
+  textColor,
+  hasSearchQuery,
+  searchQuery,
+  isThreadBranch,
+  onFocusBranch,
+  // The rest is what the hover card's branch detail needs.
+  ...detail
+}: GraphRefChipProps) {
   const { t } = useTranslation();
-  const displayName = displayNameForRef(gitRef);
   // Clicking a branch chip focuses the graph on that branch (the toolbar's
   // "Focus branch"); its details show on hover. A tag has no branch to focus.
   const focusTarget = onFocusBranch ? branchNameForRef(gitRef) : null;
@@ -543,15 +612,7 @@ function GraphRefChip({
               'focus-visible:ring-ring/70 inline-flex min-w-0 items-center gap-1 rounded-full px-0.5 text-left outline-hidden focus-visible:ring-1',
               focusTarget ? 'cursor-pointer' : 'cursor-default',
             )}
-            aria-label={
-              focusTarget
-                ? t('graph.focusBranchChip', {
-                    branch: focusTarget,
-                    ref: refLabel,
-                    defaultValue: `Focus on ${focusTarget} · ${refLabel}`,
-                  })
-                : refLabel
-            }
+            aria-label={refChipAriaLabel(t, focusTarget, refLabel)}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation();
@@ -560,19 +621,11 @@ function GraphRefChip({
             data-testid={`graph-branch-info-${gitRef.name}`}
           >
             {renderRefIcon(gitRef, summary)}
-            <span
-              className={cn(
-                // A branch or tag name is a literal identifier: monospace, like `BranchBadge`.
-                'truncate font-mono text-2xs leading-tight font-medium whitespace-nowrap',
-                gitRef.kind === 'local' && gitRef.isCurrent && 'font-bold',
-              )}
-            >
-              {hasSearchQuery ? (
-                <HighlightText text={displayName} query={searchQuery} />
-              ) : (
-                displayName
-              )}
-            </span>
+            <RefChipName
+              gitRef={gitRef}
+              hasSearchQuery={hasSearchQuery}
+              searchQuery={searchQuery}
+            />
             <BranchChipStatus gitRef={gitRef} summary={summary} />
           </button>
         </HoverCardTrigger>
@@ -582,14 +635,7 @@ function GraphRefChip({
           className="w-72"
           onClick={(event) => event.stopPropagation()}
         >
-          <BranchRefDetail
-            gitRef={gitRef}
-            summary={summary}
-            githubBrowseBaseUrl={githubBrowseBaseUrl}
-            actionInProgress={actionInProgress}
-            onPushBranch={onPushBranch}
-            onPullCurrentBranch={onPullCurrentBranch}
-          />
+          <BranchRefDetail gitRef={gitRef} summary={summary} {...detail} />
         </HoverCardContent>
       </HoverCard>
     </div>

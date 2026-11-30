@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 export type LaneBranchRole = 'base' | 'lane' | 'finish';
 
 /** The branch's page on GitHub, or null when the repository is not known. */
-export function laneBranchGithubUrl(
+function laneBranchGithubUrl(
   lane: Pick<FactoryQueueLane, 'branch' | 'branchUrl' | 'repoUrl'>,
   branch: string,
 ): string | null {

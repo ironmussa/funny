@@ -137,16 +137,22 @@ const storage = (cause: unknown): FactoryLanesError => ({
   message: errorMessage(cause),
 });
 
-const toView = (row: Row): FactoryLaneView => ({
-  id: row.id,
-  factoryId: row.factoryId,
-  name: row.name,
-  branch: row.branch,
-  baseBranch: row.baseBranch ?? null,
-  finishBranch: row.finishBranch ?? null,
-  state: row.state === 'finished' ? 'finished' : 'active',
-  ciWarning: row.ciWarning ?? null,
-  createdAt: row.createdAt,
+/** Where the lane's sync stands, and the base it was last seen to contain. */
+const syncView = (
+  row: Row,
+): Pick<
+  FactoryLaneView,
+  | 'syncState'
+  | 'syncBaseSha'
+  | 'syncPrNumber'
+  | 'syncThreadId'
+  | 'syncTurnAt'
+  | 'syncAttempts'
+  | 'syncStartedAt'
+  | 'syncError'
+  | 'lastSyncedBaseSha'
+  | 'lastSyncedAt'
+> => ({
   syncState: row.syncState,
   syncBaseSha: row.syncBaseSha ?? null,
   syncPrNumber: row.syncPrNumber ?? null,
@@ -157,10 +163,30 @@ const toView = (row: Row): FactoryLaneView => ({
   syncError: row.syncError ?? null,
   lastSyncedBaseSha: row.lastSyncedBaseSha ?? null,
   lastSyncedAt: row.lastSyncedAt ?? null,
-  finishPrNumber: row.finishPrNumber ?? null,
+});
+
+/** What the cross-lane conflict check last stored on the lane. */
+const conflictsView = (
+  row: Row,
+): Pick<FactoryLaneView, 'conflicts' | 'conflictsCheckedAt' | 'conflictsNote'> => ({
   conflicts: readConflicts(row.conflicts ?? null),
   conflictsCheckedAt: row.conflictsCheckedAt ?? null,
   conflictsNote: row.conflictsNote ?? null,
+});
+
+const toView = (row: Row): FactoryLaneView => ({
+  id: row.id,
+  factoryId: row.factoryId,
+  name: row.name,
+  branch: row.branch,
+  baseBranch: row.baseBranch ?? null,
+  finishBranch: row.finishBranch ?? null,
+  state: row.state === 'finished' ? 'finished' : 'active',
+  ciWarning: row.ciWarning ?? null,
+  createdAt: row.createdAt,
+  ...syncView(row),
+  finishPrNumber: row.finishPrNumber ?? null,
+  ...conflictsView(row),
 });
 
 const byName = (factoryId: string, name: string) =>

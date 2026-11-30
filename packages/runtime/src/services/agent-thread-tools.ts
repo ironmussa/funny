@@ -187,6 +187,61 @@ function readThreadTool(userId: string): AgentToolDefinition {
   };
 }
 
+/** One file's diff in the checkout `cwd`; the path is confined to the checkout first. */
+async function fileDiffResult(
+  cwd: string,
+  path: string,
+  staged: boolean,
+): Promise<AgentToolResult> {
+  const safePath = resolveRepoRelativePath(cwd, path);
+  if (safePath.isErr()) return errorResult(`Invalid path: ${path}`);
+  const diff = await getSingleFileDiff(cwd, safePath.value, staged);
+  if (diff.isErr()) return errorResult(diff.error.message);
+  return textResult(
+    diff.value.trim()
+      ? truncate(diff.value, MAX_DIFF_CHARS)
+      : `No ${staged ? 'staged ' : ''}changes in ${safePath.value}.`,
+  );
+}
+
+/** The checkout's git state against the thread's base branch, or why it cannot be read. */
+async function gitStateText(cwd: string, thread: OwnThread): Promise<string> {
+  const status = await getStatusSummary(cwd, thread.baseBranch ?? undefined);
+  if (status.isErr()) return `git state unavailable: ${status.error.message}`;
+  const s = status.value;
+  return [
+    `git state: ${deriveGitSyncState(s)}`,
+    `dirty files: ${s.dirtyFileCount}, +${s.linesAdded} −${s.linesDeleted}`,
+    `unpushed commits: ${s.unpushedCommitCount}, unpulled: ${s.unpulledCommitCount}`,
+    `remote branch: ${s.hasRemoteBranch ? 'yes' : 'no'}, merged into base: ${s.isMergedIntoBase ? 'yes' : 'no'}`,
+  ].join('\n');
+}
+
+/** One changed file's line: staged mark, status, path and line counts. */
+function describeChangedFile(f: {
+  staged?: boolean;
+  status: string;
+  path: string;
+  additions?: number;
+  deletions?: number;
+}): string {
+  const counts = f.additions !== undefined ? ` (+${f.additions} −${f.deletions ?? 0})` : '';
+  return `${f.staged ? 'S' : ' '} ${f.status.padEnd(9)} ${f.path}${counts}`;
+}
+
+/** The changed files of the working tree in `cwd`, as the parts of the tool's answer. */
+async function changedFilesParts(cwd: string): Promise<string[]> {
+  const summary = await getDiffSummary(cwd, { maxFiles: MAX_LISTED_FILES });
+  if (summary.isErr()) return [`changed files unavailable: ${summary.error.message}`];
+  if (summary.value.files.length === 0) return ['No uncommitted changes.'];
+  const files = summary.value.files.map(describeChangedFile);
+  const shown = summary.value.truncated ? `, first ${files.length}` : '';
+  return [
+    `changed files (${summary.value.total}${shown}; S = staged):\n` + files.join('\n'),
+    'Pass `path` to see one file’s diff.',
+  ];
+}
+
 function threadChangesTool(userId: string): AgentToolDefinition {
   return {
     name: 'funny_thread_changes',
@@ -212,51 +267,11 @@ function threadChangesTool(userId: string): AgentToolDefinition {
       if (cwdResult.isErr()) return errorResult(cwdResult.error.message);
       const cwd = cwdResult.value;
 
-      if (args.path) {
-        const safePath = resolveRepoRelativePath(cwd, args.path);
-        if (safePath.isErr()) return errorResult(`Invalid path: ${args.path}`);
-        const diff = await getSingleFileDiff(cwd, safePath.value, args.staged ?? false);
-        if (diff.isErr()) return errorResult(diff.error.message);
-        return textResult(
-          diff.value.trim()
-            ? truncate(diff.value, MAX_DIFF_CHARS)
-            : `No ${args.staged ? 'staged ' : ''}changes in ${safePath.value}.`,
-        );
-      }
+      if (args.path) return fileDiffResult(cwd, args.path, args.staged ?? false);
 
       const parts = [describeThread(found.thread), `checkout: ${cwd}`];
-      const status = await getStatusSummary(cwd, thread.baseBranch ?? undefined);
-      if (status.isOk()) {
-        const s = status.value;
-        parts.push(
-          [
-            `git state: ${deriveGitSyncState(s)}`,
-            `dirty files: ${s.dirtyFileCount}, +${s.linesAdded} −${s.linesDeleted}`,
-            `unpushed commits: ${s.unpushedCommitCount}, unpulled: ${s.unpulledCommitCount}`,
-            `remote branch: ${s.hasRemoteBranch ? 'yes' : 'no'}, merged into base: ${s.isMergedIntoBase ? 'yes' : 'no'}`,
-          ].join('\n'),
-        );
-      } else {
-        parts.push(`git state unavailable: ${status.error.message}`);
-      }
-
-      const summary = await getDiffSummary(cwd, { maxFiles: MAX_LISTED_FILES });
-      if (summary.isErr()) {
-        parts.push(`changed files unavailable: ${summary.error.message}`);
-      } else if (summary.value.files.length === 0) {
-        parts.push('No uncommitted changes.');
-      } else {
-        const files = summary.value.files.map(
-          (f) =>
-            `${f.staged ? 'S' : ' '} ${f.status.padEnd(9)} ${f.path}` +
-            (f.additions !== undefined ? ` (+${f.additions} −${f.deletions ?? 0})` : ''),
-        );
-        parts.push(
-          `changed files (${summary.value.total}${summary.value.truncated ? `, first ${files.length}` : ''}; S = staged):\n` +
-            files.join('\n'),
-        );
-        parts.push('Pass `path` to see one file’s diff.');
-      }
+      parts.push(await gitStateText(cwd, thread));
+      parts.push(...(await changedFilesParts(cwd)));
       return textResult(parts.join('\n\n'));
     },
   };

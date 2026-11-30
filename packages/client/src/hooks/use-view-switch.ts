@@ -39,6 +39,49 @@ function pathBehindThreadlessView(): string {
   });
 }
 
+/**
+ * The tests' location: `?panel=tests` over `threadsLocation`, the thread list's
+ * current one, or (null: from another view) over the thread that was open before.
+ */
+function testsViewPath(threadsLocation: string | null): string {
+  const [path = '/', query = ''] = (threadsLocation ?? buildPath(pathBehindThreadlessView())).split(
+    '?',
+  );
+  const params = new URLSearchParams(query);
+  params.set('panel', 'tests');
+  params.delete('tab');
+  params.delete('left');
+  return `${path}?${params.toString()}`;
+}
+
+interface ViewPathContext {
+  /** The current location when it names a thread the threads view keeps (null: none). */
+  threadLocation: string | null;
+  projectId: string | null;
+  projectIds: readonly string[];
+}
+
+/** Where a view other than the tests and the grid opens (null: it cannot open now). */
+function pathOfView(
+  view: Exclude<SwitchableView, 'tests' | 'grid'>,
+  { threadLocation, projectId, projectIds }: ViewPathContext,
+): string | null {
+  switch (view) {
+    case 'threads':
+      return threadLocation
+        ? withLeftView(withoutTestsView(threadLocation), null)
+        : buildPath(pathBehindThreadlessView());
+    case 'kanban':
+    case 'factory':
+    case 'inbox':
+      return buildPath(scopedViewPath(LEFT_VIEW_ROUTES[view], projectIds));
+    case 'analytics':
+      return buildPath(scopedViewPath('/analytics', projectIds));
+    case 'workflows':
+      return projectId ? buildPath(`/projects/${projectId}/workflows`) : null;
+  }
+}
+
 export interface ViewSwitch {
   /** The view the switcher shows as current, if it lists it. */
   active: SwitchableView | null;
@@ -83,16 +126,9 @@ export function useViewSwitch(): ViewSwitch {
       if (view === 'tests') {
         // Named by `?panel=tests`, so back leaves it. It fills the window over
         // the thread list: from another view, over the thread that was open before.
-        const [path = '/', query = ''] = (
-          active === 'threads' ? `${pathname}${search}` : buildPath(pathBehindThreadlessView())
-        ).split('?');
-        const params = new URLSearchParams(query);
-        params.set('panel', 'tests');
-        params.delete('tab');
-        params.delete('left');
         if (ui.liveColumnsOpen) ui.setLiveColumnsOpen(false);
         ui.setTestRunnerOpen(true);
-        go(`${path}?${params.toString()}`);
+        go(testsViewPath(active === 'threads' ? `${pathname}${search}` : null));
         return;
       }
       // Any other view leaves the tests (and their `?panel=tests`, which would reopen them).
@@ -103,25 +139,10 @@ export function useViewSwitch(): ViewSwitch {
         return;
       }
       if (ui.liveColumnsOpen) ui.setLiveColumnsOpen(false);
-      switch (view) {
-        case 'threads':
-          // From a thread beside a board, the thread stays and only the board leaves.
-          if (threadInUrl && active !== 'grid')
-            go(withLeftView(withoutTestsView(`${pathname}${search}`), null));
-          else go(buildPath(pathBehindThreadlessView()));
-          return;
-        case 'kanban':
-        case 'factory':
-        case 'inbox':
-          go(buildPath(scopedViewPath(LEFT_VIEW_ROUTES[view], projectIds)));
-          return;
-        case 'analytics':
-          go(buildPath(scopedViewPath('/analytics', projectIds)));
-          return;
-        case 'workflows':
-          if (projectId) go(buildPath(`/projects/${projectId}/workflows`));
-          return;
-      }
+      // From a thread beside a board, the thread stays and only the board leaves.
+      const threadLocation = threadInUrl && active !== 'grid' ? `${pathname}${search}` : null;
+      const path = pathOfView(view, { threadLocation, projectId, projectIds });
+      if (path !== null) go(path);
     },
     [active, navigate, pathname, search, threadInUrl],
   );

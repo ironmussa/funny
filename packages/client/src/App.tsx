@@ -91,7 +91,7 @@ installVisualizerHostGlobals();
 registerBuiltinVisualizers();
 
 const AppSidebar = lazy(() =>
-  import('@/components/Sidebar').then((m) => ({ default: m.AppSidebar })),
+  import('@/components/Sidebar').then((m) => ({ default: m.ThreadSidebar })),
 );
 // Direct thread routes start this import in main.tsx, before App's larger
 // module graph evaluates. React.lazy reuses that same in-flight request.
@@ -347,6 +347,27 @@ function reviewTabsFor(view: ViewDef, ready: boolean): RightTabSpec[] {
   );
 }
 
+/** What the header-less right panel shows for the open tool dock. */
+function RightPanelContent({
+  tab,
+  canShowGit,
+  hasSelectedProject,
+}: {
+  tab: RightPanelId | undefined;
+  canShowGit: boolean;
+  hasSelectedProject: boolean;
+}) {
+  if (tab === 'lanes') return <FactoryLanesPane />;
+  // Comments work for any viewable thread (owner or sharee), with or without
+  // git — unlike files, they are not gated on git context.
+  if (tab === 'comments') return <CommentsPane />;
+  if (tab === 'files' && (canShowGit || hasSelectedProject)) return <ProjectFilesPane />;
+  // Compose mode (no thread) — activity has nothing to render, so show the
+  // branch-level review instead via tabs at next render.
+  if (tab === 'activity' && !canShowGit && hasSelectedProject) return <ReviewPane />;
+  return <ActivityPane />;
+}
+
 /**
  * The right pane when it is not the review tabs: one header-less panel for the
  * open tool dock (lanes, comments, files, activity).
@@ -367,21 +388,11 @@ function SingleRightPanel({
       <ErrorBoundary area="right-pane">
         {ready ? (
           <Suspense fallback={<LoadingState testId="right-pane-loading" label="Loading…" />}>
-            {tab === 'lanes' ? (
-              <FactoryLanesPane />
-            ) : tab === 'comments' ? (
-              // Comments work for any viewable thread (owner or sharee), with or
-              // without git — unlike files, they are not gated on git context.
-              <CommentsPane />
-            ) : tab === 'files' && (canShowGit || hasSelectedProject) ? (
-              <ProjectFilesPane />
-            ) : tab === 'activity' && !canShowGit && hasSelectedProject ? (
-              // Compose mode (no thread) — activity has nothing to render, so
-              // show the branch-level review instead via tabs at next render.
-              <ReviewPane />
-            ) : (
-              <ActivityPane />
-            )}
+            <RightPanelContent
+              tab={tab}
+              canShowGit={canShowGit}
+              hasSelectedProject={hasSelectedProject}
+            />
           </Suspense>
         ) : (
           <LoadingState testId="right-pane-loading" label="Loading…" />
@@ -703,6 +714,39 @@ export function App() {
   );
 }
 
+/** The Desktop dock's content: the same element on every render, so its panel is not re-created. */
+const DESKTOP_DOCK_PANEL = (
+  <div className={RIGHT_PANEL_SURFACE}>
+    <ErrorBoundary area="desktop-panel">
+      <Suspense fallback={<LoadingState testId="desktop-panel-loading" label="Loading…" />}>
+        <DesktopPane />
+      </Suspense>
+    </ErrorBoundary>
+  </div>
+);
+
+/**
+ * The Desktop dock's props for the layout: its own panel with a tab, like the
+ * browser's, shown while it is open and the active view accepts it.
+ */
+function useDesktopDock(
+  hidden: boolean,
+): Pick<
+  ComponentProps<typeof DockviewLayout>,
+  'desktop' | 'desktopOpen' | 'desktopTitle' | 'onDesktopClose'
+> {
+  const { t } = useTranslation();
+  const open = useDesktopPanelStore((s) => s.open);
+  const setOpen = useDesktopPanelStore((s) => s.setOpen);
+  const onDesktopClose = useCallback(() => setOpen(false), [setOpen]);
+  return {
+    desktop: DESKTOP_DOCK_PANEL,
+    desktopOpen: open && !hidden,
+    desktopTitle: t('desktopPanel.title', 'Desktop'),
+    onDesktopClose,
+  };
+}
+
 type RightPaneProps = Pick<
   ComponentProps<typeof DockviewLayout>,
   | 'right'
@@ -757,23 +801,7 @@ function SidebarAwareDockview({
     ),
     [],
   );
-  // The Desktop dock: its own panel with a tab, like the browser's.
-  const { t } = useTranslation();
-  const desktopOpen = useDesktopPanelStore((s) => s.open);
-  const setDesktopOpen = useDesktopPanelStore((s) => s.setOpen);
-  const closeDesktop = useCallback(() => setDesktopOpen(false), [setDesktopOpen]);
-  const desktopPanel = useMemo(
-    () => (
-      <div className={RIGHT_PANEL_SURFACE}>
-        <ErrorBoundary area="desktop-panel">
-          <Suspense fallback={<LoadingState testId="desktop-panel-loading" label="Loading…" />}>
-            <DesktopPane />
-          </Suspense>
-        </ErrorBoundary>
-      </div>
-    ),
-    [],
-  );
+  const desktopDock = useDesktopDock(hidesDesktop);
 
   return (
     <DockviewLayout
@@ -793,10 +821,7 @@ function SidebarAwareDockview({
       browser={browserPanel}
       browserOpen={browserPanelOpen && !hidesBrowser}
       onBrowserClose={togglebrowserPanel}
-      desktop={desktopPanel}
-      desktopOpen={desktopOpen && !hidesDesktop}
-      desktopTitle={t('desktopPanel.title', 'Desktop')}
-      onDesktopClose={closeDesktop}
+      {...desktopDock}
       initialLeftWidth={DEFAULT_SIDEBAR_WIDTH}
       leftWidthMode={leftWidthMode}
       initialBrowserWidth={browserPanelWidth}

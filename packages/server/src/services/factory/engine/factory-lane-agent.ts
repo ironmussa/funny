@@ -8,7 +8,11 @@ import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
 import type { LaneSyncDeps } from '../lanes/index.js';
 import type { WatchedFactory } from '../settings/index.js';
-import { sendFactoryFollowUp } from './factory-thread-requests.js';
+import {
+  freeLaneBranch,
+  sendFactoryFollowUp,
+  type KeptWorktree,
+} from './factory-thread-requests.js';
 import { launchFor, type FactoryWatcherDeps, type LaunchMode } from './factory-watcher-state.js';
 
 type LaneAgent = NonNullable<LaneSyncDeps['agent']>;
@@ -24,6 +28,22 @@ async function syncThreadTurn(
   return row ? { status: row.status, completedAt: row.completedAt ?? null } : null;
 }
 
+/** Why the agent cannot start: worktrees that hold its branch could not be removed. */
+function heldBranchError(branch: string, kept: KeptWorktree[]): string {
+  const where = kept
+    .map((worktree) => {
+      const unsaved = [
+        worktree.dirtyFileCount > 0 ? `${worktree.dirtyFileCount} uncommitted file(s)` : '',
+        worktree.unpushedCommitCount > 0
+          ? `${worktree.unpushedCommitCount} unpushed commit(s)`
+          : '',
+      ].filter(Boolean);
+      return `${worktree.worktreePath} (${unsaved.join(', ') || 'could not be checked'})`;
+    })
+    .join('; ');
+  return `the branch ${branch} is held by a worktree that was kept: ${where}. Save or discard that work, remove the worktree, then try again`;
+}
+
 /**
  * The agent of a lane's sync or finish: a thread on the enabler's runtime, on
  * the factory's scratch branch, which it pushes.
@@ -35,6 +55,16 @@ export function laneAgent(
 ): LaneAgent {
   return {
     start: async (input) => {
+      if (mode === 'worktree') {
+        // An earlier attempt's worktree may still hold the branch: free it, so
+        // the new thread creates the branch from its remote copy.
+        const kept = await freeLaneBranch(
+          d.ports,
+          { userId: factory.userId, projectId: factory.projectId, branch: input.branch },
+          d.browserEvents,
+        );
+        if (kept.length > 0) return { error: heldBranchError(input.branch, kept) };
+      }
       const launched = await launchFor(d)({
         userId: factory.userId,
         body: {

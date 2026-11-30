@@ -399,6 +399,108 @@ export async function freeRunBranchForRetry(
   return kept;
 }
 
+/**
+ * Before a lane's sync or finish starts its agent: remove the idle worktrees
+ * of the owner's earlier threads that still hold `branch` in the project, with
+ * the local branch, so the new thread creates it from the remote copy (which
+ * holds what the factory put there). Left in place, the old worktree made the
+ * runner refuse the new thread (409) until a person removed it by hand.
+ *
+ * Nothing is lost: a worktree with uncommitted files is kept and returned, so
+ * the caller can say which worktree to look at instead of starting. One whose
+ * commits no remote has (the factory rebuilt the remote branch since) loses
+ * its folder only: the local branch keeps those commits, and the new thread
+ * goes on from it.
+ */
+export async function freeLaneBranch(
+  ports: RunnerPorts,
+  lane: { userId: string; projectId: string; branch: string },
+  browserEvents?: BrowserEventsPort,
+): Promise<KeptWorktree[]> {
+  const holders = await db
+    .select({
+      id: threads.id,
+      userId: threads.userId,
+      projectId: threads.projectId,
+      worktreePath: threads.worktreePath,
+      branch: threads.branch,
+    })
+    .from(threads)
+    .where(
+      and(
+        eq(threads.branch, lane.branch),
+        eq(threads.projectId, lane.projectId),
+        eq(threads.userId, lane.userId),
+        eq(threads.mode, 'worktree'),
+        ne(threads.runtime, 'sandbox'),
+        isNotNull(threads.worktreePath),
+        notInArray(threads.status, ACTIVE_STATUSES),
+      ),
+    );
+  const kept: KeptWorktree[] = [];
+  for (const thread of holders) {
+    const left = await freeLaneWorktree(ports, thread, browserEvents);
+    if (left) kept.push(left);
+  }
+  return kept;
+}
+
+/** One worktree of `freeLaneBranch`: the worktree it left in place, or null. */
+async function freeLaneWorktree(
+  ports: RunnerPorts,
+  thread: RunWorktreeRow,
+  browserEvents: BrowserEventsPort | undefined,
+): Promise<KeptWorktree | null> {
+  if (!thread.projectId || !thread.worktreePath) return null;
+  const { id, projectId, worktreePath, branch } = thread;
+  const workspace = { id, projectId, worktreePath, branch };
+  const keptWith = (unsaved: UnsavedWork | null, error?: string): KeptWorktree => {
+    log.warn('A lane could not free a worktree that holds its branch', {
+      namespace: 'factory',
+      threadId: id,
+      worktreePath,
+      error: error ?? 'unsaved work',
+    });
+    return {
+      threadId: id,
+      worktreePath,
+      dirtyFileCount: unsaved?.dirtyFileCount ?? 0,
+      unpushedCommitCount: unsaved?.unpushedCommitCount ?? 0,
+    };
+  };
+  const removed = await removeUnchangedWorktree(ports, thread.userId, workspace, {
+    deleteBranch: true,
+    reason: 'factory-retried',
+  });
+  if (removed.isErr()) return keptWith(null, removed.error);
+  if (removed.value) {
+    if (removed.value.dirtyFileCount > 0) return keptWith(removed.value);
+    // Commits only: they stay on the local branch, so the folder can go. The
+    // thread is idle, so no file appears between the reading above and this.
+    const folder = await requestThreadWorkspaceCleanup(ports, {
+      userId: thread.userId,
+      thread: workspace,
+      deleteBranch: false,
+      reason: 'factory-retried',
+      origin: 'system',
+    });
+    if (folder.isErr()) return keptWith(removed.value, String(folder.error));
+  }
+  await clearThreadWorkspace(id);
+  browserEvents?.toUser(thread.userId, {
+    type: 'thread:updated',
+    threadId: id,
+    data: { worktreePath: null, branch: null },
+  });
+  log.info("Freed a lane's branch from an earlier worktree", {
+    namespace: 'factory',
+    threadId: id,
+    branch,
+    keptLocalBranch: !!removed.value,
+  });
+  return null;
+}
+
 type RunWorktreeRow = {
   id: string;
   userId: string;

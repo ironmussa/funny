@@ -774,6 +774,10 @@ A factory can work on several long-lived feature branches in parallel (openspec 
   `idle → resolving`, migration 152; `lanes/factory-lane-finishing.ts`): a thread on the enabler's
   runtime, on that branch, picks the remaining commits with `-x` and settles the conflicts; the
   watcher opens the pull request once the branch carries every commit (read from those lines).
+  The thread's worktree starts from the remote finish branch (it holds the factory's own picks),
+  and before a lane's agent starts (finish or sync) the factory removes the idle worktrees of
+  earlier threads that still hold its branch (`freeLaneBranch`): one with uncommitted files is
+  kept and the start fails naming it; one with commits no remote has loses its folder only.
   Three turns or three hours, then `needs_human`: a person settles it on the same branch (with
   `-x`) and asks for "Finish lane" again, which uses a branch that already carries every commit.
 - **Finish into**: a lane still starts from and syncs with **Merge into**; only its final pull

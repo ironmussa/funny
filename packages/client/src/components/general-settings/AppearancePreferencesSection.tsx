@@ -4,6 +4,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PromptModelVisibilitySettings } from '@/components/PromptModelVisibilitySettings';
+import { FontPicker } from '@/components/settings/FontPicker';
 import { SettingAnchor, SettingRow, SettingsSection } from '@/components/settings/SettingRow';
 import { UtilityModelSettings } from '@/components/settings/UtilityModelSettings';
 import {
@@ -13,19 +14,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { updateProfile } from '@/data/profile/actions';
-import {
-  MONO_FONT_LABELS,
-  MONO_FONT_STACKS,
-  UI_FONT_LABELS,
-  UI_FONT_STACKS,
-} from '@/lib/font-families';
 import { cn } from '@/lib/utils';
 import {
+  type FontChoice,
   type FontSize,
-  type MonoFont,
   type ThreadViewer,
-  type UiFont,
   useSettingsStore,
 } from '@/stores/settings-store';
 
@@ -196,100 +191,91 @@ function FontSizeCard() {
   );
 }
 
-interface FontChoice {
-  value: string;
-  label: string;
-  /** Stack the option previews itself in; absent for the theme's default. */
-  stack?: string;
-}
-
-function fontChoices(labels: Record<string, string>, stacks: Record<string, string>): FontChoice[] {
-  return Object.entries(labels).map(([value, label]) => ({ value, label, stack: stacks[value] }));
-}
-
-const UI_FONT_CHOICES = fontChoices(UI_FONT_LABELS, UI_FONT_STACKS);
-const MONO_FONT_CHOICES = fontChoices(MONO_FONT_LABELS, MONO_FONT_STACKS);
-
-/** A font Select whose options are shown in their own font. */
-function FontSelect({
-  value,
-  choices,
-  onChange,
-  testId,
-}: {
-  value: string;
-  choices: FontChoice[];
-  onChange: (value: string) => void;
-  testId: string;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-[180px]" data-testid={testId}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="theme" data-testid={`${testId}-theme`}>
-          {t('settings.fontThemeDefault', 'Theme default')}
-        </SelectItem>
-        {choices.map((choice) => (
-          <SelectItem
-            key={choice.value}
-            value={choice.value}
-            data-testid={`${testId}-${choice.value}`}
-          >
-            <span
-              className="font-[family-name:var(--font-preview)]"
-              style={{ '--font-preview': choice.stack }}
-            >
-              {choice.label}
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
 function FontFamilyCard() {
   const { t } = useTranslation();
   const uiFont = useSettingsStore((s) => s.uiFont);
   const monoFont = useSettingsStore((s) => s.monoFont);
+  const readingFont = useSettingsStore((s) => s.readingFont);
+  const terminalFont = useSettingsStore((s) => s.terminalFont);
+  const codeLigatures = useSettingsStore((s) => s.codeLigatures);
   const setUiFont = useSettingsStore((s) => s.setUiFont);
   const setMonoFont = useSettingsStore((s) => s.setMonoFont);
+  const setReadingFont = useSettingsStore((s) => s.setReadingFont);
+  const setTerminalFont = useSettingsStore((s) => s.setTerminalFont);
+  const setCodeLigatures = useSettingsStore((s) => s.setCodeLigatures);
+  const saved = (apply: (choice: FontChoice) => void) => (choice: FontChoice) => {
+    apply(choice);
+    toastSettingsSaved(t);
+  };
 
   return (
     <div className="settings-card">
       <SettingRow
         settingId="appearance.ui-font"
         title={t('settings.uiFont', 'Interface font')}
-        description={t('settings.uiFontDesc', 'Font for menus, labels and chat messages')}
+        description={t('settings.uiFontDesc', 'Font for menus, labels and buttons')}
       >
-        <FontSelect
+        <FontPicker
+          slot="ui"
           value={uiFont}
-          choices={UI_FONT_CHOICES}
-          onChange={(v) => {
-            // SAFETY: v comes from this Select, whose items are 'theme' and the UI_FONT_LABELS keys, the UiFont values.
-            setUiFont(v as UiFont);
-            toastSettingsSaved(t);
-          }}
+          onChange={saved(setUiFont)}
           testId="preferences-ui-font-select"
         />
       </SettingRow>
       <SettingRow
-        settingId="appearance.mono-font"
-        title={t('settings.monoFont', 'Monospace font')}
-        description={t('settings.monoFontDesc', 'Font for code, diffs, editors and terminals')}
+        settingId="appearance.reading-font"
+        title={t('settings.readingFont', 'Reading font')}
+        description={t('settings.readingFontDesc', 'Font for chat messages and rendered markdown')}
       >
-        <FontSelect
+        <FontPicker
+          slot="reading"
+          value={readingFont}
+          onChange={saved(setReadingFont)}
+          testId="preferences-reading-font-select"
+        />
+      </SettingRow>
+      <SettingRow
+        settingId="appearance.mono-font"
+        title={t('settings.monoFont', 'Code font')}
+        description={t('settings.monoFontDesc', 'Font for code, diffs and editors')}
+      >
+        <FontPicker
+          slot="code"
           value={monoFont}
-          choices={MONO_FONT_CHOICES}
-          onChange={(v) => {
-            // SAFETY: v comes from this Select, whose items are 'theme' and the MONO_FONT_LABELS keys, the MonoFont values.
-            setMonoFont(v as MonoFont);
+          onChange={saved(setMonoFont)}
+          testId="preferences-mono-font-select"
+        />
+      </SettingRow>
+      <SettingRow
+        settingId="appearance.terminal-font"
+        title={t('settings.terminalFont', 'Terminal font')}
+        description={t(
+          'settings.terminalFontDesc',
+          'Font for terminals, for example a Nerd Font for prompt icons',
+        )}
+      >
+        <FontPicker
+          slot="terminal"
+          value={terminalFont}
+          onChange={saved(setTerminalFont)}
+          testId="preferences-terminal-font-select"
+        />
+      </SettingRow>
+      <SettingRow
+        settingId="appearance.code-ligatures"
+        title={t('settings.codeLigatures', 'Code ligatures')}
+        description={t(
+          'settings.codeLigaturesDesc',
+          'Join sequences like => and != into one symbol in editors, diffs and code blocks, when the code font has ligatures. Terminals never use them.',
+        )}
+      >
+        <Switch
+          checked={codeLigatures}
+          onCheckedChange={(checked) => {
+            setCodeLigatures(checked);
             toastSettingsSaved(t);
           }}
-          testId="preferences-mono-font-select"
+          data-testid="preferences-code-ligatures-toggle"
         />
       </SettingRow>
     </div>

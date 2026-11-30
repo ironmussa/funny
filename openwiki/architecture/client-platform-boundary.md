@@ -87,6 +87,34 @@ shims:
 - browser panels, preview windows, and DOM custom-event delivery;
 - React hooks, contexts, components, and router bindings.
 
+### Fonts (openspec `font-choices`)
+
+Settings > Appearance has four font slots: interface, reading (chat messages and markdown; follows
+the interface font while `inherit`), code, and terminal (follows the code font while `inherit`),
+plus a code ligatures switch. The split follows the boundary above:
+
+- **Core (`client-core/src/stores/preferences.ts`):** a choice is a string, stored per device —
+  `theme`, `system`, `inherit`, a catalog id, or `family:<name>` for a font installed on this
+  computer. `parseFontChoice` / `sanitizeFontFamilyName` keep a stored or typed name from ending
+  or extending the CSS value. It knows no catalog: an unknown id falls back in the renderer.
+- **Catalog (`lib/font-catalog.ts`):** the bundled fonts. The theme fonts (Geist, Noto, JetBrains
+  Mono) are imported in `main.tsx` because themes name them in `globals.css`; every other entry has
+  a `load()` that fetches its own chunk only when a slot uses it.
+- **Resolution (`lib/font-families.ts`):** one place turns the four choices into the CSS variables
+  (`--font-sans`, `--font-mono`, `--font-reading`) and into family strings for canvas renderers
+  (`editorFontFamily` for Monaco, `terminalFontFamily` for xterm). A named family is always followed
+  by the slot's default, so a font missing on this computer falls back by itself.
+- **Web effects:** `settings-store` loads the fonts in use (`loadWebFonts`) before it writes the
+  variables (`platform/web/font-family-effects.ts`), keeping only the latest change. Monaco calls
+  `remeasureFonts()` on every `document.fonts` `loadingdone` (`lib/monaco-setup.ts`); terminals use
+  `useTerminalFontFamily` (`components/terminal/xterm-utils.ts`), which measures the cell again when
+  one of their families finishes loading. Terminals never use ligatures.
+- **Installed fonts (`platform/web/installed-fonts.ts`):** the desktop app asks the Tauri command
+  `list_font_families` (`src-tauri/src/fonts.rs`, `fontdb`); Chromium uses `queryLocalFonts()`
+  after the user asks (or silently when the permission was granted before); elsewhere the picker
+  takes a typed name. `lib/font-detection.ts` measures on a canvas whether a family is installed
+  and whether it is monospace (code and terminal refuse a proportional font).
+
 ## Adding portable behavior
 
 Move logic to `client-core` only when it has a concrete non-renderer use and can be expressed through

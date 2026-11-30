@@ -27,6 +27,11 @@ import { walkSources } from './walk-sources';
 const ROOT = join(import.meta.dir, '..', '..');
 export const CLIENT_SRC = 'packages/client/src';
 export const INDEX_FILE = `${CLIENT_SRC}/components/settings/settings-index.ts`;
+/** The index and the parts it spreads in (`...APPEARANCE_ENTRIES`). */
+export const INDEX_FILES = [
+  INDEX_FILE,
+  `${CLIENT_SRC}/components/settings/settings-index-appearance.ts`,
+] as const;
 export const PRIMITIVES_FILE = `${CLIENT_SRC}/components/settings/SettingRow.tsx`;
 
 const INDEX_ID = /^\s*id: '([^']+)',$/gm;
@@ -43,14 +48,22 @@ export interface IndexIds {
   violations: string[];
 }
 
-/** Ids declared in the index source, with duplicate violations. */
-export function readIndexIds(source: string): IndexIds {
+/**
+ * Ids declared in the index source, with duplicate violations. `seen` holds
+ * the ids of the index files read before this one, so a duplicate across
+ * files is reported too.
+ */
+export function readIndexIds(
+  source: string,
+  file: string = INDEX_FILE,
+  seen: readonly string[] = [],
+): IndexIds {
   const ids: string[] = [];
   const violations: string[] = [];
   for (const match of source.matchAll(INDEX_ID)) {
     const id = match[1]!;
-    if (ids.includes(id)) {
-      violations.push(`${INDEX_FILE}:${lineOf(source, match.index)}: duplicate id \`${id}\``);
+    if (ids.includes(id) || seen.includes(id)) {
+      violations.push(`${file}:${lineOf(source, match.index)}: duplicate id \`${id}\``);
     }
     ids.push(id);
   }
@@ -94,7 +107,13 @@ export interface SettingsIndexReport {
 
 /** Every problem of the settings index in the repository at `root`, and how many ids it has. */
 export function checkSettingsIndex(root: string): SettingsIndexReport {
-  const { ids, violations } = readIndexIds(readFileSync(join(root, INDEX_FILE), 'utf8'));
+  const ids: string[] = [];
+  const violations: string[] = [];
+  for (const file of INDEX_FILES) {
+    const read = readIndexIds(readFileSync(join(root, file), 'utf8'), file, ids);
+    ids.push(...read.ids);
+    violations.push(...read.violations);
+  }
   const rendered = new Set<string>();
   for (const abs of walkSources(join(root, CLIENT_SRC), /\.(test|stories)\.tsx?$/)) {
     const file = relative(root, abs).split(sep).join('/');

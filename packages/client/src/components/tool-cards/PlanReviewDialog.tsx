@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { editorFontFamily } from '@/lib/font-families';
+import { useEditorFont } from '@/hooks/use-editor-font';
 import { remarkPlugins } from '@/lib/markdown-components';
 import { defineFunnyDarkTheme, monacoThemeFor } from '@/lib/monaco-theme';
 import { parsePlanSections, type PlanSection } from '@/lib/parse-plan-sections';
@@ -172,7 +172,7 @@ export function PlanReviewDialog({
   const { t } = useTranslation();
   const { resolvedTheme } = useTheme();
   const codeFontSizePx = EDITOR_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
-  const codeFontFamily = editorFontFamily(useSettingsStore((s) => s.monoFont));
+  const editorFont = useEditorFont();
 
   // ── Edit mode ──
   const [isEditing, setIsEditing] = useState(false);
@@ -278,7 +278,8 @@ export function PlanReviewDialog({
                 options={{
                   minimap: { enabled: false },
                   fontSize: codeFontSizePx,
-                  fontFamily: codeFontFamily,
+                  fontFamily: editorFont.fontFamily,
+                  fontLigatures: editorFont.fontLigatures,
                   lineNumbers: 'on',
                   automaticLayout: true,
                   scrollBeyondLastLine: false,

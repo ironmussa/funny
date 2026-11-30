@@ -1,0 +1,33 @@
+# Tasks
+
+## 1. Font values and preferences
+
+- [x] 1.1 Add `FontChoice` parsing to `client-core/src/stores/preferences.ts`: catalog ids, `family:<name>` (sanitized: quotes, commas, `;{}\`, max 100 chars), `theme`, `system`, `inherit` for reading/terminal; keys `funny_reading_font`, `funny_terminal_font`, `funny_code_ligatures`; setters and cross-tab sync. Verify with unit tests covering today's stored ids, unknown values, a hostile family name and the `storage` event path.
+- [x] 1.2 Create `lib/font-catalog.ts` with the catalog (id, label, category, family, fallback, lazy `load`) and add the `@fontsource(-variable)` packages to `packages/client/package.json`. Verify `bun install` succeeds and a test asserts every catalog id resolves and the old ids still exist.
+
+## 2. Resolving and applying slots
+
+- [x] 2.1 Add `resolveSlot` to `lib/font-families.ts` (inherit → parent slot, theme → null, system, catalog, family), plus `editorFontFamily` / `terminalFontFamily`. Verify with unit tests for each kind and for inheritance after the parent changes.
+- [x] 2.2 Extend `applyWebFontFamilies` and `settings-store.ts` to load the catalog font (`load()` + `document.fonts.load`) before writing `--font-sans`, `--font-mono`, `--font-mono-explorer`, `--font-reading`, `--font-terminal`; remove the eager `@fontsource` imports from `main.tsx`. Verify with a test that a slot change loads only that font, and with `bun run build` that each catalog font is its own chunk.
+- [x] 2.3 Use `--font-reading` in `.prose` (code inside keeps `--font-mono`) and `--font-code-ligatures` on diff rows, code blocks and the explorer in `globals.css`. Verify in Storybook or the running app that agent messages follow the reading font and inline code does not.
+
+## 3. Detection and installed fonts
+
+- [x] 3.1 Create `lib/font-detection.ts` (`isFamilyAvailable`, `isMonospaceFamily`) taking a canvas context. Verify with unit tests using a fake context (installed vs missing, mono vs proportional).
+- [x] 3.2 Add the Tauri command `list_font_families` in `src-tauri/src/lib.rs` using `fontdb` on a blocking thread, registered in `invoke_handler`. Verify with a Rust unit test that it returns a sorted, deduplicated non-empty list on the CI host, and `cargo check` in `src-tauri`.
+- [x] 3.3 Create `platform/web/installed-fonts.ts` (`listInstalledFonts(): ResultAsync<string[], 'unsupported' | 'denied'>`): Tauri invoke, browser `queryLocalFonts` with the silent `permissions.query` path, `.`-prefixed families dropped, session cache. Verify with unit tests for Tauri, granted, denied, empty list and unsupported.
+
+## 4. Re-measuring editors and terminals
+
+- [x] 4.1 Create `lib/font-ready.ts` (one `document.fonts` `loadingdone` subscription plus slot changes) and call `monaco.editor.remeasureFonts()` from it; switch Monaco users (`MonacoCodeView`, `ShellEditor`, `PlanReviewDialog`) to `editorFontFamily` and pass `fontLigatures`. Verify with a test that a font load event triggers one remeasure, and manually that the cursor lines up after switching the code font.
+- [x] 4.2 Switch xterm (`web-xterm-session.ts`, `WebTerminalTabContent`, `TauriTerminalTabContent`) to `terminalFontFamily`, and on change or load set `options.fontFamily`, `clearTextureAtlas()` and `fit()`. Verify with a test on the session update path, and manually that a terminal opened before its font loaded realigns.
+
+## 5. Settings UI
+
+- [x] 5.1 Build `components/settings/FontPicker.tsx` (Popover + Command; Default / Catalog / Installed groups; label in its own font; virtualized installed list; typed-name input; "Show installed fonts" button; mono sample; monospace refusal toast; "not installed on this computer" note; `data-testid` on every control). Verify with component tests for each group state (granted, denied, unsupported, Tauri) and the refusal.
+- [x] 5.2 Replace the two selects in `AppearancePreferencesSection.tsx` with four `FontPicker`s and add the ligatures switch; add the settings-index entries and the en/es/pt strings. Verify `bun run lint` (including `fitness:settings-index` and `fitness:client-styling`) passes and the settings filter finds "terminal font" and "ligatures".
+
+## 6. Integration
+
+- [ ] 6.1 Run `bun run lint`, `bun run typecheck` and the client tests (done: green except `shortcut-target-preloads`, which fails on master too), then check in the app: a fresh profile looks unchanged, a catalog font downloads only when picked, an installed font works in Chromium and in the desktop app, a typed name works in Firefox.
+- [x] 6.2 Document the font slots and sources in `openwiki` (client architecture page) and verify the links resolve.

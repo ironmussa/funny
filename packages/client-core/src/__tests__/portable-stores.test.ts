@@ -77,7 +77,7 @@ describe('portable client stores', () => {
     const host = createInMemoryPlatform({
       storage: {
         [PREFERENCE_KEYS.uiFont]: 'noto',
-        [PREFERENCE_KEYS.monoFont]: 'not-a-font',
+        [PREFERENCE_KEYS.monoFont]: 'Not a font!',
       },
     });
     const store = createClientPreferencesStore({
@@ -85,7 +85,7 @@ describe('portable client stores', () => {
       diagnostics: host.platform.diagnostics,
       defaultHiddenPromptModels: () => [],
     });
-    // An unknown stored value falls back to the theme's font.
+    // An unusable stored value falls back to the theme's font.
     expect(store.getState()).toMatchObject({ uiFont: 'noto', monoFont: 'theme' });
     store.getState().setMonoFont('geist-mono');
     expect(host.controls.storageSnapshot()[PREFERENCE_KEYS.monoFont]).toBe('geist-mono');

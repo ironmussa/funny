@@ -6,11 +6,11 @@ import { mountWebXterm } from '@/components/terminal/web-xterm-session';
 import {
   getTerminalTheme,
   refitAndRepaintVisibleTerminal,
+  useTerminalFontFamily,
   useThemeSync,
 } from '@/components/terminal/xterm-utils';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { getActiveWS, sendTerminalRealtime, subscribeActiveWS } from '@/hooks/use-ws';
-import { editorFontFamily } from '@/lib/font-families';
 import { watchSocketConnection } from '@/lib/realtime/watch-socket-connection';
 import { cn } from '@/lib/utils';
 import {
@@ -93,8 +93,8 @@ export function WebTerminalTabContent({
   const prevActiveRef = useRef(active);
   const prevPanelVisibleRef = useRef(panelVisible);
   const codeFontSizePx = EDITOR_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
-  const codeFontFamily = editorFontFamily(useSettingsStore((s) => s.monoFont));
   useThemeSync(termRef);
+  useTerminalFontFamily(termRef);
 
   // Stable callbacks let the machine's pure actions reach into the latest
   // closure values (id/cwd/label/etc.) without re-instantiating the actor on
@@ -212,14 +212,6 @@ export function WebTerminalTabContent({
       termRef.current.fitAddon.fit();
     }
   }, [codeFontSizePx]);
-
-  // Sync font family when the setting changes
-  useEffect(() => {
-    if (termRef.current) {
-      termRef.current.terminal.options.fontFamily = codeFontFamily;
-      termRef.current.fitAddon.fit();
-    }
-  }, [codeFontFamily]);
 
   useEffect(() => {
     if (active && panelVisible && termRef.current) {

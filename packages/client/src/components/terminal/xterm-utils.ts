@@ -1,7 +1,9 @@
 import { useEffect, type RefObject } from 'react';
 
 import { createClientLogger } from '@/lib/client-logger';
+import { terminalFontFamily } from '@/lib/font-families';
 import { metric } from '@/lib/telemetry';
+import { useSettingsStore } from '@/stores/settings-store';
 
 const log = createClientLogger('terminal/webgl');
 
@@ -14,6 +16,9 @@ let xtermModulesPromise: Promise<{
   SearchAddon: typeof import('@xterm/addon-search').SearchAddon;
   WebglAddon: typeof import('@xterm/addon-webgl').WebglAddon;
 }> | null = null;
+
+/** The xterm constructors `createXterm` builds a terminal from. */
+export type XtermModules = Awaited<ReturnType<typeof getXtermModules>>;
 
 export function getXtermModules() {
   if (!xtermModulesPromise) {
@@ -51,7 +56,7 @@ export function getXtermModules() {
  * Returns the addon (or null when fallback was used) so the caller can
  * dispose it manually if needed — `terminal.dispose()` will also dispose it.
  */
-export function attachWebglRenderer(
+function attachWebglRenderer(
   terminal: import('@xterm/xterm').Terminal,
   WebglAddon: typeof import('@xterm/addon-webgl').WebglAddon,
 ): import('@xterm/addon-webgl').WebglAddon | null {
@@ -249,4 +254,112 @@ export function useThemeSync(termRef: RefObject<{ terminal: any } | null>) {
     });
     return () => observer.disconnect();
   }, [termRef]);
+}
+
+/** The terminal font family the settings name now (read once, e.g. at mount). */
+function currentTerminalFontFamily(): string {
+  const settings = useSettingsStore.getState();
+  return terminalFontFamily(settings.terminalFont, settings.monoFont);
+}
+
+interface FontTarget {
+  options: { fontFamily?: string };
+  clearTextureAtlas(): void;
+}
+
+/**
+ * Point a terminal at a font family and make it measure its cell again. xterm
+ * measures only when the option changes, so a font that finished downloading
+ * after the terminal measured its fallback would keep the fallback's cell
+ * size: passing through a generic family forces the new measurement.
+ */
+export function applyTerminalFontFamily(
+  terminal: FontTarget,
+  fitAddon: { fit(): void },
+  family: string,
+): void {
+  if (terminal.options.fontFamily === family) terminal.options.fontFamily = 'monospace';
+  terminal.options.fontFamily = family;
+  terminal.clearTextureAtlas();
+  fitAddon.fit();
+}
+
+/** Whether a font load event loaded a face of one of the stack's families. */
+export function loadedFamilyOf(stack: string, loaded: Iterable<{ family: string }>): boolean {
+  const families = stack.split(',').map((family) => family.trim().replace(/^["']|["']$/g, ''));
+  for (const face of loaded) {
+    if (families.includes(face.family.replace(/^["']|["']$/g, ''))) return true;
+  }
+  return false;
+}
+
+/**
+ * Keep a terminal on the settings' terminal font: apply it when it changes,
+ * and measure again when one of its families finishes loading.
+ */
+export function useTerminalFontFamily(
+  termRef: RefObject<{ terminal: any; fitAddon: any } | null>,
+): void {
+  const terminalFont = useSettingsStore((s) => s.terminalFont);
+  const codeFont = useSettingsStore((s) => s.monoFont);
+  const family = terminalFontFamily(terminalFont, codeFont);
+  useEffect(() => {
+    const current = termRef.current;
+    if (current) applyTerminalFontFamily(current.terminal, current.fitAddon, family);
+  }, [family, termRef]);
+  useEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    if (!fonts) return;
+    const onLoad = (event: FontFaceSetLoadEvent) => {
+      const current = termRef.current;
+      if (current && loadedFamilyOf(family, event.fontfaces)) {
+        applyTerminalFontFamily(current.terminal, current.fitAddon, family);
+      }
+    };
+    fonts.addEventListener('loadingdone', onLoad);
+    return () => fonts.removeEventListener('loadingdone', onLoad);
+  }, [family, termRef]);
+}
+
+/**
+ * Build the tab's xterm.js terminal with its addons in `container`, register
+ * it for search and lookup, and route Ctrl/Cmd+F to the search overlay.
+ */
+export function createXterm(
+  { Terminal, FitAddon, WebLinksAddon, SearchAddon, WebglAddon }: XtermModules,
+  id: string,
+  codeFontSizePx: number,
+  container: HTMLDivElement,
+) {
+  const terminal = new Terminal({
+    cursorBlink: true,
+    fontSize: codeFontSizePx,
+    // Read at mount; later changes are applied by the component.
+    fontFamily: currentTerminalFontFamily(),
+    theme: getTerminalTheme(),
+    scrollback: 5000,
+    allowProposedApi: true,
+  });
+
+  const fitAddon = new FitAddon();
+  const webLinksAddon = new WebLinksAddon();
+  const searchAddon = new SearchAddon();
+  terminal.loadAddon(fitAddon);
+  terminal.loadAddon(webLinksAddon);
+  terminal.loadAddon(searchAddon);
+  terminal.open(container);
+  attachWebglRenderer(terminal, WebglAddon);
+  searchAddonRegistry.set(id, searchAddon);
+  terminalRegistry.set(id, terminal);
+  terminal.attachCustomKeyEventHandler((e) => {
+    if (e.type !== 'keydown') return true;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      e.stopPropagation();
+      window.dispatchEvent(new CustomEvent('terminal:search-open', { detail: { id } }));
+      return false;
+    }
+    return true;
+  });
+  return { terminal, fitAddon };
 }

@@ -112,6 +112,9 @@ function useReviewGitTarget() {
   // config with the project).
   const targetProjectId = projectModeId ?? gitThread?.projectId;
   const basePath = useReviewBasePath(lightThread, threadProjectId, selectedProjectId);
+  // A local-mode thread shares its project's checkout (and so its git status).
+  const localThreadProjectId =
+    effectiveThreadId && lightThread?.mode === 'local' ? (gitThread?.projectId ?? null) : null;
 
   return {
     selectedProjectId,
@@ -120,6 +123,7 @@ function useReviewGitTarget() {
     threadProjectId,
     targetProjectId,
     hasGitContext,
+    localThreadProjectId: localThreadProjectId || null,
     gitContextKey: buildGitContextKey(effectiveThreadId, projectModeId, targetProjectId),
     basePath,
   };
@@ -149,9 +153,19 @@ function useReviewBranches(targetProjectId: string | null | undefined) {
   return { isWorktree, baseBranch, threadBranch, currentBranch: threadBranch || projectBranch };
 }
 
-function useReviewGitStatus(effectiveThreadId: string | undefined, projectModeId: string | null) {
+/**
+ * The git status the pane shows: the thread's, or the project's in project
+ * mode. A local-mode thread works in its project's checkout, so until its own
+ * status arrives (a thread just created) the project's stands in for it,
+ * instead of the pull / push badges vanishing for a moment.
+ */
+function useReviewGitStatus(
+  effectiveThreadId: string | undefined,
+  projectModeId: string | null,
+  localThreadProjectId: string | null,
+) {
   const threadGitStatus = useGitStatusForThread(effectiveThreadId);
-  const projectGitStatus = useProjectGitStatus(projectModeId);
+  const projectGitStatus = useProjectGitStatus(projectModeId ?? localThreadProjectId);
   return threadGitStatus ?? projectGitStatus;
 }
 
@@ -178,7 +192,11 @@ function useReviewPaneTarget() {
   const openOnHost = useThreadSelector((t) => canOpenOnHost(t));
   const branches = useReviewBranches(target.targetProjectId);
   const isAgentRunning = useThreadStatus() === 'running';
-  const gitStatus = useReviewGitStatus(target.effectiveThreadId, target.projectModeId);
+  const gitStatus = useReviewGitStatus(
+    target.effectiveThreadId,
+    target.projectModeId,
+    target.localThreadProjectId,
+  );
   const statusFields = deriveGitStatusFields(gitStatus, target.targetProjectId);
   const { threads: prThreads } = usePRDetail(
     statusFields.projectId || undefined,

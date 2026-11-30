@@ -5,9 +5,10 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { useReviewState } from '@/hooks/use-review-state';
 
 // ── Peer-hook spies (stable across renders) ─────────────────────
-const { refreshSpy, abortSpy } = (() => ({
+const { refreshSpy, abortSpy, setDiffCacheSpy } = (() => ({
   refreshSpy: vi.fn(),
   abortSpy: vi.fn(),
+  setDiffCacheSpy: vi.fn(),
 }))();
 
 mock.module('@/hooks/use-diff-data', () => ({
@@ -18,7 +19,7 @@ mock.module('@/hooks/use-diff-data', () => ({
     loadError: false,
     loadErrorMessage: null,
     truncatedInfo: { total: 0, truncated: false },
-    setDiffCache: vi.fn(),
+    setDiffCache: setDiffCacheSpy,
     setLoadError: vi.fn(),
     setLoadErrorMessage: vi.fn(),
     abortRef: { current: { abort: abortSpy } },
@@ -183,5 +184,31 @@ describe('useReviewState reset effect', () => {
     rerender('changes');
 
     await waitFor(() => expect(refreshSpy).toHaveBeenCalledTimes(2));
+  });
+
+  test('refreshes in place when a local thread of the shown project takes over', async () => {
+    // Regression: sending the first prompt from a project's compose screen moved
+    // the pane from the project to the new local-mode thread. Same checkout,
+    // same files, but the list was emptied before the refresh: the pane blinked.
+    const { rerender } = renderHook(
+      (ctx: { key: string; path: string }) =>
+        useReviewState({
+          ...baseArgs('main'),
+          gitContextKey: ctx.key,
+          basePath: ctx.path,
+        }),
+      { initialProps: { key: 'p1::p1', path: '/repo' } },
+    );
+    await waitFor(() => expect(refreshSpy).toHaveBeenCalledTimes(1));
+    setDiffCacheSpy.mockClear();
+
+    rerender({ key: 't1::p1', path: '/repo' });
+    await waitFor(() => expect(refreshSpy).toHaveBeenCalledTimes(2));
+    expect(setDiffCacheSpy).not.toHaveBeenCalled();
+
+    // Another checkout (a worktree) still starts from an empty list.
+    rerender({ key: 't2::p1', path: '/repo-worktrees/t2' });
+    await waitFor(() => expect(refreshSpy).toHaveBeenCalledTimes(3));
+    expect(setDiffCacheSpy).toHaveBeenCalled();
   });
 });

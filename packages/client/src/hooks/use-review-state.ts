@@ -158,6 +158,8 @@ function useAutoCloseAfterWorkflow({
 interface ResetOnContextChangeArgs {
   gitContextKey: string | null;
   currentBranch: string | undefined;
+  /** The checkout the pane reads (project path or worktree path). */
+  basePath: string;
   reviewPaneOpen: boolean;
   effectiveThreadId: string | undefined;
   projectModeId: string | null;
@@ -172,6 +174,7 @@ interface ResetOnContextChangeArgs {
 function useResetOnContextChange({
   gitContextKey,
   currentBranch,
+  basePath,
   reviewPaneOpen,
   effectiveThreadId,
   projectModeId,
@@ -190,6 +193,7 @@ function useResetOnContextChange({
   // branch name. `undefined` sentinel means "not seen yet".
   const prevGitContextKeyRef = useRef<string | null | undefined>(undefined);
   const prevCurrentBranchRef = useRef<string | undefined>(undefined);
+  const prevBasePathRef = useRef<string | undefined>(undefined);
 
   const resetOnContextChange = useStableCallback(() => {
     const contextChanged = gitContextKey !== prevGitContextKeyRef.current;
@@ -207,8 +211,16 @@ function useResetOnContextChange({
       prevCurrentBranchRef.current === undefined &&
       currentBranch !== undefined;
 
+    // A new context on the same checkout (a project and a local-mode thread of
+    // it, e.g. the thread just created from the project's compose screen) shows
+    // the same files: refresh them in place instead of emptying the list first,
+    // which made the pane blink.
+    const sameCheckout =
+      contextChanged && !branchChanged && basePath !== '' && basePath === prevBasePathRef.current;
+
     prevGitContextKeyRef.current = gitContextKey;
     prevCurrentBranchRef.current = currentBranch;
+    prevBasePathRef.current = basePath;
 
     if (isInitialBranchHydration) {
       metric('review.reset_gate', 1, { attributes: { decision: 'skip-branch-hydration' } });
@@ -230,6 +242,12 @@ function useResetOnContextChange({
 
     abortRef.current?.abort();
     abortGenerate();
+
+    if (sameCheckout) {
+      if (reviewPaneOpen) refresh();
+      else needsRefreshRef.current = true;
+      return;
+    }
 
     setSummaries([]);
     setDiffCache(new Map());
@@ -489,6 +507,7 @@ export function useReviewState(args: UseReviewStateArgs) {
   useResetOnContextChange({
     gitContextKey,
     currentBranch,
+    basePath,
     reviewPaneOpen,
     effectiveThreadId,
     projectModeId,

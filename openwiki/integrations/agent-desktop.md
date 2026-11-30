@@ -57,6 +57,12 @@ captures off in **Preferences › General › Show my screen in the desktop pane
 (`desktopFramesEnabled`, on by default, read at each agent start); `desktop_screenshot`, which
 the agent asks for, still works.
 
+The panel's activity list shows, beside the agent's actions and newest first, each capture
+taken after an action ("Screen captured", or why it was not), and the live view starting
+(with its source) and stopping (with why). The captures belong to the thread; the live view
+is one per user, so its starts and stops show in every thread's list
+(`streamNotes` in `stores/desktop-panel-store.ts`, kept while the page lives).
+
 ## The Desktop dock
 
 The Desktop panel is its own tool dock, like the browser: a dockview panel with a "Desktop"
@@ -81,12 +87,34 @@ restarts; it does not say which thread holds the desktop at this moment.
 
 ## Live stream of the screen
 
-While the Desktop panel is open, and the user turned on both desktop preferences, the panel
-shows the user's whole screen live. It replaces the per-action captures while it runs.
+When the user turned on both desktop preferences, the Desktop panel can show the user's whole
+screen live, but it opens with the live view **off**: the panel shows the capture after the
+agent's last action, and the user starts the live view with its **Start** button (**Stop**
+ends it). The agent acts
+through the accessibility tree, without moving the pointer or raising the window, so the
+screen changes in steps (one per action) and the app may not even be in view; a continuous
+video of the whole screen costs CPU and sends everything else on the screen for little gain.
+The live view is for watching something that moves by itself. It replaces the per-action
+captures while it runs, and stops when the user stops it or the panel closes.
 
-The stream is **H.264 video** (up to 1280 px wide, 15 fps, a keyframe every 2 s, constant
-quality under a 2.5 Mbit/s ceiling; measured on a mostly still 1280×800 desktop: about
-90 KB/s). It falls back to **JPEG frames** (960 px, 8 fps, about 1.4 MB/s on the same desktop)
+The live view shows the **whole screen** or **one window** (the selector beside Start, kept
+while the page is open, `streamSource` in `stores/desktop-panel-store.ts`). With one window,
+on Wayland the portal asks for `types: 2` and GNOME's dialog lists the windows to pick; its
+restore token is kept apart from the screen's (`<user>.window.token`), so the next start
+shows the same window without asking while it is open. On X11 the helper runs `xwininfo`
+(x11-utils), which waits for the user to click the window, and captures it with
+`ximagesrc xid=`. While one window streams, **Choose another window** restarts the stream
+with that token forgotten (`pick: true`), so the desktop asks again. GNOME sends a window as a buffer the size of the monitor with the window inside and no crop
+metadata (GStreamer 1.24), so the helper measures the window's opaque pixels (the buffer's
+fourth byte is alpha: the shadow is translucent, the rest transparent) on the first frame and
+every 2 s, and cuts the window out with `videocrop`. A window keeps the size
+it had when the stream started (a resized window is scaled in, with borders), and closing it
+ends the stream. Switching between the screen and a window restarts the stream.
+
+The stream is **H.264 video** (up to 1280 px wide, 5 fps, a keyframe every 2 s, constant
+quality under a 2.5 Mbit/s ceiling; measured at 15 fps on a mostly still 1280×800 desktop:
+about 90 KB/s). It falls back to **JPEG frames** (960 px, 4 fps; about 1.4 MB/s at 8 fps on the
+same desktop)
 when the runner's GStreamer has no `x264enc`, or when the panel's browser has no WebCodecs
 (`VideoDecoder`): the panel says so on every start (`video: false`), and a running video
 stream then restarts as JPEG and stays JPEG.
@@ -108,8 +136,10 @@ stream then restarts as JPEG and stays JPEG.
   the decoder needs every frame in order. A JPEG frame becomes a 30-second resource of the
   runner's user in the browser panel's store, and the browser gets only its URL
   (`/api/browser-v1/resources/<id>`, which has its own rate limit).
-- **Client** (`hooks/use-desktop-stream.ts`): the panel shows a "Live" badge and a pause
-  button; pausing or closing the panel stops the capture on the runner.
+- **Client** (`hooks/use-desktop-stream.ts`): the live view starts off each time the panel
+  mounts; Start starts it, Stop or closing the panel stops the capture on the runner. Every
+  start and renewal sends the source (`POST /api/desktop/stream { source, pick }`); the
+  runner restarts its stream when the source changes or `pick` is set.
   - Video (`lib/realtime/desktop-stream-video.ts`): WebCodecs decodes each frame and draws
     it on the panel's canvas. The codec string comes from the keyframe's parameter set.
     Decoding starts at a keyframe; after a gap in `seq`, a decoder error or a decoder more

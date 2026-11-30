@@ -8,11 +8,21 @@
  * Python + GStreamer program the runner writes to a file and runs. Kept here
  * as a string, so the runtime build carries it without bundling a .py asset.
  *
- * Linux only. On Wayland it asks the ScreenCast portal for the screen (GNOME
- * shows its consent dialog the first time; the portal's restore token, kept
- * in `--token-file`, makes later starts skip it) and reads the PipeWire
- * stream; on X11 it reads the display with `ximagesrc`. Each frame is scaled
- * to `--width` and limited to `--fps`.
+ * Linux only. On Wayland it asks the ScreenCast portal for the screen, or with
+ * `--source window` for one window (GNOME shows its dialog, where the user
+ * picks the window, the first time; the portal's restore token, kept in
+ * `--token-file`, makes later starts skip it while that window is open) and
+ * reads the PipeWire stream. On X11 it reads the display with `ximagesrc`, or
+ * with `--source window` the window the user clicks (`xwininfo`, from
+ * x11-utils, waits for that click). Each frame is scaled to `--width` and
+ * limited to `--fps`; a window keeps the size it had when the stream started
+ * (a resized window is scaled into it, with borders).
+ *
+ * GNOME sends a window as a buffer the size of the monitor with the window
+ * inside it, and GStreamer 1.24's pipewiresrc keeps no crop metadata; the
+ * buffer's fourth channel is alpha (the window opaque, its shadow translucent,
+ * the rest transparent). So the helper measures the window's opaque box on
+ * the first frame, and every 2 s after, and cuts it out with `videocrop`.
  *
  * Video (`--codec h264`, or `auto` when GStreamer has `x264enc`): H.264
  * constrained baseline, Annex B, one access unit per frame, no B-frames, a
@@ -31,10 +41,10 @@
  * `x264enc` (gstreamer1.0-plugins-ugly) is optional.
  */
 
-export const DESKTOP_STREAM_HELPER_VERSION = 2;
+export const DESKTOP_STREAM_HELPER_VERSION = 4;
 
 export const DESKTOP_STREAM_HELPER_SOURCE = String.raw`#!/usr/bin/env python3
-import argparse, json, os, signal, struct, sys
+import argparse, json, os, re, signal, struct, subprocess, sys, time
 
 def status(state, reason=None):
     entry = {"state": state}
@@ -55,6 +65,7 @@ except Exception as error:  # noqa: BLE001
 parser = argparse.ArgumentParser()
 parser.add_argument("--backend", choices=["portal", "x11"], required=True)
 parser.add_argument("--token-file", required=True)
+parser.add_argument("--source", choices=["screen", "window"], default="screen")
 parser.add_argument("--codec", choices=["auto", "h264", "jpeg"], default="auto")
 parser.add_argument("--fps", type=int, default=15)
 parser.add_argument("--width", type=int, default=1280)
@@ -130,14 +141,93 @@ def scaled_caps(max_width, screen):
     height = max(2, int(round(width * screen[1] / float(screen[0]))) & ~1)
     return "video/x-raw,width=%d,height=%d" % (width, height)
 
-def run_pipeline(source, screen=None):
+# Where a raw frame's alpha byte is, by format: last (BGRx, ...) or first (xRGB, ...).
+ALPHA_LAST = ("BGRx", "RGBx", "BGRA", "RGBA")
+ALPHA_FIRST = ("xRGB", "xBGR", "ARGB", "ABGR")
+WINDOW_MEASURE_SECONDS = 2.0
+
+def opaque_box(data, width, height, offset):
+    # The box (left, top, right, bottom) of the fully opaque pixels, every second row.
+    if width <= 0 or height <= 0:
+        return None
+    stride = len(data) // height
+    if stride < width * 4:
+        return None
+    top = bottom = None
+    left, right = width, -1
+    for y in range(0, height, 2):
+        start = y * stride + offset
+        row = data[start:y * stride + width * 4:4]
+        first = row.find(b"\xff")
+        if first < 0:
+            continue
+        if top is None:
+            top = y
+        bottom = y
+        left = min(left, first)
+        right = max(right, row.rfind(b"\xff"))
+    if top is None or right - left < 16 or bottom - top < 16:
+        return None
+    return (left, top, right + 1, min(height, bottom + 2))
+
+def follow_window(pipeline, max_width):
+    # Crop each frame to the window's opaque box; the output size is the box of
+    # the first frame (that frame is dropped, so none goes out at the monitor's size).
+    crop = pipeline.get_by_name("crop")
+    size = pipeline.get_by_name("size")
+    seen = {"at": 0.0, "box": None, "sized": False}
+
+    def probe(pad, info):
+        now = time.monotonic()
+        if seen["sized"] and now - seen["at"] < WINDOW_MEASURE_SECONDS:
+            return Gst.PadProbeReturn.OK
+        seen["at"] = now
+        caps = pad.get_current_caps()
+        if caps is None:
+            return Gst.PadProbeReturn.OK
+        structure = caps.get_structure(0)
+        fmt = structure.get_value("format")
+        offset = 3 if fmt in ALPHA_LAST else 0 if fmt in ALPHA_FIRST else None
+        width = structure.get_value("width") or 0
+        height = structure.get_value("height") or 0
+        box = None
+        if offset is not None:
+            buf = info.get_buffer()
+            ok, mapped = buf.map(Gst.MapFlags.READ)
+            if ok:
+                try:
+                    box = opaque_box(bytes(mapped.data), width, height, offset)
+                finally:
+                    buf.unmap(mapped)
+        if box and box != seen["box"]:
+            seen["box"] = box
+            crop.set_property("left", box[0])
+            crop.set_property("top", box[1])
+            crop.set_property("right", width - box[2])
+            crop.set_property("bottom", height - box[3])
+        if seen["sized"]:
+            return Gst.PadProbeReturn.OK
+        seen["sized"] = True
+        if not box:
+            return Gst.PadProbeReturn.OK
+        size.set_property("caps", Gst.Caps.from_string(
+            scaled_caps(max_width, (box[2] - box[0], box[3] - box[1]))))
+        return Gst.PadProbeReturn.DROP
+
+    pipeline.get_by_name("src").get_static_pad("src").add_probe(Gst.PadProbeType.BUFFER, probe)
+
+def run_pipeline(source, screen=None, window=False):
+    # A portal window is cut out of its monitor-sized buffer (follow_window).
+    max_width = args.width if video else args.jpeg_width
+    head = source + (" ! videocrop name=crop" if window else "") + \
+        " ! videoconvert ! videoscale add-borders=true ! capsfilter name=size caps=\"%s\"" % \
+        scaled_caps(max_width, screen)
     if video:
         # Constant quality under a bitrate ceiling: a still screen costs almost
         # nothing, a moving one stays under --max-kbps. No frame may be dropped
         # after the encoder, so the sink does not drop.
         desc = (
-            source + " ! videoconvert ! videoscale ! " + scaled_caps(args.width, screen) +
-            " ! videorate drop-only=true ! video/x-raw,framerate=%d/1 ! videoconvert ! "
+            head + " ! videorate drop-only=true ! video/x-raw,framerate=%d/1 ! videoconvert ! "
             "video/x-raw,format=I420 ! "
             "x264enc tune=zerolatency speed-preset=veryfast pass=qual quantizer=24 "
             "bframes=0 key-int-max=%d byte-stream=true aud=false "
@@ -147,8 +237,7 @@ def run_pipeline(source, screen=None):
         ) % (args.fps, max(1, args.fps * args.keyframe_seconds), args.max_kbps, args.max_kbps)
     else:
         desc = (
-            source + " ! videoconvert ! videoscale ! " + scaled_caps(args.jpeg_width, screen) +
-            " ! videorate drop-only=true ! "
+            head + " ! videorate drop-only=true ! "
             "video/x-raw,framerate=%d/1 ! jpegenc quality=%d ! "
             "appsink name=sink emit-signals=true max-buffers=1 drop=true sync=false"
         ) % (args.jpeg_fps, args.quality)
@@ -158,6 +247,8 @@ def run_pipeline(source, screen=None):
         return stop("GStreamer could not build the capture: %s" % error)
     state["pipeline"] = pipeline
     pipeline.get_by_name("sink").connect("new-sample", on_sample)
+    if window:
+        follow_window(pipeline, max_width)
     gbus = pipeline.get_bus()
     gbus.add_signal_watch()
 
@@ -166,7 +257,7 @@ def run_pipeline(source, screen=None):
             error, _debug = message.parse_error()
             stop("capture failed: %s" % error)
         elif message.type == Gst.MessageType.EOS:
-            stop("the screen stream ended")
+            stop("the window was closed" if args.source == "window" else "the screen stream ended")
 
     gbus.connect("message", on_message)
     pipeline.set_state(Gst.State.PLAYING)
@@ -225,7 +316,8 @@ def on_session(code, results):
         return stop("the screen-cast portal refused a session (%d)" % code)
     state["session"] = results["session_handle"]
     options = {
-        "types": GLib.Variant("u", 1),
+        # 1: a monitor, 2: a window (the user picks it in the desktop's dialog).
+        "types": GLib.Variant("u", 2 if args.source == "window" else 1),
         "multiple": GLib.Variant("b", False),
         "cursor_mode": GLib.Variant("u", 2),
         "persist_mode": GLib.Variant("u", 2),
@@ -237,7 +329,7 @@ def on_session(code, results):
 
 def on_selected(code, _results):
     if code != 0:
-        return stop("the screen-cast portal refused the screen (%d)" % code)
+        return stop("the screen-cast portal refused the %s (%d)" % (args.source, code))
     if not read_token():
         status("consent")
     portal_call("Start", [state["session"], "", {}], on_started)
@@ -257,7 +349,8 @@ def on_started(code, results):
         GLib.Variant("(oa{sv})", (state["session"], {})), None,
         Gio.DBusCallFlags.NONE, -1, None, None)
     fd = fds.get(reply.unpack()[0])
-    run_pipeline("pipewiresrc fd=%d path=%d do-timestamp=true keepalive-time=1000" % (fd, node_id), screen)
+    run_pipeline("pipewiresrc name=src fd=%d path=%d do-timestamp=true keepalive-time=1000" % (fd, node_id),
+                 screen, window=args.source == "window")
 
 def start_portal():
     global bus
@@ -294,6 +387,28 @@ else:
             pass
         run_pipeline("ximagesrc use-damage=false show-pointer=true", screen)
         return False
-    GLib.idle_add(start_x11)
+
+    def start_x11_window():
+        # xwininfo waits for the user's click on a window, like the portal's dialog.
+        status("consent")
+        try:
+            picked = subprocess.run(["xwininfo"], stdin=subprocess.DEVNULL, capture_output=True,
+                                    text=True, timeout=120)
+        except FileNotFoundError:
+            return stop("picking a window needs xwininfo (x11-utils)")
+        except subprocess.TimeoutExpired:
+            return stop("no window was picked")
+        found = re.search(r"Window id: (0x[0-9a-fA-F]+)", picked.stdout or "")
+        if picked.returncode != 0 or not found:
+            return stop("no window was picked")
+        size = None
+        width = re.search(r"Width: (\d+)", picked.stdout)
+        height = re.search(r"Height: (\d+)", picked.stdout)
+        if width and height:
+            size = (int(width.group(1)), int(height.group(1)))
+        run_pipeline("ximagesrc xid=%d use-damage=false show-pointer=true" % int(found.group(1), 16), size)
+        return False
+
+    GLib.idle_add(start_x11_window if args.source == "window" else start_x11)
 loop.run()
 `;

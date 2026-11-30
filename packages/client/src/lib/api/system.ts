@@ -1,5 +1,6 @@
 import type {
   DesktopAvailability,
+  DesktopStreamSource,
   DesktopStreamState,
   ExternalClaudeSession,
   ExternalClaudeTranscript,
@@ -114,11 +115,18 @@ export const systemApi = {
   /** The user's threads whose agent used the desktop (the sidebar's desktop marks). */
   desktopThreads: () => request<{ threadIds: string[] }>('/desktop/threads'),
 
-  /** Start (and renew) or stop the live stream of the user's screen for the Desktop panel. */
-  desktopStream: (action: 'start' | 'stop', video?: boolean) =>
+  /**
+   * Start (and renew) or stop the live stream of the user's screen, or of one
+   * window (`source: 'window'`; `pick` asks the user for the window again),
+   * for the Desktop panel.
+   */
+  desktopStream: (
+    action: 'start' | 'stop',
+    options: { video?: boolean; source?: DesktopStreamSource; pick?: boolean } = {},
+  ) =>
     request<{ state: DesktopStreamState; reason?: string }>('/desktop/stream', {
       method: 'POST',
-      body: JSON.stringify(action === 'start' ? { action, video } : { action }),
+      body: JSON.stringify(action === 'start' ? { action, ...options } : { action }),
     }),
 
   providerSetupStatus: (provider: string, projectId?: string | null) =>

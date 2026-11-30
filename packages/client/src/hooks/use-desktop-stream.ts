@@ -1,3 +1,4 @@
+import type { DesktopStreamSource } from '@funny/shared';
 import { useEffect, useState } from 'react';
 
 import { useProfile } from '@/data/profile/hooks';
@@ -8,40 +9,53 @@ import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 
 const log = createClientLogger('desktop-stream');
 
-/** Whether the panel may show the live stream, and its pause switch. */
+/** Whether the panel may show the live stream, its start / stop switch, and what it shows. */
 export interface DesktopStreamControl {
   allowed: boolean;
   paused: boolean;
   setPaused: (paused: boolean) => void;
+  /** The whole screen or one window the user picks on the desktop. */
+  source: DesktopStreamSource;
+  /** Switch what the live view shows; a running stream restarts with it. */
+  setSource: (source: DesktopStreamSource) => void;
+  /** Ask the desktop for another window (a running window stream only). */
+  pickWindow: () => void;
 }
 /** Under the runner's 45 s keepalive, so a live stream never lapses while the panel is open. */
 const RENEW_MS = 15_000;
 
+/** Start or renew the stream with the source the panel shows now; `pick` asks for the window again. */
+function requestStream(pick = false): void {
+  const source = useDesktopPanelStore.getState().streamSource;
+  void systemApi.desktopStream('start', { video: canDecodeDesktopVideo(), source, pick }).match(
+    (answer) => {
+      if (answer.state === 'unavailable') {
+        useDesktopPanelStore.getState().applyStreamState('unavailable', answer.reason);
+      }
+    },
+    (error) => log.warn('desktop stream start failed', { error: error.message }),
+  );
+}
+
 /**
- * Keep the live stream of the user's screen running while the Desktop panel
- * is mounted and not paused, and only when the user turned on both desktop
- * preferences. Unmounting (the panel closed) stops it; a tab closed without
- * unmounting stops within the runner's keepalive.
+ * Keep the live stream of the user's screen (or of one window they pick)
+ * running while the Desktop panel is mounted and the user started it (the
+ * panel opens with it off: the agent acts through the accessibility tree, so
+ * a capture after each action shows what changed), and only when the user
+ * turned on both desktop preferences. Unmounting (the panel closed) stops it;
+ * a tab closed without unmounting stops within the runner's keepalive.
  */
 export function useDesktopStream(): DesktopStreamControl {
   const profile = useProfile();
   const allowed = Boolean(profile?.desktopToolsEnabled && profile.desktopFramesEnabled);
-  const [paused, setPaused] = useState(false);
+  const [paused, setPaused] = useState(true);
+  const source = useDesktopPanelStore((state) => state.streamSource);
   const active = allowed && !paused;
 
   useEffect(() => {
     if (!active) return;
-    const start = () =>
-      void systemApi.desktopStream('start', canDecodeDesktopVideo()).match(
-        (answer) => {
-          if (answer.state === 'unavailable') {
-            useDesktopPanelStore.getState().applyStreamState('unavailable', answer.reason);
-          }
-        },
-        (error) => log.warn('desktop stream start failed', { error: error.message }),
-      );
-    start();
-    const timer = setInterval(start, RENEW_MS);
+    requestStream();
+    const timer = setInterval(() => requestStream(), RENEW_MS);
     return () => {
       clearInterval(timer);
       void systemApi.desktopStream('stop').match(
@@ -53,5 +67,16 @@ export function useDesktopStream(): DesktopStreamControl {
     };
   }, [active]);
 
-  return { allowed, paused, setPaused };
+  const setSource = (next: DesktopStreamSource) => {
+    if (next === useDesktopPanelStore.getState().streamSource) return;
+    useDesktopPanelStore.getState().setStreamSource(next);
+    // The runner restarts a running stream when its source changes.
+    if (active) requestStream();
+  };
+
+  const pickWindow = () => {
+    if (active && source === 'window') requestStream(true);
+  };
+
+  return { allowed, paused, setPaused, source, setSource, pickWindow };
 }

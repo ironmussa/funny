@@ -4,7 +4,7 @@
  * stops, and a runner with no screen answers `unavailable` without spawning.
  */
 import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:test';
-import { mkdtempSync, rmSync, statSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -198,6 +198,42 @@ describe('desktop stream', () => {
     // It stays JPEG: a browser that decodes video does not switch it back.
     manager.start('u1', { video: true });
     expect(helpers).toHaveLength(2);
+  });
+
+  test('one window: its own restore token, and another source restarts the stream', () => {
+    manager.start('u1', { source: 'window' });
+    expect(helpers[0]!.args.join(' ')).toContain('--source window');
+    expect(helpers[0]!.args.join(' ')).toContain(join(dir, 'u1.window.token'));
+    // Renewing with the same source keeps the stream.
+    manager.start('u1', { source: 'window' });
+    expect(helpers).toHaveLength(1);
+
+    manager.start('u1', { source: 'screen' });
+    expect(helpers).toHaveLength(2);
+    expect(helpers[0]!.killed()).toBe(true);
+    expect(helpers[1]!.args.join(' ')).toContain('--source screen');
+    expect(helpers[1]!.args.join(' ')).toContain(join(dir, 'u1.token'));
+  });
+
+  test('picking another window forgets the window token and restarts', () => {
+    const windowToken = join(dir, 'u1.window.token');
+    const screenToken = join(dir, 'u1.token');
+    manager.start('u1', { source: 'window' });
+    writeFileSync(windowToken, 'restore-window');
+    writeFileSync(screenToken, 'restore-screen');
+
+    manager.start('u1', { source: 'window', pick: true });
+    expect(helpers).toHaveLength(2);
+    expect(helpers[0]!.killed()).toBe(true);
+    expect(existsSync(windowToken)).toBe(false);
+    // The screen's consent is kept.
+    expect(existsSync(screenToken)).toBe(true);
+
+    // `pick` means nothing for the whole screen.
+    manager.start('u1', { source: 'screen', pick: true });
+    manager.start('u1', { source: 'screen', pick: true });
+    expect(helpers).toHaveLength(3);
+    expect(existsSync(screenToken)).toBe(true);
   });
 
   test('a frame of an unknown kind stops the stream', async () => {

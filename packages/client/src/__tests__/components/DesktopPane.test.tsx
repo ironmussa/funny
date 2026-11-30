@@ -17,7 +17,13 @@ mock.module('react-i18next', () => ({
 mock.module('@/components/ui/toast', () => ({ toast }));
 
 const setPaused = vi.fn();
-let stream = { allowed: false, paused: false, setPaused };
+const setSource = vi.fn();
+const pickWindow = vi.fn();
+type Source = 'screen' | 'window';
+function control(allowed: boolean, paused: boolean, source: Source = 'screen') {
+  return { allowed, paused, setPaused, source, setSource, pickWindow };
+}
+let stream = control(false, false);
 mock.module('@/hooks/use-desktop-stream', () => ({ useDesktopStream: () => stream }));
 
 const capture = vi.fn();
@@ -43,14 +49,16 @@ async function renderPane(threadId: string | null = 't1') {
 }
 
 function showLive(over: Partial<ReturnType<typeof useDesktopPanelStore.getState>['stream']> = {}) {
-  stream = { allowed: true, paused: false, setPaused };
+  stream = control(true, false);
   useDesktopPanelStore.setState({ stream: { state: 'live', frame, video: null, ...over } });
 }
 
 describe('DesktopPane', () => {
   beforeEach(() => {
-    stream = { allowed: false, paused: false, setPaused };
+    stream = control(false, false);
     setPaused.mockClear();
+    setSource.mockClear();
+    pickWindow.mockClear();
     toast.success.mockClear();
     toast.error.mockClear();
     capture.mockReset();
@@ -60,6 +68,8 @@ describe('DesktopPane', () => {
       byThread: {},
       usedBy: {},
       stream: { state: 'stopped', frame: null, video: null },
+      streamNotes: [],
+      streamSource: 'screen',
     });
   });
 
@@ -120,10 +130,35 @@ describe('DesktopPane', () => {
     expect(screen.getByTestId('desktop-pane-no-frame').textContent).toBe('consent denied');
   });
 
+  test('the activity list shows starts, stops and captures among the actions, newest first', async () => {
+    const store = useDesktopPanelStore.getState();
+    store.applyAction({ threadId: 't1', seq: 1, tool: 'act', label: 'click 7', ok: true, at: 100 });
+    store.applyFrame({ threadId: 't1', seq: 1, path: '/tmp/a.png', at: 100 });
+    useDesktopPanelStore.setState({
+      streamNotes: [
+        { id: 'live-started-200', kind: 'live-started', at: 200, detail: 'window' },
+        { id: 'live-stopped-300', kind: 'live-stopped', at: 300, detail: 'Paused' },
+      ],
+    });
+    await renderPane();
+    const rows = [...screen.getByTestId('desktop-pane-actions').children].map((row) =>
+      row.getAttribute('data-testid'),
+    );
+    expect(rows).toEqual([
+      'desktop-note-live-stopped-300',
+      'desktop-note-live-started-200',
+      'desktop-note-capture-1',
+      'desktop-action-1',
+    ]);
+    expect(screen.getByTestId('desktop-note-live-started-200').textContent).toContain('one window');
+    expect(screen.getByTestId('desktop-note-live-stopped-300').textContent).toContain('Paused');
+    expect(screen.getByTestId('desktop-note-capture-1').textContent).toContain('Screen captured');
+  });
+
   describe('live view', () => {
     const status = () => screen.getByTestId('desktop-pane-live-status').textContent;
 
-    test('says why no screen shows: starting, consent, stopped with its reason, paused', async () => {
+    test('says why no screen shows: starting, consent, stopped with its reason', async () => {
       showLive({ state: 'starting', frame: null });
       const first = await renderPane();
       expect(status()).toContain('Starting');
@@ -135,14 +170,24 @@ describe('DesktopPane', () => {
       second.unmount();
 
       showLive({ state: 'stopped', frame: null, reason: 'screen sharing was refused' });
-      const third = await renderPane();
-      expect(status()).toBe('screen sharing was refused');
-      third.unmount();
-
-      showLive();
-      stream = { allowed: true, paused: true, setPaused };
       await renderPane();
-      expect(status()).toContain('not being sent');
+      expect(status()).toBe('screen sharing was refused');
+    });
+
+    test('while it is off, the screen is the capture after the agent’s last action', async () => {
+      showLive();
+      stream = control(true, true);
+      const first = await renderPane();
+      expect(screen.queryByTestId('desktop-pane-live-frame')).toBeNull();
+      expect(screen.getByTestId('desktop-pane-no-frame')).toBeInTheDocument();
+      first.unmount();
+
+      useDesktopPanelStore
+        .getState()
+        .applyFrame({ threadId: 't1', seq: 1, path: '/tmp/a.png', at: 1 });
+      await renderPane();
+      expect(screen.getByTestId('desktop-pane-frame')).toBeInTheDocument();
+      expect(screen.getByTestId('desktop-pane-live-toggle')).toBeInTheDocument();
     });
 
     test('shows the JPEG frame, or the canvas of a video stream', async () => {
@@ -165,10 +210,50 @@ describe('DesktopPane', () => {
       expect(setPaused).toHaveBeenCalledWith(true);
       first.unmount();
 
-      stream = { allowed: true, paused: true, setPaused };
+      stream = control(true, true);
       await renderPane();
       fireEvent.click(screen.getByTestId('desktop-pane-live-toggle'));
       expect(setPaused).toHaveBeenCalledWith(false);
+    });
+
+    test('the start / stop button says what it does', async () => {
+      stream = control(true, true);
+      const first = await renderPane();
+      expect(screen.getByTestId('desktop-pane-live-toggle').textContent).toContain('Start');
+      first.unmount();
+
+      showLive();
+      await renderPane();
+      expect(screen.getByTestId('desktop-pane-live-toggle').textContent).toContain('Stop');
+    });
+
+    test('one window: the source shows it, and a running window stream can pick another', async () => {
+      showLive();
+      const first = await renderPane();
+      expect(screen.getByTestId('desktop-pane-live-source').textContent).toContain('Whole screen');
+      expect(screen.queryByTestId('desktop-pane-live-pick-window')).toBeNull();
+      first.unmount();
+
+      showLive();
+      stream = control(true, false, 'window');
+      const second = await renderPane();
+      expect(screen.getByTestId('desktop-pane-live-source').textContent).toContain('One window');
+      fireEvent.click(screen.getByTestId('desktop-pane-live-pick-window'));
+      expect(pickWindow).toHaveBeenCalledTimes(1);
+      second.unmount();
+
+      // Stopped, there is no window to replace.
+      stream = control(true, true, 'window');
+      await renderPane();
+      expect(screen.queryByTestId('desktop-pane-live-pick-window')).toBeNull();
+    });
+
+    test('waiting for a window says how to pick it', async () => {
+      showLive({ state: 'consent', frame: null });
+      stream = control(true, false, 'window');
+      useDesktopPanelStore.setState({ streamSource: 'window' });
+      await renderPane();
+      expect(status()).toContain('Pick the window');
     });
 
     test('the frame tools are off until a frame shows', async () => {

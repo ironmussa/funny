@@ -1253,6 +1253,16 @@ mark.md-search-match[data-active='true'] {
     @apply bg-background text-foreground;
   }
 
+  /* Programming ligatures follow the code ligatures setting (off unless
+     turned on). Terminals draw on a canvas and never use them. */
+  code,
+  pre,
+  kbd,
+  samp,
+  .font-mono {
+    font-variant-ligatures: var(--font-code-ligatures, none);
+  }
+
   /* Tailwind v4 dropped the v3 Preflight default of `cursor: pointer` on
      buttons, so clickable controls reverted to the arrow cursor. Restore it
      for the interactive elements that should show the hand on hover. */
@@ -1365,8 +1375,11 @@ mark.md-search-match[data-active='true'] {
     overflow-wrap: break-word;
   }
 
-  /* Markdown prose styles for agent messages */
+  /* Markdown prose styles for agent messages. The reading font (Settings >
+     Appearance) applies here; unset, it is the interface font. Code inside keeps
+     the code font (`.prose code` below). */
   .prose {
+    font-family: var(--font-reading, var(--font-sans));
     color: hsl(var(--foreground));
   }
 

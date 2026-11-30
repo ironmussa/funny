@@ -13,7 +13,9 @@ function stubGetter(target: HTMLElement, key: string, value: unknown): void {
 // under test loads without pulling in the WebGL/canvas bundle under jsdom.
 Object.assign(window, { __TAURI_INTERNALS__: {} });
 const {
+  applyTerminalFontFamily,
   flushPausedRender,
+  loadedFamilyOf,
   refitAndRepaintVisibleTerminal,
   repaintVisibleTerminal,
   writeAndRepaintTerminal,
@@ -148,5 +150,44 @@ describe('refitAndRepaintVisibleTerminal', () => {
     expect(fitAddon.fit).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
     expect(terminal.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('terminal font', () => {
+  function fakeFontTarget(fontFamily: string) {
+    const families: string[] = [];
+    const options = {
+      get fontFamily() {
+        return families.at(-1) ?? fontFamily;
+      },
+      set fontFamily(value: string) {
+        families.push(value);
+      },
+    };
+    return { terminal: { options, clearTextureAtlas: vi.fn() }, families };
+  }
+
+  test('applying the same family still makes xterm measure again', () => {
+    const family = "'Fira Code Variable', monospace";
+    const { terminal, families } = fakeFontTarget(family);
+    const fitAddon = { fit: vi.fn() };
+    applyTerminalFontFamily(terminal, fitAddon, family);
+    // A different value first, so xterm sees two changes and measures the loaded font.
+    expect(families).toEqual(['monospace', family]);
+    expect(terminal.clearTextureAtlas).toHaveBeenCalledTimes(1);
+    expect(fitAddon.fit).toHaveBeenCalledTimes(1);
+  });
+
+  test('a new family is applied once', () => {
+    const { terminal, families } = fakeFontTarget('monospace');
+    applyTerminalFontFamily(terminal, { fit: vi.fn() }, '"MesloLGS NF", monospace');
+    expect(families).toEqual(['"MesloLGS NF", monospace']);
+  });
+
+  test('only a load of one of the stack families concerns the terminal', () => {
+    const stack = `"MesloLGS NF", 'Fira Code Variable', monospace`;
+    expect(loadedFamilyOf(stack, [{ family: 'Fira Code Variable' }])).toBe(true);
+    expect(loadedFamilyOf(stack, [{ family: '"MesloLGS NF"' }])).toBe(true);
+    expect(loadedFamilyOf(stack, [{ family: 'Inter Variable' }])).toBe(false);
   });
 });

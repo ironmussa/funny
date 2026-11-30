@@ -50,3 +50,10 @@ self.MonacoEnvironment = {
 };
 
 loader.config({ monaco });
+
+// Monaco measures character widths once per font family and keeps them. When a
+// chosen font finishes downloading after an editor measured the fallback, the
+// cursor and selection drift from the text; re-measure on every font load.
+if (typeof document !== 'undefined' && document.fonts) {
+  document.fonts.addEventListener('loadingdone', () => monaco.editor.remeasureFonts());
+}

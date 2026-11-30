@@ -20,6 +20,8 @@
  */
 import { PROVIDER_KEY_REGISTRY } from '@funny/shared/models';
 
+import { APPEARANCE_ENTRIES } from './settings-index-appearance';
+
 export type SettingsScope = 'preferences' | 'project';
 
 export interface SettingsIndexEntry {
@@ -172,74 +174,7 @@ const ENTRIES = [
   },
 
   // ── Preferences › Appearance ──────────────────────────────────────────
-  {
-    id: 'appearance.theme',
-    scope: 'preferences',
-    page: 'appearance',
-    kind: 'row',
-    title: 'settings.theme',
-    description: 'settings.themeDesc',
-    keywords: ['dark', 'light', 'color', 'tema', 'oscuro', 'claro'],
-  },
-  {
-    id: 'appearance.fonts',
-    scope: 'preferences',
-    page: 'appearance',
-    kind: 'section',
-    title: 'settings.fonts',
-    titleDefault: 'Fonts',
-  },
-  {
-    id: 'appearance.ui-font',
-    scope: 'preferences',
-    page: 'appearance',
-    kind: 'row',
-    title: 'settings.uiFont',
-    titleDefault: 'Interface font',
-    description: 'settings.uiFontDesc',
-    descriptionDefault: 'Font for menus, labels and chat messages',
-    keywords: ['font', 'typeface', 'sans', 'typography', 'fuente', 'tipografía', 'letra'],
-  },
-  {
-    id: 'appearance.mono-font',
-    scope: 'preferences',
-    page: 'appearance',
-    kind: 'row',
-    title: 'settings.monoFont',
-    titleDefault: 'Monospace font',
-    description: 'settings.monoFontDesc',
-    descriptionDefault: 'Font for code, diffs, editors and terminals',
-    keywords: ['font', 'mono', 'monospace', 'code', 'terminal', 'fuente', 'monoespaciada'],
-  },
-  {
-    id: 'appearance.font-size',
-    scope: 'preferences',
-    page: 'appearance',
-    kind: 'row',
-    title: 'settings.fontSize',
-    description: 'settings.fontSizeDesc',
-    keywords: ['font', 'text size', 'zoom', 'tamaño', 'letra', 'fuente'],
-  },
-  {
-    id: 'appearance.experimental',
-    scope: 'preferences',
-    page: 'appearance',
-    kind: 'section',
-    title: 'settings.experimental',
-    titleDefault: 'Experimental',
-  },
-  {
-    id: 'appearance.thread-viewer',
-    scope: 'preferences',
-    page: 'appearance',
-    kind: 'row',
-    title: 'settings.threadViewer',
-    titleDefault: 'Thread viewer',
-    description: 'settings.threadViewerDesc',
-    descriptionDefault:
-      'Frozen renders messages in normal document flow (native scroll, find-in-page across the whole thread). Virtual is the current renderer.',
-    keywords: ['frozen', 'virtual', 'renderer'],
-  },
+  ...APPEARANCE_ENTRIES,
 
   // ── Preferences › GitHub / AI keys / Speech ───────────────────────────
   {

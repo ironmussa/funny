@@ -31,38 +31,28 @@ export function useLayoutBottomPaneSync({
   activeBottomTab,
   bottomPaneOpen,
 }: BottomPaneSyncInput) {
-  const { bottomTabsRef, initialBottomHeightRef } = refs;
-  const { collapseBottomPane, expandBottomPane, removeBottomPanels, syncBottomPanels } = ops;
+  const { initialBottomHeightRef } = refs;
+  const { collapseBottomPane, expandBottomPane, syncBottomPanels } = ops;
 
   // ── Bottom-pane effects ──
-  // Keep bottom panels mounted when the pane is hidden but still has tabs.
-  // Closing the panels destroys dockview's nested terminal layout, so hide
-  // terminal groups by collapsing their height and only remove them when the
-  // current terminal scope has no tabs to render.
+  // Keep bottom panels mounted when the pane is hidden, even when the current
+  // terminal scope has no tabs (a grid column or thread of another project):
+  // closing the panels destroys the group and the place the user docked it,
+  // so hide the group by collapsing its height. The stale panels are replaced
+  // in place by the next scope's tabs (`syncBottomPanels`).
   // This must react to the prop because dockview owns the imperative panel tree.
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
     const hasBottom = api.panels.some((p) => isBottomPanelId(p.id));
-    const hasDesiredTabs = (bottomTabsRef.current?.length ?? 0) > 0;
     if (bottomPaneOpen && !hasBottom) {
       syncBottomPanels(api);
     } else if (bottomPaneOpen && hasBottom) {
       expandBottomPane(api);
-    } else if (!bottomPaneOpen && hasBottom && hasDesiredTabs) {
-      collapseBottomPane(api);
     } else if (!bottomPaneOpen && hasBottom) {
-      removeBottomPanels(api);
+      collapseBottomPane(api);
     }
-  }, [
-    apiRef,
-    bottomPaneOpen,
-    bottomTabsRef,
-    collapseBottomPane,
-    expandBottomPane,
-    removeBottomPanels,
-    syncBottomPanels,
-  ]);
+  }, [apiRef, bottomPaneOpen, collapseBottomPane, expandBottomPane, syncBottomPanels]);
 
   // ── Popout / re-dock a bottom panel via a window event ──
   // The TerminalDockview's "Detach" button dispatches `dockview:popout-bottom`

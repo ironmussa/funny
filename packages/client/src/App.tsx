@@ -31,6 +31,7 @@ import { useTerminalDockview } from '@/components/terminal/TerminalDockview';
 import { CloseBesideBoardButton } from '@/components/thread/header/CloseBesideBoardButton';
 import { ProjectHeader } from '@/components/thread/ProjectHeader';
 import { ToolRail } from '@/components/tool-rail/ToolRail';
+import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { loadTemplates } from '@/data/templates/loaders';
@@ -52,7 +53,7 @@ import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
 import { effectiveThreadId, isRightPaneVisible } from '@/lib/grid-right-pane';
 import { canDoGitOps } from '@/lib/thread-variant';
-import { findToolDock, type RightPanelId } from '@/lib/tool-panels/registry';
+import type { RightPanelId } from '@/lib/tool-panels/registry';
 import { cn } from '@/lib/utils';
 import {
   type ViewDef,
@@ -230,10 +231,21 @@ const REVIEW_TABS: Array<{ id: ReviewSubTab; title: string; Panel: ComponentType
 const RIGHT_PANEL_SURFACE = 'bg-background h-full w-full overflow-hidden';
 
 /** A review tab's lazy panel, held back until the primary view is ready. */
-function ReviewTabPanel({ ready, Panel }: { ready: boolean; Panel: ComponentType }) {
+function ReviewTabPanel({
+  ready,
+  hasContext,
+  Panel,
+}: {
+  ready: boolean;
+  /** A thread with git or a project is selected; without one the tab shows an empty state. */
+  hasContext: boolean;
+  Panel: ComponentType;
+}) {
   return (
     <div className={RIGHT_PANEL_SURFACE}>
-      {ready ? (
+      {!hasContext ? (
+        <NoReviewContext />
+      ) : ready ? (
         <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
           <Panel />
         </Suspense>
@@ -241,6 +253,17 @@ function ReviewTabPanel({ ready, Panel }: { ready: boolean; Panel: ComponentType
         RIGHT_PANE_LOADING_FALLBACK
       )}
     </div>
+  );
+}
+
+/** A review tab with no thread with git and no project selected. */
+function NoReviewContext() {
+  const { t } = useTranslation();
+  return (
+    <EmptyState
+      testId="review-no-context"
+      title={t('review.noContext', 'Select a thread or a project to see its changes')}
+    />
   );
 }
 
@@ -257,8 +280,8 @@ function useProjectsFallbackLoad() {
 }
 
 /**
- * The browser panel is open or closed per thread: follow the active thread,
- * restoring its state and detaching — never closing — the previous one's session.
+ * The browser panel follows the active thread's session, detaching — never
+ * closing — the previous one's. Whether it is open does not change with the thread.
  */
 function useBrowserPanelThreadSync(activeThreadId: string | null) {
   const syncBrowserThread = useBrowserPanelStore((s) => s.syncActiveThread);
@@ -329,7 +352,7 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
 }
 
 /** The review dock's tabs: the ones the active view shows (openspec `composed-views`). */
-function reviewTabsFor(view: ViewDef, ready: boolean): RightTabSpec[] {
+function reviewTabsFor(view: ViewDef, ready: boolean, hasContext: boolean): RightTabSpec[] {
   return REVIEW_TABS.flatMap(({ id, title, Panel }) =>
     view.kind === 'composed' && !view.reviewTabs.includes(id)
       ? []
@@ -339,7 +362,7 @@ function reviewTabsFor(view: ViewDef, ready: boolean): RightTabSpec[] {
             title,
             content: (
               <ErrorBoundary area={`review-${id}`}>
-                <ReviewTabPanel ready={ready} Panel={Panel} />
+                <ReviewTabPanel ready={ready} hasContext={hasContext} Panel={Panel} />
               </ErrorBoundary>
             ),
           },
@@ -519,14 +542,14 @@ export function App() {
   const hidesDesktop = hidesTools || !viewAcceptsDock(viewDef, 'desktop');
   // The rail holds only tool docks; a single view has none (the global sidebar holds the views).
   const showsToolRail = !hidesTools;
-  const toolRailVisible = isRightPaneVisible(true, hidesTools, !!effectiveId || hasSelectedProject);
-  // A view-wide dock (the factory's lanes) shows with no thread or project open.
-  const rightPaneViewWide = !!findToolDock(rightPaneTab)?.viewWide;
+  // The rail's tool docks stay whatever is selected: what is selected changes
+  // what a dock shows, never which docks are there.
+  const toolRailVisible = isRightPaneVisible(true, hidesTools);
   const rightPaneVisible =
-    reviewPaneOpen &&
-    !hidesTools &&
-    (toolRailVisible || rightPaneViewWide) &&
+    isRightPaneVisible(reviewPaneOpen, hidesTools) &&
     (!rightPaneTab || viewAcceptsDock(viewDef, rightPaneTab));
+  // Whether the review tabs have a thread with git or a project to show.
+  const reviewHasContext = activeThreadCanShowGit || hasSelectedProject;
   // The review tabs this view shows, and the sub-tab to show when the stored one is not among them.
   const reviewSubTab = reviewTabFor(
     viewDef,
@@ -538,11 +561,12 @@ export function App() {
   // is split into native dockview tabs (Changes/History/Stash/PRs/Actions/Issues). For the
   // other top-level tabs (files / activity / project-mode), we fall back to a
   // single header-less panel.
-  const useReviewTabs =
-    rightPaneVisible && rightPaneTab === 'review' && (activeThreadCanShowGit || hasSelectedProject);
+  // They stay tabs without one (an empty state inside each), so a selection
+  // change never rebuilds the pane and loses how the user arranged it.
+  const useReviewTabs = rightPaneVisible && rightPaneTab === 'review';
 
   const rightTabs: RightTabSpec[] | undefined = useReviewTabs
-    ? reviewTabsFor(viewDef, primaryViewReady)
+    ? reviewTabsFor(viewDef, primaryViewReady, reviewHasContext)
     : undefined;
 
   const singleRightPanel =

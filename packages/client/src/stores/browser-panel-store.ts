@@ -91,13 +91,12 @@ interface SentHistoryEntry {
 }
 
 interface BrowserPanelState {
-  open: boolean;
   /**
-   * Whether the panel is open, per thread (`''` = views without a thread).
-   * Switching threads restores that thread's state. In memory only.
+   * Whether the panel is open. One flag for every thread: switching threads
+   * (or grid columns) changes what the panel shows, never whether it is there.
    */
-  openByThread: Record<string, boolean>;
-  /** Thread `open` currently applies to; `undefined` until the first sync. */
+  open: boolean;
+  /** Thread the panel's session follows; `undefined` until the first sync. */
   panelThreadId: string | null | undefined;
   url: string;
   loadedUrl: string | null;
@@ -193,16 +192,9 @@ interface BrowserPanelState {
   syncActiveThread: (threadId: string | null) => void;
   /**
    * Show a thread's browser in the panel (the sidebar's browser icon): opens the
-   * panel now if that thread is the one it follows, otherwise when the thread
-   * becomes active (`syncActiveThread` restores the remembered open state).
+   * panel, which shows that thread's session once the thread is active.
    */
   showThreadBrowser: (threadId: string) => void;
-  /**
-   * A thread was just created from the compose view: it keeps the panel as the
-   * compose view had it, so sending the first message does not close the
-   * browser (and lose where the user docked it).
-   */
-  adoptComposeBrowser: (threadId: string) => void;
   /** An agent opened its thread's session — surface it if that thread is active. */
   handleAgentOpened: (sessionId: string, threadId: string, activeThreadId: string | null) => void;
   setSessionViewport: (sessionId: string, width: number, height: number) => void;
@@ -493,18 +485,6 @@ function newPanelSessionId(threadId: string | null): string {
   return `bp-session-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** `openByThread` key: the thread id, or `''` for views without a thread. */
-function threadKey(threadId: string | null | undefined): string {
-  return threadId ?? '';
-}
-
-function rememberOpen(
-  state: Pick<BrowserPanelState, 'openByThread' | 'panelThreadId'>,
-  open: boolean,
-): BrowserPanelState['openByThread'] {
-  return { ...state.openByThread, [threadKey(state.panelThreadId)]: open };
-}
-
 function urlProtocol(url: string): string {
   return url.split(':', 1)[0] || 'unknown';
 }
@@ -524,7 +504,7 @@ function panelActions(set: SetPanelState, get: GetPanelState) {
       if (opening) {
         log.info('panel opened');
         metric('browser_panel.opened', 1, { type: 'sum' });
-        set({ open: true, openByThread: rememberOpen(get(), true) });
+        set({ open: true });
         // On a thread, show its (agent-shared) session if it already has one.
         const { panelThreadId, sessionId } = get();
         if (panelThreadId && !sessionId) void get().attachThreadSession(panelThreadId);
@@ -537,7 +517,7 @@ function panelActions(set: SetPanelState, get: GetPanelState) {
       // Closing the panel tears down a panel-owned session (frames keep
       // streaming otherwise) and detaches from a thread-bound one.
       void get().closeBrowserSession();
-      set({ ...FRESH, open: false, openByThread: rememberOpen(get(), false) });
+      set({ ...FRESH, open: false });
     },
 
     setUrl: (url) => set({ url }),
@@ -744,11 +724,11 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
         return;
       }
       // Another thread: let go of this one's session (detach — never close — a
-      // thread-bound one) and restore the new thread's open/closed state.
+      // thread-bound one) and show the new thread's. The panel stays open or
+      // closed as it was: the docks do not change with the selection.
       releaseHeldSession(state);
-      const open = state.openByThread[threadKey(threadId)] ?? false;
-      set(panelStateForThread(threadId, open));
-      if (open && threadId) void get().attachThreadSession(threadId);
+      set(panelStateForThread(threadId, state.open));
+      if (state.open && threadId) void get().attachThreadSession(threadId);
     },
 
     showThreadBrowser: (threadId) => {
@@ -757,13 +737,9 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
         if (!state.open) get().togglePanel();
         return;
       }
-      set({ openByThread: { ...state.openByThread, [threadKey(threadId)]: true } });
-    },
-
-    adoptComposeBrowser: (threadId) => {
-      const state = get();
-      if (state.panelThreadId || !state.open) return;
-      set({ openByThread: { ...state.openByThread, [threadKey(threadId)]: true } });
+      // Another thread: open the panel now; it shows that thread's session
+      // when the thread becomes active (`syncActiveThread`).
+      if (!state.open) set({ open: true });
     },
 
     handleAgentOpened: (sessionId, threadId, activeThreadId) => {
@@ -776,7 +752,6 @@ function sessionLifecycleActions(set: SetPanelState, get: GetPanelState) {
         ...DETACHED,
         open: true,
         panelThreadId: threadId,
-        openByThread: { ...state.openByThread, [threadKey(threadId)]: true },
       });
       void get().attachThreadSession(threadId);
     },
@@ -897,13 +872,12 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
 
     toggleInspectActive: () => set((state) => ({ inspectActive: !state.inspectActive })),
 
-    reset: () => set({ ...FRESH, open: false, openByThread: {}, panelThreadId: undefined }),
+    reset: () => set({ ...FRESH, open: false, panelThreadId: undefined }),
   } satisfies Partial<BrowserPanelState>;
 }
 
 export const useBrowserPanelStore = create<BrowserPanelState>((set, get) => ({
   ...FRESH,
-  openByThread: {},
   panelThreadId: undefined,
   browserPanelWidth: readInitialWidth(),
   defaultModel: initialDefaults.defaultModel,

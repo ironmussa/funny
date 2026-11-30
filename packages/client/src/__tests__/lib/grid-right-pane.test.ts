@@ -21,20 +21,21 @@ describe('effectiveThreadId', () => {
 
 describe('isRightPaneVisible', () => {
   test('hidden when the review pane flag is off', () => {
-    expect(isRightPaneVisible(false, false, true)).toBe(false);
+    expect(isRightPaneVisible(false, false)).toBe(false);
   });
 
   test('visible in a view that hosts the tools (thread, grid, analytics, tests)', () => {
-    expect(isRightPaneVisible(true, false, true)).toBe(true);
+    expect(isRightPaneVisible(true, false)).toBe(true);
   });
 
-  test('hidden when there is no thread and no selected project', () => {
-    expect(isRightPaneVisible(true, false, false)).toBe(false);
+  test('does not depend on what is selected: closing a grid column keeps it', () => {
+    // No thread and no project selected: the pane stays, with an empty state.
+    expect(isRightPaneVisible(true, false)).toBe(true);
   });
 
   test('hidden under a full-screen view that takes the whole window', () => {
     // e.g. settings or workflows.
-    expect(isRightPaneVisible(true, true, true)).toBe(false);
+    expect(isRightPaneVisible(true, true)).toBe(false);
   });
 });
 

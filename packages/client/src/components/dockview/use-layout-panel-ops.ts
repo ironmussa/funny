@@ -32,6 +32,11 @@ function bottomPanelIds(api: DockviewApi): Set<string> {
   return new Set(api.panels.filter((p) => isBottomPanelId(p.id)).map((p) => p.id));
 }
 
+/** Whether a terminal panel sits in a group that also holds another dock's panels. */
+function sharesGroupWithOtherDocks(panel: IDockviewPanel): boolean {
+  return panel.group.panels.some((p) => !isBottomPanelId(p.id));
+}
+
 /**
  * Close the bottom panels that are no longer wanted, marking each as closed by
  * us so the close does not bounce back to the store.
@@ -210,7 +215,8 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
   const collapseBottomPane = useCallback(
     (api: DockviewApi) => {
       const p = api.panels.find((panel) => isBottomPanelId(panel.id));
-      if (!p) return;
+      // A terminal the user docked into another group: that group is not ours to size.
+      if (!p || sharesGroupWithOtherDocks(p)) return;
       const currentHeight = getCurrentBottomHeight(api);
       if (currentHeight) writeStoredSize(STORAGE_KEY_BOTTOM_HEIGHT, currentHeight);
       p.group.api.setConstraints({
@@ -225,7 +231,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
   const expandBottomPane = useCallback(
     (api: DockviewApi) => {
       const p = api.panels.find((panel) => isBottomPanelId(panel.id));
-      if (!p) return;
+      if (!p || sharesGroupWithOtherDocks(p)) return;
       const nextHeight =
         readStoredSize(STORAGE_KEY_BOTTOM_HEIGHT) ?? initialBottomHeightRef.current;
       p.group.api.setConstraints({
@@ -237,13 +243,6 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     [initialBottomHeightRef],
   );
 
-  const removeBottomPanels = useCallback((api: DockviewApi) => {
-    for (const p of api.panels.filter((x) => isBottomPanelId(x.id))) {
-      suppressCloseRef.current.add(p.id);
-      p.api.close();
-    }
-  }, []);
-
   /** Sync dockview's bottom panels to match `bottomTabs` exactly, doing
    *  incremental add/remove so existing tabs (and their xterm state) survive. */
   const syncBottomPanels = useCallback(
@@ -251,9 +250,10 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
       const desired = bottomTabsRef.current ?? [];
       const existingIds = bottomPanelIds(api);
       const desiredIds = new Set(desired.map((t) => bottomPanelId(t.id)));
-      closeBottomPanelsNotIn(api, existingIds, desiredIds, suppressCloseRef.current);
 
-      // Add panels that are wanted but missing.
+      // Add the panels that are wanted but missing BEFORE closing the stale
+      // ones (another project's terminals): they join the group the stale ones
+      // are in, so the terminal group keeps the place the user gave it.
       for (const tab of desired) {
         const id = bottomPanelId(tab.id);
         if (!existingIds.has(id)) {
@@ -265,6 +265,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
           }
         }
       }
+      closeBottomPanelsNotIn(api, existingIds, desiredIds, suppressCloseRef.current);
 
       // Activate the requested tab.
       const wantedActive = activeBottomTabRef.current;
@@ -286,7 +287,6 @@ export function useLayoutPanelOps(refs: LayoutPropRefs, right: ReactNode | undef
     ...sideDocks,
     collapseBottomPane,
     expandBottomPane,
-    removeBottomPanels,
     syncBottomPanels,
   };
 }

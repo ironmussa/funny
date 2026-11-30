@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi, mock } from 'bun:test';
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 import { DockviewLayout } from '@/components/DockviewLayout';
 
@@ -197,4 +197,41 @@ test('a browser nested in the review group goes back there when it reopens', asy
   await waitFor(() => expect(screen.queryByText('Browser')).toBeNull(), WAIT);
   rerender(<Workspace browserOpen />);
   await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Browser']), WAIT);
+}, 20_000);
+
+test('the terminal group keeps its place when the selection has no terminals', async () => {
+  const terminal = (id: string) => ({
+    id,
+    title: `Terminal ${id}`,
+    content: <div>shell {id}</div>,
+  });
+  function Workspace({
+    tabs,
+    open,
+  }: {
+    tabs: { id: string; title: string; content: ReactNode }[];
+    open: boolean;
+  }) {
+    return (
+      <DockviewLayout
+        left={<div>Sidebar</div>}
+        center={<div>Thread content</div>}
+        bottomTabs={tabs}
+        activeBottomTab={tabs[0]?.id}
+        bottomPaneOpen={open}
+      />
+    );
+  }
+  const { rerender } = render(<Workspace tabs={[terminal('a')]} open />);
+  expect(await screen.findByText('Terminal a', {}, WAIT)).toBeVisible();
+  const group = screen.getByText('Terminal a').closest('.dv-groupview');
+  expect(group).not.toBeNull();
+
+  // A grid column of a project with no terminals: the group is hidden, not removed.
+  rerender(<Workspace tabs={[]} open={false} />);
+  // Then a column of a project with a terminal: its tab joins the same group.
+  rerender(<Workspace tabs={[terminal('b')]} open />);
+  await waitFor(() => expect(screen.getByText('Terminal b')).toBeVisible(), WAIT);
+  expect(screen.getByText('Terminal b').closest('.dv-groupview')).toBe(group);
+  expect(screen.queryByText('Terminal a')).toBeNull();
 }, 20_000);

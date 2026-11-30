@@ -569,7 +569,8 @@
       "issues_other": "{{count}} issues",
       "runs_one": "{{count}} execução",
       "runs_other": "{{count}} execuções"
-    }
+    },
+    "noContext": "Selecione um thread ou um projeto para ver suas alterações"
   },
   "newThread": {
     "title": "Nova Thread",

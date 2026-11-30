@@ -575,7 +575,8 @@
       "issues_other": "{{count}} issues",
       "runs_one": "{{count}} ejecución",
       "runs_other": "{{count}} ejecuciones"
-    }
+    },
+    "noContext": "Selecciona un hilo o un proyecto para ver sus cambios"
   },
   "newThread": {
     "title": "Nuevo Hilo",

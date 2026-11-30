@@ -577,7 +577,8 @@
       "issues_other": "{{count}} issues",
       "runs_one": "{{count}} run",
       "runs_other": "{{count}} runs"
-    }
+    },
+    "noContext": "Select a thread or a project to see its changes"
   },
   "newThread": {
     "title": "New Thread",

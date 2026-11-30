@@ -124,8 +124,8 @@ describe('browser panel thread sessions', () => {
   test('switching to a thread with the panel open detaches the old session and probes the new one', async () => {
     store().syncActiveThread('t2');
     store().togglePanel();
+    // The panel stays open: switching attaches the new thread's session.
     store().syncActiveThread('t1');
-    store().togglePanel();
     await waitFor(() => expect(mocks.open).toHaveBeenLastCalledWith('thread:t1', ''));
     store().syncActiveThread('t2');
     await waitFor(() => expect(mocks.open).toHaveBeenLastCalledWith('thread:t2', ''));
@@ -134,41 +134,37 @@ describe('browser panel thread sessions', () => {
     expect(store().sessionId).toBe('thread:t2');
   });
 
-  test('the panel remembers open or closed per thread', async () => {
+  test('the panel stays open or closed across threads; only its session changes', async () => {
     store().syncActiveThread('t1');
     store().togglePanel();
     expect(store().open).toBe(true);
 
     store().syncActiveThread('t2');
-    expect(store().open).toBe(false);
-    expect(store().sessionId).toBeNull();
-    await waitFor(() => expect(mocks.close).toHaveBeenCalledWith('thread:t1', 'detach'));
-
-    store().syncActiveThread('t1');
     expect(store().open).toBe(true);
-    await waitFor(() => expect(mocks.open).toHaveBeenLastCalledWith('thread:t1', ''));
+    await waitFor(() => expect(mocks.close).toHaveBeenCalledWith('thread:t1', 'detach'));
+    await waitFor(() => expect(mocks.open).toHaveBeenLastCalledWith('thread:t2', ''));
 
     store().closePanel();
-    store().syncActiveThread('t2');
     store().syncActiveThread('t1');
+    expect(store().open).toBe(false);
+    store().syncActiveThread('t2');
     expect(store().open).toBe(false);
   });
 
-  test('views without a thread keep their own panel state', () => {
+  test('views without a thread share the same open state', () => {
     store().syncActiveThread(null);
     store().togglePanel();
     store().syncActiveThread('t1');
-    expect(store().open).toBe(false);
+    expect(store().open).toBe(true);
     store().syncActiveThread(null);
     expect(store().open).toBe(true);
   });
 
-  test('agent-opened marks that thread open for later switches', async () => {
+  test('an agent opening its browser opens the panel, which then stays open', async () => {
     store().syncActiveThread('t1');
     store().handleAgentOpened('thread:t1', 't1', 't1');
+    expect(store().open).toBe(true);
     store().syncActiveThread('t2');
-    expect(store().open).toBe(false);
-    store().syncActiveThread('t1');
     expect(store().open).toBe(true);
   });
 
@@ -277,11 +273,10 @@ describe('browser panel thread sessions', () => {
     expect(store().tool).toBe('browse');
   });
   describe('showThreadBrowser (sidebar browser icon)', () => {
-    test('on another thread, the panel opens with that thread when it becomes active', async () => {
+    test('on another thread, the panel opens and shows that thread once it is active', async () => {
       store().syncActiveThread('t2');
       store().showThreadBrowser('t1');
-      // The panel keeps following t2 until the user is on t1.
-      expect(store().open).toBe(false);
+      expect(store().open).toBe(true);
 
       store().syncActiveThread('t1');
       expect(store().open).toBe(true);
@@ -306,23 +301,12 @@ describe('browser panel thread sessions', () => {
     test('keeps the browser open that the compose view had open', () => {
       store().syncActiveThread(null);
       store().togglePanel();
-      expect(store().open).toBe(true);
-      store().adoptComposeBrowser('t-new');
       store().syncActiveThread('t-new');
       expect(store().open).toBe(true);
     });
 
     test('leaves it closed when the compose view had it closed', () => {
       store().syncActiveThread(null);
-      store().adoptComposeBrowser('t-new');
-      store().syncActiveThread('t-new');
-      expect(store().open).toBe(false);
-    });
-
-    test("does not move another thread's browser to the new thread", () => {
-      store().syncActiveThread('t1');
-      store().togglePanel();
-      store().adoptComposeBrowser('t-new');
       store().syncActiveThread('t-new');
       expect(store().open).toBe(false);
     });

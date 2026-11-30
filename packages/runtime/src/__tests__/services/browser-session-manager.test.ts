@@ -84,7 +84,7 @@ describe('BrowserSessionManager lifecycle', () => {
     expect(s.panelAttached).toBe(false);
   });
 
-  test('thread-bound session closes after the idle timeout', () => {
+  test('with no panel, a thread session closes 5 minutes after its last use', () => {
     addSession({
       sessionId: 'thread:t1',
       threadId: 't1',
@@ -93,8 +93,100 @@ describe('BrowserSessionManager lifecycle', () => {
       lastHeartbeat: 0,
       lastAgentActivity: 0,
     });
-    browserSessionManager.reap(16 * MIN);
+    browserSessionManager.reap(4 * MIN);
+    expect(close).not.toHaveBeenCalled();
+    browserSessionManager.reap(6 * MIN);
     expect(close).toHaveBeenCalledWith('thread:t1', 'idle');
+  });
+
+  test('with no panel, the moment the panel went away counts as the last use', () => {
+    addSession({
+      sessionId: 'thread:t1',
+      threadId: 't1',
+      owner: 'thread',
+      panelAttached: false,
+      lastHeartbeat: 20 * MIN,
+      lastAgentActivity: 0,
+    });
+    browserSessionManager.reap(24 * MIN);
+    expect(close).not.toHaveBeenCalled();
+    browserSessionManager.reap(26 * MIN);
+    expect(close).toHaveBeenCalledWith('thread:t1', 'idle');
+  });
+
+  describe('while a panel shows the session', () => {
+    const watched = (over: Partial<BrowserSession> = {}) =>
+      addSession({
+        sessionId: 'thread:t1',
+        threadId: 't1',
+        owner: 'thread',
+        panelAttached: true,
+        // The panel's heartbeat is fresh at every reap below.
+        lastHeartbeat: 60 * MIN,
+        lastAgentActivity: 0,
+        ...over,
+      });
+
+    test('an open panel alone does not keep it: it closes after 30 unused minutes', () => {
+      watched();
+      browserSessionManager.reap(29 * MIN);
+      expect(close).not.toHaveBeenCalled();
+      browserSessionManager.reap(31 * MIN);
+      expect(close).toHaveBeenCalledWith('thread:t1', 'idle');
+    });
+
+    test('the user acting on the page keeps it open', () => {
+      watched({ lastUserActivity: 20 * MIN });
+      browserSessionManager.reap(31 * MIN);
+      expect(close).not.toHaveBeenCalled();
+    });
+
+    test('the agent using it keeps it open', () => {
+      watched({ lastAgentActivity: 20 * MIN });
+      browserSessionManager.reap(31 * MIN);
+      expect(close).not.toHaveBeenCalled();
+    });
+  });
+
+  test('a running agent keeps its browser, and the idle time starts when it stops', () => {
+    addSession({
+      sessionId: 'thread:t1',
+      threadId: 't1',
+      owner: 'thread',
+      panelAttached: false,
+      lastHeartbeat: 0,
+      lastAgentActivity: 0,
+    });
+    let running = true;
+    const restore = manager['agentRunning'];
+    manager['agentRunning'] = (threadId) => running && threadId === 't1';
+    try {
+      browserSessionManager.reap(60 * MIN);
+      expect(close).not.toHaveBeenCalled();
+      running = false;
+      browserSessionManager.reap(64 * MIN);
+      expect(close).not.toHaveBeenCalled();
+      browserSessionManager.reap(66 * MIN);
+      expect(close).toHaveBeenCalledWith('thread:t1', 'idle');
+    } finally {
+      manager['agentRunning'] = restore;
+    }
+  });
+
+  test('input from the panel counts as the user acting on the page', async () => {
+    const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
+    s.chromeSession = stubChromeSession({ dispatchMouseEvent: vi.fn() });
+    await browserSessionManager.dispatchInput('u1', 'thread:t1', {
+      sessionId: 'thread:t1',
+      kind: 'mouseDown',
+      x: 1,
+      y: 1,
+    });
+    expect(s.lastUserActivity).toBeGreaterThan(0);
+    // The panel's heartbeat is not use.
+    const before = s.lastUserActivity;
+    browserSessionManager.heartbeat('u1', 'thread:t1');
+    expect(s.lastUserActivity).toBe(before);
   });
 
   test('recent agent activity keeps a thread session open', () => {
@@ -104,7 +196,7 @@ describe('BrowserSessionManager lifecycle', () => {
       owner: 'thread',
       panelAttached: false,
       lastHeartbeat: 0,
-      lastAgentActivity: 10 * MIN,
+      lastAgentActivity: 12 * MIN,
     });
     browserSessionManager.reap(16 * MIN);
     expect(close).not.toHaveBeenCalled();

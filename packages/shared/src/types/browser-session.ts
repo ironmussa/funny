@@ -310,7 +310,10 @@ export type BrowserSessionClosedReason =
   | 'error'
   | 'runner_shutdown'
   | 'too_many_sessions'
-  /** Thread-bound session left unused (no agent calls, no panel) too long. */
+  /**
+   * Thread-bound session closed on its own: its thread's agent had stopped and
+   * nobody used it (no agent call, no user action on the page) for too long.
+   */
   | 'idle'
   /** The session's thread was deleted or archived. */
   | 'thread_deleted'

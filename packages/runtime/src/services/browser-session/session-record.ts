@@ -27,8 +27,6 @@ export const BASE_PORT = 9300; // test-runner uses 9223; keep us out of that ran
 export const MAX_SESSIONS = 8; // tabs per runner
 export const HEARTBEAT_INTERVAL_MS = 30_000;
 export const HEARTBEAT_TIMEOUT_MS = 90_000;
-/** Thread-bound sessions with no agent call and no panel for this long close. */
-export const THREAD_IDLE_TIMEOUT_MS = 15 * 60_000;
 /** Keep Chromium warm briefly after its last tab closes. */
 export const HOST_GRACE_MS = 30_000;
 // Keep in sync with packages/client/src/lib/browser-session-viewport.ts
@@ -88,6 +86,8 @@ export interface BrowserSession {
   lastHeartbeat: number;
   panelAttached: boolean;
   lastAgentActivity: number;
+  /** When the user last acted on the page from the panel (navigation, input). */
+  lastUserActivity: number;
   controller: BrowserController;
   /** Page audio is held muted until the user unmutes it (see `page-audio.ts`). */
   audioMuted: boolean;
@@ -142,6 +142,7 @@ export function newSessionRecord(init: {
     lastHeartbeat: now,
     panelAttached: init.origin === 'panel',
     lastAgentActivity: init.origin === 'agent' ? now : 0,
+    lastUserActivity: init.origin === 'panel' ? now : 0,
     controller: 'agent',
     audioMuted: true,
     refs: new RefGenerations(),

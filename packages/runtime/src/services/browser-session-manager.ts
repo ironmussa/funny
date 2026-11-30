@@ -12,7 +12,9 @@
  *     panel or after the heartbeat times out;
  *   - thread-bound — id `thread:<threadId>`, opened by the agent or by the
  *     panel on a thread; survives panel close and agent turns, and closes on
- *     explicit close, idle timeout, thread deletion or runner shutdown.
+ *     explicit close, thread deletion or archive, runner shutdown, or on its
+ *     own once the thread's agent stopped and nobody used it for a while
+ *     (the rules are in browser-session/idle-rules.ts).
  *
  * Runtime log level override:
  *   __funnyLog.setNamespaceLevel('browser-session', 'debug')
@@ -46,6 +48,7 @@ import {
 } from './browser-automation/browser-host.js';
 import { applyPageAudio, installPageAudio } from './browser-automation/page-audio.js';
 import { BrowserHostPool } from './browser-session/host-pool.js';
+import { closesAsIdle, threadAgentRunning } from './browser-session/idle-rules.js';
 import { inspectAtExpression, inspectRectExpression } from './browser-session/inspect-scripts.js';
 import { PANEL_INPUT, panelViewportSize } from './browser-session/panel-input.js';
 import {
@@ -58,7 +61,6 @@ import {
   MAX_SESSIONS,
   newSessionRecord,
   NS,
-  THREAD_IDLE_TIMEOUT_MS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
   type BrowserController,
@@ -86,6 +88,8 @@ class BrowserSessionManager {
       Array.from(this.sessions.values()).some((s) => s.userId === userId),
   });
   private reaperTimer: ReturnType<typeof setInterval> | null = null;
+  /** Whether a thread's agent runs now: its browser never closes as idle meanwhile. */
+  private agentRunning = threadAgentRunning;
 
   private emit<T extends BrowserSessionWSEvent['type']>(
     s: { userId: string; threadId: string | null },
@@ -191,11 +195,7 @@ class BrowserSessionManager {
         });
         s.panelAttached = false;
       }
-      const lastUse = Math.max(s.lastAgentActivity, s.lastHeartbeat);
-      if (!s.panelAttached && now - lastUse > THREAD_IDLE_TIMEOUT_MS) {
-        log.info('Closing idle thread browser session', { namespace: NS, sessionId: s.sessionId });
-        this.closeAndLog(s.sessionId, 'idle');
-      }
+      if (closesAsIdle(s, now, this.agentRunning)) this.closeAndLog(s.sessionId, 'idle');
     }
   }
 
@@ -657,6 +657,7 @@ class BrowserSessionManager {
     // The page's own URL, after redirects (the navigation already reported it).
     this.setUrl(s, s.tab.page.url() || url);
     s.lastHeartbeat = Date.now();
+    s.lastUserActivity = s.lastHeartbeat;
   }
 
   /**
@@ -672,6 +673,7 @@ class BrowserSessionManager {
   ): Promise<boolean> {
     const s = this.requireOwned(userId, sessionId);
     s.lastHeartbeat = Date.now();
+    s.lastUserActivity = s.lastHeartbeat;
     if (action === 'back') return chromeOf(s).goHistory(-1);
     if (action === 'forward') return chromeOf(s).goHistory(1);
     if (action === 'reload') {
@@ -706,6 +708,7 @@ class BrowserSessionManager {
       return;
     }
     s.lastHeartbeat = Date.now();
+    s.lastUserActivity = s.lastHeartbeat;
     // Control and dialog answers bypass the queue: an action blocked behind a
     // dialog would otherwise wait for its own answer.
     if (input.kind === 'takeControl' || input.kind === 'releaseControl') {

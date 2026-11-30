@@ -14,6 +14,7 @@ import type { FailingCheck, IntegrationProvider } from '@funny/core/github-app';
 
 import type { FactoryBatch, FactoryBatchResult } from './factory-batches.js';
 import type {
+  MemberHold,
   MemberVerdict,
   MergeQueue,
   MergeQueueDeps,
@@ -77,24 +78,36 @@ export async function eligible(
   for (const member of members) {
     const hold = await deps.hold(member);
     if (hold?.kind === 'not-ready' && member.holder === null) {
-      for (const each of members) {
-        decide(progress, each, {
-          kind: 'requeued',
-          why: each === member ? hold.why : `the batch's leader is not ready: ${hold.why}`,
-        });
-      }
+      requeueForLeader(progress, members, member, hold.why);
       return [];
     }
-    if (!hold) kept.push(member);
-    else if (hold.kind === 'not-ready')
-      decide(progress, member, { kind: 'requeued', why: hold.why });
-    else {
-      const held: Extract<MemberVerdict, { kind: 'held' }> = { kind: 'held', reason: hold.reason };
-      if (hold.holdReason) held.holdReason = hold.holdReason;
-      decide(progress, member, held);
-    }
+    if (hold) decide(progress, member, verdictOfHold(hold));
+    else kept.push(member);
   }
   return kept;
+}
+
+/** A leader that is not ready: it and every member wait again. */
+function requeueForLeader(
+  progress: Progress,
+  members: QueueMember[],
+  leader: QueueMember,
+  why: string,
+): void {
+  for (const each of members) {
+    decide(progress, each, {
+      kind: 'requeued',
+      why: each === leader ? why : `the batch's leader is not ready: ${why}`,
+    });
+  }
+}
+
+/** The batch's verdict on a member the gate did not let through. */
+function verdictOfHold(hold: NonNullable<MemberHold>): MemberVerdict {
+  if (hold.kind === 'not-ready') return { kind: 'requeued', why: hold.why };
+  const held: Extract<MemberVerdict, { kind: 'held' }> = { kind: 'held', reason: hold.reason };
+  if (hold.holdReason) held.holdReason = hold.holdReason;
+  return held;
 }
 
 /** A batch row for the members; a stale one left by a stopped server is ended first. */

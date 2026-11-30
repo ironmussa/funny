@@ -14,7 +14,10 @@
 
 import { sleep as interruptibleSleep } from '@funny/shared/async';
 // What a run stores of a proof is the contract's shape (`RegressionProofRecord` in `runs`).
-import type { FactoryRegressionProof as RegressionProofRecord } from '@funny/shared/contracts/factory';
+import {
+  factoryRegressionProofSchema,
+  type FactoryRegressionProof as RegressionProofRecord,
+} from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
@@ -53,16 +56,19 @@ const PROOF_OFFLINE_GRACE_MS = 180_000;
 import { RUNNER_UNAVAILABLE_PREFIX, type RegressionProofJobBody } from '../runner-jobs/index.js';
 
 /** The runner's proof result (`ProofResult` of the runtime). */
-const PROOF_RESULT = z.object({
-  verdict: z.enum(['pass', 'fail', 'skipped']),
-  failureKind: z.enum(['test', 'environment']).optional(),
-  headSha: z.string().optional(),
-  finding: z.string().optional(),
-  files: z.array(z.string()).optional(),
-  commands: z.array(z.string()).optional(),
-  baseSha: z.string().optional(),
-  outputTail: z.string().optional(),
-});
+const PROOF_RESULT = factoryRegressionProofSchema
+  .pick({
+    verdict: true,
+    finding: true,
+    files: true,
+    commands: true,
+    baseSha: true,
+    outputTail: true,
+  })
+  .extend({
+    failureKind: z.enum(['test', 'environment']).optional(),
+    headSha: z.string().optional(),
+  });
 export type ProofResultBody = z.infer<typeof PROOF_RESULT>;
 
 export type ProofRun =

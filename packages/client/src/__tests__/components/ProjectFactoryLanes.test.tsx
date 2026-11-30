@@ -62,12 +62,21 @@ mock.module('@/components/ui/toast', () => ({
 }));
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
-    t: (_k: string, fallback?: string, vars?: Record<string, unknown>) =>
-      (fallback ?? _k).replace(/\{\{(\w+)\}\}/g, (_m, name) => String(vars?.[name] ?? '')),
+    // Both call shapes: t(key, fallback, vars) and t(key, { defaultValue, ...vars }).
+    t: (
+      key: string,
+      second?: string | Record<string, unknown>,
+      third?: Record<string, unknown>,
+    ) => {
+      const vars = typeof second === 'object' ? second : third;
+      const text = typeof second === 'string' ? second : String(second?.defaultValue ?? key);
+      return text.replace(/\{\{(\w+)\}\}/g, (_m, name) => String(vars?.[name] ?? ''));
+    },
   }),
 }));
 
 import { ProjectFactoryLanes } from '@/components/general-settings-project/ProjectFactoryLanes';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const lane = (over: Partial<FactoryLane> = {}): FactoryLane => ({
   id: 'lane-1',
@@ -218,6 +227,8 @@ describe('ProjectFactoryLanes', () => {
         rowKey="k1"
         onSave={vi.fn()}
       />,
+      // The PR chips carry a tooltip.
+      { wrapper: TooltipProvider },
     );
 
     expect(screen.getByTestId('settings-factory-lane-label-prefix')).toBeDisabled();
@@ -241,11 +252,11 @@ describe('ProjectFactoryLanes', () => {
     expect(screen.getByTestId('settings-factory-lane-sync-error-billing')).toHaveTextContent(
       'Merge commits are disabled on this repository',
     );
-    expect(screen.getByTestId('settings-factory-lane-sync-pr-billing')).toHaveAttribute(
+    expect(screen.getByTestId('settings-factory-lane-sync-pr-billing-external')).toHaveAttribute(
       'href',
       'https://github.com/org/repo/pull/19',
     );
-    expect(screen.getByTestId('settings-factory-lane-finish-pr-billing')).toHaveAttribute(
+    expect(screen.getByTestId('settings-factory-lane-finish-pr-billing-external')).toHaveAttribute(
       'href',
       'https://github.com/org/repo/pull/42',
     );

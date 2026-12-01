@@ -1,6 +1,7 @@
 import { GitBranch } from 'lucide-react';
 
 import { badgeVariants } from '@/components/ui/badge';
+import { HighlightText } from '@/components/ui/highlight-text';
 import { contrastText, darkenHex } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { branchColor } from '@/lib/graph-colors';
@@ -28,6 +29,8 @@ interface BranchBadgeProps {
    */
   tooltip?: boolean;
   className?: string;
+  /** A list filter's query: the matching part of the name is marked. */
+  query?: string;
   'data-testid'?: string;
 }
 
@@ -115,6 +118,7 @@ export function BranchBadge({
   highlightLabel,
   tooltip = true,
   className,
+  query,
   'data-testid': testId = 'branch-badge',
 }: BranchBadgeProps) {
   const s = sizeStyles[size];
@@ -145,7 +149,7 @@ export function BranchBadge({
       data-highlighted={highlighted || undefined}
     >
       <GitBranch className={cn(s.icon, 'shrink-0')} aria-hidden="true" />
-      <span className="truncate">{branch}</span>
+      <HighlightText text={branch} query={query} className="truncate" />
       {label && <span className="sr-only">{label}</span>}
     </span>
   );

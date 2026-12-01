@@ -458,6 +458,7 @@
         "typescript-eslint-typescript": "npm:typescript@5.9.3",
       },
       "optionalDependencies": {
+        "agent-desktop": "^1.4.0",
         "node-pty": "^1.1.0",
         "playwright": "^1.61.0",
       },
@@ -580,6 +581,13 @@
       },
     },
   },
+  "trustedDependencies": [
+    "esbuild",
+    "node-pty",
+    "agent-desktop",
+    "lefthook",
+    "@bufbuild/buf",
+  ],
   "patchedDependencies": {
     "dockview-core@8.3.1": "patches/dockview-core@8.3.1.patch",
   },
@@ -2080,6 +2088,8 @@
     "acorn-jsx": ["acorn-jsx@5.3.2", "", { "peerDependencies": { "acorn": "^6.0.0 || ^7.0.0 || ^8.0.0" } }, "sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ=="],
 
     "agent-base": ["agent-base@7.1.4", "", {}, "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ=="],
+
+    "agent-desktop": ["agent-desktop@1.4.0", "", { "os": [ "linux", "win32", "darwin", ], "cpu": [ "x64", "arm64", ], "hasInstallScript": true, "bin": { "agent-desktop": "bin/agent-desktop" } }, "sha512-Etg1Djy8Ii+oSebkFtuGPi4IQpgpuI/KJYffl/un4pMJVo79NqEZ+wIzYudQGHyzUjLfzkSUbl/LSnbQpmYKlg=="],
 
     "agent-install": ["agent-install@0.0.5", "", { "dependencies": { "@iarna/toml": "^2.2.5", "commander": "^14.0.0", "jsonc-parser": "^3.3.1", "picocolors": "^1.1.1", "prompts": "^2.4.2", "yaml": "^2.8.3" }, "bin": { "agent-install": "bin/agent-install.mjs" } }, "sha512-nHlms9BkP8ZiY79HrwCGiA2DcNaXrAaJrCM/BEqQ7MEsSKyCk+2A76xPGylIfASZSZE0SaU3T0bNSg4rBPIJAQ=="],
 

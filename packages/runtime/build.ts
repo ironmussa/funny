@@ -46,6 +46,8 @@ const result = await Bun.build({
     // It's only used in pty-helper.mjs which runs under Node.js.
     // Listed here just in case any transitive import pulls it in.
     'node-pty',
+    // Optional native CLI: desktop-cli.ts finds its binary in the package's bin/ at runtime.
+    'agent-desktop',
   ],
   minify: false, // Keep readable for debugging production issues
   sourcemap: 'external', // Generate .js.map alongside the bundle

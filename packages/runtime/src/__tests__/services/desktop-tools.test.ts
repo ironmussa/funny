@@ -16,7 +16,15 @@ import {
   test,
   vi,
 } from 'bun:test';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -33,6 +41,7 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser } }))
 import { stopAgentMcpHttp } from '../../services/agent-mcp-http.js';
 import { withDesktopMcpServer } from '../../services/agent-startup/agent-profile.js';
 import {
+  bundledBinary,
   envelopeError,
   parseEnvelope,
   resetDesktopBinary,
@@ -231,6 +240,34 @@ esac
     await desktopSnapshot(ctx, { app: 'calc' });
     await desktopAct(ctx, { action: 'press', keys: 'ctrl+q', app: '--force' });
     expect(readFileSync(callLog, 'utf8')).not.toContain('--force');
+  });
+});
+
+describe('the agent-desktop installed with funny', () => {
+  let dir: string;
+  const native = `agent-desktop-${process.platform}-${process.arch}${
+    process.platform === 'win32' ? '.exe' : ''
+  }`;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'desktop-pkg-'));
+    mkdirSync(join(dir, 'bin'));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("runs this platform's native binary, not the package's Node launcher", () => {
+    writeFileSync(join(dir, 'bin', 'agent-desktop'), '#!/usr/bin/env node\n');
+    writeFileSync(join(dir, 'bin', native), '');
+    expect(bundledBinary(dir)).toBe(realpathSync(join(dir, 'bin', native)));
+  });
+
+  test('none when the package has no binary for this platform, or is not installed', () => {
+    writeFileSync(join(dir, 'bin', 'agent-desktop'), '#!/usr/bin/env node\n');
+    expect(bundledBinary(dir)).toBeNull();
+    expect(bundledBinary(null)).toBeNull();
   });
 });
 

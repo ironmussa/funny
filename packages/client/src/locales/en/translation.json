@@ -712,7 +712,7 @@
     "desktopToolsAvailable": "Available on your runner: {{detail}}.",
     "desktopToolsChecking": "Checking your runner…",
     "desktopToolsUnknown": "Could not ask your runner whether it can use the desktop.",
-    "desktopToolsNotInstalled": "Not available: agent-desktop is not installed on your runner (npm install -g agent-desktop).",
+    "desktopToolsNotInstalled": "Not available: agent-desktop is not installed on your runner. It comes with funny as an optional dependency: reinstall funny, or run bun add -g --trust agent-desktop.",
     "desktopToolsNoSession": "Not available: your runner is not running inside a graphical session.",
     "desktopToolsNoAccessibility": "Not available: the desktop's accessibility service did not answer on your runner.",
     "desktopFrames": "Show my screen in the desktop panel",

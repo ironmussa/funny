@@ -10,12 +10,14 @@
  * (AT-SPI on Linux, AX on macOS, UI Automation on Windows) and acts on its
  * elements by ref; it never needs screenshots.
  *
- * The binary is `FUNNY_AGENT_DESKTOP_BIN`, else `agent-desktop` on `PATH`.
- * On Windows npm installs a `.cmd` shim that a spawn cannot run without a
- * shell, so the native `.exe` beside the package's launcher is used instead.
+ * The binary is `FUNNY_AGENT_DESKTOP_BIN`, else the copy installed with funny
+ * (`agent-desktop` is an optional dependency of the runtime, the version its
+ * schemas are tested with), else `agent-desktop` on `PATH`. On Windows a
+ * global install puts a `.cmd` shim on `PATH` that a spawn cannot run without
+ * a shell, so the native `.exe` beside the package's launcher is used instead.
  */
 
-import { existsSync, realpathSync } from 'fs';
+import { accessSync, constants, existsSync, realpathSync } from 'fs';
 import { dirname, join } from 'path';
 
 import { execute } from '@funny/core/git';
@@ -63,6 +65,8 @@ export function resetDesktopBinary(): void {
 function findBinary(): string | null {
   const configured = process.env.FUNNY_AGENT_DESKTOP_BIN;
   if (configured) return existsSync(configured) ? configured : null;
+  const bundled = bundledBinary(bundledPackageDir());
+  if (bundled) return bundled;
   const found = Bun.which('agent-desktop');
   if (!found) return null;
   if (process.platform !== 'win32' || !/\.(cmd|ps1)$/i.test(found)) {
@@ -71,6 +75,47 @@ function findBinary(): string | null {
   }
   const exe = join(dirname(found), 'node_modules', 'agent-desktop', 'bin', 'agent-desktop.exe');
   return existsSync(exe) ? exe : null;
+}
+
+/** The directory of the `agent-desktop` package installed with the runtime, or null. */
+function bundledPackageDir(): string | null {
+  try {
+    return dirname(Bun.resolveSync('agent-desktop/package.json', import.meta.dir));
+  } catch {
+    // The optional dependency is not installed (or not for this platform).
+    return null;
+  }
+}
+
+/**
+ * The package's native binary for this platform: `bin/agent-desktop-<platform>-<arch>`
+ * (`.exe` on Windows). Its own launcher is a Node script (about 125 ms per call),
+ * so it is spawned only on Linux / macOS when the native binary is not
+ * executable: a package manager that did not trust the package skipped the
+ * postinstall that sets the bit, and the launcher sets it itself.
+ */
+export function bundledBinary(packageDir: string | null): string | null {
+  if (!packageDir) return null;
+  const win = process.platform === 'win32';
+  const native = join(
+    packageDir,
+    'bin',
+    `agent-desktop-${process.platform}-${process.arch}${win ? '.exe' : ''}`,
+  );
+  if (!existsSync(native)) return null;
+  // Keep the binary where it is: the Linux clipboard helper must sit beside it.
+  if (win || isExecutable(native)) return realpathOr(native);
+  const launcher = join(packageDir, 'bin', 'agent-desktop');
+  return isExecutable(launcher) ? launcher : null;
+}
+
+function isExecutable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function realpathOr(path: string): string {

@@ -710,7 +710,7 @@
     "desktopToolsAvailable": "Disponible en tu runner: {{detail}}.",
     "desktopToolsChecking": "Consultando tu runner…",
     "desktopToolsUnknown": "No se pudo preguntar a tu runner si puede usar el escritorio.",
-    "desktopToolsNotInstalled": "No disponible: agent-desktop no está instalado en tu runner (npm install -g agent-desktop).",
+    "desktopToolsNotInstalled": "No disponible: agent-desktop no está instalado en tu runner. Viene con funny como dependencia opcional: reinstala funny o ejecuta bun add -g --trust agent-desktop.",
     "desktopToolsNoSession": "No disponible: tu runner no corre dentro de una sesión gráfica.",
     "desktopToolsNoAccessibility": "No disponible: el servicio de accesibilidad del escritorio no respondió en tu runner.",
     "desktopFrames": "Mostrar mi pantalla en el panel de escritorio",

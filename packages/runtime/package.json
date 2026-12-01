@@ -93,6 +93,7 @@
     "typescript-eslint-typescript": "npm:typescript@5.9.3"
   },
   "optionalDependencies": {
+    "agent-desktop": "^1.4.0",
     "node-pty": "^1.1.0",
     "playwright": "^1.61.0"
   },

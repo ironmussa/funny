@@ -8,8 +8,15 @@ need focus. Linux (GNOME, X11 and Wayland) is the platform tested so far.
 
 ## Turning it on
 
-- Install the CLI on the runner: `npm install -g agent-desktop` (or set
-  `FUNNY_AGENT_DESKTOP_BIN`). On Windows the native `.exe` is used, never npm's `.cmd` shim.
+- The CLI comes with funny: `agent-desktop` is an optional dependency of `packages/runtime`
+  (pinned to the version the schemas are tested with) and is in the root `trustedDependencies`,
+  so `bun install` runs its postinstall. That list replaces bun's default allowlist, so it also
+  names the packages bun trusted by default (`@bufbuild/buf`, `esbuild`, `lefthook`, `node-pty`).
+  The runner looks for the binary in this order (`findBinary` in `desktop-cli.ts`):
+  `FUNNY_AGENT_DESKTOP_BIN`, then the installed package's native
+  `bin/agent-desktop-<platform>-<arch>` (`.exe` on Windows; never its Node launcher), then
+  `agent-desktop` on `PATH` (e.g. `bun add -g --trust agent-desktop`). On Windows the native
+  `.exe` is used, never a package manager's `.cmd` shim.
 - Run the runner inside the user's graphical session (Linux needs `DISPLAY` /
   `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS` and the AT-SPI bus).
 - Each user turns it on for their own agents in **Preferences › General › Let agents use my

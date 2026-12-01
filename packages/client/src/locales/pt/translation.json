@@ -700,7 +700,7 @@
     "desktopToolsAvailable": "Disponível no seu runner: {{detail}}.",
     "desktopToolsChecking": "Consultando seu runner…",
     "desktopToolsUnknown": "Não foi possível perguntar ao seu runner se ele pode usar a área de trabalho.",
-    "desktopToolsNotInstalled": "Indisponível: o agent-desktop não está instalado no seu runner (npm install -g agent-desktop).",
+    "desktopToolsNotInstalled": "Indisponível: o agent-desktop não está instalado no seu runner. Ele vem com o funny como dependência opcional: reinstale o funny ou execute bun add -g --trust agent-desktop.",
     "desktopToolsNoSession": "Indisponível: seu runner não está rodando dentro de uma sessão gráfica.",
     "desktopToolsNoAccessibility": "Indisponível: o serviço de acessibilidade da área de trabalho não respondeu no seu runner.",
     "desktopFrames": "Mostrar minha tela no painel da área de trabalho",

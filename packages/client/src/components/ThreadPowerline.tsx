@@ -75,7 +75,7 @@ export function ThreadPowerline({
   gitStatus,
   showDiffStats = true,
   diffStatsSize = 'xs',
-  size = 'sm',
+  size,
   prBadgeTestId,
   variant,
   copyable = false,
@@ -163,17 +163,14 @@ export function ThreadPowerline({
 
   return (
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
-      {segments.length > 0 && (
-        <PowerlineBar
-          segments={segments}
-          size={size}
-          variant={variant}
-          tooltips={showTooltips}
-          query={query}
-          className="min-w-0 shrink"
-          data-testid={props['data-testid']}
-        />
-      )}
+      <ThreadSegments
+        segments={segments}
+        size={size}
+        variant={variant}
+        tooltips={showTooltips}
+        query={query}
+        data-testid={props['data-testid']}
+      />
       {diffStatus && (
         <PowerlineDiffStats
           gitStatus={diffStatus}
@@ -282,4 +279,16 @@ function PowerlineDiffStats({
       {stats}
     </button>
   );
+}
+
+/** The thread's segments (project, branches), `sm` unless the caller asks otherwise. */
+function ThreadSegments({
+  segments,
+  size = 'sm',
+  ...rest
+}: Pick<PowerlineBarProps, 'segments' | 'size' | 'variant' | 'tooltips' | 'query'> & {
+  'data-testid'?: string;
+}) {
+  if (segments.length === 0) return null;
+  return <PowerlineBar segments={segments} size={size} className="min-w-0 shrink" {...rest} />;
 }

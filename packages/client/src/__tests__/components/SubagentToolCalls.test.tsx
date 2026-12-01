@@ -2,7 +2,11 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 
 import { fireEvent, screen, within } from '@testing-library/react';
 
+import { PendingToolCallsContext } from '@/components/thread/pending-tool-calls-context';
+
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
+
+const RUNNING: ReadonlySet<string> = new Set(['task']);
 
 const { ToolCallCard } = await import('@/components/ToolCallCard');
 const { ToolCallGroup } = await import('@/components/ToolCallGroup');
@@ -60,20 +64,24 @@ describe('Subagent tool calls', () => {
   });
 
   test.each(['Task', 'Agent'])('%s expands grouped commands and their output', async (name) => {
+    // A subagent still at work opens on its calls.
     renderWithProviders(
-      <ToolCallCard
-        name={name}
-        input={{ description: 'Inspect dependencies' }}
-        childToolCalls={[
-          { id: 'first', name: 'Bash', input: { command: 'echo first' }, output: 'First result' },
-          {
-            id: 'second',
-            name: 'Bash',
-            input: { command: 'echo second' },
-            output: 'Second result',
-          },
-        ]}
-      />,
+      <PendingToolCallsContext.Provider value={RUNNING}>
+        <ToolCallCard
+          id="task"
+          name={name}
+          input={{ description: 'Inspect dependencies' }}
+          childToolCalls={[
+            { id: 'first', name: 'Bash', input: { command: 'echo first' }, output: 'First result' },
+            {
+              id: 'second',
+              name: 'Bash',
+              input: { command: 'echo second' },
+              output: 'Second result',
+            },
+          ]}
+        />
+      </PendingToolCallsContext.Provider>,
     );
 
     const group = screen.getByRole('button', { name: /Run Command.*×2/ });
@@ -92,24 +100,27 @@ describe('Subagent tool calls', () => {
   test('grouped subagent commands show their own time', async () => {
     const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
     renderWithProviders(
-      <ToolCallCard
-        name="Agent"
-        input={{ description: 'Inspect dependencies' }}
-        childToolCalls={[
-          {
-            id: 'first',
-            name: 'Bash',
-            input: { command: 'echo first' },
-            timestamp: minutesAgo(20),
-          },
-          {
-            id: 'second',
-            name: 'Bash',
-            input: { command: 'echo second' },
-            timestamp: minutesAgo(5),
-          },
-        ]}
-      />,
+      <PendingToolCallsContext.Provider value={RUNNING}>
+        <ToolCallCard
+          id="task"
+          name="Agent"
+          input={{ description: 'Inspect dependencies' }}
+          childToolCalls={[
+            {
+              id: 'first',
+              name: 'Bash',
+              input: { command: 'echo first' },
+              timestamp: minutesAgo(20),
+            },
+            {
+              id: 'second',
+              name: 'Bash',
+              input: { command: 'echo second' },
+              timestamp: minutesAgo(5),
+            },
+          ]}
+        />
+      </PendingToolCallsContext.Provider>,
     );
 
     const group = screen.getByRole('button', { name: /Run Command.*×2/ });

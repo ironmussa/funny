@@ -1132,6 +1132,7 @@
     "raw": "Raw",
     "formatted": "Formatted",
     "waitingForOutput": "Waiting for output...",
+    "noOutput": "No output",
     "diffUnavailableNoTracking": "The diff cannot be shown because this file is not tracked by Git.",
     "openInEditor": "Open in {{editor}}: {{path}}",
     "copy": "Copy",

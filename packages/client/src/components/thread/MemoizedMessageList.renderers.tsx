@@ -50,6 +50,7 @@ function ToolItemRenderer({
         {...(snapshotMap.has(tc.id) ? { 'data-todo-snapshot': snapshotMap.get(tc.id) } : {})}
       >
         <ToolCallCard
+          id={tc.id}
           name={tc.name}
           input={tc.input}
           output={tc.output}
@@ -89,6 +90,7 @@ function ToolItemRenderer({
           renderCall={(call) => (
             <ToolCallCard
               key={call.id}
+              id={call.id}
               name={item.name}
               input={call.input}
               output={call.output}

@@ -83,3 +83,28 @@ describe('BashCard search output', () => {
     await flushAsyncUpdates();
   });
 });
+
+test('a running command spins in its header, and beside "waiting for output" when open', async () => {
+  const { container } = render(<BashCard parsed={{ command: 'bun test' }} running />);
+  const toggle = screen.getByRole('button', { name: /tools\.runCommand/i });
+
+  expect(toggle.querySelector('.animate-spin')).not.toBeNull();
+
+  fireEvent.click(toggle);
+
+  expect(toggle.querySelector('.animate-spin')).toBeNull();
+  expect(
+    screen.getByTestId('command-output-waiting').querySelector('.animate-spin'),
+  ).not.toBeNull();
+  expect(container.querySelectorAll('.animate-spin')).toHaveLength(1);
+  await flushAsyncUpdates();
+});
+
+test('a command that ended without output says so and does not spin', async () => {
+  const { container } = render(<BashCard parsed={{ command: 'mkdir x' }} author="shell" />);
+
+  expect(screen.getByText('tools.noOutput')).toBeInTheDocument();
+  expect(screen.queryByText('tools.waitingForOutput')).not.toBeInTheDocument();
+  expect(container.querySelector('.animate-spin')).toBeNull();
+  await flushAsyncUpdates();
+});

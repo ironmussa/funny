@@ -69,11 +69,14 @@ function JobStatusBadge({ status, exitCode }: { status: string; exitCode: number
 export function BackgroundCard({
   parsed,
   output,
+  running = false,
   hideLabel,
   displayTime,
 }: {
   parsed: JsonObject;
   output?: string;
+  /** The call is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   hideLabel?: boolean;
   displayTime?: string | null;
 }) {
@@ -121,7 +124,7 @@ export function BackgroundCard({
               {cwd}
             </div>
           )}
-          <CommandOutput command={command} output={output} />
+          <CommandOutput command={command} output={output} running={running} />
         </ToolContentArea>
       )}
     </div>

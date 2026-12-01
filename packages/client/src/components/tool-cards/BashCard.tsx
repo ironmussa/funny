@@ -1,5 +1,5 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, Terminal } from 'lucide-react';
+import { ChevronRight, Loader2, Terminal } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -37,12 +37,15 @@ function commandToText(parsed: { command?: unknown }): string | null {
 export function BashCard({
   parsed,
   output,
+  running = false,
   author,
   hideLabel,
   displayTime,
 }: {
   parsed: JsonObject;
   output?: string;
+  /** The command is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   author?: string;
   hideLabel?: boolean;
   displayTime?: string | null;
@@ -81,10 +84,17 @@ export function BashCard({
             {displayTime}
           </span>
         )}
+        {/* Open, the spinner sits beside "Waiting for output…" instead. */}
+        {running && !expanded && (
+          <Loader2
+            data-testid="bash-card-running"
+            className="icon-xs text-muted-foreground shrink-0 animate-spin"
+          />
+        )}
       </button>
       {expanded && command && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
-          <CommandOutput command={command} output={output} />
+          <CommandOutput command={command} output={output} running={running} />
         </ToolContentArea>
       )}
     </div>

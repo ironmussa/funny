@@ -1120,6 +1120,7 @@
     "raw": "Bruto",
     "formatted": "Formatado",
     "waitingForOutput": "Aguardando saída...",
+    "noOutput": "Sem saída",
     "diffUnavailableNoTracking": "A diferença não pode ser exibida porque este arquivo não é rastreado pelo Git.",
     "openInEditor": "Abrir no {{editor}}: {{path}}",
     "copy": "Copiar",

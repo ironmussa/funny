@@ -26,6 +26,8 @@ interface Args {
   name: string;
   parsed: JsonObject;
   output?: string;
+  /** The call is still in progress (`pendingToolCallIds`). */
+  running?: boolean;
   author?: string;
   onRespond?: (answer: string) => void;
   hideLabel?: boolean;
@@ -41,6 +43,7 @@ type CardRenderer = (args: Args) => ReactNode;
 const renderTask: CardRenderer = ({
   parsed,
   output,
+  running,
   hideLabel,
   childToolCalls,
   displayTime,
@@ -49,6 +52,7 @@ const renderTask: CardRenderer = ({
   <TaskCard
     parsed={parsed}
     output={output}
+    running={running}
     hideLabel={hideLabel}
     childToolCalls={childToolCalls}
     displayTime={displayTime}
@@ -70,19 +74,21 @@ const renderTask: CardRenderer = ({
 
 const CARD_RENDERERS = new Map<string, CardRenderer>(
   Object.entries({
-    Bash: ({ parsed, output, author, hideLabel, displayTime }) => (
+    Bash: ({ parsed, output, running, author, hideLabel, displayTime }) => (
       <BashCard
         parsed={parsed}
         output={output}
+        running={running}
         author={author}
         hideLabel={hideLabel}
         displayTime={displayTime}
       />
     ),
-    Background: ({ parsed, output, hideLabel, displayTime }) => (
+    Background: ({ parsed, output, running, hideLabel, displayTime }) => (
       <BackgroundCard
         parsed={parsed}
         output={output}
+        running={running}
         hideLabel={hideLabel}
         displayTime={displayTime}
       />

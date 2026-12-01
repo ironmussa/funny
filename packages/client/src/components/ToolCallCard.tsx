@@ -2,6 +2,7 @@ import type { JsonObject } from '@funny/shared/json';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useToolCallRunning } from '@/components/thread/pending-tool-calls-context';
 import { dispatchToolCard } from '@/components/tool-cards/dispatch';
 import { GenericToolCard } from '@/components/tool-cards/GenericToolCard';
 import {
@@ -19,6 +20,8 @@ import { stripAnsi } from '@/lib/ansi-to-html';
 import { timeAgo } from '@/lib/thread-utils';
 
 interface ToolCallCardProps {
+  /** The tool call's id: tells whether it is still in progress. */
+  id?: string;
   name: string;
   input: string | JsonObject;
   output?: string;
@@ -53,6 +56,7 @@ function shouldSuppressDuplicateProviderErrorOutput(
 
 export const ToolCallCard = memo(
   function ToolCallCard({
+    id,
     name,
     input,
     output,
@@ -65,6 +69,7 @@ export const ToolCallCard = memo(
   }: ToolCallCardProps) {
     const { t } = useTranslation();
     const now = useMinuteTick();
+    const running = useToolCallRunning(id);
     const isTodo = isTodoToolName(name);
     const parsed = useMemo(() => formatInput(input), [input]);
     const label = getToolLabel(isTodo ? 'TodoWrite' : name, t);
@@ -95,6 +100,7 @@ export const ToolCallCard = memo(
       name,
       parsed,
       output: displayOutput,
+      running,
       author,
       onRespond,
       hideLabel,
@@ -104,6 +110,7 @@ export const ToolCallCard = memo(
       renderToolCall: (childTc) => (
         <ToolCallCard
           key={childTc.id}
+          id={childTc.id}
           name={childTc.name}
           input={childTc.input}
           output={childTc.output}

@@ -133,23 +133,37 @@ export function useThreadsByProject(): Record<string, Thread[]> {
 
 /**
  * Loaded threads for the board and list views: one project's list, or every
- * loaded project plus scratch (not shared-with-me).
+ * loaded project plus scratch (not shared-with-me). With `includeSearch`, also
+ * the rows the open thread search found on the server (`search` source).
  */
-export function useLoadedThreads(projectFilter?: string | null): Thread[] {
+export function useLoadedThreads(projectFilter?: string | null, includeSearch = false): Thread[] {
   const data = useThreadsData();
   const members = useMembers(data);
-  const listed = useMemo(() => boardThreadIds(members, projectFilter), [members, projectFilter]);
+  const listed = useMemo(
+    () => boardThreadIds(members, projectFilter, includeSearch),
+    [members, projectFilter, includeSearch],
+  );
   const ids = useStableIds(listed);
   const byId = useRowsById(data, ids);
-  return useMemo(() => deriveOrderedThreads(byId, ids), [byId, ids]);
+  return useMemo(() => {
+    const ordered = deriveOrderedThreads(byId, ids);
+    if (!projectFilter || !includeSearch) return ordered;
+    return ordered.filter((t) => t.projectId === projectFilter);
+  }, [byId, ids, projectFilter, includeSearch]);
 }
 
 /**
  * The loaded threads of the picked projects (the project scope): every loaded
  * thread when none is picked, as `useLoadedThreads` lists them.
  */
-export function useLoadedThreadsIn(projectIds: readonly string[]): Thread[] {
-  const threads = useLoadedThreads(projectIds.length === 1 ? projectIds[0] : null);
+export function useLoadedThreadsIn(
+  projectIds: readonly string[],
+  options: { includeSearch?: boolean } = {},
+): Thread[] {
+  const threads = useLoadedThreads(
+    projectIds.length === 1 ? projectIds[0] : null,
+    options.includeSearch ?? false,
+  );
   return useMemo(
     () =>
       projectIds.length > 1 ? threads.filter((t) => projectIds.includes(t.projectId)) : threads,

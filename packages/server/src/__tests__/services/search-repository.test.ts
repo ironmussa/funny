@@ -167,3 +167,33 @@ describe('search results', () => {
     expect(res.map((r) => r.messageId)).toEqual(['m-d', 'm-c']);
   });
 });
+
+describe('searchThreadRows', () => {
+  test('returns the rows matching by title or content, title matches first, scoped to the user', async () => {
+    seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+    seedProject(t.db, { id: 'p2', userId: 'user-1', path: '/b' });
+    seedThread(t.db, { id: 'by-content', projectId: 'p1', title: 'Other work' });
+    seedThread(t.db, { id: 'by-title', projectId: 'p1', title: 'Fix the Niña LOGIN' });
+    seedThread(t.db, { id: 'elsewhere', projectId: 'p2', title: 'login in p2' });
+    seedThread(t.db, { id: 'miss', projectId: 'p1', title: 'Unrelated' });
+    seedThread(t.db, { id: 'foreign', projectId: 'p1', userId: 'user-2', title: 'login too' });
+    seedMessage(t.db, { id: 'm1', threadId: 'by-content', content: 'the login form' });
+
+    const content = await repo.searchThreadIdsByContent({ query: 'login', userId: 'user-1' });
+    const rows = await repo.searchThreadRows({
+      query: 'login',
+      userId: 'user-1',
+      contentMatchIds: [...content.keys()],
+    });
+    expect(rows.map((r) => r.id).sort()).toEqual(['by-content', 'by-title', 'elsewhere']);
+    expect(rows.at(-1)?.id).toBe('by-content');
+
+    const inP1 = await repo.searchThreadRows({
+      query: 'nina',
+      projectId: 'p1',
+      userId: 'user-1',
+      contentMatchIds: [],
+    });
+    expect(inP1.map((r) => r.id)).toEqual(['by-title']);
+  });
+});

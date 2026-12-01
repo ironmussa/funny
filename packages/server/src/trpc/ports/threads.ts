@@ -297,19 +297,29 @@ export function createThreadsPort(
     async searchContent(userId, query) {
       const q = query.q ?? '';
       const { projectId, caseSensitive } = query;
-      if (!q.trim()) return ok({ threadIds: [], snippets: {} });
+      if (!q.trim()) return ok({ threadIds: [], snippets: {}, threads: [] });
 
-      const { searchThreadIdsByContent } = await import('../../services/search-repository.js');
+      const { searchThreadIdsByContent, searchThreadRows } =
+        await import('../../services/search-repository.js');
       const results = await searchThreadIdsByContent({
         query: q,
         projectId,
         userId,
         caseSensitive,
       });
-      const threadIds = Array.from(results.keys());
       const snippets: Record<string, string> = {};
       for (const [id, snippet] of results) snippets[id] = snippet;
-      return ok({ threadIds, snippets });
+      // The matching rows let a list show results it has not paged in yet,
+      // instead of loading every page to find them.
+      const rows = await searchThreadRows({
+        query: q,
+        projectId,
+        userId,
+        caseSensitive,
+        contentMatchIds: Array.from(results.keys()),
+      });
+      const threadIds = Array.from(new Set([...results.keys(), ...rows.map((row) => row.id)]));
+      return ok({ threadIds, snippets, threads: rows.map((row) => toThread(row)) });
     },
 
     async update(userId, thread, data) {

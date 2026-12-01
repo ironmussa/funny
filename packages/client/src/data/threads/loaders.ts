@@ -167,6 +167,29 @@ export function loadSharedThreads(layer: DataLayer = getDataLayer()): Promise<vo
   return loadWholeSource(layer, 'shared', () => unwrapResult(api.listSharedWithMe()));
 }
 
+/**
+ * Show the rows a thread search found on the server (`search` source), in
+ * the server's order. A row already in the collection is kept as it is: the
+ * search answer carries no list extras (last assistant message, comment
+ * count), so it must not replace a row a list loaded.
+ */
+export function showThreadSearchResults(
+  threads: readonly Thread[],
+  startedSeq: number,
+  layer: DataLayer = getDataLayer(),
+): void {
+  const data = getThreadsData(layer);
+  const unknown = threads.filter((t) => !data.getSynced(t.id));
+  if (unknown.length > 0) data.upsertFromServer(unknown, startedSeq);
+  const ids = uniqueIds(threads);
+  setSourceMembers(data.meta, 'search', ids, ids.length);
+}
+
+/** Forget the search results (no search open, or it was cleared). */
+export function clearThreadSearchResults(layer: DataLayer = getDataLayer()): void {
+  clearSource(getThreadsData(layer).meta, 'search');
+}
+
 /** Put a freshly created scratch thread at the front of the scratch list. */
 export function addScratchThread(thread: Thread, layer: DataLayer = getDataLayer()): void {
   const data = getThreadsData(layer);

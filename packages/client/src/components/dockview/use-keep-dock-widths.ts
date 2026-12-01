@@ -1,4 +1,4 @@
-import type { DockviewApi, DockviewGroupPanel } from 'dockview-react';
+import { type DockviewApi, type DockviewGroupPanel, getGridLocation } from 'dockview-react';
 import { type MutableRefObject, useEffect } from 'react';
 
 import { PANEL_CENTER, PANEL_LEFT, PANEL_TOP, isBottomPanelId } from './layout-ids';
@@ -35,6 +35,74 @@ const isCenterColumn = (group: DockviewGroupPanel) =>
 const isEdge = (group: DockviewGroupPanel) =>
   group.panels.some((panel) => panel.id === PANEL_LEFT || panel.id === PANEL_TOP);
 
+/** The grid's root row, which dockview keeps private. */
+interface GridRoot {
+  orientation: string;
+  children: readonly { width: number }[];
+  resizeChild(index: number, size: number): void;
+}
+
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null;
+
+function isGridRoot(value: unknown): value is GridRoot {
+  return (
+    isObject(value) &&
+    'orientation' in value &&
+    typeof value.orientation === 'string' &&
+    'children' in value &&
+    Array.isArray(value.children) &&
+    'resizeChild' in value &&
+    typeof value.resizeChild === 'function'
+  );
+}
+
+/** `api.component.gridview.root`, checked at run time since none of it is public. */
+function gridRoot(api: DockviewApi): GridRoot | undefined {
+  const holder: object = api;
+  const component = 'component' in holder ? holder.component : undefined;
+  const gridview = isObject(component) && 'gridview' in component ? component.gridview : undefined;
+  const root = isObject(gridview) && 'root' in gridview ? gridview.root : undefined;
+  return isGridRoot(root) ? root : undefined;
+}
+
+/** The center's path in the grid, or none when it is not laid out in one. */
+function gridLocation(element: HTMLElement): number[] {
+  try {
+    return getGridLocation(element);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The center's column in the grid's root row, with its width and a setter.
+ *
+ * A group's `setSize` only resizes it inside its parent row. When a dock
+ * (even a hidden one) shares the center's row above the terminal, the center
+ * is nested in that column and its own `setSize` cannot change the column, so
+ * the column is resized through the root row. Either way the difference goes
+ * to the last column, as dockview hands it there.
+ */
+function centerColumn(api: DockviewApi, center: DockviewGroupPanel) {
+  const location = gridLocation(center.element);
+  const index = location[0];
+  const root = gridRoot(api);
+  if (location.length <= 1 || !root || root.orientation !== 'HORIZONTAL' || !root.children[index]) {
+    return {
+      width: center.width,
+      setWidth: (width: number) => {
+        if (center.width !== width) center.api.setSize({ width });
+      },
+    };
+  }
+  return {
+    width: root.children[index].width,
+    setWidth: (width: number) => {
+      if (root.children[index]?.width !== width) root.resizeChild(index, width);
+    },
+  };
+}
+
 /**
  * Keeps the docks beside the center (the right pane, the browser, the side
  * docks) at their width when the left sidebar is resized, collapsed or
@@ -46,40 +114,51 @@ const isEdge = (group: DockviewGroupPanel) =>
  * widths read there are the ones to keep; they are restored once the layout
  * has run, before the browser paints.
  */
-export function useKeepDockWidthsOnLeftResize(apiRef: MutableRefObject<DockviewApi | null>) {
-  useEffect(() => {
-    const api = apiRef.current;
-    const leftGroup = api?.getEdgeGroup('left');
-    if (!api || !leftGroup) return;
-    let leftWidth = leftGroup.width;
-    const subscription = leftGroup.onDidDimensionsChange(({ width }) => {
-      const delta = width - leftWidth;
-      leftWidth = width;
-      if (delta === 0) return;
-      const center = api.getPanel(PANEL_CENTER)?.group;
-      if (!center) return;
-      const docks = api.groups.filter((group) => !isCenterColumn(group) && !isEdge(group));
-      if (docks.length === 0) return;
-      const kept = new Map(docks.map((group) => [group.id, group.width]));
-      const centerWidth = center.width - delta;
-      queueMicrotask(() => {
-        const boxes = docks.map((group) => {
-          const rect = group.element.getBoundingClientRect();
-          return { id: group.id, left: rect.left, right: rect.right };
-        });
-        const centerRight = center.element.getBoundingClientRect().right;
-        for (const id of planDockRestore(centerRight, boxes)) {
+export function keepDockWidthsOnLeftResize(api: DockviewApi): { dispose(): void } | undefined {
+  const leftGroup = api.getEdgeGroup('left');
+  if (!leftGroup) return undefined;
+  let leftWidth = leftGroup.width;
+  return leftGroup.onDidDimensionsChange(({ width }) => {
+    const delta = width - leftWidth;
+    leftWidth = width;
+    if (delta === 0) return;
+    const center = api.getPanel(PANEL_CENTER)?.group;
+    if (!center) return;
+    const docks = api.groups.filter((group) => !isCenterColumn(group) && !isEdge(group));
+    if (docks.length === 0) return;
+    const kept = new Map(docks.map((group) => [group.id, group.width]));
+    const column = centerColumn(api, center);
+    const columnWidth = column.width - delta;
+    queueMicrotask(() => {
+      const boxes = docks.map((group) => {
+        const rect = group.element.getBoundingClientRect();
+        return { id: group.id, left: rect.left, right: rect.right };
+      });
+      const centerRight = center.element.getBoundingClientRect().right;
+      const plan = planDockRestore(centerRight, boxes);
+      const restore = () => {
+        for (const id of plan) {
           const group = docks.find((dock) => dock.id === id);
           const keptWidth = kept.get(id);
           if (group && keptWidth !== undefined && group.width !== keptWidth) {
             group.api.setSize({ width: keptWidth });
           }
         }
-        if (centerWidth > 0 && center.width !== centerWidth) {
-          center.api.setSize({ width: centerWidth });
-        }
-      });
+      };
+      restore();
+      if (columnWidth > 0) column.setWidth(columnWidth);
+      // A dock in the center's own row is rescaled with the column: give it its width back.
+      restore();
     });
-    return () => subscription.dispose();
+  });
+}
+
+/** {@link keepDockWidthsOnLeftResize} for the layout's lifetime. */
+export function useKeepDockWidthsOnLeftResize(apiRef: MutableRefObject<DockviewApi | null>) {
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const subscription = keepDockWidthsOnLeftResize(api);
+    return () => subscription?.dispose();
   }, [apiRef]);
 }

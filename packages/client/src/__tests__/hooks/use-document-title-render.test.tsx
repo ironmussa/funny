@@ -4,9 +4,10 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { buildThreadWithMessages } from '@/data/threads/testing';
+import { buildThread, buildThreadWithMessages, seedProjectThreads } from '@/data/threads/testing';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useThreadStore, type ThreadWithMessages } from '@/stores/thread-store';
+import { useUIStore } from '@/stores/ui-store';
 
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 
@@ -36,6 +37,28 @@ beforeEach(() => installTestDataLayer());
 afterEach(() => {
   resetTestDataLayer();
   useThreadStore.setState({ selectedThreadId: null, activeThread: null, threadDataById: {} });
+  useUIStore.setState({ liveColumnsOpen: false, gridSelectedThreadId: null });
+});
+
+describe('useDocumentTitle in the grid', () => {
+  test('shows the title of the selected grid column, which has no URL', () => {
+    seedProjectThreads({
+      p1: [
+        buildThread({ id: 't1', projectId: 'p1', title: 'First thread' }),
+        buildThread({ id: 't2', projectId: 'p1', title: 'Second thread' }),
+      ],
+    });
+    useUIStore.setState({ liveColumnsOpen: true, gridSelectedThreadId: 't1' });
+    renderHook(() => useDocumentTitle(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <MemoryRouter initialEntries={['/threads']}>{children}</MemoryRouter>
+      ),
+    });
+    expect(document.title).toBe('funny — First thread');
+
+    act(() => useUIStore.setState({ gridSelectedThreadId: 't2' }));
+    expect(document.title).toBe('funny — Second thread');
+  });
 });
 
 describe('useDocumentTitle re-renders', () => {
@@ -49,7 +72,7 @@ describe('useDocumentTitle re-renders', () => {
       },
       { wrapper },
     );
-    expect(document.title).toBe('regex test — funny');
+    expect(document.title).toBe('funny — regex test');
     const before = renders;
 
     // Streaming flushes: new payload objects, new messages, same title fields.
@@ -79,6 +102,6 @@ describe('useDocumentTitle re-renders', () => {
       useThreadStore.setState({ activeThread: loaded({ title: 'renamed' }) });
     });
     expect(renders).toBe(before + 1);
-    expect(document.title).toBe('renamed — funny');
+    expect(document.title).toBe('funny — renamed');
   });
 });

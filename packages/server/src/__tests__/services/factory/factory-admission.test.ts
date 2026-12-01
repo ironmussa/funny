@@ -164,7 +164,7 @@ function plan(p: AdmissionPass, queue: FactoryRunView[], slots: number, world: W
   const { facts, read } = answer(world);
   for (let i = 0; i < 500; i++) {
     const round = planAdmissionRound(p, queue, slots, facts);
-    if (!('need' in round)) return round;
+    if (!round.need) return round;
     read(round.need);
   }
   throw new Error('the plan kept asking');
@@ -463,6 +463,20 @@ describe('one queued run', () => {
 });
 
 describe('a round', () => {
+  test('gives the verdicts decided so far with the fact it needs next', () => {
+    const queue = [run({ issueNumber: 1 }), run({ issueNumber: 2 })];
+    const p = pass(queue);
+    const { facts, read } = answer({});
+    let round = planAdmissionRound(p, queue, 2, facts);
+    while (round.need && round.verdicts.length === 0) {
+      read(round.need);
+      round = planAdmissionRound(p, queue, 2, facts);
+    }
+    expect(round.verdicts.map(({ run: r }) => r.issueNumber)).toEqual([1]);
+    expect(round.need).toMatchObject({ fact: 'issue', issue: 2 });
+    expect(round.rest.map((r) => r.issueNumber)).toEqual([2]);
+  });
+
   test('starts at most the free slots, in queue order, and leaves the rest', () => {
     const queue = [run({ issueNumber: 1 }), run({ issueNumber: 2 }), run({ issueNumber: 3 })];
     const round = plan(pass(queue), queue, 2);

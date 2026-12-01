@@ -198,21 +198,23 @@ its tests would need fakes again, which is what the change removes.
 
 ```ts
 planAdmissionRound(pass, queue, slots, facts):
-  | { need: AdmissionNeed }
-  | { verdicts: Array<{ run: FactoryRunView; verdict: QueuedRunVerdict }>; rest: FactoryRunView[] }
+  { verdicts: Array<{ run; verdict: QueuedRunVerdict }>; rest: FactoryRunView[]; need?: AdmissionNeed }
 ```
 
-It walks `queue` in order, deciding each run, until `slots` runs start or the queue ends;
-`verdicts` are in queue order and `rest` is what it did not reach. The watcher applies the
-verdicts in order: stores each wait reason when it changed (`sameWaitReason`), cancels dropped
-runs, reports the factory blocker, and admits each `start` with `runs.admit`; `NO_FREE_SLOT` ends
-the pass and the verdicts after it are not applied. After the round's launches settle, the
-watcher calls it again with `rest` and the slots still free.
+It walks `queue` in order, deciding each run, until `slots` runs start, the queue ends, or a run
+needs a fact; `verdicts` are in queue order, `rest` is what it did not decide, and `need` is the
+fact it needs to go on. A verdict already given does not change when more facts come in (each
+run's decision reads only facts it already had), so the watcher acts on each verdict as soon as it
+appears, before reading the next run's facts: it stores the wait reason when it changed
+(`sameWaitReason`), cancels a dropped run, reports the factory blocker, and admits a `start` with
+`runs.admit`, whose flow starts at once. `NO_FREE_SLOT` ends the pass. After the round's launches
+settle, the watcher asks again with `rest` and the slots still free.
 
-The one difference from today is inside that race: today a `NO_FREE_SLOT` stops the walk before
-the later runs of the round are read; with a planned round they were read, and their verdicts are
-dropped unapplied. Nothing is stored for them, so no visible state changes; at most one round of
-reads (bounded by the free slots) is spent.
+**As built.** The first version returned either a need or the whole round, and the watcher applied
+the round after reading every fact in it. A run's flow then started after the next runs' facts
+were read, and `factory-queue.test.ts` ("cancelling one waiting issue keeps the order of the
+others") saw the launches in either order, about one run in five. Returning the verdicts with the
+need restores the old interleaving, including a `NO_FREE_SLOT` stopping the reads.
 
 ### D4. Reads that write stay in the watcher
 
@@ -263,6 +265,14 @@ parts take the context as their first argument; their `if (!deps || !runs) retur
 since a context exists only while the watcher runs. `jobs`, `busy` and `reproving` move into the
 instance. `startFactoryWatcher(deps)` stops the current instance, creates and starts a new one;
 `stopFactoryWatcher()` stops it and clears `current`.
+
+**As built.** The context also carries `stopped`, set by `stopFactoryWatcher`: a tick still
+running used to find `deps` gone at its next guard and stop acting, and now finds `stopped` at
+the same places (the tick's start, admission, starting a flow, resuming runs, parked runs).
+Four memo caches stay at module level, as before, because they describe GitHub rather than the
+watcher and lose nothing across a restart of it: `laneConflictFailures`, `baseHeads`,
+`blockerHeads` (`factory-watcher.ts`) and `lastReruns` (`factory-watcher-parked.ts`), next to
+`clearedRedCommits`. `current` is the one process-wide holder.
 
 ### D8. Run control's engine
 
@@ -330,8 +340,6 @@ stores what the decision says.
 - [A decision re-run per fact is quadratic in a pass's facts] → a pass reads at most a few dozen
   facts; measured in the test of a full queue. If it ever matters, the round can remember the runs
   it already decided.
-- [The planned round reads a few more facts in the `NO_FREE_SLOT` race] → accepted (D3): nothing
-  is stored for them.
 - [`admission` imports `roles`, a module that reads the database] → the module's own files stay
   pure under the check; moving the path helpers is noted as a later cut (D1).
 - [`processFactoryEngine` is still a process-wide object] → it holds no state of its own and only

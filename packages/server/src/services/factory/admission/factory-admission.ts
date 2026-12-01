@@ -307,10 +307,16 @@ export function decideQueuedRun(
   return { kind: 'start', base, stackedOn, waitReason: null };
 }
 
-/** A round's plan: the verdict of each run it looked at, in queue order, and the runs it did not reach. */
+/**
+ * A round's plan: the verdict of each run it looked at, in queue order, the
+ * runs it did not reach, and the fact it needs to go on (absent: the round is
+ * decided). The verdicts already given do not change when more facts come in,
+ * so the watcher can act on each as soon as it appears.
+ */
 export interface AdmissionRound {
   verdicts: Array<{ run: FactoryRunView; verdict: QueuedRunVerdict }>;
   rest: FactoryRunView[];
+  need?: AdmissionNeed;
 }
 
 /**
@@ -323,14 +329,15 @@ export function planAdmissionRound(
   queue: readonly FactoryRunView[],
   slots: number,
   facts: AdmissionFacts,
-): Decided<AdmissionRound> {
+): AdmissionRound {
   const verdicts: AdmissionRound['verdicts'] = [];
   let starts = 0;
   let next = 0;
   while (starts < slots && next < queue.length) {
-    const run = queue[next++]!;
+    const run = queue[next]!;
     const verdict = decideQueuedRun(pass, run, facts);
-    if (needs(verdict)) return verdict;
+    if (needs(verdict)) return { verdicts, rest: queue.slice(next), need: verdict.need };
+    next++;
     verdicts.push({ run, verdict });
     if (verdict.kind === 'start') starts++;
   }

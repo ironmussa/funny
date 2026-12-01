@@ -16,8 +16,8 @@
 
 ## 3. Step 2: no module state (D7)
 
-- [ ] 3.1 Add `FactoryWatcherContext` and `createFactoryWatcher(deps)` owning `deps`, `runs`, `flows`, `proofs`, `blockedReasons`, `jobs`, `busy` and `reproving`; keep `startFactoryWatcher` / `stopFactoryWatcher` over one private `current` instance; verify `factory-watcher.test.ts` passes untouched
-- [ ] 3.2 Pass the context to `admitWork`, `factory-watcher-parked.ts`, `closeSupersededFor`, `reportBlocked` and the other readers of the exported state; delete the exported `let`s, `setWatcherState` and the `!deps` / `runs!` guards; verify `rg "setWatcherState|export let" packages/server/src/services/factory/engine` finds nothing, and the watcher suite passes
+- [x] 3.1 Add `FactoryWatcherContext` and `createFactoryWatcher(deps)` owning `deps`, `runs`, `flows`, `proofs`, `blockedReasons`, `jobs`, `busy` and `reproving`; keep `startFactoryWatcher` / `stopFactoryWatcher` over one private `current` instance; verify `factory-watcher.test.ts` passes untouched
+- [x] 3.2 Pass the context to `admitWork`, `factory-watcher-parked.ts`, `closeSupersededFor`, `reportBlocked` and the other readers of the exported state; delete the exported `let`s, `setWatcherState` and the `!deps` / `runs!` guards; verify `rg "setWatcherState|export let" packages/server/src/services/factory/engine` finds nothing, and the watcher suite passes
 
 ## 4. Step 2: run control's engine (D8)
 

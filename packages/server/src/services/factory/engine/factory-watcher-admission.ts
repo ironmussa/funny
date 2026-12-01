@@ -31,7 +31,6 @@ import {
   type AdmissionFacts,
   type AdmissionNeed,
   type AdmissionPass,
-  type AdmissionRound,
   type LabelledQueueChanges,
   type QueuedRunVerdict,
 } from '../admission/index.js';
@@ -46,7 +45,11 @@ import {
 import { createFactoryLanesRepository, resolveLane } from '../lanes/index.js';
 import { NO_FREE_SLOT, type FactoryRunView } from '../runs/index.js';
 import { laneCiWarning, readWorkflowFiles, type WatchedFactory } from '../settings/index.js';
-import { deps, flows, reportBlocked, runs, type LaunchMode } from './factory-watcher-state.js';
+import {
+  reportBlocked,
+  type FactoryWatcherContext,
+  type LaunchMode,
+} from './factory-watcher-state.js';
 
 /** How long admission waits for a run's first agent before counting it as started. */
 const ADMIT_WAIT_MS = 15 * 1000;
@@ -79,17 +82,18 @@ interface AdmissionReads {
  * not hold up the ones behind it.
  */
 export async function admitWork(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
   mode: LaunchMode,
   incidents: ReadonlyMap<string, string> = new Map(),
 ): Promise<void> {
-  if (!runs) return;
-  await syncLabelledQueue(factory, repo);
-  const slots = await freeSlots(factory);
+  if (w.stopped) return;
+  await syncLabelledQueue(w, factory, repo);
+  const slots = await freeSlots(w, factory);
   if (slots <= 0) return;
-  const all = await runs.list(factory.id);
-  const queue = await runs.queue(factory.id);
+  const all = await w.runs.list(factory.id);
+  const queue = await w.runs.queue(factory.id);
   if (all.isErr() || queue.isErr()) return;
   const pass = admissionPass({ factory, repo, runs: all.value, incidents, now: Date.now() });
   const reads: AdmissionReads = {
@@ -107,11 +111,11 @@ export async function admitWork(
     },
     contained: new Map(),
   };
-  await admitQueue(mode, queue.value, slots, reads);
+  await admitQueue(w, mode, queue.value, slots, reads);
 }
 
-async function freeSlots(factory: WatchedFactory): Promise<number> {
-  const active = await runs!.countActive(factory.id);
+async function freeSlots(w: FactoryWatcherContext, factory: WatchedFactory): Promise<number> {
+  const active = await w.runs.countActive(factory.id);
   if (active.isOk()) return factory.maxConcurrent - active.value;
   log.warn('Issue factory could not read active runs', {
     namespace: 'factory',
@@ -134,6 +138,7 @@ interface Launch {
  * next round offers it to the runs behind.
  */
 async function admitQueue(
+  w: FactoryWatcherContext,
   mode: LaunchMode,
   queue: FactoryRunView[],
   slots: number,
@@ -142,61 +147,69 @@ async function admitQueue(
   let left = slots;
   let rest = queue;
   while (left > 0 && rest.length > 0) {
-    const round = await planRound(reads, rest, left);
+    const round = await admitRound(w, mode, rest, left, reads);
+    const started = await Promise.all(round.launches);
+    if (round.full) return;
     rest = round.rest;
-    const launches: Promise<boolean>[] = [];
-    let full = false;
-    for (const { run, verdict } of round.verdicts) {
-      const applied = await applyVerdict(mode, run, verdict, reads);
-      // Another writer (a Retry, a take-over) took the last slot meanwhile.
-      if (applied === NO_FREE_SLOT) {
-        full = true;
-        break;
-      }
-      if (applied) launches.push(applied.started);
-    }
-    const started = await Promise.all(launches);
-    if (full) return;
     left -= started.filter(Boolean).length;
   }
 }
 
-/** Ask the decision for a round, reading each fact it needs, until it can answer. */
-async function planRound(
-  reads: AdmissionReads,
+/**
+ * One round: ask the decision, act on each verdict as soon as it is given (a
+ * run's flow starts before the next run's facts are read), and read the fact
+ * it needs next, until the round is decided or the factory is full.
+ */
+async function admitRound(
+  w: FactoryWatcherContext,
+  mode: LaunchMode,
   queue: readonly FactoryRunView[],
   slots: number,
-): Promise<AdmissionRound> {
+  reads: AdmissionReads,
+): Promise<{ launches: Promise<boolean>[]; rest: FactoryRunView[]; full: boolean }> {
+  const launches: Promise<boolean>[] = [];
+  let applied = 0;
   for (;;) {
-    const plan = planAdmissionRound(reads.pass, queue, slots, reads.facts);
-    if (!('need' in plan)) return plan;
-    await readFact(reads, plan.need);
+    const round = planAdmissionRound(reads.pass, queue, slots, reads.facts);
+    for (const { run, verdict } of round.verdicts.slice(applied)) {
+      applied++;
+      const admitted = await applyVerdict(w, mode, run, verdict, reads);
+      // Another writer (a Retry, a take-over) took the last slot meanwhile.
+      if (admitted === NO_FREE_SLOT) return { launches, rest: [], full: true };
+      if (admitted) launches.push(admitted.started);
+    }
+    if (!round.need) return { launches, rest: round.rest, full: false };
+    await readFact(w, reads, round.need);
   }
 }
 
 /** Read one fact the decision asked for into the pass's facts. */
-async function readFact(reads: AdmissionReads, need: AdmissionNeed): Promise<void> {
+async function readFact(
+  w: FactoryWatcherContext,
+  reads: AdmissionReads,
+  need: AdmissionNeed,
+): Promise<void> {
   const { facts } = reads;
   switch (need.fact) {
     case 'proof-ready':
-      facts.proofReady.set(need.flowName, await flowProofReady(reads, need.flowName));
+      facts.proofReady.set(need.flowName, await flowProofReady(w, reads, need.flowName));
       return;
     case 'issue':
-      facts.issues.set(need.issue, await readQueuedIssue(reads, need.issue, need.runId));
+      facts.issues.set(need.issue, await readQueuedIssue(w, reads, need.issue, need.runId));
       return;
     case 'own-branch':
-      await ownBranchOf(reads);
+      await ownBranchOf(w, reads);
       return;
     case 'base':
-      facts.bases.set(need.run.id, await baseFor(reads, need.issue, need.run));
+      facts.bases.set(need.run.id, await baseFor(w, reads, need.issue, need.run));
       return;
     case 'blockers':
-      facts.blockers.set(need.issue, await readBlockers(reads, need.issue));
+      facts.blockers.set(need.issue, await readBlockers(w, reads, need.issue));
       return;
     case 'merge-in':
       facts.mergeIn.set(
         mergeInKey(need.run.id, need.branch),
-        await mergeIsIn(reads, need.run, need.branch),
+        await mergeIsIn(w, reads, need.run, need.branch),
       );
       return;
   }
@@ -204,6 +217,7 @@ async function readFact(reads: AdmissionReads, need: AdmissionNeed): Promise<voi
 
 /** Store what the decision answered for one run; its starting flow when it was admitted. */
 async function applyVerdict(
+  w: FactoryWatcherContext,
   mode: LaunchMode,
   run: FactoryRunView,
   verdict: QueuedRunVerdict,
@@ -214,17 +228,18 @@ async function applyVerdict(
     case 'skip':
       return false;
     case 'drop':
-      await dropClosedIssue(factory, run);
+      await dropClosedIssue(w, factory, run);
       return false;
     case 'wait':
       // The queue shows it on the run too; the next pass clears it once rules exist.
-      if (verdict.factoryBlocked) await reportBlocked(factory.id, verdict.factoryBlocked);
-      await noteWaitReason(run, verdict.waitReason);
+      if (verdict.factoryBlocked) await reportBlocked(w, factory.id, verdict.factoryBlocked);
+      await noteWaitReason(w, run, verdict.waitReason);
       return false;
     case 'start': {
-      if (verdict.waitReason === null) await noteWaitReason(run, null);
+      if (verdict.waitReason === null) await noteWaitReason(w, run, null);
       const issue = run.issueNumber === null ? null : reads.facts.issues.get(run.issueNumber);
       return admitAndStart(
+        w,
         factory,
         repo,
         mode,
@@ -238,24 +253,25 @@ async function applyVerdict(
 }
 
 /** An issue's blockers (null: unreadable). */
-async function readBlockers(reads: AdmissionReads, issue: number) {
-  const result = await deps!.github.issueBlockers(reads.reader, issue);
+async function readBlockers(w: FactoryWatcherContext, reads: AdmissionReads, issue: number) {
+  const result = await w.deps.github.issueBlockers(reads.reader, issue);
   return result.isOk() ? result.value : null;
 }
 
 /** Whether what `run` merged is in `branch`. */
 async function mergeIsIn(
+  w: FactoryWatcherContext,
   reads: AdmissionReads,
   run: FactoryRunView,
   branch: string,
 ): Promise<boolean> {
-  const sha = run.mergeSha ?? (await readMergeCommit(reads, run));
-  if (!sha || !deps?.github.branchContains) return false;
+  const sha = run.mergeSha ?? (await readMergeCommit(w, reads, run));
+  if (!sha || !w.deps.github.branchContains) return false;
   const key = `${branch}:${sha}`;
   let read = reads.contained.get(key);
   if (!read) {
-    read = Promise.resolve(deps.github.branchContains(reads.reader, branch, sha)).then((result) =>
-      result.isOk() ? result.value : false,
+    read = Promise.resolve(w.deps.github.branchContains(reads.reader, branch, sha)).then(
+      (result) => (result.isOk() ? result.value : false),
     );
     reads.contained.set(key, read);
   }
@@ -263,12 +279,16 @@ async function mergeIsIn(
 }
 
 /** The commit a merged run's pull request made, kept on the run once read. */
-async function readMergeCommit(reads: AdmissionReads, run: FactoryRunView): Promise<string | null> {
+async function readMergeCommit(
+  w: FactoryWatcherContext,
+  reads: AdmissionReads,
+  run: FactoryRunView,
+): Promise<string | null> {
   const number = prNumberOf(run.prUrl);
-  if (number === null || !deps?.github.mergeCommit) return null;
-  const sha = await deps.github.mergeCommit(reads.reader, number);
+  if (number === null || !w.deps.github.mergeCommit) return null;
+  const sha = await w.deps.github.mergeCommit(reads.reader, number);
   if (sha.isErr() || !sha.value) return null;
-  await runs?.update(run.id, { mergeSha: sha.value });
+  await w.runs.update(run.id, { mergeSha: sha.value });
   return sha.value;
 }
 
@@ -277,18 +297,23 @@ async function readMergeCommit(reads: AdmissionReads, run: FactoryRunView): Prom
  * cannot be loaded now is not held back here: its run reports why it failed
  * to load.
  */
-async function flowProofReady(reads: AdmissionReads, name: string): Promise<boolean> {
-  const flow = await loadFactoryFlow(name, flowReadsOf(deps!.github, reads.reader));
+async function flowProofReady(
+  w: FactoryWatcherContext,
+  reads: AdmissionReads,
+  name: string,
+): Promise<boolean> {
+  const flow = await loadFactoryFlow(name, flowReadsOf(w.deps.github, reads.reader));
   return !flow.isOk() || flow.value.proofReady;
 }
 
 /** A queued issue as GitHub has it, or `unreadable`. */
 async function readQueuedIssue(
+  w: FactoryWatcherContext,
   reads: AdmissionReads,
   issueNumber: number,
   runId: string,
 ): Promise<FactoryIssueDetail | 'unreadable'> {
-  const issue = await deps!.github.getIssue(reads.reader, issueNumber);
+  const issue = await w.deps.github.getIssue(reads.reader, issueNumber);
   if (issue.isOk()) return issue.value;
   log.warn('Issue factory could not read a queued issue', {
     namespace: 'factory',
@@ -300,8 +325,12 @@ async function readQueuedIssue(
 }
 
 /** A queued issue that was closed leaves the queue. */
-async function dropClosedIssue(factory: WatchedFactory, run: FactoryRunView): Promise<void> {
-  await runs!.cancel(factory.id, run.id);
+async function dropClosedIssue(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  run: FactoryRunView,
+): Promise<void> {
+  await w.runs.cancel(factory.id, run.id);
   log.info('Issue factory dropped a queued issue that was closed', {
     namespace: 'factory',
     runId: run.id,
@@ -316,6 +345,7 @@ const lanes = createFactoryLanesRepository();
  * another member's factory runs a lane on), or null when it is free.
  */
 async function laneBranchTaken(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   branch: string,
 ): Promise<FactoryWaitReason | null> {
@@ -329,14 +359,15 @@ async function laneBranchTaken(
 
 /** Make a lane's branch, cut from `baseBranch` (null: the factory's own); whether it was created. */
 async function makeLaneBranch(
+  w: FactoryWatcherContext,
   reader: FactoryRepoReader,
   branch: string,
   baseBranch: string | null,
 ): Promise<{ created: boolean } | { wait: FactoryWaitReason }> {
-  if (!deps!.github.ensureBranch) {
+  if (!w.deps.github.ensureBranch) {
     return { wait: laneUnusable('this factory cannot make branches') };
   }
-  const made = await deps!.github.ensureBranch({ ...reader, baseBranch }, branch);
+  const made = await w.deps.github.ensureBranch({ ...reader, baseBranch }, branch);
   if (made.isErr()) {
     return { wait: laneUnusable(`the branch ${branch} could not be made: ${made.error.message}`) };
   }
@@ -351,6 +382,7 @@ const askedBranches = (asked: NonNullable<FactoryRunRoute['lane']> | undefined) 
 
 /** Create the branch and row for a lane not yet known to `factory`. */
 async function ensureLaneForChoice(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   reader: FactoryRepoReader,
   issue: FactoryIssue,
@@ -358,17 +390,17 @@ async function ensureLaneForChoice(
   /** The branches the run's send chose for this lane (D13), or undefined: the factory's. */
   asked: NonNullable<FactoryRunRoute['lane']> | undefined,
 ): Promise<AdmissionBase | { wait: FactoryWaitReason }> {
-  const taken = await laneBranchTaken(factory, choice.branch);
+  const taken = await laneBranchTaken(w, factory, choice.branch);
   if (taken) return { wait: taken };
 
   // The first issue of the lane: its branch first, so a lane's row means a branch exists.
   // Cut from the branch the send chose; a reader without one cuts from the factory's own.
   const branches = askedBranches(asked);
-  const made = await makeLaneBranch(reader, choice.branch, branches.baseBranch);
+  const made = await makeLaneBranch(w, reader, choice.branch, branches.baseBranch);
   if ('wait' in made) return made;
   const lane = await lanes.ensure(factory.id, { ...choice, ...branches });
   if (lane.isErr()) return { wait: laneUnusable(lane.error.message) };
-  const workflows = await readWorkflowFiles(deps!.github, reader);
+  const workflows = await readWorkflowFiles(w.deps.github, reader);
   const ciWarning = laneCiWarning(workflows, lane.value.branch);
   if (ciWarning !== null) await lanes.setCiWarning(lane.value.id, ciWarning);
   log.info('Issue factory lane created', {
@@ -392,6 +424,7 @@ async function ensureLaneForChoice(
  * factory could not make; the issue stays queued with the reason.
  */
 async function baseFor(
+  w: FactoryWatcherContext,
   reads: AdmissionReads,
   issue: FactoryIssue,
   run: FactoryRunView,
@@ -399,12 +432,12 @@ async function baseFor(
   const { factory, reader } = reads;
   if (run.baseBranch) return { branch: run.baseBranch, lane: run.lane };
   // The branch the send chose for an issue without a lane (D13), else the factory's.
-  const own = run.requestedRoute?.baseBranch ?? (await ownBranchOf(reads));
+  const own = run.requestedRoute?.baseBranch ?? (await ownBranchOf(w, reads));
   const labels = issue.labels ?? [];
   // Most issues name no lane: nothing more to read for them.
   if (resolveLane(labels, factory).kind === 'none') return { branch: own, lane: null };
 
-  const repoDefault = await deps!.github.defaultBranchHead(reader);
+  const repoDefault = await w.deps.github.defaultBranchHead(reader);
   const reserved = [
     own,
     repoDefault.isOk() ? repoDefault.value.branch : null,
@@ -430,6 +463,7 @@ async function baseFor(
 
   const asked = run.requestedRoute?.lane;
   return ensureLaneForChoice(
+    w,
     factory,
     reader,
     issue,
@@ -451,10 +485,13 @@ const laneUnusable = (detail: string): FactoryWaitReason => ({
  * of the setting does not move it. Null when GitHub cannot be read: the run
  * then follows the factory's setting, as runs did before they recorded a base.
  */
-async function ownBranchOf(reads: AdmissionReads): Promise<string | null> {
+async function ownBranchOf(
+  w: FactoryWatcherContext,
+  reads: AdmissionReads,
+): Promise<string | null> {
   if (reads.facts.ownBranch !== undefined) return reads.facts.ownBranch;
-  const base = deps ? await deps.github.defaultBranch(reads.reader) : null;
-  const branch = base?.isOk() ? base.value : null;
+  const base = await w.deps.github.defaultBranch(reads.reader);
+  const branch = base.isOk() ? base.value : null;
   reads.facts.ownBranch = branch;
   return branch;
 }
@@ -464,6 +501,7 @@ async function ownBranchOf(reads: AdmissionReads): Promise<string | null> {
  * waits for a round of launches together), or `NO_FREE_SLOT`.
  */
 async function admitAndStart(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
   mode: LaunchMode,
@@ -474,15 +512,14 @@ async function admitAndStart(
   /** Where it runs, as the decision resolved it. */
   base: AdmissionBase,
 ): Promise<Launch | false | typeof NO_FREE_SLOT> {
-  if (!runs) return false;
   // The capacity check is part of the write: the slots counted at the start of
   // the pass may have been taken during the GitHub reads above.
-  const admitted = await runs.admit(factory.id, run.id, base);
+  const admitted = await w.runs.admit(factory.id, run.id, base);
   if (admitted.isOk() && admitted.value === NO_FREE_SLOT) return NO_FREE_SLOT;
   // Cancelled meanwhile (or another pass took it): not ours to start.
   if (admitted.isErr() || admitted.value !== 'admitted') return false;
-  if (stackedOn) await runs.update(run.id, { stackedOn });
-  const started = startFlow(factory, repo, mode, issue, {
+  if (stackedOn) await w.runs.update(run.id, { stackedOn });
+  const started = startFlow(w, factory, repo, mode, issue, {
     ...run,
     state: 'queued',
     waitReason: null,
@@ -494,8 +531,12 @@ async function admitAndStart(
 }
 
 /** Store why a queued run waits (or that it no longer does), when that changed. */
-async function noteWaitReason(run: FactoryRunView, reason: FactoryWaitReason | null) {
-  if (!sameWaitReason(reason, run.waitReason)) await runs?.setWaitReason(run.id, reason);
+async function noteWaitReason(
+  w: FactoryWatcherContext,
+  run: FactoryRunView,
+  reason: FactoryWaitReason | null,
+) {
+  if (!sameWaitReason(reason, run.waitReason)) await w.runs.setWaitReason(run.id, reason);
 }
 
 /**
@@ -503,15 +544,18 @@ async function noteWaitReason(run: FactoryRunView, reason: FactoryWaitReason | n
  * queue shows every issue that waits for a slot, not only the ones sent from
  * funny (`labelledQueueChanges` decides what joins and leaves).
  */
-async function syncLabelledQueue(factory: WatchedFactory, repo: string): Promise<void> {
-  if (!runs || !deps) return;
-  const waiting = await runs.queue(factory.id);
+async function syncLabelledQueue(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+): Promise<void> {
+  const waiting = await w.runs.queue(factory.id);
   if (waiting.isErr()) return;
   if (!takesLabelledIssues(factory.mode)) {
-    await dropLabelled(factory, labelledRunsOutOfAutomaticMode(waiting.value));
+    await dropLabelled(w, factory, labelledRunsOutOfAutomaticMode(waiting.value));
     return;
   }
-  const issues = await deps.github.listReadyIssues({
+  const issues = await w.deps.github.listReadyIssues({
     repo,
     ownerId: factory.userId,
     projectId: factory.projectId,
@@ -525,6 +569,7 @@ async function syncLabelledQueue(factory: WatchedFactory, repo: string): Promise
       error: issues.error.message,
     });
     await reportBlocked(
+      w,
       factory.id,
       `The issues of ${repo} could not be read: ${issues.error.message}`,
     );
@@ -535,23 +580,24 @@ async function syncLabelledQueue(factory: WatchedFactory, repo: string): Promise
     listed: issues.value,
     pageSize: READY_ISSUES_PAGE,
   });
-  await dropLabelled(factory, changes.drop);
-  await queueLabelled(factory, issues.value, changes.candidates);
+  await dropLabelled(w, factory, changes.drop);
+  await queueLabelled(w, factory, issues.value, changes.candidates);
 }
 
 /** Queue the candidates whose history lets them run again, in listing order. */
 async function queueLabelled(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   issues: FactoryIssue[],
   candidates: readonly number[],
 ): Promise<void> {
   const fresh: number[] = [];
   for (const issueNumber of candidates) {
-    if (await isAdmissible(factory.id, issueNumber)) fresh.push(issueNumber);
+    if (await isAdmissible(w, factory.id, issueNumber)) fresh.push(issueNumber);
   }
   if (fresh.length === 0) return;
   // An issue another writer queued meanwhile is skipped by the one-run-per-issue index.
-  const queued = await runs!.enqueue({
+  const queued = await w.runs.enqueue({
     factoryId: factory.id,
     issueNumbers: fresh,
     issueTitles: new Map(issues.map((issue) => [issue.number, issue.title])),
@@ -569,11 +615,12 @@ async function queueLabelled(
 
 /** Take waiting labelled runs out of the queue (their label stays as it is). */
 async function dropLabelled(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   dropped: LabelledQueueChanges['drop'],
 ): Promise<void> {
   for (const { run, reason } of dropped) {
-    await runs!.cancel(factory.id, run.id);
+    await w.runs.cancel(factory.id, run.id);
     log.info('Issue factory dropped a labelled issue from its queue', {
       namespace: 'factory',
       factoryId: factory.id,
@@ -590,31 +637,35 @@ async function dropLabelled(
  * and `mayQueueAgain` by its failures. A lookup that fails skips the issue
  * this tick rather than risk a second run.
  */
-async function isAdmissible(factoryId: string, issueNumber: number): Promise<boolean> {
-  if (!runs) return false;
-  const existing = await runs.activeByIssue(factoryId, issueNumber);
+async function isAdmissible(
+  w: FactoryWatcherContext,
+  factoryId: string,
+  issueNumber: number,
+): Promise<boolean> {
+  const existing = await w.runs.activeByIssue(factoryId, issueNumber);
   if (existing.isErr() || existing.value) return false;
-  const settled = await runs.settledByEarlierRun(factoryId, issueNumber);
+  const settled = await w.runs.settledByEarlierRun(factoryId, issueNumber);
   if (settled.isErr() || settled.value) return false;
-  const failures = await runs.failedCount(factoryId, issueNumber);
+  const failures = await w.runs.failedCount(factoryId, issueNumber);
   return failures.isOk() && mayQueueAgain(failures.value);
 }
 
 /** Start an admitted run's flow; whether its first agent started. */
 async function startFlow(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
   mode: LaunchMode,
   issue: FactoryIssue | null,
   run: FactoryRunView,
 ): Promise<boolean> {
-  if (!flows) return false;
+  if (w.stopped) return false;
   // Wait for the first agent to be recorded so a launch that fails frees its
   // slot this tick, but not longer than ADMIT_WAIT_MS: a flow that does not
   // start with an agent (or a slow sandbox) must not hold the tick.
   const timer = new AbortController();
   const started = await Promise.race([
-    flows.start({ factory, repo, mode, issue, run }),
+    w.flows.start({ factory, repo, mode, issue, run }),
     interruptibleSleep(ADMIT_WAIT_MS, timer.signal).then(
       () => 'started' as const,
       () => 'started' as const,

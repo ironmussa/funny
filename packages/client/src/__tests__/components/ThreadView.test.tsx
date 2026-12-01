@@ -360,6 +360,33 @@ describe('ThreadView', () => {
     await flushAsyncUpdates();
   });
 
+  // A fork is created idle with the copied conversation; it must not open on
+  // the empty "start the thread" composer.
+  test('shows the copied conversation of an idle forked thread', async () => {
+    useAppStore.setState({
+      selectedThreadId: 't1',
+      activeThread: buildThreadWithMessages({
+        id: 't1',
+        projectId: 'p1',
+        title: 'Fork: Test Thread',
+        status: 'idle',
+        source: 'fork',
+        cost: 0,
+        messages: [
+          { id: 'm1', threadId: 't1', role: 'user', content: 'Hello agent', timestamp: '' },
+          { id: 'm2', threadId: 't1', role: 'assistant', content: 'Hello human', timestamp: '' },
+          { id: 'm3', threadId: 't1', role: 'user', content: 'Fork here', timestamp: '' },
+        ],
+      }),
+    });
+
+    renderWithProviders(<ThreadView />, { route: '/projects/p1/threads/t1' });
+
+    expect(screen.getAllByText('Hello human').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Fork here').length).toBeGreaterThan(0);
+    await flushAsyncUpdates();
+  });
+
   test('shows tool call cards for messages with toolCalls', async () => {
     useAppStore.setState({
       selectedThreadId: 't1',

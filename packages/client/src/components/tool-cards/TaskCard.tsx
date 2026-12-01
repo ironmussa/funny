@@ -103,6 +103,8 @@ type RenderChildToolCall = (item: ToolItem, idx: number) => ReactNode;
 interface TaskCardProps {
   parsed: JsonObject;
   output?: string;
+  /** The subagent is still working (`pendingToolCallIds`). */
+  running?: boolean;
   hideLabel?: boolean;
   childToolCalls?: any[];
   displayTime?: string | null;
@@ -117,17 +119,19 @@ interface TaskCardProps {
 export const TaskCard = memo(function TaskCard({
   parsed,
   output: rawOutput,
+  running: isRunning = false,
   hideLabel,
   childToolCalls,
   displayTime,
   renderChild,
 }: TaskCardProps) {
   const { t } = useTranslation();
-  const isRunning = !rawOutput;
   const [expanded, setExpanded] = useState(isRunning);
   // SAFETY: Task and Agent declare description as a string in their input schema.
   const description = (parsed.description as string) ?? '';
   const hasChildren = childToolCalls && childToolCalls.length > 0;
+  // While the body shows "Waiting for output…", the spinner sits there instead of the header.
+  const showsWaiting = expanded && !hasChildren && isRunning;
 
   const groupedChildren = useMemo(
     () => (hasChildren ? groupConsecutiveToolCalls(childToolCalls.map((tc: any) => ({ tc }))) : []),
@@ -169,7 +173,9 @@ export const TaskCard = memo(function TaskCard({
             {displayTime}
           </span>
         )}
-        {isRunning && <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />}
+        {isRunning && !showsWaiting && (
+          <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />
+        )}
       </button>
 
       {expanded && (
@@ -184,8 +190,9 @@ export const TaskCard = memo(function TaskCard({
           <TaskResult rawOutput={rawOutput} />
 
           {/* Waiting state when no children and no output yet */}
-          {!hasChildren && isRunning && (
-            <div className="text-muted-foreground/50 px-3 py-3 text-center text-xs italic">
+          {showsWaiting && (
+            <div className="text-muted-foreground/50 flex items-center justify-center gap-2 px-3 py-3 text-xs italic">
+              <Loader2 className="icon-xs shrink-0 animate-spin" />
               {t('tools.waitingForOutput')}
             </div>
           )}

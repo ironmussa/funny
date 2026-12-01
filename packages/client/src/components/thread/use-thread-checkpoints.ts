@@ -16,6 +16,7 @@ import { useCallback, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { openThreadBesideInGrid } from '@/components/live-columns/grid-thread-opener';
 import { toast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
@@ -36,6 +37,21 @@ export interface UseThreadCheckpointsResult {
   handleFork: (messageId: string) => Promise<void>;
   handleRewind: (messageId: string) => Promise<void>;
   handleForkAndRewind: (messageId: string) => Promise<void>;
+}
+
+/**
+ * Show a fresh fork: beside its source in a new grid column when the grid is
+ * shown (the user stays in the grid), otherwise in the single thread view.
+ */
+async function openFork(
+  source: ThreadCore,
+  forkId: string,
+  navigate: (path: string) => void,
+): Promise<void> {
+  await useThreadStore.getState().loadThreadsForProject(source.projectId);
+  if (openThreadBesideInGrid(forkId, source.id)) return;
+  useThreadStore.setState({ selectedThreadId: forkId });
+  navigate(buildPath(`/projects/${source.projectId}/threads/${forkId}`));
 }
 
 export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
@@ -62,9 +78,7 @@ export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
           return;
         }
         const newThread = result.value;
-        useThreadStore.setState({ selectedThreadId: newThread.id });
-        await useThreadStore.getState().loadThreadsForProject(thread.projectId);
-        navigate(buildPath(`/projects/${thread.projectId}/threads/${newThread.id}`));
+        await openFork(thread, newThread.id, navigate);
         toast.success(t('thread.forkSuccess', 'Forked conversation'));
       })().finally(() => setForkingMessageId(null));
     },
@@ -129,9 +143,7 @@ export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
           return;
         }
         const newThread = result.value.thread;
-        useThreadStore.setState({ selectedThreadId: newThread.id });
-        await useThreadStore.getState().loadThreadsForProject(thread.projectId);
-        navigate(buildPath(`/projects/${thread.projectId}/threads/${newThread.id}`));
+        await openFork(thread, newThread.id, navigate);
         toast.success(t('thread.forkAndRewindSuccess', 'Forked and rewound code'));
       })().finally(() => setForkingMessageId(null));
     },

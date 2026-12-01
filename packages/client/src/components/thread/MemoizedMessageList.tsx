@@ -59,6 +59,7 @@ export type {
   MemoizedMessageListProps,
   MessageListScrollAnchor,
 } from './MemoizedMessageList.types';
+import { PendingToolCallsContext, usePendingToolCallIds } from './pending-tool-calls-context';
 
 const STICKY_SECTION_VISIBILITY_EPSILON_PX = 1;
 
@@ -74,7 +75,8 @@ function isUserRow(
  *  ExitPlanMode conditionally render the "Respond" button based on whether the
  *  thread is in 'waiting' status. Without this, the button won't appear when
  *  agent:status arrives after the tool_call event. 'stopped' matters too: the
- *  thread's latest stop leaves the timeline while the thread stays stopped. */
+ *  thread's latest stop leaves the timeline while the thread stays stopped, and
+ *  'running' decides which tool calls show as in progress. */
 const COMPARED_PROPS = [
   'ref',
   'messages',
@@ -100,7 +102,7 @@ const COMPARED_PROPS = [
 
 /** The only thread statuses the list renders differently. */
 function listStatus(status: string | undefined): string {
-  return status === 'waiting' || status === 'stopped' ? status : 'other';
+  return status === 'waiting' || status === 'stopped' || status === 'running' ? status : 'other';
 }
 
 function messageListAreEqual(prev: MemoizedMessageListProps, next: MemoizedMessageListProps) {
@@ -185,6 +187,7 @@ export const MemoizedMessageList = memo(
     const { fontSize: globalFontSize, fontConfig } = useListFontConfig();
 
     const isWaiting = threadStatus === 'waiting';
+    const pendingToolCalls = usePendingToolCallIds(messages, threadStatus);
 
     const groupedItems = useGroupedRenderItems(
       messages,
@@ -776,43 +779,103 @@ export const MemoizedMessageList = memo(
     );
 
     return (
-      <div
-        ref={itemContainerRef}
-        className="relative isolate h-[var(--message-list-height)] w-full [overflow-anchor:none]"
-        style={{ '--message-list-height': `${virtualContentHeight}px` }}
-      >
-        {candidateHiddenSectionUserItem ? (
-          <div
-            key={candidateHiddenSectionUserItem.msg.id}
-            data-testid="sticky-section-context"
-            className="pointer-events-none sticky top-0 z-50 h-0"
-          >
+      <PendingToolCallsContext.Provider value={pendingToolCalls}>
+        <div
+          ref={itemContainerRef}
+          className="relative isolate h-[var(--message-list-height)] w-full [overflow-anchor:none]"
+          style={{ '--message-list-height': `${virtualContentHeight}px` }}
+        >
+          {candidateHiddenSectionUserItem ? (
             <div
-              ref={stickySectionContentRef}
-              data-testid="sticky-section-content"
-              className="relative z-50 will-change-transform"
+              key={candidateHiddenSectionUserItem.msg.id}
+              data-testid="sticky-section-context"
+              className="pointer-events-none sticky top-0 z-50 h-0"
             >
-              {/* Opaque above the card so rows scroll under it. Below the card it
+              <div
+                ref={stickySectionContentRef}
+                data-testid="sticky-section-content"
+                className="relative z-50 will-change-transform"
+              >
+                {/* Opaque above the card so rows scroll under it. Below the card it
                   ends at the card's edge; the footer and the band under it only
                   open on hover / focus / an open menu, so the floating card does
                   not cut the rows with an empty strip. */}
+                <div
+                  data-testid="sticky-section-card"
+                  data-docked={isStickyDocked ? 'true' : 'false'}
+                  className={cn(
+                    'bg-background pt-1 md:pt-3',
+                    'hover:pb-3 focus-within:pb-3 has-[[data-state=open]]:pb-3',
+                    'transition-[opacity,transform] duration-200 ease-out',
+                    isStickyDocked
+                      ? 'pointer-events-auto translate-y-0 opacity-100'
+                      : 'pointer-events-none -translate-y-2 opacity-0',
+                  )}
+                >
+                  <UserMessageRenderer
+                    item={candidateHiddenSectionUserItem}
+                    includeItemKey={false}
+                    includeUserObserver={false}
+                    collapsedFooter
+                    onOpenLightbox={onOpenLightbox}
+                    onFork={onFork}
+                    onRewind={onRewind}
+                    onForkAndRewind={onForkAndRewind}
+                    forkingMessageId={forkingMessageId}
+                    rewindDisabled={rewindDisabled}
+                    rewindDisabledReason={rewindDisabledReason}
+                    scrollToUserMessagePosition={scrollToUserMessagePosition}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {visibleVirtualItems.map((virtualItem) => {
+            const row = virtualRows[virtualItem.index];
+            if (!row) return null;
+
+            return (
               <div
-                data-testid="sticky-section-card"
-                data-docked={isStickyDocked ? 'true' : 'false'}
+                ref={measureVirtualRowElement}
+                data-index={virtualItem.index}
+                data-virtual-row-key={row.key}
+                data-row-offset={virtualItem.start - listScrollMargin + leadingStickySpacerHeight}
+                {...(isUserRow(row) ? { 'data-section-msg-id': row.item.msg.id } : {})}
+                data-turn-section={getRowSectionId(row)}
+                key={virtualItem.key}
                 className={cn(
-                  'bg-background pt-1 md:pt-3',
-                  'hover:pb-3 focus-within:pb-3 has-[[data-state=open]]:pb-3',
-                  'transition-[opacity,transform] duration-200 ease-out',
-                  isStickyDocked
-                    ? 'pointer-events-auto translate-y-0 opacity-100'
-                    : 'pointer-events-none -translate-y-2 opacity-0',
+                  'absolute top-0 left-0 z-0 w-full [overflow-anchor:none]',
+                  '[transform:translateY(var(--message-row-offset))]',
+                  // A user card's hover footer hangs below its row; lift the row so
+                  // the next one (e.g. a stop card pulled up by -mt-3) can't cover it.
+                  isUserRow(row) && 'hover:z-10 focus-within:z-10 has-[[data-state=open]]:z-10',
                 )}
+                style={{
+                  '--message-row-offset': `${
+                    virtualItem.start - listScrollMargin + leadingStickySpacerHeight
+                  }px`,
+                }}
               >
-                <UserMessageRenderer
-                  item={candidateHiddenSectionUserItem}
-                  includeItemKey={false}
-                  includeUserObserver={false}
-                  collapsedFooter
+                {/* Cover the virtualizer gap without changing the measured row height. */}
+                {getRowSectionId(row) &&
+                virtualRows[virtualItem.index + 1] &&
+                getRowSectionId(row) === getRowSectionId(virtualRows[virtualItem.index + 1]) ? (
+                  <div
+                    aria-hidden="true"
+                    data-turn-hover-gap=""
+                    // h-4 = VIRTUAL_ROW_GAP_PX (16px).
+                    className="absolute top-full left-0 h-4 w-full"
+                  />
+                ) : null}
+                <VirtualRowContent
+                  row={row}
+                  threadId={threadId}
+                  changeSummaryRunning={changeSummaryRunning}
+                  onSessionReverted={onSessionReverted}
+                  snapshotMap={snapshotMap}
+                  isWaiting={isWaiting}
+                  onSend={onSend}
+                  onToolRespond={onToolRespond}
                   onOpenLightbox={onOpenLightbox}
                   onFork={onFork}
                   onRewind={onRewind}
@@ -823,68 +886,10 @@ export const MemoizedMessageList = memo(
                   scrollToUserMessagePosition={scrollToUserMessagePosition}
                 />
               </div>
-            </div>
-          </div>
-        ) : null}
-        {visibleVirtualItems.map((virtualItem) => {
-          const row = virtualRows[virtualItem.index];
-          if (!row) return null;
-
-          return (
-            <div
-              ref={measureVirtualRowElement}
-              data-index={virtualItem.index}
-              data-virtual-row-key={row.key}
-              data-row-offset={virtualItem.start - listScrollMargin + leadingStickySpacerHeight}
-              {...(isUserRow(row) ? { 'data-section-msg-id': row.item.msg.id } : {})}
-              data-turn-section={getRowSectionId(row)}
-              key={virtualItem.key}
-              className={cn(
-                'absolute top-0 left-0 z-0 w-full [overflow-anchor:none]',
-                '[transform:translateY(var(--message-row-offset))]',
-                // A user card's hover footer hangs below its row; lift the row so
-                // the next one (e.g. a stop card pulled up by -mt-3) can't cover it.
-                isUserRow(row) && 'hover:z-10 focus-within:z-10 has-[[data-state=open]]:z-10',
-              )}
-              style={{
-                '--message-row-offset': `${
-                  virtualItem.start - listScrollMargin + leadingStickySpacerHeight
-                }px`,
-              }}
-            >
-              {/* Cover the virtualizer gap without changing the measured row height. */}
-              {getRowSectionId(row) &&
-              virtualRows[virtualItem.index + 1] &&
-              getRowSectionId(row) === getRowSectionId(virtualRows[virtualItem.index + 1]) ? (
-                <div
-                  aria-hidden="true"
-                  data-turn-hover-gap=""
-                  // h-4 = VIRTUAL_ROW_GAP_PX (16px).
-                  className="absolute top-full left-0 h-4 w-full"
-                />
-              ) : null}
-              <VirtualRowContent
-                row={row}
-                threadId={threadId}
-                changeSummaryRunning={changeSummaryRunning}
-                onSessionReverted={onSessionReverted}
-                snapshotMap={snapshotMap}
-                isWaiting={isWaiting}
-                onSend={onSend}
-                onToolRespond={onToolRespond}
-                onOpenLightbox={onOpenLightbox}
-                onFork={onFork}
-                onRewind={onRewind}
-                onForkAndRewind={onForkAndRewind}
-                forkingMessageId={forkingMessageId}
-                rewindDisabled={rewindDisabled}
-                rewindDisabledReason={rewindDisabledReason}
-                scrollToUserMessagePosition={scrollToUserMessagePosition}
-              />
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      </PendingToolCallsContext.Provider>
     );
   },
   messageListAreEqual,

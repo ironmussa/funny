@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -72,7 +73,16 @@ const OUTPUT_PRE =
  * output has them, otherwise highlighted in the language the command implies
  * (`git diff` → diff, `cat x.ts` → typescript), otherwise plain.
  */
-export function CommandOutput({ command, output }: { command: string; output?: string }) {
+export function CommandOutput({
+  command,
+  output,
+  running = false,
+}: {
+  command: string;
+  output?: string;
+  /** The command is still in progress: no output yet means waiting, not none. */
+  running?: boolean;
+}) {
   const { t } = useTranslation();
   // Security M6: `createAnsiConverter` enforces escapeXML regardless of caller.
   const ansiConverter = useMemo(
@@ -118,9 +128,20 @@ export function CommandOutput({ command, output }: { command: string; output?: s
               />
             )}
           </div>
-        ) : (
-          <div className="text-muted-foreground/50 py-1 text-sm italic">
+        ) : running ? (
+          <div
+            data-testid="command-output-waiting"
+            className="text-muted-foreground/50 flex items-center gap-2 py-1 text-sm italic"
+          >
+            <Loader2 className="icon-xs shrink-0 animate-spin" />
             {t('tools.waitingForOutput')}
+          </div>
+        ) : (
+          <div
+            data-testid="command-output-none"
+            className="text-muted-foreground/50 py-1 text-sm italic"
+          >
+            {t('tools.noOutput')}
           </div>
         )}
       </div>

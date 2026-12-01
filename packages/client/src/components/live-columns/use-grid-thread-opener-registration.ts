@@ -5,8 +5,10 @@ import { createClientLogger } from '@/lib/client-logger';
 import type { GridCellAssignments } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
-import { withThreadInFirstCell } from './grid-layout';
+import { MAX_GRID_COLS, GRID_COLS_KEY } from './grid-constants';
+import { withInsertedColumn, withThreadInColumnAt, withThreadInFirstCell } from './grid-layout';
 import { takePendingGridOpen, useGridColumnFocus, useGridThreadOpener } from './grid-thread-opener';
+import { columnOfThread } from './use-grid-reveal-column';
 
 const log = createClientLogger('LiveColumnsView');
 
@@ -109,4 +111,46 @@ export function useGridThreadRemoverRegistration(
       }
     };
   }, [remove]);
+}
+
+interface GridThreadBesideOptions {
+  gridCells: GridCellAssignments;
+  gridCols: number;
+  setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
+  setPendingProjectByCell: Dispatch<SetStateAction<Record<number, string>>>;
+  insertColumnAt: (insertIndex: number) => void;
+}
+
+/**
+ * While the grid is mounted, a thread forked from a grid column opens in a
+ * new column right after that column, selected and focused, instead of the
+ * single thread view. A full grid (or a source not in the grid) opens it the
+ * way the thread list does (`open`, the first cell).
+ */
+export function useGridThreadBesideRegistration(options: GridThreadBesideOptions): void {
+  const openBeside = useStableCallback((threadId: string, besideThreadId: string) => {
+    const { gridCells, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt } = options;
+    const col = columnOfThread(gridCells, besideThreadId, gridCols);
+    if (col === null || gridCols >= MAX_GRID_COLS) {
+      useGridThreadOpener.getState().open?.(threadId);
+      log.info({ threadId, besideThreadId, full: col !== null }, 'grid.open_beside_fallback');
+      return;
+    }
+    const insertIndex = col + 1;
+    setGridCells((prev) => withThreadInColumnAt(prev, threadId, insertIndex, gridCols));
+    setPendingProjectByCell((prev) => withInsertedColumn(prev, insertIndex, gridCols));
+    insertColumnAt(insertIndex);
+    localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
+    useUIStore.getState().setGridSelectedThreadId(threadId);
+    useGridColumnFocus.getState().requestFocus(threadId);
+    log.info({ threadId, besideThreadId, cellIndex: insertIndex }, 'grid.open_beside');
+  });
+  useEffect(() => {
+    useGridThreadOpener.getState().setOpenBeside(openBeside);
+    return () => {
+      if (useGridThreadOpener.getState().openBeside === openBeside) {
+        useGridThreadOpener.getState().setOpenBeside(null);
+      }
+    };
+  }, [openBeside]);
 }

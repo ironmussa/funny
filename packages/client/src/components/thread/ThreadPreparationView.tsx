@@ -1,10 +1,14 @@
-import { CircleX } from 'lucide-react';
+import { CircleX, Folder } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { GitProgressStep } from '@/components/GitProgressModal';
 import { PromptInput } from '@/components/PromptInput';
+import { PowerlineBar } from '@/components/ui/powerline-bar';
+import { colorFromName, darkenHex } from '@/components/ui/project-chip';
+import { useProjectById } from '@/data/projects/hooks';
 import type { SubmitFn } from '@/hooks/prompt-input-types';
 import { stripAnsi } from '@/lib/ansi-to-html';
+import { useThreadSelector } from '@/stores/thread-context';
 
 import { AgentWorkingIndicator } from './AgentWorkingIndicator';
 import { UserMessageCard, type UserMessageCardProps } from './UserMessageCard';
@@ -107,7 +111,33 @@ export function ThreadPreparationView({
                 : t('thread.nextPrompt')
             }
           />
+          {projectId && <PreparationFooter projectId={projectId} />}
         </fieldset>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Holds the place of the prompt's footer (`PromptFooterBar`: the thread's
+ * powerline), which only shows once the thread is loaded. Without it the prompt
+ * box sits lower here and jumps up when the conversation replaces this view.
+ */
+function PreparationFooter({ projectId }: { projectId: string }) {
+  const project = useProjectById(projectId);
+  // A loaded thread in context: the prompt shows its own powerline.
+  const promptHasFooter = useThreadSelector((thread) => thread !== null);
+  if (!project || promptHasFooter) return null;
+  const color = darkenHex(project.color || colorFromName(project.name), 0.1);
+  return (
+    <div className="mt-1.5 flex items-center gap-2 px-2" data-testid="thread-preparation-footer">
+      <div className="no-scrollbar flex min-h-[15px] min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+        <PowerlineBar
+          segments={[{ key: 'project', icon: Folder, label: project.name, color }]}
+          size="sm"
+          tooltips={false}
+          className="min-w-0 shrink"
+        />
       </div>
     </div>
   );

@@ -29,6 +29,7 @@ import {
   getRowSectionId,
   type VirtualRow,
 } from './MemoizedMessageList.virtualRows';
+import { PendingToolCallsContext, usePendingToolCallIds } from './pending-tool-calls-context';
 
 /** A sticky user row: the header of its section, stuck to the viewport's top. */
 const STICKY_ROW_SELECTOR = '[data-section-msg-id]';
@@ -175,6 +176,7 @@ export const FrozenMessageList = memo(function FrozenMessageList({
   const { fontConfig } = useListFontConfig();
 
   const isWaiting = threadStatus === 'waiting';
+  const pendingToolCalls = usePendingToolCallIds(messages, threadStatus);
 
   const groupedItems = useGroupedRenderItems(
     messages,
@@ -347,42 +349,44 @@ export const FrozenMessageList = memo(function FrozenMessageList({
 
   return (
     <FrozenViewerContext.Provider value={frozenCtxValue}>
-      <div
-        ref={containerRef}
-        data-testid="frozen-message-list"
-        // gap-4 = VIRTUAL_ROW_GAP_PX (16px), which the height estimates assume.
-        className="flex flex-col gap-4"
-      >
-        {detachedLastUserItem ? (
-          <div
-            data-testid="frozen-last-user-context"
-            data-section-msg-id={detachedLastUserItem.msg.id}
-            className="bg-background sticky top-0 z-30 [transform:translateZ(0)] [overflow-anchor:auto]"
-          >
-            <UserMessageRenderer
-              item={detachedLastUserItem}
-              onOpenLightbox={onOpenLightbox}
-              onFork={onFork}
-              onRewind={onRewind}
-              onForkAndRewind={onForkAndRewind}
-              forkingMessageId={forkingMessageId}
-              rewindDisabled={rewindDisabled}
-              rewindDisabledReason={rewindDisabledReason}
-              scrollToUserMessagePosition={scrollToUserMessagePosition}
-            />
-          </div>
-        ) : null}
-        {sections.map((section) => (
-          <div
-            key={section.key}
-            data-frozen-section=""
-            data-turn-section={getRowSectionId(section.rows[0])}
-            className="flex flex-col gap-4"
-          >
-            {section.rows.map(renderRow)}
-          </div>
-        ))}
-      </div>
+      <PendingToolCallsContext.Provider value={pendingToolCalls}>
+        <div
+          ref={containerRef}
+          data-testid="frozen-message-list"
+          // gap-4 = VIRTUAL_ROW_GAP_PX (16px), which the height estimates assume.
+          className="flex flex-col gap-4"
+        >
+          {detachedLastUserItem ? (
+            <div
+              data-testid="frozen-last-user-context"
+              data-section-msg-id={detachedLastUserItem.msg.id}
+              className="bg-background sticky top-0 z-30 [transform:translateZ(0)] [overflow-anchor:auto]"
+            >
+              <UserMessageRenderer
+                item={detachedLastUserItem}
+                onOpenLightbox={onOpenLightbox}
+                onFork={onFork}
+                onRewind={onRewind}
+                onForkAndRewind={onForkAndRewind}
+                forkingMessageId={forkingMessageId}
+                rewindDisabled={rewindDisabled}
+                rewindDisabledReason={rewindDisabledReason}
+                scrollToUserMessagePosition={scrollToUserMessagePosition}
+              />
+            </div>
+          ) : null}
+          {sections.map((section) => (
+            <div
+              key={section.key}
+              data-frozen-section=""
+              data-turn-section={getRowSectionId(section.rows[0])}
+              className="flex flex-col gap-4"
+            >
+              {section.rows.map(renderRow)}
+            </div>
+          ))}
+        </div>
+      </PendingToolCallsContext.Provider>
     </FrozenViewerContext.Provider>
   );
 });

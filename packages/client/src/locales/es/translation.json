@@ -1130,6 +1130,7 @@
     "raw": "Crudo",
     "formatted": "Formateado",
     "waitingForOutput": "Esperando salida...",
+    "noOutput": "Sin salida",
     "diffUnavailableNoTracking": "No se puede mostrar el diff porque este archivo no está rastreado por Git.",
     "openInEditor": "Abrir en {{editor}}: {{path}}",
     "copy": "Copiar",

@@ -31,6 +31,7 @@ import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new
 import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-column';
 import {
   useGridNewThreadRegistration,
+  useGridThreadBesideRegistration,
   useGridThreadOpenerRegistration,
   useGridThreadRemoverRegistration,
 } from '@/components/live-columns/use-grid-thread-opener-registration';
@@ -247,13 +248,10 @@ export function LiveColumnsView() {
   });
 
   // Ctrl+Alt+L / Ctrl+Shift+L: search a thread in a popup, open it in a new column.
-  const threadSearch = useGridThreadSearch({
-    gridThreadIds,
-    gridCols,
-    setGridCells,
-    setPendingProjectByCell,
-    insertColumnAt,
-  });
+  const columnInserts = { gridCols, setGridCells, setPendingProjectByCell, insertColumnAt };
+  const threadSearch = useGridThreadSearch({ gridThreadIds, ...columnInserts });
+  // A fork made in a column opens in a new column beside it.
+  useGridThreadBesideRegistration({ gridCells, ...columnInserts });
 
   const isDragging = useGridDragMonitor({
     gridCols,

@@ -1,0 +1,28 @@
+diff --git a/dist/package/main.cjs.js b/dist/package/main.cjs.js
+index 955c4a7ed678ed8868c1ce1ce64d294edef1407c..d37543a06d5b8934791a1c740e1ae8705c0ad51e 100644
+--- a/dist/package/main.cjs.js
++++ b/dist/package/main.cjs.js
+@@ -1277,6 +1277,9 @@ var Splitview = class {
+ 			if (i < this.viewItems.length - 1) {
+ 				const newSize = view.visible ? offset + size - sashWidth / 2 + this.margin / 2 : offset;
+ 				const sash = this.sashes[i];
++				// funny patch: a sash shows only between two visible views. Upstream places a hidden
++				// view's sash at offset 0 and leaves it enabled, on top of the left edge group's sash.
++				sash.container.style.display = view.visible && this.viewItems.slice(i + 1).some((next) => next.visible) ? "" : "none";
+ 				if (this._orientation === "HORIZONTAL") setSashPosition(sash, `${newSize}px`, `0px`);
+ 				if (this._orientation === "VERTICAL") setSashPosition(sash, `0px`, `${newSize}px`);
+ 			}
+diff --git a/dist/package/main.esm.mjs b/dist/package/main.esm.mjs
+index 5f825d0c0c5cdfb5423f14d7d6ab14d3db923caa..aa1257ccc7acab318f4297608e6cf27e1d188138 100644
+--- a/dist/package/main.esm.mjs
++++ b/dist/package/main.esm.mjs
+@@ -1275,6 +1275,9 @@ var Splitview = class {
+ 			if (i < this.viewItems.length - 1) {
+ 				const newSize = view.visible ? offset + size - sashWidth / 2 + this.margin / 2 : offset;
+ 				const sash = this.sashes[i];
++				// funny patch: a sash shows only between two visible views. Upstream places a hidden
++				// view's sash at offset 0 and leaves it enabled, on top of the left edge group's sash.
++				sash.container.style.display = view.visible && this.viewItems.slice(i + 1).some((next) => next.visible) ? "" : "none";
+ 				if (this._orientation === "HORIZONTAL") setSashPosition(sash, `${newSize}px`, `0px`);
+ 				if (this._orientation === "VERTICAL") setSashPosition(sash, `0px`, `${newSize}px`);
+ 			}

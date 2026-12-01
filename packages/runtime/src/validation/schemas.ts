@@ -9,6 +9,7 @@ import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-mess
 import { validationErr, type DomainError } from '@funny/shared/errors';
 import type { JsonValue } from '@funny/shared/json-validation';
 import { DEFAULT_PROVIDER, MODEL_REGISTRY, providerModelProblem } from '@funny/shared/models';
+import { isThreadId } from '@funny/shared/thread-id';
 import { ok, err, type Result } from 'neverthrow';
 import { z } from 'zod';
 
@@ -241,6 +242,11 @@ function hasPromptAttachments(data: {
 export const createThreadSchema = z
   .object({
     /**
+     * The new thread's id, chosen by the client (openspec `optimistic-thread-create`).
+     * The server checked it is unused before routing here. Absent: one is minted.
+     */
+    id: z.string().refine(isThreadId, 'invalid thread id').optional(),
+    /**
      * Project the thread belongs to. Null only for scratch threads
      * (`isScratch === true`). Defense in depth — the server route
      * normalizes the body before proxying.
@@ -354,6 +360,11 @@ function refuseRoleInputsWithoutReadOnly(
 }
 
 export const createIdleThreadSchema = z.object({
+  /**
+   * The new thread's id, chosen by the client (openspec `optimistic-thread-create`).
+   * The server checked it is unused before routing here. Absent: one is minted.
+   */
+  id: z.string().refine(isThreadId, 'invalid thread id').optional(),
   projectId: z.string().min(1),
   title: z.string().min(1, 'title is required'),
   mode: threadModeSchema,

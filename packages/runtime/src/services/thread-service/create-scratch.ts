@@ -41,7 +41,7 @@ async function prepareScratchThread(rawParams: CreateAndStartThreadParams, threa
 }
 
 export async function createAndStartScratchThread(rawParams: CreateAndStartThreadParams) {
-  const threadId = nanoid();
+  const threadId = rawParams.id ?? nanoid();
   const { scratchCwd, params } = await prepareScratchThread(rawParams, threadId);
   const titleSource = params.title || stripReferencedFilesBlock(params.prompt) || params.prompt;
 

@@ -75,7 +75,8 @@
     "./factory-flow-setup-machine": "./src/factory-flow-setup-machine.ts",
     "./frame-policy": "./src/frame-policy.ts",
     "./json": "./src/json.ts",
-    "./ci-blocked-cause": "./src/ci-blocked-cause.ts"
+    "./ci-blocked-cause": "./src/ci-blocked-cause.ts",
+    "./thread-id": "./src/thread-id.ts"
   },
   "scripts": {
     "test": "bun test"

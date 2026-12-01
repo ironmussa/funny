@@ -169,6 +169,34 @@ describe('createThreadSchema', () => {
     }
   });
 
+  test('accepts a client-chosen id and leaves it absent when not sent', () => {
+    const withId = createThreadSchema.safeParse({ ...validThread, id: 'V1StGXR8_Z5jdHi6B-myT' });
+    expect(withId.success && withId.data.id).toBe('V1StGXR8_Z5jdHi6B-myT');
+    const without = createThreadSchema.safeParse(validThread);
+    expect(without.success && without.data.id).toBeUndefined();
+  });
+
+  test.each(['../etc', 'V1StGXR8_Z5jdHi6B-my', 'V1StGXR8_Z5jdHi6B-myTx'])(
+    'rejects the malformed id %p',
+    (id) => {
+      expect(createThreadSchema.safeParse({ ...validThread, id }).success).toBe(false);
+      expect(
+        createIdleThreadSchema.safeParse({ projectId: 'p1', title: 't', mode: 'local', id })
+          .success,
+      ).toBe(false);
+    },
+  );
+
+  test('the idle schema accepts a client-chosen id', () => {
+    const r = createIdleThreadSchema.safeParse({
+      projectId: 'p1',
+      title: 't',
+      mode: 'local',
+      id: 'V1StGXR8_Z5jdHi6B-myT',
+    });
+    expect(r.success && r.data.id).toBe('V1StGXR8_Z5jdHi6B-myT');
+  });
+
   test('accepts the issue factory as a thread source', () => {
     // The server's factory watcher starts threads with source 'factory'; a
     // runner that refused it would fail every factory run with a 400.

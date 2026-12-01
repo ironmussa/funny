@@ -29,6 +29,8 @@ import {
 import { prepareWorktree } from './worktree-preparation.js';
 
 export interface CreateIdleThreadParams {
+  /** Client-chosen id for the new thread; minted when absent. */
+  id?: string;
   projectId: string;
   userId: string;
   title: string;
@@ -187,7 +189,7 @@ async function createIdleThreadImpl(params: CreateIdleThreadParams) {
   if (pathResult.isErr()) throw new ThreadServiceError(pathResult.error.message, 400);
   const projectPath = pathResult.value;
 
-  const threadId = nanoid();
+  const threadId = params.id ?? nanoid();
   const prompt = await idleThreadPrompt(params, threadId, projectPath);
   const { branch, baseBranch } = await idleThreadBranches(
     params,

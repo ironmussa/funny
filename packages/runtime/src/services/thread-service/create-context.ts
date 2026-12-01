@@ -61,6 +61,8 @@ export async function augmentAllowedToolsWithRules(
 }
 
 export interface CreateAndStartThreadParams {
+  /** Client-chosen id for the new thread; minted when absent. */
+  id?: string;
   /** Null only when isScratch === true. */
   projectId: string | null;
   userId: string;
@@ -139,7 +141,7 @@ export async function resolveProjectThreadContext(
   );
   if (pathResult.isErr()) throw new ThreadServiceError(pathResult.error.message, 400);
 
-  const threadId = nanoid();
+  const threadId = params.id ?? nanoid();
   logCreateAndStart(params, threadId);
 
   return {

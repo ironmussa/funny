@@ -289,6 +289,25 @@ describe('createIdleThread', () => {
     expect(mocks.stat).toHaveBeenCalledWith('/projects/my-app/docs');
   });
 
+  test('uses a client-chosen id, branch suffix included', async () => {
+    const result = await createIdleThread({
+      id: 'V1StGXR8_Z5jdHi6B-myT',
+      projectId: 'p-1',
+      userId: 'u-1',
+      title: 'Feature Branch',
+      mode: 'worktree',
+      baseBranch: 'develop',
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.createThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'V1StGXR8_Z5jdHi6B-myT',
+        branch: 'my-app/feature-branch-V1StGX',
+      }),
+    );
+  });
+
   test('uses worktree branch naming in worktree mode', async () => {
     const result = await createIdleThread({
       projectId: 'p-1',
@@ -531,6 +550,38 @@ describe('createAndStartThread', () => {
     if (result.isErr()) expect(result.error.statusCode).toBe(400);
     expect(mocks.tm.createThread).not.toHaveBeenCalled();
     expect(mocks.startAgent).not.toHaveBeenCalled();
+  });
+
+  test('creates the thread under a client-chosen id', async () => {
+    const result = await createAndStartThread({
+      id: 'V1StGXR8_Z5jdHi6B-myT',
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Fix the bug',
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.createThread).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'V1StGXR8_Z5jdHi6B-myT' }),
+    );
+    expect(mocks.startAgent.mock.calls[0]?.[0]).toBe('V1StGXR8_Z5jdHi6B-myT');
+  });
+
+  test('creates a scratch thread under a client-chosen id', async () => {
+    const result = await createAndStartThread({
+      id: 'V1StGXR8_Z5jdHi6B-myT',
+      projectId: null,
+      userId: 'u-1',
+      mode: 'local',
+      prompt: 'Try a regex',
+      isScratch: true,
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.createThread).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'V1StGXR8_Z5jdHi6B-myT', isScratch: 1 }),
+    );
   });
 
   test('creates scratch thread without project lookup and skips duplicate message insert', async () => {

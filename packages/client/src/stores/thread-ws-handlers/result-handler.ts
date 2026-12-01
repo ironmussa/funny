@@ -16,7 +16,7 @@ import {
 } from '../thread-machine-bridge';
 import * as mutations from '../thread-mutations';
 import { useThreadReadStore } from '../thread-read-store';
-import { getNavigate, getProjectIdForThread, getUrlThreadId } from '../thread-store-internals';
+import { getNavigate, getProjectIdForThread } from '../thread-store-internals';
 import {
   dequeuedUserAlreadyShownInTurn,
   hasAssistantContentAfterLastUser,
@@ -27,6 +27,7 @@ import {
 } from './dequeued-messages';
 import {
   isHydrated,
+  isThreadInView,
   maybeBuffer,
   patchSidebarLastAssistant,
   patchSidebarThread,
@@ -232,10 +233,7 @@ export function handleWSResult(get: Get, set: Set, threadId: string, data: any):
   flushOrphanedDequeuedMessage(get, set, threadId);
   appendFallbackResultText(get, set, threadId, resultStatus, data);
 
-  if (
-    (getUrlThreadId() ?? state.selectedThreadId) === threadId &&
-    TERMINAL_READ_STATUSES.has(resultStatus)
-  ) {
+  if (isThreadInView(threadId, state) && TERMINAL_READ_STATUSES.has(resultStatus)) {
     useThreadReadStore.getState().markRead(threadId);
   }
 

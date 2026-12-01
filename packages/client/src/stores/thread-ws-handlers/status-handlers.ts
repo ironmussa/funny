@@ -19,9 +19,9 @@ import {
 } from '../thread-machine-bridge';
 import * as mutations from '../thread-mutations';
 import { useThreadReadStore } from '../thread-read-store';
-import { getUrlThreadId } from '../thread-store-internals';
 import {
   isHydrated,
+  isThreadInView,
   maybeBuffer,
   patchSidebarThread,
   scheduleProjectRefresh,
@@ -180,7 +180,7 @@ export function handleWSStatus(
   // A run that ends by status alone (a stop emits `agent:status: stopped` with
   // no `agent:result`) bumps `completedAt`. If the user is looking at the
   // thread, it is read: otherwise the unread blue dot hides the stopped dot.
-  if (endedAt && (getUrlThreadId() ?? state.selectedThreadId) === threadId) {
+  if (endedAt && isThreadInView(threadId, state)) {
     useThreadReadStore.getState().markRead(threadId, endedAt);
   }
 

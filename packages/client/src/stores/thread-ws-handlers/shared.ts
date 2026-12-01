@@ -12,6 +12,7 @@ import { useThreadActiveToolStore } from '../thread-active-tool-store';
 import { patchThreadRow } from '../thread-row-writes';
 import type { ThreadState } from '../thread-state';
 import { bufferWSEvent, getUrlThreadId } from '../thread-store-internals';
+import { useUIStore } from '../ui-store';
 
 export const wsLog = createClientLogger('ws-handlers');
 
@@ -19,6 +20,17 @@ export type Get = () => ThreadState;
 export type Set = (
   partial: Partial<ThreadState> | ((state: ThreadState) => Partial<ThreadState>),
 ) => void;
+/**
+ * Whether the user is looking at the thread: the one the URL or the thread
+ * view names, or the selected column while the grid is shown. A run that ends
+ * on a thread in view is read at once, so it shows no unread dot.
+ */
+export function isThreadInView(threadId: string, state: ThreadState): boolean {
+  if ((getUrlThreadId() ?? state.selectedThreadId) === threadId) return true;
+  const { liveColumnsOpen, gridSelectedThreadId } = useUIStore.getState();
+  return liveColumnsOpen && gridSelectedThreadId === threadId;
+}
+
 const TERMINAL_STATUSES = new Set<ThreadStatus>(['completed', 'failed', 'stopped', 'interrupted']);
 
 /**

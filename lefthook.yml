@@ -44,13 +44,7 @@ pre-commit:
             run: ./node_modules/.bin/react-doctor --staged --scope lines --project packages/client --yes --no-score --no-supply-chain --blocking error --no-color
 
           - name: conflict-markers
-            run: |
-              files=$(grep -lE '^<{7} |^={7}$|^>{7} ' {staged_files} || true)
-              if [ -n "$files" ]; then
-                echo "Merge conflict markers found in:"
-                echo "$files"
-                exit 1
-              fi
+            run: sh scripts/git-hooks/conflict-markers.sh {staged_files}
 
           # console.log / debugger outside tests, CLI tools, build scripts and loggers.
           - name: debug-statements
@@ -69,13 +63,7 @@ pre-commit:
               - 'packages/server/build.ts'
               # Vendored anti-slop: 'debugger' there is a rule keyword, not a statement.
               - 'tools/oxlint/anti-slop/**'
-            run: |
-              matches=$(grep -Hn 'console\.log\|debugger' {staged_files} || true)
-              if [ -n "$matches" ]; then
-                echo "Debug statements found:"
-                echo "$matches"
-                exit 1
-              fi
+            run: sh scripts/git-hooks/debug-statements.sh {staged_files}
 
           # Typecheck baseline diff: fails only when the staged TS changes add NEW
           # errors (the baseline is .fitness/typecheck-baseline.txt), and checks only
@@ -91,14 +79,7 @@ pre-commit:
 commit-msg:
   jobs:
     - name: conventional-commit
-      run: |
-        commit_msg=$(head -1 "{1}")
-        if ! echo "$commit_msg" | grep -qE '^(feat|fix|chore|docs|style|refactor|test|ci|build|perf|revert)(\(.+\))?: .+'; then
-          echo "Invalid commit message format."
-          echo "Expected: type(scope): description"
-          echo "Types: feat, fix, chore, docs, style, refactor, test, ci, build, perf, revert"
-          exit 1
-        fi
+      run: sh scripts/git-hooks/conventional-commit.sh {1}
 
 pre-push:
   jobs:
@@ -124,8 +105,4 @@ pre-push:
 post-merge:
   jobs:
     - name: install-on-lockfile-change
-      run: |
-        if git diff-tree -r --name-only ORIG_HEAD HEAD | grep -q 'bun.lock'; then
-          echo "Dependencies changed, running bun install..."
-          bun install
-        fi
+      run: sh scripts/git-hooks/install-on-lockfile-change.sh

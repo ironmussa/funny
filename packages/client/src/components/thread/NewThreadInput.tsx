@@ -1,7 +1,7 @@
 import type { Project } from '@funny/shared';
 import { DEFAULT_PROVIDER } from '@funny/shared/models';
 import type { TFunction } from 'i18next';
-import { useState, useCallback, useRef, useEffect, type RefObject } from 'react';
+import { useState, useCallback, useRef, useEffect, useLayoutEffect, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -55,8 +55,16 @@ interface NewThreadInputProps {
   projectIdOverride?: string;
   /** Force scratch mode regardless of the global UI store flag. */
   isScratchOverride?: boolean;
-  /** Called after a thread is successfully created. If provided, navigation is skipped. */
-  onCreated?: (threadId: string) => void;
+  /**
+   * Called after a thread is successfully created. If provided, navigation is
+   * skipped. The "Preparing…" view stays up until a returned promise settles.
+   */
+  onCreated?: (threadId: string) => void | Promise<void>;
+  /**
+   * Told the submitted prompt while the "Preparing…" view is shown, and `null`
+   * when the compose form is back (the grid cell dresses itself as a column).
+   */
+  onCreatingChange?: (prompt: string | null) => void;
   /** Called when the user cancels (replaces the default global cancelNewThread). */
   onCancel?: () => void;
 }
@@ -104,6 +112,7 @@ export function NewThreadInput({
   isScratchOverride,
   onCreated,
   onCancel,
+  onCreatingChange,
 }: NewThreadInputProps = {}) {
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -187,15 +196,12 @@ export function NewThreadInput({
 
       if (kind === 'idle') {
         toast.success(t('toast.sentToBacklog', { title: thread?.title ?? '' }));
-        if (onCreated) {
-          onCreated(threadId);
-        } else {
-          cancelNewThread();
-        }
+        if (onCreated) await onCreated(threadId);
+        else cancelNewThread();
         return;
       }
 
-      finishCreatedThread(
+      await finishCreatedThread(
         threadId,
         onCreated,
         cancelNewThread,
@@ -330,7 +336,10 @@ export function NewThreadInput({
     ],
   );
 
-  if (creating || requestPending || submitted || workflowSubmitting) {
+  const showCreating = creating || requestPending || submitted || workflowSubmitting;
+  useReportCreating(onCreatingChange, showCreating ? submittedPrompt : null);
+
+  if (showCreating) {
     return (
       <NewThreadCreatingView
         prompt={submittedPrompt}
@@ -501,19 +510,27 @@ function createdThreadPath(
 
 function finishCreatedThread(
   threadId: string,
-  onCreated: ((id: string) => void) | undefined,
+  onCreated: NewThreadInputProps['onCreated'],
   cancel: () => void,
   navigate: ReturnType<typeof useNavigate>,
   path: string | undefined,
   state: { pendingPrompt: string; pendingMetadata?: PreparationMessageMetadata },
 ) {
-  if (onCreated) {
-    onCreated(threadId);
-    return;
-  }
+  if (onCreated) return onCreated(threadId);
   useThreadStore.setState({ selectedThreadId: threadId });
   cancel();
   if (path) navigate(path, { state });
+}
+
+/** Tells the embedding cell the prompt being created (`null`: composing again). */
+function useReportCreating(
+  onCreatingChange: NewThreadInputProps['onCreatingChange'],
+  creatingPrompt: string | null,
+) {
+  // Layout effect: the cell's chrome must change in the same paint as its body.
+  useLayoutEffect(() => {
+    onCreatingChange?.(creatingPrompt);
+  }, [onCreatingChange, creatingPrompt]);
 }
 
 function useComposeProject(

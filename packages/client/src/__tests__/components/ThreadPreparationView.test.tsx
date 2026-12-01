@@ -25,6 +25,8 @@ mock.module('@/components/PromptInput', () => ({
 }));
 
 const { ThreadPreparationView } = await import('@/components/thread/ThreadPreparationView');
+const { seedProjects } = await import('@/data/projects/testing');
+const { useThreadStore } = await import('@/stores/thread-store');
 
 describe('ThreadPreparationView', () => {
   test('shows the time elapsed since the prompt was sent while preparing', () => {
@@ -121,5 +123,28 @@ describe('ThreadPreparationView', () => {
       'data-loading',
       'true',
     );
+  });
+
+  describe('the prompt footer placeholder', () => {
+    const project = { id: 'p1', name: 'funny', path: '/tmp/funny', color: '#7CB9E8' };
+
+    test('holds the powerline row the conversation prompt will show', () => {
+      // SAFETY: the placeholder reads only the project's id, name and color.
+      seedProjects([project as never]);
+      renderWithProviders(<ThreadPreparationView prompt="hola" projectId="p1" />, {
+        threadId: null,
+      });
+      expect(screen.getByTestId('thread-preparation-footer')).toHaveTextContent('funny');
+    });
+
+    test('is not added when a loaded thread gives the prompt its own footer', () => {
+      // SAFETY: the placeholder only checks that a thread is loaded in context.
+      seedProjects([project as never]);
+      useThreadStore.setState({ threadDataById: { t1: { id: 't1', projectId: 'p1' } as never } });
+      renderWithProviders(<ThreadPreparationView prompt="hola" projectId="p1" />, {
+        threadId: 't1',
+      });
+      expect(screen.queryByTestId('thread-preparation-footer')).not.toBeInTheDocument();
+    });
   });
 });

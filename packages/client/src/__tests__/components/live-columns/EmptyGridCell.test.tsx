@@ -1,22 +1,40 @@
 import { describe, expect, mock, test } from 'bun:test';
 
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { renderWithProviders } from '../../helpers/render';
+
+const calls: string[] = [];
+let resolveLoad: () => void = () => {};
+mock.module('@/components/live-columns/load-thread-for-column', () => ({
+  loadThreadForColumn: (threadId: string) => {
+    calls.push(`load:${threadId}`);
+    return new Promise<void>((resolve) => {
+      resolveLoad = resolve;
+    });
+  },
+}));
 
 mock.module('@/components/thread/NewThreadInput', () => ({
   NewThreadInput: ({
     projectIdOverride,
     isScratchOverride,
+    onCreated,
+    onCreatingChange,
   }: {
     projectIdOverride?: string;
     isScratchOverride?: boolean;
+    onCreated?: (id: string) => void | Promise<void>;
+    onCreatingChange?: (prompt: string | null) => void;
   }) => (
     <div
       data-testid="mock-new-thread-input"
       data-project={projectIdOverride ?? ''}
       data-scratch={isScratchOverride ? 'true' : 'false'}
-    />
+    >
+      <button data-testid="mock-start-creating" onClick={() => onCreatingChange?.('Hola\nmore')} />
+      <button data-testid="mock-created" onClick={() => void onCreated?.('t1')} />
+    </div>
   ),
 }));
 
@@ -28,7 +46,7 @@ const renderCell = (initialProjectId?: string, onClose?: () => void) => {
   renderWithProviders(
     <EmptyGridCell
       cellIndex={0}
-      onCreated={() => {}}
+      onCreated={(id) => calls.push(`created:${id}`)}
       onLoadExisting={() => {}}
       initialProjectId={initialProjectId}
       onConsumePreset={onConsumePreset}
@@ -77,5 +95,35 @@ describe('EmptyGridCell close', () => {
   test('a cell that cannot close shows no X', () => {
     renderCell('p1');
     expect(screen.queryByTestId('grid-empty-close-0')).not.toBeInTheDocument();
+  });
+});
+
+describe('EmptyGridCell while the thread is created', () => {
+  test.each([
+    ['a thread composer', 'p1'],
+    ['a scratch composer', SCRATCH_PICK],
+  ])('%s looks like the column that replaces it', (_label, preset) => {
+    renderCell(preset, () => {});
+    expect(screen.queryByTestId('grid-creating-header-0')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('mock-start-creating'));
+
+    // A header with the prompt's first line, as the column will show it…
+    expect(screen.getByTestId('grid-creating-header-0')).toHaveTextContent('Hola');
+    expect(screen.getByTestId('grid-creating-header-0')).not.toHaveTextContent('more');
+    // …and none of the empty cell's own chrome.
+    expect(screen.queryByTestId('grid-empty-close-0')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('grid-load-existing-0')).not.toBeInTheDocument();
+    expect(screen.getByTestId('grid-empty-cell-0')).toHaveAttribute('data-creating', 'true');
+  });
+
+  test('the thread is handed to its column only once its payload is loaded', async () => {
+    calls.length = 0;
+    renderCell('p1');
+    fireEvent.click(screen.getByTestId('mock-created'));
+    expect(calls).toEqual(['load:t1']);
+
+    await act(async () => resolveLoad());
+    await waitFor(() => expect(calls).toEqual(['load:t1', 'created:t1']));
   });
 });

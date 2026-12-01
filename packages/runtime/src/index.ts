@@ -32,6 +32,7 @@ import { initRuntime } from './app/init-runtime.js';
 import { registerRoutes } from './app/register-routes.js';
 import { setupMiddleware } from './app/setup-middleware.js';
 import { registerSystemRoutes } from './app/system-routes.js';
+import { DEFAULT_RUNNER_PORT } from './kill-port-target.js';
 import { BUILD_INFO } from './lib/build-info.js';
 import { log } from './lib/logger.js';
 import { shutdownManager, ShutdownPhase } from './services/shutdown-manager.js';
@@ -56,7 +57,7 @@ if (!process.env.TEAM_SERVER_URL) {
   process.exit(1);
 }
 
-const port = Number(process.env.RUNNER_PORT) || 3003;
+const port = Number(process.env.RUNNER_PORT) || DEFAULT_RUNNER_PORT;
 // Security: in WS-tunnel-only mode every request arrives via the Socket.IO
 // tunnel, so the direct HTTP port does not need to be network-reachable.
 // Default it to loopback to avoid exposing the runtime API on all interfaces

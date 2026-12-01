@@ -1,6 +1,8 @@
 import { sleep } from '@funny/shared/async';
+
+import { killPortTarget } from './kill-port-target.js';
 /**
- * Pre-startup script: kills any process holding the server port.
+ * Pre-startup script: kills any process holding the runner's port.
  * Prevents ghost processes from causing dual-listener issues.
  *
  * On Windows, when a process dies but its children inherited the server's
@@ -8,7 +10,7 @@ import { sleep } from '@funny/shared/async';
  * reports the dead PID, and the port remains occupied. This script handles
  * that case by finding and killing processes that hold inherited handles.
  */
-const port = Number(process.argv[2]) || Number(process.env.PORT) || 3001;
+const port = killPortTarget(process.argv, process.env);
 const host = process.env.HOST || '127.0.0.1';
 const isWindows = process.platform === 'win32';
 

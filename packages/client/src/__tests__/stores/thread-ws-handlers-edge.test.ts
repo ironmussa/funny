@@ -45,6 +45,8 @@ mock.module('@/stores/thread-store-internals', () => ({
   // null → routing gates fall back to the passed state's selectedThreadId.
   getUrlThreadId: () => null,
   setUrlThreadId: vi.fn(),
+  // ui-store registers its listener when the result handler loads it.
+  setThreadSelectListener: vi.fn(),
 }));
 
 mock.module('@/components/ui/toast', () => ({

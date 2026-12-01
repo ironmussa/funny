@@ -177,8 +177,7 @@ describe('FactoryRunIndicator', () => {
 });
 
 describe('factoryRunSteps', () => {
-  const names = (run: Partial<FactoryRun>) =>
-    factoryRunSteps({ ...runOf(), ...run }).map((s) => s.status);
+  const names = (run: Partial<FactoryRun>) => factoryRunSteps(runOf(run)).map((s) => s.status);
 
   test('a merged run has done every step', () => {
     expect(names({ state: 'merged', currentStep: null })).toEqual(['done', 'done', 'done', 'done']);

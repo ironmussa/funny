@@ -1,13 +1,21 @@
-import { EMPTY_FACTORY_RUN_METRICS } from '@funny/shared/contracts/factory';
+import {
+  decodeFactoryRunReason,
+  EMPTY_FACTORY_RUN_METRICS,
+  offeredFactoryRunControls,
+} from '@funny/shared/contracts/factory';
 import type { FactoryRun, FactorySettings } from '@funny/shared/contracts/factory';
 
 import type { DataLayer } from '../data-layer';
 import { getDataLayer } from '../runtime';
 import { factorySettingsQuery } from './queries';
 
-/** A complete `FactoryRun` for tests and stories (a merged label run); overrides win. */
+/**
+ * A complete `FactoryRun` for tests and stories (a merged label run); overrides
+ * win. Its `reason` and `controls` are what the server would send for the
+ * resulting run (with no newer run of its issue), unless overridden.
+ */
 export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun {
-  return {
+  const run: Omit<FactoryRun, 'reason' | 'controls'> = {
     id: 'run-1',
     factoryId: 'f1',
     issueNumber: 1,
@@ -42,6 +50,12 @@ export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun
     mergeApproval: null,
     riskWaiver: null,
     hold: null,
+    ...overrides,
+  };
+  return {
+    ...run,
+    reason: decodeFactoryRunReason(run.failureReason),
+    controls: offeredFactoryRunControls(run, { replacement: null }),
     ...overrides,
   };
 }

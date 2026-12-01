@@ -33,6 +33,7 @@
 
 import {
   blockingReviewFindings,
+  FACTORY_RUN_REASON_TEXT,
   factoryReviewResultSchema,
   reviewAllowsMerge,
   type FactoryReviewResult,
@@ -64,7 +65,7 @@ import { withReviewVerdict, type IssueRunScope, type UpdateRunInput } from '../r
 import { testWeakeningReport, type TestWeakeningFinding } from '../test-guard/index.js';
 
 /** Why a run whose review produced no verdict waits for a person. */
-export const NO_VERDICT_REASON = 'review gave no verdict';
+export const NO_VERDICT_REASON = FACTORY_RUN_REASON_TEXT['no-verdict'];
 
 /** A commit that keeps changing under review is reviewed this many times, then the step fails. */
 const MAX_HEAD_CHANGES = 3;

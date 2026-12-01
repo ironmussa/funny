@@ -22,10 +22,9 @@
  * the fixtures.
  */
 
-import { readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 
-import { walkSources } from './walk-sources';
+import { scanSources, stripComments } from './walk-sources';
 
 const ROOT = join(import.meta.dir, '..', '..');
 const SCANNED = ['packages/runtime/src', 'packages/client/src'];
@@ -58,13 +57,6 @@ const COPY_INTO_FIELD = new RegExp(
 const PASS_THROUGH_SELECTOR = /=>\s*\(?\s*[\w$]+$/;
 /** What may follow a copied read: the end of the property or of the object. */
 const COPY_END = /^\s*(?:[,}\n]|$)/;
-
-function stripComments(source: string): string {
-  // Keep line count: blank out the comment text, not the newlines.
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
-    .replace(/(^|[^:])\/\/[^\n]*/g, (c, lead: string) => lead + ' '.repeat(c.length - lead.length));
-}
 
 function isAllowedRead(code: string, index: number, matchLength: number): boolean {
   const lineStart = code.lastIndexOf('\n', index - 1) + 1;
@@ -142,13 +134,7 @@ function runSelfTest(): void {
 
 function main(): void {
   if (process.argv.includes('--self-test')) runSelfTest();
-  const violations: string[] = [];
-  for (const dir of SCANNED) {
-    for (const abs of walkSources(join(ROOT, dir), EXCLUDED_FILES)) {
-      const file = relative(ROOT, abs).split(sep).join('/');
-      violations.push(...classify(file, readFileSync(abs, 'utf8')));
-    }
-  }
+  const violations = scanSources(ROOT, SCANNED, EXCLUDED_FILES, classify);
   if (violations.length > 0) {
     console.error(`Scratch checks outside the scratch predicates:\n${violations.join('\n')}`);
     process.exit(1);

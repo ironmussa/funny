@@ -252,6 +252,29 @@ describe('factory agent tools', () => {
     });
   });
 
+  // openspec factory-run-vocabulary: the agent gets the controls the board would show.
+  test('a high-risk hold offers the agent no retry, and no approval either', async () => {
+    await seedRun(F.alice, 7, 'waiting_human', A);
+    const listed = (await tools().listRuns(from()))._unsafeUnwrap();
+    expect(listed.runs[0]).toMatchObject({ reasonKind: 'high-risk', controls: ['stop', 'hold'] });
+  });
+
+  test('a run that ended with no change is listed among the ended runs, a failed one stays open', async () => {
+    const noChange = await seedRun(F.alice, 7, 'no_change');
+    const failed = await seedRun(F.alice, 8, 'failed');
+    const working = await seedRun(F.alice, 9, 'working');
+    const listed = (await tools().listRuns(from()))._unsafeUnwrap();
+    // Open runs first, then the settled ones.
+    const ids = listed.runs.map((run) => run.id);
+    expect(new Set(ids.slice(0, 2))).toEqual(new Set([working.id, failed.id]));
+    expect(ids[2]).toBe(noChange.id);
+    expect(listed.runs.find((run) => run.id === noChange.id)?.controls).toEqual([
+      'retry',
+      'mark-done',
+      'hold',
+    ]);
+  });
+
   test('a first hold has no difference to show', async () => {
     await seedRun(F.alice, 7, 'waiting_human', A);
     const listed = (await tools().listRuns(from()))._unsafeUnwrap();

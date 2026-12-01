@@ -252,6 +252,57 @@ describe('factory over tRPC', () => {
     return held;
   }
 
+  // openspec factory-run-vocabulary: the server decides; the board only words it.
+  test('a run carries its decoded reason and the controls it offers, in the list and after a control', async () => {
+    const held = await heldRun();
+    const listed = (await query('alice', 'runs', { projectId: 'p1' })).body as Array<{
+      id: string;
+      reason: unknown;
+      controls: string[];
+    }>;
+    expect(listed.find((run) => run.id === held.id)).toMatchObject({
+      reason: { kind: 'high-risk' },
+      controls: ['stop', 'hold', 'approve-merge'],
+    });
+    const stopped = await mutate('alice', 'stopRun', { projectId: 'p1', runId: held.id });
+    expect(stopped).toMatchObject({
+      status: 200,
+      body: { state: 'stopped', reason: { kind: 'high-risk' }, controls: ['mark-done', 'hold'] },
+    });
+  });
+
+  test('a control the run does not offer is refused before anything changes', async () => {
+    const { FACTORY_RUN_CONTROL_REFUSALS } = await import('@funny/shared/contracts/factory');
+    // A high-risk hold waits for an approval: a retry would run the merge to the same hold.
+    const held = await heldRun();
+    const retried = await mutate('alice', 'retryRun', { projectId: 'p1', runId: held.id });
+    expect(retried.status).toBe(409);
+    expect(retried.message).toBe(FACTORY_RUN_CONTROL_REFUSALS.retry);
+    // One live run per issue: the next runs reuse it.
+    await mutate('alice', 'stopRun', { projectId: 'p1', runId: held.id });
+
+    // A failed run cannot be marked as done.
+    const failed = await seededRun('failed');
+    const done = await mutate('alice', 'markRunDone', { projectId: 'p1', runId: failed.id });
+    expect(done.status).toBe(409);
+    expect(done.message).toBe(FACTORY_RUN_CONTROL_REFUSALS['mark-done']);
+
+    // A run on hold may be stopped, and then it offers no Release.
+    const onHold = await mutate('alice', 'holdRun', {
+      projectId: 'p1',
+      runId: failed.id,
+      reason: 'blocked upstream',
+    });
+    expect(onHold).toMatchObject({ status: 200, body: { controls: ['stop', 'release'] } });
+    expect(await mutate('alice', 'stopRun', { projectId: 'p1', runId: failed.id })).toMatchObject({
+      status: 200,
+      body: { state: 'stopped' },
+    });
+    const released = await mutate('alice', 'releaseRun', { projectId: 'p1', runId: failed.id });
+    expect(released.status).toBe(409);
+    expect(released.message).toBe(FACTORY_RUN_CONTROL_REFUSALS.release);
+  });
+
   // A member's statement, like an approval: it needs steer and their session.
   test('vetoing the lint class of a held run, and taking it back, records who did and retries it; a viewer may not', async () => {
     const { createFactoryRunsRepository } =

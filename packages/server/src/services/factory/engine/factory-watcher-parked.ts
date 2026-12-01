@@ -9,6 +9,7 @@
  */
 
 import type { FailingCheck } from '@funny/core/github-app';
+import { encodeFactoryRunReason, proofFailedOnHeadReason } from '@funny/shared/contracts/factory';
 import type { RegressionProofOpts } from '@funny/workflows/compiler';
 
 import { log } from '../../../lib/logger.js';
@@ -192,7 +193,7 @@ async function settleParkedProof(
 /** Why a parked run cannot merge after `proved`, the proof of its new head; null when it can. */
 function parkedFailureReason(target: ParkedProofTarget, proved: RegressionProofRecord) {
   if (proofAllowsMerge(proved, target.testRequired)) return null;
-  return `Regression proof failed on the new head ${target.sha}: ${proved.finding ?? 'no regression test'}`;
+  return encodeFactoryRunReason(proofFailedOnHeadReason(target.sha, proved.finding));
 }
 
 /** Store the proof marked unpublished, publish its check, then mark it published. */

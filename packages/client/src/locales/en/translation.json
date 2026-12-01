@@ -1159,6 +1159,7 @@
       "searchThreads": "Search threads",
       "readThread": "Read thread",
       "threadChanges": "Thread changes",
+      "moveToWorktree": "Move to worktree",
       "automationList": "List automations",
       "automationCreate": "Create automation",
       "automationUpdate": "Update automation",

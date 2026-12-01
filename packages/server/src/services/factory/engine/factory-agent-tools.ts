@@ -19,8 +19,12 @@
  */
 import {
   approvalGapFor,
+  FACTORY_RUN_CONTROLS,
   factoryHoldReason,
+  isFactoryRunSettled,
   type FactoryApprovalRequestState,
+  type FactoryRunControl,
+  type FactoryRunReasonKind,
   type FactoryRunState,
   type FactoryWaitReason,
   type FactorySpec,
@@ -46,21 +50,21 @@ import {
   specRequestKey,
   type FactoryApprovalRequestRecord,
 } from './factory-approval-requests.js';
+import { withRunOffers } from './factory-run-offers.js';
 
 /**
  * The controls an agent has: the board's, each a legal transition decided by
  * the run control, never a state the agent names. A merge approval and a
  * split (it opens issues) are not among them.
  */
-export const AGENT_RUN_CONTROLS = [
-  'retry',
-  'stop',
-  'mark-done',
-  'hold',
-  'release',
-  'close-replaced-pr',
-] as const;
-export type AgentRunControl = (typeof AGENT_RUN_CONTROLS)[number];
+export type AgentRunControl = Exclude<FactoryRunControl, 'approve-merge'>;
+export const AGENT_RUN_CONTROLS: readonly AgentRunControl[] = FACTORY_RUN_CONTROLS.filter(
+  (control): control is AgentRunControl => control !== 'approve-merge',
+);
+
+/** The controls a run offers that an agent may use. */
+const agentControlsOf = (controls: readonly FactoryRunControl[]): AgentRunControl[] =>
+  controls.filter((control): control is AgentRunControl => control !== 'approve-merge');
 
 export type FactoryToolAction = 'list' | 'get' | AgentRunControl | 'request-approval';
 
@@ -126,6 +130,10 @@ export interface AgentRunSummary {
   waitReason: FactoryWaitReason | null;
   /** One line, at most 200 characters. */
   failureReason: string | null;
+  /** The kind of `failureReason` (`high-risk`, `no-review`, `message`, …), or null. */
+  reasonKind: FactoryRunReasonKind | null;
+  /** The controls the run offers now, the ones an agent has (`funny_factory_control`). */
+  controls: AgentRunControl[];
   /** Why a member put it on hold, while it is `on_hold`; one line. */
   holdReason: string | null;
   risk: { level: string; headSha: string; reasons: string[]; changedLines: number | null } | null;
@@ -245,10 +253,14 @@ function threadsOf(run: FactoryRunView): AgentRunDetail['threads'] {
   return out;
 }
 
-function detail(run: FactoryRunView, history: AgentRunHistoryEntry[]): AgentRunDetail {
+function detail(
+  run: FactoryRunView,
+  history: AgentRunHistoryEntry[],
+  siblings: readonly FactoryRunView[],
+): AgentRunDetail {
   const triage = run.triage;
   return {
-    ...summarize(run, undefined),
+    ...summarize(run, undefined, siblings),
     issueTitle: oneLine(run.issueTitle ?? null),
     flowName: run.flowName ?? null,
     flowSteps: run.flowSteps ?? [],
@@ -281,8 +293,6 @@ function detail(run: FactoryRunView, history: AgentRunHistoryEntry[]): AgentRunD
   };
 }
 
-/** Ended for good: shown only among the most recent runs. */
-const ENDED: ReadonlySet<FactoryRunState> = new Set<FactoryRunState>(['merged', 'done', 'stopped']);
 const RECENT_ENDED = 10;
 const MAX_REASON = 200;
 
@@ -297,10 +307,36 @@ function sinceApprovalOf(run: FactoryRunView): AgentRunSummary['sinceApproval'] 
   return { approvedSha, lines, files, moreFiles, newFiles, newRiskKeys };
 }
 
+/** The run's risk class as an agent sees it: each reason on one line. */
+function riskSummary(risk: FactoryRunView['risk']): AgentRunSummary['risk'] {
+  if (!risk) return null;
+  return {
+    level: risk.level,
+    headSha: risk.headSha,
+    reasons: risk.reasons.map((reason) => oneLine(reason) ?? ''),
+    changedLines: risk.changedLines ?? null,
+  };
+}
+
+/** The run's newest approval request, without its free text. */
+function requestSummary(
+  request: FactoryApprovalRequestRecord | undefined,
+): AgentRunSummary['approvalRequest'] {
+  if (!request) return null;
+  const { id, state, kind, sha, specRevision } = request;
+  return { id, state, kind, sha, specRevision };
+}
+
+/**
+ * `run` as an agent sees it. `siblings` are runs of its factory: a newer run of
+ * its issue among them replaced it (`close-replaced-pr`).
+ */
 function summarize(
   run: FactoryRunView,
   request: FactoryApprovalRequestRecord | undefined,
+  siblings: readonly FactoryRunView[],
 ): AgentRunSummary {
+  const offers = withRunOffers(run, siblings);
   return {
     id: run.id,
     issueNumber: run.issueNumber,
@@ -309,36 +345,23 @@ function summarize(
     currentStep: run.currentStep,
     waitReason: run.waitReason,
     failureReason: oneLine(run.failureReason),
+    reasonKind: offers.reason?.kind ?? null,
+    controls: agentControlsOf(offers.controls),
     holdReason: run.state === 'on_hold' ? oneLine(run.hold?.reason ?? null) : null,
-    risk: run.risk
-      ? {
-          level: run.risk.level,
-          headSha: run.risk.headSha,
-          reasons: run.risk.reasons.map((reason) => oneLine(reason) ?? ''),
-          changedLines: run.risk.changedLines ?? null,
-        }
-      : null,
+    risk: riskSummary(run.risk),
     approvedSha: run.mergeApproval?.sha ?? null,
     sinceApproval: sinceApprovalOf(run),
     awaitsApproval: heldCommit(run) !== null,
     awaitsSpecApproval: heldSpecRevision(run) !== null,
-    approvalRequest: request
-      ? {
-          id: request.id,
-          state: request.state,
-          kind: request.kind,
-          sha: request.sha,
-          specRevision: request.specRevision,
-        }
-      : null,
+    approvalRequest: requestSummary(request),
   };
 }
 
-/** The runs worth an agent's attention: everything not ended, and the last few that are. */
+/** The runs worth an agent's attention: everything not settled, and the last few that are. */
 function relevant(runs: FactoryRunView[]): FactoryRunView[] {
   const newestFirst = [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-  const open = newestFirst.filter((run) => !ENDED.has(run.state));
-  const ended = newestFirst.filter((run) => ENDED.has(run.state)).slice(0, RECENT_ENDED);
+  const open = newestFirst.filter((run) => !isFactoryRunSettled(run.state));
+  const ended = newestFirst.filter((run) => isFactoryRunSettled(run.state)).slice(0, RECENT_ENDED);
   return [...open, ...ended];
 }
 
@@ -499,6 +522,10 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
     deps.factoryId(userId, projectId).mapErr(storage);
 
   /** The run, when it belongs to the owner's factory in the thread's project. */
+  /** The runs of `run`'s factory; unreadable, only itself (no newer run is known then). */
+  const siblingsOf = (run: FactoryRunView): ResultAsync<FactoryRunView[], never> =>
+    deps.runs.list(run.factoryId).orElse(() => okAsync([run]));
+
   const ownRun = (
     userId: string,
     projectId: string,
@@ -555,7 +582,7 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
                   }
                   return {
                     factory: true,
-                    runs: shown.map((run) => summarize(run, latest.get(run.id))),
+                    runs: shown.map((run) => summarize(run, latest.get(run.id), all)),
                   };
                 });
             });
@@ -575,7 +602,7 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
               ? Promise.resolve([])
               : deps.runHistory(userId, projectId, run.issueNumber, run.startedAt),
             (error) => storage(error instanceof Error ? error : new Error(String(error))),
-          ).map((history) => detail(run, history)),
+          ).andThen((history) => siblingsOf(run).map((siblings) => detail(run, history, siblings))),
         ),
       );
     },
@@ -613,7 +640,8 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
             deps.requests
               .sync(run.id, run)
               .mapErr(storage)
-              .map(() => summarize(run, undefined)),
+              .andThen(() => siblingsOf(run))
+              .map((siblings) => summarize(run, undefined, siblings)),
           ),
       );
     },

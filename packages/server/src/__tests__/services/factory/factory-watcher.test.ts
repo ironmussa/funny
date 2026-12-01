@@ -1697,6 +1697,42 @@ describe('factory watcher', () => {
       expect((await createFactoryRunsRepository().countActive(factoryId))._unsafeUnwrap()).toBe(0);
     });
 
+    test('a triage hold whose write was refused ends the run by its stored state', async () => {
+      const factoryId = await enableFactory({ maxConcurrent: 2 });
+      const poll = fakePoll();
+      const runs = createFactoryRunsRepository();
+      await startWatcherWithProof({
+        ports,
+        github: fakeGithub('acme/repo', issues.slice(0, 1)),
+        createPoll: poll.createPoll,
+        launch: fakeLauncher().launch,
+        resolveRuntime,
+        waitThread: pendingThreads,
+        lastThreadMessage: async (threadId) => {
+          if (!threadId.startsWith('tri-')) return null;
+          // Another writer moves the run on before triage asks on its issue:
+          // the `needs_info` write is refused (`triaging` only).
+          const run = await runOf(factoryId, 1);
+          (
+            await runs.update(run.id, {
+              threadIds: ['impl-elsewhere'],
+              prUrl: 'https://github.com/acme/repo/pull/7',
+            })
+          )._unsafeUnwrap();
+          expect((await runs.updateInFlight(run.id, { state: 'pr_open' }))._unsafeUnwrap()).toBe(
+            true,
+          );
+          return asks;
+        },
+      });
+      await poll.ticks[0]!();
+
+      // Not left in flight: parked for the member at the failed step, as stored.
+      const run = await eventually(factoryId, (r) => r.state !== 'pr_open');
+      expect(run.state).toBe('waiting_human');
+      expect(run.currentStep).toBe('triage');
+    });
+
     test('the label does not start a second run, and an unchanged issue is not triaged again', async () => {
       const { factoryId, poll, github } = await watching({}, () => asks);
       await poll.ticks[0]!();

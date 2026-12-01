@@ -1,4 +1,5 @@
 import type { ThreadStatus } from '@funny/shared';
+import { encodeFactoryRunReason } from '@funny/shared/contracts/factory';
 import type { FactoryRun } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 
@@ -59,7 +60,7 @@ function activityTooltipText(t: TFunction, run: FactoryRun, activity: ThreadActi
         })
       : t('factory.activity.stoppedWithReason', '{{run}} · Stopped: {{reason}}', {
           run: subject,
-          reason: run.failureReason,
+          reason: run.reason ? encodeFactoryRunReason(run.reason) : '',
         });
   }
   const failedStep = activity === 'factory-failed' ? factoryRunFailedStep(run) : null;

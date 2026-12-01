@@ -66,6 +66,8 @@ interface RunSummary {
   currentStep: string | null;
   waitReason: { kind: string; blockers: number[] } | null;
   failureReason: string | null;
+  /** The controls the run offers now (absent from a server that does not send them). */
+  controls?: string[];
   /** Why a member put it on hold, while it is on hold. */
   holdReason?: string | null;
   risk: { level: string; headSha: string; reasons: string[]; changedLines: number | null } | null;
@@ -137,6 +139,9 @@ export function describeRun(run: RunSummary): string {
   if (run.failureReason) lines.push(`    reason: ${run.failureReason}`);
   if (run.holdReason) lines.push(`    on hold: ${run.holdReason}`);
   lines.push(...describeRisk(run), ...describeApproval(run));
+  if (run.controls) {
+    lines.push(`    controls: ${run.controls.length > 0 ? run.controls.join(', ') : 'none'}`);
+  }
   return lines.join('\n');
 }
 

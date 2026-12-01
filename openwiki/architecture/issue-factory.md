@@ -78,6 +78,31 @@ reaches its thread through `role-runner`, whose runner adapter `engine` builds:
 
 ## A run
 
+**States and reasons** (openspec `factory-run-vocabulary`). The run states and what each means
+are one table in `@funny/shared/contracts/factory-run-vocabulary.ts` (`FACTORY_RUN_STATES`): a
+phase per state (`waiting`, `in-flight`, `parked`, `held`, `ended`) and whether it is `settled`
+(ended without a failure). The server's sets (`TERMINAL_STATES`, `PARKED_STATES`,
+`IN_FLIGHT_STATES`, … in `runs/factory-runs-model.ts`) and the client's are derived from it; do not
+declare another list of states. Why a run stopped or waits is stored as text in `failure_reason`,
+but every fixed reason's text comes from `FACTORY_RUN_REASON_TEXT` (`high risk`, `no review`,
+`not pushed`, …), and `decodeFactoryRunReason` turns stored text back into a typed
+`FactoryRunReason` (a fixed kind, a blocked CI verdict, a proof that failed on a new head, or the
+server's own `message`). Add a fixed reason there, never as a literal at a writer: the stored texts
+are pinned by a test, since rows, SQL comparisons and metric event names use them.
+
+**What a run offers.** Every run the server sends (the board's lists, a control's answer, the
+agent's tools) carries its decoded `reason` and its `controls`: `offeredFactoryRunControls`
+decides them from the stored run (`engine/factory-run-offers.ts` adds them, judging
+`close-replaced-pr` against the runs of the same factory in the answer). The run control
+(`engine/factory-run-control.ts`) refuses a control the run does not offer, with that control's
+one message (`FACTORY_RUN_CONTROL_REFUSALS`), before its compare-and-set. The client shows the
+buttons it is given and words each reason kind in `lib/factory-run-labels.ts` (an exhaustive
+`switch`: a new kind without wording does not compile); `fitness:factory-run-vocabulary` fails on
+a `failureReason` read or a literal set of run states in `packages/client/src`. Settled runs
+(`merged`, `done`, `no_change`, `stopped`) are what the board's Active filter hides and what an
+agent's list shows among the recently ended; a run on hold offers Stop besides Release; a run held
+for high risk offers the approval, never a retry.
+
 0. **Queue** (sent issues): a send writes one `requested` row per accepted issue, with the chosen
    flow (`flow_name`) and a `queue_order`; issues sent together go oldest first. `requested` holds
    no slot and no flow drives it. A send is refused as a whole when the factory is paused or
@@ -283,7 +308,13 @@ reaches its thread through `role-runner`, whose runner adapter `engine` builds:
    open → `waiting_human` at the failed step + Web Push to the enabler; failed earlier → `failed`
    (a labelled issue is re-admitted up to 3 times; a sent one is not, use Retry); failed before
    any agent ran → a label run is dropped, a sent one goes back to `requested` in its place, and
-   the reason is shown as the factory's `blockedReason`.
+   the reason is shown as the factory's `blockedReason`. The end is decided by the pure
+   `settlementOf` (`factory-run-settlement.ts`) from the flow's result and the run **as stored**
+   when the flow ends, read once (openspec `factory-run-settlement`): a write a step attempted
+   that did not take effect (an illegal transition, a run stopped meanwhile) changes nothing, a
+   run another writer took out of flight (held by triage, ended by a step, stopped, merged, on
+   hold) is left alone, and a run that cannot be read then writes nothing (logged; a restart
+   resumes it). `factory-flow-runs-settle.ts` performs the outcome it names.
    **No change**: when `create_pr` finds no PR and the branch has no commits ahead of the
    default branch, the run comments the agent's last message on the issue and removes its
    worktrees (the flow stops there). With nothing left behind the run ends as `no_change`, a
@@ -646,11 +677,11 @@ server adopts the threads by them.
 An agent in a project thread reaches the thread owner's factory through three tools of the `funny`
 MCP server (openspec `factory-agent-tools`, `runtime/services/agent-factory-tools.ts`):
 
-| Tool                             | What it does                                                                                     |
-| -------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `funny_factory_runs`             | Lists the owner's runs in the thread's project: state, wait reason, risk, approval, its request. |
-| `funny_factory_control`          | Retries or stops one run, through the board's control. The activity row names the thread.        |
-| `funny_factory_request_approval` | Asks the member to approve a held high-risk merge. It never approves.                            |
+| Tool                             | What it does                                                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `funny_factory_runs`             | Lists the owner's runs in the thread's project: state, reason kind, the controls it offers, wait reason, risk, approval, its request. |
+| `funny_factory_control`          | Retries or stops one run, through the board's control. The activity row names the thread.                                             |
+| `funny_factory_request_approval` | Asks the member to approve a held high-risk merge. It never approves.                                                                 |
 
 **An agent asks, a member approves.** The tools travel as three data-channel types
 (`data:factory_list_runs`, `data:factory_control_run`, `data:factory_request_approval`, rule

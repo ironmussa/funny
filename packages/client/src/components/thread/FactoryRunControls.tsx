@@ -7,8 +7,6 @@
  * the thread. Renders the buttons only; the caller lays them out.
  */
 import {
-  canHoldFactoryRun,
-  canMarkFactoryRunDone,
   lintCleanupSource,
   lintCleanupVetoed,
   displayRiskReason,
@@ -43,42 +41,31 @@ export function pullRequestNumber(url: string): number | null {
   return match ? Number(match) : null;
 }
 
-/** A run parked on its issue (`needs_info`) or its spec (`needs_spec`) is triaged again by a retry. */
-const RETRYABLE = new Set<FactoryRun['state']>([
-  'failed',
-  'waiting_human',
-  'no_change',
-  'needs_info',
-  'needs_spec',
-]);
-
-/** Whether a retry is offered: a high-risk change waits for the member's approval, which a retry would not give. */
-export function canRetryFactoryRun(run: FactoryRun): boolean {
-  return RETRYABLE.has(run.state) && !isFactoryRunAwaitingMergeApproval(run);
+/**
+ * Whether a retry is offered. The server decides it from the stored run: not
+ * for a high-risk change waiting for the member's approval, which a retry
+ * would not give.
+ */
+export function canRetryFactoryRun(run: Pick<FactoryRun, 'controls'>): boolean {
+  return run.controls.includes('retry');
 }
 
-/** Whether a stop is offered: the run has not ended. */
-export function canStopFactoryRun(run: Pick<FactoryRun, 'state'>): boolean {
-  return !ENDED_FACTORY_STATES.has(run.state);
+/** Whether a stop is offered (the server's answer): the run has not ended, a run on hold included. */
+export function canStopFactoryRun(run: Pick<FactoryRun, 'controls'>): boolean {
+  return run.controls.includes('stop');
 }
 
 /** The run that replaced a run: the newest run of the same issue. */
 export type FactoryRunReplacement = Pick<FactoryRun, 'issueNumber' | 'prUrl'>;
 
 /**
- * Whether the member may close the pull request of a replaced run: it ended
- * without merging, its pull request is still open and is not the newer run's.
- * The server decides it again before it closes anything.
+ * Whether the member may close the pull request of a replaced run: the server
+ * offers it (it ended without merging, a newer run of its issue replaced it,
+ * and its pull request is not the newer run's), and GitHub says the pull
+ * request is still open. The server decides it again before it closes anything.
  */
-export function canCloseReplacedPr(
-  run: Pick<FactoryRun, 'state' | 'prUrl'>,
-  replacedBy: FactoryRunReplacement | null | undefined,
-  prState: PRState,
-): boolean {
-  if (!replacedBy || (run.state !== 'failed' && run.state !== 'stopped')) return false;
-  const number = run.prUrl ? pullRequestNumber(run.prUrl) : null;
-  if (number === null || prState !== 'OPEN') return false;
-  return number !== (replacedBy.prUrl ? pullRequestNumber(replacedBy.prUrl) : null);
+export function canCloseReplacedPr(run: Pick<FactoryRun, 'controls'>, prState: PRState): boolean {
+  return run.controls.includes('close-replaced-pr') && prState === 'OPEN';
 }
 
 export type FactoryRunActionId =
@@ -226,7 +213,7 @@ function useLintCleanupAction(projectId: string, run: FactoryRun): OfferedAction
  */
 function useMarkDoneAction(projectId: string, run: FactoryRun): FactoryRunAction | null {
   const { t } = useTranslation();
-  if (!canMarkFactoryRunDone(run.state)) return null;
+  if (!run.controls.includes('mark-done')) return null;
   return {
     id: 'mark-done',
     label: t('factory.markDone', 'Mark as done'),
@@ -242,7 +229,7 @@ function useMarkDoneAction(projectId: string, run: FactoryRun): FactoryRunAction
 function useHoldAction(projectId: string, run: FactoryRun): OfferedAction {
   const { t } = useTranslation();
   const [asking, setAsking] = useState(false);
-  if (run.state === 'on_hold') {
+  if (run.controls.includes('release')) {
     return {
       action: {
         id: 'release',
@@ -253,7 +240,7 @@ function useHoldAction(projectId: string, run: FactoryRun): OfferedAction {
       dialog: null,
     };
   }
-  if (!canHoldFactoryRun(run.state)) return { action: null, dialog: null };
+  if (!run.controls.includes('hold')) return { action: null, dialog: null };
   return {
     action: { id: 'hold', label: t('factory.hold', 'Put on hold'), run: () => setAsking(true) },
     dialog: (
@@ -285,7 +272,7 @@ function useCloseReplacedPrAction(
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
   const prNumber = run.prUrl ? pullRequestNumber(run.prUrl) : null;
-  if (prNumber === null || !canCloseReplacedPr(run, replacedBy, prState)) {
+  if (prNumber === null || !canCloseReplacedPr(run, prState)) {
     return { action: null, dialog: null };
   }
   const newerPr = replacedBy?.prUrl ? pullRequestNumber(replacedBy.prUrl) : null;

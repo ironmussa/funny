@@ -38,6 +38,7 @@ import type {
 } from './agent-mcp-http.js';
 import { THREAD_TOOL_INSTRUCTIONS, threadToolDefinitions } from './agent-thread-tools.js';
 import { createOrReschedule } from './agent-watcher-manager.js';
+import { WORKTREE_TOOL_INSTRUCTIONS, worktreeToolDefinition } from './agent-worktree-tool.js';
 import { CHECK_INSTRUCTIONS, checkToolDefinition } from './checks/check-tool.js';
 import { isScratchThread } from './thread-context.js';
 import { getThread } from './thread-manager.js';
@@ -62,6 +63,8 @@ const WATCH_INSTRUCTIONS =
   'funny_search_threads — it searches across your threads by message text, ' +
   'author, and/or time range. ' +
   THREAD_TOOL_INSTRUCTIONS +
+  ' ' +
+  WORKTREE_TOOL_INSTRUCTIONS +
   " funny's chat renders fenced " +
   '```mermaid blocks as diagrams — use one when a diagram explains better ' +
   'than prose. Other diagram languages render only if the user installed a ' +
@@ -380,6 +383,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
       },
     },
     ...threadToolDefinitions(ctx),
+    worktreeToolDefinition(ctx),
     checkToolDefinition(threadId, userId),
     // The server refuses these where the thread may not use them (scratch,
     // sandbox, read-only, factory threads): the runner's code is not the guard.

@@ -29,6 +29,16 @@ import {
   type FactoryStepTiming,
   type FactoryTriage,
   type FactoryWaitReason,
+  FACTORY_RUN_ENDED_STATES,
+  FACTORY_RUN_HELD_STATES,
+  FACTORY_RUN_HOLDABLE_STATES,
+  FACTORY_RUN_IN_FLIGHT_STATES,
+  FACTORY_RUN_PARKED_BEFORE_WORK_STATES,
+  FACTORY_RUN_PARKED_STATES,
+  FACTORY_RUN_RETRYABLE_STATES,
+  FACTORY_RUN_UNMERGED_END_STATES,
+  FACTORY_RUN_WAITING_STATES,
+  type FactoryRunState,
 } from '@funny/shared/contracts/factory';
 /**
  * @domain subdomain: Issue Factory
@@ -96,48 +106,22 @@ const WAIT_REASON_SCHEMA = z.object({
   detail: z.string().optional(),
 });
 
-/** States a run moves through; non-terminal ones block re-admitting the issue. */
-export type FactoryRunState =
-  | 'requested'
-  | 'queued'
-  | 'triaging'
-  | 'needs_info'
-  /** Triage found open product decisions: parked while a spec is written (openspec factory-spec-stage). */
-  | 'needs_spec'
-  | 'working'
-  | 'pr_open'
-  | 'waiting_ci'
-  | 'fixing'
-  | 'reviewing'
-  | 'merging'
-  | 'waiting_human'
-  | 'merged'
-  | 'no_change'
-  | 'done'
-  | 'failed'
-  | 'stopped'
-  /** A member put it on hold: no flow, no slot, not waiting for a person. */
-  | 'on_hold';
+/**
+ * States a run moves through; non-terminal ones block re-admitting the issue.
+ * The union and what each state means are the contract's
+ * (`@funny/shared/contracts/factory-run-vocabulary`); the sets below are
+ * derived from its table under the names this module's callers use.
+ */
+export type { FactoryRunState };
 
-export const TERMINAL_STATES = [
-  'merged',
-  'no_change',
-  // A run without an issue whose flow finished without a pull request (change flow-triggers).
-  'done',
-  'failed',
-  'stopped',
-] as const satisfies FactoryRunState[];
+export const TERMINAL_STATES = FACTORY_RUN_ENDED_STATES;
 export const TERMINAL: ReadonlySet<FactoryRunState> = new Set(TERMINAL_STATES);
 
 /**
  * Non-terminal states that do NOT hold a concurrency slot: the agent is done and
  * the run waits for a person. It still blocks re-admitting its issue.
  */
-export const PARKED_STATES = [
-  'waiting_human',
-  'needs_info',
-  'needs_spec',
-] as const satisfies FactoryRunState[];
+export const PARKED_STATES = FACTORY_RUN_PARKED_STATES;
 
 const PARKED: ReadonlySet<FactoryRunState> = new Set(PARKED_STATES);
 
@@ -145,39 +129,31 @@ const PARKED: ReadonlySet<FactoryRunState> = new Set(PARKED_STATES);
  * A run a member put on hold: it holds its issue (the watcher does not take
  * it again) but no slot, and it does not wait for a person.
  */
-export const HELD_STATES = ['on_hold'] as const satisfies FactoryRunState[];
+export const HELD_STATES = FACTORY_RUN_HELD_STATES;
 
 /** The states a member may put on hold (`FACTORY_RUN_HOLDABLE_STATES`). */
-const HOLDABLE_STATES = [
-  'needs_info',
-  'needs_spec',
-  'waiting_human',
-  'failed',
-  'no_change',
-  'stopped',
-] as const satisfies FactoryRunState[];
+const HOLDABLE_STATES = FACTORY_RUN_HOLDABLE_STATES;
 
 /** A sent issue waiting in the factory's queue: no flow, no slot. */
-export const WAITING_STATES = ['requested'] as const satisfies FactoryRunState[];
+export const WAITING_STATES = FACTORY_RUN_WAITING_STATES;
 
 /** How a run ends without merging: what a thread must not show as done. */
-export const UNMERGED_END_STATES = [
-  'failed',
-  'stopped',
-  'no_change',
-] as const satisfies FactoryRunState[];
+export const UNMERGED_END_STATES = FACTORY_RUN_UNMERGED_END_STATES;
 
 /** States in which a run may still close by a pull request found on its branch. */
 export const REOPENABLE_STATES = ['failed', 'waiting_human'] as const satisfies FactoryRunState[];
 
 /**
- * States a run can be retried or taken over from: the ones above, and a run
- * that ended with no change (a person may disagree with the agent).
+ * States a run can be reopened (retried or taken over) from: the ones above,
+ * and a run that ended with no change (a person may disagree with the agent).
+ * A run parked on its issue or spec is triaged again instead
+ * (`FACTORY_RUN_PARKED_BEFORE_WORK_STATES`); both make the contract's
+ * `FACTORY_RUN_RETRYABLE_STATES`.
  */
-export const RETRYABLE_STATES = [
-  ...REOPENABLE_STATES,
-  'no_change',
-] as const satisfies FactoryRunState[];
+export const RETRYABLE_STATES = FACTORY_RUN_RETRYABLE_STATES.filter(
+  (state): state is (typeof REOPENABLE_STATES)[number] | 'no_change' =>
+    !FACTORY_RUN_PARKED_BEFORE_WORK_STATES.some((parked) => parked === state),
+);
 
 /**
  * The queue's transitions, each written as a compare-and-set from the stored
@@ -234,16 +210,7 @@ export const QUEUE_TRANSITIONS = {
 } as const satisfies Record<string, { from: readonly FactoryRunState[]; to: FactoryRunState }>;
 
 /** States in which a flow is driving the run: neither terminal, parked nor waiting. */
-export const IN_FLIGHT_STATES = [
-  'queued',
-  'triaging',
-  'working',
-  'pr_open',
-  'waiting_ci',
-  'fixing',
-  'reviewing',
-  'merging',
-] as const satisfies FactoryRunState[];
+export const IN_FLIGHT_STATES = FACTORY_RUN_IN_FLIGHT_STATES;
 
 /**
  * The gates after the pull request (change factory-agent-roles): a run enters

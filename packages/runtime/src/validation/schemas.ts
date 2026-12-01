@@ -168,7 +168,7 @@ const branchNameSchema = z
   .refine((s) => !s.startsWith('-'), 'branch must not start with "-"')
   // eslint-disable-next-line no-control-regex -- rejecting control chars is the point
   .refine((s) => !/[\s\x00-\x1f\x7f]/.test(s), 'branch contains invalid characters');
-const optionalBaseBranchSchema = branchNameSchema.or(z.literal('')).optional();
+export const optionalBaseBranchSchema = branchNameSchema.or(z.literal('')).optional();
 
 // ── Request body schemas ─────────────────────────────────────────
 

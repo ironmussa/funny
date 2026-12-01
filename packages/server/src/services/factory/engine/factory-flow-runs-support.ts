@@ -163,35 +163,14 @@ export interface WaitingNotice {
   tag: string;
 }
 
-/** What the flow left behind when it ended, for `settle`. */
+/** Where the flow is, kept by the flow itself (the stored `currentStep` may lag it). */
 export interface FlowTrace {
-  agentsRan: boolean;
-  prOpen: boolean;
   /** The last step the flow entered. */
   step: string | null;
-  /** A step left the run for a person itself (e.g. `no change`): the end keeps that. */
-  parked: boolean;
-  /**
-   * Triage took the run out of flight itself: it waits on its issue
-   * (`needs_info`), on its spec (`needs_spec`), or in the queue behind other work on the same files. The
-   * end changes nothing about it.
-   */
-  held: boolean;
-  /** A step ended the run itself (`no_change`): nothing is left to settle. */
-  ended: boolean;
 }
 
-/** Note what a recorded update means for the flow's end; whether it recorded an agent thread. */
-export function traceRecorded(trace: FlowTrace, input: UpdateRunInput): boolean {
-  if (input.prUrl) trace.prOpen = true;
-  if (input.state === 'waiting_human') trace.parked = true;
-  // Parked by triage on its issue, or on its spec (openspec factory-spec-stage).
-  if (input.state === 'needs_info' || input.state === 'needs_spec') trace.held = true;
-  if (input.state === 'no_change' || input.state === 'done') trace.ended = true;
-  if (!input.threadIds) return false;
-  trace.agentsRan = true;
-  return true;
-}
+/** Whether a recorded update records an agent thread: the admission tick waits for one. */
+export const recordsAgentThread = (input: UpdateRunInput): boolean => input.threadIds !== undefined;
 
 export function logFlowWarnings(job: FactoryRunJob, flow: FactoryFlow): void {
   for (const warning of flow.warnings) {

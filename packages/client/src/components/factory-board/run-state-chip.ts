@@ -109,12 +109,15 @@ export function factoryRunStateChip(
  * the Queue column means: the other states there (failed, needs info, no
  * change; admitted) keep their chip to tell them apart.
  */
+// factory-vocabulary-allow: which states a board column already says, a layout choice.
 const SHOWN_BY_COLUMN: ReadonlySet<FactoryRun['state']> = new Set(['waiting_human', 'requested']);
 
 /** States a thread's status icon already shows. */
+// factory-vocabulary-allow: which states a thread icon already shows, a layout choice.
 const SHOWN_BY_THREAD_ICON: ReadonlySet<FactoryRun['state']> = new Set(['working', 'stopped']);
 
 /** States whose explanation is the state chip's tooltip; a queued run's wait has its own chip. */
+// factory-vocabulary-allow: which states the chip's tooltip explains, a layout choice.
 const EXPLAINED_BY_STATE: ReadonlySet<FactoryRun['state']> = new Set([
   'needs_info',
   'needs_spec',
@@ -175,7 +178,7 @@ export function factoryBoardStateChip(
     | 'state'
     | 'triage'
     | 'waitReason'
-    | 'failureReason'
+    | 'reason'
     | 'threadIds'
     | 'admittedAt'
     | 'stepOptions'

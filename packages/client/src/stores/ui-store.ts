@@ -12,6 +12,7 @@ import {
   reviewPanelOf,
 } from '@/lib/tool-panels/registry';
 
+import { markThreadSeen } from './mark-thread-seen';
 import { useProjectStore } from './project-store';
 import {
   clearThreadSelection,
@@ -833,6 +834,8 @@ function designAndMiscActions(set: SetUIState, get: GetUIState) {
         }
       } catch {}
       set({ gridSelectedThreadId: threadId });
+      // Selecting a grid column is opening the thread: it is read now.
+      if (threadId) markThreadSeen(threadId);
     },
     setKanbanContext: (context) =>
       set(() => {

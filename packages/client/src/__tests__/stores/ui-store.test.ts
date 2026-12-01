@@ -33,6 +33,8 @@ mock.module('@/stores/thread-store-internals', () => ({
 }));
 
 import { buildProject, seedProjects } from '@/data/projects/testing';
+import { buildThread, seedProjectThreads } from '@/data/threads/testing';
+import { isThreadUnread, useThreadReadStore } from '@/stores/thread-read-store';
 
 // Imported after the mocks: ui-store registers its thread-select listener at
 // import time, and bun's mock.module is not hoisted.
@@ -794,6 +796,23 @@ describe('useUIStore', () => {
       useUIStore.getState().setGridSelectedThreadId('thread-7');
       expect(useUIStore.getState().gridSelectedThreadId).toBe('thread-7');
       expect(localStorage.getItem('funny:grid-selected-thread:v1')).toBe('thread-7');
+    });
+
+    // Regression: opening a thread in the grid selects its column but never
+    // went through `selectThread`, so a finished thread kept its unread blue
+    // dot instead of showing its status.
+    test('selecting a grid column marks its thread read up to the row completedAt', () => {
+      const completedAt = '2026-01-01T00:02:00.500Z';
+      seedProjectThreads({ p1: [buildThread({ id: 't-grid', projectId: 'p1', completedAt })] });
+      expect(isThreadUnread(useThreadReadStore.getState().readAt, 't-grid', completedAt)).toBe(
+        true,
+      );
+
+      useUIStore.getState().setGridSelectedThreadId('t-grid');
+
+      expect(isThreadUnread(useThreadReadStore.getState().readAt, 't-grid', completedAt)).toBe(
+        false,
+      );
     });
 
     test('setGridSelectedThreadId(null) clears state and removes the key', () => {

@@ -516,10 +516,29 @@ async function convertToWorktreeImpl(
 
 // ── Move a running thread to a worktree (its own agent asks) ─────────
 
+/** One setup step of the worktree, as it ended. */
+export interface WorktreeSetupStep {
+  label: string;
+  status: string;
+}
+
 export interface MovedToWorktree {
   branch: string;
   baseBranch?: string;
   worktreePath: string;
+  /** The worktree's setup steps (checkout, ports, setup commands), in order. */
+  steps: WorktreeSetupStep[];
+}
+
+/** Records each step's last state, in the order the steps first appeared. */
+function stepRecorder() {
+  const steps = new Map<string, WorktreeSetupStep>();
+  return {
+    observe: (step: string, label: string, status: string) => {
+      steps.set(step, { label, status });
+    },
+    list: () => [...steps.values()],
+  };
 }
 
 /**
@@ -545,6 +564,7 @@ async function moveThreadToWorktreeImpl(
   baseBranch?: string,
 ): Promise<MovedToWorktree> {
   const target = await resolveConvertTarget(threadId, userId, baseBranch);
+  const steps = stepRecorder();
   const wtResult = await prepareWorktree({
     projectPath: target.projectPath,
     branchName: target.branchName,
@@ -553,10 +573,16 @@ async function moveThreadToWorktreeImpl(
     threadId,
     flow: 'convert',
     projectId: target.thread.projectId,
+    observe: steps.observe,
   });
   if (wtResult.isErr()) throw new ThreadServiceError(wtResult.error.message, 400);
   const worktreePath = wtResult.value;
   await tm.updateThread(threadId, worktreeFields(target, worktreePath));
   announceWorktree(userId, threadId, target, worktreePath);
-  return { branch: target.branchName, baseBranch: target.baseBranch, worktreePath };
+  return {
+    branch: target.branchName,
+    baseBranch: target.baseBranch,
+    worktreePath,
+    steps: steps.list(),
+  };
 }

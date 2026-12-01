@@ -1154,10 +1154,11 @@
       "moving": "Moviendo el hilo a un worktree",
       "moved": "Hilo movido a un worktree",
       "failed": "No se pudo mover el hilo a un worktree",
-      "starting": "Creando el worktree…",
-      "branch": "Rama",
-      "path": "Worktree",
-      "resumes": "El agente continúa en el worktree."
+      "resumes": "El agente continúa en el worktree.",
+      "created": "Worktree creado",
+      "creating": "Crear el worktree",
+      "movedTo": "Hilo movido al worktree",
+      "moveTo": "Mover el hilo al worktree"
     },
     "mcp": {
       "backgroundJob": "Tarea en segundo plano",

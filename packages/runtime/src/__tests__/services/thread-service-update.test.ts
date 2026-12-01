@@ -536,6 +536,31 @@ describe('moveThreadToWorktree (the agent moves its own thread)', () => {
     });
   });
 
+  test('returns the setup steps as they ended, in order', async () => {
+    mocks.createWorktree.mockImplementation(
+      async (_p: string, _b: string, _base: string, onProgress: any) => {
+        onProgress('worktree:create', 'Creating worktree', 'running');
+        onProgress('worktree:create', 'Creating worktree', 'completed');
+        return ok('/repo/.worktrees/t-1');
+      },
+    );
+    mocks.setupWorktree.mockImplementation(async (_p: string, _w: string, onProgress: any) => {
+      onProgress('cmd:bun install', 'bun install', 'running');
+      onProgress('cmd:bun install', 'bun install', 'failed', 'exit 1');
+      return ok({ postCreateErrors: ['bun install'] });
+    });
+
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(result.isOk()).toBe(true);
+    if (result.isOk()) {
+      expect(result.value.steps).toEqual([
+        { label: 'Creating worktree', status: 'completed' },
+        { label: 'bun install', status: 'failed' },
+      ]);
+    }
+  });
+
   test('creates the worktree and switches the thread without stopping its running agent', async () => {
     const result = await moveThreadToWorktree('t-1', 'u-1');
 

@@ -33,5 +33,5 @@
 ## 6. Verify
 
 - [x] 6.1 `bun run lint`, `bun run typecheck`, affected test suites
-- [ ] 6.2 In the running app, create a thread in a grid cell and record the cell frame by frame: compose then column only, prompt box, user message and header at constant y from the first column frame onwards; a runner stopped mid-send returns the compose form with the prompt
+- [x] 6.2 In the running app, create a thread in a grid cell and record the cell frame by frame: compose then column only, prompt box, user message and header at constant y from the first column frame onwards; a runner stopped mid-send returns the compose form with the prompt
 - [x] 6.3 Update `openwiki` (agent execution / thread creation) with the client-chosen id rule

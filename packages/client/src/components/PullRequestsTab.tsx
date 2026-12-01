@@ -484,6 +484,50 @@ function useCurrentBranchPRs(prs: GitHubPR[], projectId: string | null) {
   return { ...split, currentBranch };
 }
 
+/** The search line: refresh and "open on GitHub" left of the search over the loaded pull requests. */
+function PullRequestsSearchRow({
+  loading,
+  onRefresh,
+  repoInfo,
+  search,
+  onSearchChange,
+  shown,
+  total,
+}: {
+  loading: boolean;
+  onRefresh: () => void;
+  repoInfo: { owner: string; repo: string } | null | undefined;
+  search: string;
+  onSearchChange: (query: string) => void;
+  shown: number;
+  total: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <TabSearchRow
+      leading={
+        <>
+          <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
+          {repoInfo ? (
+            <TabToolbarExternalLink
+              href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/pulls`}
+              label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
+              data-testid="prs-open-github"
+            />
+          ) : null}
+        </>
+      }
+      query={search}
+      onQueryChange={onSearchChange}
+      placeholder={t('review.pullRequests.searchPlaceholder', 'Search pull requests…')}
+      totalMatches={shown}
+      resultLabel={search ? `${shown}/${total}` : ''}
+      onClose={search ? () => onSearchChange('') : undefined}
+      testIdPrefix="prs-search"
+    />
+  );
+}
+
 function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
   const { t } = useTranslation();
   const projectId = useGitHubProjectId();
@@ -541,26 +585,14 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
         count={shownPRs.length}
       />
 
-      <TabSearchRow
-        leading={
-          <>
-            <TabToolbarRefresh loading={loading} onRefresh={refresh} data-testid="prs-refresh" />
-            {list.repoInfo ? (
-              <TabToolbarExternalLink
-                href={`https://github.com/${list.repoInfo.owner}/${list.repoInfo.repo}/pulls`}
-                label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
-                data-testid="prs-open-github"
-              />
-            ) : null}
-          </>
-        }
-        query={search}
-        onQueryChange={setSearch}
-        placeholder={t('review.pullRequests.searchPlaceholder', 'Search pull requests…')}
-        totalMatches={shownPRs.length}
-        resultLabel={search ? `${shownPRs.length}/${list.items.length}` : ''}
-        onClose={search ? () => setSearch('') : undefined}
-        testIdPrefix="prs-search"
+      <PullRequestsSearchRow
+        loading={loading}
+        onRefresh={refresh}
+        repoInfo={list.repoInfo}
+        search={search}
+        onSearchChange={setSearch}
+        shown={shownPRs.length}
+        total={list.items.length}
       />
 
       <PullRequestsContent

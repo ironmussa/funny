@@ -12,7 +12,7 @@ import {
   ChevronUp,
   RefreshCw,
 } from 'lucide-react';
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -141,7 +141,7 @@ function orderWorktrees(
  * Whether a worktree matches the list's filter: its branch, its commit, its
  * path on disk, or the title or branch of a thread working in it.
  */
-export function worktreeMatchesSearch(
+function worktreeMatchesSearch(
   worktree: WorktreeInfo,
   threads: readonly Thread[],
   query: string,
@@ -249,6 +249,51 @@ function WorktreeBranchLabel({ worktree, query }: { worktree: WorktreeInfo; quer
   );
 }
 
+/**
+ * What names a worktree's row: the rows of the threads working in it, or its
+ * glyph and branch when no thread does.
+ */
+function WorktreeRowName({
+  worktree,
+  threads,
+  projectPath,
+  query,
+}: {
+  worktree: WorktreeInfo;
+  threads: Thread[];
+  projectPath: string;
+  query: string;
+}) {
+  const { t } = useTranslation();
+  return threads.length > 0 ? (
+    // The thread is what a worktree is for: its sidebar row, branch included, names it.
+    <div
+      className="flex min-w-0 flex-1 flex-col"
+      data-testid="worktree-threads"
+      title={worktree.path}
+    >
+      {threads.map((thread) => (
+        <WorktreeThreadItem
+          key={thread.id}
+          thread={thread}
+          projectPath={projectPath}
+          query={query}
+        />
+      ))}
+    </div>
+  ) : (
+    <div className="flex min-w-0 flex-1 items-center gap-1.5" title={worktree.path}>
+      <WorktreeRowGlyph isMain={worktree.isMain} />
+      <WorktreeBranchLabel worktree={worktree} query={query} />
+      {!worktree.isMain && (
+        <span className="text-muted-foreground text-2xs shrink-0">
+          {t('worktreeSettings.noThread')}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function WorktreeCard({
   worktree,
   threads,
@@ -289,33 +334,12 @@ function WorktreeCard({
       data-active={active || undefined}
       data-testid={`worktree-row-${rowKey}`}
     >
-      {hasThreads ? (
-        // The thread is what a worktree is for: its sidebar row, branch included, names it.
-        <div
-          className="flex min-w-0 flex-1 flex-col"
-          data-testid="worktree-threads"
-          title={worktree.path}
-        >
-          {threads.map((thread) => (
-            <WorktreeThreadItem
-              key={thread.id}
-              thread={thread}
-              projectPath={projectPath}
-              query={query}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-1.5" title={worktree.path}>
-          <WorktreeRowGlyph isMain={worktree.isMain} />
-          <WorktreeBranchLabel worktree={worktree} query={query} />
-          {!worktree.isMain && (
-            <span className="text-muted-foreground text-2xs shrink-0">
-              {t('worktreeSettings.noThread')}
-            </span>
-          )}
-        </div>
-      )}
+      <WorktreeRowName
+        worktree={worktree}
+        threads={threads}
+        projectPath={projectPath}
+        query={query}
+      />
       {readOnly && createdAgo && (
         <span
           className="text-muted-foreground shrink-0 text-xs tabular-nums"
@@ -511,6 +535,7 @@ function useWorktreeSearch(
 function WorktreeSearchBar({ search, total }: { search: WorktreeSearch; total: number }) {
   const { t } = useTranslation();
   const { query, setQuery, shown } = search;
+  if (total === 0) return null;
   return (
     <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
       <SearchBar
@@ -525,6 +550,38 @@ function WorktreeSearchBar({ search, total }: { search: WorktreeSearch; total: n
       />
     </div>
   );
+}
+
+/**
+ * The list under the search: what `EmptyWorktreeList` says while there are no
+ * worktrees, that none matches the search, or the rows.
+ */
+function WorktreeListBody({
+  total,
+  shown,
+  loading,
+  loadError,
+  children,
+}: {
+  total: number;
+  shown: number;
+  loading: boolean;
+  loadError: string | null;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  if (total === 0) return <EmptyWorktreeList loading={loading} loadError={loadError} />;
+  if (shown === 0) {
+    return (
+      <EmptyState
+        icon={GitFork}
+        title={t('worktreeSettings.noMatch', 'No worktree matches the search')}
+        className="flex-1"
+        testId="worktree-settings-no-match"
+      />
+    );
+  }
+  return <div className="divide-sidebar-border flex flex-col divide-y">{children}</div>;
 }
 
 export function WorktreeSettings({
@@ -727,7 +784,7 @@ export function WorktreeSettings({
           />
         </div>
 
-        {worktrees.length > 0 && <WorktreeSearchBar search={search} total={worktrees.length} />}
+        <WorktreeSearchBar search={search} total={worktrees.length} />
 
         <ScrollArea className="min-h-0 flex-1" viewportProps={{ className: '[&>div]:h-full' }}>
           <div className="flex min-h-full flex-col">
@@ -747,32 +804,26 @@ export function WorktreeSettings({
               <CreateError message={error} onDismiss={() => setError(null)} />
             )}
 
-            {worktrees.length === 0 ? (
-              <EmptyWorktreeList loading={loading} loadError={loadError} />
-            ) : shownWorktrees.length === 0 ? (
-              <EmptyState
-                icon={GitFork}
-                title={t('worktreeSettings.noMatch', 'No worktree matches the search')}
-                className="flex-1"
-                testId="worktree-settings-no-match"
-              />
-            ) : (
-              <div className="divide-sidebar-border flex flex-col divide-y">
-                {shownWorktrees.map((wt) => (
-                  <WorktreeCard
-                    key={wt.path}
-                    worktree={wt}
-                    threads={threadsByWorktree.get(wt.path) ?? []}
-                    projectPath={project.path}
-                    active={!!activePath && wt.path === activePath}
-                    readOnly={readOnly}
-                    onRemove={() => setConfirmRemove(wt)}
-                    removing={removingPath === wt.path}
-                    query={search.query}
-                  />
-                ))}
-              </div>
-            )}
+            <WorktreeListBody
+              total={worktrees.length}
+              shown={shownWorktrees.length}
+              loading={loading}
+              loadError={loadError}
+            >
+              {shownWorktrees.map((wt) => (
+                <WorktreeCard
+                  key={wt.path}
+                  worktree={wt}
+                  threads={threadsByWorktree.get(wt.path) ?? []}
+                  projectPath={project.path}
+                  active={!!activePath && wt.path === activePath}
+                  readOnly={readOnly}
+                  onRemove={() => setConfirmRemove(wt)}
+                  removing={removingPath === wt.path}
+                  query={search.query}
+                />
+              ))}
+            </WorktreeListBody>
           </div>
         </ScrollArea>
       </div>

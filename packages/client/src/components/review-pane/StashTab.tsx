@@ -87,14 +87,7 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
     );
   }
 
-  const matches = (entry: StashEntry, branch?: string) => stashMatchesSearch(entry, branch, query);
-  const shownHere = filteredStashEntries.filter((entry) => matches(entry, currentBranch));
-  const shownOther = otherBranchStashGroups.flatMap((group) =>
-    group.entries
-      .filter((entry) => matches(entry, group.branch))
-      .map((entry) => ({ entry, group })),
-  );
-  const shownCount = shownHere.length + shownOther.length;
+  const shown = filterStashes(filteredStashEntries, otherBranchStashGroups, currentBranch, query);
 
   const rowProps = {
     query,
@@ -110,50 +103,13 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {toolbar}
-      <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
-        <SearchBar
-          query={query}
-          onQueryChange={setQuery}
-          placeholder={t('review.searchStashes', 'Filter stashes…')}
-          totalMatches={shownCount}
-          resultLabel={query.trim() ? `${shownCount}/${stashEntries.length}` : ''}
-          onClose={query ? () => setQuery('') : undefined}
-          autoFocus={false}
-          testIdPrefix="stash-search"
-        />
-      </div>
-      {shownCount === 0 ? (
-        <EmptyState
-          icon={Archive}
-          title={t('review.noMatchingStashes', 'No stash matches the search')}
-          testId="stash-no-match"
-        />
-      ) : (
-        <ScrollArea className="flex min-h-0 flex-1 flex-col">
-          {/* One list: this branch's stashes first (branch chip outlined), then the
-            other branches' — each row names its branch, like the worktrees. */}
-          <div className="divide-sidebar-border flex flex-col divide-y" data-testid="stash-list">
-            {shownHere.map((entry) => (
-              <StashRow
-                key={entry.index}
-                entry={entry}
-                branch={currentBranch}
-                current
-                {...rowProps}
-              />
-            ))}
-            {shownOther.map(({ entry, group }) => (
-              <StashRow
-                key={entry.index}
-                entry={entry}
-                branch={group.branch}
-                otherBranch={group.branch}
-                {...rowProps}
-              />
-            ))}
-          </div>
-        </ScrollArea>
-      )}
+      <StashSearchBar
+        query={query}
+        onQueryChange={setQuery}
+        shown={shown.here.length + shown.other.length}
+        total={stashEntries.length}
+      />
+      <StashList shown={shown} currentBranch={currentBranch} rowProps={rowProps} />
 
       {/* Stash detail dialog */}
       <Dialog
@@ -307,11 +263,113 @@ function stashTitle(message: string): string {
 type StashEntry = UseStashStateResult['filteredStashEntries'][number];
 
 /** Whether a stash matches the list's filter: its message or the branch it was made on. */
-export function stashMatchesSearch(entry: StashEntry, branch: string | undefined, query: string) {
+function stashMatchesSearch(entry: StashEntry, branch: string | undefined, query: string) {
   const needle = query.trim();
   if (!needle) return true;
   return [stashTitle(entry.message), branch].some(
     (field) => !!field && includesSearchText(field, needle),
+  );
+}
+
+type StashRowProps = Omit<
+  Parameters<typeof StashRow>[0],
+  'entry' | 'branch' | 'current' | 'otherBranch'
+>;
+
+interface ShownStashes {
+  /** This branch's stashes that match. */
+  here: StashEntry[];
+  /** Other branches' stashes that match, with their branch. */
+  other: { entry: StashEntry; branch: string }[];
+}
+
+/** The stashes the list's filter keeps, this branch's first. */
+function filterStashes(
+  here: StashEntry[],
+  otherGroups: UseStashStateResult['otherBranchStashGroups'],
+  currentBranch: string | undefined,
+  query: string,
+): ShownStashes {
+  return {
+    here: here.filter((entry) => stashMatchesSearch(entry, currentBranch, query)),
+    other: otherGroups.flatMap((group) =>
+      group.entries
+        .filter((entry) => stashMatchesSearch(entry, group.branch, query))
+        .map((entry) => ({ entry, branch: group.branch })),
+    ),
+  };
+}
+
+/** The line under the toolbar that filters the stashes, like the worktrees'. */
+function StashSearchBar({
+  query,
+  onQueryChange,
+  shown,
+  total,
+}: {
+  query: string;
+  onQueryChange: (query: string) => void;
+  shown: number;
+  total: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
+      <SearchBar
+        query={query}
+        onQueryChange={onQueryChange}
+        placeholder={t('review.searchStashes', 'Filter stashes…')}
+        totalMatches={shown}
+        resultLabel={query.trim() ? `${shown}/${total}` : ''}
+        onClose={query ? () => onQueryChange('') : undefined}
+        autoFocus={false}
+        testIdPrefix="stash-search"
+      />
+    </div>
+  );
+}
+
+/**
+ * The stashes the filter keeps, in one list: this branch's first (branch chip
+ * outlined), then the other branches' — each row names its branch, like the
+ * worktrees. Says so when none matches.
+ */
+function StashList({
+  shown,
+  currentBranch,
+  rowProps,
+}: {
+  shown: ShownStashes;
+  currentBranch: string | undefined;
+  rowProps: StashRowProps;
+}) {
+  const { t } = useTranslation();
+  if (shown.here.length + shown.other.length === 0) {
+    return (
+      <EmptyState
+        icon={Archive}
+        title={t('review.noMatchingStashes', 'No stash matches the search')}
+        testId="stash-no-match"
+      />
+    );
+  }
+  return (
+    <ScrollArea className="flex min-h-0 flex-1 flex-col">
+      <div className="divide-sidebar-border flex flex-col divide-y" data-testid="stash-list">
+        {shown.here.map((entry) => (
+          <StashRow key={entry.index} entry={entry} branch={currentBranch} current {...rowProps} />
+        ))}
+        {shown.other.map(({ entry, branch }) => (
+          <StashRow
+            key={entry.index}
+            entry={entry}
+            branch={branch}
+            otherBranch={branch}
+            {...rowProps}
+          />
+        ))}
+      </div>
+    </ScrollArea>
   );
 }
 

@@ -28,6 +28,8 @@
     "./sandbox-machine": "./src/sandbox-machine.ts",
     "./prompts": "./src/prompts/index.ts",
     "./runner-protocol": "./src/runner-protocol.ts",
+    "./runner-data-operations": "./src/runner-data-operations/index.ts",
+    "./runner-data-operations/samples": "./src/runner-data-operations/__tests__/samples.ts",
     "./reverse-link": "./src/reverse-link.ts",
     "./thread-context": "./src/thread-context.ts",
     "./browser-protocol": "./src/browser-protocol.ts",

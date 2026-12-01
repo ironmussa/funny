@@ -14,21 +14,22 @@ import { factoryGitConfigEnv } from '@funny/core/git';
 /** Where the factory's git configuration files live on this runner. */
 export const factoryGitDir = () => join(homedir(), '.funny', 'factory-git');
 
-/**
- * `extra`'s `GIT_CONFIG_*` entries added after the ones `env` already has (or,
- * without them, the runner's own, which the agent inherits), so neither set
- * overwrites the other.
- */
 /** Environment variables, with the appended `GIT_CONFIG_*` entries. */
 interface GitConfigEnv {
   [name: string]: string;
 }
 
+/**
+ * `extra`'s `GIT_CONFIG_*` entries added after the ones `env` already has (or,
+ * without them, the `inheritedCount` the agent inherits from the runner), so
+ * neither set overwrites the other.
+ */
 export function appendGitConfigEnv(
   env: Record<string, string> | undefined,
   extra: Record<string, string>,
+  inheritedCount: string | undefined,
 ): GitConfigEnv {
-  const base = Number(env?.GIT_CONFIG_COUNT ?? process.env.GIT_CONFIG_COUNT ?? 0) || 0;
+  const base = Number(env?.GIT_CONFIG_COUNT ?? inheritedCount ?? 0) || 0;
   const count = Number(extra.GIT_CONFIG_COUNT ?? 0) || 0;
   const merged: GitConfigEnv = { ...env };
   for (let i = 0; i < count; i++) {
@@ -42,17 +43,20 @@ export function appendGitConfigEnv(
   return merged;
 }
 
-/**
- * The agent's environment with the factory's git configuration, for a thread
- * the factory started that may write (a read-only role never merges).
- */
-export async function withFactoryGitEnv<E extends Record<string, string> | undefined>(
-  env: E,
+/** Whether a thread's agent gets the factory's git configuration: one the factory started that may write (a read-only role never merges). */
+export function receivesFactoryGit(
   thread: { source?: string | null } | undefined,
   readOnly: boolean,
-): Promise<E | Record<string, string>> {
-  if (thread?.source !== 'factory' || readOnly) return env;
+): boolean {
+  return thread?.source === 'factory' && !readOnly;
+}
+
+/**
+ * The factory's `GIT_CONFIG_*` variables (writing its configuration files
+ * under `factoryGitDir()` first), or null when they cannot be prepared: the
+ * agent then starts with git's own configuration.
+ */
+export async function loadFactoryGitConfig(): Promise<Record<string, string> | null> {
   const git = await factoryGitConfigEnv(factoryGitDir());
-  if (git.isErr()) return env;
-  return appendGitConfigEnv(env, git.value.env);
+  return git.isOk() ? git.value.env : null;
 }

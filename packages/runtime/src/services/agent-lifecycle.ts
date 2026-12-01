@@ -26,35 +26,32 @@ import { isString } from '../lib/value-guards.js';
 import { stripInlineReferencedContent } from '../utils/file-mentions.js';
 import type { AgentEventRouter } from './agent-event-router.js';
 import { buildAgentEnv } from './agent-startup/agent-env.js';
-import {
-  resolveActiveAgentProfile,
-  type ActiveAgentProfile,
-} from './agent-startup/agent-profile.js';
+import { resolveActiveAgentProfile } from './agent-startup/agent-profile.js';
 import { resolveAgentTooling } from './agent-startup/agent-tooling.js';
 import { shouldForceColdPathRecovery } from './agent-startup/cold-path-guard.js';
-import { withFactoryGitEnv } from './agent-startup/factory-git.js';
+import { loadFactoryGitConfig, receivesFactoryGit } from './agent-startup/factory-git.js';
+import {
+  planLaunch,
+  planSession,
+  planWorkspace,
+  type LaunchSessionInput,
+  type WorkspacePlan,
+} from './agent-startup/launch-plan.js';
 import type { AgentMcpServers } from './agent-startup/load-mcp-servers.js';
 import {
   buildBypassExecutor,
   buildPermissionRuleLookup,
 } from './agent-startup/permission-hooks.js';
 import { ensureLazyCwd, syncWorktreeProjectAssets } from './agent-startup/prepare-workspace.js';
-import { composeAgentEnv, loadProjectSecrets } from './agent-startup/project-secrets.js';
-import { prepareReadOnlyStart, withReadOnlyEnv } from './agent-startup/read-only-fetch.js';
+import { loadProjectSecrets } from './agent-startup/project-secrets.js';
+import { prepareReadOnlyStart } from './agent-startup/read-only-fetch.js';
 import { recoverThreadContext } from './agent-startup/recover-context.js';
-import { buildSystemPrefix, projectInstructionsBlock } from './agent-startup/system-prefix.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { captureGitCheckpoint } from './git-checkpoints.js';
 import { prepareAgentGithub } from './sandbox-github-auth.js';
 import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
-import {
-  canDoGitOps,
-  hasLazyCwd,
-  receivesProjectSecrets,
-  resolveThreadCwd,
-  tmpAssetsPathFor,
-} from './thread-context.js';
+import { receivesProjectSecrets, tmpAssetsPathFor } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
 
@@ -65,12 +62,10 @@ type ResumeReason = Parameters<typeof getResumeSystemPrefix>[0];
 interface StartContext {
   thread: RuntimeThreadRecord | undefined;
   project: StartProject;
-  effectivePrompt: string;
-  effectiveSessionId: string | undefined;
+  /** The session the launch plan resumes or starts (`planSession`). */
+  session: LaunchSessionInput;
   needsRecovery: boolean;
   isPostMerge: boolean;
-  resumePrefix: string | undefined;
-  projectSystemPrompt: string | undefined;
 }
 
 /** The caller's start arguments, bundled so the start sequence takes one object. */
@@ -98,22 +93,6 @@ interface StartState {
   ownerId: string | undefined;
 }
 
-interface ProjectRunFlags {
-  fastMode: boolean;
-  steerable: boolean;
-  redirectChecks: boolean;
-}
-
-/** Project-level run flags forwarded to the orchestrator. */
-function projectRunFlags(project: StartProject): ProjectRunFlags {
-  return {
-    fastMode: project?.fastMode ?? false,
-    // On unless the project turned it off; scratch threads (no project) too.
-    redirectChecks: project?.redirectChecks ?? true,
-    steerable: project?.followUpMode === 'steer',
-  };
-}
-
 function logResumeContext(info: {
   threadId: string;
   newStatus: ThreadStatus;
@@ -127,10 +106,10 @@ function logResumeContext(info: {
     threadId: info.threadId,
     newStatus: info.newStatus,
     resumeReason: info.resumeReason ?? 'none',
-    isResume: !!ctx.effectiveSessionId,
+    isResume: !!ctx.session.sessionId,
     isPostMerge: ctx.isPostMerge,
     needsRecovery: ctx.needsRecovery,
-    effectiveSessionId: ctx.effectiveSessionId ?? 'none',
+    effectiveSessionId: ctx.session.sessionId ?? 'none',
     dbSessionId: ctx.thread?.sessionId ?? 'none',
     systemPrefixPreview: systemPrefix ? systemPrefix.slice(0, 80) : 'none',
   });
@@ -332,11 +311,12 @@ export class AgentLifecycleManager {
     const { thread, project } = ctx;
 
     // Centralized cwd resolution — covers scratch / worktree / normal threads.
-    // The caller passes a best-effort cwd, but `resolveThreadCwd` is the source
-    // of truth (see scratch-threads design D3).
+    // The caller passes a best-effort cwd, but `resolveThreadCwd` (through
+    // `planWorkspace`) is the source of truth (see scratch-threads design D3).
     if (thread) {
-      cwd = this.resolveCwdOrThrow(threadId, thread, project);
-      await this.prepareWorkspace(threadId, thread, project, cwd);
+      const workspace = this.planWorkspaceOrThrow(threadId, thread, project);
+      cwd = workspace.cwd;
+      await this.prepareWorkspace(threadId, thread, workspace);
     }
 
     await this.prepareAndLaunch(req, startState, ctx, cwd);
@@ -376,14 +356,7 @@ export class AgentLifecycleManager {
     const userId = thread?.userId;
     const assetsDir = userId ? tmpAssetsPathFor(userId) : undefined;
 
-    const systemPrefix = buildSystemPrefix({
-      // For Deep Agent templates, add template prompt before project prompt
-      templateSystemPrompt: thread?.agentTemplateId ? tooling.systemPrompt : undefined,
-      projectSystemPrompt: ctx.projectSystemPrompt,
-      assetsDir,
-      resumePrefix: ctx.resumePrefix,
-    });
-
+    const { systemPrefix } = planSession({ session: ctx.session, thread, tooling, assetsDir });
     logResumeContext({ threadId, newStatus, resumeReason, ctx, systemPrefix });
 
     this.emitRunningStatus(threadId, ownerId, provider);
@@ -395,44 +368,38 @@ export class AgentLifecycleManager {
     const readOnly = await prepareReadOnlyStart({ thread, threadId, cwd, userId, provider });
     const secrets = await this.loadThreadSecrets(threadId, thread);
     const baseEnv = await buildAgentEnv({ threadId, userId, provider, assetsDir });
-    const profiledEnv = await this.applyAgentProfile(
-      threadId,
-      activeAgentProfile,
-      composeAgentEnv(secrets, baseEnv),
-    );
-    const agentEnv = withReadOnlyEnv(
-      await withFactoryGitEnv(profiledEnv, thread, readOnly !== null),
-      readOnly,
-    );
+    const factoryGit = receivesFactoryGit(thread, readOnly !== null)
+      ? await loadFactoryGitConfig()
+      : null;
 
+    // The order of the environment layers is decided there, and only there.
+    const plan = planLaunch({
+      request: req,
+      thread,
+      project,
+      cwd,
+      session: ctx.session,
+      assetsDir,
+      profile: activeAgentProfile,
+      tooling,
+      secrets,
+      baseEnv,
+      factoryGit,
+      inheritedGitConfigCount: process.env.GIT_CONFIG_COUNT,
+      readOnly,
+    });
+
+    // Record (or clear) the agent profile the run uses.
+    await this.threadManager.updateThread(threadId, plan.profileRecord);
+
+    const { ruleLookup, bypassCwd } = plan.permissions;
     await this.launchAgent(
       {
-        threadId,
-        prompt: ctx.effectivePrompt,
-        cwd,
-        model,
-        permissionMode,
-        images: req.images,
-        disallowedTools: tooling.disallowedTools,
-        allowedTools: req.allowedTools,
-        provider,
-        sessionId: ctx.effectiveSessionId,
-        systemPrefix,
-        mcpServers: tooling.mcpServers,
-        env: agentEnv,
-        effort: req.effort,
-        ...projectRunFlags(project),
-        ...readOnly?.options,
-        steer: !!req.steer,
-        builtinSkillsDisabled: tooling.builtinSkillsDisabled,
-        customSkillPaths: tooling.customSkillPaths,
-        agentName: tooling.agentName,
-        permissionRuleLookup: buildPermissionRuleLookup(
-          threadId,
-          userId,
-          thread?.worktreePath ?? cwd,
-        ),
-        bypassExecutor: buildBypassExecutor(cwd),
+        ...plan.options,
+        permissionRuleLookup: ruleLookup
+          ? buildPermissionRuleLookup(threadId, ruleLookup.userId, ruleLookup.projectPath)
+          : undefined,
+        bypassExecutor: buildBypassExecutor(bypassCwd),
       },
       thread,
     );
@@ -468,22 +435,18 @@ export class AgentLifecycleManager {
     const project = thread?.projectId
       ? await getServices().projects.getProject(thread.projectId)
       : undefined;
-    const projectSystemPrompt = project?.systemPrompt;
-
-    let effectivePrompt = recovered.effectivePrompt;
-    if (projectSystemPrompt && !recovered.effectiveSessionId) {
-      effectivePrompt = `${projectInstructionsBlock(projectSystemPrompt)}\n\n${effectivePrompt}`;
-    }
-
     return {
       thread,
       project,
-      effectivePrompt,
-      effectiveSessionId: recovered.effectiveSessionId,
+      // The project instructions are added to the prompt by `planSession`.
+      session: {
+        prompt: recovered.effectivePrompt,
+        sessionId: recovered.effectiveSessionId,
+        resumePrefix,
+        projectSystemPrompt: project?.systemPrompt,
+      },
       needsRecovery: recovered.needsRecovery,
       isPostMerge,
-      resumePrefix,
-      projectSystemPrompt,
     };
   }
 
@@ -581,19 +544,20 @@ export class AgentLifecycleManager {
   }
 
   /**
-   * Resolve the thread cwd, or throw so the start fails through `startAgent`'s
-   * single failure path: the thread is marked failed AND the caller gets an
-   * `Err` (#234). Returning early here used to report the failed start `Ok`.
+   * Plan the thread's workspace, or throw when it has no cwd so the start fails
+   * through `startAgent`'s single failure path: the thread is marked failed AND
+   * the caller gets an `Err` (#234). Returning early here used to report the
+   * failed start `Ok`.
    */
-  private resolveCwdOrThrow(
+  private planWorkspaceOrThrow(
     threadId: string,
     thread: RuntimeThreadRecord,
     project: StartProject,
-  ): string {
-    const cwdResult = resolveThreadCwd(thread, project ? { path: project.path } : null);
-    if (cwdResult.isOk()) return cwdResult.value;
+  ): WorkspacePlan {
+    const planned = planWorkspace(thread, project);
+    if (planned.isOk()) return planned.value;
 
-    const errInfo = cwdResult.error;
+    const errInfo = planned.error;
     log.error('Failed to resolve thread cwd', {
       namespace: 'scratch-threads',
       threadId,
@@ -607,35 +571,33 @@ export class AgentLifecycleManager {
   private async prepareWorkspace(
     threadId: string,
     thread: RuntimeThreadRecord,
-    project: StartProject,
-    cwd: string,
+    workspace: WorkspacePlan,
   ): Promise<void> {
-    if (thread.mode === 'worktree' && project?.path && cwd !== project.path) {
-      syncWorktreeProjectAssets(threadId, project.path, cwd);
+    const { cwd } = workspace;
+    if (workspace.syncAssetsFrom) {
+      syncWorktreeProjectAssets(threadId, workspace.syncAssetsFrom, cwd);
     }
 
     // Ensure the scratch directory exists on disk before the agent starts.
-    if (hasLazyCwd(thread)) {
+    if (workspace.ensureLazyCwd) {
       ensureLazyCwd(threadId, thread.userId, cwd);
     }
 
+    if (!workspace.gitSnapshots) return;
+
     // Rewind is funny-native for every provider: capture a Git snapshot for
     // the latest user message immediately before it can modify the worktree.
-    if (canDoGitOps(thread)) {
-      await this.captureRewindCheckpoint(threadId, cwd);
-    }
+    await this.captureRewindCheckpoint(threadId, cwd);
 
     // Baseline for the changed-files summary. Not awaited: the scan runs while
     // the agent spawns, long before its first tool call can edit anything.
-    if (canDoGitOps(thread)) {
-      this.state.runDiffBaselines.set(
-        threadId,
-        getDiffSummary(cwd).match(
-          (summary) => summary.files,
-          () => null,
-        ),
-      );
-    }
+    this.state.runDiffBaselines.set(
+      threadId,
+      getDiffSummary(cwd).match(
+        (summary) => summary.files,
+        () => null,
+      ),
+    );
   }
 
   /** A failed capture must not block the agent; it simply keeps rewind disabled. */
@@ -707,29 +669,6 @@ export class AgentLifecycleManager {
       this.state.secretRedactors.set(threadId, createSecretRedactor(loaded.value));
     }
     return loaded.value;
-  }
-
-  /** Merge the active agent profile env and record (or clear) it on the thread. */
-  private async applyAgentProfile(
-    threadId: string,
-    activeAgentProfile: ActiveAgentProfile,
-    agentEnv: Record<string, string> | undefined,
-  ): Promise<Record<string, string> | undefined> {
-    const { profile } = activeAgentProfile;
-    if (!profile) {
-      await this.threadManager.updateThread(threadId, {
-        agentProfileId: null,
-        agentProfileName: null,
-        agentProfileProvider: null,
-      });
-      return agentEnv;
-    }
-    await this.threadManager.updateThread(threadId, {
-      agentProfileId: profile.id,
-      agentProfileName: profile.name,
-      agentProfileProvider: profile.provider,
-    });
-    return { ...(agentEnv ?? {}), ...activeAgentProfile.env };
   }
 
   /**

@@ -622,6 +622,26 @@ describe('Thread Routes (Integration)', () => {
       const body = await res.json();
       expect(body).toHaveLength(1);
       expect(body[0].content).toBe('Queued msg');
+      expect(body[0].imageCount).toBeUndefined();
+    });
+
+    test('says how many images a queued message carries, without their data', async () => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+      seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-1' });
+      seedMessageQueue(t.db, {
+        id: 'q1',
+        threadId: 't1',
+        content: 'Look at this',
+        images: JSON.stringify([
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAA' } },
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'BBB' } },
+        ]),
+      });
+
+      const res = await t.requestAs('user-1').get('/api/threads/t1/queue');
+      const body = await res.json();
+      expect(body[0].imageCount).toBe(2);
+      expect(body[0].images).toBeUndefined();
     });
   });
 

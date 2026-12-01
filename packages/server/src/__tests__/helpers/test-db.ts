@@ -330,6 +330,7 @@ export function seedMessageQueue(
     threadId?: string;
     content?: string;
     sortOrder?: number;
+    images?: string;
   } = {},
 ) {
   const entry = {
@@ -337,6 +338,7 @@ export function seedMessageQueue(
     threadId: overrides.threadId ?? 'test-thread-1',
     content: overrides.content ?? 'Queued message',
     sortOrder: overrides.sortOrder ?? 0,
+    images: overrides.images ?? null,
     createdAt: new Date().toISOString(),
   };
   db.insert(schema.messageQueue).values(entry).run();

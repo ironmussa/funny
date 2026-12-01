@@ -1551,6 +1551,8 @@
     "moreFilesHint": "Digite para filtrar...",
     "emptyPrompt": "Digite um prompt antes de enviar",
     "queued": "enfileirado",
+    "queuedImages_one": "{{count}} imagem anexada",
+    "queuedImages_other": "{{count}} imagens anexadas",
     "queuedOne": "1 mensagem na fila",
     "queuedMany": "{{count}} mensagens na fila",
     "queueMessage": "Enfileirar mensagem",

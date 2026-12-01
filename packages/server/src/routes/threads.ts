@@ -627,7 +627,8 @@ threadRoutes.get('/:id/touched-files', requireThreadView, async (c) => {
 threadRoutes.get('/:id/queue', requireThreadView, async (c) => {
   const id = c.req.param('id');
 
-  return c.json(await messageQueueRepo.listQueue(id));
+  const entries = await messageQueueRepo.listQueue(id);
+  return c.json(entries.map(messageQueueRepo.toQueuedMessage));
 });
 
 // DELETE /api/threads/:id/queue/:messageId — cancel a queued message
@@ -653,7 +654,11 @@ threadRoutes.patch('/:id/queue/:messageId', requireThreadOwner, async (c) => {
   }
   const updated = await messageQueueRepo.update(messageId, id, content);
   const queuedCount = await messageQueueRepo.queueCount(id);
-  return c.json({ ok: !!updated, queuedCount, message: updated });
+  return c.json({
+    ok: !!updated,
+    queuedCount,
+    message: updated ? messageQueueRepo.toQueuedMessage(updated) : null,
+  });
 });
 
 // ── Delete thread ─────────────────────────────────────────────

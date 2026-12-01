@@ -1,5 +1,5 @@
 import type { QueuedMessage } from '@funny/shared';
-import { Check, ListOrdered, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { Check, ImageIcon, ListOrdered, Loader2, Pencil, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -57,6 +57,27 @@ function QueueIndex({ index }: { index: number }) {
     <span className="text-muted-foreground text-2xs shrink-0 font-medium tracking-wide uppercase">
       #{index + 1}
     </span>
+  );
+}
+
+/** The images that go with a queued message: an icon with their count. */
+function QueueImages({ messageId, count }: { messageId: string; count: number }) {
+  const { t } = useTranslation();
+  const label = t('prompt.queuedImages', '{{count}} image(s) attached', { count });
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          data-testid={`queue-images-${messageId}`}
+          aria-label={label}
+          className="text-muted-foreground bg-muted text-2xs inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5"
+        >
+          <ImageIcon className="icon-xs" />
+          {count}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -121,6 +142,9 @@ function QueueItemView({ message, index, queue }: QueueItemProps) {
           {message.content}
         </TooltipContent>
       </Tooltip>
+      {message.imageCount ? (
+        <QueueImages messageId={message.id} count={message.imageCount} />
+      ) : null}
       <div className="flex shrink-0 items-center gap-0.5">
         <QueueIconButton
           testId={`queue-edit-${message.id}`}

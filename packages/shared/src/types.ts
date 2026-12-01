@@ -699,6 +699,8 @@ export interface QueuedMessage {
   provider?: string;
   model?: string;
   permissionMode?: string;
+  /** How many images go with the message (the images themselves stay on the server). */
+  imageCount?: number;
   sortOrder: number;
   createdAt: string;
 }

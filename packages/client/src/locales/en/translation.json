@@ -1592,6 +1592,8 @@
     "moreFilesHint": "Type to narrow results...",
     "emptyPrompt": "Please enter a prompt before sending",
     "queued": "queued",
+    "queuedImages_one": "{{count}} image attached",
+    "queuedImages_other": "{{count}} images attached",
     "queuedOne": "1 message in queue",
     "queuedMany": "{{count}} messages in queue",
     "queueMessage": "Queue message",

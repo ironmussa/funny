@@ -1585,6 +1585,8 @@
     "moreFilesHint": "Escribe para filtrar...",
     "emptyPrompt": "Escribe un prompt antes de enviar",
     "queued": "en cola",
+    "queuedImages_one": "{{count}} imagen adjunta",
+    "queuedImages_other": "{{count}} imágenes adjuntas",
     "queuedOne": "1 mensaje en cola",
     "queuedMany": "{{count}} mensajes en cola",
     "queueMessage": "Encolar mensaje",

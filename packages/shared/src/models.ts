@@ -684,6 +684,16 @@ export const READ_ONLY_AGENT_TOOLS: readonly string[] = [
   'Bash',
   'TodoWrite',
 ];
+/**
+ * The sub-agent tool of a read-only Claude thread (the reviewer's independent
+ * review axes run in sub-agents). A sub-agent runs in the same process: its
+ * tool calls go through the same read-only check and its Bash through the
+ * same OS sandbox. Only the built-in `READ_ONLY_SUBAGENT_TYPES`, in the
+ * foreground (`readOnlyDenial`). The SDK has named the tool `Task` and `Agent`.
+ */
+export const READ_ONLY_SUBAGENT_TOOLS: readonly string[] = ['Agent', 'Task'];
+/** The sub-agents a read-only thread may start: built in, with no configuration a checkout or user brings. */
+export const READ_ONLY_SUBAGENT_TYPES: readonly string[] = ['general-purpose', 'Explore'];
 export const READ_ONLY_PROVIDERS: readonly AgentProvider[] = ['claude', 'codex'];
 
 /**

@@ -25,9 +25,33 @@ describe('readOnlyDenial', () => {
     for (const tool of ['Read', 'Glob', 'Grep', 'Bash']) {
       expect(readOnlyDenial(tool, { command: 'git log', file_path: '/w/a.ts' }, ['/w'])).toBeNull();
     }
-    for (const tool of ['Edit', 'Write', 'NotebookEdit', 'WebFetch', 'Task', 'mcp__funny__x']) {
+    for (const tool of ['Edit', 'Write', 'NotebookEdit', 'WebFetch', 'mcp__funny__x']) {
       expect(readOnlyDenial(tool, {}, ['/w'])).toContain('may only read');
     }
+  });
+
+  // The reviewer runs its review axes in sub-agents, each with a fresh context.
+  test("a built-in sub-agent in the foreground may start; its tools are checked like the thread's", () => {
+    for (const tool of ['Agent', 'Task']) {
+      expect(
+        readOnlyDenial(tool, { prompt: 'review', subagent_type: 'general-purpose' }, ['/w']),
+      ).toBeNull();
+      expect(
+        readOnlyDenial(tool, { prompt: 'review', subagent_type: 'Explore' }, ['/w']),
+      ).toBeNull();
+      expect(readOnlyDenial(tool, { prompt: 'review' }, ['/w'])).toBeNull();
+    }
+  });
+
+  test("a user's or a checkout's agent, or one in the background, may not", () => {
+    expect(
+      readOnlyDenial('Agent', { prompt: 'x', subagent_type: 'repo-deployer' }, ['/w']),
+    ).toContain('repo-deployer is not available');
+    expect(
+      readOnlyDenial('Agent', { prompt: 'x', subagent_type: 'Explore', run_in_background: true }, [
+        '/w',
+      ]),
+    ).toContain('foreground');
   });
 
   test('a command that asks to leave the sandbox is denied', () => {
@@ -199,6 +223,17 @@ describe('the pre-tool hook of a read-only Claude agent', () => {
     expect(decision.hookSpecificOutput.permissionDecision).toBe('allow');
     expect(lookups).toBe(0);
     expect(bypasses).toBe(0);
+  });
+
+  // The SDK sends a sub-agent's tool calls through the same hook, marked with its agent_id.
+  test("a sub-agent's writing tool is denied like the thread's own", async () => {
+    const decision = await (proc as any).preToolUseHook(
+      { tool_name: 'Write', tool_input: { file_path: '/work/tree/a.ts' }, agent_id: 'sub-1' },
+      undefined,
+      { signal: new AbortController().signal },
+    );
+    expect(decision.hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(lookups).toBe(0);
   });
 });
 

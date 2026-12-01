@@ -348,7 +348,15 @@ describe('AgentOrchestrator', () => {
       );
       const options = factory.lastProcess.options;
       expect(options.readOnly).toBe(true);
-      expect(options.allowedTools).toEqual(['Read', 'Glob', 'Grep', 'Bash', 'TodoWrite']);
+      expect(options.allowedTools).toEqual([
+        'Read',
+        'Glob',
+        'Grep',
+        'Bash',
+        'TodoWrite',
+        'Agent',
+        'Task',
+      ]);
       expect(options.mcpServers).toBeUndefined();
       expect(options.redirectChecks).toBe(false);
     });

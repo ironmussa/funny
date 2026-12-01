@@ -194,7 +194,14 @@ for high risk offers the approval, never a retry.
    4a. **Review** (the `review` step, after `wait_ci` in `issue-to-merge`; change
    `factory-agent-roles`): a second agent, the **reviewer**, judges the PR's head commit on its
    own new read-only thread and answers `pass` / `fail` with findings (see Role results). It
-   never gets the implementing thread, and the server builds its prompt. It starts when the
+   never gets the implementing thread, and the server builds its prompt. It reviews on the two
+   axes of the `code-review` skill, apart: **Spec** (the issue or contract, correctness, the
+   regression test, weakened tests) and **Standards** (the repository's written standards,
+   `CLAUDE.md` / `AGENTS.md` / `CONTRIBUTING.md` / guides, plus a fixed baseline of Fowler code
+   smells), each in its own sub-agent when the provider has them (Claude; a read-only thread may
+   start built-in foreground sub-agents), one after the other otherwise (Codex). Each finding
+   carries its `axis`; a `standards` finding blocks only when it cites a written `rule`, and
+   one without (a smell) never blocks (`isCodeSmell`). The PR comment shows the axes apart. It starts when the
    commit's checks start (`wait_ci` is told about the step; `early: false` turns that off) and
    the step takes the stored verdict, waits for the review in flight or starts one; a review of
    a replaced commit is stopped and dropped. A `fail` with a `critical` or `high` finding loops
@@ -862,7 +869,9 @@ A factory can work on several long-lived feature branches in parallel (openspec 
   the watcher's tick, each replacing a block marked by HTML comments whose attributes are their
   state (`<!-- funny:ci state=pending -->`): the head's checks once every one ended (written
   again after a new head), and a read-only analysis agent (`laneFinishAnalyst`, launched like
-  the reviewer) that reads `git diff origin/<into>...HEAD` and answers the Summary tree and the
+  the reviewer) that reads `git diff origin/<into>...HEAD` and answers the Summary tree, a
+  `## Review` of the lane as a whole on the reviewer's two axes (whether the fixes still work
+  together, and the standards), and the
   Merge Danger (door, blast radius, risks by area) as a json block
   (`laneFinishAnalysisSchema`). One attempt, one hour; without a usable answer the server's text
   stays. A person who removes a block or rewrites the description takes that part over.

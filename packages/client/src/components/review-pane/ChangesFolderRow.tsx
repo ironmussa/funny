@@ -91,7 +91,7 @@ export function ChangesFolderRow({
           query={fileSearch}
           className="font-mono-explorer flex-1 truncate text-xs"
         />
-        <DiffStats linesAdded={row.additions} linesDeleted={row.deletions} size="xs" />
+        <DiffStats linesAdded={row.additions} linesDeleted={row.deletions} />
         {/* Spacer to align with file rows' status letter */}
         <span className="invisible shrink-0 text-xs font-medium">M</span>
       </button>

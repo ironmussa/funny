@@ -53,10 +53,6 @@ const meta = {
       control: 'select',
       options: ['arrow', 'chips'],
     },
-    diffStatsSize: {
-      control: 'select',
-      options: ['sm', 'xs', 'xxs'],
-    },
   },
 } satisfies Meta<typeof ThreadPowerline>;
 
@@ -170,7 +166,6 @@ export const SmallDiffStats: Story = {
       hasRemoteBranch: true,
       isMergedIntoBase: false,
     },
-    diffStatsSize: 'xxs',
   },
 };
 

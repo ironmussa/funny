@@ -94,7 +94,6 @@ export function GraphWipRow({
           linesAdded={status.linesAdded}
           linesDeleted={status.linesDeleted}
           dirtyFileCount={status.dirtyFileCount}
-          size="xs"
         />
       </div>
     </button>

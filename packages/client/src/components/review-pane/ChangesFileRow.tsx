@@ -267,7 +267,7 @@ function FileRowSummary({ file: f, fileSearch }: { file: FileDiffSummary; fileSe
           showExpandHint
         />
       )}
-      <DiffStats linesAdded={stats.added} linesDeleted={stats.deleted} size="xs" />
+      <DiffStats linesAdded={stats.added} linesDeleted={stats.deleted} />
       <span
         className="shrink-0 text-xs font-medium text-[color:var(--changes-file-status-color)]"
         style={{ '--changes-file-status-color': status.color }}

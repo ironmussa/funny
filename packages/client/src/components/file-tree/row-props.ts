@@ -10,7 +10,6 @@ export interface FileTreeRowCommon {
   searchQuery?: string;
   hideStatus: boolean;
   hideDiffStats: boolean;
-  diffStatsSize: 'sm' | 'xs' | 'xxs';
   basePath?: string;
   /** Time the last row menu closed, so the click that closed it does not open the file. */
   dropdownCloseRef: RefObject<number>;

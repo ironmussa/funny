@@ -175,7 +175,6 @@ export function ArchivedThreadsSettings() {
                   projectName={project?.name}
                   projectColor={project?.color}
                   gitStatus={gs}
-                  diffStatsSize="xxs"
                   data-testid={`archived-thread-powerline-${thread.id}`}
                 />
               );

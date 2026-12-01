@@ -30,7 +30,6 @@ export function FileTreeFileRow({
     searchQuery,
     hideDiffStats,
     hideStatus,
-    diffStatsSize,
     basePath,
     dropdownCloseRef,
     onCopyPath,
@@ -101,7 +100,6 @@ export function FileTreeFileRow({
           searchQuery={searchQuery}
           hideDiffStats={hideDiffStats}
           hideStatus={hideStatus}
-          diffStatsSize={diffStatsSize}
         />
       </button>
       <FileTreeFileMenu

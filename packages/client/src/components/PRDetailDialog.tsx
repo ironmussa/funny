@@ -181,7 +181,6 @@ function PRDetailInfoTab({
           linesDeleted={totalDeletions}
           dirtyFileCount={displayedFiles.length}
           variant="pr"
-          size="xxs"
           tooltips
         />
       </div>
@@ -230,7 +229,6 @@ function PRDetailInfoTab({
                   onFileClick={onSelectedFileChange}
                   onRevertFile={onRevertFile}
                   revertLabel="Revert to base"
-                  diffStatsSize="xxs"
                   searchQuery={fileSearch}
                   testIdPrefix="pr-detail"
                 />

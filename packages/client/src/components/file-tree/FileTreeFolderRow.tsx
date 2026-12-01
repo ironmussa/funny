@@ -28,7 +28,6 @@ export function FileTreeFolderRow({
     searchQuery,
     hideDiffStats,
     hideStatus,
-    diffStatsSize,
     basePath,
     dropdownCloseRef,
     onCopyPath,
@@ -85,9 +84,7 @@ export function FileTreeFolderRow({
             {row.label}
           </span>
         )}
-        {!hideDiffStats && (
-          <DiffStats linesAdded={row.additions} linesDeleted={row.deletions} size={diffStatsSize} />
-        )}
+        {!hideDiffStats && <DiffStats linesAdded={row.additions} linesDeleted={row.deletions} />}
         {!hideStatus && <span className={cn('invisible shrink-0 font-medium', fontSize)}>M</span>}
       </button>
       {basePath ? (

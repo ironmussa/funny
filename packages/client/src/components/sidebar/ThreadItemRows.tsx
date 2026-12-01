@@ -384,7 +384,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
           showDiffStats={false}
           showPRBadge={false}
           showTooltips={false}
-          diffStatsSize="xs"
+          size="md"
           query={search}
           data-testid={`thread-powerline-${thread.id}`}
         />

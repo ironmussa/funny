@@ -439,7 +439,6 @@ export function ActivityPane() {
                 onFileClick={handleFileClick}
                 onRevertFile={handleRevertFile}
                 basePath={basePath}
-                diffStatsSize="xs"
                 fontSize="text-xs"
                 testIdPrefix="activity-file"
               />

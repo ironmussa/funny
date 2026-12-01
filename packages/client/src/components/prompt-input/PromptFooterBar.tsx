@@ -147,7 +147,6 @@ function FooterLeading(props: FooterLeadingProps) {
           projectColor={props.powerlineProjectColor}
           projectTooltip={props.powerlineProjectPath}
           gitStatus={props.powerlineGitStatus}
-          diffStatsSize="xs"
           size="md"
           prBadgeTestId="prompt-powerline-pr"
           copyable

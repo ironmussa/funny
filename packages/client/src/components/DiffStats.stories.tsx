@@ -23,21 +23,11 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
-  name: 'Default (sm)',
+  name: 'Default',
   args: {
     linesAdded: 5603,
     linesDeleted: 1137,
     dirtyFileCount: 48,
-  },
-};
-
-export const ExtraSmall: Story = {
-  name: 'Extra Small (xs)',
-  args: {
-    linesAdded: 5603,
-    linesDeleted: 1137,
-    dirtyFileCount: 48,
-    size: 'xs',
   },
 };
 
@@ -76,13 +66,13 @@ export const NoFileCount: Story = {
   },
 };
 
-export const NoTooltips: Story = {
-  name: 'Without Tooltips',
+export const WithTooltips: Story = {
+  name: 'With Tooltips',
   args: {
     linesAdded: 100,
     linesDeleted: 50,
     dirtyFileCount: 10,
-    tooltips: false,
+    tooltips: true,
   },
 };
 
@@ -93,39 +83,4 @@ export const ZeroValues: Story = {
     linesDeleted: 0,
     dirtyFileCount: 0,
   },
-};
-
-export const ExtraExtraSmall: Story = {
-  name: 'Extra Extra Small (xxs)',
-  args: {
-    linesAdded: 5603,
-    linesDeleted: 1137,
-    dirtyFileCount: 48,
-    size: 'xxs',
-  },
-};
-
-export const AllSizes: Story = {
-  name: 'All Sizes',
-  args: {
-    linesAdded: 5603,
-    linesDeleted: 1137,
-    dirtyFileCount: 48,
-  },
-  render: () => (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <span className="text-muted-foreground w-16 text-xs">sm</span>
-        <DiffStats linesAdded={5603} linesDeleted={1137} dirtyFileCount={48} size="sm" />
-      </div>
-      <div className="flex items-center gap-3">
-        <span className="text-muted-foreground w-16 text-xs">xs</span>
-        <DiffStats linesAdded={5603} linesDeleted={1137} dirtyFileCount={48} size="xs" />
-      </div>
-      <div className="flex items-center gap-3">
-        <span className="text-muted-foreground w-16 text-xs">xxs</span>
-        <DiffStats linesAdded={5603} linesDeleted={1137} dirtyFileCount={48} size="xxs" />
-      </div>
-    </div>
-  ),
 };

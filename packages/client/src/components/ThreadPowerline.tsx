@@ -26,8 +26,6 @@ export interface ThreadPowerlineProps {
   gitStatus?: GitStatusInfo;
   /** Render the DiffStats chip (default true). The sidebar shows a git-state icon instead. */
   showDiffStats?: boolean;
-  /** DiffStats size variant */
-  diffStatsSize?: 'sm' | 'xs' | 'xxs';
   /**
    * Segment size, forwarded to PowerlineBar (default `sm`). The prompt footer
    * uses `md`, the height and font of the context widget beside it, so the row
@@ -74,7 +72,6 @@ export function ThreadPowerline({
   projectTooltip,
   gitStatus,
   showDiffStats = true,
-  diffStatsSize = 'xs',
   size,
   prBadgeTestId,
   variant,
@@ -174,7 +171,6 @@ export function ThreadPowerline({
       {diffStatus && (
         <PowerlineDiffStats
           gitStatus={diffStatus}
-          size={diffStatsSize}
           onClick={onDiffStatsClick}
           label={t('review.title')}
         />
@@ -250,12 +246,10 @@ function hasVisibleDiffStats(gitStatus: GitStatusInfo | undefined): gitStatus is
 /** The DiffStats chip, as a button when the powerline has a click target. */
 function PowerlineDiffStats({
   gitStatus,
-  size,
   onClick,
   label,
 }: {
   gitStatus: GitStatusInfo;
-  size: ThreadPowerlineProps['diffStatsSize'];
   onClick?: ThreadPowerlineProps['onDiffStatsClick'];
   label: string;
 }) {
@@ -264,8 +258,6 @@ function PowerlineDiffStats({
       linesAdded={gitStatus.linesAdded}
       linesDeleted={gitStatus.linesDeleted}
       dirtyFileCount={gitStatus.dirtyFileCount}
-      size={size}
-      appearance="chip"
     />
   );
   if (!onClick) return stats;

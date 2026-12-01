@@ -40,8 +40,6 @@ export interface FileTreeProps {
   onIgnore?: (pattern: string) => void;
   /** Base path for constructing absolute file paths (for open-in-editor) */
   basePath?: string;
-  /** DiffStats size variant */
-  diffStatsSize?: 'sm' | 'xs' | 'xxs';
   /** Font size class for labels (default: "text-xs") */
   fontSize?: string;
   /** CSS class for the active-file highlight */
@@ -89,7 +87,6 @@ export function FileTree({
   revertLabel,
   onIgnore,
   basePath,
-  diffStatsSize = 'xs',
   fontSize = 'text-xs',
   activeClass = 'bg-sidebar-accent text-sidebar-accent-foreground',
   hoverClass = 'hover:bg-sidebar-accent/50 text-muted-foreground',
@@ -195,7 +192,6 @@ export function FileTree({
     searchQuery,
     hideStatus,
     hideDiffStats,
-    diffStatsSize,
     basePath,
     dropdownCloseRef,
     onCopyPath: handleCopyPath,

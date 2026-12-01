@@ -110,7 +110,7 @@ function effectiveLineCounts(f: FileDiffSummary) {
 
 type FileRowLabelProps = Pick<
   FileTreeRowCommon,
-  'fontSize' | 'testIdPrefix' | 'searchQuery' | 'hideDiffStats' | 'hideStatus' | 'diffStatsSize'
+  'fontSize' | 'testIdPrefix' | 'searchQuery' | 'hideDiffStats' | 'hideStatus'
 > & {
   file: FileDiffSummary;
   canExpandSubmodule: boolean;
@@ -125,7 +125,6 @@ export function FileRowLabel({
   searchQuery,
   hideDiffStats,
   hideStatus,
-  diffStatsSize,
 }: FileRowLabelProps) {
   const fileName = f.path.split('/').pop() || f.path;
   const isSubmodule = f.kind === 'submodule';
@@ -157,9 +156,7 @@ export function FileRowLabel({
           showExpandHint={canExpandSubmodule}
         />
       )}
-      {!hideDiffStats && (
-        <DiffStats linesAdded={counts.added} linesDeleted={counts.deleted} size={diffStatsSize} />
-      )}
+      {!hideDiffStats && <DiffStats linesAdded={counts.added} linesDeleted={counts.deleted} />}
       {!hideStatus && (
         <span className={cn('shrink-0 font-medium', fontSize, statusColorClass(f.status))}>
           {statusLetter(f.status)}

@@ -230,7 +230,6 @@ export function PRCompactIdentity({
               linesDeleted={effectiveStats.deletions}
               dirtyFileCount={effectiveStats.changedFiles}
               variant="pr"
-              size="xxs"
               tooltips
             />
           ) : null}

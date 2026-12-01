@@ -164,12 +164,7 @@ export function ChangedFilesSummary({
             defaultValue: '{{count}} files changed',
           })}
         </span>
-        <DiffStats
-          linesAdded={totals.additions}
-          linesDeleted={totals.deletions}
-          size="xs"
-          tooltips={false}
-        />
+        <DiffStats linesAdded={totals.additions} linesDeleted={totals.deletions} />
         <Button
           variant="muted"
           size="xs"
@@ -207,12 +202,7 @@ export function ChangedFilesSummary({
               </TooltipTrigger>
               <TooltipContent variant="mono">{f.path}</TooltipContent>
             </Tooltip>
-            <DiffStats
-              linesAdded={f.additions ?? 0}
-              linesDeleted={f.deletions ?? 0}
-              size="xs"
-              tooltips={false}
-            />
+            <DiffStats linesAdded={f.additions ?? 0} linesDeleted={f.deletions ?? 0} />
           </div>
         ))}
       </div>

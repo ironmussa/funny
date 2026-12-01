@@ -5,21 +5,22 @@ import { DiffStats } from '@/components/DiffStats';
 import { renderWithProviders } from '../helpers/render';
 
 describe('DiffStats', () => {
-  test('uses a 16px chip for xs diff stats', () => {
+  test('renders the shadcn chip badge, the one look for diff stats everywhere', () => {
     const { container } = renderWithProviders(
-      <DiffStats linesAdded={21} linesDeleted={7} dirtyFileCount={4} size="xs" />,
+      <DiffStats linesAdded={21} linesDeleted={7} dirtyFileCount={4} />,
     );
 
-    expect(container.firstElementChild).toHaveClass('h-4', 'leading-4');
+    const chip = container.firstElementChild;
+    expect(chip).toHaveAttribute('data-slot', 'badge');
+    expect(chip).not.toHaveClass('border-border');
+    expect(chip?.textContent).toBe('4·+21-7');
   });
 
-  test('uses the same file icon size as compact branch chips for xs diff stats', () => {
+  test('sizes the file icon like the other git stat chips', () => {
     const { container } = renderWithProviders(
-      <DiffStats linesAdded={21} linesDeleted={7} dirtyFileCount={4} size="xs" />,
+      <DiffStats linesAdded={21} linesDeleted={7} dirtyFileCount={4} />,
     );
 
-    const fileIcon = container.querySelector('svg');
-    expect(fileIcon).toHaveAttribute('width', '10');
-    expect(fileIcon).toHaveAttribute('height', '10');
+    expect(container.querySelector('svg')).toHaveClass('icon-xs');
   });
 });

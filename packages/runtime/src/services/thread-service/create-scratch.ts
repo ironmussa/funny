@@ -10,7 +10,6 @@ import { mkdir } from 'fs/promises';
 
 import type { AgentProvider, AgentModel, PermissionMode } from '@funny/shared';
 import { DEFAULT_MODEL } from '@funny/shared/models';
-import { nanoid } from 'nanoid';
 
 import { log } from '../../lib/logger.js';
 import { stripInlineReferencedContent } from '../../utils/file-mentions.js';
@@ -18,7 +17,11 @@ import { startAgent } from '../agent-runner-control.js';
 import { scratchPathFor } from '../thread-context.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
-import { augmentPromptReferences, type CreateAndStartThreadParams } from './create-context.js';
+import {
+  augmentPromptReferences,
+  threadIdFor,
+  type CreateAndStartThreadParams,
+} from './create-context.js';
 import { createScratchShellEscapeThread } from './create-shell-escape.js';
 import { stripReferencedFilesBlock, withStagedUploads } from './helpers.js';
 import { extractShellEscapeCommand } from './shell-escape.js';
@@ -41,7 +44,7 @@ async function prepareScratchThread(rawParams: CreateAndStartThreadParams, threa
 }
 
 export async function createAndStartScratchThread(rawParams: CreateAndStartThreadParams) {
-  const threadId = rawParams.id ?? nanoid();
+  const threadId = threadIdFor(rawParams);
   const { scratchCwd, params } = await prepareScratchThread(rawParams, threadId);
   const titleSource = params.title || stripReferencedFilesBlock(params.prompt) || params.prompt;
 

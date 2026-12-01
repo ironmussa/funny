@@ -12,13 +12,13 @@ import { join } from 'path';
 import { getCurrentBranch, isContainedPath } from '@funny/core/git';
 import type { ImageAttachment } from '@funny/shared';
 import { addReferencedEntries, type ReferencedEntry } from '@funny/shared/attachments';
-import { nanoid } from 'nanoid';
 import { ResultAsync } from 'neverthrow';
 
 import { stripInlineReferencedContent, type FileRef } from '../../utils/file-mentions.js';
 import { getServices } from '../service-registry.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
+import { threadIdFor } from './create-context.js';
 import {
   ThreadServiceError,
   slugifyTitle,
@@ -189,7 +189,7 @@ async function createIdleThreadImpl(params: CreateIdleThreadParams) {
   if (pathResult.isErr()) throw new ThreadServiceError(pathResult.error.message, 400);
   const projectPath = pathResult.value;
 
-  const threadId = params.id ?? nanoid();
+  const threadId = threadIdFor(params);
   const prompt = await idleThreadPrompt(params, threadId, projectPath);
   const { branch, baseBranch } = await idleThreadBranches(
     params,

@@ -45,45 +45,15 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   onDiscardPrompt,
 }: Props) {
   const { t } = useTranslation();
-  const [selectedProject, setSelectedProject] = useState<string | null>(initialProjectId ?? null);
-  const [scratchMode, setScratchMode] = useState(false);
   const [threadPickerOpen, setThreadPickerOpen] = useState(false);
-
-  // Sync from preset coming in via props (header "+" or Ctrl+N landed a project
-  // in this cell). Mount-time presets and post-mount presets are handled the
-  // same way: adopt the project, then tell the parent to clear the entry so
-  // the cell isn't repeatedly resurrected.
-  const adoptPreset = useStableCallback((presetProjectId: string | null | undefined) => {
-    // The scratch pads were picked: compose a scratch thread.
-    if (presetProjectId === SCRATCH_PICK) {
-      setSelectedProject(null);
-      setScratchMode(true);
-      onConsumePreset?.();
-      return;
-    }
-    if (presetProjectId && presetProjectId !== selectedProject) {
-      setSelectedProject(presetProjectId);
-      setScratchMode(false);
-      onConsumePreset?.();
-    }
-  });
-  useEffect(() => {
-    adoptPreset(initialProjectId);
-  }, [initialProjectId, adoptPreset]);
-
-  const handleCancel = useCallback(() => {
-    setSelectedProject(null);
-    setScratchMode(false);
-    onDiscardPrompt?.();
-  }, [onDiscardPrompt]);
-  const handleScratchFailed = useCallback(
-    (threadId: string, prompt: string) => onCreateFailed(threadId, prompt, null),
-    [onCreateFailed],
-  );
-  const handleProjectFailed = useCallback(
-    (threadId: string, prompt: string) => onCreateFailed(threadId, prompt, selectedProject),
-    [onCreateFailed, selectedProject],
-  );
+  const {
+    selectedProject,
+    scratchMode,
+    setScratchMode,
+    handleCancel,
+    handleScratchFailed,
+    handleProjectFailed,
+  } = useCellCompose({ initialProjectId, onConsumePreset, onCreateFailed, onDiscardPrompt });
 
   if (scratchMode) {
     return (
@@ -187,6 +157,64 @@ export const EmptyGridCell = memo(function EmptyGridCell({
     </div>
   );
 });
+
+/**
+ * What the cell composes: a project, the scratch pads, or nothing yet; the
+ * preset it adopts; and what a cancel or a failed create does to it.
+ */
+function useCellCompose({
+  initialProjectId,
+  onConsumePreset,
+  onCreateFailed,
+  onDiscardPrompt,
+}: Pick<Props, 'initialProjectId' | 'onConsumePreset' | 'onCreateFailed' | 'onDiscardPrompt'>) {
+  const [selectedProject, setSelectedProject] = useState<string | null>(initialProjectId ?? null);
+  const [scratchMode, setScratchMode] = useState(false);
+
+  // Sync from preset coming in via props (header "+" or Ctrl+N landed a project
+  // in this cell). Mount-time presets and post-mount presets are handled the
+  // same way: adopt the project, then tell the parent to clear the entry so
+  // the cell isn't repeatedly resurrected.
+  const adoptPreset = useStableCallback((presetProjectId: string | null | undefined) => {
+    // The scratch pads were picked: compose a scratch thread.
+    if (presetProjectId === SCRATCH_PICK) {
+      setSelectedProject(null);
+      setScratchMode(true);
+      onConsumePreset?.();
+      return;
+    }
+    if (presetProjectId && presetProjectId !== selectedProject) {
+      setSelectedProject(presetProjectId);
+      setScratchMode(false);
+      onConsumePreset?.();
+    }
+  });
+  useEffect(() => {
+    adoptPreset(initialProjectId);
+  }, [initialProjectId, adoptPreset]);
+
+  const handleCancel = useCallback(() => {
+    setSelectedProject(null);
+    setScratchMode(false);
+    onDiscardPrompt?.();
+  }, [onDiscardPrompt]);
+  const handleScratchFailed = useCallback(
+    (threadId: string, prompt: string) => onCreateFailed(threadId, prompt, null),
+    [onCreateFailed],
+  );
+  const handleProjectFailed = useCallback(
+    (threadId: string, prompt: string) => onCreateFailed(threadId, prompt, selectedProject),
+    [onCreateFailed, selectedProject],
+  );
+  return {
+    selectedProject,
+    scratchMode,
+    setScratchMode,
+    handleCancel,
+    handleScratchFailed,
+    handleProjectFailed,
+  };
+}
 
 /** The X at the top right of an empty cell; rendered only when the cell can close. */
 function CloseCellButton({ cellIndex, onClose }: { cellIndex: number; onClose?: () => void }) {

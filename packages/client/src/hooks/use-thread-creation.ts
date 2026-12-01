@@ -24,6 +24,7 @@ import { metric, startSpan } from '@/lib/telemetry';
 import {
   buildThreadPayload,
   type BuildResult,
+  type NormalPayload,
   type SubmitOpts,
   type ThreadKind,
 } from '@/lib/thread-payload';
@@ -95,44 +96,78 @@ function callCreateEndpoint(built: BuildResult, id: string | undefined) {
   return api.createThread({ ...built.payload, id });
 }
 
-/** The unconfirmed thread a create shows from the send onwards (not for idle creates). */
-function seedFor(built: BuildResult, id: string, userId: string): OptimisticThreadSeed | null {
-  if (built.kind === 'idle') return null;
-  const p = built.payload;
-  const normal = built.kind === 'normal' ? built.payload : null;
+type SeedPayload = Extract<BuildResult, { kind: 'scratch' | 'normal' }>['payload'];
+
+/** What every unconfirmed thread carries, from either create payload. */
+function baseSeed(p: SeedPayload, id: string, userId: string): OptimisticThreadSeed {
   // SAFETY: PromptInput fills provider, model and permission mode from selectors
   // offering only AgentProvider, AgentModel and PermissionMode values; the payload
   // types them as plain strings.
   return {
     id,
-    projectId: normal ? normal.projectId : null,
+    projectId: null,
     userId,
     title: p.title ?? '',
     prompt: p.prompt,
-    mode: normal?.mode === 'worktree' ? 'worktree' : 'local',
-    runtime: normal?.runtime as OptimisticThreadSeed['runtime'],
+    mode: 'local',
     provider: (p.provider || DEFAULT_PROVIDER) as OptimisticThreadSeed['provider'],
     model: (p.model ?? '') as OptimisticThreadSeed['model'],
     permissionMode: (p.permissionMode ?? 'autoEdit') as OptimisticThreadSeed['permissionMode'],
-    baseBranch: normal?.baseBranch,
     images: p.images,
     fileReferences: p.fileReferences,
   };
 }
 
+/** The project thread's own fields over the common ones. */
+function normalSeed(p: NormalPayload, id: string, userId: string): OptimisticThreadSeed {
+  return {
+    ...baseSeed(p, id, userId),
+    projectId: p.projectId,
+    mode: p.mode === 'worktree' ? 'worktree' : 'local',
+    // SAFETY: the composer's runtime choice is one of ThreadRuntime's values.
+    runtime: p.runtime as OptimisticThreadSeed['runtime'],
+    baseBranch: p.baseBranch,
+  };
+}
+
+/** The unconfirmed thread a create shows from the send onwards (not for idle creates). */
+function seedFor(built: BuildResult, id: string, userId: string): OptimisticThreadSeed | null {
+  if (built.kind === 'idle') return null;
+  if (built.kind === 'normal') return normalSeed(built.payload, id, userId);
+  return baseSeed(built.payload, id, userId);
+}
+
+/** One create's unconfirmed thread: its id (absent when not optimistic) and how it ends. */
+interface OptimisticAttempt {
+  id: string | undefined;
+  /** The create failed: remove the thread and tell the call-site. */
+  fail: () => void;
+  /** The server answered with its thread. */
+  settle: (created: Thread) => void;
+}
+
+const NOT_OPTIMISTIC: OptimisticAttempt = { id: undefined, fail: () => {}, settle: () => {} };
+
 /** Choose the id and seed the thread when the call-site asked for it. */
 function beginOptimistic(
   built: BuildResult,
   optimistic: OptimisticCreateHandlers | undefined,
-): string | undefined {
+): OptimisticAttempt {
   const userId = useAuthStore.getState().user?.id;
-  if (!optimistic || !userId) return undefined;
+  if (!optimistic || !userId) return NOT_OPTIMISTIC;
   const id = newThreadId();
   const seed = seedFor(built, id, userId);
-  if (!seed) return undefined;
+  if (!seed) return NOT_OPTIMISTIC;
   useThreadStore.getState().seedCreatedThread(seed);
   optimistic.onSeeded(id);
-  return id;
+  return {
+    id,
+    fail: () => {
+      useThreadStore.getState().discardCreatedThread(id);
+      optimistic.onFailed(id);
+    },
+    settle: (created) => settleOptimistic(id, created),
+  };
 }
 
 /** Settle the unconfirmed thread with the server's answer. */
@@ -199,18 +234,13 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
         attributes: { kind: built.kind, model: opts.model },
       });
 
-      const optimisticId = beginOptimistic(built, optimistic);
-      const failOptimistic = () => {
-        if (!optimisticId) return;
-        useThreadStore.getState().discardCreatedThread(optimisticId);
-        optimistic?.onFailed(optimisticId);
-      };
+      const attempt = beginOptimistic(built, optimistic);
 
       try {
-        const result = await callCreateEndpoint(built, optimisticId);
+        const result = await callCreateEndpoint(built, attempt.id);
 
         if (result.isErr()) {
-          failOptimistic();
+          attempt.fail();
           toastError(result.error, 'createThread');
           metric('threads.create.error', 1, { type: 'sum', attributes: { kind: built.kind } });
           span.end('ERROR', result.error.message);
@@ -220,7 +250,7 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
 
         metric('threads.create.success', 1, { type: 'sum', attributes: { kind: built.kind } });
         span.end('OK');
-        if (optimisticId) settleOptimistic(optimisticId, result.value);
+        attempt.settle(result.value);
 
         // Hand off to the call-site BEFORE flipping creating=false so the
         // loader UI stays mounted through any navigation the call-site
@@ -234,7 +264,7 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
           error: err instanceof Error ? err.message : String(err),
         });
         span.end('ERROR', err instanceof Error ? err.message : String(err));
-        failOptimistic();
+        attempt.fail();
         setCreating(false);
         return false;
       }

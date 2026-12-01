@@ -60,6 +60,14 @@ export async function augmentAllowedToolsWithRules(
   }
 }
 
+/**
+ * The new thread's id: the one the client chose (checked by the server before
+ * routing here, openspec `optimistic-thread-create`), else a fresh one.
+ */
+export function threadIdFor(params: { id?: string }): string {
+  return params.id ?? nanoid();
+}
+
 export interface CreateAndStartThreadParams {
   /** Client-chosen id for the new thread; minted when absent. */
   id?: string;
@@ -141,7 +149,7 @@ export async function resolveProjectThreadContext(
   );
   if (pathResult.isErr()) throw new ThreadServiceError(pathResult.error.message, 400);
 
-  const threadId = params.id ?? nanoid();
+  const threadId = threadIdFor(params);
   logCreateAndStart(params, threadId);
 
   return {

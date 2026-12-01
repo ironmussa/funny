@@ -113,12 +113,7 @@ import {
   type LaunchMode,
 } from './factory-watcher-state.js';
 
-export {
-  dependenciesOf,
-  MAX_ATTEMPTS,
-  pathsHeld,
-  stackTarget,
-} from './factory-watcher-admission.js';
+export { MAX_ATTEMPTS, pathsHeld, stackTarget } from '../admission/index.js';
 export type { CreatePoll, FactoryWatcherDeps } from './factory-watcher-state.js';
 
 /** How often each factory polls GitHub while the server is up. */

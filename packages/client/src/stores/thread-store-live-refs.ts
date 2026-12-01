@@ -6,6 +6,8 @@
  * `evictIfUnreferenced` removes the payload so memory doesn't grow without
  * bound.
  */
+import type { Result } from 'neverthrow';
+
 import { removeThreadFromGrid } from '@/components/live-columns/grid-thread-opener';
 import { seedQueueSummary } from '@/data/queue/store';
 import { adoptThreadDetail } from '@/data/threads/loaders';
@@ -58,6 +60,35 @@ export function forgetThread(get: Get, set: Set, threadId: string): void {
   }
 }
 
+type LiveThreadDetail =
+  Awaited<ReturnType<typeof api.getThread>> extends Result<infer T, unknown> ? T : never;
+type LiveThreadEvents = Awaited<ReturnType<typeof api.getThreadEvents>>;
+
+/**
+ * Hydrate a fetched live thread with the same pipeline as `selectThread`, so
+ * grid columns render `threadEvents` (failed turn outcomes, sandbox/git cards),
+ * `resultInfo`, `waitingReason` (e.g. ProviderErrorCard) and `compactionEvents`.
+ */
+function landLiveThread(
+  set: Set,
+  get: Get,
+  threadId: string,
+  detail: LiveThreadDetail,
+  eventsResult: LiveThreadEvents | undefined,
+): void {
+  // Refcount may have dropped while fetching (unmount, race) — only land
+  // the data if someone still wants it.
+  if ((liveThreadRefCounts.get(threadId) ?? 0) <= 0) return;
+  const { queuedCount, queuedNextMessage, ...thread } = detail;
+  const threadEvents = eventsResult?.isOk() ? eventsResult.value.events : [];
+  const hydrated = hydrateThreadSnapshot(get, threadId, thread, threadEvents);
+  seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage);
+  settlePreSendStateFromFetch(thread.id, thread.status);
+  adoptThreadDetail(thread);
+  set((state) => mutations.setThreadData(state, threadId, hydrated));
+  flushWSBuffer(threadId, get());
+}
+
 // ── Thread data registration ────────────────────────────────
 //
 // A "registration" is an explicit anchor on `threadDataById[id]`. Live
@@ -93,22 +124,7 @@ export function createLiveThreadActions(
         if (result.error.type === 'NOT_FOUND') removeThreadFromGrid(threadId);
         return;
       }
-
-      // Refcount may have dropped while fetching (unmount, race) — only land
-      // the data if someone still wants it.
-      if ((liveThreadRefCounts.get(threadId) ?? 0) <= 0) return;
-
-      // Hydrate with the same pipeline as `selectThread` so grid columns render
-      // `threadEvents` (failed turn outcomes, sandbox/git cards), `resultInfo`,
-      // `waitingReason` (e.g. ProviderErrorCard), and `compactionEvents`.
-      const { queuedCount, queuedNextMessage, ...thread } = result.value;
-      const threadEvents = eventsResult?.isOk() ? eventsResult.value.events : [];
-      const hydrated = hydrateThreadSnapshot(get, threadId, thread, threadEvents);
-      seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage);
-      settlePreSendStateFromFetch(thread.id, thread.status);
-      adoptThreadDetail(thread);
-      set((state) => mutations.setThreadData(state, threadId, hydrated));
-      flushWSBuffer(threadId, get());
+      landLiveThread(set, get, threadId, result.value, eventsResult);
     },
 
     unregisterLiveThread: (threadId) => {

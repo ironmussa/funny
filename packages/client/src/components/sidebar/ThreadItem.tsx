@@ -429,13 +429,12 @@ export const ThreadItem = memo(function ThreadItem({
   titleBadge,
   metadataBadge,
   hideActions = false,
-  extraMenuItems,
   onRename,
-  onArchive,
   onPin,
-  onDelete,
   gitStatus,
   href,
+  // The thread's ⋮ entries the row passes through: archive, delete and the lister's own.
+  ...menuActions
 }: ThreadItemProps) {
   const {
     displayTime,
@@ -503,9 +502,7 @@ export const ThreadItem = memo(function ThreadItem({
         hideActions={hideActions}
         onRename={handleRename}
         onCreateBranch={createBranchDialog.openDialog}
-        onArchive={onArchive}
-        onDelete={onDelete}
-        extraMenuItems={extraMenuItems}
+        {...menuActions}
       />
 
       <RenameThreadDialog thread={thread} dialog={renameDialog} />

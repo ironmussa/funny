@@ -99,9 +99,11 @@ export const MODULES: ModuleTable = {
     db: true,
     services: ['*'],
   },
+  admission: { imports: ['github', 'runs', 'roles', 'settings'], db: false, services: [] },
   engine: {
     imports: [
       'test-guard',
+      'admission',
       'role-runner',
       'github',
       'runs',

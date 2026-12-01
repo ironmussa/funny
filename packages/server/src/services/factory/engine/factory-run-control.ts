@@ -81,15 +81,7 @@ import {
   type KeptWorktree,
 } from './factory-thread-requests.js';
 import { signalThreadTerminal } from './factory-thread-waits.js';
-import {
-  checkFactoryTarget,
-  factoryBrowserEvents,
-  factoryGithubPort,
-  factoryRunnerPorts,
-  pokeFactory,
-  splitParkedFactoryRun,
-  stopFactoryFlow,
-} from './factory-watcher.js';
+import { processFactoryEngine, type FactoryEngine } from './factory-watcher.js';
 
 export type { FactoryRunControlError } from '../runs/index.js';
 
@@ -129,8 +121,8 @@ function offering(
 }
 
 /** Look at the factory now; the request does not wait for the tick. */
-function wake(factoryId: string): void {
-  void pokeFactory(factoryId).catch((cause: unknown) =>
+function wake(engine: FactoryEngine, factoryId: string): void {
+  void engine.poke(factoryId).catch((cause: unknown) =>
     log.error('Issue factory poke failed', {
       namespace: 'factory',
       factoryId,
@@ -146,9 +138,12 @@ function wake(factoryId: string): void {
  * who wants it run again puts the label back (or retries the run). Best
  * effort: the stop has happened either way, and a failure is logged.
  */
-export async function releaseStoppedIssue(run: FactoryRunView): Promise<void> {
+export async function releaseStoppedIssue(
+  run: FactoryRunView,
+  engine: FactoryEngine = processFactoryEngine,
+): Promise<void> {
   if (run.source !== 'label') return;
-  await relabelRunIssue(run, (label) => (label ? { remove: label } : null), 'stopped');
+  await relabelRunIssue(engine, run, (label) => (label ? { remove: label } : null), 'stopped');
 }
 
 /**
@@ -158,16 +153,17 @@ export async function releaseStoppedIssue(run: FactoryRunView): Promise<void> {
  * happened either way, and a failure is logged.
  */
 async function relabelRunIssue(
+  engine: FactoryEngine,
   run: FactoryRunView,
   labels: (factoryLabel: string) => { remove?: string; add?: string } | null,
   why: 'stopped' | 'put on hold' | 'released',
 ): Promise<void> {
   if (run.issueNumber === null) return;
   const factory = await getWatchedFactory(run.factoryId);
-  const port = factoryGithubPort();
+  const port = engine.github();
   const swap = factory ? labels(factory.label ?? '') : null;
   if (!factory || !port || !swap) return;
-  const target = await checkFactoryTarget(factory);
+  const target = await engine.checkTarget(factory);
   if (!target || 'reason' in target) return;
   const reader = { repo: target.repo, ownerId: factory.userId, projectId: factory.projectId };
   const relabelled = await port.relabelIssue(reader, run.issueNumber, swap);
@@ -186,8 +182,9 @@ async function relabelRunIssue(
  * factory's trigger label, so neither this factory (which also skips issues
  * carrying the on-hold label) nor a person reading GitHub takes it as ready.
  */
-const markIssueOnHold = (run: FactoryRunView) =>
+const markIssueOnHold = (engine: FactoryEngine, run: FactoryRunView) =>
   relabelRunIssue(
+    engine,
     run,
     (label) => ({ ...(label && { remove: label }), add: FACTORY_ON_HOLD_LABEL }),
     'put on hold',
@@ -198,8 +195,9 @@ const markIssueOnHold = (run: FactoryRunView) =>
  * the factory took by its label gets the label back (the watcher drops a
  * labelled run from its queue when its issue no longer carries the label).
  */
-const unmarkIssueOnHold = (run: FactoryRunView) =>
+const unmarkIssueOnHold = (engine: FactoryEngine, run: FactoryRunView) =>
   relabelRunIssue(
+    engine,
     run,
     (label) => ({
       remove: FACTORY_ON_HOLD_LABEL,
@@ -213,12 +211,13 @@ const unmarkIssueOnHold = (run: FactoryRunView) =>
  * factory, its repository or the GitHub side cannot be resolved now.
  */
 async function replacedPullRequestRef(
+  engine: FactoryEngine,
   run: FactoryRunView,
   replaced: Pick<ReplacedPullRequest, 'number' | 'branch'>,
 ): Promise<FactoryPullRequestRef | null> {
   const factory = await getWatchedFactory(run.factoryId);
-  if (!factory || !factoryGithubPort()) return null;
-  const target = await checkFactoryTarget(factory);
+  if (!factory || !engine.github()) return null;
+  const target = await engine.checkTarget(factory);
   if (!target || 'reason' in target) return null;
   return {
     repo: target.repo,
@@ -230,11 +229,11 @@ async function replacedPullRequestRef(
 }
 
 /** The head commit of the run's own pull request now, as its enabler reads it; null when unknown. */
-async function runPullHead(run: FactoryRunView): Promise<string | null> {
+async function runPullHead(engine: FactoryEngine, run: FactoryRunView): Promise<string | null> {
   const number = prNumberOf(run.prUrl);
-  const github = factoryGithubPort();
+  const github = engine.github();
   if (number === null || !github) return null;
-  const ref = await replacedPullRequestRef(run, { number, branch: factoryRunBranch(run) });
+  const ref = await replacedPullRequestRef(engine, run, { number, branch: factoryRunBranch(run) });
   if (!ref) return null;
   const head = await github.pullRequests.pullHead(ref);
   return head.isOk() ? head.value.sha : null;
@@ -340,11 +339,12 @@ function keptWorktreesConflict(kept: KeptWorktree[], discarded: boolean): Factor
  * runners) there is nothing to ask.
  */
 const freedForRetry = (
+  engine: FactoryEngine,
   run: FactoryRunView,
   kept: string[],
   { discardUnsaved = false }: FactoryRetryOptions = {},
 ): ResultAsync<undefined, FactoryRunControlError> => {
-  const ports = factoryRunnerPorts();
+  const ports = engine.runnerPorts();
   // A run in flight goes on with its worktree: only a stopped attempt's are removed.
   const retryable: ReadonlySet<string> = new Set([...RETRYABLE_STATES, 'on_hold']);
   if (!ports || !retryable.has(run.state)) return okAsync(undefined);
@@ -353,7 +353,7 @@ const freedForRetry = (
       ports,
       { runBranch: factoryRunBranch(run), threadIds: run.threadIds },
       kept,
-      factoryBrowserEvents(),
+      engine.browserEvents(),
       { discardUnsaved },
     ),
   ).andThen((left) =>
@@ -366,6 +366,7 @@ type FactoryRuns = ReturnType<typeof createFactoryRunsRepository>;
 /** Put `run` on hold (a compare-and-set), then swap its issue's labels. */
 function putRunOnHold(
   runs: FactoryRuns,
+  engine: FactoryEngine,
   run: FactoryRunView,
   userId: string,
   reason: string,
@@ -375,9 +376,9 @@ function putRunOnHold(
     .mapErr(reopenRefused)
     .andThen((held) =>
       held
-        ? ResultAsync.fromSafePromise(Promise.all([markIssueOnHold(run), releaseSpecOf(run)])).map(
-            () => undefined,
-          )
+        ? ResultAsync.fromSafePromise(
+            Promise.all([markIssueOnHold(engine, run), releaseSpecOf(run)]),
+          ).map(() => undefined)
         : errAsync<undefined, FactoryRunControlError>({
             kind: 'conflict',
             message:
@@ -393,6 +394,7 @@ function putRunOnHold(
  */
 function releaseHeldRun(
   runs: FactoryRuns,
+  engine: FactoryEngine,
   run: FactoryRunView,
 ): ResultAsync<undefined, FactoryRunControlError> {
   const notHeld = errAsync<never, FactoryRunControlError>({
@@ -401,16 +403,16 @@ function releaseHeldRun(
   });
   if (run.state !== 'on_hold') return notHeld;
   return ResultAsync.fromSafePromise(keptOnRetry(run)).andThen((kept) =>
-    freedForRetry(run, kept)
+    freedForRetry(engine, run, kept)
       .andThen(() => runs.release(run, kept).mapErr(storage))
       .andThen((moved) => (moved ? okAsync(undefined) : notHeld))
       .andThen(() =>
         ResultAsync.fromSafePromise(
           Promise.all([
-            unmarkIssueOnHold(run),
+            unmarkIssueOnHold(engine, run),
             archiveReplacedFactoryThreads(
               run.threadIds.filter((id) => !kept.includes(id)),
-              factoryBrowserEvents(),
+              engine.browserEvents(),
             ),
           ]),
         ).map(() => undefined),
@@ -434,13 +436,14 @@ async function retryPlan(
 /** Put a failed or parked run back in flight, as a retry does. */
 function reopenRun(
   runs: FactoryRuns,
+  engine: FactoryEngine,
   run: FactoryRunView,
   options: FactoryRetryOptions,
-  readPullHead: ReadPullHead<FactoryRunView> = runPullHead,
+  readPullHead: ReadPullHead<FactoryRunView> = (pulled) => runPullHead(engine, pulled),
 ): ResultAsync<undefined, FactoryRunControlError> {
   return ResultAsync.fromSafePromise(retryPlan(run, readPullHead)).andThen(
     ({ kept, keepJournal }) =>
-      freedForRetry(run, kept, options)
+      freedForRetry(engine, run, kept, options)
         .andThen(() => runs.reopen(run, kept, { keepJournal }).mapErr(reopenRefused))
         .andThen((outcome) => {
           // Queued: every slot is taken, and the run is first in line for the next one.
@@ -448,7 +451,7 @@ function reopenRun(
             return ResultAsync.fromSafePromise(
               archiveReplacedFactoryThreads(
                 run.threadIds.filter((id) => !kept.includes(id)),
-                factoryBrowserEvents(),
+                engine.browserEvents(),
               ),
             ).map(() => undefined);
           }
@@ -463,40 +466,48 @@ function reopenRun(
 /** Reopen `run` at its CI step when a retry would resume there; false otherwise (`resumeBlockedCi`). */
 function resumeAtCiOnly(
   runs: FactoryRuns,
+  engine: FactoryEngine,
   run: FactoryRunView,
 ): ResultAsync<boolean, FactoryRunControlError> {
-  return ResultAsync.fromSafePromise(retryPlan(run, runPullHead)).andThen(
-    ({ kept, keepJournal }) => {
-      if (!keepJournal) return okAsync(false);
-      return freedForRetry(run, kept)
-        .andThen(() => runs.reopen(run, kept, { keepJournal }).mapErr(reopenRefused))
-        .map((outcome) => outcome !== 'not-reopenable');
-    },
-  );
+  return ResultAsync.fromSafePromise(
+    retryPlan(run, (pulled) => runPullHead(engine, pulled)),
+  ).andThen(({ kept, keepJournal }) => {
+    if (!keepJournal) return okAsync(false);
+    return freedForRetry(engine, run, kept)
+      .andThen(() => runs.reopen(run, kept, { keepJournal }).mapErr(reopenRefused))
+      .map((outcome) => outcome !== 'not-reopenable');
+  });
 }
 
-export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
+/** Send a run parked on its issue back to the queue, to be triaged again. */
+function retriaged(
+  runs: FactoryRuns,
+  run: FactoryRunView,
+): ResultAsync<undefined, FactoryRunControlError> {
+  return runs
+    .retriage(run)
+    .mapErr(storage)
+    .andThen((moved) =>
+      moved
+        ? // A run that waited on its spec gives its writer's checkout back.
+          ResultAsync.fromSafePromise(releaseSpecOf(run)).map(() => undefined)
+        : errAsync<undefined, FactoryRunControlError>({
+            kind: 'conflict',
+            message: 'Only a failed run, or one waiting for you, can be retried.',
+          }),
+    );
+}
+
+export function createFactoryRunControl(
+  runs = createFactoryRunsRepository(),
+  engine: FactoryEngine = processFactoryEngine,
+) {
   /** The run, when it belongs to `factoryId`. */
   const runOf = (factoryId: string, runId: string) =>
     runs
       .get(runId)
       .mapErr(storage)
       .andThen((run) => (run && run.factoryId === factoryId ? okAsync(run) : errAsync(notFound)));
-
-  /** Send a run parked on its issue back to the queue, to be triaged again. */
-  const retriaged = (run: FactoryRunView): ResultAsync<undefined, FactoryRunControlError> =>
-    runs
-      .retriage(run)
-      .mapErr(storage)
-      .andThen((moved) =>
-        moved
-          ? // A run that waited on its spec gives its writer's checkout back.
-            ResultAsync.fromSafePromise(releaseSpecOf(run)).map(() => undefined)
-          : errAsync<undefined, FactoryRunControlError>({
-              kind: 'conflict',
-              message: 'Only a failed run, or one waiting for you, can be retried.',
-            }),
-      );
 
   /** The run as it is now (after a change). */
   const reread = (runId: string) =>
@@ -506,7 +517,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       .andThen((run) => (run ? okAsync(run) : errAsync(notFound)));
 
   const reopened = (run: FactoryRunView, options: FactoryRetryOptions = {}) =>
-    reopenRun(runs, run, options);
+    reopenRun(runs, engine, run, options);
 
   return {
     stop(
@@ -529,13 +540,13 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
                   }),
             )
             .andThen((run) => {
-              stopFactoryFlow(run.id);
-              const ports = factoryRunnerPorts();
+              engine.stopFlow(run.id);
+              const ports = engine.runnerPorts();
               const threadsStopped = ports
                 ? stopFactoryThreads(ports, userId, threadsOf(run))
                 : Promise.resolve();
               return ResultAsync.fromSafePromise(
-                Promise.all([threadsStopped, releaseStoppedIssue(run), releaseSpecOf(run)]),
+                Promise.all([threadsStopped, releaseStoppedIssue(run, engine), releaseSpecOf(run)]),
               ).andThen(() => reread(run.id));
             }),
         );
@@ -550,10 +561,10 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
         .andThen((run) => offering('retry', run))
         .andThen((run) =>
           // A run parked on its issue (or its spec) has done no work to keep: it is triaged again.
-          PARKED_BEFORE_WORK.has(run.state) ? retriaged(run) : reopened(run, options),
+          PARKED_BEFORE_WORK.has(run.state) ? retriaged(runs, run) : reopened(run, options),
         )
         .andThen(() => {
-          wake(factoryId);
+          wake(engine, factoryId);
           return reread(runId);
         });
     },
@@ -571,7 +582,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       factoryId: string,
       runId: string,
     ): ResultAsync<boolean, FactoryRunControlError> {
-      return runOf(factoryId, runId).andThen((run) => resumeAtCiOnly(runs, run));
+      return runOf(factoryId, runId).andThen((run) => resumeAtCiOnly(runs, engine, run));
     },
 
     /**
@@ -617,11 +628,11 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
     ): ResultAsync<FactoryRunView, FactoryRunControlError> {
       return runOf(factoryId, runId)
         .andThen((run) => offering('hold', run))
-        .andThen((run) => putRunOnHold(runs, run, userId, reason))
+        .andThen((run) => putRunOnHold(runs, engine, run, userId, reason))
         .andThen(() => reread(runId));
     },
 
-    ...createSpecControls({ runs, runOf, reread, wake }),
+    ...createSpecControls({ runs, runOf, reread, wake: (id) => wake(engine, id) }),
 
     /**
      * Release a run on hold: it goes back to the end of the queue and is
@@ -631,9 +642,9 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
     release(factoryId: string, runId: string): ResultAsync<FactoryRunView, FactoryRunControlError> {
       return runOf(factoryId, runId)
         .andThen((run) => offering('release', run))
-        .andThen((run) => releaseHeldRun(runs, run))
+        .andThen((run) => releaseHeldRun(runs, engine, run))
         .andThen(() => {
-          wake(factoryId);
+          wake(engine, factoryId);
           return reread(runId);
         });
     },
@@ -657,20 +668,20 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
           .andThen((all) => {
             const replaced = replacedPullRequest(run, all);
             if (replaced.isErr()) return refuse(replaced.error);
-            return ResultAsync.fromSafePromise(replacedPullRequestRef(run, replaced.value)).andThen(
-              (ref) => {
-                const close = factoryGithubPort()?.pullRequests.closeReplaced;
-                if (!ref || !close) {
-                  return refuse("The factory cannot reach the run's repository on GitHub now.");
-                }
-                return close(ref, replaced.value.by)
-                  .mapErr((error): FactoryRunControlError => ({
-                    kind: 'github',
-                    message: error.message,
-                  }))
-                  .map((outcome) => ({ run, outcome }));
-              },
-            );
+            return ResultAsync.fromSafePromise(
+              replacedPullRequestRef(engine, run, replaced.value),
+            ).andThen((ref) => {
+              const close = engine.github()?.pullRequests.closeReplaced;
+              if (!ref || !close) {
+                return refuse("The factory cannot reach the run's repository on GitHub now.");
+              }
+              return close(ref, replaced.value.by)
+                .mapErr((error): FactoryRunControlError => ({
+                  kind: 'github',
+                  message: error.message,
+                }))
+                .map((outcome) => ({ run, outcome }));
+            });
           }),
       );
     },
@@ -707,7 +718,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
               : okAsync<undefined, FactoryRunControlError>(undefined);
           })
           .andThen(() => {
-            wake(factoryId);
+            wake(engine, factoryId);
             return reread(runId);
           }),
       );
@@ -722,7 +733,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       return runOf(factoryId, runId)
         .andThen((run) =>
           run.state === 'needs_info' && run.triage?.decision === 'too_big'
-            ? ResultAsync.fromSafePromise(splitParkedFactoryRun(run))
+            ? ResultAsync.fromSafePromise(engine.splitParked(run))
             : errAsync<never, FactoryRunControlError>({
                 kind: 'conflict',
                 message: 'Only a run parked because its issue is too large can be split.',
@@ -737,7 +748,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
               }),
         )
         .andThen(() => {
-          wake(factoryId);
+          wake(engine, factoryId);
           return reread(runId);
         });
     },
@@ -787,7 +798,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
                 }),
           )
           .andThen(() => {
-            wake(factoryId);
+            wake(engine, factoryId);
             return reread(runId);
           })
           .map((current) => ({ run: current, sha }));
@@ -823,6 +834,7 @@ async function notifyWaitingSpecRuns(
 
 async function tryTakeOverRun(
   runs: ReturnType<typeof createFactoryRunsRepository>,
+  engine: FactoryEngine,
   run: FactoryRunView,
   threadId: string,
 ): Promise<void> {
@@ -838,11 +850,15 @@ async function tryTakeOverRun(
       threadId,
       queued: reopened.value === 'queued',
     });
-    wake(run.factoryId);
+    wake(engine, run.factoryId);
   }
 }
 
-export async function onFactoryThreadTerminal(threadId: string, status: string): Promise<void> {
+export async function onFactoryThreadTerminal(
+  threadId: string,
+  status: string,
+  engine: FactoryEngine = processFactoryEngine,
+): Promise<void> {
   signalThreadTerminal(threadId);
   if (status !== 'completed') return;
   const runs = createFactoryRunsRepository();
@@ -850,6 +866,6 @@ export async function onFactoryThreadTerminal(threadId: string, status: string):
   const found = await runs.reopenableByThread(threadId);
   if (found.isErr()) return;
   for (const run of found.value) {
-    await tryTakeOverRun(runs, run, threadId);
+    await tryTakeOverRun(runs, engine, run, threadId);
   }
 }

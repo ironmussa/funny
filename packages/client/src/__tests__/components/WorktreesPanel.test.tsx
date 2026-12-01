@@ -224,8 +224,13 @@ describe('Worktrees sidebar', () => {
     // The branch is the sidebar's powerline, not a second label of the worktree's.
     expect(within(item).getByTestId('thread-powerline-t-wt')).toBeInTheDocument();
     expect(screen.queryByTestId('worktree-branch-feature/test')).not.toBeInTheDocument();
-    // The worktree row keeps its own actions: the thread's menu is hidden.
-    expect(screen.queryByTestId('thread-item-more-t-wt')).not.toBeInTheDocument();
+    // The worktree's actions are in the thread's own ⋮ (which swaps with its time), not a second menu.
+    expect(screen.queryByTestId('worktree-menu-feature/test')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('thread-item-more-t-wt'));
+    expect(await screen.findByTestId('worktree-open-directory-feature/test')).toBeInTheDocument();
+    expect(screen.getByTestId('worktree-delete-feature/test')).toBeInTheDocument();
+    // The row drags into a grid column, like a sidebar row.
+    expect(item.closest('[draggable="true"]')).not.toBeNull();
   });
 
   test("shows a worktree's git state with the sidebar's chips", async () => {

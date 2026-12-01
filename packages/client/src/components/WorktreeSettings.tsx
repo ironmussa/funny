@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
+import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { TabSearchRow } from '@/components/review-pane/TabToolbar';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
@@ -31,6 +32,7 @@ import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
+import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { api } from '@/lib/api';
@@ -160,41 +162,96 @@ function worktreeMatchesSearch(
 /** What a thread row shows of its project: its path, and its name and color in the powerline. */
 type WorktreeProject = Pick<Project, 'path' | 'name' | 'color'>;
 
+/** A worktree's own actions: open its directory and, for a linked one, delete it. */
+function WorktreeMenuItems({
+  worktree,
+  removing,
+  onRemove,
+}: {
+  worktree: WorktreeInfo;
+  removing: boolean;
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation();
+  const rowKey = worktreeLabel(worktree);
+  return (
+    <>
+      <DropdownMenuItem
+        onClick={async (e) => {
+          e.stopPropagation();
+          const result = await api.openDirectory({ path: worktree.path });
+          if (result.isErr()) toastError(result.error);
+        }}
+        data-testid={`worktree-open-directory-${rowKey}`}
+      >
+        <ExternalLink />
+        {t('sidebar.openDirectory')}
+      </DropdownMenuItem>
+      {!worktree.isMain && (
+        <DropdownMenuItem
+          variant="destructive"
+          disabled={removing}
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove();
+          }}
+          data-testid={`worktree-delete-${rowKey}`}
+        >
+          <Trash2 />
+          {t('dialog.deleteWorktree')}
+        </DropdownMenuItem>
+      )}
+    </>
+  );
+}
+
 /**
  * One thread working in a worktree, drawn as the left sidebar draws it
  * (`ThreadItem`: status, title, PR and git-state chips, branch powerline,
- * snippet and time, with the same project and date), so the two lists read the same. The worktree row keeps
- * its own actions, so the thread's menu is hidden.
+ * snippet, and the time that swaps with its ⋮ on hover), so the two lists read
+ * the same. The thread's ⋮ also holds the worktree's actions (`menuItems`), and
+ * the row drags into a grid column like a sidebar row.
  */
 function WorktreeThreadItem({
   thread,
   project,
   query,
+  menuItems,
 }: {
   thread: Thread;
   project: WorktreeProject;
   query: string;
+  /** The worktree's actions; absent when the list is read-only (no menu then). */
+  menuItems?: ReactNode;
 }) {
   const { t } = useTranslation();
   const now = useMinuteTick();
   const navigate = useStableNavigate();
   const gitStatus = useGitStatusForThread(thread.id);
   const isSelected = useThreadStore((s) => s.selectedThreadId === thread.id);
-  const onSelect = useCallback(() => goToThread(navigate, thread), [navigate, thread]);
+  const { dragRef, isDragging } = useGridThreadDrag(thread.id, thread.projectId);
+  const onSelect = useCallback(() => {
+    // In the grid view the thread opens in the grid, as from the sidebar.
+    if (openThreadInGrid(thread.id)) return;
+    goToThread(navigate, thread);
+  }, [navigate, thread]);
   return (
-    <ThreadItem
-      thread={thread}
-      projectPath={project.path}
-      isSelected={isSelected}
-      onSelect={onSelect}
-      subtitle={project.name}
-      projectColor={project.color}
-      timeValue={threadListTime(thread, t, now)}
-      gitStatus={gitStatus}
-      href={buildThreadPath(thread)}
-      search={query.trim() || undefined}
-      hideActions
-    />
+    <div ref={dragRef} className={cn(isDragging && 'opacity-50')}>
+      <ThreadItem
+        thread={thread}
+        projectPath={project.path}
+        isSelected={isSelected}
+        onSelect={onSelect}
+        subtitle={project.name}
+        projectColor={project.color}
+        timeValue={threadListTime(thread, t, now)}
+        gitStatus={gitStatus}
+        href={buildThreadPath(thread)}
+        search={query.trim() || undefined}
+        hideActions={!menuItems}
+        extraMenuItems={menuItems}
+      />
+    </div>
   );
 }
 
@@ -266,11 +323,13 @@ function WorktreeRowName({
   threads,
   project,
   query,
+  menuItems,
 }: {
   worktree: WorktreeInfo;
   threads: Thread[];
   project: WorktreeProject;
   query: string;
+  menuItems?: ReactNode;
 }) {
   const { t } = useTranslation();
   return threads.length > 0 ? (
@@ -281,7 +340,13 @@ function WorktreeRowName({
       title={worktree.path}
     >
       {threads.map((thread) => (
-        <WorktreeThreadItem key={thread.id} thread={thread} project={project} query={query} />
+        <WorktreeThreadItem
+          key={thread.id}
+          thread={thread}
+          project={project}
+          query={query}
+          menuItems={menuItems}
+        />
       ))}
     </div>
   ) : (
@@ -324,6 +389,9 @@ function WorktreeCard({
   // A thread row carries its own date; a worktree with no thread shows when it was created.
   const createdAgo =
     !hasThreads && worktree.createdAtMs ? timeAgo(worktree.createdAtMs, t, now) : undefined;
+  const menuItems = readOnly ? undefined : (
+    <WorktreeMenuItems worktree={worktree} removing={removing} onRemove={onRemove} />
+  );
   return (
     <div
       // oxlint-disable-next-line shadcn/require-static-classes -- listRowClassName is a static constant from list-row-styles
@@ -337,7 +405,14 @@ function WorktreeCard({
       data-active={active || undefined}
       data-testid={`worktree-row-${rowKey}`}
     >
-      <WorktreeRowName worktree={worktree} threads={threads} project={project} query={query} />
+      {/* A thread row carries the worktree's actions in its own ⋮, which swaps with its time. */}
+      <WorktreeRowName
+        worktree={worktree}
+        threads={threads}
+        project={project}
+        query={query}
+        menuItems={menuItems}
+      />
       {readOnly && createdAgo && (
         <span
           className="text-muted-foreground shrink-0 text-xs tabular-nums"
@@ -346,29 +421,9 @@ function WorktreeCard({
           {createdAgo}
         </span>
       )}
-      {!readOnly && (
+      {menuItems && !hasThreads && (
         <ListRowMenu testId={`worktree-menu-${rowKey}`} time={createdAgo} busy={removing}>
-          <DropdownMenuItem
-            onClick={async () => {
-              const result = await api.openDirectory({ path: worktree.path });
-              if (result.isErr()) toastError(result.error);
-            }}
-            data-testid={`worktree-open-directory-${rowKey}`}
-          >
-            <ExternalLink />
-            {t('sidebar.openDirectory')}
-          </DropdownMenuItem>
-          {!worktree.isMain && (
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={removing}
-              onClick={onRemove}
-              data-testid={`worktree-delete-${rowKey}`}
-            >
-              <Trash2 />
-              {t('dialog.deleteWorktree')}
-            </DropdownMenuItem>
-          )}
+          {menuItems}
         </ListRowMenu>
       )}
     </div>

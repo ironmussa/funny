@@ -52,6 +52,11 @@ export interface ThreadItemProps {
   titleBadge?: ReactNode;
   metadataBadge?: ReactNode;
   hideActions?: boolean;
+  /**
+   * Items of the place that lists the row, at the end of the thread's ⋮ menu
+   * (e.g. a worktree's "Open directory" and "Delete worktree" in the worktrees list).
+   */
+  extraMenuItems?: ReactNode;
   onRename?: (newTitle: string) => void;
   onArchive?: () => void;
   onPin?: () => void;
@@ -78,6 +83,7 @@ const THREAD_ITEM_COMPARED_PROPS = [
   'titleBadge',
   'metadataBadge',
   'hideActions',
+  'extraMenuItems',
   'projectPath',
   'gitStatus',
   'href',
@@ -141,6 +147,7 @@ interface ThreadItemActionsProps {
   onCreateBranch: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
+  extraMenuItems?: ReactNode;
 }
 
 function ThreadItemActions({
@@ -153,6 +160,7 @@ function ThreadItemActions({
   onCreateBranch,
   onArchive,
   onDelete,
+  extraMenuItems,
 }: ThreadItemActionsProps) {
   const { t } = useTranslation();
   const [openDropdown, setOpenDropdown] = useState(false);
@@ -256,6 +264,12 @@ function ThreadItemActions({
               </DropdownMenuItem>
             </>
           )}
+          {extraMenuItems && (
+            <>
+              <DropdownMenuSeparator />
+              {extraMenuItems}
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </HoverTimeMenu>
@@ -322,6 +336,7 @@ interface ThreadItemTrailingProps {
   onCreateBranch: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
+  extraMenuItems?: ReactNode;
 }
 
 function ThreadItemTrailing({
@@ -414,6 +429,7 @@ export const ThreadItem = memo(function ThreadItem({
   titleBadge,
   metadataBadge,
   hideActions = false,
+  extraMenuItems,
   onRename,
   onArchive,
   onPin,
@@ -489,6 +505,7 @@ export const ThreadItem = memo(function ThreadItem({
         onCreateBranch={createBranchDialog.openDialog}
         onArchive={onArchive}
         onDelete={onDelete}
+        extraMenuItems={extraMenuItems}
       />
 
       <RenameThreadDialog thread={thread} dialog={renameDialog} />

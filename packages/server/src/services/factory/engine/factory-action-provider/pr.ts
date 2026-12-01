@@ -12,28 +12,39 @@ import type { ActionResult } from '@funny/workflows/compiler';
 import type { Result } from 'neverthrow';
 
 import { log } from '../../../../lib/logger.js';
+import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
 import { keptWorkReason, keptWorktreeLine, NO_CHANGE_LINE } from './shared.js';
 
-/** Where the run's pull request must merge, and how to point it there. */
+/** The capabilities `create_pr` takes (openspec factory-step-capabilities, D3). */
+export type PullRequestStepCapabilities = Pick<
+  StepCapabilities,
+  'record' | 'threads' | 'issue' | 'pullRequest'
+>;
+
+/** Where the run's pull request must merge. */
 export interface PullRequestTarget {
   /** The run's base: its blocker's branch while stacked, else the branch the factory merges into. */
   base: () => PromiseLike<Result<string, { message: string }>> | undefined;
-  retarget?: (base: string) => Promise<Result<void, string>>;
 }
 
 /** `create_pr`: find the agent's pull request, or end the run with no change. */
-export function createPullRequestStep(core: ActionCore, target?: PullRequestTarget) {
-  const { deps, scope, threadIds, state, count, reader } = core;
+export function createPullRequestStep(
+  core: ActionCore,
+  caps: PullRequestStepCapabilities,
+  target?: PullRequestTarget,
+) {
+  const { scope, threadIds, state, count } = core;
+  const { record, threads, issue, pullRequest } = caps;
   /** Say the no-change outcome on the issue; a comment that fails is logged, not fatal. */
   async function commentNoChange(issueNumber: number, body: string): Promise<void> {
-    const commented = await deps.github.commentOnIssue(reader, issueNumber, body);
+    const commented = await issue.comment(body);
     if (commented.isOk()) return;
     log.warn('Issue factory could not comment a no-change outcome on the issue', {
       namespace: 'factory',
       runId: scope.runId,
       issue: issueNumber,
-      error: commented.error.message,
+      error: commented.error,
     });
   }
 
@@ -55,19 +66,19 @@ export function createPullRequestStep(core: ActionCore, target?: PullRequestTarg
    */
   async function noChange(): Promise<ActionResult> {
     const threadId = threadIds[0];
-    const explanation = threadId ? await deps.lastThreadMessage?.(threadId) : null;
-    const kept = (await deps.removeUnchangedWorktrees?.()) ?? [];
+    const explanation = threadId ? await threads.lastMessage(threadId) : null;
+    const kept = await threads.removeUnchanged();
     const body = [NO_CHANGE_LINE, explanation, ...kept.map(keptWorktreeLine)]
       .filter(Boolean)
       .join('\n\n');
     // A run without an issue has none to comment on or hand back: with nothing kept, it is done.
     if (scope.issueNumber !== null) await commentNoChange(scope.issueNumber, body);
     if (kept.length > 0) {
-      await deps.record({ state: 'waiting_human', failureReason: keptWorkReason(kept) });
+      await record.write({ state: 'waiting_human', failureReason: keptWorkReason(kept) });
     } else {
-      await deps.releaseIssue?.();
+      await issue.release();
       // The step stays recorded: the run's step chain shows how far it went.
-      await deps.record({
+      await record.write({
         state: scope.issueNumber === null ? 'done' : 'no_change',
         failureReason: null,
       });
@@ -90,10 +101,11 @@ export function createPullRequestStep(core: ActionCore, target?: PullRequestTarg
     if (!baseRef || !target) return null;
     const base = await target.base();
     if (!base || base.isErr() || base.value === baseRef) return null;
-    if (!target.retarget) {
+    const retarget = pullRequest.retarget;
+    if (!retarget) {
       return `The pull request merges into ${baseRef}, not the factory's base ${base.value}.`;
     }
-    const done = await target.retarget(base.value);
+    const done = await retarget(base.value);
     if (done.isErr()) {
       return `The pull request merges into ${baseRef}, not the factory's base ${base.value}, and retargeting it failed (${done.error}).`;
     }
@@ -107,27 +119,23 @@ export function createPullRequestStep(core: ActionCore, target?: PullRequestTarg
   }
 
   async function createPr(): Promise<ActionResult> {
-    const found = await deps.github.findPullRequest(reader, scope.branch);
+    const found = await pullRequest.find();
     if (found.isErr()) return { ok: false, error: found.error.message };
     if (!found.value) {
       // A run started from another branch than its base is ahead of the base
       // before the agent commits: its own commits are the ones its start lacks.
-      const ahead = await deps.github.branchAhead(
-        reader,
-        scope.branch,
-        deps.startBranch ?? undefined,
-      );
+      const ahead = await pullRequest.branchAhead();
       if (ahead.isOk() && !ahead.value) return noChange();
       return {
         ok: false,
         error: `No open pull request from the branch ${scope.branch}: the agent did not open one.`,
       };
     }
-    state.prUrl = found.value.url;
-    await deps.record({ state: 'pr_open', prUrl: state.prUrl });
+    pullRequest.found(found.value.url);
+    await record.write({ state: 'pr_open', prUrl: found.value.url });
     const misdirected = await retargetIfMisdirected(found.value.baseRef);
     if (misdirected) return { ok: false, error: misdirected };
-    return { ok: true, output: state.prUrl, metadata: { number: found.value.number } };
+    return { ok: true, output: found.value.url, metadata: { number: found.value.number } };
   }
 
   return { createPr };

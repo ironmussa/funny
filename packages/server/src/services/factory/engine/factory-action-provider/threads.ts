@@ -17,6 +17,7 @@ import { resolveStepOptions, type ResolvedStepOptions } from '../../flow/index.j
 import { runStepOnRunner } from '../../runner-jobs/index.js';
 import { factoryRunLabel } from '../../runs/index.js';
 import type { createStacking } from '../factory-stacking.js';
+import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 import type { ActionCore } from './core.js';
 import {
@@ -38,20 +39,27 @@ import {
 /** Where a worktree run's branch starts, or why the step cannot start. */
 export type WorktreeBase = { baseBranch?: string; baseFromRemote?: boolean } | { error: string };
 
+/** The capabilities the agent steps take (openspec factory-step-capabilities, D3). */
+export type ThreadCapabilities = Pick<StepCapabilities, 'record' | 'threads' | 'pullRequest'>;
+
 /** What the agent steps read of the rest of the provider. */
 interface StepThreadLinks {
   stacking: Pick<ReturnType<typeof createStacking>, 'base' | 'onBlocker'>;
-  /** The branch a send chose to start the run from, when not its base. */
-  startBranch: string | null;
 }
 
 /** What the runner's agent says when it could not resume a thread's session (`orchestrator.ts`). */
 const SESSION_LOST = /Session resume failed/i;
 
 /** The agent steps of a run, and where a worktree run's branch starts. */
-export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
-  const { deps, scope, threadIds, count } = core;
-  const { stacking, startBranch } = links;
+export function createStepThreads(
+  core: ActionCore,
+  caps: ThreadCapabilities,
+  links: StepThreadLinks,
+) {
+  const { scope, threadIds, count, signal } = core;
+  const { record, threads, pullRequest } = caps;
+  const { stacking } = links;
+  const { startBranch } = pullRequest;
   // How the run is named in its thread titles: `#<issue>`, or `run-<id>` without one.
   const label = factoryRunLabel({ id: scope.runId, issueNumber: scope.issueNumber });
   const titlePrefix = `[Factory] ${label} `;
@@ -69,13 +77,13 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
   async function recordThread(threadId: string): Promise<string> {
     threadIds.push(threadId);
     // A fix after the pull request is open is a `fixing` step, not new work.
-    await deps.record({
-      state: core.state.prUrl ? 'fixing' : 'working',
+    await record.write({
+      state: pullRequest.url() ? 'fixing' : 'working',
       threadIds: [...threadIds],
       launchStartedAt: null,
     });
     // Stopped while the launch was in flight: the stop missed this thread.
-    if (deps.signal.aborted) await deps.abandon?.(threadId);
+    if (signal.aborted) await threads.abandon(threadId);
     return threadId;
   }
 
@@ -87,7 +95,7 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
     const since = core.state.pendingLaunch;
     core.state.pendingLaunch = null;
     if (!since || step !== threadIds.length) return null;
-    const found = await deps.findLaunched(titlePrefixOf(options), since);
+    const found = await threads.find(titlePrefixOf(options), since);
     return found && !threadIds.includes(found) ? found : null;
   }
 
@@ -111,14 +119,14 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
     const before = await continuation.completedAt(first);
     const sentAt = new Date().toISOString();
     await checkpoint({ phase: 'following-up', threadId: first, since: sentAt, before });
-    await deps.record({ launchStartedAt: sentAt });
+    await record.write({ launchStartedAt: sentAt });
     const sent = await continuation.followUp(first, prompted(opts), stepAgentBody(options));
     if (sent.isErr()) {
-      await deps.record({ launchStartedAt: null });
+      await record.write({ launchStartedAt: null });
       return { ok: false, error: `The agent could not continue: ${sent.error}` };
     }
     // A follow-up once the pull request is open is a fix (CI or conflict), not new work.
-    if (core.state.prUrl)
+    if (pullRequest.url())
       await count(
         { ...core.state.metrics, agentFixes: core.state.metrics.agentFixes + 1 },
         { event: 'agent_fix' },
@@ -176,7 +184,7 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
     if ('error' in base) return { ok: false, error: base.error };
     const since = new Date().toISOString();
     await checkpoint({ phase: 'launching', since });
-    await deps.record({ launchStartedAt: since });
+    await record.write({ launchStartedAt: since });
     const own = options.thread === 'new';
     const body: FactoryLaunchBody = {
       projectId: scope.projectId,
@@ -196,13 +204,13 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
     // A step on its own thread may only read: the runner holds it to that
     // (its OS sandbox), whatever the agent tries; `plan` alone is a prompt.
     if (own) body.readOnly = true;
-    const launched = await deps.launch(body);
+    const launched = await threads.launch(body);
     const threadId = launched.isOk() ? launched.value.threadId : undefined;
     if (threadId) {
       await checkpoint({ phase: 'thread', threadId });
       return { threadId: await recordThread(threadId) };
     }
-    await deps.record({ launchStartedAt: null });
+    await record.write({ launchStartedAt: null });
     return {
       ok: false,
       error: launched.isErr()
@@ -229,12 +237,12 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
       return { threadId: await rememberThread(state.threadId), after: state.after };
     }
     if (state.phase === 'launching') {
-      const found = await deps.findLaunched(titlePrefixOf(options), state.since);
+      const found = await threads.find(titlePrefixOf(options), state.since);
       if (!found) return undefined;
       await checkpoint({ phase: 'thread', threadId: found });
       return { threadId: await rememberThread(found) };
     }
-    const continuation = deps.continuation;
+    const continuation = threads.continuation;
     if (!continuation || !(await continuation.followedUpSince(state.threadId, state.since))) {
       return undefined;
     }
@@ -261,8 +269,8 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
       : undefined;
     if (adopted) return adopted;
     const first = threadIds[0];
-    if (first && deps.continuation && options.thread !== 'new') {
-      return followUp(deps.continuation, first, opts, options, checkpoint);
+    if (first && threads.continuation && options.thread !== 'new') {
+      return followUp(threads.continuation, first, opts, options, checkpoint);
     }
     return launchNew(opts, options, checkpoint);
   }
@@ -276,8 +284,8 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
     const recorded = threadIds[step];
     if (recorded) return { threadId: recorded, replayed: true };
     const first = threadIds[0];
-    if (step > 0 && first && deps.continuation && options.thread !== 'new') {
-      return followUp(deps.continuation, first, opts, options);
+    if (step > 0 && first && threads.continuation && options.thread !== 'new') {
+      return followUp(threads.continuation, first, opts, options);
     }
     const adopted = await adoptInterrupted(step, options);
     return adopted ? { threadId: await recordThread(adopted) } : launchNew(opts, options);
@@ -289,8 +297,8 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
       stepId: opts.stepId ?? `step-${index}`,
       step: opts,
       flowDefaults: opts.defaults,
-      overrides: (await deps.stepOverrides?.()) ?? {},
-      project: deps.projectDefaults,
+      overrides: await threads.agentOptions.overrides(),
+      project: threads.agentOptions.project ?? undefined,
     });
   }
 
@@ -298,19 +306,18 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
   async function agentStep(opts: SpawnAgentOpts): Promise<ActionResult> {
     const index = core.state.agentSteps++;
     const options = await optionsOf(opts, index);
-    const step =
-      (deps.legacyReplay ?? true)
-        ? await threadFor(opts, options, index)
-        : await journaledThreadFor(opts, options);
+    const step = record.legacyReplay
+      ? await threadFor(opts, options, index)
+      : await journaledThreadFor(opts, options);
     if (!('threadId' in step)) return step;
-    if (!step.replayed) await deps.recordStepOptions?.({ ...options, threadId: step.threadId });
+    if (!step.replayed) await record.noteStepOptions({ ...options, threadId: step.threadId });
     // A replayed step that a LATER recorded step continued on the same thread
     // finished before that one started: waiting on the thread now would read
     // the later step's run instead of this one.
     if (step.replayed && threadIds.slice(index + 1).includes(step.threadId)) {
       return { ok: true, output: '', metadata: { threadId: step.threadId, replayed: true } };
     }
-    const outcome = await deps.waitThread(step.threadId, deps.signal, step.after);
+    const outcome = await threads.wait(step.threadId, signal, step.after);
     const resent = await resendAfterLostSession(step, outcome, opts, options);
     return outcomeResult(step.threadId, resent ?? outcome);
   }
@@ -329,11 +336,12 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
     opts: SpawnAgentOpts,
     options: ResolvedStepOptions,
   ): Promise<ThreadOutcome | null> {
-    const continuation = deps.continuation;
-    if (outcome.status !== 'failed' || !step.after || !continuation || !deps.lastAgentError) {
+    const continuation = threads.continuation;
+    const lastError = threads.lastError;
+    if (outcome.status !== 'failed' || !step.after || !continuation || !lastError) {
       return null;
     }
-    const error = await deps.lastAgentError(step.threadId, step.after.sentAt);
+    const error = await lastError(step.threadId, step.after.sentAt);
     if (!error || !SESSION_LOST.test(error)) return null;
     const before = await continuation.completedAt(step.threadId);
     const sentAt = new Date().toISOString();
@@ -344,7 +352,7 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
       runId: scope.runId,
       threadId: step.threadId,
     });
-    return deps.waitThread(step.threadId, deps.signal, { completedAt: before, sentAt });
+    return threads.wait(step.threadId, signal, { completedAt: before, sentAt });
   }
   return { agentStep, worktreeBase };
 }
@@ -356,10 +364,12 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
  */
 export async function runCommandStep(
   core: ActionCore,
+  caps: Pick<StepCapabilities, 'threads'>,
   opts: RunCommandOpts,
 ): Promise<ActionResult> {
-  const { deps, threadIds } = core;
-  if (!deps.steps) {
+  const { threadIds, signal } = core;
+  const steps = caps.threads.steps;
+  if (!steps) {
     return refused('run_command', 'this server cannot run factory steps on a runner.');
   }
   const threadId = threadIds[0];
@@ -371,10 +381,10 @@ export async function runCommandStep(
   }
   const timeoutMs = opts.timeout ?? DEFAULT_STEP_TIMEOUT_MS;
   const run = await runStepOnRunner(
-    deps.steps,
+    steps,
     threadId,
     { kind: 'command', command: opts.command, timeoutMs },
-    deps.signal,
+    signal,
   );
   if (run.kind === 'unavailable') {
     return { ok: false, error: `run_command could not run: ${run.why}` };

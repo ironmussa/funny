@@ -21,6 +21,8 @@ export interface RunPullRequest {
   url(): string | null;
   /** The run found its pull request at `url`. */
   found(url: string): void;
+  /** Comment on the pull request's conversation; fails when the run has none yet. */
+  comment(body: string): Promise<Result<void, string>>;
   /** The pull request operations (head, files, checks, merge, …). */
   port: FactoryGithubPort['pullRequests'];
   /** The open pull request whose head is the run's branch, or null. */

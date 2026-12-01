@@ -20,6 +20,7 @@ import { log } from '../../../../lib/logger.js';
 import { metric } from '../../../../lib/telemetry.js';
 import { reviewComment, reviewHeadline } from '../../roles/index.js';
 import { classifyRisk, UNREADABLE_RISK_KEY, checkTestWeakening } from '../../test-guard/index.js';
+import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
 import { MAX_RECORDED_PATHS, type ClassifiedHead } from './shared.js';
 
@@ -30,8 +31,21 @@ interface HeadCheckLinks {
 }
 
 /** Class the pull request's head and publish review verdicts on it. */
-export function createHeadChecks(core: ActionCore, links: HeadCheckLinks) {
-  const { deps, scope, state, pullRequest } = core;
+/** The capabilities the head checks take (openspec factory-step-capabilities, D3). */
+export type HeadCheckCapabilities = Pick<
+  StepCapabilities,
+  'record' | 'pullRequest' | 'gates' | 'coordination'
+>;
+
+export function createHeadChecks(
+  core: ActionCore,
+  caps: HeadCheckCapabilities,
+  links: HeadCheckLinks,
+) {
+  const { scope, state } = core;
+  const { record, gates, coordination } = caps;
+  const { port } = caps.pullRequest;
+  const pullRequest = () => caps.pullRequest.ref();
   /**
    * Check the pull request's head commit for weakened tests and class its risk,
    * once per commit, and store the class on the run. A change that cannot be
@@ -40,22 +54,22 @@ export function createHeadChecks(core: ActionCore, links: HeadCheckLinks) {
   async function classifyHead(): Promise<ClassifiedHead | null> {
     const pr = pullRequest();
     if (!pr) return null;
-    const head = await deps.github.pullRequests.pullHead(pr);
+    const head = await port.pullHead(pr);
     if (head.isErr()) return null;
     const sha = head.value.sha;
     if (state.classified?.sha === sha) return state.classified;
-    const files = await deps.github.pullRequests.changedFiles(pr);
+    const files = await port.changedFiles(pr);
     const findings = files.isOk() ? checkTestWeakening(files.value) : [];
     const risk: FactoryRisk = files.isOk()
       ? classifyRisk({
           headSha: sha,
           change: files.value,
           findings,
-          sensitivePaths: deps.sensitivePaths,
-          maxLowRiskLines: deps.maxLowRiskLines,
-          sizeIgnoredPaths: deps.sizeIgnoredPaths,
+          sensitivePaths: gates.policy.sensitivePaths,
+          maxLowRiskLines: gates.policy.maxLowRiskLines,
+          sizeIgnoredPaths: gates.policy.sizeIgnoredPaths,
           riskHints: contractOf({ triage: links.triage() })?.riskHints,
-          lintCleanup: (await deps.lintCleanup?.()) ?? false,
+          lintCleanup: await gates.lintCleanup(),
         })
       : {
           headSha: sha,
@@ -66,10 +80,10 @@ export function createHeadChecks(core: ActionCore, links: HeadCheckLinks) {
     if (files.isOk()) {
       risk.changedLines = files.value.files.reduce((n, f) => n + f.additions + f.deletions, 0);
       risk.paths = files.value.files.slice(0, MAX_RECORDED_PATHS).map((f) => f.path);
-      deps.onChangeSize?.(risk.changedLines);
+      coordination.onChangeSize(risk.changedLines);
     }
     state.classified = { sha, findings, risk };
-    await deps.record({ risk });
+    await record.write({ risk });
     metric('factory.integration_event', 1, {
       type: 'sum',
       attributes: { event: `risk_${risk.level}`, repo: scope.repo },
@@ -84,7 +98,7 @@ export function createHeadChecks(core: ActionCore, links: HeadCheckLinks) {
   async function publishVerdict(verdict: FactoryReviewVerdict) {
     const pr = pullRequest();
     if (!pr) return { comment: false, status: false };
-    const published = await deps.github.pullRequests.publishReview(pr, {
+    const published = await port.publishReview(pr, {
       sha: verdict.sha,
       allowsMerge: reviewAllowsMerge(verdict),
       body: reviewComment(verdict),
@@ -109,7 +123,7 @@ export function createHeadChecks(core: ActionCore, links: HeadCheckLinks) {
     const pr = pullRequest();
     if (!pr) return false;
     const from = verdict.carriedFrom ? ` (kept from ${verdict.carriedFrom.slice(0, 8)})` : '';
-    const published = await deps.github.pullRequests.publishReview(pr, {
+    const published = await port.publishReview(pr, {
       sha: verdict.sha,
       allowsMerge: reviewAllowsMerge(verdict),
       description: `${reviewHeadline(verdict)}${from}`.slice(0, 140),

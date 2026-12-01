@@ -24,12 +24,6 @@ import { runReaderOf, type FactoryActionProviderDeps } from '../factory-action-p
 import { roleThreadWait } from '../factory-thread-waits.js';
 import type { StepCapabilities, StepRole } from './index.js';
 
-/** Where the run's pull request URL lives until step 2 moves it into the capability. */
-export interface PullRequestUrlCell {
-  get(): string | null;
-  set(url: string): void;
-}
-
 /**
  * The bag's function as it is, or one that answers `fallback`. Either way a
  * caller awaits it in as many turns as `(await deps.x?.()) ?? fallback` took,
@@ -43,11 +37,10 @@ function orElse<A extends unknown[], R>(
 }
 
 /** The step capabilities of a run, from the provider's dependency bag. */
-export function capabilitiesFromDeps(
-  deps: FactoryActionProviderDeps,
-  prUrl: PullRequestUrlCell,
-): StepCapabilities {
+export function capabilitiesFromDeps(deps: FactoryActionProviderDeps): StepCapabilities {
   const { scope } = deps;
+  /** The run's pull request: found by an earlier attempt, or by this one's `create_pr`. */
+  let prUrl = deps.prUrl;
   const reader = runReaderOf(scope);
   const issueNumber = scope.issueNumber;
   /** The role threads of `roles.ts` before step 1: one runner per role. */
@@ -149,7 +142,7 @@ export function capabilitiesFromDeps(
     },
     pullRequest: {
       ref: () => {
-        const number = prNumberOf(prUrl.get());
+        const number = prNumberOf(prUrl);
         if (number === null) return null;
         return {
           repo: scope.repo,
@@ -159,8 +152,16 @@ export function capabilitiesFromDeps(
           projectId: scope.projectId,
         };
       },
-      url: () => prUrl.get(),
-      found: (url) => prUrl.set(url),
+      url: () => prUrl,
+      found: (url) => {
+        prUrl = url;
+      },
+      comment: async (body) => {
+        const number = prNumberOf(prUrl);
+        if (number === null) return err('the run has no pull request');
+        const commented = await deps.github.commentOnIssue(reader, number, body);
+        return commented.isOk() ? ok(undefined) : err(commented.error.message);
+      },
       port: deps.github.pullRequests,
       find: () => deps.github.findPullRequest(reader, scope.branch),
       branchAhead: () =>

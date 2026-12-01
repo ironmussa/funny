@@ -20,6 +20,7 @@ import {
   type ApprovalCoverage,
   type ApprovalMove,
 } from '../factory-approval-carry.js';
+import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
 import type { ClassifiedHead } from './shared.js';
 
@@ -36,17 +37,29 @@ interface ApprovalLinks {
 }
 
 /** Why a high-risk head is not merged by itself, and the approval moves that change it. */
-export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
-  const { deps, scope, threadIds, state, count, pullRequest, reader } = core;
+/** The capabilities the approval moves take (openspec factory-step-capabilities, D3). */
+export type ApprovalCapabilities = Pick<
+  StepCapabilities,
+  'record' | 'threads' | 'pullRequest' | 'gates'
+>;
+
+export function createApprovalMoves(
+  core: ActionCore,
+  caps: ApprovalCapabilities,
+  links: ApprovalLinks,
+) {
+  const { scope, threadIds, state, count, signal } = core;
+  const { approval: approvals } = caps.record;
+  const { threads, pullRequest, gates } = caps;
   const { classifyHead } = links;
   /**
    * Carry a member's approval of `from` to the base merge `to`, and say so like
    * any other move (D6): the change is the same, but no person approved `to`.
    */
   async function carryApprovalAcrossBaseMerge(from: string, to: string): Promise<void> {
-    if (!(await deps.carryMergeApproval?.(from, to))) return;
+    if (!(await approvals.carry(from, to))) return;
     await count(state.metrics, { event: 'merge_approval_moved_same' });
-    const approval = (await deps.mergeApproval?.()) ?? null;
+    const approval = await approvals.current();
     if (approval?.sha !== to) return;
     await announceApprovalMove({
       userId: approval.userId,
@@ -66,11 +79,11 @@ export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
    * not ('' when there is none to move).
    */
   async function riskRecords(sha: string): Promise<RiskRecords> {
-    if (deps.autoMerge === 'all') return { risk: null, approvedSha: null, refusal: '' };
+    if (gates.policy.autoMerge === 'all') return { risk: null, approvedSha: null, refusal: '' };
     const change = await classifyHead();
     const risk = change?.sha === sha ? { ...change.risk, headSha: sha } : null;
     if (risk?.level !== 'high') return { risk, approvedSha: null, refusal: '' };
-    if (await deps.mergeApproved?.(sha)) return { risk, approvedSha: sha, refusal: '' };
+    if (await approvals.approved(sha)) return { risk, approvedSha: sha, refusal: '' };
     const refusal = await approvalNotMoved(sha, risk.keys);
     return { risk, approvedSha: refusal === null ? sha : null, refusal: refusal ?? '' };
   }
@@ -89,7 +102,7 @@ export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
     sha: string,
     riskKeys: readonly string[] | undefined,
   ): Promise<string | null> {
-    const approval = (await deps.mergeApproval?.()) ?? null;
+    const approval = await approvals.current();
     if (!approval || approval.sha === sha) return '';
     const approved = approval.carriedFrom ?? approval.sha;
     const asked = `${approved}..${sha}`;
@@ -97,7 +110,7 @@ export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
     if (known !== undefined) return known;
     const input = {
       delta: await changeSince(approved, sha),
-      maxAdjustLines: deps.approvalAdjustMaxLines ?? 0,
+      maxAdjustLines: gates.policy.approvalAdjustMaxLines,
       approvedRiskKeys: approval.riskKeys,
       riskKeys,
     };
@@ -106,7 +119,7 @@ export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
     if (reason !== null) approvalRefusals.set(asked, reason);
     // The member is asked again: keep what differs from the commit they read (D2).
     if (!coverage.covers) {
-      await deps.noteApprovalGap?.(
+      await approvals.noteGap(
         approval.sha,
         approvalGapOf(input, sha, coverage.reason, new Date().toISOString()),
       );
@@ -123,9 +136,9 @@ export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
     sha: string,
     { kind, lines, files, baseFiles }: Extract<ApprovalCoverage, { covers: true }>,
   ): Promise<string | null> {
-    await deps.carryMergeApproval?.(approval.sha, sha, { kind, lines, files, baseFiles });
+    await approvals.carry(approval.sha, sha, { kind, lines, files, baseFiles });
     await count(state.metrics, { event: `merge_approval_moved_${kind}` });
-    if (!(await deps.mergeApproved?.(sha))) return 'the approval changed meanwhile';
+    if (!(await approvals.approved(sha))) return 'the approval changed meanwhile';
     const from = approval.carriedFrom ?? approval.sha;
     await announceApprovalMove({
       userId: approval.userId,
@@ -145,36 +158,32 @@ export function createApprovalMoves(core: ActionCore, links: ApprovalLinks) {
    * that fails is logged and never stops the merge.
    */
   async function announceApprovalMove(move: ApprovalMove): Promise<void> {
-    await deps.onApprovalMoved?.(move);
-    const pr = pullRequest();
-    if (!pr) return;
-    const commented = await deps.github.commentOnIssue(
-      reader,
-      pr.number,
-      approvalMoveComment(move),
-    );
+    await approvals.moved(move);
+    if (!pullRequest.ref()) return;
+    const commented = await pullRequest.comment(approvalMoveComment(move));
     if (commented.isOk()) return;
     log.warn('Issue factory could not comment a moved merge approval on the pull request', {
       namespace: 'factory',
       runId: scope.runId,
       from: move.from,
       to: move.to,
-      error: commented.error.message,
+      error: commented.error,
     });
   }
 
   /** How the pull request's change differs at `from` and at `to`, from the run's runner; null when it cannot say. */
   async function changeSince(from: string, to: string): Promise<ChangeDelta | null> {
-    const pr = pullRequest();
+    const pr = pullRequest.ref();
     const threadId = threadIds[0];
-    if (!pr || !threadId || !deps.steps) return null;
-    const head = await deps.github.pullRequests.pullHead(pr);
+    const steps = threads.steps;
+    if (!pr || !threadId || !steps) return null;
+    const head = await pullRequest.port.pullHead(pr);
     if (head.isErr()) return null;
     const delta = await changeDeltaOnRunner(
-      deps.steps,
+      steps,
       threadId,
       { from, to, baseBranch: head.value.baseRef, branch: scope.branch },
-      deps.signal,
+      signal,
     );
     if (delta.isErr()) {
       log.warn('Issue factory could not compare a change with its approved commit', {

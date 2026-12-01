@@ -14,10 +14,10 @@
 
 ## 3. Step 2a: the other step modules on capabilities (D3, D5)
 
-- [ ] 3.1 `threads.ts` and `pr.ts` take their capabilities; `PullRequestTarget.retarget` becomes `pullRequest.retarget`; verify neither reads `core.deps` and the provider suites pass with no test file edited
-- [ ] 3.2 `head.ts`, `approvals.ts` and `proof.ts` take their capabilities (approval reads through `record.current()`, labels through `issue.labels`); verify as in 3.1
-- [ ] 3.3 `holds.ts`, `merge.ts` and `factory-action-provider.ts` take their capabilities; `MergeStepLinks.enterStage` becomes `record.enterStage`; `ActionCore` loses `deps` and `reader`; verify `rg "core\.deps|\.reader\b" engine/factory-action-provider` finds nothing and the provider suites pass with no test file edited
-- [ ] 3.4 Move `prUrl` from `ActionCore.state` into `pullRequest` (`found(url)`, `ref()`); verify with the `create_pr` and resumed-run tests in `factory-action-provider.test.ts` and `factory-journal-resume.test.ts`, unedited
+- [x] 3.1 `threads.ts` and `pr.ts` take their capabilities; `PullRequestTarget.retarget` becomes `pullRequest.retarget`; verify neither reads `core.deps` and the provider suites pass with no test file edited
+- [x] 3.2 `head.ts`, `approvals.ts` and `proof.ts` take their capabilities (approval reads through `record.current()`, labels through `issue.labels`); verify as in 3.1
+- [x] 3.3 `holds.ts`, `merge.ts` and `factory-action-provider.ts` take their capabilities; `MergeStepLinks.enterStage` becomes `record.enterStage`; `ActionCore` loses `deps` and `reader`; verify `rg "core\.deps|\.reader\b" engine/factory-action-provider` finds nothing and the provider suites pass with no test file edited
+- [x] 3.4 Move `prUrl` from `ActionCore.state` into `pullRequest` (`found(url)`, `ref()`); verify with the `create_pr` and resumed-run tests in `factory-action-provider.test.ts` and `factory-journal-resume.test.ts`, unedited
 
 ## 4. Step 2b: the builder, the fake, the deletions (D7)
 

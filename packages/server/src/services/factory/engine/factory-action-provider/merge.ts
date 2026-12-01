@@ -15,10 +15,10 @@ import { log } from '../../../../lib/logger.js';
 import { isString } from '../../../../lib/value-guards.js';
 import type { createFactoryCiActions } from '../../github/index.js';
 import type { createMergeLane } from '../../landing/index.js';
-import type { FactoryRunStage } from '../../runs/index.js';
 import { mergeAsBatch } from '../factory-merge-batch.js';
 import { withBatchStats } from '../factory-queue-port.js';
 import type { createStacking } from '../factory-stacking.js';
+import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
 import type { createMergeHolds } from './holds.js';
 import type { createProofGate } from './proof.js';
@@ -31,14 +31,27 @@ interface MergeStepLinks {
   lane: ReturnType<typeof createMergeLane>;
   ci: ReturnType<typeof createFactoryCiActions>;
   stacking: Pick<ReturnType<typeof createStacking>, 'retargetIfLanded'>;
-  enterStage(stage: FactoryRunStage): Promise<void>;
   carryChecks(from: string, to: string): Promise<void>;
 }
 
 /** `merge`: the gates on entry, then the merge on the current base. */
-export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
-  const { deps, scope, state, count, pullRequest } = core;
-  const { holds, proof, lane, ci, stacking, enterStage, carryChecks } = links;
+/** The capabilities `merge` takes (openspec factory-step-capabilities, D3). */
+export type MergeStepCapabilities = Pick<
+  StepCapabilities,
+  'record' | 'pullRequest' | 'coordination'
+>;
+
+export function createMergeStep(
+  core: ActionCore,
+  caps: MergeStepCapabilities,
+  links: MergeStepLinks,
+) {
+  const { scope, state, count } = core;
+  const { record } = caps;
+  const { port } = caps.pullRequest;
+  const pullRequest = () => caps.pullRequest.ref();
+  const mergeQueue = caps.coordination.queue;
+  const { holds, proof, lane, ci, stacking, carryChecks } = links;
   const { holdMerge, mergeHeld, heldOnEntry, sentBack } = holds;
   const { proofOfHead, checkOnGithub } = proof;
   /**
@@ -69,7 +82,7 @@ export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
     }
     const end = await lane.throughQueue(sha);
     if (end.kind === 'merged') {
-      await deps.record({ state: 'merged', currentStep: null });
+      await record.write({ state: 'merged', currentStep: null });
       return { ok: true, output: 'merged', metadata: { outcome: 'merged', via: 'merge-queue' } };
     }
     if (end.kind === 'failed') return { ok: false, error: end.error };
@@ -96,19 +109,19 @@ export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
    */
   async function asBatchLeader(opts: MergeOpts, baseBranch: string): Promise<ActionResult | null> {
     const batch = opts.execution?.batch;
-    if (!batch || batch.members.length === 0 || !deps.queue) return null;
+    if (!batch || batch.members.length === 0 || !mergeQueue) return null;
     // A regenerable change is merged alone (D11): the others wait for the next batch.
     if (opts.regenerate) {
       for (const member of batch.members) batch.settle(member.holder, { status: 'requeued' });
       return null;
     }
-    const self = await deps.queue.memberOf(scope.runId, null, { repo: scope.repo, baseBranch });
+    const self = await mergeQueue.memberOf(scope.runId, null, { repo: scope.repo, baseBranch });
     if (!self) {
       for (const member of batch.members) batch.settle(member.holder, { status: 'requeued' });
       return null;
     }
     const verdict = await mergeAsBatch({
-      queue: deps.queue,
+      queue: mergeQueue,
       batch,
       self,
       gates: {
@@ -126,8 +139,8 @@ export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
         `Not merged: ${verdict.reason}.`,
       );
     }
-    await deps.record({ state: 'merged', currentStep: null });
-    await deps.queue.deleteMergedBranch(self);
+    await record.write({ state: 'merged', currentStep: null });
+    await mergeQueue.deleteMergedBranch(self);
     return {
       ok: true,
       output: 'merged',
@@ -142,7 +155,7 @@ export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
    */
   async function beforeMerge(opts: MergeOpts): Promise<ActionResult | null> {
     state.atMerge = true;
-    await enterStage('merge');
+    await record.enterStage('merge');
     const retarget = await stacking.retargetIfLanded();
     if (retarget === 'retargeted') {
       return sentBack(
@@ -153,7 +166,7 @@ export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
     if (retarget !== 'not-stacked') return holdMerge(MERGE_HOLD_REASONS.stacked, retarget.error);
     if (opts.regenerate && state.regenerating !== opts.regenerate) {
       state.regenerating = opts.regenerate;
-      await deps.record({ regenerateNode: opts.regenerate });
+      await record.write({ regenerateNode: opts.regenerate });
     }
     return null;
   }
@@ -163,7 +176,7 @@ export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
     if (settled) return settled;
     const pr = pullRequest();
     if (!pr) return ci.merge(opts);
-    const head = await deps.github.pullRequests.pullHead(pr);
+    const head = await port.pullHead(pr);
     if (head.isErr()) {
       return { ok: false, error: head.error.message, metadata: { kind: head.error.kind } };
     }
@@ -174,7 +187,7 @@ export function createMergeStep(core: ActionCore, links: MergeStepLinks) {
 
     // Where the base branch requires GitHub's merge queue, GitHub tests the
     // change on the current base and merges it: the factory enqueues and follows.
-    const queue = await deps.github.pullRequests.mergeQueueRequired(pr, head.value.baseRef);
+    const queue = await port.mergeQueueRequired(pr, head.value.baseRef);
     if (queue.isErr()) {
       return { ok: false, error: queue.error.message, metadata: { kind: queue.error.kind } };
     }

@@ -44,14 +44,9 @@ function bareDeps(): FactoryActionProviderDeps {
   };
 }
 
-const cell = (initial: string | null = null) => {
-  let url = initial;
-  return { get: () => url, set: (next: string) => void (url = next) };
-};
-
 describe('step capabilities from the dependency bag', () => {
   test('a feature the bag leaves out is null', () => {
-    const caps = capabilitiesFromDeps(bareDeps(), cell());
+    const caps = capabilitiesFromDeps(bareDeps());
     expect(caps.coordination.queue).toBeNull();
     expect(caps.threads.continuation).toBeNull();
     expect(caps.issue.split).toBeNull();
@@ -82,7 +77,7 @@ describe('step capabilities from the dependency bag', () => {
       blockerState: async () => 'merged',
       github: { ...bareDeps().github, closeIssue: () => okAsync(undefined) },
     };
-    const caps = capabilitiesFromDeps(deps, cell());
+    const caps = capabilitiesFromDeps(deps);
     expect(caps.coordination.queue).not.toBeNull();
     expect(caps.threads.continuation).not.toBeNull();
     expect(caps.issue.split).not.toBeNull();
@@ -100,7 +95,7 @@ describe('step capabilities from the dependency bag', () => {
   test('the other members take the fallback of their call site', async () => {
     const written: unknown[] = [];
     const deps = { ...bareDeps(), record: async (input: unknown) => void written.push(input) };
-    const caps = capabilitiesFromDeps(deps, cell());
+    const caps = capabilitiesFromDeps(deps);
     expect(caps.record.legacyReplay).toBe(true);
     expect(await caps.record.approval.approved('sha')).toBe(false);
     expect(await caps.record.approval.current()).toBeNull();
@@ -127,16 +122,20 @@ describe('step capabilities from the dependency bag', () => {
   });
 
   test('a size limit the factory turned off stays off', () => {
-    const caps = capabilitiesFromDeps({ ...bareDeps(), maxLowRiskLines: null }, cell());
+    const caps = capabilitiesFromDeps({ ...bareDeps(), maxLowRiskLines: null });
     expect(caps.gates.policy.maxLowRiskLines).toBeNull();
   });
 
-  test('the pull request is read from the run as it finds it', () => {
-    const url = cell();
-    const caps = capabilitiesFromDeps(bareDeps(), url);
+  test('the pull request is the one an earlier attempt found, then the one this attempt finds', () => {
+    const resumed = capabilitiesFromDeps({
+      ...bareDeps(),
+      prUrl: 'https://github.com/o/r/pull/11',
+    });
+    expect(resumed.pullRequest.ref()?.number).toBe(11);
+    const caps = capabilitiesFromDeps(bareDeps());
     expect(caps.pullRequest.ref()).toBeNull();
     caps.pullRequest.found('https://github.com/o/r/pull/12');
-    expect(url.get()).toBe('https://github.com/o/r/pull/12');
+    expect(caps.pullRequest.url()).toBe('https://github.com/o/r/pull/12');
     expect(caps.pullRequest.ref()).toEqual({
       repo: 'o/r',
       number: 12,
@@ -147,7 +146,7 @@ describe('step capabilities from the dependency bag', () => {
   });
 
   test('each role has one runner', () => {
-    const caps = capabilitiesFromDeps(bareDeps(), cell());
+    const caps = capabilitiesFromDeps(bareDeps());
     expect(caps.threads.role('triage')).toBe(caps.threads.role('triage'));
     expect(caps.threads.role('review')).not.toBe(caps.threads.role('triage'));
   });

@@ -79,10 +79,8 @@ export {
   runReaderOf,
   type FactoryActionProviderDeps,
   type FactoryContinuation,
-  type FactoryLaunchBody,
   type FactoryRunScope,
   type FactoryThreadMode,
-  type IssueRunScope,
   type StepAgentBody,
   type StepOptionsEntry,
 } from './factory-action-provider/shared.js';

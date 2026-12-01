@@ -46,6 +46,18 @@ export interface PrepareWorktreeParams {
   projectId?: string;
   /** Also told every progress step (the caller keeps a record of them). */
   observe?: SetupProgressFn;
+  /**
+   * A worktree of `branchName` that already exists (left by an earlier
+   * preparation that did not finish): it is reused instead of created, and
+   * only its setup runs.
+   */
+  existingWorktreePath?: string;
+  /**
+   * Called once the checkout exists, before the setup commands run. A caller
+   * that must not wait for the setup (`bun install` can take minutes) moves
+   * the thread here; a throw fails the preparation.
+   */
+  onCreated?: (worktreePath: string) => Promise<void>;
 }
 
 type SetupResult = Awaited<ReturnType<typeof setupWorktree>>;
@@ -119,17 +131,20 @@ async function runPreparation(
 
   let outcome: 'ok' | 'create_failed' | 'error' = 'error';
   try {
-    const created = await runPhase(root, 'create', () =>
-      createWorktree(projectPath, branchName, baseBranch, onProgress, {
-        reuseExistingBranch,
-        fromRemote: params.baseFromRemote,
-      }),
-    );
+    const created = params.existingWorktreePath
+      ? reuseWorktree(params.existingWorktreePath, onProgress)
+      : await runPhase(root, 'create', () =>
+          createWorktree(projectPath, branchName, baseBranch, onProgress, {
+            reuseExistingBranch,
+            fromRemote: params.baseFromRemote,
+          }),
+        );
     if (created.isErr()) {
       outcome = 'create_failed';
       return err(created.error);
     }
     const worktreePath = created.value;
+    await params.onCreated?.(worktreePath);
     const setup = await runPhase(root, 'post_create', () =>
       setupWorktree(projectPath, worktreePath, onProgress),
     );
@@ -156,6 +171,16 @@ async function runPreparation(
       postCreateMs: root.attributes['post_create.ms'],
     });
   }
+}
+
+/** The checkout step of a worktree that exists already. */
+function reuseWorktree(
+  worktreePath: string,
+  onProgress: SetupProgressFn,
+): Result<string, DomainError> {
+  onProgress('worktree:create', `Reusing worktree ${worktreePath}`, 'running');
+  onProgress('worktree:create', `Reusing worktree ${worktreePath}`, 'completed');
+  return ok(worktreePath);
 }
 
 /** Run one phase as a child span of `root` and record its duration on `root`. */

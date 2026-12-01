@@ -46,10 +46,9 @@ beforeEach(() => {
       branch: 'app/my-task-thread',
       baseBranch: 'main',
       worktreePath: '/wt/my-task',
-      steps: [
-        { label: 'Creating worktree', status: 'completed' },
-        { label: 'bun install', status: 'failed' },
-      ],
+      reused: false,
+      steps: [{ label: 'Creating worktree', status: 'completed' }],
+      setup: Promise.resolve([{ label: 'Creating worktree', status: 'completed' }]),
     }),
   );
   mocks.sendMessage.mockReturnValue(okAsync({ ok: true, queued: true }));
@@ -58,6 +57,7 @@ beforeEach(() => {
 describe('funny_move_to_worktree', () => {
   test('moves the calling thread (from the grant) and queues the resume in the worktree', async () => {
     const res = await run({ baseBranch: 'main', next: 'Run the tests.' });
+    await Bun.sleep(0);
 
     expect(res.isError).toBeUndefined();
     expect(mocks.moveThreadToWorktree).toHaveBeenCalledWith(THREAD, USER, 'main');
@@ -70,7 +70,52 @@ describe('funny_move_to_worktree', () => {
     expect(res.text).toContain('End your turn');
     // The thread's tool card reads these lines.
     expect(res.text).toContain('\nbranch: app/my-task-thread\nworktree: /wt/my-task');
-    expect(res.text).toContain('\nstep: completed Creating worktree\nstep: failed bun install');
+    expect(res.text).toContain('\nstep: completed Creating worktree');
+  });
+
+  test('returns before the setup ends, and resumes the agent only once it has', async () => {
+    let endSetup: (steps: unknown[]) => void = () => {};
+    mocks.moveThreadToWorktree.mockReturnValue(
+      okAsync({
+        branch: 'app/my-task-thread',
+        baseBranch: 'main',
+        worktreePath: '/wt/my-task',
+        reused: false,
+        steps: [{ label: 'Creating worktree', status: 'completed' }],
+        setup: new Promise((resolve) => (endSetup = resolve)),
+      }),
+    );
+
+    const res = await run();
+
+    expect(res.text).toContain('in the background');
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+
+    endSetup([
+      { label: 'Creating worktree', status: 'completed' },
+      { label: 'bun install', status: 'failed' },
+    ]);
+    await Bun.sleep(0);
+
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+    expect(mocks.sendMessage.mock.calls[0][0].content).toContain('bun install failed');
+  });
+
+  test('says when it reuses the worktree a cut-off move left', async () => {
+    mocks.moveThreadToWorktree.mockReturnValue(
+      okAsync({
+        branch: 'app/my-task-thread',
+        baseBranch: 'main',
+        worktreePath: '/wt/my-task',
+        reused: true,
+        steps: [{ label: 'Reusing worktree /wt/my-task', status: 'completed' }],
+        setup: Promise.resolve([]),
+      }),
+    );
+
+    const res = await run();
+
+    expect(res.text).toContain('Reused the worktree /wt/my-task');
   });
 
   test('a failed move queues nothing and reports the error', async () => {

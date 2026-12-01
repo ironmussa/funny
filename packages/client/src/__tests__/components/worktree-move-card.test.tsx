@@ -101,6 +101,26 @@ describe('WorktreeMoveCard', () => {
     expect(moved.textContent).toContain('app/task-abc123');
   });
 
+  test('after the tool returns it follows the setup that goes on in the background', () => {
+    act(() => {
+      useThreadStore.getState().handleWSWorktreeSetup(THREAD, {
+        step: 'cmd:bun install',
+        label: 'bun install',
+        status: 'running',
+      });
+    });
+    renderCard(
+      envelope(
+        'Created the worktree /wt/task on branch app/task-abc123 from main; …\n\n' +
+          'branch: app/task-abc123\nworktree: /wt/task\nstep: completed Creating worktree',
+      ),
+    );
+
+    const steps = screen.getByTestId('worktree-move-steps');
+    expect(steps.textContent).toContain('bun install');
+    expect(screen.getByTestId('worktree-move-switch').dataset.status).toBe('completed');
+  });
+
   test('a refused move shows why', () => {
     renderCard(
       envelope('Could not move the thread to a worktree: Thread is already in worktree mode', true),

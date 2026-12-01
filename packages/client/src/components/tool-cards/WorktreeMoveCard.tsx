@@ -2,10 +2,11 @@
  * The card for a `funny_move_to_worktree` call: the agent moves its own thread
  * to a git worktree. It shows the two things the tool does, in order:
  *
- * 1. Create the worktree: while the tool runs, its setup steps live (the
- *    runner's `worktree:setup` events, kept per thread in
- *    `setupProgressByThread`); once it returns, the steps the result lists and
- *    the worktree's path.
+ * 1. Create the worktree: its setup steps live (the runner's `worktree:setup`
+ *    events, kept per thread in `setupProgressByThread`) while there are any,
+ *    which goes on after the tool returns (the setup commands run once the
+ *    thread has moved); after `worktree:setup_complete` clears them, the steps
+ *    the result lists. Once the tool returns, the worktree's path.
  * 2. Move the thread to it: done when the tool returns, with the branch the
  *    thread is now on.
  *
@@ -191,7 +192,8 @@ export function WorktreeMoveCard({
   const result = readWorktreeMoveResult(output);
   const states = milestoneStates(result, live);
   const failed = states.create === 'failed';
-  const steps = result ? result.steps : live;
+  // The live steps are fresher than the result's: the setup goes on after it.
+  const steps = live.length > 0 || !result ? live : result.steps;
 
   return (
     <div

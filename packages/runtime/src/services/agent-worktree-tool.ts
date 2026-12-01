@@ -11,11 +11,12 @@
  * checkout: the review panel, the branch chip and the next turn all keep
  * pointing at the old place.
  *
- * The thread becomes a worktree thread at once (mode, branch, path), but the
- * running agent process cannot change its directory, so the tool queues a
- * follow-up and tells the agent to end its turn: the follow-up starts the agent
- * again in the worktree, with the conversation rebuilt (`worktree-convert`
- * context recovery).
+ * The thread becomes a worktree thread as soon as the checkout exists (mode,
+ * branch, path), but the running agent process cannot change its directory,
+ * so the tool tells the agent to end its turn. The worktree's setup commands
+ * (`bun install`…) go on after the tool returns; when they end, a follow-up
+ * starts the agent again in the worktree, with the conversation rebuilt
+ * (`worktree-convert` context recovery).
  *
  * Security: the thread and the user come from the grant, never from the model;
  * the tool acts only on the calling thread.
@@ -30,7 +31,7 @@ import { isAgentRunning } from './agent-runner-control.js';
 import { runsInSandbox } from './thread-context.js';
 import { getThread } from './thread-manager.js';
 import { sendMessage } from './thread-service/messaging.js';
-import { moveThreadToWorktree } from './thread-service/update.js';
+import { moveThreadToWorktree, type WorktreeSetupStep } from './thread-service/update.js';
 
 export const WORKTREE_TOOL_INSTRUCTIONS =
   'When you decide this thread should work on its own branch in a git worktree, call ' +
@@ -50,12 +51,48 @@ function text(value: string, isError = false): AgentToolResult {
 }
 
 /** The follow-up that starts the agent again, in the worktree. */
-function resumeMessage(branch: string, worktreePath: string, next?: string): string {
+function resumeMessage(
+  branch: string,
+  worktreePath: string,
+  setupSteps: WorktreeSetupStep[],
+  next?: string,
+): string {
   const task = next?.trim() || 'Continue the task you were working on.';
+  const failed = setupSteps.flatMap((step) => (step.status === 'failed' ? [step.label] : []));
+  const setup = failed.length
+    ? ` The worktree's setup did not finish: ${failed.join('; ')} failed. Run what you need ` +
+      'of it yourself before relying on it (dependencies, generated files).'
+    : '';
   return (
     `This thread now runs in a git worktree at ${worktreePath}, on branch ${branch}. ` +
-    `Work there from now on. ${task}`
+    `Work there from now on.${setup} ${task}`
   );
+}
+
+/**
+ * Once the worktree's setup ends, start the agent again in it (queued while
+ * its turn still runs, so it never cuts it).
+ */
+async function resumeInWorktree(
+  threadId: string,
+  userId: string,
+  moved: { branch: string; worktreePath: string; setup: Promise<WorktreeSetupStep[]> },
+  next?: string,
+): Promise<void> {
+  const setupSteps = await moved.setup;
+  const queued = await sendMessage({
+    threadId,
+    userId,
+    content: resumeMessage(moved.branch, moved.worktreePath, setupSteps, next),
+    forceQueue: isAgentRunning(threadId),
+  });
+  if (queued.isErr()) {
+    log.warn('funny_move_to_worktree could not send the resume message', {
+      namespace: 'agent',
+      threadId,
+      error: queued.error.message,
+    });
+  }
 }
 
 /**
@@ -82,39 +119,24 @@ async function moveToWorktreeForAgent(
     });
     return text(`Could not move the thread to a worktree: ${moved.error.message}`, true);
   }
-  const { branch, baseBranch, worktreePath, steps } = moved.value;
+  const { branch, baseBranch, worktreePath, steps, reused } = moved.value;
+  void resumeInWorktree(threadId, userId, moved.value, args.next);
 
-  // Queued while this turn runs, so it never cuts it; delivered when it ends.
-  const queued = await sendMessage({
-    threadId,
-    userId,
-    content: resumeMessage(branch, worktreePath, args.next),
-    forceQueue: isAgentRunning(threadId),
-  });
-  const from = baseBranch ? ` from ${baseBranch}` : '';
+  const from = baseBranch && !reused ? ` from ${baseBranch}` : '';
+  const created = reused
+    ? `Reused the worktree ${worktreePath} on branch ${branch}, left by an earlier move of this thread that did not finish`
+    : `Created the worktree ${worktreePath} on branch ${branch}${from}`;
   // Read by the thread's tool card (`WorktreeMoveCard`).
   const facts =
     `\n\nbranch: ${branch}\nworktree: ${worktreePath}` +
     steps.map((step) => `\nstep: ${step.status} ${step.label}`).join('');
-  if (queued.isErr()) {
-    log.warn('funny_move_to_worktree could not queue the resume message', {
-      namespace: 'agent',
-      threadId,
-      error: queued.error.message,
-    });
-    return text(
-      `Created the worktree ${worktreePath} on branch ${branch}${from}; this thread now runs ` +
-        `there. funny could not queue the message that resumes you (${queued.error.message}): ` +
-        'tell the user to send a message to continue. Make no more changes in the old directory.' +
-        facts,
-    );
-  }
   log.info('funny_move_to_worktree moved the thread', { namespace: 'agent', threadId, branch });
   return text(
-    `Created the worktree ${worktreePath} on branch ${branch}${from}; this thread now runs ` +
-      'there. Uncommitted changes in the project checkout stayed there. End your turn NOW ' +
-      'without changing any more files: funny resumes you in the worktree with this ' +
-      'conversation.' +
+    `${created}; this thread now runs there. Uncommitted changes in the project checkout ` +
+      "stayed there. The worktree's setup commands (installing dependencies, …) go on in " +
+      'the background. End your turn NOW without changing any more files: when the setup ' +
+      'ends, funny resumes you in the worktree with this conversation. If you are resumed ' +
+      'without that message, the setup was cut off: run it yourself in the worktree.' +
       facts,
   );
 }
@@ -127,7 +149,8 @@ export function worktreeToolDefinition(ctx: AgentToolContext): AgentToolDefiniti
       "(and runs the project's setup commands), switches the thread to it, and resumes you " +
       'there after your turn ends. Use it, not `git worktree add`, when you decide to work ' +
       'on a branch. Only for a local thread of a project. Uncommitted changes in the ' +
-      'project checkout stay there: call it before editing files.',
+      'project checkout stay there: call it before editing files. If an earlier call was ' +
+      'cut off, call it again: it reuses the worktree that call left.',
     schema: {
       baseBranch: optionalBaseBranchSchema.describe(
         'Branch to start from (default: the branch the project checkout is on).',

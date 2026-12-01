@@ -10,7 +10,7 @@ import { findWorktreeForBranch, getCurrentBranch, git, isSafeGitRefArg } from '@
 import type { AgentModel, PermissionMode, ThreadStage, ThreadStatus } from '@funny/shared';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
 import { isThreadStatus } from '@funny/shared/thread-machine';
-import { ResultAsync } from 'neverthrow';
+import { ok, ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import { hydrateReferencedFiles } from '../../utils/file-mentions.js';
@@ -445,11 +445,32 @@ function announceWorktree(
   worktreePath: string,
   extra: { status?: ThreadStatus } = {},
 ): void {
+  announceSetupComplete(userId, threadId, target, worktreePath);
+  announceMoved(userId, threadId, target, worktreePath, extra);
+}
+
+/** The setup has ended: the client clears the thread's live setup steps. */
+function announceSetupComplete(
+  userId: string,
+  threadId: string,
+  target: ConvertTarget,
+  worktreePath: string,
+): void {
   wsBroker.emitToUser(userId, {
     type: 'worktree:setup_complete',
     threadId,
     data: { branch: target.branchName, worktreePath },
   });
+}
+
+/** The thread now runs in its worktree. */
+function announceMoved(
+  userId: string,
+  threadId: string,
+  target: ConvertTarget,
+  worktreePath: string,
+  extra: { status?: ThreadStatus } = {},
+): void {
   emitThreadUpdated(userId, threadId, {
     mode: 'worktree',
     branch: target.branchName,
@@ -526,8 +547,15 @@ export interface MovedToWorktree {
   branch: string;
   baseBranch?: string;
   worktreePath: string;
-  /** The worktree's setup steps (checkout, ports, setup commands), in order. */
+  /** The worktree was left by an earlier move of this thread that did not finish. */
+  reused: boolean;
+  /** The checkout's steps, as they ended. */
   steps: WorktreeSetupStep[];
+  /**
+   * Every step (checkout, ports, setup commands) once the setup ends, which it
+   * does after this move resolves. Never rejects.
+   */
+  setup: Promise<WorktreeSetupStep[]>;
 }
 
 /** Records each step's last state, in the order the steps first appeared. */
@@ -545,8 +573,15 @@ function stepRecorder() {
  * Give a local thread its own worktree while its agent is running: the agent
  * asked for it through `funny_move_to_worktree`. Unlike `convertToWorktree`,
  * the agent is not stopped (it is the caller) and the thread's status is left
- * to its run. The worktree is ready when this resolves; the agent's next start
- * (the follow-up the tool queues) runs in it.
+ * to its run.
+ *
+ * The thread moves as soon as the checkout exists; the setup commands
+ * (`bun install`, which can take minutes) run after this resolves, and
+ * `setup` tells when they end. Waiting for them made the tool call outlive
+ * the agent's tool timeout, and a runner restart during them left the thread
+ * in the project checkout with an orphan worktree. A worktree of the thread's
+ * branch left that way is reused by the next move, and a branch left without
+ * its worktree is checked out again.
  */
 export function moveThreadToWorktree(
   threadId: string,
@@ -564,25 +599,75 @@ async function moveThreadToWorktreeImpl(
   baseBranch?: string,
 ): Promise<MovedToWorktree> {
   const target = await resolveConvertTarget(threadId, userId, baseBranch);
+  const leftover = await leftoverWorktree(target);
   const steps = stepRecorder();
-  const wtResult = await prepareWorktree({
+  // The checkout's steps are read before the setup adds its own.
+  let checkoutSteps: WorktreeSetupStep[] = [];
+  let checkedOut: (worktreePath: string) => void = () => {};
+  const checkout = new Promise<string>((resolve) => (checkedOut = resolve));
+  const preparation = prepareWorktree({
     projectPath: target.projectPath,
     branchName: target.branchName,
     baseBranch: target.baseBranch,
+    reuseExistingBranch: true,
+    existingWorktreePath: leftover ?? undefined,
     userId,
     threadId,
     flow: 'convert',
     projectId: target.thread.projectId,
     observe: steps.observe,
+    onCreated: async (worktreePath) => {
+      await tm.updateThread(threadId, worktreeFields(target, worktreePath));
+      announceMoved(userId, threadId, target, worktreePath);
+      checkoutSteps = steps.list();
+      checkedOut(worktreePath);
+    },
   });
-  if (wtResult.isErr()) throw new ThreadServiceError(wtResult.error.message, 400);
-  const worktreePath = wtResult.value;
-  await tm.updateThread(threadId, worktreeFields(target, worktreePath));
-  announceWorktree(userId, threadId, target, worktreePath);
+
+  // The checkout resolves first when it works; the preparation, when it fails.
+  const moved = await Promise.race([checkout.then((path) => ok(path)), preparation]);
+  if (moved.isErr()) throw new ThreadServiceError(moved.error.message, 400);
+  const worktreePath = moved.value;
+
+  const setup = preparation
+    .then(
+      () => undefined,
+      (error) => {
+        log.error('Worktree setup failed after the thread moved', {
+          namespace: 'thread-service',
+          threadId,
+          error: String(error),
+        });
+      },
+    )
+    .then(() => {
+      announceSetupComplete(userId, threadId, target, worktreePath);
+      return steps.list();
+    });
+
   return {
     branch: target.branchName,
     baseBranch: target.baseBranch,
     worktreePath,
-    steps: steps.list(),
+    reused: leftover !== null,
+    steps: checkoutSteps,
+    setup,
   };
+}
+
+/**
+ * The worktree of the thread's branch, when one exists outside the project
+ * checkout: an earlier move of this thread created it and was cut off (a
+ * runner restart) before the thread moved. The branch name carries the
+ * thread's id, so no other thread owns it.
+ */
+async function leftoverWorktree(target: ConvertTarget): Promise<string | null> {
+  const found = await findWorktreeForBranch(target.projectPath, target.branchName);
+  if (found.isErr() || !found.value) return null;
+  return comparablePath(found.value) === comparablePath(target.projectPath) ? null : found.value;
+}
+
+/** `path` with forward slashes, no trailing slash and one case (git lists `C:/…` on Windows). */
+function comparablePath(path: string): string {
+  return path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
 }

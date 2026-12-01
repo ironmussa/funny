@@ -527,6 +527,7 @@ describe('moveThreadToWorktree (the agent moves its own thread)', () => {
     mocks.getCurrentBranch.mockResolvedValue(ok('main'));
     mocks.createWorktree.mockResolvedValue(ok('/repo/.worktrees/t-1'));
     mocks.setupWorktree.mockResolvedValue(ok({ postCreateErrors: [] }));
+    mocks.findWorktreeForBranch.mockResolvedValue(ok(null));
     mocks.tm.getThread.mockResolvedValue({
       ...baseThread,
       title: 'My Thread',
@@ -536,7 +537,7 @@ describe('moveThreadToWorktree (the agent moves its own thread)', () => {
     });
   });
 
-  test('returns the setup steps as they ended, in order', async () => {
+  test('returns the checkout steps, then every setup step once the setup ends', async () => {
     mocks.createWorktree.mockImplementation(
       async (_p: string, _b: string, _base: string, onProgress: any) => {
         onProgress('worktree:create', 'Creating worktree', 'running');
@@ -554,11 +555,66 @@ describe('moveThreadToWorktree (the agent moves its own thread)', () => {
 
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {
-      expect(result.value.steps).toEqual([
+      expect(result.value.steps).toEqual([{ label: 'Creating worktree', status: 'completed' }]);
+      expect(await result.value.setup).toEqual([
         { label: 'Creating worktree', status: 'completed' },
         { label: 'bun install', status: 'failed' },
       ]);
     }
+  });
+
+  test('moves the thread once the checkout exists, without waiting for the setup', async () => {
+    // A setup that never ends (a slow `bun install`, or one a runner restart cut off).
+    mocks.setupWorktree.mockReturnValue(new Promise(() => {}));
+
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.updateThread).toHaveBeenCalledWith(
+      't-1',
+      expect.objectContaining({ mode: 'worktree', worktreePath: '/repo/.worktrees/t-1' }),
+    );
+    // The setup has not ended: the client keeps showing its live steps.
+    expect(mocks.wsBroker.emitToUser).not.toHaveBeenCalledWith(
+      'u-1',
+      expect.objectContaining({ type: 'worktree:setup_complete' }),
+    );
+  });
+
+  test('reuses the worktree an earlier move of this thread left, and runs its setup', async () => {
+    mocks.findWorktreeForBranch.mockResolvedValue(ok('C:/repo-worktrees/my-thread'));
+
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(result.isOk()).toBe(true);
+    if (result.isOk()) {
+      expect(result.value.reused).toBe(true);
+      expect(result.value.worktreePath).toBe('C:/repo-worktrees/my-thread');
+      await result.value.setup;
+    }
+    expect(mocks.createWorktree).not.toHaveBeenCalled();
+    expect(mocks.setupWorktree).toHaveBeenCalledWith(
+      '/repo',
+      'C:/repo-worktrees/my-thread',
+      expect.any(Function),
+    );
+  });
+
+  test('never reuses the project checkout, even on the thread branch', async () => {
+    mocks.findWorktreeForBranch.mockResolvedValue(ok('/repo/'));
+
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(result.isOk()).toBe(true);
+    if (result.isOk()) expect(result.value.reused).toBe(false);
+    expect(mocks.createWorktree).toHaveBeenCalledWith(
+      '/repo',
+      expect.stringContaining('my-app/my-thread'),
+      'main',
+      expect.any(Function),
+      // A branch an earlier, cut-off move left without its worktree is checked out again.
+      expect.objectContaining({ reuseExistingBranch: true }),
+    );
   });
 
   test('creates the worktree and switches the thread without stopping its running agent', async () => {
@@ -569,6 +625,7 @@ describe('moveThreadToWorktree (the agent moves its own thread)', () => {
       expect(result.value.worktreePath).toBe('/repo/.worktrees/t-1');
       expect(result.value.branch).toContain('my-app/my-thread');
       expect(result.value.baseBranch).toBe('main');
+      await result.value.setup;
     }
     expect(mocks.stopAgent).not.toHaveBeenCalled();
     expect(mocks.tm.updateThread).toHaveBeenCalledTimes(1);

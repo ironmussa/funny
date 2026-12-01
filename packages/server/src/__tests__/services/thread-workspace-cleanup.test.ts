@@ -65,10 +65,6 @@ beforeEach(async () => {
     mode: 'sqlite',
     close: async () => testDb.sqlite.close(),
   });
-  // The archive records a stage transition; the shared test DB has no such table.
-  testDb.sqlite.exec(
-    'CREATE TABLE IF NOT EXISTS stage_history (id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, from_stage TEXT, to_stage TEXT NOT NULL, changed_at TEXT NOT NULL)',
-  );
   seedProject(testDb.db, { id: 'p1', userId: 'alice', path: '/srv/p1' });
   seedThread(testDb.db, { id: 't1', projectId: 'p1', userId: 'alice', mode: 'worktree' });
 });

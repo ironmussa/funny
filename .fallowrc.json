@@ -36,6 +36,7 @@
     "packages/client/src/__tests__/dom-environment.ts",
     "scripts/coverage-gate.ts",
     "packages/chrome-extension/src/content.ts",
-    "oxlint.config.ts"
+    "oxlint.config.ts",
+    "packages/server/src/__tests__/helpers/test-db-template.ts"
   ]
 }

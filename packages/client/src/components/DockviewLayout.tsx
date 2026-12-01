@@ -25,7 +25,7 @@ import {
 import { DockPanelVisibleContext } from './dockview/panel-visibility';
 import { dockviewThemeFor } from './dockview/theme';
 import type { BottomTabSpec, RightTabSpec, SideDockSpec } from './dockview/types';
-import { useKeepDockWidthsOnLeftResize } from './dockview/use-keep-dock-widths';
+import { useKeepDockWidthsOnGridResize } from './dockview/use-keep-dock-widths';
 import { useLayoutBottomPaneSync } from './dockview/use-layout-bottom-pane-sync';
 import { useLayoutPanelOps } from './dockview/use-layout-panel-ops';
 import { useLayoutPropRefs } from './dockview/use-layout-prop-refs';
@@ -211,7 +211,7 @@ export function DockviewLayout({
   });
 
   useLeftPaneSync(apiRef, leftPaneOpen);
-  useKeepDockWidthsOnLeftResize(apiRef);
+  useKeepDockWidthsOnGridResize(apiRef);
 
   // Show / hide the browser and the side docks when their open flag changes
   // (the first sync of a mounted layout is done by onReady).

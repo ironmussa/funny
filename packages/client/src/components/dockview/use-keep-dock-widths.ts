@@ -38,6 +38,7 @@ const isEdge = (group: DockviewGroupPanel) =>
 /** The grid's root row, which dockview keeps private. */
 interface GridRoot {
   orientation: string;
+  width: number;
   children: readonly { width: number }[];
   resizeChild(index: number, size: number): void;
 }
@@ -49,6 +50,8 @@ function isGridRoot(value: unknown): value is GridRoot {
     isObject(value) &&
     'orientation' in value &&
     typeof value.orientation === 'string' &&
+    'width' in value &&
+    typeof value.width === 'number' &&
     'children' in value &&
     Array.isArray(value.children) &&
     'resizeChild' in value &&
@@ -103,62 +106,121 @@ function centerColumn(api: DockviewApi, center: DockviewGroupPanel) {
   };
 }
 
-/**
- * Keeps the docks beside the center (the right pane, the browser, the side
- * docks) at their width when the left sidebar is resized, collapsed or
- * expanded: the center alone takes or gives the space.
- *
- * Dockview lays the grid out proportionally, so without this a drag of the
- * left sidebar's sash also moved the right pane's sash. The left group's
- * dimension event fires before the grid is laid out at its new width, so the
- * widths read there are the ones to keep; they are restored once the layout
- * has run, before the browser paints.
- */
-export function keepDockWidthsOnLeftResize(api: DockviewApi): { dispose(): void } | undefined {
-  const leftGroup = api.getEdgeGroup('left');
-  if (!leftGroup) return undefined;
-  let leftWidth = leftGroup.width;
-  return leftGroup.onDidDimensionsChange(({ width }) => {
-    const delta = width - leftWidth;
-    leftWidth = width;
-    if (delta === 0) return;
-    const center = api.getPanel(PANEL_CENTER)?.group;
-    if (!center) return;
-    const docks = api.groups.filter((group) => !isCenterColumn(group) && !isEdge(group));
-    if (docks.length === 0) return;
-    const kept = new Map(docks.map((group) => [group.id, group.width]));
-    const column = centerColumn(api, center);
-    const columnWidth = column.width - delta;
-    queueMicrotask(() => {
-      const boxes = docks.map((group) => {
-        const rect = group.element.getBoundingClientRect();
-        return { id: group.id, left: rect.left, right: rect.right };
-      });
-      const centerRight = center.element.getBoundingClientRect().right;
-      const plan = planDockRestore(centerRight, boxes);
-      const restore = () => {
-        for (const id of plan) {
-          const group = docks.find((dock) => dock.id === id);
-          const keptWidth = kept.get(id);
-          if (group && keptWidth !== undefined && group.width !== keptWidth) {
-            group.api.setSize({ width: keptWidth });
-          }
-        }
-      };
-      restore();
-      if (columnWidth > 0) column.setWidth(columnWidth);
-      // A dock in the center's own row is rescaled with the column: give it its width back.
-      restore();
-    });
-  });
+/** The width of every group and of the center's column, after a layout. */
+interface DockWidths {
+  groups: Map<string, number>;
+  column: number;
 }
 
-/** {@link keepDockWidthsOnLeftResize} for the layout's lifetime. */
-export function useKeepDockWidthsOnLeftResize(apiRef: MutableRefObject<DockviewApi | null>) {
+function readWidths(api: DockviewApi, center: DockviewGroupPanel): DockWidths {
+  return {
+    groups: new Map(api.groups.map((group) => [group.id, group.width])),
+    column: centerColumn(api, center).width,
+  };
+}
+
+/**
+ * Gives the docks beside the center their widths from before the grid changed
+ * width, and the center's column what is left.
+ */
+function restoreDockWidths(
+  api: DockviewApi,
+  center: DockviewGroupPanel,
+  before: DockWidths,
+  delta: number,
+) {
+  const docks = api.groups.filter(
+    (group) => !isCenterColumn(group) && !isEdge(group) && (before.groups.get(group.id) ?? 0) > 0,
+  );
+  if (docks.length === 0) return;
+  const boxes = docks.map((group) => {
+    const rect = group.element.getBoundingClientRect();
+    return { id: group.id, left: rect.left, right: rect.right };
+  });
+  const plan = planDockRestore(center.element.getBoundingClientRect().right, boxes);
+  const restore = () => {
+    for (const id of plan) {
+      const group = docks.find((dock) => dock.id === id);
+      const width = before.groups.get(id);
+      if (group && width !== undefined && group.width !== width) group.api.setSize({ width });
+    }
+  };
+  restore();
+  const columnWidth = before.column + delta;
+  if (columnWidth > 0) centerColumn(api, center).setWidth(columnWidth);
+  // A dock in the center's own row is rescaled with the column: give it its width back.
+  restore();
+}
+
+/**
+ * Keeps the docks beside the center (the right pane, the browser, the side
+ * docks) at their width whenever the grid changes width: the left sidebar
+ * dragged, collapsed or expanded, the app's sidebar dragged or collapsed, the
+ * window resized. The center alone takes or gives the space.
+ *
+ * Dockview lays the grid out proportionally, so without this the right pane's
+ * sash moved with any of those. Every layout fires the groups' dimension
+ * events; once per microtask (after the layout, before the browser paints)
+ * the grid's width is compared with the last one. Unchanged, the widths are
+ * recorded as the ones to keep (a dock was resized, opened or closed);
+ * changed, the recorded widths are given back.
+ */
+export function keepDockWidthsOnGridResize(api: DockviewApi): { dispose(): void } | undefined {
+  const root = gridRoot(api);
+  if (!root) return undefined;
+  const centerGroup = () => api.getPanel(PANEL_CENTER)?.group;
+  let gridWidth = root.width;
+  const initialCenter = centerGroup();
+  let widths = initialCenter ? readWidths(api, initialCenter) : undefined;
+  let pending = false;
+
+  const settle = () => {
+    pending = false;
+    const center = centerGroup();
+    if (!center) return;
+    const delta = root.width - gridWidth;
+    gridWidth = root.width;
+    if (delta !== 0 && widths && gridWidth - delta > 0)
+      restoreDockWidths(api, center, widths, delta);
+    widths = readWidths(api, center);
+  };
+  const schedule = () => {
+    if (pending) return;
+    pending = true;
+    queueMicrotask(settle);
+  };
+
+  const subscriptions = new Map<string, { dispose(): void }>();
+  const watch = (group: DockviewGroupPanel) => {
+    if (!subscriptions.has(group.id))
+      subscriptions.set(group.id, group.api.onDidDimensionsChange(schedule));
+  };
+  api.groups.forEach(watch);
+  const added = api.onDidAddGroup((group) => {
+    watch(group);
+    schedule();
+  });
+  const removed = api.onDidRemoveGroup((group) => {
+    subscriptions.get(group.id)?.dispose();
+    subscriptions.delete(group.id);
+    schedule();
+  });
+  return {
+    dispose() {
+      added.dispose();
+      removed.dispose();
+      for (const subscription of subscriptions.values()) subscription.dispose();
+      subscriptions.clear();
+    },
+  };
+}
+
+/** {@link keepDockWidthsOnGridResize} for the layout's lifetime. */
+export function useKeepDockWidthsOnGridResize(apiRef: MutableRefObject<DockviewApi | null>) {
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
-    const subscription = keepDockWidthsOnLeftResize(api);
+    const subscription = keepDockWidthsOnGridResize(api);
     return () => subscription?.dispose();
   }, [apiRef]);
 }

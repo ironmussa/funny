@@ -383,23 +383,8 @@ describe('DockviewLayout keeps a left width per sidebar mode', () => {
     expect(localStorage.getItem('dockview.left_width.factory')).toBe('820');
   });
 
-  // Regression: dockview lays the grid out proportionally, so dragging the
-  // left sidebar's sash also moved the right pane's sash.
-  test('the right pane keeps its width when the sidebar is resized; the center absorbs it', async () => {
-    render(<DockviewLayout {...props} leftWidthMode={threads} right={<div />} rightPaneOpen />);
-    const api = dockviewMock.api!;
-    const right = api.panels.find((panel) => panel.id === 'right')!.group;
-    const center = api.getPanel('center').group as MockDockviewGroup;
-    right.width = 400;
-    center.width = 900;
-    // The left grows by 60; dockview scales the grid down, the right with it.
-    drag(leftEdge().width + 60);
-    right.width = 380;
-    center.width = 860;
-    await Promise.resolve();
-    expect(right.width).toBe(400);
-    expect(center.width).toBe(840);
-  });
+  // The right pane keeping its width when the sidebar is resized needs a real
+  // grid: see keep-dock-widths-nested.test.ts.
 
   test('the collapsed strip is not saved as a width', () => {
     render(<DockviewLayout {...props} leftWidthMode={threads} />);

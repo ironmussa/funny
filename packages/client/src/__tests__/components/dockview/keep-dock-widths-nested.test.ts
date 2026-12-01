@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { createDockview, type DockviewApi } from 'dockview-react';
 
-import { keepDockWidthsOnLeftResize } from '@/components/dockview/use-keep-dock-widths';
+import { keepDockWidthsOnGridResize } from '@/components/dockview/use-keep-dock-widths';
 
 /**
  * The grid of the threads view with the terminal open and a side dock
@@ -67,25 +67,35 @@ afterEach(() => {
 const width = (api: DockviewApi, panelId: string) => api.getPanel(panelId)!.group.width;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe('keepDockWidthsOnLeftResize with the center nested in its column', () => {
-  for (const filesShown of [false, true]) {
-    for (const delta of [100, -100]) {
-      test(`files ${filesShown ? 'shown' : 'hidden'}, sidebar ${delta > 0 ? 'grows' : 'shrinks'}`, async () => {
-        const { api, root } = threadsLayout();
-        if (!filesShown) api.getPanel('files')!.group.api.setVisible(false);
-        const subscription = keepDockWidthsOnLeftResize(api);
-        const right = width(api, 'right:changes');
-        const files = width(api, 'files');
+/** What changes the grid's width: the left sidebar, or the whole layout (the app's sidebar, the window). */
+const causes = {
+  'left sidebar': (api: DockviewApi, delta: number) =>
+    api.getEdgeGroup('left')!.setSize({ width: 240 + delta }),
+  'layout width': (api: DockviewApi, delta: number) => api.layout(1600 - delta, 800),
+};
 
-        api.getEdgeGroup('left')!.setSize({ width: 240 + delta });
-        await flush();
+describe('keepDockWidthsOnGridResize', () => {
+  for (const [cause, resize] of Object.entries(causes)) {
+    for (const filesShown of [false, true]) {
+      for (const delta of [100, -100]) {
+        test(`${cause} takes ${delta}px, files ${filesShown ? 'shown' : 'hidden'}`, async () => {
+          const { api, root } = threadsLayout();
+          if (!filesShown) api.getPanel('files')!.group.api.setVisible(false);
+          const subscription = keepDockWidthsOnGridResize(api);
+          await flush();
+          const right = width(api, 'right:changes');
+          const files = width(api, 'files');
 
-        expect(width(api, 'right:changes')).toBe(right);
-        expect(width(api, 'files')).toBe(files);
-        subscription?.dispose();
-        api.dispose();
-        root.remove();
-      });
+          resize(api, delta);
+          await flush();
+
+          expect(width(api, 'right:changes')).toBe(right);
+          expect(width(api, 'files')).toBe(files);
+          subscription?.dispose();
+          api.dispose();
+          root.remove();
+        });
+      }
     }
   }
 });

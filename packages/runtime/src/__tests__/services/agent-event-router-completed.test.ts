@@ -16,7 +16,7 @@ import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:tes
 
 import { waitFor } from '@funny/test-kit';
 
-import { AgentEventRouter } from '../../services/agent-event-router.js';
+import { AgentEventRouter, recoveryReasonAfterFailure } from '../../services/agent-event-router.js';
 import { AgentStateTracker } from '../../services/agent-state.js';
 import { threadEventBus, type AgentCompletedEvent } from '../../services/thread-event-bus.js';
 import { createOrchestrator, createMessageHandler } from '../helpers/builders-handlers.js';
@@ -166,6 +166,41 @@ describe('AgentEventRouter — lost structured permission recovery', () => {
     } finally {
       router.destroy();
     }
+  });
+});
+
+describe('AgentEventRouter — a failed run keeps a pending context recovery', () => {
+  test('a thread moved to a worktree still rebuilds its conversation after the run fails', async () => {
+    const state = new AgentStateTracker();
+    const { router, threadManager } = makeRecoveryRouter(state);
+    threadManager.getThread.mockResolvedValue(
+      buildThreadRecord({
+        id: 't-1',
+        projectId: 'p-1',
+        userId: 'u-1',
+        status: 'running',
+        cost: 0,
+        contextRecoveryReason: 'worktree-convert',
+      }),
+    );
+    try {
+      await router['handleAgentFailure']('t-1', 'process crashed');
+      expect(threadManager.updateThread).toHaveBeenCalledWith(
+        't-1',
+        expect.objectContaining({ status: 'failed', contextRecoveryReason: 'worktree-convert' }),
+      );
+    } finally {
+      router.destroy();
+    }
+  });
+
+  test('the reason a failure leaves', () => {
+    expect(recoveryReasonAfterFailure('worktree-convert', false)).toBe('worktree-convert');
+    expect(recoveryReasonAfterFailure('stale-session', false)).toBe('stale-session');
+    expect(recoveryReasonAfterFailure(null, false)).toBeNull();
+    // The marker of an earlier lost permission does not outlive the next failure.
+    expect(recoveryReasonAfterFailure('permission-request-expired', false)).toBeNull();
+    expect(recoveryReasonAfterFailure('worktree-convert', true)).toBe('permission-request-expired');
   });
 });
 

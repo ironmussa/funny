@@ -71,10 +71,8 @@ export {
   NO_CHANGE_REASON,
   NOT_PUSHED_REASON,
   runReaderOf,
-  type FactoryLaunchBody,
   type FactoryRunScope,
   type FactoryThreadMode,
-  type IssueRunScope,
   type StepAgentBody,
   type StepOptionsEntry,
 } from './factory-action-provider/shared.js';

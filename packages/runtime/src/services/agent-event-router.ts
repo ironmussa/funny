@@ -27,6 +27,26 @@ import { transitionStatus } from './thread-status-machine.js';
 /** The `data` of the realtime event of type `T`. */
 export type WSEventData<T extends WSEvent['type']> = Extract<WSEvent, { type: T }>['data'];
 
+/**
+ * The context recovery a failed run leaves on its thread.
+ *
+ * - A lost permission continuation is durable, so a reload tells the user why
+ *   the former approval card disappeared rather than reconstructing it from
+ *   historic tools.
+ * - Any other pending recovery (the thread moved to a worktree, a stale
+ *   session, a model change) is kept: its session is already cleared, so
+ *   dropping the reason would start the next run without the conversation.
+ * - The expired-permission marker of an earlier failure is cleared.
+ */
+export function recoveryReasonAfterFailure(
+  current: string | null | undefined,
+  lostPermissionContinuation: boolean,
+): string | null {
+  if (lostPermissionContinuation) return 'permission-request-expired';
+  if (!current || current === 'permission-request-expired') return null;
+  return current;
+}
+
 export class AgentEventRouter {
   /** Per-thread message queue to serialize async message handling. */
   private messageQueues = new Map<string, Promise<void>>();
@@ -318,9 +338,10 @@ export class AgentEventRouter {
     await this.threadManager.updateThread(threadId, {
       status,
       completedAt: new Date().toISOString(),
-      // This is durable so a reload tells the user why the former approval
-      // card disappeared rather than reconstructing it from historic tools.
-      contextRecoveryReason: lostPermissionContinuation ? 'permission-request-expired' : null,
+      contextRecoveryReason: recoveryReasonAfterFailure(
+        thread?.contextRecoveryReason,
+        lostPermissionContinuation,
+      ),
     });
     this.emitWSToUser(threadId, userId, 'agent:error', { error: errorMessage });
     this.emitWSToUser(threadId, userId, 'agent:status', {

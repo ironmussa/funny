@@ -1,4 +1,6 @@
+import { includesSearchText } from '@funny/shared/lib/text-search';
 import { Archive, ArchiveRestore, FileCode, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
@@ -9,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
+import { HighlightText } from '@/components/ui/highlight-text';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
@@ -33,6 +36,7 @@ interface StashTabProps {
 export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }: StashTabProps) {
   const { t } = useTranslation();
   const now = useMinuteTick();
+  const [query, setQuery] = useState('');
   const {
     stashEntries,
     filteredStashEntries,
@@ -83,7 +87,17 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
     );
   }
 
+  const matches = (entry: StashEntry, branch?: string) => stashMatchesSearch(entry, branch, query);
+  const shownHere = filteredStashEntries.filter((entry) => matches(entry, currentBranch));
+  const shownOther = otherBranchStashGroups.flatMap((group) =>
+    group.entries
+      .filter((entry) => matches(entry, group.branch))
+      .map((entry) => ({ entry, group })),
+  );
+  const shownCount = shownHere.length + shownOther.length;
+
   const rowProps = {
+    query,
     now,
     isAgentRunning,
     stashPopInProgress,
@@ -96,21 +110,39 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {toolbar}
-      <ScrollArea className="flex min-h-0 flex-1 flex-col">
-        {/* One list: this branch's stashes first (branch chip outlined), then the
+      <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
+        <SearchBar
+          query={query}
+          onQueryChange={setQuery}
+          placeholder={t('review.searchStashes', 'Filter stashes…')}
+          totalMatches={shownCount}
+          resultLabel={query.trim() ? `${shownCount}/${stashEntries.length}` : ''}
+          onClose={query ? () => setQuery('') : undefined}
+          autoFocus={false}
+          testIdPrefix="stash-search"
+        />
+      </div>
+      {shownCount === 0 ? (
+        <EmptyState
+          icon={Archive}
+          title={t('review.noMatchingStashes', 'No stash matches the search')}
+          testId="stash-no-match"
+        />
+      ) : (
+        <ScrollArea className="flex min-h-0 flex-1 flex-col">
+          {/* One list: this branch's stashes first (branch chip outlined), then the
             other branches' — each row names its branch, like the worktrees. */}
-        <div className="divide-sidebar-border flex flex-col divide-y" data-testid="stash-list">
-          {filteredStashEntries.map((entry) => (
-            <StashRow
-              key={entry.index}
-              entry={entry}
-              branch={currentBranch}
-              current
-              {...rowProps}
-            />
-          ))}
-          {otherBranchStashGroups.flatMap((group) =>
-            group.entries.map((entry) => (
+          <div className="divide-sidebar-border flex flex-col divide-y" data-testid="stash-list">
+            {shownHere.map((entry) => (
+              <StashRow
+                key={entry.index}
+                entry={entry}
+                branch={currentBranch}
+                current
+                {...rowProps}
+              />
+            ))}
+            {shownOther.map(({ entry, group }) => (
               <StashRow
                 key={entry.index}
                 entry={entry}
@@ -118,10 +150,10 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
                 otherBranch={group.branch}
                 {...rowProps}
               />
-            )),
-          )}
-        </div>
-      </ScrollArea>
+            ))}
+          </div>
+        </ScrollArea>
+      )}
 
       {/* Stash detail dialog */}
       <Dialog
@@ -272,6 +304,17 @@ function stashTitle(message: string): string {
   return message.replace(/^(?:WIP )?[Oo]n [^:]+:\s*/, '') || message;
 }
 
+type StashEntry = UseStashStateResult['filteredStashEntries'][number];
+
+/** Whether a stash matches the list's filter: its message or the branch it was made on. */
+export function stashMatchesSearch(entry: StashEntry, branch: string | undefined, query: string) {
+  const needle = query.trim();
+  if (!needle) return true;
+  return [stashTitle(entry.message), branch].some(
+    (field) => !!field && includesSearchText(field, needle),
+  );
+}
+
 /**
  * One stash in the list: opens its detail; pop and discard are in its ⋮ menu.
  */
@@ -287,8 +330,11 @@ function StashRow({
   onSelect,
   onPop,
   onRequestDrop,
+  query,
 }: {
-  entry: UseStashStateResult['filteredStashEntries'][number];
+  entry: StashEntry;
+  /** The list's filter: the matching part of the title and branch is marked. */
+  query: string;
   /** The branch the stash was made on (shown on the row). */
   branch?: string;
   /** The stash was made on the checked-out branch: its branch chip is outlined. */
@@ -329,7 +375,7 @@ function StashRow({
           />
         </span>
         <span className={cn(listRowTitleClassName, 'min-w-0 truncate')}>
-          {stashTitle(entry.message)}
+          <HighlightText text={stashTitle(entry.message)} query={query} />
         </span>
         {branch && (
           <span className="flex max-w-[60%] min-w-0 shrink-0 items-center">
@@ -338,6 +384,7 @@ function StashRow({
               size="xs"
               highlighted={current}
               highlightLabel={t('review.stashCurrentBranch', 'Current')}
+              query={query}
               data-testid={`stash-branch-${idx}`}
             />
           </span>

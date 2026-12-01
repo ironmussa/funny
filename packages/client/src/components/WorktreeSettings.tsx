@@ -1,4 +1,5 @@
 import type { Thread, ThreadStatus } from '@funny/shared';
+import { includesSearchText } from '@funny/shared/lib/text-search';
 import {
   Trash2,
   Plus,
@@ -21,6 +22,7 @@ import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
+import { HighlightText } from '@/components/ui/highlight-text';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -143,9 +145,8 @@ export function worktreeMatchesSearch(
   worktree: WorktreeInfo,
   threads: readonly Thread[],
   query: string,
-  caseSensitive: boolean,
 ): boolean {
-  const needle = caseSensitive ? query.trim() : query.trim().toLowerCase();
+  const needle = query.trim();
   if (!needle) return true;
   const fields = [
     worktree.branch,
@@ -153,9 +154,7 @@ export function worktreeMatchesSearch(
     worktree.path,
     ...threads.flatMap((thread) => [thread.title, thread.branch]),
   ];
-  return fields.some(
-    (field) => !!field && (caseSensitive ? field : field.toLowerCase()).includes(needle),
-  );
+  return fields.some((field) => !!field && includesSearchText(field, needle));
 }
 
 /**
@@ -164,7 +163,15 @@ export function worktreeMatchesSearch(
  * snippet and time), so the two lists read the same. The worktree row keeps
  * its own actions, so the thread's menu is hidden.
  */
-function WorktreeThreadItem({ thread, projectPath }: { thread: Thread; projectPath: string }) {
+function WorktreeThreadItem({
+  thread,
+  projectPath,
+  query,
+}: {
+  thread: Thread;
+  projectPath: string;
+  query: string;
+}) {
   const navigate = useStableNavigate();
   const gitStatus = useGitStatusForThread(thread.id);
   const isSelected = useThreadStore((s) => s.selectedThreadId === thread.id);
@@ -177,6 +184,7 @@ function WorktreeThreadItem({ thread, projectPath }: { thread: Thread; projectPa
       onSelect={onSelect}
       gitStatus={gitStatus}
       href={buildThreadPath(thread)}
+      search={query.trim() || undefined}
       hideActions
     />
   );
@@ -215,7 +223,7 @@ function worktreeLabel(worktree: WorktreeInfo | null): string | undefined {
  * The name of a worktree no thread works in: its branch, or "detached at
  * <commit>" when it has none. A worktree with threads is named by their rows.
  */
-function WorktreeBranchLabel({ worktree }: { worktree: WorktreeInfo }) {
+function WorktreeBranchLabel({ worktree, query }: { worktree: WorktreeInfo; query: string }) {
   const { t } = useTranslation();
   const className = 'text-foreground min-w-0 truncate font-mono text-xs leading-5';
   if (worktree.branch) {
@@ -225,7 +233,7 @@ function WorktreeBranchLabel({ worktree }: { worktree: WorktreeInfo }) {
         title={worktree.branch}
         data-testid={`worktree-branch-${worktree.branch}`}
       >
-        {worktree.branch}
+        <HighlightText text={worktree.branch} query={query} />
       </span>
     );
   }
@@ -236,7 +244,7 @@ function WorktreeBranchLabel({ worktree }: { worktree: WorktreeInfo }) {
       title={worktree.commit}
       data-testid={`worktree-detached-${shortCommit}`}
     >
-      {t('worktreeSettings.detached', { commit: shortCommit })}
+      <HighlightText text={t('worktreeSettings.detached', { commit: shortCommit })} query={query} />
     </span>
   );
 }
@@ -249,9 +257,12 @@ function WorktreeCard({
   removing,
   active,
   readOnly,
+  query,
 }: {
   worktree: WorktreeInfo;
   threads: Thread[];
+  /** The list's filter: the matching part of the branch and thread rows is marked. */
+  query: string;
   projectPath: string;
   onRemove: () => void;
   removing: boolean;
@@ -286,13 +297,18 @@ function WorktreeCard({
           title={worktree.path}
         >
           {threads.map((thread) => (
-            <WorktreeThreadItem key={thread.id} thread={thread} projectPath={projectPath} />
+            <WorktreeThreadItem
+              key={thread.id}
+              thread={thread}
+              projectPath={projectPath}
+              query={query}
+            />
           ))}
         </div>
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-1.5" title={worktree.path}>
           <WorktreeRowGlyph isMain={worktree.isMain} />
-          <WorktreeBranchLabel worktree={worktree} />
+          <WorktreeBranchLabel worktree={worktree} query={query} />
           {!worktree.isMain && (
             <span className="text-muted-foreground text-2xs shrink-0">
               {t('worktreeSettings.noThread')}
@@ -475,27 +491,26 @@ function EmptyWorktreeList({ loading, loadError }: { loading: boolean; loadError
 
 type WorktreeSearch = ReturnType<typeof useWorktreeSearch>;
 
-/** The list's filter: its query, its case toggle and the worktrees it keeps, in list order. */
+/** The list's filter: its query and the worktrees it keeps, in list order. */
 function useWorktreeSearch(
   orderedWorktrees: WorktreeInfo[],
   threadsByWorktree: Map<string, Thread[]>,
 ) {
   const [query, setQuery] = useState('');
-  const [caseSensitive, setCaseSensitive] = useState(false);
   const shown = useMemo(
     () =>
       orderedWorktrees.filter((wt) =>
-        worktreeMatchesSearch(wt, threadsByWorktree.get(wt.path) ?? [], query, caseSensitive),
+        worktreeMatchesSearch(wt, threadsByWorktree.get(wt.path) ?? [], query),
       ),
-    [orderedWorktrees, threadsByWorktree, query, caseSensitive],
+    [orderedWorktrees, threadsByWorktree, query],
   );
-  return { query, setQuery, caseSensitive, setCaseSensitive, shown };
+  return { query, setQuery, shown };
 }
 
 /** The line under the toolbar that filters the worktrees, like the lanes dock's search. */
 function WorktreeSearchBar({ search, total }: { search: WorktreeSearch; total: number }) {
   const { t } = useTranslation();
-  const { query, setQuery, caseSensitive, setCaseSensitive, shown } = search;
+  const { query, setQuery, shown } = search;
   return (
     <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
       <SearchBar
@@ -504,8 +519,6 @@ function WorktreeSearchBar({ search, total }: { search: WorktreeSearch; total: n
         placeholder={t('worktreeSettings.search', 'Filter worktrees…')}
         totalMatches={shown.length}
         resultLabel={query.trim() ? `${shown.length}/${total}` : ''}
-        caseSensitive={caseSensitive}
-        onCaseSensitiveChange={setCaseSensitive}
         onClose={query ? () => setQuery('') : undefined}
         autoFocus={false}
         testIdPrefix="worktree-settings-search"
@@ -755,6 +768,7 @@ export function WorktreeSettings({
                     readOnly={readOnly}
                     onRemove={() => setConfirmRemove(wt)}
                     removing={removingPath === wt.path}
+                    query={search.query}
                   />
                 ))}
               </div>

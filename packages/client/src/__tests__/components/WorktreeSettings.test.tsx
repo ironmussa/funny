@@ -153,6 +153,9 @@ describe('WorktreeSettings refresh', () => {
 
     fireEvent.change(input, { target: { value: 'FEATURE' } });
     expect(screen.getByTestId('worktree-row-feature-x')).toBeInTheDocument();
+    expect(screen.getByTestId('worktree-branch-feature-x').querySelector('mark')).toHaveTextContent(
+      'feature',
+    );
     expect(screen.queryByTestId('worktree-row-master')).not.toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: 'nothing-like-this' } });

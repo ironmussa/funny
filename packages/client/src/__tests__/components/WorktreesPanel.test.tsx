@@ -175,6 +175,34 @@ describe('Worktrees sidebar', () => {
     expect(screen.getByTestId('worktree-row-feature/test')).not.toHaveAttribute('data-active');
   });
 
+  test("the filter marks the match in a worktree thread's title and branch", async () => {
+    seedProjectThreads({
+      p2: [
+        buildThread({
+          id: 't-wt',
+          projectId: 'p2',
+          title: 'mover comment y share',
+          status: 'stopped',
+          branch: 'feature/test',
+          worktreePath: '/second/feature',
+        }),
+      ],
+    });
+    renderWithProviders(<WorktreesPanel />);
+    const item = await screen.findByTestId('thread-item-t-wt');
+    const input = screen.getByTestId('worktree-settings-search-input');
+
+    fireEvent.change(input, { target: { value: 'COMMENT' } });
+    const titleMarks = within(item).getAllByText('comment');
+    expect(titleMarks.some((el) => el.tagName === 'MARK')).toBe(true);
+
+    fireEvent.change(input, { target: { value: 'test' } });
+    const powerline = within(screen.getByTestId('thread-item-t-wt')).getByTestId(
+      'thread-powerline-t-wt',
+    );
+    expect(powerline.querySelector('mark')).toHaveTextContent('test');
+  });
+
   test("draws a worktree's thread with the sidebar's own row", async () => {
     seedProjectThreads({
       p2: [

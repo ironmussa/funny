@@ -325,6 +325,8 @@
     }
   },
   "review": {
+    "searchStashes": "Filtrar stashes…",
+    "noMatchingStashes": "Ningún stash coincide con la búsqueda",
     "title": "Revisión",
     "github": "GitHub",
     "local": "Local",

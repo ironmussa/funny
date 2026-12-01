@@ -103,16 +103,6 @@ const needs = <T>(value: Decided<T>): value is { need: AdmissionNeed } =>
 /** The key of a `merge-in` fact. */
 export const mergeInKey = (runId: string, branch: string): string => `${runId}:${branch}`;
 
-/** No facts read yet. */
-export const NO_ADMISSION_FACTS: AdmissionFacts = {
-  proofReady: new Map(),
-  issues: new Map(),
-  bases: new Map(),
-  ownBranch: undefined,
-  blockers: new Map(),
-  mergeIn: new Map(),
-};
-
 /** What a pass knows from the factory's runs (`all`, newest first), before reading anything. */
 export function admissionPass(input: {
   factory: Pick<WatchedFactory, 'flowName' | 'dependencies' | 'holdPathsAwaitingApproval'>;
@@ -172,55 +162,65 @@ function decideTriggerRun(
   return { kind: 'start', base: { branch, lane: run.lane }, stackedOn: null };
 }
 
+/** Where the candidate runs, and the branch its factory's own runs ran on before runs recorded one. */
+interface CandidateBase {
+  branch: string | null;
+  own: string | null;
+}
+
 /**
- * The blockers whose work is on another branch than the candidate's and not in
- * the candidate's base yet (openspec factory-lanes, D5). A blocker's run that
- * has not merged counts by its branch alone; one that merged counts until what
- * it merged is in the candidate's base.
+ * Whether one blocker's work is on another branch than the candidate's and
+ * not in the candidate's base yet (openspec factory-lanes, D5). A blocker's
+ * run that has not merged counts by its branch alone; one that merged counts
+ * until what it merged is in the candidate's base.
  */
+function blockerElsewhere(
+  pass: AdmissionPass,
+  blocker: IssueBlocker,
+  base: CandidateBase & { branch: string },
+  facts: AdmissionFacts,
+): Decided<boolean> {
+  if (blocker.repo !== pass.repo) return false;
+  // `runs` is newest first: the blocker's latest run.
+  const run = pass.runs.find((one) => one.issueNumber === blocker.number);
+  // A run from before runs recorded a base ran on the factory's own branch.
+  const ranOn = run ? (run.baseBranch ?? base.own) : null;
+  if (!run || !ranOn || ranOn === base.branch) return false;
+  if (run.state !== 'merged') return true;
+  const contained = facts.mergeIn.get(mergeInKey(run.id, base.branch));
+  if (contained === undefined) return { need: { fact: 'merge-in', run, branch: base.branch } };
+  return !contained;
+}
+
+/** The blockers whose work is on another branch and not in the candidate's base yet. */
 function blockersOnOtherBranch(
   pass: AdmissionPass,
   blockers: readonly IssueBlocker[],
-  base: { branch: string | null; own: string | null },
+  base: CandidateBase,
   facts: AdmissionFacts,
 ): Decided<Set<number>> {
   const elsewhere = new Set<number>();
-  if (!base.branch) return elsewhere;
+  const branch = base.branch;
+  if (!branch) return elsewhere;
   for (const blocker of blockers) {
-    if (blocker.repo !== pass.repo) continue;
-    // `runs` is newest first: the blocker's latest run.
-    const run = pass.runs.find((one) => one.issueNumber === blocker.number);
-    // A run from before runs recorded a base ran on the factory's own branch.
-    const ranOn = run ? (run.baseBranch ?? base.own) : null;
-    if (!run || !ranOn || ranOn === base.branch) continue;
-    if (run.state !== 'merged') {
-      elsewhere.add(blocker.number);
-      continue;
-    }
-    const contained = facts.mergeIn.get(mergeInKey(run.id, base.branch));
-    if (contained === undefined) {
-      return { need: { fact: 'merge-in', run, branch: base.branch } };
-    }
-    if (!contained) elsewhere.add(blocker.number);
+    const away = blockerElsewhere(pass, blocker, { ...base, branch }, facts);
+    if (needs(away)) return away;
+    if (away) elsewhere.add(blocker.number);
   }
   return elsewhere;
 }
 
 /**
- * Why `issue` must wait for its blockers, or null when it may start. The cycle
- * check follows the unfinished blockers that are themselves waiting in the
- * queue.
+ * The unfinished same-repository blocker edges from `issue` through the
+ * issues waiting in the queue, each issue's blockers read once: what the
+ * cycle check walks.
  */
-function blockedReason(
+function queueGraphOf(
   pass: AdmissionPass,
   issue: number,
-  base: { branch: string | null; own: string | null },
+  otherBranch: ReadonlySet<number>,
   facts: AdmissionFacts,
-): Decided<FactoryWaitReason | null> {
-  if (!facts.blockers.has(issue)) return { need: { fact: 'blockers', issue } };
-  const blockers = facts.blockers.get(issue) ?? null;
-  const otherBranch = blockersOnOtherBranch(pass, blockers ?? [], base, facts);
-  if (needs(otherBranch)) return otherBranch;
+): Decided<Map<number, number[]>> {
   const graph = new Map<number, number[]>();
   const pending = [issue];
   while (pending.length > 0) {
@@ -228,17 +228,27 @@ function blockedReason(
     if (graph.has(next)) continue;
     if (!facts.blockers.has(next)) return { need: { fact: 'blockers', issue: next } };
     const own = facts.blockers.get(next) ?? null;
-    const edges = own
-      ? unfinishedBlockers(
-          pass.repo,
-          own,
-          pass.latestRuns,
-          next === issue ? otherBranch : undefined,
-        ).sameRepo
-      : [];
+    const away = next === issue ? otherBranch : undefined;
+    const edges = own ? unfinishedBlockers(pass.repo, own, pass.latestRuns, away).sameRepo : [];
     graph.set(next, edges);
     pending.push(...edges.filter((n) => pass.queued.has(n) && !graph.has(n)));
   }
+  return graph;
+}
+
+/** Why `issue` must wait for its blockers, or null when it may start. */
+function blockedReason(
+  pass: AdmissionPass,
+  issue: number,
+  base: CandidateBase,
+  facts: AdmissionFacts,
+): Decided<FactoryWaitReason | null> {
+  if (!facts.blockers.has(issue)) return { need: { fact: 'blockers', issue } };
+  const blockers = facts.blockers.get(issue) ?? null;
+  const otherBranch = blockersOnOtherBranch(pass, blockers ?? [], base, facts);
+  if (needs(otherBranch)) return otherBranch;
+  const graph = queueGraphOf(pass, issue, otherBranch, facts);
+  if (needs(graph)) return graph;
   return waitReasonFor({
     repo: pass.repo,
     issue,
@@ -248,6 +258,82 @@ function blockedReason(
     queueGraph: graph,
     otherBranch,
   });
+}
+
+/** One step of the decision: the fact it needs, the verdict that ends it, or what the next step uses. */
+type Step<T> = { need: AdmissionNeed } | { verdict: QueuedRunVerdict } | { next: T };
+
+const ended = (step: { need: AdmissionNeed } | { verdict: QueuedRunVerdict }) =>
+  'need' in step ? step : step.verdict;
+
+/** Its flow must be proof-ready: one with no proof rules could never merge. */
+function proofStep(pass: AdmissionPass, run: FactoryRunView, facts: AdmissionFacts): Step<null> {
+  const flowName = run.flowName ?? pass.factory.flowName;
+  const ready = facts.proofReady.get(flowName);
+  if (ready === undefined) return { need: { fact: 'proof-ready', flowName } };
+  if (ready) return { next: null };
+  return {
+    verdict: {
+      kind: 'wait',
+      waitReason: { kind: 'proof-not-configured', blockers: [] },
+      factoryBlocked: proofNotConfigured(flowName),
+    },
+  };
+}
+
+/** Its issue, open: one closed since it was sent leaves the queue even while something blocks it. */
+function issueStep(
+  run: FactoryRunView & { issueNumber: number },
+  facts: AdmissionFacts,
+): Step<FactoryIssueDetail> {
+  const issue = facts.issues.get(run.issueNumber);
+  if (issue === undefined) {
+    return { need: { fact: 'issue', issue: run.issueNumber, runId: run.id } };
+  }
+  if (issue === 'unreadable') return { verdict: { kind: 'skip' } };
+  if (issue.state === 'closed') return { verdict: { kind: 'drop' } };
+  return { next: issue };
+}
+
+/**
+ * Where it runs, before anything else holds it: a label that names no usable
+ * lane is for a person to fix, whatever its blockers are; a sentinel incident
+ * on its base branch holds only runs targeting it (D6). Only a lane's issue
+ * can be blocked from another branch by an older run, so only it needs the
+ * factory's own branch.
+ */
+function baseStep(
+  pass: AdmissionPass,
+  run: FactoryRunView,
+  issue: FactoryIssueDetail,
+  facts: AdmissionFacts,
+): Step<{ base: AdmissionBase; own: string | null }> {
+  const base = facts.bases.get(run.id);
+  if (base === undefined) return { need: { fact: 'base', run, issue } };
+  if ('wait' in base) return { verdict: { kind: 'wait', waitReason: base.wait } };
+  if (base.branch && pass.incidents.has(base.branch)) {
+    return { verdict: { kind: 'wait', waitReason: baseIncident(base.branch) } };
+  }
+  if (!base.lane) return { next: { base, own: base.branch } };
+  if (facts.ownBranch === undefined) return { need: { fact: 'own-branch' } };
+  return { next: { base, own: facts.ownBranch } };
+}
+
+/** Its blockers finished (or one to stack on), and its likely paths free. */
+function holdStep(
+  pass: AdmissionPass,
+  run: FactoryRunView,
+  issue: number,
+  where: { base: AdmissionBase; own: string | null },
+  facts: AdmissionFacts,
+): Decided<QueuedRunVerdict> {
+  const { base, own } = where;
+  const blocked = blockedReason(pass, issue, { branch: base.branch, own }, facts);
+  if (needs(blocked)) return blocked;
+  const stackedOn = stackTarget(dependenciesOf(pass.factory, run), pass, blocked);
+  const reason = (stackedOn ? null : blocked) ?? pathsHeld(pass, run, stackedOn);
+  if (reason) return { kind: 'wait', waitReason: reason };
+  return { kind: 'start', base, stackedOn, waitReason: null };
 }
 
 /**
@@ -261,50 +347,15 @@ export function decideQueuedRun(
   run: FactoryRunView,
   facts: AdmissionFacts,
 ): Decided<QueuedRunVerdict> {
-  if (run.issueNumber === null) return decideTriggerRun(pass, run, facts);
-
-  const flowName = run.flowName ?? pass.factory.flowName;
-  const ready = facts.proofReady.get(flowName);
-  if (ready === undefined) return { need: { fact: 'proof-ready', flowName } };
-  if (!ready) {
-    return {
-      kind: 'wait',
-      waitReason: { kind: 'proof-not-configured', blockers: [] },
-      factoryBlocked: proofNotConfigured(flowName),
-    };
-  }
-
-  // The issue first: one closed since it was sent leaves the queue even while
-  // something still blocks it.
-  const issue = facts.issues.get(run.issueNumber);
-  if (issue === undefined) {
-    return { need: { fact: 'issue', issue: run.issueNumber, runId: run.id } };
-  }
-  if (issue === 'unreadable') return { kind: 'skip' };
-  if (issue.state === 'closed') return { kind: 'drop' };
-
-  // Where it runs, before anything else holds it: a label that names no usable
-  // lane is for a person to fix, whatever its blockers are.
-  const base = facts.bases.get(run.id);
-  if (base === undefined) return { need: { fact: 'base', run, issue } };
-  if ('wait' in base) return { kind: 'wait', waitReason: base.wait };
-  // A sentinel incident on this base branch holds only runs targeting it (D6).
-  if (base.branch && pass.incidents.has(base.branch)) {
-    return { kind: 'wait', waitReason: baseIncident(base.branch) };
-  }
-
-  // Only a lane's issue can be blocked from another branch by an older run.
-  let own = base.branch;
-  if (base.lane) {
-    if (facts.ownBranch === undefined) return { need: { fact: 'own-branch' } };
-    own = facts.ownBranch;
-  }
-  const blocked = blockedReason(pass, issue.number, { branch: base.branch, own }, facts);
-  if (needs(blocked)) return blocked;
-  const stackedOn = stackTarget(dependenciesOf(pass.factory, run), pass, blocked);
-  const reason = (stackedOn ? null : blocked) ?? pathsHeld(pass, run, stackedOn);
-  if (reason) return { kind: 'wait', waitReason: reason };
-  return { kind: 'start', base, stackedOn, waitReason: null };
+  const { issueNumber } = run;
+  if (issueNumber === null) return decideTriggerRun(pass, run, facts);
+  const proof = proofStep(pass, run, facts);
+  if (!('next' in proof)) return ended(proof);
+  const issue = issueStep({ ...run, issueNumber }, facts);
+  if (!('next' in issue)) return ended(issue);
+  const where = baseStep(pass, run, issue.next, facts);
+  if (!('next' in where)) return ended(where);
+  return holdStep(pass, run, issue.next.number, where.next, facts);
 }
 
 /**

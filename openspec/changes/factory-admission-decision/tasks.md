@@ -27,5 +27,5 @@
 
 ## 5. Step 2: the tests move (D9)
 
-- [ ] 5.1 Check each candidate watcher test of D9 against decision 11, move those that qualify to `factory-admission.test.ts` as table cases and delete them from `factory-watcher.test.ts`, keeping one watcher wiring test per verdict kind (start, wait, drop, skip); verify both suites pass and the commit message lists the moved pairs and the candidates kept, with why
-- [ ] 5.2 Update `openwiki/architecture/issue-factory.md` (the watcher instance, run control's engine) and commit step 2; verify `bun run lint`, `bun run typecheck`, the server factory test suites and `bunx fallow audit`
+- [x] 5.1 Check each candidate watcher test of D9 against decision 11, move those that qualify to `factory-admission.test.ts` as table cases and delete them from `factory-watcher.test.ts`, keeping one watcher wiring test per verdict kind (start, wait, drop, skip); verify both suites pass and the commit message lists the moved pairs and the candidates kept, with why
+- [x] 5.2 Update `openwiki/architecture/issue-factory.md` (the watcher instance, run control's engine) and commit step 2; verify `bun run lint`, `bun run typecheck`, the server factory test suites and `bunx fallow audit`

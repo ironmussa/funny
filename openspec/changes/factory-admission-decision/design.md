@@ -341,6 +341,18 @@ stores what the decision says.
   round with one start fewer; the next round offers the slot to the runs behind, where before the
   same round went on. Same runs, one round later.
 
+### As built (D9, step 2)
+
+Of the candidates, three met decision 11 and moved: "does not take an issue carrying the
+on-hold label" (covered by the labelled-queue table), "merged into the factory's own branch: a
+lane's issue waits for its next sync" and "a blocker still working in another lane is not stacked
+on". The others stay, because each also checks what the watcher reads or writes beside the
+decision: the slot count from the database (`admits at most maxConcurrent`), the failure count
+(`MAX_ATTEMPTS`), the lane reads and writes (`resolveLane`, the branch and row made, the CI
+warning), `merge_sha` read once, the flow file's proof rules and the factory blocker, and the
+sentinel's incident. The `drop` wiring is in `factory-queue.test.ts` already; a `skip` wiring test
+was added there (an unreadable issue stays queued, unchanged, and the next run starts).
+
 ## Risks / Trade-offs
 
 - [The need order drifts from today's reading order] → a test pins the sequence of needs for a

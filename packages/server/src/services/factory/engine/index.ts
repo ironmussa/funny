@@ -32,5 +32,4 @@ export {
   processFactoryEngine,
   rescheduleFactory,
   stopFactoryWatcher,
-  type FactoryEngine,
 } from './factory-watcher.js';

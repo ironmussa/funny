@@ -355,6 +355,38 @@ describe('one queued run', () => {
       expect(asked.some((need) => need.fact === 'merge-in')).toBe(false);
     });
 
+    // Moved from factory-watcher.test.ts.
+    test("merged into the factory's own branch: a lane's issue waits for its next sync", () => {
+      const queued = run();
+      const merged = run({ id: 'blk', issueNumber: 40, state: 'merged', baseBranch: 'dev' });
+      const { verdict } = decide(pass([queued, merged], { dependencies: 'stack' }), queued, {
+        ownBranch: 'dev',
+        bases: { [queued.id]: lane },
+        blockers: { 10: [blocker(40, { open: false })] },
+        mergeIn: { [mergeInKey('blk', 'feature/a')]: false },
+      });
+      expect(verdict).toMatchObject(waits({ kind: 'blocker-on-other-branch', blockers: [40] }));
+    });
+
+    // Moved from factory-watcher.test.ts.
+    test('a blocker still working in another lane is not stacked on', () => {
+      const queued = run();
+      const reviewing = run({
+        id: 'blk',
+        issueNumber: 40,
+        state: 'reviewing',
+        baseBranch: 'feature/b',
+        lane: 'b',
+        prUrl: 'https://github.com/o/r/pull/400',
+      });
+      const { verdict } = decide(pass([queued, reviewing], { dependencies: 'stack' }), queued, {
+        ownBranch: 'dev',
+        bases: { [queued.id]: lane },
+        blockers: { 10: [blocker(40)] },
+      });
+      expect(verdict).toEqual(waits({ kind: 'blocker-on-other-branch', blockers: [40] }));
+    });
+
     test('a blocker from before runs recorded a base counts as on the own branch', () => {
       const queued = run();
       const old = run({ id: 'blk', issueNumber: 7, state: 'merged', baseBranch: null });
@@ -526,6 +558,7 @@ describe('the labelled queue', () => {
     expect(labelledQueueChanges({ waiting: [gone, kept], listed, pageSize: 1 }).drop).toEqual([]);
   });
 
+  // Covers factory-watcher.test.ts "does not take an issue carrying the on-hold label".
   test('candidates are listed issues not waiting and not on hold, in listing order', () => {
     const changes = labelledQueueChanges({
       waiting: [labelled(2)],

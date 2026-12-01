@@ -223,7 +223,7 @@ async function applyVerdict(
   verdict: QueuedRunVerdict,
   reads: AdmissionReads,
 ): Promise<Launch | false | typeof NO_FREE_SLOT> {
-  const { factory, repo } = reads;
+  const { factory } = reads;
   switch (verdict.kind) {
     case 'skip':
       return false;
@@ -231,25 +231,46 @@ async function applyVerdict(
       await dropClosedIssue(w, factory, run);
       return false;
     case 'wait':
-      // The queue shows it on the run too; the next pass clears it once rules exist.
-      if (verdict.factoryBlocked) await reportBlocked(w, factory.id, verdict.factoryBlocked);
-      await noteWaitReason(w, run, verdict.waitReason);
+      await waitVerdict(w, factory, run, verdict);
       return false;
-    case 'start': {
-      if (verdict.waitReason === null) await noteWaitReason(w, run, null);
-      const issue = run.issueNumber === null ? null : reads.facts.issues.get(run.issueNumber);
-      return admitAndStart(
-        w,
-        factory,
-        repo,
-        mode,
-        issue && issue !== 'unreadable' ? issue : null,
-        run,
-        verdict.stackedOn,
-        verdict.base,
-      );
-    }
+    case 'start':
+      return startVerdict(w, mode, run, verdict, reads);
   }
+}
+
+/** Store why a run waits; a flow with no proof rules blocks the whole factory too. */
+async function waitVerdict(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  run: FactoryRunView,
+  verdict: Extract<QueuedRunVerdict, { kind: 'wait' }>,
+): Promise<void> {
+  // The queue shows it on the run too; the next pass clears it once rules exist.
+  if (verdict.factoryBlocked) await reportBlocked(w, factory.id, verdict.factoryBlocked);
+  await noteWaitReason(w, run, verdict.waitReason);
+}
+
+/** Admit a run the decision starts, clearing its wait reason when it had one to clear. */
+async function startVerdict(
+  w: FactoryWatcherContext,
+  mode: LaunchMode,
+  run: FactoryRunView,
+  verdict: Extract<QueuedRunVerdict, { kind: 'start' }>,
+  reads: AdmissionReads,
+): Promise<Launch | false | typeof NO_FREE_SLOT> {
+  if (verdict.waitReason === null) await noteWaitReason(w, run, null);
+  const issue = run.issueNumber === null ? undefined : reads.facts.issues.get(run.issueNumber);
+  const open = issue === undefined || issue === 'unreadable' ? null : issue;
+  return admitAndStart(
+    w,
+    reads.factory,
+    reads.repo,
+    mode,
+    open,
+    run,
+    verdict.stackedOn,
+    verdict.base,
+  );
 }
 
 /** An issue's blockers (null: unreadable). */

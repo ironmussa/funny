@@ -109,7 +109,7 @@ import {
   type LaunchMode,
 } from './factory-watcher-state.js';
 
-export { MAX_ATTEMPTS, pathsHeld, stackTarget } from '../admission/index.js';
+export { MAX_ATTEMPTS } from '../admission/index.js';
 export type {
   CreatePoll,
   FactoryEngine,

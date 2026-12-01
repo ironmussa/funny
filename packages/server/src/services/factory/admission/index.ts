@@ -7,14 +7,12 @@ export {
   admissionPass,
   decideQueuedRun,
   mergeInKey,
-  NO_ADMISSION_FACTS,
   planAdmissionRound,
   proofNotConfigured,
   type AdmissionBase,
   type AdmissionFacts,
   type AdmissionNeed,
   type AdmissionPass,
-  type AdmissionRound,
   type QueuedRunVerdict,
 } from './factory-admission.js';
 export {
@@ -23,14 +21,7 @@ export {
   pathsHeld,
   stackTarget,
 } from './factory-admission-holds.js';
-export {
-  inCycle,
-  sameWaitReason,
-  unfinishedBlockers,
-  waitReasonFor,
-  type BlockerInput,
-  type LatestRunState,
-} from './factory-dependencies.js';
+export { inCycle, sameWaitReason, waitReasonFor } from './factory-dependencies.js';
 export {
   labelledQueueChanges,
   labelledRunsOutOfAutomaticMode,

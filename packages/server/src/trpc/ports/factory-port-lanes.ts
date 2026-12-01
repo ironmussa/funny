@@ -18,7 +18,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { audit } from '../../lib/audit.js';
 import { log } from '../../lib/logger.js';
 import { serverActivities } from '../../services/activities/server-activities.js';
-import { factoryGithubPort, pokeFactory } from '../../services/factory/engine/index.js';
+import { processFactoryEngine } from '../../services/factory/engine/index.js';
 import type { FactoryGithubPort } from '../../services/factory/github/index.js';
 import {
   checkLaneNow,
@@ -177,9 +177,9 @@ export function lanePortMethods(
   FactoryPort,
   'lanes' | 'queueLanes' | 'removeLane' | 'syncLane' | 'finishLane' | 'setLaneBranches'
 > {
-  const getGithub = overrides.github ?? factoryGithubPort;
+  const getGithub = overrides.github ?? (() => processFactoryEngine.github());
   const lanesRepo = overrides.lanes ?? createFactoryLanesRepository();
-  const wake = overrides.wake ?? pokeFactory;
+  const wake = overrides.wake ?? ((factoryId: string) => processFactoryEngine.poke(factoryId));
 
   return {
     async lanes(userId, projectId) {

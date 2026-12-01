@@ -295,6 +295,15 @@ engine too, with the same default. `factory-queue.ts` passes its own `control` t
 The seven exported accessor functions of `factory-watcher.ts` are deleted once nothing calls
 them; `processFactoryEngine` is their one replacement.
 
+**As built.** `createFactoryRunControl(runs, engine)` takes the engine as a second positional
+argument (default `processFactoryEngine`), so its three callers that pass `runs` alone did not
+change; `main.ts` needed no change. `releaseStoppedIssue(run, engine)` and
+`onFactoryThreadTerminal(threadId, status, engine)` take it last with the same default. The
+queue (`createFactoryQueue({ engine })`), the flow setup (`factory-flow-setup-live.ts`) and the
+lanes port (`trpc/ports/factory-port-lanes.ts`) used the same accessors and now read
+`processFactoryEngine` (or the queue's `engine`). The seven accessor exports are gone;
+`factory-watcher.ts` exports `FactoryEngine` and `processFactoryEngine` instead.
+
 ### D9. The tests
 
 `factory-admission.test.ts` builds a pass from plain run objects and fills `AdmissionFacts` by

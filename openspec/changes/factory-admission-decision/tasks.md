@@ -21,9 +21,9 @@
 
 ## 4. Step 2: run control's engine (D8)
 
-- [ ] 4.1 Add the `FactoryEngine` interface and `processFactoryEngine` (forwarding to the current watcher, `null` / no-op when none runs); verify with a test that a stopped watcher's engine answers `null` for the GitHub port and the runner ports
-- [ ] 4.2 Make `createFactoryRunControl({ runs, engine })`, `releaseStoppedIssue` and `onFactoryThreadTerminal` take the engine (default `processFactoryEngine`) and replace the accessor calls; update `main.ts`, `trpc/ports/factory.ts` and `factory-queue.ts`; delete the accessor functions of `factory-watcher.ts` nothing calls; verify `bun run typecheck` and the watcher's operator-control tests pass
-- [ ] 4.3 Add run control tests with a fake engine and no watcher (hold relabels the issue, release relabels back, stop stops the flow, a stopped watcher leaves the issue's labels alone); verify they pass without `startFactoryWatcher`
+- [x] 4.1 Add the `FactoryEngine` interface and `processFactoryEngine` (forwarding to the current watcher, `null` / no-op when none runs); verify with a test that a stopped watcher's engine answers `null` for the GitHub port and the runner ports
+- [x] 4.2 Make `createFactoryRunControl({ runs, engine })`, `releaseStoppedIssue` and `onFactoryThreadTerminal` take the engine (default `processFactoryEngine`) and replace the accessor calls; update `main.ts`, `trpc/ports/factory.ts` and `factory-queue.ts`; delete the accessor functions of `factory-watcher.ts` nothing calls; verify `bun run typecheck` and the watcher's operator-control tests pass
+- [x] 4.3 Add run control tests with a fake engine and no watcher (hold relabels the issue, release relabels back, stop stops the flow, a stopped watcher leaves the issue's labels alone); verify they pass without `startFactoryWatcher`
 
 ## 5. Step 2: the tests move (D9)
 

@@ -35,7 +35,6 @@ import { log } from '../../../lib/logger.js';
 import { projectRole } from '../../../lib/server-authorizer.js';
 import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { serverActivities } from '../../activities/server-activities.js';
-import { type RunnerPorts } from '../../runner-thread-launcher.js';
 import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
 import { sendPush } from '../../web-push.js';
 import {
@@ -44,7 +43,7 @@ import {
   leaseHolders,
   putLease,
 } from '../../workflow-engine/lease-store.js';
-import { type FactoryGithubPort, prNumberOf } from '../github/index.js';
+import { prNumberOf } from '../github/index.js';
 import {
   checkLaneConflicts,
   createLaneFinishing,
@@ -83,7 +82,6 @@ import { closeFinishedParents } from './factory-parent-close.js';
 import { sentinelRoleThreads } from './factory-role-threads.js';
 import { createSpecHost } from './factory-spec-host.js';
 import {
-  type BrowserEventsPort,
   cleanupFactoryWorktrees,
   cancelRegressionProofOnRunner,
   pollRegressionProofOnRunner,
@@ -104,13 +102,20 @@ import {
   reportBlocked,
   type CreatePoll,
   type FactoryProofService,
+  type FactoryEngine,
+  type FactoryTarget,
   type FactoryWatcherContext,
   type FactoryWatcherDeps,
   type LaunchMode,
 } from './factory-watcher-state.js';
 
 export { MAX_ATTEMPTS, pathsHeld, stackTarget } from '../admission/index.js';
-export type { CreatePoll, FactoryWatcherDeps } from './factory-watcher-state.js';
+export type {
+  CreatePoll,
+  FactoryEngine,
+  FactoryTarget,
+  FactoryWatcherDeps,
+} from './factory-watcher-state.js';
 
 /** How often each factory polls GitHub while the server is up. */
 const POLL_INTERVAL_MS = 60 * 1000;
@@ -281,7 +286,7 @@ export function scheduledFactoryCount(): number {
  * Look at a factory now instead of at its next poll, scheduling it if it was
  * not polled (a paused factory whose run was retried or taken over).
  */
-export async function pokeFactory(id: string): Promise<void> {
+async function pokeFactory(id: string): Promise<void> {
   const w = current;
   if (!w) return;
   if (!w.jobs.has(id)) {
@@ -292,19 +297,12 @@ export async function pokeFactory(id: string): Promise<void> {
   await tick(w, id);
 }
 
-/** Stop driving a run's flow in this process (the run was stopped). */
-export function stopFactoryFlow(runId: string): void {
-  current?.flows.stop(runId);
-}
-
 /**
  * A member splits `run`, parked because its issue is too large: open the
  * parts triage proposed as issues of the factory's repository, as the
  * enabler (see `splitParked`). The issues opened, or why nothing was.
  */
-export async function splitParkedFactoryRun(
-  run: FactoryRunView,
-): Promise<Result<number[], string>> {
+async function splitParkedFactoryRun(run: FactoryRunView): Promise<Result<number[], string>> {
   const w = current;
   if (!w) return err('The issue factory is not running on this server.');
   if (run.issueNumber === null) return err('The run has no issue to split.');
@@ -324,16 +322,6 @@ export async function splitParkedFactoryRun(
     issue: issue.value,
     run,
   });
-}
-
-/** The runner ports the watcher acts through, while it runs. */
-export function factoryRunnerPorts(): RunnerPorts | null {
-  return current?.deps.ports ?? null;
-}
-
-/** Where the watcher tells the enabler's browsers about changed threads, while it runs. */
-export function factoryBrowserEvents(): BrowserEventsPort | undefined {
-  return current?.deps.browserEvents;
 }
 
 function schedule(w: FactoryWatcherContext, factory: WatchedFactory): void {
@@ -821,9 +809,6 @@ async function hasWork(w: FactoryWatcherContext, factory: WatchedFactory): Promi
   return awaiting.isErr() || awaiting.value.length > 0;
 }
 
-/** Where a factory's runs execute now, or why they cannot. */
-export type FactoryTarget = { mode: LaunchMode; repo: string } | { reason: string };
-
 /**
  * Where the factory's runs execute: the enabler's runtime and the project's
  * repository, or why it cannot run now. A sandbox runtime runs its threads in
@@ -868,15 +853,6 @@ async function resolveTarget(
   return target;
 }
 
-/**
- * Where a factory's runs would execute right now, checked live (a send must not
- * trust a `blockedReason` up to a poll old). Null when the watcher is not
- * running in this process.
- */
-export async function checkFactoryTarget(factory: WatchedFactory): Promise<FactoryTarget | null> {
-  return current ? targetOf(current, factory) : null;
-}
-
 /** `closeSupersededFor` for a run of any factory: its factory and, unless given, its repository. */
 async function closeSupersededOf(
   w: FactoryWatcherContext,
@@ -890,11 +866,6 @@ async function closeSupersededOf(
   const target = await targetOf(w, factory);
   if ('reason' in target) return;
   return closeSupersededFor(w, factory, target.repo, runId);
-}
-
-/** The GitHub side the watcher reads through, while it runs. */
-export function factoryGithubPort(): FactoryGithubPort | null {
-  return current?.deps.github ?? null;
 }
 
 /**
@@ -1011,3 +982,14 @@ async function resolveMode(
   if (runtime === 'local') return 'worktree';
   return runtime === 'sandbox' && !w.deps.launchSandbox ? null : runtime;
 }
+
+/** The engine of the watcher running in this process: it holds nothing of its own. */
+export const processFactoryEngine: FactoryEngine = {
+  github: () => current?.deps.github ?? null,
+  runnerPorts: () => current?.deps.ports ?? null,
+  browserEvents: () => current?.deps.browserEvents,
+  stopFlow: (runId) => current?.flows.stop(runId),
+  poke: pokeFactory,
+  splitParked: splitParkedFactoryRun,
+  checkTarget: async (factory) => (current ? targetOf(current, factory) : null),
+};

@@ -169,6 +169,41 @@ export interface FactoryWatcherContext {
 /** The thread modes phase 2 can launch. */
 export type LaunchMode = FactoryThreadMode;
 
+/** Where a factory's runs execute now, or why they cannot. */
+export type FactoryTarget = { mode: LaunchMode; repo: string } | { reason: string };
+
+/**
+ * What the factory's run control, queue and flow setup act through: the
+ * running watcher's ports and controls (openspec factory-admission-decision,
+ * D8). Each answers as "not running" when no watcher runs in this process.
+ */
+export interface FactoryEngine {
+  /** The GitHub side the watcher reads through. */
+  github(): FactoryGithubPort | null;
+  /** The runner ports the watcher acts through. */
+  runnerPorts(): RunnerPorts | null;
+  /** Where the watcher tells the enabler's browsers about changed threads. */
+  browserEvents(): BrowserEventsPort | undefined;
+  /** Stop driving a run's flow in this process (the run was stopped). */
+  stopFlow(runId: string): void;
+  /**
+   * Look at a factory now instead of at its next poll, scheduling it if it was
+   * not polled (a paused factory whose run was retried or taken over).
+   */
+  poke(factoryId: string): Promise<void>;
+  /**
+   * A member splits `run`, parked because its issue is too large: open the
+   * parts triage proposed as issues, as the enabler. The issues opened, or why
+   * nothing was.
+   */
+  splitParked(run: FactoryRunView): Promise<Result<number[], string>>;
+  /**
+   * Where a factory's runs would execute right now, checked live (a send must
+   * not trust a `blockedReason` up to a poll old). Null when no watcher runs.
+   */
+  checkTarget(factory: WatchedFactory): Promise<FactoryTarget | null>;
+}
+
 /** Record why the factory cannot make progress (null: it can), when it changed. */
 export async function reportBlocked(
   w: Pick<FactoryWatcherContext, 'blockedReasons'>,

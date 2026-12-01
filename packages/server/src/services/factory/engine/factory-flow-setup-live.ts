@@ -20,7 +20,7 @@ import {
   type FlowSetupRepoReader,
 } from '../flow-setup/index.js';
 import { createFactorySettingsService } from '../settings/index.js';
-import { factoryGithubPort, factoryRunnerPorts } from './factory-watcher.js';
+import { processFactoryEngine } from './factory-watcher.js';
 
 let liveService: FactoryFlowSetupService | null = null;
 
@@ -44,7 +44,7 @@ function unavailableRunnerClient(): FactoryFlowSetupRunnerClient {
 
 function dynamicRunnerClient(): FactoryFlowSetupRunnerClient {
   const client = () => {
-    const ports = factoryRunnerPorts();
+    const ports = processFactoryEngine.runnerPorts();
     return ports ? createFactoryFlowSetupRunnerClient(ports) : unavailableRunnerClient();
   };
   return {
@@ -66,7 +66,7 @@ function createLiveService(): FactoryFlowSetupService {
     repo: repos.factoryFlowSetups(),
     runner: dynamicRunnerClient(),
     launchThread: async (input) => {
-      const ports = factoryRunnerPorts();
+      const ports = processFactoryEngine.runnerPorts();
       if (!ports) {
         return err({
           kind: 'runner-unavailable',
@@ -77,7 +77,7 @@ function createLiveService(): FactoryFlowSetupService {
       return startThreadOnRunner(input, ports);
     },
     cleanupWorkspace: async (req) => {
-      const ports = factoryRunnerPorts();
+      const ports = processFactoryEngine.runnerPorts();
       if (!ports) return;
       await requestThreadWorkspaceCleanup(ports, {
         userId: req.userId,
@@ -97,7 +97,7 @@ function createLiveService(): FactoryFlowSetupService {
       return res.isOk() && res.value?.flowName ? res.value.flowName : 'issue-to-merge';
     },
     repoReader: async (userId, projectId): Promise<FlowSetupRepoReader | null> => {
-      const github = factoryGithubPort();
+      const github = processFactoryEngine.github();
       if (!github) return null;
       const repo = await github.resolveRepo(userId, projectId);
       if (!repo) return null;

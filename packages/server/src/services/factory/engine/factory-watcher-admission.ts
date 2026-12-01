@@ -376,7 +376,7 @@ async function admitQueued(
     // Only a lane's issue can be blocked from another branch by an older run.
     own: base.lane ? await baseBranchFor(factory, repo) : base.branch,
   });
-  const stackedOn = stackTarget(factory, ctx, blocked);
+  const stackedOn = stackTarget(dependenciesOf(factory, run), ctx, blocked);
   const reason = (stackedOn ? null : blocked) ?? pathsHeld(ctx, run, stackedOn);
   await noteWaitReason(run, reason);
   if (reason) return false;
@@ -602,6 +602,14 @@ export function stackTarget(
   const blocker = ctx.runs.find((run) => run.issueNumber === issueNumber);
   if (!blocker?.prUrl || !STACKABLE_STATES.has(blocker.state)) return null;
   return { runId: blocker.id, issueNumber, branch: factoryRunBranch(blocker), retargeted: false };
+}
+
+/** Whether a run waits for its blockers or stacks: what its send chose, else the factory's setting. */
+export function dependenciesOf(
+  factory: Pick<WatchedFactory, 'dependencies'>,
+  run: Pick<FactoryRunView, 'requestedRoute'>,
+): Pick<WatchedFactory, 'dependencies'> {
+  return { dependencies: run.requestedRoute?.dependencies ?? factory.dependencies };
 }
 
 /** A blocker's run a later issue may stack on: its pull request is open and still worked on. */

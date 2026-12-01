@@ -28,6 +28,7 @@ import { isString } from '../../../lib/value-guards.js';
 import { createFactoryBranchReads } from './factory-branch-reads.js';
 import type { FactoryIssueText } from './factory-issue-text.js';
 import { createFactoryLanePicks } from './factory-lane-picks.js';
+import { createFactoryLaneReportReads } from './factory-lane-report-reads.js';
 
 /** An issue as the factory admits it (`FactoryIssue`), with what a send checks. */
 export interface RepoIssue {
@@ -153,10 +154,11 @@ export function createFactoryRepoReads(
 
     /**
      * Whether `branch` has commits that the branch the factory merges into
-     * does not; a branch that does not exist on GitHub has none.
+     * does not (or that `against` does not, when given); a branch that does
+     * not exist on GitHub has none.
      */
-    branchAhead(branch: string): ResultAsync<boolean, GithubCallError> {
-      return mergeTarget()
+    branchAhead(branch: string, against?: string): ResultAsync<boolean, GithubCallError> {
+      return (against ? okAsync(against) : mergeTarget())
         .andThen((base) => createRepoCheckOps(github).isBranchAhead(repo, base, branch))
         .map((compare) => compare.ahead);
     },
@@ -171,6 +173,7 @@ export function createFactoryRepoReads(
 
     ...createFactoryBranchReads(repo, github, mergeTarget),
     ...createFactoryLanePicks(repo, github),
+    ...createFactoryLaneReportReads(repo, github),
 
     /** The commit a branch is at, and the verdict of its checks. */
     branchState(branch: string): ResultAsync<{ sha: string; ci: CiState }, GithubCallError> {

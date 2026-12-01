@@ -82,8 +82,9 @@ describe('Worktrees sidebar', () => {
     context.viewerReadOnly = true;
     renderWithProviders(<WorktreesPanel />);
     await screen.findByText('feature/test');
-    // Refreshing only reads, so it stays; creating and removing worktrees do not.
-    const buttons = screen.queryAllByRole('button');
+    // Refreshing and filtering only read, so they stay; creating and removing worktrees do not.
+    const searchBar = screen.getByTestId('worktree-settings-search-bar');
+    const buttons = screen.queryAllByRole('button').filter((button) => !searchBar.contains(button));
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toHaveAttribute('data-testid', 'worktree-settings-refresh');
   });
@@ -172,6 +173,34 @@ describe('Worktrees sidebar', () => {
     view.rerender(<WorktreesPanel />);
     expect(screen.queryByTestId('worktree-row-main')).not.toHaveAttribute('data-active');
     expect(screen.getByTestId('worktree-row-feature/test')).not.toHaveAttribute('data-active');
+  });
+
+  test("the filter marks the match in a worktree thread's title and branch", async () => {
+    seedProjectThreads({
+      p2: [
+        buildThread({
+          id: 't-wt',
+          projectId: 'p2',
+          title: 'mover comment y share',
+          status: 'stopped',
+          branch: 'feature/test',
+          worktreePath: '/second/feature',
+        }),
+      ],
+    });
+    renderWithProviders(<WorktreesPanel />);
+    const item = await screen.findByTestId('thread-item-t-wt');
+    const input = screen.getByTestId('worktree-settings-search-input');
+
+    fireEvent.change(input, { target: { value: 'COMMENT' } });
+    const titleMarks = within(item).getAllByText('comment');
+    expect(titleMarks.some((el) => el.tagName === 'MARK')).toBe(true);
+
+    fireEvent.change(input, { target: { value: 'test' } });
+    const powerline = within(screen.getByTestId('thread-item-t-wt')).getByTestId(
+      'thread-powerline-t-wt',
+    );
+    expect(powerline.querySelector('mark')).toHaveTextContent('test');
   });
 
   test("draws a worktree's thread with the sidebar's own row", async () => {

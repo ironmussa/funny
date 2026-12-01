@@ -47,7 +47,7 @@ import {
 export interface FinishLaneDeps {
   github: Pick<
     FactoryGithubPort,
-    'resolveRepo' | 'defaultBranch' | 'laneBranches' | 'pullRequests'
+    'resolveRepo' | 'defaultBranch' | 'laneBranches' | 'laneReports' | 'pullRequests'
   >;
   lanes: Pick<
     FactoryLanesRepository,
@@ -212,7 +212,12 @@ export function createLaneFinish(deps: FinishLaneDeps) {
     if ('error' in head) return head;
     if ('handed' in head) return head.handed;
     const opened = await openFinishPullRequest(
-      { lanes: deps.lanes, branches, activities: deps.activities },
+      {
+        lanes: deps.lanes,
+        branches,
+        reports: deps.github.laneReports?.(reader),
+        activities: deps.activities,
+      },
       { reader },
       lane,
       head.head,

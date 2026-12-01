@@ -50,6 +50,8 @@ export interface ThreadPowerlineProps {
    * (e.g. open the review pane from the prompt footer). Omit to keep it passive.
    */
   onDiffStatsClick?: () => void;
+  /** A list filter's query: the matching part of each segment is marked. */
+  query?: string;
   'data-testid'?: string;
 }
 
@@ -73,6 +75,7 @@ export function ThreadPowerline({
   showTooltips = true,
   className,
   onDiffStatsClick,
+  query,
   ...props
 }: ThreadPowerlineProps) {
   const { t } = useTranslation();
@@ -159,6 +162,7 @@ export function ThreadPowerline({
           size="sm"
           variant={variant}
           tooltips={showTooltips}
+          query={query}
           className="min-w-0 shrink"
           data-testid={props['data-testid']}
         />

@@ -260,6 +260,17 @@ interface FlowInputs {
 }
 
 /**
+ * The branch a send chose for its run to start from, when it is not the one
+ * the run merges into; null otherwise. A lane's run starts from its lane.
+ */
+export function startBranchOf(
+  run: Pick<FactoryRunView, 'lane' | 'baseBranch' | 'requestedRoute'>,
+): string | null {
+  const start = run.requestedRoute?.startBranch;
+  return !start || run.lane || start === run.baseBranch ? null : start;
+}
+
+/**
  * The flow's inputs for a run: the issue's for an issue run, what its trigger
  * recorded otherwise, then the factory's own, which always win.
  */
@@ -269,8 +280,9 @@ export function flowInputsOf(
     run: Pick<FactoryRunView, 'inputs'> & Partial<Pick<FactoryRunView, 'spec'>>;
   },
   // What the host's concurrency groups are named by (the merge lane, stage limits),
-  // and a stacked run's blocker branch (empty otherwise).
-  at: { branch: string; baseBranch: string; stackBranch?: string },
+  // a stacked run's blocker branch, and the branch a send chose to start from
+  // (both empty otherwise).
+  at: { branch: string; baseBranch: string; stackBranch?: string; startBranch?: string },
 ): FlowInputs {
   const subject = job.issue
     ? {
@@ -286,6 +298,7 @@ export function flowInputsOf(
     base_branch: at.baseBranch,
     factory_id: job.factory.id,
     stack_branch: at.stackBranch ?? '',
+    start_branch: at.startBranch ?? '',
     ...specInputsOf(job),
   };
 }

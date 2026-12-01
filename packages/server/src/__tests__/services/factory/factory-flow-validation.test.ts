@@ -353,6 +353,7 @@ nodes:
       base_branch: 'main',
       factory_id: 'f1',
       stack_branch: '',
+      start_branch: '',
       spec: '',
       spec_commit_path: '',
     });
@@ -395,6 +396,7 @@ nodes:
       branch: 'factory/issue-12',
       base_branch: 'main',
       stack_branch: '',
+      start_branch: '',
     };
     const withSpec = interpolate(template, {
       ...base,
@@ -428,6 +430,7 @@ nodes:
       base_branch: 'main',
       factory_id: 'f1',
       stack_branch: '',
+      start_branch: '',
       spec: '',
       spec_commit_path: '',
     });

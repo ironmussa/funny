@@ -3,7 +3,12 @@
  * factory-lanes, D13): the rows that choose the branches of one send, the
  * route the send asks for, and the summary of what the send will do.
  */
-import type { FactoryLane, FactoryRunRoute } from '@funny/shared/contracts/factory';
+import type {
+  FactoryDependencies,
+  FactoryLane,
+  FactoryRunRoute,
+} from '@funny/shared/contracts/factory';
+import type { TFunction } from 'i18next';
 import { Info } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -89,10 +94,27 @@ function RouteBranchPicker({
   );
 }
 
-/** The branches the dialog shows: '' is the repository default / "same as Starts from". */
+/**
+ * The branches the dialog shows: '' is the repository default / "same as
+ * Starts from". `start` is for a send without a lane: the branch its issues
+ * start from, '' when that is the one they merge into.
+ */
 export interface RouteChoice {
   base: string;
   finish: string;
+  start?: string;
+  /** Issues whose blocker is in flight: wait for it, or start on its branch. Absent: the settings'. */
+  dependencies?: FactoryDependencies;
+}
+
+/** The branch a send without a lane starts from, when it is not the one it merges into. */
+export function sendStartOf(
+  choice: RouteChoice,
+  inLane: boolean,
+  defaultBranch: string | undefined,
+): string | null {
+  const start = choice.start ?? '';
+  return inLane || !start || start === (choice.base || defaultBranch) ? null : start;
 }
 
 /**
@@ -110,7 +132,10 @@ export function sendRouteOf(
 ): FactoryRunRoute | undefined {
   const base = choice.base || defaultBranch;
   const baseBranch = choice.base !== settings.baseBranch ? base : undefined;
-  if (newLane === null) return baseBranch ? { baseBranch } : undefined;
+  if (newLane === null) {
+    const startBranch = sendStartOf(choice, false, defaultBranch) ?? undefined;
+    return baseBranch || startBranch ? { baseBranch, startBranch } : undefined;
+  }
   const finishBranch =
     choice.finish !== settings.laneFinishBranch ? choice.finish || base : undefined;
   return baseBranch || finishBranch
@@ -118,16 +143,97 @@ export function sendRouteOf(
     : undefined;
 }
 
+/**
+ * The route with the send's choice for blockers in flight added, when it
+ * differs from the factory's setting. It applies to a lane that exists too,
+ * whose branches the send does not name.
+ */
+export function withDependencies(
+  route: FactoryRunRoute | undefined,
+  choice: RouteChoice,
+  settings: Pick<FactorySettings, 'dependencies'>,
+): FactoryRunRoute | undefined {
+  const dependencies = choice.dependencies ?? settings.dependencies;
+  if (dependencies === settings.dependencies) return route;
+  return { ...route, dependencies };
+}
+
 /** A branch a lane already has: shown, not chosen. */
 function FixedBranch({ branch, fallback }: { branch: string; fallback: string }) {
   return branch ? <BranchBadge branch={branch} /> : <span>{fallback}</span>;
 }
 
+/** How the repository's default branch reads in a picker: named when known. */
+function repoDefaultLabel(t: TFunction, defaultBranch: string | undefined): string {
+  return defaultBranch
+    ? t('factory.routeRepoDefaultNamed', '{{branch}} (repository default)', {
+        branch: defaultBranch,
+      })
+    : t('settings.projectFactoryBaseBranchDefault', 'Repository default');
+}
+
+interface RouteRowProps {
+  projectId: string;
+  choice: RouteChoice;
+  onChoice: (choice: RouteChoice) => void;
+}
+
+/** Without a lane: the branch the issues start from, "Same as Merge into" when empty. */
+function StartRow({ projectId, choice, onChoice }: RouteRowProps) {
+  const { t } = useTranslation();
+  return (
+    <FieldRow
+      label={t('factory.routeStartsFrom', 'Starts from')}
+      testId="issues-factory-route-start"
+    >
+      <RouteBranchPicker
+        projectId={projectId}
+        value={choice.start ?? ''}
+        emptyLabel={t('factory.routeSameAsMerge', 'Same as Merge into')}
+        onChange={(start) => onChoice({ ...choice, start })}
+        testId="issues-factory-route-start-picker"
+      />
+    </FieldRow>
+  );
+}
+
+/** In a lane: where it is finished into; a lane that exists shows its own. */
+function FinishRow({
+  projectId,
+  choice,
+  onChoice,
+  lane,
+  fallbackFinish,
+}: RouteRowProps & { lane: FactoryLane | null; fallbackFinish: string }) {
+  const { t } = useTranslation();
+  const sameAsStart = t('factory.routeSameAsStart', 'Same as Starts from');
+  return (
+    <FieldRow
+      label={t('settings.projectFactoryLaneFinishBranch', 'Finish into')}
+      testId="issues-factory-route-finish"
+    >
+      {lane ? (
+        <FixedBranch branch={lane.finishBranch ?? fallbackFinish} fallback={sameAsStart} />
+      ) : (
+        <RouteBranchPicker
+          projectId={projectId}
+          value={choice.finish}
+          emptyLabel={sameAsStart}
+          onChange={(finish) => onChoice({ ...choice, finish })}
+          testId="issues-factory-route-finish-picker"
+        />
+      )}
+    </FieldRow>
+  );
+}
+
 /**
  * Where the sent issues land (change factory-lanes): without a lane, each
- * pull request merges into "Merge into"; in a lane, into the lane's branch,
+ * pull request merges into "Merge into", from a branch that starts there or
+ * from "Starts from" when the sender names another; in a lane, into the lane's branch,
  * which starts from "Starts from" and goes to "Finish into" when the lane is
- * finished. The branches chosen here are for the issues being sent: a new
+ * finished. The rows read in the order of the route: where the issues start,
+ * the lane, where they land. The branches chosen here are for the issues being sent: a new
  * lane keeps them, and the factory's settings do not change. A lane that
  * exists shows the branches it was made with.
  */
@@ -139,6 +245,7 @@ export function IssuesFactoryRoute({
   choice,
   onChoice,
   defaultBranch,
+  laneRows,
 }: {
   projectId: string;
   settings: FactorySettings;
@@ -149,57 +256,45 @@ export function IssuesFactoryRoute({
   onChoice: (choice: RouteChoice) => void;
   /** The repository's default branch, when known: named instead of "Repository default". */
   defaultBranch: string | undefined;
+  /** The lane choice and its hints, shown between where the issues start and where they land. */
+  laneRows: ReactNode;
 }) {
   const { t } = useTranslation();
-  const repoDefault = defaultBranch
-    ? t('factory.routeRepoDefaultNamed', '{{branch}} (repository default)', {
-        branch: defaultBranch,
-      })
-    : t('settings.projectFactoryBaseBranchDefault', 'Repository default');
-  const sameAsStart = t('factory.routeSameAsStart', 'Same as Starts from');
+  const repoDefault = repoDefaultLabel(t, defaultBranch);
   const laneBase = lane ? (lane.baseBranch ?? settings.baseBranch) : '';
+  const rowProps = { projectId, choice, onChoice };
+  // The branch the pull requests of this send merge into, or the lane starts from.
+  const baseBranch = lane ? (
+    <FixedBranch branch={laneBase} fallback={repoDefault} />
+  ) : (
+    <RouteBranchPicker
+      projectId={projectId}
+      value={choice.base}
+      emptyLabel={repoDefault}
+      onChange={(base) => onChoice({ ...choice, base })}
+      testId="issues-factory-route-base-picker"
+    />
+  );
+  const baseLabel = inLane
+    ? t('factory.routeStartsFrom', 'Starts from')
+    : t('settings.projectFactoryBaseBranch', 'Merge into');
+  const baseRow = (
+    <FieldRow label={baseLabel} testId="issues-factory-route-base">
+      {baseBranch}
+    </FieldRow>
+  );
   return (
     <>
-      <FieldRow
-        label={
-          inLane
-            ? t('factory.routeStartsFrom', 'Starts from')
-            : t('settings.projectFactoryBaseBranch', 'Merge into')
-        }
-        testId="issues-factory-route-base"
-      >
-        {lane ? (
-          <FixedBranch branch={laneBase} fallback={repoDefault} />
-        ) : (
-          <RouteBranchPicker
-            projectId={projectId}
-            value={choice.base}
-            emptyLabel={repoDefault}
-            onChange={(base) => onChoice({ ...choice, base })}
-            testId="issues-factory-route-base-picker"
-          />
-        )}
-      </FieldRow>
-      {inLane && (
-        <FieldRow
-          label={t('settings.projectFactoryLaneFinishBranch', 'Finish into')}
-          testId="issues-factory-route-finish"
-        >
-          {lane ? (
-            <FixedBranch
-              branch={lane.finishBranch ?? (settings.laneFinishBranch || laneBase)}
-              fallback={sameAsStart}
-            />
-          ) : (
-            <RouteBranchPicker
-              projectId={projectId}
-              value={choice.finish}
-              emptyLabel={sameAsStart}
-              onChange={(finish) => onChoice({ ...choice, finish })}
-              testId="issues-factory-route-finish-picker"
-            />
-          )}
-        </FieldRow>
+      {inLane ? baseRow : <StartRow {...rowProps} />}
+      {laneRows}
+      {inLane ? (
+        <FinishRow
+          {...rowProps}
+          lane={lane}
+          fallbackFinish={settings.laneFinishBranch || laneBase}
+        />
+      ) : (
+        baseRow
       )}
     </>
   );
@@ -245,6 +340,7 @@ export function SendSummary({
   lane,
   base,
   baseIsBranch = true,
+  start = null,
   finish,
   finishIsBranch = baseIsBranch,
   lanePrefix,
@@ -256,6 +352,8 @@ export function SendSummary({
   base: string;
   /** `base` is a branch name, not a phrase such as "the repository's default branch". */
   baseIsBranch?: boolean;
+  /** Without a lane: the branch the issues start from, when it is not `base`. */
+  start?: string | null;
   /** The branch the lane is finished into. */
   finish: string;
   /** `finish` is a branch name. */
@@ -267,6 +365,7 @@ export function SendSummary({
   const { t } = useTranslation();
   const baseChip = summaryBranch(base, baseIsBranch, 'issues-factory-summary-base');
   const finishChip = summaryBranch(finish, finishIsBranch, 'issues-factory-summary-finish');
+  const startChip = start ? summaryBranch(start, true, 'issues-factory-summary-start') : baseChip;
   const laneChip = lane
     ? summaryBranch(lane.branch, true, 'issues-factory-summary-lane-branch')
     : null;
@@ -339,19 +438,40 @@ export function SendSummary({
             (v) =>
               t(
                 'factory.summaryNoLaneWork',
-                'Each issue is worked on its own branch, started from {{base}}.',
+                'Each issue gets its own branch, created from {{base}}.',
                 v,
               ),
-            { base: baseChip },
+            { base: startChip },
           ),
         },
         {
           key: 'merge',
           text: withChips(
-            (v) => t('factory.summaryNoLaneMerge', 'Its pull request goes into {{base}}.', v),
+            (v) =>
+              t(
+                'factory.summaryNoLaneMerge',
+                'A pull request from that branch goes into {{base}}.',
+                v,
+              ),
             { base: baseChip },
           ),
         },
+        ...(start
+          ? [
+              {
+                key: 'carries',
+                text: withChips(
+                  (v) =>
+                    t(
+                      'factory.summaryStartCarries',
+                      'That pull request also carries everything {{start}} has and {{base}} lacks.',
+                      v,
+                    ),
+                  { start: startChip, base: baseChip },
+                ),
+              },
+            ]
+          : []),
         {
           key: 'keeps',
           text: t(

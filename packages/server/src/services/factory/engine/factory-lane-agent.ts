@@ -3,16 +3,25 @@
  * a thread on the factory enabler's runtime, on the factory's scratch branch.
  */
 import { eq } from 'drizzle-orm';
+import { err } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
-import type { LaneSyncDeps } from '../lanes/index.js';
+import {
+  laneFinishAnalysisSchema,
+  type LaneFinishAnalyst,
+  type LaneSyncDeps,
+} from '../lanes/index.js';
+import { parseRoleResult, REVIEWER_DISALLOWED_TOOLS } from '../role-runner/index.js';
+import { finishRoleThreadStage } from '../runs/index.js';
 import type { WatchedFactory } from '../settings/index.js';
 import {
+  cleanupFactoryWorktrees,
   freeLaneBranch,
   sendFactoryFollowUp,
   type KeptWorktree,
 } from './factory-thread-requests.js';
+import { lastThreadMessage } from './factory-thread-waits.js';
 import { launchFor, type FactoryWatcherDeps, type LaunchMode } from './factory-watcher-state.js';
 
 type LaneAgent = NonNullable<LaneSyncDeps['agent']>;
@@ -94,5 +103,54 @@ export function laneAgent(
       return (await send(factory.userId, threadId, content, branch)).isOk();
     },
     turn: syncThreadTurn,
+  };
+}
+
+/**
+ * The analysis agent of a lane's finish pull request: a read-only thread on
+ * the enabler's runtime, checked out at the finish's head, that reads the
+ * diff and answers a Summary and a Merge Danger (fixed by the server, like
+ * the reviewer's: it cannot write).
+ */
+export function laneFinishAnalyst(
+  d: FactoryWatcherDeps,
+  factory: WatchedFactory,
+  mode: LaunchMode,
+): LaneFinishAnalyst {
+  return {
+    start: async (input) => {
+      const launched = await launchFor(d)({
+        userId: factory.userId,
+        body: {
+          projectId: factory.projectId,
+          title: input.title,
+          mode,
+          baseBranch: input.branch,
+          baseFromRemote: mode === 'worktree',
+          source: 'factory',
+          readOnly: true,
+          permissionMode: 'plan',
+          disallowedTools: [...REVIEWER_DISALLOWED_TOOLS],
+          prompt: input.prompt,
+        },
+      });
+      if (launched.isErr()) return { error: launched.error.message };
+      return launched.value.threadId
+        ? { threadId: launched.value.threadId }
+        : { error: 'the runner returned no thread' };
+    },
+    turn: syncThreadTurn,
+    result: async (threadId) => {
+      const message = await (d.lastThreadMessage ?? lastThreadMessage)(threadId).catch(() => null);
+      return message === null
+        ? err('the final message is empty')
+        : parseRoleResult(laneFinishAnalysisSchema, message);
+    },
+    retire: async (threadId) => {
+      await finishRoleThreadStage(threadId, 'factory finish analysis answered');
+      await cleanupFactoryWorktrees(d.ports, factory.userId, [threadId], d.browserEvents, {
+        keepUnsaved: true,
+      });
+    },
   };
 }

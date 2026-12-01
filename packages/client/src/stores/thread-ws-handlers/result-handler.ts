@@ -2,10 +2,10 @@
 
 import type { MessageRole, Thread, ThreadStatus } from '@funny/shared';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { toast } from '@/components/ui/toast';
 import { readThreadIndex, readThreadRow } from '@/data/threads/read';
 import { isFactoryThread, isScratch } from '@/lib/thread-variant';
-import { buildPath } from '@/lib/url';
 
 import { settlePreSendState } from '../optimistic-run-state';
 import { useThreadActiveToolStore } from '../thread-active-tool-store';
@@ -308,9 +308,11 @@ function notifyThreadResult(
   const { threadTitle, projectId } = resultToastTarget(row, payload);
 
   const navigate = getNavigate();
+  // "View" shows the thread in the grid: its column flashes if it is already
+  // there, otherwise the grid opens with the thread in it.
   const navigateToThread = () => {
     if (projectId && navigate) {
-      navigate(buildPath(`/projects/${projectId}/threads/${threadId}`));
+      showThreadInGrid(threadId, navigate);
       toast.dismiss(`result-${threadId}`);
     }
   };

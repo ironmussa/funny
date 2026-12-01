@@ -10,6 +10,7 @@
  */
 
 import type { ActionResult, RunCommandOpts, SpawnAgentOpts } from '@funny/workflows/compiler';
+import { okAsync } from 'neverthrow';
 
 import { log } from '../../../../lib/logger.js';
 import { resolveStepOptions, type ResolvedStepOptions } from '../../flow/index.js';
@@ -39,7 +40,9 @@ export type WorktreeBase = { baseBranch?: string; baseFromRemote?: boolean } | {
 
 /** What the agent steps read of the rest of the provider. */
 interface StepThreadLinks {
-  stacking: Pick<ReturnType<typeof createStacking>, 'base'>;
+  stacking: Pick<ReturnType<typeof createStacking>, 'base' | 'onBlocker'>;
+  /** The branch a send chose to start the run from, when not its base. */
+  startBranch: string | null;
 }
 
 /** What the runner's agent says when it could not resume a thread's session (`orchestrator.ts`). */
@@ -48,7 +51,7 @@ const SESSION_LOST = /Session resume failed/i;
 /** The agent steps of a run, and where a worktree run's branch starts. */
 export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
   const { deps, scope, threadIds, count } = core;
-  const { stacking } = links;
+  const { stacking, startBranch } = links;
   // How the run is named in its thread titles: `#<issue>`, or `run-<id>` without one.
   const label = factoryRunLabel({ id: scope.runId, issueNumber: scope.issueNumber });
   const titlePrefix = `[Factory] ${label} `;
@@ -142,7 +145,9 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
   }
 
   /**
-   * Where a worktree run's branch starts: the remote's default branch. Not
+   * Where a worktree run's branch starts: the remote's default branch, or the
+   * branch the send chose to start from (a stacked run starts on its blocker's
+   * either way). Not
    * knowing it fails the step, since the runner would then start from whatever
    * the enabler's checkout has (run #227 opened a pull request with 11 commits
    * that were not the agent's).
@@ -150,7 +155,7 @@ export function createStepThreads(core: ActionCore, links: StepThreadLinks) {
   async function worktreeBase(): Promise<
     { baseBranch?: string; baseFromRemote?: boolean } | { error: string }
   > {
-    const base = stacking.base();
+    const base = startBranch && !stacking.onBlocker() ? okAsync(startBranch) : stacking.base();
     if (scope.mode !== 'worktree' || !base) return {};
     const branch = await base;
     if (branch.isErr()) {

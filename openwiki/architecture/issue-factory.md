@@ -143,7 +143,11 @@ for high risk offers the approval, never a retry.
    (worktree start, `branchAhead`, `integrate`, stacking's retarget, the merge lane, the sentinel)
    follows. The base is decided once per run, when it is admitted, and recorded on it
    (`factory_runs.base_branch`, migration 137; `baseBranchFor` in `factory-watcher-admission.ts`,
-   written inside `runs.admit`, and only the first time). The run's steps read it through
+   written inside `runs.admit`, and only the first time). A send without a lane may also name a branch to
+   START from that is not the one it merges into (`route.startBranch`, read with `startBranchOf`;
+   the prompts' `{{start_branch}}`): the worktree starts there, the pull request still targets the
+   base, and it carries whatever the start branch has and the base lacks, which the send dialog
+   says. A stacked run starts on its blocker's branch either way, and a lane's run ignores it. The run's steps read it through
    `runReaderOf(scope)`, whose reader carries `baseBranch`, and `readerBaseBranch` prefers it over
    the factory's setting: a later change of **Merge into**, a retry or a restart does not move a
    run to another branch. A read with no run (the queue's flow checks, the sentinel) still gets
@@ -267,7 +271,8 @@ for high risk offers the approval, never a retry.
    workspace lock (`factory-early-integration.ts`): asked while one does, the integration is
    pending (`integration_pending_at`) and runs before the next step; a run at merge is left to
    the queue; a conflict goes to the implementer at once. With `dependencies: stack` (factory
-   setting, default `wait`), an issue whose one blocker is in flight with a pull request starts on
+   setting, default `stack`; a send can choose it for its own runs, `route.dependencies`, read by
+   `dependenciesOf` at admission), an issue whose one blocker is in flight with a pull request starts on
    the blocker's branch and opens its pull request against it (`stacked_on`, the prompts'
    `{{stack_branch}}`; its merge group stays the base's; a repository flow whose prompts never use
    it gets a warning in Validate flow, `staleStackingIssues` in `factory-flow.ts`). It waits for the blocker at the end of
@@ -848,6 +853,19 @@ A factory can work on several long-lived feature branches in parallel (openspec 
   kept and the start fails naming it; one with commits no remote has loses its folder only.
   Three turns or three hours, then `needs_human`: a person settles it on the same branch (with
   `-x`) and asks for "Finish lane" again, which uses a branch that already carries every commit.
+- **Finish pull request description** (`lanes/factory-lane-finish-report.ts`): written in the
+  `pr` template's sections so a reviewer sees, fix by fix, what proved each one. When it opens,
+  the server writes per issue the **Evidence** section of that issue's own lane pull request
+  (`## Evidence`, or an older `How it was tested` / `Cómo se probó`; "No evidence section in #N"
+  when there is none), whether each pick carries its lane commit unchanged (patches compared
+  without hunk headers, `normalizedPatch`) and the areas the diff touches. Two parts follow on
+  the watcher's tick, each replacing a block marked by HTML comments whose attributes are their
+  state (`<!-- funny:ci state=pending -->`): the head's checks once every one ended (written
+  again after a new head), and a read-only analysis agent (`laneFinishAnalyst`, launched like
+  the reviewer) that reads `git diff origin/<into>...HEAD` and answers the Summary tree and the
+  Merge Danger (door, blast radius, risks by area) as a json block
+  (`laneFinishAnalysisSchema`). One attempt, one hour; without a usable answer the server's text
+  stays. A person who removes a block or rewrites the description takes that part over.
 - **Finish into**: a lane still starts from and syncs with **Merge into**; only its final pull
   request targets **Finish into**. With **Merge into** `master` and **Finish into** `qa`, fixes cut
   from production collect on the lane and land on QA together. It is not fixed while lanes exist,

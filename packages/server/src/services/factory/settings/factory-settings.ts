@@ -101,9 +101,9 @@ export type SaveFactorySettingsInput = { enabled: boolean } & Partial<FactoryCon
 
 type Row = typeof factorySettings.$inferSelect;
 
-/** How the factory treats an in-flight blocker: `wait` unless it stacks. */
+/** How the factory treats an in-flight blocker: `stack` unless it was set to wait. */
 const dependenciesOf = (row: Row): FactoryDependencies =>
-  row.dependencies === 'stack' ? 'stack' : 'wait';
+  row.dependencies === 'wait' ? 'wait' : 'stack';
 
 /** What the factory does with a too-large issue: `ask` unless it splits. */
 const tooBigOf = (row: Row): FactoryTooBig => (row.tooBig === 'split' ? 'split' : 'ask');
@@ -338,7 +338,7 @@ const DEFAULTS: FactoryConfig = {
   stageLimits: {},
   stepOverrides: {},
   batch: DEFAULT_FACTORY_BATCH,
-  dependencies: 'wait',
+  dependencies: 'stack',
   tooBig: 'ask',
   specStage: false,
   commitSpecPath: '',

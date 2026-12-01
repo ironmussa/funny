@@ -369,7 +369,7 @@ export const saveFactorySettingsInput = z
     /** Provider / model / effort per agent step id; never a permission mode or tool list. */
     stepOverrides: z.lazy(() => factoryStepOverridesSchema).optional(),
     batch: factoryBatchSchema.optional(),
-    /** An issue whose blocker is in flight: wait for it, or start on its branch (D10). */
+    /** An issue whose blocker is in flight: start on its branch (the default), or wait for it (D10). */
     dependencies: z.enum(['wait', 'stack']).optional(),
     /** An issue triage finds too large: propose the split on it, or open its parts as issues. */
     tooBig: z.enum(['ask', 'split']).optional(),
@@ -826,13 +826,25 @@ const factorySendBranchSchema = factoryBaseBranchSchema.refine(
  */
 export const factoryRunRouteSchema = z
   .object({
-    /** For an issue that names no lane: the branch its run starts from and merges into. */
+    /** For an issue that names no lane: the branch its run merges into, and starts from unless `startBranch` names another. */
     baseBranch: factorySendBranchSchema.optional(),
+    /**
+     * For an issue that names no lane: the branch its run starts from, when it
+     * is not the one it merges into. The pull request then also carries what
+     * this branch has and the merge branch lacks. A lane's issue ignores it.
+     */
+    startBranch: factorySendBranchSchema.optional(),
     /**
      * For an issue of the lane `name`, when this send's run is the one that
      * makes the lane: the branch the lane starts from and syncs with, and the
      * one "Finish lane" merges it into. A lane that exists keeps its own.
      */
+    /**
+     * An issue of this send whose blocker is in flight: wait for it, or start
+     * on its branch (openspec factory-integration, D10). Absent: the factory's
+     * `dependencies` setting.
+     */
+    dependencies: z.enum(['wait', 'stack']).optional(),
     lane: z
       .object({
         name: z.string().trim().toLowerCase().min(1).max(128),

@@ -110,7 +110,13 @@ export function createPullRequestStep(core: ActionCore, target?: PullRequestTarg
     const found = await deps.github.findPullRequest(reader, scope.branch);
     if (found.isErr()) return { ok: false, error: found.error.message };
     if (!found.value) {
-      const ahead = await deps.github.branchAhead(reader, scope.branch);
+      // A run started from another branch than its base is ahead of the base
+      // before the agent commits: its own commits are the ones its start lacks.
+      const ahead = await deps.github.branchAhead(
+        reader,
+        scope.branch,
+        deps.startBranch ?? undefined,
+      );
       if (ahead.isOk() && !ahead.value) return noChange();
       return {
         ok: false,

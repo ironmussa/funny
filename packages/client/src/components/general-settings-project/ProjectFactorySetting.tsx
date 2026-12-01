@@ -75,7 +75,7 @@ const DEFAULT_FORM: FactoryForm = {
   stageLimits: {},
   stepOverrides: {},
   batch: { size: 5, waitSeconds: 60 },
-  dependencies: 'wait',
+  dependencies: 'stack',
   tooBig: 'ask',
   specStage: false,
   commitSpecPath: '',

@@ -145,4 +145,20 @@ describe('WorktreeSettings refresh', () => {
       'worktree-settings-count',
     ]);
   });
+
+  test('the filter keeps the worktrees whose branch matches, and says when none does', async () => {
+    mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
+    renderSettings();
+    const input = await screen.findByTestId('worktree-settings-search-input');
+
+    fireEvent.change(input, { target: { value: 'FEATURE' } });
+    expect(screen.getByTestId('worktree-row-feature-x')).toBeInTheDocument();
+    expect(screen.getByTestId('worktree-branch-feature-x').querySelector('mark')).toHaveTextContent(
+      'feature',
+    );
+    expect(screen.queryByTestId('worktree-row-master')).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'nothing-like-this' } });
+    expect(screen.getByTestId('worktree-settings-no-match')).toBeInTheDocument();
+  });
 });

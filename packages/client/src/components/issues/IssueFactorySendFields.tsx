@@ -2,17 +2,76 @@
  * The body of the "Send to the issue factory" dialog: the flow and lane rows,
  * the branches of the send, what it will do, and the notices under them.
  */
-import { MAX_ISSUES_PER_SEND } from '@funny/shared/contracts/factory';
+import { MAX_ISSUES_PER_SEND, type FactoryDependencies } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { FactorySettings } from '@/lib/api/factory';
 
 import { KEEP_LANE, NEW_LANE, sendBranchesOf, summaryLaneOf } from './issue-factory-send';
-import { FieldHint, FieldRow, IssuesFactoryRoute, SendSummary } from './IssueFactorySendRoute';
+import {
+  FieldHint,
+  FieldRow,
+  IssuesFactoryRoute,
+  SendSummary,
+  sendStartOf,
+} from './IssueFactorySendRoute';
 import type { FactorySendForm, SendLane, SendNotices } from './use-issue-factory-send';
+
+/**
+ * Whether an issue whose blocker is in flight waits for it or starts on its
+ * branch (a stacked pull request), for this send alone; it starts as the
+ * factory's setting.
+ */
+function BlockersField({
+  value,
+  onChange,
+}: {
+  value: FactoryDependencies;
+  onChange: (value: FactoryDependencies) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <FieldRow
+        label={t('factory.sendBlockersChoice', 'Blockers')}
+        testId="issues-factory-blockers"
+      >
+        <ToggleGroup
+          size="xs"
+          segmented
+          className="w-fit"
+          value={[value]}
+          onValueChange={([next]) => {
+            // Clicking the pressed item would clear it; a choice stays selected.
+            if (next === 'wait' || next === 'stack') onChange(next);
+          }}
+        >
+          <ToggleGroupItem value="wait" data-testid="issues-factory-blockers-wait">
+            {t('settings.projectFactoryDependenciesWait', 'Wait')}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="stack" data-testid="issues-factory-blockers-stack">
+            {t('settings.projectFactoryDependenciesStack', 'Stack')}
+          </ToggleGroupItem>
+        </ToggleGroup>
+      </FieldRow>
+      <FieldHint testId="issues-factory-blockers-hint">
+        {value === 'stack'
+          ? t(
+              'factory.sendBlockersChoiceStack',
+              "An issue whose blocker has a pull request open starts on the blocker's branch, with its own pull request on top, and merges after it.",
+            )
+          : t(
+              'factory.sendBlockersChoiceWait',
+              'An issue waits until its blockers have merged, then starts from the base.',
+            )}
+      </FieldHint>
+    </>
+  );
+}
 
 /** The send dialog's flow choice. */
 function FlowField({
@@ -55,7 +114,9 @@ function FlowField({
 
 /** What the lane select's trigger reads for its value. */
 function laneChoiceText(t: TFunction, choice: string): string {
-  if (choice === KEEP_LANE) return t('factory.laneNone', 'No lane');
+  if (choice === KEEP_LANE) {
+    return t('factory.laneNonePerIssue', 'No lane (one pull request per issue)');
+  }
   return choice === NEW_LANE ? t('factory.laneNew', 'New lane…') : choice;
 }
 
@@ -75,7 +136,7 @@ function LaneField({ lane }: { lane: SendLane }) {
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={KEEP_LANE} textSize="xs" data-testid="issues-factory-lane-keep">
-            {t('factory.laneNone', 'No lane')}
+            {laneChoiceText(t, KEEP_LANE)}
           </SelectItem>
           {lane.activeLanes.map((active) => (
             <SelectItem
@@ -107,12 +168,23 @@ function LaneField({ lane }: { lane: SendLane }) {
   );
 }
 
-/** Under the lane row: a name that cannot name a lane, issues already in another lane. */
+/**
+ * Under the lane row: what a lane delivers (one pull request for all its
+ * issues), a name that cannot name a lane, issues already in another lane.
+ */
 function LaneHints({ lane }: { lane: SendLane }) {
   const { t } = useTranslation();
   const nameRefused = lane.invalid && lane.newLane.trim() !== '';
   return (
     <>
+      {lane.choice !== KEEP_LANE && (
+        <FieldHint testId="issues-factory-lane-delivery">
+          {t(
+            'factory.laneDelivery',
+            'The issues are gathered in the lane and delivered together: one pull request when the lane is finished.',
+          )}
+        </FieldHint>
+      )}
       {nameRefused ? (
         <FieldHint testId="issues-factory-lane-invalid">
           <span className="text-status-warning">
@@ -159,6 +231,7 @@ function SendRouteSummary({
       lane={summaryLaneOf(lane, settings.laneBranchPrefix)}
       base={baseName}
       baseIsBranch={branches.baseIsBranch}
+      start={sendStartOf(route, lane.label !== null && lane.name !== null, defaultBranch)}
       finish={branches.finish || baseName}
       finishIsBranch={branches.finishIsBranch}
       lanePrefix={settings.laneLabelPrefix}
@@ -216,8 +289,6 @@ export function IssueFactorySendFields({
   return (
     <div className="flex flex-col gap-3 text-xs" data-testid="issues-factory-bar">
       <FlowField flow={form.flow} options={form.flowOptions} onFlow={form.setFlow} />
-      <LaneField lane={lane} />
-      <LaneHints lane={lane} />
       <IssuesFactoryRoute
         projectId={projectId}
         settings={settings}
@@ -226,6 +297,16 @@ export function IssueFactorySendFields({
         choice={form.route}
         onChoice={form.setRoute}
         defaultBranch={form.defaultBranch}
+        laneRows={
+          <>
+            <LaneField lane={lane} />
+            <LaneHints lane={lane} />
+          </>
+        }
+      />
+      <BlockersField
+        value={form.route.dependencies ?? settings.dependencies}
+        onChange={(dependencies) => form.setRoute({ ...form.route, dependencies })}
       />
       {!lane.invalid && <SendRouteSummary settings={settings} form={form} />}
       <SendNoticeLines notices={notices} count={count} />

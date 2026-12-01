@@ -249,7 +249,8 @@ A project keeps named secret values on the server and hands them to its agents a
 **Use `bun` for type checking, not `tsc`.** Bun includes a TypeScript type checker (`bun check`).
 
 ```bash
-# The whole repository (baseline diff + remote-connector + proofs)
+# The whole repository (baseline diff + proofs; remote-connector's Rust is checked
+# only when it changes: .github/workflows/remote-connector.yml)
 bun run typecheck
 
 # One project

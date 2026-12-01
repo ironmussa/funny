@@ -325,6 +325,8 @@
     }
   },
   "review": {
+    "searchStashes": "Filtrar stashes…",
+    "noMatchingStashes": "Ningún stash coincide con la búsqueda",
     "title": "Revisión",
     "github": "GitHub",
     "local": "Local",
@@ -1396,6 +1398,8 @@
     "close": "Cerrar"
   },
   "worktreeSettings": {
+    "search": "Filtrar worktrees…",
+    "noMatch": "Ningún worktree coincide con la búsqueda",
     "main": "Principal",
     "detached": "desacoplado en {{commit}}",
     "active": "Actual",
@@ -2112,6 +2116,9 @@
     "issueInFactory": "En tu factory de issues",
     "sendBlockers": "Enviar {{blockers}}",
     "cancelQueued": "Quitar de la cola",
+    "sendBlockersChoice": "Bloqueadores",
+    "sendBlockersChoiceStack": "Un issue cuyo bloqueador tiene un pull request abierto arranca sobre la rama del bloqueador, con su propio pull request encima, y se mergea después de él.",
+    "sendBlockersChoiceWait": "Un issue espera a que sus bloqueadores se mergeen y luego arranca desde la base.",
     "pausedSend": "El factory está en pausa. Reanúdalo en la configuración del proyecto.",
     "settingsUnavailable": "No se pudo cargar tu issue factory, así que todavía no puedes seleccionar issues para enviarlos.",
     "send": "Enviar al factory",

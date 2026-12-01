@@ -194,7 +194,10 @@ function usedRoute(route: FactoryRunRoute | undefined): FactoryRunRoute | null {
   if (!route) return null;
   const lane =
     route.lane && (route.lane.baseBranch || route.lane.finishBranch) ? route.lane : undefined;
-  return route.baseBranch || lane ? { baseBranch: route.baseBranch, lane } : null;
+  const { baseBranch, startBranch, dependencies } = route;
+  return baseBranch || startBranch || dependencies || lane
+    ? { baseBranch, startBranch, dependencies, lane }
+    : null;
 }
 
 /**
@@ -208,7 +211,12 @@ async function missingRouteBranch(
   route: FactoryRunRoute | null,
 ): Promise<string | null> {
   if (!route) return null;
-  const named = [route.baseBranch, route.lane?.baseBranch, route.lane?.finishBranch];
+  const named = [
+    route.baseBranch,
+    route.startBranch,
+    route.lane?.baseBranch,
+    route.lane?.finishBranch,
+  ];
   const branches = [...new Set(named.filter((name): name is string => Boolean(name)))];
   if (!port.laneBranches) return NOT_RUNNING_HERE;
   for (const branch of branches) {

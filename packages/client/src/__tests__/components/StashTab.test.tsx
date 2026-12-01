@@ -220,3 +220,29 @@ describe('StashTab toolbar', () => {
     expect(screen.getByTestId('stash-refresh')).toBeDisabled();
   });
 });
+
+describe('StashTab filter', () => {
+  const here = { index: 'stash@{0}', message: 'On main: fix login', createdAt: Date.now() };
+  const other = { index: 'stash@{1}', message: 'On dev: tidy docs', createdAt: Date.now() };
+  const filterState = {
+    stashEntries: [here, other],
+    filteredStashEntries: [here],
+    otherBranchStashGroups: [{ branch: 'dev', entries: [other] }],
+  };
+
+  test('keeps the stashes whose message or branch matches and marks the match', async () => {
+    await renderStash(filterState);
+    const input = screen.getByTestId('stash-search-input');
+
+    fireEvent.change(input, { target: { value: 'LOGIN' } });
+    expect(screen.getByTestId('stash-entry-0').querySelector('mark')).toHaveTextContent('login');
+    expect(screen.queryByTestId('stash-entry-1')).not.toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'dev' } });
+    expect(screen.queryByTestId('stash-entry-0')).not.toBeInTheDocument();
+    expect(screen.getByTestId('stash-branch-1').querySelector('mark')).toHaveTextContent('dev');
+
+    fireEvent.change(input, { target: { value: 'nothing-like-this' } });
+    expect(screen.getByTestId('stash-no-match')).toBeInTheDocument();
+  });
+});

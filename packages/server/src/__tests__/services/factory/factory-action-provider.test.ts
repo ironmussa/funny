@@ -183,6 +183,21 @@ describe('factory action provider', () => {
     });
   });
 
+  test('a run whose send chose another branch to start from starts there, not from its base', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const { provider } = providerWith({
+      scope: { ...scope, mode: 'worktree' as const },
+      defaultBranch: async () => ok('qa'),
+      startBranch: 'main',
+      launch: async (body) => {
+        bodies.push(body);
+        return ok({ thread: { id: 't-new' }, threadId: 't-new', runnerId: 'r' });
+      },
+    });
+    await provider.spawnAgent({ prompt: 'implement', cwd: '' });
+    expect(bodies[0]).toMatchObject({ baseBranch: 'main', baseFromRemote: true });
+  });
+
   test('a worktree run does not start when the default branch cannot be read', async () => {
     let launches = 0;
     const { provider } = providerWith({

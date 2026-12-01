@@ -16,6 +16,9 @@ interface GridThreadOpenerState {
   /** Open `threadId` in a new column right after the column of `besideThreadId`. */
   openBeside: ((threadId: string, besideThreadId: string) => void) | null;
   setOpenBeside: (openBeside: ((threadId: string, besideThreadId: string) => void) | null) => void;
+  /** Open `threadId` in a new column appended after the last one (Alt+click in the thread list). */
+  openInNewColumn: ((threadId: string) => void) | null;
+  setOpenInNewColumn: (openInNewColumn: ((threadId: string) => void) | null) => void;
   /**
    * Add a column composing a new thread on `projectId`; answers the index of
    * the cell it composes in, or null when the grid has no room for a column.
@@ -32,6 +35,8 @@ export const useGridThreadOpener = create<GridThreadOpenerState>()((set) => ({
   setOpen: (open) => set({ open }),
   openBeside: null,
   setOpenBeside: (openBeside) => set({ openBeside }),
+  openInNewColumn: null,
+  setOpenInNewColumn: (openInNewColumn) => set({ openInNewColumn }),
   newThread: null,
   setNewThread: (newThread) => set({ newThread }),
   remove: null,
@@ -55,6 +60,17 @@ export function openThreadInGrid(threadId: string): boolean {
   const open = useGridThreadOpener.getState().open;
   if (!open) return false;
   open(threadId);
+  return true;
+}
+
+/**
+ * Open the thread in a new column appended to the grid when the grid is shown
+ * (Alt+click on a thread list row); false when it is not.
+ */
+export function openThreadInNewGridColumn(threadId: string): boolean {
+  const openInNewColumn = useGridThreadOpener.getState().openInNewColumn;
+  if (!openInNewColumn) return false;
+  openInNewColumn(threadId);
   return true;
 }
 

@@ -39,6 +39,8 @@ type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) =>
 interface Props {
   threadId: string;
   cellIndex: number;
+  /** The only thread in the grid: opening it needs no flash to show where it went. */
+  alone?: boolean;
   onRemove?: (cellIndex: number) => void;
   onOpenLightbox?: OpenLightboxFn;
 }
@@ -223,7 +225,7 @@ function useColumnSearch(
 function ColumnNotFound() {
   const { t } = useTranslation();
   return (
-    <div className="border-border text-muted-foreground flex min-h-0 flex-1 items-center justify-center rounded-sm border text-xs">
+    <div className="text-muted-foreground flex min-h-0 flex-1 items-center justify-center text-xs">
       {t('thread.notFound', 'Thread not found')}
     </div>
   );
@@ -309,6 +311,7 @@ function RemoveColumnButton({ threadId, onClick }: { threadId: string; onClick: 
 export const ThreadColumn = memo(function ThreadColumn({
   threadId,
   cellIndex,
+  alone = false,
   onRemove,
   onOpenLightbox,
 }: Props) {
@@ -329,7 +332,7 @@ export const ThreadColumn = memo(function ThreadColumn({
 
   if (loading) {
     return (
-      <div className="border-border flex min-h-0 flex-1 rounded-sm border">
+      <div className="flex min-h-0 flex-1">
         <LoadingState testId={`grid-column-loading-${threadId}`} />
       </div>
     );
@@ -342,9 +345,8 @@ export const ThreadColumn = memo(function ThreadColumn({
       <div
         ref={columnRef}
         className={cn(
-          'group/col relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-sm border border-border',
+          'group/col relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
           isDragging && 'opacity-50',
-          isSelected && 'border-primary/25',
         )}
         data-testid={`grid-column-${threadId}`}
         data-grid-cell
@@ -353,7 +355,7 @@ export const ThreadColumn = memo(function ThreadColumn({
         onPointerEnter={search.markHovered}
         onPointerLeave={search.markNotHovered}
       >
-        <ColumnFlash threadId={threadId} nonce={flashNonce} />
+        <ColumnFlash threadId={threadId} nonce={alone ? null : flashNonce} />
 
         <div ref={dragHandleRef} className="shrink-0 cursor-grab active:cursor-grabbing">
           <ColumnHeader

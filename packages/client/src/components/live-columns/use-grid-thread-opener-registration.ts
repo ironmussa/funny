@@ -124,7 +124,8 @@ interface GridThreadBesideOptions {
 /**
  * While the grid is mounted, a thread forked from a grid column opens in a
  * new column right after that column, selected and focused, instead of the
- * single thread view. A full grid (or a source not in the grid) opens it the
+ * single thread view, and a thread Alt+clicked in the thread list opens in a
+ * new last column. A full grid (or a source not in the grid) opens it the
  * way the thread list does (`open`, the first cell).
  */
 export function useGridThreadBesideRegistration(options: GridThreadBesideOptions): void {
@@ -145,12 +146,32 @@ export function useGridThreadBesideRegistration(options: GridThreadBesideOptions
     useGridColumnFocus.getState().requestFocus(threadId);
     log.info({ threadId, besideThreadId, cellIndex: insertIndex }, 'grid.open_beside');
   });
+  // Alt+click in the thread list: a new column after the last one. A thread
+  // already in the grid, or a full grid, opens the way a plain click does.
+  const openInNewColumn = useStableCallback((threadId: string) => {
+    const { gridCells, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt } = options;
+    const inGrid = columnOfThread(gridCells, threadId, gridCols) !== null;
+    if (inGrid || gridCols >= MAX_GRID_COLS) {
+      useGridThreadOpener.getState().open?.(threadId);
+      log.info({ threadId, inGrid }, 'grid.open_in_new_column_fallback');
+      return;
+    }
+    setGridCells((prev) => withThreadInColumnAt(prev, threadId, gridCols, gridCols));
+    setPendingProjectByCell((prev) => withInsertedColumn(prev, gridCols, gridCols));
+    insertColumnAt(gridCols);
+    localStorage.setItem(GRID_COLS_KEY, String(gridCols + 1));
+    useUIStore.getState().setGridSelectedThreadId(threadId);
+    useGridColumnFocus.getState().requestFocus(threadId);
+    log.info({ threadId, cellIndex: gridCols }, 'grid.open_in_new_column');
+  });
   useEffect(() => {
-    useGridThreadOpener.getState().setOpenBeside(openBeside);
+    const opener = useGridThreadOpener.getState();
+    opener.setOpenBeside(openBeside);
+    opener.setOpenInNewColumn(openInNewColumn);
     return () => {
-      if (useGridThreadOpener.getState().openBeside === openBeside) {
-        useGridThreadOpener.getState().setOpenBeside(null);
-      }
+      const current = useGridThreadOpener.getState();
+      if (current.openBeside === openBeside) current.setOpenBeside(null);
+      if (current.openInNewColumn === openInNewColumn) current.setOpenInNewColumn(null);
     };
-  }, [openBeside]);
+  }, [openBeside, openInNewColumn]);
 }

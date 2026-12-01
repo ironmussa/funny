@@ -3,6 +3,7 @@ import { Archive, Trash2, MoreVertical, Pencil, GitFork, GitBranch, Factory } fr
 import { useState, memo, useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { openThreadInNewGridColumn } from '@/components/live-columns/grid-thread-opener';
 import { StopThreadMenuItem } from '@/components/thread/StopThreadMenuItem';
 import { ThreadOpenMenuItems } from '@/components/thread/ThreadOpenMenuItems';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
@@ -302,6 +303,8 @@ function useThreadRowHandlers(
         openThreadInNewWindow(e, threadHref);
         return;
       }
+      // Alt+click: in the grid, open it in a new column instead of the first one.
+      if (e.altKey && openThreadInNewGridColumn(threadId)) return;
       onSelect();
     },
     onKeyDown: (e: React.KeyboardEvent) => {

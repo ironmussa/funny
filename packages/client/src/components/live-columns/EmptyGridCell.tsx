@@ -58,7 +58,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   if (scratchMode) {
     return (
       <div
-        className="border-border/60 bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-sm border-2 border-dashed"
+        className="bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden"
         data-testid={`grid-empty-cell-${cellIndex}`}
       >
         <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
@@ -77,7 +77,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   if (!selectedProject) {
     return (
       <div
-        className="border-border/60 bg-muted/10 hover:border-primary/50 hover:bg-muted/30 relative flex h-full w-full flex-wrap items-center justify-center gap-2 rounded-sm border-2 border-dashed p-4 transition-colors"
+        className="bg-muted/10 hover:bg-muted/30 relative flex h-full w-full flex-wrap items-center justify-center gap-2 p-4 transition-colors"
         data-testid={`grid-empty-cell-${cellIndex}`}
       >
         <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
@@ -123,7 +123,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
 
   return (
     <div
-      className="border-border/60 bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-sm border-2 border-dashed"
+      className="bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden"
       data-testid={`grid-empty-cell-${cellIndex}`}
     >
       <CloseCellButton cellIndex={cellIndex} onClose={onClose} />

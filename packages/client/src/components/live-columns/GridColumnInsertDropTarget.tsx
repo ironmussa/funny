@@ -8,6 +8,8 @@ interface Props {
   insertIndex: number;
   isDragging: boolean;
   disabled?: boolean;
+  /** Sits between two columns: drawn as their 1px divider while idle. */
+  divider?: boolean;
 }
 
 /**
@@ -19,6 +21,7 @@ export const GridColumnInsertDropTarget = memo(function GridColumnInsertDropTarg
   insertIndex,
   isDragging,
   disabled,
+  divider,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [isOver, setIsOver] = useState(false);
@@ -46,7 +49,9 @@ export const GridColumnInsertDropTarget = memo(function GridColumnInsertDropTarg
           ? 'w-10 bg-primary/60 ring-2 ring-primary'
           : active
             ? 'w-6 bg-primary/10 hover:bg-primary/20'
-            : 'w-1',
+            : divider
+              ? 'w-px rounded-none bg-border'
+              : 'w-0',
       )}
       data-testid={`grid-col-insert-${insertIndex}`}
     >

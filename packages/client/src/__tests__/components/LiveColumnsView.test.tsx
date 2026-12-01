@@ -4,7 +4,10 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 
 import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-constants';
-import { newThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import {
+  newThreadInGrid,
+  openThreadInNewGridColumn,
+} from '@/components/live-columns/grid-thread-opener';
 import { GRID_CELLS_KEY } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -26,10 +29,12 @@ mock.module('@/components/live-columns/ThreadColumn', () => ({
   ThreadColumn: ({
     threadId,
     cellIndex,
+    alone,
     onRemove,
   }: {
     threadId: string;
     cellIndex: number;
+    alone?: boolean;
     onRemove?: (cellIndex: number) => void;
   }) => {
     useEffect(() => {
@@ -40,7 +45,7 @@ mock.module('@/components/live-columns/ThreadColumn', () => ({
     }, [threadId]);
 
     return (
-      <div data-testid={`mock-thread-column-${threadId}`}>
+      <div data-testid={`mock-thread-column-${threadId}`} data-alone={alone ? 'true' : 'false'}>
         <span>{threadId}</span>
         <button
           type="button"
@@ -131,6 +136,40 @@ describe('LiveColumnsView', () => {
     expect(unmountCounts.get('t3') ?? 0).toBe(0);
     expect(mountCounts.get('t2')).toBe(1);
     expect(mountCounts.get('t3')).toBe(1);
+  });
+
+  test('a column is alone only while it is the only thread in the grid (no open flash)', () => {
+    localStorage.setItem(GRID_COLS_KEY, '2');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1' }));
+
+    renderWithProviders(<LiveColumnsView />);
+    expect(screen.getByTestId('mock-thread-column-t1').dataset.alone).toBe('true');
+
+    act(() => {
+      openThreadInNewGridColumn('t2');
+    });
+    expect(screen.getByTestId('mock-thread-column-t1').dataset.alone).toBe('false');
+    expect(screen.getByTestId('mock-thread-column-t2').dataset.alone).toBe('false');
+  });
+
+  test('Alt+click in the thread list appends a column instead of replacing the first', () => {
+    localStorage.setItem(GRID_COLS_KEY, '1');
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+    localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1' }));
+
+    renderWithProviders(<LiveColumnsView />);
+    act(() => {
+      expect(openThreadInNewGridColumn('t2')).toBe(true);
+    });
+
+    expect(screen.getByTestId('grid-col-0')).toContainElement(
+      screen.getByTestId('mock-thread-column-t1'),
+    );
+    expect(screen.getByTestId('grid-col-1')).toContainElement(
+      screen.getByTestId('mock-thread-column-t2'),
+    );
+    expect(useUIStore.getState().gridSelectedThreadId).toBe('t2');
   });
 
   test('with no thread selected, a project picked in the command palette composes in a new column', () => {

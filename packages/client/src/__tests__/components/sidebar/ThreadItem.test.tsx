@@ -3,6 +3,7 @@ import { describe, expect, test, vi, mock } from 'bun:test';
 import type { GitStatusInfo, Thread } from '@funny/shared';
 import { act, fireEvent, screen } from '@testing-library/react';
 
+import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { seedBackgroundActivity } from '@/data/background/testing';
 import { activeFactoryRunsQuery } from '@/data/factory/queries';
@@ -67,6 +68,35 @@ describe('ThreadItem', () => {
     expect(row).toHaveTextContent('grep -rn sandbox packages');
     expect(row).not.toHaveTextContent('Launching...');
     act(() => useThreadActiveToolStore.getState().clear('scratch-1'));
+  });
+
+  test('Alt+click opens the thread in a new grid column when the grid is shown', () => {
+    const opened: string[] = [];
+    useGridThreadOpener.getState().setOpenInNewColumn((id) => opened.push(id));
+    const onSelect = vi.fn();
+    renderWithProviders(
+      <ThreadItem thread={makeThread()} projectPath="" isSelected={false} onSelect={onSelect} />,
+    );
+
+    fireEvent.click(screen.getByTestId('thread-item-scratch-1'), { altKey: true });
+    expect(opened).toEqual(['scratch-1']);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('thread-item-scratch-1'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(opened).toEqual(['scratch-1']);
+    useGridThreadOpener.getState().setOpenInNewColumn(null);
+  });
+
+  test('Alt+click without the grid selects the thread as a plain click does', () => {
+    useGridThreadOpener.getState().setOpenInNewColumn(null);
+    const onSelect = vi.fn();
+    renderWithProviders(
+      <ThreadItem thread={makeThread()} projectPath="" isSelected={false} onSelect={onSelect} />,
+    );
+
+    fireEvent.click(screen.getByTestId('thread-item-scratch-1'), { altKey: true });
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   test('renders the pin control beside the thread selection button', () => {

@@ -276,7 +276,7 @@ export function LiveColumnsView() {
       <div
         ref={gridContainerRef}
         data-testid="grid-container"
-        className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden p-2"
+        className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden"
       >
         <div className="flex h-full">
           <GridColumnInsertDropTarget
@@ -287,7 +287,7 @@ export function LiveColumnsView() {
           {columnIds.flatMap((colId, c) => [
             <div
               key={colId}
-              className="flex h-full min-w-[min(400px,calc(100%-0.5rem))] flex-1 flex-col gap-2"
+              className="divide-border flex h-full min-w-[min(400px,100%)] flex-1 flex-col divide-y"
               data-testid={`grid-col-${c}`}
             >
               {Array.from({ length: gridRows }, (_, r) => {
@@ -302,6 +302,7 @@ export function LiveColumnsView() {
                       <ThreadColumn
                         threadId={threadId}
                         cellIndex={cellIndex}
+                        alone={gridThreadIds.size === 1}
                         onRemove={handleRemoveFromGrid}
                         onOpenLightbox={openLightbox}
                       />
@@ -334,6 +335,7 @@ export function LiveColumnsView() {
               key={`insert-${colId}`}
               insertIndex={c + 1}
               isDragging={isDragging}
+              divider={c < columnIds.length - 1}
               disabled={gridCols >= MAX_GRID_COLS}
             />,
           ])}

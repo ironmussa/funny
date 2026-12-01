@@ -14,6 +14,7 @@ Baseline on origin/master `ff4214c32`: 99 files, 1767 pass, 22.6–22.9 s.
 | Step 1, `FUNNY_TEST_DB=handwritten`                 | 22.96 s (5 web-push tests fail: 1.5 removed the table they created) |
 | Step 1, migrated, cold (snapshot directory deleted) | 23.30 s, 1767 pass                                                  |
 | Step 1, migrated, warm                              | 22.63 s, 1767 pass                                                  |
+| Step 2, migrated, warm                              | 23.19–23.36 s, 1767 pass                                            |
 
 ## 1. createTestDb() on the migrated schema, nothing deleted (D1–D5)
 
@@ -27,8 +28,8 @@ Baseline on origin/master `ff4214c32`: 99 files, 1767 pass, 22.6–22.9 s.
 
 ## 2. Delete the hand-written tables (D5, D6)
 
-- [ ] 2.1 Delete the private hand-written DDL function and the `FUNNY_TEST_DB` switch from `test-db.ts`, keeping every seed helper and `installMemoryDatabase` unchanged; verify the file has no `CREATE TABLE` left
-- [ ] 2.2 Drop `CREATE TABLE IF NOT EXISTS stage_history` from `thread-workspace-cleanup.test.ts`; keep the `DROP TABLE runner_policy_version` in `runner-scope-policy-version.test.ts` (D6); verify both files pass
-- [ ] 2.3 Run the full server suite and fix every test that fails because it relied on a difference of the hand-written schema, in the test, never by adding DDL back; list each fix and what the difference was in the commit message
-- [ ] 2.4 Measure with the timing command (warm) and record it here next to the step 1 numbers
-- [ ] 2.5 Update the header comment of `test-db.ts` (where the schema comes from, how to rebuild the snapshot) and the testing section of `openwiki/` that describes the server test database, if any; verify `bun run lint`, `bun run typecheck` and the full server suite; commit step 2
+- [x] 2.1 Delete the private hand-written DDL function and the `FUNNY_TEST_DB` switch from `test-db.ts`, keeping every seed helper and `installMemoryDatabase` unchanged; verify the file has no `CREATE TABLE` left
+- [x] 2.2 Drop `CREATE TABLE IF NOT EXISTS stage_history` from `thread-workspace-cleanup.test.ts`; keep the `DROP TABLE runner_policy_version` in `runner-scope-policy-version.test.ts` (D6); verify both files pass
+- [x] 2.3 Run the full server suite and fix every test that fails because it relied on a difference of the hand-written schema, in the test, never by adding DDL back; list each fix and what the difference was in the commit message
+- [x] 2.4 Measure with the timing command (warm) and record it here next to the step 1 numbers
+- [x] 2.5 Update the header comment of `test-db.ts` (where the schema comes from, how to rebuild the snapshot) and the testing section of `openwiki/` that describes the server test database, if any; verify `bun run lint`, `bun run typecheck` and the full server suite; commit step 2

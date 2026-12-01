@@ -165,7 +165,7 @@ export function AgentResultCard({
             t(RESULT_LABEL[status])
           )}
         </span>
-        <div className="text-muted-foreground ml-auto flex items-center gap-3">
+        <div className="text-muted-foreground ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
           <RunMeta
             duration={duration}
             startedAt={startedAt}
@@ -200,13 +200,13 @@ export function AgentInterruptedCard({
   const { t } = useTranslation();
 
   return (
-    <div className="border-border bg-secondary flex items-center gap-3 rounded-lg border px-3 py-2 text-xs">
+    <div className="border-border bg-secondary flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs">
       <AlertTriangle className="icon-base text-status-interrupted shrink-0" />
-      <div>
+      <div className="min-w-48 flex-1">
         <span className="text-foreground font-medium">{t('thread.taskInterrupted')}</span>
         <p className="text-muted-foreground mt-0.5">{t('thread.serverRestarted')}</p>
       </div>
-      <div className="text-muted-foreground ml-auto flex items-center gap-3">
+      <div className="text-muted-foreground ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
         <RunMeta showTime {...meta} />
         {onContinue && (
           <button
@@ -229,13 +229,13 @@ export function AgentStoppedCard({
   const { t } = useTranslation();
 
   return (
-    <div className="border-border bg-secondary flex items-center gap-3 rounded-lg border px-3 py-2 text-xs">
+    <div className="border-border bg-secondary flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs">
       <Hand className="icon-base text-status-interrupted shrink-0" />
-      <div>
+      <div className="min-w-48 flex-1">
         <span className="text-foreground font-medium">{t('thread.taskStopped')}</span>
         <p className="text-muted-foreground mt-0.5">{t('thread.manuallyStopped')}</p>
       </div>
-      <div className="text-muted-foreground ml-auto flex items-center gap-3">
+      <div className="text-muted-foreground ml-auto flex shrink-0 items-center gap-3 whitespace-nowrap">
         <RunMeta showTime {...meta} />
         {onContinue && (
           <button

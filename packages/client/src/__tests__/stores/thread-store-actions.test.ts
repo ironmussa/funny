@@ -790,6 +790,28 @@ describe('thread store actions', () => {
       expect(readCalls).toEqual(['opened:t1', 'markRead:t1']);
     });
 
+    // Regression: a thread stopped while not open gets its row's `completedAt`
+    // from the browser clock when `agent:status` arrives, later than the
+    // server's. Marking it read with the server's time left the unread blue
+    // dot on (it hid the stopped dot) until the page was reloaded.
+    test('marks the thread read up to the later of its row and its detail completedAt', async () => {
+      mockMarkRead.mockClear();
+      const rowCompletedAt = '2026-01-01T00:02:00.500Z';
+      mockLoadThreadData.mockResolvedValue({
+        thread: { ...baseThread, status: 'stopped', completedAt: '2026-01-01T00:02:00.000Z' },
+        events: [],
+      });
+      useThreadStore.setState(
+        withThreadIndex(
+          seedThreads({ p1: [{ ...baseThread, status: 'stopped', completedAt: rowCompletedAt }] }),
+        ),
+      );
+
+      await useThreadStore.getState().selectThread('t1');
+
+      expect(mockMarkRead).toHaveBeenCalledWith('t1', rowCompletedAt);
+    });
+
     test('clears selection when hydration fails', async () => {
       mockLoadThreadData.mockRejectedValueOnce(new Error('network'));
       useThreadStore.setState({

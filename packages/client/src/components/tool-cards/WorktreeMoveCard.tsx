@@ -10,7 +10,9 @@
  * 2. Move the thread to it: done when the tool returns, with the branch the
  *    thread is now on.
  *
- * A refused or failed move shows why under the step that failed.
+ * A refused or failed move shows why under the step that failed. A move lists
+ * the files whose uncommitted changes went with the thread, and the ones that
+ * stayed in the project checkout with why.
  */
 import { Check, FolderGit2, Loader2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -35,11 +37,17 @@ interface WorktreeMoveResult {
   worktreePath: string | null;
   /** The worktree's setup steps as they ended (`step: <status> <label>` lines). */
   steps: GitProgressStep[];
+  /** Files whose uncommitted changes moved to the worktree (`carried: <path>` lines). */
+  carried: string[];
+  /** Files still changed in the project checkout (`left: <path>\t<reason>` lines). */
+  left: { path: string; reason: string }[];
   /** The result's text, shown when the move failed. */
   text: string;
 }
 
 const STEP_LINE = /^step: (pending|running|completed|failed) (.+)$/gm;
+const CARRIED_LINE = /^carried: (.+)$/gm;
+const LEFT_LINE = /^left: ([^\t\n]+)\t(.+)$/gm;
 
 /** The text parts of a tool result (or the raw output when it is not an MCP envelope). */
 function resultText(output: string) {
@@ -72,7 +80,12 @@ function readWorktreeMoveResult(output: string | undefined): WorktreeMoveResult 
   const branch = factLine(text, 'branch');
   const worktreePath = factLine(text, 'worktree');
   const ok = !isError && branch !== null && worktreePath !== null;
-  return { ok, branch, worktreePath, steps: stepLines(text), text };
+  const carried = [...text.matchAll(CARRIED_LINE)].map((match) => match[1].trim());
+  const left = [...text.matchAll(LEFT_LINE)].map((match) => ({
+    path: match[1].trim(),
+    reason: match[2].trim(),
+  }));
+  return { ok, branch, worktreePath, steps: stepLines(text), carried, left, text };
 }
 
 function StepIcon({ status, size = 'icon-sm' }: { status: StepStatus; size?: string }) {
@@ -116,6 +129,52 @@ function SetupSteps({ steps }: { steps: GitProgressStep[] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** The files whose changes moved with the thread, and the ones that stayed behind. */
+function CarriedChanges({ result }: { result: WorktreeMoveResult }) {
+  const { t } = useTranslation();
+  if (result.carried.length === 0 && result.left.length === 0) return null;
+  return (
+    <div className="mt-1 space-y-1" data-testid="worktree-move-changes">
+      {result.carried.length > 0 && (
+        <div data-testid="worktree-move-carried">
+          <p className="text-muted-foreground text-xs">
+            {t('tools.worktreeMove.carried', 'Uncommitted changes moved with the thread:')}
+          </p>
+          <ul className="space-y-0.5">
+            {result.carried.map((file) => (
+              <li key={file} className="flex min-w-0 items-center gap-1.5">
+                <Check className="icon-xs text-status-success shrink-0" />
+                <span className="text-compact truncate font-mono" title={file}>
+                  {file}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {result.left.length > 0 && (
+        <div data-testid="worktree-move-left">
+          <p className="text-muted-foreground text-xs">
+            {t('tools.worktreeMove.left', 'Still changed in the project checkout:')}
+          </p>
+          <ul className="space-y-0.5">
+            {result.left.map((file) => (
+              <li key={file.path} className="min-w-0">
+                <span className="text-compact block truncate font-mono" title={file.path}>
+                  {file.path}
+                </span>
+                <span className="text-muted-foreground text-2xs block wrap-break-word">
+                  {file.reason}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -260,6 +319,7 @@ export function WorktreeMoveCard({
           {result?.ok && (
             <div className="mt-0.5 space-y-1">
               <BranchBadge branch={result.branch!} size="xs" />
+              <CarriedChanges result={result} />
               <p className="text-muted-foreground text-xs">
                 {t('tools.worktreeMove.resumes', 'The agent continues in the worktree.')}
               </p>

@@ -1165,7 +1165,9 @@
       "created": "Worktree created",
       "creating": "Create the worktree",
       "movedTo": "Thread moved to the worktree",
-      "moveTo": "Move the thread to the worktree"
+      "moveTo": "Move the thread to the worktree",
+      "carried": "Uncommitted changes moved with the thread:",
+      "left": "Still changed in the project checkout:"
     },
     "mcp": {
       "backgroundJob": "Background job",

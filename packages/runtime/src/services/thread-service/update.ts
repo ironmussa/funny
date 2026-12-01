@@ -6,8 +6,15 @@
  * @domain emits: thread:stage-changed
  */
 
-import { findWorktreeForBranch, getCurrentBranch, git, isSafeGitRefArg } from '@funny/core/git';
+import {
+  findWorktreeForBranch,
+  getCurrentBranch,
+  git,
+  isSafeGitRefArg,
+  revertFiles,
+} from '@funny/core/git';
 import type { AgentModel, PermissionMode, ThreadStage, ThreadStatus } from '@funny/shared';
+import { errorMessage } from '@funny/shared/errors';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
 import { isThreadStatus } from '@funny/shared/thread-machine';
 import { ok, ResultAsync } from 'neverthrow';
@@ -15,12 +22,14 @@ import { ok, ResultAsync } from 'neverthrow';
 import { log } from '../../lib/logger.js';
 import { hydrateReferencedFiles } from '../../utils/file-mentions.js';
 import { startAgent, stopAgent, isAgentRunning } from '../agent-runner-control.js';
+import { discardTracked, threadTarget } from '../git-destructive.js';
 import type { IProjectRepository, RuntimeThreadUpdate } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
 import { isScratchThread } from '../thread-context.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
 import { wsBroker } from '../ws-broker.js';
+import { carryThreadChanges, threadEditedPaths, type LeftFile } from './carry-changes.js';
 import { ThreadServiceError, emitAgentFailed, emitThreadUpdated, slugifyTitle } from './helpers.js';
 import { copyThreadUploads } from './staged-uploads.js';
 import { prepareWorktree } from './worktree-preparation.js';
@@ -556,6 +565,10 @@ export interface MovedToWorktree {
    * does after this move resolves. Never rejects.
    */
   setup: Promise<WorktreeSetupStep[]>;
+  /** Files the thread edited whose uncommitted changes moved to the worktree. */
+  carried: string[];
+  /** Files the thread edited that are still changed in the project checkout, with why. */
+  left: LeftFile[];
 }
 
 /** Records each step's last state, in the order the steps first appeared. */
@@ -644,6 +657,12 @@ async function moveThreadToWorktreeImpl(
       announceSetupComplete(userId, threadId, target, worktreePath);
       return steps.list();
     });
+  const { carried, left } = await carryEditedFiles(
+    threadId,
+    userId,
+    target.projectPath,
+    worktreePath,
+  );
 
   return {
     branch: target.branchName,
@@ -652,6 +671,8 @@ async function moveThreadToWorktreeImpl(
     reused: leftover !== null,
     steps: checkoutSteps,
     setup,
+    carried,
+    left,
   };
 }
 
@@ -670,4 +691,48 @@ async function leftoverWorktree(target: ConvertTarget): Promise<string | null> {
 /** `path` with forward slashes, no trailing slash and one case (git lists `C:/…` on Windows). */
 function comparablePath(path: string): string {
   return path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
+}
+
+/**
+ * Move the uncommitted changes of the files the thread edited from the project
+ * checkout to its new worktree; the checkout copies are discarded as an
+ * undoable destructive action. Never fails the move: a file that cannot be
+ * carried stays in the checkout and is reported.
+ */
+async function carryEditedFiles(
+  threadId: string,
+  userId: string,
+  projectPath: string,
+  worktreePath: string,
+) {
+  try {
+    const detail = await tm.getThreadWithMessages(threadId);
+    const paths = threadEditedPaths(detail?.messages ?? [], projectPath);
+    const outcome = await carryThreadChanges({
+      projectPath,
+      worktreePath,
+      paths,
+      discard: async (files) => {
+        const target = await threadTarget(userId, threadId, projectPath);
+        const discarded = await discardTracked(target, files, () =>
+          revertFiles(projectPath, files),
+        );
+        return discarded.isErr() ? discarded.error.message : null;
+      },
+    });
+    log.info('Carried thread edits into the worktree', {
+      namespace: 'thread-service',
+      threadId,
+      carried: outcome.carried.length,
+      left: outcome.left.length,
+    });
+    return outcome;
+  } catch (error) {
+    log.warn('Could not carry thread edits into the worktree', {
+      namespace: 'thread-service',
+      threadId,
+      error: errorMessage(error),
+    });
+    return { carried: [], left: [] };
+  }
 }

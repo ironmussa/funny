@@ -1153,7 +1153,9 @@
       "created": "Worktree criado",
       "creating": "Criar o worktree",
       "movedTo": "Conversa movida para o worktree",
-      "moveTo": "Mover a conversa para o worktree"
+      "moveTo": "Mover a conversa para o worktree",
+      "carried": "Alterações sem commit levadas pela conversa:",
+      "left": "Ainda alterados no checkout do projeto:"
     },
     "mcp": {
       "backgroundJob": "Tarefa em segundo plano",

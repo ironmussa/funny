@@ -1163,7 +1163,9 @@
       "created": "Worktree creado",
       "creating": "Crear el worktree",
       "movedTo": "Hilo movido al worktree",
-      "moveTo": "Mover el hilo al worktree"
+      "moveTo": "Mover el hilo al worktree",
+      "carried": "Cambios sin commit que se llevó el hilo:",
+      "left": "Siguen cambiados en el checkout del proyecto:"
     },
     "mcp": {
       "backgroundJob": "Tarea en segundo plano",

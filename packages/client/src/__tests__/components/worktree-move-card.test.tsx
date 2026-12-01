@@ -121,6 +121,28 @@ describe('WorktreeMoveCard', () => {
     expect(screen.getByTestId('worktree-move-switch').dataset.status).toBe('completed');
   });
 
+  test('lists the files whose changes moved and the ones that stayed, with why', () => {
+    renderCard(
+      envelope(
+        'Created the worktree /wt/task on branch app/task …\n\n' +
+          'branch: app/task\nworktree: /wt/task\n' +
+          'carried: src/a.ts\ncarried: src/new file.ts\n' +
+          'left: src/staged.ts\tit has staged changes',
+      ),
+    );
+    const carried = screen.getByTestId('worktree-move-carried');
+    expect(carried.textContent).toContain('src/a.ts');
+    expect(carried.textContent).toContain('src/new file.ts');
+    const left = screen.getByTestId('worktree-move-left');
+    expect(left.textContent).toContain('src/staged.ts');
+    expect(left.textContent).toContain('it has staged changes');
+  });
+
+  test('a move that carried nothing shows no changes section', () => {
+    renderCard(envelope('Created …\n\nbranch: app/task\nworktree: /wt/task'));
+    expect(screen.queryByTestId('worktree-move-changes')).toBeNull();
+  });
+
   test('a refused move shows why', () => {
     renderCard(
       envelope('Could not move the thread to a worktree: Thread is already in worktree mode', true),

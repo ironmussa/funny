@@ -49,6 +49,8 @@ beforeEach(() => {
       reused: false,
       steps: [{ label: 'Creating worktree', status: 'completed' }],
       setup: Promise.resolve([{ label: 'Creating worktree', status: 'completed' }]),
+      carried: ['src/a.ts', 'src/new.ts'],
+      left: [{ path: 'src/staged.ts', reason: 'it has staged changes' }],
     }),
   );
   mocks.sendMessage.mockReturnValue(okAsync({ ok: true, queued: true }));
@@ -67,10 +69,19 @@ describe('funny_move_to_worktree', () => {
     expect(sent.content).toContain('/wt/my-task');
     expect(sent.content).toContain('app/my-task-thread');
     expect(sent.content).toContain('Run the tests.');
+    expect(sent.content).toContain('src/a.ts, src/new.ts are in the worktree');
     expect(res.text).toContain('End your turn');
+    expect(res.text).not.toContain('stayed there');
+    expect(res.text).toContain('to the worktree');
+    expect(res.text).toContain('src/a.ts, src/new.ts');
+    expect(res.text).toContain('NOT in the worktree: src/staged.ts (it has staged changes)');
+    expect(res.text).toContain('through Bash');
     // The thread's tool card reads these lines.
     expect(res.text).toContain('\nbranch: app/my-task-thread\nworktree: /wt/my-task');
     expect(res.text).toContain('\nstep: completed Creating worktree');
+    expect(res.text).toContain(
+      '\ncarried: src/a.ts\ncarried: src/new.ts\nleft: src/staged.ts\tit has staged changes',
+    );
   });
 
   test('returns before the setup ends, and resumes the agent only once it has', async () => {
@@ -83,6 +94,8 @@ describe('funny_move_to_worktree', () => {
         reused: false,
         steps: [{ label: 'Creating worktree', status: 'completed' }],
         setup: new Promise((resolve) => (endSetup = resolve)),
+        carried: [],
+        left: [],
       }),
     );
 
@@ -110,6 +123,8 @@ describe('funny_move_to_worktree', () => {
         reused: true,
         steps: [{ label: 'Reusing worktree /wt/my-task', status: 'completed' }],
         setup: Promise.resolve([]),
+        carried: [],
+        left: [],
       }),
     );
 
@@ -137,6 +152,26 @@ describe('funny_move_to_worktree', () => {
 
     expect(res.isError).toBe(true);
     expect(mocks.moveThreadToWorktree).not.toHaveBeenCalled();
+  });
+
+  test('says so when no edited file had changes to move', async () => {
+    mocks.moveThreadToWorktree.mockReturnValue(
+      okAsync({
+        branch: 'b',
+        worktreePath: '/wt/b',
+        reused: false,
+        steps: [],
+        setup: Promise.resolve([]),
+        carried: [],
+        left: [],
+      }),
+    );
+
+    const res = await run({});
+    await Bun.sleep(0);
+
+    expect(res.text).toContain('No uncommitted changes of files you edited had to move.');
+    expect(mocks.sendMessage.mock.calls[0][0].content).not.toContain('are in the worktree');
   });
 
   test('rejects a base branch that git would read as an option', () => {

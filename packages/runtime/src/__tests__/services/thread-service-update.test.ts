@@ -10,6 +10,7 @@ const mocks = (() => ({
     updateThread: vi.fn(async () => undefined),
     deleteThread: vi.fn(async () => undefined),
     getThreadMessages: vi.fn(async (): Promise<any> => ({ messages: [], hasMore: false })),
+    getThreadWithMessages: vi.fn(async (): Promise<any> => ({ messages: [] })),
   },
   projects: {
     getProject: vi.fn(),
@@ -647,6 +648,25 @@ describe('moveThreadToWorktree (the agent moves its own thread)', () => {
       'u-1',
       expect.objectContaining({ type: 'worktree:setup_complete', threadId: 't-1' }),
     );
+  });
+
+  test('reports no carried files when the thread edited none', async () => {
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(mocks.tm.getThreadWithMessages).toHaveBeenCalledWith('t-1');
+    expect(result._unsafeUnwrap()).toMatchObject({ carried: [], left: [] });
+  });
+
+  test('a failure reading the thread edits does not fail the move', async () => {
+    mocks.tm.getThreadWithMessages.mockRejectedValueOnce(new Error('data channel down'));
+
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(result._unsafeUnwrap()).toMatchObject({
+      worktreePath: '/repo/.worktrees/t-1',
+      carried: [],
+      left: [],
+    });
   });
 
   test('a failed checkout leaves the thread untouched and reports the error', async () => {

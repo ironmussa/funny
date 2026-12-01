@@ -24,6 +24,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { SearchBar } from '@/components/ui/search-bar';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
@@ -132,6 +133,29 @@ function orderWorktrees(
         a.rank - b.rank || b.at.localeCompare(a.at) || b.created - a.created || a.index - b.index,
     )
     .map(({ wt }) => wt);
+}
+
+/**
+ * Whether a worktree matches the list's filter: its branch, its commit, its
+ * path on disk, or the title or branch of a thread working in it.
+ */
+export function worktreeMatchesSearch(
+  worktree: WorktreeInfo,
+  threads: readonly Thread[],
+  query: string,
+  caseSensitive: boolean,
+): boolean {
+  const needle = caseSensitive ? query.trim() : query.trim().toLowerCase();
+  if (!needle) return true;
+  const fields = [
+    worktree.branch,
+    worktree.commit,
+    worktree.path,
+    ...threads.flatMap((thread) => [thread.title, thread.branch]),
+  ];
+  return fields.some(
+    (field) => !!field && (caseSensitive ? field : field.toLowerCase()).includes(needle),
+  );
 }
 
 /**
@@ -449,6 +473,47 @@ function EmptyWorktreeList({ loading, loadError }: { loading: boolean; loadError
   );
 }
 
+type WorktreeSearch = ReturnType<typeof useWorktreeSearch>;
+
+/** The list's filter: its query, its case toggle and the worktrees it keeps, in list order. */
+function useWorktreeSearch(
+  orderedWorktrees: WorktreeInfo[],
+  threadsByWorktree: Map<string, Thread[]>,
+) {
+  const [query, setQuery] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
+  const shown = useMemo(
+    () =>
+      orderedWorktrees.filter((wt) =>
+        worktreeMatchesSearch(wt, threadsByWorktree.get(wt.path) ?? [], query, caseSensitive),
+      ),
+    [orderedWorktrees, threadsByWorktree, query, caseSensitive],
+  );
+  return { query, setQuery, caseSensitive, setCaseSensitive, shown };
+}
+
+/** The line under the toolbar that filters the worktrees, like the lanes dock's search. */
+function WorktreeSearchBar({ search, total }: { search: WorktreeSearch; total: number }) {
+  const { t } = useTranslation();
+  const { query, setQuery, caseSensitive, setCaseSensitive, shown } = search;
+  return (
+    <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
+      <SearchBar
+        query={query}
+        onQueryChange={setQuery}
+        placeholder={t('worktreeSettings.search', 'Filter worktrees…')}
+        totalMatches={shown.length}
+        resultLabel={query.trim() ? `${shown.length}/${total}` : ''}
+        caseSensitive={caseSensitive}
+        onCaseSensitiveChange={setCaseSensitive}
+        onClose={query ? () => setQuery('') : undefined}
+        autoFocus={false}
+        testIdPrefix="worktree-settings-search"
+      />
+    </div>
+  );
+}
+
 export function WorktreeSettings({
   projectId,
   activePath,
@@ -490,6 +555,8 @@ export function WorktreeSettings({
     () => orderWorktrees(worktrees, threadsByWorktree),
     [worktrees, threadsByWorktree],
   );
+  const search = useWorktreeSearch(orderedWorktrees, threadsByWorktree);
+  const shownWorktrees = search.shown;
 
   // The project object is derived on every render; its id is what the loaders follow.
   const activeProjectId = project?.id;
@@ -647,6 +714,8 @@ export function WorktreeSettings({
           />
         </div>
 
+        {worktrees.length > 0 && <WorktreeSearchBar search={search} total={worktrees.length} />}
+
         <ScrollArea className="min-h-0 flex-1" viewportProps={{ className: '[&>div]:h-full' }}>
           <div className="flex min-h-full flex-col">
             {/* Create form */}
@@ -667,9 +736,16 @@ export function WorktreeSettings({
 
             {worktrees.length === 0 ? (
               <EmptyWorktreeList loading={loading} loadError={loadError} />
+            ) : shownWorktrees.length === 0 ? (
+              <EmptyState
+                icon={GitFork}
+                title={t('worktreeSettings.noMatch', 'No worktree matches the search')}
+                className="flex-1"
+                testId="worktree-settings-no-match"
+              />
             ) : (
               <div className="divide-sidebar-border flex flex-col divide-y">
-                {orderedWorktrees.map((wt) => (
+                {shownWorktrees.map((wt) => (
                   <WorktreeCard
                     key={wt.path}
                     worktree={wt}

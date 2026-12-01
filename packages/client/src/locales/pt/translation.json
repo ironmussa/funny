@@ -1385,6 +1385,8 @@
     "close": "Fechar"
   },
   "worktreeSettings": {
+    "search": "Filtrar worktrees…",
+    "noMatch": "Nenhum worktree corresponde à busca",
     "detached": "desanexado em {{commit}}",
     "noProject": "Nenhum projeto selecionado. Adicione um projeto primeiro para gerenciar worktrees.",
     "worktreesFor": "Worktrees para:",

@@ -82,8 +82,9 @@ describe('Worktrees sidebar', () => {
     context.viewerReadOnly = true;
     renderWithProviders(<WorktreesPanel />);
     await screen.findByText('feature/test');
-    // Refreshing only reads, so it stays; creating and removing worktrees do not.
-    const buttons = screen.queryAllByRole('button');
+    // Refreshing and filtering only read, so they stay; creating and removing worktrees do not.
+    const searchBar = screen.getByTestId('worktree-settings-search-bar');
+    const buttons = screen.queryAllByRole('button').filter((button) => !searchBar.contains(button));
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toHaveAttribute('data-testid', 'worktree-settings-refresh');
   });

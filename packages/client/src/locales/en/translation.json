@@ -1397,6 +1397,8 @@
     "close": "Close"
   },
   "worktreeSettings": {
+    "search": "Filter worktrees…",
+    "noMatch": "No worktree matches the search",
     "main": "Main",
     "detached": "detached at {{commit}}",
     "active": "Current",

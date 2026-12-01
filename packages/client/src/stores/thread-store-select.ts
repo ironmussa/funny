@@ -8,11 +8,12 @@ import { startTransition } from 'react';
 import { seedQueueSummary } from '@/data/queue/store';
 import { newestActivity } from '@/data/thread-recap/activity';
 import { adoptThreadDetail } from '@/data/threads/loaders';
-import { isProjectListed, readThreadRow } from '@/data/threads/read';
+import { isProjectListed } from '@/data/threads/read';
 import { createClientLogger, isClientLogLevelEnabled } from '@/lib/client-logger';
 import { markMemoryPhase } from '@/lib/memory-phase';
 import { metric, startSpan } from '@/lib/telemetry';
 
+import { markThreadSeen } from './mark-thread-seen';
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
 import { expandProject, selectProject as bridgeSelectProject } from './store-bridge';
 import { flushWSBuffer, hydrateThreadSnapshot } from './thread-hydrate';
@@ -23,7 +24,7 @@ import {
   isThreadDataLoaded,
 } from './thread-machine-bridge';
 import * as mutations from './thread-mutations';
-import { recordThreadOpened, useThreadReadStore } from './thread-read-store';
+import { recordThreadOpened } from './thread-read-store';
 import { computeNextActiveThread } from './thread-select-helpers';
 import type { ThreadState } from './thread-state';
 import {
@@ -233,25 +234,12 @@ function landSelectedThread(
     ...newestActivity(thread.messages, thread.hasMoreAfter),
   });
 
-  // Mark the thread as read so the unread blue dot in the sidebar clears. The
-  // dot compares with the ROW's `completedAt`, which a run that ended by status
-  // alone (a stop) stamped with the browser clock, later than the server's, and
-  // the detail does not overwrite it (`adoptThreadDetail` fills only missing
-  // fields). Read up to the later of the two.
-  const readUpTo = latestTimestamp(thread.completedAt, readThreadRow(threadId)?.completedAt);
-  if (readUpTo) {
-    useThreadReadStore.getState().markRead(threadId, readUpTo);
-  }
+  // Mark the thread as read so the unread blue dot in the sidebar clears (up to
+  // the row's `completedAt` too: `adoptThreadDetail` fills only missing fields).
+  markThreadSeen(threadId, thread.completedAt);
 
   // Replay any WS events that arrived while activeThread was loading
   flushWSBuffer(threadId, get());
-}
-
-/** The later of two ISO timestamps (the read markers compare them as strings). */
-function latestTimestamp(a?: string | null, b?: string | null): string | undefined {
-  if (!a) return b ?? undefined;
-  if (!b) return a;
-  return a >= b ? a : b;
 }
 
 /** A select call with nothing to do: already deselected (avoids no-op state

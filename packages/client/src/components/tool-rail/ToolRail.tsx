@@ -1,6 +1,7 @@
 import { FlaskConical, Globe, Monitor, Terminal } from 'lucide-react';
 import { memo, startTransition, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useStore } from 'zustand';
 
 import { Button } from '@/components/ui/button';
 import { ShortcutHint } from '@/components/ui/kbd';
@@ -209,8 +210,11 @@ function OpenFlagDockButton({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const open = store((s) => s.open);
-  const toggle = store((s) => s.toggle);
+  // `store` is the zustand store, read through `useStore`: calling it as
+  // `store(selector)` hides the hook from React Compiler, which then memoizes
+  // the call and renders fewer hooks than the first render.
+  const open = useStore(store, (s) => s.open);
+  const toggle = useStore(store, (s) => s.toggle);
   const title = t(dock.titleKey, dock.titleFallback);
   const Icon = dock.icon;
   return (

@@ -36,6 +36,7 @@ import {
   useGridThreadRemoverRegistration,
 } from '@/components/live-columns/use-grid-thread-opener-registration';
 import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
+import { useGridUrlSelection } from '@/components/live-columns/use-grid-url-selection';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
 import { toast } from '@/components/ui/toast';
 import { useProjects } from '@/data/projects/hooks';
@@ -252,6 +253,8 @@ export function LiveColumnsView() {
   const threadSearch = useGridThreadSearch({ gridThreadIds, ...columnInserts });
   // A fork made in a column opens in a new column beside it.
   useGridThreadBesideRegistration({ gridCells, ...columnInserts });
+  // The selected thread in the URL (`?thread=<id>`), so the grid's address can be copied.
+  useGridUrlSelection(gridSelectedThreadId);
 
   const isDragging = useGridDragMonitor({
     gridCols,

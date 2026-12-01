@@ -1,0 +1,67 @@
+name: Remote Connector
+
+# packages/remote-connector is a separate Rust product that no other package
+# imports, so its cargo checks run only when it (or the shared protocol it
+# conforms to) changes, instead of in every `bun run lint` / `typecheck`:
+# those compiled ~300 crates and kept a ~430 MB target/ in every worktree.
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'packages/remote-connector/**'
+      - 'packages/shared/src/remote-connector-protocol*'
+      - 'packages/shared/src/remote-connector-protocol/**'
+      - 'packages/shared/src/__fixtures__/remote-connector-protocol*'
+      - '.github/workflows/remote-connector.yml'
+  pull_request:
+    branches: [master]
+    paths:
+      - 'packages/remote-connector/**'
+      - 'packages/shared/src/remote-connector-protocol*'
+      - 'packages/shared/src/remote-connector-protocol/**'
+      - 'packages/shared/src/__fixtures__/remote-connector-protocol*'
+      - '.github/workflows/remote-connector.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remote-connector-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: packages/remote-connector
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # The keyring crate links libdbus-sys, which needs dbus-1 via pkg-config.
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/remote-connector
+
+      - name: Format check
+        run: cargo fmt --all -- --check
+
+      # clippy --all-targets also type-checks (it replaces `cargo check`).
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --all-targets

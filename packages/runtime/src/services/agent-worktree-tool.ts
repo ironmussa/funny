@@ -92,6 +92,8 @@ async function moveToWorktreeForAgent(
     forceQueue: isAgentRunning(threadId),
   });
   const from = baseBranch ? ` from ${baseBranch}` : '';
+  // Read by the thread's tool card (`WorktreeMoveCard`).
+  const facts = `\n\nbranch: ${branch}\nworktree: ${worktreePath}`;
   if (queued.isErr()) {
     log.warn('funny_move_to_worktree could not queue the resume message', {
       namespace: 'agent',
@@ -101,7 +103,8 @@ async function moveToWorktreeForAgent(
     return text(
       `Created the worktree ${worktreePath} on branch ${branch}${from}; this thread now runs ` +
         `there. funny could not queue the message that resumes you (${queued.error.message}): ` +
-        'tell the user to send a message to continue. Make no more changes in the old directory.',
+        'tell the user to send a message to continue. Make no more changes in the old directory.' +
+        facts,
     );
   }
   log.info('funny_move_to_worktree moved the thread', { namespace: 'agent', threadId, branch });
@@ -109,7 +112,8 @@ async function moveToWorktreeForAgent(
     `Created the worktree ${worktreePath} on branch ${branch}${from}; this thread now runs ` +
       'there. Uncommitted changes in the project checkout stayed there. End your turn NOW ' +
       'without changing any more files: funny resumes you in the worktree with this ' +
-      'conversation.',
+      'conversation.' +
+      facts,
   );
 }
 

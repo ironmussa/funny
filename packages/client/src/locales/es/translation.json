@@ -1150,6 +1150,15 @@
     "applyPatch": "Aplicar parche",
     "updatePlan": "Actualizar plan",
     "planMode": "Modo plan",
+    "worktreeMove": {
+      "moving": "Moviendo el hilo a un worktree",
+      "moved": "Hilo movido a un worktree",
+      "failed": "No se pudo mover el hilo a un worktree",
+      "starting": "Creando el worktree…",
+      "branch": "Rama",
+      "path": "Worktree",
+      "resumes": "El agente continúa en el worktree."
+    },
     "mcp": {
       "backgroundJob": "Tarea en segundo plano",
       "scheduledCheck": "Revisión programada",

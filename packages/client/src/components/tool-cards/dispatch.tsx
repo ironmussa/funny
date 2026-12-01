@@ -15,6 +15,7 @@ import { PlanCard } from './PlanCard';
 import { ReadFileCard } from './ReadFileCard';
 import { TaskCard } from './TaskCard';
 import { ThinkCard } from './ThinkCard';
+import { WorktreeMoveCard } from './WorktreeMoveCard';
 import { WriteFileCard } from './WriteFileCard';
 
 function isString(value: unknown): value is string {
@@ -130,6 +131,8 @@ export function dispatchToolCard(args: Args): ReactNode | null {
   const mcp = parseMcpToolName(name);
   if (mcp?.server === 'funny' && mcp.tool === 'funny_run_checks')
     return <CheckRunCard parsed={parsed} output={output} displayTime={displayTime} />;
+  if (mcp?.server === 'funny' && mcp.tool === 'funny_move_to_worktree')
+    return <WorktreeMoveCard output={output} displayTime={displayTime} />;
   if (mcp)
     return (
       <McpToolCard

@@ -19,6 +19,7 @@ import { err, errAsync, ok, ResultAsync } from 'neverthrow';
 import { getNativeGit } from './native.js';
 import { resolveRepoRelativePath } from './path-validation.js';
 import { getGitWriteGeneration, gitRead } from './process.js';
+import { unquoteGitPath } from './quoted-path.js';
 
 // ─── Helpers ────────────────────────────────────────────
 
@@ -49,7 +50,7 @@ function parseStatusLine(line: string): {
 
   return {
     status: STATUS_BY_CODE.get(match[1]) ?? 'modified',
-    path: match[2].split('\t').at(-1)!.trim(),
+    path: unquoteGitPath(match[2].split('\t').at(-1)!.trim()),
   };
 }
 
@@ -308,7 +309,7 @@ async function readWorkingTreeFiles(cwd: string): Promise<{
   const stagedFiles = parse(stagedStatusResult);
   const untrackedFiles = statusLines(untrackedResult).map((p) => ({
     status: 'added' as const,
-    path: p.trim(),
+    path: unquoteGitPath(p.trim()),
   }));
   return {
     stagedFiles,

@@ -5,6 +5,23 @@ import { cn } from '@/lib/utils';
 import { HighlightText } from './highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip';
 
+/**
+ * Longest suffix kept whole as an extension. The extension never shrinks, so
+ * a longer one (a dotfile path, `a.very-long-suffix`) truncates with the stem.
+ */
+const MAX_EXTENSION_LENGTH = 12;
+
+/** Index where the kept-whole extension starts, or `name.length` for none. */
+export function extensionStart(name: string, preserveExtension: boolean): number {
+  const lastDot = name.lastIndexOf('.');
+  const isExtension =
+    preserveExtension &&
+    lastDot > 0 &&
+    lastDot < name.length - 1 &&
+    name.length - lastDot <= MAX_EXTENSION_LENGTH;
+  return isExtension ? lastDot : name.length;
+}
+
 /** Truncate the basename while reserving space for the file extension. */
 export function FileName({
   name,
@@ -22,9 +39,7 @@ export function FileName({
   font?: 'default' | 'explorer';
   textSize?: 'default' | 'xs';
 }) {
-  const lastDot = name.lastIndexOf('.');
-  const split =
-    preserveExtension && lastDot > 0 && lastDot < name.length - 1 ? lastDot : name.length;
+  const split = extensionStart(name, preserveExtension);
   const matches = query.trim() ? findTextSearchMatches(name, query) : [];
   const stemRanges = matches
     .filter(({ start }) => start < split)

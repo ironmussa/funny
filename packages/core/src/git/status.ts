@@ -10,6 +10,7 @@ import { err, errAsync, ok, ResultAsync, type Result } from 'neverthrow';
 import { countUntrackedTextFileLines, invalidateDiffSummaryCache } from './diff.js';
 import { getNativeGit } from './native.js';
 import { getGitWriteGeneration, gitRead } from './process.js';
+import { unquoteGitPath } from './quoted-path.js';
 import { isSafeGitRefArg } from './ref-guard.js';
 
 // ─── Types ──────────────────────────────────────────────
@@ -58,29 +59,6 @@ export function invalidateStatusCache(cwd?: string): void {
   // Every caller invalidates after changing the working tree, which also
   // changes its diff summary.
   invalidateDiffSummaryCache(cwd);
-}
-
-/** Unquote a path from git's porcelain output (C-style escaping inside double quotes). */
-function unquoteGitPath(raw: string): string {
-  if (!raw.startsWith('"') || !raw.endsWith('"')) return raw;
-  const inner = raw.slice(1, -1);
-  return inner.replace(/\\([tnr"\\])|\\([0-7]{3})/g, (_, esc, oct) => {
-    if (oct) return String.fromCharCode(parseInt(oct, 8));
-    switch (esc) {
-      case 't':
-        return '\t';
-      case 'n':
-        return '\n';
-      case 'r':
-        return '\r';
-      case '"':
-        return '"';
-      case '\\':
-        return '\\';
-      default:
-        return esc;
-    }
-  });
 }
 
 async function countUntrackedLines(cwd: string, paths: string[]): Promise<number> {

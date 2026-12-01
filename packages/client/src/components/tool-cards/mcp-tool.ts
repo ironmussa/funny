@@ -54,6 +54,7 @@ const KNOWN_ACTIONS = new Map<string, string>(
     'funny/funny_search_threads': 'searchThreads',
     'funny/funny_read_thread': 'readThread',
     'funny/funny_thread_changes': 'threadChanges',
+    'funny/funny_move_to_worktree': 'moveToWorktree',
     'funny/funny_automation_list': 'automationList',
     'funny/funny_automation_create': 'automationCreate',
     'funny/funny_automation_update': 'automationUpdate',

@@ -17,6 +17,7 @@ import { hydrateReferencedFiles } from '../../utils/file-mentions.js';
 import { startAgent, stopAgent, isAgentRunning } from '../agent-runner-control.js';
 import type { IProjectRepository, RuntimeThreadUpdate } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
+import { isScratchThread } from '../thread-context.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
 import { wsBroker } from '../ws-broker.js';
@@ -364,26 +365,107 @@ function statusAfterConvert(
   return prior;
 }
 
-async function convertToWorktreeImpl(
-  threadId: string,
-  userId: string,
-  baseBranch?: string,
-): Promise<void> {
+/** Where a local thread's worktree goes: the branch, its base, and the project checkout. */
+interface ConvertTarget {
+  thread: NonNullable<Awaited<ReturnType<typeof tm.getThread>>>;
+  projectPath: string;
+  branchName: string;
+  baseBranch: string | undefined;
+}
+
+/** The thread `threadId`, when it is a local project thread without a worktree yet. */
+async function requireLocalProjectThread(threadId: string) {
   const thread = await tm.getThread(threadId);
   if (!thread) throw new ThreadServiceError('Thread not found', 404);
+  if (isScratchThread(thread) || !thread.projectId) {
+    throw new ThreadServiceError('A scratch thread has no repository to make a worktree of', 400);
+  }
   if (thread.mode !== 'local') {
     throw new ThreadServiceError('Thread is already in worktree mode', 400);
   }
   if (thread.worktreePath) {
     throw new ThreadServiceError('Thread already has a worktree', 400);
   }
+  return thread;
+}
 
+/** The given base branch, else the branch the project checkout is on. */
+async function baseBranchFor(projectPath: string, baseBranch?: string) {
+  const given = baseBranch?.trim();
+  if (given) return given;
+  const current = await getCurrentBranch(projectPath);
+  return current.isOk() ? current.value : undefined;
+}
+
+/** Check that `threadId` can move to a worktree, and name the branch it moves to. */
+async function resolveConvertTarget(
+  threadId: string,
+  userId: string,
+  baseBranch?: string,
+): Promise<ConvertTarget> {
+  const thread = await requireLocalProjectThread(threadId);
   const project = await getServices().projects.getProject(thread.projectId);
   if (!project) throw new ThreadServiceError('Project not found', 404);
 
   const pathResult = await getServices().projects.resolveProjectPath(thread.projectId, userId);
   if (pathResult.isErr()) throw new ThreadServiceError(pathResult.error.message, 400);
   const projectPath = pathResult.value;
+
+  // Same pattern as createAndStartThread.
+  const slug = slugifyTitle(thread.title || 'thread');
+  const branchName = `${slugifyTitle(project.name)}/${slug}-${threadId.slice(0, 6)}`;
+  return {
+    thread,
+    projectPath,
+    branchName,
+    baseBranch: await baseBranchFor(projectPath, baseBranch),
+  };
+}
+
+/**
+ * The fields that make a thread run in its new worktree. The session is
+ * cleared and context recovery flagged: the old session lived in the project
+ * directory, so the next start rebuilds the conversation in the worktree.
+ */
+function worktreeFields(target: ConvertTarget, worktreePath: string) {
+  return {
+    mode: 'worktree' as const,
+    branch: target.branchName,
+    baseBranch: target.baseBranch,
+    worktreePath,
+    sessionId: null,
+    contextRecoveryReason: 'worktree-convert',
+  };
+}
+
+function announceWorktree(
+  userId: string,
+  threadId: string,
+  target: ConvertTarget,
+  worktreePath: string,
+  extra: { status?: ThreadStatus } = {},
+): void {
+  wsBroker.emitToUser(userId, {
+    type: 'worktree:setup_complete',
+    threadId,
+    data: { branch: target.branchName, worktreePath },
+  });
+  emitThreadUpdated(userId, threadId, {
+    mode: 'worktree',
+    branch: target.branchName,
+    baseBranch: target.baseBranch,
+    worktreePath,
+    ...extra,
+  });
+}
+
+async function convertToWorktreeImpl(
+  threadId: string,
+  userId: string,
+  baseBranch?: string,
+): Promise<void> {
+  const target = await resolveConvertTarget(threadId, userId, baseBranch);
+  const { thread, projectPath, branchName } = target;
 
   // Stop the agent if running
   const agentWasRunning = isAgentRunning(threadId);
@@ -399,16 +481,6 @@ async function convertToWorktreeImpl(
     }
   }
 
-  // Detect current branch for baseBranch
-  const currentBranchResult = await getCurrentBranch(projectPath);
-  const resolvedBaseBranch =
-    baseBranch?.trim() || (currentBranchResult.isOk() ? currentBranchResult.value : undefined);
-
-  // Generate branch name using the same pattern as createAndStartThread
-  const slug = slugifyTitle(thread.title || 'thread');
-  const projectSlug = slugifyTitle(project.name);
-  const branchName = `${projectSlug}/${slug}-${threadId.slice(0, 6)}`;
-
   // Set status to setting_up
   await tm.updateThread(threadId, { status: 'setting_up' });
   emitThreadUpdated(userId, threadId, { status: 'setting_up' });
@@ -419,7 +491,7 @@ async function convertToWorktreeImpl(
       const wtResult = await prepareWorktree({
         projectPath,
         branchName,
-        baseBranch: resolvedBaseBranch,
+        baseBranch: target.baseBranch,
         userId,
         threadId,
         flow: 'convert',
@@ -432,35 +504,59 @@ async function convertToWorktreeImpl(
       }
       const wtPath = wtResult.value;
 
-      // Update thread: convert to worktree mode
-      // Clear sessionId and flag context recovery so the next message
-      // rebuilds the full conversation history (the old session was in
-      // the project dir and is no longer valid in the worktree).
-      await tm.updateThread(threadId, {
-        mode: 'worktree',
-        branch: branchName,
-        baseBranch: resolvedBaseBranch,
-        worktreePath: wtPath,
-        status: settledStatus,
-        sessionId: null,
-        contextRecoveryReason: 'worktree-convert',
-      });
-      wsBroker.emitToUser(userId, {
-        type: 'worktree:setup_complete',
-        threadId,
-        data: { branch: branchName, worktreePath: wtPath },
-      });
-      emitThreadUpdated(userId, threadId, {
-        mode: 'worktree',
-        branch: branchName,
-        baseBranch: resolvedBaseBranch,
-        worktreePath: wtPath,
-        status: settledStatus,
-      });
+      await tm.updateThread(threadId, { ...worktreeFields(target, wtPath), status: settledStatus });
+      announceWorktree(userId, threadId, target, wtPath, { status: settledStatus });
     } catch (err) {
       log.error('Background convert-to-worktree failed', { threadId, error: String(err) });
       await tm.updateThread(threadId, { status: 'failed' });
       emitThreadUpdated(userId, threadId, { status: 'failed' });
     }
   })();
+}
+
+// ── Move a running thread to a worktree (its own agent asks) ─────────
+
+export interface MovedToWorktree {
+  branch: string;
+  baseBranch?: string;
+  worktreePath: string;
+}
+
+/**
+ * Give a local thread its own worktree while its agent is running: the agent
+ * asked for it through `funny_move_to_worktree`. Unlike `convertToWorktree`,
+ * the agent is not stopped (it is the caller) and the thread's status is left
+ * to its run. The worktree is ready when this resolves; the agent's next start
+ * (the follow-up the tool queues) runs in it.
+ */
+export function moveThreadToWorktree(
+  threadId: string,
+  userId: string,
+  baseBranch?: string,
+): ResultAsync<MovedToWorktree, ThreadServiceError> {
+  return ResultAsync.fromPromise(moveThreadToWorktreeImpl(threadId, userId, baseBranch), (err) =>
+    err instanceof ThreadServiceError ? err : new ThreadServiceError(String(err), 500),
+  );
+}
+
+async function moveThreadToWorktreeImpl(
+  threadId: string,
+  userId: string,
+  baseBranch?: string,
+): Promise<MovedToWorktree> {
+  const target = await resolveConvertTarget(threadId, userId, baseBranch);
+  const wtResult = await prepareWorktree({
+    projectPath: target.projectPath,
+    branchName: target.branchName,
+    baseBranch: target.baseBranch,
+    userId,
+    threadId,
+    flow: 'convert',
+    projectId: target.thread.projectId,
+  });
+  if (wtResult.isErr()) throw new ThreadServiceError(wtResult.error.message, 400);
+  const worktreePath = wtResult.value;
+  await tm.updateThread(threadId, worktreeFields(target, worktreePath));
+  announceWorktree(userId, threadId, target, worktreePath);
+  return { branch: target.branchName, baseBranch: target.baseBranch, worktreePath };
 }

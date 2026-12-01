@@ -1157,6 +1157,7 @@
       "searchThreads": "Buscar hilos",
       "readThread": "Leer hilo",
       "threadChanges": "Cambios del hilo",
+      "moveToWorktree": "Mover a worktree",
       "automationList": "Listar automatizaciones",
       "automationCreate": "Crear automatización",
       "automationUpdate": "Actualizar automatización",

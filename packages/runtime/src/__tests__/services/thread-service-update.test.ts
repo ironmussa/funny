@@ -109,7 +109,11 @@ mock.module('../../services/project-search-registry.js', () => ({
 import { internal, type DomainError } from '@funny/shared/errors';
 import { ok, err, okAsync, errAsync } from 'neverthrow';
 
-import { updateThread, convertToWorktree } from '../../services/thread-service/update.js';
+import {
+  updateThread,
+  convertToWorktree,
+  moveThreadToWorktree,
+} from '../../services/thread-service/update.js';
 
 const baseThread = {
   id: 't-1',
@@ -511,6 +515,75 @@ describe('convertToWorktree', () => {
         expect.objectContaining({ status: 'failed' }),
       );
     });
+  });
+});
+
+describe('moveThreadToWorktree (the agent moves its own thread)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isAgentRunning.mockReturnValue(true);
+    mocks.projects.getProject.mockResolvedValue({ id: 'p-1', name: 'My App', path: '/repo' });
+    mocks.projects.resolveProjectPath.mockResolvedValue(ok('/repo'));
+    mocks.getCurrentBranch.mockResolvedValue(ok('main'));
+    mocks.createWorktree.mockResolvedValue(ok('/repo/.worktrees/t-1'));
+    mocks.setupWorktree.mockResolvedValue(ok({ postCreateErrors: [] }));
+    mocks.tm.getThread.mockResolvedValue({
+      ...baseThread,
+      title: 'My Thread',
+      mode: 'local',
+      worktreePath: null,
+      status: 'running',
+    });
+  });
+
+  test('creates the worktree and switches the thread without stopping its running agent', async () => {
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(result.isOk()).toBe(true);
+    if (result.isOk()) {
+      expect(result.value.worktreePath).toBe('/repo/.worktrees/t-1');
+      expect(result.value.branch).toContain('my-app/my-thread');
+      expect(result.value.baseBranch).toBe('main');
+    }
+    expect(mocks.stopAgent).not.toHaveBeenCalled();
+    expect(mocks.tm.updateThread).toHaveBeenCalledTimes(1);
+    // The running turn owns the status.
+    expect(mocks.tm.updateThread).toHaveBeenCalledWith(
+      't-1',
+      expect.not.objectContaining({ status: expect.anything() }),
+    );
+    expect(mocks.tm.updateThread).toHaveBeenCalledWith(
+      't-1',
+      expect.objectContaining({
+        mode: 'worktree',
+        worktreePath: '/repo/.worktrees/t-1',
+        sessionId: null,
+        contextRecoveryReason: 'worktree-convert',
+      }),
+    );
+    expect(mocks.wsBroker.emitToUser).toHaveBeenCalledWith(
+      'u-1',
+      expect.objectContaining({ type: 'worktree:setup_complete', threadId: 't-1' }),
+    );
+  });
+
+  test('a failed checkout leaves the thread untouched and reports the error', async () => {
+    mocks.createWorktree.mockResolvedValue(err(new Error('git failed')));
+
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(result.isErr()).toBe(true);
+    expect(mocks.tm.updateThread).not.toHaveBeenCalled();
+  });
+
+  test('refuses a thread that already has a worktree', async () => {
+    mocks.tm.getThread.mockResolvedValue({ ...baseThread, mode: 'worktree' });
+
+    const result = await moveThreadToWorktree('t-1', 'u-1');
+
+    expect(result.isErr()).toBe(true);
+    if (result.isErr()) expect(result.error.statusCode).toBe(400);
+    expect(mocks.createWorktree).not.toHaveBeenCalled();
   });
 });
 

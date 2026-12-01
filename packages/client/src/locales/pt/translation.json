@@ -1147,6 +1147,7 @@
       "searchThreads": "Buscar conversas",
       "readThread": "Ler conversa",
       "threadChanges": "Alterações da conversa",
+      "moveToWorktree": "Mover para worktree",
       "automationList": "Listar automações",
       "automationCreate": "Criar automação",
       "automationUpdate": "Atualizar automação",

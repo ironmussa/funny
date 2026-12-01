@@ -82,7 +82,7 @@ async function moveToWorktreeForAgent(
     });
     return text(`Could not move the thread to a worktree: ${moved.error.message}`, true);
   }
-  const { branch, baseBranch, worktreePath } = moved.value;
+  const { branch, baseBranch, worktreePath, steps } = moved.value;
 
   // Queued while this turn runs, so it never cuts it; delivered when it ends.
   const queued = await sendMessage({
@@ -93,7 +93,9 @@ async function moveToWorktreeForAgent(
   });
   const from = baseBranch ? ` from ${baseBranch}` : '';
   // Read by the thread's tool card (`WorktreeMoveCard`).
-  const facts = `\n\nbranch: ${branch}\nworktree: ${worktreePath}`;
+  const facts =
+    `\n\nbranch: ${branch}\nworktree: ${worktreePath}` +
+    steps.map((step) => `\nstep: ${step.status} ${step.label}`).join('');
   if (queued.isErr()) {
     log.warn('funny_move_to_worktree could not queue the resume message', {
       namespace: 'agent',

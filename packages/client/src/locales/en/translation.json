@@ -1156,10 +1156,11 @@
       "moving": "Moving the thread to a worktree",
       "moved": "Thread moved to a worktree",
       "failed": "Could not move the thread to a worktree",
-      "starting": "Creating the worktree…",
-      "branch": "Branch",
-      "path": "Worktree",
-      "resumes": "The agent continues in the worktree."
+      "resumes": "The agent continues in the worktree.",
+      "created": "Worktree created",
+      "creating": "Create the worktree",
+      "movedTo": "Thread moved to the worktree",
+      "moveTo": "Move the thread to the worktree"
     },
     "mcp": {
       "backgroundJob": "Background job",

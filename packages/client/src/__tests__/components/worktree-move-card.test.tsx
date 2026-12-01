@@ -43,7 +43,8 @@ describe('WorktreeMoveCard', () => {
 
   test('while the tool runs it follows the setup steps of its thread live', () => {
     renderCard();
-    expect(screen.getByTestId('worktree-move-starting')).toBeTruthy();
+    expect(screen.getByTestId('worktree-move-create').dataset.status).toBe('running');
+    expect(screen.getByTestId('worktree-move-switch').dataset.status).toBe('pending');
 
     act(() => {
       useThreadStore.getState().handleWSWorktreeSetup(THREAD, {
@@ -61,6 +62,8 @@ describe('WorktreeMoveCard', () => {
     const steps = screen.getByTestId('worktree-move-steps');
     expect(steps.textContent).toContain('Creating worktree');
     expect(steps.textContent).toContain('bun install');
+    // The thread moves only once the worktree is ready.
+    expect(screen.getByTestId('worktree-move-switch').dataset.status).toBe('pending');
   });
 
   test('a failed setup step shows its error', () => {
@@ -75,18 +78,27 @@ describe('WorktreeMoveCard', () => {
     });
     expect(screen.getByTestId('worktree-move-steps').textContent).toContain('already exists');
     expect(screen.getByTestId('worktree-move-card').textContent).toContain('Could not move');
+    expect(screen.getByTestId('worktree-move-create').dataset.status).toBe('failed');
   });
 
-  test('once the tool returns it shows the branch and the worktree the thread runs in', () => {
+  test('once the tool returns it shows the worktree created, then the thread moved to it', () => {
     renderCard(
       envelope(
         'Created the worktree /wt/task on branch app/task-abc123 from main; …\n\n' +
-          'branch: app/task-abc123\nworktree: /wt/task',
+          'branch: app/task-abc123\nworktree: /wt/task\n' +
+          'step: completed Creating worktree\nstep: completed bun install',
       ),
     );
-    const done = screen.getByTestId('worktree-move-done');
-    expect(done.textContent).toContain('app/task-abc123');
-    expect(done.textContent).toContain('/wt/task');
+    const create = screen.getByTestId('worktree-move-create');
+    expect(create.dataset.status).toBe('completed');
+    expect(create.textContent).toContain('Worktree created');
+    expect(create.textContent).toContain('/wt/task');
+    // The steps stay after the live events are gone (a reload, or setup_complete).
+    expect(screen.getByTestId('worktree-move-steps').textContent).toContain('bun install');
+    const moved = screen.getByTestId('worktree-move-switch');
+    expect(moved.dataset.status).toBe('completed');
+    expect(moved.textContent).toContain('Thread moved to the worktree');
+    expect(moved.textContent).toContain('app/task-abc123');
   });
 
   test('a refused move shows why', () => {
@@ -96,5 +108,6 @@ describe('WorktreeMoveCard', () => {
     expect(screen.getByTestId('worktree-move-error').textContent).toContain(
       'already in worktree mode',
     );
+    expect(screen.getByTestId('worktree-move-switch').dataset.status).toBe('pending');
   });
 });

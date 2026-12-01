@@ -42,7 +42,15 @@ beforeEach(() => {
   mocks.isAgentRunning.mockReturnValue(true);
   mocks.getThread.mockResolvedValue({ id: THREAD, projectId: 'p-1', mode: 'local' });
   mocks.moveThreadToWorktree.mockReturnValue(
-    okAsync({ branch: 'app/my-task-thread', baseBranch: 'main', worktreePath: '/wt/my-task' }),
+    okAsync({
+      branch: 'app/my-task-thread',
+      baseBranch: 'main',
+      worktreePath: '/wt/my-task',
+      steps: [
+        { label: 'Creating worktree', status: 'completed' },
+        { label: 'bun install', status: 'failed' },
+      ],
+    }),
   );
   mocks.sendMessage.mockReturnValue(okAsync({ ok: true, queued: true }));
 });
@@ -62,6 +70,7 @@ describe('funny_move_to_worktree', () => {
     expect(res.text).toContain('End your turn');
     // The thread's tool card reads these lines.
     expect(res.text).toContain('\nbranch: app/my-task-thread\nworktree: /wt/my-task');
+    expect(res.text).toContain('\nstep: completed Creating worktree\nstep: failed bun install');
   });
 
   test('a failed move queues nothing and reports the error', async () => {

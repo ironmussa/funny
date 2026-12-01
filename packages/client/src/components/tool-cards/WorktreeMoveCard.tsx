@@ -1,16 +1,22 @@
 /**
  * The card for a `funny_move_to_worktree` call: the agent moves its own thread
- * to a git worktree. While the tool runs, it follows the worktree's setup
- * steps live (the runner's `worktree:setup` events, kept per thread in
- * `setupProgressByThread`); once it returns, it shows the branch and the
- * worktree the thread now runs in, or why the move failed.
+ * to a git worktree. It shows the two things the tool does, in order:
+ *
+ * 1. Create the worktree: while the tool runs, its setup steps live (the
+ *    runner's `worktree:setup` events, kept per thread in
+ *    `setupProgressByThread`); once it returns, the steps the result lists and
+ *    the worktree's path.
+ * 2. Move the thread to it: done when the tool returns, with the branch the
+ *    thread is now on.
+ *
+ * A refused or failed move shows why under the step that failed.
  */
 import { Check, FolderGit2, Loader2, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
 import type { GitProgressStep } from '@/components/GitProgressModal';
-import { ProgressLoading } from '@/components/progress/progress-parts';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import { cn } from '@/lib/utils';
 import { useThreadId } from '@/stores/thread-context';
@@ -20,15 +26,21 @@ import { parseMcpResult } from './mcp-tool';
 
 const NO_STEPS: GitProgressStep[] = [];
 
+type StepStatus = GitProgressStep['status'];
+
 export interface WorktreeMoveResult {
   ok: boolean;
   branch: string | null;
   worktreePath: string | null;
+  /** The worktree's setup steps as they ended (`step: <status> <label>` lines). */
+  steps: GitProgressStep[];
   /** The result's text, shown when the move failed. */
   text: string;
 }
 
-/** What the tool answered: the `branch:` / `worktree:` lines of a move that worked. */
+const STEP_LINE = /^step: (pending|running|completed|failed) (.+)$/gm;
+
+/** What the tool answered: the `branch:` / `worktree:` / `step:` lines of a move that worked. */
 export function readWorktreeMoveResult(output: string | undefined): WorktreeMoveResult | null {
   if (!output) return null;
   const result = parseMcpResult(output);
@@ -37,32 +49,44 @@ export function readWorktreeMoveResult(output: string | undefined): WorktreeMove
     : output;
   const branch = /^branch: (\S+)$/m.exec(text)?.[1] ?? null;
   const worktreePath = /^worktree: (.+)$/m.exec(text)?.[1]?.trim() ?? null;
+  const steps = [...text.matchAll(STEP_LINE)].map((match, index): GitProgressStep => ({
+    id: `${index}`,
+    // SAFETY: STEP_LINE only matches the four GitProgressStep statuses.
+    status: match[1] as StepStatus,
+    label: match[2].trim(),
+  }));
   const ok = !(result?.isError ?? false) && Boolean(branch && worktreePath);
-  return { ok, branch, worktreePath, text };
+  return { ok, branch, worktreePath, steps, text };
 }
 
-function StepIcon({ status }: { status: GitProgressStep['status'] }) {
-  if (status === 'completed') return <Check className="icon-sm text-status-success" />;
-  if (status === 'running') return <Loader2 className="icon-sm text-primary animate-spin" />;
-  if (status === 'failed') return <X className="icon-sm text-destructive" />;
-  return <span className="icon-sm" />;
+function StepIcon({ status, size = 'icon-sm' }: { status: StepStatus; size?: string }) {
+  if (status === 'completed') return <Check className={cn(size, 'text-status-success')} />;
+  if (status === 'running') return <Loader2 className={cn(size, 'text-primary animate-spin')} />;
+  if (status === 'failed') return <X className={cn(size, 'text-destructive')} />;
+  return (
+    <span
+      className={cn(size, 'border-muted-foreground/40 inline-block rounded-full border')}
+      aria-hidden
+    />
+  );
 }
 
 function SetupSteps({ steps }: { steps: GitProgressStep[] }) {
+  if (steps.length === 0) return null;
   return (
-    <ol className="space-y-1" data-testid="worktree-move-steps">
+    <ol className="mt-1 space-y-0.5" data-testid="worktree-move-steps">
       {steps.map((step) => (
-        <li key={step.id} className="flex min-w-0 items-start gap-2">
+        <li key={step.id} className="flex min-w-0 items-start gap-1.5">
           <span className="mt-0.5 shrink-0">
-            <StepIcon status={step.status} />
+            <StepIcon status={step.status} size="icon-xs" />
           </span>
           <div className="min-w-0 flex-1">
             <span
               className={cn(
-                'text-xs',
+                'text-compact',
                 step.status === 'completed' && 'text-muted-foreground',
-                step.status === 'running' && 'text-foreground font-medium',
-                step.status === 'failed' && 'text-destructive font-medium',
+                step.status === 'running' && 'text-foreground',
+                step.status === 'failed' && 'text-destructive',
               )}
             >
               {step.label}
@@ -79,39 +103,64 @@ function SetupSteps({ steps }: { steps: GitProgressStep[] }) {
   );
 }
 
-function MovedBody({ result }: { result: WorktreeMoveResult }) {
-  const { t } = useTranslation();
-  if (!result.ok) {
-    return (
-      <p className="text-destructive text-xs whitespace-pre-wrap" data-testid="worktree-move-error">
-        {result.text}
-      </p>
-    );
-  }
+/** One of the two things the tool does: its state, its title and what it produced. */
+function Milestone({
+  status,
+  title,
+  testId,
+  children,
+}: {
+  status: StepStatus;
+  title: string;
+  testId: string;
+  children?: ReactNode;
+}) {
   return (
-    <div className="space-y-1.5" data-testid="worktree-move-done">
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="text-muted-foreground shrink-0 text-xs">
-          {t('tools.worktreeMove.branch', 'Branch')}
+    <li className="flex min-w-0 items-start gap-2" data-testid={testId} data-status={status}>
+      <span className="mt-0.5 shrink-0">
+        <StepIcon status={status} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <span
+          className={cn(
+            'text-xs font-medium',
+            status === 'pending' && 'text-muted-foreground',
+            status === 'failed' && 'text-destructive',
+          )}
+        >
+          {title}
         </span>
-        <BranchBadge branch={result.branch!} size="xs" />
+        {children}
       </div>
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="text-muted-foreground shrink-0 text-xs">
-          {t('tools.worktreeMove.path', 'Worktree')}
-        </span>
-        <span className="truncate font-mono text-xs" title={result.worktreePath!}>
-          {result.worktreePath}
-        </span>
-      </div>
-      <p className="text-muted-foreground text-xs">
-        {t('tools.worktreeMove.resumes', 'The agent continues in the worktree.')}
-      </p>
-    </div>
+    </li>
   );
 }
 
-/** A `funny_move_to_worktree` call: its live setup steps, then where the thread runs now. */
+interface MilestoneStates {
+  create: StepStatus;
+  move: StepStatus;
+}
+
+/** Where each milestone stands, from the result (once it returned) or the live steps. */
+function milestoneStates(result: WorktreeMoveResult | null, live: GitProgressStep[]) {
+  if (result?.ok) return { create: 'completed', move: 'completed' } satisfies MilestoneStates;
+  if (result) return { create: 'failed', move: 'pending' } satisfies MilestoneStates;
+  if (live.some((step) => step.status === 'failed')) {
+    return { create: 'failed', move: 'pending' } satisfies MilestoneStates;
+  }
+  return { create: 'running', move: 'pending' } satisfies MilestoneStates;
+}
+
+function cardTitle(t: (key: string, fallback: string) => string, states: MilestoneStates) {
+  if (states.move === 'completed')
+    return t('tools.worktreeMove.moved', 'Thread moved to a worktree');
+  if (states.create === 'failed') {
+    return t('tools.worktreeMove.failed', 'Could not move the thread to a worktree');
+  }
+  return t('tools.worktreeMove.moving', 'Moving the thread to a worktree');
+}
+
+/** A `funny_move_to_worktree` call: the worktree it creates, then the thread moving to it. */
 export function WorktreeMoveCard({
   output,
   displayTime,
@@ -121,16 +170,13 @@ export function WorktreeMoveCard({
 }) {
   const { t } = useTranslation();
   const threadId = useThreadId();
-  const steps = useThreadStore((s) =>
+  const live = useThreadStore((s) =>
     threadId ? (s.setupProgressByThread[threadId] ?? NO_STEPS) : NO_STEPS,
   );
   const result = readWorktreeMoveResult(output);
-  const failed = result ? !result.ok : steps.some((step) => step.status === 'failed');
-
-  let title = t('tools.worktreeMove.moving', 'Moving the thread to a worktree');
-  if (result?.ok) title = t('tools.worktreeMove.moved', 'Thread moved to a worktree');
-  else if (failed)
-    title = t('tools.worktreeMove.failed', 'Could not move the thread to a worktree');
+  const states = milestoneStates(result, live);
+  const failed = states.create === 'failed';
+  const steps = result ? result.steps : live;
 
   return (
     <div
@@ -148,7 +194,7 @@ export function WorktreeMoveCard({
             failed && 'text-destructive',
           )}
         >
-          {title}
+          {cardTitle(t, states)}
         </span>
         {displayTime && (
           <span className="text-muted-foreground/60 text-2xs shrink-0 tabular-nums">
@@ -156,18 +202,54 @@ export function WorktreeMoveCard({
           </span>
         )}
       </div>
-      <div className="border-border/40 border-t px-3 py-2">
-        {result ? (
-          <MovedBody result={result} />
-        ) : steps.length > 0 ? (
+      <ol className="border-border/40 space-y-2 border-t px-3 py-2">
+        <Milestone
+          status={states.create}
+          title={
+            states.create === 'completed'
+              ? t('tools.worktreeMove.created', 'Worktree created')
+              : t('tools.worktreeMove.creating', 'Create the worktree')
+          }
+          testId="worktree-move-create"
+        >
+          {result?.ok && (
+            <span
+              className="text-muted-foreground block truncate font-mono text-xs"
+              title={result.worktreePath!}
+              data-testid="worktree-move-path"
+            >
+              {result.worktreePath}
+            </span>
+          )}
           <SetupSteps steps={steps} />
-        ) : (
-          <ProgressLoading
-            label={t('tools.worktreeMove.starting', 'Creating the worktree…')}
-            testId="worktree-move-starting"
-          />
-        )}
-      </div>
+          {result && !result.ok && (
+            <p
+              className="text-destructive mt-1 text-xs whitespace-pre-wrap"
+              data-testid="worktree-move-error"
+            >
+              {result.text}
+            </p>
+          )}
+        </Milestone>
+        <Milestone
+          status={states.move}
+          title={
+            states.move === 'completed'
+              ? t('tools.worktreeMove.movedTo', 'Thread moved to the worktree')
+              : t('tools.worktreeMove.moveTo', 'Move the thread to the worktree')
+          }
+          testId="worktree-move-switch"
+        >
+          {result?.ok && (
+            <div className="mt-0.5 space-y-1">
+              <BranchBadge branch={result.branch!} size="xs" />
+              <p className="text-muted-foreground text-xs">
+                {t('tools.worktreeMove.resumes', 'The agent continues in the worktree.')}
+              </p>
+            </div>
+          )}
+        </Milestone>
+      </ol>
     </div>
   );
 }

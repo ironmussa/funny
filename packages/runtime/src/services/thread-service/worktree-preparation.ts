@@ -44,6 +44,8 @@ export interface PrepareWorktreeParams {
   flow: WorktreeFlow;
   /** The thread's project, recorded on its activity. */
   projectId?: string;
+  /** Also told every progress step (the caller keeps a record of them). */
+  observe?: SetupProgressFn;
 }
 
 type SetupResult = Awaited<ReturnType<typeof setupWorktree>>;
@@ -111,6 +113,7 @@ async function runPreparation(
   const onProgress: SetupProgressFn = (step, label, status, error) => {
     steps.record(step, label, status, error);
     emitToUser(step, label, status, error);
+    params.observe?.(step, label, status, error);
     if (status === 'running') onStep(label);
   };
 

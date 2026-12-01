@@ -42,6 +42,31 @@ describe('VirtualDiff', () => {
     expect(screen.queryByTestId('diff-fade-right')).not.toBeInTheDocument();
   });
 
+  test('positions rows with top, not translateY, so tinted rows have no seams', async () => {
+    // A translated row lands on half a device pixel at a fractional DPR (125% / 150%)
+    // and is painted with antialiased edges: a dark line between two +/- rows.
+    // jsdom has no layout: give elements a size so the virtualizer mounts rows.
+    const proto = HTMLElement.prototype;
+    const height = Object.getOwnPropertyDescriptor(proto, 'offsetHeight');
+    const width = Object.getOwnPropertyDescriptor(proto, 'offsetWidth');
+    Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(proto, 'offsetWidth', { configurable: true, get: () => 800 });
+    try {
+      render(<VirtualDiff unifiedDiff={SIMPLE_DIFF} viewMode="unified" />);
+      await flushAsyncUpdates();
+
+      const rows = screen.getAllByTestId('diff-virtual-row');
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row).toHaveClass('top-[var(--vdiff-item-top)]');
+        expect(row.className).not.toMatch(/translate/);
+      }
+    } finally {
+      if (height) Object.defineProperty(proto, 'offsetHeight', height);
+      if (width) Object.defineProperty(proto, 'offsetWidth', width);
+    }
+  });
+
   test('does not render vertical edge fades while scrolling', async () => {
     render(<VirtualDiff unifiedDiff={SIMPLE_DIFF} viewMode="split" />);
 

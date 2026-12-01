@@ -73,7 +73,15 @@ function rowsContainerWidthClass(maxContentWidth: number, needsHScroll: boolean)
   return maxContentWidth > 0 && !needsHScroll ? 'w-[var(--vdiff-content-width)]' : 'w-full';
 }
 
-/** One absolutely positioned virtual row; measured by the virtualizer when wrapping. */
+/**
+ * One absolutely positioned virtual row; measured by the virtualizer when wrapping.
+ *
+ * Positioned with `top`, not `translateY`: at a fractional device pixel ratio
+ * (Windows 125% / 150%) a row height such as 23px lands every other row on half
+ * a device pixel. A translated box is painted with antialiased edges there, so
+ * the card shows through between two tinted (+/-) rows as a dark line. Layout
+ * positions are snapped to device pixels, so adjacent rows abut exactly.
+ */
 function VirtualRowSlot({
   vItem,
   rowH,
@@ -90,8 +98,9 @@ function VirtualRowSlot({
   return (
     <div
       {...(wordWrap ? { ref: measureElement, 'data-index': vItem.index } : {})}
+      data-testid="diff-virtual-row"
       className={cn(
-        'absolute top-0 left-0 w-full [transform:translateY(var(--vdiff-item-top))]',
+        'absolute top-[var(--vdiff-item-top)] left-0 w-full',
         wordWrap ? 'min-h-[var(--vdiff-item-height)]' : 'h-[var(--vdiff-item-height)]',
       )}
       style={{

@@ -28,7 +28,7 @@ const NO_STEPS: GitProgressStep[] = [];
 
 type StepStatus = GitProgressStep['status'];
 
-export interface WorktreeMoveResult {
+interface WorktreeMoveResult {
   ok: boolean;
   branch: string | null;
   worktreePath: string | null;
@@ -40,23 +40,38 @@ export interface WorktreeMoveResult {
 
 const STEP_LINE = /^step: (pending|running|completed|failed) (.+)$/gm;
 
-/** What the tool answered: the `branch:` / `worktree:` / `step:` lines of a move that worked. */
-export function readWorktreeMoveResult(output: string | undefined): WorktreeMoveResult | null {
-  if (!output) return null;
+/** The text parts of a tool result (or the raw output when it is not an MCP envelope). */
+function resultText(output: string) {
   const result = parseMcpResult(output);
-  const text = result
-    ? result.parts.map((part) => (part.kind === 'text' ? part.text : '')).join('\n')
-    : output;
-  const branch = /^branch: (\S+)$/m.exec(text)?.[1] ?? null;
-  const worktreePath = /^worktree: (.+)$/m.exec(text)?.[1]?.trim() ?? null;
-  const steps = [...text.matchAll(STEP_LINE)].map((match, index): GitProgressStep => ({
+  if (!result) return { text: output, isError: false };
+  const text = result.parts.map((part) => (part.kind === 'text' ? part.text : '')).join('\n');
+  return { text, isError: result.isError ?? false };
+}
+
+/** The `<key>: <value>` line of a result, or null. */
+function factLine(text: string, key: string): string | null {
+  const value = new RegExp(`^${key}: (.+)$`, 'm').exec(text)?.[1]?.trim();
+  return value || null;
+}
+
+/** The setup steps a result lists (`step: <status> <label>` lines), in order. */
+function stepLines(text: string): GitProgressStep[] {
+  return [...text.matchAll(STEP_LINE)].map((match, index): GitProgressStep => ({
     id: `${index}`,
     // SAFETY: STEP_LINE only matches the four GitProgressStep statuses.
     status: match[1] as StepStatus,
     label: match[2].trim(),
   }));
-  const ok = !(result?.isError ?? false) && Boolean(branch && worktreePath);
-  return { ok, branch, worktreePath, steps, text };
+}
+
+/** What the tool answered: the `branch:` / `worktree:` / `step:` lines of a move that worked. */
+function readWorktreeMoveResult(output: string | undefined): WorktreeMoveResult | null {
+  if (!output) return null;
+  const { text, isError } = resultText(output);
+  const branch = factLine(text, 'branch');
+  const worktreePath = factLine(text, 'worktree');
+  const ok = !isError && branch !== null && worktreePath !== null;
+  return { ok, branch, worktreePath, steps: stepLines(text), text };
 }
 
 function StepIcon({ status, size = 'icon-sm' }: { status: StepStatus; size?: string }) {

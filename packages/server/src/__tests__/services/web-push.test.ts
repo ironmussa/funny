@@ -7,9 +7,6 @@ import { createTestDb, seedThread } from '../helpers/test-db.js';
 
 const testDb = createTestDb();
 const { sqlite, db } = testDb;
-sqlite.exec(
-  'CREATE TABLE push_subscriptions (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL)',
-);
 // Point the real (process-wide) DB singleton at this file's in-memory DB before
 // every test. A `mock.module('../../db/index.js')` here would replace the module
 // for every later test file in the same `bun test` process (bun never restores

@@ -1,8 +1,18 @@
 /**
  * In-memory SQLite database for server package tests.
- * Creates a fresh DB with the full schema for each test suite.
+ *
+ * `createTestDb()` hands out a fresh copy of a database built by the server's
+ * real migrations (`autoMigrate` in `db/migrate.ts`), so tests run against the
+ * tables the server has. The migrated database is built once per change of the
+ * migration sources, by `test-db-template.ts` in a subprocess, and kept as a
+ * snapshot in `<tmpdir>/funny-server-test-db/`; each call clones it in memory.
+ * Deleting that directory makes the next call rebuild it.
  */
 import { Database } from 'bun:sqlite';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
@@ -10,7 +20,69 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import type { AppDatabase } from '../../db/index.js';
 import * as schema from '../../db/schema.js';
 
+/** Where the migrated snapshots live; one file per key. */
+export const TEST_DB_TEMPLATE_DIR = join(tmpdir(), 'funny-server-test-db');
+
+const GENERATOR = join(import.meta.dir, 'test-db-template.ts');
+
+/** The files whose content decides the migrated schema. */
+const MIGRATION_SOURCES = [
+  join(import.meta.dir, '../../db/migrate.ts'),
+  join(import.meta.dir, '../../../../shared/src/db/migrate.ts'),
+  GENERATOR,
+];
+
+function templatePath(): string {
+  const hash = createHash('sha256').update(Bun.version);
+  for (const file of MIGRATION_SOURCES) hash.update(readFileSync(file));
+  return join(TEST_DB_TEMPLATE_DIR, `${hash.digest('hex').slice(0, 32)}.sqlite`);
+}
+
+function buildTemplate(path: string): void {
+  // The snapshot is SQLite whatever database the test process is pointed at.
+  const { DATABASE_URL: _ignored, ...env } = process.env;
+  const result = Bun.spawnSync([process.execPath, GENERATOR, path], {
+    env,
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (result.exitCode !== 0 || !existsSync(path)) {
+    throw new Error(
+      `could not build the migrated test database at ${path} (exit ${result.exitCode}):\n` +
+        `${result.stderr.toString()}${result.stdout.toString()}`,
+    );
+  }
+}
+
+let template: Uint8Array | null = null;
+
+/** The migrated database's bytes, built on a miss and read once per test file. */
+function migratedTemplate(): Uint8Array {
+  if (template) return template;
+  const path = templatePath();
+  if (!existsSync(path)) buildTemplate(path);
+  template = readFileSync(path);
+  return template;
+}
+
+/**
+ * A fresh in-memory database with the schema the server's migrations build,
+ * foreign keys on. Every call returns an independent database.
+ */
 export function createTestDb() {
+  if (process.env.FUNNY_TEST_DB === 'handwritten') return createHandWrittenTestDb();
+  const sqlite = Database.deserialize(migratedTemplate());
+  // `PRAGMA foreign_keys` belongs to the connection, not the file: set it again.
+  sqlite.exec('PRAGMA foreign_keys = ON');
+  return { db: drizzle(sqlite, { schema }), sqlite, schema };
+}
+
+/**
+ * The hand-written schema `createTestDb()` used before it cloned the migrated
+ * one, kept only to time both (`FUNNY_TEST_DB=handwritten`). Removed in the
+ * second step of openspec change `server-test-db-migrated`.
+ */
+function createHandWrittenTestDb() {
   const sqlite = new Database(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON');
 

@@ -1,6 +1,7 @@
 import { FileIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { GitStatBadge } from '@/components/git/GitStatChip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -21,6 +22,12 @@ interface DiffStatsProps {
   className?: string;
   /** Optional content rendered inside the pill after the stats (e.g. sync arrows). */
   trailing?: React.ReactNode;
+  /**
+   * `outline` (default): a bordered pill, for lists of files. `chip`: the shadcn
+   * chip badge the PR, issue and factory chips use (`GitStatBadge`), for a
+   * thread's powerline where it sits beside them.
+   */
+  appearance?: 'outline' | 'chip';
 }
 
 /**
@@ -39,6 +46,7 @@ export function DiffStats({
   tooltips,
   className,
   trailing,
+  appearance = 'outline',
 }: DiffStatsProps) {
   const { t } = useTranslation();
   const showTooltips = tooltips ?? size === 'sm';
@@ -97,15 +105,7 @@ export function DiffStats({
   const iconSize = size === 'xxs' || size === 'xs' ? 10 : 14;
 
   return (
-    <span
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-lg border border-border font-mono',
-        height,
-        textSize,
-        padding,
-        className,
-      )}
-    >
+    <DiffStatsFrame appearance={appearance} className={cn(height, textSize, padding, className)}>
       {hasDirty && (
         <>
           <FileIcon size={iconSize} className="text-muted-foreground shrink-0" />
@@ -122,6 +122,36 @@ export function DiffStats({
       {added}
       {deleted}
       {trailing}
+    </DiffStatsFrame>
+  );
+}
+
+/** The pill around the stats: a bordered outline, or the shadcn chip badge. */
+function DiffStatsFrame({
+  appearance,
+  className,
+  children,
+}: {
+  appearance: 'outline' | 'chip';
+  className: string;
+  children: React.ReactNode;
+}) {
+  if (appearance === 'chip') {
+    // Monospace on the numbers, as the PR chip does: the badge owns its own typography.
+    return (
+      <GitStatBadge>
+        <span className="inline-flex items-center gap-1 font-mono">{children}</span>
+      </GitStatBadge>
+    );
+  }
+  return (
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-lg border border-border font-mono',
+        className,
+      )}
+    >
+      {children}
     </span>
   );
 }

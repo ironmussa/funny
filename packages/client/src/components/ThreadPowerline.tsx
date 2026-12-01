@@ -265,6 +265,7 @@ function PowerlineDiffStats({
       linesDeleted={gitStatus.linesDeleted}
       dirtyFileCount={gitStatus.dirtyFileCount}
       size={size}
+      appearance="chip"
     />
   );
   if (!onClick) return stats;
@@ -272,7 +273,7 @@ function PowerlineDiffStats({
     <button
       type="button"
       onClick={onClick}
-      className="focus-visible:ring-ring shrink-0 rounded-lg transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:outline-none"
+      className="focus-visible:ring-ring shrink-0 rounded-full transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:outline-none"
       aria-label={label}
       data-testid="prompt-powerline-diffstats"
     >

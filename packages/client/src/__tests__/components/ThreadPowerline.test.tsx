@@ -137,6 +137,41 @@ describe('ThreadPowerline', () => {
     );
   });
 
+  test('the diff chip is the same shadcn chip badge as the PR chip beside it', () => {
+    const gitStatus: GitStatusInfo = {
+      threadId: 'thread-1',
+      branchKey: 'thread-1:master',
+      state: 'dirty',
+      dirtyFileCount: 2,
+      unpushedCommitCount: 0,
+      unpulledCommitCount: 0,
+      hasRemoteBranch: true,
+      isMergedIntoBase: false,
+      linesAdded: 5,
+      linesDeleted: 3,
+      prNumber: 51,
+      prState: 'OPEN',
+    };
+    renderWithProviders(
+      <ThreadPowerline
+        thread={mockThread({ mode: 'local', baseBranch: 'master' })}
+        projectName="funny"
+        gitStatus={gitStatus}
+        prBadgeTestId="pr"
+      />,
+    );
+
+    const diffChip = screen.getByText('+5').closest('[data-slot="badge"]');
+    const prChip = screen.getByTestId('pr').closest('[data-slot="badge"]');
+    expect(diffChip).not.toBeNull();
+    expect(prChip).not.toBeNull();
+    for (const cls of ['h-4.5', 'bg-chip', 'rounded-full', 'text-2xs']) {
+      expect(diffChip!.className).toContain(cls);
+      expect(prChip!.className).toContain(cls);
+    }
+    expect(diffChip!.className).not.toContain('border-border');
+  });
+
   test('local thread keeps its single branch segment', () => {
     renderWithProviders(
       <ThreadPowerline

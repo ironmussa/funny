@@ -198,5 +198,39 @@ describe('FrozenMessageStream infinite scroll', () => {
       grow(6200);
       expect(viewport.scrollTop).toBe(1000);
     });
+
+    const scrollTo = (viewport: HTMLDivElement, top: number, input: boolean) => {
+      act(() => {
+        if (input) viewport.dispatchEvent(new Event('wheel'));
+        viewport.scrollTop = top;
+        viewport.dispatchEvent(new Event('scroll'));
+      });
+    };
+
+    test('one wheel notch up, inside the sticky threshold, releases the pin', () => {
+      const { viewport, grow } = renderWithViewport();
+      scrollTo(viewport, 4500, false);
+      // 40px from the bottom: closer than STICKY_BOTTOM_THRESHOLD_PX.
+      scrollTo(viewport, 4460, true);
+      grow(6200);
+      expect(viewport.scrollTop).toBe(4460);
+    });
+
+    test('a small upward move with no input behind it keeps the pin', () => {
+      const { viewport, grow } = renderWithViewport();
+      scrollTo(viewport, 4500, false);
+      scrollTo(viewport, 4460, false);
+      grow(6200);
+      expect(viewport.scrollTop).toBe(6200);
+    });
+
+    test('scrolling back down inside the threshold pins again', () => {
+      const { viewport, grow } = renderWithViewport();
+      scrollTo(viewport, 4500, false);
+      scrollTo(viewport, 4440, true);
+      scrollTo(viewport, 4470, true);
+      grow(6200);
+      expect(viewport.scrollTop).toBe(6200);
+    });
   });
 });

@@ -7,7 +7,9 @@ import { type MemoizedMessageListHandle } from './MemoizedMessageList';
 import {
   getDistanceFromBottom,
   LOAD_MORE_THRESHOLD_PX,
+  resolveScrolledUp,
   STICKY_BOTTOM_THRESHOLD_PX,
+  USER_SCROLL_INTENT_MS,
 } from './message-stream-scroll-utils';
 import type { MessageStreamProps } from './message-stream-types';
 import { useVisibleMessageObserver } from './use-message-stream-scroll-effects';
@@ -130,8 +132,22 @@ export function useFrozenScroll({
     const viewport = scrollViewportRef.current;
     if (!viewport) return;
     let saveTimer: number | undefined;
+    let previousScrollTop = viewport.scrollTop;
+    let lastUserInputAt = Number.NEGATIVE_INFINITY;
+    const onUserInput = () => {
+      lastUserInputAt = performance.now();
+    };
     const onScroll = () => {
-      userHasScrolledUpRef.current = !updateScrollDownButton(viewport);
+      updateScrollDownButton(viewport);
+      const scrollTop = viewport.scrollTop;
+      userHasScrolledUpRef.current = resolveScrolledUp({
+        wasScrolledUp: userHasScrolledUpRef.current,
+        distanceFromBottom: getDistanceFromBottom(viewport),
+        previousScrollTop,
+        scrollTop,
+        userInput: performance.now() - lastUserInputAt <= USER_SCROLL_INTENT_MS,
+      });
+      previousScrollTop = scrollTop;
       window.clearTimeout(saveTimer);
       // The thread the scroll happened in: a save that fires after a switch
       // must not record the next thread's position.
@@ -142,8 +158,16 @@ export function useFrozenScroll({
       );
     };
     viewport.addEventListener('scroll', onScroll, { passive: true });
+    viewport.addEventListener('wheel', onUserInput, { passive: true });
+    viewport.addEventListener('touchmove', onUserInput, { passive: true });
+    viewport.addEventListener('pointerdown', onUserInput, { passive: true });
+    window.addEventListener('keydown', onUserInput);
     return () => {
       viewport.removeEventListener('scroll', onScroll);
+      viewport.removeEventListener('wheel', onUserInput);
+      viewport.removeEventListener('touchmove', onUserInput);
+      viewport.removeEventListener('pointerdown', onUserInput);
+      window.removeEventListener('keydown', onUserInput);
       // Its dependencies never change, so this is the unmount: the pending
       // save is taken now, and a thread switch keeps the last position.
       window.clearTimeout(saveTimer);

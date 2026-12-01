@@ -33,6 +33,36 @@ type PaginationProgressState = {
   paginationWindowStart?: number;
 };
 
+/**
+ * Whether the view has left the bottom pin after a scroll event.
+ *
+ * Distance alone is not enough: one wheel notch moves about 40px, inside
+ * STICKY_BOTTOM_THRESHOLD_PX, so the view still counted as pinned and the next
+ * growth of the content pulled it back down (it shook and never left the
+ * bottom). Inside the threshold the user's own direction decides, and a move
+ * with no input behind it (scroll anchoring, a clamp) changes nothing.
+ */
+export function resolveScrolledUp({
+  wasScrolledUp,
+  distanceFromBottom,
+  previousScrollTop,
+  scrollTop,
+  userInput,
+}: {
+  wasScrolledUp: boolean;
+  distanceFromBottom: number;
+  previousScrollTop: number;
+  scrollTop: number;
+  /** Wheel, touch, pointer or key input came just before this scroll event. */
+  userInput: boolean;
+}) {
+  if (distanceFromBottom > STICKY_BOTTOM_THRESHOLD_PX) return true;
+  if (distanceFromBottom <= 1) return false;
+  if (userInput && scrollTop < previousScrollTop) return true;
+  if (userInput && scrollTop > previousScrollTop) return false;
+  return wasScrolledUp;
+}
+
 export function getDistanceFromBottom(
   viewport: HTMLDivElement,
   metrics: { scrollHeight: number; clientHeight: number } = viewport,

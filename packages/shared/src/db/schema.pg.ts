@@ -156,9 +156,36 @@ export const threads = pgTable('threads', {
   agentTemplateId: text('agent_template_id'), // agent template used (Deep Agent only)
   templateVariables: text('template_variables'), // JSON: filled variable values
   fileCheckpointingEnabled: integer('file_checkpointing_enabled').notNull().default(0),
+  /** The owner lets messages from other threads reach the agent without holding them (migration 153). */
+  acceptsThreadMessages: integer('accepts_thread_messages').notNull().default(0),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
   completedAt: text('completed_at'),
+});
+
+/**
+ * A message one thread's agent sent to another thread of the same owner
+ * (openspec thread-to-thread-messages). `held` until the owner sends it, unless
+ * the receiver takes messages directly. States and transitions:
+ * `server/src/services/thread-messages/thread-message-store.ts`.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const threadMessages = pgTable('thread_messages', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull(),
+  fromThreadId: text('from_thread_id').notNull(),
+  toThreadId: text('to_thread_id').notNull(),
+  content: text('content').notNull(),
+  /** 1 for a message from a turn the owner started; +1 per thread-to-thread hop. */
+  chainDepth: integer('chain_depth').notNull().default(1),
+  /** `held` | `delivering` | `delivered` | `discarded` | `failed`. */
+  state: text('state').notNull(),
+  /** Why the last delivery did not happen, shown on the held card. */
+  failure: text('failure'),
+  createdAt: text('created_at').notNull(),
+  decidedAt: text('decided_at'),
+  deliveredAt: text('delivered_at'),
 });
 
 /** Every session associated with a thread, including sessions replaced on recovery. */

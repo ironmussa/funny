@@ -45,8 +45,10 @@ lives in one of these folders:
 Code outside a module imports only its `index.ts`. The imports allowed between modules, and the
 database and server services each may use, are the `MODULES` table of
 `scripts/fitness/check-factory-modules.ts` (`fitness:factory-modules`, in `bun run lint`), which
-also fails on a file at the folder's root. `roles` and `engine` import each other's files
-directly; that is the table's one declared exception.
+also fails on a file at the folder's root. The table declares no exception: `engine` runs the
+roles and imports `roles` through its index, and `roles` imports nothing of `engine` (a role
+reaches its thread through `role-runner`, whose runner adapter `engine` builds:
+`engine/factory-role-threads.ts`, and `engine/factory-spec-host.ts` for the spec writer).
 
 ## Pieces
 

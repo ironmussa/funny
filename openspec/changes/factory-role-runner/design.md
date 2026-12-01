@@ -259,6 +259,40 @@ check then fails on any `engine` import of a `roles` file other than its index, 
 | `engine → roles` direct files | 18    | 18           | 0 (index)    |
 | Declared exceptions           | 1     | 1            | 0            |
 
+## As built
+
+Where the code differs from the decisions above:
+
+- **`run` takes the subject and a request builder** (`run(subject, options)`, with
+  `options.request()` called only when a thread must be launched), so a role reads what a launch
+  needs (the base, the issue's text) only then, as before.
+- **`checkpoint(at)` replaces `isCurrent`** (D3, D5). Triage and review check different things
+  at different points (triage: a stopped run after the wait and after the read; review: a
+  stopped run or an old head after the launch, after the wait and after the read), so the role
+  answers `stopped`, `discarded` or null at each of `launched`, `ended`, `read`.
+- **The run adapter of triage and review is built in `engine/factory-action-provider/roles.ts`**,
+  from the provider's own deps (`launch`, `findTriageThread` / `findReviewThread`,
+  `roleThreadWait`, `lastThreadMessage`, the continuation follow-up, `abandon`,
+  `releaseRoleWorkspace`, `recordRoleThread`), not in `factory-role-threads.ts`: those deps are
+  the provider's. Their tests (`factory-triage.test.ts`, `factory-roles-provider.test.ts`) go
+  through the provider and pass with no change to their deps or assertions. One helper of
+  `factory-roles-provider.test.ts` (`gates`) now keeps a `finish` called before the reviewer
+  waits: the runner reaches the wait a few microtasks later, and the helper dropped such a
+  `finish`.
+- **`RoleThreads.status` is optional**: only `poll` (the sentinel) reads it.
+- **The runner has `send`**, a plain follow-up, for the spec writer's revision request (a
+  member's message, not a re-emit).
+- **The spec host keeps `runs`, `target`, `issueText`, `notify` and `roles(owner, runId)`**,
+  which builds a role runner on `specRoleThreads` (`engine/factory-role-threads.ts`).
+  `factory-spec-host.ts` moved to `engine/`. `releaseSpecWorkspace` takes the factory as owner.
+- **Types moved to `runs/`** (D7): `FactoryRunScope`, `IssueRunScope`, `FactoryThreadMode`
+  (`runs/factory-run-scope.ts`), and `FactoryRunControlError` with the `KeptWorktree` it names
+  (`runs/factory-run-control-error.ts`). The engine re-exports them where they were.
+- **`NotifyOutcome`** is written out as `Promise<number | void>`.
+- Measured after step 2: `roles → engine` 0 imports; `engine → roles` 13 files, all through
+  `roles/index.ts`; `EXCEPTIONS` empty. `roles/` went from 3,631 to 3,293 lines (`factory-spec-host.ts` and the parser moved out); `role-runner/` is 809 lines with
+  its fake, and the engine adapters 161.
+
 ## Risks / Trade-offs
 
 - [A title changes by a character and a resumed run launches a second triage or review] → the

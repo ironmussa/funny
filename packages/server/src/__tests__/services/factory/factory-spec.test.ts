@@ -9,7 +9,11 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import type { FactoryRunSpec, FactorySpec } from '@funny/shared/contracts/factory';
 import { err, ok, okAsync } from 'neverthrow';
 
-import type { FactoryLaunchBody } from '../../../services/factory/engine/factory-action-provider.js';
+import {
+  createRoleRunner,
+  type RoleLaunchBody,
+} from '../../../services/factory/role-runner/index.js';
+import { createFakeRoleThreads } from '../../../services/factory/role-runner/testing.js';
 import {
   onFactorySpecTurn,
   PREVIOUS_SPEC_INPUT,
@@ -70,7 +74,7 @@ interface Fake {
 function host(fake: Fake, initial: FactoryRunSpec | null = null) {
   let spec = initial;
   let turn = 0;
-  const launched: Array<FactoryLaunchBody & { roleInputs?: Record<string, string> }> = [];
+  const launched: RoleLaunchBody[] = [];
   const followUps: string[] = [];
   const notices: string[] = [];
   const h: FactorySpecHost = {
@@ -90,22 +94,35 @@ function host(fake: Fake, initial: FactoryRunSpec | null = null) {
       issueTitle: 'Logout',
       baseBranch: 'main',
     }),
-    launch: async (_userId, body) => {
-      launched.push(body);
-      return ok({ thread: { id: 'spec-1' }, threadId: 'spec-1', runnerId: 'runner' });
-    },
-    findLaunched: async () => fake.found ?? null,
-    finalMessage: async () => fake.says[turn] ?? null,
-    followUp: async (_userId, _threadId, content) => {
-      if (fake.followUpFails) return err('the worktree is gone');
-      followUps.push(content);
-      turn += 1;
-      return ok(undefined);
-    },
-    waitThread: async () => ({ status: 'completed' as const, output: '' }),
-    completedAt: async () => null,
+    // The spec writer's threads: the role runner on the fake adapter.
+    roles: (owner, runId) =>
+      createRoleRunner(
+        createFakeRoleThreads({
+          overrides: {
+            launch: async (body) => {
+              launched.push(body);
+              return ok({ threadId: 'spec-1' });
+            },
+            find: async () => fake.found ?? null,
+            wait: async () => ({ status: 'completed' as const, output: '' }),
+            finalMessage: async () => fake.says[turn] ?? null,
+            followUp: owner
+              ? {
+                  send: async (_threadId, content) => {
+                    if (fake.followUpFails) return err('the worktree is gone');
+                    followUps.push(content);
+                    turn += 1;
+                    return ok(undefined);
+                  },
+                  completedAt: async () => null,
+                }
+              : undefined,
+            release: async () => {},
+          },
+        }).port,
+        { runId },
+      ),
     issueText: async () => ({ title: 'Logout', body: INJECTION, comments: [] }),
-    releaseWorkspace: async () => {},
     notify: async (_userId, notice) => {
       notices.push(notice.body);
     },

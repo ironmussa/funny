@@ -22,3 +22,5 @@ export {
 } from './factory-runs.js';
 export { RETRYABLE_STATES, TERMINAL_STATES } from './factory-runs-model.js';
 export { finishRoleThreadStage } from './factory-thread-stage.js';
+export type { FactoryRunScope, FactoryThreadMode, IssueRunScope } from './factory-run-scope.js';
+export type { FactoryRunControlError, KeptWorktree } from './factory-run-control-error.js';

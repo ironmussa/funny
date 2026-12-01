@@ -37,14 +37,13 @@ import { errorMessage } from '@funny/shared/errors';
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import type { StartedThread, StartThreadError } from '../../runner-thread-launcher.js';
-import type { FactoryLaunchBody, FactoryThreadMode } from '../engine/factory-action-provider.js';
-import type { NotifyOutcome } from '../engine/factory-flow-runs-support.js';
-import type { ThreadOutcome, WaitAfter } from '../engine/factory-thread-waits.js';
 import { issueInputs, issueInstruction, type FactoryIssueText } from '../github/index.js';
-import type { createFactoryRunsRepository, FactoryRunView } from '../runs/index.js';
-import { launchedThread, readOnlyRoleLaunch, releaseRoleWorkspace } from './factory-review.js';
-import { READ_ONLY_SHELL_RULE, readRoleResult } from './factory-role-results.js';
+import { READ_ONLY_SHELL_RULE, type RoleRequest, type RoleRunner } from '../role-runner/index.js';
+import type {
+  createFactoryRunsRepository,
+  FactoryRunView,
+  FactoryThreadMode,
+} from '../runs/index.js';
 
 /** The role input naming triage's open decisions and findings. */
 export const SPEC_DECISIONS_INPUT = 'spec-decisions.md';
@@ -53,9 +52,6 @@ export const PREVIOUS_SPEC_INPUT = 'previous-spec.md';
 
 /** Why a spec writer turn stored nothing. */
 export const SPEC_NO_VALID_RESULT = 'no valid result';
-
-/** The title prefix of a run's spec writer thread (adopted by it on resume). */
-const specTitlePrefix = (issueNumber: number): string => `[Factory spec] #${issueNumber} `;
 
 /** Where a run's spec writer runs: its enabler, project, repository and checkout. */
 export interface SpecTarget {
@@ -74,24 +70,18 @@ export interface FactorySpecHost {
   runs: Pick<ReturnType<typeof createFactoryRunsRepository>, 'get' | 'updateSpec'>;
   /** Where the run's spec writer runs, or null when it cannot now (runner offline, no repo). */
   target(run: FactoryRunView): Promise<SpecTarget | null>;
-  launch(userId: string, body: FactoryLaunchBody): Promise<Result<StartedThread, StartThreadError>>;
-  /** The enabler's newest factory thread titled with `titlePrefix` since `since`. */
-  findLaunched(
-    scope: { userId: string; projectId: string },
-    titlePrefix: string,
-    since: string,
-  ): Promise<string | null>;
-  finalMessage(threadId: string): Promise<string | null>;
-  followUp(userId: string, threadId: string, content: string): Promise<Result<void, string>>;
-  waitThread(threadId: string, signal: AbortSignal, after?: WaitAfter): Promise<ThreadOutcome>;
-  completedAt(threadId: string): Promise<string | null>;
+  /**
+   * The spec writer's threads (`role-runner`), as `owner` (the enabler, in
+   * the run's project): launched, adopted by title, read, asked again and
+   * freed. Null: no owner now, and a thread cannot be asked anything.
+   */
+  roles(owner: { userId: string; projectId: string } | null, runId: string): RoleRunner;
   issueText(target: SpecTarget): Promise<FactoryIssueText | null>;
-  /** Remove the spec thread's unchanged worktree (its thread and messages stay). */
-  releaseWorkspace(userId: string, threadId: string): Promise<void>;
+  /** Resolves what the push sent (unused here). */
   notify(
     userId: string,
     notice: { title: string; body: string; url: string; tag: string },
-  ): Promise<NotifyOutcome>;
+  ): Promise<number | void>;
 }
 
 let host: FactorySpecHost | null = null;
@@ -100,9 +90,6 @@ let host: FactorySpecHost | null = null;
 export function setFactorySpecHost(next: FactorySpecHost | null): void {
   host = next;
 }
-
-/** Spec threads whose agent the server is asking to emit its result again: their turns are its own. */
-const askingAgain = new Set<string>();
 
 const SPEC_RESULT_FORMAT = [
   'One of these two, as a fenced json block:',
@@ -226,11 +213,10 @@ export async function startSpecWriter(
   if (!h) return err('the factory is not running');
   const target = await h.target(run);
   if (!target) return err('the spec writer cannot start now');
-  const prefix = specTitlePrefix(target.issueNumber);
   const since = run.completedAt ?? run.startedAt;
-  const adopted = await h.findLaunched(target, prefix, since);
+  const request = await specRequest(h, run, target, options.previous ?? null);
   // A thread titled for this run since it parked (or was reopened) is its own: a resumed server.
-  const threadId = adopted ? ok(adopted) : await launch(h, run, target, options.previous ?? null);
+  const threadId = await h.roles(target, run.id).start(request, since);
   if (threadId.isErr()) return threadId;
   const written = await h.runs.updateSpec(run.id, (current) => ({
     revision: current?.revision ?? 0,
@@ -247,13 +233,13 @@ export async function startSpecWriter(
   return threadId;
 }
 
-/** Launch a new read-only spec thread. */
-async function launch(
+/** The request of a new read-only spec thread. */
+async function specRequest(
   h: FactorySpecHost,
   run: FactoryRunView,
   target: SpecTarget,
   previous: FactorySpec | null,
-): Promise<Result<string, string>> {
+): Promise<RoleRequest> {
   const issue = await h.issueText(target);
   const prompt = specWriterPrompt({
     repo: target.repo,
@@ -265,16 +251,13 @@ async function launch(
     target.mode === 'worktree' && target.baseBranch
       ? { baseBranch: target.baseBranch, baseFromRemote: true }
       : {};
-  const body = readOnlyRoleLaunch({
-    scope: { projectId: target.projectId, mode: target.mode, issueNumber: target.issueNumber },
-    title: `${specTitlePrefix(target.issueNumber)}${target.issueTitle}`,
+  return {
+    subject: { role: 'spec', issueNumber: target.issueNumber, issueTitle: target.issueTitle },
+    scope: { projectId: target.projectId, mode: target.mode },
     base,
-    opts: {},
-    issue,
     prompt,
-  });
-  const roleInputs = specRoleInputs(target, issue, needsSpecTriageOf(run), previous);
-  return launchedThread(await h.launch(target.userId, { ...body, roleInputs }));
+    roleInputs: specRoleInputs(target, issue, needsSpecTriageOf(run), previous),
+  };
 }
 
 /** Whether `threadId` is the spec writer of a run waiting on its spec. */
@@ -290,30 +273,15 @@ const isSpecThreadOf = (run: FactoryRunView, threadId: string): boolean =>
  */
 export async function onFactorySpecTurn(run: FactoryRunView, threadId: string): Promise<void> {
   const h = host;
-  if (!h || !isSpecThreadOf(run, threadId) || askingAgain.has(threadId)) return;
+  if (!h || !isSpecThreadOf(run, threadId)) return;
   const target = await h.target(run);
-  const result = await readRoleResult(factorySpecResultSchema, {
-    finalMessage: () => h.finalMessage(threadId),
-    askAgain: async (prompt) => {
-      if (!target) return err('the spec writer cannot be asked again now');
-      askingAgain.add(threadId);
-      try {
-        const completedAt = await h.completedAt(threadId);
-        const sentAt = new Date().toISOString();
-        const sent = await h.followUp(target.userId, threadId, prompt);
-        if (sent.isErr()) return err(`the request could not be sent: ${sent.error}`);
-        const outcome = await h.waitThread(threadId, new AbortController().signal, {
-          completedAt,
-          sentAt,
-        });
-        if (outcome.status !== 'completed') {
-          return err(`the spec writer ended ${outcome.status} when asked again`);
-        }
-        return ok(await h.finalMessage(threadId));
-      } finally {
-        askingAgain.delete(threadId);
-      }
-    },
+  const roles = h.roles(target, run.id);
+  // A turn the runner asked for (a re-emit request) is read by that request.
+  if (roles.askingAgain(threadId)) return;
+  const result = await roles.read(threadId, {
+    schema: factorySpecResultSchema,
+    reemit: true,
+    who: 'the spec writer',
   });
   if (result.isErr()) {
     await storeProblem(h, run, threadId, result.error.reason);
@@ -423,7 +391,7 @@ export async function reviseSpec(
   const threadId = run.spec?.threadId;
   const target = await h.target(run);
   if (threadId && target) {
-    const sent = await h.followUp(target.userId, threadId, SPEC_REVISION_REQUEST);
+    const sent = await h.roles(target, run.id).send(threadId, SPEC_REVISION_REQUEST);
     if (sent.isOk()) return ok(threadId);
     log.info('Issue factory starts a new spec writer: the kept thread took no follow-up', {
       namespace: 'factory',
@@ -438,10 +406,10 @@ export async function reviseSpec(
 /** Release the spec writer's checkout: the run left `needs_spec` (approved, retriaged, held, stopped). */
 export async function releaseSpecWorkspace(
   run: Pick<FactoryRunView, 'id' | 'spec'>,
-  userId: string,
+  owner: { userId: string; projectId: string },
 ): Promise<void> {
   const threadId = run.spec?.threadId;
   const h = host;
   if (!threadId || !h) return;
-  await releaseRoleWorkspace((id) => h.releaseWorkspace(userId, id), threadId, run.id);
+  await h.roles(owner, run.id).release(threadId);
 }

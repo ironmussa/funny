@@ -71,8 +71,11 @@ export interface RoleThreads {
   find(prefix: string, since: string): Promise<string | null>;
   /** Wait until the thread's turn ends (or `signal` aborts). */
   wait(threadId: string, signal: AbortSignal, after?: RoleWaitAfter): Promise<RoleThreadEnd>;
-  /** The thread's stored status, or null when it no longer exists. */
-  status(threadId: string): Promise<string | null>;
+  /**
+   * The thread's stored status, or null when it no longer exists. Read only
+   * by `poll` (a thread read on a later tick); a role that waits needs none.
+   */
+  status?(threadId: string): Promise<string | null>;
   /** The thread's final assistant message now. */
   finalMessage(threadId: string): Promise<string | null>;
   /** Absent: a role on these threads cannot be asked again. */

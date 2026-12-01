@@ -47,99 +47,35 @@ import type { ActionResult, ReviewOpts } from '@funny/workflows/compiler';
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import type { StartedThread, StartThreadError } from '../../runner-thread-launcher.js';
-import type {
-  FactoryLaunchBody,
-  FactoryThreadMode,
-  IssueRunScope,
-} from '../engine/factory-action-provider.js';
-import type { IntegrationScope } from '../engine/factory-integrate.js';
-import type { ThreadOutcome, WaitAfter } from '../engine/factory-thread-waits.js';
 import {
   issueInputs,
   issueInstruction,
   type FactoryIssueText,
   type FactoryPullRequestRef,
 } from '../github/index.js';
-import { REVIEWER_DISALLOWED_TOOLS } from '../role-runner/index.js';
-import { withReviewVerdict, type UpdateRunInput } from '../runs/index.js';
+import {
+  READ_ONLY_SHELL_RULE,
+  type RoleAnswer,
+  type RoleRequest,
+  type RoleRunner,
+  type RoleSubject,
+} from '../role-runner/index.js';
+import { withReviewVerdict, type IssueRunScope, type UpdateRunInput } from '../runs/index.js';
 import { testWeakeningReport, type TestWeakeningFinding } from '../test-guard/index.js';
-import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
-
-export { REVIEWER_DISALLOWED_TOOLS };
 
 /** Why a run whose review produced no verdict waits for a person. */
 export const NO_VERDICT_REASON = 'review gave no verdict';
 
-/**
- * The launch body of a read-only role's thread (reviewer, triage): fixed by
- * the server, whatever the flow says, as a new thread that cannot write.
- * `readOnly` is what holds it (the runner's OS sandbox); the mode and the tool
- * list are kept for a runner from before it. The issue's text, when the role
- * needs it, goes as a role input, never in the prompt (`factory-issue-text.ts`).
- */
-export function readOnlyRoleLaunch(input: {
-  scope: { projectId: string; mode: FactoryThreadMode; issueNumber: number };
-  title: string;
-  base: { baseBranch?: string; baseFromRemote?: boolean };
-  opts: { provider?: string | null; model?: string | null; effort?: string | null };
-  issue: FactoryIssueText | null;
-  prompt: string;
-}): FactoryLaunchBody {
-  return {
-    projectId: input.scope.projectId,
-    title: input.title.slice(0, 200),
-    mode: input.scope.mode,
-    ...input.base,
-    source: 'factory',
-    readOnly: true,
-    permissionMode: 'plan',
-    disallowedTools: [...REVIEWER_DISALLOWED_TOOLS],
-    provider: input.opts.provider ?? undefined,
-    model: input.opts.model ?? undefined,
-    effort: input.opts.effort ?? undefined,
-    ...issueInputs(input.scope.issueNumber, input.issue),
-    prompt: input.prompt,
-  };
-}
-
-/**
- * A role thread's launch as its id, or why there is none. Synchronous on
- * purpose: the callers await the launch themselves, so a review abandoned
- * for a newer commit settles in the order the run expects.
- */
-export function launchedThread(
-  launched: Result<StartedThread, StartThreadError>,
-): Result<string, string> {
-  if (launched.isErr()) return err(launched.error.message);
-  return launched.value.threadId
-    ? ok(launched.value.threadId)
-    : err('the runner returned no thread');
-}
-
-/**
- * Free a read-only role's checkout once its answer is stored. Best effort: a
- * cleanup that fails leaves the worktree to the run's own cleanup at its end,
- * and never fails the step.
- */
-export async function releaseRoleWorkspace(
-  release: ((threadId: string) => Promise<void>) | undefined,
-  threadId: string,
-  runId: string,
-): Promise<void> {
-  if (!release) return;
-  await release(threadId).catch((cause: unknown) => {
-    log.warn('Issue factory could not free a role thread worktree', {
-      namespace: 'factory',
-      runId,
-      threadId,
-      error: errorMessage(cause),
-    });
-  });
-}
-
 /** A commit that keeps changing under review is reviewed this many times, then the step fails. */
 const MAX_HEAD_CHANGES = 3;
+
+/** What an integration merge settled, for the review of the commit it made. */
+export interface IntegrationScope {
+  /** The commit before the merge (its review may hold for the pull request's own change). */
+  from: string;
+  /** Paths changed on both sides that the merge settled, and the regenerated ones. */
+  paths: string[];
+}
 
 /** What the server found in the commit under review (`classifyHead`). */
 export interface ReviewedChange {
@@ -442,26 +378,15 @@ export interface FactoryReviewerDeps {
   headSha(): Promise<Result<string, string>>;
   /** What the server found in the head commit, or null when it could not look. */
   classify(): Promise<(ReviewedChange & { sha: string }) | null>;
-  launch(body: FactoryLaunchBody): Promise<Result<StartedThread, StartThreadError>>;
-  /** The newest review thread of this run whose title starts with `titlePrefix`, since `since`. */
-  findLaunched(titlePrefix: string, since: string): Promise<string | null>;
-  waitThread(threadId: string, signal: AbortSignal, after?: WaitAfter): Promise<ThreadOutcome>;
-  finalMessage(threadId: string): Promise<string | null>;
-  /** Follow up on a review thread (the re-emit request); absent: an invalid result is final. */
-  followUp?: {
-    send(threadId: string, content: string): Promise<Result<void, string>>;
-    completedAt(threadId: string): Promise<string | null>;
-  };
-  /** Stop a thread (a review of a commit that is no longer the head, or a stopped run). */
-  abandon?(threadId: string): Promise<void>;
+  /**
+   * The reviewer threads' lifecycle (`role-runner`): adopted by title or
+   * launched read-only, waited for, read, noted on the run, stopped when
+   * nobody will read them (a commit no longer the head, a stopped run), and
+   * their checkout freed once the verdict is stored.
+   */
+  roles: RoleRunner;
   /** Where a worktree thread starts (the remote's default branch), or why it is unknown. */
   worktreeBase(): Promise<{ baseBranch?: string; baseFromRemote?: boolean } | { error: string }>;
-  /**
-   * Remove the role thread's worktree and branch once its answer is stored:
-   * nothing reads its checkout again (a new commit gets a new reviewer). Only
-   * an unchanged worktree is removed; the thread and its messages stay.
-   */
-  releaseWorkspace?(threadId: string): Promise<void>;
   /** The URLs of the factory's other open pull requests. */
   otherPullRequests?(): Promise<string[]>;
   /**
@@ -473,8 +398,6 @@ export interface FactoryReviewerDeps {
   publish?(verdict: FactoryReviewVerdict): Promise<{ comment: boolean; status: boolean }>;
   /** Set only the `funny/review` status of a carried verdict; whether it was set. */
   publishStatus?(verdict: FactoryReviewVerdict): Promise<boolean>;
-  /** Note the reviewer's thread on the run as soon as it runs, before its verdict. */
-  noteThread?(threadId: string): Promise<void>;
   record(input: UpdateRunInput): Promise<void>;
   /** Move the run into its review step (a compare-and-set on the stored state). */
   enterReview(): Promise<void>;
@@ -510,8 +433,12 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
   let reviews: FactoryReviewVerdict[] = [...deps.reviews];
   const running = new Map<string, RunningReview>();
 
-  const titlePrefixOf = (sha: string) =>
-    `[Factory review] #${scope.issueNumber} ${sha.slice(0, 8)} `;
+  const subjectOf = (sha: string): RoleSubject => ({
+    role: 'review',
+    issueNumber: scope.issueNumber,
+    issueTitle: scope.issueTitle,
+    sha,
+  });
 
   /** What the integration merge `sha` settled, when the commit before it passed review. */
   function reviewedIntegration(sha: string): IntegrationScope | null {
@@ -521,8 +448,8 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
     return before && reviewAllowsMerge(before) ? integration : null;
   }
 
-  /** Start the reviewer's thread for `sha`; the error says why there is none. */
-  async function launch(sha: string, opts: ReviewOpts): Promise<Result<string, string>> {
+  /** The request of the reviewer's thread for `sha`; the error says why there is none. */
+  async function request(sha: string, opts: ReviewOpts): Promise<Result<RoleRequest, string>> {
     const pr = deps.prUrl();
     if (!pr) return err('the run has no pull request yet');
     const base = await deps.worktreeBase();
@@ -545,25 +472,31 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
       integration: reviewedIntegration(sha),
       diffBase: deps.diffBase?.() ?? null,
     });
-    const title = `${titlePrefixOf(sha)}${scope.issueTitle}`;
-    const body = readOnlyRoleLaunch({ scope, title, base, opts, issue, prompt });
-    return launchedThread(await deps.launch(body));
+    return ok({
+      subject: subjectOf(sha),
+      scope,
+      base,
+      agent: opts,
+      prompt,
+      roleInputs: issueInputs(scope.issueNumber, issue).roleInputs,
+    });
   }
 
-  /** The reviewer's validated result for `sha`, asking once more on its thread when it is invalid. */
-  function resultOf(sha: string, threadId: string) {
+  /** The reviewer's result schema for `sha`: the commit it names, and every checklist item. */
+  function schemaFor(sha: string) {
     const validation = deps.validation?.() ?? [];
-    const forCommit = factoryReviewResultSchema
-      .refine((result) => result.sha.toLowerCase() === sha.toLowerCase(), {
-        path: ['sha'],
-        message: `must be ${sha}, the commit you were asked to review`,
-      })
-      // A run with an approved spec: every validation item answered, met or not.
-      .refine((result) => unansweredChecklistItems(validation, result.checklist).length === 0, {
-        path: ['checklist'],
-        message: `must answer every validation item of the spec: ${validation.join(' / ')}`,
-      });
-    return readRoleResult(forCommit, roleResultPorts(deps, threadId, 'the reviewer'));
+    return (
+      factoryReviewResultSchema
+        .refine((result) => result.sha.toLowerCase() === sha.toLowerCase(), {
+          path: ['sha'],
+          message: `must be ${sha}, the commit you were asked to review`,
+        })
+        // A run with an approved spec: every validation item answered, met or not.
+        .refine((result) => unansweredChecklistItems(validation, result.checklist).length === 0, {
+          path: ['checklist'],
+          message: `must answer every validation item of the spec: ${validation.join(' / ')}`,
+        })
+    );
   }
 
   /** Store the verdict on the run and put it on the pull request. */
@@ -579,49 +512,6 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
     return stored;
   }
 
-  /** Wait for the reviewer and read its verdict; a thread adopted from before may be retried once. */
-  async function conclude(sha: string, state: ReviewState, threadId: string): Promise<ReviewEnd> {
-    const outcome = await deps.waitThread(threadId, deps.signal);
-    if (deps.signal.aborted) {
-      // The run was stopped: its reviewer has nobody to answer to.
-      await deps.abandon?.(threadId);
-      return { kind: 'none', error: 'The run was stopped.' };
-    }
-    if (state.discarded) return { kind: 'none', error: 'the commit is no longer the head' };
-    if (outcome.status !== 'completed') {
-      return {
-        kind: 'none',
-        error: `The review could not finish: ${outcome.reason ?? `its thread ended ${outcome.status}`}.`,
-      };
-    }
-    const result = await resultOf(sha, threadId);
-    if (state.discarded) return { kind: 'none', error: 'the commit is no longer the head' };
-    if (result.isErr()) {
-      log.warn('Issue factory review gave no valid verdict', {
-        namespace: 'factory',
-        runId: scope.runId,
-        threadId,
-        sha,
-        reason: result.error.reason,
-        asked: result.error.asked,
-      });
-      await deps.count('review_no_verdict');
-      return {
-        kind: 'none',
-        error: `The review gave no verdict: ${result.error.reason}.`,
-        parked: true,
-      };
-    }
-    const verdict = await keep({
-      ...withChecklistFindings(result.value),
-      threadId,
-      reviewedAt: new Date().toISOString(),
-    });
-    // The verdict is stored: a new commit gets a new reviewer, so this checkout is done.
-    await releaseRoleWorkspace(deps.releaseWorkspace, threadId, scope.runId);
-    return { kind: 'verdict', verdict };
-  }
-
   /** A review of `sha` inside one of the factory's review slots. */
   async function run(sha: string, opts: ReviewOpts, state: ReviewState): Promise<ReviewEnd> {
     // A full review stage makes this review start later; it never blocks the checks.
@@ -634,32 +524,73 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
     }
   }
 
-  /** Find or start the reviewer's thread for `sha` and see it through. */
+  /**
+   * Find or start the reviewer's thread for `sha` and see it through: a
+   * thread adopted from before that ended without a verdict (stopped with an
+   * earlier attempt) is followed by a new one.
+   */
   async function reviewInSlot(
     sha: string,
     opts: ReviewOpts,
     state: ReviewState,
   ): Promise<ReviewEnd> {
-    const adopted = await deps.findLaunched(titlePrefixOf(sha), deps.since);
-    if (adopted) {
-      state.threadId = adopted;
-      await deps.noteThread?.(adopted);
-      const end = await conclude(sha, state, adopted);
-      if (end.kind === 'verdict' || state.discarded || deps.signal.aborted) return end;
-      // It ended without a verdict (stopped with an earlier attempt): review afresh.
+    const answer = await deps.roles.run(subjectOf(sha), {
+      read: { schema: schemaFor(sha), reemit: true, who: 'the reviewer' },
+      signal: deps.signal,
+      adopt: { since: deps.since, relaunchWithoutAnswer: true },
+      request: () => request(sha, opts),
+      started: async (threadId) => {
+        state.threadId = threadId;
+      },
+      // The run was stopped: its reviewer has nobody to answer to.
+      abandonWhenStopped: true,
+      checkpoint: (at) => {
+        if (at === 'launched') return deps.signal.aborted || state.discarded ? 'stopped' : null;
+        if (at === 'ended' && deps.signal.aborted) return 'stopped';
+        return state.discarded ? 'discarded' : null;
+      },
+      settle: (result, threadId) =>
+        keep({
+          ...withChecklistFindings(result),
+          threadId,
+          reviewedAt: new Date().toISOString(),
+        }),
+    });
+    return endOf(sha, answer);
+  }
+
+  /** What the review of `sha` ended with, from its thread's. */
+  async function endOf(sha: string, answer: RoleAnswer<FactoryReviewVerdict>): Promise<ReviewEnd> {
+    switch (answer.kind) {
+      case 'settled':
+        return { kind: 'verdict', verdict: answer.value };
+      case 'not-started':
+        return { kind: 'none', error: `The review could not start: ${answer.error}.` };
+      case 'stopped':
+        return { kind: 'none', error: 'The run was stopped.' };
+      case 'discarded':
+        return { kind: 'none', error: 'the commit is no longer the head' };
+      case 'ended':
+        return {
+          kind: 'none',
+          error: `The review could not finish: ${answer.reason ?? `its thread ended ${answer.status}`}.`,
+        };
+      case 'no-answer':
+        log.warn('Issue factory review gave no valid verdict', {
+          namespace: 'factory',
+          runId: scope.runId,
+          threadId: answer.threadId,
+          sha,
+          reason: answer.reason,
+          asked: answer.asked,
+        });
+        await deps.count('review_no_verdict');
+        return {
+          kind: 'none',
+          error: `The review gave no verdict: ${answer.reason}.`,
+          parked: true,
+        };
     }
-    const launched = await launch(sha, opts);
-    if (launched.isErr()) {
-      return { kind: 'none', error: `The review could not start: ${launched.error}.` };
-    }
-    state.threadId = launched.value;
-    // Stopped, or the head moved, while the launch was in flight.
-    if (deps.signal.aborted || state.discarded) {
-      await deps.abandon?.(launched.value);
-      return { kind: 'none', error: 'The run was stopped.' };
-    }
-    await deps.noteThread?.(launched.value);
-    return conclude(sha, state, launched.value);
   }
 
   /** Start (or adopt) the review of `sha`. */
@@ -693,7 +624,7 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
       if (reviewed === sha || review.state.discarded) continue;
       review.state.discarded = true;
       running.delete(reviewed);
-      if (review.state.threadId) await deps.abandon?.(review.state.threadId);
+      if (review.state.threadId) await deps.roles.abandon(review.state.threadId);
       await deps.count('review_discarded');
     }
   }

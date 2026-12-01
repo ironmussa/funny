@@ -12,7 +12,7 @@ import { HIGH_RISK_HOLD, type FactoryReviewVerdict } from '@funny/shared/contrac
 import type { ActionResult, MergeOpts } from '@funny/workflows/compiler';
 
 import { reviewCheck, riskCheck, type createMergeLane } from '../../landing/index.js';
-import type { createFactoryReviewer } from '../../roles/factory-review.js';
+import type { createFactoryReviewer } from '../../roles/index.js';
 import type { RiskRecords } from './approvals.js';
 import type { ActionCore } from './core.js';
 import { MAX_MERGE_ROUNDS_TO_AGENT, MERGE_HOLD_REASONS, type SentBackMetadata } from './shared.js';

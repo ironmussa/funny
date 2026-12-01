@@ -18,8 +18,7 @@ import { log } from '../../../lib/logger.js';
 import type { FactoryFlow } from '../flow/index.js';
 import { prNumberOf } from '../github/index.js';
 import { createFactoryBatchesRepository, type QueueMember } from '../landing/index.js';
-import { startSpecWriter } from '../roles/factory-spec.js';
-import { busyPathsOf, type FactorySplitDeps } from '../roles/factory-triage.js';
+import { busyPathsOf, type FactorySplitDeps, startSpecWriter } from '../roles/index.js';
 import {
   factoryRunBranch,
   threadsOf,

@@ -21,7 +21,6 @@ import {
   type RunRoleOptions,
 } from '../../../services/factory/role-runner/index.js';
 import { createFakeRoleThreads } from '../../../services/factory/role-runner/testing.js';
-import { readOnlyRoleLaunch } from '../../../services/factory/roles/factory-review.js';
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
 const json = (value: unknown) => ['```json', JSON.stringify(value), '```'].join('\n');
@@ -75,22 +74,35 @@ describe('role thread titles', () => {
 });
 
 describe('the launch body', () => {
-  test('is the one triage and review built (readOnlyRoleLaunch)', () => {
-    const issue = { title: 'Fix it', body: 'Broken.', comments: [] };
-    const before = readOnlyRoleLaunch({
-      scope: { projectId: 'p1', mode: 'worktree', issueNumber: 7 },
-      title: '[Factory triage] #7 Fix it',
-      base: { baseBranch: 'main', baseFromRemote: true },
-      opts: { provider: 'claude', model: 'opus', effort: null },
-      issue: issue as never,
-      prompt: 'Look.',
-    });
+  test('is the one triage and review built (readOnlyRoleLaunch, before the role runner)', () => {
     const now = roleLaunchBody({
       ...request(),
       agent: { provider: 'claude', model: 'opus', effort: null },
-      roleInputs: before.roleInputs,
+      roleInputs: { 'issue.md': '# Issue #7' },
     });
-    expect(now as Record<string, unknown>).toEqual(before);
+    expect(now).toEqual({
+      projectId: 'p1',
+      title: '[Factory triage] #7 Fix it',
+      mode: 'worktree',
+      baseBranch: 'main',
+      baseFromRemote: true,
+      source: 'factory',
+      readOnly: true,
+      permissionMode: 'plan',
+      disallowedTools: [
+        'Edit',
+        'Write',
+        'MultiEdit',
+        'NotebookEdit',
+        'ExitPlanMode',
+        'AskUserQuestion',
+      ],
+      provider: 'claude',
+      model: 'opus',
+      effort: undefined,
+      roleInputs: { 'issue.md': '# Issue #7' },
+      prompt: 'Look.',
+    });
   });
 
   test('is the one the sentinel wrote by hand', () => {

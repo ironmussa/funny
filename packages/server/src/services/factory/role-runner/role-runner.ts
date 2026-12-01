@@ -118,6 +118,8 @@ export interface RoleRunner {
     signal?: AbortSignal,
   ): Promise<Result<z.output<Schema>, RoleResultError>>;
   askingAgain(threadId: string): boolean;
+  /** Send a message on a role thread (a member's request); an error when it cannot take one. */
+  send(threadId: string, content: string): Promise<Result<void, string>>;
   release(threadId: string): Promise<void>;
   abandon(threadId: string): Promise<void>;
 }
@@ -255,7 +257,8 @@ export function createRoleRunner(threads: RoleThreads, context: { runId?: string
       threadId: string,
       spec: RoleRead<Schema>,
     ): Promise<RolePoll<z.output<Schema>>> {
-      const status = await threads.status(threadId);
+      // Without a status reader, no thread of these can be found.
+      const status = (await threads.status?.(threadId)) ?? null;
       if (status === null) return { kind: 'missing' };
       if (!TERMINAL.has(status)) return { kind: 'running' };
       if (status !== 'completed') return { kind: 'ended', status };
@@ -267,6 +270,10 @@ export function createRoleRunner(threads: RoleThreads, context: { runId?: string
 
     read,
     askingAgain: (threadId: string) => askingAgain.has(threadId),
+    send: async (threadId: string, content: string) =>
+      threads.followUp
+        ? threads.followUp.send(threadId, content)
+        : err('the role thread cannot take a follow-up'),
     release,
     abandon,
   } satisfies RoleRunner;

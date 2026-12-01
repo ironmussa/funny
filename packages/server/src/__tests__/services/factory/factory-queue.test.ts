@@ -23,6 +23,7 @@ import type {
   FactoryGithubPort,
   FactoryIssue,
 } from '../../../services/factory/github/factory-github.js';
+import { roleOfThreadTitle } from '../../../services/factory/role-runner/index.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,
@@ -181,7 +182,7 @@ let reviewerThreads = 0;
  * it says. Kept out of `calls`, which count the implementing agent's launches.
  */
 function launchReviewer(input: StartThreadInput): LaunchResult {
-  const kind = String(input.body.title).startsWith('[Factory triage]') ? 'tri' : 'rev';
+  const kind = roleOfThreadTitle(String(input.body.title)) === 'triage' ? 'tri' : 'rev';
   const id = `${kind}-${++reviewerThreads}`;
   seedThread(testDb.db, {
     id,

@@ -54,8 +54,7 @@ import {
   type FactoryCloseOutcome,
   type FactoryPullRequestRef,
 } from '../github/index.js';
-import { createSpecControls, releaseSpecOf } from '../roles/factory-spec-control.js';
-import { onFactorySpecTurn } from '../roles/factory-spec.js';
+import { createSpecControls, onFactorySpecTurn, releaseSpecOf } from '../roles/index.js';
 import {
   factoryRunBranch,
   RETRYABLE_STATES,
@@ -63,6 +62,7 @@ import {
   HIGH_RISK_HOLD,
   threadsOf,
   type FactoryRunView,
+  type FactoryRunControlError,
 } from '../runs/index.js';
 import { getWatchedFactory } from '../settings/index.js';
 import { NO_CHANGE_REASON, NOT_PUSHED_REASON } from './factory-action-provider.js';
@@ -86,22 +86,7 @@ import {
   stopFactoryFlow,
 } from './factory-watcher.js';
 
-export type FactoryRunControlError =
-  | {
-      /** `github`: GitHub refused or could not be reached; nothing of the run changed. */
-      kind: 'not-found' | 'conflict' | 'storage' | 'github';
-      message: string;
-    }
-  | {
-      /**
-       * A retry refused because the run's earlier worktrees hold uncommitted
-       * changes or unpushed commits. The member may retry again discarding
-       * them (`discardUnsaved`); nothing of the run changed.
-       */
-      kind: 'unsaved-work';
-      message: string;
-      worktrees: KeptWorktree[];
-    };
+export type { FactoryRunControlError } from '../runs/index.js';
 
 /** What a retry may do to the worktrees of the run's earlier attempt. */
 export interface FactoryRetryOptions {

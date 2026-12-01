@@ -36,6 +36,7 @@ import type {
   FactoryReplacedBy,
 } from '../../../services/factory/github/factory-pull-requests.js';
 import { createFactoryLanesRepository } from '../../../services/factory/lanes/factory-lanes.js';
+import { roleOfThreadTitle } from '../../../services/factory/role-runner/index.js';
 import {
   createFactoryRunsRepository,
   factoryRunBranch,
@@ -99,13 +100,12 @@ let reviewerThreads = 0;
  * completed, so the real thread wait sees it finished; `passingReview` is what
  * it says. Kept out of `calls`, which count the implementing agent's launches.
  */
+/** The id prefix of a role thread the fake launcher starts, by role. */
+const LAUNCHED_KIND: Record<string, string> = { triage: 'tri', spec: 'spec' };
+
 function launchReviewer(input: StartThreadInput): LaunchResult {
   const title = String(input.body.title);
-  const kind = title.startsWith('[Factory triage]')
-    ? 'tri'
-    : title.startsWith('[Factory spec]')
-      ? 'spec'
-      : 'rev';
+  const kind = LAUNCHED_KIND[roleOfThreadTitle(title) ?? 'review'] ?? 'rev';
   const id = `${kind}-${++reviewerThreads}`;
   seedThread(testDb.db, {
     id,
@@ -622,7 +622,7 @@ describe('factory watcher', () => {
       waitThread: pendingThreads,
       launchSandbox: async (userId, body) => {
         // Triage reads untrusted issue text: it runs in the sandbox too.
-        if (String(body.title).startsWith('[Factory triage]')) {
+        if (roleOfThreadTitle(String(body.title)) === 'triage') {
           triageCalls.push(body);
           return ok({ thread: { id: 'tri-s' }, threadId: 'tri-s', runnerId: 'sandbox' });
         }
@@ -1841,7 +1841,7 @@ describe('factory watcher', () => {
       const blockedReason = async () =>
         (await createFactorySettingsService().get('alice', 'p1'))._unsafeUnwrap()?.blockedReason;
       const sentinels = () =>
-        launcher.calls.filter((call) => /^\[Factory sentinel\]/.test(String(call.body.title)));
+        launcher.calls.filter((call) => roleOfThreadTitle(String(call.body.title)) === 'sentinel');
       return { factoryId, poll, launcher, blockedReason, sentinels };
     }
 
@@ -4383,7 +4383,7 @@ describe('the spec stage, end to end', () => {
     );
     expect(github.comments).toEqual([]);
     expect((await createFactoryRunsRepository().countActive(factoryId))._unsafeUnwrap()).toBe(0);
-    const writer = launched.find((input) => String(input.body.title).startsWith('[Factory spec]'));
+    const writer = launched.find((input) => roleOfThreadTitle(String(input.body.title)) === 'spec');
     expect(writer?.body).toMatchObject({ readOnly: true, title: '[Factory spec] #7 Logout' });
     expect(Object.keys(writer?.body.roleInputs ?? {})).toContain('spec-decisions.md');
     const specThread = parked.spec!.threadId!;
@@ -4410,8 +4410,8 @@ describe('the spec stage, end to end', () => {
     // 5. Admitted again: no new triage, and the implementer's prompt holds the spec.
     await poll.ticks[0]!();
     const merged = await eventually(factoryId, (r) => r.state === 'merged');
-    const triages = launched.filter((input) =>
-      String(input.body.title).startsWith('[Factory triage]'),
+    const triages = launched.filter(
+      (input) => roleOfThreadTitle(String(input.body.title)) === 'triage',
     );
     expect(triages).toHaveLength(1);
     const implementer = launched.find(isImplementerLaunch);
@@ -4424,8 +4424,8 @@ describe('the spec stage, end to end', () => {
     const fix = followUps.find((f) => f.content.includes('Validation item not met'));
     expect(fix?.content).toContain(`[high] Validation item not met: ${CHECK}`);
     expect(fix?.threadId).toBe('t-1');
-    const reviewPrompt = launched.find((input) =>
-      String(input.body.title).startsWith('[Factory review]'),
+    const reviewPrompt = launched.find(
+      (input) => roleOfThreadTitle(String(input.body.title)) === 'review',
     );
     expect(String(reviewPrompt?.body.prompt)).toContain(`- ${CHECK}`);
     expect(reviewers.length).toBeGreaterThanOrEqual(2);

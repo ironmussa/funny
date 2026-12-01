@@ -52,11 +52,12 @@ import {
   createFactoryLanesRepository,
 } from '../lanes/index.js';
 import { createRoleRunner } from '../role-runner/index.js';
-import { createFactoryIncidentsRepository } from '../roles/factory-incidents.js';
-import { createFactorySentinel } from '../roles/factory-sentinel.js';
-import { createSpecHost } from '../roles/factory-spec-host.js';
-import { setFactorySpecHost } from '../roles/factory-spec.js';
-import { issueChangedSince } from '../roles/factory-triage.js';
+import {
+  createFactoryIncidentsRepository,
+  createFactorySentinel,
+  issueChangedSince,
+  setFactorySpecHost,
+} from '../roles/index.js';
 import { checkLaneConflictsOnRunner, type FactoryStepJobBody } from '../runner-jobs/index.js';
 import {
   createFactoryRunsRepository,
@@ -79,6 +80,7 @@ import { createFactoryFlowRuns } from './factory-flow-runs.js';
 import { laneAgent } from './factory-lane-agent.js';
 import { closeFinishedParents } from './factory-parent-close.js';
 import { sentinelRoleThreads } from './factory-role-threads.js';
+import { createSpecHost } from './factory-spec-host.js';
 import {
   type BrowserEventsPort,
   cleanupFactoryWorktrees,

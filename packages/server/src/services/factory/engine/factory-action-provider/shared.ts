@@ -30,11 +30,13 @@ import type { StartedThread, StartThreadError } from '../../../runner-thread-lau
 import type { ProjectAgentDefaults, ResolvedStepOptions, StepOverrides } from '../../flow/index.js';
 import type { FactoryGithubPort, FactoryIssueText } from '../../github/index.js';
 import { proofAllowsMerge, type FactoryProofDeps } from '../../proof/index.js';
-import type { BusyPaths, FactorySplitDeps } from '../../roles/factory-triage.js';
+import type { BusyPaths, FactorySplitDeps } from '../../roles/index.js';
 import type { FactoryStepDeps } from '../../runner-jobs/index.js';
 import {
   HIGH_RISK_HOLD,
+  type FactoryRunScope,
   type FactoryRunStage,
+  type FactoryThreadMode,
   type RegressionProofRecord,
   type UpdateRunInput,
 } from '../../runs/index.js';
@@ -134,33 +136,7 @@ export const NO_CHANGE_TRIAGE_LABEL = 'needs-triage';
 /** The fixed first line of the issue comment a "no change" run posts. */
 export const NO_CHANGE_LINE = 'The issue factory made no change for this issue. The agent said:';
 
-/** Where the run's agent threads run: the enabler's runtime for the project. */
-export type FactoryThreadMode = 'local' | 'worktree' | 'sandbox';
-
-/** Everything a run's steps are bound to. */
-export interface FactoryRunScope {
-  runId: string;
-  /** The factory's enabler: every thread and token is theirs. */
-  userId: string;
-  projectId: string;
-  /** `owner/name`. */
-  repo: string;
-  mode: FactoryThreadMode;
-  /** The run's issue, or null for a run without one (change flow-triggers). */
-  issueNumber: number | null;
-  /** The issue's title, or the trigger's name for a run without an issue. */
-  issueTitle: string;
-  /** The branch the agent pushes and opens the pull request from. */
-  branch: string;
-  /** The issue's page (the reviewer reads the issue there). */
-  issueUrl?: string;
-  /**
-   * The branch the run starts from and merges into, as recorded when it was
-   * admitted (change factory-lanes); null: the factory's "merge into" branch.
-   */
-  baseBranch?: string | null;
-}
-
+export type { FactoryRunScope, FactoryThreadMode, IssueRunScope } from '../../runs/index.js';
 /**
  * Who reads the repository for a run, and with which base branch: every read
  * of "the base" for a run goes through this reader, so the run's recorded
@@ -174,9 +150,6 @@ export const runReaderOf = (
   projectId: scope.projectId,
   baseBranch: scope.baseBranch ?? null,
 });
-
-/** The scope of a run that has an issue: what the steps judging a change against it need. */
-export type IssueRunScope = FactoryRunScope & { issueNumber: number };
 
 export interface FactoryActionProviderDeps {
   scope: FactoryRunScope;

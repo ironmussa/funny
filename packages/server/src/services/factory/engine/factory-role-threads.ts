@@ -10,13 +10,14 @@
  */
 
 import { eq } from 'drizzle-orm';
+import { err } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
 import type { RoleThreads } from '../role-runner/index.js';
 import { finishRoleThreadStage } from '../runs/index.js';
-import { findLaunchedThread } from './factory-flow-runs-support.js';
-import { cleanupFactoryWorktrees } from './factory-thread-requests.js';
+import { findLaunchedThread, threadCompletedAt } from './factory-flow-runs-support.js';
+import { cleanupFactoryWorktrees, sendFactoryFollowUp } from './factory-thread-requests.js';
 import {
   createThreadWaits,
   lastThreadMessage,
@@ -54,6 +55,47 @@ export function sentinelRoleThreads(
       // Read-only, but its checkout goes only when nothing in it would be lost.
       await cleanupFactoryWorktrees(d.ports, owner.userId, [threadId], d.browserEvents, {
         keepUnsaved: true,
+      });
+    },
+  };
+}
+
+/**
+ * The spec writer's threads, as `owner` (the enabler, in the run's project):
+ * adopted by title, launched, asked again or for a revision with a follow-up,
+ * and freed when the run leaves `needs_spec` (only an unchanged worktree is
+ * removed). Without an owner, a thread can only be read.
+ */
+export function specRoleThreads(
+  d: FactoryWatcherDeps,
+  owner: { userId: string; projectId: string } | null,
+  wait: RoleThreads['wait'],
+): RoleThreads {
+  const read = { wait, finalMessage: d.lastThreadMessage ?? lastThreadMessage };
+  if (!owner) {
+    return {
+      ...read,
+      launch: async () => err({ message: 'the spec writer cannot start now' }),
+      find: async () => null,
+    };
+  }
+  const { userId } = owner;
+  return {
+    ...read,
+    launch: (body) => launchFor(d)({ userId, body }),
+    find: (prefix, since) => findLaunchedThread(owner, prefix, since, true),
+    followUp: {
+      send: (threadId, content) =>
+        d.followUp
+          ? d.followUp(userId, threadId, content)
+          : sendFactoryFollowUp(d.ports, userId, threadId, content),
+      completedAt: threadCompletedAt,
+    },
+    release: async (threadId) => {
+      await cleanupFactoryWorktrees(d.ports, userId, [threadId], d.browserEvents, {
+        keepUnsaved: true,
+        // A read-only role whose answer is stored: the same cleanup as a finished review.
+        reason: 'review-finished',
       });
     },
   };

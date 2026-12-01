@@ -14,8 +14,11 @@
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import type { FactoryRunControlError } from '../engine/factory-run-control.js';
-import type { createFactoryRunsRepository, FactoryRunView } from '../runs/index.js';
+import type {
+  createFactoryRunsRepository,
+  FactoryRunControlError,
+  FactoryRunView,
+} from '../runs/index.js';
 import { getWatchedFactory } from '../settings/index.js';
 import { releaseSpecWorkspace, reviseSpec } from './factory-spec.js';
 
@@ -26,7 +29,7 @@ import { releaseSpecWorkspace, reviseSpec } from './factory-spec.js';
 export async function releaseSpecOf(run: FactoryRunView): Promise<void> {
   if (!run.spec?.threadId) return;
   const factory = await getWatchedFactory(run.factoryId);
-  if (factory) await releaseSpecWorkspace(run, factory.userId);
+  if (factory) await releaseSpecWorkspace(run, factory);
 }
 
 /** Why a spec approval was refused, as the member reads it. */

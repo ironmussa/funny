@@ -34,3 +34,7 @@
 *.eot binary
 *.db binary
 *.sqlite binary
+
+# Fitness baselines are compared line by line: a CRLF checkout (Windows,
+# core.autocrlf) would make every baselined finding look new.
+.fitness/*.txt text eol=lf

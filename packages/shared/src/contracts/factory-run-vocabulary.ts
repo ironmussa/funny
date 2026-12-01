@@ -184,6 +184,13 @@ export function canMarkFactoryRunDone(state: FactoryRunState): boolean {
   return FACTORY_RUN_MARK_DONE_STATES.some((one) => one === state);
 }
 
+/** How a run ends without merging: what a thread must not show as done. */
+export const FACTORY_RUN_UNMERGED_END_STATES = [
+  'failed',
+  'stopped',
+  'no_change',
+] as const satisfies readonly FactoryRunState[];
+
 /** A run parked on its issue or its spec: a retry triages it again (no work to keep). */
 export const FACTORY_RUN_PARKED_BEFORE_WORK_STATES = [
   'needs_info',

@@ -6,7 +6,11 @@
 
 import { z } from 'zod';
 
-import type { FactoryRunState } from './factory-run-vocabulary.js';
+import type {
+  FactoryRunControl,
+  FactoryRunReason,
+  FactoryRunState,
+} from './factory-run-vocabulary.js';
 import {
   factoryChecklistAnswerSchema,
   factoryCommitSpecPathSchema,
@@ -504,8 +508,12 @@ export interface FactoryRun {
   waitReason: FactoryWaitReason | null;
   /** The flow's step names in order, once its flow started; empty before (and on older runs). */
   flowSteps: string[];
-  /** Why the run failed (the flow's error), or null. */
+  /** Why the run failed (the flow's error), or null. As stored: read `reason` instead. */
   failureReason: string | null;
+  /** Why the run stopped or waits, decoded from what it stored (`decodeFactoryRunReason`), or null. */
+  reason: FactoryRunReason | null;
+  /** The controls the run offers now, decided by the server from the stored run (`offeredFactoryRunControls`). */
+  controls: FactoryRunControl[];
   /** How integrating the run's pull request went; zeros before its CI was looked at. */
   metrics: FactoryRunMetrics;
   /** The last regression proof of the run's pull request, or null before one ran. */

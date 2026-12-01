@@ -22,7 +22,7 @@ export interface FactoryStripStep {
 export function factoryRunStrip(
   run: Pick<
     FactoryRun,
-    'state' | 'currentStep' | 'flowSteps' | 'failureReason' | 'reviews' | 'stepOptions'
+    'state' | 'currentStep' | 'flowSteps' | 'reason' | 'reviews' | 'stepOptions'
   >,
 ): FactoryStripStep[] {
   if (run.flowSteps.length === 0) return [];

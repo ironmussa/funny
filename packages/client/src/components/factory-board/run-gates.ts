@@ -7,7 +7,8 @@
  * skipped proof (of any commit: the detail panel says which), and CI rounds
  * that are over (their history is in the detail panel; only running CI shows).
  */
-import { ciBlockedCausesIn, type CiBlockedCause } from '@funny/shared/ci-blocked-cause';
+import type { CiBlockedCause } from '@funny/shared/ci-blocked-cause';
+import { encodeFactoryRunReason, type FactoryRunReason } from '@funny/shared/contracts/factory';
 import { displayRiskReason } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 
@@ -60,7 +61,7 @@ type GateRun = Pick<
   | 'regressionProof'
   | 'metrics'
   | 'state'
-  | 'failureReason'
+  | 'reason'
   | 'currentStep'
   | 'waitReason'
   | 'triage'
@@ -70,8 +71,8 @@ type GateRun = Pick<
  * The merge gate parked the run for its risk. Its card then says so on the
  * High risk chip's tooltip instead of in a line of its own.
  */
-export function isFactoryRunHeldForRisk(run: Pick<FactoryRun, 'state' | 'failureReason'>): boolean {
-  return run.state === 'waiting_human' && run.failureReason === 'high risk';
+export function isFactoryRunHeldForRisk(run: Pick<FactoryRun, 'state' | 'reason'>): boolean {
+  return run.state === 'waiting_human' && run.reason?.kind === 'high-risk';
 }
 
 /**
@@ -79,20 +80,24 @@ export function isFactoryRunHeldForRisk(run: Pick<FactoryRun, 'state' | 'failure
  * a chip (the High risk chip, the failed review's) or its error icon
  * (`factoryRunProblem`), so the card has no line for it.
  */
-function isFactoryRunReasonOnChip(run: Pick<FactoryRun, 'state' | 'failureReason'>): boolean {
-  return run.state === 'waiting_human' && run.failureReason !== null;
+function isFactoryRunReasonOnChip(run: Pick<FactoryRun, 'state' | 'reason'>): boolean {
+  return run.state === 'waiting_human' && run.reason !== null;
 }
 
 /** The problem's title: the parked run's kind of problem, else the step that failed. */
-function problemLabel(t: TFunction, run: GateRun, reason: string): string {
+function problemLabel(t: TFunction, run: GateRun, reason: FactoryRunReason): string {
   if (isFactoryRunUnsavedWork(run)) return t('factoryBoard.problem.noCommit', 'No commit');
   if (isFactoryRunNotPushed(run)) return t('factoryBoard.problem.notPushed', 'Not pushed');
-  const labels = new Map([
-    ['no review', t('factoryBoard.problem.noReview', 'No review')],
-    ['branch history rewritten', t('factoryBoard.problem.rewritten', 'Branch rewritten')],
-    ['review gave no verdict', t('factoryBoard.problem.noVerdict', 'No verdict')],
-  ]);
-  return labels.get(reason) ?? stepFailedLabel(t, run, reason);
+  switch (reason.kind) {
+    case 'no-review':
+      return t('factoryBoard.problem.noReview', 'No review');
+    case 'history-rewritten':
+      return t('factoryBoard.problem.rewritten', 'Branch rewritten');
+    case 'no-verdict':
+      return t('factoryBoard.problem.noVerdict', 'No verdict');
+    default:
+      return stepFailedLabel(t, run, encodeFactoryRunReason(reason));
+  }
 }
 
 /** "<Step> failed" for the step that stopped the run, else a plain "Problem". */
@@ -137,10 +142,9 @@ const clipped = (text: string) =>
  * check waiting for approval): no code change fixes it, so the advice says
  * what the member does instead.
  */
-function ciBlockedProblem(t: TFunction, reason: string): FactoryRunProblem | null {
-  const causes = ciBlockedCausesIn(reason);
-  if (!causes) return null;
-  const [cause] = causes;
+function ciBlockedProblem(t: TFunction, reason: FactoryRunReason): FactoryRunProblem | null {
+  if (reason.kind !== 'ci-blocked') return null;
+  const [cause] = reason.causes;
   return {
     title: cause
       ? t('factoryBoard.problem.ciBlockedBy', 'CI blocked · {{cause}}', {
@@ -156,7 +160,7 @@ function ciBlockedProblem(t: TFunction, reason: string): FactoryRunProblem | nul
           'factoryBoard.problem.ciBlockedAdvice',
           'The checks could not run, and no code change fixes this. See the check, then retry.',
         ),
-    detail: clipped(plainFactoryReason(reason)),
+    detail: clipped(plainFactoryReason(reason.text)),
   };
 }
 
@@ -165,9 +169,9 @@ function ciBlockedProblem(t: TFunction, reason: string): FactoryRunProblem | nul
  * their own chip, so they have none; neither has a run that is not parked.
  */
 export function factoryRunProblem(t: TFunction, run: GateRun): FactoryRunProblem | null {
-  const reason = run.failureReason;
+  const reason = run.reason;
   if (!isFactoryRunReasonOnChip(run) || !reason) return null;
-  if (reason === 'high risk' || reason === 'review failed') return null;
+  if (reason.kind === 'high-risk' || reason.kind === 'review-failed') return null;
   const blocked = ciBlockedProblem(t, reason);
   if (blocked) return blocked;
   return {
@@ -189,9 +193,7 @@ function riskChip(t: TFunction, run: GateRun): FactoryGateChip | null {
     stale: false,
   };
   const lines = [
-    ...(isFactoryRunHeldForRisk(run) && run.failureReason
-      ? [factoryRunReasonText(t, run.failureReason)]
-      : []),
+    ...(isFactoryRunHeldForRisk(run) && run.reason ? [factoryRunReasonText(t, run.reason)] : []),
     ...(high ? risk.reasons.map(displayRiskReason) : []),
   ];
   if (lines.length > 0) chip.detail = lines.join('\n');

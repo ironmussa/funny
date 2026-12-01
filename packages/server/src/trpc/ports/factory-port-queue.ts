@@ -8,6 +8,7 @@ import { okAsync } from 'neverthrow';
 
 import { audit, type AuditMeta } from '../../lib/audit.js';
 import { serverActivities } from '../../services/activities/server-activities.js';
+import { withRunOffers } from '../../services/factory/engine/index.js';
 import { BUILT_IN_FACTORY_FLOWS } from '../../services/factory/flow/index.js';
 import {
   queueFailure,
@@ -235,7 +236,9 @@ export function queuePortMethods(
               () => `Started the flow "${input.flowName}" in the factory of project ${projectId}`,
               (run) => ({ projectId, runId: run.id, flowName: input.flowName }),
             ),
-          ),
+          )
+          // A run just started: nothing newer of its issue replaced it.
+          .map((run) => withRunOffers(run, [run])),
       );
     },
 

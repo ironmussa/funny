@@ -13,7 +13,7 @@ import {
   isFactoryRunUnsavedWork,
 } from '@/lib/factory-run-labels';
 
-type WaitingRun = Pick<FactoryRun, 'state' | 'waitReason' | 'triage' | 'failureReason'> &
+type WaitingRun = Pick<FactoryRun, 'state' | 'waitReason' | 'triage' | 'reason'> &
   Partial<Pick<FactoryRun, 'spec'>>;
 
 /** What a run waiting on its spec waits for: open questions, a draft to approve, or a problem. */
@@ -93,8 +93,8 @@ function doneText(t: TFunction, run: WaitingRun): string | null {
 }
 
 function failedText(t: TFunction, run: WaitingRun): string {
-  return run.failureReason
-    ? factoryRunReasonText(t, run.failureReason)
+  return run.reason
+    ? factoryRunReasonText(t, run.reason)
     : t('factoryBoard.waiting.failed', 'Failed');
 }
 
@@ -105,8 +105,8 @@ function waitingHumanText(t: TFunction, run: WaitingRun): string {
   if (isFactoryRunNotPushed(run)) {
     return t('factoryBoard.waiting.notPushed', 'Committed in its checkout, but never pushed');
   }
-  return run.failureReason
-    ? factoryRunReasonText(t, run.failureReason)
+  return run.reason
+    ? factoryRunReasonText(t, run.reason)
     : t('factoryBoard.waiting.person', 'Waiting for a person');
 }
 

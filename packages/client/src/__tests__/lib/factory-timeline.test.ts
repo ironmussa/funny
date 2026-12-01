@@ -14,7 +14,7 @@ type CardRun = Parameters<typeof factoryTimelineCards>[0];
 const ids = { projectId: 'p1', threadId: 't1' };
 const run = (over: Partial<NonNullable<CardRun>> = {}): NonNullable<CardRun> => ({
   state: 'waiting_ci',
-  failureReason: null,
+  reason: null,
   completedAt: null,
   regressionProof: null,
   stepTimings: [],
@@ -36,7 +36,11 @@ describe('factoryTimelineCards', () => {
 
   test('a failed run is placed when it ended', () => {
     const cards = factoryTimelineCards(
-      run({ state: 'failed', failureReason: 'x', completedAt: '2026-11-23T22:39:00Z' }),
+      run({
+        state: 'failed',
+        reason: { kind: 'message', text: 'x' },
+        completedAt: '2026-11-23T22:39:00Z',
+      }),
       ids,
       false,
     );
@@ -47,7 +51,7 @@ describe('factoryTimelineCards', () => {
     const cards = factoryTimelineCards(
       run({
         state: 'waiting_human',
-        failureReason: 'merge failed',
+        reason: { kind: 'message', text: 'merge failed' },
         stepTimings: [
           {
             step: 'ci',
@@ -74,9 +78,13 @@ describe('factoryTimelineCards', () => {
   });
 
   test('no failure card while the agent works on the thread again', () => {
-    expect(factoryTimelineCards(run({ state: 'failed', failureReason: 'x' }), ids, true)).toEqual(
-      [],
-    );
+    expect(
+      factoryTimelineCards(
+        run({ state: 'failed', reason: { kind: 'message', text: 'x' } }),
+        ids,
+        true,
+      ),
+    ).toEqual([]);
   });
 });
 

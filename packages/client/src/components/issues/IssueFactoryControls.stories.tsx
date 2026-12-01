@@ -51,6 +51,8 @@ const run = (over: Partial<FactoryRun>): FactoryRun => ({
   mergeApproval: null,
   riskWaiver: null,
   hold: null,
+  reason: null,
+  controls: [],
   ...over,
 });
 

@@ -1,3 +1,4 @@
+import { encodeFactoryRunReason } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 /**
  * The error of a factory thread's pipeline, as a card in the thread at the
@@ -86,8 +87,10 @@ export function FactoryRunFailure({
   if (!run || !(isFactoryRunFailed(run) || isFactoryRunNoChange(run))) return null;
   const step = factoryRunFailedStep(run);
   // A merge gate's hold (high risk, no review, …) reads as what it is, with why.
-  const shortReason = run.failureReason ? factoryRunReasonText(t, run.failureReason) : null;
-  const heldReason = shortReason !== run.failureReason ? shortReason : null;
+  const shortReason = run.reason ? factoryRunReasonText(t, run.reason) : null;
+  // Only a reason with wording of its own: the server's text is the detail below.
+  const heldReason =
+    run.reason && shortReason !== encodeFactoryRunReason(run.reason) ? shortReason : null;
   const detail = factoryRunReasonDetail(t, run);
   const controls = (
     <div className="flex items-center justify-end gap-1">

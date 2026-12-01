@@ -67,7 +67,7 @@ export function factoryBoardColumn(state: string): FactoryBoardColumnId {
 
 type PlacedRun = Pick<
   FactoryRun,
-  'id' | 'factoryId' | 'issueNumber' | 'state' | 'failureReason' | 'startedAt' | 'triage'
+  'id' | 'factoryId' | 'issueNumber' | 'state' | 'reason' | 'startedAt' | 'triage'
 >;
 
 /**

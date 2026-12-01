@@ -60,8 +60,8 @@ started on this (`HIGH_RISK_HOLD`, `REVIEW_FAILED_HOLD`, `MergeGateHoldReason` i
   - a run held for high risk is **not retryable** through any path (it offers the approval);
   - "settled" is one set (`merged`, `done`, `no_change`, `stopped`): the board's Active filter
     also hides `done`, and an agent's list puts `no_change` with the ended runs;
-  - "awaiting a merge approval" is the server's definition (held for high risk with a classified
-    head), no longer also gated on the client by `risk.level === 'high'`.
+  - "awaiting a merge approval" is decided once, on the server (it already matched the
+    client's check, so this one changes nothing).
 
 ## Capabilities
 

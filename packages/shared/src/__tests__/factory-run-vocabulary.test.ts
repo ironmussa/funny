@@ -14,6 +14,11 @@ import {
   FACTORY_RUN_SETTLED_STATES,
   FACTORY_RUN_STATE_LIST,
   FACTORY_RUN_WAITING_STATES,
+  HIGH_RISK_HOLD,
+  offeredFactoryRunControls,
+  type FactoryRunControl,
+  type FactoryRunOfferContext,
+  type FactoryRunOfferInput,
   decodeFactoryRunReason,
   encodeFactoryRunReason,
   factoryRunRunsNothing,
@@ -122,5 +127,72 @@ describe('the reason codec', () => {
     });
     expect(decodeFactoryRunReason(null)).toBeNull();
     expect(decodeFactoryRunReason('')).toBeNull();
+  });
+});
+
+describe('the controls a run offers', () => {
+  const run = (over: Partial<FactoryRunOfferInput> = {}): FactoryRunOfferInput => ({
+    state: 'failed',
+    failureReason: null,
+    prUrl: null,
+    risk: null,
+    ...over,
+  });
+  const none = { replacement: null };
+  const offered = (over: Partial<FactoryRunOfferInput>, context: FactoryRunOfferContext = none) =>
+    offeredFactoryRunControls(run(over), context);
+
+  test.each<[FactoryRunState, FactoryRunControl[]]>([
+    ['requested', ['stop']],
+    ['queued', ['stop']],
+    ['working', ['stop']],
+    ['merging', ['stop']],
+    ['needs_info', ['retry', 'stop', 'hold']],
+    ['needs_spec', ['retry', 'stop', 'hold']],
+    ['waiting_human', ['retry', 'stop', 'hold']],
+    ['failed', ['retry', 'hold']],
+    ['no_change', ['retry', 'mark-done', 'hold']],
+    ['stopped', ['mark-done', 'hold']],
+    ['merged', []],
+    ['done', []],
+    ['on_hold', ['stop', 'release']],
+  ])('%s offers %j', (state, controls) => {
+    expect(offered({ state })).toEqual(controls);
+  });
+
+  test('a high-risk hold with a classified head offers the approval, not a retry', () => {
+    expect(
+      offered({
+        state: 'waiting_human',
+        failureReason: HIGH_RISK_HOLD,
+        risk: { level: 'high', headSha: 'abc' },
+      }),
+    ).toEqual(['stop', 'hold', 'approve-merge']);
+  });
+
+  test('a high-risk hold whose head was not classified high offers a retry', () => {
+    expect(offered({ state: 'waiting_human', failureReason: HIGH_RISK_HOLD, risk: null })).toEqual([
+      'retry',
+      'stop',
+      'hold',
+    ]);
+  });
+
+  test('a replaced run that ended with a pull request of its own offers to close it', () => {
+    const replaced = { replacement: { prUrl: 'https://github.com/o/r/pull/9' } };
+    expect(offered({ state: 'stopped', prUrl: 'https://github.com/o/r/pull/7' }, replaced)).toEqual(
+      ['mark-done', 'hold', 'close-replaced-pr'],
+    );
+    // The newer run works on the same pull request.
+    expect(
+      offered({ state: 'stopped', prUrl: 'https://github.com/o/r/pull/9' }, replaced),
+    ).not.toContain('close-replaced-pr');
+    // Not replaced, or not ended without merging.
+    expect(offered({ state: 'stopped', prUrl: 'https://github.com/o/r/pull/7' })).not.toContain(
+      'close-replaced-pr',
+    );
+    expect(
+      offered({ state: 'waiting_human', prUrl: 'https://github.com/o/r/pull/7' }, replaced),
+    ).not.toContain('close-replaced-pr');
   });
 });

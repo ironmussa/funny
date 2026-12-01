@@ -36,6 +36,7 @@ import {
   FACTORY_RUN_PARKED_BEFORE_WORK_STATES,
   FACTORY_RUN_PARKED_STATES,
   FACTORY_RUN_RETRYABLE_STATES,
+  FACTORY_RUN_UNMERGED_END_STATES,
   FACTORY_RUN_WAITING_STATES,
   type FactoryRunState,
 } from '@funny/shared/contracts/factory';
@@ -137,11 +138,7 @@ const HOLDABLE_STATES = FACTORY_RUN_HOLDABLE_STATES;
 export const WAITING_STATES = FACTORY_RUN_WAITING_STATES;
 
 /** How a run ends without merging: what a thread must not show as done. */
-export const UNMERGED_END_STATES = [
-  'failed',
-  'stopped',
-  'no_change',
-] as const satisfies FactoryRunState[];
+export const UNMERGED_END_STATES = FACTORY_RUN_UNMERGED_END_STATES;
 
 /** States in which a run may still close by a pull request found on its branch. */
 export const REOPENABLE_STATES = ['failed', 'waiting_human'] as const satisfies FactoryRunState[];

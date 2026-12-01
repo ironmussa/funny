@@ -30,9 +30,10 @@ Step 2 applies them.
    an agent could, and the retry ran the merge step to the same hold). `stopped` and `on_hold`
    stay not retryable (Release is how a held run goes back).
 6. **"Awaiting a merge approval" is the server's definition**: `waiting_human`, reason kind
-   `high-risk`, and a classified head commit (what `approveMerge` already requires). The client's
-   extra `risk.level === 'high'` check goes. A run held for high risk whose risk record was later
-   reclassified low still offers the approval, as the server accepts it.
+   `high-risk`, and a head commit classified high (what `approveMerge` requires). _As built:_
+   `approveMerge` already required `risk.level === 'high'`, the same as the client's check, so
+   this changes nothing; the check now lives once, in `isFactoryRunAwaitingApproval`. A run held
+   for high risk whose risk record is not high offers a retry, as before.
 7. **The server refuses a control the run does not offer**, with one message per control, before
    the compare-and-set (which stays, against a race). Today each control is refused only by its
    CAS, with messages that differ by path.
@@ -208,6 +209,27 @@ the contract. Alternative: rely on review. Rejected: the literals came back in f
 - [Refusing a retry of a high-risk hold breaks an agent or script that used it] → it re-ran the
   merge step to the same hold; the refusal message says to ask for the approval
   (`funny_factory_request_approval`).
+
+## As built
+
+- **Step 1** kept `UpdateRunInput.failureReason` a string: every fixed reason's text comes from
+  `FACTORY_RUN_REASON_TEXT` at the writer (through the constants the server already had, e.g.
+  `MERGE_HOLD_REASONS`, now built from it) and the parked proof failure from
+  `encodeFactoryRunReason`. Typing the input field instead would have changed every provider fake
+  and assertion; the codec's round-trip test and the pinned texts cover the same risk.
+- **Offers** are added at the answer, not on `FactoryRunView` (`engine/factory-run-offers.ts`:
+  `withRunOffers` / `withRunsOffers`), so internal code and its fakes keep the stored shape. A list
+  judges `close-replaced-pr` against the runs of the same factory it holds; the owner-wide lists
+  (`activeRuns`, `queueRuns`) hold fewer ended runs, so they may offer it less often than the
+  board's project list. A control's answer and the agent tools read the factory's runs again.
+- **Client wording**: kinds without wording of their own (`stacked`, `merge-queue`, `no-change`,
+  `pr-closed`, `ci-blocked`, `proof-failed-on-head`, `message`, …) are shown as their stored text,
+  as before, through the exhaustive `switch`; no new strings. `canCloseReplacedPr` is the server's
+  offer and GitHub's `OPEN`.
+- `FACTORY_RUN_UNMERGED_END_STATES` joined the contract (the server's `UNMERGED_END_STATES` and
+  the proof card's list were the same three states). The three sets in `run-state-chip.ts` are
+  layout choices and carry `factory-vocabulary-allow`.
+- The runtime's `funny_factory_runs` text lists each run's `controls`.
 
 ## Migration Plan
 

@@ -38,7 +38,11 @@
 import {
   contractOf,
   FACTORY_ON_HOLD_LABEL,
+  FACTORY_RUN_CONTROL_REFUSALS,
   FACTORY_RUN_PARKED_BEFORE_WORK_STATES,
+  isFactoryRunAwaitingApproval,
+  offeredFactoryRunControls,
+  type FactoryRunControl,
   implementingThreadOf,
   isBehaviorNeutralLintCleanup,
   type FactoryRiskWaiver,
@@ -122,6 +126,22 @@ const storage = (error: { message: string }): FactoryRunControlError => ({
 
 /** Runs parked before any work (on their issue or their spec): a retry triages them again. */
 const PARKED_BEFORE_WORK: ReadonlySet<string> = new Set(FACTORY_RUN_PARKED_BEFORE_WORK_STATES);
+
+/**
+ * `run` when it offers `control` now (`offeredFactoryRunControls`, the same
+ * answer the board and the agent's tools were sent), else refused with that
+ * control's one message. The compare-and-set that follows still guards a run
+ * that moved meanwhile.
+ */
+function offering(
+  control: Exclude<FactoryRunControl, 'close-replaced-pr'>,
+  run: FactoryRunView,
+): ResultAsync<FactoryRunView, FactoryRunControlError> {
+  // Whether a newer run replaced it matters to `close-replaced-pr` only.
+  return offeredFactoryRunControls(run, { replacement: null }).includes(control)
+    ? okAsync(run)
+    : errAsync({ kind: 'conflict', message: FACTORY_RUN_CONTROL_REFUSALS[control] });
+}
 
 /** Look at the factory now; the request does not wait for the tick. */
 function wake(factoryId: string): void {
@@ -509,29 +529,31 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       factoryId: string,
       runId: string,
     ): ResultAsync<FactoryRunView, FactoryRunControlError> {
-      return runOf(factoryId, runId).andThen((run) =>
-        runs
-          .updateInFlight(run.id, { state: 'stopped' })
-          .mapErr(storage)
-          .andThen((stopped) =>
-            stopped
-              ? okAsync(run)
-              : errAsync<FactoryRunView, FactoryRunControlError>({
-                  kind: 'conflict',
-                  message: 'The run has already ended.',
-                }),
-          )
-          .andThen((run) => {
-            stopFactoryFlow(run.id);
-            const ports = factoryRunnerPorts();
-            const threadsStopped = ports
-              ? stopFactoryThreads(ports, userId, threadsOf(run))
-              : Promise.resolve();
-            return ResultAsync.fromSafePromise(
-              Promise.all([threadsStopped, releaseStoppedIssue(run), releaseSpecOf(run)]),
-            ).andThen(() => reread(run.id));
-          }),
-      );
+      return runOf(factoryId, runId)
+        .andThen((run) => offering('stop', run))
+        .andThen((run) =>
+          runs
+            .updateInFlight(run.id, { state: 'stopped' })
+            .mapErr(storage)
+            .andThen((stopped) =>
+              stopped
+                ? okAsync(run)
+                : errAsync<FactoryRunView, FactoryRunControlError>({
+                    kind: 'conflict',
+                    message: 'The run has already ended.',
+                  }),
+            )
+            .andThen((run) => {
+              stopFactoryFlow(run.id);
+              const ports = factoryRunnerPorts();
+              const threadsStopped = ports
+                ? stopFactoryThreads(ports, userId, threadsOf(run))
+                : Promise.resolve();
+              return ResultAsync.fromSafePromise(
+                Promise.all([threadsStopped, releaseStoppedIssue(run), releaseSpecOf(run)]),
+              ).andThen(() => reread(run.id));
+            }),
+        );
     },
 
     retry(
@@ -540,6 +562,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       options: FactoryRetryOptions = {},
     ): ResultAsync<FactoryRunView, FactoryRunControlError> {
       return runOf(factoryId, runId)
+        .andThen((run) => offering('retry', run))
         .andThen((run) =>
           // A run parked on its issue (or its spec) has done no work to keep: it is triaged again.
           PARKED_BEFORE_WORK.has(run.state) ? retriaged(run) : reopened(run, options),
@@ -576,20 +599,22 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       factoryId: string,
       runId: string,
     ): ResultAsync<FactoryRunView, FactoryRunControlError> {
-      return runOf(factoryId, runId).andThen((run) =>
-        runs
-          .markDone(run.id)
-          .mapErr(storage)
-          .andThen((written) =>
-            written
-              ? reread(runId)
-              : errAsync<FactoryRunView, FactoryRunControlError>({
-                  kind: 'conflict',
-                  message:
-                    'Only a run that ended with no change or was stopped can be marked as done.',
-                }),
-          ),
-      );
+      return runOf(factoryId, runId)
+        .andThen((run) => offering('mark-done', run))
+        .andThen((run) =>
+          runs
+            .markDone(run.id)
+            .mapErr(storage)
+            .andThen((written) =>
+              written
+                ? reread(runId)
+                : errAsync<FactoryRunView, FactoryRunControlError>({
+                    kind: 'conflict',
+                    message:
+                      'Only a run that ended with no change or was stopped can be marked as done.',
+                  }),
+            ),
+        );
     },
 
     /**
@@ -606,6 +631,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
       reason: string,
     ): ResultAsync<FactoryRunView, FactoryRunControlError> {
       return runOf(factoryId, runId)
+        .andThen((run) => offering('hold', run))
         .andThen((run) => putRunOnHold(runs, run, userId, reason))
         .andThen(() => reread(runId));
     },
@@ -619,6 +645,7 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
      */
     release(factoryId: string, runId: string): ResultAsync<FactoryRunView, FactoryRunControlError> {
       return runOf(factoryId, runId)
+        .andThen((run) => offering('release', run))
         .andThen((run) => releaseHeldRun(runs, run))
         .andThen(() => {
           wake(factoryId);
@@ -744,10 +771,10 @@ export function createFactoryRunControl(runs = createFactoryRunsRepository()) {
     ): ResultAsync<{ run: FactoryRunView; sha: string }, FactoryRunControlError> {
       return runOf(factoryId, runId).andThen((run) => {
         const sha = run.risk?.level === 'high' ? run.risk.headSha : null;
-        if (run.state !== 'waiting_human' || run.failureReason !== HIGH_RISK_HOLD || !sha) {
+        if (!isFactoryRunAwaitingApproval(run) || !sha) {
           return errAsync<{ run: FactoryRunView; sha: string }, FactoryRunControlError>({
             kind: 'conflict',
-            message: 'Only a run waiting for your approval of a high-risk change can be approved.',
+            message: FACTORY_RUN_CONTROL_REFUSALS['approve-merge'],
           });
         }
         // The member approves the commit they saw, never the one that replaced it.

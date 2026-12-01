@@ -4,6 +4,7 @@
  * test files and commands that ran, and the output kept as evidence (on a
  * pass, the base's failing output; on a fail, the failing run's).
  */
+import { FACTORY_RUN_UNMERGED_END_STATES } from '@funny/shared/contracts/factory';
 import { ChevronRight, CornerDownRight, ShieldCheck, ShieldMinus, ShieldX } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -36,11 +37,7 @@ export function FactoryRunProof({ projectId, threadId }: { projectId: string; th
 }
 
 /** Ended without merging: a later run of the issue is what came of it. */
-const ENDED_UNMERGED: ReadonlySet<FactoryRun['state']> = new Set([
-  'failed',
-  'stopped',
-  'no_change',
-]);
+const ENDED_UNMERGED: ReadonlySet<FactoryRun['state']> = new Set(FACTORY_RUN_UNMERGED_END_STATES);
 
 const VERDICT_STYLE = {
   pass: { Icon: ShieldCheck, tone: 'text-status-success', badge: 'secondary' },

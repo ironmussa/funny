@@ -4,9 +4,12 @@
  * the project's factory runs list and the Issues tab.
  */
 import {
+  encodeFactoryRunReason,
   FACTORY_RUN_IN_FLIGHT_STATES,
   FACTORY_RUN_STATE_LIST,
   factoryRunRunsNothing,
+  isFactoryRunSettled,
+  type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 
@@ -197,51 +200,35 @@ export type FactoryStepStatus = 'done' | 'current' | 'failed' | 'pending';
 /** States a flow is moving through a step in. */
 const MOVING: ReadonlySet<FactoryRun['state']> = new Set(FACTORY_RUN_IN_FLIGHT_STATES);
 
-/**
- * Whether the run's pipeline stopped on an error: it failed, or it waits for
- * the member after a failure (the flow's `on_failure` parked it).
- */
-/**
- * The reason a run waits for the member with when the agent committed nothing
- * but left unsaved work in its checkout (kept, and named on the issue).
- */
-const NO_CHANGE_REASON = 'no change';
-
-/**
- * The reason a run waits for the member with when the agent committed but never
- * pushed: the commits are in its kept checkout, not on GitHub (#542).
- */
-const NOT_PUSHED_REASON = 'not pushed';
-
 /** The agent found nothing to change: the run ended, explained on the issue. Not a failure. */
 export function isFactoryRunNoChange(run: Pick<FactoryRun, 'state'>): boolean {
   return run.state === 'no_change';
 }
 
 /** No commit and no pull request, but unsaved work in the run's checkout: a person looks. */
-export function isFactoryRunUnsavedWork(run: Pick<FactoryRun, 'state' | 'failureReason'>): boolean {
-  return run.state === 'waiting_human' && run.failureReason === NO_CHANGE_REASON;
+export function isFactoryRunUnsavedWork(run: Pick<FactoryRun, 'state' | 'reason'>): boolean {
+  return run.state === 'waiting_human' && run.reason?.kind === 'no-change';
 }
 
 /** Commits in the run's checkout that the agent never pushed, so no pull request: a person looks. */
-export function isFactoryRunNotPushed(run: Pick<FactoryRun, 'state' | 'failureReason'>): boolean {
-  return run.state === 'waiting_human' && run.failureReason === NOT_PUSHED_REASON;
+export function isFactoryRunNotPushed(run: Pick<FactoryRun, 'state' | 'reason'>): boolean {
+  return run.state === 'waiting_human' && run.reason?.kind === 'not-pushed';
 }
 
-export function isFactoryRunFailed(run: Pick<FactoryRun, 'state' | 'failureReason'>): boolean {
-  return run.state === 'failed' || (run.state === 'waiting_human' && run.failureReason !== null);
+/**
+ * Whether the run's pipeline stopped on an error: it failed, or it waits for
+ * the member after a failure (the flow's `on_failure` parked it).
+ */
+export function isFactoryRunFailed(run: Pick<FactoryRun, 'state' | 'reason'>): boolean {
+  return run.state === 'failed' || (run.state === 'waiting_human' && run.reason !== null);
 }
 
 /**
  * Held at the merge because its change is high risk and the factory merges
- * only low-risk changes by itself: the member may approve merging it.
+ * only low-risk changes by itself: the server offers the member to approve it.
  */
-export function isFactoryRunAwaitingMergeApproval(
-  run: Pick<FactoryRun, 'state' | 'failureReason' | 'risk'>,
-): boolean {
-  return (
-    run.state === 'waiting_human' && run.failureReason === 'high risk' && run.risk?.level === 'high'
-  );
+export function isFactoryRunAwaitingMergeApproval(run: Pick<FactoryRun, 'controls'>): boolean {
+  return run.controls.includes('approve-merge');
 }
 
 /**
@@ -249,14 +236,14 @@ export function isFactoryRunAwaitingMergeApproval(
  * parked after a failure: the run ended, but on an error nobody fixed.
  */
 export function isFactoryRunStoppedAfterFailure(
-  run: Pick<FactoryRun, 'state' | 'failureReason'>,
+  run: Pick<FactoryRun, 'state' | 'reason'>,
 ): boolean {
-  return run.state === 'stopped' && run.failureReason !== null;
+  return run.state === 'stopped' && run.reason !== null;
 }
 
 /** The step the run failed at, when it failed at one. */
 export function factoryRunFailedStep(
-  run: Pick<FactoryRun, 'state' | 'currentStep' | 'flowSteps' | 'failureReason'>,
+  run: Pick<FactoryRun, 'state' | 'currentStep' | 'flowSteps' | 'reason'>,
 ): string | null {
   return factoryRunSteps(run).find((step) => step.status === 'failed')?.name ?? null;
 }
@@ -269,7 +256,7 @@ export function factoryRunFailedStep(
  * them all. Older runs recorded no steps: only the current one is known.
  */
 export function factoryRunSteps(
-  run: Pick<FactoryRun, 'state' | 'currentStep' | 'flowSteps' | 'failureReason'>,
+  run: Pick<FactoryRun, 'state' | 'currentStep' | 'flowSteps' | 'reason'>,
 ): Array<{ name: string; status: FactoryStepStatus }> {
   const names = run.flowSteps.length > 0 ? run.flowSteps : run.currentStep ? [run.currentStep] : [];
   const at = run.currentStep ? names.indexOf(run.currentStep) : -1;
@@ -404,12 +391,9 @@ export interface FactoryRunFilter {
   /** The lanes to keep (`factoryLaneKey` values; `FACTORY_NO_LANE` matches unlaned runs); empty keeps every lane. */
   lanes?: ReadonlySet<string>;
   projectNameById: ReadonlyMap<string, string>;
-  /** Hide the runs that finished without needing anyone (merged, no change, stopped). */
+  /** Hide the runs that finished without needing anyone (merged, done, no change, stopped). */
   activeOnly?: boolean;
 }
-
-/** Finished, and nobody has to look at them: what the Active filter hides. */
-const SETTLED: ReadonlySet<FactoryRun['state']> = new Set(['merged', 'no_change', 'stopped']);
 
 /** The runs the factory view shows, in its order (waiting, in progress, queue, failed, ended). */
 export function filterFactoryRuns<R extends FactoryRun & { projectId: string }>(
@@ -441,7 +425,7 @@ export function filterFactoryRuns<R extends FactoryRun & { projectId: string }>(
     !lanes || lanes.size === 0 || lanes.has(factoryLaneKey(run.projectId, run.lane));
   const kept = runs.filter(
     (run) =>
-      !(activeOnly && SETTLED.has(run.state)) &&
+      !(activeOnly && isFactoryRunSettled(run.state)) &&
       (states.size === 0 || states.has(run.state)) &&
       (projectIds.size === 0 || projectIds.has(run.projectId)) &&
       matchesLane(run) &&
@@ -452,32 +436,52 @@ export function filterFactoryRuns<R extends FactoryRun & { projectId: string }>(
 }
 
 /**
- * Why a parked or failed run stopped, as the server recorded it. The merge
- * gate's reasons (change factory-agent-roles) get their own wording; any other
- * reason is shown as it is.
+ * Why a parked or failed run stopped, in a few words. Every kind the server
+ * sends is worded here: a new kind without a case does not compile. A kind
+ * with no wording of its own (the server's own text, a blocked CI verdict) is
+ * shown as the server wrote it.
  */
-export function factoryRunReasonText(t: TFunction, reason: string): string {
-  switch (reason) {
-    case 'no review':
+export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): string {
+  switch (reason.kind) {
+    case 'no-review':
       return t('factory.reason.noReview', 'Not merged: this commit has no review');
-    case 'review failed':
+    case 'review-failed':
       return t('factory.reason.reviewFailed', 'Not merged: its review did not pass');
-    case 'high risk':
+    case 'high-risk':
       return t('factory.reason.highRisk', 'Not merged: high risk, it needs you');
-    case 'branch history rewritten':
+    case 'history-rewritten':
       return t('factory.reason.rewritten', 'Not merged: the branch was rewritten');
-    case 'needs info':
+    case 'needs-info':
       return t(
         'factory.reason.needsInfo',
         'Asked on the issue: it starts again when the issue changes',
       );
-    case 'review gave no verdict':
+    case 'no-verdict':
       return t('factory.reason.noVerdict', 'The review gave no verdict');
-    case NOT_PUSHED_REASON:
+    case 'not-pushed':
       return t('factory.reason.notPushed', 'Committed, but never pushed: no pull request');
+    case 'merge-rounds-spent':
+    case 'stacked':
+    case 'merge-queue':
+    case 'base-moving':
+    case 'no-change':
+    case 'pr-closed':
+    case 'ci-blocked':
+    case 'proof-failed-on-head':
+    case 'message':
+      return encodeFactoryRunReason(reason);
     default:
-      return reason;
+      return unknownReason(t, reason);
   }
+}
+
+/**
+ * A reason kind this client does not know (a newer server than its client):
+ * a plain "Problem". Typed `never`, so a kind the contract adds without a case
+ * above fails the typecheck.
+ */
+function unknownReason(t: TFunction, _reason: never): string {
+  return t('factoryBoard.problem.other', 'Problem');
 }
 
 /**
@@ -488,12 +492,12 @@ export function factoryRunReasonText(t: TFunction, reason: string): string {
  */
 export function factoryRunReasonDetail(
   t: TFunction,
-  run: Pick<FactoryRun, 'failureReason' | 'risk'>,
+  run: Pick<FactoryRun, 'reason' | 'risk'>,
 ): string | null {
-  switch (run.failureReason) {
-    case null:
-      return null;
-    case 'high risk': {
+  const reason = run.reason;
+  if (!reason) return null;
+  switch (reason.kind) {
+    case 'high-risk': {
       const reasons = run.risk?.level === 'high' ? run.risk.reasons : [];
       return reasons.length > 0
         ? t(
@@ -506,33 +510,44 @@ export function factoryRunReasonDetail(
             'This factory merges only low-risk changes by itself, and this one is high risk. Review the pull request and merge it yourself, or set "Merges by itself" to "All" in the factory settings.',
           );
     }
-    case 'no review':
+    case 'no-review':
       return t(
         'factory.reasonDetail.noReview',
         "The commit it would merge has no verdict from the flow's review step, so nothing checked it. Review the pull request and merge it yourself.",
       );
-    case 'review failed':
+    case 'review-failed':
       return t(
         'factory.reasonDetail.reviewFailed',
         'The review of the commit it would merge did not pass. Read its findings on the pull request, then follow up on this thread to fix them or merge it yourself.',
       );
-    case 'branch history rewritten':
+    case 'history-rewritten':
       return t(
         'factory.reasonDetail.rewritten',
         'The branch no longer contains the commit that was reviewed (a rebase or a force push), so what would be merged was not checked. Look at the new head on the pull request before merging it yourself.',
       );
-    case 'merge rounds spent':
+    case 'merge-rounds-spent':
       return t(
         'factory.reasonDetail.mergeRounds',
         "The agent's rounds of fixes did not get the change to merge with its base branch. Look at the pull request and resolve it yourself.",
       );
-    case 'base keeps moving':
+    case 'base-moving':
       return t(
         'factory.reasonDetail.baseMoving',
         'GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet.',
       );
+    case 'stacked':
+    case 'merge-queue':
+    case 'no-change':
+    case 'not-pushed':
+    case 'needs-info':
+    case 'no-verdict':
+    case 'pr-closed':
+    case 'ci-blocked':
+    case 'proof-failed-on-head':
+    case 'message':
+      return encodeFactoryRunReason(reason);
     default:
-      return run.failureReason;
+      return unknownReason(t, reason);
   }
 }
 

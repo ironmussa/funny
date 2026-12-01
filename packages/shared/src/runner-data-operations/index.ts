@@ -155,3 +155,40 @@ export function toDataRequest(
 ): DataRequest {
   return { type: operation.name, ...operation.fromWire(value, principalUserId) };
 }
+
+/** The checked request of any operation: its `type` with the fields its input schema returned. */
+export type CheckedDataRequest = {
+  [Name in DataOperationName]: DataOperationInput<Name>;
+}[DataOperationName];
+
+/**
+ * A request checked against its operation's input schema, or where it does not
+ * match: `issues` are field paths with the kind of mismatch, never a value (a
+ * request can carry message content or a secret).
+ */
+export type DataRequestCheck =
+  | { ok: true; request: CheckedDataRequest }
+  | { ok: false; issues: readonly string[] };
+
+/**
+ * The request the server's guards and handler read for a decoded protobuf
+ * `value`, checked against the shape the operation declares. Fields the
+ * schema does not name are dropped, and a non-`optional` string that proto3
+ * left out reads as `''`.
+ */
+export function checkDataRequest(
+  operation: AnyDataOperation,
+  value: JsonObject,
+  principalUserId: string | null,
+): DataRequestCheck {
+  const checked = operation.input.safeParse(operation.fromWire(value, principalUserId));
+  if (!checked.success) {
+    return {
+      ok: false,
+      issues: checked.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.code}`),
+    };
+  }
+  // SAFETY: `checked.data` is what `operation.input` returned, and `type` is that
+  // same operation's name, which is `DataOperationInput` of that name.
+  return { ok: true, request: { type: operation.name, ...checked.data } as CheckedDataRequest };
+}

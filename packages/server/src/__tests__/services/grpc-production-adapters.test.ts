@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
+import { DATA_OPERATION_SAMPLES } from '@funny/shared/runner-data-operations/samples';
 import { FailureCode } from '@funny/shared/runner-v2/common';
 import { GrpcEventReplayStore } from '@ironmussa/funny-runtime/services/grpc-event-replay-store';
 import { GrpcOperationOutbox } from '@ironmussa/funny-runtime/services/grpc-operation-outbox';
@@ -521,6 +523,59 @@ describe('production TypeScript runner gRPC adapters', () => {
       type: 'pty:data',
       data: { ptyId: 'pty-1', data: 'terminal-ok', sequence: 1n },
     });
+  });
+
+  test('a runner of this commit sends every data operation, and none is refused as malformed', async () => {
+    const executed: string[] = [];
+    fixture = await createProductionGrpcFixture({
+      executeOperation: async (request) => {
+        executed.push(String(request.type));
+        return { type: 'data:ack', success: true };
+      },
+    });
+
+    // Every way the samples say a runner sends each operation, through the real
+    // runner transport, the real protobuf encoding and the server's input check.
+    let sent = 0;
+    for (const [name, samples] of Object.entries(DATA_OPERATION_SAMPLES)) {
+      for (const sample of samples.cases) {
+        sent += 1;
+        // SAFETY: the sample names are the catalog's (shared's round-trip test).
+        const outcome = fixture.transport.request(name as DataOperationName, sample.body);
+        await expect(outcome).resolves.toBeDefined();
+      }
+    }
+
+    expect(executed).toHaveLength(sent);
+    expect(new Set(executed).size).toBe(76);
+    expect(fixture.outbox.pending()).toEqual([]);
+  });
+
+  test('a malformed persistent mutation fails for its caller and leaves nothing to replay', async () => {
+    const executed: string[] = [];
+    fixture = await createProductionGrpcFixture({
+      executeOperation: async (request) => {
+        executed.push(String(request.type));
+        return { type: 'data:ack', success: true };
+      },
+    });
+
+    await expect(
+      fixture.transport.request('data:update_thread', { payload: { updates: { title: 'x' } } }),
+    ).rejects.toThrow('operation request does not match data:update_thread');
+
+    expect(executed).toEqual([]);
+    expect(fixture.idempotency.executionCount).toBe(0);
+    // The caller was told the write failed, so the outbox does not replay it later.
+    expect(fixture.outbox.pending()).toEqual([]);
+
+    // The same connection keeps serving.
+    await expect(
+      fixture.transport.request('data:update_thread', {
+        payload: { threadId: 'thread-1', updates: { title: 'x' } },
+      }),
+    ).resolves.toBeDefined();
+    expect(executed).toEqual(['data:update_thread']);
   });
 
   test('preserves empty protobuf scalars and propagates persistence failures', async () => {

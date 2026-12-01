@@ -71,6 +71,26 @@ below; what implementing them changed is listed under "Changed while applying".
   empty. `text`: any other non-`optional` string, read as `''` when proto3 dropped it. Lookups use
   `text`, so `get_project` for a scratch thread's empty project id still answers "none" instead
   of becoming an error.
+- **Step 2 leaves `Struct` contents undescribed.** `struct` checks that the field is a record of
+  JSON values. A handler that stores one (thread, watcher, job and queue rows, a pending
+  permission request) passes it to the repository's type with a SAFETY note, as it stored it
+  unchecked before. Describing those rows is a follow-up (Open Questions).
+- **Step 2 keeps the handlers' own tolerant parsers** (`runnerThreadUpdatesSchema`,
+  `liveActivityIdsSchema`, the `isString` / `isNumber` reads). Task 5.1 asked to fold them into
+  the schemas where they are the same check; they are not the same: each one turns a wrong value
+  into "nothing to do", and the schema refuses it. `handleDataMessageWithAck` is also called
+  without the gRPC handler (its tests), so the handlers stay defensive. Folding them is cleanup
+  with no behaviour to gain.
+- **What the check changes for a request that worked before.** An empty non-`optional` string
+  used to reach the handler as `undefined` (proto3 drops it); it now arrives as `''`. For
+  `update_message`, `update_tool_call_output`, `update_queued_message`, `insert_tool_call`,
+  `insert_comment` and `find_tool_call` that means an empty content, output or input is written or
+  matched as empty instead of as a missing value. No other accepted request changes: the samples
+  test in the server lists these cases literally (`EMPTY_STRINGS_RESTORED`).
+- **Task 5.4's local run was not done.** An agent must not start the dev servers. In its place,
+  `grpc-production-adapters.test.ts` sends every sample body of the 76 operations through the real
+  runner transport, the real protobuf encoding and the server's check, and none is refused. A
+  thread driven end to end on a real server and runner is still worth doing after the deploy.
 - **The not-found rule stays keyed by response type** on the server (the sets are built from the
   entries' `notFound`), so the answer for a given result is exactly today's.
 
@@ -338,6 +358,9 @@ in a new shape.
 
 ## Open Questions
 
+- The fields of the `Struct` payloads (thread row, watcher and job rows, queue entry, pending
+  permission request, profile updates, activity) are checked as records only. A schema per row,
+  shared with the repository's type, would remove the casts the handlers carry.
 - Typed runner outcomes (`sendRemoteData` resolving the output after the wire mapping), and with
   them, a declared `OperationSuccess` case instead of `success()`'s sniffing. A follow-up change,
   once step 2 is on master.

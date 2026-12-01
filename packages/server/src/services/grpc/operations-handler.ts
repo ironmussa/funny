@@ -2,11 +2,11 @@ import type { JsonObject } from '@bufbuild/protobuf';
 import { runAsync } from '@funny/shared/async';
 import {
   DATA_OPERATIONS,
+  checkDataRequest,
   dataOperationOfKind,
-  toDataRequest,
   type AnyDataOperation,
   type DataOperationKind,
-  type DataRequest,
+  type CheckedDataRequest,
 } from '@funny/shared/runner-data-operations';
 import { FailureCode } from '@funny/shared/runner-v2/common';
 
@@ -77,7 +77,8 @@ interface OperationsResponseWire {
 }
 
 export interface OperationExecution {
-  request: DataRequest;
+  /** The request, checked against its operation's input schema. */
+  request: CheckedDataRequest;
   signal: AbortSignal;
 }
 
@@ -275,7 +276,25 @@ export function createOperationsHandler(
           return;
         }
         const kind = operation.kind;
-        const dataRequest = toDataRequest(operation, request[kind] ?? {}, context.principal.userId);
+        // Checked before the idempotency store, the guards and the handler: a
+        // request that does not match never becomes an accepted mutation.
+        const checked = checkDataRequest(operation, request[kind] ?? {}, context.principal.userId);
+        if (!checked.ok) {
+          // Field paths only: a request can carry message content or a secret.
+          log.warn('Runner gRPC operation request does not match its declared shape', {
+            namespace: 'runner-grpc',
+            runnerId: context.principal.runnerId,
+            correlationId,
+            operation: operation.name,
+            issues: checked.issues,
+          });
+          sendFailure(
+            FailureCode.INVALID_ARGUMENT,
+            `operation request does not match ${operation.name}`,
+          );
+          return;
+        }
+        const dataRequest = checked.request;
         const idempotencyKey = request.metadata?.idempotencyKey;
         const persistentMutation = operation.persistent;
         if (

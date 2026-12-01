@@ -3,9 +3,13 @@
  * `data-message-handlers.ts` and its sibling handler modules.
  */
 
-import type { DataOperationName, DataOperationOutput } from '@funny/shared/runner-data-operations';
+import type {
+  DataOperationInput,
+  DataOperationName,
+  DataOperationOutput,
+} from '@funny/shared/runner-data-operations';
 
-export interface DataMessageContext {
+export interface DataMessageContext<Name extends DataOperationName = DataOperationName> {
   runnerId: string;
   /** DB-recorded owner of the runner (already validated by the ownership guard). */
   runnerUserId: string | null;
@@ -17,12 +21,17 @@ export interface DataMessageContext {
    * every tenant — audit C4).
    */
   ownerId: string;
-  data: any;
+  /**
+   * The request: the operation's `type` and the fields its input schema
+   * returned. The gRPC operations handler checks every request before the
+   * guards and the handler see it (`checkDataRequest`).
+   */
+  input: DataOperationInput<Name>;
 }
 
 /** The executor of operation `Name`: it answers what the operation's catalog entry declares. */
 export type DataOperationHandler<Name extends DataOperationName> = (
-  ctx: DataMessageContext,
+  ctx: DataMessageContext<Name>,
 ) => Promise<DataOperationOutput<Name>>;
 
 /**

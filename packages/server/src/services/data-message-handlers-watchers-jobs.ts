@@ -16,6 +16,9 @@ import { repos } from '../db/repos.js';
 import { isNumber, isString } from '../lib/value-guards.js';
 import type { DataOperationHandlers } from './data-message-handler-types.js';
 
+type WatcherRow = Parameters<ReturnType<typeof repos.watchers>['insert']>[0];
+type JobRow = Parameters<ReturnType<typeof repos.jobs>['insert']>[0];
+
 // ── Watcher / job patch allow-lists ──────────────────────────────
 
 /** A runner-sent patch's own fields (the decoded `Struct` of a watcher / job update). */
@@ -87,18 +90,21 @@ export const WATCHER_JOB_DATA_HANDLERS = {
   // Every op acts as the runner's owner: inserts force row.userId, updates go
   // through typed patch allow-lists, and lists are owner-scoped (never "all").
   // By-id and by-thread ops were already owner-checked by data-ownership.ts.
-  'data:watcher_insert': async ({ ownerId, data }) => {
-    await repos.watchers().insert({ ...data.payload.row, userId: ownerId });
+  'data:watcher_insert': async ({ ownerId, input }) => {
+    // SAFETY: the runner's watcher row, stored as sent as it always was: the input
+    // check says it is a JSON record, and its fields are not described yet.
+    const row = { ...input.payload.row, userId: ownerId } as WatcherRow;
+    await repos.watchers().insert(row);
     return { type: 'data:watcher_insert_response', ok: true };
   },
-  'data:watcher_get': async ({ data }) => {
-    const watcher = await repos.watchers().getById(data.payload.id);
+  'data:watcher_get': async ({ input }) => {
+    const watcher = await repos.watchers().getById(input.payload.id);
     return { type: 'data:watcher_get_response', watcher: watcher ?? null };
   },
-  'data:watcher_get_live_by_thread_key': async ({ data }) => {
+  'data:watcher_get_live_by_thread_key': async ({ input }) => {
     const watcher = await repos
       .watchers()
-      .getLiveByThreadKey(data.payload.threadId, data.payload.key);
+      .getLiveByThreadKey(input.payload.threadId, input.payload.key);
     return {
       type: 'data:watcher_get_live_by_thread_key_response',
       watcher: watcher ?? null,
@@ -108,40 +114,43 @@ export const WATCHER_JOB_DATA_HANDLERS = {
     type: 'data:watcher_list_pending_response',
     watchers: ownerId ? await repos.watchers().listPending(ownerId) : OWNER_SCOPED_LIST_FALLBACK,
   }),
-  'data:watcher_list_due': async ({ ownerId, data }) => ({
+  'data:watcher_list_due': async ({ ownerId, input }) => ({
     type: 'data:watcher_list_due_response',
     watchers: ownerId
-      ? await repos.watchers().listDue(data.payload.now, ownerId)
+      ? await repos.watchers().listDue(input.payload.now, ownerId)
       : OWNER_SCOPED_LIST_FALLBACK,
   }),
   'data:watcher_list_by_user': async ({ ownerId }) => ({
     type: 'data:watcher_list_by_user_response',
     watchers: ownerId ? await repos.watchers().listByUser(ownerId) : OWNER_SCOPED_LIST_FALLBACK,
   }),
-  'data:watcher_update': async ({ data }) => {
+  'data:watcher_update': async ({ input }) => {
     // `applied: false` — the watcher is no longer in a status this write is legal from.
-    const expected = data.payload.expectedNextWakeAt;
+    const expected = input.payload.expectedNextWakeAt;
     const applied = await repos
       .watchers()
       .update(
-        data.payload.id,
-        pickWatcherPatch(runnerPatchSchema.parse(data.payload.patch)),
+        input.payload.id,
+        pickWatcherPatch(runnerPatchSchema.parse(input.payload.patch)),
         isNum(expected) ? { expectedNextWakeAt: expected } : undefined,
       );
     return { type: 'data:watcher_update_response', ok: true, applied };
   },
-  'data:watcher_delete_by_thread': async ({ data }) => {
-    await repos.watchers().deleteByThread(data.payload.threadId);
+  'data:watcher_delete_by_thread': async ({ input }) => {
+    await repos.watchers().deleteByThread(input.payload.threadId);
     return { type: 'data:watcher_delete_by_thread_response', ok: true };
   },
 
   // ── Agent jobs ───────────────────────────────────────────────
-  'data:job_insert': async ({ ownerId, data }) => {
-    await repos.jobs().insert({ ...data.payload.row, userId: ownerId });
+  'data:job_insert': async ({ ownerId, input }) => {
+    // SAFETY: the runner's job row, stored as sent as it always was: the input
+    // check says it is a JSON record, and its fields are not described yet.
+    const row = { ...input.payload.row, userId: ownerId } as JobRow;
+    await repos.jobs().insert(row);
     return { type: 'data:job_insert_response', ok: true };
   },
-  'data:job_get': async ({ data }) => {
-    const job = await repos.jobs().getById(data.payload.id);
+  'data:job_get': async ({ input }) => {
+    const job = await repos.jobs().getById(input.payload.id);
     return { type: 'data:job_get_response', job: job ?? null };
   },
   'data:job_list_running': async ({ ownerId }) => ({
@@ -152,14 +161,14 @@ export const WATCHER_JOB_DATA_HANDLERS = {
     type: 'data:job_list_by_user_response',
     jobs: ownerId ? await repos.jobs().listByUser(ownerId) : OWNER_SCOPED_LIST_FALLBACK,
   }),
-  'data:job_update': async ({ data }) => {
+  'data:job_update': async ({ input }) => {
     const applied = await repos
       .jobs()
-      .update(data.payload.id, pickJobPatch(runnerPatchSchema.parse(data.payload.patch)));
+      .update(input.payload.id, pickJobPatch(runnerPatchSchema.parse(input.payload.patch)));
     return { type: 'data:job_update_response', ok: true, applied };
   },
-  'data:job_delete_by_thread': async ({ data }) => {
-    await repos.jobs().deleteByThread(data.payload.threadId);
+  'data:job_delete_by_thread': async ({ input }) => {
+    await repos.jobs().deleteByThread(input.payload.threadId);
     return { type: 'data:job_delete_by_thread_response', ok: true };
   },
 } satisfies Partial<DataOperationHandlers>;

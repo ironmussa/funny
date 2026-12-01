@@ -9,7 +9,9 @@
  * - {@link text}: any other non-`optional` proto string. proto3 drops it when
  *   empty, so an absent one reads as `''`.
  * - {@link optionalText}: an `optional` proto string, absent when not sent.
- * - {@link struct}: a decoded `google.protobuf.Struct`.
+ * - {@link struct}: a decoded `google.protobuf.Struct`: a JSON record whose fields this
+ *   catalog does not describe yet (a row the server stores as the runner sent it, a patch
+ *   the handler filters). The check is that it is a record of JSON values.
  * - {@link principal}: the user id the server takes from the authenticated
  *   runner (`null` for a runner without an owner).
  */

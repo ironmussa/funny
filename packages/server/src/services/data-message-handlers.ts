@@ -10,9 +10,9 @@
  */
 
 import type { JsonObject } from '@bufbuild/protobuf';
-import type { AgentTemplate } from '@funny/shared';
+import type { AgentTemplate, PermissionDecision } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
-import { isDataOperationName } from '@funny/shared/runner-data-operations';
+import { isDataOperationName, type DataOperationName } from '@funny/shared/runner-data-operations';
 import { and, eq, or } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -30,7 +30,7 @@ import {
 } from './activities/activity-service.js';
 import { onAutomationThreadTerminal } from './automation-runs.js';
 import { relayToThreadStream, relayToUser } from './browser-events.js';
-import type { DataOperationHandlers } from './data-message-handler-types.js';
+import type { DataOperationHandler, DataOperationHandlers } from './data-message-handler-types.js';
 import { AUTOMATION_DATA_HANDLERS } from './data-message-handlers-automations.js';
 import { WATCHER_JOB_DATA_HANDLERS } from './data-message-handlers-watchers-jobs.js';
 import { forgetThreadOwnership } from './data-ownership.js';
@@ -39,6 +39,7 @@ import {
   onFactoryThreadTerminal,
 } from './factory/engine/index.js';
 import * as messageQueueRepo from './message-queue-repository.js';
+import type { CreateRuleInput } from './permission-rules-service.js';
 import * as projectRepo from './project-repository.js';
 import * as startupCommandsRepo from './startup-commands-repository.js';
 
@@ -211,102 +212,115 @@ async function findAgentTemplateForRunner(
 
 type AgentTemplateRow = typeof schema.agentTemplates.$inferSelect;
 
+/**
+ * A record the runner sent, as the type its repository stores. The input check
+ * says it is a JSON record; the catalog does not describe its fields yet, so it
+ * is stored unchecked, as it always was.
+ */
+function storedAsSent<Stored>(sent: JsonObject): Stored {
+  // SAFETY: see above; the caller names the repository's own input type.
+  return sent as Stored;
+}
+type NewThreadRow = Parameters<ReturnType<typeof repos.threads>['createThread']>[0];
+
 /** Dispatch table: one executor per operation of the runner data operation catalog. */
 const DATA_MESSAGE_HANDLERS = {
-  'data:insert_message': async ({ data }) => {
+  'data:insert_message': async ({ input }) => {
     const messageRepo = repos.messages();
-    const messageId = await messageRepo.insertMessage(data.payload);
+    const messageId = await messageRepo.insertMessage(input.payload);
     return { type: 'data:insert_message_response', messageId };
   },
-  'data:insert_tool_call': async ({ data }) => {
+  'data:insert_tool_call': async ({ input }) => {
     const toolCallRepo = repos.toolCalls();
-    const toolCallId = await toolCallRepo.insertToolCall(data.payload);
+    const toolCallId = await toolCallRepo.insertToolCall(input.payload);
     return { type: 'data:insert_tool_call_response', toolCallId };
   },
-  'data:update_thread': async ({ runnerUserId, data }) => {
+  'data:update_thread': async ({ runnerUserId, input }) => {
     const threadRepo = repos.threads();
-    const requested = runnerThreadUpdatesSchema.parse(data.payload.updates);
+    const requested = runnerThreadUpdatesSchema.parse(input.payload.updates);
     const updates = stripRunnerImmutableThreadFields(
       runnerUserId,
-      data.payload.threadId,
+      input.payload.threadId,
       requested,
     );
-    await threadRepo.updateThread(data.payload.threadId, updates);
+    await threadRepo.updateThread(input.payload.threadId, updates);
     notifyTerminalStatusPersisted(
       runnerUserId,
-      optionalString.parse(data.payload.threadId),
+      optionalString.parse(input.payload.threadId),
       requested,
     );
     return { type: 'data:update_thread_response', ok: true };
   },
-  'data:create_pending_permission_request': async ({ data }) => {
-    await repos.pendingPermissions().create(data.payload);
+  'data:create_pending_permission_request': async ({ input }) => {
+    await repos.pendingPermissions().create(storedAsSent(input.payload));
     return { type: 'data:ack', success: true };
   },
-  'data:resolve_pending_permission_request': async ({ data }) => {
-    const resolved = await repos
-      .pendingPermissions()
-      .resolve(data.payload.requestId, data.payload.decision);
+  'data:resolve_pending_permission_request': async ({ input }) => {
+    // SAFETY: the decision is stored as sent, as it always was; the input check
+    // says it is a non-empty string, not which decisions exist.
+    const decision = input.payload.decision as PermissionDecision;
+    const resolved = await repos.pendingPermissions().resolve(input.payload.requestId, decision);
     return { type: 'data:ack', success: resolved };
   },
-  'data:expire_pending_permission_request': async ({ data }) => {
-    await repos.pendingPermissions().expire(data.payload.requestId);
+  'data:expire_pending_permission_request': async ({ input }) => {
+    await repos.pendingPermissions().expire(input.payload.requestId);
     return { type: 'data:ack', success: true };
   },
-  'data:update_message': async ({ data }) => {
+  'data:update_message': async ({ input }) => {
     const messageRepo = repos.messages();
-    await messageRepo.updateMessage(data.payload.messageId, data.payload.content);
+    await messageRepo.updateMessage(input.payload.messageId, input.payload.content);
     return { type: 'data:ack', success: true };
   },
-  'data:delete_messages_after': async ({ data }) => {
+  'data:delete_messages_after': async ({ input }) => {
     const messageRepo = repos.messages();
     const deletedCount = await messageRepo.deleteMessagesAfter(
-      data.payload.threadId,
-      data.payload.anchorMessageId,
+      input.payload.threadId,
+      input.payload.anchorMessageId,
     );
     return { type: 'data:delete_messages_after_response', deletedCount };
   },
-  'data:insert_comment': async ({ runnerUserId, data }) => {
+  'data:insert_comment': async ({ runnerUserId, input }) => {
     const inserted = await repos.comments().insertComment({
-      ...data.payload,
-      userId: runnerUserId,
+      ...input.payload,
+      // The ownership guard refuses a runner without an owner before this runs.
+      userId: runnerUserId!,
     });
     return { type: 'data:insert_comment_response', commentId: inserted.id };
   },
-  'data:update_tool_call_output': async ({ data }) => {
+  'data:update_tool_call_output': async ({ input }) => {
     const toolCallRepo = repos.toolCalls();
-    await toolCallRepo.updateToolCallOutput(data.payload.toolCallId, data.payload.output);
+    await toolCallRepo.updateToolCallOutput(input.payload.toolCallId, input.payload.output);
     return { type: 'data:ack', success: true };
   },
-  'data:get_thread': async ({ data }) => {
+  'data:get_thread': async ({ input }) => {
     const threadRepo = repos.threads();
-    const thread = await threadRepo.getThread(data.threadId);
+    const thread = await threadRepo.getThread(input.threadId);
     return { type: 'data:get_thread_response', thread: thread ?? null };
   },
-  'data:get_thread_by_external_request_id': async ({ data }) => {
+  'data:get_thread_by_external_request_id': async ({ input }) => {
     const threadRepo = repos.threads();
-    const thread = await threadRepo.getThreadByExternalRequestId(data.externalRequestId);
+    const thread = await threadRepo.getThreadByExternalRequestId(input.externalRequestId);
     return {
       type: 'data:get_thread_by_external_request_id_response',
       thread: thread ?? null,
     };
   },
-  'data:get_thread_by_session_id': async ({ data }) => {
+  'data:get_thread_by_session_id': async ({ input }) => {
     const threadRepo = repos.threads();
-    const thread = await threadRepo.getThreadBySessionId(data.sessionId);
+    const thread = await threadRepo.getThreadBySessionId(input.sessionId);
     return {
       type: 'data:get_thread_by_session_id_response',
       thread: thread ?? null,
     };
   },
-  'data:get_thread_with_messages': async ({ data }) => {
+  'data:get_thread_with_messages': async ({ input }) => {
     const messageRepo = repos.messages();
     const thread = await messageRepo.getThreadWithMessages(
-      data.threadId,
-      isNumber(data.messageLimit) ? data.messageLimit : undefined,
+      input.threadId,
+      isNumber(input.messageLimit) ? input.messageLimit : undefined,
       {
-        messageProgress: isNumber(data.messageProgress) ? data.messageProgress : undefined,
-        messageAnchorId: isString(data.messageAnchorId) ? data.messageAnchorId : undefined,
+        messageProgress: isNumber(input.messageProgress) ? input.messageProgress : undefined,
+        messageAnchorId: isString(input.messageAnchorId) ? input.messageAnchorId : undefined,
       },
     );
     return {
@@ -314,13 +328,13 @@ const DATA_MESSAGE_HANDLERS = {
       thread: thread ?? null,
     };
   },
-  'data:get_thread_messages': async ({ data }) => {
+  'data:get_thread_messages': async ({ input }) => {
     const messageRepo = repos.messages();
     const result = await messageRepo.getThreadMessages({
-      threadId: data.threadId,
-      cursor: isString(data.cursor) ? data.cursor : undefined,
-      limit: isNumber(data.limit) ? data.limit : 50,
-      direction: data.direction === 'after' ? 'after' : 'before',
+      threadId: input.threadId,
+      cursor: isString(input.cursor) ? input.cursor : undefined,
+      limit: isNumber(input.limit) ? input.limit : 50,
+      direction: input.direction === 'after' ? 'after' : 'before',
     });
     return {
       type: 'data:get_thread_messages_response',
@@ -332,15 +346,15 @@ const DATA_MESSAGE_HANDLERS = {
       leadingUserMessage: result.leadingUserMessage,
     };
   },
-  'data:get_tool_call': async ({ data }) => {
+  'data:get_tool_call': async ({ input }) => {
     const toolCallRepo = repos.toolCalls();
-    const toolCall = await toolCallRepo.getToolCall(data.toolCallId);
+    const toolCall = await toolCallRepo.getToolCall(input.toolCallId);
     return {
       type: 'data:get_tool_call_response',
       toolCall: toolCall ?? null,
     };
   },
-  'data:search_threads': async ({ runnerUserId, data }) => {
+  'data:search_threads': async ({ runnerUserId, input }) => {
     // Carries no entity id — scoped to the runner's own user (like the
     // watcher/job list ops), so no per-entity ownership check is needed.
     if (!runnerUserId) {
@@ -349,47 +363,47 @@ const DATA_MESSAGE_HANDLERS = {
     const { searchThreadMessages } = await import('./search-repository.js');
     const results = await searchThreadMessages({
       userId: runnerUserId,
-      query: isString(data.query) ? data.query : undefined,
-      author: isString(data.author) ? data.author : undefined,
-      since: isString(data.since) ? data.since : undefined,
-      until: isString(data.until) ? data.until : undefined,
-      projectId: isString(data.projectId) ? data.projectId : undefined,
-      limit: isNumber(data.limit) ? data.limit : undefined,
-      caseSensitive: isBoolean(data.caseSensitive) ? data.caseSensitive : undefined,
+      query: isString(input.query) ? input.query : undefined,
+      author: isString(input.author) ? input.author : undefined,
+      since: isString(input.since) ? input.since : undefined,
+      until: isString(input.until) ? input.until : undefined,
+      projectId: isString(input.projectId) ? input.projectId : undefined,
+      limit: isNumber(input.limit) ? input.limit : undefined,
+      caseSensitive: isBoolean(input.caseSensitive) ? input.caseSensitive : undefined,
     });
     return { type: 'data:search_threads_response', results };
   },
-  'data:find_tool_call': async ({ data }) => {
+  'data:find_tool_call': async ({ input }) => {
     const toolCallRepo = repos.toolCalls();
     const tc = await toolCallRepo.findToolCall(
-      data.payload.messageId,
-      data.payload.name,
-      data.payload.input,
+      input.payload.messageId,
+      input.payload.name,
+      input.payload.input,
     );
     return { type: 'data:find_tool_call_response', toolCall: tc ?? null };
   },
-  'data:find_last_unanswered_interactive_tool_call': async ({ data }) => {
+  'data:find_last_unanswered_interactive_tool_call': async ({ input }) => {
     const toolCallRepo = repos.toolCalls();
-    const tc = await toolCallRepo.findLastUnansweredInteractiveToolCall(data.threadId);
+    const tc = await toolCallRepo.findLastUnansweredInteractiveToolCall(input.threadId);
     return {
       type: 'data:find_last_unanswered_interactive_tool_call_response',
       toolCall: tc ?? null,
     };
   },
-  'data:get_project': async ({ data }) => {
-    const project = await projectRepo.getProject(data.projectId);
+  'data:get_project': async ({ input }) => {
+    const project = await projectRepo.getProject(input.projectId);
     return { type: 'data:get_project_response', project: project ?? null };
   },
-  'data:get_startup_command': async ({ data }) => {
-    const command = await startupCommandsRepo.getCommand(data.cmdId, data.projectId);
+  'data:get_startup_command': async ({ input }) => {
+    const command = await startupCommandsRepo.getCommand(input.cmdId, input.projectId);
     return {
       type: 'data:get_startup_command_response',
       command: command ?? null,
     };
   },
-  'data:get_agent_template': async ({ ownerId, data }) => ({
+  'data:get_agent_template': async ({ ownerId, input }) => ({
     type: 'data:get_agent_template_response',
-    template: await findAgentTemplateForRunner(ownerId, optionalString.parse(data.templateId)),
+    template: await findAgentTemplateForRunner(ownerId, optionalString.parse(input.templateId)),
   }),
   'data:list_projects': async ({ ownerId }) => {
     // Collaborator model: the runner needs the user's owned projects AND
@@ -406,7 +420,7 @@ const DATA_MESSAGE_HANDLERS = {
       projects: [...owned, ...shared],
     };
   },
-  'data:list_project_threads': async ({ runnerUserId, data }) => {
+  'data:list_project_threads': async ({ runnerUserId, input }) => {
     // The ownership guard (data-ownership.ts) rejects this request when the runner has
     // no user, but keep the narrowing local to this data-plane query.
     if (!runnerUserId) {
@@ -428,7 +442,7 @@ const DATA_MESSAGE_HANDLERS = {
         .from(schema.threads)
         .where(
           and(
-            eq(schema.threads.projectId, data.projectId),
+            eq(schema.threads.projectId, input.projectId),
             eq(schema.threads.userId, runnerUserId),
             eq(schema.threads.archived, 0),
             eq(schema.threads.isScratch, 0),
@@ -437,8 +451,8 @@ const DATA_MESSAGE_HANDLERS = {
     );
     return { type: 'data:list_project_threads_response', threads };
   },
-  'data:resolve_project_path': async ({ ownerId, data }) => {
-    const result = await projectRepo.resolveProjectPath(data.projectId, ownerId);
+  'data:resolve_project_path': async ({ ownerId, input }) => {
+    const result = await projectRepo.resolveProjectPath(input.projectId, ownerId);
     if (result.isOk()) {
       return {
         type: 'data:resolve_project_path_response',
@@ -453,12 +467,12 @@ const DATA_MESSAGE_HANDLERS = {
       };
     }
   },
-  'data:create_project': async ({ runnerId, ownerId, data }) => {
+  'data:create_project': async ({ runnerId, ownerId, input }) => {
     // Skip filesystem checks — the runner already validated the path
     // (clone succeeded, or the runner ran HI-3 containment against its own
     // $HOME before proxying creation here).
     // A runner may only file a project under an org its owner belongs to.
-    const orgId = await resolveCreateProjectOrg(ownerId, optionalString.parse(data.orgId));
+    const orgId = await resolveCreateProjectOrg(ownerId, optionalString.parse(input.orgId));
     if (orgId === false) {
       return {
         type: 'data:create_project_response',
@@ -466,7 +480,7 @@ const DATA_MESSAGE_HANDLERS = {
         errorType: 'FORBIDDEN',
       };
     }
-    const cpResult = await projectRepo.createProject(data.name, data.path, ownerId, orgId, true);
+    const cpResult = await projectRepo.createProject(input.name, input.path, ownerId, orgId, true);
     if (cpResult.isOk()) {
       if (orgId) {
         await projectRepo.addProjectToOrg(cpResult.value.id, orgId);
@@ -505,7 +519,7 @@ const DATA_MESSAGE_HANDLERS = {
       };
     }
   },
-  'data:create_thread': async ({ ownerId, runnerId, data }) => {
+  'data:create_thread': async ({ ownerId, runnerId, input }) => {
     const tRepo = repos.threads();
     // The thread is always owned by the runner's user (the ownership guard
     // already refuses a mismatching payload.userId).
@@ -514,66 +528,72 @@ const DATA_MESSAGE_HANDLERS = {
     // an agent, ingested) get no later registration, and without `runnerId`
     // the runner's restart recovery (`markAndListStaleThreads`) skipped them:
     // they stayed `running` with no agent behind them.
-    await tRepo.createThread({ ...data.payload, userId: ownerId, runnerId });
+    // SAFETY: the runner's thread row, stored as sent as it always was: the input
+    // check says it is a JSON record, and its fields are not described yet.
+    const row = { ...input.payload, userId: ownerId, runnerId } as NewThreadRow;
+    await tRepo.createThread(row);
     return { type: 'data:ack', success: true };
   },
-  'data:delete_thread': async ({ data }) => {
+  'data:delete_thread': async ({ input }) => {
     const tRepo = repos.threads();
-    await tRepo.deleteThread(data.threadId);
-    forgetThreadOwnership(data.threadId);
+    await tRepo.deleteThread(input.threadId);
+    forgetThreadOwnership(input.threadId);
     return { type: 'data:ack', success: true };
   },
-  'data:enqueue_message': async ({ data }) => {
-    const queued = await messageQueueRepo.enqueue(data.threadId, data.payload);
+  'data:enqueue_message': async ({ input }) => {
+    // SAFETY: the runner's queue entry, stored as sent as it always was: the input
+    // check says it is a JSON record, and its fields are not described yet.
+    const entry = input.payload as Parameters<typeof messageQueueRepo.enqueue>[1];
+    const queued = await messageQueueRepo.enqueue(input.threadId, entry);
     return { type: 'data:enqueue_message_response', queued };
   },
-  'data:dequeue_message': async ({ data }) => {
-    const dequeued = await messageQueueRepo.dequeue(data.threadId);
+  'data:dequeue_message': async ({ input }) => {
+    const dequeued = await messageQueueRepo.dequeue(input.threadId);
     return { type: 'data:dequeue_message_response', dequeued };
   },
-  'data:peek_message': async ({ data }) => {
-    const peeked = await messageQueueRepo.peek(data.threadId);
+  'data:peek_message': async ({ input }) => {
+    const peeked = await messageQueueRepo.peek(input.threadId);
     return { type: 'data:peek_message_response', peeked };
   },
-  'data:queue_count': async ({ data }) => {
-    const count = await messageQueueRepo.queueCount(data.threadId);
+  'data:queue_count': async ({ input }) => {
+    const count = await messageQueueRepo.queueCount(input.threadId);
     return { type: 'data:queue_count_response', count };
   },
-  'data:list_queue': async ({ data }) => {
-    const items = await messageQueueRepo.listQueue(data.threadId);
+  'data:list_queue': async ({ input }) => {
+    const items = await messageQueueRepo.listQueue(input.threadId);
     return { type: 'data:list_queue_response', items };
   },
-  'data:cancel_queued_message': async ({ data }) => {
+  'data:cancel_queued_message': async ({ input }) => {
     // The ownership guard already verified message → thread → runnerUserId.
     // Resolve threadId here so cancel can scope by (messageId, threadId).
     const q = await dbGet<{ threadId: string }>(
       db
         .select({ threadId: schema.messageQueue.threadId })
         .from(schema.messageQueue)
-        .where(eq(schema.messageQueue.id, data.messageId)),
+        .where(eq(schema.messageQueue.id, input.messageId)),
     );
     if (!q)
       return {
         type: 'data:cancel_queued_message_response',
         success: false,
       };
-    const success = await messageQueueRepo.cancel(data.messageId, q.threadId);
+    const success = await messageQueueRepo.cancel(input.messageId, q.threadId);
     return { type: 'data:cancel_queued_message_response', success };
   },
-  'data:update_queued_message': async ({ data }) => {
+  'data:update_queued_message': async ({ input }) => {
     const q = await dbGet<{ threadId: string }>(
       db
         .select({ threadId: schema.messageQueue.threadId })
         .from(schema.messageQueue)
-        .where(eq(schema.messageQueue.id, data.messageId)),
+        .where(eq(schema.messageQueue.id, input.messageId)),
     );
     if (!q) return { type: 'data:update_queued_message_response', updated: null };
-    const updated = await messageQueueRepo.update(data.messageId, q.threadId, data.content);
+    const updated = await messageQueueRepo.update(input.messageId, q.threadId, input.content);
     return { type: 'data:update_queued_message_response', updated };
   },
-  'data:save_thread_event': async ({ data }) => {
+  'data:save_thread_event': async ({ input }) => {
     const { saveThreadEvent } = await import('./thread-event-repository.js');
-    await saveThreadEvent(data.payload.threadId, data.payload.eventType, data.payload.data);
+    await saveThreadEvent(input.payload.threadId, input.payload.eventType, input.payload.data);
     return { type: 'data:ack', success: true };
   },
   'data:get_profile': async ({ ownerId }) => {
@@ -581,36 +601,36 @@ const DATA_MESSAGE_HANDLERS = {
     const profile = await getProfile(ownerId);
     return { type: 'data:get_profile_response', profile: profile ?? null };
   },
-  'data:get_provider_key': async ({ runnerId, ownerId, data }) => {
+  'data:get_provider_key': async ({ runnerId, ownerId, input }) => {
     // Server-only keys (the LLM proxy's credential) never go to a runner.
     const { PROVIDER_KEY_REGISTRY } = await import('@funny/shared/models');
-    if (PROVIDER_KEY_REGISTRY.some((k) => k.id === data.provider && k.serverOnly)) {
+    if (PROVIDER_KEY_REGISTRY.some((k) => k.id === input.provider && k.serverOnly)) {
       log.warn('Runner asked for a server-only provider key', {
         namespace: 'data-scope',
         runnerId,
-        provider: data.provider,
+        provider: input.provider,
       });
       return { type: 'data:get_provider_key_response', key: null };
     }
     const { getProviderKey } = await import('./profile-service.js');
-    const key = await getProviderKey(ownerId, data.provider);
+    const key = await getProviderKey(ownerId, input.provider);
     return { type: 'data:get_provider_key_response', key: key ?? null };
   },
-  'data:get_github_token': async ({ runnerId, ownerId, data }) => {
+  'data:get_github_token': async ({ runnerId, ownerId, input }) => {
     // Project override first (project-runner-binding), then the user's PAT.
     const { resolveProjectGithubToken } = await import('./runner-scope.js');
     const { getProviderKey } = await import('./profile-service.js');
     const token =
       (await resolveProjectGithubToken(
         runnerId,
-        isString(data.projectId) ? data.projectId : null,
+        isString(input.projectId) ? input.projectId : null,
       )) ?? (await getProviderKey(ownerId, 'github'));
     return { type: 'data:get_github_token_response', token: token ?? null };
   },
-  'data:get_github_app_token': async ({ data }) => {
-    // Data scope already limited this to the sandbox runner of `data.threadId`.
+  'data:get_github_app_token': async ({ input }) => {
+    // Data scope already limited this to the sandbox runner of `input.threadId`.
     const { sandboxTokenService } = await import('./github-app/sandbox-tokens.js');
-    const issued = await sandboxTokenService().issueFor(String(data.threadId));
+    const issued = await sandboxTokenService().issueFor(String(input.threadId));
     return issued.isOk()
       ? {
           type: 'data:get_github_app_token_response',
@@ -624,12 +644,12 @@ const DATA_MESSAGE_HANDLERS = {
           message: issued.error.message,
         };
   },
-  'data:get_project_secrets': async ({ runnerId, ownerId, data }) => {
+  'data:get_project_secrets': async ({ runnerId, ownerId, input }) => {
     // Data scope checked the runner may serve the thread's project (or is the
     // thread's sandbox); the service adds that it is the thread owner's.
     const { projectSecretsService } = await import('./project-secrets.js');
     const resolved = await projectSecretsService().resolveThreadSecrets({
-      threadId: String(data.threadId),
+      threadId: String(input.threadId),
       runnerId,
       runnerOwnerId: ownerId,
     });
@@ -647,10 +667,10 @@ const DATA_MESSAGE_HANDLERS = {
   // The issue factory from a thread's agent (factory-agent-tools). The service
   // takes the actor and the project from the thread's row and decides every
   // refusal; a refusal is an answer the agent reads, not a transport error.
-  'data:factory_list_runs': async ({ runnerId, ownerId, data }) => {
+  'data:factory_list_runs': async ({ runnerId, ownerId, input }) => {
     const { factoryAgentTools } = await import('../trpc/ports/factory.js');
     const listed = await factoryAgentTools.listRuns({
-      threadId: String(data.threadId),
+      threadId: String(input.threadId),
       runnerId,
       runnerOwnerId: ownerId,
     });
@@ -662,10 +682,10 @@ const DATA_MESSAGE_HANDLERS = {
           message: listed.error.message,
         };
   },
-  'data:factory_control_run': async ({ runnerId, ownerId, data }) => {
+  'data:factory_control_run': async ({ runnerId, ownerId, input }) => {
     const type = 'data:factory_control_run_response';
     const { isAgentRunControl, AGENT_RUN_CONTROLS } = await import('./factory/engine/index.js');
-    const action = isAgentRunControl(data.action) ? data.action : null;
+    const action = isAgentRunControl(input.action) ? input.action : null;
     if (!action) {
       return {
         type,
@@ -675,32 +695,32 @@ const DATA_MESSAGE_HANDLERS = {
     }
     const { factoryAgentTools } = await import('../trpc/ports/factory.js');
     const controlled = await factoryAgentTools.controlRun(
-      { threadId: String(data.threadId), runnerId, runnerOwnerId: ownerId },
+      { threadId: String(input.threadId), runnerId, runnerOwnerId: ownerId },
       action,
-      String(data.runId),
-      data.reason ? String(data.reason) : undefined,
+      String(input.runId),
+      input.reason ? String(input.reason) : undefined,
     );
     return controlled.isOk()
       ? { type, run: controlled.value }
       : { type, error: controlled.error.kind, message: controlled.error.message };
   },
-  'data:factory_get_run': async ({ runnerId, ownerId, data }) => {
+  'data:factory_get_run': async ({ runnerId, ownerId, input }) => {
     const type = 'data:factory_get_run_response';
     const { factoryAgentTools } = await import('../trpc/ports/factory.js');
     const got = await factoryAgentTools.getRun(
-      { threadId: String(data.threadId), runnerId, runnerOwnerId: ownerId },
-      String(data.runId),
+      { threadId: String(input.threadId), runnerId, runnerOwnerId: ownerId },
+      String(input.runId),
     );
     return got.isOk()
       ? { type, run: got.value }
       : { type, error: got.error.kind, message: got.error.message };
   },
-  'data:factory_request_approval': async ({ runnerId, ownerId, data }) => {
+  'data:factory_request_approval': async ({ runnerId, ownerId, input }) => {
     const type = 'data:factory_request_approval_response';
     const { factoryAgentTools } = await import('../trpc/ports/factory.js');
     const asked = await factoryAgentTools.requestApproval(
-      { threadId: String(data.threadId), runnerId, runnerOwnerId: ownerId },
-      String(data.runId),
+      { threadId: String(input.threadId), runnerId, runnerOwnerId: ownerId },
+      String(input.runId),
     );
     return asked.isOk()
       ? { type, ...asked.value }
@@ -712,17 +732,17 @@ const DATA_MESSAGE_HANDLERS = {
     const key = await getProviderKey(ownerId, 'minimax');
     return { type: 'data:get_minimax_api_key_response', key: key ?? null };
   },
-  'data:update_profile': async ({ ownerId, data }) => {
+  'data:update_profile': async ({ ownerId, input }) => {
     const { upsertProfile } = await import('./profile-service.js');
-    const updatedProfile = await upsertProfile(ownerId, data.payload);
+    const updatedProfile = await upsertProfile(ownerId, input.payload);
     return {
       type: 'data:update_profile_response',
       profile: updatedProfile,
     };
   },
-  'data:resolve_agent_execution_profile': async ({ ownerId, data }) => {
+  'data:resolve_agent_execution_profile': async ({ ownerId, input }) => {
     const { resolveEffectiveProfile } = await import('./agent-execution-profile-repository.js');
-    const resolved = await resolveEffectiveProfile(data.projectId, ownerId);
+    const resolved = await resolveEffectiveProfile(input.projectId, ownerId);
     return {
       type: 'data:resolve_agent_execution_profile_response',
       ...resolved,
@@ -738,7 +758,7 @@ const DATA_MESSAGE_HANDLERS = {
     const active = await getBuiltinProviderSettings(runnerUserId);
     return { type: 'data:get_builtin_providers_response', active };
   },
-  'data:set_builtin_providers': async ({ runnerUserId, data }) => {
+  'data:set_builtin_providers': async ({ runnerUserId, input }) => {
     if (!runnerUserId) {
       return {
         type: 'data:ack',
@@ -747,8 +767,8 @@ const DATA_MESSAGE_HANDLERS = {
       };
     }
     const { setBuiltinProviderSettings } = await import('./profile-service.js');
-    const active = Array.isArray(data.active)
-      ? data.active.filter((x: unknown): x is string => isString(x))
+    const active = Array.isArray(input.active)
+      ? input.active.filter((x: unknown): x is string => isString(x))
       : null;
     await setBuiltinProviderSettings(runnerUserId, active);
     return { type: 'data:ack', success: true };
@@ -765,39 +785,42 @@ const DATA_MESSAGE_HANDLERS = {
   ...WATCHER_JOB_DATA_HANDLERS,
 
   // ── Background activities (track-background-activities) ──────
-  'data:activity_start': async ({ runnerId, ownerId, data }) => {
+  'data:activity_start': async ({ runnerId, ownerId, input }) => {
     const result = await startActivityFromRunner({
       runnerId,
       ownerId,
-      payload: data.payload ?? {},
+      payload: input.payload ?? {},
     });
     return result.ok
       ? { type: 'data:activity_start_response', ok: true, applied: result.applied }
       : { type: 'data:ack', success: false, error: result.error };
   },
-  'data:activity_update': async ({ runnerId, data }) => {
+  'data:activity_update': async ({ runnerId, input }) => {
     const result = await updateActivityFromRunner({
       runnerId,
-      id: data.payload?.id,
-      patch: data.payload?.patch,
+      id: input.payload?.id,
+      patch: input.payload?.patch,
     });
     return result.ok
       ? { type: 'data:activity_update_response', ok: true, applied: result.applied }
       : { type: 'data:ack', success: false, error: result.error };
   },
-  'data:activity_reconcile': async ({ runnerId, data }) => {
+  'data:activity_reconcile': async ({ runnerId, input }) => {
     const changed = await reconcileRunnerActivities(
       runnerId,
-      liveActivityIdsSchema.parse(data.payload?.liveIds),
+      liveActivityIdsSchema.parse(input.payload?.liveIds),
     );
     return { type: 'data:activity_reconcile_response', ok: true, interrupted: changed.length };
   },
 
   // ── Durable permission rules ────────────────────────────────
-  'data:create_permission_rule': async ({ runnerUserId, data }) => {
+  'data:create_permission_rule': async ({ runnerUserId, input }) => {
     const { createRule } = await import('./permission-rules-service.js');
     const result = await createRule({
-      ...data.payload,
+      ...input.payload,
+      // SAFETY: the decision is stored as sent, as it always was; the input check
+      // says it is a non-empty string, not which decisions exist.
+      decision: input.payload.decision as CreateRuleInput['decision'],
       userId: runnerUserId!,
     });
     if (result.isErr()) throw result.error;
@@ -806,10 +829,10 @@ const DATA_MESSAGE_HANDLERS = {
       rule: result.value,
     };
   },
-  'data:find_permission_rule': async ({ runnerUserId, data }) => {
+  'data:find_permission_rule': async ({ runnerUserId, input }) => {
     const { findMatch } = await import('./permission-rules-service.js');
     const result = await findMatch({
-      ...data.payload,
+      ...input.payload,
       userId: runnerUserId!,
     });
     if (result.isErr()) throw result.error;
@@ -818,10 +841,10 @@ const DATA_MESSAGE_HANDLERS = {
       rule: result.value,
     };
   },
-  'data:list_permission_rules': async ({ runnerUserId, data }) => {
+  'data:list_permission_rules': async ({ runnerUserId, input }) => {
     const { listRules } = await import('./permission-rules-service.js');
     const result = await listRules({
-      ...data.payload,
+      ...input.payload,
       userId: runnerUserId!,
     });
     if (result.isErr()) throw result.error;
@@ -833,8 +856,9 @@ const DATA_MESSAGE_HANDLERS = {
 } satisfies DataOperationHandlers;
 
 /**
- * Execute an already-authorized data message. Unknown types are logged and
- * answered with `undefined`.
+ * Execute an already-authorized data message. `data` is the request the gRPC
+ * operations handler checked against its operation's input schema, the same
+ * object the guards read. Unknown types are logged and answered with `undefined`.
  */
 export async function executeDataMessage(
   runnerId: string,
@@ -843,9 +867,7 @@ export async function executeDataMessage(
 ): Promise<any> {
   const type = data.type;
   // Declared operations only: a prototype name like `toString` is not one.
-  const handler =
-    isString(type) && isDataOperationName(type) ? DATA_MESSAGE_HANDLERS[type] : undefined;
-  if (!handler) {
+  if (!isString(type) || !isDataOperationName(type)) {
     log.warn('Unknown data message type from runner', {
       namespace: 'data-handler',
       runnerId,
@@ -853,5 +875,9 @@ export async function executeDataMessage(
     });
     return undefined;
   }
-  return handler({ runnerId, runnerUserId, ownerId: runnerUserId ?? '', data });
+  // SAFETY: the handler under `type` is that operation's, and `data` is a request
+  // of that type, so the handler reads the input it declares. Seen together the
+  // handlers have no common input, which is why the table is read as one handler.
+  const handler = DATA_MESSAGE_HANDLERS[type] as DataOperationHandler<DataOperationName>;
+  return handler({ runnerId, runnerUserId, ownerId: runnerUserId ?? '', input: data });
 }

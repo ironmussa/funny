@@ -22,10 +22,48 @@ import type { RunnerGrpcSessionRegistry } from '../../services/grpc/session-regi
 /**
  * The server's half of the data operation samples: a value the runner sends is
  * decoded as the sample's `received`, and the operations handler hands the
- * sample's `data:x` request to the executor. The samples were written before
- * the operations were declared in one catalog, so this pins the mapping across
- * that move.
+ * executor the sample's `data:x` request after its input check. The samples
+ * were written before the operations were declared in one catalog, so this pins
+ * the mapping across that move, and that the check accepts everything a runner
+ * of the same release sends.
+ *
+ * The check changes a request in two ways only, both listed here: it drops the
+ * `_field: 'field'` markers proto-loader adds for a present `optional` field,
+ * and it reads a non-`optional` string that proto3 left out (because it was
+ * empty) as `''`.
  */
+
+/** `value` without proto-loader's `_field: 'field'` markers, at any depth. */
+function withoutPresenceMarkers(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutPresenceMarkers);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key, field]) => !(key.startsWith('_') && field === key.slice(1)))
+      .map(([key, field]) => [key, withoutPresenceMarkers(field)]),
+  );
+}
+
+/** Sample cases (operation, case index) whose empty string the check restores, and where. */
+const EMPTY_STRINGS_RESTORED: ReadonlyArray<readonly [string, number, string, string?]> = [
+  ['data:insert_comment', 1, 'payload', 'content'],
+  ['data:update_message', 1, 'payload', 'content'],
+  ['data:insert_tool_call', 1, 'payload', 'input'],
+  ['data:find_tool_call', 1, 'payload', 'input'],
+  ['data:update_tool_call_output', 1, 'payload', 'output'],
+  ['data:update_queued_message', 1, 'content'],
+];
+
+/** The request the executor gets for sample `index` of `name`. */
+function checkedRequest(name: string, index: number, request: unknown): unknown {
+  const expected: any = withoutPresenceMarkers(request);
+  for (const [operation, caseIndex, field, nested] of EMPTY_STRINGS_RESTORED) {
+    if (operation !== name || caseIndex !== index) continue;
+    if (nested) expected[field][nested] = '';
+    else expected[field] = '';
+  }
+  return expected;
+}
 
 function stub<T>(partial: unknown): T {
   // SAFETY: only for the gRPC call and session-registry doubles; each partial
@@ -112,10 +150,13 @@ describe('server data operation samples', () => {
   });
 
   for (const [name, samples] of Object.entries(DATA_OPERATION_SAMPLES)) {
-    test(`${name}: the value arrives as the sample says and becomes its request`, async () => {
-      for (const sample of samples.cases) {
+    test(`${name}: the value arrives as the sample says and becomes its checked request`, async () => {
+      for (const [index, sample] of samples.cases.entries()) {
         expect(overTheWire(samples.kind, sample.value)).toEqual(sample.received);
-        expect(await requestFor(samples.kind, sample.received)).toEqual(sample.request);
+        const handed = await requestFor(samples.kind, sample.received);
+        expect(handed).toEqual(checkedRequest(name, index, sample.request));
+        // Strict on the markers: `toEqual` would not see a leftover `undefined`.
+        expect(JSON.stringify(handed)).not.toMatch(/"_[a-zA-Z]+":/);
       }
     });
   }

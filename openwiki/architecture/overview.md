@@ -71,12 +71,32 @@ activities, factory, automations):
 | `notFound`             | which empty lookups the server answers NOT_FOUND, and what the runner reads that as                                                                     |
 | `toWire`, `wireFields` | the runner's `grpc-operations-adapter.ts` (caller's body → protobuf value)                                                                              |
 | `fromWire`             | the server's `grpc/operations-handler.ts` (decoded value → the `data:x` request; the user id comes from the authenticated runner, never from the value) |
-| `input`, `output`      | the shape of the request and of the handler's answer (`DataOperationHandlers` in `data-message-handler-types.ts`)                                       |
+| `input`                | the request's fields: the server checks every request against it (below), and the handler reads the typed result as `ctx.input`                         |
+| `output`               | the handler's answer (`DataOperationHandlers` in `data-message-handler-types.ts`)                                                                       |
 
 The two adapters keep only transport (pending operations, deadlines, outbox, idempotency,
 failure codes). What needs the database stays on the server, keyed by the catalog's names: the
 ownership checks (`data-ownership.ts`), the indirect thread references and the response filters of
 the `list` operations (`data-scope.ts`).
+
+**Inputs are checked before anything runs.** `grpc/operations-handler.ts` builds the request with
+the entry's `fromWire` and parses it with the entry's `input` schema (`checkDataRequest`) before
+the idempotency store, the ownership and scope guards and the handler. A request that does not
+match is answered `INVALID_ARGUMENT` ("operation request does not match data:x", not retryable): it
+is not authorized, not executed and not recorded as an accepted mutation, the stream keeps serving,
+and the runner fails the caller and drops the write from its outbox. The refusal is logged with the
+operation and the field paths (`payload.role: invalid_type`), never a value. The guards and the
+handler read the same checked object. What the check does to an accepted request:
+
+- fields the schema does not name are dropped (among them the `_field: 'field'` markers
+  proto-loader adds for a present `optional` field);
+- a non-`optional` proto string that proto3 left out because it was empty is read as `''`
+  (`text` in `fields.ts`), so a lookup by an empty id still answers "none";
+- an identifier an operation cannot work without (`id` in `fields.ts`: the row a write targets,
+  the thread a command runs for) must be present and not empty;
+- a `google.protobuf.Struct` (`struct`: a thread or watcher row, a patch, a queue entry) is checked
+  to be a JSON record; its fields are not described yet, and its handler stores or filters it as
+  before.
 
 **To add an operation:** add its message and oneof case to `protocol/runner/v2/operations.proto`
 (and regenerate), its entry to a group file, its handler in `data-message-handlers*.ts`, a sample in

@@ -10,7 +10,7 @@
  */
 import { displayRiskReason } from '@funny/shared/contracts/factory';
 import type { FactoryApprovalRequest } from '@funny/shared/contracts/factory';
-import { CircleCheck, CircleSlash, Clock, ShieldAlert } from 'lucide-react';
+import { Check, CircleSlash, Clock, ShieldAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -43,7 +43,7 @@ function OutcomeIcon({ outcome }: { outcome: Outcome }) {
     return <ShieldAlert className="text-status-warning icon-sm shrink-0" />;
   }
   if (outcome === 'approved') {
-    return <CircleCheck className="text-status-success icon-sm shrink-0" />;
+    return <Check className="text-status-success icon-sm shrink-0" />;
   }
   if (outcome === 'declined') {
     return <CircleSlash className="text-muted-foreground icon-sm shrink-0" />;

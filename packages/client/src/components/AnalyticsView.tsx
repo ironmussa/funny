@@ -2,14 +2,13 @@ import type { AnalyticsOverview, AnalyticsTimeline } from '@funny/shared/contrac
 import {
   BarChart3,
   Plus,
-  CheckCircle2,
+  Check,
   Eye,
   LayoutList,
   ClipboardList,
   DollarSign,
   Archive,
   ChevronDown,
-  Check,
 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -212,7 +211,7 @@ export function AnalyticsView() {
                   <MetricCard
                     title={t('analytics.tasksCompleted')}
                     value={overview.completedCount}
-                    icon={<CheckCircle2 className="icon-sm" />}
+                    icon={<Check className="icon-sm" />}
                     color="green"
                   />
                   <MetricCard

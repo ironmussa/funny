@@ -1,5 +1,5 @@
 import type { TaskIssue, TaskProgress, TaskStep } from '@funny/shared/task-progress';
-import { AlertTriangle, XCircle } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -142,7 +142,7 @@ function IssueList({ issues, total, t }: { issues: TaskIssue[]; total: number; t
       <span className="text-muted-foreground font-medium">{t('taskProgress.issues')}</span>
       <ul className="flex flex-col gap-0.5">
         {shown.map((issue, index) => {
-          const SeverityIcon = issue.severity === 'error' ? XCircle : AlertTriangle;
+          const SeverityIcon = issue.severity === 'error' ? X : AlertTriangle;
           const location = issueLocation(issue);
           return (
             <li key={index} className="flex min-w-0 items-start gap-2">

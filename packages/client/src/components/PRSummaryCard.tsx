@@ -1,13 +1,5 @@
 import type { CICheck, PRDetail } from '@funny/shared';
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  CircleIcon,
-  Clock,
-  Loader2,
-  XCircle,
-} from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, CircleIcon, Clock, Loader2, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { PRCompactIdentity } from '@/components/pull-requests/PRCompactIdentity';
@@ -38,12 +30,12 @@ export function CheckIcon({ check }: { check: Pick<CICheck, 'status' | 'conclusi
     case 'success':
     case 'neutral':
     case 'skipped':
-      return <CheckCircle2 className="text-status-success size-3.5 shrink-0" />;
+      return <Check className="text-status-success size-3.5 shrink-0" />;
     case 'failure':
     case 'timed_out':
     case 'startup_failure':
     case 'action_required':
-      return <XCircle className="text-status-error size-3.5 shrink-0" />;
+      return <X className="text-status-error size-3.5 shrink-0" />;
     case 'cancelled':
       return <CircleIcon className="text-muted-foreground size-3.5 shrink-0" />;
     default:

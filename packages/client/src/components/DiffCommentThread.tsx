@@ -1,5 +1,5 @@
 import type { PRReviewThread } from '@funny/shared';
-import { CheckCircle2, Clock, MessageSquare } from 'lucide-react';
+import { Check, Clock, MessageSquare } from 'lucide-react';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
@@ -41,7 +41,7 @@ export function DiffCommentThread({ thread, className }: DiffCommentThreadProps)
         <div className="flex-1" />
         {thread.is_resolved && (
           <span className="text-status-success flex items-center gap-0.5">
-            <CheckCircle2 className="size-3" /> Resolved
+            <Check className="size-3" /> Resolved
           </span>
         )}
         {thread.is_outdated && (

@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle2, Clock, GitMerge, GitPullRequest } from 'lucide-react';
+import { AlertCircle, Check, Clock, GitMerge, GitPullRequest } from 'lucide-react';
 
 import { LabelBadge } from '@/components/ui/label-badge';
 
@@ -18,7 +18,7 @@ export function ReviewDecisionBadge({ decision }: { decision: string | null }) {
     case 'APPROVED':
       return (
         <LabelBadge tone="success">
-          <CheckCircle2 className="size-2.5" />
+          <Check className="size-2.5" />
           Approved
         </LabelBadge>
       );

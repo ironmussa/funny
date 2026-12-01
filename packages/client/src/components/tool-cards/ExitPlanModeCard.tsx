@@ -2,8 +2,7 @@ import {
   Check,
   Copy,
   FileCode2,
-  CheckCircle2,
-  XCircle,
+  X,
   Pencil,
   Send,
   Mic,
@@ -265,13 +264,13 @@ function PlanResponseControls({
   return (
     <div className="border-border/40 border-t">
       <PlanDecisionButton
-        icon={<CheckCircle2 className="text-muted-foreground/60 size-4 shrink-0" />}
+        icon={<Check className="text-muted-foreground/60 size-4 shrink-0" />}
         label={labels.approve}
         testId="plan-accept"
         onClick={onAccept}
       />
       <PlanDecisionButton
-        icon={<XCircle className="text-muted-foreground/60 size-4 shrink-0" />}
+        icon={<X className="text-muted-foreground/60 size-4 shrink-0" />}
         label={labels.reject}
         testId="plan-reject"
         onClick={onReject}

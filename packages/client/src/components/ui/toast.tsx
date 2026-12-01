@@ -1,5 +1,5 @@
 import { Toast } from '@base-ui/react/toast';
-import { CircleCheck, Info, LoaderCircle, OctagonX, TriangleAlert, X } from 'lucide-react';
+import { Check, Info, LoaderCircle, OctagonX, TriangleAlert, X } from 'lucide-react';
 import type * as React from 'react';
 
 import { cn } from '@/lib/utils';
@@ -87,9 +87,7 @@ const VIEWPORT_POSITION_CLASSES: Record<ToasterPosition, string> = {
 function ToastIcon({ type }: { type: string | undefined }) {
   switch (type) {
     case 'success':
-      return (
-        <CircleCheck className="icon-base text-foreground mt-0.5 shrink-0" aria-hidden="true" />
-      );
+      return <Check className="icon-base text-foreground mt-0.5 shrink-0" aria-hidden="true" />;
     case 'info':
       return <Info className="icon-base text-foreground mt-0.5 shrink-0" aria-hidden="true" />;
     case 'warning':

@@ -13,9 +13,9 @@ import type { WorkflowGraph, WorkflowGraphNodeData } from '@funny/workflows/brow
 import { Handle, Position, type Edge, type Node, type NodeProps } from '@xyflow/react';
 import {
   Circle,
-  CircleCheck,
+  Check,
   CircleDashed,
-  CircleX,
+  X,
   Hourglass,
   Merge,
   Repeat,
@@ -43,8 +43,8 @@ export type WorkflowNodeData = {
 export type WorkflowNode = Node<WorkflowNodeData, 'workflowNode'>;
 
 const STATUS_ICON: Partial<Record<WorkflowNodeRunState['status'], LucideIcon>> = {
-  completed: CircleCheck,
-  failed: CircleX,
+  completed: Check,
+  failed: X,
   running: CircleDashed,
   waiting_approval: CircleDashed,
   waiting_slot: Hourglass,

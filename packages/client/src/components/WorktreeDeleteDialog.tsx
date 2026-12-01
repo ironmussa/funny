@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, GitBranch, Loader2 } from 'lucide-react';
+import { AlertTriangle, Check, GitBranch, Loader2 } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -126,7 +126,7 @@ function WorktreeDeleteDialogInstance({
               )}
               {status.unpushedCommitCount === 0 && status.dirtyFileCount === 0 && (
                 <div className="text-status-success flex items-center gap-2 py-1 text-xs">
-                  <CheckCircle2 className="size-3.5" />
+                  <Check className="size-3.5" />
                   {t('dialog.noUnpushedCommits')}
                 </div>
               )}

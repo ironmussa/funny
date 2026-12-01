@@ -8,7 +8,7 @@ import {
   ShieldAlert,
   KeyRound,
   Check,
-  XCircle,
+  X,
   FileJson,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -200,7 +200,7 @@ export function InstalledServerCard({
             <McpProtocolBadge type={server.type} />
             {!isDisabled && server.status === 'error' && (
               <McpStatusBadge testId={`mcp-status-error-${server.name}`} tone="error">
-                <XCircle className="icon-2xs" />
+                <X className="icon-2xs" />
                 {t('mcp.failed')}
               </McpStatusBadge>
             )}

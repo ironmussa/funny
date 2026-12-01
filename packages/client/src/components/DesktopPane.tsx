@@ -9,7 +9,7 @@ import {
   AppWindow,
   Camera,
   CircleAlert,
-  CircleCheck,
+  Check,
   Maximize,
   Minimize,
   Monitor,
@@ -204,7 +204,7 @@ function ActionRow({ action }: { action: WSDesktopActionData }) {
       data-testid={`desktop-action-${action.seq}`}
     >
       {action.ok ? (
-        <CircleCheck className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
+        <Check className="text-muted-foreground mt-0.5 size-3.5 shrink-0" />
       ) : (
         <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
       )}

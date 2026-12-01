@@ -1,8 +1,8 @@
 import {
   Loader2,
   Clock,
-  CheckCircle2,
-  XCircle,
+  Check,
+  X,
   Send,
   ShieldCheck,
   ShieldQuestion,
@@ -47,7 +47,7 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
           onClick={() => onSend('Continue')}
           className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
         >
-          <CheckCircle2 className="icon-sm" />
+          <Check className="icon-sm" />
           {t('thread.acceptContinue')}
         </button>
         <button
@@ -55,7 +55,7 @@ export function WaitingActions({ onSend }: { onSend: (text: string) => void }) {
           onClick={() => onSend('No, do not proceed with that action.')}
           className="border-border bg-muted text-muted-foreground hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors"
         >
-          <XCircle className="icon-sm" />
+          <X className="icon-sm" />
           {t('thread.reject')}
         </button>
       </div>
@@ -326,7 +326,7 @@ export function PermissionApprovalCard({
           {loading === 'approve' ? (
             <Loader2 className="icon-sm animate-spin" />
           ) : (
-            <CheckCircle2 className="icon-sm" />
+            <Check className="icon-sm" />
           )}
           {t('thread.approveJustOnce')}
         </button>
@@ -361,7 +361,7 @@ export function PermissionApprovalCard({
             {loading === 'deny' ? (
               <Loader2 className="icon-sm animate-spin" />
             ) : (
-              <XCircle className="icon-sm" />
+              <X className="icon-sm" />
             )}
             {t('thread.denyPermission')}
           </button>

@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleIcon, Loader2, XCircle } from 'lucide-react';
+import { Check, CircleIcon, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,8 +20,8 @@ export const TONE = {
 const STATUS_ICON: Record<ProgressStatus, typeof CircleIcon> = {
   queued: CircleIcon,
   running: Loader2,
-  passed: CheckCircle2,
-  failed: XCircle,
+  passed: Check,
+  failed: X,
 };
 
 export function StatusIcon({ status, className }: { status: ProgressStatus; className?: string }) {

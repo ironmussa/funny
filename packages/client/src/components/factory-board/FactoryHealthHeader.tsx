@@ -4,7 +4,7 @@
  * analytics layout, and a banner for each project whose factory is paused by
  * an incident, shown above every layout.
  */
-import { Activity, CheckCircle2, GitMerge, PauseCircle, Timer, UserRound } from 'lucide-react';
+import { Activity, Check, GitMerge, PauseCircle, Timer, UserRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { MetricCard } from '@/components/analytics/MetricCard';
@@ -49,7 +49,7 @@ export function FactoryHealthStats({ runs, now }: { runs: FactoryQueueRun[]; now
       <MetricCard
         title={t('factoryView.health.firstPass', 'First review passed, 7 d')}
         value={rate === null ? DASH : `${Math.round(rate * 100)}%`}
-        icon={<CheckCircle2 className="icon-sm" />}
+        icon={<Check className="icon-sm" />}
         color="violet"
         valueTestId="factory-view-health-first-pass"
       />

@@ -1,4 +1,4 @@
-import { RefreshCw, Hammer, CircleCheck, CircleX, CircleIcon, Copy } from 'lucide-react';
+import { RefreshCw, Hammer, Check, X, CircleIcon, Copy } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { SettingAnchor } from '@/components/settings/SettingRow';
@@ -144,12 +144,12 @@ export function SystemSettings() {
                 <span className="w-16 font-medium">Rust</span>
                 {nativeGit.rustAvailable ? (
                   <span className="text-status-success flex items-center gap-1">
-                    <CircleCheck className="size-3" />
+                    <Check className="size-3" />
                     {nativeGit.rustVersion}
                   </span>
                 ) : (
                   <span className="text-muted-foreground flex items-center gap-1">
-                    <CircleX className="size-3" />
+                    <X className="size-3" />
                     Not installed
                   </span>
                 )}
@@ -211,7 +211,7 @@ export function SystemSettings() {
           {buildSucceeded && (
             <div className="mt-4 space-y-2">
               <div className="text-status-success flex items-center gap-2">
-                <CircleCheck className="size-3.5" />
+                <Check className="size-3.5" />
                 <span className="text-xs font-medium">Build successful!</span>
               </div>
               <p className="text-muted-foreground text-xs">Restart funny to activate native git.</p>
@@ -221,7 +221,7 @@ export function SystemSettings() {
           {buildFailed && (
             <div className="mt-4 space-y-2">
               <div className="text-destructive flex items-center gap-2">
-                <CircleX className="size-3.5" />
+                <X className="size-3.5" />
                 <span className="text-xs font-medium">Build failed</span>
               </div>
               <Button
@@ -294,7 +294,7 @@ function BuildIdentityCard() {
           </div>
           <Button variant="ghost" size="sm" onClick={copy} data-testid="system-build-copy">
             {copied ? (
-              <CircleCheck className="icon-sm text-status-success" />
+              <Check className="icon-sm text-status-success" />
             ) : (
               <Copy className="icon-sm" />
             )}

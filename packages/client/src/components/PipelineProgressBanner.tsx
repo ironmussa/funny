@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle, Loader2, Eye, Wrench, Shield } from 'lucide-react';
+import { Check, X, Loader2, Eye, Wrench, Shield } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { usePipelineStore } from '@/stores/pipeline-store';
@@ -39,9 +39,9 @@ export function PipelineProgressBanner({ threadId }: { threadId: string }) {
     >
       {/* Status icon */}
       {isDone ? (
-        <CheckCircle2 className="icon-sm" />
+        <Check className="icon-sm" />
       ) : isFailed ? (
-        <XCircle className="icon-sm" />
+        <X className="icon-sm" />
       ) : (
         <Loader2 className="icon-sm animate-spin" />
       )}

@@ -1,4 +1,4 @@
-import { CheckCircle2, MessageSquare, Pencil, XCircle } from 'lucide-react';
+import { Check, MessageSquare, Pencil, X } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -324,7 +324,7 @@ export function PlanReviewDialog({
               onClick={() => handleRespond(PLAN_REJECTED_RESPONSE)}
               data-testid="plan-review-reject"
             >
-              <XCircle className="icon-xs" />
+              <X className="icon-xs" />
               {t('thread.rejectPlan', 'Reject plan')}
             </Button>
             <div className="flex items-center gap-2">
@@ -347,7 +347,7 @@ export function PlanReviewDialog({
                 disabled={!activePlan.trim()}
                 data-testid="plan-review-accept"
               >
-                <CheckCircle2 className="icon-xs" />
+                <Check className="icon-xs" />
                 {hasEditedPlan
                   ? t('plan.approveRevisedAndStart', 'Approve revised plan and start coding')
                   : t('plan.approveAndStart', 'Approve plan and start coding')}

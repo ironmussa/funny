@@ -1,12 +1,5 @@
 import type { ThreadStatus } from '@funny/shared';
-import {
-  ListTodo,
-  MessageCircleQuestion,
-  FileCode2,
-  Play,
-  CheckCircle2,
-  Loader2,
-} from 'lucide-react';
+import { ListTodo, MessageCircleQuestion, FileCode2, Play, Check, Loader2 } from 'lucide-react';
 import { useMemo, useRef, useEffect, type RefObject } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -189,7 +182,7 @@ const MILESTONE_ICON: Record<MilestoneType, typeof ListTodo | null> = {
   question: MessageCircleQuestion,
   plan: FileCode2,
   start: Play,
-  end: CheckCircle2,
+  end: Check,
 };
 
 const MILESTONE_COLOR: Record<MilestoneType, { icon: string; text: string }> = {

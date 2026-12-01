@@ -16,7 +16,7 @@ import {
   Sparkles,
   Timer,
   Wrench,
-  XCircle,
+  X,
   Clock,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -90,7 +90,7 @@ export function FactoryIntegrationStats({
       id: 'red-rate',
       title: t('factory.metrics.redRate', 'Red CI rounds'),
       value: percent(summary.redRate),
-      icon: <XCircle className="icon-sm" />,
+      icon: <X className="icon-sm" />,
       color: 'red',
     },
     {

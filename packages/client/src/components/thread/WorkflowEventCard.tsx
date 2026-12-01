@@ -8,8 +8,8 @@ import {
   Shield,
   Eye,
   Wrench,
-  CheckCircle2,
-  XCircle,
+  Check,
+  X,
   AlertTriangle,
   ExternalLink,
   Repeat,
@@ -63,7 +63,7 @@ const ansiConverter = createAnsiConverter({
 const workflowEventConfig = new Map(
   Object.entries({
     'workflow:started': { icon: Shield, label: 'Workflow started' },
-    'workflow:completed': { icon: CheckCircle2, label: 'Workflow completed' },
+    'workflow:completed': { icon: Check, label: 'Workflow completed' },
     'workflow:hooks': { icon: Shield, label: 'Pre-commit hooks' },
     'workflow:review': { icon: Eye, label: 'Code review' },
     'workflow:fix': { icon: Wrench, label: 'Fix applied' },
@@ -123,9 +123,9 @@ const HooksEventCard = memo(function HooksEventCard({
         disabled={!hasError}
       >
         {hasFailed ? (
-          <XCircle className="icon-xs text-muted-foreground shrink-0" />
+          <X className="icon-xs text-muted-foreground shrink-0" />
         ) : (
-          <CheckCircle2 className="icon-xs text-muted-foreground shrink-0" />
+          <Check className="icon-xs text-muted-foreground shrink-0" />
         )}
         <span className="text-muted-foreground shrink-0 font-mono font-medium">
           Pre-commit hooks
@@ -195,9 +195,9 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
     case 'workflow:completed': {
       const isPassed = metadata.status === 'completed';
       statusIcon = isPassed ? (
-        <CheckCircle2 className="icon-xs text-muted-foreground" />
+        <Check className="icon-xs text-muted-foreground" />
       ) : (
-        <XCircle className="icon-xs text-destructive" />
+        <X className="icon-xs text-destructive" />
       );
       detail = (
         <>
@@ -224,7 +224,7 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
       const isPassing = metadata.verdict === 'pass';
       const reviewerThreadId = metadata.reviewerThreadId;
       statusIcon = isPassing ? (
-        <CheckCircle2 className="icon-xs text-muted-foreground" />
+        <Check className="icon-xs text-muted-foreground" />
       ) : (
         <AlertTriangle className="icon-xs text-muted-foreground" />
       );
@@ -295,7 +295,7 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
       statusIcon = isRunning ? (
         <Loader2 className="icon-xs text-muted-foreground animate-spin" />
       ) : (
-        <CheckCircle2 className="icon-xs text-muted-foreground" />
+        <Check className="icon-xs text-muted-foreground" />
       );
       detail = (
         <>

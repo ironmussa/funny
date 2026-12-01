@@ -6,7 +6,7 @@
  * The credential is sent once, validated by the server against the provider
  * and stored encrypted; it is never returned.
  */
-import { Boxes, CheckCircle2, Pencil, Trash2 } from 'lucide-react';
+import { Boxes, Check, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -260,7 +260,7 @@ function ConnectionRow({
         onClick={handleTest}
         data-testid={`sandbox-connection-test-${connection.id}`}
       >
-        <CheckCircle2 className="icon-xs mr-1" />
+        <Check className="icon-xs mr-1" />
         {testing ? 'Testing…' : 'Test'}
       </Button>
       <Button

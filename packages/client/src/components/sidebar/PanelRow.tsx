@@ -1,11 +1,4 @@
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleSlash,
-  Clock,
-  Loader2,
-  type LucideIcon,
-} from 'lucide-react';
+import { CircleAlert, Check, CircleSlash, Clock, Loader2, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -29,7 +22,7 @@ function StatusIcon({ status, label }: { status: PanelRowStatus; label: string }
     case 'waiting':
       return <Clock className="icon-sm text-muted-foreground" {...props} />;
     case 'succeeded':
-      return <CircleCheck className="icon-sm text-status-success" {...props} />;
+      return <Check className="icon-sm text-status-success" {...props} />;
     case 'failed':
       return <CircleAlert className="icon-sm text-destructive" {...props} />;
     default:

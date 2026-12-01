@@ -1,4 +1,4 @@
-import { CircleX, Folder } from 'lucide-react';
+import { X, Folder } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import type { GitProgressStep } from '@/components/GitProgressModal';
@@ -77,7 +77,7 @@ export function ThreadPreparationView({
               data-testid="thread-preparation-status"
             >
               <div className="flex items-center gap-2.5">
-                <CircleX
+                <X
                   className="text-destructive icon-sm shrink-0"
                   data-testid="thread-preparation-failed"
                 />

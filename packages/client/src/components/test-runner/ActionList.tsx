@@ -1,12 +1,12 @@
 import type { WSTestActionData } from '@funny/shared';
 import {
-  CheckCircle2,
+  Check,
   CircleIcon,
   Loader2,
   MousePointerClick,
   Navigation,
   PenLine,
-  XCircle,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
@@ -27,10 +27,10 @@ interface ActionListProps {
 function ActionIcon({ action }: { action: WSTestActionData }) {
   const cls = 'h-3.5 w-3.5 shrink-0';
 
-  if (action.error) return <XCircle className={cn(cls, 'text-destructive')} />;
+  if (action.error) return <X className={cn(cls, 'text-destructive')} />;
   if (action.category === 'expect') {
     return action.endTime ? (
-      <CheckCircle2 className={cn(cls, 'text-status-success')} />
+      <Check className={cn(cls, 'text-status-success')} />
     ) : (
       <Loader2 className={cn(cls, 'animate-spin text-muted-foreground')} />
     );

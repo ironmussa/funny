@@ -1,4 +1,4 @@
-import { CheckCircle2, Hand, Clock, AlertTriangle, Play } from 'lucide-react';
+import { Check, Hand, Clock, AlertTriangle, Play } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
@@ -81,7 +81,7 @@ const RESULT_LABEL_AT = {
 
 const RESULT_STYLE = {
   completed: {
-    Icon: CheckCircle2,
+    Icon: Check,
     card: '',
     icon: 'text-muted-foreground',
     text: 'text-muted-foreground',

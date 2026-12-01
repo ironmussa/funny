@@ -1,5 +1,5 @@
 import type { PRReviewThread } from '@funny/shared';
-import { CheckCircle2, CircleDot, Loader2, Reply, Send, X } from 'lucide-react';
+import { Check, CircleDot, Loader2, Reply, Send, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -89,7 +89,7 @@ export function ReviewThreadCard({
     >
       <div className="text-muted-foreground text-2xs flex items-center gap-1.5">
         {th.is_resolved ? (
-          <CheckCircle2 className="text-status-success size-3" />
+          <Check className="text-status-success size-3" />
         ) : (
           <CircleDot className="size-3" />
         )}

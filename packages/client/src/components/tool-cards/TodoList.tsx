@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDot, CircleIcon } from 'lucide-react';
+import { Check, CircleDot, CircleIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -12,7 +12,7 @@ export function TodoList({ todos }: { todos: TodoItem[] }) {
           {
             // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
             todo.status === 'completed' ? (
-              <CircleCheck className="icon-sm text-status-success/80 mt-0.5 shrink-0" />
+              <Check className="icon-sm text-status-success/80 mt-0.5 shrink-0" />
             ) : todo.status === 'in_progress' ? (
               <CircleDot className="icon-sm text-status-info mt-0.5 shrink-0" />
             ) : (

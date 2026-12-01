@@ -71,7 +71,7 @@ describe('ActivityList', () => {
     ]);
     const row = screen.getByTestId('activity-item-c1');
     // The status icon only: no destructive triangle beside it.
-    expect(row.querySelector('.lucide-circle-check')).not.toBeNull();
+    expect(row.querySelector('.lucide-check')).not.toBeNull();
     expect(row.querySelector('.lucide-triangle-alert, .lucide-alert-triangle')).toBeNull();
     expect(row).not.toHaveTextContent(/Automatic|activity\.automatic/);
     expect(row).not.toHaveTextContent('/wt/feature');

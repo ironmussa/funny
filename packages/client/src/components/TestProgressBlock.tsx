@@ -1,5 +1,5 @@
 import type { TestFailure, TestProgress, TestProgressSuite } from '@funny/shared/test-progress';
-import { Loader2, Timer, XCircle } from 'lucide-react';
+import { Loader2, Timer, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -181,7 +181,7 @@ function FailureList({ suites, total, t }: { suites: TestProgressSuite[]; total:
               className="flex min-w-0 items-start gap-2"
               data-testid={`test-progress-failure-${index}`}
             >
-              <XCircle className={cn('mt-0.5 size-3.5 shrink-0', TONE.failed)} aria-hidden />
+              <X className={cn('mt-0.5 size-3.5 shrink-0', TONE.failed)} aria-hidden />
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex min-w-0 items-baseline gap-2">
                   <span className="truncate font-mono" title={failure.name}>

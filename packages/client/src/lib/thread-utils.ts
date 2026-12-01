@@ -4,8 +4,8 @@ import {
   Clock,
   Loader2,
   CircleStop,
-  CheckCircle2,
-  XCircle,
+  Check,
+  X,
   AlertTriangle,
   CircleDot,
   GitPullRequestArrow,
@@ -63,12 +63,12 @@ export const statusConfig: Record<DisplayThreadStatus, StatusGlyphConfig> = {
   },
   waiting: { icon: Clock, className: 'text-thread-icon-waiting' },
   completed: {
-    icon: CheckCircle2,
+    icon: Check,
     className: 'text-thread-icon-completed',
     dotClassName: 'bg-thread-dot-completed',
   },
   failed: {
-    icon: XCircle,
+    icon: X,
     className: 'text-thread-icon-failed',
     dotClassName: 'bg-thread-dot-failed',
   },
@@ -109,7 +109,7 @@ export const stageConfig: Record<
   planning: { icon: Lightbulb, className: 'text-muted-foreground', labelKey: 'kanban.planning' },
   in_progress: { icon: Play, className: 'text-muted-foreground', labelKey: 'kanban.inProgress' },
   review: { icon: Eye, className: 'text-muted-foreground', labelKey: 'kanban.review' },
-  done: { icon: CheckCircle2, className: 'text-muted-foreground', labelKey: 'kanban.done' },
+  done: { icon: Check, className: 'text-muted-foreground', labelKey: 'kanban.done' },
   archived: { icon: Archive, className: 'text-muted-foreground', labelKey: 'kanban.archived' },
 };
 
@@ -186,7 +186,7 @@ export const gitSyncStateConfig: Record<
     labelKey: 'gitStatus.pushed',
   },
   merged: { icon: GitMerge, className: 'text-git-icon-merged', labelKey: 'gitStatus.merged' },
-  clean: { icon: CheckCircle2, className: 'text-muted-foreground', labelKey: 'gitStatus.clean' },
+  clean: { icon: Check, className: 'text-muted-foreground', labelKey: 'gitStatus.clean' },
 };
 
 /** Map full model IDs (from Claude SDK / Gemini CLI) back to friendly keys used in translations. */

@@ -6,8 +6,8 @@ import {
   Play,
   Square,
   Loader2,
-  CheckCircle2,
-  XCircle,
+  Check,
+  X,
   CircleIcon,
   MoreHorizontal,
   ExternalLink,
@@ -71,9 +71,9 @@ function StatusDot({ status }: { status: TestFileStatus | undefined }) {
     case 'running':
       return <Loader2 className="icon-xs text-status-info animate-spin" />;
     case 'passed':
-      return <CheckCircle2 className="icon-xs text-status-success" />;
+      return <Check className="icon-xs text-status-success" />;
     case 'failed':
-      return <XCircle className="icon-xs text-status-error" />;
+      return <X className="icon-xs text-status-error" />;
     case 'stopped':
       return <CircleIcon className="icon-xs text-status-warning" />;
     default:

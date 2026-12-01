@@ -1,6 +1,5 @@
 import {
   Check,
-  CheckCircle2,
   Cloud,
   CloudCheck,
   CloudDownload,
@@ -274,7 +273,7 @@ function branchChipStatusMeta(
       return ref.kind === 'local' && ref.syncedRemote
         ? null
         : {
-            icon: CheckCircle2,
+            icon: Check,
             tooltip: branchStateLabel(t, summary),
           };
     case 'ahead':

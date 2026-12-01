@@ -5,7 +5,7 @@
  */
 
 import type { ThreadEvent } from '@funny/shared';
-import { ChevronRight, GitCommit, CheckCircle2, XCircle, Loader2, Check, X } from 'lucide-react';
+import { ChevronRight, GitCommit, Check, X, Loader2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
@@ -57,12 +57,12 @@ function getWorkflowStatus(events: ThreadEvent[]): WorkflowStatus {
   if (completedEvent) {
     const metadata = parseThreadEventData(completedEvent.data);
     if (metadata.status === 'completed') {
-      return { label: 'completed', action: actionLabel, icon: CheckCircle2, running: false };
+      return { label: 'completed', action: actionLabel, icon: Check, running: false };
     }
     return {
       label: 'failed',
       action: actionLabel,
-      icon: XCircle,
+      icon: X,
       running: false,
       // SAFETY: the runtime's git-workflow-service writes workflow:completed with
       // `error` set from a string (result.error or String(err)) or left out.

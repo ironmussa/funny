@@ -7,7 +7,7 @@
  * approves nothing.
  */
 import type { FactoryApprovalRequest } from '@funny/shared/contracts/factory';
-import { CircleCheck, CircleSlash, Clock, FileText } from 'lucide-react';
+import { Check, CircleSlash, Clock, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -40,7 +40,7 @@ function specRequestOutcome(request: FactoryApprovalRequest, run: FactoryRun): O
 function OutcomeIcon({ outcome }: { outcome: Outcome }) {
   if (outcome === 'pending') return <FileText className="text-status-warning icon-sm shrink-0" />;
   if (outcome === 'approved') {
-    return <CircleCheck className="text-status-success icon-sm shrink-0" />;
+    return <Check className="text-status-success icon-sm shrink-0" />;
   }
   if (outcome === 'declined') {
     return <CircleSlash className="text-muted-foreground icon-sm shrink-0" />;

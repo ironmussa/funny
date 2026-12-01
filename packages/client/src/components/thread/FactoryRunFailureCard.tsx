@@ -7,7 +7,7 @@ import type { TFunction } from 'i18next';
  * card makes it visible without looking for it. It goes away once the run is
  * retried (the failure is cleared) or moves on.
  */
-import { CircleX, MessageSquareText } from 'lucide-react';
+import { X, MessageSquareText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
@@ -129,7 +129,7 @@ export function FactoryRunFailure({
       data-testid="factory-run-failure-card"
     >
       <div className="flex items-center gap-2">
-        <CircleX className="text-destructive icon-sm shrink-0" />
+        <X className="text-destructive icon-sm shrink-0" />
         <span className="text-destructive font-medium">
           {heldReason ??
             (step

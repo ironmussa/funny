@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle, ExternalLink, ArrowRight, Terminal } from 'lucide-react';
+import { Check, X, ExternalLink, ArrowRight, Terminal } from 'lucide-react';
 import { useState, useEffect, useCallback } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -95,7 +95,7 @@ function CliStatusPanel({ checking, status }: { checking: boolean; status: CliSt
   ) : status?.available ? (
     <>
       <div className="flex items-center gap-2">
-        <CheckCircle2 className="icon-lg text-status-success" />
+        <Check className="icon-lg text-status-success" />
         <span className="text-foreground text-sm font-medium">Claude CLI found</span>
       </div>
       {status.version && (
@@ -108,7 +108,7 @@ function CliStatusPanel({ checking, status }: { checking: boolean; status: CliSt
   ) : status?.error === 'server_unreachable' ? (
     <>
       <div className="flex items-center gap-2">
-        <XCircle className="icon-lg text-status-error" />
+        <X className="icon-lg text-status-error" />
         <span className="text-foreground text-sm font-medium">Server not reachable</span>
       </div>
       <p className="text-muted-foreground text-xs">
@@ -118,7 +118,7 @@ function CliStatusPanel({ checking, status }: { checking: boolean; status: CliSt
   ) : (
     <>
       <div className="flex items-center gap-2">
-        <XCircle className="icon-lg text-status-error" />
+        <X className="icon-lg text-status-error" />
         <span className="text-foreground text-sm font-medium">Claude CLI not found</span>
       </div>
       <p className="text-muted-foreground text-xs">
@@ -193,7 +193,7 @@ function DoneSlide({ onFinish }: { onFinish: () => void }) {
   return (
     <>
       <div className="space-y-3 text-center">
-        <CheckCircle2 className="text-status-success mx-auto size-10" />
+        <Check className="text-status-success mx-auto size-10" />
         <h2 className="text-foreground text-lg font-semibold">You're all set!</h2>
         <p className="text-muted-foreground text-sm">
           Everything is configured. Add your first project to get started.

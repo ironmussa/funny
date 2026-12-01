@@ -5,7 +5,7 @@
  */
 
 import type { ThreadEvent } from '@funny/shared';
-import { CircleX } from 'lucide-react';
+import { X } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -56,7 +56,7 @@ export const SandboxErrorCard = memo(function SandboxErrorCard({ event }: { even
       data-testid={`sandbox-error-card-${event.id}`}
     >
       <div className="flex items-center gap-2">
-        <CircleX className="text-status-error icon-sm shrink-0" />
+        <X className="text-status-error icon-sm shrink-0" />
         <span className="text-foreground font-medium">
           {TITLES[data.phase ?? 'setup'] ?? TITLES.setup}
         </span>

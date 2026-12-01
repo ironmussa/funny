@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 
@@ -17,7 +17,7 @@ export function InviteOutcome({ kind, orgName, errorMessage }: InviteOutcomeProp
   if (kind === 'success') {
     return (
       <>
-        <CheckCircle2 className="text-status-success mx-auto size-8" />
+        <Check className="text-status-success mx-auto size-8" />
         <h2 className="text-foreground text-lg font-semibold">You're in!</h2>
         <p className="text-muted-foreground text-sm">
           You've successfully joined <span className="font-medium">{orgName}</span>.
@@ -31,7 +31,7 @@ export function InviteOutcome({ kind, orgName, errorMessage }: InviteOutcomeProp
   if (kind === 'already') {
     return (
       <>
-        <CheckCircle2 className="text-status-info mx-auto size-8" />
+        <Check className="text-status-info mx-auto size-8" />
         <h2 className="text-foreground text-lg font-semibold">Already a member</h2>
         <p className="text-muted-foreground text-sm">
           You're already a member of <span className="font-medium">{orgName}</span>.
@@ -44,7 +44,7 @@ export function InviteOutcome({ kind, orgName, errorMessage }: InviteOutcomeProp
   }
   return (
     <>
-      <XCircle className="text-destructive mx-auto size-8" />
+      <X className="text-destructive mx-auto size-8" />
       <h2 className="text-foreground text-lg font-semibold">Invitation failed</h2>
       <p className="text-muted-foreground text-sm">{errorMessage}</p>
       <Button

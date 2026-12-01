@@ -175,7 +175,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
 
     const icon = (testId: string) => screen.getByTestId(testId).querySelector('[role="img"]');
     await screen.findByTestId('job-row-ok-job');
-    expect(icon('job-row-ok-job')).toHaveClass('lucide-circle-check');
+    expect(icon('job-row-ok-job')).toHaveClass('lucide-check');
     expect(icon('job-row-bad-job')).toHaveClass('lucide-circle-alert');
     expect(icon('job-row-live-job')).toHaveClass('animate-spin');
     expect(icon('job-row-stopped-job')).toHaveClass('lucide-circle-slash');
@@ -183,7 +183,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
     act(() => useActivityPanelStore.setState({ tab: 'watchers' }));
     await screen.findByTestId('watcher-row-waiting-watcher');
     expect(icon('watcher-row-waiting-watcher')).toHaveClass('lucide-clock');
-    expect(icon('watcher-row-done-watcher')).toHaveClass('lucide-circle-check');
+    expect(icon('watcher-row-done-watcher')).toHaveClass('lucide-check');
     expect(icon('watcher-row-late-watcher')).toHaveClass('lucide-circle-alert');
   });
 

@@ -2655,6 +2655,8 @@
     "streamStarting": "Iniciando a visualização ao vivo da sua tela…",
     "streamConsent": "Permita o compartilhamento de tela no diálogo da sua área de trabalho para vê-la aqui.",
     "streamStopped": "A visualização ao vivo parou.",
+    "stoppedTitle": "Visualização ao vivo parada",
+    "stoppedDescription": "Captura feita após a última ação do agente, às {{time}}.",
     "streamPause": "Parar a visualização ao vivo (sua tela deixa de ser enviada)",
     "streamResume": "Mostrar minha tela ao vivo",
     "noteLiveStartedScreen": "Visualização ao vivo iniciada · tela inteira",

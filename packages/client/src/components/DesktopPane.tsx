@@ -273,10 +273,53 @@ function LiveScreen({
         className="bg-background [&:fullscreen]:flex [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen>*]:max-h-full [&:fullscreen>*]:w-auto [&:fullscreen>*]:max-w-full"
       >
         {paused ? (
-          <LastCapture frame={lastFrame} />
+          <StoppedScreen frame={lastFrame} onStart={() => control.setPaused(false)} />
         ) : (
           <StreamedScreen live={live} frameRef={frameRef} />
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The live view while it is off: the capture after the agent's last action
+ * under a scrim that says the view is stopped (like the browser panel's
+ * disconnected screen), so a still picture is not taken for the live screen.
+ */
+function StoppedScreen({
+  frame,
+  onStart,
+}: {
+  frame: WSDesktopFrameData | undefined;
+  onStart: () => void;
+}) {
+  const { t } = useTranslation();
+  if (!frame?.path) return <LastCapture frame={frame} />;
+  return (
+    <div className="relative" data-testid="desktop-pane-stopped">
+      <LastCapture frame={frame} />
+      <div className="bg-background/80 text-muted-foreground absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-md px-6 text-center text-sm">
+        <div className="flex flex-col gap-1">
+          <span className="text-foreground font-medium">
+            {t('desktopPanel.stoppedTitle', 'Live view stopped')}
+          </span>
+          <span className="text-xs">
+            {t('desktopPanel.stoppedDescription', {
+              defaultValue: 'Screen captured after the agent’s last action, at {{time}}.',
+              time: new Date(frame.at).toLocaleTimeString(),
+            })}
+          </span>
+        </div>
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={onStart}
+          data-testid="desktop-pane-stopped-start"
+        >
+          <Play />
+          {t('desktopPanel.streamStart', 'Start')}
+        </Button>
       </div>
     </div>
   );

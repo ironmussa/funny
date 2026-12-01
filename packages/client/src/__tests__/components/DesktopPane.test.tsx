@@ -180,6 +180,8 @@ describe('DesktopPane', () => {
       const first = await renderPane();
       expect(screen.queryByTestId('desktop-pane-live-frame')).toBeNull();
       expect(screen.getByTestId('desktop-pane-no-frame')).toBeInTheDocument();
+      // No capture to cover: nothing could pass for a live screen.
+      expect(screen.queryByTestId('desktop-pane-stopped')).toBeNull();
       first.unmount();
 
       useDesktopPanelStore
@@ -188,6 +190,10 @@ describe('DesktopPane', () => {
       await renderPane();
       expect(screen.getByTestId('desktop-pane-frame')).toBeInTheDocument();
       expect(screen.getByTestId('desktop-pane-live-toggle')).toBeInTheDocument();
+      // The still capture says the live view is stopped, and starts it from there.
+      expect(screen.getByTestId('desktop-pane-stopped').textContent).toContain('Live view stopped');
+      fireEvent.click(screen.getByTestId('desktop-pane-stopped-start'));
+      expect(setPaused).toHaveBeenCalledWith(false);
     });
 
     test('shows the JPEG frame, or the canvas of a video stream', async () => {

@@ -2696,6 +2696,8 @@
     "streamStarting": "Starting the live view of your screen…",
     "streamConsent": "Allow screen sharing in the dialog on your desktop to see it here.",
     "streamStopped": "The live view stopped.",
+    "stoppedTitle": "Live view stopped",
+    "stoppedDescription": "Screen captured after the agent’s last action, at {{time}}.",
     "streamPause": "Stop the live view (your screen stops being sent)",
     "streamResume": "Show my screen live",
     "noteLiveStartedScreen": "Live view started · whole screen",

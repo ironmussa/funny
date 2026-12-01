@@ -2689,6 +2689,8 @@
     "streamStarting": "Iniciando la vista en vivo de tu pantalla…",
     "streamConsent": "Permite compartir la pantalla en el diálogo de tu escritorio para verla aquí.",
     "streamStopped": "La vista en vivo se detuvo.",
+    "stoppedTitle": "Vista en vivo detenida",
+    "stoppedDescription": "Captura tomada tras la última acción del agente, a las {{time}}.",
     "streamPause": "Detener la vista en vivo (tu pantalla deja de enviarse)",
     "streamResume": "Mostrar mi pantalla en vivo",
     "noteLiveStartedScreen": "Vista en vivo iniciada · pantalla completa",

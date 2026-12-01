@@ -191,6 +191,18 @@ describe('FrozenMessageList', () => {
     expect(bar).not.toHaveAttribute('data-hovered');
   });
 
+  test('does not clip the end-of-turn bar pulled up into the row gap', () => {
+    const { container } = render(<Harness handleRef={createRef()} />);
+    const bars = container.querySelectorAll('[data-testid="agent-result-card"]');
+    expect(bars.length).toBeGreaterThan(0);
+    bars.forEach((bar) => {
+      // content-visibility implies paint containment, which cut off the part
+      // of the bar painted above its row (the -mt-3 pull-up).
+      const row = bar.closest('[data-virtual-row-key]')!;
+      expect(row).not.toHaveClass('[content-visibility:auto]');
+    });
+  });
+
   test('enables browser offscreen skipping from the initial in-flow render', () => {
     const handleRef = createRef<MemoizedMessageListHandle>();
     const { getByTestId, container } = render(<Harness handleRef={handleRef} />);
@@ -209,6 +221,7 @@ describe('FrozenMessageList', () => {
     rows.forEach((row) => {
       const el = expectInstance(row, HTMLElement);
       if (el.hasAttribute('data-section-msg-id')) return; // sticky user rows
+      if (el.querySelector('[data-testid="agent-result-card"]')) return; // pulled-up bars
       expect(el).toHaveClass('[content-visibility:auto]');
       expect(el).toHaveClass('[contain-intrinsic-size:auto_var(--frozen-row-estimate)]');
       expect(el.style.getPropertyValue('--frozen-row-estimate')).toMatch(/^\d+px$/);

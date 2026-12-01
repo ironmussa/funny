@@ -81,6 +81,20 @@ function findVisibleAnchorRow(container: HTMLElement, vpTop: number): VisibleRow
   return stickyFallback;
 }
 
+/**
+ * Rows whose bar is pulled up into the row gap (`-mt-3` in the renderers): it
+ * paints above the row's own box, which `content-visibility` clips (it implies
+ * paint containment), cutting the top of "Task completed at …".
+ */
+function pullsIntoRowGap(row: FrozenRowProps['row']): boolean {
+  if (row.type === 'turn-end') return true;
+  return (
+    row.type === 'item' &&
+    row.item.type === 'thread-event' &&
+    row.item.event.type === 'turn_outcome'
+  );
+}
+
 type FrozenRowProps = VirtualRowContentProps & {
   /** Height the browser assumes for the row until it has rendered it once. */
   estimate: number;
@@ -99,9 +113,10 @@ const FrozenRow = memo(
     // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
     // ghost of the stuck header when neighboring content-visibility rows
     // repaint during scroll. Other rows skip offscreen paint natively.
-    const rowStyle: CSSProperties | undefined = userRow
-      ? undefined
-      : { '--frozen-row-estimate': `${estimate}px` };
+    const skipsOffscreenPaint = !userRow && !pullsIntoRowGap(row);
+    const rowStyle: CSSProperties | undefined = skipsOffscreenPaint
+      ? { '--frozen-row-estimate': `${estimate}px` }
+      : undefined;
     return (
       <div
         data-virtual-row-key={row.key}
@@ -112,7 +127,9 @@ const FrozenRow = memo(
         className={
           userRow
             ? 'bg-background sticky top-0 z-20 [transform:translateZ(0)] [overflow-anchor:auto]'
-            : '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
+            : skipsOffscreenPaint
+              ? '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
+              : '[overflow-anchor:auto]'
         }
         style={rowStyle}
       >

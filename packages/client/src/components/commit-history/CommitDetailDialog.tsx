@@ -20,6 +20,7 @@ import { useCommitActions } from '@/hooks/use-commit-actions';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
+import { reflowCommitBody } from '@/lib/commit-body';
 import { copyCommitHashToClipboard } from '@/lib/commit-hash-copy';
 import { parseDiffNew, parseDiffOld } from '@/lib/diff-parse';
 import { shortTimeAgo } from '@/lib/thread-utils';
@@ -445,8 +446,10 @@ function CommitDetailHeader({ selectedCommit, commitBody, ...rowProps }: CommitD
       </DialogDescription>
       {selectedCommit && <CommitMetaRow selectedCommit={selectedCommit} {...rowProps} />}
       {commitBody && (
-        <ScrollArea className="mt-1.5 max-h-[80px]">
-          <p className="text-muted-foreground text-compact whitespace-pre-wrap">{commitBody}</p>
+        <ScrollArea className="mt-2 max-h-40">
+          <p className="text-muted-foreground max-w-[80ch] text-sm leading-relaxed whitespace-pre-wrap">
+            {reflowCommitBody(commitBody)}
+          </p>
         </ScrollArea>
       )}
     </div>

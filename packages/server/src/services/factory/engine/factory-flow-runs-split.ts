@@ -15,11 +15,11 @@ import { err, ok, type Result } from 'neverthrow';
 import type { FactoryRepoReader } from '../github/index.js';
 import {
   announceSplit,
+  type FactorySplitDeps,
   isSplitPart,
   openSplitParts,
-  type FactorySplitDeps,
   type SplitWork,
-} from '../roles/factory-triage.js';
+} from '../roles/index.js';
 import type { FactoryRunView } from '../runs/index.js';
 import { scopeOf, splitDepsFor } from './factory-flow-runs-provider.js';
 import type { FactoryFlowRunsDeps, FactoryRunJob } from './factory-flow-runs-support.js';

@@ -255,7 +255,9 @@ describe('FactoryApprovalRequestCard', () => {
   });
 
   test('a pending request whose run left the hold offers no approval either', () => {
-    mocks.runs = [{ ...heldRun(), state: 'working', failureReason: null }];
+    mocks.runs = [
+      { ...heldRun(), state: 'working', failureReason: null, reason: null, controls: ['stop'] },
+    ];
     renderCard();
     expect(screen.queryByTestId('factory-approval-approve-q1')).not.toBeInTheDocument();
   });

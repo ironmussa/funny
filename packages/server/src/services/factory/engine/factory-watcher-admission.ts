@@ -26,7 +26,7 @@ import {
   prNumberOf,
 } from '../github/index.js';
 import { createFactoryLanesRepository, resolveLane } from '../lanes/index.js';
-import { allAwaitApproval, busyPathsOf, overlappingIssues } from '../roles/factory-triage.js';
+import { allAwaitApproval, busyPathsOf, overlappingIssues } from '../roles/index.js';
 import {
   factoryRunBranch,
   NO_FREE_SLOT,

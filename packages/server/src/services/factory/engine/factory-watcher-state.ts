@@ -25,7 +25,7 @@ import {
 import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
 import { type FactoryFlow, type FactoryFlowError } from '../flow/index.js';
 import { type FactoryGithubPort } from '../github/index.js';
-import { type FactoryIncidentsRepository } from '../roles/factory-incidents.js';
+import type { FactoryIncidentsRepository } from '../roles/index.js';
 import {
   createFactoryRunsRepository,
   IN_FLIGHT_STATES,

@@ -40,7 +40,10 @@ import {
   type FactoryStepJobBody,
   type RegressionProofJobBody,
 } from '../runner-jobs/index.js';
+import type { KeptWorktree } from '../runs/index.js';
 import type { StepAgentBody } from './factory-action-provider.js';
+
+export type { KeptWorktree };
 
 const ACTIVE_STATUSES = ['running', 'waiting', 'pending', 'setting_up'];
 
@@ -638,14 +641,6 @@ export async function archiveReplacedFactoryThreads(
     namespace: 'factory',
     threadIds: rows.map((row) => row.id),
   });
-}
-
-/** A worktree the cleanup left in place because removing it would lose work. */
-export interface KeptWorktree {
-  threadId: string;
-  worktreePath: string;
-  dirtyFileCount: number;
-  unpushedCommitCount: number;
 }
 
 const removeUnchangedResponse = z.object({

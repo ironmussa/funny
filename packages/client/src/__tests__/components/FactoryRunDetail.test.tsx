@@ -69,10 +69,10 @@ mock.module('react-i18next', () => ({
 import { FactoryRunDetail } from '@/components/factory-board/run-detail/FactoryRunDetail';
 import { FactoryQueueView } from '@/components/FactoryQueueView';
 
-const queueRun = (over: Partial<FactoryQueueRun>): FactoryQueueRun => ({
-  ...buildFactoryRun({ completedAt: null, admittedAt: new Date().toISOString() }),
-  projectId: 'p1',
-  ...over,
+// `over` goes into the build, so the run's reason and controls follow what it sets.
+const queueRun = ({ projectId = 'p1', ...over }: Partial<FactoryQueueRun>): FactoryQueueRun => ({
+  ...buildFactoryRun({ completedAt: null, admittedAt: new Date().toISOString(), ...over }),
+  projectId,
 });
 
 const verdict = (sha: string, pass: boolean, threadId: string): FactoryReviewVerdict => ({

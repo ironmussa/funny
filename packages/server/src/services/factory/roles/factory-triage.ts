@@ -49,6 +49,7 @@
  */
 
 import {
+  FACTORY_RUN_REASON_TEXT,
   MAX_TRIAGE_ITEM_CHARS,
   triageResultSchemaFor,
   MAX_TRIAGE_ITEMS,
@@ -60,21 +61,18 @@ import type { ActionResult, TriageOpts } from '@funny/workflows/compiler';
 import { err, ok, type Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import type { StartedThread, StartThreadError } from '../../runner-thread-launcher.js';
-import type { FactoryLaunchBody, IssueRunScope } from '../engine/factory-action-provider.js';
-import type { ThreadOutcome, WaitAfter } from '../engine/factory-thread-waits.js';
-import { issueInstruction, type FactoryIssueText } from '../github/index.js';
-import { HIGH_RISK_HOLD, type UpdateRunInput } from '../runs/index.js';
+import { issueInputs, issueInstruction, type FactoryIssueText } from '../github/index.js';
 import {
-  contractText,
-  launchedThread,
-  readOnlyRoleLaunch,
-  releaseRoleWorkspace,
-} from './factory-review.js';
-import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
+  READ_ONLY_SHELL_RULE,
+  type RoleAnswer,
+  type RoleRequest,
+  type RoleRunner,
+} from '../role-runner/index.js';
+import { HIGH_RISK_HOLD, type IssueRunScope, type UpdateRunInput } from '../runs/index.js';
+import { contractText } from './factory-review.js';
 
 /** Why a run parked on its issue waits (shown in the run row). */
-export const NEEDS_INFO_REASON = 'needs info';
+export const NEEDS_INFO_REASON = FACTORY_RUN_REASON_TEXT['needs-info'];
 
 /** The first line of the comment triage posts on an issue. */
 export const TRIAGE_QUESTIONS_LINE =
@@ -422,22 +420,13 @@ export interface FactoryTriageDeps {
   /** Triage threads started before this are not this attempt's. */
   since: string;
   signal: AbortSignal;
-  launch(body: FactoryLaunchBody): Promise<Result<StartedThread, StartThreadError>>;
-  /** The newest triage thread of this run whose title starts with `titlePrefix`, since `since`. */
-  findLaunched(titlePrefix: string, since: string): Promise<string | null>;
-  waitThread(threadId: string, signal: AbortSignal, after?: WaitAfter): Promise<ThreadOutcome>;
-  finalMessage(threadId: string): Promise<string | null>;
-  followUp?: {
-    send(threadId: string, content: string): Promise<Result<void, string>>;
-    completedAt(threadId: string): Promise<string | null>;
-  };
-  worktreeBase(): Promise<{ baseBranch?: string; baseFromRemote?: boolean } | { error: string }>;
   /**
-   * Remove the role thread's worktree and branch once its answer is stored:
-   * nothing reads its checkout again (a new commit gets a new reviewer). Only
-   * an unchanged worktree is removed; the thread and its messages stay.
+   * The triage thread's lifecycle (`role-runner`): adopted by its title or
+   * launched read-only, waited for, read, noted on the run, and its checkout
+   * freed once the answer is acted on.
    */
-  releaseWorkspace?(threadId: string): Promise<void>;
+  roles: RoleRunner;
+  worktreeBase(): Promise<{ baseBranch?: string; baseFromRemote?: boolean } | { error: string }>;
   /** Post a comment on the run's issue. */
   comment(body: string): Promise<Result<void, string>>;
   /** Take the factory's label off the issue, so it is not admitted again. */
@@ -472,8 +461,6 @@ export interface FactoryTriageDeps {
    * other's paths. Default: no exclusion.
    */
   exclusive?<T>(work: () => Promise<T>): Promise<T>;
-  /** Note the triage thread on the run as soon as it runs, before it answers. */
-  noteThread?(threadId: string): Promise<void>;
   record(input: UpdateRunInput): Promise<void>;
   count(event: string): Promise<void>;
 }
@@ -637,14 +624,6 @@ async function parkForSpec(
   };
 }
 
-/** The triage agent's validated answer, asking once more on its thread when it is invalid. */
-function resultOf(deps: FactoryTriageDeps, threadId: string) {
-  return readRoleResult(
-    triageResultSchemaFor(deps.specStage ?? false),
-    roleResultPorts(deps, threadId, 'the triage agent'),
-  );
-}
-
 /**
  * Whether a run back from a path hold must be triaged again: a run that
  * changed its likely paths merged into its base since its contract was
@@ -677,6 +656,40 @@ function closedResult(decision: ClosingDecision, shown: readonly string[]): Acti
   };
 }
 
+/** The triage thread's request, when one must be launched. */
+async function triageRequest(
+  deps: FactoryTriageDeps,
+  opts: TriageOpts,
+  input: {
+    busyPaths: string[];
+    /** Read after the base is known, as before the role runner. */
+    issueText: () => Promise<FactoryIssueText | null>;
+    afterMerge: boolean;
+  },
+): Promise<Result<RoleRequest, string>> {
+  const { scope } = deps;
+  const base = await deps.worktreeBase();
+  if ('error' in base) return err(base.error);
+  const issue = await input.issueText();
+  const prompt = triagePrompt({
+    repo: scope.repo,
+    issueNumber: scope.issueNumber,
+    issueUrl: deps.issueUrl,
+    issue,
+    busyPaths: input.busyPaths,
+    specStage: deps.specStage ?? false,
+    afterMerge: input.afterMerge,
+  });
+  return ok({
+    subject: { role: 'triage', issueNumber: scope.issueNumber, issueTitle: scope.issueTitle },
+    scope,
+    base,
+    agent: opts,
+    prompt,
+    roleInputs: issueInputs(scope.issueNumber, issue).roleInputs,
+  });
+}
+
 /** Triage that never ran: nothing is stored, so a later attempt triages again. */
 const noContract = (): FactoryTriage => ({ decision: 'none', at: new Date().toISOString() });
 
@@ -689,29 +702,10 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
   let supersededThread = deps.stored?.superseded ? deps.stored.threadId : undefined;
   /** The contract a second triage replaces (the run is back from a path hold); kept when it fails. */
   let earlier: FactoryTriage | null = null;
-  const titlePrefix = `[Factory triage] #${scope.issueNumber} `;
 
   /** The issue's text, read once per attempt (the prompt and the split both need it). */
   let issueRead: Promise<FactoryIssueText | null> | null = null;
   const issueText = () => (issueRead ??= deps.issueText?.() ?? Promise.resolve(null));
-
-  async function launch(opts: TriageOpts, busyPaths: string[]): Promise<Result<string, string>> {
-    const base = await deps.worktreeBase();
-    if ('error' in base) return err(base.error);
-    const issue = await issueText();
-    const prompt = triagePrompt({
-      repo: scope.repo,
-      issueNumber: scope.issueNumber,
-      issueUrl: deps.issueUrl,
-      issue,
-      busyPaths,
-      specStage: deps.specStage ?? false,
-      afterMerge: earlier !== null,
-    });
-    const title = `${titlePrefix}${scope.issueTitle}`;
-    const body = readOnlyRoleLaunch({ scope, title, base, opts, issue, prompt });
-    return launchedThread(await deps.launch(body));
-  }
 
   /** Remember what triage decided, on the run. */
   async function keep(triage: FactoryTriage): Promise<FactoryTriage> {
@@ -807,18 +801,6 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
       error: `The issue was split into ${opened.map((n) => `#${n}`).join(', ')}.`,
       metadata: { outcome: 'split', decision: 'too_big', issues: opened },
     };
-  }
-
-  /** The triage thread: one this run already launched, else a new one. */
-  async function startThread(opts: TriageOpts): Promise<Result<string, string>> {
-    const busy = (await deps.busyPaths?.()) ?? [];
-    const found = await deps.findLaunched(titlePrefix, deps.since);
-    const adopted = found && found !== supersededThread ? found : null;
-    if (adopted) return ok(adopted);
-    return launch(
-      opts,
-      busy.flatMap((other) => other.paths),
-    );
   }
 
   /**
@@ -924,20 +906,62 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
     });
   }
 
-  /** Wait for the triage thread and act on its answer. */
-  async function decide(threadId: string): Promise<ActionResult> {
-    const outcome = await deps.waitThread(threadId, deps.signal);
-    if (deps.signal.aborted) return STOPPED;
-    if (outcome.status !== 'completed') {
-      return degrade(threadId, `its thread ended ${outcome.status}`);
+  /**
+   * Run the triage thread (one this run already launched, else a new one):
+   * the run is `triaging` once it runs, and its answer is acted on.
+   */
+  async function runThread(opts: TriageOpts): Promise<RoleAnswer<ActionResult>> {
+    const busy = (await deps.busyPaths?.()) ?? [];
+    return deps.roles.run(
+      { role: 'triage', issueNumber: scope.issueNumber, issueTitle: scope.issueTitle },
+      {
+        read: {
+          schema: triageResultSchemaFor(deps.specStage ?? false),
+          reemit: true,
+          who: 'the triage agent',
+        },
+        signal: deps.signal,
+        // The thread of a superseded answer is never this attempt's.
+        adopt: { since: deps.since, except: supersededThread },
+        request: () =>
+          triageRequest(deps, opts, {
+            busyPaths: busy.flatMap((other) => other.paths),
+            issueText,
+            afterMerge: earlier !== null,
+          }),
+        // A triage agent is running: the run is in flight and holds its slot.
+        started: async () => {
+          await deps.record({ state: 'triaging' });
+        },
+        checkpoint: (at) => (at !== 'launched' && deps.signal.aborted ? 'stopped' : null),
+        settle: (answer, threadId) => actOn(answer, threadId),
+      },
+    );
+  }
+
+  /** The step's result from how the triage thread went. */
+  async function resultOf(answer: RoleAnswer<ActionResult>): Promise<ActionResult> {
+    switch (answer.kind) {
+      case 'settled':
+        return answer.value;
+      case 'not-started':
+        // Nothing ran (the runner is unreachable, say): go on without a
+        // contract this time, and remember nothing, so a later attempt of the
+        // run triages again. A run back from a path hold keeps the contract it had.
+        log.warn('Issue factory triage could not start', {
+          namespace: 'factory',
+          runId: scope.runId,
+          error: answer.error,
+        });
+        return proceed(earlier ? await unheld(earlier) : noContract());
+      case 'ended':
+        return degrade(answer.threadId, `its thread ended ${answer.status}`);
+      case 'no-answer':
+        return degrade(answer.threadId, answer.reason);
+      case 'stopped':
+      case 'discarded':
+        return STOPPED;
     }
-    const result = await resultOf(deps, threadId);
-    if (deps.signal.aborted) return STOPPED;
-    if (result.isErr()) return degrade(threadId, result.error.reason);
-    const acted = await actOn(result.value, threadId);
-    // The answer is stored (a re-triage starts a new thread): the checkout is not read again.
-    await releaseRoleWorkspace(deps.releaseWorkspace, threadId, deps.scope.runId);
-    return acted;
   }
 
   // A run that already has its answer waits for its paths, or goes on. Null:
@@ -969,22 +993,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
         const settled = await replay(current);
         if (settled) return settled;
       }
-      const thread = await startThread(opts);
-      if (thread.isErr()) {
-        // Nothing ran (the runner is unreachable, say): go on without a
-        // contract this time, and remember nothing, so a later attempt of the
-        // run triages again. A run back from a path hold keeps the contract it had.
-        log.warn('Issue factory triage could not start', {
-          namespace: 'factory',
-          runId: scope.runId,
-          error: thread.error,
-        });
-        return proceed(earlier ? await unheld(earlier) : noContract());
-      }
-      // A triage agent is running: the run is in flight and holds its slot.
-      await deps.record({ state: 'triaging' });
-      await deps.noteThread?.(thread.value);
-      return decide(thread.value);
+      return resultOf(await runThread(opts));
     },
   };
 }

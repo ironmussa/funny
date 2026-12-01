@@ -6,6 +6,11 @@
 
 import { z } from 'zod';
 
+import type {
+  FactoryRunControl,
+  FactoryRunReason,
+  FactoryRunState,
+} from './factory-run-vocabulary.js';
 import {
   factoryChecklistAnswerSchema,
   factoryCommitSpecPathSchema,
@@ -16,6 +21,7 @@ import {
 } from './factory-spec.js';
 
 export * from './factory-spec.js';
+export * from './factory-run-vocabulary.js';
 
 const projectId = z.string().min(1);
 
@@ -455,69 +461,6 @@ export interface FactorySettings {
   updatedAt: string;
 }
 
-export type FactoryRunState =
-  /** Sent to the factory and waiting in its queue; holds no concurrency slot. */
-  | 'requested'
-  | 'queued'
-  /** A read-only agent decides whether the issue can be worked unattended. */
-  | 'triaging'
-  /** Triage asked questions on the issue: parked, no slot, until the issue changes. */
-  | 'needs_info'
-  /**
-   * Triage found open product decisions (openspec factory-spec-stage): parked,
-   * no slot, while a spec writer and the team settle them, until a member
-   * approves the spec.
-   */
-  | 'needs_spec'
-  | 'working'
-  | 'pr_open'
-  | 'waiting_ci'
-  | 'fixing'
-  /** The reviewer judges the pull request's head commit. */
-  | 'reviewing'
-  /** In the merge step: waiting for the repository's merge slot, or merging. */
-  | 'merging'
-  | 'waiting_human'
-  | 'merged'
-  /**
-   * Ended without a commit or a pull request because the agent found nothing
-   * to change (and left no unsaved work behind). Not a failure: the issue goes
-   * back to a person to close or reword. Retry starts a new agent.
-   */
-  | 'no_change'
-  /**
-   * A run without an issue whose flow finished without a pull request to
-   * follow (change flow-triggers): a scheduled audit that ran and reported.
-   */
-  | 'done'
-  | 'failed'
-  | 'stopped'
-  /**
-   * A member put the run on hold: it cannot go on until something outside it
-   * changes (an upstream bug, a decision). No flow, no slot, not waiting for a
-   * person, and its issue is not taken again. Releasing it sends it back to
-   * the queue to be triaged again.
-   */
-  | 'on_hold';
-
-/**
- * The states a member may put on hold: the ones where the run waits for a
- * person or ended without merging. A run in flight is stopped first.
- */
-export const FACTORY_RUN_HOLDABLE_STATES = [
-  'needs_info',
-  'needs_spec',
-  'waiting_human',
-  'failed',
-  'no_change',
-  'stopped',
-] as const satisfies readonly FactoryRunState[];
-
-/** Whether a member may put a run in this state on hold. */
-export function canHoldFactoryRun(state: FactoryRunState): boolean {
-  return FACTORY_RUN_HOLDABLE_STATES.some((one) => one === state);
-}
-
 /** Who put a run on hold, why, when, and from which state. */
 export const factoryRunHoldSchema = z.object({
   reason: z.string(),
@@ -527,21 +470,6 @@ export const factoryRunHoldSchema = z.object({
   from: z.string(),
 });
 export type FactoryRunHold = z.infer<typeof factoryRunHoldSchema>;
-
-/**
- * The ended states a member may mark as done: `no_change` (they agree there is
- * nothing to change) and `stopped` (nothing more is needed, e.g. its issue was
- * closed as a duplicate). Anything else still has work or a failure to look at.
- */
-export const FACTORY_RUN_MARK_DONE_STATES = [
-  'no_change',
-  'stopped',
-] as const satisfies readonly FactoryRunState[];
-
-/** Whether a member may mark a run in this state as done. */
-export function canMarkFactoryRunDone(state: FactoryRunState): boolean {
-  return FACTORY_RUN_MARK_DONE_STATES.some((one) => one === state);
-}
 
 export interface FactoryRun {
   id: string;
@@ -580,8 +508,12 @@ export interface FactoryRun {
   waitReason: FactoryWaitReason | null;
   /** The flow's step names in order, once its flow started; empty before (and on older runs). */
   flowSteps: string[];
-  /** Why the run failed (the flow's error), or null. */
+  /** Why the run failed (the flow's error), or null. As stored: read `reason` instead. */
   failureReason: string | null;
+  /** Why the run stopped or waits, decoded from what it stored (`decodeFactoryRunReason`), or null. */
+  reason: FactoryRunReason | null;
+  /** The controls the run offers now, decided by the server from the stored run (`offeredFactoryRunControls`). */
+  controls: FactoryRunControl[];
   /** How integrating the run's pull request went; zeros before its CI was looked at. */
   metrics: FactoryRunMetrics;
   /** The last regression proof of the run's pull request, or null before one ran. */
@@ -707,19 +639,6 @@ export const factoryStepOverridesSchema = z
 
 export type FactoryStepOverride = z.infer<typeof factoryStepOverrideSchema>;
 export type FactoryStepOverrides = z.infer<typeof factoryStepOverridesSchema>;
-
-/**
- * The reason a run waits for a person because its change is high risk and the
- * factory merges only low-risk changes by itself: the one hold a member's
- * merge approval answers.
- */
-export const HIGH_RISK_HOLD = 'high risk';
-
-/** The reason a run waits for a person because the review of its head did not pass. */
-export const REVIEW_FAILED_HOLD = 'review failed';
-
-/** The reasons the merge gate holds a commit for, as the run stores them in `failureReason`. */
-export type MergeGateHoldReason = typeof HIGH_RISK_HOLD | typeof REVIEW_FAILED_HOLD;
 
 /**
  * A regression proof as the run stores it (change factory-quality-gates): the

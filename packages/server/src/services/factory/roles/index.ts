@@ -1,5 +1,41 @@
 /**
  * The public entry of the factory's `roles` module (openspec
  * factory-module-boundaries): the only file code outside the module imports.
+ * The engine runs the roles; since openspec factory-role-runner the roles
+ * import nothing of the engine, so it reaches them here like any other module.
  */
-export { createFactoryIncidentsRepository, publicIncident } from './factory-incidents.js';
+export {
+  createFactoryIncidentsRepository,
+  publicIncident,
+  type FactoryIncidentsRepository,
+} from './factory-incidents.js';
+export {
+  createFactoryReviewer,
+  reviewComment,
+  reviewHeadline,
+  type FactoryReviewerDeps,
+  type IntegrationScope,
+} from './factory-review.js';
+export { createFactorySentinel } from './factory-sentinel.js';
+export {
+  onFactorySpecTurn,
+  setFactorySpecHost,
+  specMarkdown,
+  startSpecWriter,
+  type FactorySpecHost,
+  type SpecTarget,
+} from './factory-spec.js';
+export { createSpecControls, releaseSpecOf } from './factory-spec-control.js';
+export {
+  allAwaitApproval,
+  announceSplit,
+  busyPathsOf,
+  createFactoryTriage,
+  isSplitPart,
+  issueChangedSince,
+  openSplitParts,
+  overlappingIssues,
+  type BusyPaths,
+  type FactorySplitDeps,
+  type SplitWork,
+} from './factory-triage.js';

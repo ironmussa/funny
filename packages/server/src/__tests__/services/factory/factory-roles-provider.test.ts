@@ -17,10 +17,10 @@ import { err, errAsync, ok, okAsync } from 'neverthrow';
 import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
 import { MERGE_HOLD_REASONS } from '../../../services/factory/engine/factory-action-provider.js';
 import {
-  NO_VERDICT_REASON,
+  READ_ONLY_SHELL_RULE,
   REVIEWER_DISALLOWED_TOOLS,
-} from '../../../services/factory/roles/factory-review.js';
-import { READ_ONLY_SHELL_RULE } from '../../../services/factory/roles/factory-role-results.js';
+} from '../../../services/factory/role-runner/index.js';
+import { NO_VERDICT_REASON } from '../../../services/factory/roles/factory-review.js';
 import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 
 type ProviderDeps = Parameters<typeof createFactoryActionProvider>[0];
@@ -557,6 +557,7 @@ describe('the review step', () => {
 
 describe('the review starts with the checks', () => {
   /** A gate the test opens per thread: a reviewer still working until then. */
+  /** A gate per thread; finishing one before its reviewer waits on it opens it all the same. */
   function gates() {
     const open = new Map<string, () => void>();
     const waiting = new Map<string, Promise<void>>();
@@ -566,7 +567,11 @@ describe('the review starts with the checks', () => {
       }
       return waiting.get(threadId)!;
     };
-    return { gate, finish: (threadId: string) => open.get(threadId)?.() };
+    const finish = (threadId: string) => {
+      void gate(threadId);
+      open.get(threadId)?.();
+    };
+    return { gate, finish };
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 

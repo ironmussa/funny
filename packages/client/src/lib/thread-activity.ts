@@ -1,3 +1,4 @@
+import type { ThreadStatus } from '@funny/shared';
 /**
  * What a thread is doing, as the thread lists show it. A thread's `status`
  * describes only its agent; an issue factory run keeps working after the agent
@@ -5,7 +6,7 @@
  * parks. The two state machines stay separate: this derives what to show from
  * both and stores nothing.
  */
-import type { ThreadStatus } from '@funny/shared';
+import { FACTORY_RUN_IN_FLIGHT_STATES } from '@funny/shared/contracts/factory';
 import type { FactoryRun } from '@funny/shared/contracts/factory';
 
 import { isFactoryRunFailed, isFactoryRunStoppedAfterFailure } from './factory-run-labels';
@@ -29,16 +30,7 @@ export type ThreadActivity =
   | 'factory-ended';
 
 /** Factory run states in which its flow drives the run. */
-const FACTORY_IN_FLIGHT: ReadonlySet<FactoryRun['state']> = new Set([
-  'queued',
-  'triaging',
-  'working',
-  'pr_open',
-  'waiting_ci',
-  'fixing',
-  'reviewing',
-  'merging',
-]);
+const FACTORY_IN_FLIGHT: ReadonlySet<FactoryRun['state']> = new Set(FACTORY_RUN_IN_FLIGHT_STATES);
 
 /** Thread states in which the agent itself is busy: its own status already says so. */
 const AGENT_BUSY: ReadonlySet<ThreadStatus> = new Set([
@@ -55,7 +47,7 @@ export function isFactoryRunInFlight(state: FactoryRun['state']): boolean {
 
 export function threadActivity(
   thread: { status: ThreadStatus },
-  run: Pick<FactoryRun, 'state' | 'failureReason'> | null | undefined,
+  run: Pick<FactoryRun, 'state' | 'reason'> | null | undefined,
 ): ThreadActivity {
   if (!run || AGENT_BUSY.has(thread.status)) return 'none';
   if (isFactoryRunFailed(run) || isFactoryRunStoppedAfterFailure(run)) return 'factory-failed';

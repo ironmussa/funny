@@ -99,18 +99,37 @@ describe('fitness:factory-modules — imports', () => {
   });
 });
 
-describe('fitness:factory-modules — a declared exception', () => {
-  const [a, b] = EXCEPTIONS[0].between;
-  const from = placeOf(`${FACTORY}/${a}/x.ts`);
-  const other = placeOf('packages/server/src/trpc/ports/factory.ts');
-  const inner = targetOf(`${FACTORY}/${a}/x.ts`, `../${b}/y.js`);
-
-  test('its two modules import each other without the index', () => {
-    expect(classify(from, inner)).toBeNull();
+describe('fitness:factory-modules — roles and engine (openspec factory-role-runner)', () => {
+  test('the table declares no exception', () => {
+    expect(EXCEPTIONS).toEqual([]);
   });
 
-  test('the rest of the server still goes through the index', () => {
-    expect(classify(other, inner)).toBe(`import ${b} through its index, not y`);
+  test('roles imports nothing of engine, which reaches roles through its index', () => {
+    expect(MODULES.roles?.imports).not.toContain('engine');
+    expect(MODULES.engine?.imports).toContain('roles');
+    const role = placeOf(`${FACTORY}/roles/factory-triage.ts`);
+    const engine = placeOf(`${FACTORY}/engine/factory-watcher.ts`);
+    const engineFile = targetOf(
+      `${FACTORY}/roles/factory-triage.ts`,
+      '../engine/factory-thread-waits.js',
+    );
+    const roleFile = targetOf(`${FACTORY}/engine/factory-watcher.ts`, '../roles/factory-triage.js');
+    const roleIndex = targetOf(`${FACTORY}/engine/factory-watcher.ts`, '../roles/index.js');
+    expect(classify(role, engineFile)).toBe(
+      'import engine through its index, not factory-thread-waits',
+    );
+    expect(classify(role, targetOf(`${FACTORY}/roles/x.ts`, '../engine/index.js'))).toBe(
+      'roles must not import engine',
+    );
+    expect(classify(engine, roleFile)).toBe('import roles through its index, not factory-triage');
+    expect(classify(engine, roleIndex)).toBeNull();
+  });
+
+  test('both reach the role runner through its index', () => {
+    const runner = targetOf(`${FACTORY}/roles/x.ts`, '../role-runner/index.js');
+    expect(classify(placeOf(`${FACTORY}/roles/x.ts`), runner)).toBeNull();
+    expect(classify(placeOf(`${FACTORY}/engine/x.ts`), runner)).toBeNull();
+    expect(MODULES['role-runner']).toEqual({ imports: [], db: false, services: [] });
   });
 });
 

@@ -36,19 +36,16 @@ import {
   factorySentinelResultSchema,
   type FactoryIncidentCandidate,
   type FactoryIncidentResult,
+  type FactorySentinelResult,
 } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import type { Result } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
-import type { StartedThread, StartThreadError } from '../../runner-thread-launcher.js';
-import type { FactoryLaunchBody } from '../engine/factory-action-provider.js';
-import type { NotifyOutcome } from '../engine/factory-flow-runs-support.js';
 import { prNumberOf } from '../github/index.js';
+import { READ_ONLY_SHELL_RULE, type RoleRead, type RoleRunner } from '../role-runner/index.js';
 import type { FactoryIncidentRecord, FactoryIncidentsRepository } from './factory-incidents.js';
-import { REVIEWER_DISALLOWED_TOOLS } from './factory-review.js';
-import { parseRoleResult, READ_ONLY_SHELL_RULE } from './factory-role-results.js';
 
 /** A red base branch is the factory's to explain for this long after one of its merges. */
 export const INCIDENT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -59,7 +56,12 @@ const MAX_MERGE_READS = 10;
 /** A sentinel still running after this long is given up on: a person is told. */
 export const SENTINEL_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
-const TERMINAL_THREAD = new Set(['completed', 'failed', 'stopped', 'interrupted']);
+/** The sentinel's answer is read once: it is not asked again (it is read on a later tick). */
+const SENTINEL_READ: RoleRead<typeof factorySentinelResultSchema> = {
+  schema: factorySentinelResultSchema,
+  reemit: false,
+  who: 'the sentinel',
+};
 
 export interface SentinelNotice {
   title: string;
@@ -100,22 +102,15 @@ export interface SentinelDeps {
    * after the last one), kept between ticks so their merges are not read again.
    */
   cleared?: Set<string>;
-  /** Start a thread as this factory's enabler. */
-  launch(body: FactoryLaunchBody): Promise<Result<StartedThread, StartThreadError>>;
-  /** A thread's stored status, or null when it no longer exists. */
-  threadStatus(threadId: string): Promise<string | null>;
-  finalMessage(threadId: string): Promise<string | null>;
+  /** The sentinel's threads, started as this factory's enabler (`role-runner`). */
+  roles: RoleRunner;
   /** Open a pull request that reverts a merged one. */
   revert(
     prNumber: number,
     text: { title: string; body: string },
   ): Promise<Result<{ url: string }, { message: string }>>;
-  notify(userId: string, notice: SentinelNotice): Promise<NotifyOutcome>;
-  /**
-   * The sentinel's thread ended and its answer was read: out of the board's
-   * Review column, and its worktree removed when nothing in it would be lost.
-   */
-  retire(threadId: string): Promise<void>;
+  /** Resolves what the push sent (unused here). */
+  notify(userId: string, notice: SentinelNotice): Promise<number | void>;
   /** The thread mode of this factory's launches (its runtime). */
   mode: 'local' | 'worktree' | 'sandbox';
   now?: () => number;
@@ -329,20 +324,10 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
 
   /** Start the sentinel's thread for an incident this factory opened. */
   async function investigate(incident: FactoryIncidentRecord, ci: CiState): Promise<void> {
-    const launched = await deps.launch({
-      projectId: factory.projectId,
-      title: `[Factory sentinel] ${incident.baseBranch} ${incident.redSha.slice(0, 8)}`.slice(
-        0,
-        200,
-      ),
-      mode: deps.mode,
-      baseBranch: incident.baseBranch,
-      baseFromRemote: deps.mode === 'worktree',
-      source: 'factory',
-      // Fixed by the server: a new thread that cannot write (see the reviewer's).
-      readOnly: true,
-      permissionMode: 'plan',
-      disallowedTools: [...REVIEWER_DISALLOWED_TOOLS],
+    const launched = await deps.roles.start({
+      subject: { role: 'sentinel', baseBranch: incident.baseBranch, redSha: incident.redSha },
+      scope: { projectId: factory.projectId, mode: deps.mode },
+      base: { baseBranch: incident.baseBranch, baseFromRemote: deps.mode === 'worktree' },
       prompt: sentinelPrompt({
         repo: incident.repo,
         baseBranch: incident.baseBranch,
@@ -351,11 +336,10 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
         ci,
       }),
     });
-    const threadId = launched.isOk() ? launched.value.threadId : undefined;
-    if (!threadId) {
-      const why = launched.isErr() ? launched.error.message : 'the runner returned no thread';
-      return escalate(incident, `The sentinel could not start: ${why}`);
+    if (launched.isErr()) {
+      return escalate(incident, `The sentinel could not start: ${launched.error}`);
     }
+    const threadId = launched.value;
     await deps.incidents.investigating(incident.id, threadId);
   }
 
@@ -364,10 +348,10 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
     incident.candidates.find((candidate) => prNumberOf(candidate.prUrl) === culprit);
 
   /** Act on the sentinel's answer: open the revert it names, or tell the enablers. */
-  async function conclude(incident: FactoryIncidentRecord, threadId: string): Promise<void> {
-    const answer = parseRoleResult(factorySentinelResultSchema, await deps.finalMessage(threadId));
-    if (answer.isErr()) return escalate(incident, `The sentinel gave no result: ${answer.error}.`);
-    const result = answer.value;
+  async function conclude(
+    incident: FactoryIncidentRecord,
+    result: FactorySentinelResult,
+  ): Promise<void> {
     if (result.decision === 'unrelated') {
       await report(incident, { decision: 'unrelated', reason: result.reason });
       const closed = await deps.incidents.close(incident.id, 'unrelated');
@@ -409,31 +393,27 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
     return report(incident, outcome, culprit.userId);
   }
 
-  const retireQuietly = (threadId: string) =>
-    deps.retire(threadId).catch((cause: unknown) =>
-      log.warn('Issue factory could not retire the sentinel thread', {
-        namespace: 'factory',
-        threadId,
-        error: errorMessage(cause),
-      }),
-    );
-
   /** Look at the sentinel this factory started: act once its thread ended, give up after the limit. */
   async function collect(incident: FactoryIncidentRecord): Promise<void> {
     const threadId = incident.sentinelThreadId;
     if (!threadId) return escalate(incident, 'The sentinel has no thread.');
-    const status = await deps.threadStatus(threadId);
-    if (status === null) return escalate(incident, "The sentinel's thread is missing.");
-    if (TERMINAL_THREAD.has(status)) {
-      await (status === 'completed'
-        ? conclude(incident, threadId)
-        : escalate(incident, `The sentinel's thread ended ${status}.`));
-      await retireQuietly(threadId);
+    const poll = await deps.roles.poll(threadId, SENTINEL_READ);
+    if (poll.kind === 'missing') return escalate(incident, "The sentinel's thread is missing.");
+    if (poll.kind === 'running') {
+      if (now() - Date.parse(incident.openedAt) > SENTINEL_TIMEOUT_MS) {
+        return escalate(incident, 'The sentinel did not answer in time.');
+      }
       return;
     }
-    if (now() - Date.parse(incident.openedAt) > SENTINEL_TIMEOUT_MS) {
-      return escalate(incident, 'The sentinel did not answer in time.');
+    if (poll.kind === 'ended') {
+      await escalate(incident, `The sentinel's thread ended ${poll.status}.`);
+    } else if (poll.kind === 'no-answer') {
+      await escalate(incident, `The sentinel gave no result: ${poll.reason}.`);
+    } else {
+      await conclude(incident, poll.value);
     }
+    // Its answer is read: out of the board's Review column, its checkout freed.
+    await deps.roles.release(threadId);
   }
 
   /**

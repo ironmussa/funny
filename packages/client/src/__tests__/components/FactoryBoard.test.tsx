@@ -158,10 +158,14 @@ const implementStep = (threadId: string) => ({
   thread: 'continue' as const,
 });
 
-const queueRun = (id: string, state: FactoryRun['state'], over: Partial<FactoryQueueRun> = {}) => ({
-  ...buildFactoryRun({ id, state, completedAt: null, admittedAt: recent() }),
-  projectId: 'p1',
-  ...over,
+// `over` goes into the build, so the run's reason and controls follow what it sets.
+const queueRun = (
+  id: string,
+  state: FactoryRun['state'],
+  { projectId = 'p1', ...over }: Partial<FactoryQueueRun> = {},
+) => ({
+  ...buildFactoryRun({ id, state, completedAt: null, admittedAt: recent(), ...over }),
+  projectId,
 });
 
 const renderBoard = (runs: FactoryQueueRun[], singleProjectId: string | null = null) =>
@@ -695,7 +699,8 @@ describe('FactoryBoard', () => {
     fireEvent.click(within(card).getByTestId('factory-board-more-r1'));
     fireEvent.click(await screen.findByTestId('factory-board-release-r1'));
     expect(mocks.release).toHaveBeenCalledWith('p1', 'r1');
-    expect(screen.queryByTestId('factory-board-stop-r1')).toBeNull();
+    // A held run may also be given up (openspec factory-run-vocabulary).
+    expect(screen.getByTestId('factory-board-stop-r1')).toBeTruthy();
   });
 
   test('a run that ended done is in the Done column', () => {

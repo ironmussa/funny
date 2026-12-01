@@ -52,7 +52,7 @@ export function approvalRequestCards(
 
 type CardRun = Pick<
   FactoryRun,
-  'state' | 'failureReason' | 'completedAt' | 'regressionProof' | 'stepTimings'
+  'state' | 'reason' | 'completedAt' | 'regressionProof' | 'stepTimings'
 >;
 
 /** When the run's pipeline stopped: its end, else the last step that failed (a parked run). */

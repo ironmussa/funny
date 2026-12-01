@@ -94,7 +94,7 @@ export function FactoryRunIndicator({
   const run = useFactoryRunForThread(projectId, threadId);
   if (!run) return null;
 
-  const failed = run.state === 'failed' || run.failureReason !== null;
+  const failed = run.state === 'failed' || run.reason !== null;
   const stateLabel = factoryRunStateLabel(t, run.state);
   const label = triggerLabel(run) ?? stateLabel;
   // The run is still working, also after its agent finished (waiting for CI, merging).
@@ -137,7 +137,7 @@ export function FactoryRunIndicator({
             </span>
           )}
           <StepList run={run} />
-          {run.failureReason && (
+          {run.reason && (
             <p className="text-status-error break-words" data-testid="factory-run-failure">
               {factoryRunReasonDetail(t, run)}
             </p>

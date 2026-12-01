@@ -5,10 +5,11 @@
  * @domain layer: application
  *
  * Reads the structured result of a read-only factory role (change
- * factory-agent-roles, D2). A role's prompt asks for one fenced `json` block
- * at the end of its final message; the server takes the LAST such block,
- * validates it against the role's schema, and on failure asks once, on the
- * same thread, to emit it again. Still invalid: the caller applies the role's
+ * factory-agent-roles, D2; the role runner's since factory-role-runner, D4).
+ * A role's prompt asks for one fenced `json` block at the end of its final
+ * message; the server takes the LAST such block, validates it against the
+ * role's schema, and on failure asks once, on the same thread, to emit it
+ * again. Still invalid: the caller applies the role's
  * failure rule (a review fails closed).
  *
  * The result is model output about untrusted input (an issue, a diff): it is
@@ -19,7 +20,7 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { err, ok, type Result } from 'neverthrow';
 import type { z } from 'zod';
 
-import type { ThreadOutcome, WaitAfter } from '../engine/factory-thread-waits.js';
+import type { RoleThreadEnd, RoleWaitAfter } from './role-threads.js';
 
 /** The opening of a fenced block tagged `json` (three or more backticks), at a line start. */
 const JSON_FENCE_OPEN = /^[ \t]*(`{3,})[ \t]*json[ \t]*$/i;
@@ -118,7 +119,7 @@ export interface RoleResultPorts {
 export interface RoleFollowUpDeps {
   signal: AbortSignal;
   finalMessage(threadId: string): Promise<string | null>;
-  waitThread(threadId: string, signal: AbortSignal, after?: WaitAfter): Promise<ThreadOutcome>;
+  waitThread(threadId: string, signal: AbortSignal, after?: RoleWaitAfter): Promise<RoleThreadEnd>;
   /** Absent: the role cannot be asked again, and an invalid result is final. */
   followUp?: {
     send(threadId: string, content: string): Promise<Result<void, string>>;

@@ -11,8 +11,12 @@
 import { contractOf, type FactoryReviewVerdict } from '@funny/shared/contracts/factory';
 import { err, ok } from 'neverthrow';
 
-import { createFactoryReviewer, type FactoryReviewerDeps } from '../../roles/factory-review.js';
-import { createFactoryTriage } from '../../roles/factory-triage.js';
+import { createRoleRunner, type RoleThreads } from '../../role-runner/index.js';
+import {
+  createFactoryReviewer,
+  createFactoryTriage,
+  type FactoryReviewerDeps,
+} from '../../roles/index.js';
 import type { FactoryRunStage } from '../../runs/index.js';
 import { roleThreadWait } from '../factory-thread-waits.js';
 import type { ActionCore } from './core.js';
@@ -48,6 +52,27 @@ export function createRunRoles(core: ActionCore, links: RoleLinks) {
   // A role's answer left in a turn that never ended is taken, and its thread stopped.
   const waitRole = roleThreadWait(deps.waitRoleThread ?? deps.waitThread, deps.abandon, scope);
 
+  /**
+   * The run's role threads (`role-runner`'s runner adapter): launched as the
+   * enabler, adopted by title since the run's admission, noted on the run
+   * under `role`, their checkout freed once their answer is stored.
+   */
+  const roleThreads = (
+    role: 'triage' | 'review',
+    find: ((titlePrefix: string, since: string) => Promise<string | null>) | undefined,
+  ): RoleThreads => ({
+    launch: deps.launch,
+    find: async (prefix, since) => (await find?.(prefix, since)) ?? null,
+    wait: waitRole,
+    finalMessage: async (threadId) => (await deps.lastThreadMessage?.(threadId)) ?? null,
+    followUp: askAgain,
+    abandon: deps.abandon,
+    release: deps.releaseRoleWorkspace,
+    noted: async (threadId) => deps.recordRoleThread?.(role, threadId),
+  });
+  const runnerFor = (role: 'triage' | 'review', find: Parameters<typeof roleThreads>[1]) =>
+    createRoleRunner(roleThreads(role, find), { runId: scope.runId });
+
   const triager = createFactoryTriage({
     scope: roleScope,
     issueUrl: scope.issueUrl ?? null,
@@ -56,13 +81,8 @@ export function createRunRoles(core: ActionCore, links: RoleLinks) {
     startSpec: deps.startSpec,
     since: deps.admittedAt ?? new Date(0).toISOString(),
     signal: deps.signal,
-    launch: deps.launch,
-    findLaunched: async (prefix, since) => (await deps.findTriageThread?.(prefix, since)) ?? null,
-    waitThread: waitRole,
-    finalMessage: async (threadId) => (await deps.lastThreadMessage?.(threadId)) ?? null,
-    followUp: askAgain,
+    roles: runnerFor('triage', deps.findTriageThread),
     worktreeBase,
-    releaseWorkspace: deps.releaseRoleWorkspace,
     comment: async (body) => {
       const posted = await deps.github.commentOnIssue(reader, roleScope.issueNumber, body);
       return posted.isOk() ? ok(undefined) : err(posted.error.message);
@@ -84,7 +104,6 @@ export function createRunRoles(core: ActionCore, links: RoleLinks) {
     split: deps.split,
     dropLabel: deps.dropLabel,
     exclusive: deps.exclusive,
-    noteThread: async (threadId) => deps.recordRoleThread?.('triage', threadId),
     record: deps.record,
     count: (event) => count(state.metrics, { event }),
   });
@@ -105,21 +124,14 @@ export function createRunRoles(core: ActionCore, links: RoleLinks) {
       return head.isOk() ? ok(head.value.sha) : err(head.error.message);
     },
     classify: classifyHead,
-    launch: deps.launch,
-    findLaunched: async (prefix, since) => (await deps.findReviewThread?.(prefix, since)) ?? null,
-    waitThread: waitRole,
-    finalMessage: async (threadId) => (await deps.lastThreadMessage?.(threadId)) ?? null,
-    followUp: askAgain,
+    roles: runnerFor('review', deps.findReviewThread),
     contract: () => contractOf({ triage: triager.current() }),
     validation: () => deps.specValidation ?? [],
-    abandon: deps.abandon,
     worktreeBase,
-    releaseWorkspace: deps.releaseRoleWorkspace,
     otherPullRequests: deps.otherPullRequests,
     acquireSlot: deps.reviewSlot,
     publish: publishVerdict,
     publishStatus: publishCarriedStatus,
-    noteThread: async (threadId) => deps.recordRoleThread?.('review', threadId),
     record: deps.record,
     enterReview: () => enterStage('review'),
     count: (event) => count(reviewCounted(state.metrics, event), { event }),

@@ -29,7 +29,7 @@ import { and, eq } from 'drizzle-orm';
 import { err, ok, type Result } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
-import { projectSandboxSettings, threads } from '../../../db/schema.js';
+import { projectSandboxSettings } from '../../../db/schema.js';
 import { audit } from '../../../lib/audit.js';
 import { log } from '../../../lib/logger.js';
 import { projectRole } from '../../../lib/server-authorizer.js';
@@ -52,18 +52,19 @@ import {
   createLaneSync,
   createFactoryLanesRepository,
 } from '../lanes/index.js';
-import { createFactoryIncidentsRepository } from '../roles/factory-incidents.js';
-import { createFactorySentinel } from '../roles/factory-sentinel.js';
-import { createSpecHost } from '../roles/factory-spec-host.js';
-import { setFactorySpecHost } from '../roles/factory-spec.js';
-import { issueChangedSince } from '../roles/factory-triage.js';
+import { createRoleRunner } from '../role-runner/index.js';
+import {
+  createFactoryIncidentsRepository,
+  createFactorySentinel,
+  issueChangedSince,
+  setFactorySpecHost,
+} from '../roles/index.js';
 import { checkLaneConflictsOnRunner, type FactoryStepJobBody } from '../runner-jobs/index.js';
 import {
   createFactoryRunsRepository,
   IN_FLIGHT_STATES,
   threadsOf,
   type FactoryRunView,
-  finishRoleThreadStage,
 } from '../runs/index.js';
 import {
   watchFinishedLanes,
@@ -79,6 +80,8 @@ import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
 import { laneAgent, laneFinishAnalyst } from './factory-lane-agent.js';
 import { closeFinishedParents } from './factory-parent-close.js';
+import { sentinelRoleThreads } from './factory-role-threads.js';
+import { createSpecHost } from './factory-spec-host.js';
 import {
   type BrowserEventsPort,
   cleanupFactoryWorktrees,
@@ -91,7 +94,6 @@ import {
   startRegressionProofOnRunner,
   stopFactoryThreads,
 } from './factory-thread-requests.js';
-import { lastThreadMessage } from './factory-thread-waits.js';
 import { admitWork } from './factory-watcher-admission.js';
 import { reconcileParked, reproving } from './factory-watcher-parked.js';
 import {
@@ -690,21 +692,12 @@ async function superviseBases(
         return state.isOk() ? state.value : null;
       },
       cleared: clearedRedCommits,
-      launch: (body) => launchFor(d)({ userId: factory.userId, body }),
-      threadStatus: sentinelThreadStatus,
-      finalMessage: d.lastThreadMessage ?? lastThreadMessage,
+      roles: createRoleRunner(sentinelRoleThreads(d, factory)),
       revert: async (prNumber, text) => {
         const reverted = await d.github.revertPullRequest(reader, prNumber, text);
         return reverted.isOk() ? ok({ url: reverted.value.url }) : err(reverted.error);
       },
       notify: d.notify ?? sendPush,
-      retire: async (threadId) => {
-        await finishRoleThreadStage(threadId, 'factory sentinel answered');
-        // Read-only, but its checkout goes only when nothing in it would be lost.
-        await cleanupFactoryWorktrees(d.ports, factory.userId, [threadId], d.browserEvents, {
-          keepUnsaved: true,
-        });
-      },
       mode,
     },
     factory,
@@ -726,15 +719,6 @@ const clearedRedCommits = new (class extends Set<string> {
     return super.add(key);
   }
 })();
-
-/** A thread's stored status, or null when it is gone. */
-async function sentinelThreadStatus(threadId: string): Promise<string | null> {
-  const [row] = await db
-    .select({ status: threads.status })
-    .from(threads)
-    .where(eq(threads.id, threadId));
-  return row?.status ?? null;
-}
 
 /**
  * Runs parked on their issue (`needs_info`) whose issue changed since triage

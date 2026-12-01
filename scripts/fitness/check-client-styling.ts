@@ -22,7 +22,7 @@
 import { readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-import { walkSources } from './walk-sources';
+import { stripComments, walkSources } from './walk-sources';
 
 const ROOT = join(import.meta.dir, '..', '..');
 const SCANNED = 'packages/client/src';
@@ -64,13 +64,6 @@ const RULES: Rule[] = [
     appliesTo: (file) => file !== MONACO_THEME_OWNER,
   },
 ];
-
-function stripComments(source: string): string {
-  // Keep line count: blank out the comment text, not the newlines.
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
-    .replace(/(^|[^:])\/\/[^\n]*/g, (c, lead: string) => lead + ' '.repeat(c.length - lead.length));
-}
 
 /** Violations for one source file (repo-relative path). */
 export function classify(file: string, source: string): string[] {

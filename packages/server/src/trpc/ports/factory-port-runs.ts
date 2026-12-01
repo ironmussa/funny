@@ -13,7 +13,12 @@ import {
   recordServerActivity,
   type ServerActivityOutcome,
 } from '../../services/activities/server-activities.js';
-import { publicApprovalRequest } from '../../services/factory/engine/index.js';
+import {
+  publicApprovalRequest,
+  withRunOffers,
+  withRunsOffers,
+  type FactoryRunOffers,
+} from '../../services/factory/engine/index.js';
 import { publicIncident } from '../../services/factory/roles/index.js';
 import { factoryRunLabel, type FactoryRunView } from '../../services/factory/runs/index.js';
 import { setFactoryBlocked } from '../../services/factory/settings/index.js';
@@ -227,7 +232,7 @@ export function createRunControl(
       revision = -1,
       discardUnsaved = false,
     }: RunControlOptions = {},
-  ): ResultAsync<FactoryRunView, RunControlFailure> =>
+  ): ResultAsync<FactoryRunView & FactoryRunOffers, RunControlFailure> =>
     ownFactory(userId, projectId)
       .andThen((factoryId) => {
         const run = {
@@ -302,7 +307,23 @@ export function createRunControl(
             ),
           );
       })
-      .map(({ run }) => run);
+      .map(({ run }) => run)
+      .andThen((run) => offered(runs, run));
+}
+
+/**
+ * The run as a reader gets it: its reason and the controls it offers now,
+ * against the runs of its factory. Unreadable siblings mean no newer run is
+ * known, so it offers no `close-replaced-pr` this once.
+ */
+function offered(
+  runs: FactoryPortDeps['runs'],
+  run: FactoryRunView,
+): ResultAsync<FactoryRunView & FactoryRunOffers, never> {
+  return runs
+    .list(run.factoryId)
+    .map((all) => withRunOffers(run, all))
+    .orElse(() => okAsync(withRunOffers(run, [run])));
 }
 
 export type ControlledAction = ReturnType<typeof createRunControl>;
@@ -484,7 +505,8 @@ export function runPortMethods(
             detail: `Factory run ${factoryRunLabel(run)} ${lintCleanup ? 'is a lint cleanup again (veto taken back)' : 'is not a lint cleanup (triage overruled)'}`,
             meta: { projectId, runId, issueNumber: run.issueNumber, lintCleanup },
           }),
-        );
+        )
+        .andThen((run) => offered(runs, run));
     },
 
     async approvalRequests(userId, projectId) {
@@ -548,7 +570,7 @@ export function runPortMethods(
     },
 
     async activeRuns(userId) {
-      return runs.activeForOwner(userId).mapErr(storageFailure);
+      return runs.activeForOwner(userId).mapErr(storageFailure).map(withRunsOffers);
     },
 
     async queueRuns(userId) {
@@ -556,7 +578,7 @@ export function runPortMethods(
       return runs
         .queueForOwner(userId)
         .mapErr(storageFailure)
-        .andThen((rows) => ResultAsync.fromSafePromise(withLaneConflicts(rows)));
+        .andThen((rows) => ResultAsync.fromSafePromise(withLaneConflicts(withRunsOffers(rows))));
     },
 
     async runs(userId, projectId) {
@@ -564,9 +586,7 @@ export function runPortMethods(
         .factoryId(userId, projectId)
         .mapErr(settingsFailure)
         .andThen((factoryId) =>
-          factoryId
-            ? runs.list(factoryId).mapErr(storageFailure)
-            : okAsync<FactoryRunView[], ApiFailure>([]),
+          factoryId ? runs.list(factoryId).mapErr(storageFailure).map(withRunsOffers) : okAsync([]),
         );
     },
   };

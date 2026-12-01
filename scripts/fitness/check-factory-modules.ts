@@ -81,9 +81,11 @@ export const MODULES: ModuleTable = {
     db: true,
     services: ['activities', 'project-access', 'schedules'],
   },
+  'role-runner': { imports: [], db: false, services: [] },
   roles: {
     imports: [
       'test-guard',
+      'role-runner',
       'github',
       'runs',
       'runner-jobs',
@@ -93,7 +95,6 @@ export const MODULES: ModuleTable = {
       'proof',
       'lanes',
       'settings',
-      'engine',
     ],
     db: true,
     services: ['*'],
@@ -101,6 +102,7 @@ export const MODULES: ModuleTable = {
   engine: {
     imports: [
       'test-guard',
+      'role-runner',
       'github',
       'runs',
       'runner-jobs',
@@ -118,13 +120,7 @@ export const MODULES: ModuleTable = {
 };
 
 /** Module pairs allowed to import each other, with the reason. Adding one is a design decision. */
-export const EXCEPTIONS: Array<{ between: [string, string]; reason: string }> = [
-  {
-    between: ['roles', 'engine'],
-    reason:
-      'a role starts and waits for threads through the engine, which runs the roles (design D6)',
-  },
-];
+export const EXCEPTIONS: Array<{ between: [string, string]; reason: string }> = [];
 
 /** Where a file of the server sits, as far as the factory's rules care. */
 export type Place =

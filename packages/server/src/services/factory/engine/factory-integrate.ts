@@ -26,19 +26,12 @@ import type { IntegrateConfig } from '@funny/workflows';
 import type { ActionResult } from '@funny/workflows/compiler';
 import type { Result } from 'neverthrow';
 
+import type { IntegrationScope } from '../roles/index.js';
 import {
   runStepOnRunner,
   type FactoryStepDeps,
   type IntegrateStepResult,
 } from '../runner-jobs/index.js';
-
-/** What an integration merge settled, for the review of the commit it made. */
-export interface IntegrationScope {
-  /** The commit before the merge (its review may hold for the pull request's own change). */
-  from: string;
-  /** Paths changed on both sides that the merge settled, and the regenerated ones. */
-  paths: string[];
-}
 
 export interface FactoryIntegrateDeps {
   steps?: FactoryStepDeps;

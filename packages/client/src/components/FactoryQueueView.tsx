@@ -9,6 +9,7 @@
  * factory-pipeline-board) shows the same filtered runs in stage columns, and
  * the analytics layout the factory's health and integration figures.
  */
+import { encodeFactoryRunReason } from '@funny/shared/contracts/factory';
 import { type FactoryQueueLane, implementingThreadOf } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 import { Clock, Factory, PanelRight, Play } from 'lucide-react';
@@ -80,7 +81,9 @@ interface RowProps {
 /** The row's second line: why it waits, why it failed, or the step it is on. */
 function runDetail(t: TFunction, run: FactoryQueueRun): string | null {
   if (run.state === 'requested' && run.waitReason) return factoryWaitReasonText(t, run.waitReason);
-  return run.state === 'failed' ? run.failureReason : run.currentStep;
+  return run.state === 'failed'
+    ? run.reason && encodeFactoryRunReason(run.reason)
+    : run.currentStep;
 }
 
 const FactoryRunRow = memo(function FactoryRunRow({ run, projectName, now, onSelect }: RowProps) {

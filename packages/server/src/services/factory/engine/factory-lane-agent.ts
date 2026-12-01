@@ -12,8 +12,7 @@ import {
   type LaneFinishAnalyst,
   type LaneSyncDeps,
 } from '../lanes/index.js';
-import { REVIEWER_DISALLOWED_TOOLS } from '../roles/factory-review.js';
-import { parseRoleResult } from '../roles/factory-role-results.js';
+import { parseRoleResult, REVIEWER_DISALLOWED_TOOLS } from '../role-runner/index.js';
 import { finishRoleThreadStage } from '../runs/index.js';
 import type { WatchedFactory } from '../settings/index.js';
 import {

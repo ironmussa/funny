@@ -8,6 +8,7 @@
  * `factory-runs.ts`): closing, recording on and reopening a failed or parked
  * run, each a compare-and-set from the parked states.
  */
+import { FACTORY_RUN_REASON_TEXT } from '@funny/shared/contracts/factory';
 import { eq } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
@@ -49,7 +50,7 @@ export function parkedOperations() {
       const changes = changesFor(
         outcome === 'merged'
           ? { state, currentStep: null, failureReason: null }
-          : { state, failureReason: 'Its pull request was closed without a merge.' },
+          : { state, failureReason: FACTORY_RUN_REASON_TEXT['pr-closed'] },
       )!;
       return updateFromParked(runId, changes).andThen((closed) =>
         afterStateWrite(runId, { state }, closed),

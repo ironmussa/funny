@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { ThreadStatus } from '@funny/shared';
-import type { FactoryRun } from '@funny/shared/contracts/factory';
+import { decodeFactoryRunReason, type FactoryRun } from '@funny/shared/contracts/factory';
 
 import { hasLaterRunOfIssue, latestLaterRunOfIssue, threadActivity } from '@/lib/thread-activity';
 
 const thread = (status: ThreadStatus) => ({ status });
 const run = (state: FactoryRun['state'], failureReason: string | null = null) => ({
   state,
-  failureReason,
+  reason: decodeFactoryRunReason(failureReason),
 });
 
 describe('threadActivity', () => {

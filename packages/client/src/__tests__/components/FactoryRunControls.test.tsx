@@ -98,3 +98,31 @@ describe('FactoryRunControls: splitting a run parked as too large', () => {
     expect(screen.queryByTestId('controls-split')).toBeNull();
   });
 });
+
+// openspec factory-run-vocabulary: the buttons are the controls the server offers.
+describe('FactoryRunControls: the offered controls', () => {
+  const heldForRisk = buildFactoryRun({
+    id: 'r2',
+    state: 'waiting_human',
+    failureReason: 'high risk',
+    risk: {
+      level: 'high',
+      headSha: 'c2b585c51b2e',
+      reasons: ['touches a migration'],
+      changedLines: 10,
+      paths: [],
+    },
+  });
+
+  test('a run held for high risk offers the approval and no retry', () => {
+    renderControls(heldForRisk);
+    expect(screen.getByTestId('controls-approve-merge')).toBeTruthy();
+    expect(screen.queryByTestId('controls-retry')).toBeNull();
+  });
+
+  test('a control the server does not offer is not shown, whatever the state', () => {
+    renderControls({ ...heldForRisk, state: 'failed', controls: [] });
+    expect(screen.queryByTestId('controls-retry')).toBeNull();
+    expect(screen.queryByTestId('controls-stop')).toBeNull();
+  });
+});

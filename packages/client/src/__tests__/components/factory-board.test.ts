@@ -229,14 +229,13 @@ describe('factoryRunReplacements', () => {
 
   // A failed run a re-send replaced sits in Done with its PR still open: the
   // card offers to close it (the PR #513 left open by run 98a4408a).
+  // Whether it was replaced is the server's (`offeredFactoryRunControls`, shared tests);
+  // whether the PR is still open is GitHub's.
   test('the replaced run offers to close its own open PR', () => {
-    const by = factoryRunReplacements([old, resent]).get('old');
-    expect(canCloseReplacedPr(old, by, 'OPEN')).toBe(true);
-    expect(canCloseReplacedPr(old, by, 'CLOSED')).toBe(false);
-    expect(canCloseReplacedPr(old, undefined, 'OPEN')).toBe(false);
-    expect(canCloseReplacedPr({ ...old, state: 'working' }, by, 'OPEN')).toBe(false);
-    expect(canCloseReplacedPr(old, { ...resent, prUrl: pr(513) }, 'OPEN')).toBe(false);
-    expect(canCloseReplacedPr({ ...old, prUrl: null }, by, 'OPEN')).toBe(false);
+    const replaced = { controls: ['mark-done' as const, 'close-replaced-pr' as const] };
+    expect(canCloseReplacedPr(replaced, 'OPEN')).toBe(true);
+    expect(canCloseReplacedPr(replaced, 'CLOSED')).toBe(false);
+    expect(canCloseReplacedPr({ controls: ['mark-done'] }, 'OPEN')).toBe(false);
   });
 });
 
@@ -775,7 +774,7 @@ describe('factoryRunWaitingText', () => {
 describe('filterFactoryRuns activeOnly', () => {
   test('hides the runs nobody has to look at and keeps the order', () => {
     const runs = (
-      ['merged', 'failed', 'no_change', 'working', 'stopped', 'waiting_human'] as const
+      ['merged', 'failed', 'no_change', 'working', 'stopped', 'waiting_human', 'done'] as const
     ).map((state) => ({ ...buildFactoryRun({ id: state, state }), projectId: 'p1' }));
     const kept = filterFactoryRuns(runs, {
       search: '',
@@ -785,6 +784,7 @@ describe('filterFactoryRuns activeOnly', () => {
       projectNameById: new Map(),
       activeOnly: true,
     });
+    // `done` is settled too (openspec factory-run-vocabulary): a run without an issue that finished.
     expect(kept.map((run) => run.id)).toEqual(['waiting_human', 'working', 'failed']);
   });
 });

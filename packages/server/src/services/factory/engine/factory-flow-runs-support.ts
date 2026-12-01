@@ -31,7 +31,7 @@ import { createLeaseGate } from '../../workflow-engine/lease-gate.js';
 import type { FactoryFlowContext, FactoryFlow, FactoryFlowError } from '../flow/index.js';
 import type { FactoryGithubPort, FactoryIssue } from '../github/index.js';
 import type { FactoryBatchesRepository } from '../landing/index.js';
-import { specMarkdown } from '../roles/factory-spec.js';
+import { specMarkdown } from '../roles/index.js';
 import type { FactoryStepDeps } from '../runner-jobs/index.js';
 import {
   REOPENED_STEP,

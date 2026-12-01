@@ -55,6 +55,15 @@ sequenceDiagram
 8. **Terminal sessions** are a separate path: `pty-manager.ts` dispatches to one of several backends (`pty-backend-headless.ts`, `pty-backend-bun.ts`, `pty-backend-node-pty.ts`, `pty-backend-tmux.ts`, `pty-backend-daemon.ts`, `pty-backend-null.ts`) depending on platform/availability.
 9. **Scheduled/triggered automation runs** start on the server (`packages/server/src/services/automation-scheduler.ts`), which creates the thread on the owner's runner through the same `POST /api/threads` path as a user, with `source: 'automation'` and write tools disallowed. See [pipelines-and-automation.md](./pipelines-and-automation.md).
 
+## Thread ids chosen by the client
+
+A create request (`POST /api/threads`, `POST /api/threads/idle`; project, scratch and sandbox threads) may carry the new thread's `id` (openspec `optimistic-thread-create`). The grid uses it so a cell shows the thread's column from the moment the user sends, under its final id, with no intermediate screen and no remount:
+
+- **Format.** `newThreadId()` / `isThreadId()` in `@funny/shared/thread-id` (browser-safe): 21 characters from nanoid's alphabet, the same format runners and the server mint, so branch suffixes and URLs do not change.
+- **Server checks before routing.** `handleCreateThread` (`server/routes/threads.ts`) answers `400 invalid-thread-id` for a malformed id and `409 thread-id-taken` for an id any thread has, whoever owns it, before a runner is asked: a refusal leaves no worktree, branch or sandbox. `threadRegistry.registerThread` updates only a row of the same owner and fails otherwise, so a runner can never take over another user's thread by id.
+- **Runner.** The runtime's create schemas accept the id and use it instead of `nanoid()`. A runner from before this change drops it and mints its own; the server keeps the runner's id, logs `thread.create.id_ignored`, and the client hands the cell to the returned id (the old behavior, one remount).
+- **Client.** `useThreadCreation` with `optimistic` handlers (grid cells only; not backlog or `/workflow` sends) chooses the id, seeds an unconfirmed thread (`seedCreatedThread`: row plus a payload holding the user's message, flagged `optimistic`), places it in the cell, then sends. The answer confirms it in place (`confirmCreatedThread`); a failure removes it (`discardCreatedThread`) and gives the cell back its compose form with the prompt. Until confirmed, `isUnconfirmedThread` (`lib/thread-variant.ts`) keeps the prompt, stop, thread actions and git status fetches inert. The thread view outside the grid keeps runner-chosen ids; it is to be deprecated in favor of a one-column grid.
+
 ## Helper generations: the utility model and thread recaps
 
 Short helper texts that are not part of any thread (commit messages, thread recaps) do not run through the thread's agent. They run on the requesting user's **utility model** through one dispatch point, `runUtilityGeneration` in `packages/runtime/src/services/utility-model.ts` (openspec `thread-recap`, D3): a single turn with no tools, cancelled by the caller's signal or its timeout.

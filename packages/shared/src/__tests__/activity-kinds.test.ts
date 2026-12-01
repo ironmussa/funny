@@ -131,6 +131,7 @@ describe('parseActivityInput for the new kinds', () => {
     'github.write': { action: 'pr-merge', prNumber: 7, repo: 'o/r' },
     'git.destructive': { action: 'discard', paths: ['a.ts', 'b.ts'] },
     'pipeline.run': { pipelineId: 'pl1', commitSha: 'abc123' },
+    'thread.message': { fromThreadId: 'a', toThreadId: 'b' },
     'factory.mark-done': { issueNumber: 12 },
     'factory.hold': { issueNumber: 12 },
     'factory.release': { issueNumber: 12 },

@@ -129,26 +129,20 @@ function PullRequestRow({
 }
 
 function PullRequestsToolbar({
-  loading,
-  onRefresh,
   filters,
   onFiltersChange,
   filterOptions,
   filterOptionsLoading,
   state,
   onStateChange,
-  repoInfo,
   count,
 }: {
-  loading: boolean;
-  onRefresh: () => void;
   filters: PRFilterState;
   onFiltersChange: (filters: PRFilterState) => void;
   filterOptions: PRFilterOptions | null;
   filterOptionsLoading: boolean;
   state: PRState;
   onStateChange: (state: PRState) => void;
-  repoInfo: { owner: string; repo: string } | null;
   count: number;
 }) {
   const { t } = useTranslation();
@@ -164,19 +158,9 @@ function PullRequestsToolbar({
         onStateChange={onStateChange}
         showState
         showBorder={false}
-        // Only the filters scroll sideways; refresh, the GitHub link and the count stay in view.
+        // Only the filters scroll sideways; the count stays in view.
         className="min-w-0"
       />
-
-      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
-
-      {repoInfo ? (
-        <TabToolbarExternalLink
-          href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/pulls`}
-          label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
-          data-testid="prs-open-github"
-        />
-      ) : null}
 
       <TabToolbarSpacer />
 
@@ -548,19 +532,28 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="pull-requests-tab">
       <PullRequestsToolbar
-        loading={loading}
-        onRefresh={refresh}
         filters={filters}
         onFiltersChange={list.setFilters}
         filterOptions={list.filterOptions}
         filterOptionsLoading={list.filterOptionsLoading}
         state={state}
         onStateChange={list.setState}
-        repoInfo={list.repoInfo}
         count={shownPRs.length}
       />
 
       <TabSearchRow
+        leading={
+          <>
+            <TabToolbarRefresh loading={loading} onRefresh={refresh} data-testid="prs-refresh" />
+            {list.repoInfo ? (
+              <TabToolbarExternalLink
+                href={`https://github.com/${list.repoInfo.owner}/${list.repoInfo.repo}/pulls`}
+                label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
+                data-testid="prs-open-github"
+              />
+            ) : null}
+          </>
+        }
         query={search}
         onQueryChange={setSearch}
         placeholder={t('review.pullRequests.searchPlaceholder', 'Search pull requests…')}

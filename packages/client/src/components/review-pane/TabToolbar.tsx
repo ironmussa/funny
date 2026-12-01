@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils';
 
 /**
  * The bar at the top of a review-pane tab (History, PRs, Actions, Issues):
- * the tab's filters first, then refresh and "open on GitHub", then a spacer
- * and the count at the right edge. It stays on one line: when the pane is
+ * the tab's filters first, then a spacer and the count at the right edge.
+ * Refresh and "open on GitHub" sit on the search line, left of the search. It stays on one line: when the pane is
  * too narrow for it, it scrolls sideways.
  */
 export function TabToolbar({
@@ -94,13 +94,23 @@ export function TabToolbarExternalLink({
 
 /**
  * The search line under a review-pane tab's toolbar (Changes, Issues, PRs,
- * Actions): one full-width search bar with its result count and a clear button.
- * It never takes the focus on its own.
+ * Actions, History, Stash): the tab's refresh and "open on GitHub" buttons
+ * (`leading`) on the left, then the search bar with its result count and a
+ * clear button. It never takes the focus on its own.
  */
-export function TabSearchRow(props: SearchBarProps) {
+export function TabSearchRow({
+  leading,
+  ...props
+}: SearchBarProps & {
+  /** Shown left of the search bar: refresh, then "open on GitHub". */
+  leading?: ReactNode;
+}) {
   return (
-    <div className="border-sidebar-border bg-background border-b px-2 py-1">
-      <SearchBar autoFocus={false} {...props} />
+    <div className="border-sidebar-border bg-background flex shrink-0 items-center gap-1 border-b px-2 py-1">
+      {leading}
+      <div className="min-w-0 flex-1">
+        <SearchBar autoFocus={false} {...props} />
+      </div>
     </div>
   );
 }

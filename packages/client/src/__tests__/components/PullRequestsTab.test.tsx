@@ -364,7 +364,7 @@ describe('PullRequestsTab', () => {
     expect(screen.getByTestId('pr-status-52')).not.toHaveTextContent('-37');
     expect(screen.queryByTestId('pr-diff-link-52')).not.toBeInTheDocument();
 
-    // Refresh and the GitHub link stay in view: only the filters scroll sideways.
+    // Refresh and the GitHub link are on the search line, not in the scrolling filters.
     const filters = screen.getByTestId('prs-filter-bar');
     expect(filters).toHaveClass('min-w-0', 'overflow-x-auto');
     expect(filters).not.toContainElement(screen.getByTestId('prs-refresh'));

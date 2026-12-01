@@ -28,9 +28,9 @@ import { useGraphView } from '@/components/commit-graph/use-graph-view';
 import { useGraphVirtualizer } from '@/components/commit-graph/use-graph-virtualizer';
 import { useScrollToThreadBranch } from '@/components/commit-graph/use-scroll-to-thread-branch';
 import { CommitDetailDialog } from '@/components/commit-history/CommitDetailDialog';
+import { TabSearchRow, TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { SearchBar } from '@/components/ui/search-bar';
 import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { useWorkingTreeStatus } from '@/hooks/use-working-tree-status';
 import { graphHeadHash, summarizeGraphBranches } from '@/lib/graph-refs';
@@ -228,7 +228,6 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
       data-testid="commit-graph-tab"
     >
       <GraphToolbar
-        logLoading={logLoading}
         branchScope={branchScope}
         commitCount={displayEntries.length}
         syncFilter={syncFilter}
@@ -237,32 +236,35 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
         entries={entries}
         gitContextKey={gitContextKey}
         onToggleSyncFilter={filters.toggleSyncFilter}
-        onRefresh={refreshLog}
         onBranchScopeChange={setBranchScope}
         projectId={remoteProjectId}
         focus={focus}
       />
 
-      <div className="border-sidebar-border bg-background border-b px-2 py-1">
-        <SearchBar
-          query={searchQuery}
-          onQueryChange={updateSearchQuery}
-          totalMatches={displayEntries.length}
-          loading={isFiltering && logLoading}
-          onClose={searchQuery.trim() ? clearSearch : undefined}
-          autoFocus={false}
-          placeholder={t('graph.searchPlaceholder', 'Search branches & commits')}
-          testIdPrefix="graph-search"
-          resultLabel={
-            isFiltering
-              ? t('graph.matchCount', {
-                  count: displayEntries.length,
-                  defaultValue: `${displayEntries.length} matches`,
-                })
-              : ''
-          }
-        />
-      </div>
+      <TabSearchRow
+        leading={
+          <TabToolbarRefresh
+            loading={logLoading}
+            onRefresh={refreshLog}
+            data-testid="graph-refresh"
+          />
+        }
+        query={searchQuery}
+        onQueryChange={updateSearchQuery}
+        totalMatches={displayEntries.length}
+        loading={isFiltering && logLoading}
+        onClose={searchQuery.trim() ? clearSearch : undefined}
+        placeholder={t('graph.searchPlaceholder', 'Search branches & commits')}
+        testIdPrefix="graph-search"
+        resultLabel={
+          isFiltering
+            ? t('graph.matchCount', {
+                count: displayEntries.length,
+                defaultValue: `${displayEntries.length} matches`,
+              })
+            : ''
+        }
+      />
 
       {!isFiltering && wipStatus && (
         <GraphWipRow

@@ -1,6 +1,6 @@
 import { includesSearchText } from '@funny/shared/lib/text-search';
 import { Archive, ArchiveRestore, FileCode, Trash2, X } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
@@ -22,7 +22,7 @@ import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
-import { TabToolbar, TabToolbarRefresh, TabToolbarSpacer } from './TabToolbar';
+import { TabSearchRow, TabToolbar, TabToolbarRefresh, TabToolbarSpacer } from './TabToolbar';
 import { ToolbarCount } from './ToolbarCount';
 
 interface StashTabProps {
@@ -70,18 +70,19 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
       })
     : t('review.noStashes', 'No stashed changes');
 
-  const toolbar = (
-    <StashToolbar
+  const refresh = (
+    <TabToolbarRefresh
       loading={stashListLoading}
-      count={stashEntries.length}
       onRefresh={() => void refreshStashList()}
+      data-testid="stash-refresh"
     />
   );
 
   if (stashEntries.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        {toolbar}
+        {/* No search line to sit beside: refresh stays on the toolbar. */}
+        <StashToolbar count={0} refresh={refresh} />
         <EmptyState icon={Archive} title={noStashesTitle} />
       </div>
     );
@@ -102,8 +103,9 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {toolbar}
+      <StashToolbar count={stashEntries.length} />
       <StashSearchBar
+        refresh={refresh}
         query={query}
         onQueryChange={setQuery}
         shown={shown.here.length + shown.other.length}
@@ -236,19 +238,11 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
 }
 
 /** Refresh first, then the stash count at the right end. */
-function StashToolbar({
-  loading,
-  count,
-  onRefresh,
-}: {
-  loading: boolean;
-  count: number;
-  onRefresh: () => void;
-}) {
+function StashToolbar({ count, refresh }: { count: number; refresh?: ReactNode }) {
   const { t } = useTranslation();
   return (
     <TabToolbar data-testid="stash-toolbar">
-      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="stash-refresh" />
+      {refresh}
       <TabToolbarSpacer />
       <ToolbarCount label={t('review.toolbarCount.stashes', { count })} testId="stash-count" />
     </TabToolbar>
@@ -302,11 +296,14 @@ function filterStashes(
 
 /** The line under the toolbar that filters the stashes, like the worktrees'. */
 function StashSearchBar({
+  refresh,
   query,
   onQueryChange,
   shown,
   total,
 }: {
+  /** The refresh button, left of the search. */
+  refresh: ReactNode;
   query: string;
   onQueryChange: (query: string) => void;
   shown: number;
@@ -314,18 +311,16 @@ function StashSearchBar({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
-      <SearchBar
-        query={query}
-        onQueryChange={onQueryChange}
-        placeholder={t('review.searchStashes', 'Filter stashes…')}
-        totalMatches={shown}
-        resultLabel={query.trim() ? `${shown}/${total}` : ''}
-        onClose={query ? () => onQueryChange('') : undefined}
-        autoFocus={false}
-        testIdPrefix="stash-search"
-      />
-    </div>
+    <TabSearchRow
+      leading={refresh}
+      query={query}
+      onQueryChange={onQueryChange}
+      placeholder={t('review.searchStashes', 'Filter stashes…')}
+      totalMatches={shown}
+      resultLabel={query.trim() ? `${shown}/${total}` : ''}
+      onClose={query ? () => onQueryChange('') : undefined}
+      testIdPrefix="stash-search"
+    />
   );
 }
 

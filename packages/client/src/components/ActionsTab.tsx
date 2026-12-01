@@ -123,18 +123,6 @@ export function ActionsTab({
           filters={filters}
           onFiltersChange={setFilters}
         />
-        <TabToolbarRefresh
-          loading={loading}
-          onRefresh={handleRefresh}
-          data-testid="actions-refresh"
-        />
-        {actionsUrl && (
-          <TabToolbarExternalLink
-            href={actionsUrl}
-            label={t('review.actions.openOnGithub', 'Open Actions on GitHub')}
-            data-testid="actions-open-github"
-          />
-        )}
         <TabToolbarSpacer />
 
         {rateLimited && <RateLimitedNotice />}
@@ -153,6 +141,22 @@ export function ActionsTab({
       ) : null}
 
       <TabSearchRow
+        leading={
+          <>
+            <TabToolbarRefresh
+              loading={loading}
+              onRefresh={handleRefresh}
+              data-testid="actions-refresh"
+            />
+            {actionsUrl && (
+              <TabToolbarExternalLink
+                href={actionsUrl}
+                label={t('review.actions.openOnGithub', 'Open Actions on GitHub')}
+                data-testid="actions-open-github"
+              />
+            )}
+          </>
+        }
         query={search}
         onQueryChange={setSearch}
         placeholder={t('review.actions.searchPlaceholder', 'Search runs…')}

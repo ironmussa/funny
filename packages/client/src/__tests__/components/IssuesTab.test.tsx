@@ -753,19 +753,20 @@ describe('IssuesTab and the issue factory', () => {
     expect(bar).toHaveClass('overflow-x-auto', '*:shrink-0');
     expect(bar).not.toHaveClass('flex-wrap');
 
-    // One line: the filters, then refresh and the GitHub link, then the count at the right.
+    // One line: the filters, then the count at the right.
     const toolbar = screen.getByTestId('issues-toolbar');
     expect(toolbar).toContainElement(bar);
-    const order = ['issues-filter-bar', 'issues-refresh', 'issues-count'].map((id) =>
-      screen.getByTestId(id),
-    );
-    for (const [before, after] of [
-      [order[0], order[1]],
-      [order[1], order[2]],
-    ] as const) {
-      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    }
-    expect(toolbar).toContainElement(order[2]);
+    const count = screen.getByTestId('issues-count');
+    expect(toolbar).toContainElement(count);
+    expect(bar.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // Refresh sits on the search line, left of the search.
+    const refresh = screen.getByTestId('issues-refresh');
+    expect(toolbar).not.toContainElement(refresh);
+    expect(
+      refresh.compareDocumentPosition(screen.getByTestId('issues-search-input')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   test('a selection replaces the filters above the issues with its actions', async () => {
@@ -779,10 +780,6 @@ describe('IssuesTab and the issue factory', () => {
     const bar = screen.getByTestId('issues-selection-bar');
     // On the toolbar line, in the filters' place, not on a row of its own.
     expect(screen.getByTestId('issues-toolbar')).toContainElement(bar);
-    expect(
-      bar.compareDocumentPosition(screen.getByTestId('issues-refresh')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
     const row = screen.getByTestId('issue-item-1');
     expect(bar.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(bar).getByTestId('issues-selection-send-factory')).toBeEnabled();

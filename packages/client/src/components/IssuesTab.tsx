@@ -119,9 +119,6 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="issues-tab">
       <IssuesToolbar
-        loading={list.loading}
-        onRefresh={list.refresh}
-        repoInfo={list.repoInfo}
         count={issues.shown.length}
         filters={
           <IssuesFiltersOrSelection
@@ -153,6 +150,13 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
         onSubmit={(search) => setFilters((current) => ({ ...current, search }))}
         shown={issues.shown.length}
         loaded={list.items.length}
+        leading={
+          <IssuesRefreshAndLink
+            loading={list.loading}
+            onRefresh={list.refresh}
+            repoInfo={list.repoInfo}
+          />
+        }
       />
       <IssuesBody
         issues={issues.shown}
@@ -359,6 +363,7 @@ function IssuesSearchRow({
   onSubmit,
   shown,
   loaded,
+  leading,
 }: {
   text: string;
   onTextChange: (next: string) => void;
@@ -367,6 +372,8 @@ function IssuesSearchRow({
   onSubmit: (search: string) => void;
   shown: number;
   loaded: number;
+  /** Refresh and "open on GitHub", left of the search. */
+  leading: ReactNode;
 }) {
   const { t } = useTranslation();
   const clear = () => {
@@ -375,6 +382,7 @@ function IssuesSearchRow({
   };
   return (
     <TabSearchRow
+      leading={leading}
       query={text}
       onQueryChange={onTextChange}
       placeholder={t('review.issues.searchPlaceholder', 'Search issues…')}
@@ -391,16 +399,34 @@ function IssuesSearchRow({
   );
 }
 
-function IssuesToolbar({
+function IssuesRefreshAndLink({
   loading,
   onRefresh,
   repoInfo,
-  count,
-  filters,
 }: {
   loading: boolean;
   onRefresh: () => void;
   repoInfo: { owner: string; repo: string } | null;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="issues-refresh" />
+      {repoInfo && (
+        <TabToolbarExternalLink
+          href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/issues`}
+          label={t('review.issues.openOnGithub', 'Open issues on GitHub')}
+          data-testid="issues-open-github"
+        />
+      )}
+    </>
+  );
+}
+
+function IssuesToolbar({
+  count,
+  filters,
+}: {
   count: number;
   /** First on the line: the filters, or the selection's actions while issues are selected. */
   filters?: ReactNode;
@@ -410,16 +436,6 @@ function IssuesToolbar({
   return (
     <TabToolbar data-testid="issues-toolbar">
       {filters}
-      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="issues-refresh" />
-
-      {repoInfo && (
-        <TabToolbarExternalLink
-          href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/issues`}
-          label={t('review.issues.openOnGithub', 'Open issues on GitHub')}
-          data-testid="issues-open-github"
-        />
-      )}
-
       <TabToolbarSpacer />
       <ToolbarCount label={t('review.toolbarCount.issues', { count })} testId="issues-count" />
     </TabToolbar>

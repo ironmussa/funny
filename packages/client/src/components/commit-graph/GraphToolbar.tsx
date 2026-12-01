@@ -5,18 +5,13 @@ import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { HistoryFilters } from '@/components/commit-graph/HistoryFilters';
 import type { GraphFocusControls } from '@/components/commit-graph/use-commit-graph-log';
 import { useGraphAuthors } from '@/components/commit-graph/use-graph-authors';
-import {
-  TabToolbar,
-  TabToolbarRefresh,
-  TabToolbarSpacer,
-} from '@/components/review-pane/TabToolbar';
+import { TabToolbar, TabToolbarSpacer } from '@/components/review-pane/TabToolbar';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import type { GraphBranchScope } from '@/lib/api/git';
 import type { CommitSyncFilter } from '@/lib/git-history-search';
 
-/** Toolbar: the filters, refresh, and a commit counter at the right edge. */
+/** Toolbar: the filters and a commit counter at the right edge. Refresh is on the search line. */
 export function GraphToolbar({
-  logLoading,
   branchScope,
   commitCount,
   syncFilter,
@@ -25,12 +20,10 @@ export function GraphToolbar({
   onAuthorsChange,
   entries,
   gitContextKey,
-  onRefresh,
   onBranchScopeChange,
   projectId,
   focus,
 }: {
-  logLoading: boolean;
   branchScope: GraphBranchScope;
   commitCount: number;
   syncFilter: CommitSyncFilter;
@@ -40,7 +33,6 @@ export function GraphToolbar({
   entries: GraphEntry[];
   gitContextKey: string;
   onToggleSyncFilter: (filter: Exclude<CommitSyncFilter, 'all'>) => void;
-  onRefresh: () => void;
   onBranchScopeChange: (scope: GraphBranchScope) => void;
   projectId: string | null | undefined;
   focus: GraphFocusControls;
@@ -70,7 +62,6 @@ export function GraphToolbar({
         focus={focus.query}
         onFocusChange={focus.change}
       />
-      <TabToolbarRefresh loading={logLoading} onRefresh={onRefresh} data-testid="graph-refresh" />
       <TabToolbarSpacer />
       <ToolbarCount
         label={t('graph.commitCount', {

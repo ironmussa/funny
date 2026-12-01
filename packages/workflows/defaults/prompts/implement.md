@@ -80,4 +80,5 @@ How to work:
   ```
 
   Evidence is output you saw, never a claim you did not check.
+
 - End with a short summary of what you changed and why.

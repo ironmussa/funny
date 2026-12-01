@@ -33,7 +33,9 @@ export type ThreadSource =
   // Started by a project's issue factory (server-owned watcher).
   | 'factory'
   // Started by a member to bootstrap a factory flow's regression_proof rules.
-  | 'factory-setup';
+  | 'factory-setup'
+  // Forked from another thread at one of its user messages (runtime `forkThread`).
+  | 'fork';
 
 // ─── Agent ──────────────────────────────────────────────
 /** The bundled providers funny ships with — literal union for autocomplete + exhaustiveness. */

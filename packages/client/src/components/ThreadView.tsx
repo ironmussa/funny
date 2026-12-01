@@ -16,7 +16,7 @@ import { useSandboxSetupSteps } from '@/hooks/use-sandbox-setup-steps';
 import { sandboxSetupFailed } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useProjectStore } from '@/stores/project-store';
-import { useThreadCore } from '@/stores/thread-context';
+import { useThreadCore, useThreadSelector } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -242,11 +242,21 @@ function ThreadBody({
   pendingMetadata?: PreparationMessageMetadata;
 }) {
   const queuedCount = useQueuedCount(activeThread.id);
+  const hasConversation = useThreadSelector(
+    (thread) => thread?.messages.some((m) => m.role === 'assistant') ?? false,
+  );
   // A sandbox that failed before its agent ever started keeps showing its
   // setup steps, so the failed step and its error stay visible.
   if (activeThread.status === 'setting_up' || sandboxSetupFailed(activeThread))
     return <PreparingThread activeThread={activeThread} pendingMetadata={pendingMetadata} />;
-  if (activeThread.status === 'idle' && queuedCount === 0)
+  // An idle thread that never ran opens on its starter. A fork is idle too,
+  // but it carries the conversation it was forked from: show that instead.
+  if (
+    activeThread.status === 'idle' &&
+    queuedCount === 0 &&
+    activeThread.source !== 'fork' &&
+    !hasConversation
+  )
     return <ThreadIdleStarter activeThread={activeThread} />;
   return <ThreadChatView activeThread={activeThread} />;
 }

@@ -1,0 +1,219 @@
+/**
+ * @domain subdomain: Issue Factory
+ * @domain subdomain-type: core
+ * @domain type: adapter
+ * @domain layer: application
+ *
+ * The step capabilities of one run's flow attempt, built from the flow runs'
+ * host ports (`FactoryFlowRunsDeps`) and the stored run (openspec
+ * factory-step-capabilities, D7). Every runner call is made as the run's
+ * enabler (`scope.userId`): runner isolation holds here, once per attempt.
+ */
+
+import { lintCleanupSource } from '@funny/shared/contracts/factory';
+
+import { log } from '../../../../lib/logger.js';
+import { createRoleRunner, type RoleRunner } from '../../role-runner/index.js';
+import { getWatchedFactory } from '../../settings/index.js';
+import type { FactoryContinuation } from '../factory-action-provider/shared.js';
+import type { FlowRunsContext, RunAttempt } from '../factory-flow-runs-provider.js';
+import {
+  findLaunchedThread,
+  followedUpSince,
+  recordApprovalMove,
+  threadCompletedAt,
+} from '../factory-flow-runs-support.js';
+import { lastAgentError, lastThreadMessage, roleThreadWait } from '../factory-thread-waits.js';
+import { runCoordinationOf } from './build-coordination.js';
+import { runIssueOf, runPullRequestOf } from './build-github.js';
+import type { RunGates } from './gates.js';
+import type { StepCapabilities } from './index.js';
+import type { RunRecord } from './record.js';
+import type { RunThreads, StepRole } from './threads.js';
+
+/** The step capabilities of `attempt`, built once. */
+export function buildStepCapabilities(ctx: FlowRunsContext, attempt: RunAttempt): StepCapabilities {
+  const record = runRecordOf(ctx, attempt);
+  return {
+    record,
+    threads: runThreadsOf(ctx, attempt, record),
+    issue: runIssueOf(ctx.deps, attempt),
+    pullRequest: runPullRequestOf(ctx.deps, attempt),
+    gates: runGatesOf(ctx, attempt),
+    coordination: runCoordinationOf(ctx, attempt),
+  };
+}
+
+/** The run's row: the attempt's snapshot of it, and its writes. */
+function runRecordOf(ctx: FlowRunsContext, attempt: RunAttempt): RunRecord {
+  const { deps } = ctx;
+  const { job, scope, controller } = attempt;
+  const { run } = job;
+  /** Log a write the run refused; the step goes on. */
+  const warn = (message: string, extra: Record<string, string>, error: string) =>
+    log.warn(message, { namespace: 'factory', runId: run.id, ...extra, error });
+  return {
+    scope,
+    stored: {
+      threadIds: run.threadIds,
+      prUrl: run.prUrl,
+      metrics: run.metrics ?? null,
+      reviews: run.reviews,
+      regressionProof: run.regressionProof ?? null,
+      triage: run.triage ?? null,
+      admittedAt: run.admittedAt ?? run.startedAt ?? null,
+      launchStartedAt: run.launchStartedAt,
+      specValidation: run.spec?.approved?.spec.validation ?? [],
+    },
+    legacyReplay: attempt.legacyReplay,
+    write: attempt.record,
+    enterStage: async (stage) => {
+      const entered = await deps.runs.enterStage(run.id, stage);
+      // Stopped or parked elsewhere: stop driving it.
+      if (entered.isOk() && !entered.value) controller.abort();
+    },
+    noteStepOptions: async (entry) => {
+      attempt.stepOptions.push(entry);
+      await attempt.record({ stepOptions: [...attempt.stepOptions] });
+    },
+    noteRoleThread: async (role, threadId) => {
+      if (attempt.roleThreads.some((entry) => entry.threadId === threadId)) return;
+      attempt.roleThreads.push({ role, threadId, startedAt: new Date().toISOString() });
+      await attempt.record({ roleThreads: [...attempt.roleThreads] });
+    },
+    // A member approves while the run waits: read from its row each time.
+    approval: {
+      approved: async (sha) => {
+        const now = await deps.runs.get(run.id);
+        return now.isOk() && now.value?.mergeApproval?.sha === sha;
+      },
+      current: async () => {
+        const now = await deps.runs.get(run.id);
+        return now.isOk() ? (now.value?.mergeApproval ?? null) : null;
+      },
+      carry: async (from, to, move) => {
+        const carried = await deps.runs.carryMergeApproval(run.id, from, to, move);
+        if (carried.isOk()) return carried.value;
+        warn(
+          'Issue factory could not move the merge approval to the new commit',
+          { from, to },
+          carried.error.message,
+        );
+        return false;
+      },
+      noteGap: async (approved, gap) => {
+        const noted = await deps.runs.noteApprovalGap(run.id, approved, gap);
+        if (noted.isErr()) {
+          warn(
+            'Issue factory could not record what changed since the approved commit',
+            { approved },
+            noted.error.message,
+          );
+        }
+      },
+      moved: (move) => recordApprovalMove(move, scope.projectId, run.issueNumber),
+    },
+  };
+}
+
+/** The run's threads on the enabler's runner, and its role runners. */
+function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunRecord): RunThreads {
+  const { deps } = ctx;
+  const { job, scope } = attempt;
+  const { userId } = scope;
+  const launch: RunThreads['launch'] = (body) => deps.launch({ userId, body });
+  const abandon = async (threadId: string) => deps.stopThreads?.(userId, [threadId]);
+  const lastMessage = deps.lastThreadMessage ?? lastThreadMessage;
+  const followUp = deps.followUp;
+  const continuation: FactoryContinuation | null = followUp
+    ? {
+        // The run's branch: a worktree switched away refuses the step.
+        followUp: (threadId, content, options) =>
+          followUp(userId, threadId, content, scope.branch, { ...options }),
+        completedAt: threadCompletedAt,
+        followedUpSince,
+        // A reviewer's thread is on its own branch: no branch guard.
+        followUpOffBranch: (threadId, content) => followUp(userId, threadId, content),
+      }
+    : null;
+  const proof = deps.proof;
+
+  /** One role runner per role: launched as the enabler, adopted by title, noted on the run. */
+  const runners = new Map<StepRole, RoleRunner>();
+  const role = (name: StepRole): RoleRunner => {
+    const known = runners.get(name);
+    if (known) return known;
+    const runner = createRoleRunner(
+      {
+        launch,
+        find: async (prefix, since) =>
+          (await findLaunchedThread(scope, prefix, since, true)) ?? null,
+        // A role's answer left in a turn that never ended is taken, and its thread stopped.
+        wait: roleThreadWait(ctx.waitRoleThread, abandon, scope),
+        finalMessage: async (threadId) => (await lastMessage(threadId)) ?? null,
+        followUp: continuation?.followUpOffBranch
+          ? { send: continuation.followUpOffBranch, completedAt: continuation.completedAt }
+          : undefined,
+        abandon,
+        // Only an unchanged worktree (a read-only role's always is), with its branch.
+        release: async (threadId) => {
+          await deps.cleanupRoleThread?.(userId, threadId);
+        },
+        noted: async (threadId) => record.noteRoleThread(name, threadId),
+      },
+      { runId: scope.runId },
+    );
+    runners.set(name, runner);
+    return runner;
+  };
+
+  return {
+    launch,
+    find: (titlePrefix, since) => findLaunchedThread(scope, titlePrefix, since),
+    abandon,
+    wait: ctx.waitThread,
+    continuation,
+    lastMessage,
+    lastError: lastAgentError,
+    agentOptions: {
+      // Read at every agent step: a change saved mid-run reaches the steps not started yet.
+      overrides: async () =>
+        (await getWatchedFactory(job.factory.id))?.stepOverrides ?? job.factory.stepOverrides,
+      project: attempt.projectDefaults ?? null,
+    },
+    removeUnchanged: async () => {
+      const now = await deps.runs.get(job.run.id);
+      const ids = now.isOk() && now.value ? now.value.threadIds : job.run.threadIds;
+      return (await deps.cleanupUnchanged?.(userId, ids)) ?? [];
+    },
+    role,
+    steps: deps.steps?.(userId) ?? null,
+    proof: proof
+      ? {
+          startProof: (threadId, body) => proof(userId, threadId).startProof(threadId, body),
+          pollProof: (threadId, proofId) => proof(userId, threadId).pollProof(threadId, proofId),
+          cancelProof: async (threadId, proofId) =>
+            proof(userId, threadId).cancelProof?.(threadId, proofId),
+        }
+      : null,
+  };
+}
+
+/** The factory's risk and merge settings, as the run was admitted with them. */
+function runGatesOf(ctx: FlowRunsContext, attempt: RunAttempt): RunGates {
+  const { factory, run } = attempt.job;
+  return {
+    policy: {
+      sensitivePaths: factory.sensitivePaths,
+      maxLowRiskLines: factory.sizeGateEnabled ? factory.maxLowRiskLines : null,
+      sizeIgnoredPaths: factory.sizeIgnoredPaths,
+      autoMerge: factory.autoMerge,
+      approvalAdjustMaxLines: factory.approvalAdjustMaxLines,
+    },
+    // A member may mark the run while it waits: read from its row when a commit is classed.
+    lintCleanup: async () => {
+      const now = await ctx.deps.runs.get(run.id);
+      return now.isOk() && now.value !== null && lintCleanupSource(now.value) !== null;
+    },
+  };
+}

@@ -24,6 +24,7 @@ import {
   type ProofResultBody,
 } from '../../proof/index.js';
 import type { RegressionProofRecord } from '../../runs/index.js';
+import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
 import { heldProofRecord, proofFailed, proofUnavailable, type HeldProof } from './shared.js';
 
@@ -33,20 +34,30 @@ interface ProofGateLinks {
 }
 
 /** The run's regression proof: run, reused, held for a commit, carried. */
-export function createProofGate(core: ActionCore, links: ProofGateLinks) {
-  const { deps, scope, threadIds, state, count, pullRequest } = core;
+/** The capabilities the proof takes (openspec factory-step-capabilities, D3). */
+export type ProofCapabilities = Pick<
+  StepCapabilities,
+  'record' | 'threads' | 'issue' | 'pullRequest'
+>;
+
+export function createProofGate(core: ActionCore, caps: ProofCapabilities, links: ProofGateLinks) {
+  const { scope, threadIds, state, count, signal } = core;
+  const { record: run, threads, issue } = caps;
+  const { port } = caps.pullRequest;
+  const pullRequest = () => caps.pullRequest.ref();
   const { lane } = links;
   /** Run the proof on the runner, record and publish it, and map its verdict to the step's result. */
   async function runRegressionProof(opts: RegressionProofOpts): Promise<ActionResult> {
-    if (!deps.proof) return proofUnavailable('the proof service is not configured.');
+    const proof = threads.proof;
+    if (!proof) return proofUnavailable('the proof service is not configured.');
     const threadId = threadIds[0];
     if (!threadId) return proofUnavailable('no implementing thread.');
-    const testRequired = regressionTestRequired(opts, deps.issueLabels ?? []);
+    const testRequired = regressionTestRequired(opts, issue.labels);
     const reused = await reusedProof(testRequired);
     if (reused) return reused;
-    const run = await proveOnRunner(deps.proof, threadId, opts, deps.signal);
-    if (run.kind === 'unavailable') return proofUnavailable(run.why);
-    return proofVerdict(run.result, testRequired);
+    const proved = await proveOnRunner(proof, threadId, opts, signal);
+    if (proved.kind === 'unavailable') return proofUnavailable(proved.why);
+    return proofVerdict(proved.result, testRequired);
   }
 
   /**
@@ -59,16 +70,19 @@ export function createProofGate(core: ActionCore, links: ProofGateLinks) {
   async function pullHeadSha(): Promise<string | null> {
     const pr = pullRequest();
     if (!pr) return null;
-    const head = await deps.github.pullRequests.pullHead(pr);
+    const head = await port.pullHead(pr);
     return head.isOk() ? head.value.sha : null;
   }
 
   async function reusedProof(testRequired: boolean): Promise<ActionResult | null> {
-    const held = heldProofRecord(state.lastProof?.record ?? deps.storedProof, testRequired);
+    const held = heldProofRecord(
+      state.lastProof?.record ?? run.stored.regressionProof,
+      testRequired,
+    );
     if (!held || (await pullHeadSha()) !== held.headSha) return null;
     // The issue's labels may have changed since it was recorded: say what holds now.
     const record = { ...held, allowsMerge: true };
-    if (!proofLetsMerge(held)) await deps.record({ regressionProof: record });
+    if (!proofLetsMerge(held)) await run.write({ regressionProof: record });
     state.lastProof = {
       record,
       testRequired,
@@ -93,10 +107,7 @@ export function createProofGate(core: ActionCore, links: ProofGateLinks) {
   async function publishCheck(proof: RegressionProofRecord, testRequired: boolean) {
     const pr = pullRequest();
     if (!pr || !proof.headSha) return false;
-    const published = await deps.github.pullRequests.publishProofCheck(
-      pr,
-      proofCheckOf(proof, testRequired),
-    );
+    const published = await port.publishProofCheck(pr, proofCheckOf(proof, testRequired));
     if (published.isOk()) return true;
     log.warn('Issue factory could not publish the regression proof check', {
       namespace: 'factory',
@@ -123,7 +134,7 @@ export function createProofGate(core: ActionCore, links: ProofGateLinks) {
       checkPublished,
       allowsMerge: proofAllowsMerge(result, testRequired),
     };
-    await deps.record({ regressionProof: proofRecord });
+    await run.write({ regressionProof: proofRecord });
     const meta = { ...proofRecord };
     // What the merge gate holds: only a proof that names its commit.
     if (proofRecord.headSha) {
@@ -201,7 +212,7 @@ export function createProofGate(core: ActionCore, links: ProofGateLinks) {
       checkPublished: false,
     };
     state.lastProof = { ...state.lastProof, record, checkPublished: false };
-    await deps.record({ regressionProof: record });
+    await run.write({ regressionProof: record });
     await count(state.metrics, { event: 'regression_proof_carried' });
   }
 
@@ -212,7 +223,7 @@ export function createProofGate(core: ActionCore, links: ProofGateLinks) {
     if (!published) return false;
     proof.checkPublished = true;
     proof.record = { ...proof.record, checkPublished: true };
-    await deps.record({ regressionProof: proof.record });
+    await run.write({ regressionProof: proof.record });
     return true;
   }
 

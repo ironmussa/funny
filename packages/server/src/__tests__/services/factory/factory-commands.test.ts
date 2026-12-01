@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { err, ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
+import { testProvider } from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import {
   loadFactoryFlow,
   type FactoryFlowError,
@@ -63,7 +63,7 @@ function runner(
 }
 
 function provider(steps: FactoryStepDeps | undefined, threadIds: string[] = ['impl']) {
-  return createFactoryActionProvider({
+  return testProvider({
     scope,
     threadIds,
     prUrl: null,

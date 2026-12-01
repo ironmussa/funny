@@ -1,4 +1,5 @@
 import type { WSEvent } from '@funny/shared';
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
 import { RUNNER_GRPC_WS_PATH } from '@funny/shared/runner-protocol';
 
 import type { GrpcTeamTransport } from './grpc-team-transport.js';
@@ -8,7 +9,7 @@ export type RunnerConnectionOptions = ConstructorParameters<typeof GrpcTeamTrans
 export interface SupervisedRunnerTransport {
   start(): void;
   shutdown(reason?: string): void;
-  request<Body extends object>(eventType: string, input: Body): Promise<any>;
+  request<Body extends object>(eventType: DataOperationName, input: Body): Promise<any>;
   publish(event: WSEvent): void;
 }
 
@@ -58,7 +59,7 @@ export class RunnerConnectionSupervisor {
     this.transport.start();
   }
 
-  request<Body extends object>(eventType: string, input: Body): Promise<any> {
+  request<Body extends object>(eventType: DataOperationName, input: Body): Promise<any> {
     if (!this.transport) throw new Error('gRPC runner transport not initialized');
     return this.transport.request(eventType, input);
   }

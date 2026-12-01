@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 import { repos } from '../db/repos.js';
 import { isNumber, isString } from '../lib/value-guards.js';
-import type { DataMessageHandlers } from './data-message-handler-types.js';
+import type { DataOperationHandlers } from './data-message-handler-types.js';
 
 // ── Watcher / job patch allow-lists ──────────────────────────────
 
@@ -82,7 +82,7 @@ function pickJobPatch(patch: RunnerPatch): JobPatch {
 const OWNER_SCOPED_LIST_FALLBACK = [] as const;
 
 /** Dispatch entries for the watcher and job `data:*` types. */
-export const WATCHER_JOB_DATA_HANDLERS: DataMessageHandlers = {
+export const WATCHER_JOB_DATA_HANDLERS = {
   // ── Agent watchers (deferred-wake "snooze") ──────────────────
   // Every op acts as the runner's owner: inserts force row.userId, updates go
   // through typed patch allow-lists, and lists are owner-scoped (never "all").
@@ -162,4 +162,4 @@ export const WATCHER_JOB_DATA_HANDLERS: DataMessageHandlers = {
     await repos.jobs().deleteByThread(data.payload.threadId);
     return { type: 'data:job_delete_by_thread_response', ok: true };
   },
-};
+} satisfies Partial<DataOperationHandlers>;

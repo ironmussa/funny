@@ -1,6 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { readFileSync } from 'fs';
-import { join } from 'path';
 
 import { handleDataMessageWithAck } from '../../services/data-handler.js';
 /**
@@ -9,11 +7,7 @@ import { handleDataMessageWithAck } from '../../services/data-handler.js';
  * every project belongs to the same user.
  */
 import { resetDataOwnershipCache } from '../../services/data-ownership.js';
-import {
-  DATA_SCOPE_RULES,
-  resetDataScopeCache,
-  canRunnerActOnThread,
-} from '../../services/data-scope.js';
+import { resetDataScopeCache, canRunnerActOnThread } from '../../services/data-scope.js';
 import {
   resetRunnerScopeCache,
   grantProjectRunner,
@@ -26,19 +20,6 @@ import { seedMessage, seedProject, seedRunner, seedThread } from '../helpers/tes
 process.env.FUNNY_ENCRYPTION_KEYS = JSON.stringify({ active: 'k1', keys: { k1: 'cd'.repeat(32) } });
 
 const FORBIDDEN = { type: 'data:ack', success: false, error: 'Forbidden' };
-
-describe('DATA_SCOPE_RULES coverage', () => {
-  test('every data:* type handled by data-handler has a scope rule', () => {
-    // The dispatch table spans data-message-handlers.ts and its sibling modules.
-    const source = ['data-message-handlers.ts', 'data-message-handlers-watchers-jobs.ts']
-      .map((file) => readFileSync(join(import.meta.dir, '../../services', file), 'utf8'))
-      .join('\n');
-    const handled = [...source.matchAll(/^ {2}'(data:[a-z_]+)': async /gm)].map((m) => m[1]);
-    expect(handled.length).toBeGreaterThan(40);
-    const missing = handled.filter((type) => !DATA_SCOPE_RULES[type]);
-    expect(missing).toEqual([]);
-  });
-});
 
 describe('dedicated runner data scope', () => {
   let db: (typeof import('../../db/index.js'))['db'];

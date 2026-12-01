@@ -3,6 +3,8 @@
  * `data-message-handlers.ts` and its sibling handler modules.
  */
 
+import type { DataOperationName, DataOperationOutput } from '@funny/shared/runner-data-operations';
+
 export interface DataMessageContext {
   runnerId: string;
   /** DB-recorded owner of the runner (already validated by the ownership guard). */
@@ -18,9 +20,16 @@ export interface DataMessageContext {
   data: any;
 }
 
-export type DataMessageHandler = (ctx: DataMessageContext) => Promise<any>;
+/** The executor of operation `Name`: it answers what the operation's catalog entry declares. */
+export type DataOperationHandler<Name extends DataOperationName> = (
+  ctx: DataMessageContext,
+) => Promise<DataOperationOutput<Name>>;
 
-/** `data:*` message type → the executor that answers it. */
-export interface DataMessageHandlers {
-  readonly [type: string]: DataMessageHandler;
-}
+/**
+ * One executor per operation of the runner data operation catalog, and none
+ * for anything else: an operation without a handler, or a handler for a name
+ * that is not an operation, does not compile.
+ */
+export type DataOperationHandlers = {
+  readonly [Name in DataOperationName]: DataOperationHandler<Name>;
+};

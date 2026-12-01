@@ -1,7 +1,8 @@
 import { createPermitPool } from '@funny/shared/async';
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
 
 export interface RemoteDataTransport {
-  request<Body extends object>(eventType: string, payload: Body): Promise<any>;
+  request<Body extends object>(eventType: DataOperationName, payload: Body): Promise<any>;
 }
 
 const MAX_CONCURRENT_REQUESTS = 20;
@@ -14,7 +15,7 @@ export function configureRemoteDataTransport(next: RemoteDataTransport | null): 
 }
 
 export async function sendRemoteData<Body extends object>(
-  eventType: string,
+  eventType: DataOperationName,
   payload: Body,
 ): Promise<any> {
   const release = await slots.acquire({

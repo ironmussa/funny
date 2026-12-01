@@ -15,9 +15,9 @@ import {
   agentUpdateAutomationPatch,
   automationAgentTools,
 } from './automation-agent-tools.js';
-import type { DataMessageHandlers } from './data-message-handler-types.js';
+import type { DataOperationHandlers } from './data-message-handler-types.js';
 
-export const AUTOMATION_DATA_HANDLERS: DataMessageHandlers = {
+export const AUTOMATION_DATA_HANDLERS = {
   'data:automation_list': async ({ runnerId, ownerId, data }) => {
     const type = 'data:automation_list_response';
     const listed = await automationAgentTools.list({
@@ -92,4 +92,4 @@ export const AUTOMATION_DATA_HANDLERS: DataMessageHandlers = {
       ? { type, ...triggered.value }
       : { type, error: triggered.error.kind, message: triggered.error.message };
   },
-};
+} satisfies Partial<DataOperationHandlers>;

@@ -15,6 +15,7 @@
  * supplies a run id and, for the control, one of `AGENT_RUN_CONTROLS`: a named
  * action the server checks against the run's stored state, never a state.
  */
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
@@ -284,7 +285,7 @@ export function factoryToolDefinitions(
 
   /** Send one factory message for this thread; a transport failure is a tool error. */
   const ask = async (
-    type: string,
+    type: DataOperationName,
     payload: FactoryToolPayload,
     fallback: string,
   ): Promise<{ response: any; error: AgentToolResult | null }> => {

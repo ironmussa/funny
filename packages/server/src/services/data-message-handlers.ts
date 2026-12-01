@@ -12,6 +12,7 @@
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { AgentTemplate } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
+import { isDataOperationName } from '@funny/shared/runner-data-operations';
 import { and, eq, or } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -29,7 +30,7 @@ import {
 } from './activities/activity-service.js';
 import { onAutomationThreadTerminal } from './automation-runs.js';
 import { relayToThreadStream, relayToUser } from './browser-events.js';
-import type { DataMessageHandlers } from './data-message-handler-types.js';
+import type { DataOperationHandlers } from './data-message-handler-types.js';
 import { AUTOMATION_DATA_HANDLERS } from './data-message-handlers-automations.js';
 import { WATCHER_JOB_DATA_HANDLERS } from './data-message-handlers-watchers-jobs.js';
 import { forgetThreadOwnership } from './data-ownership.js';
@@ -210,8 +211,8 @@ async function findAgentTemplateForRunner(
 
 type AgentTemplateRow = typeof schema.agentTemplates.$inferSelect;
 
-/** Dispatch table: one executor per `data:*` message type. */
-const DATA_MESSAGE_HANDLERS: DataMessageHandlers = {
+/** Dispatch table: one executor per operation of the runner data operation catalog. */
+const DATA_MESSAGE_HANDLERS = {
   'data:insert_message': async ({ data }) => {
     const messageRepo = repos.messages();
     const messageId = await messageRepo.insertMessage(data.payload);
@@ -829,7 +830,7 @@ const DATA_MESSAGE_HANDLERS: DataMessageHandlers = {
       rules: result.value,
     };
   },
-};
+} satisfies DataOperationHandlers;
 
 /**
  * Execute an already-authorized data message. Unknown types are logged and
@@ -841,9 +842,9 @@ export async function executeDataMessage(
   data: any,
 ): Promise<any> {
   const type = data.type;
-  const handler = Object.hasOwn(DATA_MESSAGE_HANDLERS, type)
-    ? DATA_MESSAGE_HANDLERS[type]
-    : undefined;
+  // Declared operations only: a prototype name like `toString` is not one.
+  const handler =
+    isString(type) && isDataOperationName(type) ? DATA_MESSAGE_HANDLERS[type] : undefined;
   if (!handler) {
     log.warn('Unknown data message type from runner', {
       namespace: 'data-handler',

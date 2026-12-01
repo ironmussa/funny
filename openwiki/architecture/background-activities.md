@@ -45,8 +45,9 @@ trackActivity / beginActivity
   operation; the terminal report is retried with backoff (Effect) while the runner is disconnected.
 - **Server:** `packages/server/src/services/activities/activity-service.ts` (data channel handlers,
   broadcasts), `trpc/ports/activities.ts` (list, dismiss, clear). The row's user and runner come
-  from the runner session, never the payload; `data-scope.ts` and `data-ownership.ts` hold the
-  rules (a projectless activity is general-runner work; an update must come from the row's runner).
+  from the runner session, never the payload; the operations' catalog entries
+  (`@funny/shared/runner-data-operations/activities.ts`), `data-scope.ts` and `data-ownership.ts`
+  hold the rules (a projectless activity is general-runner work; an update must come from the row's runner).
 - **Shared:** the machine `shared/src/activity-machine.ts`
   (`running → succeeded | failed | interrupted`, `interrupted → succeeded | failed`), the repository
   `shared/src/repositories/activity-repository.ts` (compare-and-set writes, cap of 500 rows per

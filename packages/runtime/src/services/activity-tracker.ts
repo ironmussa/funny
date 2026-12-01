@@ -32,6 +32,7 @@ import {
   recordsOnlyFailures,
 } from '@funny/shared/activities';
 import type { JsonValue } from '@funny/shared/json-validation';
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
 import { Effect, Schedule } from 'effect';
 import type { Result } from 'neverthrow';
 import type { z } from 'zod';
@@ -114,8 +115,11 @@ type ActivityReport = ActivityStartReport | ActivityUpdateReport | ActivityRecon
 /** The browser event that shows an activity's percentage. */
 type ActivityProgressEvent = Extract<WSEvent, { type: 'activity:progress' }>;
 
+/** The data operations that report an activity. */
+type ActivityOperationName = Extract<DataOperationName, `data:activity_${string}`>;
+
 export interface ActivityReporter {
-  request(eventType: string, payload: ActivityReport): Promise<ActivityReportAnswer>;
+  request(eventType: ActivityOperationName, payload: ActivityReport): Promise<ActivityReportAnswer>;
 }
 
 export interface ActivityTrackerDeps {
@@ -158,7 +162,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps = {}) {
   const abort = new AbortController();
 
   /** One report; logs and swallows every failure. */
-  async function send(eventType: string, payload: ActivityReport): Promise<void> {
+  async function send(eventType: ActivityOperationName, payload: ActivityReport): Promise<void> {
     try {
       const response = await reporter.request(eventType, payload);
       if (isRefusal(response)) {
@@ -180,7 +184,7 @@ export function createActivityTracker(deps: ActivityTrackerDeps = {}) {
   /** The terminal report: retried with backoff on transport errors, never on a refusal. */
   function sendTerminal(
     payload: ActivityStartReport | ActivityUpdateReport,
-    eventType = 'data:activity_update',
+    eventType: ActivityOperationName = 'data:activity_update',
   ): Promise<void> {
     const attempt = Effect.tryPromise({
       try: () => reporter.request(eventType, payload),

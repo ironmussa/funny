@@ -15,6 +15,7 @@
  * reason is reported when several checks would fail.
  */
 
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
@@ -134,21 +135,25 @@ const isOwnedBy = (row: UserRow | undefined, userId: string): boolean =>
 
 // ── Generic steps (apply to every non-neutral type) ─────────────
 
+// The per-type checks below are keyed by the names of the runner data operation
+// catalog (`@funny/shared/runner-data-operations`): a misspelled one does not compile.
+const CREATE_THREAD: DataOperationName = 'data:create_thread';
+
 /** Explicit userId on the request (or on create_thread's payload). */
 function checkExplicitUserId({ userId, data, payload }: OwnershipContext): Denial | null {
   const candidate =
     nonEmptyString.parse(data?.userId) ??
-    (data?.type === 'data:create_thread' && isString(payload?.userId) ? payload.userId : undefined);
+    (data?.type === CREATE_THREAD && isString(payload?.userId) ? payload.userId : undefined);
   return candidate && candidate !== userId
     ? deny(`userId ${candidate} !== runner ${userId}`)
     : null;
 }
 
 /** Watcher/job inserts: the payload carries the full row to persist. */
-const ROW_INSERT_TYPES = new Set<string>(['data:watcher_insert', 'data:job_insert']);
+const ROW_INSERT_TYPES = new Set<DataOperationName>(['data:watcher_insert', 'data:job_insert']);
 
 /** Data types whose payload MUST name the thread they act on. */
-const THREAD_REQUIRED_TYPES = new Set<string>([
+const THREAD_REQUIRED_TYPES = new Set<DataOperationName>([
   'data:watcher_insert',
   'data:watcher_get_live_by_thread_key',
   'data:watcher_delete_by_thread',
@@ -364,7 +369,7 @@ async function checkPendingPermission({
 }
 
 /** Type-specific steps that run between the thread and project steps. */
-const PRE_PROJECT_TYPE_CHECKS = new Map<string, OwnershipStep>([
+const PRE_PROJECT_TYPE_CHECKS = new Map<DataOperationName, OwnershipStep>([
   ['data:get_thread_by_external_request_id', checkThreadByExternalRequestId],
   ['data:get_thread_by_session_id', checkThreadBySessionId],
 ]);
@@ -376,7 +381,7 @@ const checkJob = checkUserOwnedRow('job', schema.jobs);
 const checkActivity = checkUserOwnedRow('activity', schema.activities);
 
 /** Type-specific steps that run after the project step. */
-const POST_PROJECT_TYPE_CHECKS = new Map<string, OwnershipStep>([
+const POST_PROJECT_TYPE_CHECKS = new Map<DataOperationName, OwnershipStep>([
   ['data:find_tool_call', checkToolCallParentMessage],
   ['data:insert_tool_call', checkToolCallParentMessage],
   ['data:update_message', checkUpdateMessage],
@@ -399,7 +404,7 @@ const POST_PROJECT_TYPE_CHECKS = new Map<string, OwnershipStep>([
   ['data:expire_pending_permission_request', checkPendingPermission],
 ]);
 
-function typeSpecific(checks: ReadonlyMap<string, OwnershipStep>): OwnershipStep {
+function typeSpecific(checks: ReadonlyMap<DataOperationName, OwnershipStep>): OwnershipStep {
   return (ctx) => checks.get(ctx.data?.type)?.(ctx) ?? null;
 }
 
@@ -416,7 +421,7 @@ const OWNERSHIP_STEPS: readonly OwnershipStep[] = [
 // Types that do not reference any user-scoped entity. Runners without an
 // owning user (legacy rows where runners.user_id is NULL) can still access
 // these — everything else requires a known owner.
-const USER_NEUTRAL_TYPES = new Set<string>([
+const USER_NEUTRAL_TYPES = new Set<DataOperationName>([
   'data:get_agent_template',
   'data:mark_and_list_stale_threads',
 ]);

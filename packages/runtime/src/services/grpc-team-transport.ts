@@ -1,4 +1,5 @@
 import type { WSEvent } from '@funny/shared';
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
 import { RunnerCapability } from '@funny/shared/runner-v2/common';
 
 import { log } from '../lib/logger.js';
@@ -140,7 +141,7 @@ export class GrpcTeamTransport {
     this.events.shutdown();
   }
 
-  request<Body extends object>(eventType: string, input: Body): Promise<any> {
+  request<Body extends object>(eventType: DataOperationName, input: Body): Promise<any> {
     return this.operations.request(eventType, input);
   }
 

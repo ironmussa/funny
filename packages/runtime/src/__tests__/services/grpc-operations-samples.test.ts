@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
+import { DATA_OPERATIONS } from '@funny/shared/runner-data-operations';
 import { DATA_OPERATION_SAMPLES } from '@funny/shared/runner-data-operations/samples';
 
 import {
-  RUNNER_OPERATION_EVENT_TYPES,
   mapRunnerOperation,
-  normalizeRunnerOperationValue,
   type RunnerOperationEventType,
 } from '../../services/grpc-operations-adapter.js';
 
@@ -17,7 +16,7 @@ import {
 describe('runner data operation samples', () => {
   test('every operation has a sample', () => {
     expect(Object.keys(DATA_OPERATION_SAMPLES).sort()).toEqual(
-      [...RUNNER_OPERATION_EVENT_TYPES].sort(),
+      DATA_OPERATIONS.map((operation): string => operation.name).sort(),
     );
     expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(76);
   });
@@ -26,11 +25,10 @@ describe('runner data operation samples', () => {
     test(`${name} maps each sample body to its protobuf field and value`, () => {
       for (const sample of samples.cases) {
         // SAFETY: the test above checks the sample names are exactly the operation names.
-        const mapped = mapRunnerOperation(name as RunnerOperationEventType, sample.body);
-        expect({
-          kind: mapped.kind,
-          value: normalizeRunnerOperationValue(mapped.kind, mapped.value),
-        }).toEqual({ kind: samples.kind, value: sample.value });
+        expect(mapRunnerOperation(name as RunnerOperationEventType, sample.body)).toEqual({
+          kind: samples.kind,
+          value: sample.value,
+        });
       }
     });
   }

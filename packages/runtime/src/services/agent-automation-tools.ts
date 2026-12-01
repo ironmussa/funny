@@ -12,6 +12,7 @@
  * `threadId` comes from the spawn's grant, never from the model.
  */
 import type { Automation } from '@funny/shared';
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
@@ -104,7 +105,7 @@ export function automationToolDefinitions(
   const { threadId } = ctx;
 
   const ask = async (
-    type: string,
+    type: DataOperationName,
     payload: AutomationToolPayload,
     fallback: string,
   ): Promise<{ response: any; error: AgentToolResult | null }> => {

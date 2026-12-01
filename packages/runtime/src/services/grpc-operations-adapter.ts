@@ -1,96 +1,24 @@
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import { waitFor } from '@funny/shared/async';
+import {
+  dataOperationNamed,
+  dataOperationOfKind,
+  toWireOperation,
+  wireValueOf,
+  type DataOperationName,
+} from '@funny/shared/runner-data-operations';
 import { FailureCode } from '@funny/shared/runner-v2/common';
 import { nanoid } from 'nanoid';
 
 import { log } from '../lib/logger.js';
-import { isBigInt, isBoolean, isNumber, isObject, isString } from '../lib/value-guards.js';
 import { GrpcOperationOutbox } from './grpc-operation-outbox.js';
 import type { RunnerGrpcWireMessage } from './grpc-runner-client.js';
 
 const OPERATION_TIMEOUT_MS = 15_000;
 const CONNECTION_TIMEOUT_MS = 30_000;
 
-export const RUNNER_OPERATION_EVENT_TYPES = [
-  'data:get_thread',
-  'data:get_thread_by_external_request_id',
-  'data:get_thread_by_session_id',
-  'data:get_thread_with_messages',
-  'data:get_thread_messages',
-  'data:get_tool_call',
-  'data:find_tool_call',
-  'data:insert_message',
-  'data:insert_tool_call',
-  'data:update_thread',
-  'data:update_message',
-  'data:update_tool_call_output',
-  'data:save_thread_event',
-  'data:create_pending_permission_request',
-  'data:resolve_pending_permission_request',
-  'data:expire_pending_permission_request',
-  'data:insert_comment',
-  'data:delete_messages_after',
-  'data:search_threads',
-  'data:find_last_unanswered_interactive_tool_call',
-  'data:get_project',
-  'data:get_startup_command',
-  'data:get_agent_template',
-  'data:list_projects',
-  'data:list_project_threads',
-  'data:resolve_project_path',
-  'data:create_project',
-  'data:create_thread',
-  'data:delete_thread',
-  'data:enqueue_message',
-  'data:dequeue_message',
-  'data:peek_message',
-  'data:queue_count',
-  'data:list_queue',
-  'data:cancel_queued_message',
-  'data:update_queued_message',
-  'data:get_profile',
-  'data:get_provider_key',
-  'data:get_github_token',
-  'data:get_github_app_token',
-  'data:get_project_secrets',
-  'data:get_minimax_api_key',
-  'data:update_profile',
-  'data:resolve_agent_execution_profile',
-  'data:get_builtin_providers',
-  'data:set_builtin_providers',
-  'data:mark_and_list_stale_threads',
-  'data:watcher_insert',
-  'data:watcher_get',
-  'data:watcher_get_live_by_thread_key',
-  'data:watcher_list_pending',
-  'data:watcher_list_due',
-  'data:watcher_list_by_user',
-  'data:watcher_update',
-  'data:watcher_delete_by_thread',
-  'data:job_insert',
-  'data:job_get',
-  'data:job_list_running',
-  'data:job_list_by_user',
-  'data:job_update',
-  'data:job_delete_by_thread',
-  'data:create_permission_rule',
-  'data:find_permission_rule',
-  'data:list_permission_rules',
-  'data:activity_start',
-  'data:activity_update',
-  'data:activity_reconcile',
-  'data:factory_list_runs',
-  'data:factory_control_run',
-  'data:factory_request_approval',
-  'data:factory_get_run',
-  'data:automation_list',
-  'data:automation_create',
-  'data:automation_update',
-  'data:automation_delete',
-  'data:automation_trigger',
-] as const;
-
-export type RunnerOperationEventType = (typeof RUNNER_OPERATION_EVENT_TYPES)[number];
+/** A `data:x` operation of the runner data operation catalog. */
+export type RunnerOperationEventType = DataOperationName;
 
 /**
  * What a runner operation resolves with: the JSON form of the server's answer
@@ -132,357 +60,21 @@ export interface GrpcOperationSender {
   send(name: 'operations', message: RunnerGrpcWireMessage): boolean;
 }
 
-function normalizeProtobufString(value: string): string {
-  let normalized = '';
-  let unchangedStart = 0;
-  let changed = false;
-
-  for (let index = 0; index < value.length; index += 1) {
-    const codeUnit = value.charCodeAt(index);
-    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
-      const nextCodeUnit = value.charCodeAt(index + 1);
-      if (nextCodeUnit >= 0xdc00 && nextCodeUnit <= 0xdfff) {
-        index += 1;
-        continue;
-      }
-    } else if (codeUnit < 0xdc00 || codeUnit > 0xdfff) {
-      continue;
-    }
-
-    normalized += `${value.slice(unchangedStart, index)}\uFFFD`;
-    unchangedStart = index + 1;
-    changed = true;
-  }
-
-  return changed ? normalized + value.slice(unchangedStart) : value;
-}
-
-/**
- * Parses a JS value into protobuf JSON: dates become ISO strings, bigints
- * decimal strings, non-finite numbers `null`, lone surrogates U+FFFD, and
- * `undefined` (or any other non-JSON value) is dropped.
- */
-function normalizeProtobufJson<Value>(value: Value): JsonValue | undefined {
-  if (value === undefined) return undefined;
-  if (value === null || isBoolean(value)) return value;
-  if (isString(value)) return normalizeProtobufString(value);
-  if (isNumber(value)) return Number.isFinite(value) ? value : null;
-  if (isBigInt(value)) return String(value);
-  if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.map((item) => normalizeProtobufJson(item) ?? null);
-  if (isObject(value)) return normalizeProtobufObject(value);
-  return undefined;
-}
-
-function normalizeProtobufObject<Value extends object>(value: Value): JsonObject {
-  return Object.fromEntries(
-    Object.entries(value).flatMap(([key, item]) => {
-      const json = normalizeProtobufJson(item);
-      return json === undefined ? [] : [[key, json] as const];
-    }),
-  );
-}
-
-function isJsonObject(value: JsonValue | undefined): value is JsonObject {
-  return isObject(value) && !Array.isArray(value);
-}
-
-export function normalizeRunnerOperationValue<Value extends object>(
-  kind: string,
-  value: Value,
-): JsonObject {
-  const normalized = normalizeProtobufObject(value);
-  switch (kind) {
-    case 'insertMessage': {
-      const imagesJson = normalized.imagesJson ?? normalized.images;
-      return normalizeProtobufObject({
-        threadId: normalized.threadId,
-        role: normalized.role,
-        content: normalized.content,
-        imagesJson: imagesJson ?? undefined,
-        model: normalized.model ?? undefined,
-        permissionMode: normalized.permissionMode ?? undefined,
-        effort: normalized.effort ?? undefined,
-        author: normalized.author ?? undefined,
-        timestamp: normalized.timestamp ?? undefined,
-      });
-    }
-    case 'createPermissionRule':
-      return normalizeProtobufObject({
-        projectPath: normalized.projectPath,
-        toolName: normalized.toolName,
-        pattern: normalized.pattern ?? undefined,
-        decision: normalized.decision,
-      });
-    case 'findPermissionRule':
-      return normalizeProtobufObject({
-        projectPath: normalized.projectPath,
-        toolName: normalized.toolName,
-        toolInput: normalized.toolInput ?? undefined,
-      });
-    case 'listPermissionRules':
-      return normalizeProtobufObject({
-        projectPath: normalized.projectPath ?? undefined,
-      });
-    default:
-      return normalized;
-  }
-}
-
-const persistentMutations = new Set([
-  'insertMessage',
-  'insertToolCall',
-  'updateThread',
-  'updateMessage',
-  'updateToolCallOutput',
-  'saveThreadEvent',
-  'createPendingPermission',
-  'resolvePendingPermission',
-  'expirePendingPermission',
-  'insertComment',
-  'deleteMessagesAfter',
-  'createProject',
-  'createThread',
-  'deleteThread',
-  'enqueueMessage',
-  'dequeueMessage',
-  'cancelQueuedMessage',
-  'updateQueuedMessage',
-  'updateProfile',
-  'setBuiltinProviders',
-  'watcherInsert',
-  'watcherUpdate',
-  'watcherDeleteByThread',
-  'jobInsert',
-  'jobUpdate',
-  'jobDeleteByThread',
-  'createPermissionRule',
-  'activityStart',
-  'activityUpdate',
-  'activityReconcile',
-]);
-
-type OperationValueMapper = (input: JsonObject, payload: JsonObject) => JsonObject;
-type OperationMapping = readonly [kind: string, toValue: OperationValueMapper];
-
-const asInput: OperationValueMapper = (input) => input;
-const asPayload: OperationValueMapper = (_input, payload) => payload;
-const noValue: OperationValueMapper = () => ({});
-const inputThreadId: OperationValueMapper = (input) => ({ threadId: input.threadId });
-const inputProjectId: OperationValueMapper = (input) => ({ projectId: input.projectId });
-const payloadThreadId: OperationValueMapper = (_input, payload) => ({
-  threadId: payload.threadId,
-});
-
-const OPERATION_MAPPINGS: Record<RunnerOperationEventType, OperationMapping> = {
-  'data:get_thread': ['getThread', inputThreadId],
-  'data:get_thread_by_external_request_id': [
-    'getThreadByExternalRequestId',
-    (input) => ({ externalRequestId: input.externalRequestId }),
-  ],
-  'data:get_thread_by_session_id': [
-    'getThreadByProviderSessionId',
-    (input) => ({ providerSessionId: input.sessionId }),
-  ],
-  'data:get_thread_with_messages': ['getThreadWithMessages', asInput],
-  'data:get_thread_messages': [
-    'getThreadMessages',
-    (input) => ({ ...input, direction: input.direction === 'after' ? 2 : 1 }),
-  ],
-  'data:get_tool_call': ['getToolCall', (input) => ({ toolCallId: input.toolCallId })],
-  'data:find_tool_call': ['findToolCall', asPayload],
-  'data:insert_message': ['insertMessage', asPayload],
-  'data:insert_tool_call': ['insertToolCall', asPayload],
-  'data:update_thread': [
-    'updateThread',
-    (_input, payload) => ({ threadId: payload.threadId, updates: payload.updates }),
-  ],
-  'data:update_message': ['updateMessage', asPayload],
-  'data:update_tool_call_output': ['updateToolCallOutput', asPayload],
-  'data:save_thread_event': ['saveThreadEvent', asPayload],
-  'data:create_pending_permission_request': [
-    'createPendingPermission',
-    (_input, payload) => ({ permission: payload }),
-  ],
-  'data:resolve_pending_permission_request': [
-    'resolvePendingPermission',
-    (_input, payload) => ({ permissionRequestId: payload.requestId, decision: payload.decision }),
-  ],
-  'data:expire_pending_permission_request': [
-    'expirePendingPermission',
-    (_input, payload) => ({ permissionRequestId: payload.requestId }),
-  ],
-  'data:insert_comment': ['insertComment', asPayload],
-  'data:delete_messages_after': ['deleteMessagesAfter', asPayload],
-  'data:search_threads': ['searchThreads', asInput],
-  'data:find_last_unanswered_interactive_tool_call': [
-    'findLastUnansweredInteractiveToolCall',
-    inputThreadId,
-  ],
-  'data:get_project': ['getProject', inputProjectId],
-  'data:get_startup_command': [
-    'getStartupCommand',
-    (input) => ({ commandId: input.cmdId, projectId: input.projectId }),
-  ],
-  'data:get_agent_template': ['getAgentTemplate', (input) => ({ templateId: input.templateId })],
-  'data:list_projects': ['listProjects', noValue],
-  'data:list_project_threads': ['listProjectThreads', inputProjectId],
-  'data:resolve_project_path': ['resolveProjectPath', inputProjectId],
-  'data:create_project': [
-    'createProject',
-    (input) => ({ name: input.name, path: input.path, organizationId: input.orgId }),
-  ],
-  'data:create_thread': ['createThread', (_input, payload) => ({ thread: payload })],
-  'data:delete_thread': ['deleteThread', inputThreadId],
-  'data:enqueue_message': [
-    'enqueueMessage',
-    (input, payload) => ({ threadId: input.threadId, message: payload }),
-  ],
-  'data:dequeue_message': ['dequeueMessage', inputThreadId],
-  'data:peek_message': ['peekMessage', inputThreadId],
-  'data:queue_count': ['queueCount', inputThreadId],
-  'data:list_queue': ['listQueue', inputThreadId],
-  'data:cancel_queued_message': [
-    'cancelQueuedMessage',
-    (input) => ({ messageId: input.messageId }),
-  ],
-  'data:update_queued_message': [
-    'updateQueuedMessage',
-    (input) => ({ messageId: input.messageId, content: input.content }),
-  ],
-  'data:get_profile': ['getProfile', noValue],
-  'data:get_provider_key': ['getProviderKey', (input) => ({ provider: input.provider })],
-  'data:get_github_token': ['getGithubToken', (input) => ({ projectId: input.projectId ?? '' })],
-  'data:get_github_app_token': ['getGithubAppToken', inputThreadId],
-  'data:get_project_secrets': ['getProjectSecrets', inputThreadId],
-  'data:get_minimax_api_key': ['getMinimaxApiKey', noValue],
-  'data:update_profile': ['updateProfile', (_input, payload) => ({ updates: payload })],
-  'data:resolve_agent_execution_profile': ['resolveAgentExecutionProfile', inputProjectId],
-  'data:get_builtin_providers': ['getBuiltinProviders', noValue],
-  'data:set_builtin_providers': ['setBuiltinProviders', (input) => ({ active: input.active })],
-  'data:mark_and_list_stale_threads': ['markAndListStaleThreads', noValue],
-  'data:watcher_insert': [
-    'watcherInsert',
-    (_input, payload) => ({ threadId: payload.threadId, watcher: payload.row }),
-  ],
-  'data:watcher_get': ['watcherGet', (_input, payload) => ({ watcherId: payload.id })],
-  'data:watcher_get_live_by_thread_key': ['watcherGetLiveByThreadKey', asPayload],
-  'data:watcher_list_pending': ['watcherListPending', noValue],
-  'data:watcher_list_due': [
-    'watcherListDue',
-    (_input, payload) => ({ nowMs: String(payload.now) }),
-  ],
-  'data:watcher_list_by_user': ['watcherListByUser', noValue],
-  'data:watcher_update': [
-    'watcherUpdate',
-    (_input, payload) => {
-      const value: JsonObject = { watcherId: payload.id, patch: payload.patch };
-      if (payload.expectedNextWakeAt !== undefined) {
-        value.expectedNextWakeAtMs = String(payload.expectedNextWakeAt);
-      }
-      return value;
-    },
-  ],
-  'data:watcher_delete_by_thread': ['watcherDeleteByThread', payloadThreadId],
-  'data:job_insert': [
-    'jobInsert',
-    (_input, payload) => ({ threadId: payload.threadId, job: payload.row }),
-  ],
-  'data:job_get': ['jobGet', (_input, payload) => ({ jobId: payload.id })],
-  'data:job_list_running': ['jobListRunning', noValue],
-  'data:job_list_by_user': ['jobListByUser', noValue],
-  'data:job_update': [
-    'jobUpdate',
-    (_input, payload) => ({ jobId: payload.id, patch: payload.patch }),
-  ],
-  'data:job_delete_by_thread': ['jobDeleteByThread', payloadThreadId],
-  'data:create_permission_rule': ['createPermissionRule', asPayload],
-  'data:find_permission_rule': ['findPermissionRule', asPayload],
-  'data:list_permission_rules': ['listPermissionRules', asPayload],
-  'data:factory_list_runs': ['factoryListRuns', inputThreadId],
-  'data:factory_control_run': [
-    'factoryControlRun',
-    (input) => {
-      const value: JsonObject = {
-        threadId: input.threadId,
-        runId: input.runId,
-        action: input.action,
-      };
-      // Only a hold carries a reason; proto3 reads a missing one as empty.
-      if (input.reason) value.reason = input.reason;
-      return value;
-    },
-  ],
-  'data:factory_request_approval': [
-    'factoryRequestApproval',
-    (input) => ({ threadId: input.threadId, runId: input.runId }),
-  ],
-  'data:factory_get_run': [
-    'factoryGetRun',
-    (input) => ({ threadId: input.threadId, runId: input.runId }),
-  ],
-  'data:automation_list': ['automationList', inputThreadId],
-  'data:automation_create': [
-    'automationCreate',
-    (input) => {
-      const value: JsonObject = {
-        threadId: input.threadId,
-        name: input.name,
-        prompt: input.prompt,
-        schedule: input.schedule,
-      };
-      if (input.model !== undefined) value.model = input.model;
-      if (input.permissionMode !== undefined) value.permissionMode = input.permissionMode;
-      return value;
-    },
-  ],
-  'data:automation_update': [
-    'automationUpdate',
-    (input) => ({
-      threadId: input.threadId,
-      automationId: input.automationId,
-      patch: input.patch,
-    }),
-  ],
-  'data:automation_delete': [
-    'automationDelete',
-    (input) => ({ threadId: input.threadId, automationId: input.automationId }),
-  ],
-  'data:automation_trigger': [
-    'automationTrigger',
-    (input) => ({ threadId: input.threadId, automationId: input.automationId }),
-  ],
-  'data:activity_start': ['activityStart', (_input, payload) => ({ activity: payload })],
-  'data:activity_update': [
-    'activityUpdate',
-    (_input, payload) => ({ activityId: payload.id, patch: payload.patch }),
-  ],
-  'data:activity_reconcile': [
-    'activityReconcile',
-    (_input, payload) => ({ liveActivityIds: payload.liveIds ?? [] }),
-  ],
-};
-
 /** A runner.v2 operation: the `OperationsRequest` field name and its value. */
 export interface RunnerOperation {
   kind: string;
   value: JsonObject;
 }
 
+/**
+ * What the runner sends for a caller's `body`: the mapping the operation
+ * declares in the catalog, as protobuf JSON.
+ */
 export function mapRunnerOperation<Body extends object>(
   eventType: RunnerOperationEventType,
   body: Body,
 ): RunnerOperation {
-  const [kind, toValue] = OPERATION_MAPPINGS[eventType];
-  const input = normalizeProtobufObject(body);
-  return { kind, value: toValue(input, operationPayload(input)) };
-}
-
-/** Most `data:*` bodies carry their fields under `payload`; the rest carry them inline. */
-function operationPayload(input: JsonObject): JsonObject {
-  const payload = input.payload;
-  if (payload === undefined || payload === null) return input;
-  return isJsonObject(payload) ? payload : {};
+  return toWireOperation(eventType, body);
 }
 
 export function mapRunnerOperationOutcome(
@@ -503,23 +95,12 @@ export function mapRunnerOperationOutcome(
   return { success: true };
 }
 
+/** What a caller reads when the server answers NOT_FOUND to a lookup. */
 function missingOperationResult(kind: string): RunnerOperationOutcome | undefined {
-  if (
-    kind === 'getThread' ||
-    kind === 'getThreadByExternalRequestId' ||
-    kind === 'getThreadByProviderSessionId' ||
-    kind === 'getThreadWithMessages'
-  ) {
-    return { type: 'data:get_thread_response', thread: null };
-  }
-  if (kind === 'getToolCall' || kind === 'findToolCall') {
-    return { type: 'data:get_tool_call_response', toolCall: null };
-  }
+  const notFound = dataOperationOfKind(kind)?.notFound;
+  if (notFound === 'thread') return { type: 'data:get_thread_response', thread: null };
+  if (notFound === 'toolCall') return { type: 'data:get_tool_call_response', toolCall: null };
   return undefined;
-}
-
-function isRunnerOperationEventType(value: string): value is RunnerOperationEventType {
-  return RUNNER_OPERATION_EVENT_TYPES.some((type) => type === value);
 }
 
 /** Anti-corruption layer for application operations over runner.v2 protobuf. */
@@ -533,17 +114,13 @@ export class GrpcOperationsAdapter {
     private readonly outbox: GrpcOperationOutbox = new GrpcOperationOutbox(),
   ) {}
 
-  request<Body extends object>(eventType: string, input: Body): Promise<any> {
-    if (!isRunnerOperationEventType(eventType)) {
-      throw new Error(`Unsupported gRPC runner operation: ${eventType}`);
-    }
-    const mapped = mapRunnerOperation(eventType, input);
-    const operation = {
-      ...mapped,
-      value: normalizeRunnerOperationValue(mapped.kind, mapped.value),
-    };
+  request<Body extends object>(eventType: RunnerOperationEventType, input: Body): Promise<any> {
+    // A caller outside the type checker (a test double, a stale build) still gets a clear error.
+    const declared = dataOperationNamed(eventType);
+    if (!declared) throw new Error(`Unsupported gRPC runner operation: ${String(eventType)}`);
+    const operation = mapRunnerOperation(eventType, input);
     const correlationId = nanoid();
-    const idempotencyKey = persistentMutations.has(operation.kind) ? nanoid() : undefined;
+    const idempotencyKey = declared.persistent ? nanoid() : undefined;
     if (idempotencyKey) {
       this.outbox.enqueue({
         idempotencyKey,
@@ -614,7 +191,7 @@ export class GrpcOperationsAdapter {
       if (liveKeys.has(item.idempotencyKey)) continue;
       try {
         // SAFETY: the outbox holds only the operation values `request` enqueued,
-        // which `normalizeRunnerOperationValue` returned as JSON objects.
+        // which `mapRunnerOperation` returned as JSON objects.
         const payload = item.payload as JsonObject;
         this.send(nanoid(), item.operationKind, payload, item.idempotencyKey);
       } catch (error) {
@@ -671,7 +248,7 @@ export class GrpcOperationsAdapter {
         deadline: new Date(Date.now() + OPERATION_TIMEOUT_MS).toISOString(),
         ...(idempotencyKey ? { idempotencyKey } : undefined),
       },
-      [kind]: normalizeRunnerOperationValue(kind, value),
+      [kind]: wireValueOf(kind, value),
     });
     if (sent) {
       const pending = this.pending.get(correlationId);

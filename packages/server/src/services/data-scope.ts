@@ -12,153 +12,62 @@
  * write another project's threads/messages/queues, even when both belong to the
  * same user.
  *
- * Every `data:*` type MUST have an entry in `DATA_SCOPE_RULES`; unknown types
- * are refused (fail closed). A test enumerates the handler's `case` labels so a
- * new data type cannot ship without a rule.
+ * Every `data:*` operation declares its scope rule, and whether a sandbox
+ * runner may send it, in its entry of the runner data operation catalog
+ * (`@funny/shared/runner-data-operations`): an operation without a rule does
+ * not compile, and a type that is not an operation is refused (fail closed).
+ * What needs the database stays here, keyed by the catalog's names: the
+ * indirect thread references and the filters of the `list` operations.
  */
 
+import {
+  DATA_OPERATIONS,
+  isDataOperationName,
+  type DataOperationName,
+  type DataScopeRule,
+  type ListOperationName,
+} from '@funny/shared/runner-data-operations';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { db } from '../db/index.js';
 import * as schema from '../db/schema.js';
+import { isString } from '../lib/value-guards.js';
 import {
   canRunnerAccessProject,
   canRunnerServeProjectless,
   sandboxThreadOfRunner,
 } from './runner-scope.js';
 
-/**
- * - `refs`: the request references threads/projects/messages/…; each one must
- *   resolve to a project the runner may access (projectless → general only).
- * - `projectless`: creates projectless state (local project, scratch) — general
- *   runners only.
- * - `user`: user-level settings/credentials every runner of the user needs to
- *   behave identically (providers, profile, permission rules…). Still checked
- *   for any explicit project/thread reference.
- * - `list`: returns a collection; allowed, but the response is filtered down to
- *   accessible projects by `filterDataResponse`.
- */
-export type DataScopeRule = 'refs' | 'projectless' | 'user' | 'list';
+export type { DataScopeRule };
+
+/** The names of the operations a sandbox runner is `rule` for. */
+function operationsWhereSandboxIs(rule: 'only' | 'never'): ReadonlySet<DataOperationName> {
+  return new Set(
+    DATA_OPERATIONS.filter((operation) => operation.sandbox === rule).map(
+      (operation) => operation.name,
+    ),
+  );
+}
 
 /** Types only a sandbox runner may send, and only about its own thread (`refs`). */
-const SANDBOX_ONLY_TYPES = new Set(['data:get_github_app_token']);
-
-/** `data:*` message type → the scope rule its data is checked against. */
-interface DataScopeRules {
-  [type: string]: DataScopeRule;
-}
+const SANDBOX_ONLY_TYPES = operationsWhereSandboxIs('only');
 
 /**
  * Types a sandbox runner may never send, even about its own thread: what runs
  * in a sandbox is readable and steerable by others, so it does not control the
- * owner's issue factory (factory-agent-tools).
+ * owner's issue factory or automations (factory-agent-tools).
  */
-const NEVER_FROM_SANDBOX_TYPES = new Set([
-  'data:factory_list_runs',
-  'data:factory_control_run',
-  'data:factory_request_approval',
-  'data:factory_get_run',
-  'data:automation_list',
-  'data:automation_create',
-  'data:automation_update',
-  'data:automation_delete',
-  'data:automation_trigger',
-]);
+const NEVER_FROM_SANDBOX_TYPES = operationsWhereSandboxIs('never');
 
-export const DATA_SCOPE_RULES: DataScopeRules = {
-  'data:insert_message': 'refs',
-  'data:insert_tool_call': 'refs',
-  'data:update_thread': 'refs',
-  'data:create_pending_permission_request': 'refs',
-  'data:resolve_pending_permission_request': 'refs',
-  'data:expire_pending_permission_request': 'refs',
-  'data:update_message': 'refs',
-  'data:delete_messages_after': 'refs',
-  'data:insert_comment': 'refs',
-  'data:update_tool_call_output': 'refs',
-  'data:get_thread': 'refs',
-  'data:get_thread_by_external_request_id': 'refs',
-  'data:get_thread_by_session_id': 'refs',
-  'data:get_thread_with_messages': 'refs',
-  'data:get_thread_messages': 'refs',
-  'data:get_tool_call': 'refs',
-  'data:find_tool_call': 'refs',
-  'data:find_last_unanswered_interactive_tool_call': 'refs',
-  'data:get_project': 'refs',
-  'data:get_startup_command': 'refs',
-  'data:list_project_threads': 'refs',
-  'data:resolve_project_path': 'refs',
-  'data:create_thread': 'refs',
-  'data:delete_thread': 'refs',
-  'data:enqueue_message': 'refs',
-  'data:dequeue_message': 'refs',
-  'data:peek_message': 'refs',
-  'data:queue_count': 'refs',
-  'data:list_queue': 'refs',
-  'data:cancel_queued_message': 'refs',
-  'data:update_queued_message': 'refs',
-  'data:save_thread_event': 'refs',
-  'data:resolve_agent_execution_profile': 'refs',
-  'data:watcher_insert': 'refs',
-  'data:watcher_get': 'refs',
-  'data:watcher_get_live_by_thread_key': 'refs',
-  'data:watcher_update': 'refs',
-  'data:watcher_delete_by_thread': 'refs',
-  'data:job_insert': 'refs',
-  'data:job_get': 'refs',
-  'data:job_update': 'refs',
-  'data:job_delete_by_thread': 'refs',
-  // An activity with neither a thread nor a project is projectless work
-  // (see `isProjectlessWork`).
-  'data:activity_start': 'refs',
+/** `data:*` operation → the scope rule its requests are checked against. */
+type DataScopeRules = { readonly [Name in DataOperationName]: DataScopeRule };
 
-  'data:create_project': 'projectless',
-
-  'data:get_agent_template': 'user',
-  'data:get_profile': 'user',
-  'data:get_provider_key': 'user',
-  'data:get_github_token': 'user',
-  // Only a sandbox runner, for its own thread (see `assertRunnerDataScope`).
-  'data:get_github_app_token': 'refs',
-  // The issue factory from a thread's agent (factory-agent-tools). `refs` ties
-  // the message to a thread this runner serves; the handler takes the actor and
-  // the project from that thread. Never from a sandbox runner.
-  'data:factory_list_runs': 'refs',
-  'data:factory_control_run': 'refs',
-  'data:factory_request_approval': 'refs',
-  'data:factory_get_run': 'refs',
-  // Automations from a thread's agent (automation-agent-tools). `refs` ties
-  // the message to a thread this runner serves; the handler takes the actor and
-  // the project from that thread. Never from a sandbox runner.
-  'data:automation_list': 'refs',
-  'data:automation_create': 'refs',
-  'data:automation_update': 'refs',
-  'data:automation_delete': 'refs',
-  'data:automation_trigger': 'refs',
-  // The handler adds the owner check `refs` does not make (project-secrets).
-  'data:get_project_secrets': 'refs',
-  'data:get_minimax_api_key': 'user',
-  'data:update_profile': 'user',
-  'data:get_builtin_providers': 'user',
-  'data:set_builtin_providers': 'user',
-  'data:mark_and_list_stale_threads': 'user',
-  'data:create_permission_rule': 'user',
-  'data:find_permission_rule': 'user',
-  'data:list_permission_rules': 'user',
-  // Only the row's own runner can write it (compare-and-set on runner_id).
-  'data:activity_update': 'user',
-  // Touches only the calling runner's rows.
-  'data:activity_reconcile': 'user',
-
-  'data:list_projects': 'list',
-  'data:search_threads': 'list',
-  'data:watcher_list_pending': 'list',
-  'data:watcher_list_due': 'list',
-  'data:watcher_list_by_user': 'list',
-  'data:job_list_running': 'list',
-  'data:job_list_by_user': 'list',
-};
+// SAFETY: one entry per catalog operation, keyed by its name, so the record has
+// exactly the operation names (which are unique: the catalog refuses a duplicate).
+export const DATA_SCOPE_RULES = Object.fromEntries(
+  DATA_OPERATIONS.map((operation) => [operation.name, operation.scope]),
+) as DataScopeRules;
 
 // thread → owner/project never changes after creation, so it is safe to memoize.
 const THREAD_CACHE_MAX = 5_000;
@@ -322,8 +231,9 @@ const threadByPermissionRequestId: IndirectThreadRef = {
 /**
  * Data types whose thread is referenced indirectly (through another entity).
  * A Map, not an object literal, so prototype keys (`toString`, …) never match.
+ * Keyed by catalog name: a misspelled operation does not compile.
  */
-const INDIRECT_THREAD_REFS = new Map<string, IndirectThreadRef>([
+const INDIRECT_THREAD_REFS = new Map<DataOperationName, IndirectThreadRef>([
   ['data:get_thread_by_external_request_id', threadByExternalRequestId],
   ['data:get_thread_by_session_id', threadBySessionId],
   ['data:update_message', threadByMessageId],
@@ -401,9 +311,11 @@ export async function assertRunnerDataScope(
   data: any,
 ): Promise<DataScopeDecision> {
   const type = data?.type;
-  // Own keys only: a prototype name like `toString` must not count as a rule.
-  const rule = Object.hasOwn(DATA_SCOPE_RULES, type) ? DATA_SCOPE_RULES[type] : undefined;
-  if (!rule) return { ok: false, reason: `no scope rule for ${String(type)}` };
+  // Declared operations only: a prototype name like `toString` is not one.
+  if (!isString(type) || !isDataOperationName(type)) {
+    return { ok: false, reason: `no scope rule for ${String(type)}` };
+  }
+  const rule = DATA_SCOPE_RULES[type];
 
   // Projectless work (a scratch thread, a clone) is served only by general runners.
   const effectiveRule = isProjectlessWork(type, data) ? 'projectless' : rule;
@@ -438,7 +350,7 @@ async function refsScope(runnerId: string, data: any): Promise<DataScopeDecision
  * Work that names no project: a scratch thread being created, or an activity
  * started with neither a thread nor a project (a clone).
  */
-function isProjectlessWork(type: string, data: any): boolean {
+function isProjectlessWork(type: DataOperationName, data: any): boolean {
   const projectId =
     nonEmptyString.parse(data?.payload?.projectId) ?? nonEmptyString.parse(data?.projectId);
   if (type === 'data:create_thread') return !projectId;
@@ -453,7 +365,7 @@ function isProjectlessWork(type: string, data: any): boolean {
  */
 async function sandboxDataScope(
   boundThread: string,
-  type: string,
+  type: DataOperationName,
   rule: DataScopeRule,
   data: any,
 ): Promise<DataScopeDecision> {
@@ -479,7 +391,7 @@ async function sandboxDataScope(
  * is the agent's too and, through steer sharing, a sharee's. Sandbox git goes
  * through the server's git broker instead. Overwriting the token is refused too.
  */
-function touchesGithubSecret(type: string, data: any): boolean {
+function touchesGithubSecret(type: DataOperationName, data: any): boolean {
   if (type === 'data:get_github_token') return true;
   if (type === 'data:get_provider_key') return data?.provider === 'github';
   if (type === 'data:update_profile') return data?.payload?.githubToken !== undefined;
@@ -505,9 +417,65 @@ async function sandboxRefsScope(boundThread: string, data: any): Promise<DataSco
   return { ok: true };
 }
 
+/** Which items of a collection response a runner may be given. */
+interface ListAccess {
+  allowProject(projectId: string | null | undefined): Promise<boolean>;
+  /** A row without a string thread id is dropped (an empty id is still looked up). */
+  allowThread(threadId: string | undefined): Promise<boolean>;
+}
+
+/** Returns `response` with the items of its collection the runner may not be given dropped. */
+type ListFilter = (response: any, access: ListAccess) => Promise<any>;
+
+async function filterBy<T>(items: T[] | undefined, keep: (item: T) => Promise<boolean>) {
+  if (!Array.isArray(items)) return items;
+  const out: T[] = [];
+  for (const item of items) if (await keep(item)) out.push(item);
+  return out;
+}
+
+const filterWatchers: ListFilter = async (response, { allowThread }) => ({
+  ...response,
+  watchers: await filterBy(response.watchers, (w: any) =>
+    allowThread(threadIdOf.parse(w?.threadId)),
+  ),
+});
+
+const filterJobs: ListFilter = async (response, { allowThread }) => ({
+  ...response,
+  jobs: await filterBy(response.jobs, (j: any) => allowThread(threadIdOf.parse(j?.threadId))),
+});
+
+/**
+ * How each `list` operation's answer is cut down to the runner's projects. One
+ * filter per operation the catalog declares with `scope: 'list'`: a new list
+ * operation without a filter does not compile, so it cannot be served unfiltered.
+ */
+const LIST_FILTERS = {
+  'data:list_projects': async (response, { allowProject }) => ({
+    ...response,
+    projects: await filterBy(response.projects, (p: any) => allowProject(p?.id)),
+  }),
+  'data:search_threads': async (response, { allowThread }) => ({
+    ...response,
+    results: await filterBy(response.results, (r: any) =>
+      allowThread(threadIdOf.parse(r?.threadId)),
+    ),
+  }),
+  'data:watcher_list_pending': filterWatchers,
+  'data:watcher_list_due': filterWatchers,
+  'data:watcher_list_by_user': filterWatchers,
+  'data:job_list_running': filterJobs,
+  'data:job_list_by_user': filterJobs,
+} satisfies { readonly [Name in ListOperationName]: ListFilter };
+
+function isListOperation(type: string): type is ListOperationName {
+  return Object.hasOwn(LIST_FILTERS, type);
+}
+
 /** Drop items of other projects from collection responses (`list` rule). */
 export async function filterDataResponse(runnerId: string, type: string, response: any) {
-  if (DATA_SCOPE_RULES[type] !== 'list' || !response) return response;
+  if (!isListOperation(type) || !response) return response;
 
   const boundThread = await sandboxThreadOfRunner(runnerId);
   const projectAllowed = new Map<string, boolean>();
@@ -520,49 +488,11 @@ export async function filterDataResponse(runnerId: string, type: string, respons
     }
     return projectAllowed.get(projectId)!;
   };
-  // A row without a string thread id is dropped (an empty id is still looked up).
   const allowThread = async (threadId: string | undefined) =>
     threadId !== undefined &&
     (boundThread ? threadId === boundThread : allowProject(await projectOfThread(threadId)));
 
-  const filterBy = async <T>(items: T[] | undefined, keep: (item: T) => Promise<boolean>) => {
-    if (!Array.isArray(items)) return items;
-    const out: T[] = [];
-    for (const item of items) if (await keep(item)) out.push(item);
-    return out;
-  };
-
-  switch (type) {
-    case 'data:list_projects':
-      return {
-        ...response,
-        projects: await filterBy(response.projects, (p: any) => allowProject(p?.id)),
-      };
-    case 'data:search_threads':
-      return {
-        ...response,
-        results: await filterBy(response.results, (r: any) =>
-          allowThread(threadIdOf.parse(r?.threadId)),
-        ),
-      };
-    case 'data:watcher_list_pending':
-    case 'data:watcher_list_due':
-    case 'data:watcher_list_by_user':
-      return {
-        ...response,
-        watchers: await filterBy(response.watchers, (w: any) =>
-          allowThread(threadIdOf.parse(w?.threadId)),
-        ),
-      };
-    case 'data:job_list_running':
-    case 'data:job_list_by_user':
-      return {
-        ...response,
-        jobs: await filterBy(response.jobs, (j: any) => allowThread(threadIdOf.parse(j?.threadId))),
-      };
-    default:
-      return response;
-  }
+  return LIST_FILTERS[type](response, { allowProject, allowThread });
 }
 
 /** Test helper. */

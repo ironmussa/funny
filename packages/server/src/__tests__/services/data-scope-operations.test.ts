@@ -38,6 +38,8 @@ import {
 } from '../helpers/test-db.js';
 
 const OWNER = 'user-1';
+/** The rules by name, read as the plain strings the table below holds. */
+const RULES: { readonly [type: string]: string } = { ...DATA_SCOPE_RULES };
 const RUNNERS = ['general', 'elsewhere', 'sandboxOwn', 'sandboxOther'] as const;
 
 /** `'ok'`, or the reason the request is refused with. */
@@ -586,7 +588,7 @@ describe('data scope of every runner data operation', () => {
         const decision = await assertRunnerDataScope(runnerId, request);
         answers.push(decision.ok ? 'ok' : decision.reason);
       }
-      expect([DATA_SCOPE_RULES[type], ...answers]).toEqual([...(EXPECTED[type] ?? [])]);
+      expect([RULES[type], ...answers]).toEqual([...(EXPECTED[type] ?? [])]);
     });
   }
 

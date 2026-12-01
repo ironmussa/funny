@@ -1,8 +1,9 @@
 # Design
 
-## Decisiones a confirmar
+## Decisions confirmed
 
-Taken without asking; each one is argued under Decisions.
+The owner asked the implementer to take these decisions (2026-11-30). All eight stand as written
+below; what implementing them changed is listed under "Changed while applying".
 
 1. **The catalog lives in `@funny/shared`, mappers included** (D1, D3). Both directions of each
    operation's mapping (runner body → proto value, proto value → server request) sit in its entry,
@@ -45,6 +46,33 @@ Taken without asking; each one is argued under Decisions.
    `grpc-operations-legacy-mapping.test.ts` "maps every operation kind…") become one round-trip
    test over the catalog; their focused cases (proto3 defaults, the watcher due time, factory
    tools without a user, unknown and prototype-named operations, lookups) stay.
+
+### Changed while applying
+
+- **An entry writes its name once.** `input` describes the request's fields without `type`, and
+  `fromWire` returns those fields; `toDataRequest` adds `type: entry.name`. The example in D1 shows
+  the earlier form.
+- **No per-operation runner body type** (decision 5 said one would sit next to the schema).
+  `toWire` keeps today's signature, `(input, payload)` over the caller's body as protobuf JSON, so
+  each mapper is today's mapper moved, and the samples pin it. Typing 76 bodies means typing every
+  runner caller; it belongs with the typed runner outcomes (Open Questions).
+- **`wireFields`, a third mapper on four entries.** `insertMessage` and the three permission-rule
+  operations limit the value to the message's fields on EVERY send, a replayed outbox row
+  included (a row written before the limit existed still carries `images` or `userId`). That is
+  not `toWire`, which reads a caller's body, so the entry has an optional `wireFields`.
+- **The samples have a fourth form, `received`,** and live in `__tests__/samples.ts` (the file is
+  over the 1500-line source limit, which skips `__tests__`). `received` is the value after the real
+  protobuf encoding and proto-loader decoding: fields at their proto3 default are gone, a `Struct`
+  is in wire form, and a present `optional` field brings a `_field: 'field'` marker (proto-loader
+  with `oneofs: true`). Those markers reach the handlers today, inside the payloads built from the
+  whole value; the samples record it and step 2's schemas drop them.
+- **How a proto3 string is read** (D6, enforced in step 2). `id`: a string the operation cannot
+  work without (the row a write targets, the thread a command runs for), refused when absent or
+  empty. `text`: any other non-`optional` string, read as `''` when proto3 dropped it. Lookups use
+  `text`, so `get_project` for a scratch thread's empty project id still answers "none" instead
+  of becoming an error.
+- **The not-found rule stays keyed by response type** on the server (the sets are built from the
+  entries' `notFound`), so the answer for a given result is exactly today's.
 
 ## Context
 

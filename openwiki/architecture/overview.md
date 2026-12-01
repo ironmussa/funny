@@ -54,6 +54,38 @@ Both use cases share the registry and routing-cache ports, the `__default__` byp
 
 `scripts/fitness/check-module-boundaries.ts` (part of `bun run lint`) enforces the layering. `domain/` and `application/` must not import Hono, Drizzle, gRPC, the DB, server services, or `infrastructure/`. Code outside the module imports only `index.ts` or `composition.ts`. This is a scoped pilot. Other routes (`rewind`, delete cleanup, the proxied endpoints), list/detail queries, and the runtime are unchanged. It is not a CQRS or repository-wide folder migration. See [threads domain](../domain/threads-and-worktrees.md#thread-creation-flow) and [thread fork flow](../domain/threads-and-worktrees.md#thread-fork-flow).
 
+### Runner data operations (`@funny/shared/runner-data-operations`)
+
+A runner has no database: it asks the server for every read and write through 76 **data
+operations** (`data:get_thread`, `data:insert_message`, …) on the gRPC `operations` stream. Each one
+is declared once, as an entry of the catalog in `packages/shared/src/runner-data-operations/` (one
+file per group: threads, messages, permissions, projects, queue, profile, watchers and jobs,
+activities, factory, automations):
+
+| Field of an entry      | What reads it                                                                                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name` (`data:x`)      | runner callers (`sendRemoteData` takes a `DataOperationName`), the server's guards and handlers                                                         |
+| `kind`                 | the `OperationsRequest` oneof case it travels in (checked against the Buf-generated type)                                                               |
+| `scope`, `sandbox`     | `data-scope.ts`: `DATA_SCOPE_RULES`, `SANDBOX_ONLY_TYPES` and `NEVER_FROM_SANDBOX_TYPES` are derived from them                                          |
+| `persistent`           | the runner's outbox and the server's idempotency store                                                                                                  |
+| `notFound`             | which empty lookups the server answers NOT_FOUND, and what the runner reads that as                                                                     |
+| `toWire`, `wireFields` | the runner's `grpc-operations-adapter.ts` (caller's body → protobuf value)                                                                              |
+| `fromWire`             | the server's `grpc/operations-handler.ts` (decoded value → the `data:x` request; the user id comes from the authenticated runner, never from the value) |
+| `input`, `output`      | the shape of the request and of the handler's answer (`DataOperationHandlers` in `data-message-handler-types.ts`)                                       |
+
+The two adapters keep only transport (pending operations, deadlines, outbox, idempotency,
+failure codes). What needs the database stays on the server, keyed by the catalog's names: the
+ownership checks (`data-ownership.ts`), the indirect thread references and the response filters of
+the `list` operations (`data-scope.ts`).
+
+**To add an operation:** add its message and oneof case to `protocol/runner/v2/operations.proto`
+(and regenerate), its entry to a group file, its handler in `data-message-handlers*.ts`, a sample in
+`runner-data-operations/__tests__/samples.ts`, and a row in `data-scope-operations.test.ts`. The
+compiler refuses an entry without `scope` or `sandbox`, a `kind` the proto does not have, a proto
+case without an entry, an operation without a handler, a handler for a name that is not an
+operation, and a `list` operation without a response filter. The samples and the scope table are
+literal (written from the code before the catalog existed): never regenerate them from the catalog.
+
 ## Full package map
 
 | Package                     | npm name                         | Role                                                                                                                                                                                                                       | Wired into the live app?                                                                                                                                                                                                                                         |

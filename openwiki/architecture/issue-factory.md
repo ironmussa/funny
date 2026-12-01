@@ -701,7 +701,8 @@ run's stored draft for that revision, Approve / Decline for a member with `steer
 problem) and its approval.
 
 `factoryToolAccess` decides where the tools are refused: a sandbox thread or runner (also refused
-by type in `data-scope.ts`, `NEVER_FROM_SANDBOX_TYPES`), a read-only thread, a scratch thread, and
+by type: the operations are declared `sandbox: 'never'` in the runner data operation catalog,
+from which `data-scope.ts` derives `NEVER_FROM_SANDBOX_TYPES`), a read-only thread, a scratch thread, and
 a thread the factory started. In a thread shared at `steer`, only listing works. Each refusal is
 audited (`factory.agent_tool_refused`) and answered to the agent as a tool error.
 

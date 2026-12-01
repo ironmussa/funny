@@ -1,0 +1,223 @@
+import { z } from 'zod';
+
+import type { JsonValue } from '../json.js';
+import { defineDataOperation, returns, type DataAck, type Row } from './define.js';
+import {
+  id,
+  noFields,
+  optionalCount,
+  optionalText,
+  struct,
+  text,
+  threadCommand,
+  threadLookup,
+} from './fields.js';
+import { decodeStruct } from './struct-codec.js';
+import {
+  readAsThreadPayload,
+  readInline,
+  readNothing,
+  readThreadId,
+  sendInput,
+  sendInputThreadId,
+  sendNothing,
+  sendPayload,
+} from './wire.js';
+
+/** `MessagePageDirection` on the wire: BEFORE = 1, AFTER = 2. */
+function pageDirection(direction: JsonValue | undefined): 'after' | 'before' {
+  return direction === 2 || direction === 'MESSAGE_PAGE_DIRECTION_AFTER' ? 'after' : 'before';
+}
+
+export const THREAD_OPERATIONS = [
+  defineDataOperation({
+    name: 'data:get_thread',
+    kind: 'getThread',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: false,
+    notFound: 'thread',
+    input: threadLookup,
+    output: returns<{ type: 'data:get_thread_response'; thread: Row | null }>(),
+    toWire: sendInputThreadId,
+    fromWire: readThreadId,
+  }),
+  defineDataOperation({
+    name: 'data:get_thread_by_external_request_id',
+    kind: 'getThreadByExternalRequestId',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: false,
+    notFound: 'thread',
+    input: z.object({ externalRequestId: text }),
+    output: returns<{
+      type: 'data:get_thread_by_external_request_id_response';
+      thread: Row | null;
+    }>(),
+    toWire: (input) => ({ externalRequestId: input.externalRequestId }),
+    fromWire: (value) => ({ externalRequestId: value.externalRequestId }),
+  }),
+  defineDataOperation({
+    name: 'data:get_thread_by_session_id',
+    kind: 'getThreadByProviderSessionId',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: false,
+    notFound: 'thread',
+    input: z.object({ sessionId: text }),
+    output: returns<{ type: 'data:get_thread_by_session_id_response'; thread: Row | null }>(),
+    toWire: (input) => ({ providerSessionId: input.sessionId }),
+    fromWire: (value) => ({ sessionId: value.providerSessionId }),
+  }),
+  defineDataOperation({
+    name: 'data:get_thread_with_messages',
+    kind: 'getThreadWithMessages',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: false,
+    notFound: 'thread',
+    input: z.object({
+      threadId: text,
+      messageLimit: optionalCount,
+      messageProgress: optionalCount,
+      messageAnchorId: optionalText,
+    }),
+    output: returns<{ type: 'data:get_thread_with_messages_response'; thread: Row | null }>(),
+    toWire: sendInput,
+    fromWire: readInline,
+  }),
+  defineDataOperation({
+    name: 'data:get_thread_messages',
+    kind: 'getThreadMessages',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: false,
+    input: z.object({
+      threadId: text,
+      cursor: optionalText,
+      limit: optionalCount,
+      direction: z.enum(['before', 'after']),
+    }),
+    output: returns<{
+      type: 'data:get_thread_messages_response';
+      messages: Row[];
+      hasMore: boolean;
+      hasMoreAfter: boolean;
+      total?: number;
+      windowStart?: number;
+      leadingUserMessage?: Row | null;
+    }>(),
+    toWire: (input) => ({ ...input, direction: input.direction === 'after' ? 2 : 1 }),
+    fromWire: (value) => ({ ...value, direction: pageDirection(value.direction) }),
+  }),
+  defineDataOperation({
+    name: 'data:search_threads',
+    kind: 'searchThreads',
+    scope: 'list',
+    sandbox: 'allowed',
+    persistent: false,
+    input: z.object({
+      query: optionalText,
+      author: optionalText,
+      since: optionalText,
+      until: optionalText,
+      projectId: optionalText,
+      limit: optionalCount,
+      caseSensitive: z.boolean().optional(),
+    }),
+    output: returns<{ type: 'data:search_threads_response'; results: Row[] }>(),
+    toWire: sendInput,
+    fromWire: readInline,
+  }),
+  defineDataOperation({
+    name: 'data:create_thread',
+    kind: 'createThread',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: true,
+    input: z.object({ payload: struct }),
+    output: returns<DataAck>(),
+    toWire: (_input, payload) => ({ thread: payload }),
+    fromWire: (value, principalUserId) => ({
+      payload: { ...decodeStruct(value.thread), userId: principalUserId },
+    }),
+  }),
+  defineDataOperation({
+    name: 'data:update_thread',
+    kind: 'updateThread',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: true,
+    input: z.object({ threadId: id, payload: z.object({ threadId: id, updates: struct }) }),
+    output: returns<{ type: 'data:update_thread_response'; ok: true }>(),
+    toWire: (_input, payload) => ({ threadId: payload.threadId, updates: payload.updates }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      payload: { threadId: value.threadId, updates: decodeStruct(value.updates) },
+    }),
+  }),
+  defineDataOperation({
+    name: 'data:delete_thread',
+    kind: 'deleteThread',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: true,
+    input: threadCommand,
+    output: returns<DataAck>(),
+    toWire: sendInputThreadId,
+    fromWire: readThreadId,
+  }),
+  defineDataOperation({
+    name: 'data:mark_and_list_stale_threads',
+    kind: 'markAndListStaleThreads',
+    scope: 'user',
+    sandbox: 'allowed',
+    persistent: false,
+    input: noFields,
+    output: returns<{ type: 'data:mark_and_list_stale_threads_response'; threads: Row[] }>(),
+    toWire: sendNothing,
+    fromWire: readNothing,
+  }),
+  defineDataOperation({
+    name: 'data:save_thread_event',
+    kind: 'saveThreadEvent',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: true,
+    input: z.object({
+      threadId: id,
+      payload: z.object({ threadId: id, eventType: id, data: struct }),
+    }),
+    output: returns<DataAck>(),
+    toWire: sendPayload,
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      payload: { ...value, data: decodeStruct(value.data) },
+    }),
+  }),
+  defineDataOperation({
+    name: 'data:insert_comment',
+    kind: 'insertComment',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: true,
+    input: z.object({
+      threadId: id,
+      payload: z.object({ threadId: id, source: text, content: text }),
+    }),
+    output: returns<{ type: 'data:insert_comment_response'; commentId: string }>(),
+    toWire: sendPayload,
+    fromWire: readAsThreadPayload,
+  }),
+  defineDataOperation({
+    name: 'data:delete_messages_after',
+    kind: 'deleteMessagesAfter',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: true,
+    input: z.object({ threadId: id, payload: z.object({ threadId: id, anchorMessageId: id }) }),
+    output: returns<{ type: 'data:delete_messages_after_response'; deletedCount: number }>(),
+    toWire: sendPayload,
+    fromWire: readAsThreadPayload,
+  }),
+] as const;

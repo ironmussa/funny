@@ -1,5 +1,6 @@
 import type { Message } from '@bufbuild/protobuf';
 import { errorMessage } from '@funny/shared/errors';
+import type { DataOperationName } from '@funny/shared/runner-data-operations';
 import type { DataInsertMessage, DataInsertToolCall } from '@funny/shared/runner-protocol';
 import type { SearchThreads } from '@funny/shared/runner-v2/operations';
 
@@ -14,7 +15,7 @@ import type {
 } from './server-interfaces.js';
 
 export type RemoteDataRequest = <Body extends object>(
-  eventType: string,
+  eventType: DataOperationName,
   payload: Body,
 ) => Promise<any>;
 

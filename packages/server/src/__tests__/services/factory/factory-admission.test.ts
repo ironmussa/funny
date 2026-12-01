@@ -423,9 +423,9 @@ describe('one queued run', () => {
       expect(
         decide(pass([stacks, blockerRun()]), stacks, { blockers: { 10: [blocker(7)] } }).verdict,
       ).toMatchObject({ kind: 'start', stackedOn: { runId: 'blk' } });
-      const waits_ = run({ requestedRoute: { dependencies: 'wait' } });
+      const waiting = run({ requestedRoute: { dependencies: 'wait' } });
       expect(
-        decide(pass([waits_, blockerRun()], { dependencies: 'stack' }), waits_, {
+        decide(pass([waiting, blockerRun()], { dependencies: 'stack' }), waiting, {
           blockers: { 10: [blocker(7)] },
         }).verdict,
       ).toMatchObject(waits({ kind: 'blocker-in-progress', blockers: [7] }));

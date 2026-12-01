@@ -10,8 +10,11 @@
 
 import type { ConcurrencyGate } from '@funny/pipelines';
 import { errorMessage } from '@funny/shared/errors';
+import { and, eq } from 'drizzle-orm';
 import { type Result } from 'neverthrow';
 
+import { db } from '../../../db/index.js';
+import { projectSandboxSettings } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import type { CreationPayload } from '../../../modules/threads/index.js';
 import { type ServerActivities } from '../../activities/server-activities.js';
@@ -334,4 +337,22 @@ export function launchFor(d: FactoryWatcherDeps) {
     }
     return (d.launch ?? startThreadOnRunner)(input, d.ports);
   };
+}
+
+/** The enabler's configured runtime for the project, or local when none is set. */
+export async function defaultResolveRuntime(
+  userId: string,
+  projectId: string,
+): Promise<ThreadRuntimeMode> {
+  const [row] = await db
+    .select({ mode: projectSandboxSettings.mode })
+    .from(projectSandboxSettings)
+    .where(
+      and(
+        eq(projectSandboxSettings.projectId, projectId),
+        eq(projectSandboxSettings.userId, userId),
+      ),
+    );
+  // SAFETY: project_sandbox_settings.mode is written only by project-sandbox-settings.ts, from ThreadRuntimeMode values.
+  return (row?.mode as ThreadRuntimeMode) ?? 'local';
 }

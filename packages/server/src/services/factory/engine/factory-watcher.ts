@@ -25,17 +25,13 @@
 import type { FactoryTrigger } from '@funny/shared/contracts/factory';
 import { contractOf } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
-import { and, eq } from 'drizzle-orm';
 import { err, ok, type Result } from 'neverthrow';
 
-import { db } from '../../../db/index.js';
-import { projectSandboxSettings } from '../../../db/schema.js';
 import { audit } from '../../../lib/audit.js';
 import { log } from '../../../lib/logger.js';
 import { projectRole } from '../../../lib/server-authorizer.js';
 import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { serverActivities } from '../../activities/server-activities.js';
-import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
 import { sendPush } from '../../web-push.js';
 import {
   deleteLease,
@@ -97,6 +93,7 @@ import { reconcileParked } from './factory-watcher-parked.js';
 import {
   cleanupMergedFor,
   closeSupersededFor,
+  defaultResolveRuntime,
   IN_FLIGHT,
   launchFor,
   reportBlocked,
@@ -133,24 +130,6 @@ const startIntervalPoll: CreatePoll = (onTick) => {
  * entry points below read it.
  */
 let current: FactoryWatcherContext | null = null;
-
-/** The enabler's configured runtime for the project, or local when none is set. */
-async function defaultResolveRuntime(
-  userId: string,
-  projectId: string,
-): Promise<ThreadRuntimeMode> {
-  const [row] = await db
-    .select({ mode: projectSandboxSettings.mode })
-    .from(projectSandboxSettings)
-    .where(
-      and(
-        eq(projectSandboxSettings.projectId, projectId),
-        eq(projectSandboxSettings.userId, userId),
-      ),
-    );
-  // SAFETY: project_sandbox_settings.mode is written only by project-sandbox-settings.ts, from ThreadRuntimeMode values.
-  return (row?.mode as ThreadRuntimeMode) ?? 'local';
-}
 
 // ── Lifecycle ────────────────────────────────────────────────────
 

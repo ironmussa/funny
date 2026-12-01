@@ -13,7 +13,13 @@ import {
   useThreadsForProject,
 } from '@/data/threads/hooks';
 import { setSourceMembers } from '@/data/threads/list-meta';
-import { addScratchThread, loadProjectThreads } from '@/data/threads/loaders';
+import {
+  addScratchThread,
+  beginThreadRequest,
+  clearThreadSearchResults,
+  loadProjectThreads,
+  showThreadSearchResults,
+} from '@/data/threads/loaders';
 import { getThreadsData } from '@/data/threads/store';
 import { buildThread } from '@/data/threads/testing';
 import {
@@ -95,6 +101,45 @@ describe('groupThreadsByStage', () => {
     expect(boardThreadIds(members, 'p1')).toEqual(['a', 'b']);
     expect(boardThreadIds(members, null)).toEqual(['a', 'b', 'c', 's']);
     expect(boardThreadIds(members, 'missing')).toEqual([]);
+  });
+
+  test('boardThreadIds: search results only when asked, after the lists', () => {
+    const members = { 'project:p1': ['a', 'b'], scratch: ['s'], search: ['z', 'a'] };
+    expect(boardThreadIds(members, null)).toEqual(['a', 'b', 's']);
+    expect(boardThreadIds(members, null, true)).toEqual(['a', 'b', 's', 'z']);
+    expect(boardThreadIds(members, 'p1', true)).toEqual(['a', 'b', 'z']);
+  });
+});
+
+describe('thread search results', () => {
+  beforeEach(async () => {
+    mockApi.listThreads.mockReturnValue(
+      okAsync({ threads: [thread('t1', { lastAssistantMessage: 'kept' })], total: 9 }),
+    );
+    await loadProjectThreads('p1');
+  });
+
+  test('show rows the list has not paged in, only while the search is read', async () => {
+    act(() =>
+      showThreadSearchResults(
+        [thread('far', { title: 'deep match' }), thread('other', { projectId: 'p2' })],
+        beginThreadRequest(),
+      ),
+    );
+    const searching = renderHook(() => useLoadedThreads('p1', true));
+    await waitFor(() => expect(searching.result.current.map((t) => t.id)).toEqual(['t1', 'far']));
+    const plain = renderHook(() => useLoadedThreads('p1'));
+    await waitFor(() => expect(plain.result.current.map((t) => t.id)).toEqual(['t1']));
+
+    act(() => clearThreadSearchResults());
+    await waitFor(() => expect(searching.result.current.map((t) => t.id)).toEqual(['t1']));
+  });
+
+  test('a search row never replaces a row a list loaded', () => {
+    showThreadSearchResults([thread('t1', { title: 'from search' })], beginThreadRequest());
+    const row = getThreadsData().getSynced('t1');
+    expect(row?.lastAssistantMessage).toBe('kept');
+    expect(row?.title).toBe('t1');
   });
 });
 

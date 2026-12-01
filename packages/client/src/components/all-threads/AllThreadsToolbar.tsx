@@ -14,6 +14,7 @@ import { FilterDropdown } from '@/components/all-threads/FilterDropdown';
 import { ProjectFilterPopover } from '@/components/all-threads/ProjectFilterPopover';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SearchBar } from '@/components/ui/search-bar';
+import { useDelayedFlag } from '@/hooks/use-delayed-flag';
 import { getStatusLabels } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
@@ -30,6 +31,8 @@ interface Props {
   searchKeyDown: (e: KeyboardEvent) => void;
   filteredCount: number;
   totalCount: number;
+  /** The server search for the text has not answered yet. */
+  searching?: boolean;
   searchPlaceholder: string;
 
   // project filter
@@ -87,6 +90,9 @@ const toggleFilter = (setter: Dispatch<SetStateAction<Set<string>>>) => (value: 
   });
 };
 
+/** How long the server search may take before the search bar shows a spinner. */
+const SEARCHING_SPINNER_DELAY_MS = 300;
+
 export function AllThreadsToolbar(props: Props) {
   const { t } = useTranslation();
   const statusLabels = getStatusLabels(t);
@@ -99,6 +105,7 @@ export function AllThreadsToolbar(props: Props) {
     searchKeyDown,
     filteredCount,
     totalCount,
+    searching = false,
     searchPlaceholder,
     projects,
     projectFilter,
@@ -137,6 +144,9 @@ export function AllThreadsToolbar(props: Props) {
     board = false,
   } = props;
 
+  // A quick answer shows no spinner, only a wait longer than this.
+  const showSearching = useDelayedFlag(searching, SEARCHING_SPINNER_DELAY_MS);
+
   return (
     <div className="border-border/50 flex flex-wrap items-center gap-2 border-b px-4 py-2">
       <SearchBar
@@ -144,6 +154,7 @@ export function AllThreadsToolbar(props: Props) {
         query={search}
         onQueryChange={onSearchChange}
         totalMatches={filteredCount}
+        loading={showSearching}
         resultLabel={search.trim() ? `${filteredCount}/${totalCount}` : ''}
         caseSensitive={caseSensitive}
         onCaseSensitiveChange={onCaseSensitiveChange}

@@ -8,7 +8,7 @@ import {
   includesSearchText,
   normalizeSearchText,
 } from '@funny/shared/lib/text-search';
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, inArray } from 'drizzle-orm';
 import { sql, type SQL } from 'drizzle-orm';
 
 import { db, dbAll, dbDialect, schema } from '../db/index.js';
@@ -34,12 +34,13 @@ const isAscii = (text: string) => Array.from(text).every((ch) => ch.charCodeAt(0
  */
 const NON_ASCII_CLASS = '^\u0001-\u007F';
 
-/** `content` holds at least one character of the bracket class `[body]`. */
-function contentHasCharIn(body: string): SQL {
-  const content = schema.messages.content;
+type TextColumn = typeof schema.messages.content | typeof schema.threads.title;
+
+/** `column` holds at least one character of the bracket class `[body]`. */
+function columnHasCharIn(column: TextColumn, body: string): SQL {
   return dbDialect === 'pg'
-    ? sql`${content} ~ ${`[${body}]`}`
-    : sql`${content} glob ${`*[${body}]*`}`;
+    ? sql`${column} ~ ${`[${body}]`}`
+    : sql`${column} glob ${`*[${body}]*`}`;
 }
 
 /**
@@ -56,18 +57,26 @@ function contentHasCharIn(body: string): SQL {
  * - Otherwise a match needs at least one non-ASCII character.
  */
 export function contentPrefilter(query: string): SQL {
-  const folded = normalizeSearchText(query.trim());
-  if (!folded) return sql`1 = 1`;
-  if (!isAscii(folded)) return contentHasCharIn(NON_ASCII_CLASS);
-  const pattern = `%${escapeLike(folded)}%`;
-  return sql`(lower(${schema.messages.content}) like ${pattern} escape '\\' or ${contentHasCharIn(NON_ASCII_CLASS)})`;
+  return textPrefilter(schema.messages.content, query);
 }
 
-/** Content filter for either search mode; a superset of the JS-checked matches. */
-function contentFilter(query: string, caseSensitive: boolean): SQL {
+function textPrefilter(column: TextColumn, query: string): SQL {
+  const folded = normalizeSearchText(query.trim());
+  if (!folded) return sql`1 = 1`;
+  if (!isAscii(folded)) return columnHasCharIn(column, NON_ASCII_CLASS);
+  const pattern = `%${escapeLike(folded)}%`;
+  return sql`(lower(${column}) like ${pattern} escape '\\' or ${columnHasCharIn(column, NON_ASCII_CLASS)})`;
+}
+
+/** Text filter for either search mode; a superset of the JS-checked matches. */
+function textFilter(column: TextColumn, query: string, caseSensitive: boolean): SQL {
   return caseSensitive
-    ? sql`${schema.messages.content} like ${`%${escapeLike(query)}%`} escape '\\'`
-    : contentPrefilter(query);
+    ? sql`${column} like ${`%${escapeLike(query)}%`} escape '\\'`
+    : textPrefilter(column, query);
+}
+
+function contentFilter(query: string, caseSensitive: boolean): SQL {
+  return textFilter(schema.messages.content, query, caseSensitive);
 }
 
 /** Rows fetched per round trip by the JS-filtered scans below. */
@@ -151,6 +160,48 @@ export async function searchThreadIdsByContent(opts: {
   } catch {
     return await searchViaLike(query, projectId, userId, false);
   }
+}
+
+/** Most thread rows one search answers with; enough to fill a result list. */
+const SEARCH_THREAD_ROWS_LIMIT = 200;
+
+/**
+ * The user's threads a search matches: by title, or by message content
+ * (`contentMatchIds`, from {@link searchThreadIdsByContent}). Title matches
+ * come first, then the rest most recent first; at most
+ * {@link SEARCH_THREAD_ROWS_LIMIT} rows. Always scoped to `userId`.
+ */
+export async function searchThreadRows(opts: {
+  query: string;
+  projectId?: string;
+  userId: string;
+  caseSensitive?: boolean;
+  contentMatchIds: readonly string[];
+}): Promise<Array<typeof schema.threads.$inferSelect>> {
+  const { projectId, userId, caseSensitive = false } = opts;
+  const query = opts.query.trim();
+  if (!query) return [];
+
+  const ids = opts.contentMatchIds.slice(0, SEARCH_THREAD_ROWS_LIMIT * 5);
+  const titleFilter = textFilter(schema.threads.title, query, caseSensitive);
+  const filters: SQL[] = [eq(schema.threads.userId, userId)];
+  if (projectId) filters.push(eq(schema.threads.projectId, projectId));
+  filters.push(
+    ids.length > 0 ? sql`(${titleFilter} or ${inArray(schema.threads.id, ids)})` : titleFilter,
+  );
+
+  const rows = await dbAll(
+    db
+      .select()
+      .from(schema.threads)
+      .where(and(...filters))
+      .orderBy(desc(schema.threads.createdAt)),
+  );
+  const contentIds = new Set(ids);
+  const byTitle = rows.filter((row) => includesSearchText(row.title, query, caseSensitive));
+  const titleIds = new Set(byTitle.map((row) => row.id));
+  const byContent = rows.filter((row) => !titleIds.has(row.id) && contentIds.has(row.id));
+  return [...byTitle, ...byContent].slice(0, SEARCH_THREAD_ROWS_LIMIT);
 }
 
 /** One matching message returned by {@link searchThreadMessages}. */

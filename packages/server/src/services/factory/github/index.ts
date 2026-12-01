@@ -13,7 +13,6 @@ export {
   type FactoryLaneReportReads,
   type LaneChangedFile,
   type LaneCheckRun,
-  type LanePickPair,
 } from './factory-lane-report-reads.js';
 export { type WaitCiOptions, createFactoryCiActions } from './factory-ci-actions.js';
 export {

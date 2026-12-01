@@ -34,6 +34,7 @@ import type {
   FactoryRepoReader,
   LaneOwnCommit,
 } from '../github/index.js';
+import { stepEachActiveLane } from './factory-lane-each.js';
 import { gatherFinishReport, renderFinishBody } from './factory-lane-finish-report.js';
 import type { LaneSyncDeps } from './factory-lane-sync.js';
 import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
@@ -468,20 +469,13 @@ export function createLaneFinishing(deps: LaneFinishDeps, target: LaneFinishTarg
 
   return {
     /** Advance the finish of each active lane that is with the agent by one step. */
-    async tick(factoryId: string): Promise<void> {
-      const lanes = await deps.lanes.list(factoryId);
-      if (lanes.isErr()) return;
-      for (const lane of lanes.value) {
-        if (lane.state !== 'active' || lane.finishState !== 'resolving') continue;
-        await step(lane).catch((cause: unknown) => {
-          log.warn('Issue factory lane finish step failed', {
-            namespace: 'factory',
-            factoryId,
-            lane: lane.name,
-            error: cause instanceof Error ? cause.message : String(cause),
-          });
-        });
-      }
-    },
+    tick: (factoryId: string): Promise<void> =>
+      stepEachActiveLane(
+        deps.lanes,
+        factoryId,
+        (lane) => lane.finishState === 'resolving',
+        step,
+        'Issue factory lane finish step failed',
+      ),
   };
 }

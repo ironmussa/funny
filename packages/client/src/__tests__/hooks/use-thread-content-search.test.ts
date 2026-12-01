@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:tes
 
 import { advanceTimersByTimeAsync } from '@funny/test-kit';
 import { act, renderHook } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 
-import { useThreadContentSearch } from '@/hooks/use-thread-content-search';
+import {
+  useThreadContentSearch,
+  useThreadContentSearchState,
+} from '@/hooks/use-thread-content-search';
 
 const searchThreadContent = vi.fn();
 mock.module('@/lib/api', () => ({ api: { searchThreadContent } }));
@@ -56,5 +59,26 @@ describe('useThreadContentSearch', () => {
     expect([...view.result.current.keys()]).toEqual(['t-alpha']);
     await act(async () => advanceTimersByTimeAsync(300));
     expect([...view.result.current.keys()]).toEqual(['t-gamma']);
+  });
+});
+
+describe('useThreadContentSearchState', () => {
+  test('searching while the server has not answered, then not', async () => {
+    const view = renderHook(({ q }) => useThreadContentSearchState(q, null, false), {
+      initialProps: { q: 'alpha' },
+    });
+    expect(view.result.current.searching).toBe(true);
+    await act(async () => advanceTimersByTimeAsync(300));
+    expect(view.result.current.searching).toBe(false);
+
+    view.rerender({ q: '' });
+    expect(view.result.current.searching).toBe(false);
+  });
+
+  test('a failed search stops searching', async () => {
+    searchThreadContent.mockImplementation(() => errAsync(new Error('down')));
+    const view = renderHook(() => useThreadContentSearchState('alpha', null, false));
+    await act(async () => advanceTimersByTimeAsync(300));
+    expect(view.result.current.searching).toBe(false);
   });
 });

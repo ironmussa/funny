@@ -131,6 +131,18 @@ const contentSearchQuery = z.object({
   caseSensitive: queryFlag,
 });
 
+/**
+ * The answer of `threads.searchContent`: the IDs of the caller's threads whose
+ * title or messages match, a content snippet per message match, and the
+ * matching rows themselves (title matches first, capped), so a list can show
+ * results it has not paged in.
+ */
+export interface ThreadContentSearchResult {
+  threadIds: string[];
+  snippets: Record<string, string>;
+  threads: Thread[];
+}
+
 export interface MessageSearchResult {
   messageId: string;
   role: string;

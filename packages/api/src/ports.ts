@@ -121,6 +121,7 @@ import type { ThreadMessage } from '@funny/shared/contracts/thread-messages';
 import type {
   ArchivedThreadsResponse,
   MessageSearchResult,
+  ThreadContentSearchResult,
   ThreadPatchRequest,
   ThreadQuery,
 } from '@funny/shared/contracts/threads';
@@ -188,7 +189,7 @@ export interface ThreadsPort {
   searchContent(
     userId: string,
     query: ThreadQuery<'searchContent'>,
-  ): PortResult<{ threadIds: string[]; snippets: Record<string, string> }>;
+  ): PortResult<ThreadContentSearchResult>;
   update(userId: string, thread: Thread, data: ThreadPatchRequest): PortResult<Thread>;
   setPermissionMode(userId: string, threadId: string, mode: PermissionMode): PortResult<Thread>;
   setStatus(

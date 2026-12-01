@@ -1,0 +1,133 @@
+/**
+ * What an agent start loads before its launch is planned (openspec
+ * `agent-launch-plan`, D6): the agent profile and tooling first, then (after
+ * the running status and the run span) the environment's sources. The
+ * lifecycle manager takes the loader as a dependency, so its tests give it
+ * fixed inputs instead of stubbing every module behind it.
+ */
+import type { AgentProvider } from '@funny/shared';
+import type { SecretValue } from '@funny/shared/project-secrets';
+
+import { prepareAgentGithub } from '../sandbox-github-auth.js';
+import type { RuntimeThreadRecord } from '../server-interfaces.js';
+import { receivesProjectSecrets } from '../thread-context.js';
+import { buildAgentEnv } from './agent-env.js';
+import { resolveActiveAgentProfile, type ActiveAgentProfile } from './agent-profile.js';
+import { resolveAgentTooling } from './agent-tooling.js';
+import { loadFactoryGitConfig, receivesFactoryGit } from './factory-git.js';
+import type { AgentMcpServers } from './load-mcp-servers.js';
+import { loadProjectSecrets } from './project-secrets.js';
+import { prepareReadOnlyStart, type ReadOnlyStart } from './read-only-fetch.js';
+import type { AgentTemplateResolution } from './resolve-agent-template.js';
+
+export interface LaunchToolingRequest {
+  threadId: string;
+  thread: RuntimeThreadRecord | undefined;
+  /** Undefined for scratch threads: there is no project MCP context. */
+  projectPath: string | undefined;
+  provider: AgentProvider;
+  mcpServers?: AgentMcpServers;
+  disallowedTools?: string[];
+  cwd: string;
+}
+
+export interface LaunchTooling {
+  profile: ActiveAgentProfile;
+  tooling: AgentTemplateResolution;
+}
+
+export interface LaunchEnvironmentRequest {
+  threadId: string;
+  thread: RuntimeThreadRecord | undefined;
+  cwd: string;
+  provider: AgentProvider;
+  assetsDir?: string;
+}
+
+export interface LaunchEnvironment {
+  readOnly: ReadOnlyStart | null;
+  secrets: SecretValue[];
+  baseEnv: Record<string, string> | undefined;
+  factoryGit: Record<string, string> | null;
+}
+
+/**
+ * The two loads of a start. Both reject on a failure that must stop the start
+ * (a project secret that cannot be read); the manager's single failure path
+ * marks the thread failed.
+ */
+export interface LaunchInputsLoader {
+  loadTooling(request: LaunchToolingRequest): Promise<LaunchTooling>;
+  loadEnvironment(request: LaunchEnvironmentRequest): Promise<LaunchEnvironment>;
+}
+
+/** The functions the default loader composes; tests replace them. */
+export interface LaunchInputsSources {
+  resolveActiveAgentProfile: typeof resolveActiveAgentProfile;
+  resolveAgentTooling: typeof resolveAgentTooling;
+  prepareAgentGithub: typeof prepareAgentGithub;
+  prepareReadOnlyStart: typeof prepareReadOnlyStart;
+  loadProjectSecrets: (threadId: string) => ReturnType<typeof loadProjectSecrets>;
+  buildAgentEnv: typeof buildAgentEnv;
+  loadFactoryGitConfig: typeof loadFactoryGitConfig;
+}
+
+const DEFAULT_SOURCES: LaunchInputsSources = {
+  resolveActiveAgentProfile,
+  resolveAgentTooling,
+  prepareAgentGithub,
+  prepareReadOnlyStart,
+  loadProjectSecrets: (threadId) => loadProjectSecrets(threadId),
+  buildAgentEnv,
+  loadFactoryGitConfig,
+};
+
+export function createLaunchInputsLoader(
+  sources: LaunchInputsSources = DEFAULT_SOURCES,
+): LaunchInputsLoader {
+  return {
+    async loadTooling(request) {
+      const { threadId, thread, provider, cwd } = request;
+      const profile = await sources.resolveActiveAgentProfile(thread, provider);
+      const tooling = await sources.resolveAgentTooling({
+        threadId,
+        thread,
+        projectPath: request.projectPath,
+        provider,
+        mcpServers: request.mcpServers,
+        disallowedTools: request.disallowedTools,
+        // Project MCP servers are read from the profile's Claude config dir.
+        claudeConfigDir: profile.env.CLAUDE_CONFIG_DIR,
+        cwd,
+      });
+      return { profile, tooling };
+    },
+
+    async loadEnvironment(request) {
+      const { threadId, thread, cwd, provider, assetsDir } = request;
+      const userId = thread?.userId;
+      // git and gh in a sandbox use the thread's GitHub App token, renewed in place.
+      await sources.prepareAgentGithub(threadId);
+      const readOnly = await sources.prepareReadOnlyStart({
+        thread,
+        threadId,
+        cwd,
+        userId,
+        provider,
+      });
+      // A failure to read them stops the start, never a secret silently missing.
+      let secrets: SecretValue[] = [];
+      if (thread && receivesProjectSecrets(thread)) {
+        const loaded = await sources.loadProjectSecrets(threadId);
+        if (loaded.isErr()) throw new Error(loaded.error);
+        secrets = loaded.value;
+      }
+      const baseEnv = await sources.buildAgentEnv({ threadId, userId, provider, assetsDir });
+      // Written to disk only for a thread that gets it.
+      const factoryGit = receivesFactoryGit(thread, readOnly !== null)
+        ? await sources.loadFactoryGitConfig()
+        : null;
+      return { readOnly, secrets, baseEnv, factoryGit };
+    },
+  };
+}

@@ -14,6 +14,12 @@ interface LoadMoreInput {
   totalsByProject: ReturnType<typeof useProjectListTotals>;
   loadMoreThreads: ThreadState['loadMoreThreads'];
   showArchived: boolean;
+  /**
+   * A search text is on. Its matches come from the server search, so the list
+   * does not page in more threads: with few matches the end of the list is
+   * always visible, and paging would load every thread, page after page.
+   */
+  searchActive: boolean;
 }
 
 /** Whether any relevant project has more threads on the server, and loading them. */
@@ -25,16 +31,17 @@ export function useLoadMoreServerThreads({
   totalsByProject,
   loadMoreThreads,
   showArchived,
+  searchActive,
 }: LoadMoreInput) {
   const hasMoreServerThreads = useMemo(() => {
-    if (scratchOnlyFilter) return false;
+    if (scratchOnlyFilter || searchActive) return false;
     const relevantProjects = projectFilter ? [projectFilter] : projects.map((p) => p.id);
     return relevantProjects.some((pid) => {
       const loaded = (threadsByProject[pid] ?? []).length;
       const total = totalsByProject[pid] ?? 0;
       return loaded < total;
     });
-  }, [threadsByProject, totalsByProject, projectFilter, projects, scratchOnlyFilter]);
+  }, [threadsByProject, totalsByProject, projectFilter, projects, scratchOnlyFilter, searchActive]);
 
   const [loadingMore, setLoadingMore] = useState(false);
   const handleLoadMore = useCallback(async () => {

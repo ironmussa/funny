@@ -47,22 +47,33 @@ export function groupThreadsByStage(threads: readonly Thread[]): ThreadsByStage 
 /**
  * IDs listed for a board/list view: one project's list, or every loaded
  * project list plus scratch. Shared-with-me threads are not part of it.
+ * With `includeSearch`, the search results follow (they may belong to another
+ * project: `useLoadedThreads` keeps only the filtered project's rows).
  */
 export function boardThreadIds(
   members: Partial<Record<string, string[]>>,
   projectFilter: string | null | undefined,
+  includeSearch = false,
 ): string[] {
-  if (projectFilter) return members[`project:${projectFilter}`] ?? [];
+  const searchIds = includeSearch ? (members.search ?? []) : [];
+  if (projectFilter && searchIds.length === 0) return members[`project:${projectFilter}`] ?? [];
   const ids: string[] = [];
   const seen = new Set<string>();
-  for (const [source, sourceIds] of Object.entries(members)) {
-    if (!sourceIds || !(source.startsWith('project:') || source === 'scratch')) continue;
+  const add = (sourceIds: readonly string[]) => {
     for (const id of sourceIds) {
       if (seen.has(id)) continue;
       seen.add(id);
       ids.push(id);
     }
+  };
+  if (projectFilter) add(members[`project:${projectFilter}`] ?? []);
+  else {
+    for (const [source, sourceIds] of Object.entries(members)) {
+      if (!sourceIds || !(source.startsWith('project:') || source === 'scratch')) continue;
+      add(sourceIds);
+    }
   }
+  add(searchIds);
   return ids;
 }
 

@@ -9,9 +9,10 @@ import { cn } from '@/lib/utils';
 
 /**
  * The bar at the top of a review-pane tab (History, PRs, Actions, Issues):
- * the tab's filters first, then a spacer and the count at the right edge.
- * Refresh and "open on GitHub" sit on the search line, left of the search. It stays on one line: when the pane is
- * too narrow for it, it scrolls sideways.
+ * the tab's filters first, then a spacer and the count at the
+ * right edge. Refresh and "open on GitHub" sit on the search line, left of the
+ * search. It stays on one line: when the pane is too narrow for it, it scrolls
+ * sideways.
  */
 export function TabToolbar({
   children,
@@ -93,8 +94,8 @@ export function TabToolbarExternalLink({
 }
 
 /**
- * The search line under a review-pane tab's toolbar (Changes, Issues, PRs,
- * Actions, History, Stash): the tab's refresh and "open on GitHub" buttons
+ * The search line under a review-pane tab's toolbar (Changes, History, Stash,
+ * Worktrees, PRs, Actions, Issues): the tab's refresh and "open on GitHub" buttons
  * (`leading`) on the left, then the search bar with its result count and a
  * clear button. It never takes the focus on its own.
  */

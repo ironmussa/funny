@@ -1,4 +1,4 @@
-import type { Thread, ThreadStatus } from '@funny/shared';
+import type { Project, Thread, ThreadStatus } from '@funny/shared';
 import { includesSearchText } from '@funny/shared/lib/text-search';
 import {
   Trash2,
@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
+import { TabSearchRow } from '@/components/review-pane/TabToolbar';
 import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
@@ -26,7 +27,6 @@ import { HighlightText } from '@/components/ui/highlight-text';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { SearchBar } from '@/components/ui/search-bar';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
@@ -36,7 +36,7 @@ import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { api } from '@/lib/api';
 import { listRowClassName } from '@/lib/list-row-styles';
 import { useThreadsForProject } from '@/lib/thread-selectors';
-import { timeAgo } from '@/lib/thread-utils';
+import { threadListTime, timeAgo } from '@/lib/thread-utils';
 import { toastError } from '@/lib/toast-error';
 import { cn } from '@/lib/utils';
 import { withCleanup } from '@/lib/while-pending';
@@ -157,21 +157,26 @@ function worktreeMatchesSearch(
   return fields.some((field) => !!field && includesSearchText(field, needle));
 }
 
+/** What a thread row shows of its project: its path, and its name and color in the powerline. */
+type WorktreeProject = Pick<Project, 'path' | 'name' | 'color'>;
+
 /**
  * One thread working in a worktree, drawn as the left sidebar draws it
  * (`ThreadItem`: status, title, PR and git-state chips, branch powerline,
- * snippet and time), so the two lists read the same. The worktree row keeps
+ * snippet and time, with the same project and date), so the two lists read the same. The worktree row keeps
  * its own actions, so the thread's menu is hidden.
  */
 function WorktreeThreadItem({
   thread,
-  projectPath,
+  project,
   query,
 }: {
   thread: Thread;
-  projectPath: string;
+  project: WorktreeProject;
   query: string;
 }) {
+  const { t } = useTranslation();
+  const now = useMinuteTick();
   const navigate = useStableNavigate();
   const gitStatus = useGitStatusForThread(thread.id);
   const isSelected = useThreadStore((s) => s.selectedThreadId === thread.id);
@@ -179,9 +184,12 @@ function WorktreeThreadItem({
   return (
     <ThreadItem
       thread={thread}
-      projectPath={projectPath}
+      projectPath={project.path}
       isSelected={isSelected}
       onSelect={onSelect}
+      subtitle={project.name}
+      projectColor={project.color}
+      timeValue={threadListTime(thread, t, now)}
       gitStatus={gitStatus}
       href={buildThreadPath(thread)}
       search={query.trim() || undefined}
@@ -256,12 +264,12 @@ function WorktreeBranchLabel({ worktree, query }: { worktree: WorktreeInfo; quer
 function WorktreeRowName({
   worktree,
   threads,
-  projectPath,
+  project,
   query,
 }: {
   worktree: WorktreeInfo;
   threads: Thread[];
-  projectPath: string;
+  project: WorktreeProject;
   query: string;
 }) {
   const { t } = useTranslation();
@@ -273,12 +281,7 @@ function WorktreeRowName({
       title={worktree.path}
     >
       {threads.map((thread) => (
-        <WorktreeThreadItem
-          key={thread.id}
-          thread={thread}
-          projectPath={projectPath}
-          query={query}
-        />
+        <WorktreeThreadItem key={thread.id} thread={thread} project={project} query={query} />
       ))}
     </div>
   ) : (
@@ -297,7 +300,7 @@ function WorktreeRowName({
 function WorktreeCard({
   worktree,
   threads,
-  projectPath,
+  project,
   onRemove,
   removing,
   active,
@@ -308,7 +311,7 @@ function WorktreeCard({
   threads: Thread[];
   /** The list's filter: the matching part of the branch and thread rows is marked. */
   query: string;
-  projectPath: string;
+  project: WorktreeProject;
   onRemove: () => void;
   removing: boolean;
   active: boolean;
@@ -327,19 +330,14 @@ function WorktreeCard({
       className={cn(
         listRowClassName,
         // Thread rows bring the sidebar's own padding; a worktree with no thread is one line.
-        hasThreads && 'px-1 py-1',
+        hasThreads && 'px-1 py-0.5',
         active && 'bg-sidebar-selected hover:bg-sidebar-selected',
       )}
       aria-current={active || undefined}
       data-active={active || undefined}
       data-testid={`worktree-row-${rowKey}`}
     >
-      <WorktreeRowName
-        worktree={worktree}
-        threads={threads}
-        projectPath={projectPath}
-        query={query}
-      />
+      <WorktreeRowName worktree={worktree} threads={threads} project={project} query={query} />
       {readOnly && createdAgo && (
         <span
           className="text-muted-foreground shrink-0 text-xs tabular-nums"
@@ -532,23 +530,30 @@ function useWorktreeSearch(
 }
 
 /** The line under the toolbar that filters the worktrees, like the lanes dock's search. */
-function WorktreeSearchBar({ search, total }: { search: WorktreeSearch; total: number }) {
+function WorktreeSearchBar({
+  search,
+  total,
+  refresh,
+}: {
+  search: WorktreeSearch;
+  total: number;
+  /** The refresh button, left of the search. */
+  refresh: ReactNode;
+}) {
   const { t } = useTranslation();
   const { query, setQuery, shown } = search;
   if (total === 0) return null;
   return (
-    <div className="border-sidebar-border shrink-0 border-b px-2 py-1">
-      <SearchBar
-        query={query}
-        onQueryChange={setQuery}
-        placeholder={t('worktreeSettings.search', 'Filter worktrees…')}
-        totalMatches={shown.length}
-        resultLabel={query.trim() ? `${shown.length}/${total}` : ''}
-        onClose={query ? () => setQuery('') : undefined}
-        autoFocus={false}
-        testIdPrefix="worktree-settings-search"
-      />
-    </div>
+    <TabSearchRow
+      leading={refresh}
+      query={query}
+      onQueryChange={setQuery}
+      placeholder={t('worktreeSettings.search', 'Filter worktrees…')}
+      totalMatches={shown.length}
+      resultLabel={query.trim() ? `${shown.length}/${total}` : ''}
+      onClose={query ? () => setQuery('') : undefined}
+      testIdPrefix="worktree-settings-search"
+    />
   );
 }
 
@@ -731,6 +736,25 @@ export function WorktreeSettings({
     return <EmptyState icon={GitFork} title={t('worktreeSettings.noProject')} />;
   }
 
+  const refreshButton = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="muted"
+          size="icon-sm"
+          onClick={handleRefresh}
+          disabled={loading}
+          aria-label={t('worktreeSettings.refresh')}
+          className="shrink-0"
+          data-testid="worktree-settings-refresh"
+        >
+          <RefreshCw className={cn('icon-base', loading && 'animate-spin')} />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{t('worktreeSettings.refresh')}</TooltipContent>
+    </Tooltip>
+  );
+
   const createLabel = showCreate
     ? t('worktreeSettings.cancel')
     : t('worktreeSettings.createWorktree');
@@ -740,22 +764,8 @@ export function WorktreeSettings({
       {/* Worktree list */}
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="border-sidebar-border flex shrink-0 items-center gap-1 border-b px-2 py-1">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="muted"
-                size="icon-sm"
-                onClick={handleRefresh}
-                disabled={loading}
-                aria-label={t('worktreeSettings.refresh')}
-                className="shrink-0"
-                data-testid="worktree-settings-refresh"
-              >
-                <RefreshCw className={cn('icon-base', loading && 'animate-spin')} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{t('worktreeSettings.refresh')}</TooltipContent>
-          </Tooltip>
+          {/* With no worktrees there is no search line to sit beside: refresh stays here. */}
+          {worktrees.length === 0 && refreshButton}
           {!readOnly && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -784,7 +794,7 @@ export function WorktreeSettings({
           />
         </div>
 
-        <WorktreeSearchBar search={search} total={worktrees.length} />
+        <WorktreeSearchBar search={search} total={worktrees.length} refresh={refreshButton} />
 
         <ScrollArea className="min-h-0 flex-1" viewportProps={{ className: '[&>div]:h-full' }}>
           <div className="flex min-h-full flex-col">
@@ -815,7 +825,7 @@ export function WorktreeSettings({
                   key={wt.path}
                   worktree={wt}
                   threads={threadsByWorktree.get(wt.path) ?? []}
-                  projectPath={project.path}
+                  project={project}
                   active={!!activePath && wt.path === activePath}
                   readOnly={readOnly}
                   onRemove={() => setConfirmRemove(wt)}

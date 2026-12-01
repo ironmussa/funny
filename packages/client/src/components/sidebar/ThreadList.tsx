@@ -1,4 +1,4 @@
-import type { Thread, ThreadStatus, GitStatusInfo } from '@funny/shared';
+import type { Thread, GitStatusInfo } from '@funny/shared';
 import { useMemo, useCallback, useRef, useLayoutEffect, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,7 +13,7 @@ import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
 import { useSidebarGitStatuses } from '@/hooks/use-sidebar-git-statuses';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { scopedViewPath } from '@/lib/project-scope';
-import { timeAgo } from '@/lib/thread-utils';
+import { isThreadRunning, threadListTime } from '@/lib/thread-utils';
 import { isAutomatedThread, isScratch } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { resolveThreadBranch } from '@/lib/utils';
@@ -26,8 +26,6 @@ import { useThreadStore } from '@/stores/thread-store';
 
 import { ThreadItem } from './ThreadItem';
 import { ViewAllButton } from './ViewAllButton';
-
-const RUNNING_STATUSES = new Set<ThreadStatus>(['running', 'waiting', 'pending']);
 
 interface EnrichedThread extends Thread {
   projectName: string;
@@ -177,7 +175,7 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
             key={thread.id}
             thread={thread}
             isSelected={activeThreadId === thread.id}
-            isRunning={RUNNING_STATUSES.has(thread.status)}
+            isRunning={isThreadRunning(thread)}
             gitStatus={gitStatusByThread[thread.id]}
             onSelect={handleSelect}
             onRename={handleRename}
@@ -255,7 +253,7 @@ const ThreadListItem = memo(function ThreadListItem({
         isSelected={isSelected}
         subtitle={thread.projectName}
         projectColor={thread.projectColor}
-        timeValue={isRunning ? undefined : timeAgo(thread.completedAt ?? thread.createdAt, t, now)}
+        timeValue={threadListTime(thread, t, now)}
         gitStatus={gitStatus}
         href={buildThreadPath(thread)}
         onSelect={handleSelect}

@@ -1,5 +1,5 @@
 import { formatCompactElapsed } from '@funny/client-core';
-import type { ThreadStatus, GitSyncState, ThreadStage } from '@funny/shared';
+import type { Thread, ThreadStatus, GitSyncState, ThreadStage } from '@funny/shared';
 import {
   Clock,
   Loader2,
@@ -123,6 +123,27 @@ export function timeAgo(
   const seconds = Math.floor((now - ms) / 1000);
   if (seconds < 60) return t('time.now');
   return elapsedMinutesLabel(Math.floor(seconds / 60), t);
+}
+
+const RUNNING_THREAD_STATUSES = new Set<ThreadStatus>(['running', 'waiting', 'pending']);
+
+/** Whether a thread's agent is at work (running, waiting on the user, or about to start). */
+export function isThreadRunning(thread: Pick<Thread, 'status'>): boolean {
+  return RUNNING_THREAD_STATUSES.has(thread.status);
+}
+
+/**
+ * The date a thread row shows in a list (sidebar, worktrees): when it ended,
+ * else when it was created; none while its agent runs (the row shows the
+ * activity instead).
+ */
+export function threadListTime(
+  thread: Pick<Thread, 'status' | 'completedAt' | 'createdAt'>,
+  t: (key: string, opts?: any) => string,
+  now = Date.now(),
+): string | undefined {
+  if (isThreadRunning(thread)) return undefined;
+  return timeAgo(thread.completedAt ?? thread.createdAt, t, now);
 }
 
 /** A whole number of elapsed minutes as minutes, hours, days or months. */

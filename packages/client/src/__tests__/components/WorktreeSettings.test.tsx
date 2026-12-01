@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
+import { MemoryRouter } from 'react-router-dom';
 
 import { mockT } from '../helpers/mock-i18n';
 
@@ -25,6 +26,7 @@ mock.module('@/lib/api', () => ({
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorktreeSettings } from '@/components/WorktreeSettings';
 import { seedProjects } from '@/data/projects/testing';
+import { buildThread, seedProjectThreads } from '@/data/threads/testing';
 import { useProjectStore } from '@/stores/project-store';
 
 const main = { path: '/repo', branch: 'master', commit: 'aaaaaaa', isMain: true };
@@ -37,9 +39,11 @@ const feature = {
 
 function renderSettings() {
   return render(
-    <TooltipProvider>
-      <WorktreeSettings projectId="p1" />
-    </TooltipProvider>,
+    <MemoryRouter>
+      <TooltipProvider>
+        <WorktreeSettings projectId="p1" />
+      </TooltipProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -49,6 +53,7 @@ describe('WorktreeSettings refresh', () => {
     // SAFETY: WorktreeSettings reads only `id` from the project row; the rest of
     // the row is irrelevant to the worktree list under test.
     seedProjects([{ id: 'p1', path: '/repo' } as never]);
+    seedProjectThreads({ p1: [] });
     mockListWorktrees.mockReset();
     mockListBranches.mockReset();
     mockListBranches.mockReturnValue(okAsync({ branches: ['master'], defaultBranch: 'master' }));
@@ -81,6 +86,34 @@ describe('WorktreeSettings refresh', () => {
     expect(cell.firstElementChild?.textContent?.trim()).toBeTruthy();
     // The main checkout has no creation date: its ⋮ only shows on hover.
     expect(screen.getByTestId('worktree-menu-master').closest('.group\\/swap')).toBeNull();
+  });
+
+  test('a thread row shows its project and when it ended, as the sidebar does', async () => {
+    seedProjects([{ id: 'p1', path: '/repo', name: 'funny', color: '#3b82f6' } as never]);
+    const hour = 60 * 60 * 1000;
+    seedProjectThreads({
+      p1: [
+        buildThread({
+          id: 'wt-thread',
+          title: 'Work on feature x',
+          mode: 'worktree',
+          branch: 'feature-x',
+          worktreePath: feature.path,
+          createdAt: new Date(Date.now() - 72 * hour).toISOString(),
+          completedAt: new Date(Date.now() - 2 * hour).toISOString(),
+        }),
+      ],
+    });
+    mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
+    renderSettings();
+
+    const row = await screen.findByTestId('thread-item-wt-thread');
+    const powerline = screen.getByTestId('thread-powerline-wt-thread');
+    expect(powerline).toHaveTextContent('funny');
+    // The date is when the thread ended (hours ago), not when it was created
+    // (days ago). The exact hour is not asserted: the shared minute tick may lag.
+    expect(row.parentElement).toHaveTextContent(/time\.hours:/);
+    expect(row.parentElement).not.toHaveTextContent(/time\.days:/);
   });
 
   test('a failed load shows the error in place of the list, not as a banner', async () => {
@@ -129,7 +162,7 @@ describe('WorktreeSettings refresh', () => {
     expect(screen.getByTestId('worktree-settings-refresh')).toBeDisabled();
   });
 
-  test('puts refresh, then create, then the worktree count at the right end', async () => {
+  test('puts create then the count on the toolbar, and refresh left of the search', async () => {
     mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
     renderSettings();
     await waitFor(() =>
@@ -138,12 +171,18 @@ describe('WorktreeSettings refresh', () => {
       ),
     );
 
-    const toolbar = screen.getByTestId('worktree-settings-refresh').parentElement!;
+    const toolbar = screen.getByTestId('worktree-settings-create').parentElement!;
     expect([...toolbar.children].map((el) => el.getAttribute('data-testid'))).toEqual([
-      'worktree-settings-refresh',
       'worktree-settings-create',
       'worktree-settings-count',
     ]);
+
+    const refresh = screen.getByTestId('worktree-settings-refresh');
+    expect(toolbar).not.toContainElement(refresh);
+    expect(
+      refresh.compareDocumentPosition(screen.getByTestId('worktree-settings-search-input')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   test('the filter keeps the worktrees whose branch matches, and says when none does', async () => {

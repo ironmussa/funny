@@ -19,6 +19,7 @@ import {
   type MessageStreamScrollMessage,
   type ScrollRestoreOutcome,
   type ThreadScrollPosition,
+  USER_SCROLL_INTENT_MS,
 } from './message-stream-scroll-utils';
 import type { MessageStreamProps } from './message-stream-types';
 import {
@@ -74,6 +75,7 @@ export function useMessageStreamScroll({
   const smoothScrollPending = useRef(false);
   const scrollingToBottomRef = useRef(false);
   const lastScrollTopRef = useRef<number | null>(null);
+  const lastUserInputAtRef = useRef(Number.NEGATIVE_INFINITY);
   const scrolledThreadRef = useRef<string | null>(null);
   const prevOldestIdRef = useRef<string | null>(null);
   const prevNewestIdRef = useRef<string | null>(null);
@@ -352,6 +354,11 @@ export function useMessageStreamScroll({
     threadId,
   });
 
+  const handleUserInput = useCallback(() => {
+    lastUserInputAtRef.current = performance.now();
+    clearSettle();
+  }, [clearSettle]);
+
   const handleViewportScroll = useStableCallback(() => {
     const viewport = scrollViewportRef.current;
     if (!viewport) return;
@@ -377,8 +384,22 @@ export function useMessageStreamScroll({
       return;
     }
 
-    if (!scrollingToBottomRef.current) {
-      userHasScrolledUp.current = promptPinned || !isAtThreadBottom;
+    // A small wheel/key/touch scroll up stays inside the sticky threshold, so
+    // the distance alone kept the view pinned and the next content change or
+    // re-pin pulled it back down: the view shook and never left the bottom.
+    // An upward move right after real input always releases the pin; inside
+    // the threshold the pin only comes back at the true bottom.
+    const leftTrueBottom = getDistanceFromBottom(viewport) > 1;
+    const userScrolledUp =
+      isScrollingUp &&
+      leftTrueBottom &&
+      performance.now() - lastUserInputAtRef.current <= USER_SCROLL_INTENT_MS;
+    if (userScrolledUp) {
+      scrollingToBottomRef.current = false;
+      userHasScrolledUp.current = true;
+    } else if (!scrollingToBottomRef.current) {
+      userHasScrolledUp.current =
+        promptPinned || !isAtThreadBottom || (userHasScrolledUp.current && leftTrueBottom);
     } else if (isScrollingUp && !isAtThreadBottom) {
       scrollingToBottomRef.current = false;
       userHasScrolledUp.current = true;
@@ -429,7 +450,7 @@ export function useMessageStreamScroll({
 
   useViewportScrollListeners({
     onScrollRef: handleViewportScrollRef,
-    onUserInput: clearSettle,
+    onUserInput: handleUserInput,
     scrollViewportRef,
   });
 

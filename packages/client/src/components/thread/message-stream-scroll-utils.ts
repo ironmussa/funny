@@ -2,6 +2,9 @@ import type { MessageListScrollAnchor } from './MemoizedMessageList';
 
 export const LOAD_MORE_THRESHOLD_PX = 200;
 export const STICKY_BOTTOM_THRESHOLD_PX = 80;
+// An upward scroll within this long after wheel/touch/pointer/key input is the
+// user's: it releases the bottom pin even inside STICKY_BOTTOM_THRESHOLD_PX.
+export const USER_SCROLL_INTENT_MS = 250;
 // After a thread switch the virtualized list re-measures row heights over
 // several frames, firing scroll events (clamps, content growth) that carry no
 // user intent. Scroll events inside this window are treated as layout noise.

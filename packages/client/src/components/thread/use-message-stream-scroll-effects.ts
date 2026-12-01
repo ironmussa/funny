@@ -114,12 +114,14 @@ export function useViewportScrollListeners({
     viewport.addEventListener('scroll', handleScroll, { passive: true });
     viewport.addEventListener('wheel', onUserInput, { passive: true });
     viewport.addEventListener('touchstart', onUserInput, { passive: true });
+    viewport.addEventListener('touchmove', onUserInput, { passive: true });
     viewport.addEventListener('pointerdown', onUserInput, { passive: true });
     window.addEventListener('keydown', onUserInput);
     return () => {
       viewport.removeEventListener('scroll', handleScroll);
       viewport.removeEventListener('wheel', onUserInput);
       viewport.removeEventListener('touchstart', onUserInput);
+      viewport.removeEventListener('touchmove', onUserInput);
       viewport.removeEventListener('pointerdown', onUserInput);
       window.removeEventListener('keydown', onUserInput);
     };

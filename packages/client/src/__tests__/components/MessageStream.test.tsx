@@ -539,6 +539,56 @@ describe('MessageStream sticky bottom', () => {
     expect(viewport.scrollTop).toBe(300);
   });
 
+  test('a small user scroll up inside the sticky threshold releases the bottom pin', () => {
+    let scrollHeight = 1000;
+    const ref = createRef<MessageStreamHandle>();
+    const { container, rerender } = render(
+      <MessageStream
+        ref={ref}
+        threadId="t1"
+        status="running"
+        messages={makeMessages('partial')}
+        onSend={() => {}}
+        isExternal
+      />,
+    );
+    const viewport = expectInstance(container.firstElementChild, HTMLDivElement);
+    setScrollMetrics(viewport, {
+      scrollHeight: () => scrollHeight,
+      clientHeight: () => 500,
+    });
+
+    act(() => {
+      vi.runOnlyPendingTimers();
+      userScroll(viewport, 500);
+      vi.runOnlyPendingTimers();
+    });
+
+    // One wheel notch up: 40px from the bottom, inside STICKY_BOTTOM_THRESHOLD_PX.
+    act(() => {
+      userScroll(viewport, 460);
+    });
+
+    scrollHeight = 1300;
+    rerender(
+      <MessageStream
+        ref={ref}
+        threadId="t1"
+        status="running"
+        messages={makeMessages('partial response with more streamed content')}
+        onSend={() => {}}
+        isExternal
+      />,
+    );
+
+    act(() => {
+      vi.runOnlyPendingTimers();
+      vi.runOnlyPendingTimers();
+    });
+
+    expect(viewport.scrollTop).toBe(460);
+  });
+
   test('cancels pending sticky-bottom frames when the user scrolls up during streaming', () => {
     let scrollHeight = 1000;
     const ref = createRef<MessageStreamHandle>();

@@ -29,6 +29,18 @@ import {
   type FactoryRunJob,
   type FlowTrace,
 } from './factory-flow-runs-support.js';
+import { settlementOf, type SettleFacts, type Settlement } from './factory-run-settlement.js';
+
+/**
+ * The run's state as the trace has it: held by triage, ended or parked by a
+ * step, else in flight.
+ */
+function traceState(trace: FlowTrace): SettleFacts['state'] {
+  if (trace.held) return 'needs_info';
+  if (trace.ended) return 'no_change';
+  if (trace.parked) return 'waiting_human';
+  return 'working';
+}
 
 /** How a flow run's progress and end are written, for one `createFactoryFlowRuns`. */
 export type RunSettlement = ReturnType<typeof createRunSettlement>;
@@ -143,50 +155,63 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
     );
   }
 
-  /** A flow that failed: dropped before any agent ran, left as a step parked it, failed, or parked. */
-  async function settleFailed(job: FactoryRunJob, trace: FlowTrace, error?: string): Promise<void> {
+  /** Perform the end `settlementOf` named for the run. */
+  async function perform(
+    job: FactoryRunJob,
+    settlement: Settlement,
+    step: string | null,
+    error?: string,
+  ): Promise<void> {
     const { run } = job;
-    // Triage parked it on its issue or sent it back to the queue: nothing to settle.
-    if (trace.held) return;
-    // The step wrote the run's end: not a failure, and nobody is waited for.
-    if (trace.ended) return;
-    if (!trace.agentsRan && !wasReopened(job)) return dropUnstarted(job, error);
-    if (trace.parked) {
-      await updateInFlight(run.id, { currentStep: trace.step });
-      await noticeWaiting(job, error ?? 'It waits for you.');
-      return;
+    switch (settlement.kind) {
+      case 'none':
+        return;
+      case 'dropped-unstarted':
+        return dropUnstarted(job, error);
+      case 'parked-by-step':
+        await updateInFlight(run.id, { currentStep: step });
+        await noticeWaiting(job, error ?? 'It waits for you.');
+        return;
+      case 'parked-at-step':
+        return park(job, step, error);
+      case 'failed':
+        await updateInFlight(run.id, {
+          state: 'failed',
+          currentStep: step,
+          failureReason: failureReason(error),
+        });
+        return;
+      case 'done':
+        await updateInFlight(run.id, { state: 'done', currentStep: null });
+        return;
+      case 'parked-ready':
+        return park(job, null, error);
     }
-    if (trace.prOpen) {
-      await park(job, trace.step, error);
-      return;
-    }
-    await updateInFlight(run.id, {
-      state: 'failed',
-      currentStep: trace.step,
-      failureReason: failureReason(error),
-    });
   }
 
   /** Record the flow's end in the run (see the module comment of `factory-flow-runs.ts`). */
   async function settle(
     job: FactoryRunJob,
-    outcome: 'completed' | 'failed' | 'cancelled',
+    result: SettleFacts['result'],
     trace: FlowTrace,
     error?: string,
   ): Promise<void> {
-    const { run } = job;
-    if (outcome === 'cancelled') return;
-    if (outcome === 'failed') await settleFailed(job, trace, error);
-    // A run without an issue that opened no pull request has nothing left to follow.
-    else if (job.issue === null && !trace.prOpen) {
-      await updateInFlight(run.id, { state: 'done', currentStep: null });
-    } else await park(job, null, error);
+    if (result === 'cancelled') return;
+    const settlement = settlementOf({
+      result,
+      state: traceState(trace),
+      hasIssue: job.issue !== null,
+      prOpen: trace.prOpen,
+      agentsRan: trace.agentsRan || wasReopened(job),
+    });
+    await perform(job, settlement, trace.step, error);
     log.info('Issue factory run ended', {
       namespace: 'factory',
       factoryId: job.factory.id,
-      runId: run.id,
-      issue: run.issueNumber,
-      outcome: trace.ended ? 'no_change' : outcome,
+      runId: job.run.id,
+      issue: job.run.issueNumber,
+      outcome: trace.ended ? 'no_change' : result,
+      settlement: settlement.kind,
       error,
     });
   }

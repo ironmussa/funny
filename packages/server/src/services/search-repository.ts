@@ -163,7 +163,7 @@ export async function searchThreadIdsByContent(opts: {
 }
 
 /** Most thread rows one search answers with; enough to fill a result list. */
-export const SEARCH_THREAD_ROWS_LIMIT = 200;
+const SEARCH_THREAD_ROWS_LIMIT = 200;
 
 /**
  * The user's threads a search matches: by title, or by message content

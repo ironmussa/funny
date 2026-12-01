@@ -103,5 +103,22 @@ export function withThreadInNewColumn(
   threadId: string,
   oldCols: number,
 ): GridCellAssignments {
-  return { ...withInsertedColumn(assignments, oldCols, oldCols), [String(oldCols)]: threadId };
+  return withThreadInColumnAt(assignments, threadId, oldCols, oldCols);
+}
+
+/**
+ * Places `threadId` in the top cell of a new column inserted at `insertIndex`
+ * into a grid laid out with `oldCols` columns; columns at or right of it shift
+ * one step right (a fork opens beside the thread it was forked from).
+ */
+export function withThreadInColumnAt(
+  assignments: GridCellAssignments,
+  threadId: string,
+  insertIndex: number,
+  oldCols: number,
+): GridCellAssignments {
+  return {
+    ...withInsertedColumn(assignments, insertIndex, oldCols),
+    [String(insertIndex)]: threadId,
+  };
 }

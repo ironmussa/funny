@@ -8,16 +8,40 @@ import {
   resizeColumnIds,
   withInsertedColumn,
   withoutColumn,
+  withThreadInColumnAt,
   withThreadInFirstCell,
   withThreadInNewColumn,
 } from '@/components/live-columns/grid-layout';
 import {
+  openThreadBesideInGrid,
   openThreadInGrid,
   useGridColumnFocus,
   useGridThreadOpener,
 } from '@/components/live-columns/grid-thread-opener';
 
 describe('grid-layout', () => {
+  // A fork opens beside its source: in a new column right after the source's.
+  test('withThreadInColumnAt inserts a column at the index with the thread on top', () => {
+    // 3x1 grid: [t0, t1, t2] -> fork of t1 goes between t1 and t2
+    const cells = { '0': 't0', '1': 't1', '2': 't2' };
+    expect(withThreadInColumnAt(cells, 'fork', 2, 3)).toEqual({
+      '0': 't0',
+      '1': 't1',
+      '2': 'fork',
+      '3': 't2',
+    });
+  });
+
+  test('openThreadBesideInGrid is false without a mounted grid, and delegates with one', () => {
+    useGridThreadOpener.getState().setOpenBeside(null);
+    expect(openThreadBesideInGrid('fork', 'src')).toBe(false);
+    const calls: [string, string][] = [];
+    useGridThreadOpener.getState().setOpenBeside((id, beside) => calls.push([id, beside]));
+    expect(openThreadBesideInGrid('fork', 'src')).toBe(true);
+    expect(calls).toEqual([['fork', 'src']]);
+    useGridThreadOpener.getState().setOpenBeside(null);
+  });
+
   test('withThreadInNewColumn appends a column with the thread in its top cell', () => {
     // 2x2 grid: row 0: [t0, t1], row 1: [t2, -] -> 3 columns
     const cells = { '0': 't0', '1': 't1', '2': 't2' };

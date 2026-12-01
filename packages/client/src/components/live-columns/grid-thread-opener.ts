@@ -13,6 +13,9 @@ import { useUIStore } from '@/stores/ui-store';
 interface GridThreadOpenerState {
   open: ((threadId: string) => void) | null;
   setOpen: (open: ((threadId: string) => void) | null) => void;
+  /** Open `threadId` in a new column right after the column of `besideThreadId`. */
+  openBeside: ((threadId: string, besideThreadId: string) => void) | null;
+  setOpenBeside: (openBeside: ((threadId: string, besideThreadId: string) => void) | null) => void;
   /**
    * Add a column composing a new thread on `projectId`; answers the index of
    * the cell it composes in, or null when the grid has no room for a column.
@@ -27,6 +30,8 @@ interface GridThreadOpenerState {
 export const useGridThreadOpener = create<GridThreadOpenerState>()((set) => ({
   open: null,
   setOpen: (open) => set({ open }),
+  openBeside: null,
+  setOpenBeside: (openBeside) => set({ openBeside }),
   newThread: null,
   setNewThread: (newThread) => set({ newThread }),
   remove: null,
@@ -50,6 +55,18 @@ export function openThreadInGrid(threadId: string): boolean {
   const open = useGridThreadOpener.getState().open;
   if (!open) return false;
   open(threadId);
+  return true;
+}
+
+/**
+ * Open a thread in a new grid column right after the column showing
+ * `besideThreadId` (a fork beside its source) when the grid is shown; false
+ * when it is not, so the caller opens the single view instead.
+ */
+export function openThreadBesideInGrid(threadId: string, besideThreadId: string): boolean {
+  const openBeside = useGridThreadOpener.getState().openBeside;
+  if (!openBeside) return false;
+  openBeside(threadId, besideThreadId);
   return true;
 }
 

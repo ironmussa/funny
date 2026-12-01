@@ -14,6 +14,7 @@
 
 import type { IntegrationProvider } from '@funny/core/github-app';
 import {
+  FACTORY_RUN_REASON_TEXT,
   HIGH_RISK_HOLD,
   type FactoryAutoMerge,
   type FactoryRunMetrics,
@@ -68,7 +69,7 @@ function pathsAt(run: FactoryRunView, sha: string): Pick<QueueMember, 'paths'> {
 
 /** What a member lacks, for the batch's log and the leader's result. */
 const MISSING: Record<'review' | 'risk' | 'proof', string> = {
-  review: 'no review',
+  review: FACTORY_RUN_REASON_TEXT['no-review'],
   risk: 'no risk class',
   proof: 'no regression proof that allows a merge',
 };

@@ -49,6 +49,7 @@
  */
 
 import {
+  FACTORY_RUN_REASON_TEXT,
   MAX_TRIAGE_ITEM_CHARS,
   triageResultSchemaFor,
   MAX_TRIAGE_ITEMS,
@@ -74,7 +75,7 @@ import {
 import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
 
 /** Why a run parked on its issue waits (shown in the run row). */
-export const NEEDS_INFO_REASON = 'needs info';
+export const NEEDS_INFO_REASON = FACTORY_RUN_REASON_TEXT['needs-info'];
 
 /** The first line of the comment triage posts on an issue. */
 export const TRIAGE_QUESTIONS_LINE =

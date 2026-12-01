@@ -75,6 +75,18 @@ directly; that is the table's one declared exception.
 
 ## A run
 
+**States and reasons** (openspec `factory-run-vocabulary`). The run states and what each means
+are one table in `@funny/shared/contracts/factory-run-vocabulary.ts` (`FACTORY_RUN_STATES`): a
+phase per state (`waiting`, `in-flight`, `parked`, `held`, `ended`) and whether it is `settled`
+(ended without a failure). The server's sets (`TERMINAL_STATES`, `PARKED_STATES`,
+`IN_FLIGHT_STATES`, … in `runs/factory-runs-model.ts`) and the client's are derived from it; do not
+declare another list of states. Why a run stopped or waits is stored as text in `failure_reason`,
+but every fixed reason's text comes from `FACTORY_RUN_REASON_TEXT` (`high risk`, `no review`,
+`not pushed`, …), and `decodeFactoryRunReason` turns stored text back into a typed
+`FactoryRunReason` (a fixed kind, a blocked CI verdict, a proof that failed on a new head, or the
+server's own `message`). Add a fixed reason there, never as a literal at a writer: the stored texts
+are pinned by a test, since rows, SQL comparisons and metric event names use them.
+
 0. **Queue** (sent issues): a send writes one `requested` row per accepted issue, with the chosen
    flow (`flow_name`) and a `queue_order`; issues sent together go oldest first. `requested` holds
    no slot and no flow drives it. A send is refused as a whole when the factory is paused or

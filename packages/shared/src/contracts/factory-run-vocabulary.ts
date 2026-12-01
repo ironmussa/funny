@@ -1,0 +1,437 @@
+/**
+ * What a factory run's state means, why it stopped or waits, and which
+ * controls it offers now (openspec factory-run-vocabulary). The server, the
+ * client and the agent's factory tools read these instead of keeping their
+ * own sets of states and their own reason strings. Browser-safe.
+ */
+
+import {
+  CI_BLOCKED_REASON,
+  ciBlockedCausesIn,
+  ciBlockedCommitIn,
+  type CiBlockedCause,
+} from '../ci-blocked-cause.js';
+
+// ── States ──────────────────────────────────────────────────────────────────
+
+export type FactoryRunState =
+  /** Sent to the factory and waiting in its queue; holds no concurrency slot. */
+  | 'requested'
+  | 'queued'
+  /** A read-only agent decides whether the issue can be worked unattended. */
+  | 'triaging'
+  /** Triage asked questions on the issue: parked, no slot, until the issue changes. */
+  | 'needs_info'
+  /**
+   * Triage found open product decisions (openspec factory-spec-stage): parked,
+   * no slot, while a spec writer and the team settle them, until a member
+   * approves the spec.
+   */
+  | 'needs_spec'
+  | 'working'
+  | 'pr_open'
+  | 'waiting_ci'
+  | 'fixing'
+  /** The reviewer judges the pull request's head commit. */
+  | 'reviewing'
+  /** In the merge step: waiting for the repository's merge slot, or merging. */
+  | 'merging'
+  | 'waiting_human'
+  | 'merged'
+  /**
+   * Ended without a commit or a pull request because the agent found nothing
+   * to change (and left no unsaved work behind). Not a failure: the issue goes
+   * back to a person to close or reword. Retry starts a new agent.
+   */
+  | 'no_change'
+  /**
+   * A run without an issue whose flow finished without a pull request to
+   * follow (change flow-triggers): a scheduled audit that ran and reported.
+   */
+  | 'done'
+  | 'failed'
+  | 'stopped'
+  /**
+   * A member put the run on hold: it cannot go on until something outside it
+   * changes (an upstream bug, a decision). No flow, no slot, not waiting for a
+   * person, and its issue is not taken again. Releasing it sends it back to
+   * the queue to be triaged again.
+   */
+  | 'on_hold';
+
+/**
+ * Where a run is in its life:
+ * - `waiting`: in the factory's queue, no flow, no slot;
+ * - `in-flight`: a flow drives it and it holds a slot;
+ * - `parked`: its flow stopped for a person, no slot, it still holds its issue;
+ * - `held`: a member put it on hold, no flow, no slot, it holds its issue;
+ * - `ended`: it moves no more by itself.
+ */
+export type FactoryRunPhase = 'waiting' | 'in-flight' | 'parked' | 'held' | 'ended';
+
+export interface FactoryRunStateInfo {
+  phase: FactoryRunPhase;
+  /** Ended, and nobody needs to look at it (ended without a failure). */
+  settled: boolean;
+}
+
+/** The one table of what each state means. A state without a row does not compile. */
+export const FACTORY_RUN_STATES = {
+  requested: { phase: 'waiting', settled: false },
+  queued: { phase: 'in-flight', settled: false },
+  triaging: { phase: 'in-flight', settled: false },
+  needs_info: { phase: 'parked', settled: false },
+  needs_spec: { phase: 'parked', settled: false },
+  working: { phase: 'in-flight', settled: false },
+  pr_open: { phase: 'in-flight', settled: false },
+  waiting_ci: { phase: 'in-flight', settled: false },
+  fixing: { phase: 'in-flight', settled: false },
+  reviewing: { phase: 'in-flight', settled: false },
+  merging: { phase: 'in-flight', settled: false },
+  waiting_human: { phase: 'parked', settled: false },
+  merged: { phase: 'ended', settled: true },
+  no_change: { phase: 'ended', settled: true },
+  done: { phase: 'ended', settled: true },
+  failed: { phase: 'ended', settled: false },
+  stopped: { phase: 'ended', settled: true },
+  on_hold: { phase: 'held', settled: false },
+} as const satisfies Record<FactoryRunState, FactoryRunStateInfo>;
+
+type StateTable = typeof FACTORY_RUN_STATES;
+
+/** The states of one phase, in the table's order. */
+type StatesIn<P extends FactoryRunPhase> = {
+  [S in keyof StateTable]: StateTable[S]['phase'] extends P ? S : never;
+}[keyof StateTable];
+
+// SAFETY: FACTORY_RUN_STATES is a literal object whose keys are exactly the FactoryRunState values (`satisfies Record<FactoryRunState, …>`).
+const ALL_STATES = Object.keys(FACTORY_RUN_STATES) as FactoryRunState[];
+
+function statesIn<P extends FactoryRunPhase>(phase: P): readonly StatesIn<P>[] {
+  return ALL_STATES.filter(
+    (state): state is StatesIn<P> => FACTORY_RUN_STATES[state].phase === phase,
+  );
+}
+
+/** Every state, in the table's order. */
+export const FACTORY_RUN_STATE_LIST: readonly FactoryRunState[] = ALL_STATES;
+/** A sent issue waiting in the factory's queue. */
+export const FACTORY_RUN_WAITING_STATES = statesIn('waiting');
+/** A flow drives the run, and it holds a concurrency slot. */
+export const FACTORY_RUN_IN_FLIGHT_STATES = statesIn('in-flight');
+/** Its flow stopped for a person: no slot, it still holds its issue. */
+export const FACTORY_RUN_PARKED_STATES = statesIn('parked');
+/** A member put it on hold. */
+export const FACTORY_RUN_HELD_STATES = statesIn('held');
+/** It moves no more by itself. */
+export const FACTORY_RUN_ENDED_STATES = statesIn('ended');
+/** Ended without a failure: nobody needs to look at it. */
+export const FACTORY_RUN_SETTLED_STATES: readonly FactoryRunState[] = ALL_STATES.filter(
+  (state) => FACTORY_RUN_STATES[state].settled,
+);
+
+export const factoryRunPhase = (state: FactoryRunState): FactoryRunPhase =>
+  FACTORY_RUN_STATES[state].phase;
+
+/** It moves no more by itself (the server's terminal states). */
+export const isFactoryRunEnded = (state: FactoryRunState): boolean =>
+  factoryRunPhase(state) === 'ended';
+
+/** Ended without a failure: what the board's Active filter hides. */
+export const isFactoryRunSettled = (state: FactoryRunState): boolean =>
+  FACTORY_RUN_STATES[state].settled;
+
+/** Nothing runs and nothing will by itself: ended, or on hold. */
+export const factoryRunRunsNothing = (state: FactoryRunState): boolean => {
+  const phase = factoryRunPhase(state);
+  return phase === 'ended' || phase === 'held';
+};
+
+/** A flow is moving it through a step. */
+export const isFactoryRunInFlight = (state: FactoryRunState): boolean =>
+  factoryRunPhase(state) === 'in-flight';
+
+/**
+ * The states a member may put on hold: the ones where the run waits for a
+ * person or ended without merging. A run in flight is stopped first.
+ */
+export const FACTORY_RUN_HOLDABLE_STATES = [
+  'needs_info',
+  'needs_spec',
+  'waiting_human',
+  'failed',
+  'no_change',
+  'stopped',
+] as const satisfies readonly FactoryRunState[];
+
+/** Whether a member may put a run in this state on hold. */
+export function canHoldFactoryRun(state: FactoryRunState): boolean {
+  return FACTORY_RUN_HOLDABLE_STATES.some((one) => one === state);
+}
+
+/**
+ * The ended states a member may mark as done: `no_change` (they agree there is
+ * nothing to change) and `stopped` (nothing more is needed, e.g. its issue was
+ * closed as a duplicate). Anything else still has work or a failure to look at.
+ */
+export const FACTORY_RUN_MARK_DONE_STATES = [
+  'no_change',
+  'stopped',
+] as const satisfies readonly FactoryRunState[];
+
+/** Whether a member may mark a run in this state as done. */
+export function canMarkFactoryRunDone(state: FactoryRunState): boolean {
+  return FACTORY_RUN_MARK_DONE_STATES.some((one) => one === state);
+}
+
+/** A run parked on its issue or its spec: a retry triages it again (no work to keep). */
+export const FACTORY_RUN_PARKED_BEFORE_WORK_STATES = [
+  'needs_info',
+  'needs_spec',
+] as const satisfies readonly FactoryRunState[];
+
+/**
+ * The states a retry is offered from: a failed run, one waiting for a person,
+ * one that ended with no change (a person may disagree), and one parked on
+ * its issue or its spec (triaged again). Not a run awaiting a merge approval.
+ */
+export const FACTORY_RUN_RETRYABLE_STATES = [
+  'failed',
+  'waiting_human',
+  'no_change',
+  ...FACTORY_RUN_PARKED_BEFORE_WORK_STATES,
+] as const satisfies readonly FactoryRunState[];
+
+// ── Reasons ─────────────────────────────────────────────────────────────────
+
+/**
+ * Why a run stopped or waits, as a fixed kind. Each kind's stored text is in
+ * `FACTORY_RUN_REASON_TEXT` and never changes: rows store it, SQL compares it
+ * and metric events are named after it.
+ */
+export type FactoryRunFixedReasonKind =
+  /** The head commit has no verdict of the flow's `review` step. */
+  | 'no-review'
+  /** The review of the head commit does not allow a merge. */
+  | 'review-failed'
+  /** The change is high risk and the factory merges only low-risk changes: a member may approve it. */
+  | 'high-risk'
+  /** The branch no longer contains the commit that was reviewed (a force push). */
+  | 'history-rewritten'
+  /** Its merge rounds that reached the implementing agent are spent. */
+  | 'merge-rounds-spent'
+  /** A stacked run whose blocker has not landed, or whose pull request could not be retargeted. */
+  | 'stacked'
+  /** The merge queue found it may not merge the commit its batch tested, or could not test it. */
+  | 'merge-queue'
+  /** GitHub refused the merge each time because a branch had just moved. */
+  | 'base-moving'
+  /** No commit, but unsaved work in its checkout: a person looks. */
+  | 'no-change'
+  /** Committed but never pushed: the commits are in its kept checkout. */
+  | 'not-pushed'
+  /** Triage asked questions on the issue. */
+  | 'needs-info'
+  /** The reviewer ended without a verdict. */
+  | 'no-verdict'
+  /** Its pull request was closed without a merge. */
+  | 'pr-closed';
+
+/** The text each fixed kind is stored as. Pinned by a test: changing one strands stored rows. */
+export const FACTORY_RUN_REASON_TEXT = {
+  'no-review': 'no review',
+  'review-failed': 'review failed',
+  'high-risk': 'high risk',
+  'history-rewritten': 'branch history rewritten',
+  'merge-rounds-spent': 'merge rounds spent',
+  stacked: 'stacked',
+  'merge-queue': 'merge queue',
+  'base-moving': 'base keeps moving',
+  'no-change': 'no change',
+  'not-pushed': 'not pushed',
+  'needs-info': 'needs info',
+  'no-verdict': 'review gave no verdict',
+  'pr-closed': 'Its pull request was closed without a merge.',
+} as const satisfies Record<FactoryRunFixedReasonKind, string>;
+
+/**
+ * The reason a run waits for a person because its change is high risk and the
+ * factory merges only low-risk changes by itself: the one hold a member's
+ * merge approval answers.
+ */
+export const HIGH_RISK_HOLD = FACTORY_RUN_REASON_TEXT['high-risk'];
+
+/** The reason a run waits for a person because the review of its head did not pass. */
+export const REVIEW_FAILED_HOLD = FACTORY_RUN_REASON_TEXT['review-failed'];
+
+/** The reasons the merge gate holds a commit for, as the run stores them in `failureReason`. */
+export type MergeGateHoldReason = typeof HIGH_RISK_HOLD | typeof REVIEW_FAILED_HOLD;
+
+/** How a proof that failed on a parked run's new head starts its reason. */
+const PROOF_FAILED_ON_HEAD = 'Regression proof failed on the new head ';
+
+/** Why a run stopped or waits. */
+export type FactoryRunReason =
+  | { kind: FactoryRunFixedReasonKind }
+  /** CI could not run for a cause no code change fixes; `text` is the verdict as written. */
+  | { kind: 'ci-blocked'; text: string; commit: string | null; causes: CiBlockedCause[] }
+  /** A parked run's new head was proved, and the proof does not let it merge. */
+  | { kind: 'proof-failed-on-head'; sha: string; finding: string }
+  /** The server's own text (the flow's error, the merge queue's sentence): shown as written. */
+  | { kind: 'message'; text: string };
+
+export type FactoryRunReasonKind = FactoryRunReason['kind'];
+
+// SAFETY: FACTORY_RUN_REASON_TEXT is a literal object keyed by exactly the fixed kinds (`satisfies Record<FactoryRunFixedReasonKind, string>`).
+const FIXED_KIND_BY_TEXT = new Map<string, FactoryRunFixedReasonKind>(
+  (Object.entries(FACTORY_RUN_REASON_TEXT) as [FactoryRunFixedReasonKind, string][]).map(
+    ([kind, text]) => [text, kind],
+  ),
+);
+
+/** A fixed reason. */
+export const factoryRunReason = (kind: FactoryRunFixedReasonKind): FactoryRunReason => ({ kind });
+
+/** The text a fixed reason is stored as. */
+export const factoryRunReasonTextOf = (kind: FactoryRunFixedReasonKind): string =>
+  FACTORY_RUN_REASON_TEXT[kind];
+
+/** The reason of a proof that failed on a parked run's new head. */
+export const proofFailedOnHeadReason = (sha: string, finding: string | undefined) =>
+  ({
+    kind: 'proof-failed-on-head',
+    sha,
+    finding: finding ?? 'no regression test',
+  }) as const satisfies FactoryRunReason;
+
+/** What the run stores in `failure_reason` for `reason`. */
+export function encodeFactoryRunReason(reason: FactoryRunReason): string {
+  switch (reason.kind) {
+    case 'ci-blocked':
+    case 'message':
+      return reason.text;
+    case 'proof-failed-on-head':
+      return `${PROOF_FAILED_ON_HEAD}${reason.sha}: ${reason.finding}`;
+    default:
+      return FACTORY_RUN_REASON_TEXT[reason.kind];
+  }
+}
+
+/** The reason a stored `failure_reason` holds. Text of no known kind is the server's own `message`. */
+export function decodeFactoryRunReason(text: string | null): FactoryRunReason | null {
+  if (text === null || text === '') return null;
+  const fixed = FIXED_KIND_BY_TEXT.get(text);
+  if (fixed) return { kind: fixed };
+  const causes = ciBlockedCausesIn(text);
+  if (causes) return { kind: 'ci-blocked', text, commit: ciBlockedCommitIn(text), causes };
+  if (text.startsWith(PROOF_FAILED_ON_HEAD)) {
+    const rest = text.slice(PROOF_FAILED_ON_HEAD.length);
+    const colon = rest.indexOf(': ');
+    if (colon > 0) {
+      return {
+        kind: 'proof-failed-on-head',
+        sha: rest.slice(0, colon),
+        finding: rest.slice(colon + 2),
+      };
+    }
+  }
+  return { kind: 'message', text };
+}
+
+/** Whether `text` is a blocked CI verdict (`CI_BLOCKED_REASON`). */
+export const isCiBlockedText = (text: string): boolean => text.includes(CI_BLOCKED_REASON);
+
+// ── Controls ────────────────────────────────────────────────────────────────
+
+/** The controls the run control has, each a legal move from the run's stored state. */
+export const FACTORY_RUN_CONTROLS = [
+  'retry',
+  'stop',
+  'mark-done',
+  'hold',
+  'release',
+  'close-replaced-pr',
+  'approve-merge',
+] as const;
+
+export type FactoryRunControl = (typeof FACTORY_RUN_CONTROLS)[number];
+
+/** What `offeredFactoryRunControls` reads of a run. */
+export interface FactoryRunOfferInput {
+  state: FactoryRunState;
+  failureReason: string | null;
+  prUrl: string | null;
+  risk: { level: 'low' | 'high'; headSha: string } | null;
+}
+
+/** What it needs besides the run: the issue's newest run, when a newer one replaced it. */
+export interface FactoryRunOfferContext {
+  replacement: { prUrl: string | null } | null;
+}
+
+/** The number of a GitHub pull request URL, or null. */
+function pullNumber(url: string | null): number | null {
+  const match = url?.match(/\/pull\/(\d+)/)?.[1];
+  return match ? Number(match) : null;
+}
+
+/**
+ * Held at the merge because its change is high risk, with its classified high
+ * head commit: what a member's merge approval answers (`approveMerge`).
+ */
+export function isFactoryRunAwaitingApproval(
+  run: Pick<FactoryRunOfferInput, 'state' | 'failureReason' | 'risk'>,
+): boolean {
+  return (
+    run.state === 'waiting_human' &&
+    run.failureReason === HIGH_RISK_HOLD &&
+    run.risk?.level === 'high' &&
+    Boolean(run.risk.headSha)
+  );
+}
+
+/**
+ * Whether a newer run of the issue replaced this one and its own pull request
+ * may be closed: it ended without merging, has a pull request, and that is not
+ * the newer run's. Whether the pull request is still open is GitHub's to say.
+ */
+function closesReplacedPr(run: FactoryRunOfferInput, context: FactoryRunOfferContext): boolean {
+  if (!context.replacement || (run.state !== 'failed' && run.state !== 'stopped')) return false;
+  const number = pullNumber(run.prUrl);
+  return number !== null && number !== pullNumber(context.replacement.prUrl);
+}
+
+/** Why each control is refused when the run does not offer it. */
+export const FACTORY_RUN_CONTROL_REFUSALS: Readonly<Record<FactoryRunControl, string>> = {
+  retry:
+    'Only a failed run, one waiting for you (not for a merge approval), one that ended with no change or one parked on its issue or spec can be retried.',
+  stop: 'The run has already ended.',
+  'mark-done': 'Only a run that ended with no change or was stopped can be marked as done.',
+  hold: 'Only a run waiting for a person or ended without merging can be put on hold.',
+  release: 'The run is not on hold.',
+  'close-replaced-pr':
+    'Only a run that ended without merging, with a pull request of its own, and that a newer run of its issue replaced can have its pull request closed.',
+  'approve-merge': 'Only a run waiting for your approval of a high-risk change can be approved.',
+};
+
+/**
+ * The controls a run offers now, decided from the stored run alone. Whether
+ * the caller may use them (`steer`, a browser session for an approval) is the
+ * caller's check.
+ */
+export function offeredFactoryRunControls(
+  run: FactoryRunOfferInput,
+  context: FactoryRunOfferContext,
+): FactoryRunControl[] {
+  const awaitingApproval = isFactoryRunAwaitingApproval(run);
+  const offers: Record<FactoryRunControl, boolean> = {
+    retry: FACTORY_RUN_RETRYABLE_STATES.some((state) => state === run.state) && !awaitingApproval,
+    stop: !isFactoryRunEnded(run.state),
+    'mark-done': canMarkFactoryRunDone(run.state),
+    hold: canHoldFactoryRun(run.state),
+    release: run.state === 'on_hold',
+    'close-replaced-pr': closesReplacedPr(run, context),
+    'approve-merge': awaitingApproval,
+  };
+  return FACTORY_RUN_CONTROLS.filter((control) => offers[control]);
+}

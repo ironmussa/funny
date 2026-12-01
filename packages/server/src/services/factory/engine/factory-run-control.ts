@@ -38,6 +38,7 @@
 import {
   contractOf,
   FACTORY_ON_HOLD_LABEL,
+  FACTORY_RUN_PARKED_BEFORE_WORK_STATES,
   implementingThreadOf,
   isBehaviorNeutralLintCleanup,
   type FactoryRiskWaiver,
@@ -120,7 +121,7 @@ const storage = (error: { message: string }): FactoryRunControlError => ({
 });
 
 /** Runs parked before any work (on their issue or their spec): a retry triages them again. */
-const PARKED_BEFORE_WORK: ReadonlySet<string> = new Set(['needs_info', 'needs_spec']);
+const PARKED_BEFORE_WORK: ReadonlySet<string> = new Set(FACTORY_RUN_PARKED_BEFORE_WORK_STATES);
 
 /** Look at the factory now; the request does not wait for the tick. */
 function wake(factoryId: string): void {

@@ -3,20 +3,22 @@
  * the state's label and badge variant, and why a queued issue waits. Shared by
  * the project's factory runs list and the Issues tab.
  */
+import {
+  FACTORY_RUN_IN_FLIGHT_STATES,
+  FACTORY_RUN_STATE_LIST,
+  factoryRunRunsNothing,
+} from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 
 import type { FactoryRun, FactoryWaitReason } from '@/lib/api/factory';
 
-/** States a run no longer moves out of by itself. */
-export const ENDED_FACTORY_STATES: ReadonlySet<FactoryRun['state']> = new Set([
-  'merged',
-  'no_change',
-  'done',
-  'failed',
-  'stopped',
-  // Not ended, but nothing runs: it waits for a person to release it.
-  'on_hold',
-]);
+/**
+ * States in which nothing runs and nothing will by itself: ended, or on hold
+ * (it waits for a person to release it). From the contract's state table.
+ */
+export const ENDED_FACTORY_STATES: ReadonlySet<FactoryRun['state']> = new Set(
+  FACTORY_RUN_STATE_LIST.filter(factoryRunRunsNothing),
+);
 
 /**
  * How a run is named where an issue run shows `#<n>` (change flow-triggers):
@@ -193,16 +195,7 @@ export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): 
 export type FactoryStepStatus = 'done' | 'current' | 'failed' | 'pending';
 
 /** States a flow is moving through a step in. */
-const MOVING: ReadonlySet<FactoryRun['state']> = new Set([
-  'queued',
-  'triaging',
-  'working',
-  'pr_open',
-  'waiting_ci',
-  'fixing',
-  'reviewing',
-  'merging',
-]);
+const MOVING: ReadonlySet<FactoryRun['state']> = new Set(FACTORY_RUN_IN_FLIGHT_STATES);
 
 /**
  * Whether the run's pipeline stopped on an error: it failed, or it waits for

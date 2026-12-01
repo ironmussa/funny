@@ -8,6 +8,7 @@
  */
 import {
   canHoldFactoryRun,
+  FACTORY_RUN_RETRYABLE_STATES,
   canMarkFactoryRunDone,
   lintCleanupSource,
   lintCleanupVetoed,
@@ -44,13 +45,7 @@ export function pullRequestNumber(url: string): number | null {
 }
 
 /** A run parked on its issue (`needs_info`) or its spec (`needs_spec`) is triaged again by a retry. */
-const RETRYABLE = new Set<FactoryRun['state']>([
-  'failed',
-  'waiting_human',
-  'no_change',
-  'needs_info',
-  'needs_spec',
-]);
+const RETRYABLE: ReadonlySet<FactoryRun['state']> = new Set(FACTORY_RUN_RETRYABLE_STATES);
 
 /** Whether a retry is offered: a high-risk change waits for the member's approval, which a retry would not give. */
 export function canRetryFactoryRun(run: FactoryRun): boolean {

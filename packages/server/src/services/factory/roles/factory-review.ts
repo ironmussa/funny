@@ -33,6 +33,7 @@
 
 import {
   blockingReviewFindings,
+  FACTORY_RUN_REASON_TEXT,
   factoryReviewResultSchema,
   reviewAllowsMerge,
   type FactoryReviewResult,
@@ -66,7 +67,7 @@ import { testWeakeningReport, type TestWeakeningFinding } from '../test-guard/in
 import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
 
 /** Why a run whose review produced no verdict waits for a person. */
-export const NO_VERDICT_REASON = 'review gave no verdict';
+export const NO_VERDICT_REASON = FACTORY_RUN_REASON_TEXT['no-verdict'];
 
 /**
  * Tools the reviewer may never use: the ones that write files, and the ones

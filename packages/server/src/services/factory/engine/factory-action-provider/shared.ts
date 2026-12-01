@@ -11,6 +11,7 @@
 import {
   type FactoryApprovalGap,
   type FactoryApprovalMove,
+  FACTORY_RUN_REASON_TEXT,
   REVIEW_FAILED_HOLD,
   type FactoryAutoMerge,
   type FactoryMergeApproval,
@@ -77,21 +78,21 @@ export function keptWorktreeLine(kept: KeptWorktree): string {
  */
 export const MERGE_HOLD_REASONS = {
   /** The branch no longer contains the commit that was reviewed before (a force push). */
-  rewritten: 'branch history rewritten',
+  rewritten: FACTORY_RUN_REASON_TEXT['history-rewritten'],
   /** The head commit has no verdict of the flow's `review` step. */
-  noReview: 'no review',
+  noReview: FACTORY_RUN_REASON_TEXT['no-review'],
   /** Its verdict does not allow a merge. */
   reviewFailed: REVIEW_FAILED_HOLD,
   /** The change is high risk and the factory merges only low-risk changes; a member may approve it. */
   highRisk: HIGH_RISK_HOLD,
   /** Its merge rounds that reached the implementing agent are spent. */
-  mergeRounds: 'merge rounds spent',
+  mergeRounds: FACTORY_RUN_REASON_TEXT['merge-rounds-spent'],
   /** A stacked run whose blocker has not landed, or whose pull request could not be retargeted. */
-  stacked: 'stacked',
+  stacked: FACTORY_RUN_REASON_TEXT.stacked,
   /** The merge queue found it may not merge the commit its batch tested, or could not test it. */
-  queue: 'merge queue',
+  queue: FACTORY_RUN_REASON_TEXT['merge-queue'],
   /** GitHub refused the merge each time because a branch had just moved. */
-  baseMoving: 'base keeps moving',
+  baseMoving: FACTORY_RUN_REASON_TEXT['base-moving'],
 } as const;
 
 /**
@@ -108,14 +109,14 @@ export const MAX_MERGE_ROUNDS_TO_AGENT = 2;
  * Why a run without a commit or a pull request waits for a person: its checkout
  * held unsaved work, so the agent may not have meant "nothing to change".
  */
-export const NO_CHANGE_REASON = 'no change';
+export const NO_CHANGE_REASON = FACTORY_RUN_REASON_TEXT['no-change'];
 
 /**
  * Why a run whose agent committed but never pushed waits for a person: its
  * checkout holds unpushed commits (kept), so the work is done but not on
  * GitHub. Said apart from `no change`, which has nothing committed (#542).
  */
-export const NOT_PUSHED_REASON = 'not pushed';
+export const NOT_PUSHED_REASON = FACTORY_RUN_REASON_TEXT['not-pushed'];
 
 /**
  * The reason a run waits with when its checkouts were kept: `not pushed` when

@@ -33,6 +33,7 @@ mock.module('../../lib/logger.js', () => ({
 }));
 
 import { parseThreadRef, threadToolDefinitions } from '../../services/agent-thread-tools.js';
+import { startTurnChain } from '../../services/thread-message-chain.js';
 
 const USER = 'owner-1';
 const THREAD = {
@@ -165,5 +166,71 @@ describe('funny_thread_changes', () => {
     const res = await tool('funny_thread_changes')({ thread: 'other-thread' });
     expect(res.isError).toBe(true);
     expect(mocks.ensureThreadCwd).not.toHaveBeenCalled();
+  });
+});
+
+describe('funny_send_to_thread', () => {
+  function sendTool(answer: unknown) {
+    const request = vi.fn(async (_type: string, _data: unknown) => answer);
+    const t = threadToolDefinitions({ threadId: 'current', userId: USER }, request).find(
+      (x) => x.name === 'funny_send_to_thread',
+    );
+    if (!t) throw new Error('funny_send_to_thread not registered');
+    const run = async (args: Record<string, unknown>) => {
+      const result = await t.run(args, undefined);
+      const text = result.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+      return { isError: !!result.isError, text };
+    };
+    return { run, request };
+  }
+
+  test('sends as this thread, with the running turn’s depth + 1, never values from the model', async () => {
+    startTurnChain('current', null);
+    const { run, request } = sendTool({ id: 'm1', state: 'held', toThreadId: 'b' });
+    const result = await run({
+      thread: 'https://x/threads/b',
+      message: 'fix it',
+      threadId: 'spoofed',
+      chainDepth: 0,
+    });
+    expect(request).toHaveBeenCalledWith('data:send_to_thread', {
+      threadId: 'current',
+      target: 'https://x/threads/b',
+      content: 'fix it',
+      chainDepth: 1,
+    });
+    expect(result).toEqual({
+      isError: false,
+      text: expect.stringContaining('held in thread b until your owner sends or discards it'),
+    });
+  });
+
+  test('a turn a thread message started sends one deeper', async () => {
+    startTurnChain('current', { id: 'm0', fromThreadId: 'a', fromTitle: 'A', chainDepth: 2 });
+    const { run, request } = sendTool({ id: 'm1', state: 'delivering', toThreadId: 'b' });
+    const result = await run({ thread: 'b', message: 'and this' });
+    expect(request.mock.calls[0]).toEqual([
+      'data:send_to_thread',
+      expect.objectContaining({ chainDepth: 3 }),
+    ]);
+    expect(result.text).toContain('sent to thread b');
+    startTurnChain('current', null);
+  });
+
+  test('a refusal is returned as the server worded it', async () => {
+    const { run } = sendTool({ error: 'refused', message: 'That thread is archived.' });
+    expect(await run({ thread: 'b', message: 'x' })).toEqual({
+      isError: true,
+      text: 'That thread is archived.',
+    });
+  });
+
+  test('a transport failure is a tool error', async () => {
+    const t = threadToolDefinitions({ threadId: 'current', userId: USER }, async () => {
+      throw new Error('offline');
+    }).find((x) => x.name === 'funny_send_to_thread');
+    if (!t) throw new Error('funny_send_to_thread not registered');
+    const result = await t.run({ thread: 'b', message: 'x' }, undefined);
+    expect(result.isError).toBe(true);
   });
 });

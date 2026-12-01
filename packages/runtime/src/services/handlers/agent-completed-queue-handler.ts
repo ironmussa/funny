@@ -11,11 +11,17 @@
  * the thread's working directory (project, worktree or scratch directory).
  */
 
+import { threadAuthor } from '@funny/shared/contracts/thread-messages';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
 import { Result } from 'neverthrow';
 
 import { resolveThreadCwd } from '../thread-context.js';
 import type { AgentCompletedEvent } from '../thread-event-bus.js';
+import {
+  queuedThreadMessage,
+  startTurnChain,
+  threadMessagePrompt,
+} from '../thread-message-chain.js';
 import type { EventHandler } from './types.js';
 
 export const agentCompletedQueueHandler: EventHandler<'agent:completed'> = {
@@ -61,23 +67,40 @@ export const agentCompletedQueueHandler: EventHandler<'agent:completed'> = {
     ctx.log(`Auto-sending queued message for thread ${threadId} (messageId: ${next.id})`);
 
     try {
+      const model = next.model || thread.model || DEFAULT_MODEL;
+      const permissionMode =
+        next.permissionMode || thread.permissionMode || DEFAULT_PERMISSION_MODE;
+      // A message from another thread (thread-to-thread-messages) is saved as
+      // written by that thread, and the agent reads who sent it.
+      const fromThread = queuedThreadMessage(next.threadMessage);
+      if (fromThread) {
+        await ctx.insertMessage({
+          threadId,
+          role: 'user',
+          content: next.content,
+          author: threadAuthor(fromThread.fromThreadId),
+          model,
+          permissionMode,
+        });
+      }
+      startTurnChain(threadId, fromThread);
       // skipMessageInsert: false — when sendMessage decided to queue, it
       // intentionally did NOT persist the user message to the messages
       // table (only to the queue). Insert it now so the message lands in
       // the thread with a timestamp matching when the agent actually
       // starts processing it, and with no duplicate vs. the client-side
-      // dequeue buffer.
+      // dequeue buffer. A thread message was saved just above.
       const started = await ctx.startAgent(
         threadId,
-        next.content,
+        fromThread ? threadMessagePrompt(fromThread, next.content) : next.content,
         cwd,
-        next.model || thread.model || DEFAULT_MODEL,
-        next.permissionMode || thread.permissionMode || DEFAULT_PERMISSION_MODE,
+        model,
+        permissionMode,
         next.images ? JSON.parse(next.images) : undefined,
         next.disallowedTools ? JSON.parse(next.disallowedTools) : undefined,
         next.allowedTools ? JSON.parse(next.allowedTools) : undefined,
         next.provider || thread.provider || DEFAULT_PROVIDER,
-        false, // skipMessageInsert
+        !!fromThread, // skipMessageInsert
       );
       // A failed start must re-enqueue the message below, not report it sent.
       if (started.isErr()) throw new Error(started.error.message);
@@ -96,6 +119,7 @@ export const agentCompletedQueueHandler: EventHandler<'agent:completed'> = {
           nextMessage: peekNext?.content?.slice(0, 100),
           dequeuedMessage: next.content,
           dequeuedImages: next.images ? JSON.parse(next.images) : undefined,
+          dequeuedAuthor: fromThread ? threadAuthor(fromThread.fromThreadId) : undefined,
         },
       };
       if (thread.userId) {
@@ -118,6 +142,7 @@ export const agentCompletedQueueHandler: EventHandler<'agent:completed'> = {
           allowedTools: next.allowedTools ?? undefined,
           disallowedTools: next.disallowedTools ?? undefined,
           fileReferences: next.fileReferences ?? undefined,
+          threadMessage: next.threadMessage ?? undefined,
         });
         ctx.log(`Re-enqueued message ${next.id} after failed auto-send`);
       } catch (reEnqueueErr: any) {

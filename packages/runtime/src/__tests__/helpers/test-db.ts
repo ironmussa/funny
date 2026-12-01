@@ -107,6 +107,7 @@ export function createTestDb() {
       agent_profile_name TEXT,
       agent_profile_provider TEXT,
       file_checkpointing_enabled INTEGER NOT NULL DEFAULT 0,
+      accepts_thread_messages INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT '',
       completed_at TEXT
@@ -276,6 +277,7 @@ export function createTestDb() {
       allowed_tools TEXT,
       disallowed_tools TEXT,
       file_references TEXT,
+      thread_message TEXT,
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )

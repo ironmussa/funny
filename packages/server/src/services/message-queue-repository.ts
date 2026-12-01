@@ -20,6 +20,7 @@ export interface QueueEntry {
   allowedTools: string | null;
   disallowedTools: string | null;
   fileReferences: string | null;
+  threadMessage: string | null;
   sortOrder: number;
   createdAt: string;
 }
@@ -35,6 +36,8 @@ export async function enqueue(
     allowedTools?: string;
     disallowedTools?: string;
     fileReferences?: string;
+    /** A message from another thread (`ThreadMessageDelivery` JSON). */
+    threadMessage?: string;
   },
 ): Promise<QueueEntry> {
   const existing = await dbAll(
@@ -53,6 +56,7 @@ export async function enqueue(
     allowedTools: entry.allowedTools ?? null,
     disallowedTools: entry.disallowedTools ?? null,
     fileReferences: entry.fileReferences ?? null,
+    threadMessage: entry.threadMessage ?? null,
     sortOrder: maxOrder + 1,
     createdAt: new Date().toISOString(),
   };

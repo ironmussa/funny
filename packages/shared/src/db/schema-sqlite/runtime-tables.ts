@@ -432,6 +432,8 @@ export const messageQueue = sqliteTable('message_queue', {
   allowedTools: text('allowed_tools'),
   disallowedTools: text('disallowed_tools'),
   fileReferences: text('file_references'),
+  /** A message from another thread (`ThreadMessageDelivery` JSON), thread-to-thread-messages. */
+  threadMessage: text('thread_message'),
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: text('created_at').notNull(),
 });

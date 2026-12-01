@@ -16,8 +16,8 @@
 
 ## 4. Runtime: tool and attributed follow-up
 
-- [ ] 4.1 `funny_send_to_thread(thread, message)` next to `funny_read_thread` (sender and user from the tool context, chain depth from the running turn), returning held / sent / the refusal as text; add it to the `funny` server's instructions; tests in `agent-thread-tools.test.ts` with a fake data channel.
-- [ ] 4.2 `POST /api/threads/:id/message` accepts `threadMessage`: stores the user message (and its queue row while queued) with `author = thread:<fromThreadId>`, prefixes the agent's prompt with the sender line, gives the turn it starts `chainDepth + 1`, and never routes it as a tool approval or question answer; tests for idle (starts a turn), busy (queued, then delivered with its author), and the prefix.
+- [x] 4.1 `funny_send_to_thread(thread, message)` next to `funny_read_thread` (sender and user from the tool context, chain depth from the running turn), returning held / sent / the refusal as text; add it to the `funny` server's instructions; tests in `agent-thread-tools.test.ts` with a fake data channel.
+- [x] 4.2 `POST /api/threads/:id/message` accepts `threadMessage`: stores the user message (and its queue row while queued) with `author = thread:<fromThreadId>`, prefixes the agent's prompt with the sender line, gives the turn it starts `chainDepth + 1`, and never routes it as a tool approval or question answer; tests for idle (starts a turn), busy (queued, then delivered with its author), and the prefix.
 
 ## 5. Client
 

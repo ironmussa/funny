@@ -30,6 +30,8 @@ interface QueueEntry {
   allowedTools: string | null;
   disallowedTools: string | null;
   fileReferences: string | null;
+  /** A message from another thread (`ThreadMessageDelivery` JSON); absent on older rows. */
+  threadMessage?: string | null;
   sortOrder: number;
   createdAt: string;
 }
@@ -95,6 +97,15 @@ export interface HandlerServiceContext {
     provider?: string,
     skipMessageInsert?: boolean,
   ): ResultAsync<void, DomainError>;
+  /** Save a user message as written by `author` (a message from another thread). */
+  insertMessage(data: {
+    threadId: string;
+    role: 'user';
+    content: string;
+    author: string;
+    model?: string | null;
+    permissionMode?: string | null;
+  }): string | Promise<string>;
 
   // Git
   getGitStatusSummary(

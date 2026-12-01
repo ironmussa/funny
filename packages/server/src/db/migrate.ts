@@ -2844,6 +2844,7 @@ const migrations: Migration[] = [
         ON thread_messages (from_thread_id, created_at)
       `);
       await ctx().addColumn('threads', 'accepts_thread_messages', 'INTEGER NOT NULL', '0');
+      await ctx().addColumn('message_queue', 'thread_message', 'TEXT');
     },
   },
 ];

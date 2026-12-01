@@ -127,6 +127,9 @@ export const DATA_SCOPE_RULES: DataScopeRules = {
   'data:factory_list_runs': 'refs',
   'data:factory_control_run': 'refs',
   'data:factory_request_approval': 'refs',
+  // The sender is `threadId`; the service checks the runner runs it and that the
+  // target is another thread of its owner (thread-to-thread-messages).
+  'data:send_to_thread': 'refs',
   'data:factory_get_run': 'refs',
   // Automations from a thread's agent (automation-agent-tools). `refs` ties
   // the message to a thread this runner serves; the handler takes the actor and

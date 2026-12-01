@@ -705,6 +705,24 @@ const DATA_MESSAGE_HANDLERS: DataMessageHandlers = {
       ? { type, ...asked.value }
       : { type, error: asked.error.kind, message: asked.error.message };
   },
+  // A message to another thread of the owner (thread-to-thread-messages). The
+  // service takes the sender and the owner from the thread's row; a refusal is
+  // an answer the agent reads.
+  'data:send_to_thread': async ({ runnerId, ownerId, data }) => {
+    const type = 'data:send_to_thread_response';
+    const { threadMessageService } = await import('./thread-messages/index.js');
+    const sent = await threadMessageService().send({
+      runnerId,
+      runnerOwnerId: ownerId,
+      fromThreadId: String(data.threadId),
+      target: String(data.target ?? ''),
+      content: String(data.content ?? ''),
+      chainDepth: Number.isInteger(data.chainDepth) ? Number(data.chainDepth) : 1,
+    });
+    return sent.isOk()
+      ? { type, id: sent.value.id, state: sent.value.state, toThreadId: sent.value.toThreadId }
+      : { type, error: sent.error.kind, message: sent.error.message };
+  },
   ...AUTOMATION_DATA_HANDLERS,
   'data:get_minimax_api_key': async ({ ownerId }) => {
     const { getProviderKey } = await import('./profile-service.js');

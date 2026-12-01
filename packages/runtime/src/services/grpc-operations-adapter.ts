@@ -88,6 +88,7 @@ export const RUNNER_OPERATION_EVENT_TYPES = [
   'data:automation_update',
   'data:automation_delete',
   'data:automation_trigger',
+  'data:send_to_thread',
 ] as const;
 
 export type RunnerOperationEventType = (typeof RUNNER_OPERATION_EVENT_TYPES)[number];
@@ -451,6 +452,15 @@ const OPERATION_MAPPINGS: Record<RunnerOperationEventType, OperationMapping> = {
   'data:automation_trigger': [
     'automationTrigger',
     (input) => ({ threadId: input.threadId, automationId: input.automationId }),
+  ],
+  'data:send_to_thread': [
+    'sendToThread',
+    (input) => ({
+      threadId: input.threadId,
+      target: input.target,
+      content: input.content,
+      chainDepth: input.chainDepth,
+    }),
   ],
   'data:activity_start': ['activityStart', (_input, payload) => ({ activity: payload })],
   'data:activity_update': [

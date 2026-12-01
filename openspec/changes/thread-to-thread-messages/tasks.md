@@ -5,8 +5,8 @@
 
 ## 2. Server: accept a message
 
-- [ ] 2.1 `services/thread-messages/` service `send({ runnerId, runnerOwnerId, fromThreadId, target, content, chainDepth })`: resolves the target (id or funny link), authorizes (same owner; not self, archived, read-only, external; sender runs on the asking runner, sandbox runner only for its own thread), checks length, chain depth ≤ 3, ≤ 5 held per receiver and ≤ 20 per sender per hour, and stores `held` (always for a sandbox sender) or `delivering`; returns `Result`. Tests for each refusal in the spec, including a shared thread answered as not found.
-- [ ] 2.2 Data channel type `data:send_to_thread` in the runner protocol, its handler in `data-message-handlers.ts` and its rule in `DATA_SCOPE_RULES`; test that a runner asking for a thread it does not run is refused and nothing is stored.
+- [x] 2.1 `services/thread-messages/` service `send({ runnerId, runnerOwnerId, fromThreadId, target, content, chainDepth })`: resolves the target (id or funny link), authorizes (same owner; not self, archived, read-only, external; sender runs on the asking runner, sandbox runner only for its own thread), checks length, chain depth ≤ 3, ≤ 5 held per receiver and ≤ 20 per sender per hour, and stores `held` (always for a sandbox sender) or `delivering`; returns `Result`. Tests for each refusal in the spec, including a shared thread answered as not found.
+- [x] 2.2 Data channel type `data:send_to_thread` in the runner protocol, its handler in `data-message-handlers.ts` and its rule in `DATA_SCOPE_RULES`; test that a runner asking for a thread it does not run is refused and nothing is stored.
 
 ## 3. Server: deliver, release, discard
 

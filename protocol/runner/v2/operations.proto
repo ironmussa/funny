@@ -209,6 +209,11 @@ message AutomationUpdate {
 }
 message AutomationDelete { string thread_id = 1; string automation_id = 2; }
 message AutomationTrigger { string thread_id = 1; string automation_id = 2; }
+// thread-to-thread-messages: an agent in a thread sends a message to another
+// thread of its owner. The server takes the sender and the owner from the
+// thread's row; `target` is a thread id or a funny link, resolved on the server.
+// `chain_depth` is how many thread-to-thread hops led to the sending turn, + 1.
+message SendToThread { string thread_id = 1; string target = 2; string content = 3; uint32 chain_depth = 4; }
 // Background activities (track-background-activities). The server takes the
 // user and runner from the session, never from the payload.
 message ActivityStart { google.protobuf.Struct activity = 1; }
@@ -309,6 +314,7 @@ message OperationsRequest {
     AutomationUpdate automation_update = 96;
     AutomationDelete automation_delete = 97;
     AutomationTrigger automation_trigger = 98;
+    SendToThread send_to_thread = 99;
   }
 }
 

@@ -50,6 +50,8 @@ describe('GrpcOperationsAdapter mapping', () => {
       prompt: 'run daily',
       schedule: '0 9 * * *',
       patch: { enabled: false },
+      target: 'b1',
+      chainDepth: 2,
       payload: P,
     };
     const expected: Record<string, RunnerOperation> = {
@@ -196,6 +198,10 @@ describe('GrpcOperationsAdapter mapping', () => {
       'data:automation_trigger': {
         kind: 'automationTrigger',
         value: { threadId: 't1', automationId: 'auto1' },
+      },
+      'data:send_to_thread': {
+        kind: 'sendToThread',
+        value: { threadId: 't1', target: 'b1', content: 'hi', chainDepth: 2 },
       },
     };
     expect(Object.keys(expected).sort()).toEqual([...RUNNER_OPERATION_EVENT_TYPES].sort());

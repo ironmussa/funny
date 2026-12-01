@@ -217,6 +217,7 @@ const OPERATION_KINDS = [
   'automationUpdate',
   'automationDelete',
   'automationTrigger',
+  'sendToThread',
 ] as const;
 
 function requestKind(request: WireRequest): string | undefined {
@@ -438,6 +439,13 @@ const LEGACY_MAPPERS: Record<OperationKind, LegacyMapper> = {
     type: 'data:automation_trigger',
     threadId: value.threadId,
     automationId: value.automationId,
+  }),
+  sendToThread: (value) => ({
+    type: 'data:send_to_thread',
+    threadId: value.threadId,
+    target: value.target,
+    content: value.content,
+    chainDepth: value.chainDepth,
   }),
   getProjectSecrets: threadScoped('data:get_project_secrets'),
   getMinimaxApiKey: principalScoped('data:get_minimax_api_key'),

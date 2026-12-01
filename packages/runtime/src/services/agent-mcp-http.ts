@@ -43,6 +43,13 @@ export interface AgentToolContext {
   nativeBackgroundJobs?: boolean;
   /** False for a thread that may not schedule a deferred wake: `funny_watch` is not listed. */
   scheduledWakes?: boolean;
+  /**
+   * False for a thread the server refuses the factory tools to, or whose owner
+   * has no factory in its project: they are not listed.
+   */
+  factoryTools?: boolean;
+  /** False for a thread the server refuses the automation tools to: they are not listed. */
+  automationTools?: boolean;
 }
 
 // A type alias, not an interface, so it is assignable to the MCP SDK's
@@ -72,7 +79,11 @@ export interface AgentToolDefinition {
 /** A funny MCP server: its tools are built per request for the token's thread. */
 export interface AgentMcpServerSpec {
   name: string;
-  instructions: string;
+  /**
+   * Sent to the agent at every start; Claude Code cuts them near 2,000
+   * characters. Built per request, for the tools the thread is listed.
+   */
+  instructions: (ctx: AgentToolContext) => string;
   /** Claude: always list the tools instead of deferring them behind tool search. */
   alwaysLoad?: boolean;
   tools: (ctx: AgentToolContext) => AgentToolDefinition[];
@@ -103,7 +114,7 @@ async function handle(req: Request): Promise<Response> {
   }
   const server = new McpServer(
     { name: spec.name, version: '1.0.0' },
-    { instructions: spec.instructions },
+    { instructions: spec.instructions(ctx) },
   );
   for (const def of spec.tools(ctx)) {
     server.registerTool(

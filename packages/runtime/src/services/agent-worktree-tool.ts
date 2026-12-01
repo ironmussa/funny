@@ -34,10 +34,8 @@ import { sendMessage } from './thread-service/messaging.js';
 import { moveThreadToWorktree, type WorktreeSetupStep } from './thread-service/update.js';
 
 export const WORKTREE_TOOL_INSTRUCTIONS =
-  'When you decide this thread should work on its own branch in a git worktree, call ' +
-  'funny_move_to_worktree instead of running `git worktree add` yourself: it creates the ' +
-  'worktree and moves THIS thread to it (its branch, review panel and next turns). Then ' +
-  'end your turn; you are resumed in the worktree.';
+  'To work on your own branch, call funny_move_to_worktree instead of running ' +
+  '`git worktree add`, then end your turn: you are resumed in the worktree.';
 
 interface MoveToWorktreeArgs {
   baseBranch?: string;

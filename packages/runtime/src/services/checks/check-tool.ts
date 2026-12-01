@@ -45,14 +45,9 @@ const CHECK_KINDS = ['test', 'typecheck', 'lint', 'format', 'build', 'verify'] a
 
 export const CHECK_INSTRUCTIONS =
   'Run tests, type checks, linters, formatters and builds with ' +
-  'mcp__funny__funny_run_checks instead of Bash (e.g. not `npx vitest`, `tsc`, ' +
-  "`bun run lint`): it picks the project's command, shows live progress in the " +
-  'thread, and returns a short summary (failures as file:line) instead of the ' +
-  'full log. Pass `command` for a custom invocation, and `background: true` ' +
-  'for runs that may take more than a few minutes. Do not trim the output ' +
-  'yourself (`| tail`, `| grep`, `$(ls …)` for globs: pass globs in `scope`), ' +
-  'and do not fall back to Bash for a check: a Bash run shows the user only ' +
-  'raw output, without the live progress and the list of tests.';
+  'mcp__funny__funny_run_checks instead of Bash (not `npx vitest`, `tsc`, ' +
+  '`bun run lint`), a custom command included: a Bash run shows the user only ' +
+  'raw output.';
 
 const description =
   "Run the project's tests, type check, lint, format or build, and get a " +
@@ -61,7 +56,10 @@ const description =
   'command from the project (its package.json scripts, else the installed ' +
   'tool: vitest, jest, bun test, playwright, pytest, tsc, mypy, oxlint, ' +
   'eslint, ruff, prettier, oxfmt, cargo, go) and shows its progress live in ' +
-  'the thread. `format` rewrites files (it runs the formatter in write ' +
+  'the thread. Pass `command` for a custom invocation instead of running it ' +
+  'in Bash, and globs in `scope` (not `$(ls …)`). Do not trim the output ' +
+  'yourself (`| tail`, `| grep`): the summary is already short. `format` ' +
+  'rewrites files (it runs the formatter in write ' +
   'mode). `verify` runs lint + typecheck + test. Runs longer than 30 minutes ' +
   'are stopped unless `background: true`, which runs them as a durable job ' +
   'and wakes you with the summary when they finish.';

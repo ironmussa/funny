@@ -682,6 +682,18 @@ const DATA_MESSAGE_HANDLERS = {
           message: listed.error.message,
         };
   },
+  'data:factory_status': async ({ runnerId, ownerId, input }) => {
+    const type = 'data:factory_status_response';
+    const { factoryAgentTools } = await import('../trpc/ports/factory.js');
+    const status = await factoryAgentTools.status({
+      threadId: String(input.threadId),
+      runnerId,
+      runnerOwnerId: ownerId,
+    });
+    return status.isOk()
+      ? { type, ...status.value }
+      : { type, error: status.error.kind, message: status.error.message };
+  },
   'data:factory_control_run': async ({ runnerId, ownerId, input }) => {
     const type = 'data:factory_control_run_response';
     const { isAgentRunControl, AGENT_RUN_CONTROLS } = await import('./factory/engine/index.js');

@@ -1635,6 +1635,17 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:factory_status': {
+    kind: 'factoryStatus',
+    cases: [
+      {
+        body: { threadId: 't1' },
+        value: { threadId: 't1' },
+        received: { threadId: 't1' },
+        request: { type: 'data:factory_status', threadId: 't1' },
+      },
+    ],
+  },
   'data:automation_list': {
     kind: 'automationList',
     cases: [

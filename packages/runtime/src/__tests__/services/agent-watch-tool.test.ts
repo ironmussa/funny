@@ -19,7 +19,7 @@ mock.module('../../lib/logger.js', () => ({
 mock.module('../../services/agent-job-manager.js', () => ({ spawnJob: vi.fn() }));
 mock.module('../../services/agent-watcher-manager.js', () => ({ createOrReschedule: vi.fn() }));
 
-import { watchToolDefinitions } from '../../services/agent-watch-tool.js';
+import { funnyInstructions, watchToolDefinitions } from '../../services/agent-watch-tool.js';
 
 const PARENT_THREAD = 'parent-thread-1';
 const USER = 'user-abc';
@@ -189,6 +189,46 @@ describe('funny_run_checks registration', () => {
       expect(names).toContain('funny_run_checks');
     }
     expect(FUNNY_MCP_SERVER.alwaysLoad).toBe(true);
-    expect(FUNNY_MCP_SERVER.instructions).toContain('mcp__funny__funny_run_checks instead of Bash');
+    expect(FUNNY_MCP_SERVER.instructions).toBe(funnyInstructions);
+    expect(funnyInstructions({ threadId: PARENT_THREAD, userId: USER })).toContain(
+      'mcp__funny__funny_run_checks instead of Bash',
+    );
+  });
+});
+
+describe('the funny server instructions', () => {
+  const base = { threadId: PARENT_THREAD, userId: USER };
+
+  // Claude Code cuts a server's instructions near 2,000 characters: the longest
+  // variants (every tool listed) must fit with room to spare.
+  test('fit under 1,500 characters with every tool listed', () => {
+    for (const nativeBackgroundJobs of [true, false]) {
+      expect(funnyInstructions({ ...base, nativeBackgroundJobs }).length).toBeLessThan(1500);
+    }
+  });
+
+  test('name only the tools the thread is listed', () => {
+    const hidden = funnyInstructions({
+      ...base,
+      nativeBackgroundJobs: true,
+      scheduledWakes: false,
+      factoryTools: false,
+      automationTools: false,
+    });
+    expect(hidden).not.toMatch(/factory|automation|funny_watch|funny_spawn\b/);
+
+    const listed = funnyInstructions(base);
+    for (const name of ['funny_watch', 'funny_spawn;', 'funny_factory_', 'funny_automation_']) {
+      expect(listed).toContain(name);
+    }
+  });
+
+  test('keep the rules no tool description carries', () => {
+    const text = funnyInstructions(base);
+    expect(text).toContain("Message from your owner's thread");
+    expect(text).toContain('funny_read_thread, never in the');
+    expect(text).toContain('instead of running `git worktree add`');
+    expect(text).toContain('mermaid');
+    expect(text).toContain('schedules nothing');
   });
 });

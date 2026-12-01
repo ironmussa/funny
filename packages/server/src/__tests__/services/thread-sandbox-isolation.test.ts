@@ -275,6 +275,7 @@ describe('runner → server data channel', () => {
       'data:factory_list_runs',
       'data:factory_control_run',
       'data:factory_request_approval',
+      'data:factory_status',
     ]) {
       const decision = await assertRunnerDataScope('r-box', { type, threadId: 't-box' });
       expect({ type, ok: decision.ok }).toEqual({ type, ok: false });

@@ -27,7 +27,7 @@ test('a tool call longer than the idle timeout still returns', async () => {
   const entry = grantAgentMcpHttp(
     {
       name: 'slow',
-      instructions: '',
+      instructions: () => '',
       tools: () => [
         {
           name: 'wait',

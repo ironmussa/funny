@@ -220,6 +220,14 @@ describe('dedicated runner data scope', () => {
       factory: false,
       runs: [],
     });
+    // What the runner asks at an agent start, to list the factory tools or not.
+    expect(await send('rx', { type: 'data:factory_status', threadId: 'tx' })).toEqual({
+      type: 'data:factory_status_response',
+      factory: false,
+    });
+    expect(await send('laptop', { type: 'data:factory_status', threadId: 'tx' })).toEqual(
+      FORBIDDEN,
+    );
     // A runner outside the project's scope, and another user's runner, are refused.
     expect(await send('laptop', list)).toEqual(FORBIDDEN);
     seedRunner(db, { id: 'bob-laptop', userId: 'bob', token: 'tok-b', hostname: 'b' });

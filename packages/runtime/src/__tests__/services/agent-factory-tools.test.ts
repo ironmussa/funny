@@ -9,7 +9,11 @@ mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { describeRun, factoryToolDefinitions } from '../../services/agent-factory-tools.js';
+import {
+  describeRun,
+  factoryToolDefinitions,
+  hasProjectFactory,
+} from '../../services/agent-factory-tools.js';
 
 const request = vi.fn();
 const THREAD = 'thread-1';
@@ -273,6 +277,27 @@ describe('funny_factory_request_approval', () => {
     const result = await tool('funny_factory_request_approval')({ runId: 'run-1' });
     expect(result.isError).toBe(true);
     expect(result.text).toContain('not waiting for an approval');
+  });
+});
+
+describe('hasProjectFactory', () => {
+  test('asks the server for the thread, and only its "no factory" answer hides the tools', async () => {
+    request.mockResolvedValue({ type: 'data:factory_status_response', factory: false });
+    expect(await hasProjectFactory(THREAD, request)).toBe(false);
+    expect(request).toHaveBeenCalledWith('data:factory_status', { threadId: THREAD });
+
+    request.mockResolvedValue({ type: 'data:factory_status_response', factory: true });
+    expect(await hasProjectFactory(THREAD, request)).toBe(true);
+  });
+
+  test('a refusal, an unknown answer or a lost connection keep the tools listed', async () => {
+    request.mockResolvedValue({ error: 'refused', message: 'no' });
+    expect(await hasProjectFactory(THREAD, request)).toBe(true);
+    // A server from before the operation.
+    request.mockResolvedValue(null);
+    expect(await hasProjectFactory(THREAD, request)).toBe(true);
+    request.mockRejectedValue(new Error('gRPC runner transport not initialized'));
+    expect(await hasProjectFactory(THREAD, request)).toBe(true);
   });
 });
 

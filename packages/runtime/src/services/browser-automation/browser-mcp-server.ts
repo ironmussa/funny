@@ -198,6 +198,6 @@ function browserToolDefinitions(ctx: BrowserToolContext): AgentToolDefinition[] 
 /** The `funny_browser` server as served to every agent (`agent-mcp-http.ts`). */
 export const BROWSER_MCP_SERVER: AgentMcpServerSpec = {
   name: BROWSER_MCP_SERVER_NAME,
-  instructions: BROWSER_INSTRUCTIONS,
+  instructions: () => BROWSER_INSTRUCTIONS,
   tools: browserToolDefinitions,
 };

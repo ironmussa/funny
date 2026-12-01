@@ -79,4 +79,17 @@ export const FACTORY_OPERATIONS = [
     toWire: sendRunId,
     fromWire: readRunId,
   }),
+  // Asked when an agent starts: the factory tools are listed only to a thread
+  // whose owner has a factory in its project.
+  defineDataOperation({
+    name: 'data:factory_status',
+    kind: 'factoryStatus',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: threadCommand,
+    output: returns<AgentToolAnswer<'data:factory_status_response', { factory: boolean }>>(),
+    toWire: sendInputThreadId,
+    fromWire: readThreadId,
+  }),
 ] as const;

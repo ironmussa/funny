@@ -44,36 +44,44 @@ import { isScratchThread } from './thread-context.js';
 import { getThread } from './thread-manager.js';
 import { createAndStartThread } from './thread-service/create.js';
 
-const WATCH_INSTRUCTIONS =
-  'For long-running commands, prefer your native background execution and ' +
-  'completion notifications when available. Follow the existing native task; ' +
-  'never launch the same command again through funny_spawn or schedule ' +
-  'funny_watch just to wait for its completion. If native background execution ' +
-  'is unavailable and funny_spawn is listed, use it as a fallback to launch ' +
-  'a detached process and receive its result. Use funny_watch only to schedule ' +
-  'a future check of external state (for example, whether a PR was approved) ' +
-  'when no native scheduled wake is available. A promise to check later does ' +
-  'not schedule a wake; call the scheduling tool before ending your turn. ' +
-  'To delegate a subtask into its OWN independent thread (it runs in parallel ' +
-  'with its own agent and conversation), use funny_spawn_thread — the new ' +
-  'thread starts in the same project on the SAME current branch by default and ' +
-  'begins working on the prompt you give it immediately. Only pass ' +
-  'mode:"worktree" when the user explicitly wants the subtask on its own ' +
-  'isolated branch. To recall something from your past conversations, use ' +
-  'funny_search_threads — it searches across your threads by message text, ' +
-  'author, and/or time range. ' +
-  THREAD_TOOL_INSTRUCTIONS +
-  ' ' +
-  WORKTREE_TOOL_INSTRUCTIONS +
-  " funny's chat renders fenced " +
-  '```mermaid blocks as diagrams — use one when a diagram explains better ' +
-  'than prose. Other diagram languages render only if the user installed a ' +
-  'visualizer for them. ' +
-  CHECK_INSTRUCTIONS +
-  ' ' +
-  FACTORY_TOOL_INSTRUCTIONS +
-  ' ' +
-  AUTOMATION_TOOL_INSTRUCTIONS;
+const NATIVE_JOBS_INSTRUCTIONS =
+  'Run a long command with your native background execution and wait for its ' +
+  'own notification; never launch it a second time.';
+
+const SPAWN_INSTRUCTIONS =
+  'Run a long command in the background natively when you can, else with ' +
+  'funny_spawn; never launch the same command twice.';
+
+const WAKE_INSTRUCTIONS =
+  'Use funny_watch only to check external state later (for example whether a ' +
+  'PR was approved), never to wait for a command. Promising to check later ' +
+  'schedules nothing: call it before ending your turn.';
+
+const MERMAID_INSTRUCTIONS =
+  "funny's chat renders fenced ```mermaid blocks as diagrams; use one when a " +
+  'diagram explains better than prose.';
+
+/**
+ * The `funny` server's instructions for one spawn: only the rules about tools
+ * the thread is listed, and only what a tool's own description cannot say
+ * (when NOT to use it, what to use instead). Every agent pays them at every
+ * start and Claude Code cuts them near 2,000 characters, so what a tool does
+ * belongs in its description.
+ */
+export function funnyInstructions(ctx: AgentToolContext): string {
+  return [
+    ctx.nativeBackgroundJobs ? NATIVE_JOBS_INSTRUCTIONS : SPAWN_INSTRUCTIONS,
+    ctx.scheduledWakes !== false && WAKE_INSTRUCTIONS,
+    CHECK_INSTRUCTIONS,
+    THREAD_TOOL_INSTRUCTIONS,
+    WORKTREE_TOOL_INSTRUCTIONS,
+    MERMAID_INSTRUCTIONS,
+    ctx.factoryTools !== false && FACTORY_TOOL_INSTRUCTIONS,
+    ctx.automationTools !== false && AUTOMATION_TOOL_INSTRUCTIONS,
+  ]
+    .filter((part) => part !== false)
+    .join(' ');
+}
 
 /** Args the model supplies to `funny_spawn_thread`. */
 export interface SpawnThreadArgs {
@@ -385,10 +393,11 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     ...threadToolDefinitions(ctx),
     worktreeToolDefinition(ctx),
     checkToolDefinition(threadId, userId),
-    // The server refuses these where the thread may not use them (scratch,
-    // sandbox, read-only, factory threads): the runner's code is not the guard.
-    ...factoryToolDefinitions(ctx),
-    ...automationToolDefinitions(ctx),
+    // Left out where the server would refuse them (scratch, sandbox, read-only,
+    // factory threads), so their schemas cost such a thread no context. The
+    // server stays the guard: the runner's code is not.
+    ...(ctx.factoryTools === false ? [] : factoryToolDefinitions(ctx)),
+    ...(ctx.automationTools === false ? [] : automationToolDefinitions(ctx)),
   ];
   const hidden = new Set<string>();
   if (ctx.nativeBackgroundJobs) hidden.add('funny_spawn');
@@ -404,7 +413,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
  */
 export const FUNNY_MCP_SERVER: AgentMcpServerSpec = {
   name: 'funny',
-  instructions: WATCH_INSTRUCTIONS,
+  instructions: funnyInstructions,
   alwaysLoad: true,
   tools: watchToolDefinitions,
 };

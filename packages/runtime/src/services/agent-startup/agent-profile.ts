@@ -51,12 +51,22 @@ export async function withWatchMcpServer(
   userId: string | undefined,
   mcpServers: AgentMcpServers | undefined,
   provider?: AgentProvider,
-  thread?: { source?: string | null },
+  thread?: {
+    isScratch?: boolean | null;
+    projectId?: string | null;
+    readOnly?: number | boolean | null;
+    runtime?: string | null;
+    source?: string | null;
+  },
 ): Promise<AgentMcpServers | undefined> {
   if (!userId) return mcpServers;
-  const { canScheduleWakes } = await import('../thread-context.js');
+  const { canScheduleWakes, canUseAutomationTools, canUseFactoryTools } =
+    await import('../thread-context.js');
   const { FUNNY_MCP_SERVER } = await import('../agent-watch-tool.js');
   const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');
+  const { hasProjectFactory } = await import('../agent-factory-tools.js');
+  // Asked at every start, so turning a factory on shows the tools on the next one.
+  const factoryTools = canUseFactoryTools(thread) && (await hasProjectFactory(threadId));
   return {
     ...(mcpServers ?? {}),
     [FUNNY_MCP_SERVER.name]: grantAgentMcpHttp(FUNNY_MCP_SERVER, {
@@ -66,6 +76,8 @@ export async function withWatchMcpServer(
       // Keep the fallback for adapters without verified lifecycle support.
       nativeBackgroundJobs: provider === 'claude',
       scheduledWakes: canScheduleWakes(thread),
+      factoryTools,
+      automationTools: canUseAutomationTools(thread),
     }),
   };
 }

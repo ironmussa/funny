@@ -6,6 +6,8 @@ import {
   resolveThreadCwd,
   canDoGitOps,
   canScheduleWakes,
+  canUseAutomationTools,
+  canUseFactoryTools,
   isReadOnlyThread,
   isScratchThread,
   receivesProjectSecrets,
@@ -148,5 +150,33 @@ describe('canScheduleWakes', () => {
     expect(canScheduleWakes({ source: 'automation' })).toBe(true);
     expect(canScheduleWakes({ source: null })).toBe(true);
     expect(canScheduleWakes(undefined)).toBe(true);
+  });
+});
+
+describe('canUseFactoryTools / canUseAutomationTools', () => {
+  const own = { projectId: 'p1', source: 'web' };
+
+  test('a project thread its owner drives is offered both', () => {
+    expect(canUseFactoryTools(own)).toBe(true);
+    expect(canUseAutomationTools(own)).toBe(true);
+  });
+
+  // The thread-row refusals of the server's factoryToolAccess / automationToolAccess.
+  test.each([
+    ['an unknown thread', undefined],
+    ['a scratch thread', { isScratch: true, projectId: '', source: 'web' }],
+    ['a thread without a project', { projectId: null, source: 'web' }],
+    ['a read-only thread', { ...own, readOnly: 1 }],
+    ['a sandbox thread', { ...own, runtime: 'sandbox' }],
+    ['a thread the factory started', { ...own, source: 'factory' }],
+  ])('%s is offered neither', (_name, thread) => {
+    expect(canUseFactoryTools(thread)).toBe(false);
+    expect(canUseAutomationTools(thread)).toBe(false);
+  });
+
+  test('a thread an automation started reads the factory but manages no automation', () => {
+    const thread = { ...own, source: 'automation' };
+    expect(canUseFactoryTools(thread)).toBe(true);
+    expect(canUseAutomationTools(thread)).toBe(false);
   });
 });

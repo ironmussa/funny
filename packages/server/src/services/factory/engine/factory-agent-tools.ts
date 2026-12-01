@@ -556,6 +556,16 @@ export function createFactoryAgentTools(deps: FactoryAgentToolsDeps) {
     );
 
   return {
+    /**
+     * Whether the thread's owner has a factory in its project. The runner asks
+     * it when an agent starts, so the factory tools are listed only then; it
+     * reads no run.
+     */
+    status(request: FactoryToolRequest): ResultAsync<{ factory: boolean }, FactoryToolError> {
+      return admitted(request, 'list').andThen(({ userId, projectId }) =>
+        ownFactory(userId, projectId).map((factoryId) => ({ factory: factoryId !== null })),
+      );
+    },
     /** The owner's runs in the thread's project, with each run's approval request. */
     listRuns(
       request: FactoryToolRequest,

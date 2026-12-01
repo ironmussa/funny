@@ -152,6 +152,6 @@ function desktopToolDefinitions(ctx: DesktopToolContext): AgentToolDefinition[] 
 /** The `funny_desktop` server as served to every agent (`agent-mcp-http.ts`). */
 export const DESKTOP_MCP_SERVER: AgentMcpServerSpec = {
   name: DESKTOP_MCP_SERVER_NAME,
-  instructions: DESKTOP_INSTRUCTIONS,
+  instructions: () => DESKTOP_INSTRUCTIONS,
   tools: desktopToolDefinitions,
 };

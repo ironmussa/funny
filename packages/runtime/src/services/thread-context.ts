@@ -122,6 +122,38 @@ export function canScheduleWakes(thread: { source?: string | null } | undefined)
   return thread?.source !== 'factory';
 }
 
+/** The thread fields that decide whether the factory and automation tools are listed. */
+type OwnerToolsThread = {
+  isScratch?: boolean | null;
+  projectId?: string | null;
+  readOnly?: number | boolean | null;
+  runtime?: string | null;
+  source?: string | null;
+};
+
+/**
+ * Returns true for a thread whose agent is offered the issue factory tools
+ * (`funny_factory_*`): a thread in a project, not read-only, not a sandbox and
+ * not one the factory started. It mirrors the thread-row refusals of the
+ * server's `factoryToolAccess`, which stays the guard: this only keeps tools
+ * the server would refuse out of the agent's tool list. An unknown thread is
+ * offered none.
+ */
+export function canUseFactoryTools(thread: OwnerToolsThread | undefined): boolean {
+  if (!thread || thread.isScratch || !thread.projectId) return false;
+  if (isReadOnlyThread(thread) || thread.runtime === 'sandbox') return false;
+  return thread.source !== 'factory';
+}
+
+/**
+ * Returns true for a thread whose agent is offered the automation tools
+ * (`funny_automation_*`): the factory tools' rule, and never a thread an
+ * automation started. It mirrors the server's `automationToolAccess`.
+ */
+export function canUseAutomationTools(thread: OwnerToolsThread | undefined): boolean {
+  return canUseFactoryTools(thread) && thread?.source !== 'automation';
+}
+
 /**
  * Returns true for a thread whose agent may operate the user's desktop
  * (`funny_desktop`). The desktop is the runner owner's own computer, so only a

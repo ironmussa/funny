@@ -15,7 +15,7 @@ import { reapOrphanedAgents, resolvePermissionApprovalCapability } from '@funny/
 import { getDiffSummary } from '@funny/core/git';
 import type { AgentProvider, AgentModel, PermissionMode, ThreadStatus } from '@funny/shared';
 import { internal, type DomainError, errorMessage as caughtMessage } from '@funny/shared/errors';
-import { createSecretRedactor, type SecretValue } from '@funny/shared/project-secrets';
+import { createSecretRedactor } from '@funny/shared/project-secrets';
 import { getResumeSystemPrefix } from '@funny/shared/thread-machine';
 import type { ThreadEvent } from '@funny/shared/thread-machine';
 import { ResultAsync } from 'neverthrow';
@@ -25,11 +25,11 @@ import { clearThreadTrace, metric, setThreadTrace, startSpan } from '../lib/tele
 import { isString } from '../lib/value-guards.js';
 import { stripInlineReferencedContent } from '../utils/file-mentions.js';
 import type { AgentEventRouter } from './agent-event-router.js';
-import { buildAgentEnv } from './agent-startup/agent-env.js';
-import { resolveActiveAgentProfile } from './agent-startup/agent-profile.js';
-import { resolveAgentTooling } from './agent-startup/agent-tooling.js';
 import { shouldForceColdPathRecovery } from './agent-startup/cold-path-guard.js';
-import { loadFactoryGitConfig, receivesFactoryGit } from './agent-startup/factory-git.js';
+import {
+  createLaunchInputsLoader,
+  type LaunchInputsLoader,
+} from './agent-startup/launch-inputs.js';
 import {
   planLaunch,
   planSession,
@@ -43,15 +43,12 @@ import {
   buildPermissionRuleLookup,
 } from './agent-startup/permission-hooks.js';
 import { ensureLazyCwd, syncWorktreeProjectAssets } from './agent-startup/prepare-workspace.js';
-import { loadProjectSecrets } from './agent-startup/project-secrets.js';
-import { prepareReadOnlyStart } from './agent-startup/read-only-fetch.js';
 import { recoverThreadContext } from './agent-startup/recover-context.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { captureGitCheckpoint } from './git-checkpoints.js';
-import { prepareAgentGithub } from './sandbox-github-auth.js';
 import type { IThreadManager, RuntimeThreadRecord } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
-import { receivesProjectSecrets, tmpAssetsPathFor } from './thread-context.js';
+import { tmpAssetsPathFor } from './thread-context.js';
 import { threadEventBus } from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
 
@@ -131,6 +128,8 @@ export class AgentLifecycleManager {
     private threadManager: IThreadManager,
     private state: AgentStateTracker,
     private eventRouter: AgentEventRouter,
+    /** What a start loads before its launch is planned; tests give fixed inputs. */
+    private launchInputs: LaunchInputsLoader = createLaunchInputsLoader(),
   ) {
     // Adopt agents preserved across an in-process hot-reload (globalThis snapshot)...
     this.adoptSurvivingProcesses();
@@ -338,15 +337,13 @@ export class AgentLifecycleManager {
     const { newStatus, resumeReason, ownerId } = startState;
     const { thread, project } = ctx;
 
-    const activeAgentProfile = await resolveActiveAgentProfile(thread, provider);
-    const tooling = await resolveAgentTooling({
+    const { profile, tooling } = await this.launchInputs.loadTooling({
       threadId,
       thread,
       projectPath: project?.path,
       provider,
       mcpServers: req.mcpServers,
       disallowedTools: req.disallowedTools,
-      claudeConfigDir: activeAgentProfile.env.CLAUDE_CONFIG_DIR,
       cwd,
     });
 
@@ -362,15 +359,20 @@ export class AgentLifecycleManager {
     this.emitRunningStatus(threadId, ownerId, provider);
     this.beginRunSpan(threadId, model, provider, permissionMode);
 
-    // Resolve per-user API keys and git identity for agent subprocesses.
-    // git and gh in a sandbox use the thread's GitHub App token, renewed in place.
-    await prepareAgentGithub(threadId);
-    const readOnly = await prepareReadOnlyStart({ thread, threadId, cwd, userId, provider });
-    const secrets = await this.loadThreadSecrets(threadId, thread);
-    const baseEnv = await buildAgentEnv({ threadId, userId, provider, assetsDir });
-    const factoryGit = receivesFactoryGit(thread, readOnly !== null)
-      ? await loadFactoryGitConfig()
-      : null;
+    // The GitHub token, the read-only start, the project secrets, per-user API
+    // keys and git identity, and the factory's git configuration.
+    this.state.secretRedactors.delete(threadId);
+    const environment = await this.launchInputs.loadEnvironment({
+      threadId,
+      thread,
+      cwd,
+      provider,
+      assetsDir,
+    });
+    // What the run stores and shows is redacted of the secrets it starts with.
+    if (environment.secrets.length > 0) {
+      this.state.secretRedactors.set(threadId, createSecretRedactor(environment.secrets));
+    }
 
     // The order of the environment layers is decided there, and only there.
     const plan = planLaunch({
@@ -380,13 +382,10 @@ export class AgentLifecycleManager {
       cwd,
       session: ctx.session,
       assetsDir,
-      profile: activeAgentProfile,
+      profile,
       tooling,
-      secrets,
-      baseEnv,
-      factoryGit,
+      ...environment,
       inheritedGitConfigCount: process.env.GIT_CONFIG_COUNT,
-      readOnly,
     });
 
     // Record (or clear) the agent profile the run uses.
@@ -650,25 +649,6 @@ export class AgentLifecycleManager {
     setThreadTrace(threadId, { traceId: runSpan.traceId, spanId: runSpan.spanId });
     metric('agents.running', this.runSpans.size, { type: 'gauge' });
     metric('threads.started', 1, { type: 'sum', attributes: { model, provider } });
-  }
-
-  /**
-   * The project secrets this run starts with (project-secrets), and the
-   * redactor for what the run stores and shows. A failure to read them throws:
-   * the start fails with the reason, never with a secret silently missing.
-   */
-  private async loadThreadSecrets(
-    threadId: string,
-    thread: RuntimeThreadRecord | undefined,
-  ): Promise<SecretValue[]> {
-    this.state.secretRedactors.delete(threadId);
-    if (!thread || !receivesProjectSecrets(thread)) return [];
-    const loaded = await loadProjectSecrets(threadId);
-    if (loaded.isErr()) throw new Error(loaded.error);
-    if (loaded.value.length > 0) {
-      this.state.secretRedactors.set(threadId, createSecretRedactor(loaded.value));
-    }
-    return loaded.value;
   }
 
   /**

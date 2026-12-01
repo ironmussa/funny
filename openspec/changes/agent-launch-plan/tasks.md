@@ -9,8 +9,8 @@
 
 ## 2. The loader seam and the mocks that go (D6)
 
-- [ ] 2.1 Add `agent-startup/launch-inputs.ts` (`LaunchInputsLoader`, `loadTooling` / `loadEnvironment`, default from today's functions) and take it as an optional constructor argument of `AgentLifecycleManager`; verify `agent-runner.ts` is unchanged and the existing suite passes
-- [ ] 2.2 Test the default loader: scratch asks no secrets and loads no project MCP servers, factory git files are written only when `receivesFactoryGit`, read-only start only for a read-only thread; verify the new test file passes
-- [ ] 2.3 Move the layer-content cases (provider keys, git identity, templates, permission hooks, MCP from the profile config dir) to the layer test files named in design decision 10, keeping their names; verify each moved case passes in its new file
-- [ ] 2.4 Switch the remaining manager cases to a fake loader and delete the cases covered by the table (list in D6); remove the nine `mock.module` calls listed in D6; verify `agent-lifecycle.test.ts` passes and `rg -c "mock.module" agent-lifecycle.test.ts` reports 9
-- [ ] 2.5 Run the runtime test suite, `bun run lint` and `bun run typecheck`; commit step 2 with the deleted cases and their covering table rows in the message
+- [x] 2.1 Add `agent-startup/launch-inputs.ts` (`LaunchInputsLoader`, `loadTooling` / `loadEnvironment`, default from today's functions) and take it as an optional constructor argument of `AgentLifecycleManager`; verify `agent-runner.ts` is unchanged and the existing suite passes
+- [x] 2.2 Test the default loader: scratch asks no secrets and loads no project MCP servers, factory git files are written only when `receivesFactoryGit`, read-only start only for a read-only thread; verify the new test file passes
+- [x] 2.3 Move the layer-content cases (provider keys, git identity, templates, permission hooks, MCP from the profile config dir) to the layer test files named in design decision 10, keeping their names; verify each moved case passes in its new file
+- [x] 2.4 Switch the remaining manager cases to a fake loader and delete the cases covered by the table (list in D6); remove the nine `mock.module` calls listed in D6; verify `agent-lifecycle.test.ts` passes and `rg -c "mock.module" agent-lifecycle.test.ts` reports 9
+- [x] 2.5 Run the runtime test suite, `bun run lint` and `bun run typecheck`; commit step 2 with the deleted cases and their covering table rows in the message

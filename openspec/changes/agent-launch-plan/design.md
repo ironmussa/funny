@@ -200,6 +200,19 @@ Then in `agent-lifecycle.test.ts`:
 Alternative: stop at step 1. Then the table exists but the manager's file keeps every mock,
 because each one still serves a wiring case.
 
+**As built (step 2).** `createLaunchInputsLoader(sources)` takes the functions it composes as an
+object (default: the real ones), so its own test (`agent-startup-launch-inputs.test.ts`) gives
+fakes and stubs no module. The loader also owns the `receivesProjectSecrets` and
+`receivesFactoryGit` gates; the manager clears the thread's redactor before the load and sets it
+from the secrets returned. The moved cases went to `agent-startup-env.test.ts` (`buildAgentEnv`,
+2 stubs), `agent-startup-tooling.test.ts` (project MCP and the five template cases against
+`resolveAgentTemplate`, 2 stubs) and `agent-startup-permission-hooks.test.ts` (2 stubs, plus a
+case for no user). The template cases now check the template's `systemPrompt`; its wrapping in
+`[AGENT TEMPLATE]` is a `planSession` row. "Ignores a profile for another provider" was already
+in `agent-startup-profile.test.ts`. The risk note's "one wiring case with the real default loader"
+was dropped: the loader's composition is its own test, and the manager's wiring case uses a fake.
+`agent-lifecycle.test.ts`: 1427 → 1022 lines, 18 → 9 `mock.module`.
+
 ### D7. No spec delta
 
 See decision 1.

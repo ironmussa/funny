@@ -27,5 +27,5 @@
 
 ## 6. Docs and integration
 
-- [ ] 6.1 Document the tool and its limits in `openwiki/architecture/agent-execution.md` and the `funny` MCP section of `CLAUDE.md` (owner-only, held by default, attribution, limits).
+- [x] 6.1 Document the tool and its limits in `openwiki/architecture/agent-execution.md` and the `funny` MCP section of `CLAUDE.md` (owner-only, held by default, attribution, limits).
 - [ ] 6.2 End-to-end on a local funny: thread A sends to thread B (held, then sent, B runs with its own permission mode and shows A's chip); a direct-messages thread receives at once; a four-hop ping-pong is refused; the activity panel lists each message. `bun run lint` and `bun run typecheck` pass.

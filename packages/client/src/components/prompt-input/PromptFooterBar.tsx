@@ -136,10 +136,10 @@ function FooterLeading(props: FooterLeadingProps) {
       </div>
     );
   }
-  // min-h matches the compact powerline row height so the row stays
-  // vertically centered whether or not the diff-stats chip is present.
+  // The powerline has the context widget's height and font (`md`, h-6), so the
+  // row keeps its height whether or not that widget or the diff chip is shown.
   return (
-    <div className="no-scrollbar flex min-h-[15px] items-center gap-2 overflow-x-auto">
+    <div className="no-scrollbar flex min-h-6 items-center gap-2 overflow-x-auto">
       {props.powerlineThread && (
         <ThreadPowerline
           thread={props.powerlineThread}
@@ -148,6 +148,7 @@ function FooterLeading(props: FooterLeadingProps) {
           projectTooltip={props.powerlineProjectPath}
           gitStatus={props.powerlineGitStatus}
           diffStatsSize="xs"
+          size="md"
           prBadgeTestId="prompt-powerline-pr"
           copyable
           onDiffStatsClick={props.onOpenReview}
@@ -184,7 +185,7 @@ export function PromptFooterBar(props: PromptFooterBarProps) {
   if (!hasContext && !hasLeading) return null;
 
   return (
-    <div className="mt-1.5 flex items-center gap-2 px-2">
+    <div className="mt-1.5 flex min-h-6 items-center gap-2 px-2">
       <div className="min-w-0 flex-1">
         <FooterLeading {...props} />
       </div>

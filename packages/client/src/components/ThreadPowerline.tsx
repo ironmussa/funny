@@ -28,6 +28,12 @@ export interface ThreadPowerlineProps {
   showDiffStats?: boolean;
   /** DiffStats size variant */
   diffStatsSize?: 'sm' | 'xs' | 'xxs';
+  /**
+   * Segment size, forwarded to PowerlineBar (default `sm`). The prompt footer
+   * uses `md`, the height and font of the context widget beside it, so the row
+   * does not grow when that widget appears.
+   */
+  size?: PowerlineBarProps['size'];
   /** Render the PR badge (default true). The sidebar shows it on the title row instead. */
   showPRBadge?: boolean;
   /** data-testid for the PR badge (kept explicit so callers can preserve stable selectors) */
@@ -69,6 +75,7 @@ export function ThreadPowerline({
   gitStatus,
   showDiffStats = true,
   diffStatsSize = 'xs',
+  size = 'sm',
   prBadgeTestId,
   variant,
   copyable = false,
@@ -159,7 +166,7 @@ export function ThreadPowerline({
       {segments.length > 0 && (
         <PowerlineBar
           segments={segments}
-          size="sm"
+          size={size}
           variant={variant}
           tooltips={showTooltips}
           query={query}

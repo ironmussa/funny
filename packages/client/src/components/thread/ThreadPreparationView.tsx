@@ -130,11 +130,14 @@ function PreparationFooter({ projectId }: { projectId: string }) {
   if (!project || promptHasFooter) return null;
   const color = darkenHex(project.color || colorFromName(project.name), 0.1);
   return (
-    <div className="mt-1.5 flex items-center gap-2 px-2" data-testid="thread-preparation-footer">
-      <div className="no-scrollbar flex min-h-[15px] min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+    <div
+      className="mt-1.5 flex min-h-6 items-center gap-2 px-2"
+      data-testid="thread-preparation-footer"
+    >
+      <div className="no-scrollbar flex min-h-6 min-w-0 flex-1 items-center gap-2 overflow-x-auto">
         <PowerlineBar
           segments={[{ key: 'project', icon: Folder, label: project.name, color }]}
-          size="sm"
+          size="md"
           tooltips={false}
           className="min-w-0 shrink"
         />

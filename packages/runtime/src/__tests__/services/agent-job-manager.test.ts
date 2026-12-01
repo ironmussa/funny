@@ -1,5 +1,13 @@
 import { describe, test, expect, beforeAll, afterAll, afterEach, vi, mock } from 'bun:test';
-import { mkdtempSync, writeFileSync, rmSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -49,6 +57,8 @@ mock.module('../../services/shutdown-manager.js', () => ({
 import {
   cancelJob,
   deriveStatus,
+  jobShell,
+  jobWrapper,
   startAgentJobs,
   stopAgentJobs,
 } from '../../services/agent-job-manager.js';
@@ -69,6 +79,50 @@ afterEach(() => {
   startAgentMock.mockClear();
   agentState.running = false;
   vi.useRealTimers();
+});
+
+describe('jobWrapper', () => {
+  test('hands bash a Windows path with forward slashes, single-quoted', () => {
+    const wrapper = jobWrapper(
+      'bun test',
+      'C:\\Users\\me\\.funny\\jobs\\j1\\log',
+      "C:\\Users\\o'neil\\jobs\\j1\\exit",
+      'win32',
+    );
+    expect(wrapper).toBe(
+      "(bun test) > 'C:/Users/me/.funny/jobs/j1/log' 2>&1; " +
+        `echo "EXIT=$?" > 'C:/Users/o'\\''neil/jobs/j1/exit'`,
+    );
+  });
+
+  test('leaves a POSIX path as it is', () => {
+    expect(jobWrapper('true', '/home/me/log', '/home/me/exit', 'linux')).toBe(
+      `(true) > '/home/me/log' 2>&1; echo "EXIT=$?" > '/home/me/exit'`,
+    );
+  });
+
+  test('run by bash, writes the log and exit files where the job looks for them', () => {
+    const jobDir = join(dir, 'job-real');
+    const cwd = join(dir, 'job-cwd');
+    mkdirSync(jobDir, { recursive: true });
+    mkdirSync(cwd, { recursive: true });
+    const logPath = join(jobDir, 'log');
+    const exitPath = join(jobDir, 'exit');
+
+    const run = Bun.spawnSync(
+      [jobShell(), '-c', jobWrapper('echo hello; exit 3', logPath, exitPath)],
+      {
+        cwd,
+      },
+    );
+
+    expect(run.exitCode).toBe(0);
+    expect(readFileSync(logPath, 'utf8')).toContain('hello');
+    expect(existsSync(exitPath)).toBe(true);
+    expect(deriveStatus({ pid: null, exitPath })).toEqual({ status: 'failed', exitCode: 3 });
+    // Nothing named after the paths lands in the job's cwd.
+    expect(readdirSync(cwd)).toEqual([]);
+  });
 });
 
 describe('deriveStatus', () => {

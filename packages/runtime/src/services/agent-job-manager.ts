@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { open, stat } from 'fs/promises';
 import { join } from 'path';
 
+import { SHELL } from '@funny/core/git';
 import type { AgentModel, Job, JobLogChunk, JobStatus, PermissionMode } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
@@ -73,6 +74,42 @@ export interface SpawnArgs {
   wakeInMinutes?: number;
 }
 
+/**
+ * `file` as a single-quoted bash word. On Windows the path goes with forward
+ * slashes: Git Bash does not read `C:\Users\…` as an absolute path, so a
+ * redirect to it created a file named after it in the job's cwd, the real
+ * exitfile never appeared and every job was reported killed.
+ */
+function bashPath(file: string, platform: NodeJS.Platform): string {
+  const path = platform === 'win32' ? file.replace(/\\/g, '/') : file;
+  return `'${path.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * The bash command a job runs: the command with stdout+stderr to the logfile,
+ * then its exit code to the exitfile. The exitfile's presence/absence is what
+ * later distinguishes a clean finish from an external kill.
+ */
+export function jobWrapper(
+  command: string,
+  logPath: string,
+  exitPath: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const logFile = bashPath(logPath, platform);
+  const exitFile = bashPath(exitPath, platform);
+  return `(${command}) > ${logFile} 2>&1; echo "EXIT=$?" > ${exitFile}`;
+}
+
+/**
+ * The bash that runs a job. On Windows bare `bash` can be WSL's
+ * (`System32\bash.exe`), which cannot write to `C:/…`: Git Bash, as core's
+ * `SHELL` resolves it. Elsewhere bash, not `sh`: agent commands may use bash.
+ */
+export function jobShell(platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? SHELL : 'bash';
+}
+
 export async function spawnJob(args: SpawnArgs): Promise<Job> {
   const id = nanoid();
   const dir = jobDir(id);
@@ -80,14 +117,11 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
   const logPath = join(dir, 'log');
   const exitPath = join(dir, 'exit');
 
-  // Wrapper: run the command with stdout+stderr to the logfile, then record the
-  // exit code. The exitfile's presence/absence is what later distinguishes a
-  // clean finish from an external kill.
-  const wrapper = `(${args.command}) > "${logPath}" 2>&1; echo "EXIT=$?" > "${exitPath}"`;
+  const wrapper = jobWrapper(args.command, logPath, exitPath);
 
   // detached:true → new session/group leader (setsid equivalent); stdio ignored
   // and unref() so the process is fully decoupled and survives the runner.
-  const child = spawn('bash', ['-c', wrapper], {
+  const child = spawn(jobShell(), ['-c', wrapper], {
     cwd: args.cwd,
     // Agent-provided command: never inherit runner secrets (security M8).
     env: buildChildEnv(),

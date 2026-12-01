@@ -214,6 +214,25 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
         : 'The message was already sent.',
   });
 
+  /**
+   * The owner's decision on one of their held messages: `event` moves it from
+   * `held` (a compare-and-set), then `after` runs on the moved message. One
+   * already decided elsewhere is refused.
+   */
+  const decide = (
+    ownerId: string,
+    toThreadId: string,
+    messageId: string,
+    event: 'send' | 'discard',
+    after: (moved: ThreadMessageRecord) => ResultAsync<ThreadMessage, ThreadMessageError>,
+  ): ResultAsync<ThreadMessage, ThreadMessageError> =>
+    ownMessage(ownerId, toThreadId, messageId).andThen((record) =>
+      deps.store
+        .transition(record.id, event)
+        .mapErr(fromStore)
+        .andThen((moved) => (moved ? after(moved) : errAsync(alreadyDecided(record)))),
+    );
+
   return {
     deliver,
 
@@ -269,19 +288,15 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
       toThreadId: string,
       messageId: string,
     ): ResultAsync<ThreadMessage, ThreadMessageError> {
-      return ownMessage(ownerId, toThreadId, messageId).andThen((record) =>
-        deps.store
-          .transition(record.id, 'send')
-          .mapErr(fromStore)
-          .andThen((moved) => (moved ? deliver(moved) : errAsync(alreadyDecided(record))))
-          .andThen((settled) =>
-            settled
-              ? okAsync(view(settled, null))
-              : deps.store
-                  .get(record.id)
-                  .mapErr(fromStore)
-                  .map((now) => view(now ?? record, null)),
-          ),
+      return decide(ownerId, toThreadId, messageId, 'send', (moved) =>
+        deliver(moved).andThen((settled) =>
+          settled
+            ? okAsync(view(settled, null))
+            : deps.store
+                .get(moved.id)
+                .mapErr(fromStore)
+                .map((now) => view(now ?? moved, null)),
+        ),
       );
     },
 
@@ -291,18 +306,12 @@ export function createThreadMessageDelivery(deps: ThreadMessageDeliveryDeps) {
       toThreadId: string,
       messageId: string,
     ): ResultAsync<ThreadMessage, ThreadMessageError> {
-      return ownMessage(ownerId, toThreadId, messageId).andThen((record) =>
-        deps.store
-          .transition(record.id, 'discard')
-          .mapErr(fromStore)
-          .andThen((moved) => {
-            if (!moved) return errAsync(alreadyDecided(record));
-            announceDecided(moved);
-            return ResultAsync.fromSafePromise(
-              activity(moved, (id) => deps.activities.succeed(id, 'Discarded by the owner')),
-            ).map(() => view(moved, null));
-          }),
-      );
+      return decide(ownerId, toThreadId, messageId, 'discard', (moved) => {
+        announceDecided(moved);
+        return ResultAsync.fromSafePromise(
+          activity(moved, (id) => deps.activities.succeed(id, 'Discarded by the owner')),
+        ).map(() => view(moved, null));
+      });
     },
 
     /** The receiver's held messages, with their senders' titles. */

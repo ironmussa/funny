@@ -152,7 +152,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   const cwd = cwdResult.value;
   let params = await withStagedUploads(rawParams, rawParams.threadId, cwd);
 
-  const shellCommand = params.threadMessage ? null : extractShellEscapeCommand(params.content);
+  const shellCommand = shellEscapeOf(params);
   if (shellCommand !== null) {
     return handleShellEscapeMessage(params, thread, cwd, shellCommand);
   }
@@ -162,9 +162,13 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   // validated the same way when written; ids of dynamic-catalog providers (pi, cursor, ...)
   // are not in the AgentModel union and are passed through unchanged by resolveModelId.
   const effectiveModel = (params.model || thread.model || DEFAULT_MODEL) as AgentModel;
-  const agentContent = params.threadMessage
-    ? threadMessagePrompt(params.threadMessage, params.content)
-    : await resolveSlashCommandContent(params, thread, cwd, effectiveProvider, effectiveModel);
+  const agentContent = await agentContentFor(
+    params,
+    thread,
+    cwd,
+    effectiveProvider,
+    effectiveModel,
+  );
 
   // SAFETY: params.permissionMode passed permissionModeSchema at the route and
   // threads.permission_mode is only written from such input: exactly PermissionMode values.
@@ -188,7 +192,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   if (willQueue) {
     return enqueueFollowUp(params, thread, {
       // A thread message is queued as written: the drain adds who sent it.
-      content: params.threadMessage ? params.content : augmentedContent,
+      content: asWritten(params, augmentedContent),
       provider: effectiveProvider,
       model: effectiveModel,
       permissionMode: effectivePermission,
@@ -202,20 +206,12 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   // message already exists via hasDraftMessage=true.
   await persistFollowUpMessage(params, {
     hasDraftMessage,
-    content: params.threadMessage ? params.content : persistedContent,
+    content: asWritten(params, persistedContent),
     model: effectiveModel,
     permissionMode: effectivePermission,
   });
   hasDraftMessage = true;
-  // Another thread's message never answers the agent's pending question.
-  if (!params.threadMessage) {
-    effectivePermission = await resolvePendingInteractiveToolCall(
-      params,
-      thread,
-      effectivePermission,
-    );
-  }
-  if (!steer) startTurnChain(params.threadId, params.threadMessage ?? null);
+  effectivePermission = await prepareTurn(params, thread, effectivePermission, steer);
 
   // Default interrupt behavior — start agent (throws on failure)
   log.info('sendMessage: calling startAgent', {
@@ -254,6 +250,53 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   });
 
   return { ok: true };
+}
+
+// ── A message from another thread (thread-to-thread-messages) ─────────────
+
+/** A `!cmd` shell escape to run, never for a message another thread sent. */
+function shellEscapeOf(params: SendMessageParams): string | null {
+  return params.threadMessage ? null : extractShellEscapeCommand(params.content);
+}
+
+/**
+ * What the agent reads: a thread message prefixed with who sent it (never a
+ * slash command), any other message with its slash command resolved.
+ */
+function agentContentFor(
+  params: SendMessageParams,
+  thread: SendThread,
+  cwd: string,
+  provider: AgentProvider,
+  model: AgentModel,
+): Promise<string> {
+  if (params.threadMessage) {
+    return Promise.resolve(threadMessagePrompt(params.threadMessage, params.content));
+  }
+  return resolveSlashCommandContent(params, thread, cwd, provider, model);
+}
+
+/** A thread message is saved and queued as its sender wrote it. */
+function asWritten(params: SendMessageParams, content: string): string {
+  return params.threadMessage ? params.content : content;
+}
+
+/**
+ * Before the turn starts: another thread's message never answers the agent's
+ * pending question, and the turn records how deep a chain of thread messages
+ * started it (a steer joins the running turn, which keeps its own).
+ */
+async function prepareTurn(
+  params: SendMessageParams,
+  thread: SendThread,
+  permissionMode: PermissionMode,
+  steer: boolean,
+): Promise<PermissionMode> {
+  const effective = params.threadMessage
+    ? permissionMode
+    : await resolvePendingInteractiveToolCall(params, thread, permissionMode);
+  if (!steer) startTurnChain(params.threadId, params.threadMessage ?? null);
+  return effective;
 }
 
 /**

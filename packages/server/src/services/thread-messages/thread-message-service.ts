@@ -42,7 +42,7 @@ export interface SendThreadMessageInput {
   chainDepth: number;
 }
 
-export interface ThreadRow {
+interface ThreadRow {
   id: string;
   userId: string;
   title: string;
@@ -87,7 +87,7 @@ export function threadIdOfTarget(target: string): string | null {
 }
 
 /** Why a thread cannot receive a message, or null when it can. */
-export function receiverRefusal(receiver: ThreadRow, fromThreadId: string): string | null {
+function receiverRefusal(receiver: ThreadRow, fromThreadId: string): string | null {
   if (receiver.id === fromThreadId) return 'A thread cannot send a message to itself.';
   if (receiver.archived) return 'That thread is archived; archived threads do not take messages.';
   if (receiver.readOnly) return 'That thread is read-only; read-only threads do not take messages.';

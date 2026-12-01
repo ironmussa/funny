@@ -26,7 +26,6 @@ import { createThreadMessageService, type ThreadMessageService } from './thread-
 import { createThreadMessageStore } from './thread-message-store.js';
 
 export type { ThreadMessageError } from './thread-message-service.js';
-export type { ThreadMessageRecord } from './thread-message-store.js';
 
 interface Configured {
   ports: RunnerPorts;

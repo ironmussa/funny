@@ -22,7 +22,7 @@ function messageFailure(error: ThreadMessageError): ApiFailure {
   return failure(error.kind === 'not-found' ? 404 : 409, error.message);
 }
 
-export function createThreadMessagesPort(
+function createThreadMessagesPort(
   delivery: () => ThreadMessageDeliveryService = () => threadMessages().delivery,
 ): ThreadMessagesPort {
   return {

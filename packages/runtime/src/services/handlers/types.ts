@@ -19,6 +19,8 @@ import type {
 import type { ThreadEventMap } from '../thread-event-bus.js';
 
 /** Queued follow-up message entry (inlined from deleted message-queue module). */
+// The server's row (`message-queue-repository.ts`) as the runner receives it; the runner cannot import server types.
+// fallow-ignore-next-line code-duplication
 interface QueueEntry {
   id: string;
   threadId: string;

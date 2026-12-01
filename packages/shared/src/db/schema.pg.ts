@@ -959,6 +959,8 @@ export const threadShares = pgTable(
   (t) => [primaryKey({ columns: [t.threadId, t.sharedWithUserId] })],
 );
 
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
 export const messageQueue = pgTable('message_queue', {
   id: text('id').primaryKey(),
   threadId: text('thread_id')

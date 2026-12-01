@@ -10,6 +10,8 @@ import type { CiState } from '@funny/core/github-app';
 import type { FactoryIncidentCandidate } from '@funny/shared/contracts/factory';
 import { err, ok } from 'neverthrow';
 
+import { createRoleRunner } from '../../../services/factory/role-runner/index.js';
+import { createFakeRoleThreads } from '../../../services/factory/role-runner/testing.js';
 import { createFactoryIncidentsRepository } from '../../../services/factory/roles/factory-incidents.js';
 import {
   createFactorySentinel,
@@ -94,15 +96,23 @@ function sentinelFor(world: World, factory = { id: 'f-alice', userId: 'alice', p
       return ci ? { sha: `merge-sha-${pr}`, ci } : null;
     },
     cleared: world.cleared,
-    launch: async (body) => {
-      if (world.launchFails) {
-        return err({ kind: 'runner-unavailable' as const, status: 502, message: 'runner offline' });
-      }
-      launches.push(body);
-      return ok({ thread: { id: 'sen-1' }, threadId: 'sen-1', runnerId: 'r' });
-    },
-    threadStatus: async () => world.threadStatus,
-    finalMessage: async () => world.says,
+    // The sentinel's threads: the role runner on the fake adapter.
+    roles: createRoleRunner(
+      createFakeRoleThreads({
+        overrides: {
+          launch: async (body) => {
+            if (world.launchFails) return err({ message: 'runner offline' });
+            launches.push(body);
+            return ok({ threadId: 'sen-1' });
+          },
+          status: async () => world.threadStatus,
+          finalMessage: async () => world.says,
+          release: async (threadId) => {
+            retired.push(threadId);
+          },
+        },
+      }).port,
+    ),
     revert: async (pr, text) => {
       reverts.push({ pr, ...text });
       return world.revertFails
@@ -111,9 +121,6 @@ function sentinelFor(world: World, factory = { id: 'f-alice', userId: 'alice', p
     },
     notify: async (userId, notice) => {
       notices.push({ userId, body: notice.body });
-    },
-    retire: async (threadId) => {
-      retired.push(threadId);
     },
     mode: 'worktree',
     now: () => world.now,

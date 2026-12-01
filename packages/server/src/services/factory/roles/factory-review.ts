@@ -61,25 +61,15 @@ import {
   type FactoryIssueText,
   type FactoryPullRequestRef,
 } from '../github/index.js';
+import { REVIEWER_DISALLOWED_TOOLS } from '../role-runner/index.js';
 import { withReviewVerdict, type UpdateRunInput } from '../runs/index.js';
 import { testWeakeningReport, type TestWeakeningFinding } from '../test-guard/index.js';
 import { READ_ONLY_SHELL_RULE, readRoleResult, roleResultPorts } from './factory-role-results.js';
 
+export { REVIEWER_DISALLOWED_TOOLS };
+
 /** Why a run whose review produced no verdict waits for a person. */
 export const NO_VERDICT_REASON = 'review gave no verdict';
-
-/**
- * Tools the reviewer may never use: the ones that write files, and the ones
- * that would leave an unattended thread waiting for a person.
- */
-export const REVIEWER_DISALLOWED_TOOLS: readonly string[] = [
-  'Edit',
-  'Write',
-  'MultiEdit',
-  'NotebookEdit',
-  'ExitPlanMode',
-  'AskUserQuestion',
-];
 
 /**
  * The launch body of a read-only role's thread (reviewer, triage): fixed by

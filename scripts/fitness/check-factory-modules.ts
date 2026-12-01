@@ -81,9 +81,11 @@ export const MODULES: ModuleTable = {
     db: true,
     services: ['activities', 'project-access', 'schedules'],
   },
+  'role-runner': { imports: [], db: false, services: [] },
   roles: {
     imports: [
       'test-guard',
+      'role-runner',
       'github',
       'runs',
       'runner-jobs',
@@ -101,6 +103,7 @@ export const MODULES: ModuleTable = {
   engine: {
     imports: [
       'test-guard',
+      'role-runner',
       'github',
       'runs',
       'runner-jobs',

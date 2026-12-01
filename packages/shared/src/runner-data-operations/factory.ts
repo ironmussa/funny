@@ -3,9 +3,12 @@ import { z } from 'zod';
 import type { JsonFields } from '../json.js';
 import { defineDataOperation, returns, type AgentToolAnswer, type Row } from './define.js';
 import { id, optionalText, text, threadCommand } from './fields.js';
+import type { FromWire, ToWire } from './wire.js';
 import { readThreadId, sendInputThreadId } from './wire.js';
 
 const runOfThread = z.object({ threadId: id, runId: id });
+const sendRunId: ToWire = (input) => ({ threadId: input.threadId, runId: input.runId });
+const readRunId: FromWire = (value) => ({ threadId: value.threadId, runId: value.runId });
 
 /**
  * The issue factory from a thread's agent (factory-agent-tools). `refs` ties
@@ -62,8 +65,8 @@ export const FACTORY_OPERATIONS = [
     persistent: false,
     input: runOfThread,
     output: returns<AgentToolAnswer<'data:factory_request_approval_response'>>(),
-    toWire: (input) => ({ threadId: input.threadId, runId: input.runId }),
-    fromWire: (value) => ({ threadId: value.threadId, runId: value.runId }),
+    toWire: sendRunId,
+    fromWire: readRunId,
   }),
   defineDataOperation({
     name: 'data:factory_get_run',
@@ -73,7 +76,7 @@ export const FACTORY_OPERATIONS = [
     persistent: false,
     input: runOfThread,
     output: returns<AgentToolAnswer<'data:factory_get_run_response', { run: Row }>>(),
-    toWire: (input) => ({ threadId: input.threadId, runId: input.runId }),
-    fromWire: (value) => ({ threadId: value.threadId, runId: value.runId }),
+    toWire: sendRunId,
+    fromWire: readRunId,
   }),
 ] as const;

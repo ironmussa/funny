@@ -38,6 +38,7 @@
     "scripts/factory-step-width.ts",
     "packages/chrome-extension/src/content.ts",
     "oxlint.config.ts",
-    "packages/server/src/__tests__/helpers/test-db-template.ts"
+    "packages/server/src/__tests__/helpers/test-db-template.ts",
+    "packages/shared/src/runner-data-operations/__tests__/type-tests.ts"
   ]
 }

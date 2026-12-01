@@ -50,7 +50,6 @@ describe('no-runtime-typeof in packages/runtime', () => {
       [guards.isString, 'string'],
       [guards.isNumber, 'number'],
       [guards.isBoolean, 'boolean'],
-      [guards.isBigInt, 'bigint'],
       [guards.isSymbol, 'symbol'],
     ] as const;
     for (const [guard, type] of pairs) {

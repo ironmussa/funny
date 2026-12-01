@@ -23,10 +23,6 @@ export function isBoolean(value: unknown): value is boolean {
   return typeof value === 'boolean';
 }
 
-export function isBigInt(value: unknown): value is bigint {
-  return typeof value === 'bigint';
-}
-
 export function isSymbol(value: unknown): value is symbol {
   return typeof value === 'symbol';
 }

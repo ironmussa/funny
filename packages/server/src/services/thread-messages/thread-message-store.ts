@@ -61,6 +61,7 @@ export interface ThreadMessageRecord {
   createdAt: string;
   decidedAt: string | null;
   deliveredAt: string | null;
+  activityId: string | null;
 }
 
 type Row = typeof threadMessages.$inferSelect;
@@ -108,6 +109,7 @@ export function createThreadMessageStore(
         createdAt: deps.now().toISOString(),
         decidedAt: null,
         deliveredAt: null,
+        activityId: null,
       };
       return ResultAsync.fromPromise(db.insert(threadMessages).values(row), storage).map(() =>
         toRecord(row),
@@ -137,6 +139,14 @@ export function createThreadMessageStore(
           .returning(),
         storage,
       ).map((rows) => (rows[0] ? toRecord(rows[0]) : null));
+    },
+
+    /** Remember the activity that follows the message. */
+    setActivityId(id: string, activityId: string): ResultAsync<void, ThreadMessageStoreError> {
+      return ResultAsync.fromPromise(
+        db.update(threadMessages).set({ activityId }).where(eq(threadMessages.id, id)),
+        storage,
+      ).map(() => undefined);
     },
 
     /** The receiver's held messages, oldest first. */

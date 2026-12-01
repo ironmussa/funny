@@ -74,6 +74,8 @@ const MIGRATED_GROUPS: Array<{
   // Never had a REST path; listed so one is not added from the client.
   { path: '/project-secrets' },
   { path: '/activities' },
+  // Never had a REST path (thread-to-thread-messages).
+  { path: '/thread-messages' },
   // `projects` (and the project runner settings under it) has no entry: its
   // server-answered routes moved, but creation and the runner's routes
   // (`/projects/:id/branches`, `/hooks`, `/config`, …) share the same paths and

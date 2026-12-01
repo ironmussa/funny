@@ -117,6 +117,7 @@ import type {
   UpdateProjectRunnerSettingsBody,
 } from '@funny/shared/contracts/runners';
 import type { SmtpSettingsRequest, SmtpSettingsResponse } from '@funny/shared/contracts/settings';
+import type { ThreadMessage } from '@funny/shared/contracts/thread-messages';
 import type {
   ArchivedThreadsResponse,
   MessageSearchResult,
@@ -738,10 +739,24 @@ export interface ProjectSecretsPort {
   remove(userId: string, projectId: string, id: string): PortResult<Ok>;
 }
 
+/**
+ * The owner's controls over messages other threads sent to one of their threads
+ * (openspec thread-to-thread-messages). The procedures authorized `owner` on the
+ * receiving thread; the port also checks the message belongs to it (404).
+ */
+export interface ThreadMessagesPort {
+  listHeld(userId: string, threadId: string): PortResult<ThreadMessage[]>;
+  /** 409 when the message was already sent or discarded. */
+  send(userId: string, threadId: string, messageId: string): PortResult<ThreadMessage>;
+  discard(userId: string, threadId: string, messageId: string): PortResult<ThreadMessage>;
+  setDirect(userId: string, threadId: string, direct: boolean): PortResult<{ direct: boolean }>;
+}
+
 export interface ApiPorts {
   automations: AutomationsPort;
   pipelines: PipelinesPort;
   threads: ThreadsPort;
+  threadMessages: ThreadMessagesPort;
   profile: ProfilePort;
   settings: SettingsPort;
   agentTemplates: AgentTemplatesPort;

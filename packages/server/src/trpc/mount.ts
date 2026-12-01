@@ -29,6 +29,7 @@ import { createProjectsPort } from './ports/projects.js';
 import { runnersPort } from './ports/runners.js';
 import { settingsPort } from './ports/settings.js';
 import { threadAccessPort } from './ports/thread-access.js';
+import { threadMessagesPort } from './ports/thread-messages.js';
 import { createThreadsPort } from './ports/threads.js';
 
 /**
@@ -44,6 +45,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
         ? { requests: c.env.runnerRequests, presence: c.env.runnerPresence }
         : undefined,
     }),
+    threadMessages: threadMessagesPort,
     profile: profilePort,
     settings: settingsPort,
     agentTemplates: agentTemplatesPort,

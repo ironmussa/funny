@@ -25,6 +25,7 @@ import { projectSecretsRouter } from './routers/project-secrets.js';
 import { projectsRouter } from './routers/projects.js';
 import { projectRunnersRouter, runnersRouter } from './routers/runners.js';
 import { settingsRouter } from './routers/settings.js';
+import { threadMessagesRouter } from './routers/thread-messages.js';
 import { threadsRouter } from './routers/threads.js';
 import { router } from './trpc.js';
 
@@ -32,6 +33,7 @@ export const appRouter = router({
   automations: automationsRouter,
   pipelines: pipelinesRouter,
   threads: threadsRouter,
+  threadMessages: threadMessagesRouter,
   profile: profileRouter,
   settings: settingsRouter,
   agentTemplates: agentTemplatesRouter,
@@ -80,6 +82,7 @@ export type {
   ProjectCommand,
   ProjectRunnersPort,
   ProjectSecretsPort,
+  ThreadMessagesPort,
   ProjectsPort,
   PortResult,
   PushPort,

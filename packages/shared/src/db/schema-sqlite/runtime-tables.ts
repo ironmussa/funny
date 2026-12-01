@@ -139,6 +139,8 @@ export const threadMessages = sqliteTable('thread_messages', {
   createdAt: text('created_at').notNull(),
   decidedAt: text('decided_at'),
   deliveredAt: text('delivered_at'),
+  /** The owner's `thread.message` activity that follows this message. */
+  activityId: text('activity_id'),
 });
 
 /** Every session associated with a thread, including sessions replaced on recovery. */

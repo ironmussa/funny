@@ -429,6 +429,19 @@ export const ACTIVITY_KINDS = {
       messageId: z.string().max(128).optional(),
     }),
   },
+  // thread-to-thread-messages: a message an agent sent to another thread of its
+  // owner, from accepted until delivered, discarded or failed. A held message
+  // may wait for days, so a server restart does not interrupt it.
+  'thread.message': {
+    scope: 'thread',
+    destructive: false,
+    record: 'always',
+    survivesRestart: true,
+    input: z.object({
+      fromThreadId: z.string().max(128),
+      toThreadId: z.string().max(128),
+    }),
+  },
   // track-pipeline-runs: a review pipeline run started by a commit.
   'pipeline.run': {
     scope: 'thread',
@@ -445,6 +458,8 @@ export const ACTIVITY_KINDS = {
     scope: 'none' | 'project' | 'thread';
     destructive: boolean;
     record: 'always' | 'on-failure';
+    /** A server activity of this kind is not interrupted by a server restart. */
+    survivesRestart?: true;
     input: z.ZodType;
   }
 >;
@@ -480,6 +495,13 @@ export function parseActivityInput({
 export function recordsOnlyFailures(kind: string): boolean {
   return isActivityKind(kind) && ACTIVITY_KINDS[kind].record === 'on-failure';
 }
+
+/** The kinds a server restart leaves running: they wait on a person, not on the process. */
+export const KINDS_SURVIVING_RESTART: readonly ActivityKind[] =
+  // SAFETY: ACTIVITY_KINDS is a literal object, so its own keys are exactly ActivityKind.
+  (Object.keys(ACTIVITY_KINDS) as ActivityKind[]).filter(
+    (kind) => 'survivesRestart' in ACTIVITY_KINDS[kind],
+  );
 
 /** True for a kind the panel marks as destructive; false for an unknown kind. */
 export function isDestructiveKind(kind: string): boolean {

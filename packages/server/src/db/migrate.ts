@@ -2831,7 +2831,8 @@ const migrations: Migration[] = [
           failure TEXT,
           created_at TEXT NOT NULL,
           decided_at TEXT,
-          delivered_at TEXT
+          delivered_at TEXT,
+          activity_id TEXT
         )
       `);
       await ctx().exec(sql`

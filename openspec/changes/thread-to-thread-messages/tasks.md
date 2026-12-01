@@ -10,9 +10,9 @@
 
 ## 3. Server: deliver, release, discard
 
-- [ ] 3.1 Move the follow-up delivery (`postToThread` + sandbox wake) behind a shared server helper used by the factory and by thread messages (factory tests still pass); deliver `{ content, threadMessage: { id, fromThreadId, fromTitle } }` as the owner; on success `delivered`, on an offline runner or a sandbox that does not wake back to `held` with `failure`; on a deleted or archived receiver `failed`. Tests with a fake runner port: delivered, offline (stays held, no other runner called), receiver archived.
-- [ ] 3.2 tRPC group `threadMessages` in `@funny/api` with server ports: `listHeld`, `send`, `discard`, `setDirect`, all `threadProcedure('owner')` on the receiver; realtime `thread:message_held` / `thread:message_decided` to the owner only; add the group to `MIGRATED_GROUPS`. Tests: a steer sharee gets 404 on every procedure and receives no event.
-- [ ] 3.3 Record one `thread-message` activity per message in `server-activities.ts` (running while held or delivering, succeeded on delivered or discarded with the outcome, failed when the receiver is gone); test the three endings.
+- [x] 3.1 Move the follow-up delivery (`postToThread` + sandbox wake) behind a shared server helper used by the factory and by thread messages (factory tests still pass); deliver `{ content, threadMessage: { id, fromThreadId, fromTitle } }` as the owner; on success `delivered`, on an offline runner or a sandbox that does not wake back to `held` with `failure`; on a deleted or archived receiver `failed`. Tests with a fake runner port: delivered, offline (stays held, no other runner called), receiver archived.
+- [x] 3.2 tRPC group `threadMessages` in `@funny/api` with server ports: `listHeld`, `send`, `discard`, `setDirect`, all `threadProcedure('owner')` on the receiver; realtime `thread:message_held` / `thread:message_decided` to the owner only; add the group to `MIGRATED_GROUPS`. Tests: a steer sharee gets 404 on every procedure and receives no event.
+- [x] 3.3 Record one `thread-message` activity per message in `server-activities.ts` (running while held or delivering, succeeded on delivered or discarded with the outcome, failed when the receiver is gone); test the three endings.
 
 ## 4. Runtime: tool and attributed follow-up
 

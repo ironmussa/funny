@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { CreateBranchDialog } from '@/components/CreateBranchDialog';
 import { HostOpenInEditorSubmenu } from '@/components/HostOnly';
+import { DirectMessagesItem } from '@/components/thread/header/DirectMessagesItem';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -298,6 +299,7 @@ function PinDeleteSection({ menu }: { menu: Menu }) {
         <PinIcon className="icon-base mr-2" />
         {threadPinned ? t('sidebar.unpin', 'Unpin') : t('sidebar.pin', 'Pin')}
       </DropdownMenuItem>
+      <DirectMessagesItem threadId={threadId} />
       <DropdownMenuSeparator />
       <DropdownMenuItem
         variant="destructive"

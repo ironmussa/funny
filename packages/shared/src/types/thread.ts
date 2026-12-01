@@ -74,6 +74,11 @@ export interface Thread {
    */
   fileCheckpointingEnabled?: boolean;
   /**
+   * The owner lets messages from their other threads reach this thread's agent
+   * without holding them (thread-to-thread-messages). Off unless turned on.
+   */
+  acceptsThreadMessages?: boolean;
+  /**
    * The VIEWER's own share level on this thread, populated only by the
    * single-thread fetch (`GET /threads/:id`). `null`/undefined when the viewer
    * is the owner (not a sharee). `'steer'` unlocks follow-ups + git read for a

@@ -21,9 +21,9 @@
 
 ## 5. Client
 
-- [ ] 5.1 `data/thread-messages/` (query + actions for list, send, discard, setDirect; WS handlers) and held-message cards above the composer of the receiving thread (sender title and link, send / discard, failure shown), with `data-testid`s; component tests for send, discard and the failure text.
-- [ ] 5.2 A "from thread <title>" chip on delivered messages (one helper reads the `thread:` author marker) and the direct-messages switch in the thread's ⋮ menu; component tests; activity rows render the new kind.
-- [ ] 5.3 i18n keys in en / es / pt for every new string.
+- [x] 5.1 `data/thread-messages/` (query + actions for list, send, discard, setDirect; WS handlers) and held-message cards above the composer of the receiving thread (sender title and link, send / discard, failure shown), with `data-testid`s; component tests for send, discard and the failure text.
+- [x] 5.2 A "from thread <title>" chip on delivered messages (one helper reads the `thread:` author marker) and the direct-messages switch in the thread's ⋮ menu; component tests; activity rows render the new kind.
+- [x] 5.3 i18n keys in en / es / pt for every new string.
 
 ## 6. Docs and integration
 

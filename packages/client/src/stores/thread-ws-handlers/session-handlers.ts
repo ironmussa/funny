@@ -33,6 +33,7 @@ export function handleWSQueueUpdate(
     nextMessage?: string;
     dequeuedMessage?: string;
     dequeuedImages?: ImageAttachment[];
+    dequeuedAuthor?: string;
   },
 ): void {
   // Buffer dequeued message — will be injected on next agent:message to ensure
@@ -42,6 +43,7 @@ export function handleWSQueueUpdate(
     ? {
         content: data.dequeuedMessage,
         images: data.dequeuedImages,
+        ...(data.dequeuedAuthor && { author: data.dequeuedAuthor }),
       }
     : null;
   if (dequeuedMsg) {

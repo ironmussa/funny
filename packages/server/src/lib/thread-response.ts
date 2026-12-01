@@ -94,6 +94,7 @@ export function toThread(row: ListedThreadRow): Thread {
     agentProfileProvider: row.agentProfileProvider,
     templateVariables: templateVariables(row),
     fileCheckpointingEnabled: row.fileCheckpointingEnabled === 1,
+    acceptsThreadMessages: row.acceptsThreadMessages === 1,
   };
 }
 

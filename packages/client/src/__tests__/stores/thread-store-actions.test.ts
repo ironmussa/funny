@@ -4,6 +4,8 @@ import type { AgentModel, Message, PermissionMode } from '@funny/shared';
 import { mocked } from '@funny/test-kit';
 import { okAsync, errAsync, ResultAsync } from 'neverthrow';
 
+import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
+import { GRID_CELLS_KEY, getGridCells } from '@/lib/grid-storage';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 
 import { deferred } from '../helpers/data-layer-harness';
@@ -1464,6 +1466,28 @@ describe('thread store actions', () => {
       useThreadStore.getState().unregisterLiveThread('t1');
 
       expect(useThreadStore.getState().threadDataById.t1).toBeUndefined();
+    });
+
+    test('a thread that answers 404 leaves the saved grid cells instead of loading forever', async () => {
+      localStorage.setItem(GRID_CELLS_KEY, JSON.stringify({ '0': 't1', '1': 't2' }));
+      mockGetThread.mockReturnValue(errAsync({ type: 'NOT_FOUND', message: 'Thread not found' }));
+      mockGetThreadEvents.mockReturnValue(okAsync({ events: [] }));
+
+      await useThreadStore.getState().registerLiveThread('t1');
+
+      expect(getGridCells()).toEqual({ '1': 't2' });
+      useThreadStore.getState().unregisterLiveThread('t1');
+      localStorage.removeItem(GRID_CELLS_KEY);
+    });
+
+    test('a thread deleted while the grid is shown leaves the grid through its remover', () => {
+      const remove = vi.fn();
+      useGridThreadOpener.getState().setRemove(remove);
+
+      useThreadStore.getState().handleThreadDeleted('t1');
+
+      expect(remove).toHaveBeenCalledWith('t1');
+      useGridThreadOpener.getState().setRemove(null);
     });
   });
 

@@ -28,6 +28,7 @@ import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-c
 import {
   useGridNewThreadRegistration,
   useGridThreadOpenerRegistration,
+  useGridThreadRemoverRegistration,
 } from '@/components/live-columns/use-grid-thread-opener-registration';
 import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
@@ -200,6 +201,7 @@ export function LiveColumnsView() {
     },
     [gridCells, gridCols, gridRows],
   );
+  useGridThreadRemoverRegistration(gridCells, handleRemoveFromGrid);
 
   // Header "+" flow: append a column composing on the project in its top cell (the
   // user types the prompt there, as in EmptyGridCell); no draft thread up front.

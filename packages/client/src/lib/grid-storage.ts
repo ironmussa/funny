@@ -39,6 +39,14 @@ export function clearGridCell(cellIndex: number): GridCellAssignments {
   return cells;
 }
 
+/** Remove every saved cell that holds `threadId` (the grid is not mounted). */
+export function removeThreadFromGridCells(threadId: string): void {
+  const cells = getGridCells();
+  const kept = Object.fromEntries(Object.entries(cells).filter(([, id]) => id !== threadId));
+  if (Object.keys(kept).length === Object.keys(cells).length) return;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
+}
+
 export function getAssignedThreadIds(cells?: GridCellAssignments): string[] {
   const c = cells ?? getGridCells();
   return Object.values(c);

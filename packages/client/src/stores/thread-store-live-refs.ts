@@ -6,6 +6,7 @@
  * `evictIfUnreferenced` removes the payload so memory doesn't grow without
  * bound.
  */
+import { removeThreadFromGrid } from '@/components/live-columns/grid-thread-opener';
 import { seedQueueSummary } from '@/data/queue/store';
 import { adoptThreadDetail } from '@/data/threads/loaders';
 import { api } from '@/lib/api';
@@ -50,6 +51,7 @@ export function evictIfUnreferenced(get: Get, set: Set, threadId: string): void 
 export function forgetThread(get: Get, set: Set, threadId: string): void {
   cleanupThreadActor(threadId);
   dropLiveRef(threadId);
+  removeThreadFromGrid(threadId);
   set((state) => mutations.clearThreadData(state, threadId));
   if (get().selectedThreadId === threadId) {
     set({ selectedThreadId: null, activeThread: null });
@@ -85,7 +87,12 @@ export function createLiveThreadActions(
         ),
         api.getThreadEvents(threadId),
       ]);
-      if (result.isErr()) return;
+      if (result.isErr()) {
+        // A thread that no longer exists for this user (deleted while the grid
+        // was not shown, or its share revoked) would keep its column loading.
+        if (result.error.type === 'NOT_FOUND') removeThreadFromGrid(threadId);
+        return;
+      }
 
       // Refcount may have dropped while fetching (unmount, race) — only land
       // the data if someone still wants it.

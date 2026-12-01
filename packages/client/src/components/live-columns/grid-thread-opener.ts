@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import { removeThreadFromGridCells } from '@/lib/grid-storage';
 import { buildPath } from '@/lib/url';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -18,6 +19,9 @@ interface GridThreadOpenerState {
    */
   newThread: ((projectId: string) => number | null) | null;
   setNewThread: (newThread: ((projectId: string) => number | null) | null) => void;
+  /** Take the thread's cell out of the grid, as its "Remove from grid" button does. */
+  remove: ((threadId: string) => void) | null;
+  setRemove: (remove: ((threadId: string) => void) | null) => void;
 }
 
 export const useGridThreadOpener = create<GridThreadOpenerState>()((set) => ({
@@ -25,7 +29,21 @@ export const useGridThreadOpener = create<GridThreadOpenerState>()((set) => ({
   setOpen: (open) => set({ open }),
   newThread: null,
   setNewThread: (newThread) => set({ newThread }),
+  remove: null,
+  setRemove: (remove) => set({ remove }),
 }));
+
+/**
+ * Drop a thread that no longer exists (deleted, or its share revoked) from the
+ * grid: its cell is removed as its "Remove from grid" button does when the grid
+ * is mounted, and from the saved cells otherwise, so the grid never keeps a
+ * column loading a thread that cannot load.
+ */
+export function removeThreadFromGrid(threadId: string): void {
+  const remove = useGridThreadOpener.getState().remove;
+  if (remove) remove(threadId);
+  else removeThreadFromGridCells(threadId);
+}
 
 /** Open the thread in the grid when the grid is shown; false when it is not. */
 export function openThreadInGrid(threadId: string): boolean {

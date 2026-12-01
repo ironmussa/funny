@@ -85,3 +85,28 @@ export function useGridNewThreadRegistration(options: GridNewThreadOptions): voi
     };
   }, [newThread]);
 }
+
+/**
+ * While the grid is mounted, a thread that no longer exists (deleted from its
+ * column's ⋮ menu or elsewhere, or 404 when its column loads) leaves the grid
+ * the way its "Remove from grid" button takes it out (`removeCell`).
+ */
+export function useGridThreadRemoverRegistration(
+  gridCells: GridCellAssignments,
+  removeCell: (cellIndex: number) => void,
+): void {
+  const remove = useStableCallback((threadId: string) => {
+    const cellKey = Object.keys(gridCells).find((key) => gridCells[key] === threadId);
+    if (cellKey === undefined) return;
+    removeCell(Number(cellKey));
+    log.info({ threadId, cellIndex: Number(cellKey) }, 'grid.remove_missing_thread');
+  });
+  useEffect(() => {
+    useGridThreadOpener.getState().setRemove(remove);
+    return () => {
+      if (useGridThreadOpener.getState().remove === remove) {
+        useGridThreadOpener.getState().setRemove(null);
+      }
+    };
+  }, [remove]);
+}

@@ -108,7 +108,8 @@ export function useMoreActionsMenu() {
         setDeleteOpen(false);
         if (!deleted) return;
         toast.success(t('toast.threadDeleted', { title }));
-        navigate(buildPath('/'));
+        // In the grid the deleted thread's column leaves the grid; stay there.
+        if (!useUIStore.getState().liveColumnsOpen) navigate(buildPath('/'));
         return;
       }
       const projId = thread.projectId;
@@ -117,7 +118,7 @@ export function useMoreActionsMenu() {
       setDeleteOpen(false);
       if (!deleted) return;
       toast.success(t('toast.threadDeleted', { title }));
-      navigate(buildPath(`/projects/${projId}`));
+      if (!useUIStore.getState().liveColumnsOpen) navigate(buildPath(`/projects/${projId}`));
     })().finally(() => setDeleteLoading(false));
   }, [deleteScratchThread, navigate, t, threadId]);
 

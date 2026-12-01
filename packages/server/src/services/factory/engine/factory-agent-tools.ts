@@ -307,6 +307,26 @@ function sinceApprovalOf(run: FactoryRunView): AgentRunSummary['sinceApproval'] 
   return { approvedSha, lines, files, moreFiles, newFiles, newRiskKeys };
 }
 
+/** The run's risk class as an agent sees it: each reason on one line. */
+function riskSummary(risk: FactoryRunView['risk']): AgentRunSummary['risk'] {
+  if (!risk) return null;
+  return {
+    level: risk.level,
+    headSha: risk.headSha,
+    reasons: risk.reasons.map((reason) => oneLine(reason) ?? ''),
+    changedLines: risk.changedLines ?? null,
+  };
+}
+
+/** The run's newest approval request, without its free text. */
+function requestSummary(
+  request: FactoryApprovalRequestRecord | undefined,
+): AgentRunSummary['approvalRequest'] {
+  if (!request) return null;
+  const { id, state, kind, sha, specRevision } = request;
+  return { id, state, kind, sha, specRevision };
+}
+
 /**
  * `run` as an agent sees it. `siblings` are runs of its factory: a newer run of
  * its issue among them replaced it (`close-replaced-pr`).
@@ -328,27 +348,12 @@ function summarize(
     reasonKind: offers.reason?.kind ?? null,
     controls: agentControlsOf(offers.controls),
     holdReason: run.state === 'on_hold' ? oneLine(run.hold?.reason ?? null) : null,
-    risk: run.risk
-      ? {
-          level: run.risk.level,
-          headSha: run.risk.headSha,
-          reasons: run.risk.reasons.map((reason) => oneLine(reason) ?? ''),
-          changedLines: run.risk.changedLines ?? null,
-        }
-      : null,
+    risk: riskSummary(run.risk),
     approvedSha: run.mergeApproval?.sha ?? null,
     sinceApproval: sinceApprovalOf(run),
     awaitsApproval: heldCommit(run) !== null,
     awaitsSpecApproval: heldSpecRevision(run) !== null,
-    approvalRequest: request
-      ? {
-          id: request.id,
-          state: request.state,
-          kind: request.kind,
-          sha: request.sha,
-          specRevision: request.specRevision,
-        }
-      : null,
+    approvalRequest: requestSummary(request),
   };
 }
 

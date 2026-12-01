@@ -484,71 +484,82 @@ function unknownReason(t: TFunction, _reason: never): string {
   return t('factoryBoard.problem.other', 'Problem');
 }
 
+type DetailRun = Pick<FactoryRun, 'reason' | 'risk'>;
+
+/** The server's own text for a reason, as it stored it. */
+const storedText = (_t: TFunction, run: DetailRun): string =>
+  run.reason ? encodeFactoryRunReason(run.reason) : '';
+
+function highRiskDetail(t: TFunction, run: DetailRun): string {
+  const reasons = run.risk?.level === 'high' ? run.risk.reasons : [];
+  return reasons.length > 0
+    ? t(
+        'factory.reasonDetail.highRisk',
+        'This factory merges only low-risk changes by itself, and this one is high risk: {{reasons}}. Review the pull request and merge it yourself, or set "Merges by itself" to "All" in the factory settings.',
+        { reasons: reasons.join('; ') },
+      )
+    : t(
+        'factory.reasonDetail.highRiskUnknown',
+        'This factory merges only low-risk changes by itself, and this one is high risk. Review the pull request and merge it yourself, or set "Merges by itself" to "All" in the factory settings.',
+      );
+}
+
+/**
+ * The explanation of each reason kind. Every kind the contract has needs an
+ * entry (`satisfies`), so a new kind without one does not compile; a kind with
+ * no explanation of its own shows the server's text.
+ */
+const REASON_DETAIL = {
+  'high-risk': highRiskDetail,
+  'no-review': (t) =>
+    t(
+      'factory.reasonDetail.noReview',
+      "The commit it would merge has no verdict from the flow's review step, so nothing checked it. Review the pull request and merge it yourself.",
+    ),
+  'review-failed': (t) =>
+    t(
+      'factory.reasonDetail.reviewFailed',
+      'The review of the commit it would merge did not pass. Read its findings on the pull request, then follow up on this thread to fix them or merge it yourself.',
+    ),
+  'history-rewritten': (t) =>
+    t(
+      'factory.reasonDetail.rewritten',
+      'The branch no longer contains the commit that was reviewed (a rebase or a force push), so what would be merged was not checked. Look at the new head on the pull request before merging it yourself.',
+    ),
+  'merge-rounds-spent': (t) =>
+    t(
+      'factory.reasonDetail.mergeRounds',
+      "The agent's rounds of fixes did not get the change to merge with its base branch. Look at the pull request and resolve it yourself.",
+    ),
+  'base-moving': (t) =>
+    t(
+      'factory.reasonDetail.baseMoving',
+      'GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet.',
+    ),
+  stacked: storedText,
+  'merge-queue': storedText,
+  'no-change': storedText,
+  'not-pushed': storedText,
+  'needs-info': storedText,
+  'no-verdict': storedText,
+  'pr-closed': storedText,
+  'ci-blocked': storedText,
+  'proof-failed-on-head': storedText,
+  message: storedText,
+} satisfies Record<FactoryRunReason['kind'], (t: TFunction, run: DetailRun) => string>;
+
 /**
  * What a person needs to know about why a run stopped, beyond its short
  * reason: what the gate checked, what it found and what to do. The merge
  * gate's holds get an explanation (a high-risk change names its risk reasons);
  * any other reason is the server's own text. Null without a reason.
  */
-export function factoryRunReasonDetail(
-  t: TFunction,
-  run: Pick<FactoryRun, 'reason' | 'risk'>,
-): string | null {
-  const reason = run.reason;
-  if (!reason) return null;
-  switch (reason.kind) {
-    case 'high-risk': {
-      const reasons = run.risk?.level === 'high' ? run.risk.reasons : [];
-      return reasons.length > 0
-        ? t(
-            'factory.reasonDetail.highRisk',
-            'This factory merges only low-risk changes by itself, and this one is high risk: {{reasons}}. Review the pull request and merge it yourself, or set "Merges by itself" to "All" in the factory settings.',
-            { reasons: reasons.join('; ') },
-          )
-        : t(
-            'factory.reasonDetail.highRiskUnknown',
-            'This factory merges only low-risk changes by itself, and this one is high risk. Review the pull request and merge it yourself, or set "Merges by itself" to "All" in the factory settings.',
-          );
-    }
-    case 'no-review':
-      return t(
-        'factory.reasonDetail.noReview',
-        "The commit it would merge has no verdict from the flow's review step, so nothing checked it. Review the pull request and merge it yourself.",
-      );
-    case 'review-failed':
-      return t(
-        'factory.reasonDetail.reviewFailed',
-        'The review of the commit it would merge did not pass. Read its findings on the pull request, then follow up on this thread to fix them or merge it yourself.',
-      );
-    case 'history-rewritten':
-      return t(
-        'factory.reasonDetail.rewritten',
-        'The branch no longer contains the commit that was reviewed (a rebase or a force push), so what would be merged was not checked. Look at the new head on the pull request before merging it yourself.',
-      );
-    case 'merge-rounds-spent':
-      return t(
-        'factory.reasonDetail.mergeRounds',
-        "The agent's rounds of fixes did not get the change to merge with its base branch. Look at the pull request and resolve it yourself.",
-      );
-    case 'base-moving':
-      return t(
-        'factory.reasonDetail.baseMoving',
-        'GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet.',
-      );
-    case 'stacked':
-    case 'merge-queue':
-    case 'no-change':
-    case 'not-pushed':
-    case 'needs-info':
-    case 'no-verdict':
-    case 'pr-closed':
-    case 'ci-blocked':
-    case 'proof-failed-on-head':
-    case 'message':
-      return encodeFactoryRunReason(reason);
-    default:
-      return unknownReason(t, reason);
-  }
+export function factoryRunReasonDetail(t: TFunction, run: DetailRun): string | null {
+  if (!run.reason) return null;
+  const detail: ((t: TFunction, run: DetailRun) => string) | undefined =
+    REASON_DETAIL[run.reason.kind];
+  // A kind this client does not know (a newer server): a plain "Problem".
+  return detail ? detail(t, run) : t('factoryBoard.problem.other', 'Problem');
 }
 
 /**

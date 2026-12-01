@@ -97,12 +97,3 @@ export async function prepareReadOnlyStart(input: {
     },
   };
 }
-
-/** The agent's environment with what a read-only start adds; the same object when it adds nothing. */
-export function withReadOnlyEnv<E extends Record<string, string> | undefined>(
-  env: E,
-  start: ReadOnlyStart | null,
-): E | Record<string, string> {
-  if (!start || Object.keys(start.env).length === 0) return env;
-  return { ...env, ...start.env };
-}

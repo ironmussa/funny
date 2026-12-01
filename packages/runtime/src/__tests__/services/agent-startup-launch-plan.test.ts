@@ -1,0 +1,388 @@
+/**
+ * The launch plan (openspec `agent-launch-plan`): the order of the agent's
+ * environment layers and everything else the orchestrator gets, as tables
+ * over inputs already loaded. No `mock.module`: the plan is pure.
+ */
+import { describe, expect, test } from 'bun:test';
+
+import {
+  planEnv,
+  planLaunch,
+  planSession,
+  planWorkspace,
+  type LaunchInputs,
+} from '../../services/agent-startup/launch-plan.js';
+import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
+import { scratchPathFor } from '../../services/thread-context.js';
+
+const PROFILE = { id: 'profile-1', name: 'Work', provider: 'claude' };
+
+const FACTORY_GIT = {
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: 'rerere.enabled',
+  GIT_CONFIG_VALUE_0: 'true',
+};
+
+const READ_ONLY = {
+  env: { FUNNY_ROLE_INPUTS: '/data/role-inputs/t1' },
+  options: {
+    readOnly: true as const,
+    readOnlyRoots: ['/data/role-inputs/t1'],
+    readOnlyHiddenPaths: ['/data'],
+  },
+};
+
+function thread(overrides: Partial<RuntimeThreadRecord> = {}): RuntimeThreadRecord {
+  return {
+    id: 't1',
+    userId: 'user-1',
+    projectId: 'proj-1',
+    mode: 'local',
+    status: 'pending',
+    ...overrides,
+  } as RuntimeThreadRecord;
+}
+
+function inputs(overrides: Partial<LaunchInputs> = {}): LaunchInputs {
+  return {
+    request: {
+      threadId: 't1',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      provider: 'claude',
+    },
+    thread: thread(),
+    project: { path: '/repo' },
+    cwd: '/repo',
+    session: { prompt: 'hello' },
+    profile: { profile: null, env: {} },
+    tooling: {},
+    secrets: [],
+    baseEnv: undefined,
+    factoryGit: null,
+    inheritedGitConfigCount: undefined,
+    readOnly: null,
+    ...overrides,
+  };
+}
+
+describe('planEnv — the order of the layers', () => {
+  const rows: {
+    name: string;
+    given: Partial<LaunchInputs>;
+    layers: string[];
+    env: Record<string, string> | undefined;
+  }[] = [
+    {
+      name: 'nothing to add keeps the inherited environment',
+      given: {},
+      layers: [],
+      env: undefined,
+    },
+    {
+      name: 'secrets alone (a thread with no user)',
+      given: { secrets: [{ name: 'STRIPE_KEY', value: 'sk' }] },
+      layers: ['project-secrets'],
+      env: { STRIPE_KEY: 'sk' },
+    },
+    {
+      name: 'a secret never replaces a variable funny sets',
+      given: {
+        secrets: [
+          { name: 'GEMINI_API_KEY', value: 'from-a-secret' },
+          { name: 'DATABASE_URL', value: 'postgres://project' },
+        ],
+        baseEnv: { GEMINI_API_KEY: 'real-key' },
+      },
+      layers: ['project-secrets', 'funny'],
+      env: { GEMINI_API_KEY: 'real-key', DATABASE_URL: 'postgres://project' },
+    },
+    {
+      name: 'a secret never replaces a variable the agent profile sets',
+      given: {
+        secrets: [{ name: 'FROM_PROFILE', value: 'from-a-secret' }],
+        profile: { profile: PROFILE, env: { FROM_PROFILE: 'profile-value' } },
+      },
+      layers: ['project-secrets', 'agent-profile'],
+      env: { FROM_PROFILE: 'profile-value' },
+    },
+    {
+      name: 'the agent profile wins over funny',
+      given: {
+        baseEnv: { CLAUDE_CONFIG_DIR: '/home/u/.claude', GIT_AUTHOR_NAME: 'Ada' },
+        profile: { profile: PROFILE, env: { CLAUDE_CONFIG_DIR: '/tmp/claude-work' } },
+      },
+      layers: ['funny', 'agent-profile'],
+      env: { CLAUDE_CONFIG_DIR: '/tmp/claude-work', GIT_AUTHOR_NAME: 'Ada' },
+    },
+    {
+      name: 'a matching profile with no variables gives an empty environment',
+      given: { profile: { profile: PROFILE, env: {} } },
+      layers: ['agent-profile'],
+      env: {},
+    },
+    {
+      name: 'the factory git configuration, with nothing inherited, starts at 0',
+      given: { factoryGit: FACTORY_GIT },
+      layers: ['factory-git'],
+      env: FACTORY_GIT,
+    },
+    {
+      name: 'the factory git configuration is appended after the inherited count',
+      given: { factoryGit: FACTORY_GIT, inheritedGitConfigCount: '2' },
+      layers: ['factory-git'],
+      env: {
+        GIT_CONFIG_COUNT: '3',
+        GIT_CONFIG_KEY_2: 'rerere.enabled',
+        GIT_CONFIG_VALUE_2: 'true',
+      },
+    },
+    {
+      name: 'the factory git configuration is appended after the entries a lower layer set',
+      given: {
+        factoryGit: FACTORY_GIT,
+        inheritedGitConfigCount: '5',
+        profile: {
+          profile: PROFILE,
+          env: {
+            GIT_CONFIG_COUNT: '1',
+            GIT_CONFIG_KEY_0: 'credential.helper',
+            GIT_CONFIG_VALUE_0: 'store',
+          },
+        },
+      },
+      layers: ['agent-profile', 'factory-git'],
+      env: {
+        GIT_CONFIG_COUNT: '2',
+        GIT_CONFIG_KEY_0: 'credential.helper',
+        GIT_CONFIG_VALUE_0: 'store',
+        GIT_CONFIG_KEY_1: 'rerere.enabled',
+        GIT_CONFIG_VALUE_1: 'true',
+      },
+    },
+    {
+      name: 'a read-only start goes last, over every other layer',
+      given: {
+        secrets: [{ name: 'FUNNY_ROLE_INPUTS', value: '/elsewhere' }],
+        baseEnv: { FUNNY_ROLE_INPUTS: '/funny' },
+        profile: { profile: PROFILE, env: { FUNNY_ROLE_INPUTS: '/profile' } },
+        readOnly: READ_ONLY,
+      },
+      layers: ['project-secrets', 'funny', 'agent-profile', 'read-only'],
+      env: { FUNNY_ROLE_INPUTS: '/data/role-inputs/t1' },
+    },
+    {
+      name: 'a read-only start with no role inputs adds no layer',
+      given: { baseEnv: { A: '1' }, readOnly: { ...READ_ONLY, env: {} } },
+      layers: ['funny'],
+      env: { A: '1' },
+    },
+    {
+      name: 'every layer, in order',
+      given: {
+        secrets: [{ name: 'S', value: 'secret' }],
+        baseEnv: { B: 'funny' },
+        profile: { profile: PROFILE, env: { P: 'profile' } },
+        factoryGit: FACTORY_GIT,
+        readOnly: READ_ONLY,
+      },
+      layers: ['project-secrets', 'funny', 'agent-profile', 'factory-git', 'read-only'],
+      env: {
+        S: 'secret',
+        B: 'funny',
+        P: 'profile',
+        ...FACTORY_GIT,
+        FUNNY_ROLE_INPUTS: '/data/role-inputs/t1',
+      },
+    },
+  ];
+
+  test.each(rows)('$name', ({ given, layers, env }) => {
+    const planned = planEnv(inputs(given));
+    expect(planned.layers).toEqual(layers as typeof planned.layers);
+    expect(planned.env).toEqual(env);
+  });
+
+  test('the environment funny computed is not changed in place', () => {
+    const baseEnv = { A: '1' };
+    planEnv(inputs({ baseEnv, profile: { profile: PROFILE, env: { B: '2' } } }));
+    expect(baseEnv).toEqual({ A: '1' });
+  });
+});
+
+describe('planSession', () => {
+  test('the project instructions go in the first prompt only', () => {
+    const first = planSession(
+      inputs({ session: { prompt: 'hello', projectSystemPrompt: 'Use tabs.' } }),
+    );
+    expect(first.prompt).toBe(
+      '[PROJECT INSTRUCTIONS]\nUse tabs.\n[/PROJECT INSTRUCTIONS]\n\nhello',
+    );
+
+    const resumed = planSession(
+      inputs({ session: { prompt: 'hello', sessionId: 's-1', projectSystemPrompt: 'Use tabs.' } }),
+    );
+    expect(resumed.prompt).toBe('hello');
+    expect(resumed.sessionId).toBe('s-1');
+  });
+
+  test('the system prefix: template (only with one), project, assets, resume', () => {
+    const withTemplate = planSession(
+      inputs({
+        thread: thread({ agentTemplateId: 'tpl-1' }),
+        tooling: { systemPrompt: 'Be a reviewer.' },
+        session: { prompt: 'p', projectSystemPrompt: 'Use tabs.', resumePrefix: 'RESUMED' },
+        assetsDir: '/tmp/assets',
+      }),
+    );
+    const prefix = withTemplate.systemPrefix ?? '';
+    const order = ['[AGENT TEMPLATE]', '[PROJECT INSTRUCTIONS]', '/tmp/assets', 'RESUMED'].map(
+      (part) => prefix.indexOf(part),
+    );
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+
+    const noTemplate = planSession(inputs({ tooling: { systemPrompt: 'Be a reviewer.' } }));
+    expect(noTemplate.systemPrefix).toBeUndefined();
+  });
+});
+
+describe('planLaunch', () => {
+  test('every planned field reaches the orchestrator options', () => {
+    const plan = planLaunch(
+      inputs({
+        request: {
+          threadId: 't1',
+          model: 'opus',
+          permissionMode: 'plan',
+          provider: 'claude',
+          images: [{ type: 'image' }],
+          allowedTools: ['Read'],
+          effort: 'high',
+          steer: true,
+        },
+        thread: thread({ worktreePath: '/wt' }),
+        project: { path: '/repo', fastMode: true, redirectChecks: false, followUpMode: 'steer' },
+        cwd: '/wt',
+        session: { prompt: 'hello', sessionId: 's-1' },
+        tooling: {
+          disallowedTools: ['Bash'],
+          mcpServers: { funny: { type: 'http', url: 'http://mcp' } } as never,
+          builtinSkillsDisabled: ['x'],
+          customSkillPaths: ['/skills'],
+          agentName: 'reviewer',
+        },
+        baseEnv: { A: '1' },
+        readOnly: READ_ONLY,
+      }),
+    );
+    expect(plan.options).toEqual({
+      threadId: 't1',
+      prompt: 'hello',
+      cwd: '/wt',
+      model: 'opus',
+      permissionMode: 'plan',
+      images: [{ type: 'image' }],
+      disallowedTools: ['Bash'],
+      allowedTools: ['Read'],
+      provider: 'claude',
+      sessionId: 's-1',
+      systemPrefix: undefined,
+      mcpServers: { funny: { type: 'http', url: 'http://mcp' } } as never,
+      env: { A: '1', FUNNY_ROLE_INPUTS: '/data/role-inputs/t1' },
+      effort: 'high',
+      fastMode: true,
+      redirectChecks: false,
+      steerable: true,
+      readOnly: true,
+      readOnlyRoots: ['/data/role-inputs/t1'],
+      readOnlyHiddenPaths: ['/data'],
+      steer: true,
+      builtinSkillsDisabled: ['x'],
+      customSkillPaths: ['/skills'],
+      agentName: 'reviewer',
+    });
+    expect(plan.permissions).toEqual({
+      ruleLookup: { userId: 'user-1', projectPath: '/wt' },
+      bypassCwd: '/wt',
+    });
+  });
+
+  const flagRows = [
+    { name: 'project defaults', project: { path: '/repo' }, flags: [false, true, false] },
+    {
+      name: 'fast mode, checks not redirected, steer follow-ups',
+      project: { path: '/repo', fastMode: true, redirectChecks: false, followUpMode: 'steer' },
+      flags: [true, false, true],
+    },
+    { name: 'a scratch thread has no project', project: undefined, flags: [false, true, false] },
+  ];
+  test.each(flagRows)('run flags: $name', ({ project, flags }) => {
+    const { options } = planLaunch(inputs({ project }));
+    expect([options.fastMode, options.redirectChecks, options.steerable]).toEqual(flags);
+    expect(options.steer).toBe(false);
+  });
+
+  test('the permission rules are looked up in the checkout the agent works in', () => {
+    expect(planLaunch(inputs({ cwd: '/repo' })).permissions.ruleLookup).toEqual({
+      userId: 'user-1',
+      projectPath: '/repo',
+    });
+    expect(
+      planLaunch(inputs({ thread: thread({ userId: undefined as never }) })).permissions.ruleLookup,
+    ).toBeNull();
+  });
+
+  test('the profile record names the profile, or clears it', () => {
+    expect(planLaunch(inputs({ profile: { profile: PROFILE, env: {} } })).profileRecord).toEqual({
+      agentProfileId: 'profile-1',
+      agentProfileName: 'Work',
+      agentProfileProvider: 'claude',
+    });
+    expect(planLaunch(inputs()).profileRecord).toEqual({
+      agentProfileId: null,
+      agentProfileName: null,
+      agentProfileProvider: null,
+    });
+  });
+});
+
+describe('planWorkspace', () => {
+  const rows = [
+    {
+      name: 'a local thread runs in the project',
+      thread: thread(),
+      project: { path: '/repo' },
+      plan: { cwd: '/repo', syncAssetsFrom: undefined, ensureLazyCwd: false, gitSnapshots: true },
+    },
+    {
+      name: 'a worktree thread runs in its worktree, with the project assets',
+      thread: thread({ mode: 'worktree', worktreePath: '/wt' }),
+      project: { path: '/repo' },
+      plan: { cwd: '/wt', syncAssetsFrom: '/repo', ensureLazyCwd: false, gitSnapshots: true },
+    },
+    {
+      name: 'a scratch thread runs in its own directory, with no git',
+      thread: thread({ isScratch: true, projectId: '' }),
+      project: undefined,
+      plan: {
+        cwd: scratchPathFor('user-1', 't1'),
+        syncAssetsFrom: undefined,
+        ensureLazyCwd: true,
+        gitSnapshots: false,
+      },
+    },
+  ];
+  test.each(rows)('$name', ({ thread: t, project, plan }) => {
+    expect(planWorkspace(t, project)._unsafeUnwrap()).toEqual(plan);
+  });
+
+  test('a worktree thread with no worktree has no cwd', () => {
+    const planned = planWorkspace(thread({ mode: 'worktree' }), { path: '/repo' });
+    expect(planned._unsafeUnwrapErr().kind).toBe('worktree-missing');
+  });
+
+  test('a project thread with no project has no cwd', () => {
+    expect(planWorkspace(thread(), null)._unsafeUnwrapErr().kind).toBe('project-required');
+  });
+});

@@ -144,39 +144,15 @@ export const TaskCard = memo(function TaskCard({
       data-testid="task-card"
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
     >
-      <button
-        type="button"
-        data-testid="task-card-toggle"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-        className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
-      >
-        <ChevronRight
-          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-        />
-        <Bot className="icon-xs text-muted-foreground shrink-0" />
-        {!hideLabel && (
-          <span className="text-foreground shrink-0 font-mono font-medium">
-            {t('tools.subagent')}
-          </span>
-        )}
-        <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-xs">
-          {description}
-        </span>
-        {hasChildren && (
-          <span className="bg-muted text-muted-foreground text-2xs shrink-0 rounded px-1.5 py-0.5 font-mono">
-            {childToolCalls!.length} tool calls
-          </span>
-        )}
-        {displayTime && (
-          <span className="text-muted-foreground/50 text-2xs ml-auto shrink-0 tabular-nums">
-            {displayTime}
-          </span>
-        )}
-        {isRunning && !showsWaiting && (
-          <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />
-        )}
-      </button>
+      <TaskCardHeader
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+        hideLabel={hideLabel}
+        description={description}
+        childCount={childToolCalls?.length ?? 0}
+        displayTime={displayTime}
+        spinning={isRunning && !showsWaiting}
+      />
 
       {expanded && (
         <ToolContentArea viewportProps={{ className: 'max-h-[60vh]' }}>
@@ -201,3 +177,57 @@ export const TaskCard = memo(function TaskCard({
     </div>
   );
 });
+
+/** The card's toggle row: label, description, child count, time and spinner. */
+function TaskCardHeader({
+  expanded,
+  onToggle,
+  hideLabel,
+  description,
+  childCount,
+  displayTime,
+  spinning,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+  hideLabel?: boolean;
+  description: string;
+  childCount: number;
+  displayTime?: string | null;
+  spinning: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      data-testid="task-card-toggle"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+    >
+      <ChevronRight
+        className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+      />
+      <Bot className="icon-xs text-muted-foreground shrink-0" />
+      {!hideLabel && (
+        <span className="text-foreground shrink-0 font-mono font-medium">
+          {t('tools.subagent')}
+        </span>
+      )}
+      <span className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-xs">
+        {description}
+      </span>
+      {childCount > 0 && (
+        <span className="bg-muted text-muted-foreground text-2xs shrink-0 rounded px-1.5 py-0.5 font-mono">
+          {childCount} tool calls
+        </span>
+      )}
+      {displayTime && (
+        <span className="text-muted-foreground/50 text-2xs ml-auto shrink-0 tabular-nums">
+          {displayTime}
+        </span>
+      )}
+      {spinning && <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />}
+    </button>
+  );
+}

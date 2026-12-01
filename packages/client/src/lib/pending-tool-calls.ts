@@ -28,40 +28,49 @@ interface MessageLike {
 const EMPTY: ReadonlySet<string> = new Set();
 const ROOT_LEVEL = '';
 
+/** The level a call belongs to: the thread itself, or its subagent call. */
+function levelOf(tc: ToolCallLike): string {
+  return tc.parentToolCallId ?? ROOT_LEVEL;
+}
+
+/** Every call of the turn, with the id of the message that holds it. */
+function* callsOf(turn: readonly MessageLike[]): Generator<[string, ToolCallLike]> {
+  for (const msg of turn) for (const tc of msg.toolCalls ?? []) yield [msg.id, tc];
+}
+
+/** The last assistant message that holds a call, per level. */
+function lastMessageByLevel(turn: readonly MessageLike[]): Map<string, string> {
+  const last = new Map<string, string>();
+  for (const [messageId, tc] of callsOf(turn)) last.set(levelOf(tc), messageId);
+  return last;
+}
+
+/** Calls with no output in the last message of their level. */
+function candidateCalls(turn: readonly MessageLike[]): Map<string, ToolCallLike> {
+  const last = lastMessageByLevel(turn);
+  const candidates = new Map<string, ToolCallLike>();
+  for (const [messageId, tc] of callsOf(turn)) {
+    if (!tc.output && last.get(levelOf(tc)) === messageId) candidates.set(tc.id, tc);
+  }
+  return candidates;
+}
+
+/** A candidate whose subagent call, if any, is itself pending. */
+function isPending(tc: ToolCallLike, candidates: Map<string, ToolCallLike>, depth = 0): boolean {
+  if (!tc.parentToolCallId) return true;
+  const parent = candidates.get(tc.parentToolCallId);
+  // Depth guards against a malformed parent cycle.
+  return parent !== undefined && depth < 16 && isPending(parent, candidates, depth + 1);
+}
+
 export function pendingToolCallIds(
   messages: readonly MessageLike[],
   threadStatus: string | undefined,
 ): ReadonlySet<string> {
   if (threadStatus !== 'running') return EMPTY;
-
-  const turnStart = messages.findLastIndex((m) => m.role === 'user') + 1;
-  const turn = messages.slice(turnStart);
-
-  // The last assistant message that holds a call, per level.
-  const lastMessageByLevel = new Map<string, string>();
-  for (const msg of turn) {
-    for (const tc of msg.toolCalls ?? []) {
-      lastMessageByLevel.set(tc.parentToolCallId ?? ROOT_LEVEL, msg.id);
-    }
-  }
-
-  const candidates = new Map<string, ToolCallLike>();
-  for (const msg of turn) {
-    for (const tc of msg.toolCalls ?? []) {
-      if (tc.output) continue;
-      if (lastMessageByLevel.get(tc.parentToolCallId ?? ROOT_LEVEL) !== msg.id) continue;
-      candidates.set(tc.id, tc);
-    }
-  }
-
-  const isPending = (tc: ToolCallLike, depth = 0): boolean => {
-    if (!tc.parentToolCallId) return true;
-    const parent = candidates.get(tc.parentToolCallId);
-    // Depth guards against a malformed parent cycle.
-    return parent !== undefined && depth < 16 && isPending(parent, depth + 1);
-  };
-
+  const turn = messages.slice(messages.findLastIndex((m) => m.role === 'user') + 1);
+  const candidates = candidateCalls(turn);
   const pending = new Set<string>();
-  for (const tc of candidates.values()) if (isPending(tc)) pending.add(tc.id);
+  for (const tc of candidates.values()) if (isPending(tc, candidates)) pending.add(tc.id);
   return pending.size ? pending : EMPTY;
 }

@@ -227,22 +227,24 @@ describe('runTests', () => {
   });
 
   test('caps a bun test --parallel suite to its share of the cores when suites run side by side', async () => {
-    // A fake `bun` on PATH records its arguments.
-    mkdirSync(join(root, 'node_modules', '.bin'), { recursive: true });
-    const log = join(root, 'bun-args');
-    writeFileSync(join(root, 'node_modules', '.bin', 'bun'), `#!/bin/sh\necho "$@" > '${log}'\n`, {
-      mode: 0o755,
-    });
-    pkg('web', '@x/web', {}, 'bun test --parallel --timeout 20000');
+    // `echo` (a Bun Shell builtin, so the same on every platform) records the
+    // command line the runner built from the script.
+    pkg('web', '@x/web', {}, 'echo bun test --parallel --timeout 20000 > args');
     const suites = discoverPackages(root).filter((p) => ['@x/web', '@x/shared'].includes(p.name));
 
     expect(await runTests(suites, root, 2)).toBe(0);
-    expect(await Bun.file(log).text()).toMatch(/^test --parallel=\d+ --timeout 20000\n$/);
+    expect(await Bun.file(join(root, 'packages/web/args')).text()).toMatch(
+      /^bun test --parallel=\d+ --timeout 20000\r?\n$/,
+    );
   });
 
   test('a narrowed bun test run appends the selected files to the test script', async () => {
-    pkg('server', '@x/server', {}, 'sh record.sh');
-    writeFileSync(join(root, 'packages/server/record.sh'), 'echo "$@" > args\n');
+    // A Bun script, not `sh`: Git's sh on Windows re-parses the quotes it is given.
+    pkg('server', '@x/server', {}, 'bun record.ts');
+    writeFileSync(
+      join(root, 'packages/server/record.ts'),
+      "require('node:fs').writeFileSync('args', process.argv.slice(2).join(' ') + '\\n');\n",
+    );
     const server = discoverPackages(root).find((p) => p.name === '@x/server')!;
     const code = await runTests(
       [{ pkg: server, testFiles: ['./src/a.test.ts', "./src/it's.test.ts"] }],
@@ -272,8 +274,8 @@ describe('testCommand', () => {
 
   test('caps --parallel only when it has no worker count yet', () => {
     expect(testCommand({ pkg: suite('bun test --parallel --timeout 1') }, 4)).toEqual([
-      'sh',
-      '-c',
+      process.execPath,
+      'exec',
       'bun test --parallel=4 --timeout 1',
     ]);
     expect(testCommand({ pkg: suite('bun test --parallel=2') }, 4)).toEqual(['bun', 'run', 'test']);
@@ -282,6 +284,6 @@ describe('testCommand', () => {
   test('appends narrowed test files, quoted', () => {
     expect(
       testCommand({ pkg: suite('bun test --parallel'), testFiles: ["./it's.test.ts"] }, 3),
-    ).toEqual(['sh', '-c', "bun test --parallel=3 './it'\\''s.test.ts'"]);
+    ).toEqual([process.execPath, 'exec', "bun test --parallel=3 './it'\\''s.test.ts'"]);
   });
 });

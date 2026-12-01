@@ -25,6 +25,7 @@ import {
   type TaskStep,
 } from '../packages/shared/src/task-progress';
 import { collectOutput } from './progress-io';
+import { shellArgv, withPathPrefix } from './shell';
 import { TASK_NAMES, taskFor, type TaskDef, type TaskStepDef } from './task-steps';
 import { testSuiteEnv } from './test-env';
 
@@ -105,7 +106,7 @@ interface RunOptions {
   progressPath?: string;
 }
 
-/** Runs one step through `sh -c`, handing each output line to `onLine`. */
+/** Runs one step through Bun Shell (`bun exec`), handing each output line to `onLine`. */
 async function runStep(
   step: TaskStepDef,
   root: string,
@@ -117,10 +118,9 @@ async function runStep(
 ): Promise<StepResult> {
   const start = performance.now();
   console.log(buffered ? `▶ ${step.name}` : `\n=== ${step.name} ===`);
-  const path = [join(root, 'node_modules', '.bin'), env.PATH].filter(Boolean).join(':');
-  const proc = Bun.spawn(['sh', '-c', step.id], {
+  const proc = Bun.spawn(shellArgv(step.id), {
     cwd: root,
-    env: { ...env, PATH: path },
+    env: withPathPrefix(env, [join(root, 'node_modules', '.bin')]),
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: 'ignore',

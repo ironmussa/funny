@@ -133,9 +133,10 @@ describe('runTask', () => {
       name: 'lint',
       sequential: false,
       steps: [
-        { id: `printf 'src/a.ts:1:2: warning rule: careful\\n'`, name: 'warns' },
-        { id: `printf 'src/b.ts:3:4: error rule: broken\\n'; exit 1`, name: 'breaks' },
-        { id: `printf 'something odd happened\\n'; exit 2`, name: 'crashes' },
+        // `echo` and `exit` are Bun Shell builtins: no POSIX tools needed on PATH.
+        { id: `echo 'src/a.ts:1:2: warning rule: careful'`, name: 'warns' },
+        { id: `echo 'src/b.ts:3:4: error rule: broken'; exit 1`, name: 'breaks' },
+        { id: `echo 'something odd happened'; exit 2`, name: 'crashes' },
       ],
     };
 

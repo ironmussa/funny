@@ -64,7 +64,7 @@ function walk(dir: string, root: string): string[] {
   const files: string[] = [];
   for (const entry of entries) {
     const path = join(dir, entry);
-    const rel = relative(root, path);
+    const rel = relative(root, path).replaceAll('\\', '/');
     if (shouldSkip(rel)) continue;
     const stat = statSync(path);
     if (stat.isDirectory()) {
@@ -82,7 +82,7 @@ function normalizeSnippet(line: string): string {
 }
 
 function checkFile(absFile: string, root: string): Violation[] {
-  const relFile = relative(root, absFile);
+  const relFile = relative(root, absFile).replaceAll('\\', '/');
   const lines = readFileSync(absFile, 'utf-8').split('\n');
   const violations: Violation[] = [];
   const occurrenceCounts = new Map<string, number>();

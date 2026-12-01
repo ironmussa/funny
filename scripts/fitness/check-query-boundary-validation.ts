@@ -105,7 +105,7 @@ function typedUseNear(lines: string[], startIndex: number, variableName: string)
 }
 
 function checkFile(absFile: string, root: string): Violation[] {
-  const relFile = relative(root, absFile);
+  const relFile = relative(root, absFile).replaceAll('\\', '/');
   const lines = readFileSync(absFile, 'utf-8').split('\n');
   const violations: Violation[] = [];
   const occurrenceCounts = new Map<string, number>();

@@ -168,7 +168,7 @@ function main(): void {
   const violations: string[] = [];
   const allowlistHits = new Set<string>();
   for (const abs of walkSources(dir)) {
-    const file = relative(ROOT, abs);
+    const file = relative(ROOT, abs).replaceAll('\\', '/');
     const found = classify(file, readFileSync(abs, 'utf8'));
     if (!found.length) continue;
     if (ALLOWLIST.has(file)) {

@@ -116,7 +116,7 @@ let sessionRegistryDeclarations = 0;
 for (const directory of ['packages/runtime/src', 'packages/server/src']) {
   for (const file of walk(join(ROOT, directory))) {
     const source = readFileSync(file, 'utf8');
-    const relativeFile = relative(ROOT, file);
+    const relativeFile = relative(ROOT, file).replaceAll('\\', '/');
     violations.push(...classify(source, relativeFile));
     sessionRegistryDeclarations +=
       source.match(/\bclass\s+RunnerGrpcSessionRegistry\b/g)?.length ?? 0;

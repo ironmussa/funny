@@ -1,6 +1,14 @@
 /** Lint a temporary mirror with production paths and the real configuration. */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, copyFileSync, symlinkSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  copyFileSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 
@@ -126,11 +134,23 @@ const fixtures = [
 ];
 const root = resolve(import.meta.dir, '../..');
 const sandbox = mkdtempSync(join(tmpdir(), 'funny-proof-lint-'));
+const links: string[] = [];
+/**
+ * Links a repo directory into the sandbox. A junction on Windows, where a
+ * directory symlink needs admin rights or developer mode (the type is ignored
+ * elsewhere). Each link is removed on its own before the sandbox is deleted, so
+ * the cleanup never walks into the real `node_modules`.
+ */
+function linkDir(name: string) {
+  const link = join(sandbox, name);
+  symlinkSync(join(root, name), link, 'junction');
+  links.push(link);
+}
 try {
   copyFileSync(join(root, 'oxlint.config.ts'), join(sandbox, 'oxlint.config.ts'));
-  symlinkSync(join(root, 'node_modules'), join(sandbox, 'node_modules'));
+  linkDir('node_modules');
   // oxlint.config.ts loads the vendored anti-slop plugin by a relative path.
-  symlinkSync(join(root, 'tools'), join(sandbox, 'tools'));
+  linkDir('tools');
   for (const fixture of fixtures) {
     const file = join(sandbox, fixture.path);
     mkdirSync(dirname(file), { recursive: true });
@@ -156,5 +176,6 @@ try {
     console.log(`✓ ${fixture.name}`);
   }
 } finally {
+  for (const link of links) unlinkSync(link);
   rmSync(sandbox, { recursive: true, force: true });
 }

@@ -19,6 +19,7 @@ import { join } from 'node:path';
 
 import { createOutputParser, isEventLine } from '../packages/shared/src/checks';
 import { collectOutput } from './progress-io';
+import { shellArgv, withPathPrefix } from './shell';
 import { testSuiteEnv } from './test-env';
 import { BUN_TEST, type Narrowing, narrowPackage } from './test-impact';
 import { ProgressFile } from './test-progress';
@@ -244,8 +245,8 @@ export function testCommand(run: TestRun, maxWorkers?: number): string[] {
   let script = run.pkg.testScript ?? '';
   const capped = maxWorkers !== undefined && BUN_PARALLEL.test(script);
   if (capped) script = script.replace(BUN_PARALLEL, `$1--parallel=${maxWorkers}`);
-  if (run.testFiles) return ['sh', '-c', [script, ...run.testFiles.map(shellQuote)].join(' ')];
-  return capped ? ['sh', '-c', script] : ['bun', 'run', 'test'];
+  if (run.testFiles) return shellArgv([script, ...run.testFiles.map(shellQuote)].join(' '));
+  return capped ? shellArgv(script) : ['bun', 'run', 'test'];
 }
 
 /** Suites run at once; `FUNNY_TEST_CONCURRENCY` overrides it. */
@@ -294,11 +295,11 @@ async function runPackageTests(
   console.log(buffered ? `▶ ${label(run)}` : `\n=== ${label(run)} ===`);
 
   const env = testSuiteEnv(process.env);
-  // `sh -c` does not get the bin dirs `bun run` adds to PATH.
+  // Bun Shell does not get the bin dirs `bun run` adds to PATH.
   const bins = [join(root, pkg.dir, 'node_modules', '.bin'), join(root, 'node_modules', '.bin')];
   const proc = Bun.spawn(testCommand(run, maxWorkers), {
     cwd: join(root, pkg.dir),
-    env: { ...env, PATH: [...bins, env.PATH].filter(Boolean).join(':') },
+    env: withPathPrefix(env, bins),
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: buffered ? 'ignore' : 'inherit',

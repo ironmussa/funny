@@ -1140,6 +1140,15 @@
     "applyPatch": "Aplicar patch",
     "updatePlan": "Atualizar plano",
     "planMode": "Modo plano",
+    "worktreeMove": {
+      "moving": "Movendo a conversa para um worktree",
+      "moved": "Conversa movida para um worktree",
+      "failed": "Não foi possível mover a conversa para um worktree",
+      "starting": "Criando o worktree…",
+      "branch": "Branch",
+      "path": "Worktree",
+      "resumes": "O agente continua no worktree."
+    },
     "mcp": {
       "backgroundJob": "Tarefa em segundo plano",
       "scheduledCheck": "Verificação agendada",

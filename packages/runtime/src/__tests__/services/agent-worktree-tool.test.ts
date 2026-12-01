@@ -60,6 +60,8 @@ describe('funny_move_to_worktree', () => {
     expect(sent.content).toContain('app/my-task-thread');
     expect(sent.content).toContain('Run the tests.');
     expect(res.text).toContain('End your turn');
+    // The thread's tool card reads these lines.
+    expect(res.text).toContain('\nbranch: app/my-task-thread\nworktree: /wt/my-task');
   });
 
   test('a failed move queues nothing and reports the error', async () => {

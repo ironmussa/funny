@@ -856,12 +856,16 @@ describe('factory over tRPC', () => {
   });
 
   // openspec factory-integration 5.2: stacked pull requests.
-  test('an in-flight blocker is waited for unless the factory stacks', async () => {
+  test('an in-flight blocker is stacked on unless the factory waits', async () => {
+    expect((await save('alice', { projectId: 'p1', enabled: true })).body).toMatchObject({
+      dependencies: 'stack',
+    });
+    const saved = await save('alice', { projectId: 'p1', enabled: true, dependencies: 'wait' });
+    expect(saved.body).toMatchObject({ dependencies: 'wait' });
+    // A later save that does not name it keeps what the member chose.
     expect((await save('alice', { projectId: 'p1', enabled: true })).body).toMatchObject({
       dependencies: 'wait',
     });
-    const saved = await save('alice', { projectId: 'p1', enabled: true, dependencies: 'stack' });
-    expect(saved.body).toMatchObject({ dependencies: 'stack' });
     expect(
       (await save('alice', { projectId: 'p1', enabled: true, dependencies: 'merge' })).status,
     ).toBe(400);

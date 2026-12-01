@@ -28,7 +28,7 @@ import {
   sendLaneChoice,
   type SendLaneChoice,
 } from './issue-factory-send';
-import { sendRouteOf, type RouteChoice } from './IssueFactorySendRoute';
+import { sendRouteOf, withDependencies, type RouteChoice } from './IssueFactorySendRoute';
 
 /** The lane of a send, with the controls that choose it. */
 export interface SendLane extends SendLaneChoice {
@@ -109,7 +109,11 @@ function useSendAction(input: FactorySendInput, choices: SendChoices) {
   const { flow, lane, route, defaultBranch } = choices;
   // A lane that exists keeps its branches: the send names none for it.
   const sendRoute = () =>
-    lane.existing ? undefined : sendRouteOf(route, settings, lane.name, defaultBranch);
+    withDependencies(
+      lane.existing ? undefined : sendRouteOf(route, settings, lane.name, defaultBranch),
+      route,
+      settings,
+    );
 
   // The send checks every issue on GitHub, which takes a while: the dialog
   // closes at once, a toast says it is on its way, and the Activity panel
@@ -169,6 +173,7 @@ export function useFactorySendForm(input: FactorySendInput) {
   const [route, setRoute] = useState<RouteChoice>({
     base: settings.baseBranch,
     finish: settings.laneFinishBranch,
+    dependencies: settings.dependencies,
   });
   const { data: branchData } = useDataQuery(projectBranchesQuery(projectId));
   const defaultBranch = branchData?.defaultBranch ?? undefined;

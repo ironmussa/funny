@@ -24,3 +24,9 @@ export {
   laneFinishBranch,
   openFinishPullRequest,
 } from './factory-lane-finishing.js';
+export {
+  type LaneFinishAnalysis,
+  type LaneFinishAnalyst,
+  createLaneFinishReport,
+  laneFinishAnalysisSchema,
+} from './factory-lane-finish-report.js';

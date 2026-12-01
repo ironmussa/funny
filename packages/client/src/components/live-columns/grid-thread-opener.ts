@@ -1,5 +1,8 @@
 import { create } from 'zustand';
 
+import { buildPath } from '@/lib/url';
+import { useUIStore } from '@/stores/ui-store';
+
 /**
  * How the thread list opens a thread while the grid view is shown: in the grid
  * (`withThreadInFirstCell`) instead of navigating to the single thread view.
@@ -30,6 +33,31 @@ export function openThreadInGrid(threadId: string): boolean {
   if (!open) return false;
   open(threadId);
   return true;
+}
+
+/** A thread to open once the grid mounts (`showThreadInGrid` from another view). */
+let pendingGridOpen: string | null = null;
+
+/** Take the thread waiting for the grid to mount, if any. */
+export function takePendingGridOpen(): string | null {
+  const threadId = pendingGridOpen;
+  pendingGridOpen = null;
+  return threadId;
+}
+
+/**
+ * Show the thread in the grid view from anywhere (a result toast's "View"):
+ * when the grid is shown, its column is selected (or the thread placed in the
+ * first cell) and flashes; otherwise the grid view opens, as the view switcher
+ * opens it, and does the same once it is mounted.
+ */
+export function showThreadInGrid(threadId: string, navigate: (path: string) => void): void {
+  if (openThreadInGrid(threadId)) return;
+  pendingGridOpen = threadId;
+  const ui = useUIStore.getState();
+  if (ui.testRunnerOpen) ui.setTestRunnerOpen(false);
+  ui.setLiveColumnsOpen(true);
+  navigate(buildPath('/threads'));
 }
 
 /**

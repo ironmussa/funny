@@ -51,6 +51,7 @@ import {
   pathChecks,
   recordApprovalMove,
   stageGroup,
+  startBranchOf,
   threadCompletedAt,
   type FactoryFlowRunsDeps,
   type FactoryRunJob,
@@ -227,6 +228,7 @@ function integrationDepsFor(
   return {
     queue: queueFor(ctx, signal),
     stackedOn: job.run.stackedOn,
+    startBranch: startBranchOf(job.run),
     blockerState: () => blockerStateOf(ctx.deps, job.run.stackedOn),
     retarget: (base: string) => retargetRun(ctx.deps, job, scope, base),
     registerEarly: (early: EarlyIntegration) => ctx.earlyOf.set(job.run.id, early),

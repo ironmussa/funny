@@ -6,7 +6,7 @@ import type { GridCellAssignments } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
 import { withThreadInFirstCell } from './grid-layout';
-import { useGridColumnFocus, useGridThreadOpener } from './grid-thread-opener';
+import { takePendingGridOpen, useGridColumnFocus, useGridThreadOpener } from './grid-thread-opener';
 
 const log = createClientLogger('LiveColumnsView');
 
@@ -14,7 +14,8 @@ const log = createClientLogger('LiveColumnsView');
  * While the grid is mounted, a thread clicked in the thread list opens in it
  * instead of the single view: selected if it is already in a cell, otherwise
  * in the first cell. Either way its column takes the cursor in its prompt and
- * flashes, so the user sees which column the click went to.
+ * flashes, so the user sees which column the click went to. A thread asked
+ * for before the grid mounted (`showThreadInGrid`) opens the same way on mount.
  */
 export function useGridThreadOpenerRegistration(
   setGridCells: Dispatch<SetStateAction<GridCellAssignments>>,
@@ -30,6 +31,9 @@ export function useGridThreadOpenerRegistration(
       log.info({ threadId }, 'grid.open_from_thread_list');
     };
     useGridThreadOpener.getState().setOpen(open);
+    // A thread asked for from another view (a result toast) before the grid mounted.
+    const pending = takePendingGridOpen();
+    if (pending) open(pending);
     return () => {
       if (useGridThreadOpener.getState().open === open) {
         useGridThreadOpener.getState().setOpen(null);

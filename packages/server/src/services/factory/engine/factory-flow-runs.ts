@@ -76,6 +76,7 @@ import {
   mergePriority,
   replaysRecordedThreads,
   recordsAgentThread,
+  startBranchOf,
   wasReopened,
   type FactoryFlowRunsDeps,
   type FactoryRunJob,
@@ -264,6 +265,7 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
         baseBranch,
         // A stacked run's blocker branch, for its prompts (D10); its merge group stays the base's.
         stackBranch: job.run.stackedOn?.retargeted ? '' : (job.run.stackedOn?.branch ?? ''),
+        startBranch: startBranchOf(job.run) ?? '',
       }),
       outputs: {},
     };

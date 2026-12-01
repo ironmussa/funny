@@ -26,13 +26,15 @@
  * The state lives on the lane row and moves only along
  * `LANE_FINISH_TRANSITIONS`, with a compare-and-set.
  */
-import { and, asc, eq } from 'drizzle-orm';
-
-import { db } from '../../../db/index.js';
-import { factoryRuns } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import type { ServerActivities } from '../../activities/server-activities.js';
-import type { FactoryLaneBranches, FactoryRepoReader, LaneOwnCommit } from '../github/index.js';
+import type {
+  FactoryLaneBranches,
+  FactoryLaneReportReads,
+  FactoryRepoReader,
+  LaneOwnCommit,
+} from '../github/index.js';
+import { gatherFinishReport, renderFinishBody } from './factory-lane-finish-report.js';
 import type { LaneSyncDeps } from './factory-lane-sync.js';
 import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
 
@@ -83,6 +85,8 @@ export interface CarriedCommits {
 export interface LaneFinishDeps {
   lanes: Pick<FactoryLanesRepository, 'list' | 'moveFinish'>;
   branches: FactoryLaneBranches;
+  /** What the finish's description is written from; absent: it names the issues only. */
+  reports?: FactoryLaneReportReads;
   /** The agent that settles picks that conflict; absent: a person does. */
   agent?: LaneSyncDeps['agent'];
   activities?: Pick<ServerActivities, 'recordServerActivity'>;
@@ -91,27 +95,6 @@ export interface LaneFinishDeps {
 
 export interface LaneFinishTarget {
   reader: FactoryRepoReader;
-}
-
-/** The issues the lane's runs merged, oldest first, as lines of a pull request body. */
-async function mergedIssueLines(lane: FactoryLaneView): Promise<string[]> {
-  const rows = await db
-    .select({ issueNumber: factoryRuns.issueNumber, issueTitle: factoryRuns.issueTitle })
-    .from(factoryRuns)
-    .where(
-      and(
-        eq(factoryRuns.factoryId, lane.factoryId),
-        eq(factoryRuns.lane, lane.name),
-        eq(factoryRuns.state, 'merged'),
-      ),
-    )
-    .orderBy(asc(factoryRuns.completedAt));
-  const seen = new Set<number>();
-  return rows.flatMap((row) => {
-    if (row.issueNumber <= 0 || seen.has(row.issueNumber)) return [];
-    seen.add(row.issueNumber);
-    return [`- #${row.issueNumber}${row.issueTitle ? ` ${row.issueTitle}` : ''}`];
-  });
 }
 
 const carriedNote = (lane: FactoryLaneView, into: string, carried: CarriedCommits): string[] => [
@@ -129,22 +112,18 @@ const carriedNote = (lane: FactoryLaneView, into: string, carried: CarriedCommit
     : []),
 ];
 
-/** The finish pull request's body. */
+/** The finish pull request's body (`factory-lane-finish-report.ts`). */
 async function finishBody(
+  reports: FactoryLaneReportReads | undefined,
   lane: FactoryLaneView,
   into: string,
+  head: string,
   carried: CarriedCommits | null,
 ): Promise<string> {
-  const issues = await mergedIssueLines(lane);
-  return [
-    `The issue factory developed this feature on the lane \`${lane.branch}\`. This pull request merges it into \`${into}\`.`,
-    '',
-    ...(carried ? carriedNote(lane, into, carried) : []),
-    '**A person must review and merge it.** The factory does not merge it, and it was not reviewed as a whole: each task was reviewed on its own, and a sync an agent settled was not reviewed at all.',
-    '',
-    issues.length > 0 ? 'Issues merged into the lane:' : 'No issue was merged into the lane yet.',
-    ...issues,
-  ].join('\n');
+  const note = carried ? carriedNote(lane, into, carried) : [];
+  return renderFinishBody(
+    await gatherFinishReport(reports, lane, into, head, note, carried !== null),
+  );
 }
 
 /** What building the finish branch came to. */
@@ -261,7 +240,7 @@ async function recordFinish(
  * lane (`opened`). Resolves its number, or why it could not.
  */
 export async function openFinishPullRequest(
-  deps: Pick<LaneFinishDeps, 'lanes' | 'branches' | 'activities'>,
+  deps: Pick<LaneFinishDeps, 'lanes' | 'branches' | 'activities' | 'reports'>,
   target: LaneFinishTarget,
   lane: FactoryLaneView,
   head: string,
@@ -273,7 +252,7 @@ export async function openFinishPullRequest(
     head,
     base: into,
     title: `Finish ${lane.name}: merge ${lane.branch} into ${into}`,
-    body: await finishBody(lane, into, carried),
+    body: await finishBody(deps.reports, lane, into, head, carried),
   });
   if (opened.isErr()) {
     return {

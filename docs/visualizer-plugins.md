@@ -95,12 +95,12 @@ tail of a step that failed without reporting an issue, and the first issues as
 root `package.json` scripts so they stay the single source of truth — each `&&`
 part of the script is one step:
 
-| Task        | Steps                                                                              |
-| ----------- | ---------------------------------------------------------------------------------- |
-| `lint`      | the parts of `bun run lint` (oxlint, the fitness checks, cargo clippy, proof lint) |
-| `typecheck` | the parts of `bun run typecheck`                                                   |
-| `build`     | the parts of `bun run build`, one at a time                                        |
-| `verify`    | `lint` + `typecheck` + the test runner: what to pass before pushing                |
+| Task        | Steps                                                                |
+| ----------- | -------------------------------------------------------------------- |
+| `lint`      | the parts of `bun run lint` (oxlint, the fitness checks, proof lint) |
+| `typecheck` | the parts of `bun run typecheck`                                     |
+| `build`     | the parts of `bun run build`, one at a time                          |
+| `verify`    | `lint` + `typecheck` + the test runner: what to pass before pushing  |
 
 Independent steps run up to `FUNNY_TASK_CONCURRENCY` (default 4) at once, so
 `bun run steps lint` is also faster than the chained `bun run lint`. With

@@ -259,6 +259,17 @@ describe('IssuesFactorySendDialog lanes', () => {
     expect(screen.queryByTestId('issues-factory-route-finish')).toBeNull();
   });
 
+  test('the lane choice says how the issues are delivered', () => {
+    renderDialog();
+    const lane = screen.getByTestId('issues-factory-lane');
+    expect(lane).toHaveTextContent('one pull request per issue');
+    expect(screen.queryByTestId('issues-factory-lane-delivery')).toBeNull();
+    fireEvent.change(lane, { target: { value: 'payments' } });
+    expect(screen.getByTestId('issues-factory-lane-delivery')).toHaveTextContent(
+      'one pull request when the lane is finished',
+    );
+  });
+
   test('without a "Merge into" branch, says the repository default', () => {
     renderDialog();
     expect(screen.getByTestId('issues-factory-route-base')).toHaveTextContent('Repository default');
@@ -301,6 +312,79 @@ describe('IssuesFactorySendDialog lanes', () => {
     expect(saveSettings).not.toHaveBeenCalled();
   });
 
+  test('without a lane, a branch to start from goes with the send and the summary says what it carries', async () => {
+    renderDialog({}, vi.fn(), { baseBranch: 'master' });
+    expect(screen.getByTestId('issues-factory-route-start')).toHaveTextContent(
+      'Same as Merge into',
+    );
+    fireEvent.click(screen.getByTestId('issues-factory-route-start-picker'));
+    const summary = screen.getByTestId('issues-factory-summary');
+    expect(summary).toHaveTextContent('created from qa');
+    expect(summary).toHaveTextContent('goes into master');
+    expect(summary).toHaveTextContent('carries everything qa has and master lacks');
+    fireEvent.click(screen.getByTestId('issues-factory-send'));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith('project-1', [1, 2], 'issue-to-merge', {
+        startBranch: 'qa',
+      }),
+    );
+  });
+
+  test('the rows read as the route: flow, where it starts, the lane, where it lands', () => {
+    renderDialog({}, vi.fn(), { baseBranch: 'master' });
+    const order = ['flow', 'route-start-picker', 'lane', 'route-base-picker'].map((id) =>
+      screen.getByTestId(`issues-factory-${id}`),
+    );
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  test("stacking is chosen for this send alone, starting as the factory's setting", async () => {
+    renderDialog();
+    const stack = screen.getByTestId('issues-factory-blockers-stack');
+    expect(screen.getByTestId('issues-factory-blockers-wait')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.click(stack);
+    expect(screen.getByTestId('issues-factory-blockers-hint')).toHaveTextContent(
+      "starts on the blocker's branch",
+    );
+    fireEvent.click(screen.getByTestId('issues-factory-send'));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith('project-1', [1, 2], 'issue-to-merge', {
+        dependencies: 'stack',
+      }),
+    );
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  test('a lane that exists still takes the stacking choice of the send', async () => {
+    addLabels.mockReturnValue(okAsync({ labeled: [1, 2], failed: [] }));
+    renderDialog();
+    fireEvent.change(screen.getByTestId('issues-factory-lane'), {
+      target: { value: 'payments' },
+    });
+    fireEvent.click(screen.getByTestId('issues-factory-blockers-stack'));
+    fireEvent.click(screen.getByTestId('issues-factory-send'));
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith('project-1', [1, 2], 'issue-to-merge', {
+        dependencies: 'stack',
+      }),
+    );
+  });
+
+  test('a lane has no branch to start from of its own send', () => {
+    renderDialog({}, vi.fn(), { baseBranch: 'master' });
+    fireEvent.change(screen.getByTestId('issues-factory-lane'), {
+      target: { value: 'payments' },
+    });
+    expect(screen.queryByTestId('issues-factory-route-start')).toBeNull();
+  });
+
   test('the branches of a new lane go with the send that makes it', async () => {
     addLabels.mockReturnValue(okAsync({ labeled: [1, 2], failed: [] }));
     renderDialog({}, vi.fn(), { baseBranch: 'master' });
@@ -323,7 +407,7 @@ describe('IssuesFactorySendDialog lanes', () => {
   test('the summary says, with the chosen branches, what the send will do', () => {
     renderDialog({}, vi.fn(), { baseBranch: 'master' });
     const summary = () => screen.getByTestId('issues-factory-summary');
-    expect(summary()).toHaveTextContent('Its pull request goes into master.');
+    expect(summary()).toHaveTextContent('A pull request from that branch goes into master.');
 
     fireEvent.change(screen.getByTestId('issues-factory-lane'), {
       target: { value: '__new__' },

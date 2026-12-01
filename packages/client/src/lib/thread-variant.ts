@@ -18,6 +18,19 @@ type ThreadRewindLike = Pick<Thread, 'fileCheckpointingEnabled'> | null | undefi
 
 // ── Identity ─────────────────────────────────────────────────────
 
+/** A thread row, or a loaded payload that may carry the unconfirmed flag. */
+type UnconfirmedLike = Thread | { optimistic?: true } | null | undefined;
+
+/**
+ * True for a thread the client is creating under the id it chose, before the
+ * server confirmed it (openspec `optimistic-thread-create`). The server does
+ * not know it yet, so nothing may send a request about it: no follow-up,
+ * stop, share, thread actions or git.
+ */
+export function isUnconfirmedThread(thread: UnconfirmedLike): boolean {
+  return !!thread && 'optimistic' in thread && thread.optimistic === true;
+}
+
 /** True for scratch threads (projectless, gitless). */
 export function isScratch(thread: ThreadLike): boolean {
   return !!thread?.isScratch;
@@ -152,8 +165,10 @@ export function canConvertToWorktree(
  * have no working tree — the runtime rejects with 400, so we skip the
  * request entirely at the client chokepoint.
  */
-export function canFetchGitStatus(thread: ThreadLike): boolean {
-  return canDoGitOps(thread);
+export function canFetchGitStatus(
+  thread: (Pick<Thread, 'isScratch'> & { optimistic?: true }) | null | undefined,
+): boolean {
+  return canDoGitOps(thread) && !isUnconfirmedThread(thread);
 }
 
 /**

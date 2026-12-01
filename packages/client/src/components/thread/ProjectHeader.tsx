@@ -59,17 +59,20 @@ export const ProjectHeader = memo(function ProjectHeader({
   const activeThreadId = useThreadId();
   const activeThreadProjectId = useThreadProjectId();
   const activeThreadIsScratch = useThreadSelector((t) => variant.isScratch(t));
+  // A thread being created is unknown to the server: no actions, no git status yet.
+  const unconfirmed = useThreadSelector((t) => variant.isUnconfirmedThread(t));
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
 
   const projectId = activeThreadProjectId ?? selectedProjectId;
   // Fetch git status when activeThread changes
   useEffect(() => {
+    if (unconfirmed) return;
     if (activeThreadId) {
       fetchForThread(activeThreadId);
     } else if (selectedProjectId) {
       fetchProjectStatus(selectedProjectId);
     }
-  }, [activeThreadId, selectedProjectId]);
+  }, [activeThreadId, selectedProjectId, unconfirmed]);
 
   if (!projectId && !activeThreadIsScratch) return null;
 
@@ -77,7 +80,7 @@ export const ProjectHeader = memo(function ProjectHeader({
     <div className="border-border flex h-12 items-center border-b px-4 py-2">
       <div className="flex w-full items-center justify-between">
         <ProjectHeaderLeftContent leading={leading} />
-        {hideActions ? (
+        {hideActions || unconfirmed ? (
           trailing ? (
             <div className="flex shrink-0 items-center gap-2">{trailing}</div>
           ) : null

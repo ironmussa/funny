@@ -22,6 +22,10 @@ import { GridColumnInsertDropTarget } from '@/components/live-columns/GridColumn
 import { GridToolbar } from '@/components/live-columns/GridToolbar';
 import { ProjectPickerDialog } from '@/components/live-columns/ProjectPickerDialog';
 import { ThreadColumn } from '@/components/live-columns/ThreadColumn';
+import {
+  useCellCreateHandlers,
+  useSelectedThreadGitStatus,
+} from '@/components/live-columns/use-cell-create-handlers';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
 import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-column';
@@ -33,7 +37,6 @@ import {
 import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
 import { toast } from '@/components/ui/toast';
-import { fetchForThread } from '@/data/git-status/actions';
 import { useProjects } from '@/data/projects/hooks';
 import { isProjectListed } from '@/data/threads/read';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
@@ -120,12 +123,7 @@ export function LiveColumnsView() {
     prevHadThreadsRef.current = gridThreadIds.size > 0;
   }, [gridThreadIds, gridCells, gridCols, gridRows, setGridSelectedThreadId]);
 
-  // The grid is full-screen, so ProjectHeader's git-status fetch never runs
-  // here — fetch for the selected thread so the right pane (review/files) has
-  // data to show.
-  useEffect(() => {
-    if (gridSelectedThreadId) fetchForThread(gridSelectedThreadId);
-  }, [gridSelectedThreadId]);
+  useSelectedThreadGitStatus(gridSelectedThreadId);
   // Tracks cells where the user has pre-selected a project (via the header
   // "+") but hasn't typed a prompt yet. The EmptyGridCell uses this to skip
   // the project picker and jump straight to the prompt input — same flow as
@@ -142,15 +140,6 @@ export function LiveColumnsView() {
   useEffect(() => {
     localStorage.setItem(GRID_CELLS_KEY, JSON.stringify(gridCells));
   }, [gridCells]);
-
-  const consumePreset = useCallback((cellIndex: number) => {
-    setPendingProjectByCell((prev) => {
-      if (!(cellIndex in prev)) return prev;
-      const updated = { ...prev };
-      delete updated[cellIndex];
-      return updated;
-    });
-  }, []);
 
   const presetProjectInCell = useCallback((cellIndex: number, projectId: string) => {
     setPendingProjectByCell((prev) => ({ ...prev, [cellIndex]: projectId }));
@@ -175,6 +164,14 @@ export function LiveColumnsView() {
     [setGridSelectedThreadId],
   );
   useGridThreadOpenerRegistration(setGridCells, setGridSelectedThreadId, gridCols * gridRows);
+
+  const cellCreate = useCellCreateHandlers({
+    gridCells,
+    setGridCells,
+    setPendingProjectByCell,
+    assignThreadToCell,
+    setGridSelectedThreadId,
+  });
 
   const handleRemoveFromGrid = useCallback(
     (cellIndex: number) => {
@@ -318,10 +315,9 @@ export function LiveColumnsView() {
                       <ThreadProvider threadId={null}>
                         <EmptyGridCell
                           cellIndex={cellIndex}
-                          onCreated={(newThreadId) => assignThreadToCell(cellIndex, newThreadId)}
+                          {...cellCreate.propsFor(cellIndex)}
                           onLoadExisting={(existingId) => assignThreadToCell(cellIndex, existingId)}
                           initialProjectId={pendingProjectByCell[cellIndex]}
-                          onConsumePreset={() => consumePreset(cellIndex)}
                           onRequestPickProject={() => setPickerTarget({ kind: 'cell', cellIndex })}
                           gridThreadIds={gridThreadIds}
                           onClose={

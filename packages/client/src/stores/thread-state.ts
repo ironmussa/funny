@@ -9,6 +9,7 @@
 
 import type { Thread, AgentModel, EffortLevel, PermissionMode, ThreadStage } from '@funny/shared';
 
+import type { OptimisticThreadSeed } from './optimistic-thread';
 import type { AgentInitInfo, ThreadWithMessages } from './thread-types';
 
 export interface ThreadState {
@@ -153,6 +154,16 @@ export interface ThreadState {
   // Thread data registration (for LiveColumnsView and any future surface
   // that needs to keep a thread hydrated outside the right pane).
   registerLiveThread: (threadId: string) => Promise<void>;
+  /**
+   * Show a thread being created under its client-chosen id at once: its row
+   * and an unconfirmed payload holding the user's message, anchored until the
+   * create settles (openspec `optimistic-thread-create`).
+   */
+  seedCreatedThread: (seed: OptimisticThreadSeed) => void;
+  /** The server created it: adopt its row, load its payload, release the anchor. */
+  confirmCreatedThread: (thread: Thread) => Promise<void>;
+  /** The create failed: remove the thread from every list and store. */
+  discardCreatedThread: (threadId: string) => void;
   unregisterLiveThread: (threadId: string) => void;
 
   // WebSocket event handlers

@@ -111,6 +111,8 @@ export const threadsApi = {
     return request<{ files: string[] }>(`/threads/${threadId}/touched-files`, { signal });
   },
   createThread: (data: {
+    /** Client-chosen id (openspec `optimistic-thread-create`); the server mints one when absent. */
+    id?: string;
     projectId: string;
     title: string;
     mode: string;
@@ -144,6 +146,8 @@ export const threadsApi = {
     sandbox?: { connectionId?: string; sizeId?: string };
   }) => request<Thread>('/threads', { method: 'POST', body: JSON.stringify(data) }),
   createIdleThread: (data: {
+    /** Client-chosen id (openspec `optimistic-thread-create`); the server mints one when absent. */
+    id?: string;
     projectId: string;
     title: string;
     mode: string;
@@ -161,6 +165,8 @@ export const threadsApi = {
    * The server enforces projectId=null, mode='local', isScratch=true.
    */
   createScratchThread: (data: {
+    /** Client-chosen id (openspec `optimistic-thread-create`); the server mints one when absent. */
+    id?: string;
     prompt: string;
     model?: string;
     provider?: string;
@@ -173,6 +179,7 @@ export const threadsApi = {
     request<Thread>('/threads', {
       method: 'POST',
       body: JSON.stringify({
+        id: data.id,
         isScratch: true,
         projectId: null,
         mode: 'local',

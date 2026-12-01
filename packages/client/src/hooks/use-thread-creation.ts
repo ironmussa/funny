@@ -12,6 +12,9 @@
  * surface-specific.
  */
 
+import type { Thread } from '@funny/shared';
+import { DEFAULT_PROVIDER } from '@funny/shared/models';
+import { newThreadId } from '@funny/shared/thread-id';
 import { useCallback, useState } from 'react';
 
 import { toast } from '@/components/ui/toast';
@@ -25,7 +28,10 @@ import {
   type ThreadKind,
 } from '@/lib/thread-payload';
 import { toastError } from '@/lib/toast-error';
+import { useAuthStore } from '@/stores/auth-store';
+import type { OptimisticThreadSeed } from '@/stores/optimistic-thread';
 import { type ToolPermission } from '@/stores/settings-store';
+import { useThreadStore } from '@/stores/thread-store';
 
 const log = createClientLogger('use-thread-creation');
 
@@ -49,6 +55,19 @@ export interface UseThreadCreationOptions {
    * specific endpoint returned.
    */
   onSuccess?: (threadId: string, kind: ThreadKind, thread: any) => void | Promise<void>;
+  /**
+   * Show the thread before the server answers (openspec
+   * `optimistic-thread-create`, grid cells only). The hook chooses the id,
+   * seeds the unconfirmed thread, and calls `onSeeded` with it before sending.
+   * A failed create discards the thread and calls `onFailed`. Idle (backlog)
+   * creates stay on the plain path.
+   */
+  optimistic?: OptimisticCreateHandlers;
+}
+
+export interface OptimisticCreateHandlers {
+  onSeeded: (threadId: string) => void;
+  onFailed: (threadId: string) => void;
 }
 
 export interface UseThreadCreationResult {
@@ -70,10 +89,61 @@ function rejectsStagedUploads(opts: SubmitOpts): boolean {
   return true;
 }
 
-function callCreateEndpoint(built: BuildResult) {
-  if (built.kind === 'scratch') return api.createScratchThread(built.payload);
-  if (built.kind === 'idle') return api.createIdleThread(built.payload);
-  return api.createThread(built.payload);
+function callCreateEndpoint(built: BuildResult, id: string | undefined) {
+  if (built.kind === 'scratch') return api.createScratchThread({ ...built.payload, id });
+  if (built.kind === 'idle') return api.createIdleThread({ ...built.payload, id });
+  return api.createThread({ ...built.payload, id });
+}
+
+/** The unconfirmed thread a create shows from the send onwards (not for idle creates). */
+function seedFor(built: BuildResult, id: string, userId: string): OptimisticThreadSeed | null {
+  if (built.kind === 'idle') return null;
+  const p = built.payload;
+  const normal = built.kind === 'normal' ? built.payload : null;
+  // SAFETY: PromptInput fills provider, model and permission mode from selectors
+  // offering only AgentProvider, AgentModel and PermissionMode values; the payload
+  // types them as plain strings.
+  return {
+    id,
+    projectId: normal ? normal.projectId : null,
+    userId,
+    title: p.title ?? '',
+    prompt: p.prompt,
+    mode: normal?.mode === 'worktree' ? 'worktree' : 'local',
+    runtime: normal?.runtime as OptimisticThreadSeed['runtime'],
+    provider: (p.provider || DEFAULT_PROVIDER) as OptimisticThreadSeed['provider'],
+    model: (p.model ?? '') as OptimisticThreadSeed['model'],
+    permissionMode: (p.permissionMode ?? 'autoEdit') as OptimisticThreadSeed['permissionMode'],
+    baseBranch: normal?.baseBranch,
+    images: p.images,
+    fileReferences: p.fileReferences,
+  };
+}
+
+/** Choose the id and seed the thread when the call-site asked for it. */
+function beginOptimistic(
+  built: BuildResult,
+  optimistic: OptimisticCreateHandlers | undefined,
+): string | undefined {
+  const userId = useAuthStore.getState().user?.id;
+  if (!optimistic || !userId) return undefined;
+  const id = newThreadId();
+  const seed = seedFor(built, id, userId);
+  if (!seed) return undefined;
+  useThreadStore.getState().seedCreatedThread(seed);
+  optimistic.onSeeded(id);
+  return id;
+}
+
+/** Settle the unconfirmed thread with the server's answer. */
+function settleOptimistic(requestedId: string, created: Thread): void {
+  const store = useThreadStore.getState();
+  // An old runner minted its own id: drop ours, the call-site adopts the returned one.
+  if (created.id !== requestedId) {
+    store.discardCreatedThread(requestedId);
+    return;
+  }
+  void store.confirmCreatedThread(created);
 }
 
 export function useThreadCreation(options: UseThreadCreationOptions): UseThreadCreationResult {
@@ -87,6 +157,7 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
     toolPermissions,
     designId,
     onSuccess,
+    optimistic,
   } = options;
 
   const createThread = useCallback(
@@ -128,10 +199,18 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
         attributes: { kind: built.kind, model: opts.model },
       });
 
+      const optimisticId = beginOptimistic(built, optimistic);
+      const failOptimistic = () => {
+        if (!optimisticId) return;
+        useThreadStore.getState().discardCreatedThread(optimisticId);
+        optimistic?.onFailed(optimisticId);
+      };
+
       try {
-        const result = await callCreateEndpoint(built);
+        const result = await callCreateEndpoint(built, optimisticId);
 
         if (result.isErr()) {
+          failOptimistic();
           toastError(result.error, 'createThread');
           metric('threads.create.error', 1, { type: 'sum', attributes: { kind: built.kind } });
           span.end('ERROR', result.error.message);
@@ -141,6 +220,7 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
 
         metric('threads.create.success', 1, { type: 'sum', attributes: { kind: built.kind } });
         span.end('OK');
+        if (optimisticId) settleOptimistic(optimisticId, result.value);
 
         // Hand off to the call-site BEFORE flipping creating=false so the
         // loader UI stays mounted through any navigation the call-site
@@ -154,6 +234,7 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
           error: err instanceof Error ? err.message : String(err),
         });
         span.end('ERROR', err instanceof Error ? err.message : String(err));
+        failOptimistic();
         setCreating(false);
         return false;
       }
@@ -168,6 +249,7 @@ export function useThreadCreation(options: UseThreadCreationOptions): UseThreadC
       toolPermissions,
       designId,
       onSuccess,
+      optimistic,
     ],
   );
 

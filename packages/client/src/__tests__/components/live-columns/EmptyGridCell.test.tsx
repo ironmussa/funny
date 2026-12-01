@@ -29,6 +29,8 @@ const renderCell = (initialProjectId?: string, onClose?: () => void) => {
     <EmptyGridCell
       cellIndex={0}
       onCreated={() => {}}
+      onSeeded={() => {}}
+      onCreateFailed={() => {}}
       onLoadExisting={() => {}}
       initialProjectId={initialProjectId}
       onConsumePreset={onConsumePreset}

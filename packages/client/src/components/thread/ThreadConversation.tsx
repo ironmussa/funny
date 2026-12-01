@@ -21,6 +21,7 @@ import {
   canRewindCode,
   canSteerShare,
   isReadOnlyShare,
+  isUnconfirmedThread,
 } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
@@ -134,6 +135,8 @@ export function ThreadConversation({
   if (!activeThread) return null;
 
   const isRunning = activeThread.status === 'running' || uiQueuedCount > 0;
+  // Until the server confirms a thread being created, the prompt stays in place but inert.
+  const unconfirmed = isUnconfirmedThread(activeThread);
   const currentProject = readProject(activeThread.projectId);
   const followUpMode = currentProject?.followUpMode || DEFAULT_FOLLOW_UP_MODE;
   const isQueueMode = followUpMode === 'queue';
@@ -231,8 +234,8 @@ export function ThreadConversation({
             ) : activeThread.waitingReason === 'plan' ? null : (
               <PromptInput
                 onSubmit={handleSend}
-                onStop={handleStop}
-                loading={sending}
+                onStop={unconfirmed ? undefined : handleStop}
+                loading={sending || unconfirmed}
                 running={isRunning && !isExternal}
                 isQueueMode={isQueueMode}
                 setPromptRef={setPromptRef}

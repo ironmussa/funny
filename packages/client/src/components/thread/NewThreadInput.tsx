@@ -1,7 +1,7 @@
 import type { Project } from '@funny/shared';
 import { DEFAULT_PROVIDER } from '@funny/shared/models';
 import type { TFunction } from 'i18next';
-import { useState, useCallback, useRef, useEffect, type RefObject } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -10,7 +10,7 @@ import { useProjects } from '@/data/projects/hooks';
 import { useProjectThreadMode } from '@/data/runner/hooks';
 import { useSaveBacklogOnLeave } from '@/hooks/use-save-backlog-on-leave';
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { useThreadCreation } from '@/hooks/use-thread-creation';
+import { useThreadCreation, type OptimisticCreateHandlers } from '@/hooks/use-thread-creation';
 import { api } from '@/lib/api';
 import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
@@ -59,6 +59,16 @@ interface NewThreadInputProps {
   onCreated?: (threadId: string) => void;
   /** Called when the user cancels (replaces the default global cancelNewThread). */
   onCancel?: () => void;
+  /**
+   * Grid cells (openspec `optimistic-thread-create`): the thread is shown under
+   * its client-chosen id from the send onwards. Called with that id before the
+   * request goes out; the caller places the thread at once.
+   */
+  onSeeded?: (threadId: string) => void;
+  /** With `onSeeded`: the create failed; the thread is already discarded. */
+  onCreateFailed?: (threadId: string, prompt: string) => void;
+  /** Text the composer starts with (a failed create's prompt, given back). */
+  initialPrompt?: string;
 }
 
 /**
@@ -99,12 +109,8 @@ function useWorktreePreview(defaultThreadMode: string): [boolean, (enabled: bool
   return [choice ?? defaultThreadMode === 'worktree', setChoice];
 }
 
-export function NewThreadInput({
-  projectIdOverride,
-  isScratchOverride,
-  onCreated,
-  onCancel,
-}: NewThreadInputProps = {}) {
+export function NewThreadInput(props: NewThreadInputProps = {}) {
+  const { projectIdOverride, isScratchOverride, onCreated, onCancel } = props;
   const navigate = useNavigate();
   const { t } = useTranslation();
   const {
@@ -144,6 +150,7 @@ export function NewThreadInput({
     latestPromptTextRef,
     hasContentRef,
     issueContext,
+    initialRestoredPrompt: props.initialPrompt,
   });
   const { justSubmittedRef, restoredPrompt, setRestoredPrompt } = leave;
   // The refs are read by the async onSuccess callback, which may close over a
@@ -232,6 +239,7 @@ export function NewThreadInput({
     forceIdle: newThreadIdleOnly,
     designId: activeDesignId ?? undefined,
     onSuccess: handleThreadCreated,
+    optimistic: useOptimisticHandlers(props.onSeeded, props.onCreateFailed, submittedPromptRef),
   });
 
   const handleCreate = useCallback(
@@ -438,18 +446,22 @@ function useComposeLeaveGuard({
   latestPromptTextRef,
   hasContentRef,
   issueContext,
+  initialRestoredPrompt,
 }: {
   effectiveProjectId: string | null | undefined;
   defaultThreadMode: 'local' | 'worktree';
   latestPromptTextRef: RefObject<string>;
   hasContentRef: RefObject<boolean>;
   issueContext: { prompt?: string } | null | undefined;
+  initialRestoredPrompt?: string;
 }) {
   const clearIssueContext = useUIStore((s) => s.clearIssueContext);
   const initialPrefill = useComposePrefill();
   // Skip blocking when the user just submitted (created a thread successfully)
   const justSubmittedRef = useRef(false);
-  const [restoredPrompt, setRestoredPrompt] = useState<string | null>(null);
+  const [restoredPrompt, setRestoredPrompt] = useState<string | null>(
+    initialRestoredPrompt ?? null,
+  );
   const [draftGeneration, setDraftGeneration] = useState(0);
   const handleDraftLeft = useCallback(() => {
     setRestoredPrompt(null);
@@ -475,6 +487,24 @@ function useComposeLeaveGuard({
     initialPrompt: issueContext?.prompt ?? prefill ?? restoredPrompt ?? undefined,
   };
 }
+/** The hook's optimistic handlers, when the caller shows the thread before the server answers. */
+function useOptimisticHandlers(
+  onSeeded: NewThreadInputProps['onSeeded'],
+  onCreateFailed: NewThreadInputProps['onCreateFailed'],
+  submittedPromptRef: RefObject<string>,
+): OptimisticCreateHandlers | undefined {
+  return useMemo(
+    () =>
+      onSeeded
+        ? {
+            onSeeded,
+            onFailed: (threadId: string) => onCreateFailed?.(threadId, submittedPromptRef.current),
+          }
+        : undefined,
+    [onSeeded, onCreateFailed, submittedPromptRef],
+  );
+}
+
 function shouldNavigateAfterCreate(
   hasCallback: boolean,
   idleOnly: boolean,

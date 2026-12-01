@@ -10,12 +10,18 @@ import type { Result } from 'neverthrow';
 
 import { removeThreadFromGrid } from '@/components/live-columns/grid-thread-opener';
 import { seedQueueSummary } from '@/data/queue/store';
-import { adoptThreadDetail } from '@/data/threads/loaders';
+import {
+  adoptThreadDetail,
+  confirmCreatedThreadRow,
+  insertOptimisticThread,
+  removeThreadLocally,
+} from '@/data/threads/loaders';
 import { api } from '@/lib/api';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 import { loadThreadScrollFetchOptions } from '@/lib/thread-scroll-position';
 
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
+import { optimisticThreadPayload, optimisticThreadRow } from './optimistic-thread';
 import { flushWSBuffer, hydrateThreadSnapshot } from './thread-hydrate';
 import { cleanupThreadActor } from './thread-machine-bridge';
 import * as mutations from './thread-mutations';
@@ -98,7 +104,24 @@ function landLiveThread(
 export function createLiveThreadActions(
   set: Set,
   get: Get,
-): Pick<ThreadState, 'registerLiveThread' | 'unregisterLiveThread'> {
+): Pick<
+  ThreadState,
+  | 'registerLiveThread'
+  | 'unregisterLiveThread'
+  | 'seedCreatedThread'
+  | 'confirmCreatedThread'
+  | 'discardCreatedThread'
+> {
+  const release = (threadId: string) => {
+    const count = (liveThreadRefCounts.get(threadId) ?? 1) - 1;
+    if (count > 0) {
+      liveThreadRefCounts.set(threadId, count);
+      return;
+    }
+    liveThreadRefCounts.delete(threadId);
+    evictIfUnreferenced(get, set, threadId);
+  };
+
   return {
     registerLiveThread: async (threadId) => {
       const prev = liveThreadRefCounts.get(threadId) ?? 0;
@@ -127,14 +150,36 @@ export function createLiveThreadActions(
       landLiveThread(set, get, threadId, result.value, eventsResult);
     },
 
-    unregisterLiveThread: (threadId) => {
-      const count = (liveThreadRefCounts.get(threadId) ?? 1) - 1;
-      if (count > 0) {
-        liveThreadRefCounts.set(threadId, count);
-        return;
-      }
-      liveThreadRefCounts.delete(threadId);
-      evictIfUnreferenced(get, set, threadId);
+    unregisterLiveThread: release,
+
+    // The create's own anchor (one ref) holds the payload from the send until
+    // the create settles, whether or not a column has mounted yet. While the
+    // payload is present a column's register only holds its anchor, and WS
+    // events for the id apply to it.
+    seedCreatedThread: (seed) => {
+      const now = new Date().toISOString();
+      liveThreadRefCounts.set(seed.id, (liveThreadRefCounts.get(seed.id) ?? 0) + 1);
+      insertOptimisticThread(optimisticThreadRow(seed, now));
+      set((state) => mutations.setThreadData(state, seed.id, optimisticThreadPayload(seed, now)));
+    },
+
+    confirmCreatedThread: async (thread) => {
+      const threadId = thread.id;
+      confirmCreatedThreadRow(thread);
+      const [result, eventsResult] = await Promise.all([
+        api.getThread(threadId, THREAD_MESSAGE_PAGE_SIZE),
+        api.getThreadEvents(threadId),
+      ]);
+      // A failed fetch leaves the optimistic payload in place (still readable,
+      // still inert); the next refresh or reopen loads it.
+      if (result.isOk()) landLiveThread(set, get, threadId, result.value, eventsResult);
+      release(threadId);
+    },
+
+    discardCreatedThread: (threadId) => {
+      removeThreadLocally(threadId);
+      dropLiveRef(threadId);
+      set((state) => mutations.clearThreadData(state, threadId));
     },
   };
 }

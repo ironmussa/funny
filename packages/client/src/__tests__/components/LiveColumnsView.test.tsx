@@ -58,10 +58,27 @@ mock.module('@/components/live-columns/GridToolbar', () => ({
   GridToolbar: () => <div data-testid="mock-grid-toolbar" />,
 }));
 
+interface EmptyCellProps {
+  cellIndex: number;
+  onCreated: (threadId: string) => void;
+  onSeeded: (threadId: string) => void;
+  onCreateFailed: (threadId: string, prompt: string, projectId: string | null) => void;
+  initialProjectId?: string;
+  initialPrompt?: string;
+}
+const emptyCells = new Map<number, EmptyCellProps>();
+
 mock.module('@/components/live-columns/EmptyGridCell', () => ({
-  EmptyGridCell: ({ cellIndex }: { cellIndex: number }) => (
-    <div data-testid={`mock-empty-cell-${cellIndex}`} />
-  ),
+  EmptyGridCell: (props: EmptyCellProps) => {
+    emptyCells.set(props.cellIndex, props);
+    return (
+      <div
+        data-testid={`mock-empty-cell-${props.cellIndex}`}
+        data-project={props.initialProjectId ?? ''}
+        data-prompt={props.initialPrompt ?? ''}
+      />
+    );
+  },
 }));
 
 mock.module('@/components/live-columns/ProjectPickerDialog', () => ({
@@ -82,6 +99,7 @@ describe('LiveColumnsView', () => {
   beforeEach(() => {
     mountCounts.clear();
     unmountCounts.clear();
+    emptyCells.clear();
     localStorage.clear();
     useUIStore.setState({ gridSelectedThreadId: null });
   });
@@ -154,5 +172,53 @@ describe('LiveColumnsView', () => {
     expect(screen.queryByTestId('mock-thread-column-t2')).toBeNull();
     expect(screen.getByTestId('mock-empty-cell-1')).toBeDefined();
     expect(screen.queryByTestId('mock-empty-cell-2')).toBeNull();
+  });
+
+  describe('a thread sent from a cell (optimistic-thread-create)', () => {
+    const ID = 'V1StGXR8_Z5jdHi6B-myT';
+
+    function renderOneCell() {
+      localStorage.setItem(GRID_COLS_KEY, '1');
+      localStorage.setItem(GRID_ROWS_KEY, '1');
+      renderWithProviders(<LiveColumnsView />);
+      const cell = emptyCells.get(0);
+      if (!cell) throw new Error('no empty cell rendered');
+      return cell;
+    }
+
+    test('the cell shows the column at the send, and the answer does not remount it', () => {
+      const cell = renderOneCell();
+      act(() => cell.onSeeded(ID));
+
+      // Compose → column in one render: no intermediate view.
+      expect(screen.getByTestId(`mock-thread-column-${ID}`)).toBeDefined();
+      expect(screen.queryByTestId('mock-empty-cell-0')).toBeNull();
+      expect(useUIStore.getState().gridSelectedThreadId).toBe(ID);
+
+      act(() => cell.onCreated(ID));
+      expect(mountCounts.get(ID)).toBe(1);
+      expect(unmountCounts.get(ID) ?? 0).toBe(0);
+    });
+
+    test('a failed create gives the cell back its compose form with the prompt and project', () => {
+      const cell = renderOneCell();
+      act(() => cell.onSeeded(ID));
+      act(() => cell.onCreateFailed(ID, 'Fix the login bug', 'p1'));
+
+      expect(screen.queryByTestId(`mock-thread-column-${ID}`)).toBeNull();
+      const empty = screen.getByTestId('mock-empty-cell-0');
+      expect(empty.getAttribute('data-prompt')).toBe('Fix the login bug');
+      expect(empty.getAttribute('data-project')).toBe('p1');
+      expect(useUIStore.getState().gridSelectedThreadId).toBeNull();
+    });
+
+    test('a runner that chose another id: the returned thread takes the cell', () => {
+      const cell = renderOneCell();
+      act(() => cell.onSeeded(ID));
+      act(() => cell.onCreated('runner-minted'));
+
+      expect(screen.queryByTestId(`mock-thread-column-${ID}`)).toBeNull();
+      expect(screen.getByTestId('mock-thread-column-runner-minted')).toBeDefined();
+    });
   });
 });

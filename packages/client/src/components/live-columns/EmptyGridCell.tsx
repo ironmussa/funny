@@ -20,6 +20,14 @@ interface Props {
   gridThreadIds?: Set<string>;
   /** Close this empty cell (its column goes when it has nothing else). Absent: not closable. */
   onClose?: () => void;
+  /** The send placed its thread under the client-chosen id (openspec `optimistic-thread-create`). */
+  onSeeded: (threadId: string) => void;
+  /** The create failed: the project (null for scratch) and prompt to compose again with. */
+  onCreateFailed: (threadId: string, prompt: string, projectId: string | null) => void;
+  /** A failed create's prompt, given back to the composer. */
+  initialPrompt?: string;
+  /** The composer was cancelled: forget `initialPrompt`. */
+  onDiscardPrompt?: () => void;
 }
 
 export const EmptyGridCell = memo(function EmptyGridCell({
@@ -31,6 +39,10 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   onRequestPickProject,
   gridThreadIds,
   onClose,
+  onSeeded,
+  onCreateFailed,
+  initialPrompt,
+  onDiscardPrompt,
 }: Props) {
   const { t } = useTranslation();
   const [selectedProject, setSelectedProject] = useState<string | null>(initialProjectId ?? null);
@@ -62,7 +74,16 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   const handleCancel = useCallback(() => {
     setSelectedProject(null);
     setScratchMode(false);
-  }, []);
+    onDiscardPrompt?.();
+  }, [onDiscardPrompt]);
+  const handleScratchFailed = useCallback(
+    (threadId: string, prompt: string) => onCreateFailed(threadId, prompt, null),
+    [onCreateFailed],
+  );
+  const handleProjectFailed = useCallback(
+    (threadId: string, prompt: string) => onCreateFailed(threadId, prompt, selectedProject),
+    [onCreateFailed, selectedProject],
+  );
 
   if (scratchMode) {
     return (
@@ -71,7 +92,14 @@ export const EmptyGridCell = memo(function EmptyGridCell({
         data-testid={`grid-empty-cell-${cellIndex}`}
       >
         <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
-        <NewThreadInput isScratchOverride onCreated={onCreated} onCancel={handleCancel} />
+        <NewThreadInput
+          isScratchOverride
+          onCreated={onCreated}
+          onCancel={handleCancel}
+          onSeeded={onSeeded}
+          onCreateFailed={handleScratchFailed}
+          initialPrompt={initialPrompt}
+        />
       </div>
     );
   }
@@ -133,6 +161,9 @@ export const EmptyGridCell = memo(function EmptyGridCell({
         projectIdOverride={selectedProject}
         onCreated={onCreated}
         onCancel={handleCancel}
+        onSeeded={onSeeded}
+        onCreateFailed={handleProjectFailed}
+        initialPrompt={initialPrompt}
       />
       <div className="border-border/40 flex shrink-0 items-center justify-center border-t px-3 py-1.5">
         <Button

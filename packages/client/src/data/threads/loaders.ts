@@ -2,6 +2,7 @@ import type { Thread } from '@funny/shared';
 
 import { api } from '@/lib/api';
 import { metric } from '@/lib/telemetry';
+import { isScratch } from '@/lib/thread-variant';
 
 import type { DataLayer } from '../data-layer';
 import { unwrapResult } from '../query-client';
@@ -291,4 +292,26 @@ export function removeThreadLocally(threadId: string, layer: DataLayer = getData
   const data = getThreadsData(layer);
   data.removeRows([threadId]);
   removeFromSources(data.meta, threadId);
+}
+
+/**
+ * Show a thread the client is creating under the id it chose (openspec
+ * `optimistic-thread-create`): its row, at the front of its project's (or the
+ * scratch) list when that list is loaded. Never persisted; the server's row
+ * replaces it through `confirmCreatedThreadRow`, a failed create removes it
+ * with `removeThreadLocally`.
+ */
+export function insertOptimisticThread(thread: Thread, layer: DataLayer = getDataLayer()): void {
+  const data = getThreadsData(layer);
+  data.upsertFresh([thread]);
+  const source = isScratch(thread) ? 'scratch' : projectSource(thread.projectId);
+  const { members, totals } = data.meta.getState();
+  const ids = members[source];
+  if (!ids || ids.includes(thread.id)) return;
+  setSourceMembers(data.meta, source, [thread.id, ...ids], (totals[source] ?? 0) + 1);
+}
+
+/** Replace an optimistic row with the thread the server created (its fields win). */
+export function confirmCreatedThreadRow(thread: Thread, layer: DataLayer = getDataLayer()): void {
+  getThreadsData(layer).upsertFresh([threadRowOfDetail(thread)]);
 }

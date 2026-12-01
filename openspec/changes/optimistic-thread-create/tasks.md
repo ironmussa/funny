@@ -18,17 +18,17 @@
 
 ## 4. Client: optimistic thread
 
-- [ ] 4.1 `threadsApi.createThread` / `createIdleThread` / `createScratchThread` and `use-thread-creation.ts` take an optional `id` and send it
-- [ ] 4.2 A `data/threads` action that inserts an optimistic row (synced, not persisted) and one that removes it; tests
-- [ ] 4.3 A store action that seeds `threadDataById[id]` with an optimistic `ThreadWithMessages` (status `pending`, user message with the `optimistic-` prefix, `optimistic: true`) and registers it live; the server row and fetched payload clear the flag; tests that a WS event for the id applies before the create answers
-- [ ] 4.4 `isUnconfirmedThread(thread)` in `lib/thread-variant.ts`; gate the prompt (disabled), ⋮ menu, share, stop and `canFetchGitStatus` on it; tests
+- [x] 4.1 `threadsApi.createThread` / `createIdleThread` / `createScratchThread` and `use-thread-creation.ts` take an optional `id` and send it
+- [x] 4.2 A `data/threads` action that inserts an optimistic row (synced, not persisted) and one that removes it; tests
+- [x] 4.3 A store action that seeds `threadDataById[id]` with an optimistic `ThreadWithMessages` (status `pending`, user message with the `optimistic-` prefix, `optimistic: true`) and registers it live; the server row and fetched payload clear the flag; tests that a WS event for the id applies before the create answers
+- [x] 4.4 `isUnconfirmedThread(thread)` in `lib/thread-variant.ts`; gate the prompt (disabled), ⋮ menu, share, stop and `canFetchGitStatus` on it; tests
 
 ## 5. Client: grid cell goes compose → column
 
-- [ ] 5.1 `NewThreadInput` gets a mode for the grid (`onSubmitOptimistic`): it chooses the id, seeds the optimistic thread, calls the cell's handler with the id before sending, and on failure calls a rollback handler with the prompt and options
-- [ ] 5.2 `EmptyGridCell` / `LiveColumnsView`: assign the id to the cell at send; on failure clear the assignment, remove the optimistic thread and remount the compose form seeded with the prompt and project; on a different id in the answer, drop the optimistic thread and assign the returned id
-- [ ] 5.3 Remove the grid's "Preparing…" path: `ComposeCell` creating state, `CreatingCellHeader`, the provisional bar in `ThreadPreparationView`, `load-thread-for-column.ts`, `onCreatingChange`; update their tests
-- [ ] 5.4 Component test: sending from a grid cell renders `grid-column-<id>` in the same render, with no `grid-column-loading-*` and no `thread-preparation-view`; a failed create shows the compose form with the typed prompt
+- [x] 5.1 `NewThreadInput` gets a mode for the grid (`onSubmitOptimistic`): it chooses the id, seeds the optimistic thread, calls the cell's handler with the id before sending, and on failure calls a rollback handler with the prompt and options
+- [x] 5.2 `EmptyGridCell` / `LiveColumnsView`: assign the id to the cell at send; on failure clear the assignment, remove the optimistic thread and remount the compose form seeded with the prompt and project; on a different id in the answer, drop the optimistic thread and assign the returned id
+- [x] 5.3 Remove the grid's "Preparing…" path: `ComposeCell` creating state, `CreatingCellHeader`, the provisional bar in `ThreadPreparationView`, `load-thread-for-column.ts`, `onCreatingChange`; update their tests. On `master` the grid had none of these (they were uncommitted work in another checkout): its only intermediate view was `NewThreadCreatingView` inside `NewThreadInput`, which an optimistic send never renders (the cell becomes the column in the same render). Workflow (`/workflow`) and backlog sends keep the plain path
+- [x] 5.4 Component test: sending from a grid cell renders `grid-column-<id>` in the same render, with no `grid-column-loading-*` and no `thread-preparation-view`; a failed create shows the compose form with the typed prompt
 
 ## 6. Verify
 

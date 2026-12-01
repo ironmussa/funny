@@ -70,4 +70,11 @@ export interface ThreadWithMessages extends Thread {
   setupProgress?: GitProgressStep[];
   lastUserMessage?: Message & { toolCalls?: any[] };
   leadingUserMessage?: Message & { toolCalls?: any[] };
+  /**
+   * A thread the client is creating under the id it chose, not yet confirmed
+   * by the server (openspec `optimistic-thread-create`). Read it only through
+   * `isUnconfirmedThread` (`lib/thread-variant.ts`). The fetched payload has no
+   * such field, so landing it clears the flag.
+   */
+  optimistic?: true;
 }

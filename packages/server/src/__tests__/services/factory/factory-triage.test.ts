@@ -8,7 +8,10 @@ import { describe, expect, test } from 'bun:test';
 import type { FactoryTriage } from '@funny/shared/contracts/factory';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
+import {
+  testProvider,
+  type StepTestHost,
+} from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import {
   busyPathsOf,
   globsOverlap,
@@ -31,7 +34,7 @@ import {
 } from '../../../services/factory/roles/factory-triage.js';
 import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 
-type ProviderDeps = Parameters<typeof createFactoryActionProvider>[0];
+type ProviderDeps = StepTestHost;
 
 const scope = {
   runId: 'r1',
@@ -209,7 +212,7 @@ function triaging(script: Script) {
     }),
     signal: new AbortController().signal,
   };
-  const provider = createFactoryActionProvider(deps);
+  const provider = testProvider(deps);
   const stored = () => recorded.flatMap((input) => (input.triage ? [input.triage] : [])).at(-1);
   const notedBeforeAnswer = () => notedAtWait;
   return {

@@ -8,7 +8,10 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { JournalEntry, NodeRunInfo } from '@funny/pipelines';
 import { ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
+import {
+  testProvider,
+  type StepTestHost,
+} from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import { createFactoryRunsRepository } from '../../../services/factory/runs/factory-runs.js';
 import { createFactorySettingsService } from '../../../services/factory/settings/factory-settings.js';
 import { createWorkflowJournalRepository } from '../../../services/workflow-engine/journal-repository.js';
@@ -50,11 +53,11 @@ function execution(data?: unknown) {
   return { info, checkpoints };
 }
 
-function journaledProvider(over: Partial<Parameters<typeof createFactoryActionProvider>[0]> = {}) {
+function journaledProvider(over: Partial<StepTestHost> = {}) {
   const launched: string[] = [];
   const waited: string[] = [];
   const followUps: string[] = [];
-  const provider = createFactoryActionProvider({
+  const provider = testProvider({
     scope,
     threadIds: [],
     prUrl: null,

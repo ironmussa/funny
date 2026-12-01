@@ -268,6 +268,47 @@ Deviations from the plan:
   a few microtasks later and two `factory-roles-provider` tests saw no launch yet.
 - `ActionCore` gained `signal` (the roles read it from the core, no longer from the bag).
 
+**As built (step 2).** Same script, on the branch's last commit.
+
+| Measure                                                        | Before (`6fabd3a5a`) |                                 Step 2 |
+| -------------------------------------------------------------- | -------------------: | -------------------------------------: |
+| Provider entry: members / optional / callbacks                 |         68 / 58 / 38 |     8 / 0 / 0 (`FactoryProviderInput`) |
+| Capabilities (record, threads, issue, PR, gates, coordination) |                    - |         8, 12, 8, 10, 2, 8; 0 optional |
+| Step modules that see the bag                                  |             10 of 10 |                                      0 |
+| Reachable from a step module (min / max)                       |              68 / 68 | 8 (`core.ts`) / 48 (the provider file) |
+| `roles.ts`, `threads.ts`, `merge.ts`: reachable                |           68, 68, 68 |                             46, 30, 26 |
+| Link interfaces / members                                      |               8 / 25 |                                 8 / 21 |
+| `factory-flow-runs-provider.ts`: lines / glue functions        |              582 / 8 |                                108 / 0 |
+| `shared.ts` lines                                              |                  582 |                                    366 |
+| Provider test files: lines changed                             |                    - |          4 to 9 each (import and call) |
+
+Lines: production code under `engine/` grew by about 480 (the capability types and the three
+builders replace the glue and the bag, plus the doc comments every capability member carries).
+The measure this change aimed at is width, not lines.
+
+Deviations from the plan:
+
+- **The tests keep a flat host (D7, item 3).** `testing.ts` is the step-1 adapter, moved out of
+  production: `StepTestHost` is the old bag's shape, test-only, and `testProvider(host)` builds
+  the provider from it. The seven provider test files change only their import and the call
+  (`testProvider` for `createFactoryActionProvider`), so every test in them still runs as it was
+  written. Per-capability overrides (`{ gates: { policy: { autoMerge: 'all' } } }`) would have
+  meant about 400 edits across 5,400 lines, each making its test longer to read. The bag no longer
+  constrains production: adding a member means the capability, its builder, and the test host's
+  mapping in `testing.ts`.
+- **Three builder files, not one per capability** (D1): `build.ts` (record, threads, gates and the
+  entry), `build-github.ts` (issue, pull request, and `splitDepsFor`, which the split of a too-large
+  issue also uses) and `build-coordination.ts`. The capability files hold only types.
+- **`createFactoryActionProvider` keeps its name** and takes `FactoryProviderInput` (the module-size
+  test and the docs know it by that name).
+- **`ActionCore` holds `flow`** (`integrate`, `integrates`) beside `signal`: the provider's input
+  carries them, and `holds.ts` reads whether the flow integrates.
+- **`pullRequest.comment(body)`** was added: the approval-move comment goes on the pull request,
+  not on the issue.
+- **Builder test, no host-wide test of runner isolation beyond it**: `factory-step-capabilities-
+  build.test.ts` checks that `launch`, both follow-ups, the proof, the steps, `stopThreads`, and
+  both cleanups are called for the enabler.
+
 ## Risks / Trade-offs
 
 - [A fallback in `from-deps.ts` differs from the one at the call site it replaces] → the fallbacks

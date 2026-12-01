@@ -43,8 +43,10 @@ type NoOptional<T> = [OptionalKeys<T>] extends [never] ? true : OptionalKeys<T>;
 
 /**
  * Fails to compile when a capability, or a group inside one, declares an
- * optional member (design D4): the error names the member.
+ * optional member (design D4): the error names the member. Nothing imports
+ * it: compiling this file is the check.
  */
+// fallow-ignore-next-line unused-type
 export type CapabilitiesHaveNoOptionalMembers = [
   Expect<NoOptional<StepCapabilities>>,
   Expect<NoOptional<RunRecord>>,

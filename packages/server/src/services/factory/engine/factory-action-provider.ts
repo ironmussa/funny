@@ -41,7 +41,6 @@
  *   of its own and nobody to approve.
  */
 
-import { EMPTY_INTEGRATE_CONFIG } from '@funny/workflows';
 import type { ActionProvider, ActionResult, ApprovalDecision } from '@funny/workflows/compiler';
 import { errAsync } from 'neverthrow';
 
@@ -56,16 +55,11 @@ import { createMergeStep } from './factory-action-provider/merge.js';
 import { createPullRequestStep } from './factory-action-provider/pr.js';
 import { createProofGate } from './factory-action-provider/proof.js';
 import { createRunRoles } from './factory-action-provider/roles.js';
-import {
-  countCiResult,
-  refused,
-  type FactoryActionProviderDeps,
-} from './factory-action-provider/shared.js';
+import { countCiResult, refused } from './factory-action-provider/shared.js';
 import { createStepThreads, runCommandStep } from './factory-action-provider/threads.js';
 import { createEarlyIntegration, createWorkspaceLock } from './factory-early-integration.js';
 import { createFactoryIntegrate } from './factory-integrate.js';
 import { createStacking } from './factory-stacking.js';
-import { capabilitiesFromDeps } from './factory-step-capabilities/from-deps.js';
 import type { StepCapabilities } from './factory-step-capabilities/index.js';
 
 export {
@@ -76,10 +70,7 @@ export {
   NO_CHANGE_LINE,
   NO_CHANGE_REASON,
   NOT_PUSHED_REASON,
-  NO_CHANGE_TRIAGE_LABEL,
   runReaderOf,
-  type FactoryActionProviderDeps,
-  type FactoryContinuation,
   type FactoryLaunchBody,
   type FactoryRunScope,
   type FactoryThreadMode,
@@ -106,20 +97,8 @@ export interface FactoryProviderInput {
   signal: AbortSignal;
 }
 
-/** The provider of a run's flow, from today's dependency bag (step 1 of factory-step-capabilities). */
-export function createFactoryActionProvider(deps: FactoryActionProviderDeps): ActionProvider {
-  return providerFromCapabilities({
-    ...capabilitiesFromDeps(deps),
-    flow: {
-      integrate: deps.integrateConfig ?? EMPTY_INTEGRATE_CONFIG,
-      integrates: deps.flowIntegrates ?? false,
-    },
-    signal: deps.signal,
-  });
-}
-
 /** The provider of a run's flow: each step module takes the capabilities it uses. */
-export function providerFromCapabilities(input: FactoryProviderInput): ActionProvider {
+export function createFactoryActionProvider(input: FactoryProviderInput): ActionProvider {
   const { flow, signal } = input;
   const caps: StepCapabilities = input;
   const { record, threads, pullRequest, coordination } = caps;

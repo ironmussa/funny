@@ -1,16 +1,18 @@
 /**
- * The step capabilities built from the provider's dependency bag (openspec
- * factory-step-capabilities, step 1): a feature the bag leaves out is `null`
- * exactly where its call site tells "absent" from a value, and the other
- * members take the fallback their call site had.
+ * The step capabilities of a test host (openspec factory-step-capabilities,
+ * `testing.ts`): a feature the host leaves out is `null` exactly where the
+ * step tells "absent" from a value, and the other members take the fallback
+ * the step used before.
  */
 import { describe, expect, test } from 'bun:test';
 
 import { DEFAULT_MAX_LOW_RISK_LINES } from '@funny/shared/contracts/factory';
 import { ok, okAsync } from 'neverthrow';
 
-import type { FactoryActionProviderDeps } from '../../../services/factory/engine/factory-action-provider.js';
-import { capabilitiesFromDeps } from '../../../services/factory/engine/factory-step-capabilities/from-deps.js';
+import {
+  capabilitiesOfTestHost,
+  type StepTestHost,
+} from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 
 const scope = {
   runId: 'r1',
@@ -23,8 +25,8 @@ const scope = {
   branch: 'factory/issue-7-r1',
 };
 
-/** A bag with only its required members. */
-function bareDeps(): FactoryActionProviderDeps {
+/** A host with only its required members. */
+function bareDeps(): StepTestHost {
   return {
     scope,
     threadIds: [],
@@ -44,9 +46,9 @@ function bareDeps(): FactoryActionProviderDeps {
   };
 }
 
-describe('step capabilities from the dependency bag', () => {
+describe('step capabilities of a test host', () => {
   test('a feature the bag leaves out is null', () => {
-    const caps = capabilitiesFromDeps(bareDeps());
+    const caps = capabilitiesOfTestHost(bareDeps());
     expect(caps.coordination.queue).toBeNull();
     expect(caps.threads.continuation).toBeNull();
     expect(caps.issue.split).toBeNull();
@@ -62,7 +64,7 @@ describe('step capabilities from the dependency bag', () => {
   });
 
   test('a feature the bag has is not null', () => {
-    const deps: FactoryActionProviderDeps = {
+    const deps: StepTestHost = {
       ...bareDeps(),
       queue: {} as never,
       continuation: {} as never,
@@ -77,7 +79,7 @@ describe('step capabilities from the dependency bag', () => {
       blockerState: async () => 'merged',
       github: { ...bareDeps().github, closeIssue: () => okAsync(undefined) },
     };
-    const caps = capabilitiesFromDeps(deps);
+    const caps = capabilitiesOfTestHost(deps);
     expect(caps.coordination.queue).not.toBeNull();
     expect(caps.threads.continuation).not.toBeNull();
     expect(caps.issue.split).not.toBeNull();
@@ -95,7 +97,7 @@ describe('step capabilities from the dependency bag', () => {
   test('the other members take the fallback of their call site', async () => {
     const written: unknown[] = [];
     const deps = { ...bareDeps(), record: async (input: unknown) => void written.push(input) };
-    const caps = capabilitiesFromDeps(deps);
+    const caps = capabilitiesOfTestHost(deps);
     expect(caps.record.legacyReplay).toBe(true);
     expect(await caps.record.approval.approved('sha')).toBe(false);
     expect(await caps.record.approval.current()).toBeNull();
@@ -122,17 +124,17 @@ describe('step capabilities from the dependency bag', () => {
   });
 
   test('a size limit the factory turned off stays off', () => {
-    const caps = capabilitiesFromDeps({ ...bareDeps(), maxLowRiskLines: null });
+    const caps = capabilitiesOfTestHost({ ...bareDeps(), maxLowRiskLines: null });
     expect(caps.gates.policy.maxLowRiskLines).toBeNull();
   });
 
   test('the pull request is the one an earlier attempt found, then the one this attempt finds', () => {
-    const resumed = capabilitiesFromDeps({
+    const resumed = capabilitiesOfTestHost({
       ...bareDeps(),
       prUrl: 'https://github.com/o/r/pull/11',
     });
     expect(resumed.pullRequest.ref()?.number).toBe(11);
-    const caps = capabilitiesFromDeps(bareDeps());
+    const caps = capabilitiesOfTestHost(bareDeps());
     expect(caps.pullRequest.ref()).toBeNull();
     caps.pullRequest.found('https://github.com/o/r/pull/12');
     expect(caps.pullRequest.url()).toBe('https://github.com/o/r/pull/12');
@@ -146,7 +148,7 @@ describe('step capabilities from the dependency bag', () => {
   });
 
   test('each role has one runner', () => {
-    const caps = capabilitiesFromDeps(bareDeps());
+    const caps = capabilitiesOfTestHost(bareDeps());
     expect(caps.threads.role('triage')).toBe(caps.threads.role('triage'));
     expect(caps.threads.role('review')).not.toBe(caps.threads.role('triage'));
   });

@@ -41,36 +41,48 @@ interface Width {
   callbacks: number;
 }
 
+/** How a character changes the nesting depth (`=>` is not a closing angle bracket). */
+function depthStep(c: string, previous: string): number {
+  if ('{(['.includes(c) || c === '<') return 1;
+  if ('})]'.includes(c)) return -1;
+  return c === '>' && previous !== '=' ? -1 : 0;
+}
+
+/** The lines at the top level of the body that starts at `from`, up to its closing brace. */
+function topLevelLines(text: string, from: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  let depth = 1;
+  for (let i = from; i < text.length && depth > 0; i++) {
+    const c = text[i];
+    depth += depthStep(c, text[i - 1]);
+    const ends = depth === 1 && (c === ';' || c === '\n');
+    if (ends && line.trim()) lines.push(line.trim());
+    if (ends) line = '';
+    else if (depth >= 1) line += c;
+  }
+  return lines;
+}
+
+/** Members, optional ones and callbacks among a body's top-level lines. */
+function widthOfLines(lines: string[]): Width {
+  const members = lines.filter((l) => /^(readonly\s+)?[A-Za-z_$][\w$]*\??\s*[:(<]/.test(l));
+  const isCallback = (l: string) =>
+    /^[\w$]+\??\s*[(<]/.test(l) || /^[\w$]+\??\s*:\s*(\(|<)[\s\S]*=>/.test(l);
+  return {
+    members: members.map((l) => l.replace(/^readonly\s+/, '').split(/[?:(<]/)[0]),
+    optional: members.filter((l) => /^(readonly\s+)?[\w$]+\?/.test(l)).length,
+    callbacks: members.filter(isCallback).length,
+  };
+}
+
 /** The members of `interface name` / `type name = {`, at their top level. */
 function widthOf(source: string, name: string): Width | null {
   const text = stripComments(source);
   const found = new RegExp(
     `(?:^|\\n)\\s*(?:export\\s+)?(?:interface\\s+${name}\\b[^{]*\\{|type\\s+${name}\\s*=\\s*\\{)`,
   ).exec(text);
-  if (!found) return null;
-  const lines: string[] = [];
-  let line = '';
-  let depth = 1;
-  for (let i = found.index + found[0].length; i < text.length && depth > 0; i++) {
-    const c = text[i];
-    if ('{(['.includes(c)) depth++;
-    if ('})]'.includes(c)) depth--;
-    if (c === '<') depth++;
-    if (c === '>' && text[i - 1] !== '=') depth--;
-    if (depth === 1 && (c === ';' || c === '\n')) {
-      if (line.trim()) lines.push(line.trim());
-      line = '';
-      continue;
-    }
-    if (depth >= 1) line += c;
-  }
-  const members = lines.filter((l) => /^(readonly\s+)?[A-Za-z_$][\w$]*\??\s*[:(<]/.test(l));
-  const names = members.map((l) => l.replace(/^readonly\s+/, '').split(/[?:(<]/)[0]);
-  const optional = members.filter((l) => /^(readonly\s+)?[\w$]+\?/.test(l)).length;
-  const callbacks = members.filter(
-    (l) => /^[\w$]+\??\s*[(<]/.test(l) || /^[\w$]+\??\s*:\s*(\(|<)[\s\S]*=>/.test(l),
-  ).length;
-  return { members: names, optional, callbacks };
+  return found ? widthOfLines(topLevelLines(text, found.index + found[0].length)) : null;
 }
 
 function read(path: string): string {

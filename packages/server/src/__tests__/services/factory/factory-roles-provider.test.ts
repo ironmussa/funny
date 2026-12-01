@@ -14,8 +14,11 @@ import type {
 } from '@funny/shared/contracts/factory';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
 import { MERGE_HOLD_REASONS } from '../../../services/factory/engine/factory-action-provider.js';
+import {
+  testProvider,
+  type StepTestHost,
+} from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import {
   READ_ONLY_SHELL_RULE,
   REVIEWER_DISALLOWED_TOOLS,
@@ -23,7 +26,7 @@ import {
 import { NO_VERDICT_REASON } from '../../../services/factory/roles/factory-review.js';
 import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 
-type ProviderDeps = Parameters<typeof createFactoryActionProvider>[0];
+type ProviderDeps = StepTestHost;
 type PullRequestsPort = ProviderDeps['github']['pullRequests'];
 
 const PR = 'https://github.com/o/r/pull/12';
@@ -55,7 +58,7 @@ let commentError: string | null = null;
 
 function providerWith(pullRequests: Partial<PullRequestsPort>, over: Partial<ProviderDeps> = {}) {
   const risks: FactoryRisk[] = [];
-  const provider = createFactoryActionProvider({
+  const provider = testProvider({
     scope,
     threadIds: ['t-impl'],
     prUrl: PR,

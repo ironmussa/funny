@@ -211,6 +211,15 @@ const ANALYSIS: LaneFinishAnalysis = {
   doorReason: 'No migration; reverting the merge undoes it.',
   blastRadius: 'moderate',
   risks: [{ area: 'Payments', risk: 'A real Banplus rejection must still fail the payment.' }],
+  findings: [
+    {
+      axis: 'spec',
+      severity: 'medium',
+      title: 'Two fixes filter the same chunk error',
+      path: 'src/tracker.ts',
+    },
+    { axis: 'standards', severity: 'low', title: 'Duplicated isChunkLoadError guard' },
+  ],
 };
 
 /** An analysis agent whose thread is `turn.value` and whose answer is `answer.value`. */
@@ -296,6 +305,12 @@ describe('completing an open finish pull request', () => {
     expect(started).toHaveLength(1);
     expect(started[0]!.branch).toBe('factory/finish/posthog');
     expect(started[0]!.prompt).toContain('git diff origin/qa...HEAD');
+    // The lane is reviewed as a whole on the two axes, in sub-agents when it has them.
+    expect(started[0]!.prompt).toContain('`spec`: does the bundle do what its issues ask');
+    expect(started[0]!.prompt).toContain(
+      "`standards`: does it follow the repository's written standards",
+    );
+    expect(started[0]!.prompt).toContain('run the two axes as two sub-agents at once');
     expect(readBlock(finish.body, 'analysis')?.attrs).toMatchObject({
       state: 'running',
       thread: 'an-1',
@@ -313,6 +328,12 @@ describe('completing an open finish pull request', () => {
     expect(danger).toContain(
       '- **Payments:** A real Banplus rejection must still fail the payment.',
     );
+    const review = readBlock(finish.body, 'review')!.content;
+    expect(review.indexOf('**Spec**')).toBeLessThan(review.indexOf('**Standards**'));
+    expect(review).toContain(
+      '- **medium** `src/tracker.ts`: Two fixes filter the same chunk error',
+    );
+    expect(review).toContain('- **low**: Duplicated isChunkLoadError guard (smell)');
     expect(readBlock(finish.body, 'analysis')?.attrs).toEqual({ state: 'done' });
     expect(retired).toEqual(['an-1']);
     // The per-fix evidence stays as the server wrote it.

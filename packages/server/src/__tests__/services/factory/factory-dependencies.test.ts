@@ -7,8 +7,11 @@ import { describe, expect, test } from 'bun:test';
 
 import type { IssueBlocker } from '@funny/core/github-app';
 
-import { inCycle, waitReasonFor } from '../../../services/factory/engine/factory-dependencies.js';
-import { delegatedWork } from '../../../services/factory/engine/factory-watcher-admission.js';
+import {
+  delegatedWork,
+  inCycle,
+  waitReasonFor,
+} from '../../../services/factory/admission/index.js';
 import type { FactoryRunView } from '../../../services/factory/runs/factory-runs.js';
 import type { FactoryRunState } from '../../../services/factory/runs/factory-runs.js';
 

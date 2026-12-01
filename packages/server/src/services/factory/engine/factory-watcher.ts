@@ -25,18 +25,13 @@
 import type { FactoryTrigger } from '@funny/shared/contracts/factory';
 import { contractOf } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
-import { and, eq } from 'drizzle-orm';
 import { err, ok, type Result } from 'neverthrow';
 
-import { db } from '../../../db/index.js';
-import { projectSandboxSettings } from '../../../db/schema.js';
 import { audit } from '../../../lib/audit.js';
 import { log } from '../../../lib/logger.js';
 import { projectRole } from '../../../lib/server-authorizer.js';
 import { decideProjectAccess } from '../../../middleware/project-access.js';
 import { serverActivities } from '../../activities/server-activities.js';
-import { type RunnerPorts } from '../../runner-thread-launcher.js';
-import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
 import { sendPush } from '../../web-push.js';
 import {
   deleteLease,
@@ -44,7 +39,7 @@ import {
   leaseHolders,
   putLease,
 } from '../../workflow-engine/lease-store.js';
-import { type FactoryGithubPort, prNumberOf } from '../github/index.js';
+import { prNumberOf } from '../github/index.js';
 import {
   checkLaneConflicts,
   createLaneFinishing,
@@ -83,7 +78,6 @@ import { closeFinishedParents } from './factory-parent-close.js';
 import { sentinelRoleThreads } from './factory-role-threads.js';
 import { createSpecHost } from './factory-spec-host.js';
 import {
-  type BrowserEventsPort,
   cleanupFactoryWorktrees,
   cancelRegressionProofOnRunner,
   pollRegressionProofOnRunner,
@@ -95,31 +89,30 @@ import {
   stopFactoryThreads,
 } from './factory-thread-requests.js';
 import { admitWork } from './factory-watcher-admission.js';
-import { reconcileParked, reproving } from './factory-watcher-parked.js';
+import { reconcileParked } from './factory-watcher-parked.js';
 import {
-  blockedReasons,
   cleanupMergedFor,
   closeSupersededFor,
-  deps,
-  flows,
+  defaultResolveRuntime,
   IN_FLIGHT,
   launchFor,
   reportBlocked,
-  runs,
-  setWatcherState,
   type CreatePoll,
-  type FactoryPoll,
+  type FactoryProofService,
+  type FactoryEngine,
+  type FactoryTarget,
+  type FactoryWatcherContext,
   type FactoryWatcherDeps,
   type LaunchMode,
 } from './factory-watcher-state.js';
 
-export {
-  dependenciesOf,
-  MAX_ATTEMPTS,
-  pathsHeld,
-  stackTarget,
-} from './factory-watcher-admission.js';
-export type { CreatePoll, FactoryWatcherDeps } from './factory-watcher-state.js';
+export { MAX_ATTEMPTS } from '../admission/index.js';
+export type {
+  CreatePoll,
+  FactoryEngine,
+  FactoryTarget,
+  FactoryWatcherDeps,
+} from './factory-watcher-state.js';
 
 /** How often each factory polls GitHub while the server is up. */
 const POLL_INTERVAL_MS = 60 * 1000;
@@ -131,41 +124,25 @@ const startIntervalPoll: CreatePoll = (onTick) => {
   return { stop: () => clearInterval(timer) };
 };
 
-const jobs = new Map<string, FactoryPoll>();
-/** Factories with a tick in progress: a slow tick is never overlapped by the next one. */
-const busy = new Set<string>();
-
-/** The enabler's configured runtime for the project, or local when none is set. */
-async function defaultResolveRuntime(
-  userId: string,
-  projectId: string,
-): Promise<ThreadRuntimeMode> {
-  const [row] = await db
-    .select({ mode: projectSandboxSettings.mode })
-    .from(projectSandboxSettings)
-    .where(
-      and(
-        eq(projectSandboxSettings.projectId, projectId),
-        eq(projectSandboxSettings.userId, userId),
-      ),
-    );
-  // SAFETY: project_sandbox_settings.mode is written only by project-sandbox-settings.ts, from ThreadRuntimeMode values.
-  return (row?.mode as ThreadRuntimeMode) ?? 'local';
-}
+/**
+ * The watcher running in this process, or null. The one process-wide holder:
+ * the watcher's parts take the context as an argument, and only the exported
+ * entry points below read it.
+ */
+let current: FactoryWatcherContext | null = null;
 
 // ── Lifecycle ────────────────────────────────────────────────────
 
 export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> {
   stopFactoryWatcher();
   const repository = d.runs ?? createFactoryRunsRepository();
-  const proofService: NonNullable<FactoryWatcherDeps['proof']> =
+  const proofService: FactoryProofService =
     d.proof ??
     ((userId, _threadId) => ({
       startProof: (tid, body) => startRegressionProofOnRunner(d.ports, userId, tid, body),
       pollProof: (tid, proofId) => pollRegressionProofOnRunner(d.ports, userId, tid, proofId),
       cancelProof: (tid, proofId) => cancelRegressionProofOnRunner(d.ports, userId, tid, proofId),
     }));
-  setWatcherState({ deps: d, runs: repository, proofs: proofService });
   const steps =
     d.steps ??
     ((userId: string) => ({
@@ -176,42 +153,55 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
       cancelStep: (tid: string, stepId: string) =>
         cancelFactoryStepOnRunner(d.ports, userId, tid, stepId),
     }));
-  setWatcherState({
-    flows: createFactoryFlowRuns({
-      steps,
-      runs: repository,
-      github: d.github,
-      launch: launchFor(d),
-      waitThread: d.waitThread,
-      lastThreadMessage: d.lastThreadMessage,
-      loadFlow: d.loadFlow,
-      notify: d.notify,
-      gate: d.gate,
-      proof: proofService,
-      reportBlocked: (factoryId, reason) => reportBlocked(factoryId, reason),
-      stopThreads: (userId, threadIds) => stopFactoryThreads(d.ports, userId, threadIds),
-      cleanupMerged: (userId, threadIds) => cleanupMergedFor(d, userId, threadIds),
-      closeSuperseded: (runId, repo) => closeSupersededOf(runId, repo),
-      cleanupUnchanged: (userId, threadIds) =>
-        d.cleanupUnchanged
-          ? d.cleanupUnchanged(userId, threadIds)
-          : cleanupFactoryWorktrees(d.ports, userId, threadIds, d.browserEvents, {
-              keepUnsaved: true,
-            }),
-      cleanupRoleThread: async (userId, threadId) => {
-        await cleanupFactoryWorktrees(d.ports, userId, [threadId], d.browserEvents, {
-          keepUnsaved: true,
-          reason: 'review-finished',
-        });
-      },
-      followUp:
-        d.followUp ??
-        ((userId, threadId, content, expectedBranch, options) =>
-          sendFactoryFollowUp(d.ports, userId, threadId, content, expectedBranch, options)),
-    }),
+  // The flows' callbacks reach the context, made right after them.
+  const flows = createFactoryFlowRuns({
+    steps,
+    runs: repository,
+    github: d.github,
+    launch: launchFor(d),
+    waitThread: d.waitThread,
+    lastThreadMessage: d.lastThreadMessage,
+    loadFlow: d.loadFlow,
+    notify: d.notify,
+    gate: d.gate,
+    proof: proofService,
+    reportBlocked: (factoryId, reason) => reportBlocked(w, factoryId, reason),
+    stopThreads: (userId, threadIds) => stopFactoryThreads(d.ports, userId, threadIds),
+    cleanupMerged: (userId, threadIds) => cleanupMergedFor(d, userId, threadIds),
+    closeSuperseded: (runId, repo) => closeSupersededOf(w, runId, repo),
+    cleanupUnchanged: (userId, threadIds) =>
+      d.cleanupUnchanged
+        ? d.cleanupUnchanged(userId, threadIds)
+        : cleanupFactoryWorktrees(d.ports, userId, threadIds, d.browserEvents, {
+            keepUnsaved: true,
+          }),
+    cleanupRoleThread: async (userId, threadId) => {
+      await cleanupFactoryWorktrees(d.ports, userId, [threadId], d.browserEvents, {
+        keepUnsaved: true,
+        reason: 'review-finished',
+      });
+    },
+    followUp:
+      d.followUp ??
+      ((userId, threadId, content, expectedBranch, options) =>
+        sendFactoryFollowUp(d.ports, userId, threadId, content, expectedBranch, options)),
   });
-  setFactorySpecHost(createSpecHost(d, repository, (factory) => checkFactoryTarget(factory)));
-  for (const factory of await listWatchedFactories([...IN_FLIGHT_STATES])) schedule(factory);
+  const w: FactoryWatcherContext = {
+    deps: d,
+    runs: repository,
+    proofs: proofService,
+    flows,
+    jobs: new Map(),
+    busy: new Set(),
+    blockedReasons: new Map(),
+    reproving: new Map(),
+    stopped: false,
+  };
+  current = w;
+  setFactorySpecHost(
+    createSpecHost(d, repository, async (factory) => (w.stopped ? null : targetOf(w, factory))),
+  );
+  for (const factory of await listWatchedFactories([...IN_FLIGHT_STATES])) schedule(w, factory);
   // Reconcile any in-flight factory flow setups on server start and periodically.
   const reconcileFlowSetups = d.reconcileFlowSetups;
   if (!d.createPoll && reconcileFlowSetups) {
@@ -231,60 +221,59 @@ export async function startFactoryWatcher(d: FactoryWatcherDeps): Promise<void> 
         });
       }
     });
-    jobs.set('__flow_setup_reconcile__', setupJob);
+    w.jobs.set('__flow_setup_reconcile__', setupJob);
   }
-  log.info('Issue factory watcher started', { namespace: 'factory', jobs: jobs.size });
+  log.info('Issue factory watcher started', { namespace: 'factory', jobs: w.jobs.size });
 }
 
 export function stopFactoryWatcher(): void {
-  for (const job of jobs.values()) job.stop();
-  jobs.clear();
-  busy.clear();
-  blockedReasons.clear();
-  for (const controller of reproving.values()) controller.abort();
-  reproving.clear();
-  setWatcherState({ proofs: null });
-  flows?.stopAll();
+  const w = current;
+  current = null;
+  if (!w) return;
+  w.stopped = true;
+  for (const job of w.jobs.values()) job.stop();
+  w.jobs.clear();
+  w.busy.clear();
+  w.blockedReasons.clear();
+  for (const controller of w.reproving.values()) controller.abort();
+  w.reproving.clear();
+  w.flows.stopAll();
   setFactorySpecHost(null);
-  setWatcherState({ flows: null, deps: null, runs: null });
 }
 
 /** Re-read a factory and (re)schedule it — call after a settings change. */
 export async function rescheduleFactory(id: string): Promise<void> {
-  unscheduleFactory(id);
-  if (!deps) return;
+  const w = current;
+  if (!w) return;
+  unscheduleFactory(w, id);
   const factory = await getWatchedFactory(id);
-  if (factory) schedule(factory);
+  if (factory && !w.stopped) schedule(w, factory);
 }
 
 /** Stop polling a factory — called internally after it is disabled or re-scheduled. */
-function unscheduleFactory(id: string): void {
-  jobs.get(id)?.stop();
-  jobs.delete(id);
+function unscheduleFactory(w: FactoryWatcherContext, id: string): void {
+  w.jobs.get(id)?.stop();
+  w.jobs.delete(id);
 }
 
 /** Number of scheduled polls (diagnostics / tests). */
 export function scheduledFactoryCount(): number {
-  return jobs.size;
+  return current?.jobs.size ?? 0;
 }
 
 /**
  * Look at a factory now instead of at its next poll, scheduling it if it was
  * not polled (a paused factory whose run was retried or taken over).
  */
-export async function pokeFactory(id: string): Promise<void> {
-  if (!deps) return;
-  if (!jobs.has(id)) {
+async function pokeFactory(id: string): Promise<void> {
+  const w = current;
+  if (!w) return;
+  if (!w.jobs.has(id)) {
     const factory = await getWatchedFactory(id);
-    if (!factory) return;
-    schedule(factory);
+    if (!factory || w.stopped) return;
+    schedule(w, factory);
   }
-  await tick(id);
-}
-
-/** Stop driving a run's flow in this process (the run was stopped). */
-export function stopFactoryFlow(runId: string): void {
-  flows?.stop(runId);
+  await tick(w, id);
 }
 
 /**
@@ -292,21 +281,20 @@ export function stopFactoryFlow(runId: string): void {
  * parts triage proposed as issues of the factory's repository, as the
  * enabler (see `splitParked`). The issues opened, or why nothing was.
  */
-export async function splitParkedFactoryRun(
-  run: FactoryRunView,
-): Promise<Result<number[], string>> {
-  if (!deps || !flows) return err('The issue factory is not running on this server.');
+async function splitParkedFactoryRun(run: FactoryRunView): Promise<Result<number[], string>> {
+  const w = current;
+  if (!w) return err('The issue factory is not running on this server.');
   if (run.issueNumber === null) return err('The run has no issue to split.');
   const factory = await getWatchedFactory(run.factoryId);
   if (!factory) return err('The factory is not enabled.');
-  const target = await targetOf(factory);
+  const target = await targetOf(w, factory);
   if ('reason' in target) return err(target.reason);
-  const issue = await deps.github.getIssue(
+  const issue = await w.deps.github.getIssue(
     { repo: target.repo, ownerId: factory.userId, projectId: factory.projectId },
     run.issueNumber,
   );
   if (issue.isErr()) return err(`The issue could not be read: ${issue.error.message}`);
-  return flows.splitParked({
+  return w.flows.splitParked({
     factory,
     repo: target.repo,
     mode: target.mode,
@@ -315,33 +303,23 @@ export async function splitParkedFactoryRun(
   });
 }
 
-/** The runner ports the watcher acts through, while it runs. */
-export function factoryRunnerPorts(): RunnerPorts | null {
-  return deps?.ports ?? null;
-}
-
-/** Where the watcher tells the enabler's browsers about changed threads, while it runs. */
-export function factoryBrowserEvents(): BrowserEventsPort | undefined {
-  return deps?.browserEvents;
-}
-
-function schedule(factory: WatchedFactory): void {
-  if (!deps || jobs.has(factory.id)) return;
-  const job = (deps.createPoll ?? startIntervalPoll)(() => tick(factory.id));
-  jobs.set(factory.id, job);
+function schedule(w: FactoryWatcherContext, factory: WatchedFactory): void {
+  if (w.jobs.has(factory.id)) return;
+  const job = (w.deps.createPoll ?? startIntervalPoll)(() => tick(w, factory.id));
+  w.jobs.set(factory.id, job);
 }
 
 /** One poll. A rejection is logged here; it is never passed on to a timer. */
-function tick(id: string): Promise<void> {
-  if (busy.has(id)) {
+function tick(w: FactoryWatcherContext, id: string): Promise<void> {
+  if (w.busy.has(id)) {
     log.info('Issue factory tick skipped: the previous tick is still running', {
       namespace: 'factory',
       factoryId: id,
     });
     return Promise.resolve();
   }
-  busy.add(id);
-  return fire(id)
+  w.busy.add(id);
+  return fire(w, id)
     .catch((cause: unknown) => {
       log.error('Issue factory tick failed', {
         namespace: 'factory',
@@ -349,17 +327,18 @@ function tick(id: string): Promise<void> {
         error: errorMessage(cause),
       });
     })
-    .finally(() => busy.delete(id));
+    .finally(() => w.busy.delete(id));
 }
 
 async function resolveOwnIncident(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
   incidents: Map<string, string>,
 ): Promise<string | null> {
-  if (!deps || incidents.size === 0) return null;
+  if (incidents.size === 0) return null;
   const ownBase = (
-    await deps.github.defaultBranch({
+    await w.deps.github.defaultBranch({
       repo,
       ownerId: factory.userId,
       projectId: factory.projectId,
@@ -369,6 +348,7 @@ async function resolveOwnIncident(
 }
 
 async function runEnabledSteps(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
   mode: LaunchMode,
@@ -376,41 +356,41 @@ async function runEnabledSteps(
   incidents: Map<string, string>,
 ): Promise<void> {
   // A broken "Merge into" branch is not carried into the lanes (D6).
-  if (!ownIncident) await syncLanes(factory, repo, mode);
+  if (!ownIncident) await syncLanes(w, factory, repo, mode);
   // Once a day, the lanes are tried against each other on the enabler's runner (D7).
-  await checkLanesAgainstEachOther(factory);
-  if (!ownIncident) await queueDueTriggers(factory);
-  await admitWork(factory, repo, mode, incidents);
+  await checkLanesAgainstEachOther(w, factory);
+  if (!ownIncident) await queueDueTriggers(w, factory);
+  await admitWork(w, factory, repo, mode, incidents);
 }
 
-async function fire(id: string): Promise<void> {
-  if (!deps || !runs) return;
+async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
+  if (w.stopped) return;
   // Re-read so a disable or an edit that raced the tick is honored.
   const factory = await getWatchedFactory(id);
-  if (!factory || !(await hasWork(factory))) {
-    unscheduleFactory(id);
+  if (!factory || !(await hasWork(w, factory))) {
+    unscheduleFactory(w, id);
     return;
   }
-  flows?.noteFactory(factory);
+  w.flows.noteFactory(factory);
   // Resuming and admitting both act as the enabler: both need their access.
-  if (!(await enablerCanStillSteer(factory))) return;
-  const target = await resolveTarget(factory);
+  if (!(await enablerCanStillSteer(w, factory))) return;
+  const target = await resolveTarget(w, factory);
   if (!target) return;
   // Reached the repository as the enabler: nothing blocks the factory (until
   // the listing or a launch below says otherwise), unless its base branch is
   // broken after a factory merge: then only that base pauses (openspec
   // factory-lanes, D6).
-  const incidents = await superviseBases(factory, target.repo, target.mode);
-  const ownIncident = await resolveOwnIncident(factory, target.repo, incidents);
-  await reportBlocked(factory.id, ownIncident);
-  await reconcileParked(factory, target.repo);
-  await retriageAnswered(factory, target.repo);
-  await closeParentsOf(factory, target.repo);
-  await resumeRuns(factory, target.repo, target.mode);
-  await watchEarlyIntegration(factory, target.repo);
+  const incidents = await superviseBases(w, factory, target.repo, target.mode);
+  const ownIncident = await resolveOwnIncident(w, factory, target.repo, incidents);
+  await reportBlocked(w, factory.id, ownIncident);
+  await reconcileParked(w, factory, target.repo);
+  await retriageAnswered(w, factory, target.repo);
+  await closeParentsOf(w, factory, target.repo);
+  await resumeRuns(w, factory, target.repo, target.mode);
+  await watchEarlyIntegration(w, factory, target.repo);
   // A lane whose final pull request merged is finished before its sync is looked at.
   await watchFinishedLanes(
-    { github: deps.github, lanes: laneRows, activities: deps.activities ?? serverActivities },
+    { github: w.deps.github, lanes: laneRows, activities: w.deps.activities ?? serverActivities },
     {
       factoryId: factory.id,
       reader: { repo: target.repo, ownerId: factory.userId, projectId: factory.projectId },
@@ -419,7 +399,7 @@ async function fire(id: string): Promise<void> {
   // A paused factory finishes its runs but admits nothing new; its queue waits,
   // and its schedules start nothing.
   if (!factory.enabled) return;
-  await runEnabledSteps(factory, target.repo, target.mode, ownIncident, incidents);
+  await runEnabledSteps(w, factory, target.repo, target.mode, ownIncident, incidents);
 }
 
 /**
@@ -427,14 +407,19 @@ async function fire(id: string): Promise<void> {
  * into by one step (openspec factory-lanes, D4), as the enabler. The reader
  * carries no run's base: "the base" here is the factory's own branch.
  */
-async function syncLanes(factory: WatchedFactory, repo: string, mode: LaunchMode): Promise<void> {
-  const laneBranches = deps?.github.laneBranches;
-  if (!deps || !laneBranches) return;
-  const d = deps;
+async function syncLanes(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+  mode: LaunchMode,
+): Promise<void> {
+  const laneBranches = w.deps.github.laneBranches;
+  if (!laneBranches) return;
+  const d = w.deps;
   const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
-  const github = deps.github;
+  const github = w.deps.github;
   const branches = laneBranches(reader);
-  const activities = deps.activities ?? serverActivities;
+  const activities = w.deps.activities ?? serverActivities;
   const agent = laneAgent(d, factory, mode);
   await createLaneSync(
     {
@@ -479,9 +464,11 @@ const laneRows = createFactoryLanesRepository();
 const laneConflictFailures = new Map<string, number>();
 
 /** The daily cross-lane conflict check (D7), on the enabler's runner, as the enabler. */
-async function checkLanesAgainstEachOther(factory: WatchedFactory): Promise<void> {
-  if (!deps) return;
-  const ports = deps.ports;
+async function checkLanesAgainstEachOther(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+): Promise<void> {
+  const ports = w.deps.ports;
   await checkLaneConflicts(
     {
       lanes: laneRows,
@@ -501,10 +488,9 @@ async function checkLanesAgainstEachOther(factory: WatchedFactory): Promise<void
  * dropped; one whose trigger still has a run working is skipped and recorded.
  * The queued run is admitted by `admitWork`, under the factory's cap.
  */
-async function queueDueTriggers(factory: WatchedFactory): Promise<void> {
-  if (!runs || !deps) return;
-  const triggers = deps.triggers ?? createFactoryTriggersRepository();
-  const now = (deps.now ?? (() => new Date()))();
+async function queueDueTriggers(w: FactoryWatcherContext, factory: WatchedFactory): Promise<void> {
+  const triggers = w.deps.triggers ?? createFactoryTriggersRepository();
+  const now = (w.deps.now ?? (() => new Date()))();
   const due = await triggers.due(factory.id, now);
   if (due.isErr()) {
     log.warn('Issue factory could not read its schedule triggers', {
@@ -514,18 +500,19 @@ async function queueDueTriggers(factory: WatchedFactory): Promise<void> {
     });
     return;
   }
-  for (const trigger of due.value) await queueOccurrence(factory, trigger, triggers, now);
+  for (const trigger of due.value) await queueOccurrence(w, factory, trigger, triggers, now);
 }
 
 /** One due occurrence of a schedule trigger: taken, then queued, dropped or skipped. */
 async function queueOccurrence(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   trigger: FactoryTrigger,
   triggers: FactoryTriggersRepository,
   now: Date,
 ): Promise<void> {
   const at = trigger.nextRunAt;
-  if (!at || !runs || !deps) return;
+  if (!at) return;
   const taken = await triggers.take(trigger, at, now);
   if (taken.isErr() || !taken.value) return;
   if (now.getTime() - Date.parse(at) > MISSED_OCCURRENCE_MS) {
@@ -537,7 +524,7 @@ async function queueOccurrence(
     });
     return;
   }
-  const queued = await runs.enqueueIssueless({
+  const queued = await w.runs.enqueueIssueless({
     factoryId: factory.id,
     flowName: trigger.flowName,
     source: 'schedule',
@@ -554,16 +541,17 @@ async function queueOccurrence(
     return;
   }
   // Refused by the one-run-per-trigger index: its previous run is still working.
-  if (!queued.value) await recordSkippedTrigger(factory, trigger, at);
+  if (!queued.value) await recordSkippedTrigger(w, factory, trigger, at);
 }
 
 /** Tell the enabler an occurrence started no run (track-funny-actions). */
 async function recordSkippedTrigger(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   trigger: FactoryTrigger,
   due: string,
 ): Promise<void> {
-  await (deps?.activities ?? serverActivities).recordServerActivity(
+  await (w.deps.activities ?? serverActivities).recordServerActivity(
     {
       kind: 'factory.trigger_skipped',
       userId: factory.userId,
@@ -586,11 +574,14 @@ const blockerHeads = new Map<string, string>();
  * since the last tick, the factory's runs whose changes overlap it and whose
  * pull requests no longer merge integrate now, not at merge time.
  */
-async function watchEarlyIntegration(factory: WatchedFactory, repo: string): Promise<void> {
-  if (!runs || !deps || !flows) return;
-  const github = deps.github;
-  const driver = flows;
-  const repository = runs;
+async function watchEarlyIntegration(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+): Promise<void> {
+  const github = w.deps.github;
+  const driver = w.flows;
+  const repository = w.runs;
   const host = github.pullRequests.integrationFor?.({
     userId: factory.userId,
     projectId: factory.projectId,
@@ -651,13 +642,13 @@ async function watchEarlyIntegration(factory: WatchedFactory, repo: string): Pro
  * branch to its incident reason.
  */
 async function superviseBases(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
   repo: string,
   mode: LaunchMode,
 ): Promise<Map<string, string>> {
-  if (!runs || !deps) return new Map();
-  const d = deps;
-  const repository = runs;
+  const d = w.deps;
+  const repository = w.runs;
   const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
   const sentinel = createFactorySentinel(
     {
@@ -726,19 +717,22 @@ const clearedRedCommits = new (class extends Set<string> {
  * again when a slot is free and drops a closed one. An issue that cannot be
  * read now is looked at again next tick.
  */
-async function retriageAnswered(factory: WatchedFactory, repo: string): Promise<void> {
-  if (!runs || !deps) return;
-  const waiting = await runs.needingInfo(factory.id);
+async function retriageAnswered(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+): Promise<void> {
+  const waiting = await w.runs.needingInfo(factory.id);
   if (waiting.isErr()) return;
   const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
   for (const run of waiting.value) {
     if (run.issueNumber === null) continue;
-    const issue = await deps.github.getIssue(reader, run.issueNumber);
+    const issue = await w.deps.github.getIssue(reader, run.issueNumber);
     if (issue.isErr()) continue;
     const answered =
       issue.value.state === 'closed' || issueChangedSince(run.triage, issue.value.updatedAt);
     if (!answered) continue;
-    const moved = await runs.retriage(run);
+    const moved = await w.runs.retriage(run);
     if (moved.isOk() && moved.value) {
       log.info('Issue factory triages an issue again: it changed', {
         namespace: 'factory',
@@ -754,15 +748,18 @@ async function retriageAnswered(factory: WatchedFactory, repo: string): Promise<
  * Close the issues whose work went to other issues once those are all closed
  * (`factory-parent-close.ts`), so the issues they block can start.
  */
-async function closeParentsOf(factory: WatchedFactory, repo: string): Promise<void> {
-  if (!runs || !deps) return;
-  const all = await runs.list(factory.id);
+async function closeParentsOf(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+): Promise<void> {
+  const all = await w.runs.list(factory.id);
   if (all.isErr()) return;
-  const repository = runs;
+  const repository = w.runs;
   await closeFinishedParents(
     {
-      github: deps.github,
-      activities: deps.activities ?? serverActivities,
+      github: w.deps.github,
+      activities: w.deps.activities ?? serverActivities,
       recordTriage: async (runId, triage) => {
         const saved = await repository.update(runId, { triage });
         if (saved.isErr()) {
@@ -783,16 +780,13 @@ async function closeParentsOf(factory: WatchedFactory, repo: string): Promise<vo
  * An enabled factory, or a paused one with runs still in flight or a parked run
  * whose pull request a person may still merge or close (see `reconcileParked`).
  */
-async function hasWork(factory: WatchedFactory): Promise<boolean> {
+async function hasWork(w: FactoryWatcherContext, factory: WatchedFactory): Promise<boolean> {
   if (factory.enabled) return true;
-  const active = await runs!.countActive(factory.id);
+  const active = await w.runs.countActive(factory.id);
   if (active.isErr() || active.value > 0) return true;
-  const awaiting = await runs!.awaitingPullRequest(factory.id);
+  const awaiting = await w.runs.awaitingPullRequest(factory.id);
   return awaiting.isErr() || awaiting.value.length > 0;
 }
-
-/** Where a factory's runs execute now, or why they cannot. */
-export type FactoryTarget = { mode: LaunchMode; repo: string } | { reason: string };
 
 /**
  * Where the factory's runs execute: the enabler's runtime and the project's
@@ -801,15 +795,15 @@ export type FactoryTarget = { mode: LaunchMode; repo: string } | { reason: strin
  * be launched here (issue text is untrusted input, and the enabler chose
  * isolation): the factory then waits.
  */
-async function targetOf(factory: WatchedFactory): Promise<FactoryTarget> {
-  const mode = await resolveMode(factory.userId, factory.projectId);
+async function targetOf(w: FactoryWatcherContext, factory: WatchedFactory): Promise<FactoryTarget> {
+  const mode = await resolveMode(w, factory.userId, factory.projectId);
   if (!mode) {
     return {
       reason:
         'Your runtime for this project is sandbox, and this server cannot start sandbox threads.',
     };
   }
-  const repo = await deps!.github.resolveRepo(factory.userId, factory.projectId);
+  const repo = await w.deps.github.resolveRepo(factory.userId, factory.projectId);
   if (!repo) {
     return {
       reason:
@@ -821,9 +815,10 @@ async function targetOf(factory: WatchedFactory): Promise<FactoryTarget> {
 
 /** The tick's target, or null (logged, and reported as the factory's block). */
 async function resolveTarget(
+  w: FactoryWatcherContext,
   factory: WatchedFactory,
 ): Promise<{ mode: LaunchMode; repo: string } | null> {
-  const target = await targetOf(factory);
+  const target = await targetOf(w, factory);
   if ('reason' in target) {
     log.info('Issue factory tick skipped', {
       namespace: 'factory',
@@ -831,37 +826,25 @@ async function resolveTarget(
       projectId: factory.projectId,
       reason: target.reason,
     });
-    await reportBlocked(factory.id, target.reason);
+    await reportBlocked(w, factory.id, target.reason);
     return null;
   }
   return target;
 }
 
-/**
- * Where a factory's runs would execute right now, checked live (a send must not
- * trust a `blockedReason` up to a poll old). Null when the watcher is not
- * running in this process.
- */
-export async function checkFactoryTarget(factory: WatchedFactory): Promise<FactoryTarget | null> {
-  if (!deps) return null;
-  return targetOf(factory);
-}
-
 /** `closeSupersededFor` for a run of any factory: its factory and, unless given, its repository. */
-async function closeSupersededOf(runId: string, repo?: string): Promise<void> {
-  if (!runs) return;
-  const run = (await runs.get(runId)).unwrapOr(null);
+async function closeSupersededOf(
+  w: FactoryWatcherContext,
+  runId: string,
+  repo?: string,
+): Promise<void> {
+  const run = (await w.runs.get(runId)).unwrapOr(null);
   const factory = run ? await getWatchedFactory(run.factoryId) : null;
   if (!factory) return;
-  if (repo) return closeSupersededFor(factory, repo, runId);
-  const target = await targetOf(factory);
+  if (repo) return closeSupersededFor(w, factory, repo, runId);
+  const target = await targetOf(w, factory);
   if ('reason' in target) return;
-  return closeSupersededFor(factory, target.repo, runId);
-}
-
-/** The GitHub side the watcher reads through, while it runs. */
-export function factoryGithubPort(): FactoryGithubPort | null {
-  return deps?.github ?? null;
+  return closeSupersededFor(w, factory, target.repo, runId);
 }
 
 /**
@@ -870,14 +853,17 @@ export function factoryGithubPort(): FactoryGithubPort | null {
  * be lowered or a member removed after the factory was turned on. When they
  * lost it, the factory is turned off (and audited) instead of acting for them.
  */
-async function enablerCanStillSteer(factory: WatchedFactory): Promise<boolean> {
-  const check = deps?.checkAccess ?? defaultCheckAccess;
+async function enablerCanStillSteer(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+): Promise<boolean> {
+  const check = w.deps.checkAccess ?? defaultCheckAccess;
   if (await check(factory.userId, factory.projectId)) return true;
   await disableFactory(factory.id);
-  unscheduleFactory(factory.id);
-  await stopOpenRuns(factory);
+  unscheduleFactory(w, factory.id);
+  await stopOpenRuns(w, factory);
   // The enabler sees why their factory stopped (track-funny-actions).
-  await (deps?.activities ?? serverActivities).recordServerActivity(
+  await (w.deps.activities ?? serverActivities).recordServerActivity(
     {
       kind: 'factory.disabled',
       userId: factory.userId,
@@ -898,17 +884,16 @@ async function enablerCanStillSteer(factory: WatchedFactory): Promise<boolean> {
 }
 
 /** Stop every run of a factory that lost its enabler's access: nothing acts for them now. */
-async function stopOpenRuns(factory: WatchedFactory): Promise<void> {
-  if (!runs || !deps) return;
-  const all = await runs.list(factory.id);
+async function stopOpenRuns(w: FactoryWatcherContext, factory: WatchedFactory): Promise<void> {
+  const all = await w.runs.list(factory.id);
   if (all.isErr()) return;
   const open = all.value.filter(
     (run) => !['merged', 'no_change', 'done', 'failed', 'stopped'].includes(run.state),
   );
-  for (const run of open) flows?.stop(run.id);
-  await runs.stopMany(open.map((run) => run.id));
+  for (const run of open) w.flows.stop(run.id);
+  await w.runs.stopMany(open.map((run) => run.id));
   await stopFactoryThreads(
-    deps.ports,
+    w.deps.ports,
     factory.userId,
     open.flatMap((run) => threadsOf(run)),
   );
@@ -923,17 +908,22 @@ async function defaultCheckAccess(userId: string, projectId: string): Promise<bo
  * server restarted, or an earlier attempt to resume it stopped. The provider
  * replays the agent steps already recorded, so nothing starts twice.
  */
-async function resumeRuns(factory: WatchedFactory, repo: string, mode: LaunchMode): Promise<void> {
-  if (!runs || !flows || !deps) return;
-  const inFlight = await runs.inFlight(factory.id);
+async function resumeRuns(
+  w: FactoryWatcherContext,
+  factory: WatchedFactory,
+  repo: string,
+  mode: LaunchMode,
+): Promise<void> {
+  if (w.stopped) return;
+  const inFlight = await w.runs.inFlight(factory.id);
   if (inFlight.isErr()) return;
   for (const run of inFlight.value) {
-    if (flows.isActive(run.id)) continue;
+    if (w.flows.isActive(run.id)) continue;
     if (run.issueNumber === null) {
-      void flows.start({ factory, repo, mode, issue: null, run });
+      void w.flows.start({ factory, repo, mode, issue: null, run });
       continue;
     }
-    const issue = await deps.github.getIssue(
+    const issue = await w.deps.github.getIssue(
       { repo, ownerId: factory.userId, projectId: factory.projectId },
       run.issueNumber,
     );
@@ -948,7 +938,7 @@ async function resumeRuns(factory: WatchedFactory, repo: string, mode: LaunchMod
     }
     // Not awaited: a resumed flow may wait on a thread or on CI for hours, and
     // the tick must stay free (`isActive` keeps a second start out).
-    void flows.start({ factory, repo, mode, issue: issue.value, run });
+    void w.flows.start({ factory, repo, mode, issue: issue.value, run });
   }
 }
 
@@ -962,8 +952,23 @@ async function resumeRuns(factory: WatchedFactory, repo: string, mode: LaunchMod
  * uncommitted work, switches its branch under them, and restarts a dev
  * runner watching those files.
  */
-async function resolveMode(userId: string, projectId: string): Promise<LaunchMode | null> {
-  const runtime = await (deps?.resolveRuntime ?? defaultResolveRuntime)(userId, projectId);
+async function resolveMode(
+  w: FactoryWatcherContext,
+  userId: string,
+  projectId: string,
+): Promise<LaunchMode | null> {
+  const runtime = await (w.deps.resolveRuntime ?? defaultResolveRuntime)(userId, projectId);
   if (runtime === 'local') return 'worktree';
-  return runtime === 'sandbox' && !deps?.launchSandbox ? null : runtime;
+  return runtime === 'sandbox' && !w.deps.launchSandbox ? null : runtime;
 }
+
+/** The engine of the watcher running in this process: it holds nothing of its own. */
+export const processFactoryEngine: FactoryEngine = {
+  github: () => current?.deps.github ?? null,
+  runnerPorts: () => current?.deps.ports ?? null,
+  browserEvents: () => current?.deps.browserEvents,
+  stopFlow: (runId) => current?.flows.stop(runId),
+  poke: pokeFactory,
+  splitParked: splitParkedFactoryRun,
+  checkTarget: async (factory) => (current ? targetOf(current, factory) : null),
+};

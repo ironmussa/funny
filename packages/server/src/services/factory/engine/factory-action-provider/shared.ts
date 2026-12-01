@@ -9,43 +9,24 @@
  */
 
 import {
-  type FactoryApprovalGap,
-  type FactoryApprovalMove,
   FACTORY_RUN_REASON_TEXT,
   REVIEW_FAILED_HOLD,
-  type FactoryAutoMerge,
-  type FactoryMergeApproval,
-  type FactoryReviewVerdict,
   type FactoryRisk,
-  type FactoryRoleThread,
   type FactoryRunMetrics,
-  type FactoryStackedOn,
-  type FactoryTriage,
 } from '@funny/shared/contracts/factory';
-import type { IntegrateConfig } from '@funny/workflows';
 import type { ActionResult, SpawnAgentOpts } from '@funny/workflows/compiler';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
-import type { StartedThread, StartThreadError } from '../../../runner-thread-launcher.js';
-import type { ProjectAgentDefaults, ResolvedStepOptions, StepOverrides } from '../../flow/index.js';
-import type { FactoryGithubPort, FactoryIssueText } from '../../github/index.js';
-import { proofAllowsMerge, type FactoryProofDeps } from '../../proof/index.js';
-import type { BusyPaths, FactorySplitDeps } from '../../roles/index.js';
-import type { FactoryStepDeps } from '../../runner-jobs/index.js';
+import type { ResolvedStepOptions } from '../../flow/index.js';
+import { proofAllowsMerge } from '../../proof/index.js';
 import {
   HIGH_RISK_HOLD,
   type FactoryRunScope,
-  type FactoryRunStage,
   type FactoryThreadMode,
   type RegressionProofRecord,
-  type UpdateRunInput,
 } from '../../runs/index.js';
 import type { TestWeakeningFinding } from '../../test-guard/index.js';
-import type { ApprovalMove } from '../factory-approval-carry.js';
-import type { EarlyIntegration } from '../factory-early-integration.js';
-import type { FactoryQueuePort } from '../factory-queue-port.js';
-import type { BlockerState } from '../factory-stacking.js';
 import type { KeptWorktree } from '../factory-thread-requests.js';
 import type { ThreadOutcome, WaitAfter } from '../factory-thread-waits.js';
 
@@ -151,206 +132,6 @@ export const runReaderOf = (
   projectId: scope.projectId,
   baseBranch: scope.baseBranch ?? null,
 });
-
-export interface FactoryActionProviderDeps {
-  scope: FactoryRunScope;
-  /** Thread ids the run's agent steps already started, in order (a resumed run). */
-  threadIds: string[];
-  /** The run's pull request, when an earlier attempt found it. */
-  prUrl: string | null;
-  /** The run's integration counters so far (a resumed or retried run keeps counting). */
-  metrics?: FactoryRunMetrics;
-  /** The issue's labels (for require_test: labels). */
-  issueLabels?: string[];
-  /** The factory's own sensitive path globs (they make a change high risk). */
-  sensitivePaths?: readonly string[];
-  /** The factory's size limit for a low-risk change; null: the size gate is off. */
-  maxLowRiskLines?: number | null;
-  /**
-   * Whether a member marked the run as a lint cleanup, read from the row when
-   * a commit is classed (a member may mark it while the run waits).
-   */
-  lintCleanup?: () => Promise<boolean>;
-  /** The factory's globs left out of a change's size. */
-  sizeIgnoredPaths?: readonly string[];
-  /** Which reviewed changes the factory merges by itself (default: only low-risk ones). */
-  autoMerge?: FactoryAutoMerge;
-  /**
-   * Whether a member approved merging `sha` although it is high risk, read
-   * when the merge gate runs (the approval is written while the run waits).
-   */
-  mergeApproved?: (sha: string) => Promise<boolean>;
-  /** The member's merge approval the run has, of whatever commit; read like `mergeApproved`. */
-  mergeApproval?: () => Promise<FactoryMergeApproval | null>;
-  /**
-   * Move a member's merge approval of `from` to `to`: a merge of `from` with
-   * the base branch that settled nothing (as the review and the proof move),
-   * or, with `move`, a commit whose change `approvalCovers` found covered.
-   * True when the approval moved.
-   */
-  carryMergeApproval?: (
-    from: string,
-    to: string,
-    move?: Pick<FactoryApprovalMove, 'kind' | 'lines' | 'files' | 'baseFiles'>,
-  ) => Promise<boolean>;
-  /**
-   * Record on the merge approval of `approved` why it does not cover a later
-   * commit and what differs (openspec factory-merge-fewer-bounces, D2).
-   */
-  noteApprovalGap?: (approved: string, gap: FactoryApprovalGap) => Promise<void>;
-  /** The largest adjustment an approval follows, in lines (default 0: only the same change). */
-  approvalAdjustMaxLines?: number;
-  /** An approval moved to another commit: record it for the member who approved. */
-  onApprovalMoved?: (move: ApprovalMove) => Promise<void>;
-  /** The review verdicts the run already has (a resumed run). */
-  reviews?: readonly FactoryReviewVerdict[];
-  /** The regression proof the run already has (a resumed run). */
-  storedProof?: RegressionProofRecord | null;
-  /** What the run already stores of its triage (a resumed run, or one back from a path hold). */
-  triage?: FactoryTriage | null;
-  /** Whether triage may answer `needs_spec` (the factory's Spec stage, openspec factory-spec-stage). */
-  specStage?: boolean;
-  /** Start the spec stage of a run triage parked in `needs_spec`. */
-  startSpec?(): Promise<void>;
-  /** The validation checklist of the run's approved spec, for its reviewer; empty without one. */
-  specValidation?: readonly string[];
-  /** The newest triage thread of this run by its title prefix, since `since`. */
-  findTriageThread?(titlePrefix: string, since: string): Promise<string | null>;
-  /** The likely paths of the factory's other runs in progress, by issue. */
-  busyPaths?(): Promise<BusyPaths[]>;
-  /** When the run's issue last changed, by GitHub's clock; null when unreadable. */
-  issueUpdatedAt?(): Promise<string | null>;
-  /** The run's issue as text, for the read-only roles (they have no network); null when unreadable. */
-  issueText?(): Promise<FactoryIssueText | null>;
-  /** Leave the slot and wait in the queue behind `blockers` (from `triaging` only), storing `triage`. */
-  holdForPaths?(blockers: number[], triage: FactoryTriage): Promise<boolean>;
-  /** The paths changed by the factory's runs merged into this run's base branch after `at`. */
-  mergedPathsSince?(at: string): Promise<string[]>;
-  /** Open a too-large issue's parts as issues (the factory's `split` setting); absent: comment the split. */
-  split?: FactorySplitDeps;
-  /** Run `work` alone among the factory's runs (triage's contract and path check). */
-  exclusive?<T>(work: () => Promise<T>): Promise<T>;
-  /** When the run was admitted: review threads from before are not this run's. */
-  admittedAt?: string;
-  /** The newest review thread of this run by its title prefix, since `since`. */
-  findReviewThread?(titlePrefix: string, since: string): Promise<string | null>;
-  /** Take one of the factory's review slots (its `review` stage limit); resolves with its release. */
-  reviewSlot?(holder: string, signal: AbortSignal): Promise<() => void>;
-  /** The URLs of the factory's other open pull requests (the reviewer is told about them). */
-  otherPullRequests?(): Promise<string[]>;
-  /**
-   * Move the run into its review or merge step: a compare-and-set on the
-   * stored state (`enterStage` of the runs repository). Absent (tests): the
-   * state is written like any other progress.
-   */
-  enterStage?(stage: FactoryRunStage): Promise<void>;
-  /** Proof start/poll through the runner. */
-  proof?: FactoryProofDeps;
-  /** Factory steps (a flow's command, integrate) start/poll through the runner. */
-  steps?: FactoryStepDeps;
-  /**
-   * The merge queue (openspec factory-integration D2): when `merge` leads a
-   * batch of the merge group, the members are tested and merged with it.
-   * Absent: every merge takes the serial path.
-   */
-  queue?: FactoryQueuePort;
-  /** The run this one is stacked on (openspec factory-integration D10), or null. */
-  stackedOn?: FactoryStackedOn | null;
-  /**
-   * The branch the run starts from when a send chose another than the one it
-   * merges into (`startBranchOf`); null or absent, it starts from its base.
-   */
-  startBranch?: string | null;
-  /** Where the blocker of a stacked run stands. */
-  blockerState?: () => Promise<BlockerState>;
-  /** Point the run's pull request at another base branch (a stacked run, once its blocker landed). */
-  retarget?: (base: string) => Promise<Result<void, string>>;
-  /** Receives the run's early integration (D8), for the watcher to ask when the base moves. */
-  registerEarly?(early: EarlyIntegration): void;
-  /** The pull request's size in changed lines, once read: the merge queue's order (D11). */
-  onChangeSize?(lines: number): void;
-  /** `.funny/integrate.yaml` as the flow was loaded with it: what `integrate` regenerates and checks. */
-  integrateConfig?: IntegrateConfig;
-  /**
-   * The flow has an `integrate` step: a conflict `merge` sends back goes to it
-   * first, so only the conflicts it cannot settle reach the implementing agent.
-   */
-  flowIntegrates?: boolean;
-  /** The implementing thread's last assistant message (the "no change" explanation). */
-  lastThreadMessage?: (threadId: string) => Promise<string | null>;
-  /** Remove a triage or review thread's worktree once its answer is stored (only when unchanged). */
-  releaseRoleWorkspace?: (threadId: string) => Promise<void>;
-  /** The last error the thread's agent reported since `since` (a failed turn's cause). */
-  lastAgentError?: (threadId: string, since: string) => Promise<string | null>;
-  /**
-   * Remove the run's worktrees on the enabler's runner (a "no change" run keeps
-   * no checkout), except the ones holding work that exists nowhere else
-   * (uncommitted files, unpushed commits), which are returned.
-   */
-  removeUnchangedWorktrees?: () => Promise<KeptWorktree[]>;
-  /**
-   * Set when the run was interrupted while starting its next agent thread:
-   * that step first looks for the thread it may have started.
-   */
-  launchStartedAt: string | null;
-  /**
-   * A factory thread of the enabler whose title starts with `titlePrefix`
-   * (`[Factory] #N `, stable even if the issue is renamed) created since
-   * `since`, if any.
-   */
-  findLaunched(titlePrefix: string, since: string): Promise<string | null>;
-  /** Stop a thread this run started after it was stopped (a launch racing the stop). */
-  abandon?(threadId: string): Promise<void>;
-  /** Start a thread on the enabler's runner (`startThreadOnRunner` for the enabler). */
-  launch(body: FactoryLaunchBody): Promise<Result<StartedThread, StartThreadError>>;
-  /** Resolves with the thread's terminal status (or why it never will reach one). */
-  waitThread(threadId: string, signal: AbortSignal, after?: WaitAfter): Promise<ThreadOutcome>;
-  /** The triage and review threads' wait, which may report `idle` (`waitRoleThread` of the flow runs). */
-  waitRoleThread?(threadId: string, signal: AbortSignal, after?: WaitAfter): Promise<ThreadOutcome>;
-  /** Continue the first thread for later agent steps; without it each step starts a thread. */
-  continuation?: FactoryContinuation;
-  /**
-   * The factory's step overrides now. Read at each agent step, so a change
-   * saved mid-run reaches the steps that have not started yet.
-   */
-  stepOverrides?: () => Promise<StepOverrides>;
-  /** The project's agent defaults (provider, model, effort), under the flow's. */
-  projectDefaults?: ProjectAgentDefaults;
-  /** Record the options a step ran with, once it has its thread. */
-  recordStepOptions?: (entry: StepOptionsEntry) => Promise<void>;
-  /**
-   * Record a role thread (triage, review) as soon as it starts or is adopted,
-   * before it answers; a thread already recorded is not added twice.
-   */
-  recordRoleThread?: (role: FactoryRoleThread['role'], threadId: string) => Promise<void>;
-  /** Take only the factory's label off the run's issue, so it is not admitted again. */
-  dropLabel?: () => Promise<void>;
-  github: Pick<
-    FactoryGithubPort,
-    'findPullRequest' | 'pullRequests' | 'branchAhead' | 'commentOnIssue' | 'closeIssue'
-  >;
-  /**
-   * Hand the issue back to a person after a run that ended with no change:
-   * take it out of the factory's label queue and mark it for triage. Best
-   * effort; the run ends with no change either way.
-   */
-  releaseIssue?: () => Promise<void>;
-  /**
-   * The repository's default branch. A worktree run starts from the remote's
-   * copy of it, so the pull request holds the agent's commits only: not the
-   * branch the enabler's checkout happens to be on, nor their unpushed commits.
-   * Absent (tests): the runner picks the base.
-   */
-  defaultBranch?: () => PromiseLike<Result<string, { message: string }>>;
-  /** Write the run's progress; ignored once the run is terminal (e.g. stopped). */
-  record(input: UpdateRunInput): Promise<void>;
-  /**
-   * Replay agent steps by call order from `threadIds` (the run has no journal
-   * rows). Default true; false when the engine's journal resumes the run.
-   */
-  legacyReplay?: boolean;
-  signal: AbortSignal;
-}
 
 /** What one agent step ran with, as the run records it. */
 export interface StepOptionsEntry extends ResolvedStepOptions {

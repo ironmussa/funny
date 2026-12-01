@@ -12,12 +12,15 @@ import { err, errAsync, ok, okAsync, type Result, type ResultAsync } from 'never
 import * as telemetry from '../../../lib/telemetry.js';
 import {
   countCiResult,
-  createFactoryActionProvider,
   MAX_STALE_MERGES,
   MERGE_HOLD_REASONS,
   NO_CHANGE_LINE,
   regressionTestRequired,
 } from '../../../services/factory/engine/factory-action-provider.js';
+import {
+  testProvider,
+  type StepTestHost,
+} from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import type { KeptWorktree } from '../../../services/factory/engine/factory-thread-requests.js';
 import type {
   FactoryMergeOptions,
@@ -68,7 +71,7 @@ const defaultGithub = () => ({
   },
 });
 
-function providerWith(over: Partial<Parameters<typeof createFactoryActionProvider>[0]> = {}) {
+function providerWith(over: Partial<StepTestHost> = {}) {
   const waited: string[] = [];
   const deps = {
     scope,
@@ -88,7 +91,7 @@ function providerWith(over: Partial<Parameters<typeof createFactoryActionProvide
     signal: new AbortController().signal,
     ...over,
   };
-  return { provider: createFactoryActionProvider(deps), waited };
+  return { provider: testProvider(deps), waited };
 }
 
 describe('factory action provider', () => {

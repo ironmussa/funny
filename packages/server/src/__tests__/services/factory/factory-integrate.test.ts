@@ -10,11 +10,11 @@ import { EMPTY_INTEGRATE_CONFIG, type IntegrateConfig } from '@funny/workflows';
 import { ok, okAsync } from 'neverthrow';
 
 import {
-  createFactoryActionProvider,
   MAX_MERGE_ROUNDS_TO_AGENT,
   MERGE_HOLD_REASONS,
 } from '../../../services/factory/engine/factory-action-provider.js';
 import { createFactoryIntegrate } from '../../../services/factory/engine/factory-integrate.js';
+import { testProvider } from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import {
   loadFactoryFlow,
   type FactoryFlowError,
@@ -209,7 +209,7 @@ describe('the merge rounds that reach the implementer (3.4c)', () => {
         }),
       pollMs: 1,
     };
-    const provider = createFactoryActionProvider({
+    const provider = testProvider({
       scope: {
         runId: 'r1',
         userId: 'alice',

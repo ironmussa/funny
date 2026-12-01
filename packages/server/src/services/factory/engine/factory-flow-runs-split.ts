@@ -21,8 +21,9 @@ import {
   type SplitWork,
 } from '../roles/index.js';
 import type { FactoryRunView } from '../runs/index.js';
-import { scopeOf, splitDepsFor } from './factory-flow-runs-provider.js';
+import { scopeOf } from './factory-flow-runs-provider.js';
 import type { FactoryFlowRunsDeps, FactoryRunJob } from './factory-flow-runs-support.js';
+import { splitDepsFor } from './factory-step-capabilities/build-github.js';
 
 /** The stored parts of a run parked as too large, or why it cannot be split. */
 function parkedSplitParts(

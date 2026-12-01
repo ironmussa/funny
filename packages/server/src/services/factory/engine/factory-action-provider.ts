@@ -41,31 +41,26 @@
  *   of its own and nobody to approve.
  */
 
-import { EMPTY_INTEGRATE_CONFIG } from '@funny/workflows';
 import type { ActionProvider, ActionResult, ApprovalDecision } from '@funny/workflows/compiler';
 import { errAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { createFactoryCiActions } from '../github/index.js';
 import { createMergeLane } from '../landing/index.js';
-import type { FactoryRunStage } from '../runs/index.js';
 import { createApprovalMoves } from './factory-action-provider/approvals.js';
-import { createActionCore } from './factory-action-provider/core.js';
+import { createActionCore, type FlowSettings } from './factory-action-provider/core.js';
 import { createHeadChecks } from './factory-action-provider/head.js';
 import { createMergeHolds } from './factory-action-provider/holds.js';
 import { createMergeStep } from './factory-action-provider/merge.js';
 import { createPullRequestStep } from './factory-action-provider/pr.js';
 import { createProofGate } from './factory-action-provider/proof.js';
 import { createRunRoles } from './factory-action-provider/roles.js';
-import {
-  countCiResult,
-  refused,
-  type FactoryActionProviderDeps,
-} from './factory-action-provider/shared.js';
+import { countCiResult, refused } from './factory-action-provider/shared.js';
 import { createStepThreads, runCommandStep } from './factory-action-provider/threads.js';
 import { createEarlyIntegration, createWorkspaceLock } from './factory-early-integration.js';
 import { createFactoryIntegrate } from './factory-integrate.js';
 import { createStacking } from './factory-stacking.js';
+import type { StepCapabilities } from './factory-step-capabilities/index.js';
 
 export {
   countCiResult,
@@ -75,10 +70,7 @@ export {
   NO_CHANGE_LINE,
   NO_CHANGE_REASON,
   NOT_PUSHED_REASON,
-  NO_CHANGE_TRIAGE_LABEL,
   runReaderOf,
-  type FactoryActionProviderDeps,
-  type FactoryContinuation,
   type FactoryRunScope,
   type FactoryThreadMode,
   type StepAgentBody,
@@ -87,29 +79,49 @@ export {
 export type { FactoryProofDeps } from '../proof/index.js';
 export { regressionTestRequired } from '../proof/index.js';
 
-export function createFactoryActionProvider(deps: FactoryActionProviderDeps): ActionProvider {
-  const core = createActionCore(deps);
-  const { scope, threadIds, state, count, pullRequest } = core;
+/**
+ * What the provider of one run's flow attempt takes (openspec
+ * factory-step-capabilities, D2): its step capabilities, the flow's settings
+ * and the run's stop signal. No member is optional.
+ */
+export interface FactoryProviderInput {
+  record: StepCapabilities['record'];
+  threads: StepCapabilities['threads'];
+  issue: StepCapabilities['issue'];
+  pullRequest: StepCapabilities['pullRequest'];
+  gates: StepCapabilities['gates'];
+  coordination: StepCapabilities['coordination'];
+  flow: FlowSettings;
+  signal: AbortSignal;
+}
+
+/** The provider of a run's flow: each step module takes the capabilities it uses. */
+export function createFactoryActionProvider(input: FactoryProviderInput): ActionProvider {
+  const { flow, signal } = input;
+  const caps: StepCapabilities = input;
+  const { record, threads, pullRequest, coordination } = caps;
+  const core = createActionCore(caps, { signal, flow });
+  const { scope, threadIds, state, count } = core;
   /** A run stacked on its blocker's branch (D10): its base until the blocker lands. */
   const stacking = createStacking({
-    stackedOn: deps.stackedOn ?? null,
-    defaultBranch: deps.defaultBranch,
-    blockerState: deps.blockerState,
-    retarget: deps.retarget,
-    record: (input) => deps.record(input),
-    signal: deps.signal,
+    stackedOn: coordination.stacking.stackedOn,
+    defaultBranch: pullRequest.defaultBranch ?? undefined,
+    blockerState: coordination.stacking.blockerState ?? undefined,
+    retarget: pullRequest.retarget ?? undefined,
+    record: (update) => record.write(update),
+    signal,
   });
   const ci = createFactoryCiActions({
-    prs: deps.github.pullRequests,
-    pullRequest,
-    signal: deps.signal,
-    markMerged: () => deps.record({ state: 'merged', currentStep: null }),
+    prs: pullRequest.port,
+    pullRequest: () => pullRequest.ref(),
+    signal,
+    markMerged: () => record.write({ state: 'merged', currentStep: null }),
   });
   const lane = createMergeLane({
-    prs: deps.github.pullRequests,
-    pullRequest,
+    prs: pullRequest.port,
+    pullRequest: () => pullRequest.ref(),
     branch: scope.branch,
-    signal: deps.signal,
+    signal,
     waitChecks: async () => {
       const result = await ci.waitCi(state.lastWaitCi);
       const verdict = result.metadata?.verdict;
@@ -120,28 +132,20 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
       return result;
     },
   });
-  const { agentStep, worktreeBase } = createStepThreads(core, {
-    stacking,
-    startBranch: deps.startBranch ?? null,
-  });
-  const enterStage = async (stage: FactoryRunStage) =>
-    deps.enterStage
-      ? deps.enterStage(stage)
-      : deps.record({ state: stage === 'review' ? 'reviewing' : 'merging' });
-  const { classifyHead, publishVerdict, publishCarriedStatus } = createHeadChecks(core, {
+  const { agentStep, worktreeBase } = createStepThreads(core, caps, { stacking });
+  const { classifyHead, publishVerdict, publishCarriedStatus } = createHeadChecks(core, caps, {
     triage: () => triager.current(),
   });
-  const { triager, reviewer } = createRunRoles(core, {
+  const { triager, reviewer } = createRunRoles(core, caps, {
     worktreeBase,
     classifyHead,
     publishVerdict,
     publishCarriedStatus,
-    enterStage,
     integrationOf: (sha) => integration.integrationOf(sha),
     diffBase: () => stacking.diffBase(),
   });
-  const proof = createProofGate(core, { lane });
-  const approvals = createApprovalMoves(core, { classifyHead });
+  const proof = createProofGate(core, caps, { lane });
+  const approvals = createApprovalMoves(core, caps, { classifyHead });
   /**
    * `to` merges only the base branch into `from` and settled nothing: what was
    * judged of `from` holds for `to`, its review, its proof, and a member's
@@ -153,25 +157,21 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
     await proof.carryProof(from, to);
     await approvals.carryApprovalAcrossBaseMerge(from, to);
   }
-  const holds = createMergeHolds(core, {
+  const holds = createMergeHolds(core, caps, {
     reviewer,
     lane,
     riskRecords: approvals.riskRecords,
     carryChecks,
   });
-  const { provedMerge } = createMergeStep(core, {
+  const { provedMerge } = createMergeStep(core, caps, {
     holds,
     proof,
     lane,
     ci,
     stacking,
-    enterStage,
     carryChecks,
   });
-  const { createPr } = createPullRequestStep(core, {
-    base: () => stacking.base(),
-    retarget: deps.retarget,
-  });
+  const { createPr } = createPullRequestStep(core, caps, { base: () => stacking.base() });
 
   // Triage and review judge a change against the run's issue. A run without
   // one never reaches them: its flow is refused when it has such a step
@@ -188,9 +188,9 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
     integrate: () => integration.integrate(),
     atMerge: () => state.atMerge,
     toImplementer: (feedback) => conflictToImplementer(feedback),
-    markPending: (at) => deps.record({ integrationPendingAt: at }),
+    markPending: (at) => record.write({ integrationPendingAt: at }),
   });
-  deps.registerEarly?.(early);
+  coordination.registerEarly(early);
   /** A step that works in the run's checkout: it holds the lock; a pending integration follows it. */
   const inCheckout = <T>(fn: () => Promise<T>): Promise<T> => {
     state.atMerge = false;
@@ -200,7 +200,7 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
   /** An early integration's conflict, as a follow-up on the implementing thread, waited for. */
   async function conflictToImplementer(feedback: string): Promise<void> {
     const threadId = threadIds[0];
-    const continuation = deps.continuation;
+    const continuation = threads.continuation;
     if (!threadId || !continuation) return;
     const completedAt = await continuation.completedAt(threadId);
     const sentAt = new Date().toISOString();
@@ -210,17 +210,17 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
       { ...state.metrics, agentFixes: state.metrics.agentFixes + 1 },
       { event: 'agent_fix_early' },
     );
-    await deps.waitThread(threadId, deps.signal, { completedAt, sentAt });
+    await threads.wait(threadId, signal, { completedAt, sentAt });
   }
 
   const integration = createFactoryIntegrate({
-    steps: deps.steps,
+    steps: threads.steps ?? undefined,
     threadId: () => threadIds[0],
     branch: scope.branch,
     // A stacked run integrates its blocker's branch until the blocker landed.
     defaultBranch: () => stacking.base() ?? errAsync({ message: 'the base branch is unknown' }),
-    config: deps.integrateConfig ?? EMPTY_INTEGRATE_CONFIG,
-    signal: deps.signal,
+    config: flow.integrate,
+    signal,
     metrics: () => state.metrics,
     count: (next, attributes) => count(next, attributes),
     carry: (from, to) => carryChecks(from, to),
@@ -245,7 +245,7 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
         intervalMs: opts.intervalMs,
         requiredChecks: opts.requiredChecks,
       };
-      await deps.record({ state: 'waiting_ci' });
+      await record.write({ state: 'waiting_ci' });
       // When the commit's checks start: the report is ready before the review,
       // and the reviewer starts on this commit without waiting for green
       // (D7). A review of an older commit is stopped and its result dropped.
@@ -286,7 +286,7 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
       return { ok: true };
     },
 
-    runCommand: (opts) => inCheckout(() => runCommandStep(core, opts)),
+    runCommand: (opts) => inCheckout(() => runCommandStep(core, caps, opts)),
 
     integrate: () => inCheckout(() => integration.integrate()),
 

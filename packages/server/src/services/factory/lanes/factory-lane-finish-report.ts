@@ -38,6 +38,7 @@ import {
   type LaneChangedFile,
   type LaneCheckRun,
 } from '../github/index.js';
+import { stepEachActiveLane } from './factory-lane-each.js';
 import type { FactoryLanesRepository, FactoryLaneView } from './factory-lanes.js';
 
 /** The longest evidence quoted for one fix; the rest is read on its pull request. */
@@ -86,7 +87,7 @@ export function readBlock(body: string, name: BlockName): { attrs: Attrs; conten
 }
 
 /** The body with block `name` replaced; unchanged when it has no such block. */
-export function replaceBlock(body: string, name: BlockName, attrs: Attrs, content: string): string {
+function replaceBlock(body: string, name: BlockName, attrs: Attrs, content: string): string {
   const pattern = blockPattern(name);
   // A function replacement: `$` in the content is text, not a group reference.
   return pattern.test(body) ? body.replace(pattern, () => block(name, attrs, content)) : body;
@@ -166,7 +167,7 @@ export interface FinishReportInput {
 const areaOf = (path: string) => path.split('/').slice(0, 2).join('/');
 
 /** The changed files grouped by area, largest first. */
-export function areasOf(
+function areasOf(
   files: LaneChangedFile[],
 ): Array<{ area: string; files: number; additions: number; deletions: number }> {
   const areas = new Map<string, { files: number; additions: number; deletions: number }>();
@@ -373,7 +374,7 @@ export async function gatherFinishReport(
 const FAILED = new Set(['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure']);
 
 /** The checks of the head as the CI block's text, or null while one still runs. */
-export function ciText(runs: LaneCheckRun[], sha: string): string | null {
+function ciText(runs: LaneCheckRun[], sha: string): string | null {
   if (runs.length === 0 || runs.some((run) => run.status !== 'completed')) return null;
   const names = (filter: (run: LaneCheckRun) => boolean) =>
     runs.flatMap((run) => (filter(run) ? [run.name] : [])).sort((a, b) => a.localeCompare(b));
@@ -424,7 +425,7 @@ export interface LaneFinishAnalyst {
 }
 
 /** What the analysis agent is asked. */
-export function analysisPrompt(input: { prNumber: number; head: string; into: string }): string {
+function analysisPrompt(input: { prNumber: number; head: string; into: string }): string {
   const { prNumber, head, into } = input;
   return [
     `You analyse pull request #${prNumber}, which merges \`${head}\` into \`${into}\`. It bundles the fixes the issue factory made on one lane; each fix was reviewed on its own, but nobody reviewed them together. A person will review and merge it, and reads what you write in its description.`,
@@ -489,56 +490,81 @@ export function createLaneFinishReport(deps: LaneFinishReportDeps) {
     return replaceBlock(body, 'ci', { state: 'done', sha: headSha }, text);
   }
 
-  async function analysis(body: string, prNumber: number, lane: string): Promise<string> {
-    const marker = readBlock(body, 'analysis');
-    const analyst = deps.analyst;
-    if (!marker || !analyst) return body;
-    const { state, head, into, thread, since } = marker.attrs;
-    if (state === 'pending' && head && into) {
-      const started = await analyst.start({
-        title: `[Factory finish analysis] ${lane} #${prNumber}`.slice(0, 200),
-        prompt: analysisPrompt({ prNumber, head, into }),
-        branch: head,
+  const failedAnalysis = (body: string) => replaceBlock(body, 'analysis', { state: 'failed' }, '');
+
+  /** Start the analysis agent at the finish's head: the block then names its thread. */
+  async function startAnalysis(
+    analyst: LaneFinishAnalyst,
+    body: string,
+    at: { prNumber: number; lane: string; head: string; into: string },
+  ): Promise<string> {
+    const started = await analyst.start({
+      title: `[Factory finish analysis] ${at.lane} #${at.prNumber}`.slice(0, 200),
+      prompt: analysisPrompt(at),
+      branch: at.head,
+    });
+    if ('error' in started) {
+      log.warn('Issue factory finish analysis could not start', {
+        namespace: 'factory',
+        lane: at.lane,
+        prNumber: at.prNumber,
+        error: started.error,
       });
-      if ('error' in started) {
-        log.warn('Issue factory finish analysis could not start', {
-          namespace: 'factory',
-          lane,
-          prNumber,
-          error: started.error,
-        });
-        return replaceBlock(body, 'analysis', { state: 'failed' }, '');
-      }
-      return replaceBlock(
-        body,
-        'analysis',
-        { state: 'running', thread: started.threadId, since: String(now()) },
-        '',
-      );
+      return failedAnalysis(body);
     }
-    if (state !== 'running' || !thread) return body;
-    const turn = await analyst.turn(thread);
+    const running = { state: 'running', thread: started.threadId, since: String(now()) };
+    return replaceBlock(body, 'analysis', running, '');
+  }
+
+  /**
+   * The running agent's answer into the body once its turn ended (or it ran
+   * past the limit, or its thread is gone); the body unchanged while it runs.
+   */
+  async function concludeAnalysis(
+    analyst: LaneFinishAnalyst,
+    body: string,
+    run: { thread: string; since: number; prNumber: number; lane: string },
+  ): Promise<string> {
+    const turn = await analyst.turn(run.thread);
     const ended = turn !== null && ENDED_THREAD.has(turn.status);
-    if (turn && !ended) {
-      if (now() - Number(since ?? now()) <= ANALYSIS_LIMIT_MS) return body;
-    }
-    const answer = ended ? await analyst.result(thread) : null;
-    await analyst.retire?.(thread);
+    if (turn && !ended && now() - run.since <= ANALYSIS_LIMIT_MS) return body;
+    const answer = ended ? await analyst.result(run.thread) : null;
+    await analyst.retire?.(run.thread);
     if (!answer || answer.isErr()) {
       log.warn('Issue factory finish analysis gave no answer', {
         namespace: 'factory',
-        lane,
-        prNumber,
+        lane: run.lane,
+        prNumber: run.prNumber,
         error: answer?.error ?? (turn ? 'it took too long' : 'its thread is gone'),
       });
-      return replaceBlock(body, 'analysis', { state: 'failed' }, '');
+      return failedAnalysis(body);
     }
     const withSummary = replaceBlock(body, 'summary', {}, answer.value.summary.trim());
     const withDanger = replaceBlock(withSummary, 'danger', {}, dangerText(answer.value));
     return replaceBlock(withDanger, 'analysis', { state: 'done' }, '');
   }
 
-  async function complete(lane: FactoryLaneView, prNumber: number): Promise<void> {
+  /** Move the analysis block one step: start the agent, or read its answer. */
+  async function analysis(body: string, prNumber: number, lane: string): Promise<string> {
+    const marker = readBlock(body, 'analysis');
+    const analyst = deps.analyst;
+    if (!marker || !analyst) return body;
+    const { state, head, into, thread, since } = marker.attrs;
+    if (state === 'pending' && head && into) {
+      return startAnalysis(analyst, body, { prNumber, lane, head, into });
+    }
+    if (state !== 'running' || !thread) return body;
+    return concludeAnalysis(analyst, body, {
+      thread,
+      since: Number(since ?? now()),
+      prNumber,
+      lane,
+    });
+  }
+
+  async function complete(lane: FactoryLaneView): Promise<void> {
+    const prNumber = lane.finishPrNumber;
+    if (prNumber === null) return;
     const pull = await deps.reports.pullRequest(prNumber);
     if (pull.isErr()) return;
     const { body, headSha } = pull.value;
@@ -560,20 +586,13 @@ export function createLaneFinishReport(deps: LaneFinishReportDeps) {
   }
 
   return {
-    async tick(factoryId: string): Promise<void> {
-      const lanes = await deps.lanes.list(factoryId);
-      if (lanes.isErr()) return;
-      for (const lane of lanes.value) {
-        if (lane.state !== 'active' || lane.finishPrNumber === null) continue;
-        await complete(lane, lane.finishPrNumber).catch((cause: unknown) => {
-          log.warn('Issue factory finish description step failed', {
-            namespace: 'factory',
-            factoryId,
-            lane: lane.name,
-            error: cause instanceof Error ? cause.message : String(cause),
-          });
-        });
-      }
-    },
+    tick: (factoryId: string): Promise<void> =>
+      stepEachActiveLane(
+        deps.lanes,
+        factoryId,
+        (lane) => lane.finishPrNumber !== null,
+        complete,
+        'Issue factory finish description step failed',
+      ),
   };
 }

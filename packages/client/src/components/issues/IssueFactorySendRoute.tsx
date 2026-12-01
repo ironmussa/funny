@@ -8,6 +8,7 @@ import type {
   FactoryLane,
   FactoryRunRoute,
 } from '@funny/shared/contracts/factory';
+import type { TFunction } from 'i18next';
 import { Info } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -162,6 +163,70 @@ function FixedBranch({ branch, fallback }: { branch: string; fallback: string })
   return branch ? <BranchBadge branch={branch} /> : <span>{fallback}</span>;
 }
 
+/** How the repository's default branch reads in a picker: named when known. */
+function repoDefaultLabel(t: TFunction, defaultBranch: string | undefined): string {
+  return defaultBranch
+    ? t('factory.routeRepoDefaultNamed', '{{branch}} (repository default)', {
+        branch: defaultBranch,
+      })
+    : t('settings.projectFactoryBaseBranchDefault', 'Repository default');
+}
+
+interface RouteRowProps {
+  projectId: string;
+  choice: RouteChoice;
+  onChoice: (choice: RouteChoice) => void;
+}
+
+/** Without a lane: the branch the issues start from, "Same as Merge into" when empty. */
+function StartRow({ projectId, choice, onChoice }: RouteRowProps) {
+  const { t } = useTranslation();
+  return (
+    <FieldRow
+      label={t('factory.routeStartsFrom', 'Starts from')}
+      testId="issues-factory-route-start"
+    >
+      <RouteBranchPicker
+        projectId={projectId}
+        value={choice.start ?? ''}
+        emptyLabel={t('factory.routeSameAsMerge', 'Same as Merge into')}
+        onChange={(start) => onChoice({ ...choice, start })}
+        testId="issues-factory-route-start-picker"
+      />
+    </FieldRow>
+  );
+}
+
+/** In a lane: where it is finished into; a lane that exists shows its own. */
+function FinishRow({
+  projectId,
+  choice,
+  onChoice,
+  lane,
+  fallbackFinish,
+}: RouteRowProps & { lane: FactoryLane | null; fallbackFinish: string }) {
+  const { t } = useTranslation();
+  const sameAsStart = t('factory.routeSameAsStart', 'Same as Starts from');
+  return (
+    <FieldRow
+      label={t('settings.projectFactoryLaneFinishBranch', 'Finish into')}
+      testId="issues-factory-route-finish"
+    >
+      {lane ? (
+        <FixedBranch branch={lane.finishBranch ?? fallbackFinish} fallback={sameAsStart} />
+      ) : (
+        <RouteBranchPicker
+          projectId={projectId}
+          value={choice.finish}
+          emptyLabel={sameAsStart}
+          onChange={(finish) => onChoice({ ...choice, finish })}
+          testId="issues-factory-route-finish-picker"
+        />
+      )}
+    </FieldRow>
+  );
+}
+
 /**
  * Where the sent issues land (change factory-lanes): without a lane, each
  * pull request merges into "Merge into", from a branch that starts there or
@@ -195,14 +260,9 @@ export function IssuesFactoryRoute({
   laneRows: ReactNode;
 }) {
   const { t } = useTranslation();
-  const repoDefault = defaultBranch
-    ? t('factory.routeRepoDefaultNamed', '{{branch}} (repository default)', {
-        branch: defaultBranch,
-      })
-    : t('settings.projectFactoryBaseBranchDefault', 'Repository default');
-  const sameAsStart = t('factory.routeSameAsStart', 'Same as Starts from');
-  const sameAsMerge = t('factory.routeSameAsMerge', 'Same as Merge into');
+  const repoDefault = repoDefaultLabel(t, defaultBranch);
   const laneBase = lane ? (lane.baseBranch ?? settings.baseBranch) : '';
+  const rowProps = { projectId, choice, onChoice };
   // The branch the pull requests of this send merge into, or the lane starts from.
   const baseBranch = lane ? (
     <FixedBranch branch={laneBase} fallback={repoDefault} />
@@ -215,52 +275,26 @@ export function IssuesFactoryRoute({
       testId="issues-factory-route-base-picker"
     />
   );
-  const startsFrom = t('factory.routeStartsFrom', 'Starts from');
+  const baseLabel = inLane
+    ? t('factory.routeStartsFrom', 'Starts from')
+    : t('settings.projectFactoryBaseBranch', 'Merge into');
+  const baseRow = (
+    <FieldRow label={baseLabel} testId="issues-factory-route-base">
+      {baseBranch}
+    </FieldRow>
+  );
   return (
     <>
-      {inLane ? (
-        <FieldRow label={startsFrom} testId="issues-factory-route-base">
-          {baseBranch}
-        </FieldRow>
-      ) : (
-        <FieldRow label={startsFrom} testId="issues-factory-route-start">
-          <RouteBranchPicker
-            projectId={projectId}
-            value={choice.start ?? ''}
-            emptyLabel={sameAsMerge}
-            onChange={(start) => onChoice({ ...choice, start })}
-            testId="issues-factory-route-start-picker"
-          />
-        </FieldRow>
-      )}
+      {inLane ? baseRow : <StartRow {...rowProps} />}
       {laneRows}
       {inLane ? (
-        <FieldRow
-          label={t('settings.projectFactoryLaneFinishBranch', 'Finish into')}
-          testId="issues-factory-route-finish"
-        >
-          {lane ? (
-            <FixedBranch
-              branch={lane.finishBranch ?? (settings.laneFinishBranch || laneBase)}
-              fallback={sameAsStart}
-            />
-          ) : (
-            <RouteBranchPicker
-              projectId={projectId}
-              value={choice.finish}
-              emptyLabel={sameAsStart}
-              onChange={(finish) => onChoice({ ...choice, finish })}
-              testId="issues-factory-route-finish-picker"
-            />
-          )}
-        </FieldRow>
+        <FinishRow
+          {...rowProps}
+          lane={lane}
+          fallbackFinish={settings.laneFinishBranch || laneBase}
+        />
       ) : (
-        <FieldRow
-          label={t('settings.projectFactoryBaseBranch', 'Merge into')}
-          testId="issues-factory-route-base"
-        >
-          {baseBranch}
-        </FieldRow>
+        baseRow
       )}
     </>
   );

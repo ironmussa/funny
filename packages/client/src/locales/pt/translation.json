@@ -792,6 +792,8 @@
     "ask": "Perguntar",
     "deny": "Negar",
     "resetDefaults": "Restaurar padrões",
+    "projectNameLabel": "Nome do projeto",
+    "projectNameDesc": "O nome com que este projeto aparece no funny. Não renomeia a pasta nem o repositório.",
     "followUpMode": "Comportamento de acompanhamento",
     "followUpModeDesc": "Como lidar com mensagens enviadas enquanto um agente está em execução",
     "followUpInterrupt": "Interromper",

@@ -11,6 +11,7 @@ import {
 } from '@/components/general-settings-project/project-section-rows';
 import { ProjectColorPicker } from '@/components/general-settings-project/ProjectColorPicker';
 import { ProjectDefaultModelSetting } from '@/components/general-settings-project/ProjectDefaultModelSetting';
+import { ProjectNameSetting } from '@/components/general-settings-project/ProjectNameSetting';
 import { ProjectPathSetting } from '@/components/general-settings-project/ProjectPathSetting';
 import { ProjectRedirectChecksSetting } from '@/components/general-settings-project/ProjectRedirectChecksSetting';
 import { ProjectSandboxSetting } from '@/components/general-settings-project/ProjectSandboxSetting';
@@ -71,6 +72,7 @@ export function GeneralSettings() {
             Project
           </h3>
           <div className="border-border/50 mb-6 overflow-hidden rounded-lg border">
+            <ProjectNameSetting projectId={selectedProject.id} currentName={selectedProject.name} />
             <ProjectPathSetting projectId={selectedProject.id} currentPath={selectedProject.path} />
             <ProjectColorPicker
               projectId={selectedProject.id}

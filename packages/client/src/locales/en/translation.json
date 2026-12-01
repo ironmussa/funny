@@ -804,6 +804,8 @@
     "ask": "Ask",
     "deny": "Deny",
     "resetDefaults": "Reset to defaults",
+    "projectNameLabel": "Project name",
+    "projectNameDesc": "The name shown for this project across funny. It does not rename the folder or the repository.",
     "followUpMode": "Follow-up behavior",
     "followUpModeDesc": "How to handle messages sent while an agent is running",
     "followUpInterrupt": "Interrupt",

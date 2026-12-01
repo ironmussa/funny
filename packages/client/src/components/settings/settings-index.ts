@@ -274,6 +274,15 @@ const ENTRIES = [
 
   // ── Project › General ─────────────────────────────────────────────────
   {
+    id: 'project-general.name',
+    scope: 'project',
+    page: 'general',
+    kind: 'row',
+    title: 'settings.projectNameLabel',
+    description: 'settings.projectNameDesc',
+    keywords: ['rename', 'title', 'renombrar', 'nombre', 'nome'],
+  },
+  {
     id: 'project-general.path',
     scope: 'project',
     page: 'general',

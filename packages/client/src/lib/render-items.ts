@@ -1,6 +1,5 @@
 import { AUTO_RESUME_MESSAGE_AUTHOR, type ThreadEvent } from '@funny/shared';
 
-import { isTodoToolName } from '@/components/tool-cards/utils';
 import type { CompactionEvent } from '@/stores/thread-store';
 
 import {
@@ -10,6 +9,12 @@ import {
 } from './factory-timeline';
 import { isGitTimelineEventType } from './git-timeline-events';
 import { parseThreadEventData } from './thread-event-data';
+import {
+  buildTodoSnapshots,
+  collectTodoToolCalls,
+  isTaskListToolName,
+  isTodoListToolName,
+} from './todo-snapshots';
 
 export type ToolItem =
   | { type: 'toolcall'; tc: any }
@@ -379,16 +384,28 @@ function groupFlatItems(flat: FlatItem[]): RenderItem[] {
 
 function isTodoRenderItem(g: RenderItem): boolean {
   return (
-    (g.type === 'toolcall' && isTodoToolName(g.tc.name)) ||
-    (g.type === 'toolcall-group' && isTodoToolName(g.name))
+    (g.type === 'toolcall' && isTodoListToolName(g.tc.name)) ||
+    (g.type === 'toolcall-group' && isTodoListToolName(g.name))
   );
 }
 
 /**
- * Deduplicate TodoWrite: only keep the last one (the floating panel handles history).
- * For TodoWrite groups, replace with a single toolcall using the last call's data.
+ * The card shown for the thread's last task-list call. A `TaskCreate` /
+ * `TaskUpdate` carries only one change, so it is shown as the checklist the
+ * calls so far add up to, on the `TodoWrite` card.
  */
-function dedupeTodoItems(grouped: RenderItem[]): RenderItem[] {
+function todoCardCall(tc: any, todosByCallId: Map<string, unknown>): any {
+  if (!isTaskListToolName(tc.name)) return tc;
+  const todos = todosByCallId.get(tc.id);
+  return todos ? { ...tc, name: 'TodoWrite', input: { todos } } : tc;
+}
+
+/**
+ * Deduplicate task-list writes (TodoWrite, TaskCreate, TaskUpdate): only keep the
+ * last one (the floating panel handles history). For groups, replace with a single
+ * toolcall using the last call's data.
+ */
+function dedupeTodoItems(grouped: RenderItem[], messages: any[]): RenderItem[] {
   let lastTodoIdx = -1;
   for (let i = grouped.length - 1; i >= 0; i--) {
     if (isTodoRenderItem(grouped[i])) {
@@ -396,14 +413,22 @@ function dedupeTodoItems(grouped: RenderItem[]): RenderItem[] {
       break;
     }
   }
+  if (lastTodoIdx < 0) return grouped;
+  const todosByCallId = new Map(
+    buildTodoSnapshots(collectTodoToolCalls(messages)).map((s) => [s.toolCallId, s.todos]),
+  );
   const deduped: RenderItem[] = [];
   for (let i = 0; i < grouped.length; i++) {
     const g = grouped[i];
     const isTodoItem = isTodoRenderItem(g);
-    if (isTodoItem && i !== lastTodoIdx) continue; // skip earlier TodoWrites
+    if (isTodoItem && i !== lastTodoIdx) continue; // skip earlier task-list writes
     if (isTodoItem && g.type === 'toolcall-group') {
-      // Replace group with just the last call
-      deduped.push({ type: 'toolcall', tc: g.calls[g.calls.length - 1] });
+      deduped.push({
+        type: 'toolcall',
+        tc: todoCardCall(g.calls[g.calls.length - 1], todosByCallId),
+      });
+    } else if (isTodoItem && g.type === 'toolcall') {
+      deduped.push({ type: 'toolcall', tc: todoCardCall(g.tc, todosByCallId) });
     } else {
       deduped.push(g);
     }
@@ -546,7 +571,7 @@ export function buildGroupedRenderItems(
 ): RenderItem[] {
   const relations = collectAgentRelations(messages);
   const flat = flattenMessages(messages, relations);
-  const final = wrapToolCallRuns(dedupeTodoItems(groupFlatItems(flat)));
+  const final = wrapToolCallRuns(dedupeTodoItems(groupFlatItems(flat), messages));
 
   const factoryItems: RenderItem[] = (factoryCards ?? [])
     .filter((card) => !isTrailingFactoryCard(card, messages))

@@ -245,6 +245,42 @@ describe('buildGroupedRenderItems', () => {
     expect(todoWrites[0].id).toBe('tc3');
   });
 
+  test('shows TaskCreate / TaskUpdate calls as one checklist card with the replayed list', () => {
+    const create = (id: string, n: number, subject: string) => ({
+      ...makeToolCall(id, 'TaskCreate'),
+      input: JSON.stringify({ subject }),
+      output: `Task #${n} created successfully: ${subject}`,
+    });
+    const update = (id: string, taskId: string, status: string) => ({
+      ...makeToolCall(id, 'TaskUpdate'),
+      input: JSON.stringify({ taskId, status }),
+    });
+    const messages = [
+      makeMessage('m1', '', [create('c1', 1, 'Write the test'), create('c2', 2, 'Fix the bug')]),
+      makeMessage('m2', '', [makeToolCall('r1', 'Read'), update('u1', '1', 'completed')]),
+    ];
+
+    const result = buildGroupedRenderItems(messages);
+
+    const flat = result.flatMap((item) => (item.type === 'toolcall-run' ? item.items : [item]));
+    const taskCards = flat.filter(
+      (item) =>
+        (item.type === 'toolcall' && item.tc.name.startsWith('Task')) ||
+        item.type === 'toolcall-group',
+    );
+    expect(taskCards).toHaveLength(0);
+    const todoCards = flat.filter(
+      (item) => item.type === 'toolcall' && item.tc.name === 'TodoWrite',
+    );
+    expect(todoCards).toHaveLength(1);
+    const tc = (todoCards[0] as { tc: any }).tc;
+    expect(tc.id).toBe('u1');
+    expect(tc.input.todos).toEqual([
+      { content: 'Write the test', status: 'completed' },
+      { content: 'Fix the bug', status: 'pending' },
+    ]);
+  });
+
   test('excludes events without cards instead of leaving empty timeline rows', () => {
     const messages = [makeMessage('m1', 'Before'), makeMessage('m2', 'After')];
     const events = ['watcher:fired', 'unknown:event', 'workflow:started', 'git:changed'].map(

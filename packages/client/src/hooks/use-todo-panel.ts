@@ -1,79 +1,31 @@
 import { useMemo } from 'react';
 
-import { formatInput, getTodos, isTodoToolName } from '@/components/tool-cards/utils';
-import type { TodoItem } from '@/components/tool-cards/utils';
+import { buildTodoSnapshots, collectTodoToolCalls } from '@/lib/todo-snapshots';
+import type { TodoSnapshot } from '@/lib/todo-snapshots';
 import { useThreadMessages } from '@/stores/thread-context';
 
-export interface TodoSnapshot {
-  todos: TodoItem[];
-  toolCallId: string;
-  progress: { completed: number; total: number };
-  /** If set, this TodoWrite came from a sub-agent (Task tool call with this ID). */
-  parentToolCallId?: string;
-}
+export type { TodoSnapshot } from '@/lib/todo-snapshots';
 
 export interface AgentTodos {
-  /** Latest TodoWrite snapshot from the main agent (no parentToolCallId). */
+  /** Latest task-list snapshot from the main agent (no parentToolCallId). */
   mainAgent: TodoSnapshot | null;
   /** Latest TodoWrite snapshot per sub-agent, keyed by parent Task tool call ID. */
   bySubAgent: Map<string, TodoSnapshot>;
 }
 
 /**
- * Extract only TodoWrite tool calls from messages.
- * Returns a stable reference when the TodoWrite calls haven't changed,
- * preventing downstream recomputes on every WS message update.
- */
-function useTodoWriteCalls(): { id: string; input: any; parentToolCallId?: string }[] {
-  const messages = useThreadMessages();
-
-  return useMemo(() => {
-    if (!messages) return [];
-
-    const calls: { id: string; input: any; parentToolCallId?: string }[] = [];
-    for (const msg of messages) {
-      for (const tc of msg.toolCalls ?? []) {
-        if (isTodoToolName(tc.name)) calls.push(tc);
-      }
-    }
-
-    return calls;
-  }, [messages]);
-}
-
-/**
- * Returns all TodoWrite snapshots in chronological order.
+ * Returns all task-list snapshots in chronological order (TodoWrite, and the
+ * list replayed from TaskCreate / TaskUpdate).
  * Each snapshot represents the full todo state at that point in the conversation.
  */
 function useTodoSnapshots(): TodoSnapshot[] {
-  const todoCalls = useTodoWriteCalls();
-
-  return useMemo(() => {
-    if (todoCalls.length === 0) return [];
-    const snapshots: TodoSnapshot[] = [];
-
-    for (const tc of todoCalls) {
-      const parsed = formatInput(tc.input);
-      const todos = getTodos(parsed);
-      if (todos && todos.length > 0) {
-        const completed = todos.filter((t) => t.status === 'completed').length;
-        snapshots.push({
-          todos,
-          toolCallId: tc.id,
-          progress: { completed, total: todos.length },
-          parentToolCallId: tc.parentToolCallId,
-        });
-      }
-    }
-
-    return snapshots;
-  }, [todoCalls]);
+  const messages = useThreadMessages();
+  return useMemo(
+    () => (messages ? buildTodoSnapshots(collectTodoToolCalls(messages)) : []),
+    [messages],
+  );
 }
 
-/**
- * Returns the latest TodoWrite snapshot grouped by agent.
- * Main agent todos have no parentToolCallId; sub-agent todos are keyed by their parent Task ID.
- */
 /** The position of each todo snapshot in the thread, by the tool call that wrote it. */
 export function useTodoSnapshotIndex(): Map<string, number> {
   const snapshots = useTodoSnapshots();
@@ -84,6 +36,10 @@ export function useTodoSnapshotIndex(): Map<string, number> {
   }, [snapshots]);
 }
 
+/**
+ * Returns the latest snapshot grouped by agent.
+ * Main agent todos have no parentToolCallId; sub-agent todos are keyed by their parent Task ID.
+ */
 export function useTodoSnapshotsByAgent(): AgentTodos {
   const snapshots = useTodoSnapshots();
 

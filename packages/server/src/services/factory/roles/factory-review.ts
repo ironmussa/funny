@@ -458,19 +458,12 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
     // Only read when there is no contract to judge against.
     const issue = deps.contract?.() ? null : ((await deps.issueText?.()) ?? null);
     const prompt = reviewPrompt({
-      repo: scope.repo,
-      issueNumber: scope.issueNumber,
-      issueUrl: deps.issueUrl,
-      contract: deps.contract?.() ?? null,
-      validation: deps.validation?.() ?? [],
+      ...(await promptContext()),
       issue,
       prUrl: pr,
-      branch: scope.branch,
       sha,
       change: change?.sha === sha ? change : null,
-      otherPullRequests: (await deps.otherPullRequests?.()) ?? [],
       integration: reviewedIntegration(sha),
-      diffBase: deps.diffBase?.() ?? null,
     });
     return ok({
       subject: subjectOf(sha),
@@ -480,6 +473,20 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
       prompt,
       roleInputs: issueInputs(scope.issueNumber, issue).roleInputs,
     });
+  }
+
+  /** What every reviewer prompt of the run carries, whatever the commit. */
+  async function promptContext() {
+    return {
+      repo: scope.repo,
+      issueNumber: scope.issueNumber,
+      issueUrl: deps.issueUrl,
+      contract: deps.contract?.() ?? null,
+      validation: deps.validation?.() ?? [],
+      branch: scope.branch,
+      otherPullRequests: (await deps.otherPullRequests?.()) ?? [],
+      diffBase: deps.diffBase?.() ?? null,
+    };
   }
 
   /** The reviewer's result schema for `sha`: the commit it names, and every checklist item. */

@@ -938,6 +938,31 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
     );
   }
 
+  /** The step's result from how the triage thread went. */
+  async function resultOf(answer: RoleAnswer<ActionResult>): Promise<ActionResult> {
+    switch (answer.kind) {
+      case 'settled':
+        return answer.value;
+      case 'not-started':
+        // Nothing ran (the runner is unreachable, say): go on without a
+        // contract this time, and remember nothing, so a later attempt of the
+        // run triages again. A run back from a path hold keeps the contract it had.
+        log.warn('Issue factory triage could not start', {
+          namespace: 'factory',
+          runId: scope.runId,
+          error: answer.error,
+        });
+        return proceed(earlier ? await unheld(earlier) : noContract());
+      case 'ended':
+        return degrade(answer.threadId, `its thread ended ${answer.status}`);
+      case 'no-answer':
+        return degrade(answer.threadId, answer.reason);
+      case 'stopped':
+      case 'discarded':
+        return STOPPED;
+    }
+  }
+
   // A run that already has its answer waits for its paths, or goes on. Null:
   // the files it waited for changed under its contract, so triage runs again.
   async function replay(decided: FactoryTriage): Promise<ActionResult | null> {
@@ -967,28 +992,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
         const settled = await replay(current);
         if (settled) return settled;
       }
-      const answer = await runThread(opts);
-      switch (answer.kind) {
-        case 'settled':
-          return answer.value;
-        case 'not-started':
-          // Nothing ran (the runner is unreachable, say): go on without a
-          // contract this time, and remember nothing, so a later attempt of the
-          // run triages again. A run back from a path hold keeps the contract it had.
-          log.warn('Issue factory triage could not start', {
-            namespace: 'factory',
-            runId: scope.runId,
-            error: answer.error,
-          });
-          return proceed(earlier ? await unheld(earlier) : noContract());
-        case 'ended':
-          return degrade(answer.threadId, `its thread ended ${answer.status}`);
-        case 'no-answer':
-          return degrade(answer.threadId, answer.reason);
-        case 'stopped':
-        case 'discarded':
-          return STOPPED;
-      }
+      return resultOf(await runThread(opts));
     },
   };
 }

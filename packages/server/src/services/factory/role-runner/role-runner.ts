@@ -182,24 +182,27 @@ export function createRoleRunner(threads: RoleThreads, context: { runId?: string
     await threads.abandon?.(threadId);
   };
 
-  /** Wait for `threadId`, read its answer and settle it. */
-  async function conclude<Schema extends z.ZodType, T>(
+  /** The role's answer at checkpoint `at`, when it stops there (stopping its thread when asked). */
+  async function stopAt<Schema extends z.ZodType, T>(
+    threadId: string,
+    options: RunRoleOptions<Schema, T>,
+    at: RoleCheckpoint,
+  ): Promise<RoleAnswer<T> | null> {
+    const kind = options.checkpoint?.(at) ?? null;
+    if (!kind) return null;
+    // After the read the turn is over: there is nothing left to stop.
+    if (kind === 'stopped' && at !== 'read' && options.abandonWhenStopped) await abandon(threadId);
+    return { kind, threadId };
+  }
+
+  /** Read the answer of a completed thread and settle it; its checkout is freed after. */
+  async function settleAnswer<Schema extends z.ZodType, T>(
     threadId: string,
     options: RunRoleOptions<Schema, T>,
   ): Promise<RoleAnswer<T>> {
-    const end = await threads.wait(threadId, options.signal);
-    const atEnd = options.checkpoint?.('ended') ?? null;
-    if (atEnd === 'stopped') {
-      if (options.abandonWhenStopped) await abandon(threadId);
-      return { kind: 'stopped', threadId };
-    }
-    if (atEnd === 'discarded') return { kind: 'discarded', threadId };
-    if (end.status !== 'completed') {
-      return { kind: 'ended', threadId, status: end.status, reason: end.reason };
-    }
     const result = await read(threadId, options.read, options.signal);
-    const atRead = options.checkpoint?.('read') ?? null;
-    if (atRead) return { kind: atRead, threadId };
+    const stopped = await stopAt(threadId, options, 'read');
+    if (stopped) return stopped;
     if (result.isErr()) return { kind: 'no-answer', threadId, ...result.error };
     const value = await options.settle(result.value, threadId);
     // The answer is acted on: nothing reads this checkout again.
@@ -207,12 +210,52 @@ export function createRoleRunner(threads: RoleThreads, context: { runId?: string
     return { kind: 'settled', threadId, value };
   }
 
-  async function begin<Schema extends z.ZodType, T>(
+  /** Note `threadId`, wait for it, read its answer and settle it. */
+  async function follow<Schema extends z.ZodType, T>(
     threadId: string,
     options: RunRoleOptions<Schema, T>,
-  ): Promise<void> {
+  ): Promise<RoleAnswer<T>> {
     await options.started?.(threadId);
     await threads.noted?.(threadId);
+    const end = await threads.wait(threadId, options.signal);
+    const stopped = await stopAt(threadId, options, 'ended');
+    if (stopped) return stopped;
+    if (end.status !== 'completed') {
+      return { kind: 'ended', threadId, status: end.status, reason: end.reason };
+    }
+    return settleAnswer(threadId, options);
+  }
+
+  /** The thread of the subject the run already started, when the role adopts one. */
+  async function adoptable(
+    subject: RoleRequest['subject'],
+    adopt: RunRoleOptions<z.ZodType, unknown>['adopt'],
+  ): Promise<string | null> {
+    if (!adopt) return null;
+    const found = await threads.find(roleThreadPrefix(subject), adopt.since);
+    return found && found !== adopt.except ? found : null;
+  }
+
+  /** Whether an adopted thread's end calls for a new thread: it ended without an answer. */
+  function relaunches<Schema extends z.ZodType, T>(
+    end: RoleAnswer<T>,
+    options: RunRoleOptions<Schema, T>,
+  ): boolean {
+    const unanswered = end.kind === 'ended' || end.kind === 'no-answer';
+    return unanswered && !!options.adopt?.relaunchWithoutAnswer && !options.checkpoint?.('ended');
+  }
+
+  /** Launch a new thread for the role and follow it. */
+  async function launchAndFollow<Schema extends z.ZodType, T>(
+    options: RunRoleOptions<Schema, T>,
+  ): Promise<RoleAnswer<T>> {
+    const request = await options.request();
+    if (request.isErr()) return { kind: 'not-started', error: request.error };
+    const launched = await launch(request.value);
+    if (launched.isErr()) return { kind: 'not-started', error: launched.error };
+    // Stopped, or no longer current, while the launch was in flight.
+    const stopped = await stopAt(launched.value, options, 'launched');
+    return stopped ?? follow(launched.value, options);
   }
 
   return {
@@ -220,29 +263,13 @@ export function createRoleRunner(threads: RoleThreads, context: { runId?: string
       subject: RoleRequest['subject'],
       options: RunRoleOptions<Schema, T>,
     ): Promise<RoleAnswer<T>> {
-      const adopt = options.adopt;
-      const found = adopt ? await threads.find(roleThreadPrefix(subject), adopt.since) : null;
-      const adopted = found && found !== adopt?.except ? found : null;
+      const adopted = await adoptable(subject, options.adopt);
       if (adopted) {
-        await begin(adopted, options);
-        const end = await conclude(adopted, options);
-        const unanswered = end.kind === 'ended' || end.kind === 'no-answer';
+        const end = await follow(adopted, options);
         // It ended without an answer (stopped with an earlier attempt): run afresh.
-        const again = unanswered && adopt?.relaunchWithoutAnswer && !options.checkpoint?.('ended');
-        if (!again) return end;
+        if (!relaunches(end, options)) return end;
       }
-      const request = await options.request();
-      if (request.isErr()) return { kind: 'not-started', error: request.error };
-      const launched = await launch(request.value);
-      if (launched.isErr()) return { kind: 'not-started', error: launched.error };
-      const threadId = launched.value;
-      // Stopped, or no longer current, while the launch was in flight.
-      if (options.checkpoint?.('launched')) {
-        if (options.abandonWhenStopped) await abandon(threadId);
-        return { kind: 'stopped', threadId };
-      }
-      await begin(threadId, options);
-      return conclude(threadId, options);
+      return launchAndFollow(options);
     },
 
     async start(request: RoleRequest, adoptSince?: string): Promise<Result<string, string>> {

@@ -776,6 +776,20 @@ describe('Thread Routes (Integration)', () => {
       expect(body.snippets['t1']).toContain('niña tomó café');
     });
 
+    test('matches thread titles and answers with the matching rows', async () => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+      seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-1', title: 'Fix login flicker' });
+      seedThread(t.db, { id: 't2', projectId: 'p1', userId: 'user-1', title: 'Unrelated' });
+
+      const res = await threads('user-1').query('searchContent', { q: 'flicker' });
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.threadIds).toEqual(['t1']);
+      expect(
+        body.threads.map((th: { id: string; archived: boolean }) => [th.id, th.archived]),
+      ).toEqual([['t1', false]]);
+    });
+
     test('does not return other users threads', async () => {
       seedProject(t.db, { id: 'p1', userId: 'user-2', path: '/a' });
       seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-2' });

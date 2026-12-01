@@ -16,7 +16,7 @@ import { useGitStatusMaps } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
 import { useGitStatusScope } from '@/hooks/use-git-status-scope';
-import { useThreadContentSearch } from '@/hooks/use-thread-content-search';
+import { useThreadContentSearchState } from '@/hooks/use-thread-content-search';
 import { useThreadsByProject } from '@/lib/thread-selectors';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -127,13 +127,21 @@ export function useThreadSearch({
 
   useLoadArchivedThreads({ showArchived, viewMode, projectFilter, projects });
 
-  const contentMatches = useThreadContentSearch(search, projectFilter, caseSensitive);
+  // The server answers a search with its matching rows too, so the list shows
+  // them without paging in every thread (which made the list's Loading row blink).
+  const searchActive = search.trim() !== '';
+  const { contentMatches, searching } = useThreadContentSearchState(
+    search,
+    projectFilter,
+    caseSensitive,
+    { showRows: true },
+  );
   const { projectInfoById, projectNameById } = useProjectMaps(projects);
 
   // Rows come from a live query over the threads collection: one project's
   // list, or every loaded project plus scratch.
   // Several picked projects narrow the list too; the filter above shows one or none.
-  const storeThreads = useLoadedThreadsIn(scope.projectIds);
+  const storeThreads = useLoadedThreadsIn(scope.projectIds, { includeSearch: searchActive });
 
   // Check if any relevant project has more threads on the server than loaded
   const scratchOnlyFilter = isScratchOnly(typeFilter);
@@ -145,6 +153,7 @@ export function useThreadSearch({
     totalsByProject: threadTotalByProject,
     loadMoreThreads,
     showArchived,
+    searchActive,
   });
 
   const allThreads = useVisibleThreads(storeThreads, showArchived, viewMode);
@@ -204,6 +213,7 @@ export function useThreadSearch({
     searchInputRef,
     searchKeyDownRef,
     contentMatches,
+    searching,
     scratchOnlyFilter,
     loadMore,
     allThreads,

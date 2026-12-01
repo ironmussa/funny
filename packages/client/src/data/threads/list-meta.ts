@@ -8,6 +8,8 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
  *   - `project:<id>` for a project's list
  *   - `scratch`
  *   - `shared` (threads shared with me)
+ *   - `search` (the rows the open thread search found on the server, so the
+ *     list shows matches it has not paged in; read only while a search is on)
  *
  * `members` keeps each source's IDs in server order. The shared list is
  * ordered by share date, which a thread row does not carry, so order cannot
@@ -15,7 +17,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
  * is different from an empty list (spec: *Event for an unloaded project*).
  */
 
-export type ThreadSourceKey = `project:${string}` | 'scratch' | 'shared';
+export type ThreadSourceKey = `project:${string}` | 'scratch' | 'shared' | 'search';
 
 export function projectSource(projectId: string): ThreadSourceKey {
   return `project:${projectId}`;

@@ -75,6 +75,7 @@ export function ThreadSearchPanel({ model, highlightThreadId, onThreadSelect }: 
         searchKeyDown={(e) => model.searchKeyDownRef.current?.(e)}
         filteredCount={model.filtered.length}
         totalCount={model.allThreads.length}
+        searching={model.searching}
         searchPlaceholder={
           projectFilter
             ? t('allThreads.searchPlaceholder')

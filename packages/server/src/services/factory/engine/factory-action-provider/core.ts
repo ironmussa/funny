@@ -66,6 +66,8 @@ export interface ActionCore {
   /** The run's pull request, once it has one. */
   pullRequest(): FactoryPullRequestRef | null;
   reader: RepoReader;
+  /** Aborts when the run is stopped. */
+  signal: AbortSignal;
 }
 
 export function createActionCore(deps: FactoryActionProviderDeps): ActionCore {
@@ -111,5 +113,6 @@ export function createActionCore(deps: FactoryActionProviderDeps): ActionCore {
     count,
     pullRequest,
     reader: runReaderOf(scope),
+    signal: deps.signal,
   };
 }

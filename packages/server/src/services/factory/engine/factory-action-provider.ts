@@ -66,6 +66,7 @@ import { createStepThreads, runCommandStep } from './factory-action-provider/thr
 import { createEarlyIntegration, createWorkspaceLock } from './factory-early-integration.js';
 import { createFactoryIntegrate } from './factory-integrate.js';
 import { createStacking } from './factory-stacking.js';
+import { capabilitiesFromDeps } from './factory-step-capabilities/from-deps.js';
 
 export {
   countCiResult,
@@ -92,6 +93,13 @@ export { regressionTestRequired } from '../proof/index.js';
 export function createFactoryActionProvider(deps: FactoryActionProviderDeps): ActionProvider {
   const core = createActionCore(deps);
   const { scope, threadIds, state, count, pullRequest } = core;
+  /** The run's step capabilities (openspec factory-step-capabilities), built once. */
+  const caps = capabilitiesFromDeps(deps, {
+    get: () => state.prUrl,
+    set: (url) => {
+      state.prUrl = url;
+    },
+  });
   /** A run stacked on its blocker's branch (D10): its base until the blocker lands. */
   const stacking = createStacking({
     stackedOn: deps.stackedOn ?? null,
@@ -133,12 +141,11 @@ export function createFactoryActionProvider(deps: FactoryActionProviderDeps): Ac
   const { classifyHead, publishVerdict, publishCarriedStatus } = createHeadChecks(core, {
     triage: () => triager.current(),
   });
-  const { triager, reviewer } = createRunRoles(core, {
+  const { triager, reviewer } = createRunRoles(core, caps, {
     worktreeBase,
     classifyHead,
     publishVerdict,
     publishCarriedStatus,
-    enterStage,
     integrationOf: (sha) => integration.integrationOf(sha),
     diffBase: () => stacking.diffBase(),
   });

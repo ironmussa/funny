@@ -212,6 +212,15 @@ describe('sandbox thread creation', () => {
     expect(events).toEqual(['first-message:t-new', 'ready:t-new', 'message:t-new']);
   });
 
+  test('uses a client-chosen id instead of minting one', async () => {
+    const { launcher, inserted, prepared } = setup();
+    const id = 'V1StGXR8_Z5jdHi6B-myT';
+    const result = await launcher.create('alice', { ...payload, id });
+    expectOkCreate(result);
+    expect(prepared[0]).toMatchObject({ threadId: id });
+    expect(inserted[0]).toMatchObject({ id });
+  });
+
   test('records the chosen base branch on the thread and checks it out in the sandbox', async () => {
     const { launcher, inserted, prepared } = setup();
     expectOkCreate(await launcher.create('alice', { ...payload, baseBranch: 'feature/login' }));

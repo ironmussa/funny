@@ -19,6 +19,7 @@
  * after it.
  */
 
+import { isThreadId } from '@funny/shared/thread-id';
 import { err, ok, type Result, type ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -551,7 +552,8 @@ export function createSandboxThreadLauncher(deps: SandboxThreadDeps) {
       const machine = await resolveMachine(userId, input);
       if (machine.isErr()) return err(machine.error);
 
-      const threadId = deps.newId();
+      // A client-chosen id was checked by the route (openspec `optimistic-thread-create`).
+      const threadId = isThreadId(payload.id) ? payload.id : deps.newId();
       const launch = await deps.prepare({
         userId,
         threadId,

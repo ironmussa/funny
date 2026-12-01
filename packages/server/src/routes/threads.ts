@@ -11,6 +11,7 @@ import type { JsonObject } from '@bufbuild/protobuf';
 import type { CommentAuthor, CommentSource, Thread, ThreadComment } from '@funny/shared';
 import { threadCommentsQuery, threadDeleteQuery } from '@funny/shared/contracts/threads';
 import { THREAD_COMMENT_EVENT, THREAD_COMMENT_DELETED_EVENT } from '@funny/shared/socket-events';
+import { isThreadId } from '@funny/shared/thread-id';
 import { inArray } from 'drizzle-orm';
 import { Hono, type Context, type Next } from 'hono';
 import type { Result } from 'neverthrow';
@@ -79,6 +80,14 @@ const threadWorkflowEventBodySchema = z
   .passthrough();
 
 const threadCreateBodySchema = z.record(z.string(), z.unknown());
+
+/**
+ * A client-chosen id (openspec `optimistic-thread-create`), checked before any
+ * runner is asked so a refusal leaves no worktree, branch or sandbox behind. A
+ * taken id is refused whoever owns it: the answer reveals only that an
+ * unguessable string exists.
+ */
+const requestedIdSchema = z.object({ id: z.string().refine(isThreadId).optional() });
 
 // ── Shared repository instances ──────────────────────────────────
 
@@ -330,6 +339,14 @@ async function handleCreateThread(c: Context<ServerEnv>, intent: CreationIntent)
   if (parsed.isErr()) return c.json({ error: parsed.error.message }, 400);
   // SAFETY: the request body was parsed as JSON, so every field is JSON.
   const payload: CreationPayload = parsed.value as JsonObject;
+  const requested = requestedIdSchema.safeParse(payload);
+  if (!requested.success) {
+    return c.json({ error: 'Invalid thread id', code: 'invalid-thread-id' }, 400);
+  }
+  const requestedId = requested.data.id;
+  if (requestedId && (await threadRepo.getThread(requestedId))) {
+    return c.json({ error: 'Thread id already in use', code: 'thread-id-taken' }, 409);
+  }
   if (payload.runtime === 'sandbox') return handleCreateSandboxThread(c, payload);
 
   const createThread = composeCreateThread(c.env);
@@ -345,8 +362,26 @@ async function handleCreateThread(c: Context<ServerEnv>, intent: CreationIntent)
     intent,
     payload,
   });
-  if (result.isOk()) return createdThreadResponse(c, result.value.thread, 201);
+  if (result.isOk()) {
+    noteIgnoredRequestedId(requestedId, result.value.threadId);
+    return createdThreadResponse(c, result.value.thread, 201);
+  }
   return creationFailureResponse(c, intent, result.error);
+}
+
+/**
+ * A runner from before `optimistic-thread-create` drops the requested id and
+ * mints its own. The create still succeeds under the runner's id, which the
+ * client adopts; it is logged so old runners can be found.
+ */
+function noteIgnoredRequestedId(requested: string | undefined, created: string | undefined) {
+  if (!requested || !created || created === requested) return;
+  log.warn('Runner ignored the requested thread id', {
+    namespace: 'threads',
+    event: 'thread.create.id_ignored',
+    requestedId: requested,
+    threadId: created,
+  });
 }
 
 type CreateThreadResult = Awaited<ReturnType<ReturnType<typeof composeCreateThread>>>;

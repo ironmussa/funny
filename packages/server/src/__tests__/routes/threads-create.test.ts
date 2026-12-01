@@ -316,6 +316,65 @@ describe('Thread creation — characterization', () => {
 
   // ── 1.3: runners, responses, metadata, failures ─────────────────
 
+  describe('client-chosen id (optimistic-thread-create)', () => {
+    const ID = 'V1StGXR8_Z5jdHi6B-myT';
+
+    test.each(['../etc', 'V1StGXR8_Z5jdHi6B-my', 42])(
+      'a malformed id %p is refused with 400 before any runner is asked',
+      async (id) => {
+        const res = await t.requestAs('user-1').post('/api/threads', { projectId: 'p1', id });
+        expect(res.status).toBe(400);
+        expect((await res.json()).code).toBe('invalid-thread-id');
+        expect(effects).toEqual([]);
+      },
+    );
+
+    test("another user's thread id is refused with 409 and that thread is unchanged", async () => {
+      seedProject(t.db, { id: 'p2', userId: 'user-2', path: '/p2' });
+      seedThread(t.db, { id: ID, projectId: 'p2', userId: 'user-2', title: 'Theirs' });
+      const res = await t.requestAs('user-1').post('/api/threads', { projectId: 'p1', id: ID });
+      expect(res.status).toBe(409);
+      expect((await res.json()).code).toBe('thread-id-taken');
+      expect(effects).toEqual([]);
+      const row = t.db
+        .select()
+        .from(t.schema.threads)
+        .all()
+        .find((r) => r.id === ID);
+      expect(row?.userId).toBe('user-2');
+      expect(row?.title).toBe('Theirs');
+    });
+
+    test('an id the same user already used is refused with 409 (normal, idle, sandbox)', async () => {
+      seedThread(t.db, { id: ID, projectId: 'p1', userId: 'user-1' });
+      for (const [path, body] of [
+        ['/api/threads', { projectId: 'p1', id: ID }],
+        ['/api/threads/idle', { projectId: 'p1', id: ID }],
+        ['/api/threads', { projectId: 'p1', id: ID, runtime: 'sandbox' }],
+      ] as const) {
+        const res = await t.requestAs('user-1').post(path, body);
+        expect(res.status).toBe(409);
+      }
+      expect(effects).toEqual([]);
+    });
+
+    test('an unused id is forwarded to the runner', async () => {
+      respondWith(201, JSON.stringify({ id: ID }));
+      const res = await t.requestAs('user-1').post('/api/threads', { projectId: 'p1', id: ID });
+      expect(res.status).toBe(201);
+      expect(forwardedBody().id).toBe(ID);
+      expect(registerThread.mock.calls[0][0].id).toBe(ID);
+    });
+
+    test("a runner that mints its own id: the runner's id is kept and returned", async () => {
+      respondWith(201, JSON.stringify({ id: 'runner-minted' }));
+      const res = await t.requestAs('user-1').post('/api/threads', { projectId: 'p1', id: ID });
+      expect(res.status).toBe(201);
+      expect((await res.json()).id).toBe('runner-minted');
+      expect(registerThread.mock.calls[0][0].id).toBe('runner-minted');
+    });
+  });
+
   describe('runner resolution', () => {
     test('unavailable project runner falls back to the user-scoped resolver', async () => {
       runnerAvailable = false;

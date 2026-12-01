@@ -11,6 +11,14 @@ import { db } from '../db/index.js';
 import { threads, runners } from '../db/schema.js';
 import { log } from '../lib/logger.js';
 
+/** The id a runner reported belongs to another user's thread. */
+export class ThreadIdTakenError extends Error {
+  constructor(readonly threadId: string) {
+    super(`Thread id ${threadId} belongs to another user`);
+    this.name = 'ThreadIdTakenError';
+  }
+}
+
 export interface ThreadEntry {
   id: string;
   projectId: string | null;
@@ -59,11 +67,14 @@ export async function registerThread(entry: {
     updatedAt: now,
   };
 
-  await db
+  // Only a row of the same owner is updated: a runner reporting another user's
+  // thread id must not take it over (openspec `optimistic-thread-create`).
+  const written = await db
     .insert(threads)
     .values(insertRow)
     .onConflictDoUpdate({
       target: [threads.id],
+      setWhere: eq(threads.userId, entry.userId),
       set: {
         runnerId: entry.runnerId,
         title: entry.title !== undefined ? entry.title : undefined,
@@ -72,7 +83,16 @@ export async function registerThread(entry: {
         branch: entry.branch || undefined,
         updatedAt: now,
       },
+    })
+    .returning({ id: threads.id });
+  if (written.length === 0) {
+    log.error('Refused to register a thread id owned by another user', {
+      namespace: 'thread-registry',
+      threadId: entry.id,
+      userId: entry.userId,
     });
+    throw new ThreadIdTakenError(entry.id);
+  }
 
   log.info('Thread registered', {
     namespace: 'thread-registry',

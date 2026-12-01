@@ -52,6 +52,40 @@ describe('thread-registry service', () => {
       expect(row?.isScratch).toBe(0);
     });
 
+    test("never takes over another user's thread with the same id", async () => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/repo' });
+      seedProject(t.db, { id: 'p2', userId: 'user-2', path: '/repo2' });
+      seedRunner(t.db, { id: 'runner-1', userId: 'user-1', token: 'tok-runner-1' });
+      seedRunner(t.db, { id: 'runner-2', userId: 'user-2', token: 'tok-runner-2' });
+      seedThread(t.db, {
+        id: 't-taken',
+        projectId: 'p2',
+        userId: 'user-2',
+        runnerId: 'runner-2',
+        title: 'Theirs',
+      });
+
+      await expect(
+        tr.registerThread({
+          id: 't-taken',
+          projectId: 'p1',
+          runnerId: 'runner-1',
+          userId: 'user-1',
+          title: 'Mine',
+        }),
+      ).rejects.toBeInstanceOf(tr.ThreadIdTakenError);
+
+      const row = await t.db
+        .select()
+        .from(t.schema.threads)
+        .where(eq(t.schema.threads.id, 't-taken'))
+        .get();
+      expect(row?.userId).toBe('user-2');
+      expect(row?.runnerId).toBe('runner-2');
+      expect(row?.projectId).toBe('p2');
+      expect(row?.title).toBe('Theirs');
+    });
+
     test('upserts on conflict and updates runner metadata', async () => {
       seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/repo' });
       seedRunner(t.db, { id: 'runner-1', userId: 'user-1', token: 'tok-runner-1' });

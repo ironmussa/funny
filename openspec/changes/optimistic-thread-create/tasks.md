@@ -11,10 +11,10 @@
 
 ## 3. Server checks and ownership
 
-- [ ] 3.1 In `routes/threads.ts` `handleCreateThread` (normal, idle and sandbox paths), validate `id` and look it up in `threads` for any owner before resolving a runner: `400 invalid-thread-id`, `409 thread-id-taken`; route tests that the runner is never called on refusal (malformed, another user's id, own existing id)
-- [ ] 3.2 `handleCreateSandboxThread` / `sandbox-thread-wiring.ts`: use the requested id instead of `newId()`
-- [ ] 3.3 `thread-registry.registerThread`: insert, or update only a row with the same `user_id`; a row of another user fails and the create answers an error; repository test with two users
-- [ ] 3.4 When the runner's answer has a different id than the requested one, keep the runner's id, log `thread.create.id_ignored`, and return it; test
+- [x] 3.1 In `routes/threads.ts` `handleCreateThread` (normal, idle and sandbox paths), validate `id` and look it up in `threads` for any owner before resolving a runner: `400 invalid-thread-id`, `409 thread-id-taken`; route tests that the runner is never called on refusal (malformed, another user's id, own existing id)
+- [x] 3.2 `handleCreateSandboxThread` / `sandbox-thread-wiring.ts`: use the requested id instead of `newId()`
+- [x] 3.3 `thread-registry.registerThread`: insert, or update only a row with the same `user_id`; a row of another user fails and the create answers an error; repository test with two users
+- [x] 3.4 When the runner's answer has a different id than the requested one, keep the runner's id, log `thread.create.id_ignored`, and return it; test
 
 ## 4. Client: optimistic thread
 

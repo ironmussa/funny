@@ -8,7 +8,7 @@
 
 ## 2. Facts from the stored run (D3, D4, D5 step 2)
 
-- [ ] 2.1 Read the run once at the end of the flow and build the facts from it; on a read error write nothing and log (decision 5); verify with table rows for `stopped`, `merged` and `on_hold`, and a wiring test for an unreadable run
-- [ ] 2.2 Reduce `FlowTrace` to `step` and `traceRecorded` to the agent-thread answer; remove `trace.held = true` from `holdForPaths`; verify the existing tests pass
-- [ ] 2.3 Add the wiring test of the spec's first scenario (a refused triage hold does not leave the run unsettled); verify it fails before 2.1 and passes after
-- [ ] 2.4 Update `openwiki/architecture/issue-factory.md` and the module comment of `factory-flow-runs.ts`; verify `bun run lint`, `bun run typecheck` and the server factory test suites, then commit step 2
+- [x] 2.1 Read the run once at the end of the flow and build the facts from it; on a read error write nothing and log (decision 5); verify with table rows for `stopped`, `merged` and `on_hold`, and a wiring test for an unreadable run
+- [x] 2.2 Reduce `FlowTrace` to `step` and `traceRecorded` to the agent-thread answer; remove `trace.held = true` from `holdForPaths`; verify the existing tests pass
+- [x] 2.3 Add the wiring test of the spec's first scenario (a refused triage hold does not leave the run unsettled); verify it fails before 2.1 and passes after
+- [x] 2.4 Update `openwiki/architecture/issue-factory.md` and the module comment of `factory-flow-runs.ts`; verify `bun run lint`, `bun run typecheck` and the server factory test suites, then commit step 2

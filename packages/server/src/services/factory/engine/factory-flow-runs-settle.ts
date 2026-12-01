@@ -27,20 +27,8 @@ import {
   wasReopened,
   type FactoryFlowRunsDeps,
   type FactoryRunJob,
-  type FlowTrace,
 } from './factory-flow-runs-support.js';
 import { settlementOf, type SettleFacts, type Settlement } from './factory-run-settlement.js';
-
-/**
- * The run's state as the trace has it: held by triage, ended or parked by a
- * step, else in flight.
- */
-function traceState(trace: FlowTrace): SettleFacts['state'] {
-  if (trace.held) return 'needs_info';
-  if (trace.ended) return 'no_change';
-  if (trace.parked) return 'waiting_human';
-  return 'working';
-}
 
 /** How a flow run's progress and end are written, for one `createFactoryFlowRuns`. */
 export type RunSettlement = ReturnType<typeof createRunSettlement>;
@@ -189,30 +177,51 @@ export function createRunSettlement(deps: FactoryFlowRunsDeps) {
     }
   }
 
-  /** Record the flow's end in the run (see the module comment of `factory-flow-runs.ts`). */
+  /**
+   * Record the flow's end in the run (see the module comment of
+   * `factory-flow-runs.ts`), decided from the run as stored now: a write a
+   * step attempted that did not take effect changes nothing. `step` is the
+   * node the flow last entered.
+   */
   async function settle(
     job: FactoryRunJob,
     result: SettleFacts['result'],
-    trace: FlowTrace,
+    step: string | null,
     error?: string,
   ): Promise<void> {
     if (result === 'cancelled') return;
-    const settlement = settlementOf({
-      result,
-      state: traceState(trace),
-      hasIssue: job.issue !== null,
-      prOpen: trace.prOpen,
-      agentsRan: trace.agentsRan || wasReopened(job),
-    });
-    await perform(job, settlement, trace.step, error);
-    log.info('Issue factory run ended', {
+    const details = {
       namespace: 'factory',
       factoryId: job.factory.id,
       runId: job.run.id,
       issue: job.run.issueNumber,
-      outcome: trace.ended ? 'no_change' : result,
-      settlement: settlement.kind,
+      outcome: result,
       error,
+    };
+    const stored = await deps.runs.get(job.run.id);
+    if (stored.isErr()) {
+      // Written nothing: the run stays as stored, and a restart resumes it.
+      log.error('Issue factory run end could not read the run', {
+        ...details,
+        readError: stored.error.message,
+      });
+      return;
+    }
+    const run = stored.value;
+    const settlement: Settlement = run
+      ? settlementOf({
+          result,
+          state: run.state,
+          hasIssue: job.issue !== null,
+          prOpen: run.prUrl !== null,
+          agentsRan: run.threadIds.length > 0 || wasReopened(job),
+        })
+      : { kind: 'none' };
+    await perform(job, settlement, step, error);
+    log.info('Issue factory run ended', {
+      ...details,
+      state: run?.state ?? null,
+      settlement: settlement.kind,
     });
   }
 

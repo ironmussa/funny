@@ -29,6 +29,12 @@
  *   issue goes back to the queue (`requested`) in its place, so the request
  *   is not lost;
  * - the run was stopped, or the watcher shut down → nothing more is written.
+ *
+ * Which of these applies is decided once, when the flow ends, by
+ * `settlementOf` (`factory-run-settlement.ts`) from the run as stored then,
+ * never from the writes the steps attempted: a refused write changes nothing,
+ * and a run that left flight through another writer (triage's hold, a step's
+ * end, a stop) is left as it is.
  */
 
 import { nullReporter, runPipeline } from '@funny/pipelines';
@@ -69,7 +75,7 @@ import {
   logFlowWarnings,
   mergePriority,
   replaysRecordedThreads,
-  traceRecorded,
+  recordsAgentThread,
   wasReopened,
   type FactoryFlowRunsDeps,
   type FactoryRunJob,
@@ -188,15 +194,10 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     priorities.set(job.run.id, admissionPriority(job.run));
     mergeOrder.set(job.run.id, { blocker: await blocksOthers(deps, job) });
     stageLimits.set(job.factory.id, job.factory.stageLimits);
-    const trace: FlowTrace = {
-      agentsRan: job.run.threadIds.length > 0,
-      prOpen: job.run.prUrl !== null,
-      held: false,
-      step: null,
-      parked: false,
-      ended: false,
-    };
-    if (trace.agentsRan) agentStarted();
+    const trace: FlowTrace = { step: null };
+    // Whether an agent thread is recorded on the run, for the tick that admitted it.
+    let agentsRan = job.run.threadIds.length > 0;
+    if (agentsRan) agentStarted();
 
     const record = async (input: UpdateRunInput): Promise<void> => {
       // A stopped flow writes nothing more: its run may already be retried.
@@ -208,7 +209,10 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
       // The tick that admitted the run waits for its implementing thread, so a
       // launch that fails frees its slot in the same tick. While triage runs
       // first that wait ends at the watcher's own limit (`ADMIT_WAIT_MS`).
-      if (traceRecorded(trace, input)) agentStarted();
+      if (recordsAgentThread(input)) {
+        agentsRan = true;
+        agentStarted();
+      }
     };
 
     // The thread view draws the run's step chain from these.
@@ -229,7 +233,7 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
         runId: job.run.id,
         error: journaled.error.message,
       });
-      return trace.agentsRan ? 'started' : 'not-started';
+      return agentsRan ? 'started' : 'not-started';
     }
 
     const scope = scopeOf(job);
@@ -237,7 +241,6 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
       job,
       scope,
       controller,
-      trace,
       flow: flow.value,
       projectDefaults,
       stepOptions,
@@ -282,8 +285,8 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     });
     // A stop or a shutdown fails the step in flight; that is not the flow failing.
     const outcome = controller.signal.aborted ? 'cancelled' : result.outcome;
-    await settle(job, outcome, trace, result.error);
-    return trace.agentsRan ? 'started' : 'not-started';
+    await settle(job, outcome, trace.step, result.error);
+    return agentsRan ? 'started' : 'not-started';
   }
 
   const parkedSplit = createParkedSplit(deps);

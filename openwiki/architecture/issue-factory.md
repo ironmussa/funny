@@ -280,7 +280,13 @@ directly; that is the table's one declared exception.
    open → `waiting_human` at the failed step + Web Push to the enabler; failed earlier → `failed`
    (a labelled issue is re-admitted up to 3 times; a sent one is not, use Retry); failed before
    any agent ran → a label run is dropped, a sent one goes back to `requested` in its place, and
-   the reason is shown as the factory's `blockedReason`.
+   the reason is shown as the factory's `blockedReason`. The end is decided by the pure
+   `settlementOf` (`factory-run-settlement.ts`) from the flow's result and the run **as stored**
+   when the flow ends, read once (openspec `factory-run-settlement`): a write a step attempted
+   that did not take effect (an illegal transition, a run stopped meanwhile) changes nothing, a
+   run another writer took out of flight (held by triage, ended by a step, stopped, merged, on
+   hold) is left alone, and a run that cannot be read then writes nothing (logged; a restart
+   resumes it). `factory-flow-runs-settle.ts` performs the outcome it names.
    **No change**: when `create_pr` finds no PR and the branch has no commits ahead of the
    default branch, the run comments the agent's last message on the issue and removes its
    worktrees (the flow stops there). With nothing left behind the run ends as `no_change`, a

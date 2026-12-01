@@ -54,7 +54,6 @@ import {
   threadCompletedAt,
   type FactoryFlowRunsDeps,
   type FactoryRunJob,
-  type FlowTrace,
 } from './factory-flow-runs-support.js';
 import { createFactoryQueuePort, type FactoryQueuePort } from './factory-queue-port.js';
 import type { BlockerState } from './factory-stacking.js';
@@ -402,7 +401,6 @@ function triageDepsOf(
   deps: FactoryFlowRunsDeps,
   job: FactoryRunJob,
   scope: FactoryRunScope,
-  trace: FlowTrace,
 ): Pick<
   FactoryActionProviderDeps,
   | 'triage'
@@ -452,9 +450,7 @@ function triageDepsOf(
     },
     holdForPaths: async (blockers, triage) => {
       const held = await deps.runs.holdForPaths(job.run.id, blockers, triage);
-      if (held.isErr() || !held.value) return false;
-      trace.held = true;
-      return true;
+      return held.isOk() && held.value;
     },
     exclusive: (work) => pathChecks.run(job.factory.id, work),
   };
@@ -499,7 +495,6 @@ export interface RunAttempt {
   job: FactoryRunJob;
   scope: FactoryRunScope;
   controller: AbortController;
-  trace: FlowTrace;
   flow: FactoryFlow;
   projectDefaults: Awaited<ReturnType<typeof projectAgentDefaults>>;
   /** What each agent step ran with, after the steps an earlier attempt recorded. */
@@ -557,7 +552,7 @@ export function createRunProvider(ctx: FlowRunsContext, attempt: RunAttempt) {
     autoMerge: job.factory.autoMerge,
     ...approvalDepsOf(deps, job, scope),
     storedProof: job.run.regressionProof,
-    ...triageDepsOf(deps, job, scope, attempt.trace),
+    ...triageDepsOf(deps, job, scope),
     ...reviewDepsOf(ctx, job, scope),
     enterStage: async (stage) => {
       const entered = await deps.runs.enterStage(job.run.id, stage);

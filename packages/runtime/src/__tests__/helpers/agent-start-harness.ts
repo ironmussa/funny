@@ -257,6 +257,7 @@ export function createStartHarness() {
     getThread: (id) => threadManager.getThread(id) as any,
     updateThread: (id, updates) => threadManager.updateThread(id, updates),
     insertComment: vi.fn(),
+    insertMessage: (data) => threadManager.insertMessage(data),
     getProject: (id) => edges.getProject(id),
     emitToUser: vi.fn(),
     broadcast: vi.fn(),

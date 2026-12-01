@@ -1,0 +1,256 @@
+/**
+ * The launch plan of an agent (openspec `agent-launch-plan`): from what the
+ * start already loaded, everything the orchestrator gets. Pure: no I/O, no
+ * clock, no `process.env`, so the rules it holds are tested as tables.
+ *
+ * The rule that matters most is the order of the environment layers, each
+ * over the ones before it:
+ *
+ *   project-secrets → funny → agent-profile → factory-git (appended) → read-only
+ *
+ * A project secret never replaces a variable funny or the agent profile sets
+ * (`composeAgentEnv`), the factory's `GIT_CONFIG_*` entries are added after
+ * the ones already there, and nothing undoes what a read-only start sets.
+ */
+import type { StartAgentOptions } from '@funny/core/agents';
+import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
+import type { SecretValue } from '@funny/shared/project-secrets';
+import type { Result } from 'neverthrow';
+
+import type { RuntimeThreadRecord } from '../server-interfaces.js';
+import {
+  canDoGitOps,
+  hasLazyCwd,
+  resolveThreadCwd,
+  type ThreadContextError,
+} from '../thread-context.js';
+import type { ActiveAgentProfile } from './agent-profile.js';
+import { appendGitConfigEnv } from './factory-git.js';
+import { composeAgentEnv } from './project-secrets.js';
+import type { ReadOnlyStart } from './read-only-fetch.js';
+import type { AgentTemplateResolution } from './resolve-agent-template.js';
+import { buildSystemPrefix, projectInstructionsBlock } from './system-prefix.js';
+
+/** The project fields a start reads (undefined or null for a scratch thread). */
+export interface LaunchProject {
+  path: string;
+  fastMode?: boolean | null;
+  redirectChecks?: boolean | null;
+  followUpMode?: string | null;
+}
+
+// ── Workspace ──────────────────────────────────────────────────────
+
+/** Where the agent runs, and what gets the directory ready before it starts. */
+export interface WorkspacePlan {
+  cwd: string;
+  /** A worktree whose directory is not the project's: copy the project's agent assets from here. */
+  syncAssetsFrom?: string;
+  /** A scratch thread: create its directory. */
+  ensureLazyCwd: boolean;
+  /** Capture the rewind checkpoint and the changed-files baseline (threads with git). */
+  gitSnapshots: boolean;
+}
+
+/** The working directory and its preparation, or why there is no directory to run in. */
+export function planWorkspace(
+  thread: RuntimeThreadRecord,
+  project: LaunchProject | null | undefined,
+): Result<WorkspacePlan, ThreadContextError> {
+  return resolveThreadCwd(thread, project ? { path: project.path } : null).map((cwd) => ({
+    cwd,
+    syncAssetsFrom:
+      thread.mode === 'worktree' && project?.path && cwd !== project.path
+        ? project.path
+        : undefined,
+    ensureLazyCwd: hasLazyCwd(thread),
+    gitSnapshots: canDoGitOps(thread),
+  }));
+}
+
+// ── Launch ─────────────────────────────────────────────────────────
+
+/** The caller's start arguments the plan forwards. */
+export interface LaunchRequest {
+  threadId: string;
+  model: AgentModel;
+  permissionMode: PermissionMode;
+  provider: AgentProvider;
+  images?: any[];
+  allowedTools?: string[];
+  effort?: string;
+  steer?: boolean;
+}
+
+/** The session the start resumes (or not), after context recovery. */
+export interface LaunchSessionInput {
+  /** The prompt after context recovery, without the project instructions. */
+  prompt: string;
+  sessionId?: string;
+  resumePrefix?: string;
+  projectSystemPrompt?: string | null;
+}
+
+/** Everything the start loaded before it plans the launch. */
+export interface LaunchInputs {
+  request: LaunchRequest;
+  thread: RuntimeThreadRecord | undefined;
+  project: LaunchProject | null | undefined;
+  cwd: string;
+  session: LaunchSessionInput;
+  /** The per-user previewable assets directory, announced in the system prefix. */
+  assetsDir?: string;
+  profile: ActiveAgentProfile;
+  tooling: AgentTemplateResolution;
+  secrets: readonly SecretValue[];
+  /** What `buildAgentEnv` computed (undefined without a user or values). */
+  baseEnv: Record<string, string> | undefined;
+  /** The factory's `GIT_CONFIG_*` variables, loaded only when `receivesFactoryGit`. */
+  factoryGit: Record<string, string> | null;
+  /** The runner's own `GIT_CONFIG_COUNT`, which the agent inherits. */
+  inheritedGitConfigCount: string | undefined;
+  readOnly: ReadOnlyStart | null;
+}
+
+export type EnvLayerName =
+  | 'project-secrets'
+  | 'funny'
+  | 'agent-profile'
+  | 'factory-git'
+  | 'read-only';
+
+/** The orchestrator's options, but for the two callbacks the caller builds from `permissions`. */
+export type PlannedStartOptions = Omit<
+  StartAgentOptions,
+  'permissionRuleLookup' | 'bypassExecutor'
+>;
+
+export interface LaunchPlan {
+  /** The environment layers present, in the order they are applied. */
+  envLayers: readonly EnvLayerName[];
+  options: PlannedStartOptions;
+  /** Inputs of the permission callbacks: the saved-rule lookup (null without a user) and the bypass cwd. */
+  permissions: {
+    ruleLookup: { userId: string; projectPath: string } | null;
+    bypassCwd: string;
+  };
+  /** The agent profile to record on the thread (nulls when none applies). */
+  profileRecord: {
+    agentProfileId: string | null;
+    agentProfileName: string | null;
+    agentProfileProvider: string | null;
+  };
+}
+
+/** The prompt, session and system prefix the agent gets. */
+export interface PlannedSession {
+  prompt: string;
+  sessionId?: string;
+  systemPrefix?: string;
+}
+
+/** The environment layers present, in order, and the environment they compose (undefined: keep the inherited one). */
+export interface PlannedEnv {
+  layers: EnvLayerName[];
+  env: Record<string, string> | undefined;
+}
+
+/** The prompt and system prefix the agent gets. */
+export function planSession(
+  inputs: Pick<LaunchInputs, 'session' | 'thread' | 'tooling' | 'assetsDir'>,
+): PlannedSession {
+  const { session, thread, tooling, assetsDir } = inputs;
+  // The project instructions go in the first prompt only; a resumed session already has them.
+  const prompt =
+    session.projectSystemPrompt && !session.sessionId
+      ? `${projectInstructionsBlock(session.projectSystemPrompt)}\n\n${session.prompt}`
+      : session.prompt;
+  const systemPrefix = buildSystemPrefix({
+    // For Deep Agent templates, the template prompt goes before the project prompt.
+    templateSystemPrompt: thread?.agentTemplateId ? tooling.systemPrompt : undefined,
+    projectSystemPrompt: session.projectSystemPrompt,
+    assetsDir,
+    resumePrefix: session.resumePrefix,
+  });
+  return { prompt, sessionId: session.sessionId, systemPrefix };
+}
+
+/** The agent's environment, layer by layer (see the module comment). */
+export function planEnv(
+  inputs: Pick<
+    LaunchInputs,
+    'secrets' | 'baseEnv' | 'profile' | 'factoryGit' | 'inheritedGitConfigCount' | 'readOnly'
+  >,
+): PlannedEnv {
+  const layers: EnvLayerName[] = [];
+  if (inputs.secrets.length > 0) layers.push('project-secrets');
+  if (inputs.baseEnv) layers.push('funny');
+  let env = composeAgentEnv(inputs.secrets, inputs.baseEnv);
+
+  if (inputs.profile.profile) {
+    layers.push('agent-profile');
+    env = { ...env, ...inputs.profile.env };
+  }
+  if (inputs.factoryGit) {
+    layers.push('factory-git');
+    env = appendGitConfigEnv(env, inputs.factoryGit, inputs.inheritedGitConfigCount);
+  }
+  const readOnlyEnv = inputs.readOnly?.env ?? {};
+  if (Object.keys(readOnlyEnv).length > 0) {
+    layers.push('read-only');
+    env = { ...env, ...readOnlyEnv };
+  }
+  return { layers, env };
+}
+
+/** The project's run flags; scratch threads (no project) get the defaults. */
+function projectRunFlags(project: LaunchProject | null | undefined) {
+  return {
+    fastMode: project?.fastMode ?? false,
+    // On unless the project turned it off.
+    redirectChecks: project?.redirectChecks ?? true,
+    steerable: project?.followUpMode === 'steer',
+  };
+}
+
+/** Everything the orchestrator gets for this start, from what the start loaded. */
+export function planLaunch(inputs: LaunchInputs): LaunchPlan {
+  const { request, thread, cwd, tooling, profile } = inputs;
+  const { layers, env } = planEnv(inputs);
+  const session = planSession(inputs);
+  const userId = thread?.userId;
+  return {
+    envLayers: layers,
+    options: {
+      threadId: request.threadId,
+      prompt: session.prompt,
+      cwd,
+      model: request.model,
+      permissionMode: request.permissionMode,
+      images: request.images,
+      disallowedTools: tooling.disallowedTools,
+      allowedTools: request.allowedTools,
+      provider: request.provider,
+      sessionId: session.sessionId,
+      systemPrefix: session.systemPrefix,
+      mcpServers: tooling.mcpServers,
+      env,
+      effort: request.effort,
+      ...projectRunFlags(inputs.project),
+      ...inputs.readOnly?.options,
+      steer: !!request.steer,
+      builtinSkillsDisabled: tooling.builtinSkillsDisabled,
+      customSkillPaths: tooling.customSkillPaths,
+      agentName: tooling.agentName,
+    },
+    permissions: {
+      ruleLookup: userId ? { userId, projectPath: thread?.worktreePath ?? cwd } : null,
+      bypassCwd: cwd,
+    },
+    profileRecord: {
+      agentProfileId: profile.profile?.id ?? null,
+      agentProfileName: profile.profile?.name ?? null,
+      agentProfileProvider: profile.profile?.provider ?? null,
+    },
+  };
+}

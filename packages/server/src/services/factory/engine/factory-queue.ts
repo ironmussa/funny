@@ -51,12 +51,7 @@ import {
 } from '../settings/index.js';
 import { createFactoryQueueFlows, flowRefusal, NOT_RUNNING_HERE } from './factory-queue-flows.js';
 import { createFactoryRunControl, releaseStoppedIssue } from './factory-run-control.js';
-import {
-  checkFactoryTarget,
-  factoryGithubPort,
-  pokeFactory,
-  type FactoryTarget,
-} from './factory-watcher.js';
+import { processFactoryEngine, type FactoryEngine, type FactoryTarget } from './factory-watcher.js';
 
 export type FactoryQueueError =
   | { kind: 'not-found'; message: string }
@@ -74,6 +69,8 @@ export interface FactoryQueueDeps {
   runs?: ReturnType<typeof createFactoryRunsRepository>;
   batches?: Pick<FactoryBatchesRepository, 'ciDurations'>;
   control?: Pick<ReturnType<typeof createFactoryRunControl>, 'stop' | 'retry'>;
+  /** The watcher it acts through (default: the one running in this process). */
+  engine?: FactoryEngine;
   /** The watcher's GitHub side; null when the watcher is not running here. */
   github?: () => FactoryGithubPort | null;
   /** The live target check; null when the watcher is not running here. */
@@ -291,13 +288,14 @@ async function checkedSend(
 export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
   const runs = deps.runs ?? createFactoryRunsRepository();
   const batches = deps.batches ?? createFactoryBatchesRepository();
-  const control = deps.control ?? createFactoryRunControl(runs);
-  const github = deps.github ?? factoryGithubPort;
-  const target = deps.target ?? checkFactoryTarget;
+  const engine = deps.engine ?? processFactoryEngine;
+  const control = deps.control ?? createFactoryRunControl(runs, engine);
+  const github = deps.github ?? (() => engine.github());
+  const target = deps.target ?? ((factory: WatchedFactory) => engine.checkTarget(factory));
   const loadFactory = deps.factory ?? getWatchedFactory;
-  const wake = deps.wake ?? pokeFactory;
+  const wake = deps.wake ?? ((factoryId: string) => engine.poke(factoryId));
   const triggers = deps.triggers ?? createFactoryTriggersRepository();
-  const release = deps.releaseIssue ?? releaseStoppedIssue;
+  const release = deps.releaseIssue ?? ((run: FactoryRunView) => releaseStoppedIssue(run, engine));
   const {
     readerOf,
     flows,

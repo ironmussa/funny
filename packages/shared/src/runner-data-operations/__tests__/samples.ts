@@ -1747,4 +1747,43 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:send_to_thread': {
+    kind: 'sendToThread',
+    cases: [
+      {
+        body: { threadId: 't1', target: 't2', content: 'hi', chainDepth: 2 },
+        value: { threadId: 't1', target: 't2', content: 'hi', chainDepth: 2 },
+        received: { threadId: 't1', target: 't2', content: 'hi', chainDepth: 2 },
+        request: {
+          type: 'data:send_to_thread',
+          threadId: 't1',
+          target: 't2',
+          content: 'hi',
+          chainDepth: 2,
+        },
+      },
+      {
+        body: {
+          threadId: 't1',
+          target: 'https://funny.local/threads/t2',
+          content: '',
+          chainDepth: 1,
+        },
+        value: {
+          threadId: 't1',
+          target: 'https://funny.local/threads/t2',
+          content: '',
+          chainDepth: 1,
+        },
+        received: { threadId: 't1', target: 'https://funny.local/threads/t2', chainDepth: 1 },
+        request: {
+          type: 'data:send_to_thread',
+          threadId: 't1',
+          target: 'https://funny.local/threads/t2',
+          content: undefined,
+          chainDepth: 1,
+        },
+      },
+    ],
+  },
 };

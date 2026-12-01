@@ -156,4 +156,25 @@ describe('server activities', () => {
     expect((await repos.activities().getById('s1'))?.status).toBe('interrupted');
     expect((await repos.activities().getById('runner-row'))?.status).toBe('running');
   });
+
+  test('resume: a later process steps and ends an activity by its id', async () => {
+    const message: ServerActivitySpec = {
+      kind: 'thread.message',
+      userId: 'alice',
+      threadId: 'b',
+      title: 'Message from A to B',
+      input: { fromThreadId: 'a', toThreadId: 'b' },
+      origin: 'system',
+    };
+    const handle = activities.beginServerActivity(message);
+    await handle.settled();
+    await activities.resumeServerActivity(handle.id).step('Held for the owner');
+    expect((await repos.activities().getById(handle.id))?.step).toBe('Held for the owner');
+    await activities.resumeServerActivity(handle.id).succeed('Discarded by the owner');
+    expect(await repos.activities().getById(handle.id)).toMatchObject({
+      status: 'succeeded',
+      step: 'Discarded by the owner',
+    });
+    expect(broadcasts.at(-1)?.status).toBe('succeeded');
+  });
 });

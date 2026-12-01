@@ -1046,6 +1046,14 @@ export const factoryReviewFindingSchema = z.object({
   /** The file the finding is about, relative to the repository root. */
   path: z.string().max(500).optional(),
   line: z.number().int().positive().optional(),
+  /**
+   * The review axis it belongs to: `spec` (does the change do what the issue
+   * asks, correctly) or `standards` (does it follow the repository's written
+   * standards). Absent in reviews from before the two axes.
+   */
+  axis: z.enum(['spec', 'standards']).optional(),
+  /** For a `standards` finding: the written rule it breaks (`<file>: <rule>`). Absent: a code smell. */
+  rule: z.string().trim().min(1).max(500).optional(),
 });
 export type FactoryReviewFinding = z.infer<typeof factoryReviewFindingSchema>;
 
@@ -1071,8 +1079,17 @@ export type FactoryReviewResult = z.infer<typeof factoryReviewResultSchema>;
 /** The findings that send a change back to the implementer. */
 export function blockingReviewFindings(result: FactoryReviewResult): FactoryReviewFinding[] {
   return result.findings.filter(
-    (finding) => finding.severity === 'critical' || finding.severity === 'high',
+    (finding) =>
+      (finding.severity === 'critical' || finding.severity === 'high') && !isCodeSmell(finding),
   );
+}
+
+/**
+ * A `standards` finding that cites no written rule of the repository: a code
+ * smell, a judgement call that never blocks, whatever severity it was given.
+ */
+export function isCodeSmell(finding: FactoryReviewFinding): boolean {
+  return finding.axis === 'standards' && !finding.rule;
 }
 
 /**

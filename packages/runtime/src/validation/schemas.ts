@@ -5,6 +5,7 @@
  */
 
 import { WORKSPACE_CLEANUP_REASONS } from '@funny/shared/activities';
+import { threadMessageDeliverySchema } from '@funny/shared/contracts/thread-messages';
 import { validationErr, type DomainError } from '@funny/shared/errors';
 import type { JsonValue } from '@funny/shared/json-validation';
 import { DEFAULT_PROVIDER, MODEL_REGISTRY, providerModelProblem } from '@funny/shared/models';
@@ -397,6 +398,12 @@ export const sendMessageSchema = z
     precedingImages: z.array(imageAttachmentSchema).max(10).optional(),
     /** The id of this message when the server already saved it (sandbox thread's first message). */
     savedMessageId: z.string().min(1).max(64).optional(),
+    /**
+     * A message from another thread of the owner (thread-to-thread-messages).
+     * Only the server's own delivery sets it: the server's route refuses it from
+     * a browser (`refuseForgedThreadMessage`).
+     */
+    threadMessage: threadMessageDeliverySchema.optional(),
   })
   .superRefine((data, ctx) => {
     if (data.content.length === 0 && !hasPromptAttachments(data)) {

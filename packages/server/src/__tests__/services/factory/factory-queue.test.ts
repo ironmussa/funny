@@ -967,6 +967,19 @@ describe('the queue', () => {
     expect((await runFor(factoryId, 7)).state).toBe('stopped');
   });
 
+  test('a queued issue that cannot be read now stays queued, unchanged, and the next runs go on', async () => {
+    const script: Script = {};
+    const { factoryId, queue, launcher, tick } = await setUp({ script, maxConcurrent: 2 });
+    await queue.submit(factoryId, { issueNumbers: [7, 8], flowName: 'issue-to-merge' });
+    // GitHub no longer answers for #7 (the fake reads the script on each call).
+    script.missing = [7];
+
+    await tick();
+
+    expect(await runFor(factoryId, 7)).toMatchObject({ state: 'requested', waitReason: null });
+    expect(launcher.issues()).toEqual([8]);
+  });
+
   test('a queued issue closed while still blocked also leaves the queue', async () => {
     const script: Script = { blockers: { 7: [blocker(1)] } };
     const { factoryId, queue, tick } = await setUp({ script });

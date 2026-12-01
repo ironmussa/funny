@@ -84,6 +84,7 @@ export function createHandlerContext(
     broadcast: vi.fn(),
     log: vi.fn(),
     updateThread: vi.fn(async () => undefined),
+    insertMessage: vi.fn(async () => 'msg-1'),
     insertComment: vi.fn(async () => undefined),
     getGitStatusSummary: vi.fn(),
     deriveGitSyncState: vi.fn(),

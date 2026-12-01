@@ -20,6 +20,7 @@ import {
   getDefaultAllowedTools,
   getAskModeTools,
   READ_ONLY_AGENT_TOOLS,
+  READ_ONLY_SUBAGENT_TOOLS,
   READ_ONLY_PROVIDERS,
 } from '@funny/shared/models';
 
@@ -76,7 +77,7 @@ function holdToReading<O extends { provider: AgentProvider }>(
     ...opts,
     permissionMode: resolvePermissionMode(opts.provider, 'plan'),
     originalPermissionMode,
-    allowedTools: [...READ_ONLY_AGENT_TOOLS],
+    allowedTools: [...READ_ONLY_AGENT_TOOLS, ...READ_ONLY_SUBAGENT_TOOLS],
     mcpServers: undefined,
     redirectChecks: false,
     readOnly: true,

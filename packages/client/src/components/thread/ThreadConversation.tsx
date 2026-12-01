@@ -4,6 +4,7 @@ import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from
 import { useTranslation } from 'react-i18next';
 
 import { PromptInput } from '@/components/PromptInput';
+import { HeldThreadMessages } from '@/components/thread/HeldThreadMessages';
 import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
@@ -205,6 +206,10 @@ export function ThreadConversation({
         footer={
           <>
             {aboveInput}
+            {/* Messages from the owner's other threads: the owner alone decides them. */}
+            {activeThread.userId === selfUserId && (
+              <HeldThreadMessages threadId={activeThread.id} />
+            )}
             {readOnlyShare ? (
               <div
                 className="text-muted-foreground border-border border-t px-4 py-3 text-center text-xs"

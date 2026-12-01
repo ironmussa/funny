@@ -2682,5 +2682,14 @@
     "any": "Qualquer",
     "all": "Todos",
     "allProjects": "Todos os projetos"
+  },
+  "threadMessages": {
+    "anotherThread": "outra thread",
+    "fromThread": "Da thread {{title}}",
+    "heldHint": "Outro agente pede algo a esta thread. Só chega ao agente se você enviar.",
+    "discard": "Descartar",
+    "send": "Enviar ao agente",
+    "sendAgain": "Enviar de novo",
+    "directMenu": "Receber mensagens de outras threads diretamente"
   }
 }

@@ -1,0 +1,219 @@
+/**
+ * @domain subdomain: Thread Management
+ * @domain subdomain-type: core
+ * @domain type: app-service
+ * @domain layer: application
+ *
+ * Accepting a message one thread's agent sends to another thread of its owner
+ * (openspec thread-to-thread-messages). Every decision comes from the stored
+ * rows: the sender is the thread the asking runner runs, the owner is that
+ * thread's owner, and the receiver must be another thread of the same owner.
+ * A refusal is an answer the agent reads, never a transport error.
+ */
+
+import {
+  THREAD_MESSAGE_MAX_CHAIN_DEPTH,
+  THREAD_MESSAGE_MAX_HELD,
+  THREAD_MESSAGE_MAX_LENGTH,
+  THREAD_MESSAGE_MAX_PER_HOUR,
+} from '@funny/shared/contracts/thread-messages';
+import { eq } from 'drizzle-orm';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
+
+import type { AppDatabase } from '../../db/index.js';
+import { threads } from '../../db/schema.js';
+import type { ThreadMessageRecord, ThreadMessageStore } from './thread-message-store.js';
+
+export type ThreadMessageError =
+  | { kind: 'not-found'; message: string }
+  | { kind: 'refused'; message: string }
+  | { kind: 'storage'; message: string };
+
+export interface SendThreadMessageInput {
+  runnerId: string;
+  /** The asking runner's owner, from the runner's session. */
+  runnerOwnerId: string | null;
+  /** The thread the agent runs in. */
+  fromThreadId: string;
+  /** A thread id or a funny link to one. */
+  target: string;
+  content: string;
+  /** How many thread-to-thread hops led to the sending turn, + 1. */
+  chainDepth: number;
+}
+
+interface ThreadRow {
+  id: string;
+  userId: string;
+  title: string;
+  archived: number;
+  readOnly: number;
+  provider: string;
+  createdBy: string | null;
+  runtime: string;
+  acceptsThreadMessages: number;
+}
+
+export interface ThreadMessageServiceDeps {
+  db: AppDatabase;
+  store: ThreadMessageStore;
+  /** May `runnerId` (owned by `ownerId`) act on `threadId`? (`canRunnerActOnThread`) */
+  canRunnerActOnThread: (
+    runnerId: string,
+    ownerId: string | null,
+    threadId: string,
+  ) => Promise<boolean>;
+  /** The thread a sandbox runner is bound to, or null for any other runner. */
+  sandboxThreadOfRunner: (runnerId: string) => Promise<string | null>;
+  now: () => Date;
+}
+
+const notFound = (): ThreadMessageError => ({
+  kind: 'not-found',
+  message: 'No thread of your owner has that id.',
+});
+const refused = (message: string): ThreadMessageError => ({ kind: 'refused', message });
+
+/**
+ * The thread id a target names: a bare id, or the last id segment of a funny
+ * link (`…/threads/<id>`, `…/scratch/<id>`), without its query or hash.
+ */
+export function threadIdOfTarget(target: string): string | null {
+  const trimmed = target.trim();
+  if (!trimmed) return null;
+  const match = /\/(?:threads|scratch)\/([^/?#\s]+)/.exec(trimmed);
+  if (match) return decodeURIComponent(match[1]);
+  return /^[\w-]+$/.test(trimmed) ? trimmed : null;
+}
+
+/** Why a thread cannot receive a message, or null when it can. */
+function receiverRefusal(receiver: ThreadRow, fromThreadId: string): string | null {
+  if (receiver.id === fromThreadId) return 'A thread cannot send a message to itself.';
+  if (receiver.archived) return 'That thread is archived; archived threads do not take messages.';
+  if (receiver.readOnly) return 'That thread is read-only; read-only threads do not take messages.';
+  if (receiver.provider === 'external' || receiver.createdBy === 'external') {
+    return 'That thread is an external session funny does not run; it has no agent to deliver to.';
+  }
+  return null;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+export function createThreadMessageService(deps: ThreadMessageServiceDeps) {
+  const loadThread = (id: string): ResultAsync<ThreadRow | null, ThreadMessageError> =>
+    ResultAsync.fromPromise(
+      deps.db
+        .select({
+          id: threads.id,
+          userId: threads.userId,
+          title: threads.title,
+          archived: threads.archived,
+          readOnly: threads.readOnly,
+          provider: threads.provider,
+          createdBy: threads.createdBy,
+          runtime: threads.runtime,
+          acceptsThreadMessages: threads.acceptsThreadMessages,
+        })
+        .from(threads)
+        .where(eq(threads.id, id)),
+      (cause) => ({ kind: 'storage' as const, message: String(cause) }),
+    ).map((rows) => rows[0] ?? null);
+
+  /** The refusal the limits give, or null when the message fits. */
+  const limitRefusal = (
+    input: SendThreadMessageInput,
+    receiverId: string,
+  ): ResultAsync<string | null, ThreadMessageError> => {
+    if (input.chainDepth > THREAD_MESSAGE_MAX_CHAIN_DEPTH) {
+      return okAsync(
+        `This turn was started by a chain of ${input.chainDepth - 1} thread messages; ` +
+          `a chain may not be longer than ${THREAD_MESSAGE_MAX_CHAIN_DEPTH}. Ask your owner instead.`,
+      );
+    }
+    const since = new Date(deps.now().getTime() - HOUR_MS).toISOString();
+    return deps.store
+      .listHeld(receiverId)
+      .andThen((held) => {
+        if (held.length >= THREAD_MESSAGE_MAX_HELD) {
+          return okAsync<string | null, ThreadMessageError>(
+            `That thread already has ${held.length} messages waiting for its owner; ` +
+              `wait until the owner sends or discards them.`,
+          );
+        }
+        return deps.store.countSentSince(input.fromThreadId, since).andThen((sent) =>
+          sent < THREAD_MESSAGE_MAX_PER_HOUR
+            ? okAsync<string | null, ThreadMessageError>(null)
+            : deps.store.oldestSentSince(input.fromThreadId, since).map((oldest) => {
+                const at = oldest
+                  ? new Date(new Date(oldest).getTime() + HOUR_MS).toISOString()
+                  : 'in an hour';
+                return `This thread sent ${sent} messages in the last hour, the most it may; it may send again at ${at}.`;
+              }),
+        );
+      })
+      .mapErr((error) => ({ kind: 'storage' as const, message: error.message }));
+  };
+
+  return {
+    /**
+     * Accept a message: stored `held`, or `delivering` when the receiver takes
+     * messages directly and the sender is not a sandbox thread.
+     */
+    send(input: SendThreadMessageInput): ResultAsync<ThreadMessageRecord, ThreadMessageError> {
+      const content = input.content.trim();
+      if (!content) return errAsync(refused('The message is empty.'));
+      if (content.length > THREAD_MESSAGE_MAX_LENGTH) {
+        return errAsync(
+          refused(`The message is longer than ${THREAD_MESSAGE_MAX_LENGTH} characters.`),
+        );
+      }
+      const targetId = threadIdOfTarget(input.target);
+      if (!targetId) return errAsync(notFound());
+
+      return ResultAsync.fromSafePromise(
+        deps.canRunnerActOnThread(input.runnerId, input.runnerOwnerId, input.fromThreadId),
+      )
+        .andThen((runs) =>
+          runs
+            ? loadThread(input.fromThreadId)
+            : errAsync<ThreadRow | null, ThreadMessageError>(
+                refused('This runner does not run the sending thread.'),
+              ),
+        )
+        .andThen((sender) =>
+          sender
+            ? loadThread(targetId).map((receiver) => ({ sender, receiver }))
+            : errAsync(refused('This runner does not run the sending thread.')),
+        )
+        .andThen(({ sender, receiver }) => {
+          // Another user's thread, shared or not, is not found.
+          if (!receiver || receiver.userId !== sender.userId) return errAsync(notFound());
+          const why = receiverRefusal(receiver, sender.id);
+          if (why) return errAsync(refused(why));
+          return limitRefusal(input, receiver.id).andThen((limit) =>
+            limit ? errAsync(refused(limit)) : okAsync({ sender, receiver }),
+          );
+        })
+        .andThen(({ sender, receiver }) =>
+          ResultAsync.fromSafePromise(deps.sandboxThreadOfRunner(input.runnerId)).andThen(
+            (bound) => {
+              const fromSandbox = bound !== null || sender.runtime === 'sandbox';
+              const direct = receiver.acceptsThreadMessages === 1 && !fromSandbox;
+              return deps.store
+                .insert({
+                  ownerId: sender.userId,
+                  fromThreadId: sender.id,
+                  toThreadId: receiver.id,
+                  content,
+                  chainDepth: Math.max(1, input.chainDepth),
+                  state: direct ? 'delivering' : 'held',
+                })
+                .mapErr((error): ThreadMessageError => error);
+            },
+          ),
+        );
+    },
+  };
+}
+
+export type ThreadMessageService = ReturnType<typeof createThreadMessageService>;

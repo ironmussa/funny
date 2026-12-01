@@ -14,16 +14,22 @@ import type {
 } from '@funny/shared/contracts/factory';
 import { err, errAsync, ok, okAsync } from 'neverthrow';
 
-import { createFactoryActionProvider } from '../../../services/factory/engine/factory-action-provider.js';
 import { MERGE_HOLD_REASONS } from '../../../services/factory/engine/factory-action-provider.js';
+import {
+  testProvider,
+  type StepTestHost,
+} from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import {
   READ_ONLY_SHELL_RULE,
   REVIEWER_DISALLOWED_TOOLS,
 } from '../../../services/factory/role-runner/index.js';
-import { NO_VERDICT_REASON } from '../../../services/factory/roles/factory-review.js';
+import {
+  NO_VERDICT_REASON,
+  reviewComment,
+} from '../../../services/factory/roles/factory-review.js';
 import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 
-type ProviderDeps = Parameters<typeof createFactoryActionProvider>[0];
+type ProviderDeps = StepTestHost;
 type PullRequestsPort = ProviderDeps['github']['pullRequests'];
 
 const PR = 'https://github.com/o/r/pull/12';
@@ -55,7 +61,7 @@ let commentError: string | null = null;
 
 function providerWith(pullRequests: Partial<PullRequestsPort>, over: Partial<ProviderDeps> = {}) {
   const risks: FactoryRisk[] = [];
-  const provider = createFactoryActionProvider({
+  const provider = testProvider({
     scope,
     threadIds: ['t-impl'],
     prUrl: PR,
@@ -410,6 +416,76 @@ describe('the review step', () => {
       output: 'pass',
       metadata: { verdict: 'fail', allowsMerge: true },
     });
+  });
+
+  // The `code-review` skill's two axes: Spec and Standards, each with a fresh context.
+  test('the prompt reviews on two axes, in sub-agents when the reviewer has them', async () => {
+    const { provider, bodies } = reviewing({ says: [[passOf(SHA_A)]] });
+    await provider.review!({});
+    const prompt = String(bodies[0]?.prompt);
+    expect(prompt).toContain('**Spec**: does the change do what the issue asks, correctly?');
+    expect(prompt).toContain(
+      "**Standards**: does the change follow this repository's written standards?",
+    );
+    expect(prompt).toContain('`CLAUDE.md` and `AGENTS.md`');
+    expect(prompt).toContain('- Feature Envy:');
+    expect(prompt).toContain('run the two axes as two sub-agents at once');
+    expect(prompt).toContain('Without such a tool, judge Spec first, then Standards.');
+    expect(prompt).toContain('"axis": "spec" | "standards"');
+  });
+
+  const standardsFailOf = (sha: string, rule?: string) => {
+    const finding: Record<string, string> = {
+      severity: 'high',
+      title: 'Duplicated retry logic',
+      path: 'src/a.ts',
+      axis: 'standards',
+    };
+    if (rule) finding.rule = rule;
+    return json({ sha, verdict: 'fail', findings: [finding] });
+  };
+
+  test('a code smell never blocks, whatever severity the reviewer gave it', async () => {
+    const { provider } = reviewing({ says: [[standardsFailOf(SHA_A)]] });
+    expect(await provider.review!({})).toMatchObject({
+      ok: true,
+      output: 'pass',
+      metadata: { verdict: 'fail', allowsMerge: true },
+    });
+  });
+
+  test('a written rule of the repository that is broken blocks, and the feedback cites it', async () => {
+    const rule = 'AGENTS.md: Prefer Effect for retry waits';
+    const { provider } = reviewing({ says: [[standardsFailOf(SHA_A, rule)]] });
+    const result = await provider.review!({});
+    expect(result).toMatchObject({ ok: true, output: 'fail', metadata: { allowsMerge: false } });
+    expect(String(result.metadata?.feedback)).toContain(
+      `- [high] src/a.ts: Duplicated retry logic (standards: ${rule})`,
+    );
+  });
+
+  test('the review comment shows the two axes apart, a smell marked as one', () => {
+    const comment = reviewComment({
+      sha: SHA_A,
+      verdict: 'fail',
+      reviewedAt: '2026-11-30T18:00:00.000Z',
+      findings: [
+        { severity: 'high', title: 'Negative numbers dropped', axis: 'spec' },
+        { severity: 'low', title: 'Retry duplicated', axis: 'standards' },
+        {
+          severity: 'high',
+          title: 'Raw throw in core',
+          axis: 'standards',
+          rule: 'CLAUDE.md: core returns Result',
+        },
+      ],
+    });
+    const spec = comment.indexOf('**Spec**');
+    const standards = comment.indexOf('**Standards**');
+    expect(spec).toBeGreaterThan(-1);
+    expect(standards).toBeGreaterThan(spec);
+    expect(comment).toContain('- **low**: Retry duplicated (smell)');
+    expect(comment).toContain('- **high**: Raw throw in core (CLAUDE.md: core returns Result)');
   });
 
   // The reviewer's checkout is not read once its verdict is stored (a new

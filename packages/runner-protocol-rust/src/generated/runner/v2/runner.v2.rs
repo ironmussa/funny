@@ -768,6 +768,21 @@ pub struct AutomationTrigger {
     #[prost(string, tag="2")]
     pub automation_id: ::prost::alloc::string::String,
 }
+/// thread-to-thread-messages: an agent in a thread sends a message to another
+/// thread of its owner. The server takes the sender and the owner from the
+/// thread's row; `target` is a thread id or a funny link, resolved on the server.
+/// `chain_depth` is how many thread-to-thread hops led to the sending turn, + 1.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SendToThread {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub target: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub content: ::prost::alloc::string::String,
+    #[prost(uint32, tag="4")]
+    pub chain_depth: u32,
+}
 /// Background activities (track-background-activities). The server takes the
 /// user and runner from the session, never from the payload.
 #[derive(Clone, PartialEq, ::prost::Message)]
@@ -820,7 +835,7 @@ pub struct OperationsRequest {
     pub session: ::core::option::Option<SessionContext>,
     #[prost(message, optional, tag="2")]
     pub metadata: ::core::option::Option<RequestMetadata>,
-    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98")]
+    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99")]
     pub operation: ::core::option::Option<operations_request::Operation>,
 }
 /// Nested message and enum types in `OperationsRequest`.
@@ -979,6 +994,8 @@ pub mod operations_request {
         AutomationDelete(super::AutomationDelete),
         #[prost(message, tag="98")]
         AutomationTrigger(super::AutomationTrigger),
+        #[prost(message, tag="99")]
+        SendToThread(super::SendToThread),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

@@ -13,6 +13,7 @@ import type {
   PermissionMode,
   ImageAttachment,
 } from '@funny/shared';
+import { threadAuthor, type ThreadMessageDelivery } from '@funny/shared/contracts/thread-messages';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
@@ -43,6 +44,7 @@ import type { RuntimeThreadUpdate } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
 import { resolveThreadCwd } from '../thread-context.js';
 import * as tm from '../thread-manager.js';
+import { startTurnChain, threadMessagePrompt } from '../thread-message-chain.js';
 import { wsBroker } from '../ws-broker.js';
 import {
   ThreadServiceError,
@@ -93,6 +95,13 @@ export interface SendMessageParams {
    * inserting a duplicate when it is still the thread's latest user message.
    */
   savedMessageId?: string;
+  /**
+   * A message another thread of the owner sent (thread-to-thread-messages),
+   * delivered by the server. It is saved as written by that thread, the agent
+   * reads who sent it, it waits in the queue while the agent works, and it is
+   * never a shell escape, a slash command or an answer to a pending question.
+   */
+  threadMessage?: ThreadMessageDelivery;
 }
 
 export interface SendMessageResult {
@@ -143,7 +152,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   const cwd = cwdResult.value;
   let params = await withStagedUploads(rawParams, rawParams.threadId, cwd);
 
-  const shellCommand = extractShellEscapeCommand(params.content);
+  const shellCommand = shellEscapeOf(params);
   if (shellCommand !== null) {
     return handleShellEscapeMessage(params, thread, cwd, shellCommand);
   }
@@ -153,7 +162,7 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   // validated the same way when written; ids of dynamic-catalog providers (pi, cursor, ...)
   // are not in the AgentModel union and are passed through unchanged by resolveModelId.
   const effectiveModel = (params.model || thread.model || DEFAULT_MODEL) as AgentModel;
-  const agentContent = await resolveSlashCommandContent(
+  const agentContent = await agentContentFor(
     params,
     thread,
     cwd,
@@ -182,7 +191,8 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
 
   if (willQueue) {
     return enqueueFollowUp(params, thread, {
-      content: augmentedContent,
+      // A thread message is queued as written: the drain adds who sent it.
+      content: asWritten(params, augmentedContent),
       provider: effectiveProvider,
       model: effectiveModel,
       permissionMode: effectivePermission,
@@ -196,16 +206,12 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   // message already exists via hasDraftMessage=true.
   await persistFollowUpMessage(params, {
     hasDraftMessage,
-    content: persistedContent,
+    content: asWritten(params, persistedContent),
     model: effectiveModel,
     permissionMode: effectivePermission,
   });
   hasDraftMessage = true;
-  effectivePermission = await resolvePendingInteractiveToolCall(
-    params,
-    thread,
-    effectivePermission,
-  );
+  effectivePermission = await prepareTurn(params, thread, effectivePermission, steer);
 
   // Default interrupt behavior — start agent (throws on failure)
   log.info('sendMessage: calling startAgent', {
@@ -244,6 +250,53 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   });
 
   return { ok: true };
+}
+
+// ── A message from another thread (thread-to-thread-messages) ─────────────
+
+/** A `!cmd` shell escape to run, never for a message another thread sent. */
+function shellEscapeOf(params: SendMessageParams): string | null {
+  return params.threadMessage ? null : extractShellEscapeCommand(params.content);
+}
+
+/**
+ * What the agent reads: a thread message prefixed with who sent it (never a
+ * slash command), any other message with its slash command resolved.
+ */
+function agentContentFor(
+  params: SendMessageParams,
+  thread: SendThread,
+  cwd: string,
+  provider: AgentProvider,
+  model: AgentModel,
+): Promise<string> {
+  if (params.threadMessage) {
+    return Promise.resolve(threadMessagePrompt(params.threadMessage, params.content));
+  }
+  return resolveSlashCommandContent(params, thread, cwd, provider, model);
+}
+
+/** A thread message is saved and queued as its sender wrote it. */
+function asWritten(params: SendMessageParams, content: string): string {
+  return params.threadMessage ? params.content : content;
+}
+
+/**
+ * Before the turn starts: another thread's message never answers the agent's
+ * pending question, and the turn records how deep a chain of thread messages
+ * started it (a steer joins the running turn, which keeps its own).
+ */
+async function prepareTurn(
+  params: SendMessageParams,
+  thread: SendThread,
+  permissionMode: PermissionMode,
+  steer: boolean,
+): Promise<PermissionMode> {
+  const effective = params.threadMessage
+    ? permissionMode
+    : await resolvePendingInteractiveToolCall(params, thread, permissionMode);
+  if (!steer) startTurnChain(params.threadId, params.threadMessage ?? null);
+  return effective;
 }
 
 /**
@@ -510,6 +563,12 @@ function decideFollowUpDelivery(
   const avoidInterrupt = turnInFlight && isHeavyThinking(effectiveProvider, params.effort);
   if (avoidInterrupt) logQueuedToAvoidInterrupt(params, followUpMode);
 
+  // A message from another thread waits while the agent is running at all,
+  // waiting on a question included: it neither cuts a turn nor answers one.
+  if (params.threadMessage && isAgentRunning(params.threadId)) {
+    return { willQueue: true, steer: false };
+  }
+
   const willQueue =
     turnInFlight && (followUpMode === 'queue' || !!params.forceQueue || avoidInterrupt);
 
@@ -590,6 +649,7 @@ async function enqueueFollowUp(
     allowedTools: jsonOrUndefined(params.allowedTools),
     disallowedTools: jsonOrUndefined(params.disallowedTools),
     fileReferences: jsonOrUndefined(params.fileReferences),
+    threadMessage: jsonOrUndefined(params.threadMessage),
   });
 
   const qCount = await broadcastQueueUpdate(params.threadId, thread.userId);
@@ -611,6 +671,18 @@ async function persistFollowUpMessage(
   },
 ): Promise<void> {
   const images = params.images?.length ? JSON.stringify(params.images) : null;
+  // A thread message is its own message, never a draft's text, and written by its thread.
+  if (params.threadMessage) {
+    await tm.insertMessage({
+      threadId: params.threadId,
+      role: 'user',
+      content: msg.content,
+      model: msg.model,
+      permissionMode: msg.permissionMode,
+      author: threadAuthor(params.threadMessage.fromThreadId),
+    });
+    return;
+  }
   if (msg.hasDraftMessage) {
     const { messages: draftMsgs } = await tm.getThreadMessages({
       threadId: params.threadId,

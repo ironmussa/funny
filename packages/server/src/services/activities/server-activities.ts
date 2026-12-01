@@ -261,7 +261,34 @@ export function createServerActivities(deps: ServerActivityDeps = {}) {
     }
   }
 
-  return { beginServerActivity, trackServerActivity, recordServerActivity };
+  /**
+   * Writes to a running activity by its id, after the handle that began it is
+   * gone (a kind that waits on a person and outlives the process, like
+   * `thread.message`). Each write resolves once it has landed or been logged.
+   */
+  function resumeServerActivity(id: string) {
+    const write = (patch: Parameters<Repo['update']>[1]) =>
+      guarded('update', id, async () => {
+        if (await repo().update(id, patch, null)) await broadcastRow(id);
+      });
+    return {
+      step: (label: string) => write({ status: 'running', step: clip(label, ACTIVITY_STEP_MAX) }),
+      succeed: (step?: string) =>
+        write({
+          status: 'succeeded',
+          ...(step && { step: clip(step, ACTIVITY_STEP_MAX) }),
+          endedAt: new Date().toISOString(),
+        }),
+      fail: (error: string) =>
+        write({
+          status: 'failed',
+          error: clip(error, ACTIVITY_ERROR_MAX) || 'Failed',
+          endedAt: new Date().toISOString(),
+        }),
+    };
+  }
+
+  return { beginServerActivity, trackServerActivity, recordServerActivity, resumeServerActivity };
 }
 
 export type ServerActivities = ReturnType<typeof createServerActivities>;

@@ -31,6 +31,7 @@ import {
   createThreadAccess,
   threadAccessMiddlewareFrom,
 } from '../middleware/thread-access.js';
+import { refuseForgedThreadMessage } from '../middleware/thread-message-guard.js';
 import {
   composeCreateThread,
   composeForkThread,
@@ -433,7 +434,15 @@ export async function noteFactoryOwnerFollowUp(c: Context<ServerEnv>, next: Next
 // whose grant level is `steer`. This is one of only two runner-bound actions a
 // non-owner may reach; the gate runs BEFORE proxyToRunner so a `view` sharee /
 // non-sharee gets 404 here instead of crossing runner isolation.
-threadRoutes.post('/:id/message', requireThreadSteer, noteFactoryOwnerFollowUp, proxyToRunner);
+// `refuseForgedThreadMessage`: only the server's own delivery says a message
+// comes from another thread (thread-to-thread-messages), and it does not use this route.
+threadRoutes.post(
+  '/:id/message',
+  requireThreadSteer,
+  refuseForgedThreadMessage,
+  noteFactoryOwnerFollowUp,
+  proxyToRunner,
+);
 
 // A follow-up on a sandbox thread whose setup failed: provision a new sandbox
 // for it and start the agent there (thread-sandboxes). Owner only.

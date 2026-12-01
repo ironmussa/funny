@@ -56,7 +56,7 @@ Both use cases share the registry and routing-cache ports, the `__default__` byp
 
 ### Runner data operations (`@funny/shared/runner-data-operations`)
 
-A runner has no database: it asks the server for every read and write through 76 **data
+A runner has no database: it asks the server for every read and write through 77 **data
 operations** (`data:get_thread`, `data:insert_message`, …) on the gRPC `operations` stream. Each one
 is declared once, as an entry of the catalog in `packages/shared/src/runner-data-operations/` (one
 file per group: threads, messages, permissions, projects, queue, profile, watchers and jobs,

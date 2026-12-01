@@ -4,27 +4,23 @@
  * @domain type: adapter
  * @domain layer: application
  *
- * What every part of the factory's `ActionProvider` shares: the run's deps,
- * its mutable progress (`ProviderState`), its counters and its pull request.
+ * What every part of the factory's `ActionProvider` shares: the run's scope,
+ * its mutable progress (`ProviderState`), its counters and the flow's settings.
+ * What a part reaches outside the provider comes from its step capabilities.
  */
 
 import { EMPTY_FACTORY_RUN_METRICS, type FactoryRunMetrics } from '@funny/shared/contracts/factory';
+import type { IntegrateConfig } from '@funny/workflows';
 
 import { metric } from '../../../../lib/telemetry.js';
-import { type WaitCiOptions, prNumberOf, type FactoryPullRequestRef } from '../../github/index.js';
-import {
-  runReaderOf,
-  type ClassifiedHead,
-  type FactoryActionProviderDeps,
-  type FactoryRunScope,
-  type HeldProof,
-} from './shared.js';
+import type { WaitCiOptions } from '../../github/index.js';
+import type { StepCapabilities } from '../factory-step-capabilities/index.js';
+import type { ClassifiedHead, FactoryRunScope, HeldProof } from './shared.js';
 
 /** What one execution of a run's flow learns and changes as its steps act. */
 interface ProviderState {
   /** Agent steps called so far (the legacy replay numbers them by call order). */
   agentSteps: number;
-  prUrl: string | null;
   /** Set while the run's next agent thread was being started when it was interrupted. */
   pendingLaunch: string | null;
   metrics: FactoryRunMetrics;
@@ -47,34 +43,37 @@ interface ProviderState {
   lastWaitCi: WaitCiOptions;
 }
 
-/** The enabler's read of the repository: the App token capped by their access. */
-interface RepoReader {
-  repo: string;
-  ownerId: string;
-  projectId: string;
+/** What the run's flow sets for its steps. */
+export interface FlowSettings {
+  /** `.funny/integrate.yaml` as the flow was loaded with it: what `integrate` regenerates and checks. */
+  integrate: IntegrateConfig;
+  /** The flow has an `integrate` step: a conflict `merge` sends back goes to it first. */
+  integrates: boolean;
 }
 
-/** The run's deps, progress and the helpers every step uses. */
+/** The run's scope, progress and the helpers every step uses. */
 export interface ActionCore {
-  deps: FactoryActionProviderDeps;
   scope: FactoryRunScope;
   /** The run's agent threads, in step order (the display list). */
   threadIds: string[];
   state: ProviderState;
   /** Add to the run's counters and store them with the run. */
   count(next: FactoryRunMetrics | null, attributes: Record<string, string>): Promise<void>;
-  /** The run's pull request, once it has one. */
-  pullRequest(): FactoryPullRequestRef | null;
-  reader: RepoReader;
+  /** Aborts when the run is stopped. */
+  signal: AbortSignal;
+  flow: FlowSettings;
 }
 
-export function createActionCore(deps: FactoryActionProviderDeps): ActionCore {
-  const { scope } = deps;
+export function createActionCore(
+  caps: Pick<StepCapabilities, 'record'>,
+  input: { signal: AbortSignal; flow: FlowSettings },
+): ActionCore {
+  const { record } = caps;
+  const { scope, stored } = record;
   const state: ProviderState = {
     agentSteps: 0,
-    prUrl: deps.prUrl,
-    pendingLaunch: deps.launchStartedAt,
-    metrics: { ...EMPTY_FACTORY_RUN_METRICS, ...deps.metrics },
+    pendingLaunch: stored.launchStartedAt,
+    metrics: { ...EMPTY_FACTORY_RUN_METRICS, ...stored.metrics },
     lastProof: null,
     classified: null,
     atMerge: false,
@@ -88,28 +87,15 @@ export function createActionCore(deps: FactoryActionProviderDeps): ActionCore {
       type: 'sum',
       attributes: { ...attributes, repo: scope.repo },
     });
-    await deps.record({ metrics: state.metrics });
+    await record.write({ metrics: state.metrics });
   }
 
-  const pullRequest = (): FactoryPullRequestRef | null => {
-    const number = prNumberOf(state.prUrl);
-    if (number === null) return null;
-    return {
-      repo: scope.repo,
-      number,
-      branch: scope.branch,
-      userId: scope.userId,
-      projectId: scope.projectId,
-    };
-  };
-
   return {
-    deps,
     scope,
-    threadIds: [...deps.threadIds],
+    threadIds: [...stored.threadIds],
     state,
     count,
-    pullRequest,
-    reader: runReaderOf(scope),
+    signal: input.signal,
+    flow: input.flow,
   };
 }

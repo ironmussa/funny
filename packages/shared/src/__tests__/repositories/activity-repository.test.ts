@@ -212,6 +212,22 @@ describe('origin, effects and instant activities (track-funny-actions)', () => {
     expect((await repo.getById('server'))?.status).toBe('interrupted');
     expect((await repo.getById('runner'))?.status).toBe('running');
   });
+
+  test('server start leaves a thread message waiting on its owner running', async () => {
+    await repo.insert({
+      id: 'message',
+      userId: 'user-1',
+      runnerId: null,
+      kind: 'thread.message',
+      projectId: null,
+      threadId: 'b',
+      title: 'Message from A to B',
+      input: { fromThreadId: 'a', toThreadId: 'b' },
+      startedAt: new Date().toISOString(),
+    });
+    expect(await repo.interruptServerActivities()).toEqual([]);
+    expect((await repo.getById('message'))?.status).toBe('running');
+  });
 });
 
 describe('undo snapshot reference (track-user-and-scheduled-actions)', () => {

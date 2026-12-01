@@ -1,4 +1,5 @@
 import { AUTO_RESUME_MESSAGE_AUTHOR, type ThreadEvent } from '@funny/shared';
+import { threadOfAuthor } from '@funny/shared/contracts/thread-messages';
 import { type ComponentProps, useContext, useMemo } from 'react';
 
 import { getItemKey, type RenderItem, type ToolItem } from '@/lib/render-items';
@@ -13,6 +14,7 @@ import { AutoResumeMarker } from './AutoResumeMarker';
 import { ChangedFilesSummary } from './ChangedFilesSummary';
 import { CompactionEventCard } from './CompactionEventCard';
 import { FactoryTimelineCardView } from './FactoryTimelineCards';
+import { FromThreadChip } from './FromThreadChip';
 import { FrozenViewerContext } from './frozen-message-context';
 import { FrozenMessage } from './FrozenMessage';
 import { GitEventCard } from './GitEventCard';
@@ -232,6 +234,16 @@ function UserMessageOrResume({
 }: ComponentProps<typeof UserMessageCard> & { author?: string; resumeTestId: string }) {
   if (author === AUTO_RESUME_MESSAGE_AUTHOR) {
     return <AutoResumeMarker data-testid={resumeTestId} timestamp={props.timestamp} />;
+  }
+  // Delivered from another of the owner's threads: say which, not the owner.
+  const fromThread = threadOfAuthor(author);
+  if (fromThread) {
+    return (
+      <div className="flex flex-col gap-1">
+        <FromThreadChip threadId={fromThread} />
+        <UserMessageCard {...props} />
+      </div>
+    );
   }
   return <UserMessageCard {...props} />;
 }

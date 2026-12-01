@@ -10,10 +10,10 @@ import type { SpawnAgentOpts } from '@funny/workflows/compiler';
 import { ok, okAsync } from 'neverthrow';
 
 import {
-  createFactoryActionProvider,
   type StepAgentBody,
   type StepOptionsEntry,
 } from '../../../services/factory/engine/factory-action-provider.js';
+import { testProvider } from '../../../services/factory/engine/factory-step-capabilities/testing.js';
 import type { StepOverrides } from '../../../services/factory/flow/factory-step-options.js';
 
 const scope = {
@@ -39,7 +39,7 @@ function harness(h: Harness = {}) {
   const followUps: Array<{ threadId: string; content: string; options?: StepAgentBody }> = [];
   const recorded: StepOptionsEntry[] = [];
   let next = 0;
-  const provider = createFactoryActionProvider({
+  const provider = testProvider({
     scope,
     threadIds: h.threadIds ?? [],
     prUrl: null,

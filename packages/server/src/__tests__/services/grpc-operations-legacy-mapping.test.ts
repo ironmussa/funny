@@ -106,6 +106,18 @@ describe('operations handler legacy request mapping', () => {
     });
   });
 
+  test('a message to another thread carries the sender, the target, the text and the depth, and no user', async () => {
+    expect(
+      await mapKind('sendToThread', { threadId: 't1', target: 'b1', content: 'hi', chainDepth: 2 }),
+    ).toEqual({
+      type: 'data:send_to_thread',
+      threadId: 't1',
+      target: 'b1',
+      content: 'hi',
+      chainDepth: 2,
+    });
+  });
+
   test('restores proto3 defaults for sparse values', async () => {
     expect(await mapKind('getThreadMessages', { threadId: 't1' })).toEqual({
       type: 'data:get_thread_messages',

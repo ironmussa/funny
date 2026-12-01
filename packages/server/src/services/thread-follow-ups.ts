@@ -1,0 +1,59 @@
+/**
+ * @domain subdomain: Thread Management
+ * @domain subdomain-type: core
+ * @domain type: adapter
+ * @domain layer: infrastructure
+ *
+ * A follow-up the server sends to a thread on its owner's behalf: the issue
+ * factory's later steps, and messages from another thread
+ * (thread-to-thread-messages). It goes to the thread's runner through
+ * `sendToThreadRunner` (never another user's runner) as the runner's
+ * `POST /api/threads/:id/message`, and wakes a sandbox stopped while idle once.
+ */
+
+import { err, type Result } from 'neverthrow';
+
+import type { RunnerPorts } from './runner-thread-launcher.js';
+import { sendToThreadRunner } from './thread-runner-requests.js';
+import type { SandboxWaker } from './thread-sandboxes/sandbox-lifecycle.js';
+
+export interface FollowUpError {
+  message: string;
+  /** The runner received the follow-up and refused it (as opposed to not being reached). */
+  answered: boolean;
+}
+
+/**
+ * POST `body` as a follow-up to `threadId`, signed as `userId`. A sandbox that
+ * is asleep is woken once with `waker` and the follow-up sent again.
+ */
+export async function postThreadFollowUp<Body extends { content: string }>(
+  ports: RunnerPorts,
+  userId: string,
+  threadId: string,
+  body: Body,
+  waker: SandboxWaker | null,
+): Promise<Result<void, FollowUpError>> {
+  const path = `/api/threads/${threadId}/message`;
+  const post = async () =>
+    (await sendToThreadRunner(ports, userId, { method: 'POST', path, body }))
+      .map(() => undefined)
+      .mapErr((e) => ({
+        message: e.message,
+        answered: e.answered,
+        sandboxAsleep: e.sandboxAsleep,
+      }));
+  const sent = await post();
+  if (sent.isOk() || !sent.error.sandboxAsleep) {
+    return sent.mapErr(({ message, answered }) => ({ message, answered }));
+  }
+  if (!waker) return err({ message: sent.error.message, answered: false });
+  const woken = await waker.wake(threadId, userId);
+  if (woken.isErr()) {
+    return err({
+      message: `the sandbox could not be woken: ${woken.error.message}`,
+      answered: false,
+    });
+  }
+  return (await post()).mapErr(({ message, answered }) => ({ message, answered }));
+}

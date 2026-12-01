@@ -15,7 +15,11 @@
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { isActivityOrigin, parseActivityEffects } from '../activities/kinds.js';
+import {
+  isActivityOrigin,
+  KINDS_SURVIVING_RESTART,
+  parseActivityEffects,
+} from '../activities/kinds.js';
 import { ACTIVITY_STATUS_WRITTEN_FROM } from '../activity-machine.js';
 import { parseStoredJson } from '../json-validation.js';
 import type { Activity, ActivityEffect, ActivityResultRef, ActivityStatus } from '../types.js';
@@ -262,6 +266,7 @@ export function createActivityRepository(deps: ActivityRepositoryDeps) {
           and(
             isNull(table.runnerId),
             inArray(table.status, [...ACTIVITY_STATUS_WRITTEN_FROM.interrupted]),
+            notInArray(table.kind, [...KINDS_SURVIVING_RESTART]),
           ),
         )
         .returning(),

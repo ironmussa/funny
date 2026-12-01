@@ -1,7 +1,13 @@
 import { z } from 'zod';
 
 import type { JsonValue } from '../json.js';
-import { defineDataOperation, returns, type DataAck, type Row } from './define.js';
+import {
+  defineDataOperation,
+  returns,
+  type AgentToolAnswer,
+  type DataAck,
+  type Row,
+} from './define.js';
 import {
   id,
   noFields,
@@ -219,5 +225,42 @@ export const THREAD_OPERATIONS = [
     output: returns<{ type: 'data:delete_messages_after_response'; deletedCount: number }>(),
     toWire: sendPayload,
     fromWire: readAsThreadPayload,
+  }),
+  // A message to another thread of the owner (thread-to-thread-messages). The
+  // sender is `threadId`; the service checks the runner runs it and that the
+  // target (a thread id or a funny link) is another thread of its owner.
+  defineDataOperation({
+    name: 'data:send_to_thread',
+    kind: 'sendToThread',
+    scope: 'refs',
+    sandbox: 'allowed',
+    persistent: false,
+    // An empty target or text is refused by the service, with an answer the
+    // agent reads. `chainDepth` is absent when proto3 dropped a zero.
+    input: z.object({
+      threadId: id,
+      target: text,
+      content: text,
+      chainDepth: optionalCount,
+    }),
+    output:
+      returns<
+        AgentToolAnswer<
+          'data:send_to_thread_response',
+          { id: string; state: string; toThreadId: string }
+        >
+      >(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      target: input.target,
+      content: input.content,
+      chainDepth: input.chainDepth,
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      target: value.target,
+      content: value.content,
+      chainDepth: value.chainDepth,
+    }),
   }),
 ] as const;

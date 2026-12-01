@@ -10,8 +10,11 @@
 
 import type { ConcurrencyGate } from '@funny/pipelines';
 import { errorMessage } from '@funny/shared/errors';
+import { and, eq } from 'drizzle-orm';
 import { type Result } from 'neverthrow';
 
+import { db } from '../../../db/index.js';
+import { projectSandboxSettings } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import type { CreationPayload } from '../../../modules/threads/index.js';
 import { type ServerActivities } from '../../activities/server-activities.js';
@@ -137,36 +140,80 @@ export interface FactoryWatcherDeps {
   now?: () => Date;
 }
 
-export let deps: FactoryWatcherDeps | null = null;
-export let runs: ReturnType<typeof createFactoryRunsRepository> | null = null;
-export let flows: ReturnType<typeof createFactoryFlowRuns> | null = null;
 /** The proof service of a thread, as the enabler (the watcher's, or the test's). */
-export let proofs: NonNullable<FactoryWatcherDeps['proof']> | null = null;
+export type FactoryProofService = NonNullable<FactoryWatcherDeps['proof']>;
 
-/** What the watcher acts through while it runs (null: it is stopped). */
-interface WatcherState {
-  deps: FactoryWatcherDeps | null;
-  runs: ReturnType<typeof createFactoryRunsRepository> | null;
-  flows: ReturnType<typeof createFactoryFlowRuns> | null;
-  proofs: NonNullable<FactoryWatcherDeps['proof']> | null;
-}
-
-/** Set (or, with nulls, clear) the given parts of the watcher's state. */
-export function setWatcherState(next: Partial<WatcherState>): void {
-  if ('deps' in next) deps = next.deps ?? null;
-  if ('runs' in next) runs = next.runs ?? null;
-  if ('flows' in next) flows = next.flows ?? null;
-  if ('proofs' in next) proofs = next.proofs ?? null;
+/**
+ * What a running watcher acts through, and what it keeps while it runs: one
+ * per `startFactoryWatcher`, dropped by `stopFactoryWatcher`. The watcher's
+ * parts take it as an argument; nothing reads it from module state.
+ */
+export interface FactoryWatcherContext {
+  deps: FactoryWatcherDeps;
+  runs: ReturnType<typeof createFactoryRunsRepository>;
+  /** Set right after the context is made: the flows' callbacks need the context. */
+  flows: ReturnType<typeof createFactoryFlowRuns>;
+  proofs: FactoryProofService;
+  /** Each scheduled factory's poll. */
+  jobs: Map<string, FactoryPoll>;
+  /** Factories with a tick in progress: a slow tick is never overlapped by the next one. */
+  busy: Set<string>;
+  /** Last reason written per factory, so a steady state writes nothing each tick. */
+  blockedReasons: Map<string, string | null>;
+  /** Parked runs whose moved head is being proved, by run id. */
+  reproving: Map<string, AbortController>;
+  /**
+   * Set by `stopFactoryWatcher`: a tick still running finds the watcher
+   * stopped and acts no further (it used to find its dependencies gone).
+   */
+  stopped: boolean;
 }
 
 /** The thread modes phase 2 can launch. */
 export type LaunchMode = FactoryThreadMode;
 
-/** Last reason written per factory, so a steady state writes nothing each tick. */
-export const blockedReasons = new Map<string, string | null>();
+/** Where a factory's runs execute now, or why they cannot. */
+export type FactoryTarget = { mode: LaunchMode; repo: string } | { reason: string };
+
+/**
+ * What the factory's run control, queue and flow setup act through: the
+ * running watcher's ports and controls (openspec factory-admission-decision,
+ * D8). Each answers as "not running" when no watcher runs in this process.
+ */
+export interface FactoryEngine {
+  /** The GitHub side the watcher reads through. */
+  github(): FactoryGithubPort | null;
+  /** The runner ports the watcher acts through. */
+  runnerPorts(): RunnerPorts | null;
+  /** Where the watcher tells the enabler's browsers about changed threads. */
+  browserEvents(): BrowserEventsPort | undefined;
+  /** Stop driving a run's flow in this process (the run was stopped). */
+  stopFlow(runId: string): void;
+  /**
+   * Look at a factory now instead of at its next poll, scheduling it if it was
+   * not polled (a paused factory whose run was retried or taken over).
+   */
+  poke(factoryId: string): Promise<void>;
+  /**
+   * A member splits `run`, parked because its issue is too large: open the
+   * parts triage proposed as issues, as the enabler. The issues opened, or why
+   * nothing was.
+   */
+  splitParked(run: FactoryRunView): Promise<Result<number[], string>>;
+  /**
+   * Where a factory's runs would execute right now, checked live (a send must
+   * not trust a `blockedReason` up to a poll old). Null when no watcher runs.
+   */
+  checkTarget(factory: WatchedFactory): Promise<FactoryTarget | null>;
+}
 
 /** Record why the factory cannot make progress (null: it can), when it changed. */
-export async function reportBlocked(factoryId: string, reason: string | null): Promise<void> {
+export async function reportBlocked(
+  w: Pick<FactoryWatcherContext, 'blockedReasons'>,
+  factoryId: string,
+  reason: string | null,
+): Promise<void> {
+  const { blockedReasons } = w;
   if (blockedReasons.has(factoryId) && blockedReasons.get(factoryId) === reason) return;
   blockedReasons.set(factoryId, reason);
   await setFactoryBlocked(factoryId, reason).catch((cause: unknown) =>
@@ -198,11 +245,12 @@ export function cleanupMergedFor(
  * comment. Best effort: a failure is logged, and the run stays merged.
  */
 async function closeLaneIssue(
+  deps: FactoryWatcherDeps,
   factory: WatchedFactory,
   repo: string,
   run: Pick<FactoryRunView, 'id' | 'lane' | 'baseBranch'> & { issueNumber: number },
 ): Promise<void> {
-  if (!deps || !run.lane || !run.baseBranch || !deps.github.closeIssue) return;
+  if (!run.lane || !run.baseBranch || !deps.github.closeIssue) return;
   const github = deps.github;
   const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
   const issue = await github.getIssue(reader, run.issueNumber);
@@ -239,17 +287,17 @@ async function closeLaneIssue(
  * factory's enabler on `repo`. Best effort: it logs and never throws.
  */
 export async function closeSupersededFor(
+  w: Pick<FactoryWatcherContext, 'deps' | 'runs'>,
   factory: WatchedFactory,
   repo: string,
   runId: string,
 ): Promise<void> {
-  if (!deps || !runs) return;
-  const github = deps.github;
-  const repository = runs;
+  const github = w.deps.github;
+  const repository = w.runs;
   try {
     const merged = (await repository.get(runId)).unwrapOr(null);
     if (!merged || merged.state !== 'merged' || merged.issueNumber === null) return;
-    await closeLaneIssue(factory, repo, { ...merged, issueNumber: merged.issueNumber });
+    await closeLaneIssue(w.deps, factory, repo, { ...merged, issueNumber: merged.issueNumber });
     const all = await repository.list(merged.factoryId);
     if (all.isErr()) return;
     const outcomes = await closeSupersededPullRequests(
@@ -289,4 +337,22 @@ export function launchFor(d: FactoryWatcherDeps) {
     }
     return (d.launch ?? startThreadOnRunner)(input, d.ports);
   };
+}
+
+/** The enabler's configured runtime for the project, or local when none is set. */
+export async function defaultResolveRuntime(
+  userId: string,
+  projectId: string,
+): Promise<ThreadRuntimeMode> {
+  const [row] = await db
+    .select({ mode: projectSandboxSettings.mode })
+    .from(projectSandboxSettings)
+    .where(
+      and(
+        eq(projectSandboxSettings.projectId, projectId),
+        eq(projectSandboxSettings.userId, userId),
+      ),
+    );
+  // SAFETY: project_sandbox_settings.mode is written only by project-sandbox-settings.ts, from ThreadRuntimeMode values.
+  return (row?.mode as ThreadRuntimeMode) ?? 'local';
 }

@@ -27,6 +27,7 @@ import { threads } from '../../../db/schema.js';
 import { log } from '../../../lib/logger.js';
 import type { BrowserEvent } from '../../runner-ports.js';
 import type { RunnerPorts } from '../../runner-thread-launcher.js';
+import { postThreadFollowUp } from '../../thread-follow-ups.js';
 import { sendToThreadRunner, type ThreadRunnerError } from '../../thread-runner-requests.js';
 import { sandboxWaker } from '../../thread-sandboxes/sandbox-lifecycle.js';
 import {
@@ -57,7 +58,7 @@ async function postToThread(
   ports: RunnerPorts,
   userId: string,
   path: string,
-  body: FollowUpMessageBody | null,
+  body: null,
 ): Promise<Result<void, ThreadRunnerError>> {
   return (await sendToThreadRunner(ports, userId, { method: 'POST', path, body })).map(
     () => undefined,
@@ -204,17 +205,12 @@ export async function sendFactoryFollowUp(
     .from(threads)
     .where(and(eq(threads.id, threadId), eq(threads.userId, userId)));
   if (!thread) return err('the thread no longer exists');
-  const path = `/api/threads/${threadId}/message`;
   const message: FollowUpMessageBody = { ...options, content };
   if (expectedBranch) message.expectedBranch = expectedBranch;
-  const sent = await postToThread(ports, userId, path, message);
-  if (sent.isOk() || !sent.error.sandboxAsleep) return sent.mapErr((e) => e.message);
-  // The run waited (e.g. on CI) long enough for its sandbox to sleep: wake it once.
-  const waker = sandboxWaker();
-  if (!waker) return err(sent.error.message);
-  const woken = await waker.wake(threadId, userId);
-  if (woken.isErr()) return err(`the sandbox could not be woken: ${woken.error.message}`);
-  return (await postToThread(ports, userId, path, message)).mapErr((e) => e.message);
+  // The run may wait (e.g. on CI) long enough for its sandbox to sleep: it is woken once.
+  return (await postThreadFollowUp(ports, userId, threadId, message, sandboxWaker())).mapErr(
+    (e) => e.message,
+  );
 }
 
 /**

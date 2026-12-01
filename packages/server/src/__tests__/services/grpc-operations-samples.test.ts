@@ -52,6 +52,7 @@ const EMPTY_STRINGS_RESTORED: ReadonlyArray<readonly [string, number, string, st
   ['data:find_tool_call', 1, 'payload', 'input'],
   ['data:update_tool_call_output', 1, 'payload', 'output'],
   ['data:update_queued_message', 1, 'content'],
+  ['data:send_to_thread', 1, 'content'],
 ];
 
 /** The request the executor gets for sample `index` of `name`. */
@@ -145,8 +146,8 @@ function overTheWire(kind: string, value: JsonObject): unknown {
 }
 
 describe('server data operation samples', () => {
-  test('there is a sample for each of the 76 operations', () => {
-    expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(76);
+  test('there is a sample for each of the 77 operations', () => {
+    expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(77);
   });
 
   for (const [name, samples] of Object.entries(DATA_OPERATION_SAMPLES)) {

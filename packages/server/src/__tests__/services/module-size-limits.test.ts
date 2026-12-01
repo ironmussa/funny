@@ -122,6 +122,7 @@ const SPLIT_OUT = [
     'services/factory/*/{factory-action-provider,factory-flow-runs,factory-runs,factory-watcher,factory-batch-leader,factory-pull-requests,factory-queue,factory-sentinel}-*.ts',
   ).scanSync(SRC),
   ...new Bun.Glob('services/factory/engine/factory-action-provider/*.ts').scanSync(SRC),
+  ...new Bun.Glob('services/factory/engine/factory-step-capabilities/*.ts').scanSync(SRC),
   ...new Bun.Glob('services/thread-sandboxes/thread-sandbox-service-*.ts').scanSync(SRC),
   ...new Bun.Glob('trpc/ports/factory-port-*.ts').scanSync(SRC),
 ];

@@ -24,6 +24,8 @@
  *   namespace is the sandbox's own. A socket missing from that list would be a
  *   way out: this mode is weaker, and the runner says when it uses it.
  *
+ * Built-in sub-agents (`READ_ONLY_SUBAGENT_TOOLS`) run in the same process,
+ * so their tool calls pass the same check and their Bash the same sandbox.
  * Every other tool than `READ_ONLY_AGENT_TOOLS` is denied before any saved
  * permission rule is read, and project settings are not loaded (the checkout's
  * `.claude/settings.json` is the change's author's, and its hooks would run
@@ -34,7 +36,11 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import type { Options, Settings } from '@anthropic-ai/claude-agent-sdk';
 import type { JsonObject } from '@funny/shared/json';
-import { READ_ONLY_AGENT_TOOLS } from '@funny/shared/models';
+import {
+  READ_ONLY_AGENT_TOOLS,
+  READ_ONLY_SUBAGENT_TOOLS,
+  READ_ONLY_SUBAGENT_TYPES,
+} from '@funny/shared/models';
 
 import { execute } from '../git/process.js';
 import { isJsonPayloadObject } from './json-payload.js';
@@ -218,6 +224,26 @@ export function withSettingsHooksOff(settings: Options['settings']): Settings {
 }
 
 const ALLOWED = new Set(READ_ONLY_AGENT_TOOLS);
+const SUBAGENT_TOOLS = new Set(READ_ONLY_SUBAGENT_TOOLS);
+const SUBAGENT_TYPES = new Set(READ_ONLY_SUBAGENT_TYPES);
+
+/**
+ * Why a read-only agent may not start this sub-agent, or null. A sub-agent's
+ * own tool calls come back through `readOnlyDenial`; what is checked here is
+ * that it is a built-in one (a user's or a checkout's agent definition brings
+ * its own prompt and configuration) and that it runs in the foreground (the
+ * turn does not end with it still running).
+ */
+function subagentDenial(input: JsonObject): string | null {
+  const type = text(input, 'subagent_type') ?? 'general-purpose';
+  if (!SUBAGENT_TYPES.has(type)) {
+    return `This thread may only read: the sub-agent ${type} is not available. Use ${READ_ONLY_SUBAGENT_TYPES.join(' or ')}.`;
+  }
+  if (input.run_in_background === true) {
+    return 'This thread may only read: run its sub-agents in the foreground.';
+  }
+  return null;
+}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
@@ -275,6 +301,9 @@ export function readOnlyDenial(
   /** The checkout first, then any other folder its reading tools may read (role inputs). */
   roots: readonly string[],
 ): string | null {
+  if (SUBAGENT_TOOLS.has(toolName)) {
+    return subagentDenial(isJsonPayloadObject(toolInput) ? toolInput : {});
+  }
   if (!ALLOWED.has(toolName)) {
     return `This thread may only read: ${toolName} is not available. Use ${READ_ONLY_AGENT_TOOLS.join(', ')}.`;
   }

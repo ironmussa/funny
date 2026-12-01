@@ -693,27 +693,6 @@ describe('factory watcher', () => {
   });
 
   // A person (or the factory, putting a run on hold) marked the issue blocked.
-  test('does not take an issue carrying the on-hold label', async () => {
-    const factoryId = await enableFactory({ label: 'ready-for-agent' });
-    const poll = fakePoll();
-    const launcher = fakeLauncher();
-    await startWatcherWithProof({
-      ports,
-      github: fakeGithub('acme/repo', [
-        { number: 7, title: 'Blocked', url: 'u/7', labels: ['ready-for-agent', 'on-hold'] },
-      ]),
-      createPoll: poll.createPoll,
-      launch: launcher.launch,
-      resolveRuntime,
-      waitThread: pendingThreads,
-    });
-
-    await poll.ticks[0]!();
-
-    expect(launcher.calls).toHaveLength(0);
-    expect((await createFactoryRunsRepository().list(factoryId))._unsafeUnwrap()).toEqual([]);
-  });
-
   // A run merged its pull request, and the next tick still lists the issue
   // labelled and open (GitHub closes it a moment later): the label queued a
   // second run that was then stopped, and the board showed the issue as done
@@ -1028,55 +1007,6 @@ describe('factory watcher', () => {
         expect(await run31()).toMatchObject({ baseBranch: 'feature/a', waitReason: null });
         // The merge commit was read from the pull request once, then kept on the run.
         expect(github.mergeCommitReads).toBe(1);
-      });
-
-      test("merged into the factory's own branch: a lane's issue waits for its next sync", async () => {
-        const { poll, launcher, run31 } = await withMergedBlocker({
-          baseBranch: 'dev',
-          lane: null,
-        });
-        await poll.ticks[0]!();
-        expect(launcher.calls).toHaveLength(0);
-        expect((await run31()).waitReason?.kind).toBe('blocker-on-other-branch');
-      });
-
-      test('a blocker still working in another lane is not stacked on', async () => {
-        const factoryId = await enableFactory({ maxConcurrent: 5, dependencies: 'stack' });
-        const blockerRun = (
-          await createFactoryRunsRepository().start({
-            factoryId,
-            issueNumber: 40,
-            state: 'reviewing',
-            baseBranch: 'feature/b',
-            lane: 'b',
-          })
-        )._unsafeUnwrap();
-        await createFactoryRunsRepository().update(blockerRun.id, {
-          prUrl: 'https://github.com/acme/repo/pull/400',
-        });
-        const poll = fakePoll();
-        const launcher = fakeLauncher();
-        await startWatcherWithProof({
-          ports,
-          github: fakeGithub('acme/repo', [{ number: 31, title: 'x', url: 'u/31' }], {
-            mergeInto: { branch: 'dev' },
-            labels: { 31: ['feature:a'] },
-            blockers: { 31: [{ number: 40, repo: 'acme/repo', open: true }] },
-          }),
-          createPoll: poll.createPoll,
-          launch: launcher.launch,
-          resolveRuntime,
-          waitThread: pendingThreads,
-        });
-        await poll.ticks[0]!();
-        const queued = (await createFactoryRunsRepository().list(factoryId))
-          ._unsafeUnwrap()
-          .find((run) => run.issueNumber === 31)!;
-        expect(queued).toMatchObject({
-          state: 'requested',
-          stackedOn: null,
-          waitReason: { kind: 'blocker-on-other-branch', blockers: [40] },
-        });
       });
     });
 

@@ -404,6 +404,8 @@ export interface EnqueueMessageInput {
   allowedTools?: string;
   disallowedTools?: string;
   fileReferences?: string;
+  /** A message from another thread (`ThreadMessageDelivery` JSON), thread-to-thread-messages. */
+  threadMessage?: string;
 }
 
 export interface IMessageQueueService {

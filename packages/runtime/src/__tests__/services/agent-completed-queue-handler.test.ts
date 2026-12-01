@@ -19,6 +19,7 @@ import { agentCompletedQueueHandler } from '../../services/handlers/agent-comple
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import { scratchPathFor } from '../../services/thread-context.js';
 import type { AgentCompletedEvent } from '../../services/thread-event-bus.js';
+import { startTurnChain, turnChainDepth } from '../../services/thread-message-chain.js';
 
 // ── Helpers ────────────────────────────────────────────────────
 
@@ -78,6 +79,7 @@ function makeCtx(overrides: Partial<HandlerServiceContext> = {}): HandlerService
     broadcast: vi.fn(),
     log: vi.fn(),
     updateThread: vi.fn(),
+    insertMessage: vi.fn(async () => 'msg-1'),
     insertComment: vi.fn(),
     getGitStatusSummary: vi.fn(),
     deriveGitSyncState: vi.fn(),
@@ -397,5 +399,36 @@ describe('agentCompletedQueueHandler', () => {
 
     // With default 'queue' mode, dequeue should be called
     expect(ctx.dequeueMessage).toHaveBeenCalledWith('t-1');
+  });
+
+  // ── A message from another thread (thread-to-thread-messages) ──
+
+  test('a queued thread message is saved as written by its sender and starts a deeper turn', async () => {
+    const delivery = { id: 'm1', fromThreadId: 'a', fromTitle: 'Sender', chainDepth: 2 };
+    const entry = makeQueueEntry({
+      content: 'please fix it',
+      threadMessage: JSON.stringify(delivery),
+    });
+    const ctx = makeCtx({ dequeueMessage: vi.fn(async () => entry) });
+    await agentCompletedQueueHandler.action(makeEvent(), ctx);
+
+    expect(ctx.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: 't-1', content: 'please fix it', author: 'thread:a' }),
+    );
+    const args = mocked(ctx.startAgent).mock.calls[0];
+    expect(args[1]).toContain('Message from your owner\'s thread "Sender" (a)');
+    expect(args[1]).toEndWith('please fix it');
+    expect(args[9]).toBe(true); // already saved above
+    expect(turnChainDepth('t-1')).toBe(2);
+    expect(mocked(ctx.emitToUser).mock.calls[0][1].data.dequeuedAuthor).toBe('thread:a');
+  });
+
+  test('an ordinary queued follow-up starts a turn of depth 0', async () => {
+    startTurnChain('t-1', { id: 'm0', fromThreadId: 'a', fromTitle: 'A', chainDepth: 3 });
+    const ctx = makeCtx({ dequeueMessage: vi.fn(async () => makeQueueEntry()) });
+    await agentCompletedQueueHandler.action(makeEvent(), ctx);
+    expect(ctx.insertMessage).not.toHaveBeenCalled();
+    expect(mocked(ctx.startAgent).mock.calls[0][9]).toBe(false);
+    expect(turnChainDepth('t-1')).toBe(0);
   });
 });

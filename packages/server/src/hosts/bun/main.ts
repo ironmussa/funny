@@ -211,6 +211,8 @@ export async function startBunServer(opts: BunHostOptions) {
   if (runnerTransport) {
     const ports = { requests: runnerTransport.requests, presence: runnerTransport.presence };
     await automationScheduler.startAutomationScheduler({ ports });
+    const { configureThreadMessages } = await import('../../services/thread-messages/index.js');
+    configureThreadMessages({ ports, browserEvents });
     await startIssueFactory(ports, browserEvents);
   }
 

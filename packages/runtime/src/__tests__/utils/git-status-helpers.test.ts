@@ -50,6 +50,7 @@ function makeCtx(overrides: Partial<HandlerServiceContext> = {}): HandlerService
     peekMessage: vi.fn(),
     startAgent: vi.fn(),
     broadcast: vi.fn(),
+    insertMessage: vi.fn(async () => 'msg-1'),
     insertComment: vi.fn(),
     saveThreadEvent: vi.fn(),
     ...overrides,

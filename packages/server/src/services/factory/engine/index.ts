@@ -29,8 +29,7 @@ export { factorySandboxLauncher } from './factory-sandbox-launch.js';
 export { type KeptWorktree } from './factory-thread-requests.js';
 export {
   startFactoryWatcher,
-  factoryGithubPort,
-  pokeFactory,
+  processFactoryEngine,
   rescheduleFactory,
   stopFactoryWatcher,
 } from './factory-watcher.js';

@@ -43,6 +43,7 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
     getThread: tm.getThread,
     updateThread: tm.updateThread,
     insertComment: tm.insertComment,
+    insertMessage: (data) => tm.insertMessage(data),
     getProject: getServices().projects.getProject,
     emitToUser: (userId, event) => wsBroker.emitToUser(userId, event),
     broadcast: (event) => wsBroker.emit(event),

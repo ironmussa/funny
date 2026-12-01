@@ -86,6 +86,7 @@ export function createTestDb() {
       agent_template_id TEXT,
       template_variables TEXT,
       file_checkpointing_enabled INTEGER NOT NULL DEFAULT 0,
+      accepts_thread_messages INTEGER NOT NULL DEFAULT 0,
       runtime TEXT NOT NULL DEFAULT 'local',
       container_url TEXT,
       container_name TEXT,

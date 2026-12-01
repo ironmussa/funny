@@ -52,7 +52,7 @@ type Row = readonly [
   sandboxOther: Answer,
 ];
 
-const EXPECTED: { readonly [type: string]: Row } = {
+const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
   'data:get_thread': [
     'refs',
     'ok',
@@ -467,6 +467,19 @@ const EXPECTED: { readonly [type: string]: Row } = {
   ],
 };
 
+// Added with its operation (thread-to-thread-messages), after the table above was written.
+const ADDED: { readonly [type: string]: Row } = {
+  'data:send_to_thread': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'ok',
+    'thread t1 outside sandbox runner scope',
+  ],
+};
+
+const EXPECTED: { readonly [type: string]: Row } = { ...WRITTEN_BEFORE_THE_CATALOG, ...ADDED };
+
 /** The response field each `list` operation filters down to the runner's projects. */
 const LIST_FILTERS: { readonly [type: string]: string } = {
   'data:list_projects': 'projects',
@@ -574,10 +587,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 76 operations, and no other', () => {
+  test('the table covers the 77 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(76);
+    expect(Object.keys(EXPECTED)).toHaveLength(77);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

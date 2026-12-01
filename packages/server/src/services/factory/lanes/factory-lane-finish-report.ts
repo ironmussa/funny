@@ -56,7 +56,7 @@ const ENDED_THREAD: ReadonlySet<string> = new Set([
 
 // ── Marked blocks ──────────────────────────────────────────────
 
-type BlockName = 'summary' | 'ci' | 'danger' | 'analysis';
+type BlockName = 'summary' | 'ci' | 'review' | 'danger' | 'analysis';
 type Attrs = Record<string, string>;
 
 const attrText = (attrs: Attrs) =>
@@ -232,6 +232,8 @@ function areasText(files: LaneChangedFile[] | null): string {
 
 const PENDING_CI =
   '_Waiting for the checks of this pull request: the factory writes them here when they end._';
+const PENDING_REVIEW =
+  "_The factory's review of the lane as a whole (does it do what its issues ask, and does it follow the repository's standards) is written here when it ends._";
 const PENDING_DANGER =
   "**Door:** not assessed yet.\n\n**Blast Radius:** not assessed yet.\n\n_The factory's analysis reads the diff and writes them here._";
 
@@ -263,6 +265,10 @@ export function renderFinishBody(input: FinishReportInput): string {
     `**CI on \`${into}\`:**`,
     '',
     block('ci', { state: 'pending' }, PENDING_CI),
+    '',
+    '## Review',
+    '',
+    block('review', {}, PENDING_REVIEW),
     '',
     '## Merge Danger',
     '',
@@ -404,6 +410,21 @@ export const laneFinishAnalysisSchema = z
     risks: z
       .array(z.object({ area: z.string().min(1).max(200), risk: z.string().min(1).max(1000) }))
       .max(20),
+    /** The review of the lane as a whole, on the two axes of the `code-review` skill. */
+    findings: z
+      .array(
+        z.object({
+          axis: z.enum(['spec', 'standards']),
+          severity: z.enum(['critical', 'high', 'medium', 'low']),
+          title: z.string().min(1).max(300),
+          detail: z.string().max(2000).optional(),
+          path: z.string().max(500).optional(),
+          /** Standards only: the written rule it breaks. Absent: a code smell. */
+          rule: z.string().max(500).optional(),
+        }),
+      )
+      .max(40)
+      .default([]),
   })
   .strict();
 export type LaneFinishAnalysis = z.infer<typeof laneFinishAnalysisSchema>;
@@ -437,12 +458,41 @@ function analysisPrompt(input: { prNumber: number; head: string; into: string })
     '- `door`: `two-way` if reverting the merge undoes it; `one-way` if any commit migrates or deletes data, renames or removes something other code or services use, or changes a public contract. `doorReason` says which and why, in one or two sentences.',
     '- `blastRadius`: `narrow`, `moderate` or `wide`: how much of the product a regression here could reach.',
     '- `risks`: for each area a regression could hurt, what could break and for whom, and what the reviewer should check. Only risks the diff shows; no generic advice.',
+    '- `findings`: a review of the lane as a whole, which nobody has done: each fix was reviewed alone, and what an agent settled in a sync or a pick was not reviewed at all. Two axes, apart:',
+    '  - `spec`: does the bundle do what its issues ask (each commit names its issue), and do the fixes still work together: two fixes that undo or contradict each other, a caller one fix broke for another, a conflict settled wrongly.',
+    "  - `standards`: does it follow the repository's written standards (`CLAUDE.md` and `AGENTS.md` at the root and in the folders it touches, `CONTRIBUTING.md`, `CODING_STANDARDS.md`, guides under `docs/`): cite the broken one in `rule` as `<file>: <rule>`. Also code smells only the bundle shows (the same logic added by two fixes, scattered edits for one concern): those have no `rule` and are at most `low`.",
+    '  If you have a tool to start sub-agents (`Agent` or `Task`), run the two axes as two sub-agents at once, `subagent_type: "general-purpose"`, in the foreground, each with a fresh context; otherwise do Spec, then Standards. Keep each finding\'s `axis`, and do not merge or rerank the two lists. Report only what you verified in the code.',
     '',
     'Change nothing: you only read. End with ONE fenced json block and nothing after it:',
     '',
     '```json',
-    '{"summary": "…", "door": "two-way", "doorReason": "…", "blastRadius": "moderate", "risks": [{"area": "…", "risk": "…"}]}',
+    '{"summary": "…", "door": "two-way", "doorReason": "…", "blastRadius": "moderate", "risks": [{"area": "…", "risk": "…"}], "findings": [{"axis": "spec", "severity": "high", "title": "…", "detail": "…", "path": "…"}]}',
     '```',
+  ].join('\n');
+}
+
+/** The review of the lane as a whole, its two axes apart (a smell marked as one). */
+function reviewText(analysis: LaneFinishAnalysis): string {
+  const line = (finding: LaneFinishAnalysis['findings'][number]) => {
+    const where = finding.path ? ` \`${finding.path}\`` : '';
+    const rule = finding.rule
+      ? ` (${finding.rule})`
+      : finding.axis === 'standards'
+        ? ' (smell)'
+        : '';
+    const detail = finding.detail ? `\n  ${finding.detail}` : '';
+    return `- **${finding.severity}**${where}: ${finding.title}${rule}${detail}`;
+  };
+  const axis = (title: string, name: 'spec' | 'standards') => {
+    const items = analysis.findings.filter((finding) => finding.axis === name).map(line);
+    return [`**${title}**`, ...(items.length > 0 ? items : ['- Nothing found.'])].join('\n');
+  };
+  return [
+    axis('Spec', 'spec'),
+    '',
+    axis('Standards', 'standards'),
+    '',
+    "_Written by the factory's analysis agent from the diff, for the reviewer: it approves nothing._",
   ].join('\n');
 }
 
@@ -540,7 +590,8 @@ export function createLaneFinishReport(deps: LaneFinishReportDeps) {
       return failedAnalysis(body);
     }
     const withSummary = replaceBlock(body, 'summary', {}, answer.value.summary.trim());
-    const withDanger = replaceBlock(withSummary, 'danger', {}, dangerText(answer.value));
+    const withReview = replaceBlock(withSummary, 'review', {}, reviewText(answer.value));
+    const withDanger = replaceBlock(withReview, 'danger', {}, dangerText(answer.value));
     return replaceBlock(withDanger, 'analysis', { state: 'done' }, '');
   }
 

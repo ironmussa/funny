@@ -13,6 +13,8 @@ import type { ImageAttachment, MessageRole } from '@funny/shared';
 interface DequeuedMessageBuffer {
   content: string;
   images?: ImageAttachment[];
+  /** `thread:<id>` for a message another thread sent (thread-to-thread-messages). */
+  author?: string;
 }
 export const pendingDequeuedMessages = new Map<string, DequeuedMessageBuffer>();
 const DEQUEUED_MESSAGE_ID_PREFIX = 'dequeued-';
@@ -100,6 +102,7 @@ interface DequeuedUserMessage {
   role: MessageRole;
   content: string;
   images?: ImageAttachment[];
+  author?: string;
   timestamp: string;
 }
 
@@ -113,6 +116,7 @@ export function buildDequeuedUserMessage(
     role: 'user',
     content: dequeuedMsg.content,
     images: dequeuedMsg.images,
+    ...(dequeuedMsg.author && { author: dequeuedMsg.author }),
     timestamp: new Date().toISOString(),
   };
 }

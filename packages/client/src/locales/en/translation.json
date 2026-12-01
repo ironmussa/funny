@@ -2723,5 +2723,14 @@
     "any": "Any",
     "all": "All",
     "allProjects": "All projects"
+  },
+  "threadMessages": {
+    "anotherThread": "another thread",
+    "fromThread": "From thread {{title}}",
+    "heldHint": "Another agent asks this thread to do something. It reaches the agent only if you send it.",
+    "discard": "Discard",
+    "send": "Send to the agent",
+    "sendAgain": "Send again",
+    "directMenu": "Take messages from other threads directly"
   }
 }

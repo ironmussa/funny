@@ -5,6 +5,7 @@ import { err, ok, ResultAsync, type Result } from 'neverthrow';
 
 import i18n from '@/i18n/config';
 import { api } from '@/lib/api';
+import { threadMessagesApi } from '@/lib/api/thread-messages';
 import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
 import { clientComposition } from '@/platform/client-composition';
@@ -136,6 +137,24 @@ export function pinThread(threadId: string, pinned: boolean, layer?: DataLayer) 
     threadId,
     'pin',
     [{ fields: { pinned }, persist: () => api.pinThread(threadId, pinned) }],
+    layer,
+  );
+}
+
+/**
+ * Let messages from the owner's other threads reach this thread's agent without
+ * holding them, or hold them again (openspec thread-to-thread-messages).
+ */
+export function setThreadDirectMessages(threadId: string, direct: boolean, layer?: DataLayer) {
+  return write(
+    threadId,
+    'direct-messages',
+    [
+      {
+        fields: { acceptsThreadMessages: direct },
+        persist: () => threadMessagesApi.setDirect(threadId, direct),
+      },
+    ],
     layer,
   );
 }

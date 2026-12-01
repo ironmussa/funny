@@ -2813,6 +2813,40 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_lanes', 'finish_error', 'TEXT');
     },
   },
+  {
+    // Messages between two threads of one owner, held until the owner sends
+    // them, and the per-thread switch that lets them through (openspec
+    // thread-to-thread-messages).
+    name: '153_thread_messages',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS thread_messages (
+          id TEXT PRIMARY KEY,
+          owner_id TEXT NOT NULL,
+          from_thread_id TEXT NOT NULL,
+          to_thread_id TEXT NOT NULL,
+          content TEXT NOT NULL,
+          chain_depth INTEGER NOT NULL DEFAULT 1,
+          state TEXT NOT NULL,
+          failure TEXT,
+          created_at TEXT NOT NULL,
+          decided_at TEXT,
+          delivered_at TEXT,
+          activity_id TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS thread_messages_to_state
+        ON thread_messages (to_thread_id, state)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS thread_messages_from_created
+        ON thread_messages (from_thread_id, created_at)
+      `);
+      await ctx().addColumn('threads', 'accepts_thread_messages', 'INTEGER NOT NULL', '0');
+      await ctx().addColumn('message_queue', 'thread_message', 'TEXT');
+    },
+  },
 ];
 
 /**

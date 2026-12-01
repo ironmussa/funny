@@ -2716,5 +2716,14 @@
     "any": "Cualquiera",
     "all": "Todos",
     "allProjects": "Todos los proyectos"
+  },
+  "threadMessages": {
+    "anotherThread": "otro hilo",
+    "fromThread": "Desde el hilo {{title}}",
+    "heldHint": "Otro agente le pide algo a este hilo. Solo llega al agente si lo envías.",
+    "discard": "Descartar",
+    "send": "Enviar al agente",
+    "sendAgain": "Enviar de nuevo",
+    "directMenu": "Recibir mensajes de otros hilos directamente"
   }
 }

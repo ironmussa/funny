@@ -13,6 +13,7 @@ import type { ActionResult, MergeOpts } from '@funny/workflows/compiler';
 
 import { reviewCheck, riskCheck, type createMergeLane } from '../../landing/index.js';
 import type { createFactoryReviewer } from '../../roles/index.js';
+import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { RiskRecords } from './approvals.js';
 import type { ActionCore } from './core.js';
 import { MAX_MERGE_ROUNDS_TO_AGENT, MERGE_HOLD_REASONS, type SentBackMetadata } from './shared.js';
@@ -26,12 +27,22 @@ interface MergeHoldLinks {
 }
 
 /** The gates `merge` checks and the ways it ends without merging. */
-export function createMergeHolds(core: ActionCore, links: MergeHoldLinks) {
-  const { deps, state, count, pullRequest } = core;
+/** The capabilities the merge holds take (openspec factory-step-capabilities, D3). */
+export type MergeHoldCapabilities = Pick<StepCapabilities, 'record' | 'pullRequest' | 'gates'>;
+
+export function createMergeHolds(
+  core: ActionCore,
+  caps: MergeHoldCapabilities,
+  links: MergeHoldLinks,
+) {
+  const { state, count, flow } = core;
+  const { record, gates } = caps;
+  const { port } = caps.pullRequest;
+  const pullRequest = () => caps.pullRequest.ref();
   const { reviewer, lane, riskRecords, carryChecks } = links;
   /** Leave the run for a person instead of merging, with why. Not ok, so the flow stops here. */
   async function holdMerge(reason: string, error: string): Promise<ActionResult> {
-    await deps.record({ state: 'waiting_human', failureReason: reason });
+    await record.write({ state: 'waiting_human', failureReason: reason });
     // Why runs stop being unattended: the reason is the event, per repository.
     await count(
       { ...state.metrics, mergeHolds: state.metrics.mergeHolds + 1 },
@@ -53,7 +64,7 @@ export function createMergeHolds(core: ActionCore, links: MergeHoldLinks) {
       .at(-1);
     if (!pr || !previous) return null;
     // Commits of the reviewed commit that the head lacks: none, unless history was rewritten.
-    const distance = await deps.github.pullRequests.baseDistance(pr, previous.sha, sha);
+    const distance = await port.baseDistance(pr, previous.sha, sha);
     if (distance.isErr() || distance.value.behindBy === 0) return null;
     return holdMerge(
       MERGE_HOLD_REASONS.rewritten,
@@ -120,7 +131,7 @@ export function createMergeHolds(core: ActionCore, links: MergeHoldLinks) {
    */
   async function riskReasons(sha: string): Promise<string[] | null> {
     const records = await riskRecords(sha);
-    const answer = riskCheck({ sha, ...records, autoMerge: deps.autoMerge });
+    const answer = riskCheck({ sha, ...records, autoMerge: gates.policy.autoMerge });
     if (!answer) return null;
     // The risk check holds only for high risk; not ready means no class of this head.
     const reasons =
@@ -156,7 +167,7 @@ export function createMergeHolds(core: ActionCore, links: MergeHoldLinks) {
     if (!(await riskReasons(sha))) return null;
     const pr = pullRequest();
     // GitHub's merge queue tests the change on the current base itself.
-    const queue = pr ? await deps.github.pullRequests.mergeQueueRequired(pr, baseRef) : null;
+    const queue = pr ? await port.mergeQueueRequired(pr, baseRef) : null;
     if (!queue || queue.isErr() || queue.value) return riskHeld(sha);
     const current = await lane.updateBase();
     if (current.kind === 'failed') return { ok: false, error: current.error };
@@ -189,7 +200,7 @@ export function createMergeHolds(core: ActionCore, links: MergeHoldLinks) {
     // A regenerable change (D9) goes back to the node that produces it: no agent round.
     const regenerate = why === 'conflict' ? state.regenerating : undefined;
     // A conflict goes to the flow's integrate step first, which may settle it alone.
-    if (!regenerate && (why === 'checks' || !deps.flowIntegrates)) {
+    if (!regenerate && (why === 'checks' || !flow.integrates)) {
       const parked = await mergeRoundToImplementer();
       if (parked) return parked;
     }

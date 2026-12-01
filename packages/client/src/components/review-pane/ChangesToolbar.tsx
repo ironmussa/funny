@@ -7,7 +7,6 @@ import {
   GitPullRequestClosed,
   Minus,
   Plus,
-  RefreshCw,
   Undo2,
   Upload,
 } from 'lucide-react';
@@ -24,7 +23,7 @@ import type { ProjectGitStatus } from '@/data/git-status/keys';
 import { cn } from '@/lib/utils';
 
 interface ChangesToolbarProps {
-  // Refresh
+  // Refresh: the Changes tab shows it on the search line, not on this toolbar.
   refresh: () => Promise<void> | void;
   loading: boolean;
 
@@ -74,26 +73,12 @@ interface ChangesToolbarProps {
 
 /**
  * Toolbar of icon buttons sitting above the file list inside the Changes tab:
- * refresh, pull/fetch, push/publish, merge, create-PR, stage, unstage, stash,
+ * pull/fetch, push/publish, merge, create-PR, stage, unstage, stash,
  * discard, ignore.
  *
  * Extracted from ReviewPane.tsx as part of the god-file split — see
  * .claude/plans/reviewpane-split.md.
  */
-function RefreshButton({ onRefresh, loading }: { onRefresh: () => void; loading: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="muted" size="icon-sm" onClick={onRefresh} data-testid="review-refresh">
-          <RefreshCw className={cn('icon-base', loading && 'animate-spin')} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="top">{t('review.refresh')}</TooltipContent>
-    </Tooltip>
-  );
-}
-
 type PublishOrPushProps = Pick<
   ChangesToolbarProps,
   'remoteUrl' | 'setPublishDialogOpen' | 'unpushedCommitCount' | 'handlePushOnly' | 'pushInProgress'
@@ -430,8 +415,6 @@ function SelectionActions(props: SelectionActionsProps) {
 }
 
 export function ChangesToolbar({
-  refresh,
-  loading,
   handlePull,
   handleFetchOrigin,
   pullInProgress,
@@ -463,12 +446,11 @@ export function ChangesToolbar({
 }: ChangesToolbarProps) {
   const { t } = useTranslation();
 
-  // Read-only viewer (steer sharee): collapse to just Refresh — every other
-  // control here is a git write, which is owner-only server-side.
+  // Read-only viewer (steer sharee): just the count — every control here is a
+  // git write, which is owner-only server-side (refresh is on the search line).
   if (readOnly) {
     return (
       <div className="border-sidebar-border flex items-center gap-1 overflow-x-auto border-b px-2 py-1">
-        <RefreshButton onRefresh={refresh} loading={loading} />
         <ToolbarCount
           label={t('review.toolbarCount.files', { count: summaries.length })}
           testId="review-count"
@@ -479,7 +461,6 @@ export function ChangesToolbar({
 
   return (
     <div className="border-sidebar-border flex items-center gap-1 overflow-x-auto border-b px-2 py-1">
-      <RefreshButton onRefresh={refresh} loading={loading} />
       <PullFetchButtons
         onPull={handlePull}
         onFetch={handleFetchOrigin}

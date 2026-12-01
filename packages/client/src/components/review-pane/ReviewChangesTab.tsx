@@ -13,7 +13,7 @@ import {
   CommitDraftDialog,
   RebaseConflictBanner,
 } from './CommitDraftPanel';
-import { TabSearchRow } from './TabToolbar';
+import { TabSearchRow, TabToolbarRefresh } from './TabToolbar';
 
 interface ReviewChangesTabProps {
   /** Diff-load truncation info — surfaces the yellow banner when files were dropped. */
@@ -30,7 +30,7 @@ interface ReviewChangesTabProps {
 }
 
 /**
- * The "Changes" tab body — toolbar, file search, file tree; the commit draft opens from the toolbar.
+ * The "Changes" tab body — toolbar, refresh and file search, file tree; the commit draft opens from the toolbar.
  * Extracted from ReviewPane.tsx so the orchestrator stops directly importing
  * five children just to forward their props.
  */
@@ -66,7 +66,16 @@ export function ReviewChangesTabContent({
 
         {prSummary && <PRSummaryCard {...prSummary} />}
 
-        <TabSearchRow {...search} />
+        <TabSearchRow
+          leading={
+            <TabToolbarRefresh
+              loading={toolbar.loading}
+              onRefresh={() => void toolbar.refresh()}
+              data-testid="review-refresh"
+            />
+          }
+          {...search}
+        />
 
         <ChangesFilesPanel {...filesPanel} />
 

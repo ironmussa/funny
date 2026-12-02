@@ -61,7 +61,24 @@ export function parseDropFile(content: string): { threadId: string; url: string 
   return threadId && url ? { threadId, url } : null;
 }
 
+/**
+ * Drop files being handled. Watch events repeat (on Windows several arrive for
+ * one file at once): without this, two handlers read the same file and open
+ * its URL twice, and the second `rm` fails on the delete the first started.
+ */
+const claimedDrops = new Set<string>();
+
 async function handleDrop(userId: string, file: string): Promise<void> {
+  if (claimedDrops.has(file)) return;
+  claimedDrops.add(file);
+  try {
+    await openDrop(userId, file);
+  } finally {
+    claimedDrops.delete(file);
+  }
+}
+
+async function openDrop(userId: string, file: string): Promise<void> {
   let content: string;
   try {
     content = await readFile(file, 'utf8');

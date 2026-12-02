@@ -52,6 +52,15 @@ type ProjectRow = typeof schema.projects.$inferSelect;
  * Returns null when the path is acceptable as a project root, or a
  * DomainError describing why it was rejected.
  */
+/**
+ * The path to store. One the runner already verified (`onRunner`) lives on the
+ * runner, whose OS may not be this server's: it is read in its own flavor
+ * rather than with this host's `resolve`.
+ */
+function projectPath(rawPath: string, onRunner: boolean): string {
+  return (onRunner && normalizeRunnerPath(rawPath)) || resolve(rawPath);
+}
+
 function validateProjectPath(rawPath: string, skipFsCheck: boolean): DomainError | null {
   const lexical = validateProjectPathLexical(rawPath);
   if (lexical.isErr()) return lexical.error;
@@ -228,9 +237,7 @@ export async function createProject(
   // and leading-`-` flag-injection candidates before touching the filesystem.
   const pathErr = validateProjectPath(rawPath, skipFsCheck ?? false);
   if (pathErr) return err(pathErr);
-  // A path the runner already verified lives on the runner, whose OS may not be
-  // this server's: read it in its own flavor rather than with this host's resolve.
-  const path = (skipFsCheck && normalizeRunnerPath(rawPath)) || resolve(rawPath);
+  const path = projectPath(rawPath, skipFsCheck ?? false);
 
   if (!skipFsCheck) {
     if (!isGitRepoSync(path)) {

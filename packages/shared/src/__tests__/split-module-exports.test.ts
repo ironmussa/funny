@@ -253,6 +253,7 @@ describe('split shared entry points keep their exports', () => {
   test('createMessageRepository returns the same methods', () => {
     const repo = createMessageRepository(createTestDb());
     expect(Object.keys(repo).sort()).toEqual([
+      'copyThreadPrefix',
       'deleteMessagesAfter',
       'enrichMessages',
       'getThreadMessages',

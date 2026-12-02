@@ -19,11 +19,16 @@ import {
   writeFileSync,
 } from 'fs';
 import { tmpdir } from 'os';
-import { resolve } from 'path';
+import { resolve, sep } from 'path';
+
+import { canCreateSymlinks } from '@funny/test-kit';
 
 import { getNativeGit } from '../git/native.js';
 import { executeSync } from '../git/process.js';
 import { createWorktree, DISABLE_NATIVE_WORKTREE_ENV, removeWorktree } from '../git/worktree.js';
+
+/** A path as the git CLI prints it: '/' separators on every OS. */
+const gitPath = (path: string) => path.split(sep).join('/');
 
 const TMP = resolve(tmpdir(), 'core-worktree-native-add-' + Date.now());
 const native = getNativeGit();
@@ -50,7 +55,8 @@ function initRepo(): string {
   writeFileSync(resolve(repoPath, 'src', 'index.ts'), 'export {};\n');
   writeFileSync(resolve(repoPath, 'run.sh'), '#!/bin/sh\necho hi\n');
   chmodSync(resolve(repoPath, 'run.sh'), 0o755);
-  symlinkSync('README.md', resolve(repoPath, 'link.md'));
+  // Windows refuses symlinks without Developer Mode; the rest of the tree still compares.
+  if (canCreateSymlinks()) symlinkSync('README.md', resolve(repoPath, 'link.md'));
   git(repoPath, ['add', '-A']);
   git(repoPath, ['commit', '-m', 'initial']);
   return repoPath;
@@ -102,7 +108,7 @@ describe.skipIf(!hasNativeAdd)('native worktree add', () => {
     );
     // `git worktree prune` must keep it: the registration points back at it.
     git(repoPath, ['worktree', 'prune']);
-    expect(git(repoPath, ['worktree', 'list'])).toContain(nativePath);
+    expect(git(repoPath, ['worktree', 'list'])).toContain(gitPath(nativePath));
   });
 
   test('the native call creates it, not the CLI fallback', async () => {
@@ -326,7 +332,7 @@ describe.skipIf(!hasNativeRemove)('native worktree remove', () => {
     await expect(native!.removeWorktree!(repoPath, lookalike)).rejects.toThrow();
 
     expect(existsSync(resolve(path, 'README.md'))).toBe(true);
-    expect(registered()).toContain(path);
+    expect(registered()).toContain(gitPath(path));
   });
 
   test('respects a lock like `git worktree remove -f`', async () => {

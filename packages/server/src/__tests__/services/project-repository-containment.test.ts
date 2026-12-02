@@ -65,7 +65,7 @@ describe('createProject — path containment (security HI-3)', () => {
       const { updateProject } = await import('../../services/project-repository.js');
       const updated = await updateProject(created.value.id, { path: '/mnt/another/repo' });
       expect(updated.isOk()).toBe(true);
-      if (updated.isOk()) expect(updated.value.path).toBe('/mnt/another/repo');
+      if (updated.isOk()) expect(updated.value.path).toBe(resolve('/mnt/another/repo'));
       process.env.FUNNY_PROJECT_PATH_POLICY = 'restricted';
       const rejected = await updateProject(created.value.id, { path: '/mnt/third/repo' });
       expect(rejected.isErr()).toBe(true);
@@ -74,7 +74,8 @@ describe('createProject — path containment (security HI-3)', () => {
     }
   });
 
-  test('rejects /etc', async () => {
+  // A POSIX system directory: on Windows '/etc' resolves to an ordinary 'C:etc'.
+  test.skipIf(process.platform === 'win32')('rejects /etc', async () => {
     const result = await createProject('Evil', '/etc', 'user-1');
     expect(result.isErr()).toBe(true);
     if (result.isErr()) {

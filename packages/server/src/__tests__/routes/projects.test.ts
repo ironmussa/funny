@@ -19,6 +19,7 @@ mockCoreGitRepoChecks();
 process.env.FUNNY_PROJECT_ROOT = '/tmp';
 
 import { describe, test, expect, beforeAll, beforeEach, afterAll, spyOn } from 'bun:test';
+import { resolve } from 'path';
 
 import * as runnerManager from '../../services/runner-manager.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
@@ -150,7 +151,7 @@ describe.serial('Project Routes (Integration)', () => {
       expect(res.status).toBe(201);
       const body = await res.json();
       expect(body.name).toBe('New Project');
-      expect(body.path).toBe('/tmp/test-repo');
+      expect(body.path).toBe(resolve('/tmp/test-repo'));
       expect(body.userId).toBe('user-1');
       expect(body.id).toBeTruthy();
     });
@@ -393,14 +394,18 @@ describe.serial('Project Routes (Integration)', () => {
       else delete process.env.FUNNY_PROJECT_ROOT;
     });
 
-    test('returns 400 for restricted system paths', async () => {
-      const res = await t.requestAs('user-1').post('/api/projects', {
-        name: 'Evil',
-        path: '/etc',
-      });
-      expect(res.status).toBe(400);
-      expect((await res.json()).error).toMatch(/restricted system directory/i);
-    });
+    // POSIX system directories: on Windows '/etc' resolves to an ordinary 'C:etc'.
+    test.skipIf(process.platform === 'win32')(
+      'returns 400 for restricted system paths',
+      async () => {
+        const res = await t.requestAs('user-1').post('/api/projects', {
+          name: 'Evil',
+          path: '/etc',
+        });
+        expect(res.status).toBe(400);
+        expect((await res.json()).error).toMatch(/restricted system directory/i);
+      },
+    );
 
     test('returns 400 for traversal segments', async () => {
       const res = await t.requestAs('user-1').post('/api/projects', {

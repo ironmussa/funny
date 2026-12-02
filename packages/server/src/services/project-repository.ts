@@ -24,6 +24,7 @@ import { z } from 'zod';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import * as schema from '../db/schema.js';
+import { normalizeRunnerPath } from '../lib/runner-path.js';
 
 type ProjectRow = typeof schema.projects.$inferSelect;
 
@@ -227,7 +228,9 @@ export async function createProject(
   // and leading-`-` flag-injection candidates before touching the filesystem.
   const pathErr = validateProjectPath(rawPath, skipFsCheck ?? false);
   if (pathErr) return err(pathErr);
-  const path = resolve(rawPath);
+  // A path the runner already verified lives on the runner, whose OS may not be
+  // this server's: read it in its own flavor rather than with this host's resolve.
+  const path = (skipFsCheck && normalizeRunnerPath(rawPath)) || resolve(rawPath);
 
   if (!skipFsCheck) {
     if (!isGitRepoSync(path)) {

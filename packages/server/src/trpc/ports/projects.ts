@@ -9,13 +9,12 @@
  * browser event sink.
  */
 
-import { isAbsolute, resolve } from 'path';
-
 import { failure, type ProjectCommand, type ProjectsPort } from '@funny/api';
 import type { Project } from '@funny/shared';
 import { includesSearchText } from '@funny/shared/lib/text-search';
 import { err, ok } from 'neverthrow';
 
+import { normalizeRunnerPath } from '../../lib/runner-path.js';
 import { authorizer, projectRole } from '../../lib/server-authorizer.js';
 import * as pm from '../../services/project-manager.js';
 import * as projectRepo from '../../services/project-repository.js';
@@ -209,8 +208,10 @@ export function createProjectsPort(
     // The path lives on the member's RUNNER, not on this server, so only the
     // lexical shape is checked; the runner reports a path that is not a repo.
     async setLocalPath(userId, projectId, localPath) {
-      if (!isAbsolute(localPath)) return err(failure(400, 'Path must be absolute'));
-      await pm.setMemberLocalPath(projectId, userId, resolve(localPath));
+      // Read in the runner's own path flavor, which may differ from this server's.
+      const runnerPath = normalizeRunnerPath(localPath);
+      if (!runnerPath) return err(failure(400, 'Path must be absolute'));
+      await pm.setMemberLocalPath(projectId, userId, runnerPath);
       return ok200();
     },
 

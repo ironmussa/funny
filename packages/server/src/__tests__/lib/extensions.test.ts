@@ -22,6 +22,20 @@ import {
 
 let dir: string;
 
+/** Whether this process may create symlinks (Windows refuses them without Developer Mode). */
+function canCreateSymlinks(): boolean {
+  const probe = mkdtempSync(join(tmpdir(), 'funny-symlink-probe-'));
+  try {
+    writeFileSync(join(probe, 'target'), '');
+    symlinkSync(join(probe, 'target'), join(probe, 'link'));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
+
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'funny-ext-'));
 
@@ -92,7 +106,8 @@ describe('resolveExtensionAsset', () => {
 
 // Regression: a symlink inside an installed package must not let a request
 // escape the extension dir, and such a package must not even be surfaced.
-describe('symlink escape', () => {
+// Windows refuses symlinks without Developer Mode.
+describe.skipIf(!canCreateSymlinks())('symlink escape', () => {
   let sdir: string;
   let secretsDir: string;
 

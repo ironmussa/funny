@@ -50,7 +50,8 @@ describe('file secret source', () => {
     expect(secret).toHaveLength(128);
     const path = join(dir, 'auth-secret');
     expect(readFileSync(path, 'utf-8')).toBe(secret);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    // Windows has no POSIX mode bits.
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600);
 
     // A restart reads the stored value back instead of generating a new one.
     resetServerSecretsForTests();

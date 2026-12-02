@@ -15,6 +15,7 @@ import { join } from 'path';
 import { getNativeGit } from '@funny/core/git';
 import { signMediaClaim } from '@funny/shared/auth/media-url-signature';
 import { deriveRunnerForwardingKey, deriveRunnerMediaKey } from '@funny/shared/auth/runner-keys';
+import { canCreateSymlinks } from '@funny/test-kit';
 import { Hono } from 'hono';
 
 import { clearRunnerKeys, configureRunnerKeys } from '../../lib/runner-keys.js';
@@ -40,7 +41,7 @@ describe('files routes — symlink escape protection', () => {
     writeFileSync(secretFile, 'TOP SECRET', 'utf-8');
 
     // A symlink inside the project that points OUTSIDE the project.
-    symlinkSync(secretFile, join(projectDir, 'escape.txt'));
+    if (canCreateSymlinks()) symlinkSync(secretFile, join(projectDir, 'escape.txt'));
 
     const fakeServices = createServiceProviderFake({
       projects: {
@@ -71,27 +72,39 @@ describe('files routes — symlink escape protection', () => {
     }
   });
 
-  test('GET /read denies a symlink that escapes the project scope', async () => {
-    const escape = join(projectDir, 'escape.txt');
-    const res = await app.request(`/read?path=${encodeURIComponent(escape)}`);
-    expect(res.status).toBe(403);
-  });
+  // Windows refuses symlinks without Developer Mode.
+  test.skipIf(!canCreateSymlinks())(
+    'GET /read denies a symlink that escapes the project scope',
+    async () => {
+      const escape = join(projectDir, 'escape.txt');
+      const res = await app.request(`/read?path=${encodeURIComponent(escape)}`);
+      expect(res.status).toBe(403);
+    },
+  );
 
-  test('POST /write denies a symlink that escapes the project scope', async () => {
-    const escape = join(projectDir, 'escape.txt');
-    const res = await app.request('/write', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path: escape, content: 'pwned' }),
-    });
-    expect(res.status).toBe(403);
-  });
+  // Windows refuses symlinks without Developer Mode.
+  test.skipIf(!canCreateSymlinks())(
+    'POST /write denies a symlink that escapes the project scope',
+    async () => {
+      const escape = join(projectDir, 'escape.txt');
+      const res = await app.request('/write', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: escape, content: 'pwned' }),
+      });
+      expect(res.status).toBe(403);
+    },
+  );
 
-  test('GET /raw denies a symlink that escapes the project scope', async () => {
-    const escape = join(projectDir, 'escape.txt');
-    const res = await app.request(`/raw?path=${encodeURIComponent(escape)}`);
-    expect(res.status).toBe(403);
-  });
+  // Windows refuses symlinks without Developer Mode.
+  test.skipIf(!canCreateSymlinks())(
+    'GET /raw denies a symlink that escapes the project scope',
+    async () => {
+      const escape = join(projectDir, 'escape.txt');
+      const res = await app.request(`/raw?path=${encodeURIComponent(escape)}`);
+      expect(res.status).toBe(403);
+    },
+  );
 
   test('GET /read allows a real file inside the project', async () => {
     const inside = join(projectDir, 'inside.txt');
@@ -243,7 +256,9 @@ describe('files routes — git blame', () => {
     );
 
     writeFileSync(join(outsideDir, 'secret.txt'), 'TOP SECRET', 'utf-8');
-    symlinkSync(join(outsideDir, 'secret.txt'), join(repoDir, 'escape.txt'));
+    if (canCreateSymlinks()) {
+      symlinkSync(join(outsideDir, 'secret.txt'), join(repoDir, 'escape.txt'));
+    }
 
     const fakeServices = createServiceProviderFake({
       projects: {
@@ -293,11 +308,15 @@ describe('files routes — git blame', () => {
     },
   );
 
-  test('GET /blame denies a symlink that escapes the project scope', async () => {
-    const escape = join(repoDir, 'escape.txt');
-    const res = await app.request(`/blame?path=${encodeURIComponent(escape)}`);
-    expect(res.status).toBe(403);
-  });
+  // Windows refuses symlinks without Developer Mode.
+  test.skipIf(!canCreateSymlinks())(
+    'GET /blame denies a symlink that escapes the project scope',
+    async () => {
+      const escape = join(repoDir, 'escape.txt');
+      const res = await app.request(`/blame?path=${encodeURIComponent(escape)}`);
+      expect(res.status).toBe(403);
+    },
+  );
 
   test('GET /history follows file moves back to the creation commit', async () => {
     const moved = join(repoDir, 'src', 'moved.ts');

@@ -63,7 +63,7 @@ const OWNER_KINDS = new Set([
 const SAFETY_PATTERN = /(?:^|[^\p{L}\p{N}_])SAFETY\s*:\s*\S/u;
 
 function isTestFile(path: string): boolean {
-  return /(^|\/)__tests__\//.test(path) || /\.(test|spec)\.[cm]?tsx?$/.test(path);
+  return /(^|[\\/])__tests__[\\/]/.test(path) || /\.(test|spec)\.[cm]?tsx?$/.test(path);
 }
 
 function listSourceFiles(dir: string): string[] {

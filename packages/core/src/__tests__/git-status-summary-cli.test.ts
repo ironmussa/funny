@@ -71,12 +71,14 @@ describe('getStatusSummary (CLI fallback)', () => {
     writeFileSync(resolve(repo, 'dir/one.txt'), '1\n2\n'); // +2
     writeFileSync(resolve(repo, 'dir/two.txt'), '1\n'); // +1
     // ls-files quotes this name and the quoted form is passed through as-is, so
-    // its lines are not counted (current behavior, characterized here).
-    writeFileSync(resolve(repo, 'sp "q".txt'), 'q\n');
+    // its lines are not counted (current behavior, characterized here). Windows
+    // refuses '"' in a file name, so that file is POSIX-only.
+    const quotedName = process.platform !== 'win32';
+    if (quotedName) writeFileSync(resolve(repo, 'sp "q".txt'), 'q\n');
     writeFileSync(resolve(repo, 'bin.dat'), Buffer.from([0, 1, 2, 0])); // binary
     expect(await summary(repo)).toEqual({
       ...CLEAN,
-      dirtyFileCount: 5,
+      dirtyFileCount: quotedName ? 5 : 4,
       linesAdded: 5,
       linesDeleted: 1,
     });

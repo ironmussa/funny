@@ -21,7 +21,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, dirname, resolve, sep } from 'node:path';
 
 import {
   createTempWorktree,
@@ -162,7 +162,7 @@ function assertSafeRelativePath(baseDir: string, relPath: string): string {
   }
   const full = resolve(baseDir, normalized);
   const root = resolve(baseDir);
-  if (full !== root && !full.startsWith(`${root}/`)) {
+  if (full !== root && !full.startsWith(`${root}${sep}`)) {
     throw new Error(`Path escapes worktree: ${relPath}`);
   }
   return full;

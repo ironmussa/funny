@@ -21,7 +21,7 @@ describe('checkExpectedBranch', () => {
     execSync('git config user.email test@example.com', { cwd: repo });
     execSync('git config user.name test', { cwd: repo });
     execSync('git commit -q --allow-empty -m init', { cwd: repo });
-    worktree = join(repo, '..', `${repo.split('/').pop()}-wt`);
+    worktree = `${repo}-wt`;
     execSync(`git worktree add -q -b factory/issue-7-r1 ${worktree}`, { cwd: repo });
   });
 

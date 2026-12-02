@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeEach, beforeAll, afterAll } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import { resolve } from 'path';
 
 import { executeSync } from '@funny/core/git';
@@ -21,9 +22,9 @@ import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 
 import { createTestDb, seedProject, seedThread } from '../helpers/test-db.js';
-import { testPath } from '../helpers/test-dirname.js';
 
-const TEST_REPO = testPath(import.meta, '..', '..', '..', '.test-tmp-git-routes');
+// Under the OS temp dir: a dev server watching the source tree restarts on writes there.
+const TEST_REPO = resolve(tmpdir(), `funny-git-routes-test-${process.pid}`);
 
 function setupRepo() {
   rmSync(TEST_REPO, { recursive: true, force: true });

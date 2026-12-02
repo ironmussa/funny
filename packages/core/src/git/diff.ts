@@ -4,7 +4,7 @@
 
 import { existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { join, dirname, isAbsolute } from 'node:path';
+import { join, dirname, isAbsolute, relative, sep } from 'node:path';
 
 import type {
   FileDiff,
@@ -728,6 +728,13 @@ export function getIgnoredFileStats(
   );
 }
 
+/** True when `p` is `root` or inside it, whatever the platform's separator. */
+function isUnderRoot(p: string, root: string): boolean {
+  if (!root) return false;
+  const rel = relative(root, p);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
 /**
  * Backfill +/- stats for files edited by ABSOLUTE path that live OUTSIDE the
  * thread's cwd — e.g. a sibling git repo the agent touched directly. Such files
@@ -750,10 +757,7 @@ export function getExternalRepoFileStats(
   return ResultAsync.fromPromise(
     (async () => {
       const out = new Map<string, { additions: number; deletions: number }>();
-      const external = absPaths.filter(
-        (p) =>
-          isAbsolute(p) && p !== excludeRoot && (!excludeRoot || !p.startsWith(`${excludeRoot}/`)),
-      );
+      const external = absPaths.filter((p) => isAbsolute(p) && !isUnderRoot(p, excludeRoot));
       if (external.length === 0) return out;
 
       // Group the requested files by their enclosing git repo toplevel.

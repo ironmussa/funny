@@ -29,7 +29,7 @@ const RULE_PATH = join(
 );
 const RUNTIME_SRC = join(REPO_ROOT, 'packages', 'runtime', 'src');
 const SOURCE_FILE = /\.(ts|tsx|mts|cts)$/;
-const TEST_FILE = /(^|\/)__tests__\/|\.(test|spec)\./;
+const TEST_FILE = /(^|[\\/])__tests__[\\/]|\.(test|spec)\./;
 // The check parses every source file of the package; under the parallel suite
 // that can take longer than the default per-test timeout.
 const LINT_TIMEOUT_MS = 120_000;

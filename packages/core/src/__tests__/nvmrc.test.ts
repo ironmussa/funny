@@ -3,13 +3,13 @@
  */
 import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdirSync, writeFileSync, rmSync, chmodSync } from 'fs';
-import { delimiter, dirname, resolve } from 'path';
-import { fileURLToPath } from 'url';
+import { tmpdir } from 'os';
+import { delimiter, resolve } from 'path';
 
 import { resolveNodeVersion } from '../env/nvmrc.js';
 
-const testDir = dirname(fileURLToPath(import.meta.url));
-const TMP = resolve(testDir, '__tmp_nvmrc_test__');
+// Under the OS temp dir: a dev server watching the source tree restarts on writes there.
+const TMP = resolve(tmpdir(), `funny-nvmrc-test-${process.pid}`);
 
 const IS_WINDOWS = process.platform === 'win32';
 const NODE_BIN = IS_WINDOWS ? 'node.exe' : 'node';

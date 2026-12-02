@@ -54,7 +54,8 @@ describe('data dir side effects', () => {
       `,
     );
     expect(result.exitCode).toBe(0);
-    expect(statSync(dataDir).mode & 0o777).toBe(0o700);
+    // Windows has no POSIX mode bits.
+    if (process.platform !== 'win32') expect(statSync(dataDir).mode & 0o777).toBe(0o700);
     const logDir = join(dataDir, 'logs');
     expect(result.stdout.toString()).toContain(`LOGDIR=${logDir}`);
     const files = readdirSync(logDir).filter((f) => f.startsWith('server-'));

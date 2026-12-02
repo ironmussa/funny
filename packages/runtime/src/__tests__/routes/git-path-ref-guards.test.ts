@@ -10,6 +10,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { badRequest } from '@funny/shared/errors';
+import { canCreateSymlinks } from '@funny/test-kit';
 import { Hono } from 'hono';
 import { errAsync, okAsync } from 'neverthrow';
 
@@ -142,17 +143,21 @@ describe('git path / ref guards', () => {
       });
     }
 
-    test('submodule routes reject a symlinked "submodule" that points outside the cwd', async () => {
-      const outsideRepo = join(ROOT, 'outside-repo');
-      mkdirSync(join(outsideRepo, '.git'), { recursive: true });
-      writeFileSync(join(outsideRepo, 'secret.txt'), 'secret');
-      symlinkSync(outsideRepo, join(CWD, 'evil-sub'));
-      const res = await makeSteerApp().request(
-        `/api/git/t1/diff/submodule/file?submodule=evil-sub&path=secret.txt`,
-      );
-      expect(res.status).toBe(400);
-      expect(mocks.getSingleFileDiff).not.toHaveBeenCalled();
-    });
+    // Windows refuses symlinks without Developer Mode.
+    test.skipIf(!canCreateSymlinks())(
+      'submodule routes reject a symlinked "submodule" that points outside the cwd',
+      async () => {
+        const outsideRepo = join(ROOT, 'outside-repo');
+        mkdirSync(join(outsideRepo, '.git'), { recursive: true });
+        writeFileSync(join(outsideRepo, 'secret.txt'), 'secret');
+        symlinkSync(outsideRepo, join(CWD, 'evil-sub'));
+        const res = await makeSteerApp().request(
+          `/api/git/t1/diff/submodule/file?submodule=evil-sub&path=secret.txt`,
+        );
+        expect(res.status).toBe(400);
+        expect(mocks.getSingleFileDiff).not.toHaveBeenCalled();
+      },
+    );
 
     test('thread route accepts a relative path inside the cwd', async () => {
       const res = await makeSteerApp().request(`/api/git/t1/diff/file?path=src/a.ts&staged=false`);

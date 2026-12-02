@@ -13,7 +13,8 @@ import { parseSync } from 'oxc-parser';
 const ROOT = join(import.meta.dir, '..', '..');
 const SOURCE_FILE = /\.(ts|tsx|mts|cts)$/;
 // oxlint.config.ts turns the anti-slop rules off for test files.
-const TEST_FILE = /(^|\/)__tests__\/|\.(test|spec)\./;
+// Either separator: `relative()` gives backslashes on Windows.
+const TEST_FILE = /(^|[\\/])__tests__[\\/]|\.(test|spec)\./;
 
 export interface AstNode {
   type: string;

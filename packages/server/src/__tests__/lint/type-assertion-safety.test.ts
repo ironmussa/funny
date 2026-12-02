@@ -15,7 +15,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 
 const RULE = 'require-safety-comment-for-type-assertion';
 /** Same minimum as scripts/bun-lint.ts. */
@@ -37,6 +37,8 @@ describe('server type assertions (#450)', () => {
       const probeDir = mkdtempSync(join(serverRoot, 'lint-probe-'));
       const probe = join(probeDir, 'probe.ts');
       writeFileSync(probe, 'export const probe = JSON.parse("1") as number;\n');
+      // The linter prints paths with '/' on every OS; relative() gives '\' on Windows.
+      const probeName = relative(repoRoot, probe).split(sep).join('/');
       try {
         const run = Bun.spawnSync(
           [
@@ -45,12 +47,11 @@ describe('server type assertions (#450)', () => {
             '--format',
             'agent',
             'packages/server/src',
-            relative(repoRoot, probe),
+            probeName,
           ],
           { cwd: repoRoot, stdout: 'pipe', stderr: 'pipe' },
         );
         const warnings = ruleWarnings(run.stdout.toString());
-        const probeName = relative(repoRoot, probe);
 
         // The linter ran with the rule on: the bare assertion in the probe is reported.
         expect(warnings.filter((line) => line.startsWith(probeName))).toHaveLength(1);

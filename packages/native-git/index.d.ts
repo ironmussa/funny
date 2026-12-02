@@ -25,7 +25,7 @@ export interface AddWorktreeOptions {
 
 /**
  * `created` is false when the request needs something only the git CLI does
- * (hooks, upstream tracking); `unsupported_reason` then says what, and
+ * (hooks, some upstream setups); `unsupported_reason` then says what, and
  * nothing was written, so the caller can run `git worktree add` instead.
  */
 export interface AddWorktreeOutcome {

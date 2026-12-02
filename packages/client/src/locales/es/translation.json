@@ -84,6 +84,7 @@
     "projectSettingsOf": "Configuración de {{name}}",
     "allProjects": "Todos los proyectos",
     "projectsPicked": "{{n}} proyectos",
+    "projectMultiPickHint": "Shift+clic para elegir varios proyectos",
     "sort": "Ordenar",
     "sortBy": "Ordenar por",
     "sortByActivity": "Última actividad",

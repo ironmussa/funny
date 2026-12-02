@@ -19,7 +19,7 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -123,7 +123,9 @@ const initials = (name: string | undefined) =>
 /**
  * The project selector at the top of the global sidebar: the projects every
  * view shows (none picked: all of them), with a search, each project's settings
- * (an icon shown on hover), and adding a project. It is a filter, not a place:
+ * (an icon shown on hover), and adding a project. A click picks that choice
+ * alone; Shift+click (or Shift+Enter) adds it to the pick or takes it out. It is
+ * a filter, not a place:
  * picking never leaves the page. On a scoped view (`/kanban`) the pick is
  * written to its query, as a history entry so back undoes it.
  */
@@ -142,7 +144,30 @@ function ProjectSwitcher() {
 
   const scratchOnly = picked.length === 0 && scratchPicked;
 
-  const toggle = (id: string) => setProjectIds(toggledPick(projectIds, id), { push: true });
+  // cmdk's onSelect carries no event: remember whether Shift was held on the
+  // click or key that selects.
+  const shiftRef = useRef(false);
+  const rememberShift = (e: { shiftKey: boolean }) => {
+    shiftRef.current = e.shiftKey;
+  };
+  const pickProject = (id: string) => {
+    if (shiftRef.current) {
+      setProjectIds(toggledPick(projectIds, id), { push: true });
+      return;
+    }
+    setScratchPicked(false);
+    setProjectIds([id], { push: true });
+    setOpen(false);
+  };
+  const pickScratch = () => {
+    if (shiftRef.current) {
+      setScratchPicked(!scratchPicked);
+      return;
+    }
+    setScratchPicked(true);
+    setProjectIds([], { push: true });
+    setOpen(false);
+  };
   const go = (path: string) => {
     setOpen(false);
     navigate(buildPath(path));
@@ -176,7 +201,7 @@ function ProjectSwitcher() {
         </SidebarMenuButton>
       </PopoverTrigger>
       <PopoverContent side="right" align="start" padding="none" className="w-64">
-        <Command>
+        <Command onClickCapture={rememberShift} onKeyDownCapture={rememberShift}>
           <CommandInput
             placeholder={t('kanban.searchProject')}
             textSize="xs"
@@ -201,14 +226,14 @@ function ProjectSwitcher() {
                   key={p.id}
                   project={p}
                   picked={projectIds.includes(p.id)}
-                  onToggle={toggle}
+                  onToggle={pickProject}
                   onOpenSettings={go}
                 />
               ))}
               {/* The scratch pads, last: a filter of the thread list like a project. */}
               <CommandItem
                 value={scratchLabel}
-                onSelect={() => setScratchPicked(!scratchPicked)}
+                onSelect={pickScratch}
                 textSize="xs"
                 data-testid="app-sidebar-project-scratch"
                 aria-checked={scratchPicked}
@@ -231,6 +256,12 @@ function ProjectSwitcher() {
               </CommandItem>
             </CommandGroup>
           </CommandList>
+          <p
+            className="text-muted-foreground text-2xs border-t px-3 py-1.5"
+            data-testid="app-sidebar-project-multi-hint"
+          >
+            {t('sidebar.projectMultiPickHint', 'Shift+click to pick several projects')}
+          </p>
         </Command>
       </PopoverContent>
     </Popover>

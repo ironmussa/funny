@@ -211,18 +211,33 @@ describe('AppSidebar', () => {
       expect(useSidebarProjectStore.getState().projectId).toBe('p2');
     });
 
-    test('several projects are picked, and the board shows them all', async () => {
+    test('a click picks that project alone and closes the selector', async () => {
+      useSidebarProjectStore.getState().setProjectIds(['p1']);
+      useSidebarProjectStore.getState().setScratchPicked(true);
+      renderSidebar('/kanban?projects=p1');
+      await openMenu();
+      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
+      expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p2');
+      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
+      expect(useSidebarProjectStore.getState().scratchPicked).toBe(false);
+      expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    });
+
+    test('several projects are picked with Shift, and the board shows them all', async () => {
       renderSidebar('/kanban');
       await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'));
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
+      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'), { shiftKey: true });
+      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'), { shiftKey: true });
       expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p1%2Cp2');
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1', 'p2']);
       // Several: a count, not one project's name (the test i18n does not fill the number in).
       expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('projects');
       expect(screen.getByTestId('app-sidebar-project-switcher')).not.toHaveTextContent('Alpha');
-      // Picking one again takes it out.
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'));
+      // Shift-picking one again takes it out.
+      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'), { shiftKey: true });
       expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p2');
       expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('Beta');
     });
@@ -245,7 +260,7 @@ describe('AppSidebar', () => {
       expect(items.indexOf(scratch)).toBe(
         items.indexOf(screen.getByTestId('app-sidebar-project-item-p2')) + 1,
       );
-      fireEvent.click(scratch);
+      fireEvent.click(scratch, { shiftKey: true });
       expect(useSidebarProjectStore.getState().scratchPicked).toBe(true);
       expect(scratch).toHaveAttribute('aria-checked', 'true');
       expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('Quick Chats');
@@ -267,7 +282,7 @@ describe('AppSidebar', () => {
       useSidebarProjectStore.getState().setProjectId('p1');
       renderSidebar('/projects/p1/threads/t1');
       await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
+      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'), { shiftKey: true });
       expect(screen.getByTestId('location').textContent).toBe(
         '/projects/p1/threads/t1?projects=p1%2Cp2',
       );
@@ -279,7 +294,6 @@ describe('AppSidebar', () => {
       renderSidebar('/projects/p1/threads/t1?left=factory&panel=review');
       await openMenu();
       fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'));
       expect(screen.getByTestId('location').textContent).toBe('/factory?projects=p2');
       expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
     });

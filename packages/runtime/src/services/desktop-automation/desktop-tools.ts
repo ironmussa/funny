@@ -662,13 +662,39 @@ function screenShot(ctx: DesktopToolContext, assetsDir: string): ToolResult {
   );
 }
 
-/** One app's window (desktop-window-shot.ts), shown in the panel as well. */
+/** One app's window, shown in the panel as well. */
 function appShot(
   ctx: DesktopToolContext,
   assetsDir: string,
   app: string,
   pick: boolean | undefined,
 ): ToolResult {
+  // Windows: agent-desktop's own `screenshot --app` copies the window's surface
+  // (even behind other windows, without raising it or moving the pointer), as a
+  // PNG. No streaming helper or window picker, so there is nothing to pick.
+  if (process.platform === 'win32') {
+    const path = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.png`);
+    const activity = { label: `captured ${app}`, app, changesScreen: false, savedFrame: path };
+    return run('screenshot', ctx, activity, () =>
+      runDesktop(['screenshot', '--app', app, path], anyDataSchema, { timeoutMs: 40_000 }).andThen(
+        () => {
+          try {
+            const data = readFileSync(path).toString('base64');
+            return okAsync<DesktopToolContent[], DesktopToolError>(
+              shotContent(path, data, 'image/png'),
+            );
+          } catch (cause) {
+            return errAsync<DesktopToolContent[], DesktopToolError>({
+              code: 'action-failed',
+              message: `The capture was not saved: ${String(cause)}`,
+            });
+          }
+        },
+      ),
+    );
+  }
+  // Linux / macOS: the live stream's portal/X11 helper (desktop-window-shot.ts),
+  // which hands over a window other apps cannot read, with a one-time picker.
   const outPath = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.jpg`);
   const activity = { label: `captured ${app}`, app, changesScreen: false, savedFrame: outPath };
   return run('screenshot', ctx, activity, () =>

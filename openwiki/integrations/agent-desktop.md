@@ -36,15 +36,15 @@ need focus. Linux (GNOME, X11 and Wayland) is the platform tested so far.
 
 `packages/runtime/src/services/desktop-automation/`:
 
-| File                      | Role                                                                                                             |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `desktop-availability.ts` | Whether the runner can offer the tools (binary, graphical session, `status`).                                    |
-| `desktop-cli.ts`          | Finds the binary, runs one command, parses its envelope, maps error codes. Never passes `--force` or `--headed`. |
-| `desktop-schemas.ts`      | zod schemas of the CLI output funny reads.                                                                       |
-| `desktop-tree.ts`         | Snapshot tree → compact text with `[ref=@<snapshot>:eN]`, plus ref labels.                                       |
-| `desktop-tools.ts`        | The tools, the per-user lock (one thread holds the desktop for 2 min), the panel events.                         |
-| `desktop-mcp-server.ts`   | The MCP spec served by `agent-mcp-http.ts` at `/mcp/funny_desktop`.                                              |
-| `desktop-window-shot.ts`  | `desktop_screenshot` with `app`: one still of that app's window through the stream's capture helper.             |
+| File                      | Role                                                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `desktop-availability.ts` | Whether the runner can offer the tools (binary, graphical session, `status`).                                                                                                                                |
+| `desktop-cli.ts`          | Finds the binary, runs one command, parses its envelope, maps error codes. Never passes `--force` or `--headed`.                                                                                             |
+| `desktop-schemas.ts`      | zod schemas of the CLI output funny reads.                                                                                                                                                                   |
+| `desktop-tree.ts`         | Snapshot tree → compact text with `[ref=@<snapshot>:eN]`, plus ref labels.                                                                                                                                   |
+| `desktop-tools.ts`        | The tools, the per-user lock (one thread holds the desktop for 2 min), the panel events.                                                                                                                     |
+| `desktop-mcp-server.ts`   | The MCP spec served by `agent-mcp-http.ts` at `/mcp/funny_desktop`.                                                                                                                                          |
+| `desktop-window-shot.ts`  | `desktop_screenshot` with `app` on Linux/macOS: one still of that app's window through the stream's capture helper. On Windows the tool calls `agent-desktop screenshot --app` instead (`desktop-tools.ts`). |
 
 Tools (`mcp__funny_desktop__*`): `desktop_status`, `desktop_list_apps`, `desktop_list_windows`,
 `desktop_launch`, `desktop_snapshot`, `desktop_act` (click, fill, type, select, toggle, …, press),
@@ -84,6 +84,14 @@ again). On X11 the user clicks the window each time. Without `app` it is the who
 before. The server's instructions ask the agent to capture the app at the moments that matter
 (the result, an error, a step that needs the user) and show it, not after every action; the
 per-action frames for the panel are unchanged.
+
+On **Windows** there is no streaming capture helper, but agent-desktop's own `screenshot --app`
+already copies the window's surface there — it comes out even when another window covers it,
+without raising the window or moving the pointer — so `desktop_screenshot` with `app` just calls
+`agent-desktop screenshot --app <app> <path>` (in `appShot`, `desktop-tools.ts`) and keeps the PNG
+it writes, at native resolution. There is no window picker and no restore token on Windows, and the
+live screen stream (below) stays Linux-only. (The `screenshot --app` path is not used on Wayland,
+where an app cannot read another app's window and the portal helper is needed instead.)
 
 ## The Desktop dock
 

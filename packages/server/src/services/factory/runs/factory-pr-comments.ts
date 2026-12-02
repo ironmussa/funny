@@ -41,7 +41,7 @@ export type PrCommentState =
 export type PrCommentDecision = 'change' | 'answer' | 'decline' | 'clarify' | 'no_action';
 
 /** Each state a write may move a comment to, and the states it may move from. */
-export const PR_COMMENT_TRANSITIONS = {
+const PR_COMMENT_TRANSITIONS = {
   triaging: ['pending'],
   pending: ['triaging'],
   answered: ['triaging'],
@@ -52,13 +52,13 @@ export const PR_COMMENT_TRANSITIONS = {
 } as const satisfies Record<Exclude<PrCommentState, never>, readonly PrCommentState[]>;
 
 /** The states a comment has not been acted on in: they hold the merge (D4). */
-export const PR_COMMENT_UNHANDLED: readonly PrCommentState[] = ['pending', 'triaging'];
+const PR_COMMENT_UNHANDLED: readonly PrCommentState[] = ['pending', 'triaging'];
 
 /** A triage of a comment is tried this many times before it fails (D8). */
 export const MAX_PR_COMMENT_TRIAGES = 2;
 
 /** At most this much of a comment's body is stored. */
-export const MAX_PR_COMMENT_BODY = 8000;
+const MAX_PR_COMMENT_BODY = 8000;
 
 const STATES: readonly PrCommentState[] = [
   'pending',
@@ -127,32 +127,20 @@ const storage = (cause: unknown): PrCommentsError => ({
   message: errorMessage(cause),
 });
 
-const toRecord = (row: Row): PrCommentRecord => ({
-  id: row.id,
-  runId: row.runId,
-  factoryId: row.factoryId,
-  kind: KINDS.find((kind) => kind === row.kind) ?? 'issue_comment',
-  githubId: Number(row.githubId),
-  author: row.author,
-  body: row.body,
-  url: row.url,
-  path: row.path ?? null,
-  line: row.line ?? null,
-  reviewState: row.reviewState ?? null,
-  createdAt: row.createdAt,
+const toRecord = ({
+  githubId,
+  kind,
+  state,
+  decision,
+  updatedAt: _at,
+  ...row
+}: Row): PrCommentRecord => ({
+  ...row,
+  kind: KINDS.find((one) => one === kind) ?? 'issue_comment',
+  githubId: Number(githubId),
   // An unknown stored state is treated as finished: it holds nothing and is not acted on.
-  state: STATES.find((state) => state === row.state) ?? 'failed',
-  decision: DECISIONS.find((decision) => decision === row.decision) ?? null,
-  reply: row.reply ?? null,
-  change: row.change ?? null,
-  triageThreadId: row.triageThreadId ?? null,
-  triageStartedAt: row.triageStartedAt ?? null,
-  triageAttempts: row.triageAttempts,
-  round: row.round ?? null,
-  sentAt: row.sentAt ?? null,
-  sentFromSha: row.sentFromSha ?? null,
-  addressedSha: row.addressedSha ?? null,
-  failure: row.failure ?? null,
+  state: STATES.find((one) => one === state) ?? 'failed',
+  decision: DECISIONS.find((one) => one === decision) ?? null,
 });
 
 /** The fields a move may write besides the state. */

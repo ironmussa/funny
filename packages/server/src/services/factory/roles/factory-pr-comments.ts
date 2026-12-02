@@ -63,7 +63,7 @@ export const MAX_TRIAGE_BATCH = 30;
 const DECISIONS = ['change', 'answer', 'decline', 'clarify', 'no_action'] as const;
 
 /** The comment triage's result: one item per comment, by its label (`c1`, `c2`, …). */
-export const prCommentTriageResultSchema = z.object({
+const prCommentTriageResultSchema = z.object({
   comments: z
     .array(
       z
@@ -150,7 +150,7 @@ export interface PrCommentDeps {
 const botName = (login: string) => login.toLowerCase().replace(/\[bot\]$/, '');
 
 /** A comment worth recording, before its author's access is read. */
-export function isRecordable(comment: PullRequestComment, since: string): boolean {
+function isRecordable(comment: PullRequestComment, since: string): boolean {
   if (comment.createdAt < since) return false;
   if (comment.body.includes(PR_COMMENT_MARKER)) return false;
   if (!comment.author) return false;
@@ -161,6 +161,19 @@ export function isRecordable(comment: PullRequestComment, since: string): boolea
   }
   return comment.body.trim().length > 0;
 }
+
+/** A recorded comment, as GitHub had it. */
+const asNewComment = (comment: PullRequestComment): NewPrComment => ({
+  kind: comment.kind,
+  githubId: comment.id,
+  author: comment.author,
+  body: comment.body,
+  url: comment.url,
+  path: comment.path,
+  line: comment.line,
+  reviewState: comment.reviewState,
+  createdAt: comment.createdAt,
+});
 
 /**
  * The comments of `list` that count (D3): recordable, and by a listed bot or
@@ -175,31 +188,25 @@ export async function countedComments(
   const since = factory.prCommentsSince;
   if (!since) return [];
   const bots = new Set(factory.prCommentBots.map(botName));
-  const access = new Map<string, boolean | null>();
+  // Each login's access is read once per tick.
+  const access = new Map<string, Promise<boolean>>();
+  const writes = (login: string) => {
+    if (!access.has(login)) {
+      access.set(
+        login,
+        canWrite(login).then((answer) => answer.isOk() && answer.value),
+      );
+    }
+    return access.get(login) ?? Promise.resolve(false);
+  };
   const counted: NewPrComment[] = [];
   for (const comment of list) {
     if (!isRecordable(comment, since)) continue;
-    let counts: boolean | null;
-    if (comment.authorType === 'Bot') counts = bots.has(botName(comment.author));
-    else {
-      if (!access.has(comment.author)) {
-        const answer = await canWrite(comment.author);
-        access.set(comment.author, answer.isOk() ? answer.value : null);
-      }
-      counts = access.get(comment.author) ?? null;
-    }
-    if (!counts) continue;
-    counted.push({
-      kind: comment.kind,
-      githubId: comment.id,
-      author: comment.author,
-      body: comment.body,
-      url: comment.url,
-      path: comment.path,
-      line: comment.line,
-      reviewState: comment.reviewState,
-      createdAt: comment.createdAt,
-    });
+    const counts =
+      comment.authorType === 'Bot'
+        ? bots.has(botName(comment.author))
+        : await writes(comment.author);
+    if (counts) counted.push(asNewComment(comment));
   }
   return counted;
 }

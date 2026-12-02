@@ -20,9 +20,13 @@ import { ok, err } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
 import { sendPush } from '../../web-push.js';
-import { prNumberOf, type FactoryPullRequestRef } from '../github/index.js';
+import {
+  prNumberOf,
+  type FactoryPullRequestRef,
+  type FactoryPullRequests,
+} from '../github/index.js';
 import { createRoleRunner } from '../role-runner/index.js';
-import { createPrCommentWatch } from '../roles/index.js';
+import { createPrCommentWatch, type PrCommentDeps } from '../roles/index.js';
 import {
   createPrCommentsRepository,
   IN_FLIGHT_STATES,
@@ -74,89 +78,115 @@ async function hasCommentsInHand(comments: PrCommentsRepository, runId: string):
   );
 }
 
-/**
- * Record and handle the comments on the pull requests of `factory`'s runs.
- * `runs` are the factory's runs as listed this tick.
- */
-export async function sweepPrComments(
-  w: FactoryWatcherContext,
-  factory: WatchedFactory,
-  repo: string,
-  mode: 'local' | 'worktree' | 'sandbox',
-  runs: readonly FactoryRunView[],
-  comments: PrCommentsRepository = createPrCommentsRepository(),
-): Promise<void> {
-  if (w.stopped) return;
-  const port = w.deps.github.pullRequests;
-  const github = port.comments;
-  if (!github) return;
-  const readsNew = factory.prCommentsSince !== null;
+/** Where one factory's sweep runs this tick. */
+interface SweepScope {
+  w: FactoryWatcherContext;
+  factory: WatchedFactory;
+  repo: string;
+  mode: 'local' | 'worktree' | 'sandbox';
+  comments: PrCommentsRepository;
+}
+
+/** A pull request of the factory's repository, read as the enabler. */
+const refOf = (scope: SweepScope, number: number): FactoryPullRequestRef => ({
+  repo: scope.repo,
+  number,
+  userId: scope.factory.userId,
+  projectId: scope.factory.projectId,
+});
+
+/** The GitHub calls of the comment watch, on the factory's pull requests. */
+function watchGithub(
+  scope: SweepScope,
+  number: number,
+  github: NonNullable<FactoryPullRequests['comments']>,
+): PrCommentDeps['github'] {
+  const port = scope.w.deps.github.pullRequests;
+  const ref = (prNumber: number) => refOf(scope, prNumber);
+  return {
+    list: async (prNumber) => (await github.list(ref(prNumber))).mapErr((e) => e.message),
+    canWrite: async (login) => (await github.canWrite(ref(number), login)).mapErr((e) => e.message),
+    replyInline: async (prNumber, commentId, body) =>
+      (await github.replyInline(ref(prNumber), commentId, body)).mapErr((e) => e.message),
+    comment: async (prNumber, body) =>
+      (await github.comment(ref(prNumber), body)).mapErr((e) => e.message),
+    head: async (prNumber) => {
+      const head = await port.pullHead(ref(prNumber));
+      return head.isOk() ? ok(head.value.sha) : err(head.error.message);
+    },
+  };
+}
+
+/** The comment watch's ports for `run`: its threads, follow-ups and reopen are the engine's. */
+function watchDeps(
+  scope: SweepScope,
+  run: FactoryRunView,
+  number: number,
+  github: NonNullable<FactoryPullRequests['comments']>,
+): PrCommentDeps {
+  const { w, factory } = scope;
   const d = w.deps;
-  const ref = (number: number): FactoryPullRequestRef => ({
-    repo,
-    number,
-    userId: factory.userId,
-    projectId: factory.projectId,
-  });
-  for (const run of runs) {
-    if (w.stopped) return;
-    if (!watched(run, readsNew)) continue;
-    const number = prNumberOf(run.prUrl);
-    if (number === null) continue;
-    // Turned off: only a run with comments still being handled is worth a GitHub read.
-    if (!readsNew && !(await hasCommentsInHand(comments, run.id))) continue;
-    const state = await port.prState(ref(number));
-    if (state.isErr()) continue;
-    const watch = createPrCommentWatch(
-      {
-        comments,
-        roles: createRoleRunner(prCommentRoleThreads(d, factory), { runId: run.id }),
-        github: {
-          list: async (prNumber) => (await github.list(ref(prNumber))).mapErr((e) => e.message),
-          canWrite: async (login) =>
-            (await github.canWrite(ref(number), login)).mapErr((e) => e.message),
-          replyInline: async (prNumber, commentId, body) =>
-            (await github.replyInline(ref(prNumber), commentId, body)).mapErr((e) => e.message),
-          comment: async (prNumber, body) =>
-            (await github.comment(ref(prNumber), body)).mapErr((e) => e.message),
-          head: async (prNumber) => {
-            const head = await port.pullHead(ref(prNumber));
-            return head.isOk() ? ok(head.value.sha) : err(head.error.message);
-          },
-        },
-        implementer: {
-          send: (threadId, content) =>
-            d.followUp
-              ? d.followUp(factory.userId, threadId, content)
-              : sendFactoryFollowUp(d.ports, factory.userId, threadId, content),
-          turn: async (threadId) => ({
-            status: await storedThreadStatus(threadId),
-            completedAt: await threadCompletedAt(threadId),
-          }),
-        },
-        reopen: async (parked) => {
-          // As a take-over: the implementer's turn is the work, its steps after it run again.
-          const reopened = await w.runs.reopen(parked, parked.threadIds);
-          return reopened.isOk() && reopened.value !== 'not-reopenable';
-        },
-        notify: d.notify ?? sendPush,
-        worktreeBase: () => worktreeBaseOf(w, factory, repo, mode, run),
-        mode,
-      },
-      factory,
-      repo,
-    );
-    try {
-      if (state.value === 'open') await watch.watch(run, number);
-      else await watch.drop(run);
-    } catch (cause) {
-      log.error('Issue factory failed while handling pull request comments', {
-        namespace: 'factory',
-        factoryId: factory.id,
-        runId: run.id,
-        error: String(cause),
-      });
-    }
+  return {
+    comments: scope.comments,
+    roles: createRoleRunner(prCommentRoleThreads(d, factory), { runId: run.id }),
+    github: watchGithub(scope, number, github),
+    implementer: {
+      send: (threadId, content) =>
+        d.followUp
+          ? d.followUp(factory.userId, threadId, content)
+          : sendFactoryFollowUp(d.ports, factory.userId, threadId, content),
+      turn: async (threadId) => ({
+        status: await storedThreadStatus(threadId),
+        completedAt: await threadCompletedAt(threadId),
+      }),
+    },
+    reopen: async (parked) => {
+      // As a take-over: the implementer's turn is the work, its steps after it run again.
+      const reopened = await w.runs.reopen(parked, parked.threadIds);
+      return reopened.isOk() && reopened.value !== 'not-reopenable';
+    },
+    notify: d.notify ?? sendPush,
+    worktreeBase: () => worktreeBaseOf(w, factory, scope.repo, scope.mode, run),
+    mode: scope.mode,
+  };
+}
+
+/** The run's pull request number when the sweep looks at it this tick, else null. */
+async function sweptNumber(scope: SweepScope, run: FactoryRunView): Promise<number | null> {
+  const readsNew = scope.factory.prCommentsSince !== null;
+  if (!watched(run, readsNew)) return null;
+  const number = prNumberOf(run.prUrl);
+  if (number === null) return null;
+  // Turned off: only a run with comments still being handled is worth a GitHub read.
+  if (!readsNew && !(await hasCommentsInHand(scope.comments, run.id))) return null;
+  return number;
+}
+
+/** Record and handle the comments on one run's pull request. */
+async function sweepRun(
+  scope: SweepScope,
+  run: FactoryRunView,
+  github: NonNullable<FactoryPullRequests['comments']>,
+): Promise<void> {
+  const number = await sweptNumber(scope, run);
+  if (number === null) return;
+  const state = await scope.w.deps.github.pullRequests.prState(refOf(scope, number));
+  if (state.isErr()) return;
+  const watch = createPrCommentWatch(
+    watchDeps(scope, run, number, github),
+    scope.factory,
+    scope.repo,
+  );
+  try {
+    if (state.value === 'open') await watch.watch(run, number);
+    else await watch.drop(run);
+  } catch (cause) {
+    log.error('Issue factory failed while handling pull request comments', {
+      namespace: 'factory',
+      factoryId: scope.factory.id,
+      runId: run.id,
+      error: String(cause),
+    });
   }
 }
 
@@ -172,7 +202,16 @@ export async function sweepPrCommentsOf(
 ): Promise<void> {
   const all = await w.runs.list(factory.id);
   if (all.isErr()) return;
-  await sweepPrComments(w, factory, repo, mode, all.value).catch((cause: unknown) => {
+  const github = w.deps.github.pullRequests.comments;
+  if (!github) return;
+  const scope: SweepScope = { w, factory, repo, mode, comments: createPrCommentsRepository() };
+  const sweep = async () => {
+    for (const run of all.value) {
+      if (w.stopped) return;
+      await sweepRun(scope, run, github);
+    }
+  };
+  await sweep().catch((cause: unknown) => {
     log.error('Issue factory failed while sweeping pull request comments', {
       namespace: 'factory',
       factoryId: factory.id,

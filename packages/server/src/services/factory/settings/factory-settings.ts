@@ -387,6 +387,20 @@ function mergeConfig(input: SaveFactorySettingsInput, base: FactoryConfig): Fact
   };
 }
 
+/**
+ * The pull request comment columns of a save (openspec factory-pr-comments):
+ * turning comments on starts reading from now, a save that keeps them on keeps
+ * the start.
+ */
+function prCommentColumns(config: FactoryConfig, since: string | null, now: string) {
+  const bots = config.prCommentBots;
+  return {
+    prCommentsSince: config.prComments ? (since ?? now) : null,
+    // Kept while comments are off, so turning them on again keeps the list.
+    prCommentBots: bots.length > 0 ? JSON.stringify(bots) : null,
+  };
+}
+
 /** The row to upsert, carrying forward the caller's existing values when a field is omitted. */
 function buildRow(
   id: string,
@@ -425,9 +439,7 @@ function buildRow(
     laneLabelPrefix: config.laneLabelPrefix,
     laneBranchPrefix: config.laneBranchPrefix,
     laneFinishBranch: config.laneFinishBranch || null,
-    // Turning comments on starts reading from now; a save that keeps them on keeps the start.
-    prCommentsSince: config.prComments ? (existing?.prCommentsSince ?? now) : null,
-    prCommentBots: config.prCommentBots.length > 0 ? JSON.stringify(config.prCommentBots) : null,
+    ...prCommentColumns(config, existing?.prCommentsSince ?? null, now),
     // A save is a new configuration: the watcher re-reports what still blocks it.
     blockedReason: null,
     createdAt: now,

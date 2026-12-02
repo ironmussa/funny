@@ -53,6 +53,7 @@ import {
   type PrCommentDeps,
   type PrCommentFactory,
   type PrCommentTriageResult,
+  type ThreadTurn,
 } from './factory-pr-comments.js';
 
 const TERMINAL_TURN = new Set(['completed', 'failed', 'stopped', 'interrupted']);
@@ -228,6 +229,36 @@ async function failAttempt(
   );
 }
 
+/** Answer the comments that need no change: a reply, or nothing for `no_action`. */
+async function answerOthers(
+  ctx: WatchContext,
+  prNumber: number,
+  items: readonly PlannedChange[],
+): Promise<void> {
+  for (const { record, item } of items) {
+    if (item.decision !== 'no_action') {
+      await reply(ctx, prNumber, record, replyBody(item.decision, item.reply ?? ''));
+    }
+    await ctx.deps.comments.answered(record.id, item.decision, item.reply ?? null);
+  }
+}
+
+/** The run used its rounds: each change is answered that a person must take over. */
+async function answerOverLimit(
+  ctx: WatchContext,
+  run: FactoryRunView,
+  prNumber: number,
+  changes: readonly PlannedChange[],
+  used: number,
+): Promise<void> {
+  for (const { record, item } of changes) {
+    await reply(ctx, prNumber, record, limitReply(used));
+    await ctx.deps.comments.answered(record.id, 'change', item.reply ?? null);
+  }
+  ctx.count('rounds_spent');
+  await tell(ctx, run, 'Reviewers asked for more changes, and the factory has used its rounds.');
+}
+
 /** Act on a valid triage answer: replies, and the changes sent to the implementer. */
 async function conclude(
   ctx: WatchContext,
@@ -236,28 +267,19 @@ async function conclude(
   triaging: PrCommentRecord[],
   result: PrCommentTriageResult,
 ): Promise<void> {
-  const { comments } = ctx.deps;
   const plan = planAnswer(triaging, result);
   if (!plan.ok) return failAttempt(ctx, run, triaging, plan.reason);
-  const rounds = await comments.roundsOf(run.id);
+  const rounds = await ctx.deps.comments.roundsOf(run.id);
   const used = rounds.isOk() ? rounds.value : MAX_PR_COMMENT_ROUNDS;
-  const changes = plan.items.filter(({ item }) => item.decision === 'change');
-  for (const { record, item } of plan.items) {
-    if (item.decision === 'change') continue;
-    if (item.decision !== 'no_action') {
-      await reply(ctx, prNumber, record, replyBody(item.decision, item.reply ?? ''));
-    }
-    await comments.answered(record.id, item.decision, item.reply ?? null);
-  }
+  const isChange = (planned: PlannedChange) => planned.item.decision === 'change';
+  await answerOthers(
+    ctx,
+    prNumber,
+    plan.items.filter((planned) => !isChange(planned)),
+  );
+  const changes = plan.items.filter(isChange);
   if (changes.length === 0) return;
-  if (used >= MAX_PR_COMMENT_ROUNDS) {
-    for (const { record, item } of changes) {
-      await reply(ctx, prNumber, record, limitReply(used));
-      await comments.answered(record.id, 'change', item.reply ?? null);
-    }
-    ctx.count('rounds_spent');
-    return tell(ctx, run, 'Reviewers asked for more changes, and the factory has used its rounds.');
-  }
+  if (used >= MAX_PR_COMMENT_ROUNDS) return answerOverLimit(ctx, run, prNumber, changes, used);
   await sendChanges(ctx, run, prNumber, changes, used + 1);
 }
 
@@ -361,16 +383,35 @@ async function collectTriage(
 }
 
 /** Why the changes sent cannot be waited on any more, or null while the implementer works. */
-async function changesStalled(
-  ctx: WatchContext,
-  status: string | null,
-  sentAt: string,
-): Promise<string | null> {
+function changesStalled(ctx: WatchContext, status: string | null, sentAt: string): string | null {
   if (status === null) return 'the implementing thread is gone';
   if (ctx.now() - Date.parse(sentAt) > PR_COMMENT_CHANGE_TIMEOUT_MS) {
     return 'the implementer did not finish the changes in time';
   }
   return null;
+}
+
+/** Whether the implementer's turn ended after the changes were sent to it. */
+const turnEndedSince = (turn: ThreadTurn, sentAt: string): boolean =>
+  turn.status !== null &&
+  TERMINAL_TURN.has(turn.status) &&
+  turn.completedAt !== null &&
+  turn.completedAt >= sentAt;
+
+/** Why the implementer's turn on the changes leaves them unmade; null when they reached GitHub. */
+async function changesOutcome(
+  ctx: WatchContext,
+  turn: ThreadTurn,
+  sentAt: string,
+): Promise<{ kind: 'wait' } | { kind: 'failed'; why: string } | { kind: 'done' }> {
+  if (!turnEndedSince(turn, sentAt)) {
+    const stalled = changesStalled(ctx, turn.status, sentAt);
+    return stalled ? { kind: 'failed', why: stalled } : { kind: 'wait' };
+  }
+  if (turn.status !== 'completed') {
+    return { kind: 'failed', why: `the implementing thread ended ${turn.status}` };
+  }
+  return { kind: 'done' };
 }
 
 /** Look at the implementer's turn on the changes sent: reopen the run, or fail them. */
@@ -383,26 +424,19 @@ async function collectChanges(
   const { deps } = ctx;
   const ids = addressing.map((record) => record.id);
   const implementer = run.threadIds[0];
-  const sentAt = addressing[0]?.sentAt ?? '';
   if (!implementer) {
     await deps.comments.failed(ids, 'the run has no implementing thread');
     return;
   }
-  const turn = await deps.implementer.turn(implementer);
-  const finished =
-    turn.status !== null &&
-    TERMINAL_TURN.has(turn.status) &&
-    turn.completedAt !== null &&
-    turn.completedAt >= sentAt;
-  if (!finished) {
-    const stalled = await changesStalled(ctx, turn.status, sentAt);
-    if (!stalled) return;
-    await deps.comments.failed(ids, stalled);
-    return tell(ctx, run, `The reviewers' changes were not made: ${stalled}.`);
-  }
-  if (turn.status !== 'completed') {
-    await deps.comments.failed(ids, `the implementing thread ended ${turn.status}`);
-    return tell(ctx, run, `The implementer's turn on the reviewers' changes ended ${turn.status}.`);
+  const outcome = await changesOutcome(
+    ctx,
+    await deps.implementer.turn(implementer),
+    addressing[0]?.sentAt ?? '',
+  );
+  if (outcome.kind === 'wait') return;
+  if (outcome.kind === 'failed') {
+    await deps.comments.failed(ids, outcome.why);
+    return tell(ctx, run, `The reviewers' changes were not made: ${outcome.why}.`);
   }
   const head = await deps.github.head(prNumber);
   if (head.isErr()) return; // Looked at again next tick.

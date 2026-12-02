@@ -27,9 +27,7 @@ export type { FactoryRunControlError, KeptWorktree } from './factory-run-control
 export {
   createPrCommentsRepository,
   MAX_PR_COMMENT_TRIAGES,
-  PR_COMMENT_UNHANDLED,
   type NewPrComment,
-  type PrCommentDecision,
   type PrCommentRecord,
   type PrCommentsRepository,
 } from './factory-pr-comments.js';

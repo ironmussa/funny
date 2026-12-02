@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach, mock } from 'bun:test';
 import { EventEmitter } from 'events';
+import { resolve } from 'node:path';
 
 import type {
   IClaudeProcess,
@@ -300,8 +301,9 @@ describe('AgentRunner class', () => {
 
       await runner.startAgent('t1', 'Fix the bug', '/tmp/repo');
 
+      // The runner resolves the directory, which adds a drive letter on Windows.
       expect(lastProcessOptions.env).toMatchObject({
-        CLAUDE_CONFIG_DIR: '/home/user/.claude-work',
+        CLAUDE_CONFIG_DIR: resolve('/home/user/.claude-work'),
       });
       expect(tmMock.threads.get('t1')).toMatchObject({
         agentProfileId: 'profile-1',

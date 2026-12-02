@@ -20,6 +20,9 @@ import type { CheckPlan } from '../../../services/checks/toolchain.js';
 let dir: string;
 let progressPath: string;
 
+// Steps run under `bash -c`, and under `cmd /c` on Windows.
+const isWindows = process.platform === 'win32';
+
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'funny-check-run-'));
   progressPath = join(dir, 'progress.json');
@@ -29,7 +32,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** A plan whose steps print `outputs` (via printf) and exit with `codes`. */
+/** A plan whose steps print `outputs` (from a file) and exit with `codes`. */
 function plan(
   kind: CheckPlan['kind'],
   steps: { output: string; code?: number; name?: string }[],
@@ -43,7 +46,8 @@ function plan(
     steps: steps.map(({ output, code = 0, name = kind }, index) => {
       const file = join(dir, `out-${index}.txt`);
       writeFileSync(file, output);
-      return { name, command: `cat '${file}'; exit ${code}`, tool: 'unknown' };
+      const command = isWindows ? `type "${file}" & exit ${code}` : `cat '${file}'; exit ${code}`;
+      return { name, command, tool: 'unknown' };
     }),
     ...extra,
   };
@@ -158,7 +162,9 @@ describe('runCheck', () => {
       steps: [
         {
           name: 'slow',
-          command: `echo started; sleep 30; echo late > '${join(dir, 'late')}'`,
+          command: isWindows
+            ? `echo started & ping -n 30 127.0.0.1 > nul & echo late > "${join(dir, 'late')}"`
+            : `echo started; sleep 30; echo late > '${join(dir, 'late')}'`,
           tool: 'unknown',
         },
       ],
@@ -180,7 +186,13 @@ describe('runCheck', () => {
       cwd: dir,
       progress: 'task',
       notes: [],
-      steps: [{ name: 'lint', command: 'sleep 30', tool: 'unknown' }],
+      steps: [
+        {
+          name: 'lint',
+          command: isWindows ? 'ping -n 30 127.0.0.1 > nul' : 'sleep 30',
+          tool: 'unknown',
+        },
+      ],
     };
     const result = await runCheck(run, { progressPath, timeoutMs: 200 });
     expect(result.stopped).toBe('timeout');
@@ -198,7 +210,9 @@ describe('runCheck', () => {
       steps: [
         {
           name: 'test',
-          command: `printf '%s' '{"version":1,"status":"running","startedAt":1,"updatedAt":1,"suites":[]}' > "$FUNNY_TEST_PROGRESS"; exit 1`,
+          command: isWindows
+            ? `echo {"version":1,"status":"running","startedAt":1,"updatedAt":1,"suites":[]}> "%FUNNY_TEST_PROGRESS%" & exit 1`
+            : `printf '%s' '{"version":1,"status":"running","startedAt":1,"updatedAt":1,"suites":[]}' > "$FUNNY_TEST_PROGRESS"; exit 1`,
           tool: 'script',
         },
       ],

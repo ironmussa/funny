@@ -28,7 +28,11 @@ test('a background run prints only the summary and exits with the check code', (
     steps: [
       {
         name: 'tsc',
-        command: "echo 'src/a.ts(3,5): error TS2322: nope'; echo noise; exit 2",
+        // Steps run under `cmd /c` on Windows.
+        command:
+          process.platform === 'win32'
+            ? 'echo src/a.ts(3,5): error TS2322: nope& echo noise& exit 2'
+            : "echo 'src/a.ts(3,5): error TS2322: nope'; echo noise; exit 2",
         tool: 'tsc',
       },
     ],

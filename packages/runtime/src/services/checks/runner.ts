@@ -127,14 +127,19 @@ export function checkEnv(
 function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   if (child.pid === undefined || child.exitCode !== null) return;
   try {
-    if (process.platform === 'win32') child.kill(signal);
-    else process.kill(-child.pid, signal);
+    // cmd.exe does not pass a signal on to what it started: end the whole tree.
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }).on(
+        'error',
+        () => {},
+      );
+    } else process.kill(-child.pid, signal);
   } catch {
     // Already gone.
   }
 }
 
-/** Runs one step through `bash -c`, handing each output line to `onLine`. */
+/** Runs one step through `bash -c` (`cmd /c` on Windows), handing each output line to `onLine`. */
 async function runStep(
   command: string,
   cwd: string,
@@ -142,13 +147,20 @@ async function runStep(
   signal: AbortSignal,
   onLine: (line: string) => void,
 ): Promise<StepOutcome> {
-  const shell = process.platform === 'win32' ? ['cmd', '/c'] : ['bash', '-c'];
-  const child = spawn(shell[0], [shell[1], command], {
-    cwd,
-    env: checkEnv(env),
-    stdio: ['ignore', 'pipe', 'pipe'],
-    detached: process.platform !== 'win32',
-  });
+  // cmd.exe does not read the backslash-escaped quotes Node writes for other
+  // programs: hand it the command verbatim, as `spawn(command, { shell: true })` does.
+  const isWindows = process.platform === 'win32';
+  const child = spawn(
+    isWindows ? 'cmd' : 'bash',
+    isWindows ? ['/d', '/s', '/c', `"${command}"`] : ['-c', command],
+    {
+      cwd,
+      windowsVerbatimArguments: isWindows,
+      env: checkEnv(env),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: process.platform !== 'win32',
+    },
+  );
   const tail: string[] = [];
   const read = (line: string) => {
     onLine(line);

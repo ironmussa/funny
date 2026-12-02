@@ -53,6 +53,8 @@ beforeEach(async () => {
   mocks.path = await mkdtemp(join(tmpdir(), 'funny-checkout-stash-'));
   mocks.recordCheckoutSwitch.mockClear();
   git(mocks.path, 'init', '-b', 'main');
+  // Git for Windows turns core.autocrlf on system-wide; these files are compared byte for byte.
+  git(mocks.path, 'config', 'core.autocrlf', 'false');
   git(mocks.path, 'config', 'user.name', 'T');
   git(mocks.path, 'config', 'user.email', 't@example.com');
   await writeFile(join(mocks.path, 'a.txt'), 'initial\n');

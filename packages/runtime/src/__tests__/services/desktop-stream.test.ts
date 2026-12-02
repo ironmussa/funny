@@ -108,8 +108,8 @@ describe('desktop stream', () => {
     const helper = helpers[0]!;
     expect(helper.args).toContain('portal');
     expect(helper.args.join(' ')).toContain(join(dir, 'u1.token'));
-    // The helper runs with the user's rights: owner-only.
-    expect(statSync(helper.args[0]!).mode & 0o077).toBe(0);
+    // The helper runs with the user's rights: owner-only. (Windows has no POSIX mode bits.)
+    if (process.platform !== 'win32') expect(statSync(helper.args[0]!).mode & 0o077).toBe(0);
 
     helper.status({ state: 'consent' });
     await tick();

@@ -123,6 +123,9 @@ describe('envelopes', () => {
   });
 });
 
+// The fake agent-desktop is a shebang script, which Windows cannot spawn as a binary.
+const cannotRunScriptFixture = process.platform === 'win32';
+
 describe('tools against a fake agent-desktop', () => {
   let dir: string;
   let callLog: string;
@@ -168,24 +171,27 @@ esac
     }
   }
 
-  test('snapshot then click a ref from it; the panel hears both', async () => {
-    const snap = await desktopSnapshot(ctx, { app: 'calc' });
-    expect(snap.isOk()).toBe(true);
-    expect(snap._unsafeUnwrap()[0]).toMatchObject({ type: 'text' });
+  test.skipIf(cannotRunScriptFixture)(
+    'snapshot then click a ref from it; the panel hears both',
+    async () => {
+      const snap = await desktopSnapshot(ctx, { app: 'calc' });
+      expect(snap.isOk()).toBe(true);
+      expect(snap._unsafeUnwrap()[0]).toMatchObject({ type: 'text' });
 
-    const click = await desktopAct(ctx, { action: 'click', ref: '@snapA:e1' });
-    expect(click.isOk()).toBe(true);
-    expect(readFileSync(callLog, 'utf8')).toContain('click @snapA:e1');
+      const click = await desktopAct(ctx, { action: 'click', ref: '@snapA:e1' });
+      expect(click.isOk()).toBe(true);
+      expect(readFileSync(callLog, 'utf8')).toContain('click @snapA:e1');
 
-    const actions = emitToUser.mock.calls.map((c) => c[1]);
-    expect(actions.map((e) => e.type)).toEqual([
-      'desktop-session:action',
-      'desktop-session:action',
-    ]);
-    expect(actions[1].data).toMatchObject({ threadId: 't1', tool: 'act', ok: true, seq: 2 });
-    expect(actions[1].data.label).toBe('click button "7"');
-    expect(emitToUser.mock.calls[0][0]).toBe('u1');
-  });
+      const actions = emitToUser.mock.calls.map((c) => c[1]);
+      expect(actions.map((e) => e.type)).toEqual([
+        'desktop-session:action',
+        'desktop-session:action',
+      ]);
+      expect(actions[1].data).toMatchObject({ threadId: 't1', tool: 'act', ok: true, seq: 2 });
+      expect(actions[1].data.label).toBe('click button "7"');
+      expect(emitToUser.mock.calls[0][0]).toBe('u1');
+    },
+  );
 
   test('a ref not from the latest snapshot is stale, without calling the CLI', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });
@@ -195,7 +201,7 @@ esac
     expect(readFileSync(callLog, 'utf8')).toBe('');
   });
 
-  test('a CLI error becomes its stable code', async () => {
+  test.skipIf(cannotRunScriptFixture)('a CLI error becomes its stable code', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });
     const result = await desktopAct(ctx, { action: 'fill', ref: '@snapA:e2', value: '3' });
     expect(result._unsafeUnwrapErr().code).toBe('policy-denied');
@@ -211,7 +217,7 @@ esac
     expect(desktopThreadsOf('u1')).toEqual([]);
   });
 
-  test('one thread at a time per user', async () => {
+  test.skipIf(cannotRunScriptFixture)('one thread at a time per user', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });
     const other = await desktopSnapshot({ userId: 'u1', threadId: 't2' }, { app: 'calc' });
     expect(other._unsafeUnwrapErr().code).toBe('desktop-busy');
@@ -219,22 +225,25 @@ esac
     expect(otherUser.isOk()).toBe(true);
   });
 
-  test('captures a frame after an action unless the user turned captures off', async () => {
-    const withFrames = { ...ctx, assetsDir: dir };
-    await desktopSnapshot(withFrames, { app: 'calc' });
-    writeFileSync(callLog, '');
-    await desktopAct(withFrames, { action: 'click', ref: '@snapA:e1' });
-    await waitForCall('screenshot');
-    expect(readFileSync(callLog, 'utf8')).toContain(`screenshot ${dir}`);
+  test.skipIf(cannotRunScriptFixture)(
+    'captures a frame after an action unless the user turned captures off',
+    async () => {
+      const withFrames = { ...ctx, assetsDir: dir };
+      await desktopSnapshot(withFrames, { app: 'calc' });
+      writeFileSync(callLog, '');
+      await desktopAct(withFrames, { action: 'click', ref: '@snapA:e1' });
+      await waitForCall('screenshot');
+      expect(readFileSync(callLog, 'utf8')).toContain(`screenshot ${dir}`);
 
-    resetDesktopTools();
-    const off = { ...withFrames, desktopFrames: false };
-    await desktopSnapshot(off, { app: 'calc' });
-    writeFileSync(callLog, '');
-    await desktopAct(off, { action: 'click', ref: '@snapA:e1' });
-    await new Promise((r) => setTimeout(r, 100));
-    expect(readFileSync(callLog, 'utf8')).not.toContain('screenshot');
-  });
+      resetDesktopTools();
+      const off = { ...withFrames, desktopFrames: false };
+      await desktopSnapshot(off, { app: 'calc' });
+      writeFileSync(callLog, '');
+      await desktopAct(off, { action: 'click', ref: '@snapA:e1' });
+      await new Promise((r) => setTimeout(r, 100));
+      expect(readFileSync(callLog, 'utf8')).not.toContain('screenshot');
+    },
+  );
 
   test('never forwards --headed or --force', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });

@@ -22,6 +22,8 @@ async function createRepo(): Promise<string> {
   const cwd = await mkdtemp(join(tmpdir(), 'funny-checkpoints-test-'));
   repos.push(cwd);
   git(cwd, 'init');
+  // Git for Windows turns core.autocrlf on system-wide; these files are compared byte for byte.
+  git(cwd, 'config', 'core.autocrlf', 'false');
   git(cwd, 'config', 'user.name', 'Funny Tests');
   git(cwd, 'config', 'user.email', 'tests@example.com');
   await writeFile(join(cwd, 'tracked.txt'), 'initial\n');

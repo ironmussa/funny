@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const mocks = (() => ({ resolveProfile: vi.fn() }))();
 
@@ -22,7 +22,7 @@ describe('agent startup profile', () => {
   test.each([
     ['~/.claude-work', join(homedir(), '.claude-work')],
     ['~', homedir()],
-    [' /opt/claude-work ', '/opt/claude-work'],
+    [' /opt/claude-work ', resolve('/opt/claude-work')],
   ])('normalizes %s on the runner before spawning the agent', async (configDir, expected) => {
     const stored = { profile, env: { CLAUDE_CONFIG_DIR: configDir, EXTRA: 'preserved' } };
     mocks.resolveProfile.mockResolvedValue(stored);

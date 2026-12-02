@@ -21,8 +21,11 @@ describe('role inputs', () => {
     const dir = existingRoleInputsDir(threadId)!;
     expect(dir).toBe(roleInputsDirFor(threadId)!);
     expect(readFileSync(join(dir, 'issue.md'), 'utf8')).toBe('# Issue #7');
-    expect(statSync(join(dir, 'issue.md')).mode & 0o077).toBe(0);
-    expect(statSync(join(dir, '..')).mode & 0o077).toBe(0);
+    // Windows has no POSIX mode bits: Node reports every writable file as 0666.
+    if (process.platform !== 'win32') {
+      expect(statSync(join(dir, 'issue.md')).mode & 0o077).toBe(0);
+      expect(statSync(join(dir, '..')).mode & 0o077).toBe(0);
+    }
     rmSync(dir, { recursive: true });
   });
 

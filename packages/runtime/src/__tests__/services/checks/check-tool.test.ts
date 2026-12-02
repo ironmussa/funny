@@ -58,7 +58,15 @@ function testScript(output: string, code = 0): void {
   writeFileSync(file, output);
   writeFileSync(
     join(project, 'package.json'),
-    JSON.stringify({ scripts: { test: `cat out.txt; exit ${code}` } }),
+    // npm runs scripts under cmd.exe on Windows.
+    JSON.stringify({
+      scripts: {
+        test:
+          process.platform === 'win32'
+            ? `type out.txt & exit ${code}`
+            : `cat out.txt; exit ${code}`,
+      },
+    }),
   );
 }
 
@@ -109,7 +117,8 @@ describe('funny_run_checks', () => {
   });
 
   test('an exact command runs as given', async () => {
-    const result = await run({ kind: 'lint', command: "printf 'All checks passed!\\n'" });
+    // echo, not printf: the command runs under cmd.exe on Windows.
+    const result = await run({ kind: 'lint', command: 'echo All checks passed' });
     expect(textOf(result)).toMatch(/^lint PASSED/);
   });
 

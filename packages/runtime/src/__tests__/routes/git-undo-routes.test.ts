@@ -73,6 +73,8 @@ beforeEach(async () => {
   mocks.agentRunning = false;
   mocks.recorded.length = 0;
   git(mocks.cwd, 'init');
+  // Git for Windows turns core.autocrlf on system-wide; these files are compared byte for byte.
+  git(mocks.cwd, 'config', 'core.autocrlf', 'false');
   git(mocks.cwd, 'config', 'user.name', 'T');
   git(mocks.cwd, 'config', 'user.email', 't@example.com');
   await writeFile(join(mocks.cwd, 'a.txt'), 'initial\n');

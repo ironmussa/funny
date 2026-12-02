@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 import { existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { badRequest } from '@funny/shared/errors';
 import { mocked } from '@funny/test-kit';
@@ -393,7 +394,7 @@ describe('gitRoutes (mounted)', () => {
 
     beforeEach(() => {
       mocks.getThread.mockResolvedValue(removedWorktree);
-      mocked(existsSync).mockImplementation((path) => String(path) !== '/wt/gone/.git');
+      mocked(existsSync).mockImplementation((path) => String(path) !== join('/wt/gone', '.git'));
     });
 
     test.each(['log', 'graph-log', 'diff/summary', 'status'])(

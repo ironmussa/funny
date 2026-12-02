@@ -15,7 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import {
   getFactoryStep,
@@ -60,6 +60,8 @@ function repos() {
   git(root, 'clone', '-q', origin, work);
   git(work, 'config', 'user.name', 'T');
   git(work, 'config', 'user.email', 't@t');
+  // The steps run git with the system config, where Git for Windows turns core.autocrlf on.
+  git(work, 'config', 'core.autocrlf', 'false');
   git(work, 'checkout', '-q', '-b', 'feature');
   return { origin, seed, work };
 }
@@ -93,7 +95,8 @@ describe('run_command', () => {
     });
     expect(result).toMatchObject({ kind: 'command', outcome: 'passed', exitCode: 0 });
     if (result.kind !== 'command') return;
-    expect(result.stdout).toContain(root);
+    // Git Bash prints the POSIX form of the path (/tmp/...), so match its last segment there.
+    expect(result.stdout).toContain(process.platform === 'win32' ? basename(root) : root);
     expect(result.stderr).toContain('err');
   });
 
@@ -338,7 +341,8 @@ describe('integrate', () => {
     const result = await run(work, request({ baseBranch: 'main' }));
     expect(result).toMatchObject({ outcome: 'merged', conflictedPaths: [] });
     expect(readFileSync(join(work, 'b.txt'), 'utf8')).toBe('one\nTWO\n');
-  });
+    // About thirty git processes, which start slowly on Windows.
+  }, 20_000);
 
   /** The branch pushed from `work`, then brought up to date on origin from another clone (GitHub's update-branch). */
   function updatedOnOrigin(seed: string, work: string) {

@@ -1,5 +1,5 @@
 import { existsSync } from 'fs';
-import { join, resolve } from 'path';
+import { join } from 'path';
 
 import { getNativeGit } from '@funny/core/git';
 import { errorMessage } from '@funny/shared/errors';
@@ -29,6 +29,7 @@ import { resolveClaudeProfileRouteOptions } from '../utils/agent-profile-options
 import { resetBinaryCache } from '../utils/claude-binary.js';
 import { getAvailableProviders, resetProviderCache } from '../utils/provider-detection.js';
 import { readCargoVersion } from '../utils/rust-toolchain.js';
+import { NATIVE_GIT_DIR } from './native-git-status.js';
 
 /**
  * Mounts the runtime's "system" endpoints (health, available shells, pi /
@@ -410,8 +411,7 @@ function registerSetupStatusRoute(app: Hono<HonoEnv>): void {
 
     const nativeGitLoaded = getNativeGit() !== null;
     const nativeGitDisabled = process.env.FUNNY_DISABLE_NATIVE_GIT === '1';
-    const nativeGitDir = resolve(import.meta.dir, '..', '..', '..', '..', 'native-git');
-    const hasCargoToml = existsSync(join(nativeGitDir, 'Cargo.toml'));
+    const hasCargoToml = existsSync(join(NATIVE_GIT_DIR, 'Cargo.toml'));
 
     const rustVersion = await readCargoVersion();
     const rustAvailable = rustVersion !== null;
@@ -451,8 +451,7 @@ function registerNativeGitBuildRoute(app: Hono<HonoEnv>): void {
       return c.json({ error: 'Build already in progress' }, 409);
     }
 
-    const nativeGitDir = resolve(import.meta.dir, '..', '..', '..', '..', 'native-git');
-    if (!existsSync(join(nativeGitDir, 'Cargo.toml'))) {
+    if (!existsSync(join(NATIVE_GIT_DIR, 'Cargo.toml'))) {
       return c.json({ error: 'native-git package not found' }, 404);
     }
 
@@ -473,8 +472,10 @@ function registerNativeGitBuildRoute(app: Hono<HonoEnv>): void {
 
     emitBuild('native-git:build_status', { status: 'building' });
 
-    const proc = Bun.spawn(['napi', 'build', '--platform', '--release'], {
-      cwd: nativeGitDir,
+    // `bun run build` puts the workspace's node_modules/.bin on PATH, where
+    // @napi-rs/cli installs `napi`; a bare `napi` is rarely on the user's PATH.
+    const proc = Bun.spawn([process.execPath, 'run', 'build'], {
+      cwd: NATIVE_GIT_DIR,
       stdout: 'pipe',
       stderr: 'pipe',
       env: buildChildEnv({ FORCE_COLOR: '1' }),

@@ -1,4 +1,12 @@
+import { resolve } from 'path';
+
 import type { NativeGitStatus } from '@funny/core/git';
+
+/**
+ * The native-git source package (`packages/native-git`), present only in a
+ * development checkout. This file is `packages/runtime/src/app/`.
+ */
+export const NATIVE_GIT_DIR = resolve(import.meta.dir, '..', '..', '..', 'native-git');
 
 /** Log metadata of the native git status line. */
 export interface NativeGitStatusMeta {

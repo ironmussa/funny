@@ -17,7 +17,8 @@
 // checkout is not that commit or has uncommitted changes (another agent's work
 // in progress in a shared checkout), they run in a temporary worktree of it.
 //
-// Set FUNNY_PREPUSH_ALL=1 to run every suite anyway.
+// Set FUNNY_PREPUSH_ALL=1 to run every suite anyway. The GPUIX native-renderer
+// tests (which open real windows) are skipped unless FUNNY_PREPUSH_NATIVE_WINDOWS=1.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -185,6 +186,10 @@ export function testCheckout(
 }
 
 if (import.meta.main) {
+  // The GPUIX native test renderer opens a real window on Windows and macOS,
+  // so a push would pop windows over the user's work. CI runs those tests.
+  // FUNNY_PREPUSH_NATIVE_WINDOWS=1 runs them here too.
+  if (!process.env.FUNNY_PREPUSH_NATIVE_WINDOWS) process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS = '1';
   const stdin = await Bun.stdin.text();
   const heads = pushedHeads(stdin) ?? [];
   const checkout = testCheckout(heads);

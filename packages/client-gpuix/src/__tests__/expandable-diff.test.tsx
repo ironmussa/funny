@@ -17,7 +17,10 @@ function patchWithContextLines(count: number): string {
 }
 
 describe('expandable native diff', () => {
-  const nativeTest = hasNativeTestRenderer ? test : test.skip;
+  // The native renderer opens a real window on Windows and macOS; pre-push sets
+  // FUNNY_SKIP_NATIVE_WINDOW_TESTS so a push does not pop windows (CI runs them).
+  const nativeTest =
+    hasNativeTestRenderer && !process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS ? test : test.skip;
 
   nativeTest('does not offer expansion when the diff fits the initial limit', () => {
     const root = createTestRoot({ width: 1000, height: 1200 });

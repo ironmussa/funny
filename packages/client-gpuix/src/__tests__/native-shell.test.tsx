@@ -26,7 +26,10 @@ class HeadersStub implements NativeHeaders {
 }
 
 describe('native read-only shell', () => {
-  const nativeTest = hasNativeTestRenderer ? test : test.skip;
+  // The native renderer opens a real window on Windows and macOS; pre-push sets
+  // FUNNY_SKIP_NATIVE_WINDOW_TESTS so a push does not pop windows (CI runs them).
+  const nativeTest =
+    hasNativeTestRenderer && !process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS ? test : test.skip;
 
   nativeTest('exposes actionable controls only in diagnostic mode', () => {
     const directory = mkdtempSync(join(tmpdir(), 'funny-native-diagnostics-'));

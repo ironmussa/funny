@@ -7,7 +7,10 @@ import { GpuixUiProvider } from '../theme';
 import { ScrollableVirtualList } from '../virtual-list-scrollbar';
 
 describe('ScrollableVirtualList', () => {
-  const nativeTest = hasNativeTestRenderer ? test : test.skip;
+  // The native renderer opens a real window on Windows and macOS; pre-push sets
+  // FUNNY_SKIP_NATIVE_WINDOW_TESTS so a push does not pop windows (CI runs them).
+  const nativeTest =
+    hasNativeTestRenderer && !process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS ? test : test.skip;
 
   nativeTest('scrolls the list when the scrollbar track is pressed and dragged', () => {
     const itemCount = 100;

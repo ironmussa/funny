@@ -6,7 +6,10 @@ import { createTestRoot, hasNativeTestRenderer } from '@gpuix/react/testing';
 import { GpuixVisualParityFixtureHost } from '../visual-parity-fixture';
 
 describe('GPUIX visual parity fixture', () => {
-  const nativeTest = hasNativeTestRenderer ? test : test.skip;
+  // The native renderer opens a real window on Windows and macOS; pre-push sets
+  // FUNNY_SKIP_NATIVE_WINDOW_TESTS so a push does not pop windows (CI runs them).
+  const nativeTest =
+    hasNativeTestRenderer && !process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS ? test : test.skip;
   nativeTest('renders the shared structural inventory', () => {
     const root = createTestRoot({ width: 1440, height: 900 });
     root.render(<GpuixVisualParityFixtureHost fixture={desktopParityFixture} />);

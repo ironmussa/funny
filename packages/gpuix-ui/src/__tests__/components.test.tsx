@@ -8,7 +8,10 @@ import { NavItem } from '../nav-item';
 import { darkTheme, GpuixUiProvider } from '../theme';
 
 describe('gpuix-ui components', () => {
-  const nativeTest = hasNativeTestRenderer ? test : test.skip;
+  // The native renderer opens a real window on Windows and macOS; pre-push sets
+  // FUNNY_SKIP_NATIVE_WINDOW_TESTS so a push does not pop windows (CI runs them).
+  const nativeTest =
+    hasNativeTestRenderer && !process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS ? test : test.skip;
 
   nativeTest('renders themed controls and dispatches button clicks', () => {
     let presses = 0;

@@ -7,7 +7,10 @@ import { buildFileTreeRows } from '../file-tree-model';
 import { fileTreeWindowSizeForViewport } from '../file-tree-window';
 
 describe('native file tree window', () => {
-  const nativeTest = hasNativeTestRenderer ? test : test.skip;
+  // The native renderer opens a real window on Windows and macOS; pre-push sets
+  // FUNNY_SKIP_NATIVE_WINDOW_TESTS so a push does not pop windows (CI runs them).
+  const nativeTest =
+    hasNativeTestRenderer && !process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS ? test : test.skip;
 
   nativeTest('sizes the initial retained window from the viewport', () => {
     const files = Array.from({ length: 1_000 }, (_, index) => `src/file-${index}.ts`);

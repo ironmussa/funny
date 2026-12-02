@@ -59,8 +59,9 @@ function allocColumnId(): string {
 }
 
 /** Shown when the project scope hides every column of the grid. */
-function GridScopeEmpty() {
+function GridScopeEmpty({ visibleColumnCount }: { visibleColumnCount: number }) {
   const { t } = useTranslation();
+  if (visibleColumnCount > 0) return null;
   return (
     <div
       className="text-muted-foreground flex flex-1 items-center justify-center p-6 text-sm"
@@ -309,7 +310,7 @@ export function LiveColumnsView() {
             isDragging={isDragging}
             disabled={gridCols >= MAX_GRID_COLS}
           />
-          {visibleColumns.length === 0 && <GridScopeEmpty />}
+          <GridScopeEmpty visibleColumnCount={visibleColumns.length} />
           {visibleColumns.flatMap(({ colId, c }) => [
             <div
               key={colId}

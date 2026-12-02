@@ -112,17 +112,16 @@ function notificationOptions(body: string, tag?: string): AlertingNotificationOp
   return options;
 }
 
-export async function showAgentNotification(
-  title: string,
-  body: string,
-  opts: {
-    tag?: string;
-    url?: string;
-    onClick?: () => void;
-    force?: boolean;
-    skipIfViewingThreadId?: string;
-  } = {},
-): Promise<NotificationResult> {
+type AgentNotificationOpts = {
+  tag?: string;
+  url?: string;
+  onClick?: () => void;
+  force?: boolean;
+  skipIfViewingThreadId?: string;
+};
+
+/** Why a notification must not be shown now, or null when it may be. */
+function notificationBlocker(force: boolean | undefined): NotificationResult | null {
   if (!isNotificationsSupported()) {
     log.warn('notification skipped: unsupported');
     return { ok: false, reason: 'unsupported' };
@@ -133,58 +132,87 @@ export async function showAgentNotification(
     });
     return { ok: false, reason: 'not-granted' };
   }
-  if (!opts.force && !useSettingsStore.getState().notificationsEnabled) {
+  if (force) return null;
+  if (!useSettingsStore.getState().notificationsEnabled) {
     return { ok: false, reason: 'disabled' };
   }
-  if (!opts.force && typeof document !== 'undefined' && !document.hidden) {
+  if (typeof document !== 'undefined' && !document.hidden) {
     return { ok: false, reason: 'viewing-thread' };
   }
+  return null;
+}
 
-  try {
-    if (await hasPushSubscription()) {
-      if (opts.force) {
-        await testWebPush();
-        return { ok: true };
-      }
-      return { ok: false, reason: 'push-enabled' };
-    }
-    const options = notificationOptions(body, opts.tag);
-    // A browser refuses to register a worker on an origin whose certificate it
-    // does not trust (the dev client's self-signed HTTPS): the page then shows
-    // the notification itself. Where only a worker may show one (phones), the
-    // constructor below throws and the failure is reported.
-    const registration =
-      'serviceWorker' in navigator
-        ? await getNotificationWorker().catch((err) => {
-            log.warn('notification worker unavailable, showing from the page', {
-              error: String(err),
-            });
-            return null;
-          })
-        : null;
-    if (registration) {
-      await registration.showNotification(title, {
-        ...options,
-        data: { url: opts.url ?? window.location.href },
-      });
-      if (useSettingsStore.getState().notificationSoundEnabled) playNotificationSound();
-      return { ok: true };
-    }
-    const notif = new Notification(title, options);
-    notif.onshow = () => log.info('notification shown', { title, tag: opts.tag });
-    notif.onerror = (ev) =>
-      log.warn('notification error event', { title, tag: opts.tag, ev: String(ev) });
-    notif.onclose = () => log.info('notification closed', { title, tag: opts.tag });
-    notif.onclick = () => {
-      window.focus();
-      notif.close();
-      opts.onClick?.();
-    };
-    log.info('notification dispatched', { title, tag: opts.tag, force: !!opts.force });
-    if (useSettingsStore.getState().notificationSoundEnabled) {
-      playNotificationSound();
-    }
+function playSoundIfEnabled(): void {
+  if (useSettingsStore.getState().notificationSoundEnabled) playNotificationSound();
+}
+
+/**
+ * A browser refuses to register a worker on an origin whose certificate it
+ * does not trust (the dev client's self-signed HTTPS): the page then shows
+ * the notification itself. Where only a worker may show one (phones), the
+ * Notification constructor throws and the failure is reported.
+ */
+async function notificationWorkerOrNull(): Promise<ServiceWorkerRegistration | null> {
+  if (!('serviceWorker' in navigator)) return null;
+  return getNotificationWorker().catch((err) => {
+    log.warn('notification worker unavailable, showing from the page', {
+      error: String(err),
+    });
+    return null;
+  });
+}
+
+function showPageNotification(
+  title: string,
+  options: AlertingNotificationOptions,
+  opts: AgentNotificationOpts,
+): void {
+  const notif = new Notification(title, options);
+  notif.onshow = () => log.info('notification shown', { title, tag: opts.tag });
+  notif.onerror = (ev) =>
+    log.warn('notification error event', { title, tag: opts.tag, ev: String(ev) });
+  notif.onclose = () => log.info('notification closed', { title, tag: opts.tag });
+  notif.onclick = () => {
+    window.focus();
+    notif.close();
+    opts.onClick?.();
+  };
+  log.info('notification dispatched', { title, tag: opts.tag, force: !!opts.force });
+}
+
+async function dispatchNotification(
+  title: string,
+  body: string,
+  opts: AgentNotificationOpts,
+): Promise<NotificationResult> {
+  if (await hasPushSubscription()) {
+    if (!opts.force) return { ok: false, reason: 'push-enabled' };
+    await testWebPush();
     return { ok: true };
+  }
+  const options = notificationOptions(body, opts.tag);
+  const registration = await notificationWorkerOrNull();
+  if (registration) {
+    await registration.showNotification(title, {
+      ...options,
+      data: { url: opts.url ?? window.location.href },
+    });
+  } else {
+    showPageNotification(title, options, opts);
+  }
+  playSoundIfEnabled();
+  return { ok: true };
+}
+
+export async function showAgentNotification(
+  title: string,
+  body: string,
+  opts: AgentNotificationOpts = {},
+): Promise<NotificationResult> {
+  const blocked = notificationBlocker(opts.force);
+  if (blocked) return blocked;
+  try {
+    return await dispatchNotification(title, body, opts);
   } catch (err) {
     log.warn('failed to show notification', { error: String(err) });
     return { ok: false, reason: 'error', error: String(err) };

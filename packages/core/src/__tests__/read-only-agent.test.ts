@@ -71,7 +71,8 @@ describe('reading tools stay in the checkout (they run outside the sandbox)', ()
   mkdirSync(secret);
   writeFileSync(join(secret, 'encryption.keys.json'), '{}');
   writeFileSync(join(inputs, 'issue.md'), '# Issue');
-  symlinkSync(secret, join(checkout, 'innocent'));
+  // A junction needs no privilege on Windows; elsewhere the type is ignored.
+  symlinkSync(secret, join(checkout, 'innocent'), 'junction');
   const roots = [checkout, inputs];
 
   test('a file of the checkout or of the role inputs can be read', () => {

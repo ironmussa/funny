@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'child_process';
 import { chmod, mkdtemp, mkdir, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
-import { join, relative } from 'path';
+import { join } from 'path';
 
 import { parseCodexCommand } from '@funny/shared/codex-commands';
 
@@ -19,6 +19,9 @@ const options = {
   cwd: '/tmp',
   model: 'gpt-6-astra',
 };
+
+// The fixtures are shebang scripts spawned as the Codex binary, which Windows cannot run.
+const cannotRunScriptFixture = process.platform === 'win32';
 
 describe('CodexSDKProcess', () => {
   test('parses commands with arguments without treating file paths as commands', () => {
@@ -93,21 +96,23 @@ describe('CodexSDKProcess', () => {
     });
   });
 
-  test('treats an SDK approval failure as recovery, never as a live permission request', async () => {
-    const fixtureDir = await mkdtemp(join(tmpdir(), 'funny-codex-sdk-permission-'));
-    const fixtureBinary = join(fixtureDir, 'codex-fixture.mjs');
-    const previousBinary = process.env.CODEX_BINARY_PATH;
-    const messages: any[] = [];
+  test.skipIf(cannotRunScriptFixture)(
+    'treats an SDK approval failure as recovery, never as a live permission request',
+    async () => {
+      const fixtureDir = await mkdtemp(join(tmpdir(), 'funny-codex-sdk-permission-'));
+      const fixtureBinary = join(fixtureDir, 'codex-fixture.mjs');
+      const previousBinary = process.env.CODEX_BINARY_PATH;
+      const messages: any[] = [];
 
-    try {
-      // Exercise the installed @openai/codex-sdk's real exec/JSONL protocol
-      // without a network call or a user credential. Its public event union
-      // has no permission request/response operation, so a permission-like
-      // failure must remain an error the UI can recover from, not a fake
-      // actionable approval.
-      await writeFile(
-        fixtureBinary,
-        `#!/usr/bin/env node
+      try {
+        // Exercise the installed @openai/codex-sdk's real exec/JSONL protocol
+        // without a network call or a user credential. Its public event union
+        // has no permission request/response operation, so a permission-like
+        // failure must remain an error the UI can recover from, not a fake
+        // actionable approval.
+        await writeFile(
+          fixtureBinary,
+          `#!/usr/bin/env node
 if (process.argv[process.argv.indexOf('--model') + 1] !== 'gpt-6-astra') {
   throw new Error('SDK did not forward the GPT-6 Astra model');
 }
@@ -124,56 +129,57 @@ process.stdin.on('end', () => {
   }));
 });
 `,
-      );
-      await chmod(fixtureBinary, 0o755);
-      process.env.CODEX_BINARY_PATH = fixtureBinary;
+        );
+        await chmod(fixtureBinary, 0o755);
+        process.env.CODEX_BINARY_PATH = fixtureBinary;
 
-      const agent = new CodexSDKProcess({ ...options, effort: 'max', permissionMode: 'ask' });
-      agent.on('message', (message) => messages.push(message));
+        const agent = new CodexSDKProcess({ ...options, effort: 'max', permissionMode: 'ask' });
+        agent.on('message', (message) => messages.push(message));
 
-      await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('Codex SDK fixture timed out')), 5_000);
-        agent.on('message', (message) => {
-          if (message.type !== 'result') return;
-          clearTimeout(timeout);
-          resolve();
+        await new Promise<void>((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('Codex SDK fixture timed out')), 5_000);
+          agent.on('message', (message) => {
+            if (message.type !== 'result') return;
+            clearTimeout(timeout);
+            resolve();
+          });
+          agent.start();
         });
-        agent.start();
-      });
 
-      expect(agent.respondToPermission).toBeUndefined();
-      expect(messages.some((message) => message.type === 'permission_request')).toBe(false);
-      expect(messages).toContainEqual(
-        expect.objectContaining({
-          type: 'result',
-          subtype: 'error_during_execution',
-          errors: ['Approval required before this command can run'],
-        }),
-      );
-      expect(messages).toContainEqual(
-        expect.objectContaining({
-          type: 'assistant',
-          message: expect.objectContaining({
-            content: [
-              expect.objectContaining({
-                type: 'tool_use',
-                name: 'ProviderError',
-                input: { error: 'Approval required before this command can run' },
-              }),
-            ],
+        expect(agent.respondToPermission).toBeUndefined();
+        expect(messages.some((message) => message.type === 'permission_request')).toBe(false);
+        expect(messages).toContainEqual(
+          expect.objectContaining({
+            type: 'result',
+            subtype: 'error_during_execution',
+            errors: ['Approval required before this command can run'],
           }),
-        }),
-      );
+        );
+        expect(messages).toContainEqual(
+          expect.objectContaining({
+            type: 'assistant',
+            message: expect.objectContaining({
+              content: [
+                expect.objectContaining({
+                  type: 'tool_use',
+                  name: 'ProviderError',
+                  input: { error: 'Approval required before this command can run' },
+                }),
+              ],
+            }),
+          }),
+        );
 
-      await agent.kill();
-    } finally {
-      if (previousBinary === undefined) delete process.env.CODEX_BINARY_PATH;
-      else process.env.CODEX_BINARY_PATH = previousBinary;
-      await rm(fixtureDir, { recursive: true, force: true });
-    }
-  });
+        await agent.kill();
+      } finally {
+        if (previousBinary === undefined) delete process.env.CODEX_BINARY_PATH;
+        else process.env.CODEX_BINARY_PATH = previousBinary;
+        await rm(fixtureDir, { recursive: true, force: true });
+      }
+    },
+  );
 
-  test.each([
+  test.skipIf(cannotRunScriptFixture).each([
     {
       name: 'stream error',
       ending: {
@@ -587,7 +593,8 @@ process.stdin.on('end', () => {
           changes: {
             [filePath]: {
               type: 'update',
-              unified_diff: expect.stringContaining(`diff --git a/${relative(cwd, filePath)}`),
+              // git writes repository paths with forward slashes on every platform.
+              unified_diff: expect.stringContaining('diff --git a/src/config.ts'),
             },
           },
         },
@@ -726,7 +733,7 @@ function gitOutput(cwd: string, args: string[]): string {
 // A read-only Codex agent: Codex's `read-only` sandbox reads every file, so a
 // permission profile hides the credentials and funny's data, and the thread
 // must not pass `--sandbox` too (Codex then ignores the profile).
-describe('a read-only Codex agent', () => {
+describe.skipIf(cannotRunScriptFixture)('a read-only Codex agent', () => {
   /** Run the agent against a fixture `codex` that records its arguments. */
   async function argvOf(extra: Record<string, unknown>): Promise<string[]> {
     const dir = await mkdtemp(join(tmpdir(), 'funny-codex-ro-'));

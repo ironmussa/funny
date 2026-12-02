@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { delimiter, resolve } from 'node:path';
+import { posix, resolve } from 'node:path';
 
 import { createConcurrencyLimiter, runAsync, waitFor } from '@funny/shared/async';
 import { processError, internal, type DomainError } from '@funny/shared/errors';
@@ -43,11 +43,11 @@ export function buildProcessEnv(
 ): NodeJS.ProcessEnv {
   const env = { ...scrubSensitiveEnv(inherited), ...NON_INTERACTIVE_GIT_ENV, ...overrides };
   if (platform !== 'win32') {
-    const paths = (env.PATH ?? '').split(delimiter).filter(Boolean);
+    const paths = (env.PATH ?? '').split(posix.delimiter).filter(Boolean);
     for (const systemPath of POSIX_SYSTEM_PATHS) {
       if (!paths.includes(systemPath)) paths.push(systemPath);
     }
-    env.PATH = paths.join(delimiter);
+    env.PATH = paths.join(posix.delimiter);
   }
   return env;
 }

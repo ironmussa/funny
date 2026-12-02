@@ -156,6 +156,8 @@ describe('local runtime adapter', () => {
       cwd: process.cwd(),
       timeoutMs: 5_000,
     });
-    expect(result).toMatchObject({ ok: true, stdout: 'hi\n', exitCode: 0, error: undefined });
+    expect(result).toMatchObject({ ok: true, exitCode: 0, error: undefined });
+    // cmd.exe's echo ends the line with \r\n.
+    expect(result.stdout?.replace(/\r\n/g, '\n')).toBe('hi\n');
   });
 });

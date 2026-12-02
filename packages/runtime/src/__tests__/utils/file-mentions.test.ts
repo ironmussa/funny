@@ -3,6 +3,8 @@ import { mkdirSync, writeFileSync, rmSync, symlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { canCreateSymlinks } from '@funny/test-kit';
+
 import {
   augmentPromptWithFiles,
   augmentPromptWithSymbols,
@@ -220,25 +222,29 @@ describe('augmentPromptWithFiles', () => {
     }
   });
 
-  test('blocks symlinks (file and folder) pointing outside the base', async () => {
-    const outsideDir = `${testDir}-outside`;
-    mkdirSync(outsideDir, { recursive: true });
-    writeFileSync(join(outsideDir, 'secret.txt'), 'sensitive data');
-    symlinkSync(join(outsideDir, 'secret.txt'), join(testDir, 'link.txt'));
-    symlinkSync(outsideDir, join(testDir, 'linkdir'));
-    mkdirSync(join(testDir, 'folder'));
-    symlinkSync(join(outsideDir, 'secret.txt'), join(testDir, 'folder', 'inner-link.txt'));
-    try {
-      const result = await augmentPromptWithFiles(
-        'prompt',
-        [{ path: 'link.txt' }, { path: 'linkdir/secret.txt' }, { path: 'folder' }],
-        testDir,
-      );
-      expect(result).not.toContain('sensitive data');
-    } finally {
-      rmSync(outsideDir, { recursive: true, force: true });
-    }
-  });
+  // Windows refuses symlinks without Developer Mode.
+  test.skipIf(!canCreateSymlinks())(
+    'blocks symlinks (file and folder) pointing outside the base',
+    async () => {
+      const outsideDir = `${testDir}-outside`;
+      mkdirSync(outsideDir, { recursive: true });
+      writeFileSync(join(outsideDir, 'secret.txt'), 'sensitive data');
+      symlinkSync(join(outsideDir, 'secret.txt'), join(testDir, 'link.txt'));
+      symlinkSync(outsideDir, join(testDir, 'linkdir'));
+      mkdirSync(join(testDir, 'folder'));
+      symlinkSync(join(outsideDir, 'secret.txt'), join(testDir, 'folder', 'inner-link.txt'));
+      try {
+        const result = await augmentPromptWithFiles(
+          'prompt',
+          [{ path: 'link.txt' }, { path: 'linkdir/secret.txt' }, { path: 'folder' }],
+          testDir,
+        );
+        expect(result).not.toContain('sensitive data');
+      } finally {
+        rmSync(outsideDir, { recursive: true, force: true });
+      }
+    },
+  );
 
   // ── File too large ─────────────────────────────────────────
 

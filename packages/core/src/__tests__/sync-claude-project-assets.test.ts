@@ -13,9 +13,12 @@ import {
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { canCreateSymlinks } from '@funny/test-kit';
+
 import { syncClaudeProjectAssets } from '../ports/index.js';
 
-describe('syncClaudeProjectAssets', () => {
+// Windows refuses symlinks without Developer Mode, and every case plants one.
+describe.skipIf(!canCreateSymlinks())('syncClaudeProjectAssets', () => {
   let root: string;
   let project: string;
   let worktree: string;

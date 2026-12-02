@@ -15,6 +15,9 @@
  * `unstubAllEnvs()` in `afterEach`, as with vitest's default config.
  */
 import { expect, vi, type Mock } from 'bun:test';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const NOT_SET = Symbol('not-set');
 
@@ -174,4 +177,26 @@ export function expectRejection(
       else expect(rethrow).toThrow(expected as never);
     },
   );
+}
+
+let symlinksAllowed: boolean | undefined;
+
+/**
+ * Whether this process may create symlinks. Windows refuses them (EPERM)
+ * without Developer Mode or the "Create symbolic links" privilege, so a suite
+ * that plants symlinks skips itself there: `describe.skipIf(!canCreateSymlinks())`.
+ */
+export function canCreateSymlinks(): boolean {
+  if (symlinksAllowed !== undefined) return symlinksAllowed;
+  const dir = mkdtempSync(join(tmpdir(), 'funny-symlink-probe-'));
+  try {
+    writeFileSync(join(dir, 'target'), '');
+    symlinkSync(join(dir, 'target'), join(dir, 'link'));
+    symlinksAllowed = true;
+  } catch {
+    symlinksAllowed = false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return symlinksAllowed;
 }

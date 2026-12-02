@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test';
+import { fileURLToPath } from 'node:url';
 
 import {
   createConcurrencyLimiter,
@@ -360,7 +361,7 @@ describe('scheduleRepeating', () => {
   });
 
   test('unref lets the process exit while only the schedule is pending', async () => {
-    const asyncModule = new URL('../async.ts', import.meta.url).pathname;
+    const asyncModule = fileURLToPath(new URL('../async.ts', import.meta.url));
     const script = (unref: boolean) =>
       `import { scheduleRepeating } from ${JSON.stringify(asyncModule)};
        scheduleRepeating(() => {}, 60_000, { unref: ${unref} });`;

@@ -61,7 +61,8 @@ async function withServer(run: (server: CodexAppServer, abort: AbortController) 
   }
 }
 
-describe('Codex App Server', () => {
+// The fixture is a shebang script spawned as the binary, which Windows cannot run.
+describe.skipIf(process.platform === 'win32')('Codex App Server', () => {
   test('captures completion before acknowledgement and ignores unrelated threads', async () => {
     await withServer(async (server) => {
       await expect(server.runTurn('review/start', { threadId: 'session' })).resolves.toBe(

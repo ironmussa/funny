@@ -136,6 +136,10 @@ interface KeyStore {
 }
 
 function assertSecureMode(path: string): void {
+  // Windows has no POSIX mode bits: Node reports every writable file as 0666, so
+  // the check would refuse every key file. Access there comes from the ACL of
+  // the user's profile directory, where the data dir lives.
+  if (process.platform === 'win32') return;
   const st = statSync(path);
   if ((st.mode & 0o077) !== 0) {
     throw new Error(

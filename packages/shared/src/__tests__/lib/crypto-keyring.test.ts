@@ -24,6 +24,7 @@ import {
   serializedKeyringSchema,
 } from '../../lib/crypto.js';
 
+const isWindows = process.platform === 'win32';
 const KEY_A = 'a'.repeat(64);
 const KEY_B = 'b'.repeat(64);
 
@@ -56,7 +57,7 @@ describe('fileKeyringSource', () => {
     source.save({ active: 'k2', keys: { k1: KEY_A, k2: KEY_B } });
     expect(readdirSync(dir)).toEqual(['encryption.keys.json']);
     const path = join(dir, 'encryption.keys.json');
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    if (!isWindows) expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(source.load()).toEqual({ active: 'k2', keys: { k1: KEY_A, k2: KEY_B } });
   });
 
@@ -97,7 +98,8 @@ describe('fileKeyringSource', () => {
     expect(restarted.isEncryptedWithActiveKey(restarted.encrypt('new'))).toBe(true);
   });
 
-  test('refuses a keys file readable by others', () => {
+  // Windows has no POSIX mode bits to check.
+  test.skipIf(isWindows)('refuses a keys file readable by others', () => {
     writeOwnerOnly('encryption.keys.json', JSON.stringify({ active: 'k1', keys: { k1: KEY_A } }));
     chmodSync(join(dir, 'encryption.keys.json'), 0o644);
     expect(() => createCrypto({ dataDir: dir }).encrypt('x')).toThrow(/insecure permissions/);

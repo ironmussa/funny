@@ -121,7 +121,8 @@ describe('GitHub token writer with a caller-chosen gh config directory', () => {
 
     const hosts = join(ghConfigDir, 'hosts.yml');
     expect(readFileSync(hosts, 'utf8')).toContain('oauth_token: ghs_9');
-    expect(statSync(hosts).mode & 0o777).toBe(0o600);
+    // Windows has no POSIX mode bits.
+    if (process.platform !== 'win32') expect(statSync(hosts).mode & 0o777).toBe(0o600);
     const helpers = execFileSync(
       'git',
       ['config', '--file', gitConfigFile, '--get-all', 'credential.https://github.com.helper'],

@@ -9,14 +9,15 @@
 // `scripts/run-tests.ts`, which add it next to the default reporter and keep
 // these lines out of the printed output.
 
-import { relative } from 'node:path';
+import { relative, sep } from 'node:path';
 
 /** Keep in sync with `TEST_EVENT_PREFIX` in `@funny/shared/checks` (tested). */
 export const TEST_EVENT_PREFIX = '##funny-test ';
 
 const emit = (event) => process.stdout.write(`${TEST_EVENT_PREFIX}${JSON.stringify(event)}\n`);
 
-const fileOf = (moduleId) => relative(process.cwd(), moduleId);
+// Forward slashes on every platform, so a file reads the same in the summary.
+const fileOf = (moduleId) => relative(process.cwd(), moduleId).split(sep).join('/');
 
 const STATES = { passed: 'passed', failed: 'failed', skipped: 'skipped', pending: 'skipped' };
 

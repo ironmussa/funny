@@ -48,6 +48,9 @@ self.addEventListener('push', (event) => {
       body: readText(payload?.body, 'Agent update'),
       icon: '/notification-icon.png',
       tag: readText(payload?.tag, 'agent-update'),
+      // Alert again when a notification with this tag is still shown; without
+      // it the browser replaces it silently (no banner, no sound).
+      renotify: true,
       data: { url: readText(payload?.url, '/') },
     }),
   );

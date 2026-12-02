@@ -78,6 +78,40 @@ export type NotificationResult =
       error?: string;
     };
 
+/**
+ * What to tell the user about a notification that was not shown: the browser's
+ * own error when there is one, else the reason code.
+ */
+export function notificationFailureReason(
+  result: Exclude<NotificationResult, { ok: true }>,
+): string {
+  return result.error || result.reason;
+}
+
+/** `renotify` is in the Notifications spec but missing from TypeScript's DOM types. */
+type AlertingNotificationOptions = NotificationOptions & { renotify?: boolean };
+
+/**
+ * A tagged notification replaces the one with the same tag. Without `renotify`
+ * the browser replaces it silently (no banner, no sound), so a thread's second
+ * result, or a second test, would only update the entry in the notification
+ * center. `renotify` without a tag is a TypeError, hence only with one.
+ */
+function notificationOptions(body: string, tag?: string): AlertingNotificationOptions {
+  const options: AlertingNotificationOptions = {
+    body,
+    // Opaque PNG with a solid tile background. The favicon is a dark bunny on a
+    // transparent ICO/SVG, which the OS notification daemon renders as a black
+    // square — a dedicated opaque raster avoids that.
+    icon: '/notification-icon.png',
+  };
+  if (tag) {
+    options.tag = tag;
+    options.renotify = true;
+  }
+  return options;
+}
+
 export async function showAgentNotification(
   title: string,
   body: string,
@@ -114,9 +148,21 @@ export async function showAgentNotification(
       }
       return { ok: false, reason: 'push-enabled' };
     }
-    const options: NotificationOptions = { body, tag: opts.tag, icon: '/notification-icon.png' };
-    if ('serviceWorker' in navigator) {
-      const registration = await getNotificationWorker();
+    const options = notificationOptions(body, opts.tag);
+    // A browser refuses to register a worker on an origin whose certificate it
+    // does not trust (the dev client's self-signed HTTPS): the page then shows
+    // the notification itself. Where only a worker may show one (phones), the
+    // constructor below throws and the failure is reported.
+    const registration =
+      'serviceWorker' in navigator
+        ? await getNotificationWorker().catch((err) => {
+            log.warn('notification worker unavailable, showing from the page', {
+              error: String(err),
+            });
+            return null;
+          })
+        : null;
+    if (registration) {
       await registration.showNotification(title, {
         ...options,
         data: { url: opts.url ?? window.location.href },
@@ -124,14 +170,7 @@ export async function showAgentNotification(
       if (useSettingsStore.getState().notificationSoundEnabled) playNotificationSound();
       return { ok: true };
     }
-    const notif = new Notification(title, {
-      body,
-      tag: opts.tag,
-      // Opaque PNG with a solid tile background. The favicon is a dark bunny on a
-      // transparent ICO/SVG, which the OS notification daemon renders as a black
-      // square — a dedicated opaque raster avoids that.
-      icon: '/notification-icon.png',
-    });
+    const notif = new Notification(title, options);
     notif.onshow = () => log.info('notification shown', { title, tag: opts.tag });
     notif.onerror = (ev) =>
       log.warn('notification error event', { title, tag: opts.tag, ev: String(ev) });

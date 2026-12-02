@@ -90,6 +90,37 @@ describe('browser push subscription lifecycle', () => {
       ...mutation('test', { endpoint: subscription.endpoint }),
     );
   });
+  test('replaces a subscription made with another server key', async () => {
+    // The server's VAPID keys changed: the push service would refuse every test (403).
+    const stale = {
+      ...subscription,
+      endpoint: 'https://fcm.googleapis.com/old',
+      options: { applicationServerKey: new Uint8Array([9, 9, 9]).buffer },
+      unsubscribe: vi.fn(),
+    };
+    manager.getSubscription.mockResolvedValueOnce(stale).mockResolvedValue(subscription);
+    await testWebPush();
+    expect(mocks.request).toHaveBeenCalledWith(
+      ...mutation('unsubscribe', { endpoint: 'https://fcm.googleapis.com/old' }),
+    );
+    expect(stale.unsubscribe).toHaveBeenCalled();
+    expect(manager.subscribe).toHaveBeenCalledWith({
+      userVisibleOnly: true,
+      applicationServerKey: new Uint8Array([1, 2, 3]),
+    });
+    expect(mocks.request).toHaveBeenLastCalledWith(
+      ...mutation('test', { endpoint: subscription.endpoint }),
+    );
+  });
+  test('keeps a subscription made with the current server key', async () => {
+    manager.getSubscription.mockResolvedValue({
+      ...subscription,
+      options: { applicationServerKey: new Uint8Array([1, 2, 3]).buffer },
+    });
+    await enableWebPush();
+    expect(subscription.unsubscribe).not.toHaveBeenCalled();
+    expect(manager.subscribe).not.toHaveBeenCalled();
+  });
   test('logout drops the browser subscription even when the server removal fails', async () => {
     manager.getSubscription.mockResolvedValue(subscription);
     mocks.request.mockReturnValue(failed('Unauthorized'));

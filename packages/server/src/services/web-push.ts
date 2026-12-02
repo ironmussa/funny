@@ -4,6 +4,7 @@ import webpush from 'web-push';
 
 import { db, dbAll, dbGet, dbRun } from '../db/index.js';
 import { pushSubscriptions, threads } from '../db/schema.js';
+import { log } from '../lib/logger.js';
 import { isString } from '../lib/value-guards.js';
 import type { BrowserEvent } from './runner-ports.js';
 
@@ -71,6 +72,14 @@ export async function sendPush(
           // SAFETY: webpush.sendNotification rejects only with an Error object (a WebPushError
           // carries statusCode), so reading the field cannot throw.
           const status = (error as { statusCode?: number }).statusCode;
+          // A 403 is usually a subscription made with other VAPID keys: the client
+          // replaces it on its next enable / test (`enableWebPush`).
+          log.warn('Web Push delivery failed', {
+            namespace: 'web-push',
+            status,
+            host: new URL(subscription.endpoint).host,
+            error: String(error),
+          });
           if (status === 404 || status === 410)
             await removeSubscription(userId, subscription.endpoint);
         }

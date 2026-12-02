@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select';
 import { toast } from '@/components/ui/toast';
 import {
+  notificationFailureReason,
   playNotificationSound,
   showAgentNotification,
   useNotifications,
@@ -244,7 +245,10 @@ function useNotificationHandlers(notifications: NotificationsApi) {
       { force: true },
     );
     if (result.ok) toast.success(t('settings.notificationsTestSent'));
-    else toast.error(t('settings.notificationsTestFailed', { reason: result.reason }));
+    else
+      toast.error(
+        t('settings.notificationsTestFailed', { reason: notificationFailureReason(result) }),
+      );
   };
 
   return { handleNotificationsToggle, handleTestNotification };

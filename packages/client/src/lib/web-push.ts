@@ -16,6 +16,14 @@ export function supportsWebPush(): boolean {
   return typeof window !== 'undefined' && 'PushManager' in window && 'serviceWorker' in navigator;
 }
 
+/** True when `subscription` was made with the server key `key` (or the browser does not say). */
+function hasServerKey(subscription: PushSubscription, key: Uint8Array): boolean {
+  const current = subscription.options?.applicationServerKey;
+  if (!current) return true;
+  const bytes = new Uint8Array(current);
+  return bytes.length === key.length && bytes.every((byte, i) => byte === key[i]);
+}
+
 export async function hasPushSubscription(): Promise<boolean> {
   if (!supportsWebPush()) return false;
   const registration = await navigator.serviceWorker.getRegistration('/');
@@ -27,11 +35,19 @@ export async function enableWebPush(): Promise<void> {
   const { publicKey } = await unwrapPush(trpcCall(() => trpc.push.config.query()));
   if (!publicKey) throw new Error('Web Push is not configured on the server');
   const registration = await getNotificationWorker();
+  const encoded = publicKey.replace(/-/g, '+').replace(/_/g, '/');
+  const key = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
   let subscription = await registration.pushManager.getSubscription();
+  if (subscription && !hasServerKey(subscription, key)) {
+    // Made with another server key (the server's VAPID keys changed): the push
+    // service refuses every message signed with the new key (403), so replace it.
+    const { endpoint } = subscription;
+    await trpcCall(() => trpc.push.unsubscribe.mutate({ endpoint }));
+    await subscription.unsubscribe();
+    subscription = null;
+  }
   const existing = subscription;
   if (!subscription) {
-    const encoded = publicKey.replace(/-/g, '+').replace(/_/g, '/');
-    const key = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: key,

@@ -14,7 +14,11 @@ mock.module('@/stores/settings-store', () => ({
   },
 }));
 
-import { isNotificationsSupported, showAgentNotification } from '@/hooks/use-notifications';
+import {
+  isNotificationsSupported,
+  notificationFailureReason,
+  showAgentNotification,
+} from '@/hooks/use-notifications';
 
 describe('use-notifications', () => {
   afterEach(() => unstubAllGlobals());
@@ -111,6 +115,26 @@ describe('use-notifications', () => {
     );
   });
 
+  test('a tagged notification alerts again when it replaces one with the same tag', async () => {
+    const showNotification = vi.fn().mockResolvedValue(undefined);
+    const register = vi.fn().mockResolvedValue({ active: {}, showNotification });
+    stubGlobal('navigator', { serviceWorker: { register } });
+    stubGlobal('Notification', { permission: 'granted' });
+
+    await showAgentNotification('Finished', 'Agent finished', {
+      force: true,
+      tag: 'agent-result-t1',
+    });
+    expect(showNotification).toHaveBeenCalledWith(
+      'Finished',
+      expect.objectContaining({ tag: 'agent-result-t1', renotify: true }),
+    );
+
+    // renotify without a tag is a TypeError in the browser.
+    await showAgentNotification('Finished', 'Agent finished', { force: true });
+    expect(showNotification.mock.calls[1][1]).not.toHaveProperty('renotify');
+  });
+
   test('reports service worker delivery failures', async () => {
     stubGlobal('navigator', {
       serviceWorker: { register: vi.fn().mockRejectedValue(new Error('Registration failed')) },
@@ -119,6 +143,34 @@ describe('use-notifications', () => {
     expect(
       await showAgentNotification('Finished', 'Agent finished', { force: true }),
     ).toMatchObject({ ok: false, reason: 'error' });
+  });
+
+  test('shows from the page when the worker cannot be registered', async () => {
+    // A self-signed HTTPS origin: register() rejects with a SecurityError.
+    stubGlobal('navigator', {
+      serviceWorker: { register: vi.fn().mockRejectedValue(new Error('SecurityError')) },
+    });
+    const shown: string[] = [];
+    stubGlobal(
+      'Notification',
+      class {
+        static permission = 'granted';
+        constructor(title: string) {
+          shown.push(title);
+        }
+      },
+    );
+    expect(await showAgentNotification('Finished', 'Agent finished', { force: true })).toEqual({
+      ok: true,
+    });
+    expect(shown).toEqual(['Finished']);
+  });
+
+  test("a failure is worded with the browser's error, else its reason code", () => {
+    expect(
+      notificationFailureReason({ ok: false, reason: 'error', error: 'SecurityError: no worker' }),
+    ).toBe('SecurityError: no worker');
+    expect(notificationFailureReason({ ok: false, reason: 'not-granted' })).toBe('not-granted');
   });
 });
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:
 import webpush from 'web-push';
 
 import { setConnection } from '../../db/index.js';
+import { log } from '../../lib/logger.js';
 import { createTestDb, seedThread } from '../helpers/test-db.js';
 
 const testDb = createTestDb();
@@ -89,6 +90,20 @@ describe('Web Push', () => {
     send.mockRejectedValue({ statusCode: 410 });
     await sendPush('alice', payload);
     expect(sqlite.query('SELECT * FROM push_subscriptions').all()).toHaveLength(0);
+  });
+  test('logs why a delivery failed, without the subscription path', async () => {
+    const warn = spyOn(log, 'warn').mockImplementation(() => log);
+    spyOn(webpush, 'sendNotification').mockRejectedValue(
+      Object.assign(new Error('Received unexpected response code'), { statusCode: 403 }),
+    );
+    await saveSubscription('alice', input);
+    expect(await sendPush('alice', payload)).toBe(0);
+    expect(warn).toHaveBeenCalledWith('Web Push delivery failed', {
+      namespace: 'web-push',
+      status: 403,
+      host: 'fcm.googleapis.com',
+      error: 'Error: Received unexpected response code',
+    });
   });
   test('reports unavailable configuration instead of pretending to subscribe', async () => {
     delete process.env.WEB_PUSH_PRIVATE_KEY;

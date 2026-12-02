@@ -25,6 +25,24 @@ export function parseChromeMajor(versionOutput: string): number | null {
   return match ? Number.parseInt(match[1], 10) : null;
 }
 
+/**
+ * Major version of a Windows Chrome / Chromium install, from the entries of the
+ * folder holding its `chrome.exe`: Chrome keeps a `158.0.8127.107` folder there,
+ * Chrome for Testing (Playwright's Chromium) a `149.0.7827.55.manifest` file.
+ * On Windows `chrome.exe --version` prints nothing and opens a browser window,
+ * so the version has to be read from disk.
+ */
+export function chromeMajorFromInstallEntries(entries: readonly string[]): number | null {
+  let newest: number | null = null;
+  for (const entry of entries) {
+    const match = /^(\d+)\.\d+\.\d+\.\d+(?:\.manifest)?$/.exec(entry);
+    if (!match) continue;
+    const major = Number.parseInt(match[1], 10);
+    if (newest === null || major > newest) newest = major;
+  }
+  return newest;
+}
+
 /** Build the reduced user agent real Chrome sends for a major version. */
 export function regularChromeUserAgent(major: number, platform: string = process.platform): string {
   const token = PLATFORM_TOKENS.get(platform) ?? LINUX_PLATFORM_TOKEN;

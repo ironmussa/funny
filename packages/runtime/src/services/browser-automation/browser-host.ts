@@ -14,7 +14,7 @@ import { execFile, spawn, type ChildProcess } from 'child_process';
 import { existsSync } from 'fs';
 import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
 import { homedir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { promisify } from 'util';
 
 import { parseStoredJson } from '@funny/shared/json-validation';
@@ -26,7 +26,11 @@ import { z } from 'zod';
 import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
 import { reclaimOrphanedProfile } from './profile-lock.js';
-import { parseChromeMajor, regularChromeUserAgent } from './user-agent.js';
+import {
+  chromeMajorFromInstallEntries,
+  parseChromeMajor,
+  regularChromeUserAgent,
+} from './user-agent.js';
 
 const NS = 'browser-host';
 const SPAWN_TIMEOUT_MS = 30_000;
@@ -267,13 +271,27 @@ export async function findInstalledChromium(
 
 const userAgentCache = new Map<string, string | null>();
 
-/** Regular-Chrome UA for a binary, computed once from `--version`. */
+/**
+ * Major version of a Chromium binary. On Windows it is read from the install
+ * folder and the binary is never run: `chrome.exe --version` prints nothing
+ * there and opens a visible browser window instead.
+ */
+export async function chromeMajorFor(
+  binary: string,
+  platform: NodeJS.Platform = process.platform,
+  runVersion: (binary: string) => Promise<string> = async (bin) =>
+    (await execFileAsync(bin, ['--version'], { timeout: 10_000 })).stdout,
+): Promise<number | null> {
+  if (platform === 'win32') return chromeMajorFromInstallEntries(await readdir(dirname(binary)));
+  return parseChromeMajor(await runVersion(binary));
+}
+
+/** Regular-Chrome UA for a binary, computed once from its version. */
 async function userAgentFor(binary: string): Promise<string | null> {
   if (userAgentCache.has(binary)) return userAgentCache.get(binary) ?? null;
   let ua: string | null = null;
   try {
-    const { stdout } = await execFileAsync(binary, ['--version'], { timeout: 10_000 });
-    const major = parseChromeMajor(stdout);
+    const major = await chromeMajorFor(binary);
     ua = major ? regularChromeUserAgent(major) : null;
   } catch (err) {
     log.warn('Could not read Chromium version; keeping default user agent', {

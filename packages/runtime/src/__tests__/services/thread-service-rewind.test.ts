@@ -261,6 +261,8 @@ describe('forkAndRewind', () => {
         sourceThreadId: 't-1',
         messageId: 'm-user-1',
         title: 'Rewound fork',
+        // The code goes back to before the answer, so the transcript does too.
+        includeResponse: false,
       }),
     );
     expect(mocks.restoreGitCheckpoint).toHaveBeenCalledWith({

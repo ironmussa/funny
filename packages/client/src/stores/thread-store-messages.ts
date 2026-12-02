@@ -19,7 +19,7 @@ export const OPTIMISTIC_MESSAGE_ID_PREFIX = 'optimistic-';
 
 /** True for local-only user messages (optimistic bubble or dequeued echo)
  *  that a server-persisted copy with the same content should supersede. */
-function isLocalEchoUserMessage(m: Pick<LocalMessage, 'id' | 'role'>): boolean {
+export function isLocalEchoUserMessage(m: Pick<LocalMessage, 'id' | 'role'>): boolean {
   return (
     m.role === 'user' &&
     (m.id.startsWith(OPTIMISTIC_MESSAGE_ID_PREFIX) || m.id.startsWith(DEQUEUED_MESSAGE_ID_PREFIX))
@@ -113,6 +113,35 @@ export function appendNewerMessages(t: ThreadWithMessages, newerMessages: LocalM
     appended.push(m);
   }
   return { messages: [...baseMessages, ...appended], lastUserMessage };
+}
+
+/** Server id of the persisted copy of a local echo (`optimistic-…` /
+ *  `dequeued-…`). Server routes that take a message id (fork, rewind) only
+ *  know persisted ids, so the echo is matched to the persisted user messages
+ *  by content; when the same text was sent several times, by its rank from the
+ *  end among those copies. Falls back to its rank among all user messages from
+ *  the end (the server may store a prompt's content differently, e.g. with
+ *  file references). Undefined when `echoId` is not a loaded local echo or no
+ *  persisted copy is found. */
+export function findPersistedEchoId(
+  local: LocalMessage[],
+  echoId: string,
+  persisted: LocalMessage[],
+): string | undefined {
+  const echoIdx = local.findIndex((m) => m.id === echoId);
+  if (echoIdx < 0 || !isLocalEchoUserMessage(local[echoIdx])) return undefined;
+  const echoKey = userMessageDedupKey(local[echoIdx]);
+  const localUsersAfter = local.slice(echoIdx + 1).filter((m) => m.role === 'user');
+  const persistedUsers = persisted.filter((m) => m.role === 'user');
+
+  const sameContent = persistedUsers.filter((m) => userMessageDedupKey(m) === echoKey);
+  const sameContentAfter = localUsersAfter.filter((m) => userMessageDedupKey(m) === echoKey).length;
+  const match =
+    sameContent[sameContent.length - 1 - sameContentAfter] ??
+    persistedUsers[persistedUsers.length - 1 - localUsersAfter.length];
+  // An id already loaded is an older message: the echo is not stored yet.
+  if (!match || local.some((m) => m.id === match.id)) return undefined;
+  return match.id;
 }
 
 /** Drop the last user message (a failed send) and point `lastUserMessage`

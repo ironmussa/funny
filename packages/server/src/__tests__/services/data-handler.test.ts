@@ -1569,6 +1569,51 @@ describe('data-handler handleDataMessageWithAck', () => {
     expect(res.thread?.messages?.length).toBeGreaterThanOrEqual(1);
   });
 
+  describe('copy_thread_messages (fork)', () => {
+    const copy = (sourceThreadId: string) =>
+      handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:copy_thread_messages',
+        threadId: 't-fork',
+        sourceThreadId,
+        messageId: 'm1',
+      });
+
+    beforeEach(() => {
+      seedThread(db, { id: 't-fork', projectId: 'p1', userId: 'user-1', title: 'Fork' });
+      seedMessage(db, { id: 'm1', threadId: 't1', role: 'user', content: 'hello' });
+    });
+
+    test("copies the runner owner's thread into the fork", async () => {
+      const res = await copy('t1');
+
+      expect(res.type).toBe('data:copy_thread_messages_response');
+      expect(res.messages).toEqual([{ sourceId: 'm1', newId: expect.any(String), role: 'user' }]);
+      const copied = await db
+        .select()
+        .from(schema.messages)
+        .where(eq(schema.messages.threadId, 't-fork'));
+      expect(copied.map((m) => m.content)).toEqual(['hello']);
+    });
+
+    test("never copies another user's thread, or one of another project", async () => {
+      seedProject(db, { id: 'p-other', userId: 'user-2', path: '/tmp/other' });
+      seedThread(db, { id: 't-foreign', projectId: 'p-other', userId: 'user-2', title: 'Theirs' });
+      seedMessage(db, { id: 'm-foreign', threadId: 't-foreign', role: 'user', content: 'secret' });
+      seedProject(db, { id: 'p2', userId: 'user-1', path: '/tmp/repo-2' });
+      seedThread(db, { id: 't-p2', projectId: 'p2', userId: 'user-1', title: 'Other project' });
+
+      for (const source of ['t-foreign', 't-p2', 'missing']) {
+        const res = await copy(source);
+        expect({ source, error: res.error }).toEqual({ source, error: 'source-not-found' });
+      }
+      const copied = await db
+        .select()
+        .from(schema.messages)
+        .where(eq(schema.messages.threadId, 't-fork'));
+      expect(copied).toEqual([]);
+    });
+  });
+
   describe('message queue via handleDataMessageWithAck', () => {
     test('queue_count returns zero for empty queue', async () => {
       const res = await handleDataMessageWithAck('runner-1', 'user-1', {

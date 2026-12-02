@@ -476,6 +476,13 @@ const WRITTEN_BEFORE_THE_CATALOG: { readonly [type: string]: Row } = {
 
 // Added with its operation (thread-to-thread-messages), after the table above was written.
 const ADDED: { readonly [type: string]: Row } = {
+  'data:copy_thread_messages': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:copy_thread_messages is not available to a sandbox runner',
+    'data:copy_thread_messages is not available to a sandbox runner',
+  ],
   'data:send_to_thread': [
     'refs',
     'ok',
@@ -594,10 +601,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 78 operations, and no other', () => {
+  test('the table covers the 79 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(78);
+    expect(Object.keys(EXPECTED)).toHaveLength(79);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

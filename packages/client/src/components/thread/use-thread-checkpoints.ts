@@ -24,6 +24,7 @@ import { buildPath } from '@/lib/url';
 import type { ThreadCore } from '@/stores/thread-context';
 import { invalidateThreadData } from '@/stores/thread-machine-bridge';
 import { invalidateSelectThread, useThreadStore } from '@/stores/thread-store';
+import { findPersistedEchoId, isLocalEchoUserMessage } from '@/stores/thread-store-messages';
 
 const log = createClientLogger('ThreadCheckpoints');
 
@@ -37,6 +38,36 @@ export interface UseThreadCheckpointsResult {
   handleFork: (messageId: string) => Promise<void>;
   handleRewind: (messageId: string) => Promise<void>;
   handleForkAndRewind: (messageId: string) => Promise<void>;
+}
+
+/** Latest messages read to find the persisted copy of a just-sent message. */
+const ECHO_LOOKUP_MESSAGE_LIMIT = 50;
+
+/**
+ * The id the server knows a message by. A just-sent prompt is shown under a
+ * local id (`optimistic-…` / `dequeued-…`) until the thread is refetched, and
+ * the fork / rewind routes answer 404 for it, so the persisted copy is looked
+ * up first. Returns the given id unchanged when it is not a local echo.
+ */
+async function resolvePersistedMessageId(
+  threadId: string,
+  messageId: string,
+): Promise<string | undefined> {
+  const local = useThreadStore.getState().threadDataById[threadId]?.messages ?? [];
+  const message = local.find((m) => m.id === messageId);
+  if (!message || !isLocalEchoUserMessage(message)) return messageId;
+  const fresh = await api.getThread(threadId, ECHO_LOOKUP_MESSAGE_LIMIT);
+  const persistedId = fresh.isOk()
+    ? findPersistedEchoId(local, messageId, fresh.value.messages ?? [])
+    : undefined;
+  if (!persistedId) {
+    log.warn('No persisted copy of a just-sent message', {
+      threadId,
+      messageId,
+      error: fresh.isErr() ? fresh.error.message : undefined,
+    });
+  }
+  return persistedId;
 }
 
 /**
@@ -64,8 +95,14 @@ export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
       const thread = refs.activeThreadRef.current;
       if (!thread || forkingMessageId) return;
       setForkingMessageId(messageId);
+      const progressToast = toast.loading(t('thread.forking'));
       await (async () => {
-        const result = await api.forkThread(thread.id, messageId);
+        const persistedId = await resolvePersistedMessageId(thread.id, messageId);
+        if (!persistedId) {
+          toast.error(t('thread.messageNotPersisted'));
+          return;
+        }
+        const result = await api.forkThread(thread.id, persistedId);
         if (result.isErr()) {
           log.error('forkThread failed', {
             threadId: thread.id,
@@ -80,7 +117,10 @@ export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
         const newThread = result.value;
         await openFork(thread, newThread.id, navigate);
         toast.success(t('thread.forkSuccess', 'Forked conversation'));
-      })().finally(() => setForkingMessageId(null));
+      })().finally(() => {
+        toast.dismiss(progressToast);
+        setForkingMessageId(null);
+      });
     },
     [forkingMessageId, navigate, refs, t],
   );
@@ -90,8 +130,14 @@ export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
       const thread = refs.activeThreadRef.current;
       if (!thread || forkingMessageId) return;
       setForkingMessageId(messageId);
+      const progressToast = toast.loading(t('thread.rewinding'));
       await (async () => {
-        const result = await api.rewindCode(thread.id, messageId);
+        const persistedId = await resolvePersistedMessageId(thread.id, messageId);
+        if (!persistedId) {
+          toast.error(t('thread.messageNotPersisted'));
+          return;
+        }
+        const result = await api.rewindCode(thread.id, persistedId);
         if (result.isErr()) {
           log.error('rewindCode failed', {
             threadId: thread.id,
@@ -119,7 +165,10 @@ export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
             defaultValue: 'Code rewound',
           }),
         );
-      })().finally(() => setForkingMessageId(null));
+      })().finally(() => {
+        toast.dismiss(progressToast);
+        setForkingMessageId(null);
+      });
     },
     [forkingMessageId, refs, t],
   );
@@ -129,8 +178,14 @@ export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
       const thread = refs.activeThreadRef.current;
       if (!thread || forkingMessageId) return;
       setForkingMessageId(messageId);
+      const progressToast = toast.loading(t('thread.forkingAndRewinding'));
       await (async () => {
-        const result = await api.forkAndRewind(thread.id, messageId);
+        const persistedId = await resolvePersistedMessageId(thread.id, messageId);
+        if (!persistedId) {
+          toast.error(t('thread.messageNotPersisted'));
+          return;
+        }
+        const result = await api.forkAndRewind(thread.id, persistedId);
         if (result.isErr()) {
           log.error('forkAndRewind failed', {
             threadId: thread.id,
@@ -145,7 +200,10 @@ export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {
         const newThread = result.value.thread;
         await openFork(thread, newThread.id, navigate);
         toast.success(t('thread.forkAndRewindSuccess', 'Forked and rewound code'));
-      })().finally(() => setForkingMessageId(null));
+      })().finally(() => {
+        toast.dismiss(progressToast);
+        setForkingMessageId(null);
+      });
     },
     [forkingMessageId, navigate, refs, t],
   );

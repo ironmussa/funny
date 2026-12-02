@@ -217,6 +217,16 @@ message AutomationTrigger { string thread_id = 1; string automation_id = 2; }
 // thread's row; `target` is a thread id or a funny link, resolved on the server.
 // `chain_depth` is how many thread-to-thread hops led to the sending turn, + 1.
 message SendToThread { string thread_id = 1; string target = 2; string content = 3; uint32 chain_depth = 4; }
+// fork: the server copies the messages and tool calls of `source_thread_id`
+// into `thread_id` (the fork), through the turn of the user message
+// `message_id`, or through that message alone with `exclude_response`. Both
+// threads must have the same owner and project.
+message CopyThreadMessages {
+  string thread_id = 1;
+  string source_thread_id = 2;
+  string message_id = 3;
+  bool exclude_response = 4;
+}
 // Background activities (track-background-activities). The server takes the
 // user and runner from the session, never from the payload.
 message ActivityStart { google.protobuf.Struct activity = 1; }
@@ -319,6 +329,7 @@ message OperationsRequest {
     AutomationTrigger automation_trigger = 98;
     SendToThread send_to_thread = 99;
     FactoryStatus factory_status = 100;
+    CopyThreadMessages copy_thread_messages = 101;
   }
 }
 

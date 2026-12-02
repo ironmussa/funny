@@ -19,6 +19,8 @@ const mocks = (() => ({
   getSessionMessages: vi.fn(),
   forkSession: vi.fn(),
   copyGitCheckpoint: vi.fn(async () => true),
+  sendRemoteData: vi.fn(),
+  deleteThread: vi.fn(async () => undefined),
 }))();
 
 mock.module('nanoid', () => ({ nanoid: () => 'fork-thread-id' }));
@@ -35,7 +37,11 @@ mock.module('../../lib/telemetry.js', () => ({
 mock.module('../../services/thread-manager.js', () => mocks.tm);
 
 mock.module('../../services/service-registry.js', () => ({
-  getServices: () => ({ projects: mocks.projects }),
+  getServices: () => ({ projects: mocks.projects, threads: { deleteThread: mocks.deleteThread } }),
+}));
+
+mock.module('../../services/remote-data-channel.js', () => ({
+  sendRemoteData: mocks.sendRemoteData,
 }));
 
 mock.module('../../services/thread-event-bus.js', () => ({
@@ -79,6 +85,8 @@ const sourceThread = {
 describe('forkThread', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // A server without `data:copy_thread_messages`: the runner copies the rows.
+    mocks.sendRemoteData.mockRejectedValue(new Error('operation is not allowed'));
     mocks.projects.resolveProjectPath.mockResolvedValue(ok('/repo'));
     mocks.tm.getThread.mockResolvedValue(sourceThread);
     mocks.tm.getThreadWithMessages.mockResolvedValue({
@@ -186,7 +194,8 @@ describe('forkThread', () => {
         status: 'idle',
       }),
     );
-    expect(mocks.tm.insertMessage).toHaveBeenCalledTimes(1);
+    // The fork message and the agent's answer to it.
+    expect(mocks.tm.insertMessage).toHaveBeenCalledTimes(2);
     // The fork inherits the source's Git checkpoint so it can rewind to m-1.
     expect(mocks.copyGitCheckpoint).toHaveBeenCalledWith({
       cwd: '/repo',
@@ -237,6 +246,146 @@ describe('forkThread', () => {
 
     expect(result.isOk()).toBe(true);
     expect(mocks.tm.updateThread).not.toHaveBeenCalled();
+  });
+
+  test("copies the fork message's turn, up to the next user message, with source timestamps", async () => {
+    mocks.tm.getThreadWithMessages.mockResolvedValue({
+      ...sourceThread,
+      messages: [
+        { id: 'm-1', role: 'user', content: 'Hello', timestamp: 't1', toolCalls: [] },
+        { id: 'm-2', role: 'assistant', content: 'Hi', timestamp: 't2', toolCalls: [] },
+        { id: 'm-3', role: 'assistant', content: 'Done', timestamp: 't3', toolCalls: [] },
+        { id: 'm-4', role: 'user', content: 'Next', timestamp: 't4', toolCalls: [] },
+        { id: 'm-5', role: 'assistant', content: 'Later', timestamp: 't5', toolCalls: [] },
+      ],
+    });
+
+    const result = await forkThread({ sourceThreadId: 'src-1', messageId: 'm-1', userId: 'u-1' });
+
+    expect(result.isOk()).toBe(true);
+    expect(
+      mocks.tm.insertMessage.mock.calls.map((c: any[]) => [c[0].content, c[0].timestamp]),
+    ).toEqual([
+      ['Hello', 't1'],
+      ['Hi', 't2'],
+      ['Done', 't3'],
+    ]);
+  });
+
+  test('copies only through the fork message when the answer is left out', async () => {
+    const result = await forkThread({
+      sourceThreadId: 'src-1',
+      messageId: 'm-1',
+      userId: 'u-1',
+      includeResponse: false,
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.insertMessage).toHaveBeenCalledTimes(1);
+  });
+
+  test('remaps a parent tool call copied in an earlier message', async () => {
+    mocks.tm.insertMessage.mockResolvedValueOnce('new-msg-1').mockResolvedValueOnce('new-msg-2');
+    mocks.tm.insertToolCall
+      .mockResolvedValueOnce('new-tc-parent')
+      .mockResolvedValueOnce('new-tc-child');
+    mocks.tm.getThreadWithMessages.mockResolvedValue({
+      ...sourceThread,
+      messages: [
+        { id: 'm-1', role: 'user', content: 'Hello', toolCalls: [] },
+        {
+          id: 'm-2',
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'tc-parent', name: 'Agent', input: '{}', parentToolCallId: null }],
+        },
+        {
+          id: 'm-3',
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'tc-child', name: 'Read', input: '{}', parentToolCallId: 'tc-parent' }],
+        },
+      ],
+    });
+
+    const result = await forkThread({ sourceThreadId: 'src-1', messageId: 'm-1', userId: 'u-1' });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.insertToolCall).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'Read', parentToolCallId: 'new-tc-parent' }),
+    );
+  });
+
+  describe('copied by the server', () => {
+    test('asks the server to copy, and re-points checkpoints at its new ids', async () => {
+      mocks.sendRemoteData.mockResolvedValue({
+        type: 'data:copy_thread_messages_response',
+        messages: [
+          { sourceId: 'm-1', newId: 'n-1', role: 'user' },
+          { sourceId: 'm-2', newId: 'n-2', role: 'assistant' },
+        ],
+      });
+
+      const result = await forkThread({ sourceThreadId: 'src-1', messageId: 'm-1', userId: 'u-1' });
+
+      expect(result.isOk()).toBe(true);
+      expect(mocks.sendRemoteData).toHaveBeenCalledWith('data:copy_thread_messages', {
+        threadId: 'fork-thread-id',
+        sourceThreadId: 'src-1',
+        messageId: 'm-1',
+        excludeResponse: false,
+      });
+      // Nothing is read back or written row by row.
+      expect(mocks.tm.getThreadWithMessages).not.toHaveBeenCalled();
+      expect(mocks.tm.insertMessage).not.toHaveBeenCalled();
+      expect(mocks.copyGitCheckpoint).toHaveBeenCalledTimes(1);
+      expect(mocks.copyGitCheckpoint).toHaveBeenCalledWith({
+        cwd: '/repo',
+        from: { threadId: 'src-1', messageId: 'm-1' },
+        to: { threadId: 'fork-thread-id', messageId: 'n-1' },
+      });
+    });
+
+    test('asks for the message alone when the answer is left out', async () => {
+      mocks.sendRemoteData.mockResolvedValue({ messages: [] });
+
+      await forkThread({
+        sourceThreadId: 'src-1',
+        messageId: 'm-1',
+        userId: 'u-1',
+        includeResponse: false,
+      });
+
+      expect(mocks.sendRemoteData).toHaveBeenCalledWith(
+        'data:copy_thread_messages',
+        expect.objectContaining({ excludeResponse: true }),
+      );
+    });
+
+    test.each([
+      ['message-not-found', 404],
+      ['not-user-message', 400],
+      ['source-not-found', 404],
+    ])('maps the refusal %s to %i and removes the empty fork', async (error, status) => {
+      mocks.sendRemoteData.mockResolvedValue({ type: 'data:copy_thread_messages_response', error });
+
+      const result = await forkThread({ sourceThreadId: 'src-1', messageId: 'm-1', userId: 'u-1' });
+
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) expect(result.error.statusCode).toBe(status);
+      expect(mocks.deleteThread).toHaveBeenCalledWith('fork-thread-id');
+      expect(mocks.threadEventBus.emit).not.toHaveBeenCalled();
+    });
+
+    test('a lost connection fails the fork without the runner-side copy', async () => {
+      mocks.sendRemoteData.mockRejectedValue(new Error('runner session is not active'));
+
+      const result = await forkThread({ sourceThreadId: 'src-1', messageId: 'm-1', userId: 'u-1' });
+
+      expect(result.isErr()).toBe(true);
+      expect(mocks.tm.insertMessage).not.toHaveBeenCalled();
+      expect(mocks.deleteThread).toHaveBeenCalledWith('fork-thread-id');
+    });
   });
 
   test('returns 404 when fork message id is missing', async () => {

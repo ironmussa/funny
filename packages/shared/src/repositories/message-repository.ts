@@ -11,6 +11,7 @@
  */
 
 import type { RepoDeps } from './deps.js';
+import { copyThreadPrefix } from './message-repository/copy.js';
 import { enrichMessages } from './message-repository/rows.js';
 import { searchMessages } from './message-repository/search.js';
 import { getThreadMessages } from './message-repository/thread-messages.js';
@@ -18,6 +19,11 @@ import { getThreadWithMessages } from './message-repository/thread-with-messages
 import { deleteMessagesAfter, insertMessage, updateMessage } from './message-repository/writes.js';
 
 export type MessageRepositoryDeps = RepoDeps;
+export type {
+  CopiedMessage,
+  CopyThreadPrefixInput,
+  CopyThreadPrefixResult,
+} from './message-repository/copy.js';
 
 /** A query's parameters after `deps`, with their names and optionality. */
 type QueryArgs<F> = F extends (deps: RepoDeps, ...args: infer A) => infer _R ? A : never;
@@ -35,5 +41,8 @@ export function createMessageRepository(deps: MessageRepositoryDeps) {
     updateMessage: (...args: QueryArgs<typeof updateMessage>) => updateMessage(deps, ...args),
     deleteMessagesAfter: (...args: QueryArgs<typeof deleteMessagesAfter>) =>
       deleteMessagesAfter(deps, ...args),
+    /** Copy a thread's messages through one user message's turn into another (fork). */
+    copyThreadPrefix: (...args: QueryArgs<typeof copyThreadPrefix>) =>
+      copyThreadPrefix(deps, ...args),
   };
 }

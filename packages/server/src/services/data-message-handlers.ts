@@ -279,6 +279,34 @@ const DATA_MESSAGE_HANDLERS = {
     );
     return { type: 'data:delete_messages_after_response', deletedCount };
   },
+  'data:copy_thread_messages': async ({ input }) => {
+    const type = 'data:copy_thread_messages_response';
+    // The guards checked the fork (`threadId`): the runner's owner owns it and
+    // the runner serves its project. They do not see the source, so it must
+    // have that same owner and project; anything else is not found.
+    const threads = repos.threads();
+    const [fork, source] = await Promise.all([
+      threads.getThread(input.threadId),
+      threads.getThread(input.sourceThreadId),
+    ]);
+    if (
+      !fork ||
+      !source ||
+      source.userId !== fork.userId ||
+      (source.projectId ?? null) !== (fork.projectId ?? null)
+    ) {
+      return { type, error: 'source-not-found', message: 'Source thread not found' };
+    }
+    const copied = await repos.messages().copyThreadPrefix({
+      sourceThreadId: input.sourceThreadId,
+      targetThreadId: input.threadId,
+      messageId: input.messageId,
+      excludeResponse: input.excludeResponse === true,
+    });
+    return copied.ok
+      ? { type, messages: copied.messages }
+      : { type, error: copied.error, message: copied.error };
+  },
   'data:insert_comment': async ({ runnerUserId, input }) => {
     const inserted = await repos.comments().insertComment({
       ...input.payload,

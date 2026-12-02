@@ -263,4 +263,40 @@ export const THREAD_OPERATIONS = [
       chainDepth: value.chainDepth,
     }),
   }),
+  // fork: the server copies the source thread's messages into the fork
+  // (`threadId`) itself, instead of the runner reading them and writing them
+  // back one row at a time. The service checks that the source has the fork's
+  // owner and project. `excludeResponse` is absent when proto3 dropped a false.
+  defineDataOperation({
+    name: 'data:copy_thread_messages',
+    kind: 'copyThreadMessages',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({
+      threadId: id,
+      sourceThreadId: id,
+      messageId: id,
+      excludeResponse: z.boolean().optional(),
+    }),
+    output:
+      returns<
+        AgentToolAnswer<
+          'data:copy_thread_messages_response',
+          { messages: Array<{ sourceId: string; newId: string; role: string }> }
+        >
+      >(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      sourceThreadId: input.sourceThreadId,
+      messageId: input.messageId,
+      excludeResponse: input.excludeResponse,
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      sourceThreadId: value.sourceThreadId,
+      messageId: value.messageId,
+      excludeResponse: value.excludeResponse,
+    }),
+  }),
 ] as const;

@@ -248,6 +248,8 @@ async function forkAndRewindImpl(params: ForkAndRewindParams): Promise<ForkAndRe
       messageId: params.messageId,
       userId: params.userId,
       title: params.title,
+      // The code goes back to before the answer, so the transcript does too.
+      includeResponse: false,
     });
     if (forkResult.isErr()) throw forkResult.error;
     const newThread = forkResult.value;

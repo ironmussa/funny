@@ -406,6 +406,23 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:copy_thread_messages': {
+    kind: 'copyThreadMessages',
+    cases: [
+      {
+        body: { threadId: 't1', sourceThreadId: 't2', messageId: 'm1', excludeResponse: true },
+        value: { threadId: 't1', sourceThreadId: 't2', messageId: 'm1', excludeResponse: true },
+        received: { threadId: 't1', sourceThreadId: 't2', messageId: 'm1', excludeResponse: true },
+        request: {
+          type: 'data:copy_thread_messages',
+          threadId: 't1',
+          sourceThreadId: 't2',
+          messageId: 'm1',
+          excludeResponse: true,
+        },
+      },
+    ],
+  },
   'data:delete_messages_after': {
     kind: 'deleteMessagesAfter',
     cases: [

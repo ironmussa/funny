@@ -5,7 +5,13 @@
  * database dependencies (db, schema, dbAll/dbGet/dbRun) via injection.
  */
 
-export { createMessageRepository, type MessageRepositoryDeps } from './message-repository.js';
+export {
+  createMessageRepository,
+  type CopiedMessage,
+  type CopyThreadPrefixInput,
+  type CopyThreadPrefixResult,
+  type MessageRepositoryDeps,
+} from './message-repository.js';
 export {
   createPendingPermissionRepository,
   type PendingPermissionRepositoryDeps,

@@ -173,6 +173,14 @@ const NOTE_ICONS: Record<DesktopPanelNote['kind'], LucideIcon> = {
   'capture-unavailable': CircleAlert,
 };
 
+/**
+ * The text and time of an activity row. The text keeps at least 8rem: in a
+ * narrow panel the time wraps under it instead of squeezing the text into a
+ * column of a few letters.
+ */
+const ROW_BODY = 'flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2';
+const ROW_TEXT = 'min-w-0 grow basis-32 break-words';
+
 /** A start, stop or capture in the activity list, quieter than the agent's actions. */
 function NoteRow({ note }: { note: DesktopPanelNote }) {
   const { t } = useTranslation();
@@ -184,11 +192,13 @@ function NoteRow({ note }: { note: DesktopPanelNote }) {
       data-testid={`desktop-note-${note.id}`}
     >
       <Icon className="mt-0.5 size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 break-words">
-        {noteLabel(t, note)}
-        {detail ? <span> · {detail}</span> : null}
-      </span>
-      <time className="text-2xs shrink-0">{new Date(note.at).toLocaleTimeString()}</time>
+      <div className={ROW_BODY}>
+        <span className={ROW_TEXT}>
+          {noteLabel(t, note)}
+          {detail ? <span> · {detail}</span> : null}
+        </span>
+        <time className="text-2xs shrink-0">{new Date(note.at).toLocaleTimeString()}</time>
+      </div>
     </li>
   );
 }
@@ -208,14 +218,16 @@ function ActionRow({ action }: { action: WSDesktopActionData }) {
       ) : (
         <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
       )}
-      <span className="min-w-0 flex-1 break-words">
-        {action.label}
-        {action.app ? <span className="text-muted-foreground"> · {action.app}</span> : null}
-        {action.error ? <span className="text-muted-foreground"> · {action.error}</span> : null}
-      </span>
-      <time className="text-2xs text-muted-foreground shrink-0">
-        {new Date(action.at).toLocaleTimeString()}
-      </time>
+      <div className={ROW_BODY}>
+        <span className={ROW_TEXT}>
+          {action.label}
+          {action.app ? <span className="text-muted-foreground"> · {action.app}</span> : null}
+          {action.error ? <span className="text-muted-foreground"> · {action.error}</span> : null}
+        </span>
+        <time className="text-2xs text-muted-foreground shrink-0">
+          {new Date(action.at).toLocaleTimeString()}
+        </time>
+      </div>
     </li>
   );
 }

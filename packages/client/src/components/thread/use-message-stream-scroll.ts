@@ -19,7 +19,7 @@ import {
   type MessageStreamScrollMessage,
   type ScrollRestoreOutcome,
   type ThreadScrollPosition,
-  USER_SCROLL_INTENT_MS,
+  resolveBottomPin,
 } from './message-stream-scroll-utils';
 import type { MessageStreamProps } from './message-stream-types';
 import {
@@ -384,29 +384,21 @@ export function useMessageStreamScroll({
       return;
     }
 
-    // A small wheel/key/touch scroll up stays inside the sticky threshold, so
-    // the distance alone kept the view pinned and the next content change or
-    // re-pin pulled it back down: the view shook and never left the bottom.
-    // An upward move right after real input always releases the pin; inside
-    // the threshold the pin only comes back at the true bottom.
-    const leftTrueBottom = getDistanceFromBottom(viewport) > 1;
-    const userScrolledUp =
-      isScrollingUp &&
-      leftTrueBottom &&
-      performance.now() - lastUserInputAtRef.current <= USER_SCROLL_INTENT_MS;
-    if (userScrolledUp) {
-      scrollingToBottomRef.current = false;
-      userHasScrolledUp.current = true;
-    } else if (!scrollingToBottomRef.current) {
-      userHasScrolledUp.current =
-        promptPinned || !isAtThreadBottom || (userHasScrolledUp.current && leftTrueBottom);
-    } else if (isScrollingUp && !isAtThreadBottom) {
-      scrollingToBottomRef.current = false;
-      userHasScrolledUp.current = true;
-    } else if (isAtThreadBottom) {
-      scrollingToBottomRef.current = false;
-      userHasScrolledUp.current = false;
-    }
+    const pin = resolveBottomPin(
+      {
+        scrollingToBottom: scrollingToBottomRef.current,
+        userHasScrolledUp: userHasScrolledUp.current,
+      },
+      {
+        isScrollingUp,
+        leftTrueBottom: getDistanceFromBottom(viewport) > 1,
+        isAtThreadBottom,
+        promptPinned,
+        sinceUserInputMs: performance.now() - lastUserInputAtRef.current,
+      },
+    );
+    scrollingToBottomRef.current = pin.scrollingToBottom;
+    userHasScrolledUp.current = pin.userHasScrolledUp;
 
     saveThreadScrollPosition(threadId, viewport);
     updateScrollDownButton(viewport, isAtThreadBottom);

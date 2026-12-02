@@ -124,6 +124,51 @@ async function copyUntracked(projectPath: string, worktreePath: string, file: st
   return null;
 }
 
+async function sortDirtyFiles(projectPath: string, paths: string[]) {
+  const left: LeftFile[] = [];
+  const tracked: string[] = [];
+  const untracked: string[] = [];
+  for (const file of await dirtyFiles(projectPath, paths)) {
+    if (file.staged) left.push({ path: file.path, reason: 'it has staged changes' });
+    else if (file.untracked) untracked.push(file.path);
+    else tracked.push(file.path);
+  }
+  return { left, tracked, untracked };
+}
+
+/** Apply the tracked edits as one patch: every file is carried, or none. */
+async function carryTracked(
+  projectPath: string,
+  worktreePath: string,
+  tracked: string[],
+  copied: string[],
+  left: LeftFile[],
+) {
+  if (tracked.length === 0) return;
+  const failure = await applyPatch(projectPath, worktreePath, tracked);
+  if (!failure) {
+    copied.push(...tracked);
+    return;
+  }
+  for (const file of tracked) {
+    left.push({ path: file, reason: `the worktree did not take the patch (${failure})` });
+  }
+}
+
+async function carryUntracked(
+  projectPath: string,
+  worktreePath: string,
+  untracked: string[],
+  copied: string[],
+  left: LeftFile[],
+) {
+  for (const file of untracked) {
+    const failure = await copyUntracked(projectPath, worktreePath, file).catch(errorMessage);
+    if (failure) left.push({ path: file, reason: failure });
+    else copied.push(file);
+  }
+}
+
 /**
  * Move the changes of `paths` from `projectPath` to `worktreePath`, then ask
  * `discard` to drop them from the checkout. Never throws for a file it cannot
@@ -138,42 +183,19 @@ export async function carryThreadChanges(params: {
   const { projectPath, worktreePath } = params;
   if (params.paths.length === 0) return { carried: [], left: [] };
 
-  const left: LeftFile[] = [];
-  const tracked: string[] = [];
-  const untracked: string[] = [];
-  for (const file of await dirtyFiles(projectPath, params.paths)) {
-    if (file.staged) left.push({ path: file.path, reason: 'it has staged changes' });
-    else if (file.untracked) untracked.push(file.path);
-    else tracked.push(file.path);
-  }
-
+  const { left, tracked, untracked } = await sortDirtyFiles(projectPath, params.paths);
   const copied: string[] = [];
-  if (tracked.length > 0) {
-    const failure = await applyPatch(projectPath, worktreePath, tracked);
-    if (failure) {
-      for (const file of tracked) {
-        left.push({ path: file, reason: `the worktree did not take the patch (${failure})` });
-      }
-    } else {
-      copied.push(...tracked);
-    }
-  }
-  for (const file of untracked) {
-    const failure = await copyUntracked(projectPath, worktreePath, file).catch(errorMessage);
-    if (failure) left.push({ path: file, reason: failure });
-    else copied.push(file);
-  }
+  await carryTracked(projectPath, worktreePath, tracked, copied, left);
+  await carryUntracked(projectPath, worktreePath, untracked, copied, left);
 
   if (copied.length === 0) return { carried: [], left };
   const discardFailure = await params.discard(copied);
-  if (discardFailure) {
-    for (const file of copied) {
-      left.push({
-        path: file,
-        reason: `copied to the worktree but still changed in the checkout (${discardFailure})`,
-      });
-    }
-    return { carried: [], left };
+  if (!discardFailure) return { carried: copied, left };
+  for (const file of copied) {
+    left.push({
+      path: file,
+      reason: `copied to the worktree but still changed in the checkout (${discardFailure})`,
+    });
   }
-  return { carried: copied, left };
+  return { carried: [], left };
 }

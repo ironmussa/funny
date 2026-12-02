@@ -63,6 +63,49 @@ export function resolveScrolledUp({
   return wasScrolledUp;
 }
 
+export type BottomPinState = {
+  scrollingToBottom: boolean;
+  userHasScrolledUp: boolean;
+};
+
+/**
+ * Whether a scroll event keeps the thread pinned to its bottom.
+ *
+ * A small wheel/key/touch scroll up stays inside the sticky threshold, so the
+ * distance alone kept the view pinned and the next content change or re-pin
+ * pulled it back down: the view shook and never left the bottom. An upward
+ * move right after real input always releases the pin; inside the threshold
+ * the pin only comes back at the true bottom.
+ */
+export function resolveBottomPin(
+  current: BottomPinState,
+  event: {
+    isScrollingUp: boolean;
+    leftTrueBottom: boolean;
+    isAtThreadBottom: boolean;
+    promptPinned: boolean;
+    sinceUserInputMs: number;
+  },
+): BottomPinState {
+  const userScrolledUp =
+    event.isScrollingUp && event.leftTrueBottom && event.sinceUserInputMs <= USER_SCROLL_INTENT_MS;
+  if (userScrolledUp) return { scrollingToBottom: false, userHasScrolledUp: true };
+  if (!current.scrollingToBottom) {
+    return {
+      scrollingToBottom: false,
+      userHasScrolledUp:
+        event.promptPinned ||
+        !event.isAtThreadBottom ||
+        (current.userHasScrolledUp && event.leftTrueBottom),
+    };
+  }
+  if (event.isScrollingUp && !event.isAtThreadBottom) {
+    return { scrollingToBottom: false, userHasScrolledUp: true };
+  }
+  if (event.isAtThreadBottom) return { scrollingToBottom: false, userHasScrolledUp: false };
+  return current;
+}
+
 export function getDistanceFromBottom(
   viewport: HTMLDivElement,
   metrics: { scrollHeight: number; clientHeight: number } = viewport,

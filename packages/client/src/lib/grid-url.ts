@@ -6,7 +6,7 @@
  */
 
 /** The query parameter the grid carries its selected thread in. */
-export const GRID_THREAD_PARAM = 'thread';
+const GRID_THREAD_PARAM = 'thread';
 
 /** The thread the grid's URL names, or null. */
 export function gridThreadOf(search: string): string | null {

@@ -7,6 +7,8 @@ import {
   getLastVisibleUserMessageId,
   getLocalScrollProgress,
   getThreadScrollProgress,
+  resolveBottomPin,
+  USER_SCROLL_INTENT_MS,
 } from '@/components/thread/message-stream-scroll-utils';
 
 function makeViewport({
@@ -84,5 +86,52 @@ describe('message stream scroll utilities', () => {
     expect(getLastMessage(messages)?.id).toBe('u3');
     expect(getLastUserMessageId(messages)).toBe('u3');
     expect(getLastVisibleUserMessageId(messages)).toBe('u2');
+  });
+});
+
+describe('resolveBottomPin', () => {
+  const pinned = { scrollingToBottom: false, userHasScrolledUp: false };
+  const event = {
+    isScrollingUp: true,
+    leftTrueBottom: true,
+    isAtThreadBottom: true,
+    promptPinned: false,
+    sinceUserInputMs: 10,
+  };
+
+  test('a small scroll up right after user input releases the pin inside the threshold', () => {
+    expect(resolveBottomPin(pinned, event)).toEqual({
+      scrollingToBottom: false,
+      userHasScrolledUp: true,
+    });
+  });
+
+  test('the same move without recent input keeps the pin', () => {
+    expect(
+      resolveBottomPin(pinned, { ...event, sinceUserInputMs: USER_SCROLL_INTENT_MS + 1 }),
+    ).toEqual(pinned);
+  });
+
+  test('a released pin comes back only at the true bottom', () => {
+    const released = { scrollingToBottom: false, userHasScrolledUp: true };
+    const settled = { ...event, isScrollingUp: false, sinceUserInputMs: 1000 };
+    expect(resolveBottomPin(released, settled).userHasScrolledUp).toBe(true);
+    expect(resolveBottomPin(released, { ...settled, leftTrueBottom: false })).toEqual(pinned);
+  });
+
+  test('user input cancels a programmatic scroll to bottom', () => {
+    const scrolling = { scrollingToBottom: true, userHasScrolledUp: false };
+    expect(resolveBottomPin(scrolling, event)).toEqual({
+      scrollingToBottom: false,
+      userHasScrolledUp: true,
+    });
+    expect(
+      resolveBottomPin(scrolling, {
+        ...event,
+        isScrollingUp: false,
+        isAtThreadBottom: false,
+        sinceUserInputMs: 1000,
+      }),
+    ).toEqual(scrolling);
   });
 });

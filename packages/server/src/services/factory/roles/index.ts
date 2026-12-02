@@ -39,3 +39,9 @@ export {
   type FactorySplitDeps,
   type SplitWork,
 } from './factory-triage.js';
+export {
+  PR_COMMENT_MARKER,
+  type PrCommentDeps,
+  type PrCommentFactory,
+} from './factory-pr-comments.js';
+export { createPrCommentWatch } from './factory-pr-comment-watch.js';

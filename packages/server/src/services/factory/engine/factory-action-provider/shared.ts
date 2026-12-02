@@ -76,6 +76,8 @@ export const MERGE_HOLD_REASONS = {
   queue: FACTORY_RUN_REASON_TEXT['merge-queue'],
   /** GitHub refused the merge each time because a branch had just moved. */
   baseMoving: FACTORY_RUN_REASON_TEXT['base-moving'],
+  /** The pull request has comments the factory has not acted on yet (openspec factory-pr-comments). */
+  prComments: FACTORY_RUN_REASON_TEXT['pr-comments'],
 } as const;
 
 /**

@@ -97,7 +97,20 @@ export function createMergeHolds(
    * Null when the merge may go on.
    */
   async function mergeHeld(opts: MergeOpts, sha: string): Promise<ActionResult | null> {
-    return (await reviewHeld(opts, sha)) ?? (await riskHeld(sha));
+    return (await commentsHeld()) ?? (await reviewHeld(opts, sha)) ?? (await riskHeld(sha));
+  }
+
+  /**
+   * The comments gate (openspec factory-pr-comments, D4): a pull request with a
+   * comment the factory has not acted on is not merged. The run waits for a
+   * person, where the watcher triages the comments.
+   */
+  async function commentsHeld(): Promise<ActionResult | null> {
+    if (!(await gates.unhandledComments())) return null;
+    return holdMerge(
+      MERGE_HOLD_REASONS.prComments,
+      'Not merged: the pull request has review comments the factory has not acted on yet.',
+    );
   }
 
   /** The review gate of `mergeHeld`: the commit's history and its verdict. */
@@ -219,7 +232,11 @@ export function createMergeHolds(
     sha: string,
     baseRef: string,
   ): Promise<ActionResult | null> {
-    return (await reviewHeld(opts, sha)) ?? (await heldOnCurrentBase(sha, baseRef));
+    return (
+      (await commentsHeld()) ??
+      (await reviewHeld(opts, sha)) ??
+      (await heldOnCurrentBase(sha, baseRef))
+    );
   }
 
   return { holdMerge, mergeHeld, heldOnEntry, mergeRoundToImplementer, sentBack };

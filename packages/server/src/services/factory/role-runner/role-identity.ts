@@ -10,24 +10,27 @@
  * threads the previous one started. Built and parsed only here.
  */
 
-export type RoleName = 'triage' | 'review' | 'spec' | 'sentinel';
+export type RoleName = 'triage' | 'review' | 'spec' | 'sentinel' | 'comments';
 
 /** What a role runs on: an issue, a pull request's head commit, a red base commit. */
 export type RoleSubject =
   | { role: 'triage'; issueNumber: number; issueTitle: string }
   | { role: 'review'; issueNumber: number; issueTitle: string; sha: string }
   | { role: 'spec'; issueNumber: number; issueTitle: string }
-  | { role: 'sentinel'; baseBranch: string; redSha: string };
+  | { role: 'sentinel'; baseBranch: string; redSha: string }
+  /** The comments on a run's pull request, in one triage round (openspec factory-pr-comments). */
+  | { role: 'comments'; issueNumber: number; issueTitle: string; prNumber: number; round: number };
 
 const MAX_TITLE = 200;
 
-const ROLES: readonly RoleName[] = ['triage', 'review', 'spec', 'sentinel'];
+const ROLES: readonly RoleName[] = ['triage', 'review', 'spec', 'sentinel', 'comments'];
 
 const TAG: Record<RoleName, string> = {
   triage: '[Factory triage]',
   review: '[Factory review]',
   spec: '[Factory spec]',
   sentinel: '[Factory sentinel]',
+  comments: '[Factory comments]',
 };
 
 /** The stable start of the subject's thread title, by which it is adopted. */
@@ -40,6 +43,8 @@ export function roleThreadPrefix(subject: RoleSubject): string {
       return `${TAG.review} #${subject.issueNumber} ${subject.sha.slice(0, 8)} `;
     case 'sentinel':
       return `${TAG.sentinel} ${subject.baseBranch} ${subject.redSha.slice(0, 8)}`;
+    case 'comments':
+      return `${TAG.comments} #${subject.issueNumber} PR#${subject.prNumber} r${subject.round} `;
   }
 }
 

@@ -29,6 +29,7 @@ whole review: nothing the reviewer writes reaches the agent that made the change
   - `no_action`: an acknowledgement or praise.
 
   The server posts the answers on GitHub from fixed templates, with the agent's text sanitized.
+
 - **Changes go to the implementer.** The changes are sent to the run's implementing agent as a
   follow-up on its own thread, restated by triage and never as the comment's text. When that
   turn ends with a new commit, the run goes back in flight like a take-over: the proof, the

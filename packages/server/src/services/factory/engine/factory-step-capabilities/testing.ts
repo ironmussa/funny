@@ -248,6 +248,7 @@ function gatesOfHost(deps: StepTestHost): RunGates {
       approvalAdjustMaxLines: deps.approvalAdjustMaxLines ?? 0,
     },
     lintCleanup: orElse(deps.lintCleanup, false),
+    unhandledComments: orElse(deps.unhandledComments, false),
   };
 }
 
@@ -302,6 +303,8 @@ export interface StepTestHost {
    * a commit is classed (a member may mark it while the run waits).
    */
   lintCleanup?: () => Promise<boolean>;
+  /** Whether the run's pull request has comments not acted on (default: none). */
+  unhandledComments?: () => Promise<boolean>;
   /** The factory's globs left out of a change's size. */
   sizeIgnoredPaths?: readonly string[];
   /** Which reviewed changes the factory merges by itself (default: only low-risk ones). */

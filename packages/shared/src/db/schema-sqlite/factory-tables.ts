@@ -66,6 +66,13 @@ export const factorySettings = sqliteTable(
     laneFinishBranch: text('lane_finish_branch'),
     /** JSON object of the factory's per-step overrides (`FactoryStepOverrides`), or null. */
     stepOverrides: text('step_overrides'),
+    /**
+     * When the member turned pull request comments on (openspec factory-pr-comments, D1): only
+     * comments written since are read. Null: off.
+     */
+    prCommentsSince: text('pr_comments_since'),
+    /** JSON array of bot logins whose pull request comments count; null: none. */
+    prCommentBots: text('pr_comment_bots'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -304,6 +311,47 @@ export const factoryIncidents = sqliteTable('factory_incidents', {
  */
 // Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
 // fallow-ignore-next-line code-duplication
+/**
+ * What people and listed bots wrote on a factory run's pull request (openspec
+ * factory-pr-comments, D2): one row per GitHub comment, a state machine
+ * written with compare-and-set (`factory-pr-comments.ts`). `body` is untrusted
+ * text: it only reaches the read-only comment triage, as a role input.
+ */
+export const factoryPrComments = sqliteTable('factory_pr_comments', {
+  id: text('id').primaryKey(),
+  runId: text('run_id').notNull(),
+  factoryId: text('factory_id').notNull(),
+  /** `review` | `review_comment` | `issue_comment`: with `githubId`, unique per run. */
+  kind: text('kind').notNull(),
+  githubId: text('github_id').notNull(),
+  author: text('author').notNull(),
+  body: text('body').notNull(),
+  url: text('url').notNull(),
+  path: text('path'),
+  line: integer('line'),
+  reviewState: text('review_state'),
+  createdAt: text('created_at').notNull(),
+  /** pending → triaging → answered | addressing → addressed | failed; pending → dropped. */
+  state: text('state').notNull().default('pending'),
+  /** The triage's decision: change | answer | decline | clarify | no_action. */
+  decision: text('decision'),
+  /** What triage said to reply (answer, decline, clarify) or to change (change). */
+  reply: text('reply'),
+  change: text('change'),
+  triageThreadId: text('triage_thread_id'),
+  triageStartedAt: text('triage_started_at'),
+  triageAttempts: integer('triage_attempts').notNull().default(0),
+  /** The round of changes it went out in, counted per run. */
+  round: integer('round'),
+  /** When the follow-up went to the implementer, and the head commit before it. */
+  sentAt: text('sent_at'),
+  sentFromSha: text('sent_from_sha'),
+  /** The commit that addressed it. */
+  addressedSha: text('addressed_sha'),
+  failure: text('failure'),
+  updatedAt: text('updated_at').notNull(),
+});
+
 export const factoryApprovalRequests = sqliteTable('factory_approval_requests', {
   id: text('id').primaryKey(),
   runId: text('run_id').notNull(),

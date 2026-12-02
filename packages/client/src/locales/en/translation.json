@@ -1005,7 +1005,11 @@
     "projectFactoryCommitSpec": "Commit spec",
     "projectFactoryCommitSpecDesc": "A folder in the repository where the implementer commits the approved spec as issue-<number>.md. Empty: the spec is not committed",
     "projectFactoryCommitSpecInvalid": "Use a folder inside the repository, such as docs/specs, without ..",
-    "profile": "Profile"
+    "profile": "Profile",
+    "projectFactoryPrComments": "Act on pull request comments",
+    "projectFactoryPrCommentsDesc": "Reads what people with write access write on the factory's pull requests from now on. A read-only agent answers questions, and the changes they ask for go to the implementer, whose new commit is checked and reviewed again. A pull request with comments not acted on is not merged",
+    "projectFactoryPrCommentBots": "Review bots to listen to",
+    "projectFactoryPrCommentBotsDesc": "Bot logins, separated by commas. Their comments count like a person's; any other bot is ignored"
   },
   "skills": {
     "showingFor": "Showing skills for:",
@@ -2199,7 +2203,8 @@
       "reviewFailed": "Not merged: its review did not pass",
       "highRisk": "Not merged: high risk, it needs you",
       "rewritten": "Not merged: the branch was rewritten",
-      "notPushed": "Committed, but never pushed: no pull request"
+      "notPushed": "Committed, but never pushed: no pull request",
+      "prComments": "Not merged: its pull request has comments to act on"
     },
     "reasonDetail": {
       "highRisk": "This factory merges only low-risk changes by itself, and this one is high risk: {{reasons}}. Review the pull request and merge it yourself, or set \"Merges by itself\" to \"All\" in the factory settings.",
@@ -2208,7 +2213,8 @@
       "reviewFailed": "The review of the commit it would merge did not pass. Read its findings on the pull request, then follow up on this thread to fix them or merge it yourself.",
       "rewritten": "The branch no longer contains the commit that was reviewed (a rebase or a force push), so what would be merged was not checked. Look at the new head on the pull request before merging it yourself.",
       "mergeRounds": "The agent's rounds of fixes did not get the change to merge with its base branch. Look at the pull request and resolve it yourself.",
-      "baseMoving": "GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet."
+      "baseMoving": "GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet.",
+      "prComments": "Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again."
     },
     "approveMerge": "Approve and merge",
     "markDone": "Mark as done",

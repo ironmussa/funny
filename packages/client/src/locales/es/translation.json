@@ -1003,7 +1003,11 @@
     "projectFactoryCommitSpec": "Confirmar especificación",
     "projectFactoryCommitSpecDesc": "Una carpeta del repositorio donde el implementador confirma la especificación aprobada como issue-<número>.md. Vacío: no se confirma",
     "projectFactoryCommitSpecInvalid": "Usa una carpeta dentro del repositorio, como docs/specs, sin ..",
-    "profile": "Perfil"
+    "profile": "Perfil",
+    "projectFactoryPrComments": "Atender comentarios de los pull requests",
+    "projectFactoryPrCommentsDesc": "Lee lo que escriben, desde ahora, las personas con acceso de escritura en los pull requests del factory. Un agente de solo lectura responde las preguntas, y los cambios que piden van al implementador, cuyo nuevo commit se vuelve a verificar y revisar. Un pull request con comentarios sin atender no se mergea",
+    "projectFactoryPrCommentBots": "Bots de review a escuchar",
+    "projectFactoryPrCommentBotsDesc": "Logins de bots, separados por comas. Sus comentarios cuentan como los de una persona; cualquier otro bot se ignora"
   },
   "skills": {
     "showingFor": "Mostrando skills para:",
@@ -2192,7 +2196,8 @@
       "reviewFailed": "Sin merge: su review no pasó",
       "highRisk": "Sin merge: riesgo alto, te necesita",
       "rewritten": "Sin merge: la rama fue reescrita",
-      "notPushed": "Hizo commit, pero nunca hizo push: sin pull request"
+      "notPushed": "Hizo commit, pero nunca hizo push: sin pull request",
+      "prComments": "Sin merge: su pull request tiene comentarios por atender"
     },
     "reasonDetail": {
       "highRisk": "Este factory solo hace merge por sí mismo de cambios de riesgo bajo, y este es de riesgo alto: {{reasons}}. Revisa el pull request y haz el merge tú, o cambia \"Merge automático\" a \"Todos\" en los ajustes del factory.",
@@ -2201,7 +2206,8 @@
       "reviewFailed": "La review del commit que se fusionaría no pasó. Lee sus hallazgos en el pull request y luego pide en este hilo que los arregle, o haz el merge tú.",
       "rewritten": "La rama ya no contiene el commit que se revisó (un rebase o un force push), así que lo que se fusionaría no se revisó. Mira el nuevo head en el pull request antes de hacer el merge tú.",
       "mergeRounds": "Las rondas de arreglos del agente no lograron que el cambio se fusione con su rama base. Revisa el pull request y resuélvelo tú.",
-      "baseMoving": "GitHub rechazó el merge varias veces porque la rama base o el pull request no dejaban de cambiar. Reintenta la ejecución cuando la rama esté quieta."
+      "baseMoving": "GitHub rechazó el merge varias veces porque la rama base o el pull request no dejaban de cambiar. Reintenta la ejecución cuando la rama esté quieta.",
+      "prComments": "Los revisores comentaron en el pull request después de la última vez que el factory lo miró. El factory está leyendo los comentarios: responde las preguntas y manda los cambios que piden al implementador, que sube un commit nuevo que se vuelve a verificar y revisar."
     },
     "approveMerge": "Aprobar y hacer merge",
     "markDone": "Marcar como hecho",

@@ -93,7 +93,7 @@ export interface FactorySettingsDeps {
 /** The settings a member configures (the contract's), without the toggle and the bookkeeping. */
 type FactoryConfig = Omit<
   FactorySettings,
-  'projectId' | 'enabled' | 'blockedReason' | 'incident' | 'updatedAt'
+  'projectId' | 'enabled' | 'blockedReason' | 'incident' | 'updatedAt' | 'prCommentsSince'
 >;
 
 /** A save: the toggle, and any configured field it changes (an omitted one keeps its value). */
@@ -206,12 +206,16 @@ const configOf = (row: Row): FactoryConfig => ({
   laneLabelPrefix: row.laneLabelPrefix ?? DEFAULT_LANE_LABEL_PREFIX,
   laneBranchPrefix: row.laneBranchPrefix ?? DEFAULT_LANE_BRANCH_PREFIX,
   laneFinishBranch: row.laneFinishBranch ?? '',
+  prComments: row.prCommentsSince !== null,
+  // A JSON list of strings, like the globs.
+  prCommentBots: globsOf(row.prCommentBots, 'factory_settings.pr_comment_bots'),
 });
 
 const toView = (row: Row): FactorySettingsView => ({
   projectId: row.projectId,
   enabled: row.enabled === 1,
   ...configOf(row),
+  prCommentsSince: row.prCommentsSince ?? null,
   blockedReason: row.blockedReason ?? null,
   updatedAt: row.updatedAt,
 });
@@ -347,6 +351,8 @@ const DEFAULTS: FactoryConfig = {
   laneLabelPrefix: DEFAULT_LANE_LABEL_PREFIX,
   laneBranchPrefix: DEFAULT_LANE_BRANCH_PREFIX,
   laneFinishBranch: '',
+  prComments: false,
+  prCommentBots: [],
 };
 
 /** The configured fields a save stores: the ones it carries, else `base`'s. */
@@ -376,6 +382,8 @@ function mergeConfig(input: SaveFactorySettingsInput, base: FactoryConfig): Fact
     laneLabelPrefix: pick('laneLabelPrefix').trim(),
     laneBranchPrefix: pick('laneBranchPrefix').trim(),
     laneFinishBranch: pick('laneFinishBranch').trim(),
+    prComments: pick('prComments'),
+    prCommentBots: [...new Set(pick('prCommentBots').map((login) => login.trim()))],
   };
 }
 
@@ -417,6 +425,9 @@ function buildRow(
     laneLabelPrefix: config.laneLabelPrefix,
     laneBranchPrefix: config.laneBranchPrefix,
     laneFinishBranch: config.laneFinishBranch || null,
+    // Turning comments on starts reading from now; a save that keeps them on keeps the start.
+    prCommentsSince: config.prComments ? (existing?.prCommentsSince ?? now) : null,
+    prCommentBots: config.prCommentBots.length > 0 ? JSON.stringify(config.prCommentBots) : null,
     // A save is a new configuration: the watcher re-reports what still blocks it.
     blockedReason: null,
     createdAt: now,
@@ -431,6 +442,8 @@ function buildRow(
  */
 export interface WatchedFactory extends FactoryConfig {
   id: string;
+  /** When pull request comments were turned on; null while off (openspec factory-pr-comments). */
+  prCommentsSince: string | null;
   enabled: boolean;
   projectId: string;
   userId: string;
@@ -442,6 +455,7 @@ const toEnabled = (row: Row): WatchedFactory => ({
   projectId: row.projectId,
   userId: row.userId,
   ...configOf(row),
+  prCommentsSince: row.prCommentsSince ?? null,
 });
 
 /**
@@ -533,6 +547,8 @@ const COLUMNS_OF: Record<keyof FactoryConfig, readonly (keyof Row)[]> = {
   laneLabelPrefix: ['laneLabelPrefix'],
   laneBranchPrefix: ['laneBranchPrefix'],
   laneFinishBranch: ['laneFinishBranch'],
+  prComments: ['prCommentsSince'],
+  prCommentBots: ['prCommentBots'],
 };
 
 /** What a save writes over a stored row: the toggle, the bookkeeping and the fields it carries. */

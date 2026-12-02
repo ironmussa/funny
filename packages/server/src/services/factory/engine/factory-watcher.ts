@@ -75,6 +75,7 @@ import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
 import { laneAgent, laneFinishAnalyst } from './factory-lane-agent.js';
 import { closeFinishedParents } from './factory-parent-close.js';
+import { sweepPrCommentsOf } from './factory-pr-comment-sweep.js';
 import { sentinelRoleThreads } from './factory-role-threads.js';
 import { createSpecHost } from './factory-spec-host.js';
 import {
@@ -384,6 +385,7 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   const ownIncident = await resolveOwnIncident(w, factory, target.repo, incidents);
   await reportBlocked(w, factory.id, ownIncident);
   await reconcileParked(w, factory, target.repo);
+  await sweepPrCommentsOf(w, factory, target.repo, target.mode);
   await retriageAnswered(w, factory, target.repo);
   await closeParentsOf(w, factory, target.repo);
   await resumeRuns(w, factory, target.repo, target.mode);

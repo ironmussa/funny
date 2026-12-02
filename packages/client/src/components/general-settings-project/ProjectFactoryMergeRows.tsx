@@ -36,6 +36,8 @@ type MergeSettings = Pick<
   | 'dependencies'
   | 'tooBig'
   | 'holdPathsAwaitingApproval'
+  | 'prComments'
+  | 'prCommentBots'
 >;
 
 const { min: LOW_RISK_LINES_MIN, max: LOW_RISK_LINES_MAX } = LOW_RISK_LINES_RANGE;
@@ -401,7 +403,7 @@ export function ProjectFactoryMergeRows({
   const { t } = useTranslation();
   const { definition } = useFactoryFlowDefinition(projectId, flowName);
   const { autoMerge, sensitivePaths, stageLimits, batch, dependencies } = settings;
-  const { tooBig, holdPathsAwaitingApproval } = settings;
+  const { tooBig, holdPathsAwaitingApproval, prComments, prCommentBots } = settings;
 
   return (
     <>
@@ -486,6 +488,44 @@ export function ProjectFactoryMergeRows({
           data-testid="settings-factory-hold-paths-awaiting-approval"
         />
       </ProjectSettingRow>
+
+      <ProjectSettingRow
+        settingId="factory.prComments"
+        title={t('settings.projectFactoryPrComments', 'Act on pull request comments')}
+        description={t(
+          'settings.projectFactoryPrCommentsDesc',
+          "Reads what people with write access write on the factory's pull requests from now on. A read-only agent answers questions, and the changes they ask for go to the implementer, whose new commit is checked and reviewed again. A pull request with comments not acted on is not merged",
+        )}
+      >
+        <Switch
+          checked={prComments}
+          onCheckedChange={(checked) => onSave({ prComments: checked })}
+          data-testid="settings-factory-pr-comments"
+        />
+      </ProjectSettingRow>
+
+      {prComments && (
+        <ProjectSettingRow
+          settingId="factory.prCommentBots"
+          title={t('settings.projectFactoryPrCommentBots', 'Review bots to listen to')}
+          description={t(
+            'settings.projectFactoryPrCommentBotsDesc',
+            "Bot logins, separated by commas. Their comments count like a person's; any other bot is ignored",
+          )}
+        >
+          <Input
+            key={`bots-${rowKey}`}
+            defaultValue={prCommentBots.join(', ')}
+            placeholder="coderabbitai[bot]"
+            className="w-[220px]"
+            data-testid="settings-factory-pr-comment-bots"
+            onBlur={(e) => {
+              const next = parsePathList(e.target.value);
+              if (next.join('\n') !== prCommentBots.join('\n')) onSave({ prCommentBots: next });
+            }}
+          />
+        </ProjectSettingRow>
+      )}
 
       <ProjectSettingRow
         settingId="factory.stageLimits"

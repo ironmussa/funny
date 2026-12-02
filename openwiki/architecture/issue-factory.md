@@ -548,17 +548,67 @@ thread:
 - `run`: adopt the thread the run already started (newest since `since`, by its title prefix)
   or launch one, wait, read, `settle` the answer, then free the checkout. Triage and review,
   inside their step.
-- `start` + `poll`: the sentinel launches on one watcher tick and reads its thread's stored
-  status on a later one (`running`, `missing`, `ended`, or its answer). It is not asked to
-  re-emit.
+- `start` + `poll`: the sentinel and the pull request comment triage launch on one watcher
+  tick and read their thread's stored status on a later one (`running`, `missing`, `ended`, or
+  its answer). They are not asked to re-emit.
 - `start` + `read`: the spec writer, read when each of its turns ends; a re-emit turn is the
   runner's own (`askingAgain`).
 
 The launch body is fixed by the runner (`roleLaunchBody`): `readOnly: true`, `permissionMode:
 plan`, the denied write tools, the issue's text only as `roleInputs`. Titles are built and
 parsed only in `role-identity.ts` (`[Factory triage] #N `, `[Factory review] #N <sha8> `,
-`[Factory spec] #N `, `[Factory sentinel] <branch> <sha8>`) and must not change: a restarted
-server adopts the threads by them.
+`[Factory spec] #N `, `[Factory sentinel] <branch> <sha8>`, `[Factory comments] #N PR#P rR `)
+and must not change: a restarted server adopts the threads by them.
+
+## Pull request comments
+
+Openspec `factory-pr-comments`. Off by default: a member turns on **Act on pull request
+comments** in Settings > Factory, and can list review bots whose comments count too. The setting
+stores when it was turned on (`factory_settings.pr_comments_since`). Only comments written after
+that are read.
+
+**Recording** (`engine/factory-pr-comment-sweep.ts`, on every watcher tick). For each run with
+an open pull request, the watcher reads three things: the reviews, the inline comments and the
+conversation (`listPullRequestComments` in `@funny/core/github-app`). It records a comment in
+`factory_pr_comments` (`runs/factory-pr-comments.ts`, one row per GitHub comment) when all of
+these hold:
+
+- its author has write, maintain or admin access, or is a listed bot;
+- it does not carry the factory's marker (`<!-- funny-factory -->`, on every reply and review
+  the factory posts);
+- it says something: an approval with no body is skipped.
+
+The rows are a state machine written with compare-and-set:
+
+```
+pending → triaging → answered
+                   → addressing → addressed
+                                → failed
+pending → dropped
+```
+
+**Merge gate.** A run with a comment in `pending` or `triaging` is not merged. `merge` parks it
+in `waiting_human` with the reason `pull request comments` (the `unhandledComments` gate
+capability).
+
+**Triage** (`roles/factory-pr-comments.ts`). Only for a run in `waiting_human`. A read-only
+thread gets every pending comment of that one pull request as the role input
+`pr-comments.md`, never in its prompt. It answers one decision per comment: `change`, `answer`,
+`decline`, `clarify` or `no_action`. Each triage thread is a new round, so a failed attempt is
+never adopted again. After two failed attempts the comments fail and the member is notified.
+
+**Replies.** The server posts them from fixed templates, with mentions and links removed. An
+inline comment is answered in its own thread; anything else in the conversation.
+
+**Changes.** Triage's restatement, never the comment's text, goes to the implementing thread
+as one follow-up from the enabler. When that turn completes:
+
+- the head moved: each comment gets "Changed in `<sha>`", and the run is reopened like a
+  take-over (`reopen(run, run.threadIds)`), so the proof, the checks, the review and the merge
+  run again;
+- the head did not move, or the thread failed: the comments fail and the member is notified.
+
+A run gets at most three rounds of changes.
 
 ## Restarts and races
 

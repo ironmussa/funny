@@ -4,6 +4,10 @@ import * as realOs from 'os';
 import { homedir, tmpdir } from 'os';
 import { resolve, join } from 'path';
 
+import { canCreateSymlinks } from '@funny/test-kit';
+
+const isWindows = process.platform === 'win32';
+
 // Bun's os.homedir() does not follow later changes to process.env.HOME, so the
 // tests that need another home set it here instead.
 const realHomedir = realOs.homedir;
@@ -128,7 +132,8 @@ describe('sanitizePath', () => {
     expect(sanitizePath('/a/proj', '/a/proj/key').isOk()).toBe(true);
   });
 
-  describe('symlinks', () => {
+  // Windows refuses symlinks without Developer Mode.
+  describe.skipIf(!canCreateSymlinks())('symlinks', () => {
     const root = resolve(tmpdir(), 'core-sanitize-symlink');
     const base = join(root, 'proj');
     const outside = join(root, 'outside');
@@ -214,7 +219,8 @@ describe('validateProjectPathLexical', () => {
     if (r.isErr()) expect(r.error.message).toContain('..');
   });
 
-  test('rejects restricted system directories', () => {
+  // POSIX system paths: on Windows '/etc' resolves to a drive path.
+  test.skipIf(isWindows)('rejects restricted system directories', () => {
     for (const p of ['/etc', '/etc/passwd', '/var/lib/x', '/usr/bin']) {
       const r = validateProjectPathLexical(p);
       expect(r.isErr()).toBe(true);
@@ -222,12 +228,15 @@ describe('validateProjectPathLexical', () => {
     }
   });
 
-  test('allows root-home repositories through host-independent lexical validation', () => {
-    expect(validateProjectPathLexical('/root/my-repo').isOk()).toBe(true);
-    for (const path of ['/root', '/root/.ssh', '/root/.aws/credentials']) {
-      expect(validateProjectPathLexical(path).isErr()).toBe(true);
-    }
-  });
+  test.skipIf(isWindows)(
+    'allows root-home repositories through host-independent lexical validation',
+    () => {
+      expect(validateProjectPathLexical('/root/my-repo').isOk()).toBe(true);
+      for (const path of ['/root', '/root/.ssh', '/root/.aws/credentials']) {
+        expect(validateProjectPathLexical(path).isErr()).toBe(true);
+      }
+    },
+  );
 
   test('accepts a normal absolute path lexically', () => {
     expect(validateProjectPathLexical('/home/someone/code/proj').isOk()).toBe(true);
@@ -248,19 +257,22 @@ describe('validateProjectRootContainment / validateProjectRootPath', () => {
     else delete process.env.FUNNY_PROJECT_ROOT;
   });
 
-  test('allows root-home repositories only when root is the filesystem owner home', () => {
-    try {
-      fakeHome = '/root';
-      expect(validateProjectRootPath('/root/my-repo').isOk()).toBe(true);
-      expect(validateProjectRootPath('/root/.ssh/repo').isErr()).toBe(true);
-      expect(validateProjectRootPath('/root').isErr()).toBe(true);
-      fakeHome = '/home/another-user';
-      process.env.FUNNY_PROJECT_ROOT = '/root';
-      expect(validateProjectRootPath('/root/my-repo').isErr()).toBe(true);
-    } finally {
-      fakeHome = undefined;
-    }
-  });
+  test.skipIf(isWindows)(
+    'allows root-home repositories only when root is the filesystem owner home',
+    () => {
+      try {
+        fakeHome = '/root';
+        expect(validateProjectRootPath('/root/my-repo').isOk()).toBe(true);
+        expect(validateProjectRootPath('/root/.ssh/repo').isErr()).toBe(true);
+        expect(validateProjectRootPath('/root').isErr()).toBe(true);
+        fakeHome = '/home/another-user';
+        process.env.FUNNY_PROJECT_ROOT = '/root';
+        expect(validateProjectRootPath('/root/my-repo').isErr()).toBe(true);
+      } finally {
+        fakeHome = undefined;
+      }
+    },
+  );
 
   test('accepts a path under the current $HOME', () => {
     const p = join(homedir(), 'funny-core-test-proj');

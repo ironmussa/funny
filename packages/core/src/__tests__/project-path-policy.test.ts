@@ -59,19 +59,24 @@ describe('local project locations', () => {
     expect(validateProjectRootPath('/media/external/project').isOk()).toBe(true);
   });
 
-  test('retains lexical and system-directory guards', () => {
+  // POSIX system paths: on Windows '/etc' resolves to a drive path.
+  test.skipIf(process.platform === 'win32')('retains lexical and system-directory guards', () => {
     for (const path of ['/etc', '/proc', '/root/.ssh', '../repo', '/mnt/../etc', '-rf']) {
       expect(validateProjectRootPath(path).isErr()).toBe(true);
     }
   });
 
-  test('still rejects a symlink into a system directory', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'funny-path-policy-'));
-    try {
-      symlinkSync('/etc', join(dir, 'repo'));
-      expect(validateProjectRootPath(join(dir, 'repo')).isErr()).toBe(true);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+  // A symlink to the POSIX '/etc'; Windows also refuses symlinks without Developer Mode.
+  test.skipIf(process.platform === 'win32')(
+    'still rejects a symlink into a system directory',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'funny-path-policy-'));
+      try {
+        symlinkSync('/etc', join(dir, 'repo'));
+        expect(validateProjectRootPath(join(dir, 'repo')).isErr()).toBe(true);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

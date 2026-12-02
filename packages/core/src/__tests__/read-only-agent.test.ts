@@ -121,10 +121,10 @@ describe('readOnlySandboxSettings', () => {
     expect(vars).toContain('GITHUB_TOKEN:deny');
     expect(vars).toContain('ANTHROPIC_API_KEY:deny');
     const files = settings.credentials?.files?.map((f) => f.path) ?? [];
-    expect(files).toContain('/home/u/.config/gh');
-    expect(files).toContain('/home/u/.git-credentials');
-    expect(files).toContain('/home/u/.funny');
-    expect(files).toContain('/home/u/.claude/.credentials.json');
+    expect(files).toContain(join('/home/u', '.config/gh'));
+    expect(files).toContain(join('/home/u', '.git-credentials'));
+    expect(files).toContain(join('/home/u', '.funny'));
+    expect(files).toContain(join('/home/u', '.claude/.credentials.json'));
     const withData = readOnlySandboxSettings('/w', '/home/u', 'strict', 0, ['/srv/funny-data']);
     expect(withData.credentials?.files?.map((f) => f.path)).toContain('/srv/funny-data');
   });

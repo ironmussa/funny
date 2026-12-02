@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
-import { dirname, resolve } from 'path';
+import { basename, dirname, join, resolve, sep } from 'path';
 
 import { stubEnv, unstubAllEnvs } from '@funny/test-kit';
 
@@ -24,16 +24,20 @@ import {
 
 describe('worktree base resolution', () => {
   test('without a root, worktrees live next to the project', () => {
-    expect(getWorktreeBasePath('/code/app', {})).toBe('/code/.funny-worktrees/app');
-    expect(getWorktreeBasePaths('/code/app', {})).toEqual(['/code/.funny-worktrees/app']);
+    expect(getWorktreeBasePath('/code/app', {})).toBe(resolve('/code/.funny-worktrees/app'));
+    expect(getWorktreeBasePaths('/code/app', {})).toEqual([resolve('/code/.funny-worktrees/app')]);
   });
 
   test('a root puts the base under <root>/.funny-worktrees with a per-path hash', () => {
     const env = { FUNNY_WORKTREE_ROOT: '/fast' };
     const base = getWorktreeBasePath('/code/app', env);
-    expect(base).toMatch(/^\/fast\/\.funny-worktrees\/app-[0-9a-f]{8}$/);
+    expect(dirname(base)).toBe(resolve('/fast/.funny-worktrees'));
+    expect(basename(base)).toMatch(/^app-[0-9a-f]{8}$/);
     // The sibling base stays valid for worktrees made before the setting.
-    expect(getWorktreeBasePaths('/code/app', env)).toEqual([base, '/code/.funny-worktrees/app']);
+    expect(getWorktreeBasePaths('/code/app', env)).toEqual([
+      base,
+      resolve('/code/.funny-worktrees/app'),
+    ]);
   });
 
   test('two projects with the same name get different bases under the root', () => {
@@ -86,7 +90,7 @@ describe('worktrees under FUNNY_WORKTREE_ROOT', () => {
     expect(after.isOk()).toBe(true);
     const rootPath = after._unsafeUnwrap();
     expect(dirname(rootPath)).toBe(getWorktreeBasePath(repoPath));
-    expect(rootPath.startsWith(`${root}/.funny-worktrees/`)).toBe(true);
+    expect(rootPath.startsWith(`${join(root, '.funny-worktrees')}${sep}`)).toBe(true);
 
     expect(checkWorktreePathInProject(repoPath, rootPath)).toBeNull();
     expect(checkWorktreePathInProject(repoPath, legacyPath)).toBeNull();

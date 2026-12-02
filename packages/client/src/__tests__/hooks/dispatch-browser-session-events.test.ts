@@ -187,6 +187,21 @@ describe('browser-session:closed', () => {
 
     expect(useBrowserPanelStore.getState().sessionStatus).toBe('disconnected');
   });
+
+  test('a close caused by an error shows what the runner said', () => {
+    attachingTo(SESSION);
+    dispatchBrowserSessionEvent('browser-session:closed', {
+      sessionId: SESSION,
+      reason: 'error',
+      message: 'browser-unavailable: Chromium is not installed on the runner.',
+    });
+
+    const state = useBrowserPanelStore.getState();
+    expect(state.sessionStatus).toBe('disconnected');
+    expect(state.sessionError).toBe(
+      'browser-unavailable: Chromium is not installed on the runner.',
+    );
+  });
 });
 
 describe('browser-session:agent-opened', () => {

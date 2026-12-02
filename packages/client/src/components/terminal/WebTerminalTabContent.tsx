@@ -11,6 +11,7 @@ import {
 } from '@/components/terminal/xterm-utils';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { getActiveWS, sendTerminalRealtime, subscribeActiveWS } from '@/hooks/use-ws';
+import { createClientLogger } from '@/lib/client-logger';
 import { watchSocketConnection } from '@/lib/realtime/watch-socket-connection';
 import { cn } from '@/lib/utils';
 import {
@@ -21,6 +22,8 @@ import {
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 import { type TerminalShell, useSettingsStore, EDITOR_FONT_SIZE_PX } from '@/stores/settings-store';
 import { onPtySessionLost, tabSandboxThreadId, useTerminalStore } from '@/stores/terminal-store';
+
+const log = createClientLogger('terminal');
 
 /** Forward socket connection and session-lost signals to a tab's spawn machine. */
 function bridgeTerminalSignals(
@@ -101,12 +104,18 @@ export function WebTerminalTabContent({
   // every render. The machine only knows the action *name*; the body is wired
   // here once via .provide() inside useMemo.
   const emitSpawn = useStableCallback(() => {
-    if (!termRef.current) return;
+    if (!termRef.current) {
+      // The spawn timeout retries, but a tab whose xterm never mounts stays on
+      // "Starting terminal…" until it gives up: say why.
+      log.warn('pty spawn skipped: xterm not mounted', { ptyId: id });
+      return;
+    }
     const { fitAddon } = termRef.current;
     fitAddon.fit();
     const dims = fitAddon.proposeDimensions();
     const cols = Math.max(dims?.cols ?? 80, 20);
     const rows = Math.max(dims?.rows ?? 24, 4);
+    log.info('pty spawn sent', { ptyId: id, projectId, cols, rows, shell });
     sendTerminalRealtime(id, {
       case: 'spawn',
       cwd,
@@ -180,6 +189,38 @@ export function WebTerminalTabContent({
   // Also bridges "the server/runner forgot this terminal" (a restart) so the
   // machine re-attaches.
   useEffect(() => bridgeTerminalSignals(id, send), [id, send]);
+
+  // Each spawn-machine state, so a tab stuck on "Starting terminal…" shows
+  // which prerequisite (sessions check, panel, socket, data) never arrived.
+  const machineState = String(snapshot.value);
+  const {
+    sessionsChecked: ctxSessionsChecked,
+    panelVisible: ctxPanelVisible,
+    socketConnected: ctxSocketConnected,
+    attempts: ctxAttempts,
+    error: ctxError,
+  } = snapshot.context;
+  useEffect(() => {
+    log.debug('terminal spawn state', {
+      ptyId: id,
+      state: machineState,
+      runnerStatus,
+      sessionsChecked: ctxSessionsChecked,
+      panelVisible: ctxPanelVisible,
+      socketConnected: ctxSocketConnected,
+      attempts: ctxAttempts,
+      error: ctxError,
+    });
+  }, [
+    id,
+    machineState,
+    runnerStatus,
+    ctxSessionsChecked,
+    ctxPanelVisible,
+    ctxSocketConnected,
+    ctxAttempts,
+    ctxError,
+  ]);
 
   // mountWebXterm's teardown clears the focus timeout, cancels both RAFs, and disposes the terminal.
   // react-doctor-disable-next-line effect-needs-cleanup

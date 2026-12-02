@@ -502,22 +502,42 @@ export function parseWorktreeListPorcelain(output: string): WorktreeEntry[] {
  * which would invalidate every repository's cached git status.
  */
 function readWorktreeEntries(projectPath: string): ResultAsync<WorktreeEntry[], DomainError> {
-  return validatePath(projectPath).andThen((cwd) => {
-    const cli = () =>
-      ResultAsync.fromPromise(
-        gitRead(['worktree', 'list', '--porcelain'], { cwd }),
-        toDomainError,
-      ).map((result) => parseWorktreeListPorcelain(result.stdout));
-    const native = getNativeGit();
-    if (!native) return cli();
-    return ResultAsync.fromPromise(native.listWorktrees(cwd), toDomainError)
-      .map((list) =>
-        // SAFETY: `branch` is undefined for a detached HEAD, as in the
-        // porcelain parser; callers only compare it against a branch name.
-        list.map((w) => ({ path: w.path, commit: w.commit, branch: w.branch }) as WorktreeEntry),
-      )
-      .orElse(() => cli());
-  });
+  return validatePath(projectPath)
+    .andThen((cwd) => readRawWorktreeEntries(cwd))
+    .map((entries) => entries.map((w) => ({ ...w, path: toPlatformPath(w.path) })));
+}
+
+/**
+ * A worktree path in this platform's own form. On Windows, gitoxide answers
+ * verbatim paths (`\\?\C:\…`, `\\?\UNC\server\share\…`) and the git CLI
+ * forward slashes (`C:/…`); neither compares equal to a path the rest of
+ * funny builds, so both are turned into a plain `C:\…` path.
+ */
+function toPlatformPath(path: string): string {
+  if (process.platform !== 'win32') return path;
+  const plain = path.startsWith('\\\\?\\UNC\\')
+    ? `\\\\${path.slice('\\\\?\\UNC\\'.length)}`
+    : path.startsWith('\\\\?\\')
+      ? path.slice('\\\\?\\'.length)
+      : path;
+  return normalize(plain);
+}
+
+function readRawWorktreeEntries(cwd: string): ResultAsync<WorktreeEntry[], DomainError> {
+  const cli = () =>
+    ResultAsync.fromPromise(
+      gitRead(['worktree', 'list', '--porcelain'], { cwd }),
+      toDomainError,
+    ).map((result) => parseWorktreeListPorcelain(result.stdout));
+  const native = getNativeGit();
+  if (!native) return cli();
+  return ResultAsync.fromPromise(native.listWorktrees(cwd), toDomainError)
+    .map((list) =>
+      // SAFETY: `branch` is undefined for a detached HEAD, as in the
+      // porcelain parser; callers only compare it against a branch name.
+      list.map((w) => ({ path: w.path, commit: w.commit, branch: w.branch }) as WorktreeEntry),
+    )
+    .orElse(() => cli());
 }
 
 export function listWorktrees(projectPath: string): ResultAsync<WorktreeInfo[], DomainError> {

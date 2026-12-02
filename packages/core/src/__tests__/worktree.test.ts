@@ -456,8 +456,8 @@ describe('worktree operations', () => {
       if (result.isErr()) {
         expect(result.error.message).toMatch(/not one of the project's worktree directories/i);
       }
-      // Sanity: /etc still exists.
-      expect(existsSync('/etc')).toBe(true);
+      // Sanity: /etc still exists (POSIX only).
+      if (process.platform !== 'win32') expect(existsSync('/etc')).toBe(true);
     });
 
     // Issue #178: the base itself passed containment, `git worktree remove`

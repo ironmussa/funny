@@ -162,27 +162,21 @@ describe('WorktreeSettings refresh', () => {
     expect(screen.getByTestId('worktree-settings-refresh')).toBeDisabled();
   });
 
-  test('puts create then the count on the toolbar, and refresh left of the search', async () => {
+  test('puts refresh then create on the toolbar, and the count beside the search', async () => {
     mockListWorktrees.mockReturnValueOnce(okAsync([main, feature]));
     renderSettings();
     await waitFor(() =>
-      expect(screen.getByTestId('worktree-settings-count')).toHaveTextContent(
+      expect(screen.getByTestId('worktree-settings-search-count')).toHaveTextContent(
         'review.toolbarCount.worktrees:2',
       ),
     );
 
     const toolbar = screen.getByTestId('worktree-settings-create').parentElement!;
     expect([...toolbar.children].map((el) => el.getAttribute('data-testid'))).toEqual([
+      'worktree-settings-refresh',
       'worktree-settings-create',
-      'worktree-settings-count',
     ]);
-
-    const refresh = screen.getByTestId('worktree-settings-refresh');
-    expect(toolbar).not.toContainElement(refresh);
-    expect(
-      refresh.compareDocumentPosition(screen.getByTestId('worktree-settings-search-input')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(toolbar).not.toContainElement(screen.getByTestId('worktree-settings-search-count'));
   });
 
   test('the filter keeps the worktrees whose branch matches, and says when none does', async () => {

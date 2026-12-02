@@ -16,7 +16,7 @@ import { RebaseEventDialog } from '@/components/commit-graph/RebaseEventDialog';
 import { useBranchActions } from '@/components/commit-graph/use-branch-actions';
 import { useCommitGraphLog } from '@/components/commit-graph/use-commit-graph-log';
 import { useEmailAvatars } from '@/components/commit-graph/use-email-avatars';
-import { useGraphFilters } from '@/components/commit-graph/use-graph-filters';
+import { type GraphFilters, useGraphFilters } from '@/components/commit-graph/use-graph-filters';
 import { useGraphGitContext } from '@/components/commit-graph/use-graph-git-context';
 import { useGraphHorizontalScroll } from '@/components/commit-graph/use-graph-horizontal-scroll';
 import {
@@ -28,7 +28,11 @@ import { useGraphView } from '@/components/commit-graph/use-graph-view';
 import { useGraphVirtualizer } from '@/components/commit-graph/use-graph-virtualizer';
 import { useScrollToThreadBranch } from '@/components/commit-graph/use-scroll-to-thread-branch';
 import { CommitDetailDialog } from '@/components/commit-history/CommitDetailDialog';
-import { TabSearchRow, TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
+import {
+  TabSearchRow,
+  TabToolbarRefresh,
+  tabCountLabel,
+} from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
@@ -50,6 +54,44 @@ interface CommitGraphTabProps {
   visible?: boolean;
 }
 
+/** The search line over the graph: the query, the commit count and the Aa (match case) toggle. */
+function GraphSearchRow({
+  filters,
+  onQueryChange,
+  onClear,
+  matchCount,
+  total,
+  loading,
+}: {
+  filters: GraphFilters;
+  onQueryChange: (query: string) => void;
+  onClear: () => void;
+  /** Commits shown (after the search and filters). */
+  matchCount: number;
+  /** Commits loaded. */
+  total: number;
+  loading: boolean;
+}) {
+  const { t } = useTranslation();
+  const { searchQuery, caseSensitive, setCaseSensitive } = filters;
+  return (
+    <TabSearchRow
+      query={searchQuery}
+      onQueryChange={onQueryChange}
+      caseSensitive={caseSensitive}
+      onCaseSensitiveChange={setCaseSensitive}
+      totalMatches={matchCount}
+      loading={loading}
+      onClose={searchQuery.trim() ? onClear : undefined}
+      placeholder={t('graph.searchPlaceholder', 'Search branches & commits')}
+      testIdPrefix="graph-search"
+      resultLabel={tabCountLabel(matchCount, total, (count) =>
+        t('graph.commitCount', { count, defaultValue: `${count} commits` }),
+      )}
+    />
+  );
+}
+
 /**
  * Branch-graph view of git history: a GitKraken-style lane graph on the left
  * of each commit, from `git log --all --date-order` data (parents + refs).
@@ -67,7 +109,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
 
   const [selectedHash, setSelectedHash] = useState<string | null>(null);
   const filters = useGraphFilters();
-  const { searchQuery, syncFilter, authors } = filters;
+  const { searchQuery, caseSensitive, syncFilter, authors } = filters;
   const { rebaseEvents, selectedRebaseEvent, setSelectedRebaseEvent, resetRebaseEvents } =
     useRebaseEvents({ visible, hasGitContext, effectiveThreadId, projectModeId });
   const {
@@ -110,6 +152,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   const view = useGraphView({
     entries,
     searchQuery,
+    caseSensitive,
     syncFilter,
     authors,
     unpushed,
@@ -212,6 +255,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     onSelectRebaseEvent: setSelectedRebaseEvent,
     branchColorByLabel: view.branchColorByLabel,
     searchQuery,
+    searchCaseSensitive: caseSensitive,
     threadBranch,
   };
 
@@ -229,7 +273,6 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     >
       <GraphToolbar
         branchScope={branchScope}
-        commitCount={displayEntries.length}
         syncFilter={syncFilter}
         authors={authors}
         onAuthorsChange={filters.updateAuthors}
@@ -239,31 +282,22 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
         onBranchScopeChange={setBranchScope}
         projectId={remoteProjectId}
         focus={focus}
-      />
-
-      <TabSearchRow
-        leading={
+        refresh={
           <TabToolbarRefresh
             loading={logLoading}
             onRefresh={refreshLog}
             data-testid="graph-refresh"
           />
         }
-        query={searchQuery}
+      />
+
+      <GraphSearchRow
+        filters={filters}
         onQueryChange={updateSearchQuery}
-        totalMatches={displayEntries.length}
+        onClear={clearSearch}
+        matchCount={displayEntries.length}
+        total={entries.length}
         loading={isFiltering && logLoading}
-        onClose={searchQuery.trim() ? clearSearch : undefined}
-        placeholder={t('graph.searchPlaceholder', 'Search branches & commits')}
-        testIdPrefix="graph-search"
-        resultLabel={
-          isFiltering
-            ? t('graph.matchCount', {
-                count: displayEntries.length,
-                defaultValue: `${displayEntries.length} matches`,
-              })
-            : ''
-        }
       />
 
       {!isFiltering && wipStatus && (

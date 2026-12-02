@@ -31,6 +31,8 @@ interface BranchBadgeProps {
   className?: string;
   /** A list filter's query: the matching part of the name is marked. */
   query?: string;
+  /** Mark only exact-case matches of `query` (the search bar's Aa toggle). */
+  queryCaseSensitive?: boolean;
   'data-testid'?: string;
 }
 
@@ -119,6 +121,7 @@ export function BranchBadge({
   tooltip = true,
   className,
   query,
+  queryCaseSensitive,
   'data-testid': testId = 'branch-badge',
 }: BranchBadgeProps) {
   const s = sizeStyles[size];
@@ -149,7 +152,12 @@ export function BranchBadge({
       data-highlighted={highlighted || undefined}
     >
       <GitBranch className={cn(s.icon, 'shrink-0')} aria-hidden="true" />
-      <HighlightText text={branch} query={query} className="truncate" />
+      <HighlightText
+        text={branch}
+        query={query}
+        caseSensitive={queryCaseSensitive}
+        className="truncate"
+      />
       {label && <span className="sr-only">{label}</span>}
     </span>
   );

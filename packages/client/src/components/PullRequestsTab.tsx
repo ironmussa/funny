@@ -20,9 +20,8 @@ import {
   TabToolbar,
   TabToolbarExternalLink,
   TabToolbarRefresh,
-  TabToolbarSpacer,
+  tabCountLabel,
 } from '@/components/review-pane/TabToolbar';
-import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -135,7 +134,8 @@ function PullRequestsToolbar({
   filterOptionsLoading,
   state,
   onStateChange,
-  count,
+  loading,
+  onRefresh,
 }: {
   filters: PRFilterState;
   onFiltersChange: (filters: PRFilterState) => void;
@@ -143,12 +143,12 @@ function PullRequestsToolbar({
   filterOptionsLoading: boolean;
   state: PRState;
   onStateChange: (state: PRState) => void;
-  count: number;
+  loading: boolean;
+  onRefresh: () => void;
 }) {
-  const { t } = useTranslation();
-
   return (
     <TabToolbar data-testid="prs-toolbar">
+      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
       <PRFilterBar
         value={filters}
         onChange={onFiltersChange}
@@ -158,13 +158,8 @@ function PullRequestsToolbar({
         onStateChange={onStateChange}
         showState
         showBorder={false}
-        // Only the filters scroll sideways; the count stays in view.
         className="min-w-0"
       />
-
-      <TabToolbarSpacer />
-
-      <ToolbarCount label={t('review.toolbarCount.pullRequests', { count })} testId="prs-count" />
     </TabToolbar>
   );
 }
@@ -394,7 +389,7 @@ function useSyncCurrentBranchPR(threadId: string | null | undefined, pr: GitHubP
  * branch, author or labels, as any part of a word. It filters the loaded pull
  * requests while the user types.
  */
-function prMatchesText(pr: GitHubPR, text: string): boolean {
+function prMatchesText(pr: GitHubPR, text: string, caseSensitive: boolean): boolean {
   return fieldsMatchText(
     [
       String(pr.number),
@@ -404,6 +399,7 @@ function prMatchesText(pr: GitHubPR, text: string): boolean {
       ...pr.labels.map((label) => label.name),
     ],
     text,
+    caseSensitive,
   );
 }
 
@@ -484,44 +480,45 @@ function useCurrentBranchPRs(prs: GitHubPR[], projectId: string | null) {
   return { ...split, currentBranch };
 }
 
-/** The search line: refresh and "open on GitHub" left of the search over the loaded pull requests. */
+/** The search line: the search over the loaded pull requests, then "open on GitHub" at the right edge. */
 function PullRequestsSearchRow({
-  loading,
-  onRefresh,
   repoInfo,
   search,
   onSearchChange,
+  caseSensitive,
+  onCaseSensitiveChange,
   shown,
   total,
 }: {
-  loading: boolean;
-  onRefresh: () => void;
   repoInfo: { owner: string; repo: string } | null | undefined;
   search: string;
   onSearchChange: (query: string) => void;
+  caseSensitive: boolean;
+  onCaseSensitiveChange: (value: boolean) => void;
   shown: number;
   total: number;
 }) {
   const { t } = useTranslation();
   return (
     <TabSearchRow
-      leading={
-        <>
-          <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
-          {repoInfo ? (
-            <TabToolbarExternalLink
-              href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/pulls`}
-              label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
-              data-testid="prs-open-github"
-            />
-          ) : null}
-        </>
+      trailing={
+        repoInfo ? (
+          <TabToolbarExternalLink
+            href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/pulls`}
+            label={t('review.pullRequests.openOnGithub', 'Open pull requests on GitHub')}
+            data-testid="prs-open-github"
+          />
+        ) : null
       }
       query={search}
       onQueryChange={onSearchChange}
+      caseSensitive={caseSensitive}
+      onCaseSensitiveChange={onCaseSensitiveChange}
       placeholder={t('review.pullRequests.searchPlaceholder', 'Search pull requests…')}
       totalMatches={shown}
-      resultLabel={search ? `${shown}/${total}` : ''}
+      resultLabel={tabCountLabel(shown, total, (count) =>
+        t('review.toolbarCount.pullRequests', { count }),
+      )}
       onClose={search ? () => onSearchChange('') : undefined}
       testIdPrefix="prs-search"
     />
@@ -539,9 +536,10 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
   const { state, filters, searchMode, loading, refresh } = list;
   // Filters the loaded pull requests while typing; resets with the project.
   const [search, setSearch] = useResettableState('', [projectId]);
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const shownPRs = useMemo(
-    () => list.items.filter((pr) => prMatchesText(pr, search)),
-    [list.items, search],
+    () => list.items.filter((pr) => prMatchesText(pr, search, caseSensitive)),
+    [list.items, search, caseSensitive],
   );
   const { currentBranchPRs, otherPRs, currentBranch } = useCurrentBranchPRs(shownPRs, projectId);
 
@@ -582,15 +580,16 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
         filterOptionsLoading={list.filterOptionsLoading}
         state={state}
         onStateChange={list.setState}
-        count={shownPRs.length}
+        loading={loading}
+        onRefresh={refresh}
       />
 
       <PullRequestsSearchRow
-        loading={loading}
-        onRefresh={refresh}
         repoInfo={list.repoInfo}
         search={search}
         onSearchChange={setSearch}
+        caseSensitive={caseSensitive}
+        onCaseSensitiveChange={setCaseSensitive}
         shown={shownPRs.length}
         total={list.items.length}
       />

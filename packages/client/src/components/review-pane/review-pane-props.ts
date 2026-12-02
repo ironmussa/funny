@@ -1,9 +1,9 @@
 import type { FileDiffSummary, FileStatus, GitStatusInfo } from '@funny/shared';
 import { FileCode, FilePlus, FileWarning, FileX } from 'lucide-react';
-import type { ComponentProps } from 'react';
 
-import type { PRSummaryCard } from '@/components/PRSummaryCard';
 import type { SearchBarProps } from '@/components/ui/search-bar';
+
+import type { ThreadBranchBarProps } from './ThreadBranchBar';
 
 /**
  * Pure prop builders for `ReviewPane`: they turn review state into the props
@@ -26,20 +26,35 @@ export function expandedFileIcon(summary: FileDiffSummary | undefined): typeof F
 
 type PrGitStatus = Pick<GitStatusInfo, 'prNumber' | 'prUrl' | 'prState'>;
 
-/** PR summary card props, or `null` when the branch has no PR. */
-export function buildPrSummary(
+/** Props of the branch bar: the thread's current branch and its PR, if any. */
+export function buildBranchBar(
   gitStatus: PrGitStatus | undefined,
   projectId: string,
-  visible: boolean,
-): ComponentProps<typeof PRSummaryCard> | null {
-  if (!gitStatus?.prNumber) return null;
+  branch: string | undefined,
+): ThreadBranchBarProps {
   return {
+    branch,
     projectId,
-    prNumber: gitStatus.prNumber,
-    prUrl: gitStatus.prUrl ?? '',
-    prState: gitStatus.prState ?? 'OPEN',
-    visible,
+    pr: gitStatus?.prNumber
+      ? {
+          prNumber: gitStatus.prNumber,
+          prUrl: gitStatus.prUrl ?? '',
+          prState: gitStatus.prState ?? 'OPEN',
+        }
+      : null,
   };
+}
+
+/** The part of i18next's `t` the file count uses. */
+type CountT = (key: string, options: { count: number }) => string;
+
+/**
+ * The Changes tab's file count, beside the search box: the files shown, out of
+ * all of them while a filter hides some.
+ */
+export function fileCountLabel(t: CountT, shown: number, total: number): string {
+  const files = t('review.toolbarCount.files', { count: shown });
+  return shown === total ? files : `${shown}/${total}`;
 }
 
 /** Props of the Changes-tab file filter search bar. */
@@ -51,6 +66,7 @@ export function buildFileSearch({
   matchCount,
   totalCount,
   placeholder,
+  t,
 }: {
   fileSearch: string;
   setFileSearch: (query: string) => void;
@@ -59,13 +75,14 @@ export function buildFileSearch({
   matchCount: number;
   totalCount: number;
   placeholder: string;
+  t: CountT;
 }): SearchBarProps {
   return {
     query: fileSearch,
     onQueryChange: setFileSearch,
     placeholder,
     totalMatches: matchCount,
-    resultLabel: fileSearch ? `${matchCount}/${totalCount}` : '',
+    resultLabel: fileCountLabel(t, matchCount, totalCount),
     caseSensitive,
     onCaseSensitiveChange: setCaseSensitive,
     onClose: fileSearch ? () => setFileSearch('') : undefined,

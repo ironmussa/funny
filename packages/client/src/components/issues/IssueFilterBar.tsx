@@ -99,8 +99,6 @@ interface IssueFilterBarProps {
   optionsLoading?: boolean;
   state: IssueState;
   onStateChange: (next: IssueState) => void;
-  /** Shown before the filters: the select-all checkbox. */
-  leading?: ReactNode;
   /** What is typed in the tab's search row; Clear empties it with the filters. */
   searchText: string;
   onSearchTextChange: (next: string) => void;
@@ -113,7 +111,6 @@ export function IssueFilterBar({
   optionsLoading,
   state,
   onStateChange,
-  leading,
   searchText,
   onSearchTextChange,
 }: IssueFilterBarProps) {
@@ -154,7 +151,6 @@ export function IssueFilterBar({
       className="flex min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden *:shrink-0"
       data-testid="issues-filter-bar"
     >
-      {leading}
       <GitHubSortMenu
         testIdPrefix="issues"
         value={value.sort}

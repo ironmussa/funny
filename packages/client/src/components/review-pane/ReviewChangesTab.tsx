@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import type { SearchBarProps } from '@/components/ui/search-bar';
 import { TabsContent } from '@/components/ui/tabs';
 
-import { PRSummaryCard } from '../PRSummaryCard';
 import { ChangesFilesPanel } from './ChangesFilesPanel';
 import { ChangesToolbar } from './ChangesToolbar';
 import {
@@ -13,15 +12,16 @@ import {
   CommitDraftDialog,
   RebaseConflictBanner,
 } from './CommitDraftPanel';
-import { TabSearchRow, TabToolbarRefresh } from './TabToolbar';
+import { TabSearchRow } from './TabToolbar';
+import { type ThreadBranchBarProps, ThreadBranchBar } from './ThreadBranchBar';
 
 interface ReviewChangesTabProps {
   /** Diff-load truncation info — surfaces the yellow banner when files were dropped. */
   truncatedInfo: { truncated: boolean; total: number };
   /** Used for truncation banner counts and file-list state. */
   summaries: FileDiffSummary[];
-  /** Pre-built PRSummaryCard props, or null to hide. */
-  prSummary: ComponentProps<typeof PRSummaryCard> | null;
+  /** The thread's current branch and its PR, shown above the file list. */
+  branchBar: ThreadBranchBarProps;
   /** SearchBar bundle for filtering the file list. */
   search: SearchBarProps;
   toolbar: ComponentProps<typeof ChangesToolbar>;
@@ -41,13 +41,15 @@ interface ReviewChangesTabProps {
 export function ReviewChangesTabContent({
   truncatedInfo,
   summaries,
-  prSummary,
+  branchBar,
   search,
   toolbar,
   filesPanel,
   commitDraft,
 }: ReviewChangesTabProps) {
   const { t } = useTranslation();
+  // The select-all row (where the branch goes) only renders with changed files.
+  const hasFiles = filesPanel.summaries.length > 0;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -64,20 +66,15 @@ export function ReviewChangesTabContent({
 
         <ChangesToolbar {...toolbar} commitSlot={<CommitDraftDialog {...commitDraft} />} />
 
-        {prSummary && <PRSummaryCard {...prSummary} />}
+        {/* With changed files the branch sits beside the select-all checkbox; without them that row is gone. */}
+        {!hasFiles && <ThreadBranchBar {...branchBar} />}
 
-        <TabSearchRow
-          leading={
-            <TabToolbarRefresh
-              loading={toolbar.loading}
-              onRefresh={() => void toolbar.refresh()}
-              data-testid="review-refresh"
-            />
-          }
-          {...search}
+        <TabSearchRow {...search} />
+
+        <ChangesFilesPanel
+          {...filesPanel}
+          headerExtra={<ThreadBranchBar {...branchBar} inline />}
         />
-
-        <ChangesFilesPanel {...filesPanel} />
 
         <RebaseConflictBanner {...commitDraft} />
       </div>

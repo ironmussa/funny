@@ -34,15 +34,17 @@ export interface SearchableCommit {
 }
 
 /** True when `commit` should be shown for `query` (blank query → always true). */
-export function commitMatchesQuery(commit: SearchableCommit, query: string): boolean {
+export function commitMatchesQuery(
+  commit: SearchableCommit,
+  query: string,
+  caseSensitive = false,
+): boolean {
   const q = query.trim();
   if (!q) return true;
-  if (commit.hash && includesSearchText(commit.hash, q)) return true;
-  if (commit.shortHash && includesSearchText(commit.shortHash, q)) return true;
-  if (includesSearchText(commit.message, q)) return true;
-  if (commit.body && includesSearchText(commit.body, q)) return true;
-  if (commit.refs?.some((r) => includesSearchText(r.name, q))) return true;
-  return false;
+  const has = (text: string | undefined) => !!text && includesSearchText(text, q, caseSensitive);
+  if (has(commit.hash) || has(commit.shortHash)) return true;
+  if (has(commit.message) || has(commit.body)) return true;
+  return commit.refs?.some((r) => has(r.name)) ?? false;
 }
 
 export type CommitSyncFilter = 'all' | 'pull' | 'push';
@@ -56,13 +58,14 @@ export function commitMatchesFilters(
   unpulled: ReadonlySet<string>,
   inferredUnpulled: ReadonlySet<string>,
   authors: readonly string[] = [],
+  caseSensitive = false,
 ): boolean {
   if (authors.length > 0 && !authors.includes(commitAuthorIdentity(commit))) return false;
   if (syncFilter === 'push' && !unpushed.has(commit.hash)) return false;
   if (syncFilter === 'pull' && !unpulled.has(commit.hash) && !inferredUnpulled.has(commit.hash)) {
     return false;
   }
-  return commitMatchesQuery(commit, query);
+  return commitMatchesQuery(commit, query, caseSensitive);
 }
 
 /** Email distinguishes namesakes; name is the fallback for commits without email. */

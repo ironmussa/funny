@@ -464,7 +464,7 @@ describe('IssuesTab filters', () => {
     fireEvent.change(screen.getByTestId('issues-search-input'), { target: { value: 'gemi' } });
     expect(screen.getByTestId('issue-item-4')).toBeInTheDocument();
     expect(screen.queryByTestId('issue-item-8')).toBeNull();
-    expect(screen.getByTestId('issues-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('issues-search-count')).toHaveTextContent('1/2');
     expect(calls()).toBe(before);
     // The typed part is marked in the title.
     expect(screen.getByTestId('issue-title-4').querySelector('mark')).toHaveTextContent('Gemi');
@@ -496,7 +496,7 @@ describe('IssuesTab filters', () => {
     renderWithProviders(<IssuesTab visible />);
     await screen.findByTestId('issue-item-8');
     expect(screen.getAllByTestId('issue-item-4')).toHaveLength(1);
-    expect(screen.getByTestId('issues-count')).toHaveTextContent('2');
+    expect(screen.getByTestId('issues-search-count')).toHaveTextContent('2');
   });
 
   test('clicking a label chip on a row filters by it, and clicking it again clears it', async () => {
@@ -753,20 +753,17 @@ describe('IssuesTab and the issue factory', () => {
     expect(bar).toHaveClass('overflow-x-auto', '*:shrink-0');
     expect(bar).not.toHaveClass('flex-wrap');
 
-    // One line: the filters, then the count at the right.
+    // One line: refresh first, then the filters.
     const toolbar = screen.getByTestId('issues-toolbar');
     expect(toolbar).toContainElement(bar);
-    const count = screen.getByTestId('issues-count');
-    expect(toolbar).toContainElement(count);
-    expect(bar.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    // Refresh sits on the search line, left of the search.
     const refresh = screen.getByTestId('issues-refresh');
-    expect(toolbar).not.toContainElement(refresh);
-    expect(
-      refresh.compareDocumentPosition(screen.getByTestId('issues-search-input')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(toolbar).toContainElement(refresh);
+    expect(refresh.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // The count sits beside the search box, not on the toolbar.
+    const count = screen.getByTestId('issues-search-count');
+    expect(toolbar).not.toContainElement(count);
+    expect(count).toHaveTextContent('review.toolbarCount.issues:1');
   });
 
   test('a selection replaces the filters above the issues with its actions', async () => {
@@ -804,6 +801,8 @@ describe('IssuesTab and the issue factory', () => {
     expect(screen.getByTestId('issue-select-1')).toBeChecked();
     expect(screen.getByTestId('issue-select-3')).toBeChecked();
     expect(selectAll()).toHaveAttribute('aria-checked', 'true');
+    // Its own line, like the Changes tab's: the count of selectable issues selected.
+    expect(screen.getByTestId('issues-select-all-row')).toHaveTextContent('2/2');
 
     fireEvent.click(screen.getByTestId('issue-select-3'));
     expect(selectAll()).toHaveAttribute('aria-checked', 'mixed');

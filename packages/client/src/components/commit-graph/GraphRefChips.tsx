@@ -533,10 +533,12 @@ function RefChipName({
   gitRef,
   hasSearchQuery,
   searchQuery,
+  searchCaseSensitive,
 }: {
   gitRef: FoldedRef;
   hasSearchQuery: boolean;
   searchQuery: string;
+  searchCaseSensitive?: boolean;
 }) {
   const displayName = displayNameForRef(gitRef);
   return (
@@ -547,7 +549,11 @@ function RefChipName({
         gitRef.kind === 'local' && gitRef.isCurrent && 'font-bold',
       )}
     >
-      {hasSearchQuery ? <HighlightText text={displayName} query={searchQuery} /> : displayName}
+      {hasSearchQuery ? (
+        <HighlightText text={displayName} query={searchQuery} caseSensitive={searchCaseSensitive} />
+      ) : (
+        displayName
+      )}
     </span>
   );
 }
@@ -557,6 +563,7 @@ interface GraphRefChipProps extends BranchRefDetailProps {
   textColor: string;
   hasSearchQuery: boolean;
   searchQuery: string;
+  searchCaseSensitive?: boolean;
   isThreadBranch: boolean;
   onFocusBranch?: (branch: string) => void;
 }
@@ -568,6 +575,7 @@ function GraphRefChip({
   textColor,
   hasSearchQuery,
   searchQuery,
+  searchCaseSensitive,
   isThreadBranch,
   onFocusBranch,
   // The rest is what the hover card's branch detail needs.
@@ -624,6 +632,7 @@ function GraphRefChip({
               gitRef={gitRef}
               hasSearchQuery={hasSearchQuery}
               searchQuery={searchQuery}
+              searchCaseSensitive={searchCaseSensitive}
             />
             <BranchChipStatus gitRef={gitRef} summary={summary} />
           </button>
@@ -648,6 +657,7 @@ export function GraphRefChips({
   actionInProgress,
   color,
   searchQuery,
+  searchCaseSensitive,
   threadBranch = null,
   trailing,
   onFocusBranch,
@@ -660,6 +670,8 @@ export function GraphRefChips({
   actionInProgress: string | null;
   color: string;
   searchQuery: string;
+  /** The search bar's Aa toggle: highlight only exact-case matches. */
+  searchCaseSensitive?: boolean;
   /** Branch the open thread works on; its chip gets an arrow marker. */
   threadBranch?: string | null;
   /** Shown after a ref's chip, on its line (its pull request badge). */
@@ -713,6 +725,7 @@ export function GraphRefChips({
               textColor={textColor}
               hasSearchQuery={hasSearchQuery}
               searchQuery={searchQuery}
+              searchCaseSensitive={searchCaseSensitive}
               isThreadBranch={isThreadBranch}
               onFocusBranch={onFocusBranch}
               onPushBranch={onPushBranch}

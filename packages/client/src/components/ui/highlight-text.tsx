@@ -19,6 +19,8 @@ interface HighlightTextProps {
    * Used by backends (e.g. ripgrep) that emit explicit match offsets.
    */
   ranges?: Array<{ start: number; end: number }>;
+  /** Match `query` with its exact case (the search bar's Aa toggle). */
+  caseSensitive?: boolean;
   className?: string;
 }
 
@@ -27,6 +29,7 @@ export function HighlightText({
   query = '',
   indices,
   ranges,
+  caseSensitive = false,
   className,
 }: HighlightTextProps) {
   const parts = useMemo(() => {
@@ -63,7 +66,7 @@ export function HighlightText({
       return out;
     }
 
-    const matches = findTextSearchMatches(text, query);
+    const matches = findTextSearchMatches(text, query, caseSensitive);
     if (matches.length === 0) return [{ text, highlight: false }];
 
     const result: { text: string; highlight: boolean }[] = [];
@@ -81,7 +84,7 @@ export function HighlightText({
     }
 
     return result;
-  }, [text, query, indices, ranges]);
+  }, [text, query, indices, ranges, caseSensitive]);
 
   if (!query.trim() && !(ranges && ranges.length > 0) && !(indices && indices.length > 0)) {
     return <span className={className}>{text}</span>;

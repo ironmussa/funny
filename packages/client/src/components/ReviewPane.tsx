@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Tabs } from '@/components/ui/tabs';
 import type { ReviewSubTab } from '@/stores/ui-store';
 
-import { buildFileSearch, buildPrSummary } from './review-pane/review-pane-props';
+import { buildBranchBar, buildFileSearch } from './review-pane/review-pane-props';
 import { ReviewChangesTab } from './review-pane/ReviewChangesTab';
 import { ReviewExpandedDiff, ReviewPaneDialogs } from './review-pane/ReviewPaneOverlays';
 import { ReviewPaneTabsHeader, ReviewSecondaryTabs } from './review-pane/ReviewPaneTabs';
@@ -60,11 +60,7 @@ export function ReviewPane() {
           <ReviewChangesTab
             truncatedInfo={review.truncatedInfo}
             summaries={review.summaries}
-            prSummary={buildPrSummary(
-              gitStatus,
-              projectId,
-              reviewSubTab === 'changes' && reviewPaneOpen,
-            )}
+            branchBar={buildBranchBar(gitStatus, projectId, currentBranch)}
             search={buildFileSearch({
               fileSearch: review.fileSearch,
               setFileSearch: review.setFileSearch,
@@ -73,6 +69,7 @@ export function ReviewPane() {
               matchCount: review.filteredDiffs.length,
               totalCount: review.summaries.length,
               placeholder: t('review.searchFiles', 'Filter files…'),
+              t,
             })}
             toolbar={{
               refresh: refreshAll,

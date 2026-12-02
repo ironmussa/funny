@@ -8,6 +8,8 @@ interface TriCheckboxProps {
   state: TriCheckboxState;
   onToggle?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   size?: 'sm' | 'default';
+  /** Unchecked is filled like checked (white in dark mode), without the tick. */
+  filled?: boolean;
   className?: string;
   'data-testid'?: string;
   'aria-label'?: string;
@@ -17,6 +19,7 @@ export function TriCheckbox({
   state,
   onToggle,
   size = 'default',
+  filled = false,
   className,
   'data-testid': testId,
   'aria-label': ariaLabel,
@@ -38,7 +41,9 @@ export function TriCheckbox({
           ? 'bg-primary border-primary text-primary-foreground'
           : state === 'indeterminate'
             ? 'bg-muted border-muted-foreground/60 text-foreground'
-            : 'bg-transparent border-muted-foreground/40',
+            : filled
+              ? 'bg-primary border-primary'
+              : 'bg-transparent border-muted-foreground/40',
         className,
       )}
       data-testid={testId}

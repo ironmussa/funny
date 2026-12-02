@@ -12,7 +12,6 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogCancelButton,
@@ -24,6 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import {
   controlFactoryRun,
   retryFactorySettings,
@@ -149,7 +149,8 @@ export function IssueSelectToggle({
           'absolute inset-0 grid place-items-center transition-opacity',
           checked
             ? 'opacity-0'
-            : 'group-focus-within/select:opacity-0 group-hover/select:opacity-0',
+            : // Keyboard focus only: a click leaves focus on the box, which kept it shown once unchecked.
+              'group-has-[:focus-visible]/select:opacity-0 group-hover/select:opacity-0',
         )}
       >
         {icon}
@@ -159,12 +160,14 @@ export function IssueSelectToggle({
           'absolute inset-0 grid place-items-center transition-opacity',
           checked
             ? 'opacity-100'
-            : 'opacity-0 group-focus-within/select:opacity-100 group-hover/select:opacity-100',
+            : 'opacity-0 group-has-[:focus-visible]/select:opacity-100 group-hover/select:opacity-100',
         )}
       >
-        <Checkbox
-          checked={checked}
-          onCheckedChange={() => onToggle(issueNumber)}
+        {/* The same checkbox, and size, as the select-all line and the Changes tab. */}
+        <TriCheckbox
+          state={checked ? 'checked' : 'unchecked'}
+          filled
+          onToggle={() => onToggle(issueNumber)}
           aria-label={t('issues.selectIssue', 'Select #{{number}}', {
             number: issueNumber,
           })}

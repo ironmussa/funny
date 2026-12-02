@@ -102,7 +102,7 @@ function matchesStatus(run: ActionRun, status: ActionRunStatusFilter): boolean {
  * True when every word of `text` is in the run's title, workflow, number,
  * trigger, branch, commit or actor, as any part of a word.
  */
-export function actionRunMatchesText(run: ActionRun, text: string): boolean {
+export function actionRunMatchesText(run: ActionRun, text: string, caseSensitive = false): boolean {
   return fieldsMatchText(
     [
       run.display_title,
@@ -114,6 +114,7 @@ export function actionRunMatchesText(run: ActionRun, text: string): boolean {
       run.actor?.login,
     ],
     text,
+    caseSensitive,
   );
 }
 

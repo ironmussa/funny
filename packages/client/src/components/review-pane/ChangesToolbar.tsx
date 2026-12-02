@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PullFetchButtons } from '@/components/pull-fetch-buttons';
 import { PushButton } from '@/components/push-button';
-import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
+import { TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
 import { CountBadge } from '@/components/ui/count-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -23,7 +23,7 @@ import type { ProjectGitStatus } from '@/data/git-status/keys';
 import { cn } from '@/lib/utils';
 
 interface ChangesToolbarProps {
-  // Refresh: the Changes tab shows it on the search line, not on this toolbar.
+  // Refresh: the toolbar's first button.
   refresh: () => Promise<void> | void;
   loading: boolean;
 
@@ -415,6 +415,8 @@ function SelectionActions(props: SelectionActionsProps) {
 }
 
 export function ChangesToolbar({
+  refresh,
+  loading,
   handlePull,
   handleFetchOrigin,
   pullInProgress,
@@ -444,23 +446,28 @@ export function ChangesToolbar({
   readOnly,
   commitSlot,
 }: ChangesToolbarProps) {
-  const { t } = useTranslation();
+  // Refresh comes first on the toolbar of every review-pane tab.
+  const refreshButton = (
+    <TabToolbarRefresh
+      loading={loading}
+      onRefresh={() => void refresh()}
+      data-testid="review-refresh"
+    />
+  );
 
-  // Read-only viewer (steer sharee): just the count — every control here is a
-  // git write, which is owner-only server-side (refresh is on the search line).
+  // Read-only viewer (steer sharee): refresh only — every other control here is
+  // a git write, which is owner-only server-side. The file count is on the search line.
   if (readOnly) {
     return (
       <div className="border-sidebar-border flex items-center gap-1 overflow-x-auto border-b px-2 py-1">
-        <ToolbarCount
-          label={t('review.toolbarCount.files', { count: summaries.length })}
-          testId="review-count"
-        />
+        {refreshButton}
       </div>
     );
   }
 
   return (
     <div className="border-sidebar-border flex items-center gap-1 overflow-x-auto border-b px-2 py-1">
+      {refreshButton}
       <PullFetchButtons
         onPull={handlePull}
         onFetch={handleFetchOrigin}
@@ -505,10 +512,6 @@ export function ChangesToolbar({
         actionInProgress={actionInProgress}
         stashInProgress={stashInProgress}
         isAgentRunning={isAgentRunning}
-      />
-      <ToolbarCount
-        label={t('review.toolbarCount.files', { count: summaries.length })}
-        testId="review-count"
       />
     </div>
   );

@@ -1,19 +1,16 @@
-import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { type ReactNode, useState } from 'react';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { HistoryFilters } from '@/components/commit-graph/HistoryFilters';
 import type { GraphFocusControls } from '@/components/commit-graph/use-commit-graph-log';
 import { useGraphAuthors } from '@/components/commit-graph/use-graph-authors';
-import { TabToolbar, TabToolbarSpacer } from '@/components/review-pane/TabToolbar';
-import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
+import { TabToolbar } from '@/components/review-pane/TabToolbar';
 import type { GraphBranchScope } from '@/lib/api/git';
 import type { CommitSyncFilter } from '@/lib/git-history-search';
 
-/** Toolbar: the filters and a commit counter at the right edge. Refresh is on the search line. */
+/** Toolbar: refresh and the filters. The commit count is on the search line. */
 export function GraphToolbar({
   branchScope,
-  commitCount,
   syncFilter,
   onToggleSyncFilter,
   authors,
@@ -23,9 +20,9 @@ export function GraphToolbar({
   onBranchScopeChange,
   projectId,
   focus,
+  refresh,
 }: {
   branchScope: GraphBranchScope;
-  commitCount: number;
   syncFilter: CommitSyncFilter;
   authors: string[];
   onAuthorsChange: (authors: string[]) => void;
@@ -36,8 +33,9 @@ export function GraphToolbar({
   onBranchScopeChange: (scope: GraphBranchScope) => void;
   projectId: string | null | undefined;
   focus: GraphFocusControls;
+  /** The refresh button, first on the toolbar. */
+  refresh: ReactNode;
 }) {
-  const { t } = useTranslation();
   const [authorsOpen, setAuthorsOpen] = useState(false);
   const { authorOptions, authorsLoading } = useGraphAuthors({
     open: authorsOpen,
@@ -48,6 +46,7 @@ export function GraphToolbar({
   });
   return (
     <TabToolbar data-testid="graph-toolbar">
+      {refresh}
       <HistoryFilters
         branchScope={branchScope}
         onBranchScopeChange={onBranchScopeChange}
@@ -61,14 +60,6 @@ export function GraphToolbar({
         projectId={projectId}
         focus={focus.query}
         onFocusChange={focus.change}
-      />
-      <TabToolbarSpacer />
-      <ToolbarCount
-        label={t('graph.commitCount', {
-          count: commitCount,
-          defaultValue: `${commitCount} commits`,
-        })}
-        testId="graph-count"
       />
     </TabToolbar>
   );

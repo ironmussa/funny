@@ -34,9 +34,8 @@ import {
   TabToolbarExternalLink,
   TabSearchRow,
   TabToolbarRefresh,
-  TabToolbarSpacer,
+  tabCountLabel,
 } from '@/components/review-pane/TabToolbar';
-import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { EmptyState } from '@/components/ui/empty-state';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { LoadingState } from '@/components/ui/loading-state';
@@ -104,9 +103,17 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
   ]);
   // What is typed in the search box: filters the loaded issues until Enter sends it to GitHub.
   const [searchText, setSearchText] = useResettableState('', [projectId]);
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const filterOptions = useIssueFilterOptions(projectId, !!visible);
   const [selectedIssue, setSelectedIssue] = useState<EnrichedGitHubIssue | null>(null);
-  const issues = useProjectIssueList({ projectId, visible, state, filters, searchText });
+  const issues = useProjectIssueList({
+    projectId,
+    visible,
+    state,
+    filters,
+    searchText,
+    caseSensitive,
+  });
   const { list, selection, factory } = issues;
 
   // Clicking a label chip on a row toggles that label in the Labels filter, the
@@ -119,7 +126,8 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="issues-tab">
       <IssuesToolbar
-        count={issues.shown.length}
+        loading={list.loading}
+        onRefresh={list.refresh}
         filters={
           <IssuesFiltersOrSelection
             projectId={projectId}
@@ -135,7 +143,6 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
                 optionsLoading={filterOptions.loading}
                 state={state}
                 onStateChange={setState}
-                leading={<IssuesSelectAll selection={selection} />}
                 searchText={searchText}
                 onSearchTextChange={setSearchText}
               />
@@ -148,16 +155,13 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
         onTextChange={setSearchText}
         submitted={filters.search}
         onSubmit={(search) => setFilters((current) => ({ ...current, search }))}
+        caseSensitive={caseSensitive}
+        onCaseSensitiveChange={setCaseSensitive}
         shown={issues.shown.length}
         loaded={list.items.length}
-        leading={
-          <IssuesRefreshAndLink
-            loading={list.loading}
-            onRefresh={list.refresh}
-            repoInfo={list.repoInfo}
-          />
-        }
+        trailing={<IssuesGitHubLink repoInfo={list.repoInfo} />}
       />
+      <IssuesSelectAll selection={selection} />
       <IssuesBody
         issues={issues.shown}
         loading={list.loading}
@@ -170,6 +174,7 @@ function ProjectIssues({ projectId, visible }: IssuesTabProps & { projectId: str
         rows={{
           projectId,
           highlight: searchText.trim(),
+          highlightCaseSensitive: caseSensitive,
           factory,
           selected: selection.selected,
           onToggle: selection.toggle,
@@ -208,12 +213,14 @@ function useProjectIssueList({
   state,
   filters,
   searchText,
+  caseSensitive,
 }: {
   projectId: string;
   visible?: boolean;
   state: IssueState;
   filters: IssueFilterState;
   searchText: string;
+  caseSensitive: boolean;
 }) {
   const { t } = useTranslation();
   const factory = useIssueFactory(projectId);
@@ -223,7 +230,12 @@ function useProjectIssueList({
     fetchPage,
     errorFallback: t('issues.error', 'Failed to load issues'),
   });
-  const { localText, shownIssues } = useShownIssues(list.items, searchText, filters.search);
+  const { localText, shownIssues } = useShownIssues(
+    list.items,
+    searchText,
+    filters.search,
+    caseSensitive,
+  );
   const selection = useIssueSelection(shownIssues, factory, [projectId, state, filters, localText]);
   return { factory, list, localText, shown: shownIssues, selection };
 }
@@ -292,7 +304,12 @@ function useIssuesFetchPage(
  * but not yet sent to GitHub (`localText`). Words GitHub was already asked for
  * filter nothing here: its answer is the list, matched in the body too.
  */
-function useShownIssues(items: EnrichedGitHubIssue[], searchText: string, sentSearch: string) {
+function useShownIssues(
+  items: EnrichedGitHubIssue[],
+  searchText: string,
+  sentSearch: string,
+  caseSensitive: boolean,
+) {
   const localText = searchText.trim() === sentSearch.trim() ? '' : searchText;
   const shownIssues = useMemo(() => {
     // A search's first page carries the issues found by title, which a later
@@ -301,9 +318,9 @@ function useShownIssues(items: EnrichedGitHubIssue[], searchText: string, sentSe
     return items.filter((issue) => {
       if (seen.has(issue.number)) return false;
       seen.add(issue.number);
-      return !localText || issueMatchesText(issue, localText);
+      return !localText || issueMatchesText(issue, localText, caseSensitive);
     });
-  }, [items, localText]);
+  }, [items, localText, caseSensitive]);
   return { localText, shownIssues };
 }
 
@@ -345,7 +362,6 @@ function IssuesFiltersOrSelection({
       onSent={selection.leave}
       onDeleted={onDeleted}
       onClear={selection.clear}
-      leading={<IssuesSelectAll selection={selection} />}
     />
   );
 }
@@ -361,19 +377,24 @@ function IssuesSearchRow({
   onTextChange,
   submitted,
   onSubmit,
+  caseSensitive,
+  onCaseSensitiveChange,
   shown,
   loaded,
-  leading,
+  trailing,
 }: {
   text: string;
   onTextChange: (next: string) => void;
   /** The words GitHub was asked for (the `search` filter). */
   submitted: string;
   onSubmit: (search: string) => void;
+  /** Aa: the loaded issues match the typed words' case (GitHub's own search ignores it). */
+  caseSensitive: boolean;
+  onCaseSensitiveChange: (value: boolean) => void;
   shown: number;
   loaded: number;
-  /** Refresh and "open on GitHub", left of the search. */
-  leading: ReactNode;
+  /** "Open on GitHub", at the right edge after the search. */
+  trailing: ReactNode;
 }) {
   const { t } = useTranslation();
   const clear = () => {
@@ -382,12 +403,16 @@ function IssuesSearchRow({
   };
   return (
     <TabSearchRow
-      leading={leading}
+      trailing={trailing}
       query={text}
       onQueryChange={onTextChange}
+      caseSensitive={caseSensitive}
+      onCaseSensitiveChange={onCaseSensitiveChange}
       placeholder={t('review.issues.searchPlaceholder', 'Search issues…')}
       totalMatches={shown}
-      resultLabel={text ? `${shown}/${loaded}` : ''}
+      resultLabel={tabCountLabel(shown, loaded, (count) =>
+        t('review.toolbarCount.issues', { count }),
+      )}
       onClose={text || submitted ? clear : undefined}
       onInputKeyDown={(e) => {
         if (e.key !== 'Enter') return;
@@ -399,45 +424,34 @@ function IssuesSearchRow({
   );
 }
 
-function IssuesRefreshAndLink({
-  loading,
-  onRefresh,
-  repoInfo,
-}: {
-  loading: boolean;
-  onRefresh: () => void;
-  repoInfo: { owner: string; repo: string } | null;
-}) {
+/** "Open on GitHub", at the right edge of the search line. */
+function IssuesGitHubLink({ repoInfo }: { repoInfo: { owner: string; repo: string } | null }) {
   const { t } = useTranslation();
+  if (!repoInfo) return null;
   return (
-    <>
-      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="issues-refresh" />
-      {repoInfo && (
-        <TabToolbarExternalLink
-          href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/issues`}
-          label={t('review.issues.openOnGithub', 'Open issues on GitHub')}
-          data-testid="issues-open-github"
-        />
-      )}
-    </>
+    <TabToolbarExternalLink
+      href={`https://github.com/${repoInfo.owner}/${repoInfo.repo}/issues`}
+      label={t('review.issues.openOnGithub', 'Open issues on GitHub')}
+      data-testid="issues-open-github"
+    />
   );
 }
 
+/** Refresh, then the filters (or the selection's actions). The issue count is on the search line. */
 function IssuesToolbar({
-  count,
   filters,
+  loading,
+  onRefresh,
 }: {
-  count: number;
-  /** First on the line: the filters, or the selection's actions while issues are selected. */
+  /** After refresh: the filters, or the selection's actions while issues are selected. */
   filters?: ReactNode;
+  loading: boolean;
+  onRefresh: () => void;
 }) {
-  const { t } = useTranslation();
-
   return (
     <TabToolbar data-testid="issues-toolbar">
+      <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="issues-refresh" />
       {filters}
-      <TabToolbarSpacer />
-      <ToolbarCount label={t('review.toolbarCount.issues', { count })} testId="issues-count" />
     </TabToolbar>
   );
 }
@@ -573,8 +587,8 @@ function useIssueSelection(
 }
 
 /**
- * The checkbox before the filters (or the selection's actions) that selects
- * every issue of the list a checkbox could select, in the rows' checkbox column.
+ * The line above the issues that selects every issue of the list a checkbox
+ * could select, laid out like the Changes tab's select-all line.
  */
 function IssuesSelectAll({ selection }: { selection: IssueSelection }) {
   const { t } = useTranslation();
@@ -587,14 +601,24 @@ function IssuesSelectAll({ selection }: { selection: IssueSelection }) {
         ? 'checked'
         : 'indeterminate';
   return (
-    <span className="icon-sm ml-1 grid shrink-0 place-items-center">
-      <TriCheckbox
-        state={state}
-        onToggle={selection.toggleAll}
-        aria-label={t('issues.selectAll', 'Select all issues')}
-        data-testid="issues-select-all"
-      />
-    </span>
+    <div
+      // Same padding, gap and icon slot as the issue rows, so the checkboxes line up.
+      className="border-sidebar-border flex h-8 shrink-0 items-center gap-2 border-b px-3 py-1.5"
+      data-testid="issues-select-all-row"
+    >
+      <span className="icon-sm grid shrink-0 place-items-center">
+        <TriCheckbox
+          state={state}
+          filled
+          onToggle={selection.toggleAll}
+          aria-label={t('issues.selectAll', 'Select all issues')}
+          data-testid="issues-select-all"
+        />
+      </span>
+      <span className="text-muted-foreground text-xs">
+        {count}/{selection.selectable.length} {t('review.selected', 'selected')}
+      </span>
+    </div>
   );
 }
 
@@ -604,6 +628,8 @@ interface IssueRowsProps {
   projectId: string;
   /** The search words, marked in each title. */
   highlight: string;
+  /** Mark only exact-case matches (the search bar's Aa toggle). */
+  highlightCaseSensitive: boolean;
   factory: IssueFactory;
   selected: number[];
   onToggle: (issueNumber: number) => void;
@@ -619,6 +645,7 @@ interface IssueRowsProps {
 function IssuesList({
   projectId,
   highlight,
+  highlightCaseSensitive,
   factory,
   selected,
   onToggle,
@@ -642,6 +669,7 @@ function IssuesList({
               key={issue.number}
               projectId={projectId}
               highlight={highlight}
+              highlightCaseSensitive={highlightCaseSensitive}
               issue={issue}
               now={now}
               factory={factory}
@@ -678,6 +706,7 @@ function IssueStateIcon({ state, className }: { state: string; className?: strin
 function IssueRow({
   projectId,
   highlight,
+  highlightCaseSensitive,
   issue,
   now,
   factory,
@@ -689,6 +718,7 @@ function IssueRow({
 }: {
   projectId: string;
   highlight: string;
+  highlightCaseSensitive: boolean;
   issue: EnrichedGitHubIssue;
   now: number;
   factory: IssueFactory;
@@ -701,8 +731,8 @@ function IssueRow({
   const { t } = useTranslation();
   const factoryRun = factory.active ? factory.latestRun.get(issue.number) : undefined;
   const titleRanges = useMemo(
-    () => issueTitleHighlights(issue.title, highlight),
-    [issue.title, highlight],
+    () => issueTitleHighlights(issue.title, highlight, highlightCaseSensitive),
+    [issue.title, highlight, highlightCaseSensitive],
   );
   return (
     <div

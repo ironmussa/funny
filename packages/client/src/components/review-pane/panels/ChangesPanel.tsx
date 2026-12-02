@@ -6,6 +6,7 @@ import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
 import { IssuesTab } from '@/components/IssuesTab';
 import { PullRequestsTab } from '@/components/PullRequestsTab';
 
+import { buildBranchBar, fileCountLabel } from '../review-pane-props';
 import { ReviewChangesTabContent } from '../ReviewChangesTab';
 import { useReviewPaneContext } from '../ReviewPaneStateContext';
 import { StashTab } from '../StashTab';
@@ -16,30 +17,19 @@ import { StashTab } from '../StashTab';
 export function ChangesPanel() {
   const { t } = useTranslation();
   const ctx = useReviewPaneContext();
-  const changesShown = useDockPanelVisible(ctx.reviewSubTab === 'changes');
 
   return (
     <div className="flex h-full w-full flex-col text-xs">
       <ReviewChangesTabContent
         truncatedInfo={ctx.truncatedInfo}
         summaries={ctx.summaries}
-        prSummary={
-          ctx.gitStatus?.prNumber
-            ? {
-                projectId: ctx.remoteCheckProjectId ?? '',
-                prNumber: ctx.gitStatus.prNumber,
-                prUrl: ctx.gitStatus.prUrl ?? '',
-                prState: ctx.gitStatus.prState ?? 'OPEN',
-                visible: changesShown && ctx.reviewPaneOpen,
-              }
-            : null
-        }
+        branchBar={buildBranchBar(ctx.gitStatus, ctx.remoteCheckProjectId ?? '', ctx.currentBranch)}
         search={{
           query: ctx.fileSearch,
           onQueryChange: ctx.setFileSearch,
           placeholder: t('review.searchFiles', 'Filter files…'),
           totalMatches: ctx.filteredDiffs.length,
-          resultLabel: ctx.fileSearch ? `${ctx.filteredDiffs.length}/${ctx.summaries.length}` : '',
+          resultLabel: fileCountLabel(t, ctx.filteredDiffs.length, ctx.summaries.length),
           caseSensitive: ctx.fileSearchCaseSensitive,
           onCaseSensitiveChange: ctx.setFileSearchCaseSensitive,
           onClose: ctx.fileSearch ? () => ctx.setFileSearch('') : undefined,

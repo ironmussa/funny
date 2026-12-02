@@ -4,8 +4,8 @@ import type { FileDiffSummary } from '@funny/shared';
 import { FileCode, FilePlus, FileWarning, FileX } from 'lucide-react';
 
 import {
+  buildBranchBar,
   buildFileSearch,
-  buildPrSummary,
   expandedFileIcon,
 } from '@/components/review-pane/review-pane-props';
 
@@ -31,32 +31,32 @@ describe('expandedFileIcon', () => {
   });
 });
 
-describe('buildPrSummary', () => {
-  it('returns null without a PR', () => {
-    expect(buildPrSummary(undefined, 'p1', true)).toBeNull();
-    expect(buildPrSummary({}, 'p1', true)).toBeNull();
-    expect(buildPrSummary({ prNumber: 0 }, 'p1', true)).toBeNull();
+describe('buildBranchBar', () => {
+  it('has no PR without a PR number', () => {
+    expect(buildBranchBar(undefined, 'p1', 'main')).toEqual({
+      branch: 'main',
+      projectId: 'p1',
+      pr: null,
+    });
+    expect(buildBranchBar({}, 'p1', 'main').pr).toBeNull();
+    expect(buildBranchBar({ prNumber: 0 }, 'p1', undefined).pr).toBeNull();
   });
 
   it('defaults url and state', () => {
-    expect(buildPrSummary({ prNumber: 7 }, 'p1', false)).toEqual({
-      projectId: 'p1',
+    expect(buildBranchBar({ prNumber: 7 }, 'p1', 'feat').pr).toEqual({
       prNumber: 7,
       prUrl: '',
       prState: 'OPEN',
-      visible: false,
     });
   });
 
   it('passes through url and state', () => {
     expect(
-      buildPrSummary({ prNumber: 7, prUrl: 'https://x/7', prState: 'MERGED' }, '', true),
+      buildBranchBar({ prNumber: 7, prUrl: 'https://x/7', prState: 'MERGED' }, '', 'feat'),
     ).toEqual({
+      branch: 'feat',
       projectId: '',
-      prNumber: 7,
-      prUrl: 'https://x/7',
-      prState: 'MERGED',
-      visible: true,
+      pr: { prNumber: 7, prUrl: 'https://x/7', prState: 'MERGED' },
     });
   });
 });
@@ -69,14 +69,15 @@ describe('buildFileSearch', () => {
     matchCount: 2,
     totalCount: 5,
     placeholder: 'Filter files…',
+    t: (_key: string, opts: { count: number }) => `${opts.count} files`,
   };
 
-  it('hides the result label and close button with an empty query', () => {
-    const props = buildFileSearch({ ...base, fileSearch: '' });
+  it('shows the file count and no close button with an empty query', () => {
+    const props = buildFileSearch({ ...base, matchCount: 5, fileSearch: '' });
     expect(props).toMatchObject({
       query: '',
-      totalMatches: 2,
-      resultLabel: '',
+      totalMatches: 5,
+      resultLabel: '5 files',
       caseSensitive: true,
       autoFocus: false,
       testIdPrefix: 'review-file-filter',

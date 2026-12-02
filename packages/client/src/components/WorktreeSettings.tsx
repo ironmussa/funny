@@ -18,8 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
-import { TabSearchRow } from '@/components/review-pane/TabToolbar';
-import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
+import { TabSearchRow, tabCountLabel } from '@/components/review-pane/TabToolbar';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -147,6 +146,7 @@ function worktreeMatchesSearch(
   worktree: WorktreeInfo,
   threads: readonly Thread[],
   query: string,
+  caseSensitive = false,
 ): boolean {
   const needle = query.trim();
   if (!needle) return true;
@@ -156,7 +156,7 @@ function worktreeMatchesSearch(
     worktree.path,
     ...threads.flatMap((thread) => [thread.title, thread.branch]),
   ];
-  return fields.some((field) => !!field && includesSearchText(field, needle));
+  return fields.some((field) => !!field && includesSearchText(field, needle, caseSensitive));
 }
 
 /** What a thread row shows of its project: its path, and its name and color in the powerline. */
@@ -574,38 +574,33 @@ function useWorktreeSearch(
   threadsByWorktree: Map<string, Thread[]>,
 ) {
   const [query, setQuery] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const shown = useMemo(
     () =>
       orderedWorktrees.filter((wt) =>
-        worktreeMatchesSearch(wt, threadsByWorktree.get(wt.path) ?? [], query),
+        worktreeMatchesSearch(wt, threadsByWorktree.get(wt.path) ?? [], query, caseSensitive),
       ),
-    [orderedWorktrees, threadsByWorktree, query],
+    [orderedWorktrees, threadsByWorktree, query, caseSensitive],
   );
-  return { query, setQuery, shown };
+  return { query, setQuery, caseSensitive, setCaseSensitive, shown };
 }
 
 /** The line under the toolbar that filters the worktrees, like the lanes dock's search. */
-function WorktreeSearchBar({
-  search,
-  total,
-  refresh,
-}: {
-  search: WorktreeSearch;
-  total: number;
-  /** The refresh button, left of the search. */
-  refresh: ReactNode;
-}) {
+function WorktreeSearchBar({ search, total }: { search: WorktreeSearch; total: number }) {
   const { t } = useTranslation();
-  const { query, setQuery, shown } = search;
+  const { query, setQuery, caseSensitive, setCaseSensitive, shown } = search;
   if (total === 0) return null;
   return (
     <TabSearchRow
-      leading={refresh}
       query={query}
       onQueryChange={setQuery}
+      caseSensitive={caseSensitive}
+      onCaseSensitiveChange={setCaseSensitive}
       placeholder={t('worktreeSettings.search', 'Filter worktrees…')}
       totalMatches={shown.length}
-      resultLabel={query.trim() ? `${shown.length}/${total}` : ''}
+      resultLabel={tabCountLabel(shown.length, total, (count) =>
+        t('review.toolbarCount.worktrees', { count }),
+      )}
       onClose={query ? () => setQuery('') : undefined}
       testIdPrefix="worktree-settings-search"
     />
@@ -819,8 +814,7 @@ export function WorktreeSettings({
       {/* Worktree list */}
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="border-sidebar-border flex shrink-0 items-center gap-1 border-b px-2 py-1">
-          {/* With no worktrees there is no search line to sit beside: refresh stays here. */}
-          {worktrees.length === 0 && refreshButton}
+          {refreshButton}
           {!readOnly && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -843,13 +837,9 @@ export function WorktreeSettings({
               <TooltipContent side="bottom">{createLabel}</TooltipContent>
             </Tooltip>
           )}
-          <ToolbarCount
-            label={t('review.toolbarCount.worktrees', { count: worktrees.length })}
-            testId="worktree-settings-count"
-          />
         </div>
 
-        <WorktreeSearchBar search={search} total={worktrees.length} refresh={refreshButton} />
+        <WorktreeSearchBar search={search} total={worktrees.length} />
 
         <ScrollArea className="min-h-0 flex-1" viewportProps={{ className: '[&>div]:h-full' }}>
           <div className="flex min-h-full flex-col">

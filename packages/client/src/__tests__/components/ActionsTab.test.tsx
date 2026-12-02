@@ -200,7 +200,7 @@ describe('ActionsTab', () => {
     expect(screen.queryByTestId('actions-run-1')).toBeNull();
     expect(screen.getByTestId('actions-run-2')).toBeTruthy();
     expect(screen.queryByTestId('actions-run-3')).toBeNull();
-    expect(screen.getByTestId('actions-count')).toHaveTextContent('1/3');
+    expect(screen.getByTestId('actions-search-count')).toHaveTextContent('1/3');
 
     fireEvent.click(screen.getByTestId('actions-filter-clear'));
     fireEvent.click(screen.getByTestId('actions-filters'));
@@ -234,7 +234,7 @@ describe('ActionsTab', () => {
     fireEvent.change(screen.getByTestId('actions-search-input'), { target: { value: 'gemi' } });
     expect(screen.getByTestId('actions-run-1')).toBeTruthy();
     expect(screen.queryByTestId('actions-run-2')).toBeNull();
-    expect(screen.getByTestId('actions-count')).toHaveTextContent('1/2');
+    expect(screen.getByTestId('actions-search-count')).toHaveTextContent('1/2');
 
     fireEvent.change(screen.getByTestId('actions-search-input'), { target: { value: 'audit' } });
     expect(screen.queryByTestId('actions-run-1')).toBeNull();

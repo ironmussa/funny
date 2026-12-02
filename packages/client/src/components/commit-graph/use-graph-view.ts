@@ -52,6 +52,7 @@ function rebaseRailWidthFor(
 export function useGraphView({
   entries,
   searchQuery,
+  caseSensitive = false,
   syncFilter,
   authors,
   unpushed,
@@ -61,6 +62,8 @@ export function useGraphView({
 }: {
   entries: GraphEntry[];
   searchQuery: string;
+  /** Match the search query's exact case. */
+  caseSensitive?: boolean;
   syncFilter: CommitSyncFilter;
   authors: string[];
   unpushed: Set<string>;
@@ -83,10 +86,21 @@ export function useGraphView({
               unpulled,
               inferredUnpulled,
               authors,
+              caseSensitive,
             ),
           )
         : entries,
-    [entries, searchQuery, syncFilter, authors, isFiltering, unpushed, unpulled, inferredUnpulled],
+    [
+      entries,
+      searchQuery,
+      caseSensitive,
+      syncFilter,
+      authors,
+      isFiltering,
+      unpushed,
+      unpulled,
+      inferredUnpulled,
+    ],
   );
   const rebaseEventsByHash = useMemo(() => indexRebaseEventsByHash(rebaseEvents), [rebaseEvents]);
   const rebaseCopyLinks = useMemo(

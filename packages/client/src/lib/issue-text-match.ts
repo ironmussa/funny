@@ -11,6 +11,7 @@ import { fieldsMatchText, searchWords } from '@/lib/list-text-match';
 export function issueMatchesText(
   issue: Pick<EnrichedGitHubIssue, 'number' | 'title' | 'labels' | 'user'>,
   text: string,
+  caseSensitive = false,
 ): boolean {
   return fieldsMatchText(
     [
@@ -20,6 +21,7 @@ export function issueMatchesText(
       issue.user?.login,
     ],
     text,
+    caseSensitive,
   );
 }
 
@@ -27,9 +29,13 @@ export function issueMatchesText(
  * Where the words of `text` are in an issue's title, as ranges for
  * `HighlightText`: sorted, with overlapping ones joined.
  */
-export function issueTitleHighlights(title: string, text: string): TextSearchMatch[] {
-  const found = searchWords(text)
-    .flatMap((word) => findTextSearchMatches(title, word))
+export function issueTitleHighlights(
+  title: string,
+  text: string,
+  caseSensitive = false,
+): TextSearchMatch[] {
+  const found = searchWords(text, caseSensitive)
+    .flatMap((word) => findTextSearchMatches(title, word, caseSensitive))
     .sort((a, b) => a.start - b.start);
   const ranges: TextSearchMatch[] = [];
   for (const match of found) {

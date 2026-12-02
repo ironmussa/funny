@@ -15,8 +15,8 @@ import {
   TabToolbarExternalLink,
   TabToolbarRefresh,
   TabToolbarSpacer,
+  tabCountLabel,
 } from '@/components/review-pane/TabToolbar';
-import { ToolbarCount } from '@/components/review-pane/ToolbarCount';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
@@ -83,6 +83,7 @@ export function ActionsTab({
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [filters, setFilters] = useState<ActionRunFilters>(EMPTY_ACTION_RUN_FILTERS);
   const [search, setSearch] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const branch = picked === undefined ? (currentBranch ?? null) : picked;
   const { page, loading, error, rateLimited } = useActionRuns(
     projectId || undefined,
@@ -106,7 +107,7 @@ export function ActionsTab({
   };
   const allRuns = page?.runs ?? [];
   const runs = filterActionRuns(allRuns, filters).filter((run) =>
-    actionRunMatchesText(run, search),
+    actionRunMatchesText(run, search, caseSensitive),
   );
   const filtered = hasActiveActionRunFilters(filters) || search.trim() !== '';
   const actionsUrl = repoActionsUrl(allRuns);
@@ -114,6 +115,11 @@ export function ActionsTab({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="actions-tab">
       <TabToolbar data-testid="actions-toolbar">
+        <TabToolbarRefresh
+          loading={loading}
+          onRefresh={handleRefresh}
+          data-testid="actions-refresh"
+        />
         <ActionsFilters
           runs={allRuns}
           projectId={projectId}
@@ -126,14 +132,6 @@ export function ActionsTab({
         <TabToolbarSpacer />
 
         {rateLimited && <RateLimitedNotice />}
-        <ToolbarCount
-          label={
-            filtered
-              ? `${runs.length}/${allRuns.length}`
-              : t('review.toolbarCount.runs', { count: runs.length })
-          }
-          testId="actions-count"
-        />
       </TabToolbar>
 
       {prNumber ? (
@@ -141,27 +139,24 @@ export function ActionsTab({
       ) : null}
 
       <TabSearchRow
-        leading={
-          <>
-            <TabToolbarRefresh
-              loading={loading}
-              onRefresh={handleRefresh}
-              data-testid="actions-refresh"
+        trailing={
+          actionsUrl ? (
+            <TabToolbarExternalLink
+              href={actionsUrl}
+              label={t('review.actions.openOnGithub', 'Open Actions on GitHub')}
+              data-testid="actions-open-github"
             />
-            {actionsUrl && (
-              <TabToolbarExternalLink
-                href={actionsUrl}
-                label={t('review.actions.openOnGithub', 'Open Actions on GitHub')}
-                data-testid="actions-open-github"
-              />
-            )}
-          </>
+          ) : null
         }
         query={search}
         onQueryChange={setSearch}
+        caseSensitive={caseSensitive}
+        onCaseSensitiveChange={setCaseSensitive}
         placeholder={t('review.actions.searchPlaceholder', 'Search runs…')}
         totalMatches={runs.length}
-        resultLabel={search ? `${runs.length}/${allRuns.length}` : ''}
+        resultLabel={tabCountLabel(runs.length, allRuns.length, (count) =>
+          t('review.toolbarCount.runs', { count }),
+        )}
         onClose={search ? () => setSearch('') : undefined}
         testIdPrefix="actions-search"
       />

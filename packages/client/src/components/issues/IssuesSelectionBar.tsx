@@ -6,7 +6,7 @@ import type { DeleteIssuesResult } from '@funny/shared/contracts/github-issues';
  */
 import type { TFunction } from 'i18next';
 import { Factory, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -125,7 +125,6 @@ export function IssuesSelectionBar({
   onSent,
   onDeleted,
   onClear,
-  leading,
 }: {
   projectId: string;
   factory: IssueFactory;
@@ -140,8 +139,6 @@ export function IssuesSelectionBar({
   /** The issues GitHub deleted (they leave the selection and the list). */
   onDeleted: (deleted: number[]) => void;
   onClear: () => void;
-  /** Shown before the count: the select-all checkbox. */
-  leading?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { confirming, setConfirming, deleting, remove } = useDeleteSelection(
@@ -158,7 +155,6 @@ export function IssuesSelectionBar({
       className="flex min-w-0 items-center gap-1.5 overflow-x-auto text-xs *:shrink-0"
       data-testid="issues-selection-bar"
     >
-      {leading}
       <span className="text-muted-foreground" data-testid="issues-selection-count">
         {t('issues.selectedCount', { count: selected.length })}
       </span>

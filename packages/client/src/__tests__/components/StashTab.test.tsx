@@ -203,7 +203,9 @@ describe('StashTab toolbar', () => {
     const refreshStashList = vi.fn(async () => {});
     await renderStash({ refreshStashList });
 
-    expect(screen.getByTestId('stash-count')).toHaveTextContent('review.toolbarCount.stashes:1');
+    expect(screen.getByTestId('stash-search-count')).toHaveTextContent(
+      'review.toolbarCount.stashes:1',
+    );
     fireEvent.click(screen.getByTestId('stash-refresh'));
     expect(refreshStashList).toHaveBeenCalledTimes(1);
   });
@@ -212,7 +214,8 @@ describe('StashTab toolbar', () => {
     await renderStash({ stashEntries: [], filteredStashEntries: [] });
 
     expect(screen.getByTestId('stash-refresh')).toBeInTheDocument();
-    expect(screen.getByTestId('stash-count')).toHaveTextContent('review.toolbarCount.stashes:0');
+    // No stash, no search line: the empty state says it, without a count.
+    expect(screen.queryByTestId('stash-search-count')).toBeNull();
   });
 
   test('disables refresh while the list loads', async () => {

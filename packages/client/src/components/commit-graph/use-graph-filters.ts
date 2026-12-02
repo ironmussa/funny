@@ -13,6 +13,8 @@ export function useGraphFilters() {
   // commitMatchesQuery).
   const [searchQuery, setSearchQuery] = useState('');
   const searchQueryRef = useRef('');
+  // The search bar's Aa toggle: match the query's exact case.
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const [syncFilter, setSyncFilter] = useState<CommitSyncFilter>('all');
   const syncFilterRef = useRef<CommitSyncFilter>('all');
   const [authors, setAuthors] = useState<string[]>([]);
@@ -51,6 +53,8 @@ export function useGraphFilters() {
   return {
     searchQuery,
     setSearchQuery: setSearchQueryNow,
+    caseSensitive,
+    setCaseSensitive,
     syncFilter,
     toggleSyncFilter,
     authors,

@@ -84,6 +84,8 @@ export interface GraphCommitRowProps {
   connectToWip: boolean;
   /** Active filter query — highlights matching substrings in the title & refs. */
   searchQuery: string;
+  /** The search bar's Aa toggle: highlight only exact-case matches. */
+  searchCaseSensitive?: boolean;
   /** Branch the open thread works on; its chip gets an arrow marker. */
   threadBranch: string | null;
   transform: number;
@@ -297,6 +299,7 @@ export function GraphCommitRow({
     unpulledCount,
     connectToWip,
     searchQuery,
+    searchCaseSensitive,
     threadBranch,
     transform,
     rowHeight,
@@ -440,6 +443,7 @@ export function GraphCommitRow({
               branchActionInProgress={branchActionInProgress}
               color={lanePastel}
               searchQuery={searchQuery}
+              searchCaseSensitive={searchCaseSensitive}
               threadBranch={threadBranch}
               onFocusBranch={onFocusBranch}
               onPushBranch={onPushBranch}
@@ -455,6 +459,7 @@ export function GraphCommitRow({
             <HighlightText
               text={entry.message}
               query={searchQuery}
+              caseSensitive={searchCaseSensitive}
               className="text-foreground min-w-0 flex-1 truncate text-xs leading-tight font-medium"
             />
             {foldedRefs.length === 0 && syncMarkers}
@@ -675,6 +680,7 @@ interface GraphCommitRefsLineProps extends Pick<
   | 'githubBrowseBaseUrl'
   | 'branchActionInProgress'
   | 'searchQuery'
+  | 'searchCaseSensitive'
   | 'threadBranch'
   | 'onFocusBranch'
   | 'onPushBranch'
@@ -732,6 +738,7 @@ function GraphCommitRefsLine({
   branchActionInProgress,
   color,
   searchQuery,
+  searchCaseSensitive,
   threadBranch,
   onFocusBranch,
   onPushBranch,
@@ -762,6 +769,7 @@ function GraphCommitRefsLine({
         actionInProgress={branchActionInProgress}
         color={color}
         searchQuery={searchQuery}
+        searchCaseSensitive={searchCaseSensitive}
         threadBranch={threadBranch}
         trailing={(gitRef) =>
           refLineTrailing(gitRef, { foldedRefs, prOwner, prProjectId, syncMarkers })

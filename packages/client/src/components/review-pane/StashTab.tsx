@@ -22,8 +22,7 @@ import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
-import { TabSearchRow, TabToolbar, TabToolbarRefresh, TabToolbarSpacer } from './TabToolbar';
-import { ToolbarCount } from './ToolbarCount';
+import { TabSearchRow, TabToolbar, TabToolbarRefresh, tabCountLabel } from './TabToolbar';
 
 interface StashTabProps {
   stash: UseStashStateResult;
@@ -37,6 +36,7 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
   const { t } = useTranslation();
   const now = useMinuteTick();
   const [query, setQuery] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
   const {
     stashEntries,
     filteredStashEntries,
@@ -81,17 +81,20 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
   if (stashEntries.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        {/* No search line to sit beside: refresh stays on the toolbar. */}
-        <StashToolbar count={0} refresh={refresh} />
+        <StashToolbar refresh={refresh} />
         <EmptyState icon={Archive} title={noStashesTitle} />
       </div>
     );
   }
 
-  const shown = filterStashes(filteredStashEntries, otherBranchStashGroups, currentBranch, query);
+  const shown = filterStashes(filteredStashEntries, otherBranchStashGroups, currentBranch, {
+    query,
+    caseSensitive,
+  });
 
   const rowProps = {
     query,
+    caseSensitive,
     now,
     isAgentRunning,
     stashPopInProgress,
@@ -103,11 +106,12 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <StashToolbar count={stashEntries.length} />
+      <StashToolbar refresh={refresh} />
       <StashSearchBar
-        refresh={refresh}
         query={query}
         onQueryChange={setQuery}
+        caseSensitive={caseSensitive}
+        onCaseSensitiveChange={setCaseSensitive}
         shown={shown.here.length + shown.other.length}
         total={stashEntries.length}
       />
@@ -237,16 +241,9 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
   );
 }
 
-/** Refresh first, then the stash count at the right end. */
-function StashToolbar({ count, refresh }: { count: number; refresh?: ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <TabToolbar data-testid="stash-toolbar">
-      {refresh}
-      <TabToolbarSpacer />
-      <ToolbarCount label={t('review.toolbarCount.stashes', { count })} testId="stash-count" />
-    </TabToolbar>
-  );
+/** Refresh. The stash count is on the search line. */
+function StashToolbar({ refresh }: { refresh: ReactNode }) {
+  return <TabToolbar data-testid="stash-toolbar">{refresh}</TabToolbar>;
 }
 
 /** The stash message without git's "On <branch>:" / "WIP on <branch>:" prefix: the row shows the branch itself. */
@@ -257,12 +254,18 @@ function stashTitle(message: string): string {
 type StashEntry = UseStashStateResult['filteredStashEntries'][number];
 
 /** Whether a stash matches the list's filter: its message or the branch it was made on. */
-function stashMatchesSearch(entry: StashEntry, branch: string | undefined, query: string) {
-  const needle = query.trim();
+function stashMatchesSearch(entry: StashEntry, branch: string | undefined, search: StashSearch) {
+  const needle = search.query.trim();
   if (!needle) return true;
   return [stashTitle(entry.message), branch].some(
-    (field) => !!field && includesSearchText(field, needle),
+    (field) => !!field && includesSearchText(field, needle, search.caseSensitive),
   );
+}
+
+/** The list's filter: the typed words and the Aa (match case) toggle. */
+interface StashSearch {
+  query: string;
+  caseSensitive: boolean;
 }
 
 type StashRowProps = Omit<
@@ -282,13 +285,13 @@ function filterStashes(
   here: StashEntry[],
   otherGroups: UseStashStateResult['otherBranchStashGroups'],
   currentBranch: string | undefined,
-  query: string,
+  search: StashSearch,
 ): ShownStashes {
   return {
-    here: here.filter((entry) => stashMatchesSearch(entry, currentBranch, query)),
+    here: here.filter((entry) => stashMatchesSearch(entry, currentBranch, search)),
     other: otherGroups.flatMap((group) =>
       group.entries
-        .filter((entry) => stashMatchesSearch(entry, group.branch, query))
+        .filter((entry) => stashMatchesSearch(entry, group.branch, search))
         .map((entry) => ({ entry, branch: group.branch })),
     ),
   };
@@ -296,28 +299,32 @@ function filterStashes(
 
 /** The line under the toolbar that filters the stashes, like the worktrees'. */
 function StashSearchBar({
-  refresh,
   query,
   onQueryChange,
+  caseSensitive,
+  onCaseSensitiveChange,
   shown,
   total,
 }: {
-  /** The refresh button, left of the search. */
-  refresh: ReactNode;
   query: string;
   onQueryChange: (query: string) => void;
+  caseSensitive: boolean;
+  onCaseSensitiveChange: (value: boolean) => void;
   shown: number;
   total: number;
 }) {
   const { t } = useTranslation();
   return (
     <TabSearchRow
-      leading={refresh}
       query={query}
       onQueryChange={onQueryChange}
+      caseSensitive={caseSensitive}
+      onCaseSensitiveChange={onCaseSensitiveChange}
       placeholder={t('review.searchStashes', 'Filter stashes…')}
       totalMatches={shown}
-      resultLabel={query.trim() ? `${shown}/${total}` : ''}
+      resultLabel={tabCountLabel(shown, total, (count) =>
+        t('review.toolbarCount.stashes', { count }),
+      )}
       onClose={query ? () => onQueryChange('') : undefined}
       testIdPrefix="stash-search"
     />
@@ -384,10 +391,12 @@ function StashRow({
   onPop,
   onRequestDrop,
   query,
+  caseSensitive,
 }: {
   entry: StashEntry;
   /** The list's filter: the matching part of the title and branch is marked. */
   query: string;
+  caseSensitive: boolean;
   /** The branch the stash was made on (shown on the row). */
   branch?: string;
   /** The stash was made on the checked-out branch: its branch chip is outlined. */
@@ -428,7 +437,11 @@ function StashRow({
           />
         </span>
         <span className={cn(listRowTitleClassName, 'min-w-0 truncate')}>
-          <HighlightText text={stashTitle(entry.message)} query={query} />
+          <HighlightText
+            text={stashTitle(entry.message)}
+            query={query}
+            caseSensitive={caseSensitive}
+          />
         </span>
         {branch && (
           <span className="flex max-w-[60%] min-w-0 shrink-0 items-center">
@@ -438,6 +451,7 @@ function StashRow({
               highlighted={current}
               highlightLabel={t('review.stashCurrentBranch', 'Current')}
               query={query}
+              queryCaseSensitive={caseSensitive}
               data-testid={`stash-branch-${idx}`}
             />
           </span>

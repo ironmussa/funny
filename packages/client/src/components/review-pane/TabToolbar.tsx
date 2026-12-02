@@ -9,10 +9,9 @@ import { cn } from '@/lib/utils';
 
 /**
  * The bar at the top of a review-pane tab (History, PRs, Actions, Issues):
- * the tab's filters first, then a spacer and the count at the
- * right edge. Refresh and "open on GitHub" sit on the search line, left of the
- * search. It stays on one line: when the pane is too narrow for it, it scrolls
- * sideways.
+ * refresh first, then the tab's filters, a spacer and the count at the right
+ * edge. "Open on GitHub" sits at the right edge of the search line. It stays
+ * on one line: when the pane is too narrow for it, it scrolls sideways.
  */
 export function TabToolbar({
   children,
@@ -94,24 +93,37 @@ export function TabToolbarExternalLink({
 }
 
 /**
+ * A tab's item count, shown beside its search box: `countLabel(shown)` ("51
+ * files") while every item shows, `shown/total` while a search or filter hides some.
+ */
+export function tabCountLabel(
+  shown: number,
+  total: number,
+  countLabel: (count: number) => string,
+): string {
+  return shown === total ? countLabel(shown) : `${shown}/${total}`;
+}
+
+/**
  * The search line under a review-pane tab's toolbar (Changes, History, Stash,
- * Worktrees, PRs, Actions, Issues): the tab's refresh and "open on GitHub" buttons
- * (`leading`) on the left, then the search bar with its result count and a
- * clear button. It never takes the focus on its own.
+ * Worktrees, PRs, Actions, Issues): the search bar with its result count and a
+ * clear button, then the tab's "open on GitHub" button (`trailing`, GitHub tabs
+ * only) at the right edge. Refresh is on the toolbar above. It never takes the
+ * focus on its own.
  */
 export function TabSearchRow({
-  leading,
+  trailing,
   ...props
 }: SearchBarProps & {
-  /** Shown left of the search bar: refresh, then "open on GitHub". */
-  leading?: ReactNode;
+  /** Shown at the right edge, after the search bar: "open on GitHub". */
+  trailing?: ReactNode;
 }) {
   return (
     <div className="border-sidebar-border bg-background flex shrink-0 items-center gap-1 border-b px-2 py-1">
-      {leading}
       <div className="min-w-0 flex-1">
         <SearchBar autoFocus={false} {...props} />
       </div>
+      {trailing}
     </div>
   );
 }

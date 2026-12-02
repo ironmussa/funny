@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import {
+  columnsOutOfScope,
   createColumnIds,
   insertColumnId,
   isColumnEmpty,
@@ -197,5 +198,26 @@ describe('useGridColumnFocus', () => {
     expect(useGridColumnFocus.getState().request?.threadId).toBe('t2');
     consume(useGridColumnFocus.getState().request!.nonce);
     expect(useGridColumnFocus.getState().request).toBeNull();
+  });
+});
+
+describe('columnsOutOfScope', () => {
+  // 3 columns x 2 rows: col 0 = project a, col 1 = b + a, col 2 = pending b.
+  const cells = { '0': 't-a', '1': 't-b', '4': 't-a2' };
+  const pending = { 2: 'b' };
+  const projectOf = (id: string) => ({ 't-a': 'a', 't-a2': 'a', 't-b': 'b', 't-s': '' })[id];
+
+  test('hides nothing when every project is in scope', () => {
+    expect(columnsOutOfScope(cells, pending, 3, 2, projectOf, []).size).toBe(0);
+  });
+
+  test('hides the columns whose threads are all in other projects', () => {
+    expect([...columnsOutOfScope(cells, pending, 3, 2, projectOf, ['a'])]).toEqual([2]);
+    expect([...columnsOutOfScope(cells, pending, 3, 2, projectOf, ['b'])]).toEqual([0]);
+  });
+
+  test('keeps empty, scratch and unknown-project columns', () => {
+    const other = { '0': 't-s', '1': 't-unknown' };
+    expect(columnsOutOfScope(other, {}, 3, 2, projectOf, ['a']).size).toBe(0);
   });
 });

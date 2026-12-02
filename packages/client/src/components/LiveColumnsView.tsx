@@ -26,6 +26,7 @@ import {
   useCellCreateHandlers,
   useSelectedThreadGitStatus,
 } from '@/components/live-columns/use-cell-create-handlers';
+import { useGridColumnsInScope } from '@/components/live-columns/use-grid-columns-in-scope';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
 import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-column';
@@ -55,6 +56,19 @@ const log = createClientLogger('LiveColumnsView');
 let nextColumnIdSeq = 0;
 function allocColumnId(): string {
   return `col-${nextColumnIdSeq++}`;
+}
+
+/** Shown when the project scope hides every column of the grid. */
+function GridScopeEmpty() {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="text-muted-foreground flex flex-1 items-center justify-center p-6 text-sm"
+      data-testid="grid-scope-empty"
+    >
+      {t('live.noColumnsInScope', 'No columns in the selected projects')}
+    </div>
+  );
 }
 
 export function LiveColumnsView() {
@@ -264,6 +278,14 @@ export function LiveColumnsView() {
     onInsertColumn: insertColumnAt,
   });
 
+  // The project scope picked in the sidebar narrows the grid as it narrows the thread list.
+  const visibleColumns = useGridColumnsInScope(
+    columnIds,
+    gridCells,
+    pendingProjectByCell,
+    gridRows,
+  );
+
   const gridContainerRef = useGridRevealColumn(columnIds, gridCells, gridSelectedThreadId);
 
   return (
@@ -287,7 +309,8 @@ export function LiveColumnsView() {
             isDragging={isDragging}
             disabled={gridCols >= MAX_GRID_COLS}
           />
-          {columnIds.flatMap((colId, c) => [
+          {visibleColumns.length === 0 && <GridScopeEmpty />}
+          {visibleColumns.flatMap(({ colId, c }) => [
             <div
               key={colId}
               className="divide-border flex h-full min-w-[min(400px,100%)] flex-1 flex-col divide-y"

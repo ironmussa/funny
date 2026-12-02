@@ -122,3 +122,34 @@ export function withThreadInColumnAt(
     [String(insertIndex)]: threadId,
   };
 }
+
+/**
+ * The columns the project scope hides: a column whose threads (and pending
+ * compose project) all belong to projects outside the scope. A column holding
+ * nothing, a scratch thread, or a thread whose project is not known yet stays
+ * shown. Nothing is hidden when the scope is every project (empty).
+ */
+export function columnsOutOfScope(
+  cells: GridCellAssignments,
+  pendingProjectByCell: Record<number, string>,
+  cols: number,
+  rows: number,
+  projectOfThread: (threadId: string) => string | undefined,
+  scope: readonly string[],
+): Set<number> {
+  const hidden = new Set<number>();
+  if (scope.length === 0) return hidden;
+  const inScope = new Set(scope);
+  for (let c = 0; c < cols; c++) {
+    const projects: (string | undefined)[] = [];
+    for (let r = 0; r < rows; r++) {
+      const cellIndex = r * cols + c;
+      const threadId = cells[String(cellIndex)];
+      if (threadId) projects.push(projectOfThread(threadId));
+      else if (pendingProjectByCell[cellIndex]) projects.push(pendingProjectByCell[cellIndex]);
+    }
+    if (projects.length === 0) continue;
+    if (projects.every((p) => p !== undefined && p !== '' && !inScope.has(p))) hidden.add(c);
+  }
+  return hidden;
+}

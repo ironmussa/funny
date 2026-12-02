@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi, beforeEach, mock } from 'bun:test';
+import { join, resolve, sep } from 'node:path';
 
 import { stubEnv, unstubAllEnvs } from '@funny/test-kit';
 
@@ -40,6 +41,10 @@ import {
 } from '../../services/mcp-service.js';
 
 const PROJECT = '/tmp/funny-project';
+// The key the Claude CLI files a project under: '/' separators on Windows too.
+const PROJECT_KEY = process.platform === 'win32' ? resolve(PROJECT).replaceAll(sep, '/') : PROJECT;
+// Profile dirs are resolved to absolute paths (on Windows they gain the drive).
+const WORK_PROFILE = resolve('/home/user/.claude-work');
 const THREAD_ID = 'thread-mcp-integration';
 
 function stubCliList(stdout: string) {
@@ -87,7 +92,7 @@ describe('MCP list + toggle integration', () => {
         codegraph: { type: 'stdio', command: 'codegraph', args: ['serve', '--mcp'] },
       },
       disabledMcpServers: ['codegraph'],
-      projects: { [PROJECT]: {} },
+      projects: { [PROJECT_KEY]: {} },
     });
 
     const result = await listMcpServers(PROJECT);
@@ -109,7 +114,7 @@ describe('MCP list + toggle integration', () => {
         neon: { type: 'http', url: 'https://mcp.neon.tech/mcp' },
       },
       disabledMcpServers: ['neon'],
-      projects: { [PROJECT]: {} },
+      projects: { [PROJECT_KEY]: {} },
     });
 
     stubCliList('neon: https://mcp.neon.tech/mcp (HTTP) - ✓ Connected\n');
@@ -131,7 +136,7 @@ describe('MCP list + toggle integration', () => {
       mcpServers: {
         codegraph: { type: 'stdio', command: 'codegraph', args: ['serve', '--mcp'] },
       },
-      projects: { [PROJECT]: {} },
+      projects: { [PROJECT_KEY]: {} },
     });
 
     stubCliList('codegraph: codegraph serve --mcp - ✓ Connected\n');
@@ -158,7 +163,7 @@ describe('MCP list + toggle integration', () => {
         codegraph: { type: 'stdio', command: 'codegraph', args: ['serve', '--mcp'] },
       },
       disabledMcpServers: ['codegraph'],
-      projects: { [PROJECT]: {} },
+      projects: { [PROJECT_KEY]: {} },
     });
 
     stubCliList('No MCP servers configured');
@@ -199,7 +204,7 @@ describe('MCP list + toggle integration', () => {
       if (String(path).endsWith('.claude.json')) {
         return JSON.stringify({
           projects: {
-            [PROJECT]: { disabledMcpjsonServers: ['supabase'] },
+            [PROJECT_KEY]: { disabledMcpjsonServers: ['supabase'] },
           },
         });
       }
@@ -374,7 +379,7 @@ describe('MCP list + toggle integration', () => {
       mcpServers: {
         work: { type: 'http', url: 'https://mcp.example.test/mcp' },
       },
-      projects: { [PROJECT]: {} },
+      projects: { [PROJECT_KEY]: {} },
     });
 
     stubCliList('work: https://mcp.example.test/mcp (HTTP) - ✓ Connected\n');
@@ -389,10 +394,10 @@ describe('MCP list + toggle integration', () => {
       ['mcp', 'list'],
       expect.objectContaining({
         cwd: PROJECT,
-        env: { CLAUDE_CONFIG_DIR: '/home/user/.claude-work' },
+        env: { CLAUDE_CONFIG_DIR: WORK_PROFILE },
       }),
     );
-    expect(fsMocks.readFile).toHaveBeenCalledWith('/home/user/.claude-work/.claude.json', 'utf-8');
+    expect(fsMocks.readFile).toHaveBeenCalledWith(join(WORK_PROFILE, '.claude.json'), 'utf-8');
   });
 
   test('toggleMcpServer writes profile-specific Claude config', async () => {
@@ -400,7 +405,7 @@ describe('MCP list + toggle integration', () => {
       mcpServers: {
         codegraph: { type: 'stdio', command: 'codegraph', args: ['serve', '--mcp'] },
       },
-      projects: { [PROJECT]: {} },
+      projects: { [PROJECT_KEY]: {} },
     });
 
     const result = await toggleMcpServer({
@@ -412,7 +417,7 @@ describe('MCP list + toggle integration', () => {
 
     expect(result.isOk()).toBe(true);
     expect(fsMocks.writeFile).toHaveBeenCalledWith(
-      '/home/user/.claude-work/.claude.json',
+      join(WORK_PROFILE, '.claude.json'),
       expect.any(String),
       'utf-8',
     );

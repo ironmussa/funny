@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { internal, type DomainError } from '@funny/shared/errors';
-import { unstubAllEnvs, waitFor } from '@funny/test-kit';
+import { canCreateSymlinks, unstubAllEnvs, waitFor } from '@funny/test-kit';
 import { errAsync, ok, ResultAsync, type Result } from 'neverthrow';
 
 import type {
@@ -92,37 +92,41 @@ describe('ProjectSearchRegistry', () => {
     expect(dispose).toHaveBeenCalledTimes(1);
   });
 
-  test('canonicalizes cwd and shares one concurrent initialization', async () => {
-    const cwd = join(root, 'project');
-    const alias = join(root, 'project-link');
-    mkdirSync(cwd);
-    symlinkSync(cwd, alias);
-    const provider = fakeProvider(cwd);
-    const pending = deferredResult<ProjectSearchProvider>();
-    const factory = vi.fn(() =>
-      ResultAsync.fromSafePromise(pending.promise).andThen((result) => result),
-    );
-    const registry = createRegistry({ providerFactory: factory });
+  // Windows refuses symlinks without Developer Mode.
+  test.skipIf(!canCreateSymlinks())(
+    'canonicalizes cwd and shares one concurrent initialization',
+    async () => {
+      const cwd = join(root, 'project');
+      const alias = join(root, 'project-link');
+      mkdirSync(cwd);
+      symlinkSync(cwd, alias);
+      const provider = fakeProvider(cwd);
+      const pending = deferredResult<ProjectSearchProvider>();
+      const factory = vi.fn(() =>
+        ResultAsync.fromSafePromise(pending.promise).andThen((result) => result),
+      );
+      const registry = createRegistry({ providerFactory: factory });
 
-    const first = registry.acquire(cwd);
-    const second = registry.acquire(alias);
-    await waitFor(() => expect(factory).toHaveBeenCalledTimes(1));
-    pending.resolve(ok(provider));
+      const first = registry.acquire(cwd);
+      const second = registry.acquire(alias);
+      await waitFor(() => expect(factory).toHaveBeenCalledTimes(1));
+      pending.resolve(ok(provider));
 
-    const [firstResult, secondResult] = await Promise.all([first, second]);
-    expect(firstResult.isOk()).toBe(true);
-    expect(secondResult.isOk()).toBe(true);
-    expect(firstResult._unsafeUnwrap().provider).toBe(provider);
-    expect(secondResult._unsafeUnwrap().provider).toBe(provider);
-    expect(registry.stats()).toEqual({
-      residentEntries: 1,
-      activeRequests: 2,
-      initializingEntries: 0,
-    });
+      const [firstResult, secondResult] = await Promise.all([first, second]);
+      expect(firstResult.isOk()).toBe(true);
+      expect(secondResult.isOk()).toBe(true);
+      expect(firstResult._unsafeUnwrap().provider).toBe(provider);
+      expect(secondResult._unsafeUnwrap().provider).toBe(provider);
+      expect(registry.stats()).toEqual({
+        residentEntries: 1,
+        activeRequests: 2,
+        initializingEntries: 0,
+      });
 
-    firstResult._unsafeUnwrap().release();
-    secondResult._unsafeUnwrap().release();
-  });
+      firstResult._unsafeUnwrap().release();
+      secondResult._unsafeUnwrap().release();
+    },
+  );
 
   test('evicts idle entries and the least-recently-used inactive entry', async () => {
     let now = 0;

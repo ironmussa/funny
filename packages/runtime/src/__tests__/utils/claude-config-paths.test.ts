@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { join } from 'path';
+import { join, resolve } from 'path';
 
 import { resolveClaudeHomeConfigScope } from '../../utils/claude-config-paths.js';
 
 describe('resolveClaudeHomeConfigScope', () => {
-  const home = '/home/tester';
+  // Absolute on every platform (on Windows it gains the current drive).
+  const home = resolve('/home/tester');
 
   test('allows ~/.claude/settings.json', () => {
     const path = join(home, '.claude', 'settings.json');

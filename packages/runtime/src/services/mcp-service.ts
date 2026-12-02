@@ -99,16 +99,30 @@ async function writeClaudeConfig(
   );
 }
 
-function getProjectSettings(config: ClaudeConfig, projectPath: string): ClaudeProjectSettings {
+/**
+ * The key the Claude CLI files a project under in `.claude.json`: the absolute
+ * path, with '/' separators on Windows too (`C:/Users/me/repo`).
+ */
+function claudeProjectKey(projectPath: string): string {
   const resolved = resolve(projectPath);
-  return (config.projects?.[resolved] ?? config.projects?.[projectPath]) || {};
+  return process.platform === 'win32' ? resolved.replaceAll('\\', '/') : resolved;
+}
+
+function getProjectSettings(config: ClaudeConfig, projectPath: string): ClaudeProjectSettings {
+  const projects = config.projects;
+  return (
+    (projects?.[claudeProjectKey(projectPath)] ??
+      projects?.[resolve(projectPath)] ??
+      projects?.[projectPath]) ||
+    {}
+  );
 }
 
 function ensureProjectSettings(config: ClaudeConfig, projectPath: string): ClaudeProjectSettings {
-  const resolved = resolve(projectPath);
+  const key = claudeProjectKey(projectPath);
   if (!config.projects) config.projects = {};
-  if (!config.projects[resolved]) config.projects[resolved] = {};
-  return config.projects[resolved]!;
+  if (!config.projects[key]) config.projects[key] = {};
+  return config.projects[key]!;
 }
 
 /** Read .mcp.json from the project root */

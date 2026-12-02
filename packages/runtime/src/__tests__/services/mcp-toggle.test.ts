@@ -1,4 +1,5 @@
 import { describe, expect, test, vi, beforeEach, mock } from 'bun:test';
+import { resolve, sep } from 'node:path';
 
 const fsMocks = (() => ({
   readFile: vi.fn(),
@@ -16,6 +17,8 @@ const mockWriteFile = fsMocks.writeFile;
 import { isExternallyManagedMcpServer, toggleMcpServer } from '../../services/mcp-service.js';
 
 const PROJECT = '/tmp/funny-project';
+// The key the Claude CLI files a project under: '/' separators on Windows too.
+const PROJECT_KEY = process.platform === 'win32' ? resolve(PROJECT).replaceAll(sep, '/') : PROJECT;
 
 function mockClaudeConfig(config: Record<string, unknown>) {
   mockReadFile.mockImplementation(async (path) => {
@@ -48,7 +51,7 @@ describe('toggleMcpServer', () => {
   });
 
   test('rejects externally managed plugin servers', async () => {
-    mockClaudeConfig({ projects: { [PROJECT]: {} } });
+    mockClaudeConfig({ projects: { [PROJECT_KEY]: {} } });
 
     const result = await toggleMcpServer({
       name: 'plugin:sentrux:sentrux',
@@ -67,7 +70,7 @@ describe('toggleMcpServer', () => {
       mcpServers: {
         codegraph: { type: 'stdio', command: 'codegraph', args: ['serve', '--mcp'] },
       },
-      projects: { [PROJECT]: {} },
+      projects: { [PROJECT_KEY]: {} },
     });
 
     const result = await toggleMcpServer({
@@ -80,11 +83,11 @@ describe('toggleMcpServer', () => {
     expect(mockWriteFile).toHaveBeenCalledTimes(1);
 
     const written = JSON.parse(String(mockWriteFile.mock.calls[0][1]));
-    expect(written.projects[PROJECT].disabledMcpServers).toEqual(['codegraph']);
+    expect(written.projects[PROJECT_KEY].disabledMcpServers).toEqual(['codegraph']);
   });
 
   test('returns not found when server is absent from all config sources', async () => {
-    mockClaudeConfig({ projects: { [PROJECT]: {} } });
+    mockClaudeConfig({ projects: { [PROJECT_KEY]: {} } });
 
     const result = await toggleMcpServer({
       name: 'missing-server',
@@ -104,7 +107,7 @@ describe('toggleMcpServer', () => {
         codegraph: { type: 'stdio', command: 'codegraph', args: ['serve', '--mcp'] },
       },
       disabledMcpServers: ['codegraph'],
-      projects: { [PROJECT]: {} },
+      projects: { [PROJECT_KEY]: {} },
     });
 
     const result = await toggleMcpServer({
@@ -116,13 +119,13 @@ describe('toggleMcpServer', () => {
     expect(result.isOk()).toBe(true);
     const written = JSON.parse(String(mockWriteFile.mock.calls[0][1]));
     expect(written.disabledMcpServers).toEqual([]);
-    expect(written.projects[PROJECT].disabledMcpServers ?? []).toEqual([]);
+    expect(written.projects[PROJECT_KEY].disabledMcpServers ?? []).toEqual([]);
   });
 
   test('toggles project .mcp.json servers via disabledMcpjsonServers', async () => {
     mockReadFile.mockImplementation(async (path) => {
       if (String(path).endsWith('.claude.json')) {
-        return JSON.stringify({ projects: { [PROJECT]: {} } });
+        return JSON.stringify({ projects: { [PROJECT_KEY]: {} } });
       }
       if (String(path).endsWith('.mcp.json')) {
         return JSON.stringify({
@@ -140,6 +143,6 @@ describe('toggleMcpServer', () => {
 
     expect(result.isOk()).toBe(true);
     const written = JSON.parse(String(mockWriteFile.mock.calls[0][1]));
-    expect(written.projects[PROJECT].disabledMcpjsonServers).toEqual(['supabase']);
+    expect(written.projects[PROJECT_KEY].disabledMcpjsonServers).toEqual(['supabase']);
   });
 });

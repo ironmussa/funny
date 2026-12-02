@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -49,7 +49,11 @@ describe('uploadFile', () => {
   });
 
   test('returns internal error when disk write fails', async () => {
-    mocks.requireThreadCwd.mockResolvedValue(ok('/proc/self/mem'));
+    // A regular file as the cwd: creating the uploads dir under it fails on
+    // every platform (a path like /proc/self/mem is creatable on Windows).
+    const fileCwd = join(cwd, 'not-a-directory');
+    writeFileSync(fileCwd, 'x');
+    mocks.requireThreadCwd.mockResolvedValue(ok(fileCwd));
 
     const result = await uploadFile({
       threadId: 't-1',
@@ -112,7 +116,7 @@ describe('uploadFile', () => {
 
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {
-      expect(result.value.path).toBe('.funny/uploads/t-1/my_notes.txt');
+      expect(result.value.path).toBe(join('.funny', 'uploads', 't-1', 'my_notes.txt'));
       expect(result.value.size).toBe(content.length);
     }
 
@@ -132,7 +136,7 @@ describe('uploadFile', () => {
 
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {
-      expect(result.value.path).toBe('.funny/uploads/t-1/passwd');
+      expect(result.value.path).toBe(join('.funny', 'uploads', 't-1', 'passwd'));
     }
     expect(existsSync(join(cwd, 'etc', 'passwd'))).toBe(false);
     expect(existsSync(join(cwd, '.funny', 'uploads', 't-1', 'passwd'))).toBe(true);

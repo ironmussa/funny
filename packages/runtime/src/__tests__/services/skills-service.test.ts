@@ -1,4 +1,5 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
+import { sep } from 'node:path';
 
 /** The part of a `Dirent` the skills scan reads. */
 interface DirEntry {
@@ -38,6 +39,11 @@ import {
   removeSkill,
 } from '../../services/skills-service.js';
 
+/** The service joins paths with the platform's separator; match them in '/' form. */
+function posix(path?: string): string {
+  return String(path).replaceAll(sep, '/');
+}
+
 describe('listProjectCommands', () => {
   beforeEach(() => {
     rmSync.mockClear();
@@ -53,7 +59,7 @@ describe('listProjectCommands', () => {
   test('exposes nested .claude/commands using Claude namespace syntax', () => {
     existsSync.mockReturnValue(true);
     readdirSync.mockImplementation((path?: string) => {
-      if (path?.endsWith('/.claude/commands')) {
+      if (posix(path).endsWith('/.claude/commands')) {
         return [
           {
             name: 'opsx',
@@ -69,7 +75,7 @@ describe('listProjectCommands', () => {
           },
         ];
       }
-      if (path?.endsWith('/.claude/commands/opsx')) {
+      if (posix(path).endsWith('/.claude/commands/opsx')) {
         return [
           {
             name: 'apply.md',
@@ -82,7 +88,7 @@ describe('listProjectCommands', () => {
       return [];
     });
     readFileSync.mockImplementation((path?: string) => {
-      if (path?.endsWith('/apply.md')) {
+      if (posix(path).endsWith('/apply.md')) {
         return '---\ndescription: Apply change\nthread-mode: worktree\n---\n';
       }
       return '';
@@ -119,13 +125,13 @@ describe('listCodexSkillResources', () => {
   test('recursively finds Codex skills under ~/.codex/skills/.system/<skill>/SKILL.md', () => {
     // Codex nests built-in skills one level deeper (under `.system/`).
     existsSync.mockImplementation((p?: string) => {
-      const s = String(p);
+      const s = posix(p);
       if (s.endsWith('/.codex/skills')) return true; // root exists
       if (s.endsWith('/.system/imagegen/SKILL.md')) return true; // skill manifest
       return false; // no SKILL.md at intermediate dirs
     });
     readdirSync.mockImplementation((p?: string) => {
-      const s = String(p);
+      const s = posix(p);
       if (s.endsWith('/.codex/skills')) {
         return [{ name: '.system', isDirectory: () => true, isSymbolicLink: () => false }];
       }
@@ -135,7 +141,7 @@ describe('listCodexSkillResources', () => {
       return [];
     });
     readFileSync.mockImplementation((p?: string) => {
-      if (String(p).endsWith('/imagegen/SKILL.md')) {
+      if (posix(p).endsWith('/imagegen/SKILL.md')) {
         return '---\nname: imagegen\ndescription: Generate images\n---\n';
       }
       return '';
@@ -160,20 +166,20 @@ describe('listCodexSkillResources', () => {
 
   test('also scans ~/.agents/skills for Codex user skills', () => {
     existsSync.mockImplementation((p?: string) => {
-      const s = String(p);
+      const s = posix(p);
       if (s.endsWith('/.agents/skills')) return true;
       if (s.endsWith('/react-doctor/SKILL.md')) return true;
       return false;
     });
     readdirSync.mockImplementation((p?: string) => {
-      const s = String(p);
+      const s = posix(p);
       if (s.endsWith('/.agents/skills')) {
         return [{ name: 'react-doctor', isDirectory: () => true, isSymbolicLink: () => false }];
       }
       return [];
     });
     readFileSync.mockImplementation((p?: string) =>
-      String(p).endsWith('/react-doctor/SKILL.md')
+      posix(p).endsWith('/react-doctor/SKILL.md')
         ? '---\nname: react-doctor\ndescription: Scan React codebases\n---\n'
         : '',
     );
@@ -190,13 +196,13 @@ describe('listCodexSkillResources', () => {
 
   test('also scans {project}/.codex/skills (project-scoped Codex skills)', () => {
     existsSync.mockImplementation((p?: string) => {
-      const s = String(p);
+      const s = posix(p);
       if (s.endsWith('/.codex/skills')) return true; // both home and project roots
       if (s.endsWith('/proj-skill/SKILL.md')) return true;
       return false;
     });
     readdirSync.mockImplementation((p?: string) => {
-      const s = String(p);
+      const s = posix(p);
       // Only the project root has a skill; home root is empty.
       if (s === '/repo/.codex/skills') {
         return [{ name: 'proj-skill', isDirectory: () => true, isSymbolicLink: () => false }];
@@ -204,7 +210,7 @@ describe('listCodexSkillResources', () => {
       return [];
     });
     readFileSync.mockImplementation((p?: string) =>
-      String(p).endsWith('/proj-skill/SKILL.md')
+      posix(p).endsWith('/proj-skill/SKILL.md')
         ? '---\nname: proj-skill\ndescription: Project Codex skill\n---\n'
         : '',
     );
@@ -221,19 +227,19 @@ describe('listCodexSkillResources', () => {
 
   test('also scans {project}/.agents/skills (project-scoped Codex skills)', () => {
     existsSync.mockImplementation((p?: string) => {
-      const s = String(p);
+      const s = posix(p);
       if (s === '/repo/.agents/skills') return true;
       if (s.endsWith('/repo-skill/SKILL.md')) return true;
       return false;
     });
     readdirSync.mockImplementation((p?: string) => {
-      if (p === '/repo/.agents/skills') {
+      if (posix(p) === '/repo/.agents/skills') {
         return [{ name: 'repo-skill', isDirectory: () => true, isSymbolicLink: () => false }];
       }
       return [];
     });
     readFileSync.mockImplementation((p?: string) =>
-      String(p).endsWith('/repo-skill/SKILL.md')
+      posix(p).endsWith('/repo-skill/SKILL.md')
         ? '---\nname: repo-skill\ndescription: Repo Codex skill\n---\n'
         : '',
     );

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, mock } from 'bun:test';
 import { EventEmitter } from 'events';
 import { homedir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
 
 import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from '@funny/test-kit';
 
@@ -33,6 +33,10 @@ let instance = 0;
 function loadProviderSetup(): Promise<typeof import('../../services/provider-setup.js')> {
   return import(`../../services/provider-setup.js?fresh=${++instance}`);
 }
+
+// The runner builds these with path.join, so they use the platform's separator.
+const installRoot = join('/tmp/provider-setup-test', 'provider-tools');
+const binDir = join(installRoot, 'node_modules', '.bin');
 
 describe('provider setup', () => {
   beforeEach(() => {
@@ -134,9 +138,8 @@ describe('provider setup', () => {
       claudeConfigDir: "/profiles/team's $(touch unwanted)",
     });
     const escaped = process.platform === 'win32' ? "''" : "'\"'\"'";
-    expect(status.loginCommand).toContain(
-      `CLAUDE_CONFIG_DIR='/profiles/team${escaped}s $(touch unwanted)'`,
-    );
+    const configDir = resolve("/profiles/team's $(touch unwanted)").replaceAll("'", escaped);
+    expect(status.loginCommand).toContain(`CLAUDE_CONFIG_DIR='${configDir}'`);
   });
 
   it('preserves default auth and does not apply Claude profiles to other providers', async () => {
@@ -171,9 +174,7 @@ describe('provider setup', () => {
     mocks.bundled.mockReturnValue('/sdk/bin/codex.js');
     const { activateProviderTools } = await loadProviderSetup();
     activateProviderTools();
-    expect(process.env.CODEX_BINARY_PATH).toBe(
-      '/tmp/provider-setup-test/provider-tools/node_modules/.bin/codex',
-    );
+    expect(process.env.CODEX_BINARY_PATH).toBe(join(binDir, 'codex'));
   });
 
   it('requires Pi setup without credentials and provides login instructions after installation', async () => {
@@ -235,13 +236,7 @@ describe('provider setup', () => {
     expect(startProviderInstall('claude')).toBe(true);
     expect(mocks.spawn).toHaveBeenLastCalledWith(
       process.execPath,
-      [
-        'add',
-        '--cwd',
-        '/tmp/provider-setup-test/provider-tools',
-        '--trust',
-        '@anthropic-ai/claude-code',
-      ],
+      ['add', '--cwd', installRoot, '--trust', '@anthropic-ai/claude-code'],
       expect.objectContaining({ shell: false }),
     );
     child.emit('close', 1);
@@ -254,10 +249,7 @@ describe('provider setup', () => {
     const { startProviderInstall, providerSetupStatus } = await loadProviderSetup();
     expect(startProviderInstall('gemini')).toBe(true);
     mocks.which.mockImplementation((command, options) =>
-      command === 'gemini' &&
-      options?.PATH?.startsWith('/tmp/provider-setup-test/provider-tools/node_modules/.bin')
-        ? '/tmp/provider-setup-test/provider-tools/node_modules/.bin/gemini'
-        : null,
+      command === 'gemini' && options?.PATH?.startsWith(binDir) ? join(binDir, 'gemini') : null,
     );
     child.emit('close', 0);
     expect((await providerSetupStatus('gemini')).state).toBe('installed');

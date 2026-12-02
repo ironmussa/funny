@@ -11,7 +11,7 @@
  */
 
 import { accessSync, constants as fsConstants, existsSync } from 'fs';
-import { delimiter as pathDelimiter, join as pathJoin } from 'path';
+import { delimiter as pathDelimiter, extname, join as pathJoin } from 'path';
 
 import type { AgentProvider } from '@funny/shared';
 import { resolveSpawnCommand, type SpawnConfig } from '@funny/shared/provider-manifest';
@@ -141,7 +141,12 @@ function commandOnPath(command: string): boolean {
   const cached = pathResolveCache.get(command);
   if (cached !== undefined) return cached;
   const win = process.platform === 'win32';
-  const exts = win ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';') : [''];
+  const pathExts = win
+    ? (process.env.PATHEXT ?? '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean)
+    : [];
+  // A command that already names its extension (`C:\bun\bun.exe`) is tried as is.
+  const named = pathExts.some((ext) => ext.toLowerCase() === extname(command).toLowerCase());
+  const exts = win ? (named ? [''] : pathExts) : [''];
   const hasSep = command.includes('/') || (win && command.includes('\\'));
   const bases = hasSep
     ? [command]

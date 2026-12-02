@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { sep } from 'node:path';
 
 const h = (() => ({ readdir: vi.fn() }))();
 mock.module('fs/promises', () => ({ readdir: h.readdir }));
@@ -25,7 +26,9 @@ describe('walkDirectoryTree concurrency', () => {
   test('bounds reads across simultaneous nested walks and releases failed reads', async () => {
     let active = 0;
     let peak = 0;
-    h.readdir.mockImplementation(async (dir: string) => {
+    h.readdir.mockImplementation(async (rawDir: string) => {
+      // The walk joins paths with the platform's separator; match them in '/' form.
+      const dir = rawDir.replaceAll(sep, '/');
       active++;
       peak = Math.max(peak, active);
       try {

@@ -1,4 +1,5 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
+import { join, sep } from 'node:path';
 
 import { mocked, waitFor } from '@funny/test-kit';
 
@@ -128,7 +129,7 @@ mock.module('@funny/core/git', () => ({
   git: mocks.git,
   findWorktreeForBranch: mocks.findWorktreeForBranch,
   isRegisteredWorktreePath: mocks.isRegisteredWorktreePath,
-  isContainedPath: (base: string, full: string) => full.startsWith(`${base}/`),
+  isContainedPath: (base: string, full: string) => full.startsWith(join(base) + sep),
 }));
 
 mock.module('@funny/core/ports', () => ({
@@ -285,8 +286,8 @@ describe('createIdleThread', () => {
       expect.objectContaining({ content: manifest }),
     );
     // Only the containment-checked paths are stat'ed for the chip type.
-    expect(mocks.stat).not.toHaveBeenCalledWith('/projects/outside.ts');
-    expect(mocks.stat).toHaveBeenCalledWith('/projects/my-app/docs');
+    expect(mocks.stat).not.toHaveBeenCalledWith(join('/projects', 'outside.ts'));
+    expect(mocks.stat).toHaveBeenCalledWith(join('/projects/my-app', 'docs'));
   });
 
   test('uses a client-chosen id, branch suffix included', async () => {

@@ -77,11 +77,15 @@ describe('runner-credentials', () => {
     clearRunnerCredentials(dir); // no throw
   });
 
-  test('credentials file is written with owner-only permissions (0600)', () => {
-    saveRunnerCredentials({ serverUrl: SERVER, runnerId: 'r1', token: 'runner_abc' }, dir);
-    const mode = statSync(join(dir, 'runner-credentials.json')).mode & 0o777;
-    expect(mode).toBe(0o600);
-  });
+  // Windows has no POSIX mode bits.
+  test.skipIf(process.platform === 'win32')(
+    'credentials file is written with owner-only permissions (0600)',
+    () => {
+      saveRunnerCredentials({ serverUrl: SERVER, runnerId: 'r1', token: 'runner_abc' }, dir);
+      const mode = statSync(join(dir, 'runner-credentials.json')).mode & 0o777;
+      expect(mode).toBe(0o600);
+    },
+  );
 
   test('stored file is human-readable JSON (operators can inspect/delete it)', () => {
     saveRunnerCredentials({ serverUrl: SERVER, runnerId: 'r1', token: 'runner_abc' }, dir);

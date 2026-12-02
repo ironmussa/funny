@@ -12,7 +12,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { homedir } from 'os';
 import { resolve } from 'path';
 
-import { mocked } from '@funny/test-kit';
+import { canCreateSymlinks, mocked } from '@funny/test-kit';
 
 // Mock $HOME so the picker scope check operates against a sandboxed dir
 // where we can plant symlinks at will. Compute the path inline inside the
@@ -36,11 +36,17 @@ mock.module('../../services/service-registry.js', () => ({
 
 import { isPathWithin, requirePickerPath, requireProjectPath } from '../../utils/path-scope.js';
 
+// On Windows the picker scope is any drive path outside the Windows system
+// dirs (path-scope.ts), so the POSIX $HOME / system-dir rules do not apply.
+const posixPickerScope = process.platform !== 'win32';
+
 beforeAll(() => {
   mkdirSync(FAKE_HOME, { recursive: true });
   mkdirSync(resolve(FAKE_HOME, 'proj'), { recursive: true });
   writeFileSync(resolve(FAKE_HOME, 'proj', 'README.md'), 'hello');
 
+  // Windows refuses symlinks without Developer Mode; the symlink cases skip there.
+  if (!canCreateSymlinks()) return;
   // Create symlinks pointing OUTSIDE $HOME — these are the attack vectors.
   symlinkSync('/etc', resolve(FAKE_HOME, 'sneaky-etc'));
   // Symlink inside the project that escapes to /etc.
@@ -64,18 +70,21 @@ describe('requirePickerPath — symlink escape (security HI-2)', () => {
     expect(await requirePickerPath('/root/projects/new-repo')).toBeNull();
   });
 
-  test('keeps root credentials and system paths blocked in containers', async () => {
-    mocked(homedir).mockReturnValue('/root');
-    for (const path of ['/root/.ssh', '/root/.aws/config', '/etc', '/var']) {
-      expect((await requirePickerPath(path))?.status).toBe(403);
-    }
-  });
+  test.skipIf(!posixPickerScope)(
+    'keeps root credentials and system paths blocked in containers',
+    async () => {
+      mocked(homedir).mockReturnValue('/root');
+      for (const path of ['/root/.ssh', '/root/.aws/config', '/etc', '/var']) {
+        expect((await requirePickerPath(path))?.status).toBe(403);
+      }
+    },
+  );
 
-  test('denies root home for a different user', async () => {
+  test.skipIf(!posixPickerScope)('denies root home for a different user', async () => {
     expect((await requirePickerPath('/root'))?.status).toBe(403);
   });
 
-  test('rejects a $HOME symlink whose realpath is /etc', async () => {
+  test.skipIf(!canCreateSymlinks())('rejects a $HOME symlink whose realpath is /etc', async () => {
     const res = await requirePickerPath(resolve(FAKE_HOME, 'sneaky-etc'));
     expect(res).not.toBeNull();
     expect(res?.status).toBe(403);
@@ -86,7 +95,7 @@ describe('requirePickerPath — symlink escape (security HI-2)', () => {
     expect(res).toBeNull();
   });
 
-  test('rejects literal /etc', async () => {
+  test.skipIf(!posixPickerScope)('rejects literal /etc', async () => {
     const res = await requirePickerPath('/etc');
     expect(res).not.toBeNull();
     expect(res?.status).toBe(403);
@@ -100,11 +109,14 @@ describe('requirePickerPath — symlink escape (security HI-2)', () => {
 });
 
 describe('requireProjectPath — symlink escape (security HI-2)', () => {
-  test('rejects a symlink inside the project that escapes to /etc', async () => {
-    const res = await requireProjectPath(resolve(FAKE_HOME, 'proj', 'sneaky-etc'), 'user-1');
-    expect(res).not.toBeNull();
-    expect(res?.status).toBe(403);
-  });
+  test.skipIf(!canCreateSymlinks())(
+    'rejects a symlink inside the project that escapes to /etc',
+    async () => {
+      const res = await requireProjectPath(resolve(FAKE_HOME, 'proj', 'sneaky-etc'), 'user-1');
+      expect(res).not.toBeNull();
+      expect(res?.status).toBe(403);
+    },
+  );
 
   test('allows a real path inside the project', async () => {
     const res = await requireProjectPath(resolve(FAKE_HOME, 'proj', 'README.md'), 'user-1');

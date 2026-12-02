@@ -376,7 +376,9 @@ export const ToolRail = memo(function ToolRail({
       aria-label="Tools"
       data-testid="tool-rail"
       className={cn(
-        'right-panel-surface bg-sidebar border-border flex w-10 shrink-0 flex-col items-center gap-1 border-l py-2',
+        // `relative z-10`: the open right pane (dockview, absolutely placed)
+        // reaches the rail's edge and painted over its left border.
+        'tool-rail right-panel-surface bg-sidebar border-border relative z-10 flex w-10 shrink-0 flex-col items-center gap-1 border-l py-2',
         className,
       )}
     >

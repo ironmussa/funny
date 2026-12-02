@@ -1085,6 +1085,13 @@ mark.md-search-match[data-active='true'] {
     --sidebar-selected: 0 0% 17%;
   }
 
+  /* The window's border color is barely above the raised right surface, so
+     the tool rail's left edge vanished against the review pane: a step
+     brighter keeps the rail apart from it. */
+  .theme-minimal .tool-rail {
+    border-left-color: hsl(0 0% 22%);
+  }
+
   /* The right pane's dockview group (its tab strip) takes the same surface. The
      dockview variables are resolved where they are declared, so they are set
      here rather than through `--background`. */

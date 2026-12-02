@@ -133,7 +133,7 @@ function DisconnectedBrowser() {
       data-testid="browser-panel-disconnected"
       className="bg-background/90 text-muted-foreground absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-sm"
     >
-      <div>Browser session disconnected.</div>
+      <div>{sessionError ? 'The browser failed.' : 'Browser session disconnected.'}</div>
       {sessionError && (
         <pre
           data-testid="browser-panel-session-error"

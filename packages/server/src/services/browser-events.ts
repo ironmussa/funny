@@ -440,6 +440,7 @@ const BROWSER_SESSION_MAPPERS = new Map<string, BrowserSessionMapper>([
           value: {
             reason: String(data.reason ?? 'closed'),
             closeId: isString(data.closeId) ? data.closeId : undefined,
+            message: isString(data.message) ? data.message : undefined,
           },
         },
         { priority: 100 },

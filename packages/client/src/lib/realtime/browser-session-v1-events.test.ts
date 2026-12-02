@@ -115,6 +115,14 @@ describe('browserSessionEventFromV1', () => {
       { case: 'close', value: { reason: 'user', closeId: 'c-1' } },
       { type: 'browser-session:closed', data: { sessionId: 's1', reason: 'user', closeId: 'c-1' } },
     ],
+    [
+      'close with the error that caused it',
+      { case: 'close', value: { reason: 'error', message: 'No Chromium binary found' } },
+      {
+        type: 'browser-session:closed',
+        data: { sessionId: 's1', reason: 'error', message: 'No Chromium binary found' },
+      },
+    ],
   ] as const)('%s', (_name, payload, expected) => {
     expect(browserSessionEventFromV1(wire(payload as BrowserSessionMessage['payload']))).toEqual(
       expected,

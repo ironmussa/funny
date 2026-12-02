@@ -135,9 +135,14 @@ export function profileDirFor(userId: string): string {
  * integrated terminal — that path is invisible to the runner outside the
  * sandbox.
  *
- * Fallback strategy: scan `$PLAYWRIGHT_BROWSERS_PATH || ~/.cache/ms-playwright/`
- * for `chromium-N` subdirs (then a `chrome-linux64/chrome` inside) and return
- * the newest one that actually exists.
+ * Second common case: Playwright was upgraded and expects a newer
+ * `chromium-N` revision than the one installed. The older revision still works.
+ *
+ * Fallback strategy: scan the browsers directory Playwright reported, then
+ * `$PLAYWRIGHT_BROWSERS_PATH`, then the platform's default cache
+ * (`%LOCALAPPDATA%\ms-playwright`, `~/Library/Caches/ms-playwright`,
+ * `~/.cache/ms-playwright`) for `chromium-N` subdirs and return the newest
+ * binary that actually exists.
  */
 export async function resolveChromiumBinary(): Promise<string> {
   const { chromium } = await import('playwright');
@@ -149,38 +154,115 @@ export async function resolveChromiumBinary(): Promise<string> {
     reported,
   });
 
-  const root = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), '.cache', 'ms-playwright');
-  try {
-    const entries = await readdir(root);
+  const roots = playwrightBrowserRoots(reported, process.env, process.platform, homedir());
+  const found = await findInstalledChromium(roots, reported);
+  if (found) {
+    log.warn('Using an installed Chromium other than the one Playwright expects', {
+      namespace: NS,
+      reported,
+      found,
+    });
+    return found;
+  }
+
+  throw new Error(chromiumMissingMessage(process.platform, reported, roots));
+}
+
+/** What the user sees when no Chromium is installed: what was looked for, where, and the fix. */
+export function chromiumMissingMessage(
+  platform: NodeJS.Platform,
+  reported: string | undefined,
+  roots: string[],
+): string {
+  // Linux also needs Chromium's shared libraries; Playwright installs them with --with-deps.
+  const install =
+    platform === 'linux'
+      ? 'bunx playwright install --with-deps chromium'
+      : 'bunx playwright install chromium';
+  return [
+    'browser-unavailable: Chromium is not installed on the runner.',
+    `Fix: run \`${install}\` on the runner machine, then press Reconnect.`,
+    'Or set PLAYWRIGHT_BROWSERS_PATH to a folder that contains a chromium-N folder.',
+    reported ? `Expected: ${reported}` : null,
+    `Searched: ${roots.join(', ')}`,
+  ]
+    .filter((line): line is string => line !== null)
+    .join('\n');
+}
+
+/** Where Playwright may keep its browsers, most specific first, without duplicates. */
+export function playwrightBrowserRoots(
+  reported: string | undefined,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  home: string,
+): string[] {
+  const roots: string[] = [];
+  // `<root>/chromium-N/<platform dir>/<binary...>`: the root is the parent of `chromium-N`.
+  const fromReported = reported ? browsersRootOf(reported) : null;
+  if (fromReported) roots.push(fromReported);
+  if (env.PLAYWRIGHT_BROWSERS_PATH) roots.push(env.PLAYWRIGHT_BROWSERS_PATH);
+  if (platform === 'win32') {
+    roots.push(join(env.LOCALAPPDATA || join(home, 'AppData', 'Local'), 'ms-playwright'));
+  } else if (platform === 'darwin') {
+    roots.push(join(home, 'Library', 'Caches', 'ms-playwright'));
+  } else {
+    roots.push(join(env.XDG_CACHE_HOME || join(home, '.cache'), 'ms-playwright'));
+  }
+  return [...new Set(roots)];
+}
+
+function browsersRootOf(executable: string): string | null {
+  const parts = executable.split(/[\\/]/);
+  const idx = parts.findIndex((p) => /^chromium-\d+$/.test(p));
+  if (idx <= 0) return null;
+  return parts.slice(0, idx).join(executable.includes('\\') ? '\\' : '/');
+}
+
+/** Binary paths inside `chromium-N/`, the reported layout first. */
+function chromiumSubpaths(reported: string | undefined): string[] {
+  const known = [
+    'chrome-win64/chrome.exe',
+    'chrome-win/chrome.exe',
+    'chrome-linux64/chrome',
+    'chrome-linux/chrome',
+    'chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium',
+    'chrome-mac-x64/Chromium.app/Contents/MacOS/Chromium',
+    'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
+  ];
+  if (!reported) return known;
+  const parts = reported.split(/[\\/]/);
+  const idx = parts.findIndex((p) => /^chromium-\d+$/.test(p));
+  const tail = idx >= 0 ? parts.slice(idx + 1).join('/') : '';
+  return tail ? [...new Set([tail, ...known])] : known;
+}
+
+/** Newest `chromium-N` binary that exists under any of `roots`, or null. */
+export async function findInstalledChromium(
+  roots: string[],
+  reported?: string,
+): Promise<string | null> {
+  const subpaths = chromiumSubpaths(reported);
+  for (const root of roots) {
+    let entries: string[];
+    try {
+      entries = await readdir(root);
+    } catch {
+      continue;
+    }
     const chromiumDirs = entries
-      .filter((e) => e.startsWith('chromium-'))
-      .map((e) => ({
-        dir: e,
-        version: Number.parseInt(e.replace('chromium-', ''), 10) || 0,
-      }))
+      .filter((e) => /^chromium-\d+$/.test(e))
+      .map((dir) => ({ dir, version: Number.parseInt(dir.slice('chromium-'.length), 10) }))
       .sort((a, b) => b.version - a.version);
 
     for (const { dir } of chromiumDirs) {
-      for (const subpath of [
-        'chrome-linux64/chrome',
-        'chrome-linux/chrome',
-        'chrome-mac/Chromium.app/Contents/MacOS/Chromium',
-      ]) {
+      for (const subpath of subpaths) {
         const candidate = join(root, dir, subpath);
         if (existsSync(candidate)) return candidate;
       }
     }
-  } catch (err) {
-    log.error('Could not scan for Chromium binaries', {
-      namespace: NS,
-      root,
-      error: String(err),
-    });
   }
-
-  throw new Error(
-    `browser-unavailable: No Chromium binary found. Run \`bunx playwright install chromium\` or set PLAYWRIGHT_BROWSERS_PATH to a directory containing chromium-N/chrome-linux64/chrome. Searched: ${root}`,
-  );
+  return null;
 }
 
 const userAgentCache = new Map<string, string | null>();

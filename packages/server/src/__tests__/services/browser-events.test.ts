@@ -125,6 +125,28 @@ describe('browser-events Socket.IO delivery', () => {
     });
   });
 
+  test('a closed event carries the error that closed it', () => {
+    const sink = new FakeBrowserEventSink();
+    setBrowserEventSink(sink);
+    relayToUser('alice', {
+      type: 'browser-session:closed',
+      threadId: '',
+      data: { sessionId: 'browser-1', reason: 'error', message: 'No Chromium binary found' },
+    });
+
+    expect(sink.publications[0]?.browserV1Interactive).toMatchObject({
+      payload: {
+        case: 'browserSession',
+        value: {
+          payload: {
+            case: 'close',
+            value: { reason: 'error', message: 'No Chromium binary found' },
+          },
+        },
+      },
+    });
+  });
+
   test('moves browser frames to bounded principal-scoped HTTP references', () => {
     const sink = new FakeBrowserEventSink();
     setBrowserEventSink(sink);

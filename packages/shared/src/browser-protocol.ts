@@ -15,7 +15,7 @@ import type { SocketIoArgument } from './socket-events.js';
 export const BROWSER_V1_PROTOCOL_MAJOR = 1;
 export const BROWSER_V1_PROTOCOL_MINOR = 0;
 export const BROWSER_V1_SCHEMA_FINGERPRINT =
-  'browser.v1:sha256:3d8f7a82ae70f4394454d9f11a715b06cf76582e84e36f57ac5cf318355d0336';
+  'browser.v1:sha256:76d1b9f61c253ec7ccc3d61f57817838a3fcae74951caf21d33e4e1eb43766cb';
 
 export const BROWSER_V1_CARRIER_EVENTS = {
   negotiate: 'browser:v1:negotiate',

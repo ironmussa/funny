@@ -214,6 +214,7 @@ export function browserSessionEventFromV1(
           sessionId,
           reason: payload.value.reason,
           closeId: payload.value.closeId || undefined,
+          message: payload.value.message || undefined,
         },
       };
     case 'console':

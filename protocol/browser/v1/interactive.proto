@@ -227,6 +227,9 @@ message BrowserSessionClose {
   // it, so the client can tell its own close's answer from any other close of
   // the same (per-thread) session.
   optional string close_id = 2;
+  // What went wrong, for a `reason` of `error` (e.g. Chromium could not
+  // start on the runner). Shown to the user as is.
+  optional string message = 3;
 }
 
 message BrowserSessionResult {

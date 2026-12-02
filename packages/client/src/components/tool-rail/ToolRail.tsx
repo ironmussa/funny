@@ -376,7 +376,7 @@ export const ToolRail = memo(function ToolRail({
       aria-label="Tools"
       data-testid="tool-rail"
       className={cn(
-        'bg-sidebar border-border flex w-10 shrink-0 flex-col items-center gap-1 border-l py-2',
+        'right-panel-surface bg-sidebar border-border flex w-10 shrink-0 flex-col items-center gap-1 border-l py-2',
         className,
       )}
     >

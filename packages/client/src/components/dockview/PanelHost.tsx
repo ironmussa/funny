@@ -1,6 +1,9 @@
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { useCallback } from 'react';
 
+import { isRightPanelId } from '@/lib/dockview-right-panels';
+import { cn } from '@/lib/utils';
+
 /** Empty DOM host a dockview panel renders; the panel's React subtree is
  *  portaled into it by the layout. */
 export function PanelHost({
@@ -11,7 +14,16 @@ export function PanelHost({
   onMount: (id: string, el: HTMLElement | null) => void;
 }) {
   const ref = useCallback((el: HTMLDivElement | null) => onMount(id, el), [id, onMount]);
-  return <div ref={ref} className="h-full w-full overflow-hidden" />;
+  // The right pane paints its own surface (`.right-panel-surface`, set per theme).
+  return (
+    <div
+      ref={ref}
+      className={cn(
+        'h-full w-full overflow-hidden',
+        isRightPanelId(id) && 'right-panel-surface bg-background',
+      )}
+    />
+  );
 }
 
 /** Tab renderer for right-pane tabs — title only, no close button. */

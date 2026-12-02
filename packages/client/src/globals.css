@@ -1069,6 +1069,34 @@ mark.md-search-match[data-active='true'] {
     --thread-dot-interrupted: hsl(var(--status-interrupted));
 
     --powerline-variant: plain;
+
+    /* The right side (review pane and the tool rail) sits a step ABOVE the
+       window's surface, so it reads apart from the thread grid. */
+    --right-panel-background: 240 3% 11%;
+  }
+
+  /* Inside the right side, its surface is the background, and hover / selected
+     rows move one step above it so they still show. */
+  .theme-minimal .right-panel-surface {
+    --background: var(--right-panel-background);
+    --sidebar-background: var(--right-panel-background);
+    --accent: 0 0% 15%;
+    --sidebar-accent: 0 0% 14.5%;
+    --sidebar-selected: 0 0% 17%;
+  }
+
+  /* The right pane's dockview group (its tab strip) takes the same surface. The
+     dockview variables are resolved where they are declared, so they are set
+     here rather than through `--background`. */
+  .theme-minimal
+    .dockview-theme-funny
+    .dv-groupview:has(.dv-funny-right-tab, .right-panel-surface) {
+    --dv-group-view-background-color: hsl(var(--right-panel-background));
+    --dv-tabs-and-actions-container-background-color: hsl(var(--right-panel-background));
+    --dv-activegroup-visiblepanel-tab-background-color: hsl(var(--right-panel-background));
+    --dv-activegroup-hiddenpanel-tab-background-color: hsl(var(--right-panel-background));
+    --dv-inactivegroup-visiblepanel-tab-background-color: hsl(var(--right-panel-background));
+    --dv-inactivegroup-hiddenpanel-tab-background-color: hsl(var(--right-panel-background));
   }
 
   /* Status glyphs (`StatusGlyph` in ThreadStatusPin.tsx): a status with a dot

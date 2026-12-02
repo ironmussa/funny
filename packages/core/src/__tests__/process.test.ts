@@ -27,6 +27,17 @@ describe('buildProcessEnv', () => {
     const env = buildProcessEnv(undefined, { PATH: '/usr/bin:/custom:/bin' }, 'linux');
     expect(env.PATH?.split(':')).toEqual(['/usr/bin', '/custom', '/bin', '/usr/local/bin']);
   });
+
+  test('never lets git or Git Credential Manager ask for credentials', () => {
+    const env = buildProcessEnv(undefined, { GCM_INTERACTIVE: 'always' }, 'win32');
+    expect(env.GIT_TERMINAL_PROMPT).toBe('0');
+    expect(env.GCM_INTERACTIVE).toBe('never');
+  });
+
+  test('a caller override still wins over the non-interactive defaults', () => {
+    const env = buildProcessEnv({ GIT_TERMINAL_PROMPT: '1' }, {}, 'linux');
+    expect(env.GIT_TERMINAL_PROMPT).toBe('1');
+  });
 });
 
 describe('ProcessExecutionError', () => {

@@ -18,6 +18,18 @@ export interface EnvOverrides {
 }
 
 /**
+ * Git runs headless on the runner: it must fail instead of asking for
+ * credentials. `GIT_TERMINAL_PROMPT` stops git's own prompt; `GCM_INTERACTIVE`
+ * stops Git Credential Manager's windows (on Windows its account picker opened
+ * on the user's desktop during background fetches). Stored credentials are
+ * still used. A caller's override wins.
+ */
+const NON_INTERACTIVE_GIT_ENV: Readonly<EnvOverrides> = {
+  GIT_TERMINAL_PROMPT: '0',
+  GCM_INTERACTIVE: 'never',
+};
+
+/**
  * Service managers and desktop launchers can provide a reduced PATH that omits
  * the system Git installation. Keep the inherited environment, but make the
  * standard POSIX command locations available to every Git subprocess. The
@@ -29,7 +41,7 @@ export function buildProcessEnv(
   inherited: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
 ): NodeJS.ProcessEnv {
-  const env = { ...scrubSensitiveEnv(inherited), ...overrides };
+  const env = { ...scrubSensitiveEnv(inherited), ...NON_INTERACTIVE_GIT_ENV, ...overrides };
   if (platform !== 'win32') {
     const paths = (env.PATH ?? '').split(delimiter).filter(Boolean);
     for (const systemPath of POSIX_SYSTEM_PATHS) {

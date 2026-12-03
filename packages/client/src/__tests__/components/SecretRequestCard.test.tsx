@@ -37,7 +37,8 @@ mock.module('react-i18next', () => ({
   }),
 }));
 
-import { SecretRequestCard, secretRequestIdOf } from '@/components/tool-cards/SecretRequestCard';
+import { secretRequestIdOf } from '@/components/tool-cards/secret-request-output';
+import { SecretRequestCard } from '@/components/tool-cards/SecretRequestCard';
 
 const OUTPUT = JSON.stringify({
   content: [{ type: 'text', text: 'secret_request: req-1\nAsked the user for STRIPE_KEY.' }],

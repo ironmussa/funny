@@ -47,7 +47,8 @@ export function secretToolDefinition(
     description:
       'Ask the user for a secret (API key, token, password) through a private card in ' +
       'this thread; the value never appears in the chat or reaches you as text. Returns ' +
-      'at once: the outcome arrives later as a message. `delivery: "secret"` saves it ' +
+      'at once: the outcome arrives later as a message, so end your turn if you cannot ' +
+      'go on without it. `delivery: "secret"` saves it ' +
       'as a project secret, in your environment as $NAME from that message on (needs a ' +
       'project). `delivery: "file"` writes it to "$FUNNY_SECRET_FILES_DIR/<id>" for 24 ' +
       'hours, for one-off commands: use it as "$(cat "$FUNNY_SECRET_FILES_DIR/<id>")" ' +
@@ -117,7 +118,10 @@ function answerOf(response: any): AgentToolResult {
       `${SECRET_REQUEST_LINE} ${String(response.id)}`,
       `Asked the user for ${String(response.name)} on a private card in this thread. ` +
         'Nothing is answered yet: you will get a message when they answer, decline, or ' +
-        'the request expires in 30 minutes. Do not ask for it in the chat meanwhile.',
+        'the request expires in 30 minutes. Do not ask for it in the chat meanwhile. ' +
+        'If you need it to continue, end your turn now: the value cannot reach this ' +
+        'run, only the one that answer starts. Otherwise go on with work that does ' +
+        'not need it.',
     ].join('\n'),
   );
 }

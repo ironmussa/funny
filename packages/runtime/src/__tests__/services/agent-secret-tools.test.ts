@@ -47,6 +47,7 @@ describe('funny_request_secret', () => {
     const text = (result.content[0] as { text: string }).text;
     expect(text).toContain('secret_request: req-1');
     expect(text).toContain('Do not ask for it in the chat');
+    expect(text).toContain('If you need it to continue, end your turn now');
   });
 
   test('a refusal is an error the agent reads', async () => {

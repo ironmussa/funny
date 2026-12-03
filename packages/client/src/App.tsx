@@ -1,5 +1,6 @@
 import {
   lazy,
+  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -10,7 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { AppSidebar as GlobalSidebar } from '@/components/app-sidebar/AppSidebar';
 import { BoardOverlay, LEFT_PANEL_PROPS } from '@/components/BoardOverlay';
@@ -24,6 +25,7 @@ import {
 import type { RightTabSpec, SideDockSpec } from '@/components/dockview/types';
 import { DockviewLayout } from '@/components/DockviewLayout';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { FullScreenViewContent } from '@/components/FullScreenViewContent';
 import { OverlayDialogs } from '@/components/OverlayDialogs';
 import { ReviewPaneStateProvider } from '@/components/review-pane/ReviewPaneStateContext';
 import { RunnerOnboardingBanner } from '@/components/RunnerOnboardingBanner';
@@ -35,7 +37,6 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { loadTemplates } from '@/data/templates/loaders';
-import { parseRoute } from '@/hooks/route-parser';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useActiveView } from '@/hooks/use-active-view';
 import { useAppScrollLock } from '@/hooks/use-app-scroll-lock';
@@ -55,6 +56,7 @@ import { useWS } from '@/hooks/use-ws';
 import { effectiveThreadId, isRightPaneVisible } from '@/lib/grid-right-pane';
 import { canDoGitOps } from '@/lib/thread-variant';
 import {
+  type DockId,
   REVIEW_TAB_GROUPS,
   type RightPanelId,
   isReviewGroupPanel,
@@ -69,7 +71,6 @@ import {
   showsNavigator,
 } from '@/lib/views/registry';
 import { loadInstalledVisualizers } from '@/lib/visualizer-loader';
-import { preloadAllThreadsView } from '@/platform/shortcut-target-preloads';
 import { preloadThreadView } from '@/platform/thread-view-loader';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
@@ -139,7 +140,6 @@ function SidebarPlaceholder() {
 }
 
 // Lazy-load conditional views (bundle-conditional / bundle-dynamic-imports)
-const AllThreadsView = lazy(preloadAllThreadsView);
 const reviewPaneImport = () =>
   import('@/components/ReviewPane').then((m) => ({ default: m.ReviewPane }));
 const ReviewPane = lazy(reviewPaneImport);
@@ -168,9 +168,6 @@ const ActionsPanel = lazy(() =>
 const IssuesPanel = lazy(() =>
   import('@/components/review-pane/panels/ChangesPanel').then((m) => ({ default: m.IssuesPanel })),
 );
-const TestRunnerPane = lazy(() =>
-  import('@/components/TestRunnerPane').then((m) => ({ default: m.TestRunnerPane })),
-);
 const ActivityPane = lazy(() =>
   import('@/components/ActivityPane').then((m) => ({ default: m.ActivityPane })),
 );
@@ -188,20 +185,8 @@ const FactoryLanesPane = lazy(() =>
     default: m.FactoryLanesPane,
   })),
 );
-const SettingsDetailView = lazy(() =>
-  import('@/components/SettingsDetailView').then((m) => ({ default: m.SettingsDetailView })),
-);
-const GeneralSettingsView = lazy(() =>
-  import('@/components/GeneralSettingsView').then((m) => ({ default: m.GeneralSettingsView })),
-);
 const AutomationInboxView = lazy(() =>
   import('@/components/AutomationInboxView').then((m) => ({ default: m.AutomationInboxView })),
-);
-const AddProjectView = lazy(() =>
-  import('@/components/AddProjectView').then((m) => ({ default: m.AddProjectView })),
-);
-const AnalyticsView = lazy(() =>
-  import('@/components/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
 );
 const KanbanSidebarView = lazy(() =>
   import('@/components/KanbanSidebarView').then((m) => ({ default: m.KanbanSidebarView })),
@@ -209,16 +194,8 @@ const KanbanSidebarView = lazy(() =>
 const FactoryQueueView = lazy(() =>
   import('@/components/FactoryQueueView').then((m) => ({ default: m.FactoryQueueView })),
 );
-const WorkflowsView = lazy(() =>
-  import('@/components/WorkflowsSettings').then((m) => ({ default: m.WorkflowsView })),
-);
 const LiveColumnsView = lazy(() =>
   import('@/components/LiveColumnsView').then((m) => ({ default: m.LiveColumnsView })),
-);
-const ExternalClaudeSessionView = lazy(() =>
-  import('@/components/ExternalClaudeSessionView').then((m) => ({
-    default: m.ExternalClaudeSessionView,
-  })),
 );
 const BrowserPanel = lazy(() =>
   import('@/components/browser-panel/BrowserPanel').then((m) => ({ default: m.BrowserPanel })),
@@ -464,6 +441,122 @@ function SingleRightPanel({
   );
 }
 
+/** The tool docks a view hides: every one in a single view, else those it does not accept. */
+function hiddenDocks(viewDef: ViewDef) {
+  const hides = (dock: DockId) => viewDef.kind === 'single' || !viewAcceptsDock(viewDef, dock);
+  return {
+    hidesTerminal: hides('terminal'),
+    hidesBrowser: hides('browser'),
+    hidesDesktop: hides('desktop'),
+    hidesFiles: hides('files'),
+    hidesLanes: hides('lanes'),
+  };
+}
+
+/**
+ * The board drawn over the window: the active board view filling it, or the
+ * board beside a thread opened from it (`?left=<view>`), over the navigator only.
+ */
+function useBoardOverlay(activeView: ReturnType<typeof useActiveView>) {
+  const leftView = useLeftView();
+  const activeBoard = boardViewOf(activeView);
+  const boardFillingWindow = activeBoard && activeView.boardFillsWindow ? activeBoard : null;
+  const boardBeside =
+    activeBoard && !boardFillingWindow && leftView.view === activeBoard ? activeBoard : null;
+  return {
+    overlayBoard: boardFillingWindow ?? boardBeside,
+    boardFillingWindow,
+    boardCoversCenter: boardFillingWindow !== null,
+  };
+}
+
+/** The center: a single view over it, else the grid, else the open thread. */
+const CenterContent = memo(function CenterContent({
+  isFullScreenView,
+  gridOpen,
+  displayThreadId,
+  onPrimaryViewReady,
+  boardCoversCenter,
+}: {
+  isFullScreenView: boolean;
+  gridOpen: boolean;
+  displayThreadId: string | null;
+  onPrimaryViewReady: () => void;
+  boardCoversCenter: boolean;
+}) {
+  return (
+    <div className="relative flex h-full w-full">
+      <ErrorBoundary area="main-content">
+        {/* Overlay views — same priority cascade as before. Wrapped in its
+        own Suspense so a lazy overlay's first-load suspension does not
+        unmount the persistent ThreadView below. */}
+        {isFullScreenView && (
+          <Suspense>
+            <div className="absolute inset-0 z-10 flex">
+              <FullScreenViewContent />
+            </div>
+          </Suspense>
+        )}
+
+        {/* ThreadView stays mounted under any overlay so returning from
+        Settings/Analytics/etc. is instant (no message refetch / Monaco
+        / syntax-highlight re-render). Hidden via display:none when an
+        overlay is active. */}
+        {gridOpen && !isFullScreenView && (
+          <Suspense>
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <LiveColumnsView />
+            </div>
+          </Suspense>
+        )}
+        <Suspense>
+          <div
+            className={cn(
+              'flex min-h-0 min-w-0 flex-1',
+              (isFullScreenView || gridOpen) && 'hidden',
+            )}
+          >
+            <ThreadProvider threadId={displayThreadId}>
+              <ThreadView onReady={onPrimaryViewReady} covered={boardCoversCenter} />
+            </ThreadProvider>
+          </div>
+        </Suspense>
+      </ErrorBoundary>
+    </div>
+  );
+});
+
+/** The center panel: the runner banner over the thread panel. */
+function CenterPanel({
+  showsThreadHeader,
+  children,
+}: {
+  showsThreadHeader: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <SidebarInset {...centerPanelAttr} className="relative flex h-full flex-col overflow-hidden">
+      <ErrorBoundary area="runner-onboarding">
+        {/* The runner status arrives after the primary layout. Keep its banner
+      out of normal flow so it cannot resize the Dockview and cause CLS. */}
+        <div
+          className={cn(
+            'pointer-events-none absolute inset-x-0 z-20',
+            showsThreadHeader ? 'top-12' : 'top-0',
+          )}
+        >
+          <div className="pointer-events-auto">
+            <RunnerOnboardingBanner />
+          </div>
+        </div>
+      </ErrorBoundary>
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <ThreadPanel showHeader={showsThreadHeader}>{children}</ThreadPanel>
+      </div>
+    </SidebarInset>
+  );
+}
+
 export function App() {
   useAppScrollLock();
 
@@ -475,14 +568,7 @@ export function App() {
   const reviewPaneOpen = useUIStore(selectRightPaneOpen);
   const reviewPaneWidth = useUIStore((s) => s.reviewPaneWidth);
   const rightPaneTab = useUIStore(selectRightPanel);
-  const settingsOpen = useUIStore((s) => s.settingsOpen);
-  const generalSettingsOpen = useUIStore((s) => s.generalSettingsOpen);
-  const allThreadsProjectId = useUIStore((s) => s.allThreadsProjectId);
-  const automationInboxOpen = useUIStore((s) => s.automationInboxOpen);
-  const addProjectOpen = useUIStore((s) => s.addProjectOpen);
-  const analyticsOpen = useUIStore((s) => s.analyticsOpen);
   const liveColumnsOpen = useGridOpen();
-  const testRunnerOpen = useUIStore((s) => s.testRunnerOpen);
   // App-wide thread context is anchored to the URL (route-driven). The chat
   // pane uses the deferred displayThreadId below for INP; everything else
   // (header, review pane) reads this immediate, URL-derived id.
@@ -496,24 +582,12 @@ export function App() {
   const activeThreadCanShowGit = useRightPaneCanShowGit(liveColumnsOpen, gridSelectedThreadId);
   const hasSelectedProject = useProjectStore((s) => s.selectedProjectId != null);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const parsedRoute = useMemo(() => parseRoute(pathname), [pathname]);
-  const externalClaudeSessionId = parsedRoute.externalClaudeSessionId;
-  const workflowsProjectId = parsedRoute.workflowsProjectId;
 
   // --- Right panel layout ---
   // The active view (openspec `composed-views`) decides what fills the center
   // and whether the tools stay around it.
   const activeView = useActiveView();
-  const activeBoard = boardViewOf(activeView);
-  const boardFillingWindow = activeBoard && activeView.boardFillsWindow ? activeBoard : null;
-  // The board beside a thread opened from it (`?left=<view>`): drawn by the
-  // same BoardOverlay, over the navigator only.
-  const leftView = useLeftView();
-  const boardBeside =
-    activeBoard && !boardFillingWindow && leftView.view === activeBoard ? activeBoard : null;
-  const overlayBoard = boardFillingWindow ?? boardBeside;
-  const boardCoversCenter = boardFillingWindow !== null;
+  const { overlayBoard, boardFillingWindow, boardCoversCenter } = useBoardOverlay(activeView);
   // Drawn over the center: a single view or the tests (which also hide the navigator).
   const isFullScreenView = activeView.def.kind === 'single' || activeView.testsInCenter;
   // Note: right-pane resize is now handled by dockview's panel splitters.
@@ -576,11 +650,8 @@ export function App() {
   useViewWorkspaces();
   const viewDef = activeView.def;
   const hidesTools = viewDef.kind === 'single';
-  const hidesTerminal = hidesTools || !viewAcceptsDock(viewDef, 'terminal');
-  const hidesBrowser = hidesTools || !viewAcceptsDock(viewDef, 'browser');
-  const hidesDesktop = hidesTools || !viewAcceptsDock(viewDef, 'desktop');
-  const hidesFiles = hidesTools || !viewAcceptsDock(viewDef, 'files');
-  const hidesLanes = hidesTools || !viewAcceptsDock(viewDef, 'lanes');
+  const { hidesTerminal, hidesBrowser, hidesDesktop, hidesFiles, hidesLanes } =
+    hiddenDocks(viewDef);
   // The rail holds only tool docks; a single view has none (the global sidebar holds the views).
   const showsToolRail = !hidesTools;
   // The rail's tool docks stay whatever is selected: what is selected changes
@@ -618,103 +689,20 @@ export function App() {
       />
     ) : undefined;
 
-  const threadContent = useMemo(
-    () => (
-      <div className="relative flex h-full w-full">
-        <ErrorBoundary area="main-content">
-          {/* Overlay views — same priority cascade as before. Wrapped in its
-          own Suspense so a lazy overlay's first-load suspension does not
-          unmount the persistent ThreadView below. */}
-          {isFullScreenView && (
-            <Suspense>
-              <div className="absolute inset-0 z-10 flex">
-                {workflowsProjectId ? (
-                  <WorkflowsView projectId={workflowsProjectId} />
-                ) : generalSettingsOpen ? (
-                  <GeneralSettingsView />
-                ) : settingsOpen ? (
-                  <SettingsDetailView />
-                ) : analyticsOpen ? (
-                  <AnalyticsView />
-                ) : externalClaudeSessionId ? (
-                  <ExternalClaudeSessionView sessionId={externalClaudeSessionId} />
-                ) : testRunnerOpen ? (
-                  <TestRunnerPane />
-                ) : automationInboxOpen ? null : addProjectOpen ? (
-                  <AddProjectView />
-                ) : allThreadsProjectId ? (
-                  <AllThreadsView />
-                ) : null}
-              </div>
-            </Suspense>
-          )}
-
-          {/* ThreadView stays mounted under any overlay so returning from
-          Settings/Analytics/etc. is instant (no message refetch / Monaco
-          / syntax-highlight re-render). Hidden via display:none when an
-          overlay is active. */}
-          {liveColumnsOpen && !isFullScreenView && (
-            <Suspense>
-              <div className="flex min-h-0 min-w-0 flex-1">
-                <LiveColumnsView />
-              </div>
-            </Suspense>
-          )}
-          <Suspense>
-            <div
-              className={cn(
-                'flex min-h-0 min-w-0 flex-1',
-                (isFullScreenView || liveColumnsOpen) && 'hidden',
-              )}
-            >
-              <ThreadProvider threadId={displayThreadId}>
-                <ThreadView onReady={markPrimaryViewReady} covered={boardCoversCenter} />
-              </ThreadProvider>
-            </div>
-          </Suspense>
-        </ErrorBoundary>
-      </div>
-    ),
-    [
-      addProjectOpen,
-      allThreadsProjectId,
-      analyticsOpen,
-      automationInboxOpen,
-      boardCoversCenter,
-      displayThreadId,
-      externalClaudeSessionId,
-      generalSettingsOpen,
-      isFullScreenView,
-      liveColumnsOpen,
-      markPrimaryViewReady,
-      settingsOpen,
-      testRunnerOpen,
-      workflowsProjectId,
-    ],
+  const threadContent = (
+    <CenterContent
+      isFullScreenView={isFullScreenView}
+      gridOpen={liveColumnsOpen}
+      displayThreadId={displayThreadId}
+      onPrimaryViewReady={markPrimaryViewReady}
+      boardCoversCenter={boardCoversCenter}
+    />
   );
 
   const centerPanel = (
-    <SidebarInset {...centerPanelAttr} className="relative flex h-full flex-col overflow-hidden">
-      <ErrorBoundary area="runner-onboarding">
-        {/* The runner status arrives after the primary layout. Keep its banner
-        out of normal flow so it cannot resize the Dockview and cause CLS. */}
-        <div
-          className={cn(
-            'pointer-events-none absolute inset-x-0 z-20',
-            isFullScreenView || liveColumnsOpen ? 'top-0' : 'top-12',
-          )}
-        >
-          <div className="pointer-events-auto">
-            <RunnerOnboardingBanner />
-          </div>
-        </div>
-      </ErrorBoundary>
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        <ThreadPanel showHeader={!isFullScreenView && !liveColumnsOpen}>
-          {threadContent}
-        </ThreadPanel>
-      </div>
-    </SidebarInset>
+    <CenterPanel showsThreadHeader={!isFullScreenView && !liveColumnsOpen}>
+      {threadContent}
+    </CenterPanel>
   );
 
   return (

@@ -96,6 +96,14 @@ mock.module('@/components/ImageLightbox', () => ({
 
 mock.module('@/data/git-status/actions', () => ({
   fetchForThread: () => {},
+  fetchForProject: () => {},
+  refreshScopedProjects: () => {},
+  refreshGitStatus: () => {},
+  fetchProjectStatus: () => {},
+  ensureStatusForThreads: () => {},
+  applyGitStatusEvent: () => {},
+  markGitStatusStale: () => {},
+  applyPRMetadata: () => {},
 }));
 
 const { LiveColumnsView } = await import('@/components/LiveColumnsView');

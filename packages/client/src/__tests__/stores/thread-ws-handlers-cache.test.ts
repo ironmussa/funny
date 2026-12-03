@@ -51,6 +51,22 @@ mock.module('@/stores/thread-store-internals', () => ({
   setUrlThreadId: vi.fn(),
   // ui-store registers its listener when the result handler loads it.
   setThreadSelectListener: vi.fn(),
+  // Unused here, but modules that load with the handlers import them by name.
+  ThreadStoreInternals: vi.fn(),
+  getSelectGeneration: vi.fn(),
+  nextSelectGeneration: vi.fn(),
+  invalidateSelectThread: vi.fn(),
+  getSelectingThreadId: vi.fn(),
+  setSelectingThreadId: vi.fn(),
+  getBufferedInitInfo: vi.fn(),
+  setBufferedInitInfo: vi.fn(),
+  getAndClearWSBuffer: vi.fn(),
+  clearWSBuffer: vi.fn(),
+  rebuildThreadProjectIndex: vi.fn(),
+  setAppNavigate: vi.fn(),
+  notifyThreadSelected: vi.fn(),
+  setClearThreadSelection: vi.fn(),
+  clearThreadSelection: vi.fn(),
 }));
 
 mock.module('@/components/ui/toast', () => ({

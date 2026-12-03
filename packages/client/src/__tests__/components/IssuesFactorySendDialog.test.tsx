@@ -51,7 +51,11 @@ mock.module('@/components/ui/toast', () => ({
   },
 }));
 // The branch picker searches the project's branches: a button that picks `qa`, showing its value.
-mock.module('@/data/hooks', () => ({ useDataQuery: () => ({ data: undefined }) }));
+mock.module('@/data/hooks', () => ({
+  useDataLayer: vi.fn(),
+  useDataQuery: () => ({ data: undefined }),
+  useDataQueries: () => [],
+}));
 mock.module('@/components/SearchablePicker', () => ({
   BranchPicker: ({
     selected,

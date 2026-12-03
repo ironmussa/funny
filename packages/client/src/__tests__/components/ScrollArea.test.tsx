@@ -55,6 +55,24 @@ describe('ScrollArea', () => {
     expect(screen.queryByTestId('scroll-area-fade-bottom')).not.toBeInTheDocument();
   });
 
+  // Base UI renders the content straight inside the viewport (Radix wrapped it in
+  // its own div): a viewport rule on `> div` would restyle the caller's content,
+  // e.g. turn a tool card's flex header into a block and wrap its buttons.
+  test("leaves the display of the viewport's children to the caller", async () => {
+    const { container } = render(
+      <ScrollArea viewportProps={{ className: 'test-scroll-area-viewport' }}>
+        <div data-testid="scroll-area-child" className="flex">
+          Content
+        </div>
+      </ScrollArea>,
+    );
+    await settle();
+
+    const viewport = container.querySelector<HTMLDivElement>('.test-scroll-area-viewport')!;
+    expect(screen.getByTestId('scroll-area-child').parentElement).toBe(viewport);
+    expect(viewport.className).not.toContain('[&>div]');
+  });
+
   test('forwards viewport refs and clears them on unmount', async () => {
     const objectRef = createRef<HTMLDivElement>();
     const callbackRef = vi.fn<(node: HTMLDivElement | null) => void>();

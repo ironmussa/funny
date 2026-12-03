@@ -61,10 +61,7 @@ function ScrollArea({
       <ScrollAreaPrimitive.Viewport
         ref={viewportRef}
         data-slot="scroll-area-viewport"
-        className={cn(
-          'h-full w-full rounded-[inherit] [&>div]:block! [&>div]:min-w-0!',
-          viewportClassName,
-        )}
+        className={cn('h-full w-full rounded-[inherit]', viewportClassName)}
         onScroll={handleViewportScroll}
         {...restViewportProps}
       >

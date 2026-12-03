@@ -47,7 +47,7 @@ export function LoadMoreSentinel({
   useEffect(() => {
     if (!el || !hasMore || loading || typeof IntersectionObserver === 'undefined') return;
     // The list scrolls inside a ScrollArea viewport, not the window.
-    const root = el.closest<HTMLElement>('[data-radix-scroll-area-viewport]');
+    const root = el.closest<HTMLElement>('[data-slot="scroll-area-viewport"]');
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
@@ -61,8 +61,6 @@ export function LoadMoreSentinel({
   }, [el, hasMore, loading]);
 
   if (!hasMore) return null;
-  // The ScrollArea viewport forces its direct `div` children to `display: block`
-  // (`[&>div]:block!`), so the centering lives on an inner element.
   return (
     <div
       key={itemCount}

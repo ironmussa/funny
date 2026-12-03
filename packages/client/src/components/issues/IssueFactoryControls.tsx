@@ -166,7 +166,6 @@ export function IssueSelectToggle({
         {/* The same checkbox, and size, as the select-all line and the Changes tab. */}
         <TriCheckbox
           state={checked ? 'checked' : 'unchecked'}
-          filled
           onToggle={() => onToggle(issueNumber)}
           aria-label={t('issues.selectIssue', 'Select #{{number}}', {
             number: issueNumber,

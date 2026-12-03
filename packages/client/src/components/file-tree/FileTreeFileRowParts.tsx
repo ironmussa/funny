@@ -58,12 +58,7 @@ export function FileCheckbox({ path, checked, testIdPrefix, onToggle }: FileChec
         e.stopPropagation();
         onToggle(path);
       }}
-      className={cn(
-        'flex items-center justify-center size-3.5 rounded border transition-colors shrink-0',
-        checked
-          ? 'bg-primary border-primary text-primary-foreground'
-          : 'border-muted-foreground/40',
-      )}
+      className="bg-primary border-primary text-primary-foreground flex size-3.5 shrink-0 items-center justify-center rounded border transition-colors"
       data-testid={`${testIdPrefix}-check-${path}`}
     >
       {checked && <Check className="icon-2xs" />}

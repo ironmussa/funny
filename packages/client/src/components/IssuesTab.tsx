@@ -609,7 +609,6 @@ function IssuesSelectAll({ selection }: { selection: IssueSelection }) {
       <span className="icon-sm grid shrink-0 place-items-center">
         <TriCheckbox
           state={state}
-          filled
           onToggle={selection.toggleAll}
           aria-label={t('issues.selectAll', 'Select all issues')}
           data-testid="issues-select-all"

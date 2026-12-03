@@ -26,6 +26,7 @@ export {
   type SpecTarget,
 } from './factory-spec.js';
 export { createSpecControls, releaseSpecOf } from './factory-spec-control.js';
+export { createFactorySpecStep, type SpecAgent } from './factory-spec-step.js';
 export {
   allAwaitApproval,
   announceSplit,

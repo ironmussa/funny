@@ -2940,6 +2940,14 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec factory-spec-node: the flow's `spec` step declares the Spec
+    // stage, so the factory setting that turned it on is gone.
+    name: '158_drop_factory_spec_stage',
+    async up() {
+      await ctx().dropColumn('factory_settings', 'spec_stage');
+    },
+  },
 ];
 
 /**

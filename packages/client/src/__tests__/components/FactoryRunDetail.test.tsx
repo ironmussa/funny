@@ -11,7 +11,7 @@ import { useEffect } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { buildFactoryRun } from '@/data/factory/testing';
+import { buildFactoryRun, buildFactorySpec } from '@/data/factory/testing';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 
 const mocks = ((): {
@@ -321,15 +321,7 @@ describe('the panel content', () => {
 });
 
 describe('the spec tab (openspec factory-spec-stage)', () => {
-  const DRAFT = {
-    summary: 'Add a logout button',
-    decisions: [{ question: 'Where does it live?', answer: 'In the user menu' }],
-    behavior: ['The user menu shows Log out'],
-    approach: [],
-    outOfScope: [],
-    validation: ['Log out ends the session'],
-    contract: { acceptanceCriteria: ['A user can log out'], likelyPaths: [], riskHints: [] },
-  };
+  const DRAFT = buildFactorySpec();
 
   test('open questions with a link to the spec thread', () => {
     renderBody(
@@ -365,6 +357,13 @@ describe('the spec tab (openspec factory-spec-stage)', () => {
     fireEvent.mouseDown(screen.getByTestId('factory-run-detail-tab-spec'), { button: 0 });
     expect(screen.getByTestId('factory-spec-decisions')).toHaveTextContent(
       'Where does it live? — In the user menu',
+    );
+    // The draft reads in the to-spec template (openspec factory-spec-node).
+    expect(screen.getByTestId('factory-spec-user-stories')).toHaveTextContent(
+      '1. As a signed-in user, I want to log out from the user menu, so that nobody else uses my session',
+    );
+    expect(screen.getByTestId('factory-spec-testing')).toHaveTextContent(
+      'Seam: The user menu component test',
     );
     await act(async () => {
       fireEvent.click(screen.getByTestId('factory-spec-approve'));

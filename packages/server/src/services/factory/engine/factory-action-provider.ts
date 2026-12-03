@@ -136,7 +136,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
   const { classifyHead, publishVerdict, publishCarriedStatus } = createHeadChecks(core, caps, {
     triage: () => triager.current(),
   });
-  const { triager, reviewer } = createRunRoles(core, caps, {
+  const { triager, specStep, reviewer } = createRunRoles(core, caps, {
     worktreeBase,
     classifyHead,
     publishVerdict,
@@ -275,6 +275,8 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
 
     triage: async (opts) =>
       scope.issueNumber === null ? needsIssue('triage') : triager.triage(opts),
+
+    spec: async (opts) => (scope.issueNumber === null ? needsIssue('spec') : specStep.spec(opts)),
 
     async notify(opts) {
       log.info('Issue factory flow notice', {

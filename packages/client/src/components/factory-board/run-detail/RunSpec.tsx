@@ -1,10 +1,11 @@
 /**
  * The Spec section of a run's detail panel (openspec factory-spec-stage): the
  * spec writer's open questions with a link to its thread, or its draft with
- * Approve, or the approved spec with who approved it and when. The draft is
+ * Approve, or the approved spec with who approved it and when. A spec reads in
+ * the `to-spec` template's order (openspec factory-spec-node). The draft is
  * agent output: it is rendered as plain text, never as Markdown or HTML.
  */
-import type { FactorySpec } from '@funny/shared/contracts/factory';
+import { GOOD_TEST, userStoryLine, type FactorySpec } from '@funny/shared/contracts/factory';
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -49,31 +50,71 @@ function SpecList({ title, items, testId }: { title: string; items: string[]; te
   );
 }
 
-/** A spec draft (or the approved spec), section by section. */
+function SpecText({ title, text, testId }: { title: string; text: string; testId: string }) {
+  return (
+    <>
+      <p>{title}</p>
+      <p className="text-foreground whitespace-pre-wrap" data-testid={testId}>
+        {text}
+      </p>
+    </>
+  );
+}
+
+/** A spec draft (or the approved spec), section by section, in the `to-spec` order. */
 export function SpecBody({ spec }: { spec: FactorySpec }) {
   const { t } = useTranslation();
+  const { testing } = spec;
   return (
     <div className="flex flex-col gap-1.5" data-testid="factory-spec-body">
-      <p className="text-foreground whitespace-pre-wrap">{spec.summary}</p>
+      <SpecText
+        title={t('factorySpec.problem', 'Problem')}
+        text={spec.problem}
+        testId="factory-spec-problem-statement"
+      />
+      <SpecText
+        title={t('factorySpec.solution', 'Solution')}
+        text={spec.solution}
+        testId="factory-spec-solution"
+      />
+      <SpecList
+        title={t('factorySpec.userStories', 'User stories')}
+        items={spec.userStories.map((story, index) => userStoryLine(story, index + 1))}
+        testId="factory-spec-user-stories"
+      />
       <SpecList
         title={t('factorySpec.decisions', 'Decisions')}
         items={spec.decisions.map((decision) => `${decision.question} — ${decision.answer}`)}
         testId="factory-spec-decisions"
       />
       <SpecList
-        title={t('factorySpec.behavior', 'Behavior')}
-        items={spec.behavior}
-        testId="factory-spec-behavior"
+        title={t('factorySpec.implementation', 'Implementation decisions')}
+        items={spec.implementation}
+        testId="factory-spec-implementation"
       />
       <SpecList
-        title={t('factorySpec.approach', 'Approach')}
-        items={spec.approach}
-        testId="factory-spec-approach"
+        title={t('factorySpec.testing', 'Testing decisions')}
+        items={[
+          GOOD_TEST,
+          ...testing.seams.map((seam) => t('factorySpec.seam', 'Seam: {{seam}}', { seam })),
+          ...testing.modules.map((module) =>
+            t('factorySpec.moduleTested', 'Module tested: {{module}}', { module }),
+          ),
+          ...testing.priorArt.map((art) =>
+            t('factorySpec.priorArt', 'Prior art: {{art}}', { art }),
+          ),
+        ]}
+        testId="factory-spec-testing"
       />
       <SpecList
         title={t('factorySpec.outOfScope', 'Out of scope')}
         items={spec.outOfScope}
         testId="factory-spec-out-of-scope"
+      />
+      <SpecList
+        title={t('factorySpec.notes', 'Further notes')}
+        items={spec.notes}
+        testId="factory-spec-notes"
       />
       <SpecList
         title={t('factorySpec.validation', 'Validation checklist')}

@@ -85,24 +85,22 @@ describe('factory settings service', () => {
     expect(rows.n).toBe(0);
   });
 
-  test('the Spec stage is off by default, and its settings round-trip (factory-spec-stage)', async () => {
+  test("the Commit spec path round-trips; the Spec stage is the flow's, not a setting (factory-spec-node)", async () => {
     const svc = settings();
     const first = (await svc.save('alice', 'p1', { enabled: true }))._unsafeUnwrap();
-    expect(first).toMatchObject({ specStage: false, commitSpecPath: '' });
+    expect(first).toMatchObject({ commitSpecPath: '' });
+    expect(first).not.toHaveProperty('specStage');
     (
-      await svc.save('alice', 'p1', {
-        enabled: true,
-        specStage: true,
-        commitSpecPath: 'docs/specs/',
-      })
+      await svc.save('alice', 'p1', { enabled: true, commitSpecPath: 'docs/specs/' })
     )._unsafeUnwrap();
     expect((await svc.get('alice', 'p1'))._unsafeUnwrap()).toMatchObject({
-      specStage: true,
       commitSpecPath: 'docs/specs',
     });
-    // A save that does not carry them leaves them alone.
+    // A save that does not carry it leaves it alone.
     (await svc.save('alice', 'p1', { enabled: false }))._unsafeUnwrap();
-    expect((await svc.get('alice', 'p1'))._unsafeUnwrap()).toMatchObject({ specStage: true });
+    expect((await svc.get('alice', 'p1'))._unsafeUnwrap()).toMatchObject({
+      commitSpecPath: 'docs/specs',
+    });
   });
 
   test('pull request comments are off by default; on, they are read from the moment they were turned on (factory-pr-comments)', async () => {

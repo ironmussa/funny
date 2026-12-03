@@ -460,7 +460,6 @@ async function enableFactory(
     dependencies?: 'wait' | 'stack';
     laneLabelPrefix?: string;
     laneBranchPrefix?: string;
-    specStage?: boolean;
   } = {},
 ) {
   const settings = createFactorySettingsService();
@@ -2347,6 +2346,7 @@ describe('factory flow', () => {
     const run = await eventually(factoryId, (r) => r.state === 'failed');
     expect(run.flowSteps).toEqual([
       'triage',
+      'specify',
       'implement',
       'pull-request',
       'integrate',
@@ -2424,6 +2424,7 @@ describe('factory flow', () => {
     const run = await eventually(factoryId, (r) => r.state === 'merged');
     expect(run.flowSteps).toEqual([
       'triage',
+      'specify',
       'implement',
       'pull-request',
       'integrate',
@@ -4258,15 +4259,25 @@ describe('factory capacity between admission and run controls (#328)', () => {
   });
 });
 
-// Openspec factory-spec-stage, task 8.1: the spec stage through the real
-// watcher, flow runner, spec writer, approval, implementer prompt and review loop.
+// Openspec factory-spec-stage, task 8.1 (and factory-spec-node): the spec stage
+// through the real watcher, the built-in flow's spec step, spec writer,
+// approval, implementer prompt and review loop.
 describe('the spec stage, end to end', () => {
   const json = (value: unknown) => ['```json', JSON.stringify(value), '```'].join('\n');
   const CHECK = 'Log out ends the session';
+  // The writer's draft, in the to-spec template (openspec factory-spec-node).
   const DRAFT = {
-    summary: 'Add a logout button to the user menu',
+    problem: 'A user on a shared computer cannot end their session.',
+    solution: 'The user menu offers Log out.',
+    userStories: [
+      {
+        actor: 'signed-in user',
+        feature: 'to log out from the user menu',
+        benefit: 'nobody else uses my session',
+      },
+    ],
     decisions: [{ question: 'Where does Log out live?', answer: 'In the user menu' }],
-    behavior: ['The user menu shows Log out'],
+    testing: { seams: ['The user menu component test'] },
     validation: [CHECK],
     contract: { acceptanceCriteria: ['A user can log out from the user menu'] },
   };
@@ -4283,7 +4294,8 @@ describe('the spec stage, end to end', () => {
     json({ sha, verdict: 'pass', checklist: [{ item: CHECK, met }] });
 
   test('triage → questions → answer → draft → approve → implementer holds the spec → unmet item loops back → merged', async () => {
-    const factoryId = await enableFactory({ specStage: true });
+    // The built-in flow has a spec step: no setting turns the Spec stage on.
+    const factoryId = await enableFactory();
     const poll = fakePoll();
     const launcher = fakeLauncher();
     // The implementer's fix moves the pull request to a new commit, which gets its own review.
@@ -4382,8 +4394,13 @@ describe('the spec stage, end to end', () => {
     expect(triages).toHaveLength(1);
     const implementer = launched.find(isImplementerLaunch);
     const prompt = String(implementer?.body.prompt);
+
     expect(prompt).toContain('decisions are not yours to change');
     expect(prompt).toContain('Where does Log out live? — In the user menu');
+    expect(prompt).toContain(
+      '1. As a signed-in user, I want to log out from the user menu, so that nobody else uses my session',
+    );
+    expect(prompt).toContain('- Seam: The user menu component test');
     expect(prompt).toContain(CHECK);
 
     // 6. The first review found the item unmet: it went to the implementer as a high finding.

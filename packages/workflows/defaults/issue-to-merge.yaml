@@ -87,11 +87,20 @@ nodes:
   - id: triage
     triage: {}
 
+  # When triage finds product decisions the issue leaves open, the run waits
+  # here, holding no slot, while a read-only spec writer settles them with the
+  # team; it goes on once a member approves the spec, which the implementer
+  # gets as {{spec}}. An issue triage found ready passes straight through.
+  # Takes `provider`, `model` and `effort` only.
+  - id: specify
+    depends_on: [triage]
+    spec: {}
+
   # Runs of one factory inside this step at once: this default, or the
   # factory's own limit for `implement` (Settings > Factory). `review` has a
   # limit there too; `merge` is always one per repository.
   - id: implement
-    depends_on: [triage]
+    depends_on: [specify]
     concurrency: { group: 'implement:{{inputs.factory_id}}', limit: 20 }
     spawn_agent:
       # Shared with the other built-in factory flow (prompts/implement.md).

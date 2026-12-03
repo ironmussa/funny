@@ -357,6 +357,7 @@ async function dispatchGithubNode(
   }
   if (yamlNode.review) return githubOutput(yamlNode, 'review', await review(yamlNode, ctx, scope));
   if (yamlNode.triage) return githubOutput(yamlNode, 'triage', await triage(yamlNode, ctx, scope));
+  if (yamlNode.spec) return githubOutput(yamlNode, 'spec', await spec(yamlNode, ctx, scope));
   if (yamlNode.integrate)
     return githubOutput(yamlNode, 'integrate', await integrate(yamlNode, ctx));
   return null;
@@ -419,6 +420,19 @@ function triage(yamlNode: ParsedNode, ctx: YamlPipelineContext, scope: TemplateS
   }
   const opts = interpolateObject(yamlNode.triage!, scope);
   return ctx.provider.triage({
+    provider: opts.provider,
+    model: opts.model,
+    effort: opts.effort,
+    execution: ctx.execution,
+  });
+}
+
+function spec(yamlNode: ParsedNode, ctx: YamlPipelineContext, scope: TemplateScope) {
+  if (!ctx.provider.spec) {
+    throw new Error(`spec[${yamlNode.id}]: the provider does not support this action`);
+  }
+  const opts = interpolateObject(yamlNode.spec!, scope);
+  return ctx.provider.spec({
     provider: opts.provider,
     model: opts.model,
     effort: opts.effort,

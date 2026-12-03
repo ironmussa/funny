@@ -21,6 +21,7 @@ import {
   flowTransitionFrom,
   threadsOf,
 } from '../../../services/factory/runs/factory-runs.js';
+import { buildFactorySpec } from '../../helpers/builders-services.js';
 import { createTestDb, seedProject } from '../../helpers/test-db.js';
 
 let testDb: ReturnType<typeof createTestDb>;
@@ -49,19 +50,13 @@ beforeEach(async () => {
     .run();
 });
 
-const DRAFT: FactorySpec = {
-  summary: 'Add a logout button',
-  decisions: [{ question: 'Where does it live?', answer: 'In the user menu' }],
-  behavior: ['The user menu shows Log out'],
-  approach: [],
-  outOfScope: [],
-  validation: ['Log out ends the session'],
+const DRAFT: FactorySpec = buildFactorySpec({
   contract: {
     acceptanceCriteria: ['A user can log out'],
     likelyPaths: ['src/menu/**'],
     riskHints: [],
   },
-};
+});
 
 async function runIn(state: FactoryRunState) {
   const runs = createFactoryRunsRepository();

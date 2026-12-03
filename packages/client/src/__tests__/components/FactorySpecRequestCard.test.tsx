@@ -11,7 +11,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { buildFactoryRun } from '@/data/factory/testing';
+import { buildFactoryRun, buildFactorySpec } from '@/data/factory/testing';
 import type { FactoryRun } from '@/lib/api/factory';
 
 interface CardMocks {
@@ -61,15 +61,9 @@ mock.module('react-i18next', () => ({
 
 import { FactoryApprovalRequestCard } from '@/components/thread/FactoryApprovalRequestCard';
 
-const DRAFT: FactorySpec = {
-  summary: 'Add a logout button to the user menu',
+const DRAFT: FactorySpec = buildFactorySpec({
   decisions: [{ question: 'Where does Log out live?', answer: 'In the user menu' }],
-  behavior: [],
-  approach: [],
-  outOfScope: [],
-  validation: ['Log out ends the session'],
-  contract: { acceptanceCriteria: ['A user can log out'], likelyPaths: [], riskHints: [] },
-};
+});
 
 const runWithDraft = (revision: number, state: FactoryRun['state'] = 'needs_spec'): FactoryRun =>
   buildFactoryRun({

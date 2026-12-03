@@ -32,6 +32,7 @@ import {
   TRIAGE_TOO_BIG_LINE,
   triageComment,
 } from '../../../services/factory/roles/factory-triage.js';
+import type { SpecAgent } from '../../../services/factory/roles/index.js';
 import type { UpdateRunInput } from '../../../services/factory/runs/factory-runs.js';
 
 type ProviderDeps = StepTestHost;
@@ -78,8 +79,10 @@ interface Script {
   releaseFails?: boolean;
   /** How closing the issue goes: GitHub refuses, or the factory has no way to close one. */
   close?: 'fails' | 'absent';
-  /** The factory's Spec stage (openspec factory-spec-stage). */
-  specStage?: boolean;
+  /** The run's flow has a `spec` step (openspec factory-spec-node). */
+  specStep?: boolean;
+  /** The validation checklist of the run's approved spec (it has one). */
+  specValidation?: string[];
 }
 
 function triaging(script: Script) {
@@ -103,8 +106,8 @@ function triaging(script: Script) {
   const roleThreads: Array<{ role: string; threadId: string }> = [];
   let notedAtWait: string[] | null = null;
   let turn = 0;
-  /** How many times the spec stage was started. */
-  const specsStarted: true[] = [];
+  /** The agent of each spec writer started. */
+  const specsStarted: SpecAgent[] = [];
   const split = script.split;
   const deps: ProviderDeps = {
     scope,
@@ -112,9 +115,10 @@ function triaging(script: Script) {
     prUrl: script.prUrl ?? null,
     launchStartedAt: null,
     triage: script.stored ?? null,
-    specStage: script.specStage ?? false,
-    startSpec: async () => {
-      specsStarted.push(true);
+    specStep: script.specStep ?? false,
+    specValidation: script.specValidation ?? [],
+    startSpec: async (agent) => {
+      specsStarted.push(agent);
     },
     admittedAt: '2026-11-22T00:00:00.000Z',
     findLaunched: async () => null,
@@ -461,7 +465,7 @@ describe('the triage step', () => {
     });
   });
 
-  describe('needs_spec (openspec factory-spec-stage)', () => {
+  describe('needs_spec (openspec factory-spec-stage, factory-spec-node)', () => {
     const NEEDS_SPEC = json({
       decision: 'needs_spec',
       decisions: [
@@ -471,18 +475,17 @@ describe('the triage step', () => {
       findings: ['The session store is in src/auth/session.ts'],
     });
 
-    test('the run parks on its spec, nothing is posted, and the spec writer starts', async () => {
+    test('triage records the open decisions and goes on: nothing is posted, nothing parks yet', async () => {
       const { provider, comments, recorded, specsStarted, events } = triaging({
         says: [NEEDS_SPEC],
-        specStage: true,
+        specStep: true,
       });
       const result = await provider.triage!({});
-      expect(result).toMatchObject({ ok: false, metadata: { outcome: 'needs_spec' } });
+      expect(result).toMatchObject({ ok: true, metadata: { decision: 'needs_spec' } });
       expect(comments).toEqual([]);
-      expect(specsStarted).toHaveLength(1);
+      expect(specsStarted).toEqual([]);
+      expect(recorded).not.toContainEqual(expect.objectContaining({ state: 'needs_spec' }));
       expect(recorded).toContainEqual({
-        state: 'needs_spec',
-        failureReason: null,
         triage: expect.objectContaining({
           decision: 'needs_spec',
           threadId: 'tri-1',
@@ -497,8 +500,30 @@ describe('the triage step', () => {
       expect(events).toContain('free:tri-1');
     });
 
-    test('the prompt offers needs_spec only while the Spec stage is on', async () => {
-      const on = triaging({ says: [READY], specStage: true });
+    test('the spec step then parks the run and starts the writer with the agent it resolved', async () => {
+      const { provider, recorded, specsStarted } = triaging({
+        says: [NEEDS_SPEC],
+        specStep: true,
+      });
+      await provider.triage!({});
+      const result = await provider.spec!({ provider: 'claude', model: 'opus', effort: 'high' });
+      expect(result).toMatchObject({ ok: false, metadata: { outcome: 'needs_spec' } });
+      expect(result.ok === false && result.error).toContain('2 product decisions');
+      expect(recorded).toContainEqual({ state: 'needs_spec', failureReason: null });
+      expect(specsStarted).toEqual([{ provider: 'claude', model: 'opus', effort: 'high' }]);
+    });
+
+    test('a ready issue passes the spec step without a writer', async () => {
+      const { provider, recorded, specsStarted } = triaging({ says: [READY], specStep: true });
+      expect((await provider.triage!({})).ok).toBe(true);
+      const result = await provider.spec!({});
+      expect(result).toMatchObject({ ok: true, metadata: { spec: 'none' } });
+      expect(specsStarted).toEqual([]);
+      expect(recorded).not.toContainEqual(expect.objectContaining({ state: 'needs_spec' }));
+    });
+
+    test('the prompt offers needs_spec only when the flow has a spec step', async () => {
+      const on = triaging({ says: [READY], specStep: true });
       await on.provider.triage!({});
       expect(String(on.bodies[0]?.prompt)).toContain('`needs_spec`');
       const off = triaging({ says: [READY] });
@@ -506,7 +531,7 @@ describe('the triage step', () => {
       expect(String(off.bodies[0]?.prompt)).not.toContain('needs_spec');
     });
 
-    test('without the Spec stage, needs_spec is an invalid answer: asked once, then no contract', async () => {
+    test('without a spec step, needs_spec is an invalid answer: asked once, then no contract', async () => {
       const { provider, recorded, specsStarted, events, comments } = triaging({
         says: [NEEDS_SPEC, NEEDS_SPEC],
       });
@@ -519,17 +544,41 @@ describe('the triage step', () => {
       expect(recorded).toContainEqual({ triage: expect.objectContaining({ decision: 'none' }) });
     });
 
-    test('a run whose spec was approved is not triaged again', async () => {
+    test('a stored needs_spec answer is not asked again: the spec step parks on it', async () => {
+      const stored: FactoryTriage = {
+        decision: 'needs_spec',
+        at: '2026-11-22T00:00:00.000Z',
+        threadId: 'tri-0',
+        decisions: [{ question: 'Where?', options: [] }],
+        findings: [],
+      };
+      const { provider, bodies, specsStarted } = triaging({ says: [], stored, specStep: true });
+      expect(await provider.triage!({})).toMatchObject({
+        ok: true,
+        metadata: { decision: 'needs_spec' },
+      });
+      expect(bodies).toEqual([]);
+      expect((await provider.spec!({})).ok).toBe(false);
+      expect(specsStarted).toHaveLength(1);
+    });
+
+    test('a run whose spec was approved is not triaged again, and passes the spec step', async () => {
       const stored: FactoryTriage = {
         decision: 'ready',
         at: '2026-11-22T00:00:00.000Z',
         contract: CONTRACT,
         fromSpec: true,
       };
-      const { provider, bodies } = triaging({ says: [], stored, specStage: true });
-      const result = await provider.triage!({});
-      expect(result.ok).toBe(true);
+      const { provider, bodies, specsStarted } = triaging({
+        says: [],
+        stored,
+        specStep: true,
+        specValidation: ['Log out ends the session'],
+      });
+      expect((await provider.triage!({})).ok).toBe(true);
       expect(bodies).toEqual([]);
+      expect(await provider.spec!({})).toMatchObject({ ok: true, metadata: { spec: 'approved' } });
+      expect(specsStarted).toEqual([]);
     });
   });
 

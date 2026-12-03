@@ -147,3 +147,38 @@ nodes:
     }
   });
 });
+
+describe('spec schema', () => {
+  const specFlow = (specYaml: string) =>
+    `
+name: test-flow
+nodes:
+  - id: triage
+    triage: {}
+  - id: decide
+    depends_on: [triage]
+    ${specYaml}
+  - id: implement
+    depends_on: [decide]
+    spawn_agent: { prompt: do it }
+`.trim();
+
+  test('an empty spec step parses, and provider, model and effort are accepted', () => {
+    expect(parse(specFlow('spec: {}')).nodes[1]?.spec).toEqual({});
+    expect(
+      parse(specFlow('spec: { provider: claude, model: opus, effort: high }')).nodes[1]?.spec,
+    ).toEqual({ provider: 'claude', model: 'opus', effort: 'high' });
+  });
+
+  test('anything else is refused, naming the step and the field', () => {
+    for (const field of ['permission_mode: autoEdit', 'prompt: hi', 'thread: continue']) {
+      const message = parseErr(specFlow(`spec: { ${field} }`));
+      expect(message).toContain('decide');
+      expect(message).toContain(field.split(':')[0]!);
+    }
+  });
+
+  test('an unknown effort is refused', () => {
+    parseErr(specFlow('spec: { effort: extreme }'));
+  });
+});

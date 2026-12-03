@@ -210,24 +210,101 @@ describe('factory flow warnings', () => {
     expect(flow._unsafeUnwrap().warnings).toEqual([]);
   });
 
-  test('with the Spec stage on, a flow whose implementer ignores {{spec}} is warned about', async () => {
-    const yaml = `${HEADER}  - id: implement
-    spawn_agent: { prompt: "Implement {{issue_number}}" }
+  describe('the spec step (openspec factory-spec-node)', () => {
+    const TRIAGE = `  - id: triage
+    triage: {}
 `;
-    const flow = await loadFactoryFlow('custom', fromRepository(yaml), { specStage: true });
-    expect(flow._unsafeUnwrap().warnings).toEqual([
-      expect.objectContaining({ path: 'nodes.0.spawn_agent.prompt' }),
-    ]);
-    const off = await loadFactoryFlow('custom', fromRepository(yaml), { specStage: false });
-    expect(off._unsafeUnwrap().warnings).toEqual([]);
-  });
+    const SPEC = `  - id: specify
+    depends_on: [triage]
+    spec: { model: opus }
+`;
+    const implement = (
+      dependsOn: string,
+      prompt = 'Implement it. {{#spec}}Follow {{spec}}{{/spec}}',
+    ) =>
+      `  - id: implement
+    depends_on: [${dependsOn}]
+    spawn_agent: { prompt: "${prompt}" }
+`;
+    const problemsOf = async (nodes: string) => {
+      const flow = await load(nodes);
+      const error = flow._unsafeUnwrapErr();
+      expect(error.kind).toBe('invalid');
+      return 'problems' in error ? (error.problems ?? []) : [];
+    };
 
-  test('a flow whose implementer uses {{spec}} is not warned about', async () => {
-    const yaml = `${HEADER}  - id: implement
-    spawn_agent: { prompt: "Implement it. {{#spec}}Follow {{spec}}{{/spec}}" }
+    test('a flow with a spec step between triage and the implementer loads, and says it has one', async () => {
+      const flow = (await load(TRIAGE + SPEC + implement('specify')))._unsafeUnwrap();
+      expect(flow.hasSpecStep).toBe(true);
+      expect(flow.warnings).toEqual([]);
+    });
+
+    test('a flow without one says so', async () => {
+      const flow = (
+        await load(TRIAGE + implement('triage', 'Implement {{issue_number}}'))
+      )._unsafeUnwrap();
+      expect(flow.hasSpecStep).toBe(false);
+    });
+
+    test('a spec step that does not follow triage is refused', async () => {
+      const problems = await problemsOf(
+        TRIAGE + SPEC.replace('depends_on: [triage]', 'depends_on: []') + implement('specify'),
+      );
+      expect(problems).toContainEqual(
+        expect.objectContaining({
+          step: 'specify',
+          message: expect.stringContaining('after "triage"'),
+        }),
+      );
+    });
+
+    test('a spec step in a flow without triage is refused', async () => {
+      const problems = await problemsOf(
+        SPEC.replace('depends_on: [triage]', 'depends_on: []') + implement('specify'),
+      );
+      expect(problems).toContainEqual(
+        expect.objectContaining({
+          step: 'specify',
+          message: expect.stringContaining('needs a triage step'),
+        }),
+      );
+    });
+
+    test('an implementer that does not wait for the spec step is refused', async () => {
+      const problems = await problemsOf(TRIAGE + SPEC + implement('triage'));
+      expect(problems).toContainEqual(
+        expect.objectContaining({
+          step: 'specify',
+          message: expect.stringContaining('"implement" must come after'),
+        }),
+      );
+    });
+
+    test('an implementer whose prompt ignores {{spec}} is refused, naming its prompt', async () => {
+      const problems = await problemsOf(
+        TRIAGE + SPEC + implement('specify', 'Implement {{issue_number}}'),
+      );
+      expect(problems).toContainEqual(
+        expect.objectContaining({ step: 'implement', field: 'prompt' }),
+      );
+    });
+
+    test('a step named like an input the factory supplies is refused: {{spec}} would render it', async () => {
+      const named = SPEC.replace('id: specify', 'id: spec');
+      const problems = await problemsOf(TRIAGE + named + implement('spec'));
+      expect(problems).toContainEqual(expect.objectContaining({ step: 'spec', field: 'id' }));
+    });
+
+    test('two spec steps are refused', async () => {
+      const second = `  - id: spec-again
+    depends_on: [specify]
+    spec: {}
 `;
-    const flow = await loadFactoryFlow('custom', fromRepository(yaml), { specStage: true });
-    expect(flow._unsafeUnwrap().warnings).toEqual([]);
+      const problems = await problemsOf(TRIAGE + SPEC + second + implement('spec-again'));
+      expect(problems).toContainEqual(
+        expect.objectContaining({ message: expect.stringContaining('at most one spec step') }),
+      );
+    });
   });
 
   test('the built-in factory flows have only the proof-not-configured warning', async () => {

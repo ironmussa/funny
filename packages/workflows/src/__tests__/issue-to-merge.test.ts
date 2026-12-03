@@ -75,6 +75,7 @@ function provider(
   let merges = 0;
   let integrates = 0;
   let reviewed = 0;
+  let specs = 0;
   const waits: Array<{ earlyReview?: unknown }> = [];
   const p: ActionProvider = {
     spawnAgent: async (opts) => {
@@ -90,6 +91,10 @@ function provider(
     setStage: async () => ok,
     regressionProof: async () => ok,
     triage: async () => triaged,
+    spec: async () => {
+      specs++;
+      return ok;
+    },
     review: async () => reviews[Math.min(reviewed++, reviews.length - 1)]!,
     waitCi: async (opts) => {
       waits.push(opts);
@@ -106,6 +111,7 @@ function provider(
     looks: () => looks,
     reviews: () => reviewed,
     integrates: () => integrates,
+    specs: () => specs,
     waits,
   };
 }
@@ -531,6 +537,66 @@ describe('issue-to-merge workflow', () => {
       expect(result.outcome).toBe('failed');
       expect(fake.prompts).toEqual([]);
       expect(fake.merges()).toBe(0);
+    });
+  });
+
+  describe('spec', () => {
+    test('both factory flows run the spec step once, between triage and the implementer', async () => {
+      for (const flow of ['issue-to-merge', 'issue-to-pr']) {
+        const r = await run([green], flow);
+        expect(r.outcome).toBe('completed');
+        expect(r.specs()).toBe(1);
+        expect(r.prompts.length).toBeGreaterThan(0);
+      }
+    });
+
+    test('a spec step that parks the run starts no implementing agent', async () => {
+      await loadWorkflowCatalog();
+      const fake = provider([green]);
+      fake.p.spec = async () => ({ ok: false, error: 'A spec is being written.' });
+      const result = await runPipeline(
+        compileYamlPipeline(await resolvedBuiltIn('issue-to-merge')),
+        {
+          provider: fake.p,
+          progress: nullReporter,
+          cwd: '',
+          inputs: {
+            repo: 'o/r',
+            issue_number: '7',
+            issue_title: 'Fix it',
+            issue_url: 'u/7',
+            branch: 'b',
+          },
+          outputs: {},
+        },
+      );
+      expect(result.outcome).toBe('failed');
+      expect(fake.prompts).toEqual([]);
+      expect(fake.merges()).toBe(0);
+    });
+
+    test('a provider without a spec action fails the step', async () => {
+      await loadWorkflowCatalog();
+      const fake = provider([green]);
+      delete fake.p.spec;
+      const result = await runPipeline(
+        compileYamlPipeline(await resolvedBuiltIn('issue-to-merge')),
+        {
+          provider: fake.p,
+          progress: nullReporter,
+          cwd: '',
+          inputs: {
+            repo: 'o/r',
+            issue_number: '7',
+            issue_title: 'Fix it',
+            issue_url: 'u/7',
+            branch: 'b',
+          },
+          outputs: {},
+        },
+      );
+      expect(result.outcome).toBe('failed');
+      expect(fake.prompts).toEqual([]);
     });
   });
 });

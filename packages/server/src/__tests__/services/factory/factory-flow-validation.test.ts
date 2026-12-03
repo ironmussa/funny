@@ -24,6 +24,7 @@ import {
   loadFactoryFlow,
   type FactoryFlowError,
 } from '../../../services/factory/flow/factory-flow.js';
+import { buildFactorySpec } from '../../helpers/builders-services.js';
 
 const HEADER = `name: custom
 nodes:
@@ -361,15 +362,7 @@ nodes:
 
   test('a run with an approved spec gets it, and where to commit it (factory-spec-stage)', () => {
     const issue = { number: 12, title: 'Fix login', url: 'u/12' };
-    const spec = {
-      summary: 'Add a logout button',
-      decisions: [{ question: 'Where?', answer: 'In the user menu' }],
-      behavior: ['The menu shows Log out'],
-      approach: [],
-      outOfScope: ['Single sign-out'],
-      validation: ['Log out ends the session'],
-      contract: { acceptanceCriteria: ['A user can log out'], likelyPaths: [], riskHints: [] },
-    };
+    const spec = buildFactorySpec();
     const run = {
       inputs: {},
       spec: { revision: 2, approved: { spec, revision: 2, by: 'u1', at: '2026-11-26T00:00:00Z' } },
@@ -378,7 +371,7 @@ nodes:
       { repo: 'o/r', issue, factory: { id: 'f1', commitSpecPath: 'docs/specs' }, run },
       at,
     );
-    expect(inputs.spec).toContain('Where? — In the user menu');
+    expect(inputs.spec).toContain('Where does it live? — In the user menu');
     expect(inputs.spec).toContain('Log out ends the session');
     expect(inputs.spec_commit_path).toBe('docs/specs/issue-12.md');
   });

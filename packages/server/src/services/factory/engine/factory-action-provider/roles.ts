@@ -4,15 +4,18 @@
  * @domain type: adapter
  * @domain layer: application
  *
- * The read-only roles of a factory run, triage and review, built on the
- * run's step capabilities with the provider's own checks and publishing.
+ * The read-only roles of a factory run, triage, its spec step and review,
+ * built on the run's step capabilities with the provider's own checks and
+ * publishing.
  */
 
 import { contractOf, type FactoryReviewVerdict } from '@funny/shared/contracts/factory';
 import { err, ok } from 'neverthrow';
 
+import { resolveStepOptions } from '../../flow/index.js';
 import {
   createFactoryReviewer,
+  createFactorySpecStep,
   createFactoryTriage,
   type FactoryReviewerDeps,
 } from '../../roles/index.js';
@@ -37,7 +40,7 @@ interface RoleLinks {
   diffBase(): string | null;
 }
 
-/** The run's triager and reviewer. */
+/** The run's triager, spec step and reviewer. */
 export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: RoleLinks) {
   const { scope, state, count } = core;
   const { record, threads, issue, pullRequest, coordination } = caps;
@@ -56,8 +59,7 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     scope: roleScope,
     issueUrl: scope.issueUrl ?? null,
     stored: record.stored.triage,
-    specStage: coordination.spec.enabled,
-    startSpec: () => coordination.spec.start(),
+    specStep: coordination.spec.enabled,
     since,
     signal: core.signal,
     roles: threads.role('triage'),
@@ -110,5 +112,22 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     diffBase: () => links.diffBase(),
   });
 
-  return { triager, reviewer };
+  const specStep = createFactorySpecStep({
+    triage: () => triager.current(),
+    // An approved spec is stored as triage's contract and as the reviewer's checklist.
+    approved: () => triager.current()?.fromSpec === true || record.stored.specValidation.length > 0,
+    agent: async (opts) => {
+      const resolved = resolveStepOptions({
+        stepId: 'spec',
+        step: opts,
+        overrides: await threads.agentOptions.overrides(),
+        project: threads.agentOptions.project ?? undefined,
+      });
+      return { provider: resolved.provider, model: resolved.model, effort: resolved.effort };
+    },
+    park: () => record.write({ state: 'needs_spec', failureReason: null }),
+    start: (agent) => coordination.spec.start(agent),
+  });
+
+  return { triager, specStep, reviewer };
 }

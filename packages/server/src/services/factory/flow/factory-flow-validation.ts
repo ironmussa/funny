@@ -268,12 +268,96 @@ export function validateFactoryFlow(
     ...steps.flatMap((step) => stepProblems(step, parsed, firstNode, context)),
     ...commandProblems(parsed),
     ...regenerateProblems(parsed),
+    ...specProblems(parsed, firstNode),
+    ...shadowingIdProblems(parsed),
   ];
+}
+
+/**
+ * A node's output is in a prompt's scope under the node's id, ahead of the
+ * flow's inputs: a node named like an input the factory supplies (`spec`,
+ * `branch`) would replace it, and `{{spec}}` would render the node's output
+ * instead of the approved spec.
+ */
+function shadowingIdProblems(parsed: ParsedWorkflow): FactoryFlowProblem[] {
+  return parsed.nodes.flatMap((node) =>
+    FACTORY_FLOW_INPUTS.has(node.id)
+      ? [
+          {
+            step: node.id,
+            field: 'id',
+            message: `"${node.id}" is an input the factory gives every flow ({{${node.id}}}): name the step otherwise`,
+          },
+        ]
+      : [],
+  );
+}
+
+/** A prompt that uses the run's approved spec (`{{spec}}`, or a `{{#spec}}` section). */
+const USES_SPEC = /\{\{[#^]?\s*spec\s*\}\}/;
+
+/**
+ * The `spec` step (openspec factory-spec-node, D5): one at most, after the
+ * flow's `triage` (it settles the decisions triage found open), before its
+ * first agent, whose prompt must carry the approved spec.
+ */
+export function specProblems(
+  parsed: ParsedWorkflow,
+  firstNode: string | undefined = firstAgentNode(parsed, listAgentSteps(parsed)),
+): FactoryFlowProblem[] {
+  const specs = parsed.nodes.filter((node) => node.spec !== undefined);
+  const [spec, ...others] = specs;
+  if (!spec) return [];
+  const problem = (message: string): FactoryFlowProblem => ({
+    step: spec.id,
+    field: 'spec',
+    message,
+  });
+  if (others.length > 0) {
+    return [
+      problem(
+        `a flow has at most one spec step; it also has ${others.map((n) => `"${n.id}"`).join(', ')}`,
+      ),
+    ];
+  }
+  const depsOf = new Map(parsed.nodes.map((node) => [node.id, node.depends_on]));
+  const triage = parsed.nodes.find((node) => node.triage !== undefined);
+  const problems: FactoryFlowProblem[] = [];
+  if (!triage) {
+    problems.push(
+      problem('the spec step needs a triage step: it settles the decisions triage finds open'),
+    );
+  } else if (!ancestorsOf(spec.id, depsOf).has(triage.id)) {
+    problems.push(
+      problem(
+        `the spec step must come after "${triage.id}" (depends_on): it settles the decisions triage finds open`,
+      ),
+    );
+  }
+  const first = parsed.nodes.find((node) => node.id === firstNode);
+  if (!first) return problems;
+  if (!ancestorsOf(first.id, depsOf).has(spec.id)) {
+    problems.push(
+      problem(
+        `"${first.id}" must come after the spec step (depends_on): the implementer works from the approved spec`,
+      ),
+    );
+  }
+  if (!USES_SPEC.test(first.spawn_agent?.prompt ?? '')) {
+    problems.push({
+      step: first.id,
+      field: 'prompt',
+      message:
+        'the flow has a spec step, but this first agent prompt never uses {{spec}}: the run would implement its issue without the spec the team approved. Copy the spec section of the built-in implement prompt.',
+    });
+  }
+  return problems;
 }
 
 /** The steps that judge a change against the run's issue: a run without one cannot run them. */
 const ISSUE_ONLY_STEPS: ReadonlySet<string> = new Set([
   'triage',
+  'spec',
   'review',
   'regression_proof',
   'merge',

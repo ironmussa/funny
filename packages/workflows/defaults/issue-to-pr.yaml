@@ -33,8 +33,17 @@ nodes:
   - id: triage
     triage: {}
 
-  - id: implement
+  # When triage finds product decisions the issue leaves open, the run waits
+  # here, holding no slot, while a read-only spec writer settles them with the
+  # team; it goes on once a member approves the spec, which the implementer
+  # gets as {{spec}}. An issue triage found ready passes straight through.
+  # Takes `provider`, `model` and `effort` only.
+  - id: specify
     depends_on: [triage]
+    spec: {}
+
+  - id: implement
+    depends_on: [specify]
     spawn_agent:
       # Shared with the other built-in factory flow (prompts/implement.md).
       prompt_file: prompts/implement.md

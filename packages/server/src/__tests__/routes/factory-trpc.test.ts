@@ -19,7 +19,11 @@ import {
 } from '../../services/factory/engine/factory-watcher.js';
 import type { FactoryGithubPort } from '../../services/factory/github/factory-github.js';
 import type { FactoryRunState } from '../../services/factory/runs/factory-runs.js';
-import { proofReadyFlowFiles, unusedRunnerPorts } from '../helpers/builders-services.js';
+import {
+  buildFactorySpec,
+  proofReadyFlowFiles,
+  unusedRunnerPorts,
+} from '../helpers/builders-services.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import { seedProject, seedProjectMember } from '../helpers/test-db.js';
 
@@ -1294,15 +1298,7 @@ describe('factory over tRPC', () => {
     });
   });
   describe('the spec stage (openspec factory-spec-stage)', () => {
-    const DRAFT = {
-      summary: 'Add a logout button',
-      decisions: [{ question: 'Where does it live?', answer: 'In the user menu' }],
-      behavior: [],
-      approach: [],
-      outOfScope: [],
-      validation: ['Log out ends the session'],
-      contract: { acceptanceCriteria: ['A user can log out'], likelyPaths: [], riskHints: [] },
-    };
+    const DRAFT = buildFactorySpec({ outOfScope: [], implementation: [] });
 
     /** A run parked on its spec, with a draft at revision 1. */
     async function draftRun() {

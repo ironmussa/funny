@@ -91,8 +91,21 @@ export function runCoordinationOf(ctx: FlowRunsContext, attempt: RunAttempt): Ru
       ctx.mergeOrder.set(run.id, { ...order, lines });
     },
     spec: {
-      enabled: factory.specStage,
-      start: async () => {
+      enabled: attempt.flow.hasSpecStep,
+      start: async (agent) => {
+        // Kept on the run: a writer started again outside the flow runs with it.
+        const kept = await deps.runs.updateSpec(run.id, (current) => ({
+          revision: current?.revision ?? 0,
+          ...current,
+          agent,
+        }));
+        if (kept.isErr()) {
+          log.warn('Issue factory could not keep the agent of the spec writer', {
+            namespace: 'factory',
+            runId: run.id,
+            error: kept.error.message,
+          });
+        }
         const now = (await deps.runs.get(run.id)).unwrapOr(null);
         if (!now) return;
         const started = await startSpecWriter(now);

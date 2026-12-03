@@ -11,7 +11,7 @@
 
 import type { FactoryStackedOn, FactoryTriage } from '@funny/shared/contracts/factory';
 
-import type { BusyPaths } from '../../roles/index.js';
+import type { BusyPaths, SpecAgent } from '../../roles/index.js';
 import type { EarlyIntegration } from '../factory-early-integration.js';
 import type { FactoryQueuePort } from '../factory-queue-port.js';
 import type { BlockerState } from '../factory-stacking.js';
@@ -35,12 +35,12 @@ export interface RunStacking {
   blockerState: (() => Promise<BlockerState>) | null;
 }
 
-/** The factory's Spec stage, as triage reaches it. */
+/** The run's Spec stage, as triage and the `spec` step reach it (openspec factory-spec-node). */
 export interface RunSpecStage {
-  /** Whether triage may answer `needs_spec`. */
+  /** Whether the run's flow has a `spec` step: only then may triage answer `needs_spec`. */
   enabled: boolean;
-  /** Start the spec stage of a run triage parked in `needs_spec`. */
-  start(): Promise<void>;
+  /** Start the spec writer of a run the `spec` step parked, with the agent it resolved. */
+  start(agent: SpecAgent): Promise<void>;
 }
 
 /** The run among the factory's other runs. */

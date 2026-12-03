@@ -50,8 +50,6 @@ export const factorySettings = sqliteTable(
     dependencies: text('dependencies'),
     /** `split` (open a too-large issue's parts as issues) or `ask` (null): comment the split. */
     tooBig: text('too_big'),
-    /** 1: triage may answer `needs_spec` and runs get a spec stage (null / 0: off). */
-    specStage: integer('spec_stage'),
     /** Where the implementer commits an approved spec (relative directory), or null. */
     commitSpecPath: text('commit_spec_path'),
     /** 1: a run parked for a member's approval keeps its likely paths (null / 0: it holds none). */

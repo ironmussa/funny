@@ -83,22 +83,58 @@ export const factoryChecklistAnswerSchema = z.object({
 });
 export type FactoryChecklistAnswer = z.infer<typeof factoryChecklistAnswerSchema>;
 
+/** At most this many user stories in a spec. */
+export const MAX_SPEC_USER_STORIES = 40;
+
+/** One user story: "As a <actor>, I want <feature>, so that <benefit>". */
+export const factoryUserStorySchema = z.object({
+  actor: z.string().trim().min(1).max(200),
+  feature: specLine,
+  benefit: specLine,
+});
+export type FactoryUserStory = z.infer<typeof factoryUserStorySchema>;
+
+/** One user story as the `to-spec` template writes it, numbered `n`. */
+export function userStoryLine(story: FactoryUserStory, n: number): string {
+  const actor = /^(a|an|the)\s/i.test(story.actor) ? story.actor : `a ${story.actor}`;
+  return `${n}. As ${actor}, I want ${story.feature}, so that ${story.benefit}`;
+}
+
+/** What makes a good test, stated in every spec's testing decisions (as `to-spec` does). */
+export const GOOD_TEST = 'A good test checks external behavior, not implementation details.';
+
+/** How the change is tested: its seams (existing and highest first, as few as possible). */
+export const factorySpecTestingSchema = z.object({
+  /** Where the change is tested; at least one. */
+  seams: z.array(specLine).min(1).max(10),
+  /** The modules the tests cover. */
+  modules: z.array(specLine).max(20).default([]),
+  /** Similar tests in the repository the new ones follow. */
+  priorArt: z.array(specLine).max(20).default([]),
+});
+export type FactorySpecTesting = z.infer<typeof factorySpecTestingSchema>;
+
 /**
- * The spec stage (openspec factory-spec-stage). A draft: what the team
- * decided and what the implementer and the reviewer are held to.
+ * The spec stage (openspec factory-spec-stage). A draft, in the shape of the
+ * `to-spec` template (openspec factory-spec-node, D6): the problem and the
+ * solution from the user's perspective, user stories, the decisions taken,
+ * implementation and testing decisions, what is out of scope; plus what the
+ * reviewer checks and the contract the implementer works to.
  */
 export const factorySpecSchema = z.object({
-  summary: z.string().trim().min(1).max(2000),
-  /** The decisions taken, each with the answer it got. */
+  problem: z.string().trim().min(1).max(4000),
+  solution: z.string().trim().min(1).max(4000),
+  userStories: z.array(factoryUserStorySchema).min(1).max(MAX_SPEC_USER_STORIES),
+  /** The product decisions taken, each with the answer it got. */
   decisions: z
     .array(z.object({ question: specLine, answer: specLine }))
     .max(20)
     .default([]),
-  /** What the product does once the change is in. */
-  behavior: z.array(specLine).max(30).default([]),
-  /** How it is built, as far as the spec fixes it. */
-  approach: z.array(specLine).max(30).default([]),
+  /** Modules, interfaces, contracts and architecture; never file paths or code. */
+  implementation: z.array(specLine).max(30).default([]),
+  testing: factorySpecTestingSchema,
   outOfScope: z.array(specLine).max(20).default([]),
+  notes: z.array(specLine).max(20).default([]),
   /** What the reviewer checks, one item each. */
   validation: z.array(z.string().trim().min(1).max(500)).min(1).max(20),
   contract: factoryContractSchema,
@@ -124,6 +160,14 @@ export const factorySpecApprovalSchema = z.object({
 });
 export type FactorySpecApproval = z.infer<typeof factorySpecApprovalSchema>;
 
+/** The options the flow's `spec` step resolved for the spec writer (openspec factory-spec-node, D4). */
+const factorySpecAgentSchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+  /** Null: the provider's own default effort. */
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).nullable(),
+});
+
 /** What a run stores of its spec stage (`factory_runs.spec`). */
 export const factoryRunSpecSchema = z.object({
   /** The spec writer's thread; absent until it was launched. */
@@ -136,6 +180,8 @@ export const factoryRunSpecSchema = z.object({
   /** Why the last turn stored nothing (`no valid result`), cleared by the next valid one. */
   problem: z.string().optional(),
   approved: factorySpecApprovalSchema.optional(),
+  /** The agent the flow's `spec` step chose, kept for a writer started outside the flow. */
+  agent: factorySpecAgentSchema.optional(),
 });
 export type FactoryRunSpec = z.infer<typeof factoryRunSpecSchema>;
 
@@ -198,22 +244,23 @@ export const factoryTriageResultSchema = z.discriminatedUnion('decision', [
   z.object({ decision: z.literal('not_actionable'), evidence: triageItems }),
   /**
    * The issue is workable but leaves product decisions open that a wrong
-   * guess would waste (openspec factory-spec-stage). Only valid while the
-   * factory's Spec stage is on (`triageResultSchemaFor`). Nothing is posted on
-   * the issue: a spec writer settles them with the team.
+   * guess would waste (openspec factory-spec-stage). Only valid when the run's
+   * flow has a `spec` step (`triageResultSchemaFor`). Nothing is posted on the
+   * issue: a spec writer settles them with the team.
    */
   factoryNeedsSpecAnswerSchema,
 ]);
 export type FactoryTriageResult = z.infer<typeof factoryTriageResultSchema>;
 
 /**
- * The triage results a factory accepts: `needs_spec` only while its Spec
- * stage is on, so a factory never parks on an answer it did not opt into.
+ * The triage results a run accepts: `needs_spec` only when its flow has a
+ * `spec` step (openspec factory-spec-node), so a run never parks on an answer
+ * no step of its flow handles.
  */
-export function triageResultSchemaFor(specStage: boolean) {
-  if (specStage) return factoryTriageResultSchema;
+export function triageResultSchemaFor(specStep: boolean) {
+  if (specStep) return factoryTriageResultSchema;
   return factoryTriageResultSchema.refine((answer) => answer.decision !== 'needs_spec', {
-    message: 'needs_spec is not offered: the factory has no spec stage',
+    message: 'needs_spec is not offered: the flow has no spec step',
     path: ['decision'],
   });
 }

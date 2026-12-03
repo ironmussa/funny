@@ -376,8 +376,6 @@ export const saveFactorySettingsInput = z
     dependencies: z.enum(['wait', 'stack']).optional(),
     /** An issue triage finds too large: propose the split on it, or open its parts as issues. */
     tooBig: z.enum(['ask', 'split']).optional(),
-    /** Whether triage may answer `needs_spec` and park a run for a spec (openspec factory-spec-stage). */
-    specStage: z.boolean().optional(),
     /** Where the implementer commits an approved spec; empty: it is not committed. */
     commitSpecPath: factoryCommitSpecPathSchema.optional(),
     /** Whether a run parked for a member's approval keeps its likely paths (at most 12 hours). */
@@ -433,8 +431,6 @@ export interface FactorySettings {
    * waits for a person; `split` opens each part as an issue the factory admits.
    */
   tooBig: FactoryTooBig;
-  /** Whether triage may answer `needs_spec` (openspec factory-spec-stage); off by default. */
-  specStage: boolean;
   /** Where the implementer commits an approved spec (`docs/specs`); empty: not committed. */
   commitSpecPath: string;
   /** Whether a run parked for a member's approval of a high-risk change keeps its likely paths. */

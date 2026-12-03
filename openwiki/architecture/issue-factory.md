@@ -481,25 +481,39 @@ runs with its own options (change `factory-flow-step-options`). One pure rule de
 
 ## The spec stage
 
-Openspec `factory-spec-stage`, off by default (**Spec stage** in the factory's settings,
-`factory_settings.spec_stage`). With it on, triage may answer a fifth way, `needs_spec`: the issue
-is workable but leaves **product decisions** open that a wrong guess would waste (where an
-affordance lives, what it applies to, its edges). Its answer names the open decisions and what
-triage learned in the code. Off, the answer is invalid (`triageResultSchemaFor`), so a factory
-never parks on an answer it did not opt into.
+Openspecs `factory-spec-stage` and `factory-spec-node`. A flow declares the stage with a `spec`
+step after `triage` and before its first agent (`- id: specify`, `depends_on: [triage]`,
+`spec: {}`, taking `provider`, `model` and `effort` only); both built-in factory flows have one.
+There is no factory setting. With the step in the run's flow (`FactoryFlow.hasSpecStep`), triage
+may answer a fifth way, `needs_spec`: the issue is workable but leaves **product decisions** open
+that a wrong guess would waste (where an affordance lives, what it applies to, its edges). Its
+answer names the open decisions and what triage learned in the code. Without the step the answer is
+invalid (`triageResultSchemaFor`), so a run never parks on an answer no step of its flow handles.
+Validate flow refuses a `spec` step that does not follow `triage`, a first agent that does not
+wait for it, and a first agent prompt that never uses `{{spec}}` (`specProblems`). The step is
+not named `spec`: a node's output enters a prompt's scope under its id, ahead of the inputs, so a
+step named like a factory input (`spec`, `branch`, …) would replace it (`shadowingIdProblems`).
 
-- **Park and start a writer.** The run is written `needs_spec` (from `triaging` only; no slot,
-  holdable, stoppable) and nothing is posted on the issue. The server starts a **spec writer**
-  (`factory-spec.ts`): a read-only role thread of the enabler titled `[Factory spec] #N <title>`
-  (adopted by title on resume), given the issue, triage's decisions and findings, and on a reopen
+- **Triage records, the spec step parks.** Triage keeps its `needs_spec` answer and the flow goes
+  on (a stored `needs_spec` is not asked again). The `spec` step (`roles/factory-spec-step.ts`)
+  decides from the stored run: triage `ready` passes with no agent; an approved spec passes;
+  `needs_spec` without approval writes the run `needs_spec` (no slot, holdable, stoppable), keeps
+  the agent it resolved (`spec.agent`, from the factory's override for `spec`, the step and the
+  project) and stops the flow. Nothing is posted on the issue.
+- **A spec writer.** The server starts a **spec writer**
+  (`factory-spec.ts`) with that agent: a read-only role thread of the enabler titled
+  `[Factory spec] #N <title>` (adopted by title on resume), given the issue, triage's decisions and findings, and on a reopen
   the spec approved before, as role inputs (never inlined in its prompt). Its thread is recorded
   as `factory_runs.spec.threadId` and is among `threadsOf`, so a stop reaches it. Its worktree is
   kept while the run is `needs_spec` and released on approval, retriage, hold and stop.
 - **The conversation is a funny thread.** Members answer by following up on the spec thread.
   Each completed turn (`onFactoryThreadTerminal` → `onFactorySpecTurn`; no flow runs) is read with
-  `readRoleResult(factorySpecResultSchema)`: `questions`, or a `draft` (summary, decisions with
-  their answers, behavior, approach, out of scope, a validation checklist of at least one item,
-  and the contract). The latest valid result is stored with the next `revision` and the enabler
+  `readRoleResult(factorySpecResultSchema)`: `questions`, or a `draft` in the `to-spec` skill's
+  template (problem, solution, user stories as actor / feature / benefit, the decisions with their
+  answers, implementation decisions without file paths or code, testing decisions with at least one
+  seam, out of scope, notes), plus a validation checklist of at least one item and the contract.
+  The writer reads the repository's glossary and ADRs first, prefers existing test seams (highest,
+  fewest), and asks the team to confirm a new seam before drafting. The latest valid result is stored with the next `revision` and the enabler
   gets a Web Push; no valid result after one re-emit request stores `problem` and the run stays
   parked. A follow-up on the spec thread never takes the run over.
 - **A member approves.** `factory.approveSpec({ runId, revision })` (`steer`, browser session
@@ -515,8 +529,7 @@ never parks on an answer it did not opt into.
   `{{spec}}` (the approved spec as Markdown) and `{{spec_commit_path}}` (`<Commit spec>/issue-N.md`
   when the factory's **Commit spec** setting names a folder) as inputs (`specInputsOf`); the
   built-in `implement.md` says the spec's decisions are fixed and open choices go under
-  **Decisions** in the pull request. Validate flow warns when the Spec stage is on and a
-  repository flow's first agent prompt never uses `{{spec}}`. The reviewer gets the validation
+  **Decisions** in the pull request. The reviewer gets the validation
   items and must answer each in `checklist` (an item left out is an invalid result); each item
   not met is added as a `high` finding and turns the verdict into a `fail`
   (`withChecklistFindings`), so it loops back to the implementer; the pull request's review

@@ -663,6 +663,7 @@ const DEFAULT_ACTION_VALUES: Record<(typeof ACTION_KEYS)[number], JsonObject> = 
   regression_proof: {},
   review: {},
   triage: {},
+  spec: {},
   integrate: {},
 };
 

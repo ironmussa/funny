@@ -35,7 +35,7 @@ import type { ProjectAgentDefaults, StepOverrides } from '../../flow/index.js';
 import { prNumberOf, type FactoryGithubPort, type FactoryIssueText } from '../../github/index.js';
 import type { FactoryProofDeps } from '../../proof/index.js';
 import { createRoleRunner, type RoleRunner, type RoleThreads } from '../../role-runner/index.js';
-import type { BusyPaths, FactorySplitDeps } from '../../roles/index.js';
+import type { BusyPaths, FactorySplitDeps, SpecAgent } from '../../roles/index.js';
 import type { FactoryStepDeps } from '../../runner-jobs/index.js';
 import type {
   FactoryRunScope,
@@ -273,7 +273,7 @@ function coordinationOfHost(deps: StepTestHost): RunCoordination {
     registerEarly: (early) => deps.registerEarly?.(early),
     onChangeSize: (lines) => deps.onChangeSize?.(lines),
     spec: {
-      enabled: deps.specStage ?? false,
+      enabled: deps.specStep ?? false,
       start: orElse(deps.startSpec, undefined),
     },
   };
@@ -342,10 +342,10 @@ export interface StepTestHost {
   storedProof?: RegressionProofRecord | null;
   /** What the run already stores of its triage (a resumed run, or one back from a path hold). */
   triage?: FactoryTriage | null;
-  /** Whether triage may answer `needs_spec` (the factory's Spec stage, openspec factory-spec-stage). */
-  specStage?: boolean;
-  /** Start the spec stage of a run triage parked in `needs_spec`. */
-  startSpec?(): Promise<void>;
+  /** Whether the run's flow has a `spec` step (openspec factory-spec-node): triage may answer `needs_spec`. */
+  specStep?: boolean;
+  /** Start the spec writer of a run the `spec` step parked. */
+  startSpec?(agent: SpecAgent): Promise<void>;
   /** The validation checklist of the run's approved spec, for its reviewer; empty without one. */
   specValidation?: readonly string[];
   /** The newest triage thread of this run by its title prefix, since `since`. */

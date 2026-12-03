@@ -50,7 +50,6 @@ type FactoryForm = Pick<
   | 'batch'
   | 'dependencies'
   | 'tooBig'
-  | 'specStage'
   | 'commitSpecPath'
   | 'holdPathsAwaitingApproval'
   | 'prComments'
@@ -79,7 +78,6 @@ const DEFAULT_FORM: FactoryForm = {
   batch: { size: 5, waitSeconds: 60 },
   dependencies: 'stack',
   tooBig: 'ask',
-  specStage: false,
   commitSpecPath: '',
   holdPathsAwaitingApproval: false,
   prComments: false,
@@ -97,7 +95,7 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
   const { autoMerge, sensitivePaths, stageLimits, stepOverrides, batch, dependencies } = settings;
   const { maxLowRiskLines, sizeIgnoredPaths, tooBig, approvalAdjustMaxLines } = settings;
   const { holdPathsAwaitingApproval, baseBranch, sizeGateEnabled } = settings;
-  const { laneLabelPrefix, laneBranchPrefix, specStage, commitSpecPath } = settings;
+  const { laneLabelPrefix, laneBranchPrefix, commitSpecPath } = settings;
   const { laneFinishBranch, prComments, prCommentBots } = settings;
   return {
     enabled,
@@ -116,7 +114,6 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
     batch,
     dependencies,
     tooBig,
-    specStage,
     commitSpecPath,
     holdPathsAwaitingApproval,
     prComments,
@@ -401,7 +398,6 @@ function FactoryEnabledRows({
       />
 
       <ProjectFactorySpecRows
-        specStage={form.specStage}
         commitSpecPath={form.commitSpecPath}
         rowKey={rowKey}
         onSave={(input) => save({ enabled, ...input })}

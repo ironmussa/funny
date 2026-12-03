@@ -74,7 +74,6 @@ const settings = (over: Partial<FactorySettings> = {}): FactorySettings => ({
   batch: { size: 5, waitSeconds: 60 },
   dependencies: 'wait',
   tooBig: 'ask',
-  specStage: false,
   commitSpecPath: '',
   holdPathsAwaitingApproval: false,
   prComments: false,

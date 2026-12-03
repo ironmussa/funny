@@ -251,6 +251,25 @@ const triageAction = z
   })
   .catchall(z.unknown());
 
+// ── Spec action ────────────────────────────────────────────
+
+/** What a `spec` step accepts. Everything else about it is the host's. */
+const SPEC_FIELDS = ['provider', 'model', 'effort'] as const;
+
+/**
+ * The spec stage of the run's issue, after triage (the issue factory's spec
+ * writer): when triage found product decisions open, the run waits here until
+ * a member approves a spec. Like `triage`, the host fixes the writer's thread,
+ * permissions, inputs and result format; a flow chooses only who writes it.
+ */
+const specAction = z
+  .object({
+    provider: z.string().optional(),
+    model: z.string().optional(),
+    effort: effortLevel.optional(),
+  })
+  .catchall(z.unknown());
+
 // ── Regression proof action ────────────────────────────────
 
 const regressionProofRule = z
@@ -422,6 +441,7 @@ export const ACTION_KEYS = [
   'regression_proof',
   'review',
   'triage',
+  'spec',
   'integrate',
 ] as const;
 
@@ -487,6 +507,7 @@ const pipelineNodeFields = z
     regression_proof: regressionProofAction.optional(),
     review: reviewAction.optional(),
     triage: triageAction.optional(),
+    spec: specAction.optional(),
     integrate: integrateAction.optional(),
   })
   .strict();
@@ -498,6 +519,14 @@ const pipelineNode = pipelineNodeFields.superRefine((val, ctx) => {
       code: 'custom',
       path: ['triage', field],
       message: `Triage step "${val.id}" does not accept "${field}": triage always runs on a new read-only thread and accepts only ${TRIAGE_FIELDS.join(', ')}.`,
+    });
+  }
+  for (const field of Object.keys(val.spec ?? {})) {
+    if (SPEC_FIELDS.some((allowed) => allowed === field)) continue;
+    ctx.addIssue({
+      code: 'custom',
+      path: ['spec', field],
+      message: `Spec step "${val.id}" does not accept "${field}": the spec writer always runs on a new read-only thread and accepts only ${SPEC_FIELDS.join(', ')}.`,
     });
   }
   for (const field of Object.keys(val.review ?? {})) {

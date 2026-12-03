@@ -26,7 +26,7 @@ import {
 } from '@/components/factory-board/run-state-chip';
 import { factoryRunWaitingText } from '@/components/factory-board/run-waiting';
 import { canCloseReplacedPr } from '@/components/thread/FactoryRunControls';
-import { buildFactoryRun } from '@/data/factory/testing';
+import { buildFactoryRun, buildFactorySpec } from '@/data/factory/testing';
 import {
   factoryRunFallbackTitle,
   factoryRunTitle,
@@ -699,19 +699,7 @@ describe('factoryRunWaitingText', () => {
         revision: 2,
         latest: {
           status: 'draft',
-          spec: {
-            summary: 'Add a logout button',
-            decisions: [],
-            behavior: [],
-            approach: [],
-            outOfScope: [],
-            validation: ['Log out ends the session'],
-            contract: {
-              acceptanceCriteria: ['A user can log out'],
-              likelyPaths: [],
-              riskHints: [],
-            },
-          },
+          spec: buildFactorySpec({ decisions: [] }),
         },
       },
     });

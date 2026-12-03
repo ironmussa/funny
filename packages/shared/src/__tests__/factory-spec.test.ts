@@ -7,11 +7,18 @@ import {
   isRepositoryRelativePath,
   pendingSpecDraft,
   triageResultSchemaFor,
+  userStoryLine,
 } from '../contracts/factory.js';
 
+/** The smallest draft in the to-spec template (openspec factory-spec-node). */
 const DRAFT = {
-  summary: 'Add a logout button',
+  problem: 'A user on a shared computer cannot end their session.',
+  solution: 'The user menu offers Log out.',
+  userStories: [
+    { actor: 'signed-in user', feature: 'to log out', benefit: 'nobody else uses my session' },
+  ],
   decisions: [{ question: 'Where does it live?', answer: 'In the user menu' }],
+  testing: { seams: ['The user menu component test'] },
   validation: ['Log out ends the session'],
   contract: { acceptanceCriteria: ['A user can log out'] },
 };
@@ -21,8 +28,35 @@ describe('factorySpecResultSchema (openspec factory-spec-stage)', () => {
     const parsed = factorySpecResultSchema.parse({ status: 'draft', spec: DRAFT });
     expect(parsed).toMatchObject({
       status: 'draft',
-      spec: { behavior: [], approach: [], outOfScope: [], validation: DRAFT.validation },
+      spec: {
+        implementation: [],
+        testing: { seams: DRAFT.testing.seams, modules: [], priorArt: [] },
+        outOfScope: [],
+        notes: [],
+        validation: DRAFT.validation,
+      },
     });
+  });
+
+  test('refuses a draft without user stories, a story without its benefit, or testing without a seam', () => {
+    const draft = (spec: unknown) =>
+      factorySpecResultSchema.safeParse({ status: 'draft', spec }).success;
+    expect(draft({ ...DRAFT, userStories: [] })).toBe(false);
+    expect(
+      draft({ ...DRAFT, userStories: [{ actor: 'signed-in user', feature: 'to log out' }] }),
+    ).toBe(false);
+    expect(draft({ ...DRAFT, testing: { seams: [] } })).toBe(false);
+    const { problem: _problem, ...noProblem } = DRAFT;
+    expect(draft(noProblem)).toBe(false);
+  });
+
+  test('a user story reads as to-spec writes it', () => {
+    expect(userStoryLine(DRAFT.userStories[0]!, 1)).toBe(
+      '1. As a signed-in user, I want to log out, so that nobody else uses my session',
+    );
+    expect(userStoryLine({ actor: 'an admin', feature: 'x', benefit: 'y' }, 2)).toBe(
+      '2. As an admin, I want x, so that y',
+    );
   });
 
   test('refuses a draft without a validation checklist', () => {
@@ -59,7 +93,7 @@ describe('factorySpecResultSchema (openspec factory-spec-stage)', () => {
       revision: 1,
       latest: { status: 'draft', spec: DRAFT },
     });
-    expect(pendingSpecDraft(spec)?.summary).toBe(DRAFT.summary);
+    expect(pendingSpecDraft(spec)?.problem).toBe(DRAFT.problem);
     expect(
       pendingSpecDraft(
         factoryRunSpecSchema.parse({

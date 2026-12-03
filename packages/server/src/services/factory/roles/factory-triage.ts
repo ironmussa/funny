@@ -330,7 +330,7 @@ const RESULT_FORMAT = [
   '```',
 ].join('\n');
 
-/** The `needs_spec` answer, offered only while the factory's Spec stage is on. */
+/** The `needs_spec` answer, offered only when the run's flow has a `spec` step. */
 const NEEDS_SPEC_CHOICE =
   "- `needs_spec`: the issue is clear enough to work, but it leaves product decisions open that a wrong guess would waste: where an affordance lives, what it applies to, what happens at its edges, what a user sees when it fails. Not a technical choice the code answers (decide those and answer `ready`), and not a missing fact only the issue's author knows (that is `needs_info`). List the open decisions (at most ten), each with the answers you see, and in `findings` what you learned in the code (at most ten lines). Nothing is posted on the issue: the team settles them with a spec writer.";
 
@@ -348,8 +348,8 @@ function triagePrompt(input: {
   issue: FactoryIssueText | null;
   /** Likely paths of the factory's runs in progress. */
   busyPaths: readonly string[];
-  /** Whether `needs_spec` is offered (the factory's Spec stage). */
-  specStage?: boolean;
+  /** Whether `needs_spec` is offered (the run's flow has a `spec` step). */
+  specStep?: boolean;
   /** A second triage: a change to the files this issue needs merged while its run waited. */
   afterMerge?: boolean;
 }): string {
@@ -383,12 +383,12 @@ function triagePrompt(input: {
     "- `too_big`: it is several independent changes. Propose the parts. A part an existing issue already covers (a sub-issue the issue lists, a part of an earlier split, an issue it names as already opened) is not a part: put that issue's number in `existing` and do not describe it in `parts`. When every part is an existing issue, `parts` is empty. Never write a part that only points at another issue.",
     '- `already_done`: what the issue asks is already true of the code in the checkout (it duplicates work already merged, or a fix already landed), so there is nothing to change. Run the check the issue names (its lint, test or command) in the checkout and see it pass: that output is the evidence, with the commit or pull request that did the work. Files, tests or commits that merely exist are not evidence, and neither is another issue being closed. The factory closes the issue on your answer: when you could not run the check, or it does not pass, it is not `already_done`.',
     "- `not_actionable`: no change to this repository would fix what the issue reports. The failure is outside the code: a user's device or network dropped a request, or a service this repository neither contains nor configures was down or slow. The evidence is what in the issue and in the code shows it (the host that failed and that the repository does not own it; that the code already retries, times out and tells the user). It is not `not_actionable` when a change here would reasonably make it better: a request with no retry, timeout or message for the user where the repository's other requests have one is `ready`, and a report you cannot place is `needs_info`. The factory closes the issue on your answer.",
-    ...(input.specStage ? [NEEDS_SPEC_CHOICE] : []),
+    ...(input.specStep ? [NEEDS_SPEC_CHOICE] : []),
     'Prefer `ready` when a reasonable decision can be made and stated.',
     ...(busy ? ['', busy] : []),
     '',
     'End your final message with exactly one fenced json block, and nothing after it.',
-    input.specStage ? RESULT_FORMAT_WITH_SPEC : RESULT_FORMAT,
+    input.specStep ? RESULT_FORMAT_WITH_SPEC : RESULT_FORMAT,
   ].join('\n');
 }
 
@@ -411,12 +411,11 @@ export interface FactoryTriageDeps {
   /** What the run already stores of its triage (a resumed run, or one back from a hold). */
   stored: FactoryTriage | null;
   /**
-   * The factory's Spec stage (openspec factory-spec-stage): triage is offered
-   * `needs_spec`, which is an invalid answer otherwise.
+   * The run's flow has a `spec` step (openspec factory-spec-node): triage is
+   * offered `needs_spec`, which is an invalid answer otherwise. That step, not
+   * triage, parks the run for a spec.
    */
-  specStage?: boolean;
-  /** Start the spec writer of a run parked in `needs_spec` (best effort; logged by the caller). */
-  startSpec?(): Promise<void>;
+  specStep?: boolean;
   /** Triage threads started before this are not this attempt's. */
   since: string;
   signal: AbortSignal;
@@ -606,25 +605,6 @@ function needsSpecTriage(answer: NeedsSpecAnswer, threadId: string): FactoryTria
 }
 
 /**
- * Open product decisions: park the run in `needs_spec` with nothing posted on
- * the issue, and start its spec writer. Not ok: the flow stops here.
- */
-async function parkForSpec(
-  deps: FactoryTriageDeps,
-  triage: FactoryTriage,
-  open: number,
-): Promise<ActionResult> {
-  await deps.record({ state: 'needs_spec', failureReason: null, triage });
-  await deps.count('triage_needs_spec');
-  await deps.startSpec?.();
-  return {
-    ok: false,
-    error: `The issue leaves ${open} product decision${open === 1 ? '' : 's'} open: a spec is being written.`,
-    metadata: { outcome: 'needs_spec', decision: 'needs_spec' },
-  };
-}
-
-/**
  * Whether a run back from a path hold must be triaged again: a run that
  * changed its likely paths merged into its base since its contract was
  * written. An approved spec's contract is the team's and is kept.
@@ -677,7 +657,7 @@ async function triageRequest(
     issueUrl: deps.issueUrl,
     issue,
     busyPaths: input.busyPaths,
-    specStage: deps.specStage ?? false,
+    specStep: deps.specStep ?? false,
     afterMerge: input.afterMerge,
   });
   return ok({
@@ -887,8 +867,9 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
       return askOnIssue('needs_info', answer.questions, threadId);
     }
     if (answer.decision === 'needs_spec') {
-      current = needsSpecTriage(answer, threadId);
-      return parkForSpec(deps, current, answer.decisions.length);
+      // Open product decisions: the flow's `spec` step parks the run for a
+      // spec (openspec factory-spec-node). Nothing is posted on the issue.
+      return proceed(await keep(needsSpecTriage(answer, threadId)));
     }
     if (answer.decision === 'too_big') return tooBig(answer, threadId);
     if (answer.decision === 'already_done' || answer.decision === 'not_actionable') {
@@ -916,7 +897,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
       { role: 'triage', issueNumber: scope.issueNumber, issueTitle: scope.issueTitle },
       {
         read: {
-          schema: triageResultSchemaFor(deps.specStage ?? false),
+          schema: triageResultSchemaFor(deps.specStep ?? false),
           reemit: true,
           who: 'the triage agent',
         },
@@ -989,6 +970,8 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
     /** The `triage` step. */
     async triage(opts: TriageOpts): Promise<ActionResult> {
       // Already decided (a resumed run, or one back from a path hold): not triaged twice.
+      // A stored `needs_spec` answer is not asked again: the `spec` step reads it.
+      if (current?.decision === 'needs_spec') return proceed(current);
       if (current?.decision === 'ready' || current?.decision === 'none') {
         const settled = await replay(current);
         if (settled) return settled;

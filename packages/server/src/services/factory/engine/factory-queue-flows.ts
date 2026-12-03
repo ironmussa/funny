@@ -239,7 +239,6 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
       overrides: factory?.stepOverrides ?? {},
       project: await projectAgentDefaults(projectId),
       dependencies: factory?.dependencies,
-      specStage: factory?.specStage,
     };
     const resolved = await readerForValidation(factoryId, projectId, options);
     if (resolved.isErr()) return err(resolved.error);

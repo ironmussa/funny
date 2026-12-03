@@ -687,15 +687,6 @@ const ENTRIES = [
     keywords: ['split', 'too big', 'large', 'triage', 'sub-issue', 'parts'],
   },
   {
-    id: 'factory.specStage',
-    scope: 'project',
-    page: 'factory',
-    kind: 'row',
-    title: 'settings.projectFactorySpecStage',
-    description: 'settings.projectFactorySpecStageDesc',
-    keywords: ['spec', 'specification', 'product decisions', 'approve', 'triage', 'questions'],
-  },
-  {
     id: 'factory.commitSpecPath',
     scope: 'project',
     page: 'factory',

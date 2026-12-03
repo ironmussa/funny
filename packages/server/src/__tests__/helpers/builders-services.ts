@@ -5,6 +5,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 
 import type { WSEvent } from '@funny/shared';
+import type { FactorySpec } from '@funny/shared/contracts/factory';
 import type { StartAgentPayload } from '@funny/shared/runner-protocol';
 import { SANDBOX_STATES, type SandboxState } from '@funny/shared/sandbox-machine';
 import { err, ok, type Result } from 'neverthrow';
@@ -242,4 +243,34 @@ function builtInPromptFiles(): Record<string, string> {
       readFileSync(new URL(name, dir), 'utf8'),
     ]),
   );
+}
+
+/**
+ * A spec draft in the `to-spec` template (openspec factory-spec-node): a
+ * logout button. `overrides` replace whole fields.
+ */
+export function buildFactorySpec(overrides: Partial<FactorySpec> = {}): FactorySpec {
+  return {
+    problem: 'A user on a shared computer cannot end their session.',
+    solution: 'The user menu offers Log out, which ends the session.',
+    userStories: [
+      {
+        actor: 'signed-in user',
+        feature: 'to log out from the user menu',
+        benefit: 'nobody else uses my session on a shared computer',
+      },
+    ],
+    decisions: [{ question: 'Where does it live?', answer: 'In the user menu' }],
+    implementation: ['The session store gains an end-session operation'],
+    testing: {
+      seams: ['The user menu component test'],
+      modules: ['user menu'],
+      priorArt: ['The existing user menu tests'],
+    },
+    outOfScope: ['Single sign-out'],
+    notes: [],
+    validation: ['Log out ends the session'],
+    contract: { acceptanceCriteria: ['A user can log out'], likelyPaths: [], riskHints: [] },
+    ...overrides,
+  };
 }

@@ -232,6 +232,19 @@ export interface TriageOpts {
   execution?: ActionExecution;
 }
 
+/**
+ * A `spec` step: the run waits for a spec its team approves when triage found
+ * product decisions open. The provider owns the spec writer's thread,
+ * permissions, inputs and result format.
+ */
+export interface SpecOpts {
+  provider?: string;
+  model?: string;
+  effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+  /** The execution this step belongs to. */
+  execution?: ActionExecution;
+}
+
 /** Options of an `integrate` step: the host reads what it may run from its own configuration. */
 export interface IntegrateOpts {
   /** The execution this step belongs to (a resumed run adopts its recorded work). */
@@ -348,6 +361,13 @@ export interface ActionProvider {
    * were asked on the issue, or it waits for other work on the same files).
    */
   triage?(opts: TriageOpts): Promise<ActionResult>;
+
+  /**
+   * The run's spec stage, after triage. Resolves `ok: true` when the run may
+   * go on (triage left nothing open, or a member approved its spec); `ok:
+   * false` when the run waits for a spec (a spec writer was started).
+   */
+  spec?(opts: SpecOpts): Promise<ActionResult>;
 
   /**
    * Review the run's pull request head on an independent read-only agent.

@@ -143,6 +143,8 @@ async function runShell(
       reject: false,
       maxOutputBytes: MAX_OUTPUT_BYTES,
       skipPool: true,
+      // On Windows its children would outlive it and hold the checkout.
+      awaitEndOnCancel: true,
     });
     return {
       outcome: result.exitCode === 0 ? ('passed' as const) : ('failed' as const),

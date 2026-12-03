@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 /**
  * The factory step `change-delta` (openspec factory-approval-survives-integration,
  * D2): how a pull request's change differs at two commits, on temporary
@@ -12,6 +12,11 @@ import { join } from 'node:path';
 
 import { compareChanges, deltaOf, parseChange } from '../../services/factory-change-delta.js';
 import { getFactoryStep, startFactoryStep } from '../../services/factory-steps.js';
+
+// Each test starts dozens of git processes, which a loaded Windows slows down
+// well past the suite's limits.
+setDefaultTimeout(120_000);
+const STEP_WAIT_MS = 60_000;
 
 let root: string;
 
@@ -82,9 +87,10 @@ async function delta(cwd: string, from: string, to: string) {
     to,
     baseBranch: 'main',
     branch: 'feature',
-    timeoutMs: 10_000,
+    timeoutMs: STEP_WAIT_MS,
   });
-  for (let i = 0; i < 200; i++) {
+  const deadline = Date.now() + STEP_WAIT_MS;
+  while (Date.now() < deadline) {
     const current = getFactoryStep(threadId, job.id);
     if (current?.state === 'done' && current.result) {
       if (current.result.kind !== 'change-delta') throw new Error('not a change-delta result');

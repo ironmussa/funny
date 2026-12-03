@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 /**
  * Factory steps on the runner (openspec factory-integration 2.1, 2.1b, 3.1,
  * 3.2): a flow's command in the run's checkout with bounded, masked output,
@@ -12,10 +12,13 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+
+import { waitFor } from '@funny/test-kit';
 
 import {
   getFactoryStep,
@@ -26,6 +29,11 @@ import {
   startFactoryStep,
   type FactoryStepResult,
 } from '../../services/factory-steps.js';
+
+// Each test starts dozens of git processes, which a loaded Windows slows down
+// well past the suite's limits.
+setDefaultTimeout(120_000);
+const STEP_WAIT_MS = 60_000;
 
 let root: string;
 
@@ -67,7 +75,8 @@ function repos() {
 }
 
 async function finished(threadId: string, stepId: string): Promise<FactoryStepResult> {
-  for (let i = 0; i < 200; i++) {
+  const deadline = Date.now() + STEP_WAIT_MS;
+  while (Date.now() < deadline) {
     const job = getFactoryStep(threadId, stepId);
     if (job?.state === 'done' && job.result) return job.result;
     await Bun.sleep(25);
@@ -106,8 +115,21 @@ describe('run_command', () => {
   });
 
   test('a command past its timeout is killed', async () => {
-    const result = await run(root, { kind: 'command', command: 'sleep 5', timeoutMs: 200 });
+    // Sends its beat from a child: ending only the shell would leave it running.
+    write(root, 'beat.js', `setInterval(() => require('fs').appendFileSync('beat', '.'), 50);`);
+    const command = `"${process.execPath.replaceAll('\\', '/')}" beat.js; exit 0`;
+    const result = await run(root, { kind: 'command', command, timeoutMs: 3_000 });
     expect(result).toMatchObject({ outcome: 'timed-out', exitCode: null });
+    const beat = join(root, 'beat');
+    // Windows may take a few seconds under load to end the children.
+    await waitFor(
+      async () => {
+        const size = statSync(beat).size;
+        await Bun.sleep(500);
+        expect(statSync(beat).size).toBe(size);
+      },
+      { timeout: 30_000 },
+    );
   });
 
   test('the values of secrets in its environment are masked when it prints them', async () => {
@@ -159,7 +181,7 @@ describe('integrate', () => {
     branch: 'feature',
     regenerators: [],
     checks: [],
-    timeoutMs: 20_000,
+    timeoutMs: STEP_WAIT_MS,
     ...over,
   });
 
@@ -342,7 +364,7 @@ describe('integrate', () => {
     expect(result).toMatchObject({ outcome: 'merged', conflictedPaths: [] });
     expect(readFileSync(join(work, 'b.txt'), 'utf8')).toBe('one\nTWO\n');
     // About thirty git processes, which start slowly on Windows.
-  }, 20_000);
+  });
 
   /** The branch pushed from `work`, then brought up to date on origin from another clone (GitHub's update-branch). */
   function updatedOnOrigin(seed: string, work: string) {

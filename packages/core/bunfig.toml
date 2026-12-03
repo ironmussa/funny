@@ -2,3 +2,4 @@
 # global and module registry, so module mocks do not leak between files.
 [test]
 root = "./src"
+preload = ["./src/__tests__/setup.ts"]

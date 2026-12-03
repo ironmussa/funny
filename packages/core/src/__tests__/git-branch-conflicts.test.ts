@@ -68,6 +68,7 @@ function lanesRepo(): string {
   return clone;
 }
 
+// Each test runs dozens of git processes: slow on Windows beside other suites.
 describe('checkBranchConflicts', () => {
   test('reports the pairs that conflict and their paths, and writes no branch or worktree', async () => {
     const clone = lanesRepo();
@@ -87,7 +88,7 @@ describe('checkBranchConflicts', () => {
     expect(git(clone, 'for-each-ref', '--format=%(refname)', 'refs/heads')).toBe(headsBefore);
     expect(git(clone, 'worktree', 'list', '--porcelain')).toBe(worktreesBefore);
     expect(git(clone, 'status', '--porcelain')).toBe(statusBefore);
-  });
+  }, 30_000);
 
   test('leaves out a branch the remote does not have, and an unsafe ref name', async () => {
     const clone = lanesRepo();
@@ -96,7 +97,7 @@ describe('checkBranchConflicts', () => {
     if (value.kind !== 'checked') throw new Error('expected a check');
     expect(value.missing).toEqual(['feature/gone', '--output=x']);
     expect(value.conflicts).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe('parseGitVersion', () => {

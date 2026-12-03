@@ -60,5 +60,7 @@ if (import.meta.main) {
     process.exit(2);
   }
   const flags = at === -1 ? args : [...args.slice(0, at), ...args.slice(at + 2)];
-  process.exit(runCoverageGate(process.cwd(), min, flags));
+  // Not process.exit: it drops the output still queued for a pipe, which cut
+  // the CI log before the test that failed.
+  process.exitCode = runCoverageGate(process.cwd(), min, flags);
 }

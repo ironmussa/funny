@@ -222,6 +222,42 @@ describe('job completion during an open turn', () => {
     expect(startAgentMock).toHaveBeenCalledTimes(1);
     expect(startAgentMock.mock.calls[0]?.[0]).toBe('thread-1');
   });
+
+  test("the card shows the job's own output, the agent the whole completion", async () => {
+    vi.useFakeTimers();
+    const exitPath = join(dir, 'exit-card-output');
+    const logPath = join(dir, 'card-output.log');
+    writeFileSync(exitPath, 'EXIT=0\n');
+    writeFileSync(logPath, 'build PASSED (exit 0, 1.0s)\n');
+    const job = {
+      id: 'job-2',
+      threadId: 'thread-1',
+      userId: 'u1',
+      command: 'bun build',
+      label: 'check build',
+      pid: 1,
+      logPath,
+      exitPath,
+      status: 'running',
+    };
+    fakeJobs.listRunningJobs.mockResolvedValue([job]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    fakeThreads.updateToolCallOutput.mockClear();
+    startAgentMock.mockClear();
+    agentState.running = false;
+
+    startAgentJobs();
+    await advanceTimersByTimeAsync(5_000);
+    await flushMicrotasks();
+
+    expect(fakeThreads.updateToolCallOutput).toHaveBeenCalledWith(
+      'tc-1',
+      'build PASSED (exit 0, 1.0s)',
+    );
+    const wake = JSON.stringify(startAgentMock.mock.calls[0]);
+    expect(wake).toContain('Last output:');
+    expect(wake).toContain('Re-check and continue, or conclude.');
+  });
 });
 
 describe('cancelJob', () => {

@@ -209,6 +209,33 @@ function CheckRunBody({ path, kind, text }: { path: string | null; kind: string;
   return summary ?? <ProgressLoading label={t('checks.starting')} testId="check-run-starting" />;
 }
 
+const NO_REQUEST: JsonObject = {};
+
+/**
+ * Whether `text` is a check run's summary (`build PASSED (…)` … `progressPath:
+ * …`): what a background `funny_run_checks` job prints, and nothing else.
+ */
+export function isCheckSummary(text: string): boolean {
+  const result = readCheckResult(text);
+  return Boolean(result.kind && result.path);
+}
+
+/**
+ * A finished check from its summary alone (a background check job's output):
+ * the command it ran and its widget, or the summary when the file is gone.
+ */
+export function CheckSummaryBody({ text }: { text: string }) {
+  const result = useMemo(() => readCheckResult(text), [text]);
+  return (
+    <div className="pt-2" data-testid="check-summary-body">
+      <CheckRunDetails parsed={NO_REQUEST} command={result.command} cwd={result.cwd} />
+      <div className="border-border/40 border-t p-2">
+        <CheckRunBody path={result.path} kind={result.kind ?? 'test'} text={text} />
+      </div>
+    </div>
+  );
+}
+
 /** A `funny_run_checks` call: its live widget, then its result. */
 export function CheckRunCard({
   parsed,

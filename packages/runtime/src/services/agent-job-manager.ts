@@ -269,8 +269,11 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
   emit(job.userId, status === 'killed' ? 'job:killed' : 'job:exited', finished);
   log.info('Job finished', { namespace: NS, jobId: job.id, status, exitCode });
 
-  const completion = renderCompletion(finished);
-  await persistCompletionToolCard(finished, completion);
+  const tail = tailLog(finished.logPath);
+  const completion = renderCompletion(finished, tail);
+  // The card shows the job's own output; its status, exit code and command are
+  // in its input. The agent gets the whole completion message.
+  await persistCompletionToolCard(finished, tail);
 
   // Wake the idle agent with the verdict + log tail without persisting a user
   // message (the scan waited for its turn to end: `completionWaitsForTurn`).
@@ -367,7 +370,8 @@ function tailLog(logPath: string, maxLines = 50): string {
   return buildLogTail(readFileSync(logPath, 'utf8'), maxLines);
 }
 
-function renderCompletion(job: Job): string {
+/** What wakes the agent: the verdict, the command and the log tail. */
+function renderCompletion(job: Job, tail: string): string {
   const name = job.label ? `"${job.label}"` : `job ${job.id}`;
   const verdict =
     // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
@@ -379,7 +383,7 @@ function renderCompletion(job: Job): string {
   return (
     `⚙️ Background ${name} ${verdict}.\n\n` +
     `Command: ${job.command}\n\n` +
-    `Last output:\n${tailLog(job.logPath)}\n\n` +
+    `Last output:\n${tail}\n\n` +
     `Re-check and continue, or conclude.`
   );
 }

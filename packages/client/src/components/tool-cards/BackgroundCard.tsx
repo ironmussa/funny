@@ -1,13 +1,28 @@
 import type { JsonObject } from '@funny/shared/json';
 import { ChevronRight, Timer } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
+import { CheckSummaryBody, isCheckSummary } from './check-cards';
 import { CommandOutput } from './CommandOutput';
 import { ToolContentArea } from './MobileContentPreview';
+
+/**
+ * The message the runtime wrote for the agent when a job ended (`renderCompletion`
+ * in `agent-job-manager.ts`). Cards saved before the runtime stored the log tail
+ * alone hold this whole message as their output.
+ */
+const COMPLETION_MESSAGE =
+  /^[^\n]*Background [^\n]*\n\nCommand: [\s\S]*?\n\nLast output:\n([\s\S]*?)\n\nRe-check and continue, or conclude\.\s*$/;
+
+/** The job's own output: the log tail, out of the agent's message when the card holds that. */
+export function jobOutput(output: string | undefined): string | undefined {
+  if (!output) return output;
+  return COMPLETION_MESSAGE.exec(output)?.[1] ?? output;
+}
 
 const JOB_STATUSES = new Set(['running', 'exited', 'failed', 'killed', 'cancelled']);
 
@@ -64,7 +79,8 @@ function JobStatusBadge({ status, exitCode }: { status: string; exitCode: number
 /**
  * A background job's completion (the `Background` tool call the runtime adds
  * when a job ends): its label, status and exit code in the header, and the
- * command highlighted with its output when expanded.
+ * command highlighted with its output when expanded; a check job shows the
+ * command it ran and its result widget instead.
  */
 export function BackgroundCard({
   parsed,
@@ -83,6 +99,10 @@ export function BackgroundCard({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const { command, cwd, summary, status, exitCode } = jobFields(parsed);
+  const shownOutput = useMemo(() => jobOutput(output), [output]);
+  // A background `funny_run_checks` job prints only its summary: show it as the
+  // check card does (its real command and widget), not the `run-cli` wrapper.
+  const checkSummary = shownOutput && isCheckSummary(shownOutput) ? shownOutput : null;
 
   return (
     <div
@@ -117,14 +137,19 @@ export function BackgroundCard({
           </span>
         )}
       </button>
-      {expanded && command && (
+      {expanded && checkSummary && (
+        <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
+          <CheckSummaryBody text={checkSummary} />
+        </ToolContentArea>
+      )}
+      {expanded && !checkSummary && command && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
           {cwd && (
             <div className="text-muted-foreground truncate px-3 pt-2 font-mono text-xs" title={cwd}>
               {cwd}
             </div>
           )}
-          <CommandOutput command={command} output={output} running={running} />
+          <CommandOutput command={command} output={shownOutput} running={running} />
         </ToolContentArea>
       )}
     </div>

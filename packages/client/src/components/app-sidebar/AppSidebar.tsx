@@ -33,6 +33,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { colorFromName, contrastText } from '@/components/ui/project-chip';
 import {
   Sidebar,
   SidebarContent,
@@ -55,6 +56,7 @@ import { useProjects } from '@/data/projects/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { buildPath } from '@/lib/url';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -125,6 +127,8 @@ function ProjectSwitcher() {
   const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
 
   const scratchOnly = picked.length === 0 && scratchPicked;
+  // One project picked: its icon takes the project's color, so projects tell apart at a glance.
+  const singleColor = single ? single.color || colorFromName(single.name) : null;
 
   return (
     <SidebarMenuButton
@@ -135,7 +139,23 @@ function ProjectSwitcher() {
       aria-expanded={commandPaletteOpen}
       onClick={() => setCommandPaletteOpen(true)}
     >
-      <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-md">
+      <div
+        data-testid="app-sidebar-project-switcher-icon"
+        className={cn(
+          'flex aspect-square size-8 items-center justify-center rounded-md',
+          singleColor
+            ? 'bg-[color:var(--project-icon-bg)] text-[color:var(--project-icon-fg)]'
+            : 'bg-sidebar-primary text-sidebar-primary-foreground',
+        )}
+        style={
+          singleColor
+            ? {
+                '--project-icon-bg': singleColor,
+                '--project-icon-fg': contrastText(singleColor),
+              }
+            : undefined
+        }
+      >
         <PickIcon single={single !== null} scratchOnly={scratchOnly} />
       </div>
       <div className="grid flex-1 text-left leading-tight">

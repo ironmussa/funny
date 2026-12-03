@@ -16,6 +16,7 @@ import {
   CommandItem,
 } from '@/components/ui/command';
 import { EmptyState } from '@/components/ui/empty-state';
+import { colorFromName } from '@/components/ui/project-chip';
 import { upsertProjects } from '@/data/projects/loaders';
 import { useProjectPick } from '@/hooks/use-project-pick';
 import { useProjectSearch } from '@/hooks/use-project-search';
@@ -351,7 +352,10 @@ function PaletteProjectGroups({
               className="group/project"
             >
               <PickMark picked={pick.projectIds.includes(project.id)} />
-              <FolderOpen className="icon-base shrink-0" />
+              <FolderOpen
+                className="icon-base shrink-0 text-[color:var(--project-icon-color)]"
+                style={{ '--project-icon-color': project.color || colorFromName(project.name) }}
+              />
               {/* The name, then the rest of the project's info on the same line. */}
               <div className="flex min-w-0 flex-1 items-baseline gap-2">
                 <span className="max-w-[60%] shrink-0 truncate">{project.name}</span>

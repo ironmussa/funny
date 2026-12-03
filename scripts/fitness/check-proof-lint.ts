@@ -161,6 +161,12 @@ try {
       ['lint', '--no-script', '--format', 'json', fixture.path],
       { cwd: sandbox, encoding: 'utf8' },
     );
+    if (!result.stdout) {
+      throw new Error(
+        `${fixture.name}: bun lint printed no report (status ${result.status}, signal ${result.signal}, ${result.error?.message ?? 'no spawn error'})
+${result.stderr}`,
+      );
+    }
     const report = JSON.parse(result.stdout);
     const errors = report.diagnostics.filter((d: { severity: string }) => d.severity === 'error');
     const expected = fixture.rule;

@@ -73,6 +73,14 @@ describe('runMigrations — half-applied guard', () => {
   });
 });
 
+describe('createMigrationContext — queryOne (sqlite)', () => {
+  test('answers the row by column name, or undefined', async () => {
+    const ctx = createMigrationContext(makeDb(), 'sqlite');
+    expect(await ctx.queryOne<{ one: number }>(sql`SELECT 1 AS one`)).toEqual({ one: 1 });
+    expect(await ctx.queryOne(sql`SELECT 1 AS one WHERE 0`)).toBeUndefined();
+  });
+});
+
 describe('runMigrations — applied lookup', () => {
   test('reads applied migrations with one query and runs only the new ones', async () => {
     const db = makeDb();
@@ -106,8 +114,8 @@ describe('runMigrations — applied lookup', () => {
     expect(ran).toEqual(['001_a', '002_b', '003_c']);
     expect(appliedNames(db)).toEqual(['001_a', '002_b', '003_c']);
     // One lookup for all applied migrations, then one re-check under the lock
-    // for the single pending migration only, not one `get` per migration.
-    expect(lookups).toEqual(['all', 'get']);
+    // for the single pending migration only, not one per migration.
+    expect(lookups).toEqual(['all', 'all']);
   });
 });
 

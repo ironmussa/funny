@@ -2895,7 +2895,41 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Databases the runtime package created have a NOT NULL project_id, so a
+    // scratch thread (no project) could not be saved. 053 expected it nullable.
+    name: '156_threads_project_id_nullable',
+    async up() {
+      await makeThreadsProjectIdNullable();
+    },
+  },
 ];
+
+/**
+ * Replace a NOT NULL `threads.project_id` with a nullable copy. Only SQLite
+ * databases have one. Rebuilding the table would cascade into its messages
+ * (foreign keys cannot be turned off inside the migration's transaction), and
+ * `ALTER COLUMN … DROP NOT NULL` needs a newer SQLite than macOS ships.
+ */
+async function makeThreadsProjectIdNullable(): Promise<void> {
+  if (ctx().dialect !== 'sqlite') return;
+  const column = await ctx().queryOne<{ required: number }>(
+    sql`SELECT "notnull" AS required FROM pragma_table_info('threads') WHERE name = 'project_id'`,
+  );
+  if (!column?.required) return;
+
+  // The only indexes on the column; DROP COLUMN refuses an indexed one.
+  await ctx().exec(sql`DROP INDEX IF EXISTS idx_threads_project_id`);
+  await ctx().exec(sql`DROP INDEX IF EXISTS idx_threads_project`);
+  await ctx().exec(sql`
+    ALTER TABLE threads
+    ADD COLUMN project_id_nullable TEXT REFERENCES projects(id) ON DELETE CASCADE
+  `);
+  await ctx().exec(sql`UPDATE threads SET project_id_nullable = project_id`);
+  await ctx().exec(sql`ALTER TABLE threads DROP COLUMN project_id`);
+  await ctx().exec(sql`ALTER TABLE threads RENAME COLUMN project_id_nullable TO project_id`);
+  await ctx().exec(sql`CREATE INDEX idx_threads_project ON threads (project_id)`);
+}
 
 /**
  * Fill `factory_runs.issue_title` of the runs that have none from the title of

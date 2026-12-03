@@ -78,7 +78,8 @@ function createSqliteMigrationContext(db: any): MigrationContext {
   function queryOne<T>(
     query: ReturnType<typeof sql> | ReturnType<typeof sql.raw>,
   ): Promise<T | undefined> {
-    return Promise.resolve<T | undefined>(db.get(query));
+    // Not `db.get`: for a raw query it answers an array of values.
+    return Promise.resolve<T | undefined>(db.all(query)[0]);
   }
 
   async function addColumn(table: string, column: string, type: string, dflt?: string) {

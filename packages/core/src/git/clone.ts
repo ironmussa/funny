@@ -97,6 +97,7 @@ export function cloneRepository(
       cwd: dirname(destination),
       env: cloneAuthEnv(url, githubToken),
       timeout,
+      killTreeOnWindows: true,
       signal: signal ? AbortSignal.any([signal, stall.signal]) : stall.signal,
       onStderr: (chunk) => {
         stall.touch();

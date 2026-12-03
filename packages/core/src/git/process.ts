@@ -143,6 +143,45 @@ export interface ProcessOptions {
    * commands that run arbitrary project code (test suites); off by default.
    */
   killProcessGroup?: boolean;
+  /**
+   * Windows only: when the command is aborted, times out or overflows, end the
+   * processes it started too, and settle only once they are gone (bounded by
+   * TREE_EXIT_WAIT_MS). Windows does not end children with their parent, and a
+   * survivor keeps its working directory locked (`git clone` over HTTP runs
+   * `git-remote-http`). POSIX keeps the plain SIGTERM, on which git ends its
+   * helpers and removes a partial clone.
+   */
+  killTreeOnWindows?: boolean;
+}
+
+/** How long a cancelled command waits for its killed process tree to be gone. */
+const TREE_EXIT_WAIT_MS = 2_000;
+
+function wantsTreeKill(options: ProcessOptions): boolean {
+  return options.killTreeOnWindows === true && process.platform === 'win32';
+}
+
+/**
+ * Ends `pid` and its descendants. The parent must still be alive: taskkill
+ * finds the descendants through it. `fallback` runs when taskkill cannot.
+ */
+function killWindowsTree(pid: number | undefined, fallback: () => void): void {
+  if (!pid) return;
+  spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
+    .on('error', fallback)
+    .on('exit', (code) => {
+      if (code !== 0) fallback();
+    });
+}
+
+/** Resolves when `work` settles, or after `ms`. */
+async function settledWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  await Promise.race([work.catch(() => {}), deadline]);
+  clearTimeout(timer);
 }
 
 /** Whether `options` asks for a process group this platform can give. */
@@ -426,10 +465,18 @@ async function executeRawBun(
     detached: wantsProcessGroup(options),
   });
   const grouped = wantsProcessGroup(options);
+  const tree = wantsTreeKill(options);
+  let treeKilled = false;
   const kill = () => {
     if (grouped) killGroup(proc.pid);
-    else proc.kill();
+    else if (!tree) proc.kill();
+    else if (!treeKilled && proc.exitCode === null) {
+      treeKilled = true;
+      killWindowsTree(proc.pid, () => proc.kill());
+    }
   };
+  // Settles once the command has exited and nothing holds its pipes any more.
+  let drained: Promise<unknown> = proc.exited;
   // In a group, what the command left in the background dies with it: that
   // also closes the pipes those children inherited, so the reads below end.
   const exited = grouped
@@ -456,11 +503,13 @@ async function executeRawBun(
         signal.addEventListener('abort', abort, { once: true });
         if (signal.aborted) abort();
         try {
-          return await Promise.all([
+          const work = [
             readCapped(proc.stdout),
             readCapped(proc.stderr, options.onStderr),
             exited,
-          ]);
+          ] as const;
+          drained = Promise.allSettled(work);
+          return await Promise.all(work);
         } finally {
           signal.removeEventListener('abort', abort);
         }
@@ -476,8 +525,8 @@ async function executeRawBun(
     return commandResult(command, args, options, { stdout, stderr, exitCode });
   } finally {
     // Also covers read failures and cancellation before the async body starts.
-    if (grouped) killGroup(proc.pid);
-    else if (proc.exitCode === null) proc.kill();
+    if (grouped || proc.exitCode === null) kill();
+    if (treeKilled) await settledWithin(drained, TREE_EXIT_WAIT_MS);
   }
 }
 
@@ -501,6 +550,7 @@ async function executeRawNode(
       });
       const kill = () => {
         if (grouped) killGroup(proc.pid);
+        else if (wantsTreeKill(options)) killWindowsTree(proc.pid, () => proc.kill());
         else proc.kill();
       };
       // Kill what the command left behind as soon as it exits, so the pipes
@@ -566,8 +616,7 @@ async function executeRawNode(
         reject(err);
       });
       return () => {
-        if (grouped) killGroup(proc.pid);
-        else if (proc.exitCode === null && !proc.killed) proc.kill();
+        if (grouped || (proc.exitCode === null && !proc.killed)) kill();
       };
     },
     {

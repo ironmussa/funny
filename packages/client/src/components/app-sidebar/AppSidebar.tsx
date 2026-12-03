@@ -1,6 +1,5 @@
 import {
   BarChart3,
-  Check,
   ChevronRight,
   ChevronsUpDown,
   Ellipsis,
@@ -13,13 +12,12 @@ import {
   LogOut,
   MessagesSquare,
   NotebookPen,
-  Plus,
   Settings,
   User,
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -27,17 +25,7 @@ import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
 import { KeyboardShortcutsDialog } from '@/components/sidebar/KeyboardShortcutsDialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from '@/components/ui/command';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,7 +33,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Sidebar,
   SidebarContent,
@@ -65,11 +52,11 @@ import {
 } from '@/components/ui/sidebar';
 import { useAutomationInbox } from '@/data/automations/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useProjectPick } from '@/hooks/use-project-pick';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { buildPath } from '@/lib/url';
 import { useAuthStore } from '@/stores/auth-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 interface ViewItem {
@@ -120,139 +107,47 @@ const initials = (name: string | undefined) =>
     .toUpperCase();
 
 /**
- * The project selector at the top of the global sidebar: the projects every
- * view shows (none picked: all of them), with a search, each project's settings
- * (an icon shown on hover), and adding a project. A click picks that choice
- * alone; Shift+click (or Shift+Enter) adds it to the pick or takes it out. It is
- * a filter, not a place:
- * picking never leaves the page. On a scoped view (`/kanban`) the pick is
- * written to its query, as a history entry so back undoes it.
+ * The project selector at the top of the global sidebar: names the projects
+ * every view shows (none picked: all of them). A click opens the command
+ * palette (the same window as Ctrl+K), where the pick is made, each project's
+ * settings open and a project is added.
  */
 function ProjectSwitcher() {
   const { t } = useTranslation();
   const projects = useProjects();
-  const { projectIds, scratchPicked, ...pick } = useProjectPick();
+  const { projectIds } = useProjectScope();
+  const scratchPicked = useSidebarProjectStore((s) => s.scratchPicked);
   const picked = projects.filter((p) => projectIds.includes(p.id));
   const single = picked.length === 1 ? picked[0]! : null;
-  const navigate = useNavigate();
   const activeOrgName = useAuthStore((s) => s.activeOrgName);
-  const [open, setOpen] = useState(false);
+  const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
+  const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
 
   const scratchOnly = picked.length === 0 && scratchPicked;
 
-  // cmdk's onSelect carries no event: remember whether Shift was held on the
-  // click or key that selects.
-  const shiftRef = useRef(false);
-  const rememberShift = (e: { shiftKey: boolean }) => {
-    shiftRef.current = e.shiftKey;
-  };
-  // The same pick as the command palette's (useProjectPick); a pick of one
-  // closes the selector, adding to the pick with Shift keeps it open.
-  const pickProject = (id: string) => {
-    pick.pickProject(id, shiftRef.current);
-    if (!shiftRef.current) setOpen(false);
-  };
-  const pickScratch = () => {
-    pick.pickScratch(shiftRef.current);
-    if (!shiftRef.current) setOpen(false);
-  };
-  const go = (path: string) => {
-    setOpen(false);
-    navigate(buildPath(path));
-  };
-  const pickAll = () => {
-    pick.pickAll();
-    setOpen(false);
-  };
-
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <SidebarMenuButton
-          size="lg"
-          data-testid="app-sidebar-project-switcher"
-          aria-label={t('sidebar.projectPicker', 'Project')}
-        >
-          <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-md">
-            <PickIcon single={single !== null} scratchOnly={scratchOnly} />
-          </div>
-          <div className="grid flex-1 text-left leading-tight">
-            <span className="truncate text-sm font-medium">
-              <PickName picked={picked} scratchLabel={scratchOnly ? scratchLabel : null} />
-            </span>
-            {activeOrgName && (
-              <span className="text-muted-foreground truncate text-xs">{activeOrgName}</span>
-            )}
-          </div>
-          <ChevronsUpDown className="icon-sm ml-auto" />
-        </SidebarMenuButton>
-      </PopoverTrigger>
-      <PopoverContent side="right" align="start" padding="none" className="w-64">
-        <Command onClickCapture={rememberShift} onKeyDownCapture={rememberShift}>
-          <CommandInput
-            placeholder={t('kanban.searchProject')}
-            textSize="xs"
-            className="h-9"
-            data-testid="app-sidebar-project-search"
-          />
-          <CommandList>
-            <CommandEmpty>{t('commandPalette.noResults')}</CommandEmpty>
-            <CommandGroup>
-              <CommandItem
-                value={t('sidebar.allProjects', 'All projects')}
-                onSelect={pickAll}
-                textSize="xs"
-                data-testid="app-sidebar-project-all"
-              >
-                <PickMark picked={picked.length === 0 && !scratchPicked} />
-                <Layers className="icon-sm text-muted-foreground" />
-                <span className="flex-1">{t('sidebar.allProjects', 'All projects')}</span>
-              </CommandItem>
-              {projects.map((p) => (
-                <ProjectChoice
-                  key={p.id}
-                  project={p}
-                  picked={projectIds.includes(p.id)}
-                  onToggle={pickProject}
-                  onOpenSettings={go}
-                />
-              ))}
-              {/* The scratch pads, last: a filter of the thread list like a project. */}
-              <CommandItem
-                value={scratchLabel}
-                onSelect={pickScratch}
-                textSize="xs"
-                data-testid="app-sidebar-project-scratch"
-                aria-checked={scratchPicked}
-              >
-                <PickMark picked={scratchPicked} />
-                <NotebookPen className="icon-sm" />
-                <span className="flex-1 truncate">{scratchLabel}</span>
-              </CommandItem>
-            </CommandGroup>
-            <CommandSeparator />
-            <CommandGroup>
-              <CommandItem
-                value={t('sidebar.addProject', 'Add project')}
-                onSelect={() => go('/new')}
-                textSize="xs"
-                data-testid="app-sidebar-project-add"
-              >
-                <Plus className="icon-sm" />
-                {t('sidebar.addProject', 'Add project')}
-              </CommandItem>
-            </CommandGroup>
-          </CommandList>
-          <p
-            className="text-muted-foreground text-2xs border-t px-3 py-1.5"
-            data-testid="app-sidebar-project-multi-hint"
-          >
-            {t('sidebar.projectMultiPickHint', 'Shift+click to pick several projects')}
-          </p>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    <SidebarMenuButton
+      size="lg"
+      data-testid="app-sidebar-project-switcher"
+      aria-label={t('sidebar.projectPicker', 'Project')}
+      aria-haspopup="dialog"
+      aria-expanded={commandPaletteOpen}
+      onClick={() => setCommandPaletteOpen(true)}
+    >
+      <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-md">
+        <PickIcon single={single !== null} scratchOnly={scratchOnly} />
+      </div>
+      <div className="grid flex-1 text-left leading-tight">
+        <span className="truncate text-sm font-medium">
+          <PickName picked={picked} scratchLabel={scratchOnly ? scratchLabel : null} />
+        </span>
+        {activeOrgName && (
+          <span className="text-muted-foreground truncate text-xs">{activeOrgName}</span>
+        )}
+      </div>
+      <ChevronsUpDown className="icon-sm ml-auto" />
+    </SidebarMenuButton>
   );
 }
 
@@ -279,61 +174,6 @@ function PickName({
   if (picked.length === 1) return picked[0]!.name;
   if (picked.length > 1) return t('sidebar.projectsPicked', '{{n}} projects', { n: picked.length });
   return t('sidebar.allProjects', 'All projects');
-}
-
-/** A project in the project selector: its pick mark, its name and, on hover, its settings. */
-function ProjectChoice({
-  project: p,
-  picked,
-  onToggle,
-  onOpenSettings,
-}: {
-  project: { id: string; name: string; path?: string | null };
-  picked: boolean;
-  onToggle: (id: string) => void;
-  /** Opens a path and closes the selector. */
-  onOpenSettings: (path: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <CommandItem
-      value={`${p.name} ${p.path ?? ''}`}
-      onSelect={() => onToggle(p.id)}
-      textSize="xs"
-      className="group/project"
-      data-testid={`app-sidebar-project-item-${p.id}`}
-      aria-checked={picked}
-    >
-      <PickMark picked={picked} />
-      <Folder className="icon-sm" />
-      <span className="flex-1 truncate">{p.name}</span>
-      <Button
-        variant="muted"
-        size="icon-xs"
-        className="invisible shrink-0 group-hover/project:visible group-data-[selected=true]/project:visible focus-visible:visible"
-        aria-label={t('sidebar.projectSettingsOf', 'Settings of {{name}}', {
-          name: p.name,
-        })}
-        title={t('sidebar.projectSettings', 'Project settings')}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation();
-          onOpenSettings(`/projects/${p.id}/settings/general`);
-        }}
-        data-testid={`app-sidebar-project-settings-${p.id}`}
-      >
-        <Settings className="icon-sm" />
-      </Button>
-    </CommandItem>
-  );
-}
-/** The box before a choice of the project selector, checked when it is picked. */
-export function PickMark({ picked }: { picked: boolean }) {
-  return (
-    <span className="bg-primary border-primary text-primary-foreground flex size-3.5 shrink-0 items-center justify-center rounded-sm border">
-      {picked && <Check className="icon-2xs" />}
-    </span>
-  );
 }
 
 function ViewMenu({ items }: { items: readonly ViewItem[] }) {

@@ -195,120 +195,42 @@ describe('AppSidebar', () => {
       useSidebarProjectStore.getState().setScratchPicked(false);
     });
 
-    const openMenu = async () => {
+    // The pick itself is made in the command palette (CommandPalette.pick.test.tsx).
+    test('a click opens the command palette, the same window as Ctrl+K', () => {
+      useUIStore.setState({ commandPaletteOpen: false });
+      renderSidebar('/kanban');
       fireEvent.click(screen.getByTestId('app-sidebar-project-switcher'));
-      await flushAsyncUpdates();
-    };
-
-    test('a board view moves to the picked project, and all projects is a choice', async () => {
-      renderSidebar('/kanban');
-      expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('All projects');
-      await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
-      expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p2');
-      expect(useSidebarProjectStore.getState().projectId).toBe('p2');
+      expect(useUIStore.getState().commandPaletteOpen).toBe(true);
     });
 
-    test('a click picks that project alone and closes the selector', async () => {
-      useSidebarProjectStore.getState().setProjectIds(['p1']);
-      useSidebarProjectStore.getState().setScratchPicked(true);
-      renderSidebar('/kanban?projects=p1');
-      await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
-      expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p2');
-      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
-      expect(useSidebarProjectStore.getState().scratchPicked).toBe(false);
-      expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveAttribute(
-        'aria-expanded',
-        'false',
-      );
-    });
+    test('names all projects, the one picked project, a count, or the quick chats', () => {
+      const switcher = () => screen.getByTestId('app-sidebar-project-switcher');
+      const { unmount } = renderSidebar('/kanban');
+      expect(switcher()).toHaveTextContent('All projects');
+      unmount();
 
-    test('several projects are picked with Shift, and the board shows them all', async () => {
-      renderSidebar('/kanban');
-      await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'), { shiftKey: true });
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'), { shiftKey: true });
-      expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p1%2Cp2');
-      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1', 'p2']);
-      // Several: a count, not one project's name (the test i18n does not fill the number in).
-      expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('projects');
-      expect(screen.getByTestId('app-sidebar-project-switcher')).not.toHaveTextContent('Alpha');
-      // Shift-picking one again takes it out.
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p1'), { shiftKey: true });
-      expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p2');
-      expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('Beta');
-    });
+      useSidebarProjectStore.getState().setProjectIds(['p2']);
+      const second = renderSidebar('/kanban?projects=p2');
+      expect(switcher()).toHaveTextContent('Beta');
+      second.unmount();
 
-    test('all projects clears the pick', async () => {
       useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
-      renderSidebar('/kanban?projects=p1,p2');
-      await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-all'));
-      expect(screen.getByTestId('location').textContent).toBe('/kanban');
-      expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
-    });
+      const third = renderSidebar('/kanban?projects=p1,p2');
+      // The test i18n does not fill the number in.
+      expect(switcher()).toHaveTextContent('projects');
+      expect(switcher()).not.toHaveTextContent('Alpha');
+      third.unmount();
 
-    test('the scratch pads are the last choice, and all projects clears them', async () => {
+      useSidebarProjectStore.getState().setProjectIds([]);
+      useSidebarProjectStore.getState().setScratchPicked(true);
       renderSidebar('/kanban');
-      await openMenu();
-      const items = screen.getAllByRole('option');
-      const scratch = screen.getByTestId('app-sidebar-project-scratch');
-      // After every project, before adding one.
-      expect(items.indexOf(scratch)).toBe(
-        items.indexOf(screen.getByTestId('app-sidebar-project-item-p2')) + 1,
-      );
-      fireEvent.click(scratch, { shiftKey: true });
-      expect(useSidebarProjectStore.getState().scratchPicked).toBe(true);
-      expect(scratch).toHaveAttribute('aria-checked', 'true');
-      expect(screen.getByTestId('app-sidebar-project-switcher')).toHaveTextContent('Quick Chats');
-      fireEvent.click(screen.getByTestId('app-sidebar-project-all'));
-      expect(useSidebarProjectStore.getState().scratchPicked).toBe(false);
-    });
-
-    test('the search narrows the projects offered', async () => {
-      renderSidebar('/kanban');
-      await openMenu();
-      fireEvent.change(screen.getByTestId('app-sidebar-project-search'), {
-        target: { value: 'bet' },
-      });
-      expect(screen.queryByTestId('app-sidebar-project-item-p1')).not.toBeInTheDocument();
-      expect(screen.getByTestId('app-sidebar-project-item-p2')).toBeInTheDocument();
-    });
-
-    test("picking on a project's own page is a filter: the page stays and shows the pick", async () => {
-      useSidebarProjectStore.getState().setProjectId('p1');
-      renderSidebar('/projects/p1/threads/t1');
-      await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'), { shiftKey: true });
-      expect(screen.getByTestId('location').textContent).toBe(
-        '/projects/p1/threads/t1?projects=p1%2Cp2',
-      );
-      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1', 'p2']);
-    });
-
-    test('a pick that leaves out the open thread closes it, back to the board', async () => {
-      useSidebarProjectStore.getState().setProjectId('p1');
-      renderSidebar('/projects/p1/threads/t1?left=factory&panel=review');
-      await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-item-p2'));
-      expect(screen.getByTestId('location').textContent).toBe('/factory?projects=p2');
-      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
+      expect(switcher()).toHaveTextContent('Quick Chats');
     });
 
     test('workflows need exactly one picked project', () => {
       useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
       renderSidebar('/');
       expect(screen.queryByTestId('app-sidebar-view-workflows')).not.toBeInTheDocument();
-    });
-
-    test("each project's settings open from its icon, without picking it", async () => {
-      useSidebarProjectStore.getState().setProjectId('p1');
-      renderSidebar('/');
-      await openMenu();
-      fireEvent.click(screen.getByTestId('app-sidebar-project-settings-p2'));
-      expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/settings/general');
-      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
     });
 
     test('workflows are offered only with a project picked', () => {

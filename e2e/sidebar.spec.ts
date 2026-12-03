@@ -53,7 +53,7 @@ test.describe('2. Sidebar', () => {
   test('2.8 Add project navigates to /new', async ({ authedPage: page }) => {
     await waitForSidebar(page);
     await page.getByTestId('app-sidebar-project-switcher').click();
-    await page.getByTestId('app-sidebar-project-add').click();
+    await page.getByTestId('command-palette-project-add').click();
     await expect(page).toHaveURL(/\/new/);
   });
 

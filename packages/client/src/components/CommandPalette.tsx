@@ -1,12 +1,12 @@
 import type { Project } from '@funny/shared';
 import { findTextSearchMatches, normalizeSearchText } from '@funny/shared/lib/text-search';
-import { FolderOpen, Layers, NotebookPen } from 'lucide-react';
+import { Check, FolderOpen, Layers, NotebookPen, Plus, Settings } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { PickMark } from '@/components/app-sidebar/AppSidebar';
 import { settingsItems, settingsLabelKeys } from '@/components/settings/items';
+import { Button } from '@/components/ui/button';
 import {
   CommandDialog,
   CommandInput,
@@ -141,37 +141,13 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
 
   usePaletteOpenTiming(open, projects.length);
 
-  // Ctrl+K is another presentation of the global sidebar's project selector:
-  // the same pick (useProjectPick) over the same project scope, so a pick here
-  // shows there at once. A pick of one closes the palette; Shift adds to the
-  // pick and keeps it open, as in the selector.
-  const pick = useProjectPick();
-  const shiftRef = useRef(false);
-  const rememberShift = (e: { shiftKey: boolean }) => {
-    shiftRef.current = e.shiftKey;
-  };
-  const closeUnlessSeveral = () => {
-    if (!shiftRef.current) onOpenChange(false);
-  };
-  const handleProjectSelect = (projectId: string) => {
-    rememberSelectedProject(projects, projectId);
-    pick.pickProject(projectId, shiftRef.current);
-    closeUnlessSeveral();
-  };
-  const handleScratchSelect = () => {
-    pick.pickScratch(shiftRef.current);
-    closeUnlessSeveral();
-  };
-  const handleAllSelect = () => {
-    pick.pickAll();
+  const palettePick = usePalettePick(projects, onOpenChange);
+  const go = (path: string) => {
     onOpenChange(false);
+    navigate(buildPath(path));
   };
-  const allLabel = t('sidebar.allProjects', 'All projects');
-  const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
-  const matches = (label: string) =>
-    !searchLower || normalizeSearchText(label).includes(searchLower);
-  const showAll = matches(allLabel);
-  const showScratch = matches(scratchLabel);
+  const shown = projectChoicesShown(t, searchLower);
+  const showProjects = shown.showAll || displayProjects.length > 0 || shown.showScratch;
 
   // Prevent Radix from restoring focus to the previously-focused element
   // after a navigation action (project/settings select). Instead, manually
@@ -225,8 +201,8 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
       onOpenChange={onOpenChange}
       onCloseAutoFocus={handleCloseAutoFocus}
       shouldFilter={false}
-      onClickCapture={rememberShift}
-      onKeyDownCapture={rememberShift}
+      onClickCapture={palettePick.rememberShift}
+      onKeyDownCapture={palettePick.rememberShift}
     >
       <CommandInput
         data-testid="command-palette-search"
@@ -238,58 +214,19 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
         <PaletteSearchStatus
           loading={loading}
           error={error}
-          hasNoResults={noFiltered && !showAll && !showScratch}
+          hasNoResults={noFiltered && !shown.showAll && !shown.showScratch}
         />
-        {(showAll || displayProjects.length > 0 || showScratch) && (
-          <CommandGroup heading={t('commandPalette.projects')}>
-            {showAll && (
-              <CommandItem
-                data-testid="command-palette-project-all"
-                value={allLabel}
-                onSelect={handleAllSelect}
-                aria-checked={pick.projectIds.length === 0 && !pick.scratchPicked}
-              >
-                <PickMark picked={pick.projectIds.length === 0 && !pick.scratchPicked} />
-                <Layers className="icon-base shrink-0" />
-                <span className="truncate">{allLabel}</span>
-              </CommandItem>
-            )}
-            {displayProjects.map((project) => (
-              <CommandItem
-                key={project.id}
-                data-testid={`command-palette-project-${project.id}`}
-                value={`${project.name} ${project.path}`}
-                onSelect={() => handleProjectSelect(project.id)}
-                aria-checked={pick.projectIds.includes(project.id)}
-              >
-                <PickMark picked={pick.projectIds.includes(project.id)} />
-                <FolderOpen className="icon-base shrink-0" />
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate">{project.name}</span>
-                  <span className="text-muted-foreground truncate text-xs">{project.path}</span>
-                </div>
-              </CommandItem>
-            ))}
-            {showScratch && (
-              <CommandItem
-                data-testid="command-palette-project-scratch"
-                value={scratchLabel}
-                onSelect={handleScratchSelect}
-                aria-checked={pick.scratchPicked}
-              >
-                <PickMark picked={pick.scratchPicked} />
-                <NotebookPen className="icon-base shrink-0" />
-                <span className="truncate">{scratchLabel}</span>
-              </CommandItem>
-            )}
-          </CommandGroup>
-        )}
+        <PaletteProjectGroups
+          projects={displayProjects}
+          shown={shown}
+          showProjects={showProjects}
+          palettePick={palettePick}
+          go={go}
+        />
         {!loading && !error && !searchLower && displayProjects.length === 0 && (
           <EmptyState padding="md" fill={false} inset="sm" title={t('commandPalette.noProjects')} />
         )}
-        {(showAll || displayProjects.length > 0 || showScratch) && displaySettings.length > 0 && (
-          <CommandSeparator />
-        )}
+        {showProjects && displaySettings.length > 0 && <CommandSeparator />}
         {displaySettings.length > 0 && (
           <CommandGroup heading={t('commandPalette.settings')}>
             {displaySettings.map((item) => {
@@ -309,7 +246,165 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
           </CommandGroup>
         )}
       </CommandList>
+      <p
+        className="text-muted-foreground text-2xs border-t px-3 py-1.5"
+        data-testid="command-palette-multi-hint"
+      >
+        {t('sidebar.projectMultiPickHint', 'Shift+click to pick several projects')}
+      </p>
     </CommandDialog>
+  );
+}
+
+/** The labels of the palette's fixed project choices, and which of them match the search. */
+function projectChoicesShown(t: (key: string, fallback: string) => string, searchLower: string) {
+  const allLabel = t('sidebar.allProjects', 'All projects');
+  const addLabel = t('sidebar.addProject', 'Add project');
+  const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
+  const matches = (label: string) =>
+    !searchLower || normalizeSearchText(label).includes(searchLower);
+  return {
+    allLabel,
+    addLabel,
+    scratchLabel,
+    showAll: matches(allLabel),
+    showScratch: matches(scratchLabel),
+    showAdd: matches(addLabel),
+  };
+}
+
+type ShownChoices = ReturnType<typeof projectChoicesShown>;
+
+/**
+ * Ctrl+K is another presentation of the global sidebar's project selector:
+ * the same pick (useProjectPick) over the same project scope, so a pick here
+ * shows there at once. A pick of one closes the palette; Shift adds to the
+ * pick and keeps it open, as in the selector.
+ */
+function usePalettePick(projects: ProjectEntry[], onOpenChange: (open: boolean) => void) {
+  const pick = useProjectPick();
+  const shiftRef = useRef(false);
+  const closeUnlessSeveral = () => {
+    if (!shiftRef.current) onOpenChange(false);
+  };
+  return {
+    pick,
+    rememberShift: (e: { shiftKey: boolean }) => {
+      shiftRef.current = e.shiftKey;
+    },
+    selectProject: (projectId: string) => {
+      rememberSelectedProject(projects, projectId);
+      pick.pickProject(projectId, shiftRef.current);
+      closeUnlessSeveral();
+    },
+    selectScratch: () => {
+      pick.pickScratch(shiftRef.current);
+      closeUnlessSeveral();
+    },
+    selectAll: () => {
+      pick.pickAll();
+      onOpenChange(false);
+    },
+  };
+}
+
+/** The palette's project choices: all projects, each project, the quick chats, and add project. */
+function PaletteProjectGroups({
+  projects,
+  shown,
+  showProjects,
+  palettePick,
+  go,
+}: {
+  projects: ProjectEntry[];
+  shown: ShownChoices;
+  showProjects: boolean;
+  palettePick: ReturnType<typeof usePalettePick>;
+  go: (path: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { pick } = palettePick;
+  const allPicked = pick.projectIds.length === 0 && !pick.scratchPicked;
+  return (
+    <>
+      {showProjects && (
+        <CommandGroup heading={t('commandPalette.projects')}>
+          {shown.showAll && (
+            <CommandItem
+              data-testid="command-palette-project-all"
+              value={shown.allLabel}
+              onSelect={palettePick.selectAll}
+              aria-checked={allPicked}
+            >
+              <PickMark picked={allPicked} />
+              <Layers className="icon-base shrink-0" />
+              <span className="truncate">{shown.allLabel}</span>
+            </CommandItem>
+          )}
+          {projects.map((project) => (
+            <CommandItem
+              key={project.id}
+              data-testid={`command-palette-project-${project.id}`}
+              value={`${project.name} ${project.path}`}
+              onSelect={() => palettePick.selectProject(project.id)}
+              aria-checked={pick.projectIds.includes(project.id)}
+              className="group/project"
+            >
+              <PickMark picked={pick.projectIds.includes(project.id)} />
+              <FolderOpen className="icon-base shrink-0" />
+              {/* The name, then the rest of the project's info on the same line. */}
+              <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                <span className="max-w-[60%] shrink-0 truncate">{project.name}</span>
+                <span className="text-muted-foreground min-w-0 truncate text-xs">
+                  {project.path}
+                </span>
+              </div>
+              <Button
+                variant="muted"
+                size="icon-xs"
+                className="invisible shrink-0 group-hover/project:visible group-data-[selected=true]/project:visible focus-visible:visible"
+                aria-label={t('sidebar.projectSettingsOf', 'Settings of {{name}}', {
+                  name: project.name,
+                })}
+                title={t('sidebar.projectSettings', 'Project settings')}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  go(`/projects/${project.id}/settings/general`);
+                }}
+                data-testid={`command-palette-project-settings-${project.id}`}
+              >
+                <Settings className="icon-sm" />
+              </Button>
+            </CommandItem>
+          ))}
+          {shown.showScratch && (
+            <CommandItem
+              data-testid="command-palette-project-scratch"
+              value={shown.scratchLabel}
+              onSelect={palettePick.selectScratch}
+              aria-checked={pick.scratchPicked}
+            >
+              <PickMark picked={pick.scratchPicked} />
+              <NotebookPen className="icon-base shrink-0" />
+              <span className="truncate">{shown.scratchLabel}</span>
+            </CommandItem>
+          )}
+        </CommandGroup>
+      )}
+      {shown.showAdd && (
+        <CommandGroup>
+          <CommandItem
+            data-testid="command-palette-project-add"
+            value={shown.addLabel}
+            onSelect={() => go('/new')}
+          >
+            <Plus className="icon-base shrink-0" />
+            <span className="truncate">{shown.addLabel}</span>
+          </CommandItem>
+        </CommandGroup>
+      )}
+    </>
   );
 }
 
@@ -333,4 +428,13 @@ function PaletteSearchStatus({
   if (hasNoResults)
     return <EmptyState padding="md" fill={false} title={t('commandPalette.noResults')} />;
   return null;
+}
+
+/** The box before a project choice, checked when it is picked. */
+function PickMark({ picked }: { picked: boolean }) {
+  return (
+    <span className="bg-primary border-primary text-primary-foreground flex size-3.5 shrink-0 items-center justify-center rounded-sm border">
+      {picked && <Check className="icon-2xs" />}
+    </span>
+  );
 }

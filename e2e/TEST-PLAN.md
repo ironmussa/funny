@@ -101,7 +101,7 @@
 - [x] 2.5 Navigate to /kanban — Click `sidebar-kanban` navega a `/kanban`
 - [x] 2.6 Navigate to /threads — Click `app-sidebar-view-grid` navega a `/threads`
 - [x] 2.7 Navigate to /analytics — Click `app-sidebar-view-analytics` navega a `/analytics`
-- [x] 2.8 Add project navigates to /new — Click `app-sidebar-project-switcher` → `app-sidebar-project-add` navega a `/new`
+- [x] 2.8 Add project navigates to /new — Click `app-sidebar-project-switcher` → `command-palette-project-add` (en la paleta de comandos) navega a `/new`
 - [x] 2.9 Project accordion expand/collapse — Click `project-item-{id}` expande/colapsa threads
 - [x] 2.10 Project context menu - rename — `project-menu-rename` + `rename-project-input` + confirm/cancel
 - [x] 2.11 Project context menu - delete — `project-menu-delete` + confirm/cancel

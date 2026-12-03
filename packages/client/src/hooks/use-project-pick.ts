@@ -7,7 +7,7 @@ import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 const log = createClientLogger('project-pick');
 
 /** The pick with `id` added, or removed when it was in it. */
-export const toggledPick = (projectIds: readonly string[], id: string): string[] =>
+const toggledPick = (projectIds: readonly string[], id: string): string[] =>
   projectIds.includes(id) ? projectIds.filter((other) => other !== id) : [...projectIds, id];
 
 export interface ProjectPick {

@@ -100,4 +100,48 @@ describe('CommandPalette project pick', () => {
     expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
     expect(screen.getByTestId('location')).toHaveTextContent('/kanban');
   });
+
+  test('a pick that leaves out the open thread closes it, back to the board', async () => {
+    useSidebarProjectStore.getState().setProjectId('p1');
+    await renderPalette('/projects/p1/threads/t1?left=factory&panel=review');
+    fireEvent.click(screen.getByTestId('command-palette-project-p2'));
+    expect(screen.getByTestId('location').textContent).toBe('/factory?projects=p2');
+  });
+
+  test('the quick chats come after every project, and Shift adds them', async () => {
+    await renderPalette('/kanban');
+    const items = screen.getAllByRole('option');
+    const scratch = screen.getByTestId('command-palette-project-scratch');
+    expect(items.indexOf(scratch)).toBe(
+      items.indexOf(screen.getByTestId('command-palette-project-p2')) + 1,
+    );
+    fireEvent.click(scratch, { shiftKey: true });
+    expect(useSidebarProjectStore.getState().scratchPicked).toBe(true);
+    expect(scratch).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('shows the name and the path on one line', async () => {
+    await renderPalette('/kanban');
+    const row = screen.getByTestId('command-palette-project-p1');
+    const name = screen.getByText('Alpha');
+    // Name and path are siblings in one row, not stacked in a column.
+    expect(name.parentElement?.className).not.toContain('flex-col');
+    expect(name.parentElement?.childElementCount).toBe(2);
+    expect(row).toContainElement(name);
+  });
+
+  test("each project's settings open from its icon, without picking it", async () => {
+    useSidebarProjectStore.getState().setProjectIds(['p1']);
+    const onOpenChange = await renderPalette('/');
+    fireEvent.click(screen.getByTestId('command-palette-project-settings-p2'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/settings/general');
+    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  test('adds a project', async () => {
+    await renderPalette('/');
+    fireEvent.click(screen.getByTestId('command-palette-project-add'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/new');
+  });
 });

@@ -125,6 +125,23 @@ describe('cloneRepository', () => {
  * clone that stops reporting progress is ended now.
  */
 describe('cloneRepository stall timeout', () => {
+  // SIGTERM is POSIX only; Windows ends the tree at once.
+  test.skipIf(process.platform === 'win32')(
+    'a cancelled command has ended when its caller cleans up',
+    async () => {
+      const late = join(tempDir('funny-clone-dst-'), 'late');
+      const controller = new AbortController();
+      const script = `trap 'sleep 0.3; : > "${late}"; exit 1' TERM; echo ready >&2; while :; do sleep 0.05; done`;
+      await execute('sh', ['-c', script], {
+        cwd: tmpdir(),
+        awaitEndOnCancel: true,
+        signal: controller.signal,
+        onStderr: () => controller.abort(),
+      }).catch(() => {});
+      expect(existsSync(late)).toBe(true);
+    },
+  );
+
   let server: Server | undefined;
   const sockets: Socket[] = [];
   afterEach(async () => {

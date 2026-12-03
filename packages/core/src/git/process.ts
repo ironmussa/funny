@@ -144,21 +144,21 @@ export interface ProcessOptions {
    */
   killProcessGroup?: boolean;
   /**
-   * Windows only: when the command is aborted, times out or overflows, end the
-   * processes it started too, and settle only once they are gone (bounded by
-   * TREE_EXIT_WAIT_MS). Windows does not end children with their parent, and a
-   * survivor keeps its working directory locked (`git clone` over HTTP runs
-   * `git-remote-http`). POSIX keeps the plain SIGTERM, on which git ends its
-   * helpers and removes a partial clone.
+   * When the command is aborted, times out or overflows, settle only once it
+   * has ended (bounded by TREE_EXIT_WAIT_MS), so the caller can clean up after
+   * it. On Windows, also end the processes it started: they do not end with
+   * their parent, and a survivor keeps its working directory locked (`git
+   * clone` over HTTP runs `git-remote-http`). POSIX keeps the plain SIGTERM, on
+   * which git ends its helpers and removes a partial clone.
    */
-  killTreeOnWindows?: boolean;
+  awaitEndOnCancel?: boolean;
 }
 
 /** How long a cancelled command waits for its killed process tree to be gone. */
 const TREE_EXIT_WAIT_MS = 2_000;
 
 function wantsTreeKill(options: ProcessOptions): boolean {
-  return options.killTreeOnWindows === true && process.platform === 'win32';
+  return options.awaitEndOnCancel === true && process.platform === 'win32';
 }
 
 /**
@@ -527,6 +527,7 @@ async function executeRawBun(
     // Also covers read failures and cancellation before the async body starts.
     if (grouped || proc.exitCode === null) kill();
     if (treeKilled) await settledWithin(drained, TREE_EXIT_WAIT_MS);
+    else if (options.awaitEndOnCancel) await settledWithin(proc.exited, TREE_EXIT_WAIT_MS);
   }
 }
 

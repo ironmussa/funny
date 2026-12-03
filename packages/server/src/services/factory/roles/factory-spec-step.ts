@@ -40,13 +40,10 @@ export interface FactorySpecStepDeps {
 }
 
 /** What the step decides from the stored run, before anything is written. */
-export type SpecStepDecision = 'approved' | 'nothing-open' | 'park';
+type SpecStepDecision = 'approved' | 'nothing-open' | 'park';
 
 /** The decision table of D2, as a pure function of what the run stores. */
-export function specStepDecision(
-  triage: FactoryTriage | null,
-  approved: boolean,
-): SpecStepDecision {
+function specStepDecision(triage: FactoryTriage | null, approved: boolean): SpecStepDecision {
   if (approved) return 'approved';
   return triage?.decision === 'needs_spec' ? 'park' : 'nothing-open';
 }

@@ -301,7 +301,7 @@ const USES_SPEC = /\{\{[#^]?\s*spec\s*\}\}/;
  * flow's `triage` (it settles the decisions triage found open), before its
  * first agent, whose prompt must carry the approved spec.
  */
-export function specProblems(
+function specProblems(
   parsed: ParsedWorkflow,
   firstNode: string | undefined = firstAgentNode(parsed, listAgentSteps(parsed)),
 ): FactoryFlowProblem[] {

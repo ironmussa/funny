@@ -935,7 +935,7 @@ describe('PromptInput', () => {
     expect(screen.queryByTestId('prompt-context-pct')).toBeNull();
   });
 
-  test('renders a context percentage for providers that report a window snapshot', async () => {
+  test('renders the context ring for providers that report a window snapshot', async () => {
     await renderPrompt(
       <PromptInput
         onSubmit={vi.fn()}
@@ -948,7 +948,9 @@ describe('PromptInput', () => {
       { threadId: 'claude-thread' },
     );
 
-    expect(screen.getByTestId('prompt-context-pct')).toHaveTextContent('10% de contexto');
+    expect(screen.getByTestId('prompt-context-pct')).toHaveAccessibleName(
+      'Context: 10% used. Click to compact.',
+    );
   });
 });
 

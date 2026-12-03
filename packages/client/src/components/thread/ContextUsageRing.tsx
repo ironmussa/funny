@@ -111,7 +111,6 @@ export function ContextUsageRing({
           )}
         >
           <UsageRing clamped={clamped} />
-          <span className="leading-none tabular-nums">{Math.round(clamped)}% de contexto</span>
         </button>
       </HoverCardTrigger>
       <HoverCardContent

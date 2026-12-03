@@ -44,6 +44,7 @@ import { CENTER_PANEL_ATTR } from '@/hooks/use-center-panel-inset';
 import { useDisplayThreadId } from '@/hooks/use-display-thread-id';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
+import { useGridOpen } from '@/hooks/use-grid-open';
 import { useLeftView } from '@/hooks/use-left-view';
 import { useRouteSync } from '@/hooks/use-route-sync';
 import { useSidebarProjectUrlSync } from '@/hooks/use-sidebar-project-url';
@@ -480,7 +481,7 @@ export function App() {
   const automationInboxOpen = useUIStore((s) => s.automationInboxOpen);
   const addProjectOpen = useUIStore((s) => s.addProjectOpen);
   const analyticsOpen = useUIStore((s) => s.analyticsOpen);
-  const liveColumnsOpen = useUIStore((s) => s.liveColumnsOpen);
+  const liveColumnsOpen = useGridOpen();
   const testRunnerOpen = useUIStore((s) => s.testRunnerOpen);
   // App-wide thread context is anchored to the URL (route-driven). The chat
   // pane uses the deferred displayThreadId below for INP; everything else

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { routableSettingsIds } from '@/components/settings/items';
+import { setGridRoute } from '@/lib/grid-route';
 import { useProjectStore } from '@/stores/project-store';
 import { setUrlThreadId } from '@/stores/thread-store';
 
@@ -70,6 +71,7 @@ export function useRouteSync() {
   // unnecessary: nothing has to reconcile selectedThreadId/activeThread back to
   // the URL, because consumers read the URL directly.
   setUrlThreadId(parsed.threadId);
+  setGridRoute(parsed.liveColumns);
 
   // Cold-load: restore the last visited route at root path
   useEffect(() => {

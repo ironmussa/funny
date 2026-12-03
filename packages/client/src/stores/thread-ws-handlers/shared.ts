@@ -7,6 +7,7 @@ import type { Thread, ThreadStatus } from '@funny/shared';
 
 import { isThreadListed, listedProjectIds } from '@/data/threads/read';
 import { createClientLogger } from '@/lib/client-logger';
+import { isGridRoute } from '@/lib/grid-route';
 
 import { useThreadActiveToolStore } from '../thread-active-tool-store';
 import { patchThreadRow } from '../thread-row-writes';
@@ -27,8 +28,7 @@ export type Set = (
  */
 export function isThreadInView(threadId: string, state: ThreadState): boolean {
   if ((getUrlThreadId() ?? state.selectedThreadId) === threadId) return true;
-  const { liveColumnsOpen, gridSelectedThreadId } = useUIStore.getState();
-  return liveColumnsOpen && gridSelectedThreadId === threadId;
+  return isGridRoute() && useUIStore.getState().gridSelectedThreadId === threadId;
 }
 
 const TERMINAL_STATUSES = new Set<ThreadStatus>(['completed', 'failed', 'stopped', 'interrupted']);

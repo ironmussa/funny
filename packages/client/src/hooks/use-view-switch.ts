@@ -3,12 +3,12 @@ import { useLocation } from 'react-router-dom';
 
 import { useActiveView } from '@/hooks/use-active-view';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
-import { VIEW_SWITCH_STATE } from '@/hooks/use-view-workspaces';
+import { VIEW_SWITCH_STATE, switcherDestination } from '@/hooks/use-view-workspaces';
 import { LEFT_VIEW_ROUTES, withLeftView } from '@/lib/left-view';
 import { scopedViewPath } from '@/lib/project-scope';
 import * as variant from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
-import { withoutTestsView } from '@/lib/views/registry';
+import { viewDef, withoutTestsView } from '@/lib/views/registry';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -94,9 +94,8 @@ export interface ViewSwitch {
  * as the user left it (openspec `composed-views`). Choosing the active view
  * does nothing, so no entry toggles: the tests are left by choosing another view.
  *
- * The grid's open flag is set in the same click as the URL: the route sync
- * would only set it after a render in which the URL (`/grid`, no thread) and
- * the flag (closed) disagree, and in that render the app follows no thread.
+ * The grid is shown by its URL alone (`useGridOpen`): opening or leaving it is
+ * the navigation, with no flag to set before or after it.
  */
 export function useViewSwitch(): ViewSwitch {
   const navigate = useStableNavigate();
@@ -126,7 +125,6 @@ export function useViewSwitch(): ViewSwitch {
       if (view === 'tests') {
         // Named by `?panel=tests`, so back leaves it. It fills the window over
         // the thread list: from another view, over the thread that was open before.
-        if (ui.liveColumnsOpen) ui.setLiveColumnsOpen(false);
         ui.setTestRunnerOpen(true);
         go(testsViewPath(active === 'threads' ? `${pathname}${search}` : null));
         return;
@@ -134,15 +132,13 @@ export function useViewSwitch(): ViewSwitch {
       // Any other view leaves the tests (and their `?panel=tests`, which would reopen them).
       if (ui.testRunnerOpen) ui.setTestRunnerOpen(false);
       if (view === 'grid') {
-        ui.setLiveColumnsOpen(true);
-        go(buildPath('/threads'));
+        go(switcherDestination(viewDef('grid'), buildPath('/threads')));
         return;
       }
-      if (ui.liveColumnsOpen) ui.setLiveColumnsOpen(false);
       // From a thread beside a board, the thread stays and only the board leaves.
       const threadLocation = threadInUrl && active !== 'grid' ? `${pathname}${search}` : null;
       const path = pathOfView(view, { threadLocation, projectId, projectIds });
-      if (path !== null) go(path);
+      if (path !== null) go(switcherDestination(viewDef(view), path));
     },
     [active, navigate, pathname, search, threadInUrl],
   );

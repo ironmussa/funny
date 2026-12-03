@@ -120,7 +120,6 @@ interface UIState {
   automationInboxOpen: boolean;
   addProjectOpen: boolean;
   analyticsOpen: boolean;
-  liveColumnsOpen: boolean;
   /**
    * The thread currently selected in the grid view (`LiveColumnsView`). The
    * grid's consolidated header action bar and the global right pane act on this
@@ -228,7 +227,12 @@ interface UIState {
   setAddProjectOpen: (open: boolean) => void;
   showGlobalSearch: () => void;
   setAnalyticsOpen: (open: boolean) => void;
-  setLiveColumnsOpen: (open: boolean) => void;
+  /**
+   * Entering the grid (`/threads`), called by the route sync: no thread is
+   * selected and no other window-filling view stays open. The URL alone says
+   * whether the grid is shown (`useGridOpen`).
+   */
+  enterGrid: () => void;
   setDesignView: (projectId: string, designId: string) => void;
   closeDesignView: () => void;
   setActiveDesignId: (designId: string | null) => void;
@@ -299,7 +303,6 @@ function readInitialUIState() {
     automationInboxOpen: false,
     addProjectOpen: false,
     analyticsOpen: false,
-    liveColumnsOpen: false,
     gridSelectedThreadId: (() => {
       try {
         const stored = localStorage.getItem(GRID_SELECTED_THREAD_KEY);
@@ -560,7 +563,6 @@ function rightPaneActions(set: SetUIState, get: GetUIState) {
               addProjectOpen: false,
               automationInboxOpen: false,
               analyticsOpen: false,
-              liveColumnsOpen: false,
               generalSettingsOpen: false,
             }
           : { testRunnerOpen: false },
@@ -607,7 +609,6 @@ function navigationActions(set: SetUIState, get: GetUIState) {
               addProjectOpen: false,
               allThreadsProjectId: null,
               analyticsOpen: false,
-              liveColumnsOpen: false,
               testRunnerOpen: false,
             }
           : { generalSettingsOpen: false, activePreferencesPage: null, settingsReturnPath: null },
@@ -718,7 +719,6 @@ function navigationActions(set: SetUIState, get: GetUIState) {
         addProjectOpen: false,
         settingsOpen: false,
         analyticsOpen: false,
-        liveColumnsOpen: false,
         openPanels: withRightClosed(get().openPanels),
         testRunnerOpen: false,
       });
@@ -738,31 +738,23 @@ function navigationActions(set: SetUIState, get: GetUIState) {
               allThreadsProjectId: null,
               addProjectOpen: false,
               automationInboxOpen: false,
-              liveColumnsOpen: false,
               testRunnerOpen: false,
             }
           : { analyticsOpen: false },
       );
     },
 
-    setLiveColumnsOpen: (open) => {
-      if (open) {
-        clearSelectedThread();
-      }
-      set(
-        open
-          ? {
-              liveColumnsOpen: true,
-              settingsOpen: false,
-              activeSettingsPage: null,
-              allThreadsProjectId: null,
-              addProjectOpen: false,
-              automationInboxOpen: false,
-              analyticsOpen: false,
-              testRunnerOpen: false,
-            }
-          : { liveColumnsOpen: false },
-      );
+    enterGrid: () => {
+      clearSelectedThread();
+      set({
+        settingsOpen: false,
+        activeSettingsPage: null,
+        allThreadsProjectId: null,
+        addProjectOpen: false,
+        automationInboxOpen: false,
+        analyticsOpen: false,
+        testRunnerOpen: false,
+      });
     },
   } satisfies Partial<UIState>;
 }
@@ -783,7 +775,6 @@ function designAndMiscActions(set: SetUIState, get: GetUIState) {
         addProjectOpen: false,
         automationInboxOpen: false,
         analyticsOpen: false,
-        liveColumnsOpen: false,
         testRunnerOpen: false,
       });
     },
@@ -810,7 +801,6 @@ function designAndMiscActions(set: SetUIState, get: GetUIState) {
         addProjectOpen: false,
         automationInboxOpen: false,
         analyticsOpen: false,
-        liveColumnsOpen: false,
         testRunnerOpen: false,
       });
     },

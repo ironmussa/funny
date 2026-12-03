@@ -297,6 +297,7 @@ function useFactoryQueueCounts(
   runs: FactoryQueueRun[] | undefined,
   lanes: FactoryQueueLane[] | undefined,
   projectNameById: ReadonlyMap<string, string>,
+  selectedProjectIds: ReadonlySet<string>,
 ) {
   return useMemo(() => {
     const stateCounts: Record<string, number> = {};
@@ -308,12 +309,15 @@ function useFactoryQueueCounts(
       const laneKey = factoryLaneKey(run.projectId, run.lane);
       laneCounts[laneKey] = (laneCounts[laneKey] ?? 0) + 1;
     }
-    const projectOptions = Object.keys(projectCounts)
+    // A picked project stays an option even without runs: the pick comes
+    // from the project scope, and the dropdown is where it is undone.
+    const projectIds = new Set([...Object.keys(projectCounts), ...selectedProjectIds]);
+    const projectOptions = [...projectIds]
       .map((id) => ({ value: id, label: projectNameById.get(id) ?? id }))
       .sort((a, b) => a.label.localeCompare(b.label));
     const laneOptions = factoryLaneOptions(lanes ?? [], runs ?? [], projectNameById);
     return { stateCounts, projectCounts, projectOptions, laneCounts, laneOptions };
-  }, [runs, lanes, projectNameById]);
+  }, [runs, lanes, projectNameById, selectedProjectIds]);
 }
 
 interface ToolbarProps {
@@ -463,10 +467,21 @@ function useFactoryQueueFilters(
 ) {
   const { filters, layout, update } = useFactoryViewParams();
   const { search, caseSensitive, states, projectIds, lanes, activeOnly } = filters;
-  const filtered = useMemo(
+  const { scopeProjectIds } = filters;
+  // The project scope (global selector) narrows what the view lists; the
+  // factory's own project filter applies within it and never moves the scope.
+  const scopedRuns = useMemo(
     () =>
       runs &&
-      filterFactoryRuns(runs, {
+      (scopeProjectIds.size === 0
+        ? runs
+        : runs.filter((run) => scopeProjectIds.has(run.projectId))),
+    [runs, scopeProjectIds],
+  );
+  const filtered = useMemo(
+    () =>
+      scopedRuns &&
+      filterFactoryRuns(scopedRuns, {
         search,
         caseSensitive,
         states,
@@ -475,8 +490,9 @@ function useFactoryQueueFilters(
         projectNameById,
         activeOnly,
       }),
-    [runs, search, caseSensitive, states, projectIds, lanes, projectNameById, activeOnly],
+    [scopedRuns, search, caseSensitive, states, projectIds, lanes, projectNameById, activeOnly],
   );
+  const shownProjects = projectIds.size > 0 ? projectIds : scopeProjectIds;
   const toolbar = useMemo(
     () => ({
       search,
@@ -501,8 +517,9 @@ function useFactoryQueueFilters(
     filtered,
     toolbar,
     layout,
+    scopedRuns,
     projectIds,
-    singleProjectId: projectIds.size === 1 ? [...projectIds][0]! : null,
+    singleProjectId: shownProjects.size === 1 ? [...shownProjects][0]! : null,
     shown: filtered?.length ?? 0,
   };
 }
@@ -575,21 +592,17 @@ export function FactoryQueueView() {
     () => new Map(projects.map((project) => [project.id, project.name])),
     [projects],
   );
-  const counts = useFactoryQueueCounts(runs, lanes, projectNameById);
-  const { filtered, toolbar, layout, projectIds, singleProjectId, shown } = useFactoryQueueFilters(
-    runs,
-    projectNameById,
-  );
-  const all = runs ?? [];
-  // The incident banners follow the project scope like the
-  // runs do: no project picked is every project.
-  const inScope = (projectId: string) => projectIds.size === 0 || projectIds.has(projectId);
-  const scopedRuns = all.filter((run) => inScope(run.projectId));
+  const { filtered, toolbar, layout, scopedRuns, projectIds, singleProjectId, shown } =
+    useFactoryQueueFilters(runs, projectNameById);
+  const counts = useFactoryQueueCounts(scopedRuns, lanes, projectNameById, projectIds);
+  // The incident banners and the queue controls follow the project scope like
+  // the runs do: no project picked is every project.
+  const all = scopedRuns ?? [];
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="factory-view">
       <FactoryQueueHeader projects={projects} />
-      <FactoryIncidentBanners runs={scopedRuns} />
+      <FactoryIncidentBanners runs={all} />
       <FactoryQueueToolbar {...toolbar} {...counts} runs={all} shown={shown} total={all.length} />
       <FactoryQueueContent
         runs={runs}

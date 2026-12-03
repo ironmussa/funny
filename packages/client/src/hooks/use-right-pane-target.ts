@@ -1,3 +1,4 @@
+import { useGridOpen } from '@/hooks/use-grid-open';
 import { effectiveThreadId, rightPaneProjectId } from '@/lib/grid-right-pane';
 import { useThreadById } from '@/lib/thread-selectors';
 import { useProjectStore } from '@/stores/project-store';
@@ -14,7 +15,7 @@ import { useUIStore } from '@/stores/ui-store';
  * selection has NO effect outside the grid. See `grid-thread-actions`.
  */
 export function useRightPaneThreadId(): string | null {
-  const liveColumnsOpen = useUIStore((s) => s.liveColumnsOpen);
+  const liveColumnsOpen = useGridOpen();
   const gridSelectedThreadId = useUIStore((s) => s.gridSelectedThreadId);
   const selectedThreadId = useThreadStore((s) => s.selectedThreadId);
   return effectiveThreadId(liveColumnsOpen, gridSelectedThreadId, selectedThreadId);
@@ -30,7 +31,7 @@ export function useRightPaneThreadId(): string | null {
  * pane and review state need.
  */
 export function useRightPaneProjectId(): string | null {
-  const liveColumnsOpen = useUIStore((s) => s.liveColumnsOpen);
+  const liveColumnsOpen = useGridOpen();
   const gridSelectedThreadId = useUIStore((s) => s.gridSelectedThreadId);
   const gridSelectedThread = useThreadById(gridSelectedThreadId);
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);

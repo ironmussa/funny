@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { buildThreadWithMessages } from '@/data/threads/testing';
 import { threadContextHeaders, urlInThread } from '@/lib/api/_core';
+import { setGridRoute } from '@/lib/grid-route';
 import { toRawFileSrc } from '@/lib/raw-file-src';
 import { openThreadId } from '@/lib/thread-context-source';
 import { useThreadStore } from '@/stores/thread-store';
@@ -13,7 +14,8 @@ function openThread(id: string | null) {
 
 afterEach(() => {
   openThread(null);
-  useUIStore.setState({ liveColumnsOpen: false, gridSelectedThreadId: null });
+  setGridRoute(false);
+  useUIStore.setState({ gridSelectedThreadId: null });
 });
 
 describe('thread context', () => {
@@ -34,7 +36,9 @@ describe('thread context', () => {
 
   test('in live columns, the selected column is the open thread', () => {
     openThread('t-stale');
-    useUIStore.setState({ liveColumnsOpen: true, gridSelectedThreadId: 't-grid' });
+    // What useRouteSync does on rendering `/threads`.
+    setGridRoute(true);
+    useUIStore.setState({ gridSelectedThreadId: 't-grid' });
     expect(openThreadId()).toBe('t-grid');
     useUIStore.setState({ gridSelectedThreadId: null });
     expect(openThreadId()).toBeNull();

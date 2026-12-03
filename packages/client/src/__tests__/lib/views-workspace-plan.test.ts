@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
 import { viewDef } from '@/lib/views/registry';
-import { locationBelongsToView, planViewEntry, type ViewEntry } from '@/lib/views/workspace-plan';
+import {
+  locationBelongsToView,
+  planViewEntry,
+  restoredLocation,
+  type ViewEntry,
+} from '@/lib/views/workspace-plan';
 
 const entry = (patch: Partial<ViewEntry>): ViewEntry => ({
   from: viewDef('threads'),
@@ -84,7 +89,11 @@ describe('planViewEntry', () => {
       }),
     );
     expect(plan.openDocks).toEqual(['tests']);
-    expect(plan.navigateTo).toBe('/projects/p/threads/t');
+    // The switcher navigated there already (restoredLocation): the entry does not move again.
+    expect(plan.navigateTo).toBeUndefined();
+    expect(
+      restoredLocation(viewDef('threads'), { location: '/projects/p/threads/t', docks: [] }, '/'),
+    ).toBe('/projects/p/threads/t');
   });
 
   test('each view keeps its own docks', () => {
@@ -155,47 +164,52 @@ describe('planViewEntry', () => {
     });
   });
 
-  describe('keeps the project scope the view was entered with', () => {
-    const saved = (location: string) => ({
-      location,
-      docks: ['review' as const],
-      defaults: SHOWN,
-    });
+  describe('restoredLocation keeps the project scope the view is entered with', () => {
+    const saved = (location: string) => ({ location, docks: [] });
+    const factory = viewDef('factory');
 
     test('a board saved for every project does not undo the picked project', () => {
-      const plan = planViewEntry(
-        entry({ location: '/projects/p/factory', saved: saved('/factory') }),
-      );
-      expect(plan.navigateTo).toBeUndefined();
-      expect(plan.openDocks).toEqual(['review']);
+      expect(restoredLocation(factory, saved('/factory'), '/projects/p/factory')).toBeNull();
     });
 
     test('a thread of another project is not restored over the picked project', () => {
-      const plan = planViewEntry(
-        entry({
-          location: '/projects/p/factory',
-          saved: saved('/projects/q/threads/t?left=factory'),
-        }),
-      );
-      expect(plan.navigateTo).toBeUndefined();
+      expect(
+        restoredLocation(
+          factory,
+          saved('/projects/q/threads/t?left=factory'),
+          '/projects/p/factory',
+        ),
+      ).toBeNull();
     });
 
     test('a thread of the picked project does not come back either: the board opens', () => {
-      const plan = planViewEntry(
-        entry({
-          location: '/projects/p/factory',
-          saved: saved('/projects/p/threads/t?left=factory'),
-        }),
-      );
-      expect(plan.navigateTo).toBeUndefined();
-      expect(plan.openDocks).toEqual(['review']);
+      expect(
+        restoredLocation(
+          factory,
+          saved('/projects/p/threads/t?left=factory'),
+          '/projects/p/factory',
+        ),
+      ).toBeNull();
     });
 
     test('a board saved for one project does not narrow every project', () => {
+      expect(restoredLocation(factory, saved('/projects/p/factory'), '/factory')).toBeNull();
+    });
+
+    test('a board saved for the same projects comes back with its query', () => {
+      expect(
+        restoredLocation(factory, saved('/factory?projects=p&run=r1'), '/factory?projects=p'),
+      ).toBe('/factory?projects=p&run=r1');
+    });
+
+    test('the docks come back even when the location does not', () => {
       const plan = planViewEntry(
-        entry({ location: '/factory', saved: saved('/projects/p/factory') }),
+        entry({
+          location: '/projects/p/factory',
+          saved: { ...saved('/factory'), docks: ['review'], defaults: SHOWN },
+        }),
       );
-      expect(plan.navigateTo).toBeUndefined();
+      expect(plan.openDocks).toEqual(['review']);
     });
   });
 });

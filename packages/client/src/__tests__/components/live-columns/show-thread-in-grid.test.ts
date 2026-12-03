@@ -10,7 +10,7 @@ import { useUIStore } from '@/stores/ui-store';
 afterEach(() => {
   useGridThreadOpener.getState().setOpen(null);
   takePendingGridOpen();
-  useUIStore.getState().setLiveColumnsOpen(false);
+  useUIStore.setState({ testRunnerOpen: false });
 });
 
 describe('showThreadInGrid', () => {
@@ -27,12 +27,15 @@ describe('showThreadInGrid', () => {
   });
 
   test('from another view, opens the grid and leaves the thread for it to open on mount', () => {
+    useUIStore.setState({ testRunnerOpen: true });
     const navigate = mock((_path: string) => {});
 
     showThreadInGrid('t2', navigate);
 
-    expect(useUIStore.getState().liveColumnsOpen).toBe(true);
+    // The grid opens by its URL alone; the tests it replaces close.
     expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('/threads');
+    expect(useUIStore.getState().testRunnerOpen).toBe(false);
     expect(takePendingGridOpen()).toBe('t2');
     // Taken once: a later grid mount does not reopen it.
     expect(takePendingGridOpen()).toBeNull();

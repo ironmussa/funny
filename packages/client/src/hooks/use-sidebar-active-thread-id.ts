@@ -1,3 +1,4 @@
+import { useGridOpen } from '@/hooks/use-grid-open';
 import { effectiveThreadId } from '@/lib/grid-right-pane';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -12,7 +13,7 @@ import { useActiveThreadId } from './use-active-thread-id';
  */
 export function useSidebarActiveThreadId(): string | null {
   const activeThreadId = useActiveThreadId();
-  const liveColumnsOpen = useUIStore((s) => s.liveColumnsOpen);
+  const liveColumnsOpen = useGridOpen();
   const gridSelectedThreadId = useUIStore((s) => s.gridSelectedThreadId);
   return effectiveThreadId(liveColumnsOpen, gridSelectedThreadId, activeThreadId);
 }

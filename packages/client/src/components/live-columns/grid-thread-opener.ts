@@ -107,7 +107,6 @@ export function showThreadInGrid(threadId: string, navigate: (path: string) => v
   pendingGridOpen = threadId;
   const ui = useUIStore.getState();
   if (ui.testRunnerOpen) ui.setTestRunnerOpen(false);
-  ui.setLiveColumnsOpen(true);
   navigate(buildPath('/threads'));
 }
 

@@ -1,4 +1,5 @@
 import { setThreadContextSource } from '@/lib/api/_core';
+import { isGridRoute } from '@/lib/grid-route';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -9,8 +10,7 @@ import { useUIStore } from '@/stores/ui-store';
  * from its sandbox, never the local checkout.
  */
 export function openThreadId(): string | null {
-  const { liveColumnsOpen, gridSelectedThreadId } = useUIStore.getState();
-  if (liveColumnsOpen) return gridSelectedThreadId ?? null;
+  if (isGridRoute()) return useUIStore.getState().gridSelectedThreadId ?? null;
   return useThreadStore.getState().activeThread?.id ?? null;
 }
 

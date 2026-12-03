@@ -108,6 +108,8 @@ describe('resolveTerminalScope', () => {
 describe('useTerminalScope subscriptions', () => {
   test('does not re-render when only the open thread messages change', async () => {
     const { act, renderHook } = await import('@testing-library/react');
+    const { createElement } = await import('react');
+    const { MemoryRouter } = await import('react-router-dom');
     const { useTerminalScope } = await import('@/hooks/use-terminal-scope');
     const { useThreadStore } = await import('@/stores/thread-store');
     const base = buildThreadWithMessages({
@@ -119,10 +121,14 @@ describe('useTerminalScope subscriptions', () => {
     act(() => useThreadStore.setState({ activeThread: base }));
 
     let renders = 0;
-    const { result } = renderHook(() => {
-      renders += 1;
-      return useTerminalScope();
-    });
+    const { result } = renderHook(
+      () => {
+        renders += 1;
+        return useTerminalScope();
+        // The scope reads whether the grid is shown from the URL.
+      },
+      { wrapper: ({ children }) => createElement(MemoryRouter, null, children) },
+    );
     expect(result.current.scopeId).toBe('p1');
     const before = renders;
 

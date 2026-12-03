@@ -14,7 +14,12 @@ mock.module('@/lib/browser-session-client', () => ({
 }));
 mock.module('@/lib/browser-session-frames', () => ({ clearLatestFrame: vi.fn() }));
 
-import { VIEW_SWITCH_STATE, useViewWorkspaces } from '@/hooks/use-view-workspaces';
+import {
+  VIEW_SWITCH_STATE,
+  switcherDestination,
+  useViewWorkspaces,
+} from '@/hooks/use-view-workspaces';
+import { viewDef } from '@/lib/views/registry';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useUIStore } from '@/stores/ui-store';
 import { useViewWorkspacesStore } from '@/stores/view-workspaces';
@@ -51,7 +56,6 @@ describe('useViewWorkspaces', () => {
     useUIStore.setState({
       openPanels: {},
       testRunnerOpen: false,
-      liveColumnsOpen: false,
       automationInboxOpen: false,
       analyticsOpen: false,
     });
@@ -124,5 +128,59 @@ describe('useViewWorkspaces', () => {
     // What syncPanelParam does for `?panel=tests`.
     act(() => useUIStore.setState({ testRunnerOpen: true }));
     await waitFor(() => expect(useUIStore.getState().testRunnerOpen).toBe(false));
+  });
+
+  // Regression: from the grid, choosing the factory landed on the thread list's
+  // saved thread. The grid was a flag the switcher cleared before the router
+  // moved to `/factory`, and in between the grid's URL was taken for the thread
+  // list, which then restored its own location over the factory's.
+  test('leaving the grid for a board opens the board', async () => {
+    start('/scratch/t9');
+    await settle();
+    act(() => go('/threads?thread=t1'));
+    await settle();
+    expect(useViewWorkspacesStore.getState().workspaces.threads?.location).toBe('/scratch/t9');
+
+    act(() => go('/factory'));
+    await settle();
+    expect(screen.getByTestId('location')).toHaveTextContent('/factory');
+  });
+
+  test('a view switch is one navigation: entering the view does not move it again', async () => {
+    start('/factory');
+    await settle();
+    act(() => go('/scratch/t1'));
+    await settle();
+    act(() => go('/kanban'));
+    await settle();
+
+    // The switcher already chose the location; the entry keeps it.
+    act(() => go('/'));
+    await settle();
+    expect(screen.getByTestId('location')).toHaveTextContent('/');
+    expect(screen.getByTestId('location')).not.toHaveTextContent('/scratch/t1');
+  });
+});
+
+describe('switcherDestination', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useViewWorkspacesStore.setState({ workspaces: {} });
+  });
+
+  test('a view opens where it was left', () => {
+    useViewWorkspacesStore.getState().save('threads', { location: '/scratch/t1', docks: [] });
+    expect(switcherDestination(viewDef('threads'), '/')).toBe('/scratch/t1');
+  });
+
+  test('a board opens on its board, not on the thread that was beside it', () => {
+    useViewWorkspacesStore
+      .getState()
+      .save('factory', { location: '/scratch/t1?left=factory', docks: [] });
+    expect(switcherDestination(viewDef('factory'), '/factory')).toBe('/factory');
+  });
+
+  test('with nothing saved, the view opens at its own route', () => {
+    expect(switcherDestination(viewDef('grid'), '/threads')).toBe('/threads');
   });
 });

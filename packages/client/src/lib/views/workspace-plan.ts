@@ -137,14 +137,33 @@ function restoresLocation(view: ViewDef, saved: string): boolean {
 }
 
 /**
+ * The saved location to open instead of `location` on entering `to`, or null
+ * to stay at `location`. It is not restored when it would change the project
+ * scope the view is entered with (`keepsProjectScope`), nor when it is a
+ * thread beside a board (`restoresLocation`).
+ *
+ * The view switcher asks this before it navigates, so choosing a view is one
+ * navigation to where the view was left.
+ */
+export function restoredLocation(
+  to: ViewDef,
+  saved: ViewWorkspace | undefined,
+  location: string,
+): string | null {
+  if (to.kind !== 'composed' || !saved || saved.location === location) return null;
+  if (!restoresLocation(to, saved.location)) return null;
+  return keepsProjectScope(saved.location, location) ? saved.location : null;
+}
+
+/**
  * What to do on entering a view. A single view does nothing (it shows no dock;
  * the open ones wait, hidden, for the next composed view). A composed view is
  * restored as it was left when it is entered from the view switcher or from a
  * single view; otherwise (a link, a card, back / forward, a first visit) the
- * URL wins and only the docks it does not accept close. The saved location
- * is not restored when it would change the project scope the view was
- * entered with (`keepsProjectScope`), nor when it is a thread beside a board
- * (`restoresLocation`); its docks still are.
+ * URL wins and only the docks it does not accept close. Its docks always come
+ * back; its location only when it is entered at its home from a single view
+ * (`navigateTo`), since the switcher already navigated to it
+ * (`restoredLocation`).
  */
 export function planViewEntry(e: ViewEntry): ViewEntryPlan {
   if (e.to.kind !== 'composed') return EMPTY;
@@ -169,14 +188,8 @@ export function planViewEntry(e: ViewEntry): ViewEntryPlan {
     openDocks: wanted.filter((dock) => !e.open.includes(dock)),
     closeDocks: e.open.filter((dock) => !wanted.includes(dock)),
   };
-  if (
-    (e.fromSwitcher || e.atHome) &&
-    saved.location !== e.location &&
-    restoresLocation(e.to, saved.location) &&
-    keepsProjectScope(saved.location, e.location)
-  ) {
-    plan.navigateTo = saved.location;
-  }
+  const back = !e.fromSwitcher && e.atHome ? restoredLocation(e.to, saved, e.location) : null;
+  if (back) plan.navigateTo = back;
   if (saved.reviewSubTab) plan.reviewSubTab = saved.reviewSubTab;
   return plan;
 }

@@ -1062,7 +1062,7 @@ describe('FactoryQueueView layouts', () => {
     }
     const search = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
     await renderSettled(
-      <MemoryRouter initialEntries={['/factory?project=p1&status=failed&view=board']}>
+      <MemoryRouter initialEntries={['/factory?filterProjects=p1&status=failed&view=board']}>
         <TooltipProvider>
           <FactoryQueueView />
           <LocationProbe />
@@ -1079,9 +1079,57 @@ describe('FactoryQueueView layouts', () => {
     expect(search().get('active')).toBe('1');
     fireEvent.click(screen.getByTestId('factory-view-clear-filters'));
     const params = search();
-    expect(params.get('project')).toBeNull();
+    expect(params.get('filterProjects')).toBeNull();
     expect(params.get('status')).toBeNull();
     expect(params.get('view')).toBe('board');
+  });
+
+  test('the project filter is not the project scope', async () => {
+    mocks.queue = [
+      queueRun('mine', 'working'),
+      queueRun('other', 'working', { projectId: 'p2' }),
+      queueRun('outside', 'working', { projectId: 'p3' }),
+    ];
+    function LocationProbe() {
+      return <output data-testid="location">{useLocation().search}</output>;
+    }
+    const search = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
+    await renderSettled(
+      <MemoryRouter initialEntries={['/factory?projects=p1,p2&view=board']}>
+        <TooltipProvider>
+          <FactoryQueueView />
+          <LocationProbe />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+    // The scope narrows the runs and the options; picking in the filter leaves it alone.
+    expect(screen.getByTestId('factory-board-card-mine')).toBeTruthy();
+    expect(screen.queryByTestId('factory-board-card-outside')).toBeNull();
+    await clickSettled('factory-view-project-filter');
+    expect(screen.queryByTestId('factory-view-project-filter-option-p3')).toBeNull();
+    fireEvent.click(screen.getByTestId('factory-view-project-filter-option-p2'));
+    expect(search().get('filterProjects')).toBe('p2');
+    expect(search().get('projects')).toBe('p1,p2');
+  });
+
+  test('a picked project with no runs is still an option, so it can be unpicked', async () => {
+    mocks.queue = [queueRun('other', 'working', { projectId: 'p2' })];
+    function LocationProbe() {
+      return <output data-testid="location">{useLocation().search}</output>;
+    }
+    await renderSettled(
+      <MemoryRouter initialEntries={['/factory?filterProjects=p1']}>
+        <TooltipProvider>
+          <FactoryQueueView />
+          <LocationProbe />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+    await clickSettled('factory-view-project-filter');
+    expect(screen.getByTestId('factory-view-project-filter-option-p2')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('factory-view-project-filter-option-p1'));
+    const search = new URLSearchParams(screen.getByTestId('location').textContent ?? '');
+    expect(search.get('filterProjects')).toBeNull();
   });
 });
 

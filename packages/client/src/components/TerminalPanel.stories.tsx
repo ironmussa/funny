@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { MemoryRouter } from 'react-router-dom';
 
 import { seedProjectCurrentBranches, withProjects } from '@/data/projects/testing';
 import '@/i18n/config';
@@ -166,12 +167,15 @@ function seedStores(
 
 // ── Wrapper ─────────────────────────────────────────────────
 
+/** The terminal's scope reads whether the grid is shown from the URL. */
 function TerminalPanelWrapper() {
   return (
-    <div className="border-border bg-background flex h-[400px] w-[900px] flex-col border">
-      <div className="bg-muted/20 flex-1" />
-      <TerminalPanel />
-    </div>
+    <MemoryRouter>
+      <div className="border-border bg-background flex h-[400px] w-[900px] flex-col border">
+        <div className="bg-muted/20 flex-1" />
+        <TerminalPanel />
+      </div>
+    </MemoryRouter>
   );
 }
 

@@ -2,6 +2,8 @@ import type { Thread } from '@funny/shared';
 import { useShallow } from 'zustand/react/shallow';
 
 import { readThreadRow } from '@/data/threads/read';
+import { useGridOpen } from '@/hooks/use-grid-open';
+import { isGridRoute } from '@/lib/grid-route';
 import { isScratch, runsInSandbox } from '@/lib/thread-variant';
 import { useProjectStore } from '@/stores/project-store';
 import { SCRATCH_TERMINAL_SCOPE_ID } from '@/stores/terminal-store';
@@ -104,7 +106,7 @@ export function useTerminalScope(): TerminalScope {
   // Only the fields the scope needs: the full view changes on every streamed
   // message and re-rendered every terminal consumer.
   const activeThread = useActiveThreadSelect(useShallow(pickTerminalThread));
-  const liveColumnsOpen = useUIStore((s) => s.liveColumnsOpen);
+  const liveColumnsOpen = useGridOpen();
   const gridSelectedThreadId = useUIStore((s) => s.gridSelectedThreadId);
   const gridThread = useThreadViewSelect(gridSelectedThreadId, useShallow(pickTerminalThread));
 
@@ -120,7 +122,8 @@ export function useTerminalScope(): TerminalScope {
 export function getTerminalScope(): TerminalScope {
   const selectedProjectId = useProjectStore.getState().selectedProjectId;
   const threadState = useThreadStore.getState();
-  const { liveColumnsOpen, gridSelectedThreadId } = useUIStore.getState();
+  const liveColumnsOpen = isGridRoute();
+  const { gridSelectedThreadId } = useUIStore.getState();
   const gridThread = gridSelectedThreadId
     ? (readThreadView(threadState, gridSelectedThreadId) ??
       readThreadRow(gridSelectedThreadId) ??

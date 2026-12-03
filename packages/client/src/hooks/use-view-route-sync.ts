@@ -27,7 +27,6 @@ export function useViewRouteSync(
       ui.settingsOpen ||
       ui.generalSettingsOpen ||
       ui.analyticsOpen ||
-      ui.liveColumnsOpen ||
       ui.testRunnerOpen ||
       ui.automationInboxOpen ||
       ui.addProjectOpen ||
@@ -39,7 +38,6 @@ export function useViewRouteSync(
         generalSettingsOpen: false,
         activePreferencesPage: null,
         analyticsOpen: false,
-        liveColumnsOpen: false,
         testRunnerOpen: false,
         automationInboxOpen: false,
         addProjectOpen: false,
@@ -106,12 +104,9 @@ export function useViewRouteSync(
   useEffect(() => {
     if (!initialized) return;
     const ui = useUIStore.getState();
-    if (parsed.liveColumns) {
-      if (!ui.liveColumnsOpen) ui.setLiveColumnsOpen(true);
-      if (ui.allThreadsProjectId) ui.closeAllThreads();
-    } else if (ui.liveColumnsOpen) {
-      ui.setLiveColumnsOpen(false);
-    }
+    // The grid is shown by its URL alone (`useGridOpen`); entering it only
+    // clears what it replaces.
+    if (parsed.liveColumns) ui.enterGrid();
   }, [initialized, parsed.liveColumns]);
 
   useEffect(() => {

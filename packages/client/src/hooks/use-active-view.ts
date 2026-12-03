@@ -24,7 +24,6 @@ export function useActiveView(): ActiveView {
       testRunnerOpen: s.testRunnerOpen,
       automationInboxOpen: s.automationInboxOpen,
       addProjectOpen: s.addProjectOpen,
-      liveColumnsOpen: s.liveColumnsOpen,
       allThreadsOpen: s.allThreadsProjectId != null,
     })),
   );
@@ -32,10 +31,11 @@ export function useActiveView(): ActiveView {
     () =>
       resolveActiveView({
         ...flags,
+        liveColumnsOpen: route.liveColumns,
         workflowsProjectId: route.workflowsProjectId,
         externalClaudeSessionId: route.externalClaudeSessionId,
         leftView,
       }),
-    [flags, route.workflowsProjectId, route.externalClaudeSessionId, leftView],
+    [flags, route.liveColumns, route.workflowsProjectId, route.externalClaudeSessionId, leftView],
   );
 }

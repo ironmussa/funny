@@ -55,7 +55,6 @@ describe('ToolRail', () => {
     useBrowserPanelStore.getState().reset();
     useUIStore.setState({
       openPanels: {},
-      liveColumnsOpen: false,
       analyticsOpen: false,
       automationInboxOpen: false,
       testRunnerOpen: false,

@@ -11,7 +11,13 @@ import { metric } from '@/lib/telemetry';
 import type { DockId } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
 import { type ComposedViewId, type ViewDef, withoutTestsView } from '@/lib/views/registry';
-import { locationBelongsToView, planViewEntry, unacceptedDocks } from '@/lib/views/workspace-plan';
+import {
+  locationBelongsToView,
+  planViewEntry,
+  restoredLocation,
+  unacceptedDocks,
+  type ViewWorkspace,
+} from '@/lib/views/workspace-plan';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { closeDock, openDock, type DockScope } from '@/stores/dock-state';
@@ -82,9 +88,10 @@ function useOpenDocks(scope: DockScope): DockId[] {
  * on entering a view, `planViewEntry` decides whether to restore it or let the
  * URL win, and a dock the view does not accept is closed whenever it opens.
  *
- * A view change is committed one task later, once the route sync has set the
- * view flags for the new URL: the render in between (a URL that names a view
- * whose flag is not set yet) would otherwise count as a visit to another view.
+ * A composed view counts as entered only once the URL is its own
+ * (`locationBelongsToView`). A single view's flag is set by the route sync
+ * after the render of its URL, and in that render the view resolves to the
+ * thread list at a URL that is not the thread list's: it is not a visit.
  */
 export function useViewWorkspaces(): void {
   const view = useActiveView();
@@ -119,38 +126,47 @@ export function useViewWorkspaces(): void {
       });
       return;
     }
-    // The effect re-runs (and this timer is replaced) on every change until the
-    // view settles, so the timer always sees the latest render's values.
-    const timer = setTimeout(() => {
-      const from = committed.current;
-      if (from?.id === view.def.id) return;
-      committed.current = view.def;
-      const to = view.def;
-      if (to.kind !== 'composed') return;
-      // A location saved by an older build in the race above is not restored.
-      const saved = savedWorkspace(to.id);
-      const plan = planViewEntry({
-        from,
-        to,
-        saved: saved && locationBelongsToView(to.id, saved.location) ? saved : undefined,
-        fromSwitcher: isViewSwitch(navigationState),
-        atHome: !parseRoute(location.pathname).threadId,
-        location: here,
-        open,
-      });
-      if (plan.navigateTo) navigate(restorableLocation(to.id, plan.navigateTo), { replace: true });
-      for (const dock of plan.closeDocks) closeDock(dock, scope);
-      for (const dock of plan.openDocks) openDock(dock, scope);
-      if (plan.reviewSubTab) useUIStore.getState().setReviewSubTab(plan.reviewSubTab);
-      metric('view.entered', 1, {
-        type: 'sum',
-        attributes: {
-          view: to.id,
-          restored: String(!!plan.navigateTo || plan.openDocks.length > 0),
-        },
-      });
-      log.debug('view entered', { from: from?.id ?? null, to: to.id, plan });
-    }, 0);
-    return () => clearTimeout(timer);
+    const to = view.def;
+    if (to.kind === 'composed' && !locationBelongsToView(to.id, here)) return;
+    committed.current = to;
+    if (to.kind !== 'composed') return;
+    const plan = planViewEntry({
+      from: current,
+      to,
+      saved: usableWorkspace(to.id),
+      fromSwitcher: isViewSwitch(navigationState),
+      atHome: !parseRoute(location.pathname).threadId,
+      location: here,
+      open,
+    });
+    if (plan.navigateTo) navigate(restorableLocation(to.id, plan.navigateTo), { replace: true });
+    for (const dock of plan.closeDocks) closeDock(dock, scope);
+    for (const dock of plan.openDocks) openDock(dock, scope);
+    if (plan.reviewSubTab) useUIStore.getState().setReviewSubTab(plan.reviewSubTab);
+    metric('view.entered', 1, {
+      type: 'sum',
+      attributes: {
+        view: to.id,
+        restored: String(!!plan.navigateTo || plan.openDocks.length > 0),
+      },
+    });
+    log.debug('view entered', { from: current?.id ?? null, to: to.id, plan });
   }, [view, here, open, scope, reviewSubTab, save, navigate, navigationState, location.pathname]);
+}
+
+/** A view's saved workspace, unless its location is not the view's (saved by an older build). */
+function usableWorkspace(id: ComposedViewId): ViewWorkspace | undefined {
+  const saved = savedWorkspace(id);
+  return saved && locationBelongsToView(id, saved.location) ? saved : undefined;
+}
+
+/**
+ * Where the view switcher opens `view`, whose own route is `path`: where the
+ * view was left, when that may come back (`restoredLocation`). One navigation,
+ * decided before it happens.
+ */
+export function switcherDestination(view: ViewDef, path: string): string {
+  if (view.kind !== 'composed') return path;
+  const back = restoredLocation(view, usableWorkspace(view.id), path);
+  return back ? restorableLocation(view.id, back) : path;
 }

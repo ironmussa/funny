@@ -5,6 +5,7 @@ import { loadTemplates } from '@/data/templates/loaders';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 import { useGitStatusPolling } from '@/hooks/use-git-status-polling';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
+import { useGridOpen } from '@/hooks/use-grid-open';
 import { useRefreshOnFocus } from '@/hooks/use-refresh-on-focus';
 import { useRouteSync } from '@/hooks/use-route-sync';
 import { useThreadHistoryTracker } from '@/hooks/use-thread-history-tracker';
@@ -55,7 +56,7 @@ export function useAppShell(): ShellState {
   const automationInboxOpen = useUIStore((s) => s.automationInboxOpen);
   const addProjectOpen = useUIStore((s) => s.addProjectOpen);
   const analyticsOpen = useUIStore((s) => s.analyticsOpen);
-  const liveColumnsOpen = useUIStore((s) => s.liveColumnsOpen);
+  const liveColumnsOpen = useGridOpen();
   const designViewDesignId = useUIStore((s) => s.designViewDesignId);
   const designViewProjectId = useUIStore((s) => s.designViewProjectId);
   const designsListProjectId = useUIStore((s) => s.designsListProjectId);

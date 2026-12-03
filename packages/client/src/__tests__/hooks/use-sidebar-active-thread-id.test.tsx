@@ -16,12 +16,12 @@ function wrapperFor(route: string) {
 describe('useSidebarActiveThreadId', () => {
   afterEach(() => {
     act(() => {
-      useUIStore.setState({ liveColumnsOpen: false, gridSelectedThreadId: null });
+      useUIStore.setState({ gridSelectedThreadId: null });
     });
   });
 
   test('returns the URL thread id outside the grid (no leak from stale grid selection)', () => {
-    useUIStore.setState({ liveColumnsOpen: false, gridSelectedThreadId: 'grid-t' });
+    useUIStore.setState({ gridSelectedThreadId: 'grid-t' });
     const { result } = renderHook(() => useSidebarActiveThreadId(), {
       wrapper: wrapperFor('/projects/p1/threads/url-t'),
     });
@@ -29,7 +29,7 @@ describe('useSidebarActiveThreadId', () => {
   });
 
   test('returns gridSelectedThreadId while the grid is open', () => {
-    useUIStore.setState({ liveColumnsOpen: true, gridSelectedThreadId: 'grid-t' });
+    useUIStore.setState({ gridSelectedThreadId: 'grid-t' });
     const { result } = renderHook(() => useSidebarActiveThreadId(), {
       wrapper: wrapperFor('/grid'),
     });
@@ -37,7 +37,7 @@ describe('useSidebarActiveThreadId', () => {
   });
 
   test('updates reactively when gridSelectedThreadId changes', () => {
-    useUIStore.setState({ liveColumnsOpen: true, gridSelectedThreadId: 'grid-1' });
+    useUIStore.setState({ gridSelectedThreadId: 'grid-1' });
     const { result } = renderHook(() => useSidebarActiveThreadId(), {
       wrapper: wrapperFor('/grid'),
     });

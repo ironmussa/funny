@@ -134,7 +134,7 @@ describe('ThreadList', () => {
         activeThread: null,
       }),
     );
-    useUIStore.setState({ liveColumnsOpen: false, gridSelectedThreadId: null });
+    useUIStore.setState({ gridSelectedThreadId: null });
     seedGitStatus({
       statusByBranch: {},
       threadToBranchKey: {},
@@ -305,7 +305,7 @@ describe('ThreadList', () => {
         scratchThreadIds: [],
       }),
     );
-    useUIStore.setState({ liveColumnsOpen: true, gridSelectedThreadId: 't-a' });
+    useUIStore.setState({ gridSelectedThreadId: 't-a' });
 
     renderWithProviders(<ThreadList {...noopHandlers} />, { route: '/grid' });
 

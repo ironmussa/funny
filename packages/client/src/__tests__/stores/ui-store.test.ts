@@ -61,7 +61,6 @@ describe('useUIStore', () => {
       automationInboxOpen: false,
       addProjectOpen: false,
       analyticsOpen: false,
-      liveColumnsOpen: false,
       testRunnerOpen: false,
       generalSettingsOpen: false,
       commandPaletteOpen: false,
@@ -665,10 +664,9 @@ describe('useUIStore', () => {
   });
 
   describe('secondary panels', () => {
-    test('setLiveColumnsOpen clears analytics when opening', () => {
+    test('entering the grid clears analytics', () => {
       useUIStore.setState({ analyticsOpen: true });
-      useUIStore.getState().setLiveColumnsOpen(true);
-      expect(useUIStore.getState().liveColumnsOpen).toBe(true);
+      useUIStore.getState().enterGrid();
       expect(useUIStore.getState().analyticsOpen).toBe(false);
     });
 

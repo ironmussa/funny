@@ -37,7 +37,7 @@ beforeEach(() => installTestDataLayer());
 afterEach(() => {
   resetTestDataLayer();
   useThreadStore.setState({ selectedThreadId: null, activeThread: null, threadDataById: {} });
-  useUIStore.setState({ liveColumnsOpen: false, gridSelectedThreadId: null });
+  useUIStore.setState({ gridSelectedThreadId: null });
 });
 
 describe('useDocumentTitle in the grid', () => {
@@ -48,7 +48,7 @@ describe('useDocumentTitle in the grid', () => {
         buildThread({ id: 't2', projectId: 'p1', title: 'Second thread' }),
       ],
     });
-    useUIStore.setState({ liveColumnsOpen: true, gridSelectedThreadId: 't1' });
+    useUIStore.setState({ gridSelectedThreadId: 't1' });
     renderHook(() => useDocumentTitle(), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <MemoryRouter initialEntries={['/threads']}>{children}</MemoryRouter>

@@ -9,9 +9,12 @@ import {
 describe('factory view search parameters', () => {
   test('reads the filters and ignores an unknown layout', () => {
     const filters = parseFactoryViewParams(
-      new URLSearchParams('projects=p1,p2&status=failed&search=Slug&cs=1&active=1&view=grid'),
+      new URLSearchParams(
+        'projects=p1,p2&filterProjects=p2&status=failed&search=Slug&cs=1&active=1&view=grid',
+      ),
     );
-    expect([...filters.projectIds]).toEqual(['p1', 'p2']);
+    expect([...filters.scopeProjectIds]).toEqual(['p1', 'p2']);
+    expect([...filters.projectIds]).toEqual(['p2']);
     expect([...filters.states]).toEqual(['failed']);
     expect(filters.search).toBe('Slug');
     expect(filters.caseSensitive).toBe(true);
@@ -28,13 +31,18 @@ describe('factory view search parameters', () => {
     expect(next.toString()).toBe('run=r1&view=board');
   });
 
-  // The projects are the project scope: `useProjectScope` writes them, not the patch.
-  test('a patch leaves the projects of the link alone', () => {
+  // `projects` is the global project scope: the factory's project filter is
+  // its own `filterProjects` parameter and never moves the scope.
+  test('the project filter writes its own parameter and leaves the scope alone', () => {
     const next = applyFactoryViewPatch(new URLSearchParams('projects=p1'), {
       projectIds: new Set(['p1', 'p2']),
       activeOnly: true,
     });
-    expect(next.toString()).toBe('projects=p1&active=1');
+    expect(next.get('projects')).toBe('p1');
+    expect(next.get('filterProjects')).toBe('p1,p2');
+    expect(applyFactoryViewPatch(next, { projectIds: new Set() }).has('filterProjects')).toBe(
+      false,
+    );
   });
 
   // openspec factory-lanes: the lane filter travels in the link like the others.

@@ -76,7 +76,6 @@ describe('AppSidebar', () => {
     document.cookie = 'sidebar_state=true; path=/';
     useUIStore.setState({
       openPanels: {},
-      liveColumnsOpen: false,
       analyticsOpen: false,
       automationInboxOpen: false,
       testRunnerOpen: false,
@@ -116,15 +115,14 @@ describe('AppSidebar', () => {
     expect(isActive('factory')).toBe(false);
   });
 
-  test('opening the grid sets its flag in the same click as its URL', () => {
+  test('the grid is its URL: opening it is the navigation', () => {
     renderSidebar('/projects/p1/threads/t1?left=factory');
     fireEvent.click(view('grid'));
     expect(screen.getByTestId('location')).toHaveTextContent('/threads');
-    expect(useUIStore.getState().liveColumnsOpen).toBe(true);
+    expect(isActive('grid')).toBe(true);
   });
 
   test('the grid is its own view, and choosing it again does nothing', () => {
-    useUIStore.setState({ liveColumnsOpen: true });
     renderSidebar('/threads');
     expect(isActive('grid')).toBe(true);
     fireEvent.click(view('grid'));

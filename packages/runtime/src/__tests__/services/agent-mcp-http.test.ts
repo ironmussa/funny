@@ -22,7 +22,10 @@ mock.module('../../services/remote-data-channel.js', () => ({
   sendRemoteData,
   configureRemoteDataTransport: vi.fn(),
 }));
-mock.module('../../services/thread-manager.js', () => ({ getThread: vi.fn() }));
+mock.module('../../services/thread-manager.js', () => ({
+  getThread: vi.fn(),
+  getThreadMessages: vi.fn(),
+}));
 mock.module('../../services/thread-service/create.js', () => ({ createAndStartThread: vi.fn() }));
 
 import { stopAgentMcpHttp } from '../../services/agent-mcp-http.js';

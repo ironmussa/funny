@@ -269,7 +269,7 @@ describe('the agent-desktop installed with funny', () => {
 
   test("runs this platform's native binary, not the package's Node launcher", () => {
     writeFileSync(join(dir, 'bin', 'agent-desktop'), '#!/usr/bin/env node\n');
-    writeFileSync(join(dir, 'bin', native), '');
+    writeFileSync(join(dir, 'bin', native), '', { mode: 0o755 });
     expect(bundledBinary(dir)).toBe(realpathSync(join(dir, 'bin', native)));
   });
 

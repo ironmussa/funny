@@ -7,7 +7,7 @@ import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
-import { getToolLabel, isTodoToolName } from './tool-cards/utils';
+import { getToolLabel, isTodoToolName, useCallHeaderSummary } from './tool-cards/utils';
 
 export interface ToolCallItem {
   id: string;
@@ -72,6 +72,9 @@ export const ToolCallGroup = memo(function ToolCallGroup({
     () => (timestamp ? timeAgo(timestamp, t, now) : null),
     [timestamp, t, now],
   );
+  // Collapsed, the header shows what the latest call is doing (the command it
+  // runs, the file it reads, …), like a single card would.
+  const lastSummary = useCallHeaderSummary(calls.at(-1), t);
 
   return (
     <div
@@ -93,6 +96,15 @@ export const ToolCallGroup = memo(function ToolCallGroup({
           <span className="bg-muted-foreground/20 text-muted-foreground inline-flex items-center justify-center rounded-full px-1.5 text-xs leading-4 font-medium">
             ×{calls.length}
           </span>
+          {!expanded && lastSummary && (
+            <span
+              data-testid="tool-call-group-last-summary"
+              className="text-muted-foreground min-w-0 flex-1 truncate font-mono"
+              title={lastSummary}
+            >
+              {lastSummary}
+            </span>
+          )}
           {displayTime && (
             <span className="text-muted-foreground/50 text-2xs ml-auto shrink-0 tabular-nums">
               {displayTime}

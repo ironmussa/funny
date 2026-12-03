@@ -1,6 +1,6 @@
 import { isJsonObject, type JsonObject, type JsonValue } from '@funny/shared/json';
 
-import { mcpToolTitle, parseMcpToolName } from './mcp-tool';
+import { getMcpSummary, mcpToolTitle, parseMcpToolName } from './mcp-tool';
 
 export interface TodoItem {
   content: string;
@@ -231,6 +231,24 @@ export function getSummary(
 ): string | null {
   const summarize = SUMMARIES.get(name) ?? defaultSummary;
   return summarize(parsed, t);
+}
+
+/**
+ * The one-line summary a card's header shows for a call, for any tool: MCP
+ * tools through their own summary, the rest through `getSummary`. Never
+ * returns a non-string (an MCP input field may be a number).
+ */
+export function getCallHeaderSummary(
+  name: string,
+  parsed: JsonObject,
+  t: (key: string) => string,
+): string | null {
+  const mcp = parseMcpToolName(name);
+  if (mcp) return getMcpSummary(parsed, mcp)?.text ?? null;
+  const summary = getSummary(isTodoToolName(name) ? 'TodoWrite' : name, parsed, t);
+  // `getSummary`'s `as string` casts can let a non-string input field (a
+  // number from an MCP tool) through; show it as text.
+  return summary == null ? null : String(summary);
 }
 
 const SHELL_WRAPPER = /^(?:\/usr)?(?:\/bin\/)?(?:bash|sh|zsh)\s+-l?c\s+(['"])([\s\S]*)\1\s*$/;

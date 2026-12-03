@@ -1,11 +1,15 @@
+import type { JsonObject } from '@funny/shared/json';
 import { useMemo } from 'react';
 
 import { useProjects } from '@/data/projects/hooks';
+import { stripAnsi } from '@/lib/ansi-to-html';
 import {
   useThreadProjectId,
   useThreadSelector,
   useThreadWorktreePath,
 } from '@/stores/thread-context';
+
+import { formatInput, getCallHeaderSummary, getFilePath } from './format-utils';
 
 export * from './format-utils';
 
@@ -35,6 +39,25 @@ export function useCurrentThreadProviderModel(): { provider?: string; model?: st
   const provider = useThreadSelector((thr) => thr?.provider) ?? undefined;
   const model = useThreadSelector((thr) => thr?.model) ?? undefined;
   return useMemo(() => ({ provider, model }), [provider, model]);
+}
+
+/**
+ * The header summary of a call (its file path relative to the project, else
+ * its command, pattern, URL, …), one line, without ANSI codes.
+ */
+export function useCallHeaderSummary(
+  call: { name: string; input: string | JsonObject } | undefined,
+  t: (key: string) => string,
+): string | null {
+  const projectPath = useCurrentProjectPath();
+  return useMemo(() => {
+    if (!call) return null;
+    const parsed = formatInput(call.input);
+    const filePath = getFilePath(call.name, parsed);
+    if (filePath) return makeRelativePath(filePath, projectPath);
+    const summary = getCallHeaderSummary(call.name, parsed, t);
+    return summary ? (stripAnsi(summary).split('\n')[0] ?? null) : null;
+  }, [call, projectPath, t]);
 }
 
 /**

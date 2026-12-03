@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { TEST_EVENT_PREFIX } from '@funny/shared/checks';
 import { parseTaskProgress } from '@funny/shared/task-progress';
 import { parseTestProgress } from '@funny/shared/test-progress';
+import { waitFor } from '@funny/test-kit';
 
 import {
   checkEnv,
@@ -179,6 +180,45 @@ describe('runCheck', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(existsSync(join(dir, 'late'))).toBe(false);
   });
+
+  test('cancelling ends what the command started, several processes deep', async () => {
+    const beat = join(dir, 'beat');
+    const script = join(dir, 'beat.js');
+    writeFileSync(
+      script,
+      `setInterval(() => require('fs').appendFileSync(${JSON.stringify(beat)}, '.'), 50);`,
+    );
+    const shell = isWindows ? 'cmd /d /c' : 'sh -c';
+    const inner = `"${process.execPath}" "${script}"`;
+    const run: CheckPlan = {
+      kind: 'test',
+      cwd: dir,
+      progress: 'test',
+      notes: [],
+      steps: [
+        {
+          name: 'deep',
+          command: isWindows
+            ? `${shell} "${inner}" & exit 0`
+            : `${shell} '${inner}; exit 0'; exit 0`,
+          tool: 'unknown',
+        },
+      ],
+    };
+    const controller = new AbortController();
+    const pending = runCheck(run, { progressPath, signal: controller.signal });
+    await waitFor(() => expect(existsSync(beat)).toBe(true), { timeout: 10_000 });
+    controller.abort();
+    await pending;
+    await waitFor(
+      async () => {
+        const size = statSync(beat).size;
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        expect(statSync(beat).size).toBe(size);
+      },
+      { timeout: 10_000 },
+    );
+  }, 30_000);
 
   test('a timeout stops the run and suggests a background run', async () => {
     const run: CheckPlan = {

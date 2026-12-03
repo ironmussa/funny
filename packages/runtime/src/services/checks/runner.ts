@@ -48,6 +48,7 @@ import {
 } from '@funny/shared/test-progress';
 
 import type { CheckPlan, CheckStep } from './toolchain.js';
+import { killWindowsTree } from './windows-tree.js';
 
 /** The reporter `--reporter=` hands to a project's vitest; copied next to the bundle. */
 export const VITEST_REPORTER = join(
@@ -124,16 +125,12 @@ export function checkEnv(
 }
 
 /** Kills the process group (the shell and everything it started). */
-function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+function killGroup(child: ChildProcess, signal: NodeJS.Signals, startedAt: number): void {
   if (child.pid === undefined || child.exitCode !== null) return;
   try {
     // cmd.exe does not pass a signal on to what it started: end the whole tree.
-    if (process.platform === 'win32') {
-      spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }).on(
-        'error',
-        () => {},
-      );
-    } else process.kill(-child.pid, signal);
+    if (process.platform === 'win32') killWindowsTree(child, startedAt);
+    else process.kill(-child.pid, signal);
   } catch {
     // Already gone.
   }
@@ -150,6 +147,7 @@ async function runStep(
   // cmd.exe does not read the backslash-escaped quotes Node writes for other
   // programs: hand it the command verbatim, as `spawn(command, { shell: true })` does.
   const isWindows = process.platform === 'win32';
+  const startedAt = Date.now();
   const child = spawn(
     isWindows ? 'cmd' : 'bash',
     isWindows ? ['/d', '/s', '/c', `"${command}"`] : ['-c', command],
@@ -171,8 +169,8 @@ async function runStep(
   };
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   const onAbort = () => {
-    killGroup(child, 'SIGTERM');
-    killTimer = setTimeout(() => killGroup(child, 'SIGKILL'), KILL_GRACE_MS);
+    killGroup(child, 'SIGTERM', startedAt);
+    killTimer = setTimeout(() => killGroup(child, 'SIGKILL', startedAt), KILL_GRACE_MS);
   };
   signal.addEventListener('abort', onAbort, { once: true });
   try {

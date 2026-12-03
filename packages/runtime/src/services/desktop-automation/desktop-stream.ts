@@ -280,6 +280,9 @@ function restartReason(
   return null;
 }
 
+/** Longest wait for an exited helper's last status line (a child may hold the pipe open). */
+const LAST_STATUS_WAIT_MS = 1_000;
+
 export class DesktopStreamManager {
   private readonly streams = new Map<string, Stream>();
   private readonly spawnHelper: (args: string[]) => HelperProcess;
@@ -395,8 +398,10 @@ export class DesktopStreamManager {
     );
 
     void this.readFrames(stream, proc.stdout);
-    void this.readStatus(stream, proc.stderr);
-    void proc.exited.then((code) => {
+    const statusRead = this.readStatus(stream, proc.stderr);
+    void proc.exited.then(async (code) => {
+      // Its last status line says why it stopped, and may be read after the exit.
+      await Promise.race([statusRead, Bun.sleep(LAST_STATUS_WAIT_MS)]);
       if (this.streams.get(userId) === stream) {
         this.finish(stream, stream.stopReason ?? `The capture stopped (exit ${code}).`);
       }

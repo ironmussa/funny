@@ -8,6 +8,8 @@ import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { waitFor } from '@funny/test-kit';
+
 mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -77,7 +79,7 @@ function fakeSpawn(helpers: FakeHelper[]) {
   };
 }
 
-const tick = () => new Promise((r) => setTimeout(r, 10));
+const eventually = { timeout: 10_000, interval: 5 };
 
 describe('desktop stream', () => {
   let dir: string;
@@ -89,14 +91,19 @@ describe('desktop stream', () => {
     dir = mkdtempSync(join(tmpdir(), 'desktop-stream-'));
     helpers = [];
     events = [];
-    manager = new DesktopStreamManager({
+    manager = managerKeeping(60_000);
+  });
+
+  /** A manager that stops a stream not renewed for `keepaliveMs`. */
+  function managerKeeping(keepaliveMs: number) {
+    return new DesktopStreamManager({
       spawnHelper: fakeSpawn(helpers),
       emit: (userId, event) => events.push({ userId, ...event }),
       backend: () => 'portal',
       dataDir: dir,
-      keepaliveMs: 60,
+      keepaliveMs,
     });
-  });
+  }
 
   afterEach(() => {
     manager.stopAll();
@@ -112,12 +119,10 @@ describe('desktop stream', () => {
     if (process.platform !== 'win32') expect(statSync(helper.args[0]!).mode & 0o077).toBe(0);
 
     helper.status({ state: 'consent' });
-    await tick();
-    expect(manager.stateOf('u1')).toBe('consent');
+    await waitFor(() => expect(manager.stateOf('u1')).toBe('consent'), eventually);
 
     helper.frame(new Uint8Array([0xff, 0xd8, 1, 2, 3]), 960, 600);
-    await tick();
-    expect(manager.isLive('u1')).toBe(true);
+    await waitFor(() => expect(manager.isLive('u1')).toBe(true), eventually);
     const frame = events.find((e) => e.type === 'stream');
     expect(frame?.userId).toBe('u1');
     expect(frame?.data).toMatchObject({ seq: 1, width: 960, height: 600, codec: 'jpeg' });
@@ -139,9 +144,9 @@ describe('desktop stream', () => {
   });
 
   test('a stream nobody renews stops and kills the helper', async () => {
+    manager = managerKeeping(60);
     manager.start('u1');
-    await new Promise((r) => setTimeout(r, 200));
-    expect(helpers[0]!.killed()).toBe(true);
+    await waitFor(() => expect(helpers[0]!.killed()).toBe(true), eventually);
     expect(manager.stateOf('u1')).toBe('stopped');
     expect(events.at(-1)?.data).toMatchObject({ state: 'stopped' });
   });
@@ -149,13 +154,15 @@ describe('desktop stream', () => {
   test('the helper’s reason is reported when it stops on its own', async () => {
     manager.start('u1');
     helpers[0]!.status({ state: 'stopped', reason: 'screen sharing was refused on the desktop' });
-    await tick();
     helpers[0]!.exit(0);
-    await tick();
-    expect(events.at(-1)?.data).toMatchObject({
-      state: 'stopped',
-      reason: 'screen sharing was refused on the desktop',
-    });
+    await waitFor(
+      () =>
+        expect(events.at(-1)?.data).toMatchObject({
+          state: 'stopped',
+          reason: 'screen sharing was refused on the desktop',
+        }),
+      eventually,
+    );
   });
 
   test('without a screen it answers unavailable and spawns nothing', () => {
@@ -181,8 +188,9 @@ describe('desktop stream', () => {
     expect(helpers[0]!.args.join(' ')).toContain('--codec auto');
     helpers[0]!.frame(new Uint8Array([0, 0, 0, 1, 0x67]), 1280, 800, 1);
     helpers[0]!.frame(new Uint8Array([0, 0, 0, 1, 0x41]), 1280, 800, 2);
-    await tick();
-    const frames = events.flatMap((e) => (e.type === 'stream' ? [e.data] : []));
+    const streamed = () => events.flatMap((e) => (e.type === 'stream' ? [e.data] : []));
+    await waitFor(() => expect(streamed()).toHaveLength(2), eventually);
+    const frames = streamed();
     expect(frames.map((f) => [f.seq, f.codec, f.key])).toEqual([
       [1, 'h264', true],
       [2, 'h264', false],
@@ -239,7 +247,6 @@ describe('desktop stream', () => {
   test('a frame of an unknown kind stops the stream', async () => {
     manager.start('u1');
     helpers[0]!.frame(new Uint8Array([1]), 10, 10, 9);
-    await tick();
-    expect(manager.stateOf('u1')).toBe('stopped');
+    await waitFor(() => expect(manager.stateOf('u1')).toBe('stopped'), eventually);
   });
 });

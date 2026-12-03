@@ -34,6 +34,8 @@ import {
 
 const NS = 'browser-host';
 const SPAWN_TIMEOUT_MS = 30_000;
+/** Longest wait for Playwright to disconnect before Chromium is stopped anyway. */
+const DISCONNECT_TIMEOUT_MS = 2_000;
 const execFileAsync = promisify(execFile);
 
 export type BrowserProfileKind = 'persistent' | 'ephemeral';
@@ -120,6 +122,21 @@ export interface BrowserHostOptions {
   windowHeight: number;
   /** Called once when the Chromium process exits for any reason. */
   onExit: (detail: string) => void;
+}
+
+/** Whether `work` settled within `ms`. Never rejects. */
+async function settledWithin(work: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  const settled = work.then(
+    () => true,
+    () => true,
+  );
+  const inTime = await Promise.race([settled, deadline]);
+  clearTimeout(timer);
+  return inTime;
 }
 
 function toError(cause: unknown): Error {
@@ -479,7 +496,12 @@ export class BrowserHost {
    * exited, so the profile directory is no longer being written.
    */
   async shutdown(): Promise<void> {
-    await this.browser.close().catch(() => {});
+    if (!(await settledWithin(this.browser.close(), DISCONNECT_TIMEOUT_MS))) {
+      log.warn('Playwright did not disconnect in time; stopping Chromium anyway', {
+        namespace: NS,
+        port: this.port,
+      });
+    }
     if (this.proc.exitCode === null && !this.proc.killed) {
       this.proc.kill('SIGTERM');
       const force = setTimeout(() => {

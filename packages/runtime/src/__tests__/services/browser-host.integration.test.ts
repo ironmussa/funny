@@ -6,9 +6,11 @@
 
 import { afterAll, beforeAll, describe, expect, test, vi, mock } from 'bun:test';
 import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { createServer } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { waitFor } from '@funny/test-kit';
 import type { Result } from 'neverthrow';
 
 mock.module('../../lib/logger.js', () => ({
@@ -26,6 +28,20 @@ function unwrap<T, E>(result: Result<T, E>): T {
   return result.value;
 }
 
+/** A port nothing listens on: with a shared one, a test attaches to another run's Chromium. */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  if (!address || typeof address === 'string') throw new Error('no port');
+  return address.port;
+}
+
+/** Windows keeps a deleted profile's folder busy for a moment after Chromium exits. */
+const removeProfile = (dir: string) =>
+  waitFor(() => rmSync(dir, { recursive: true, force: true }), { timeout: 10_000 });
+
 const binary = await resolveChromiumBinary().catch(() => null);
 const describeWithChromium = binary && existsSync(binary) ? describe : describe.skip;
 /** The suites below only run when `binary` resolved, so the fallback is never launched. */
@@ -40,7 +56,7 @@ describeWithChromium('BrowserHost (real Chromium)', () => {
     const result = await BrowserHost.launch({
       binary: chromiumBinary,
       profileDir: join(profileDir, 'default'),
-      port: 9390 + Math.floor(Math.random() * 50),
+      port: await freePort(),
       windowWidth: 800,
       windowHeight: 600,
       onExit: () => {},
@@ -51,7 +67,7 @@ describeWithChromium('BrowserHost (real Chromium)', () => {
 
   afterAll(async () => {
     await host?.shutdown();
-    rmSync(profileDir, { recursive: true, force: true });
+    await removeProfile(profileDir);
   });
 
   test('persistent tabs share storage; ephemeral tabs do not', async () => {
@@ -93,6 +109,32 @@ describeWithChromium('BrowserHost (real Chromium)', () => {
   }, 30_000);
 });
 
+describeWithChromium('BrowserHost shutdown (real Chromium)', () => {
+  // Regression: shutdown waited without limit for Playwright to disconnect.
+  test('stops Chromium when Playwright never disconnects', async () => {
+    const profileDir = mkdtempSync(join(tmpdir(), 'funny-host-shutdown-'));
+    try {
+      const host = unwrap(
+        await BrowserHost.launch({
+          binary: chromiumBinary,
+          profileDir: join(profileDir, 'default'),
+          port: await freePort(),
+          windowWidth: 800,
+          windowHeight: 600,
+          onExit: () => {},
+        }),
+      );
+      const close = vi.spyOn(host.browser, 'close').mockReturnValue(new Promise(() => {}));
+      await host.shutdown();
+      expect(host.alive).toBe(false);
+      close.mockRestore();
+      await host.browser.close().catch(() => {});
+    } finally {
+      await removeProfile(profileDir);
+    }
+  }, 60_000);
+});
+
 describeWithChromium('BrowserHost after an abrupt stop (real Chromium)', () => {
   test('tabs of the last run are not restored', async () => {
     const profileDir = mkdtempSync(join(tmpdir(), 'funny-host-restore-'));
@@ -101,7 +143,7 @@ describeWithChromium('BrowserHost after an abrupt stop (real Chromium)', () => {
         await BrowserHost.launch({
           binary: chromiumBinary,
           profileDir: join(profileDir, 'default'),
-          port: 9440 + Math.floor(Math.random() * 50),
+          port: await freePort(),
           windowWidth: 800,
           windowHeight: 600,
           onExit: () => {},
@@ -128,7 +170,7 @@ describeWithChromium('BrowserHost after an abrupt stop (real Chromium)', () => {
       expect(urls.filter((url) => url !== 'about:blank')).toEqual([]);
       await second.shutdown();
     } finally {
-      rmSync(profileDir, { recursive: true, force: true });
+      await removeProfile(profileDir);
     }
   }, 90_000);
 });

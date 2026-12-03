@@ -143,7 +143,8 @@ async function runShell(
       reject: false,
       maxOutputBytes: MAX_OUTPUT_BYTES,
       skipPool: true,
-      // On Windows its children would outlive it and hold the checkout.
+      // A cancel that ended only `sh` left its children running in the checkout.
+      killProcessGroup: 'on-cancel',
       awaitEndOnCancel: true,
     });
     return {

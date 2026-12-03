@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -144,6 +144,31 @@ async function becomesDead(pid: number, timeoutMs = 2000): Promise<boolean> {
 }
 
 describe.skipIf(process.platform === 'win32')('execute with killProcessGroup', () => {
+  // What a script started in the background writes `file` after a while.
+  const lateWriter = (file: string) => `(sleep 0.6; : > "${file}") >/dev/null 2>&1 &`;
+
+  test("'on-cancel' kills what a timed-out command started", async () => {
+    const file = join(tmpdir(), `funny-group-${crypto.randomUUID()}`);
+    await execute('sh', ['-c', `${lateWriter(file)} sleep 5; exit 0`], {
+      timeout: 200,
+      killProcessGroup: 'on-cancel',
+      skipPool: true,
+    }).catch(() => {});
+    await Bun.sleep(900);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  test("'on-cancel' leaves the background of a command that exits by itself", async () => {
+    const file = join(tmpdir(), `funny-group-${crypto.randomUUID()}`);
+    await execute('sh', ['-c', `${lateWriter(file)} exit 0`], {
+      killProcessGroup: 'on-cancel',
+      skipPool: true,
+    });
+    await Bun.sleep(1_200);
+    expect(existsSync(file)).toBe(true);
+    rmSync(file);
+  });
+
   test('a background child the command leaves behind dies when it exits', async () => {
     // The child keeps stdout open too: the call must still return at once.
     const started = Date.now();

@@ -141,8 +141,9 @@ export interface ProcessOptions {
    * SIGKILL the whole group when the command exits, times out, is aborted or
    * overflows, so nothing it started in the background outlives it. For
    * commands that run arbitrary project code (test suites); off by default.
+   * `'on-cancel'` leaves the group alone when the command exits by itself.
    */
-  killProcessGroup?: boolean;
+  killProcessGroup?: boolean | 'on-cancel';
   /**
    * When the command is aborted, times out or overflows, settle only once it
    * has ended (bounded by TREE_EXIT_WAIT_MS), so the caller can clean up after
@@ -186,6 +187,11 @@ async function settledWithin(work: Promise<unknown>, ms: number): Promise<void> 
 
 /** Whether `options` asks for a process group this platform can give. */
 function wantsProcessGroup(options: ProcessOptions): boolean {
+  return Boolean(options.killProcessGroup) && process.platform !== 'win32';
+}
+
+/** Whether the group also dies when its command exits by itself. */
+function wantsGroupEndAtExit(options: ProcessOptions): boolean {
   return options.killProcessGroup === true && process.platform !== 'win32';
 }
 
@@ -465,6 +471,7 @@ async function executeRawBun(
     detached: wantsProcessGroup(options),
   });
   const grouped = wantsProcessGroup(options);
+  const endGroupAtExit = wantsGroupEndAtExit(options);
   const tree = wantsTreeKill(options);
   let treeKilled = false;
   const kill = () => {
@@ -479,7 +486,7 @@ async function executeRawBun(
   let drained: Promise<unknown> = proc.exited;
   // In a group, what the command left in the background dies with it: that
   // also closes the pipes those children inherited, so the reads below end.
-  const exited = grouped
+  const exited = endGroupAtExit
     ? proc.exited.then((code) => {
         killGroup(proc.pid);
         return code;
@@ -525,7 +532,7 @@ async function executeRawBun(
     return commandResult(command, args, options, { stdout, stderr, exitCode });
   } finally {
     // Also covers read failures and cancellation before the async body starts.
-    if (grouped || proc.exitCode === null) kill();
+    if (endGroupAtExit || proc.exitCode === null) kill();
     if (treeKilled) await settledWithin(drained, TREE_EXIT_WAIT_MS);
     else if (options.awaitEndOnCancel) await settledWithin(proc.exited, TREE_EXIT_WAIT_MS);
   }
@@ -556,7 +563,7 @@ async function executeRawNode(
       };
       // Kill what the command left behind as soon as it exits, so the pipes
       // its background children hold close and 'close' fires.
-      if (grouped) proc.on('exit', () => killGroup(proc.pid));
+      if (wantsGroupEndAtExit(options)) proc.on('exit', () => killGroup(proc.pid));
 
       if (options.stdin != null) {
         proc.stdin.write(options.stdin);
@@ -617,7 +624,7 @@ async function executeRawNode(
         reject(err);
       });
       return () => {
-        if (grouped || (proc.exitCode === null && !proc.killed)) kill();
+        if (wantsGroupEndAtExit(options) || (proc.exitCode === null && !proc.killed)) kill();
       };
     },
     {

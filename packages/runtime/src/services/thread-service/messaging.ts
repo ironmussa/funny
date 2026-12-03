@@ -432,21 +432,27 @@ async function applyThreadSettingChanges(
  * The first message of a never-started (idle) thread starts it: the thread
  * moves to in_progress (from backlog, planning, or a board move that already
  * set the stage) and its user draft is reused instead of duplicated.
+ *
+ * A fork is idle too, but it carries the conversation it was forked from: it
+ * has no draft (its latest user message is history, never rewritten) and it
+ * keeps its title. It only moves to in_progress.
  */
 async function promoteIdleThread(
   params: SendMessageParams,
   thread: SendThread,
 ): Promise<{ hasDraft: boolean; draftImages?: ImageAttachment[] }> {
   if (thread.status !== 'idle') return { hasDraft: false };
+  const isFork = thread.source === 'fork';
 
   const stageUpdates: RuntimeThreadUpdate = {};
   if (thread.stage !== 'in_progress') stageUpdates.stage = 'in_progress';
   // An image-only message keeps the title the thread was created with.
-  if (params.content && params.content !== thread.initialPrompt) {
+  if (!isFork && params.content && params.content !== thread.initialPrompt) {
     stageUpdates.title = params.content.slice(0, 200);
     stageUpdates.initialPrompt = params.content;
   }
   if (Object.keys(stageUpdates).length > 0) await tm.updateThread(params.threadId, stageUpdates);
+  if (isFork) return { hasDraft: false };
 
   const { messages: draftMessages } = await tm.getThreadMessages({
     threadId: params.threadId,

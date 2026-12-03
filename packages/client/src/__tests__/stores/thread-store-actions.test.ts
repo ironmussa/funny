@@ -1,6 +1,6 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
-import type { AgentModel, Message, PermissionMode } from '@funny/shared';
+import type { AgentModel, Message, MessageRole, PermissionMode } from '@funny/shared';
 import { mocked } from '@funny/test-kit';
 import { okAsync, errAsync, ResultAsync } from 'neverthrow';
 
@@ -1253,6 +1253,44 @@ describe('thread store actions', () => {
       const msgs = useThreadStore.getState().threadDataById.t1.messages;
       expect(msgs).toHaveLength(1);
       expect(msgs[0].content).toBe('final prompt');
+    });
+
+    test('appends to a fork (idle, but carrying its conversation) instead of replacing its first question', () => {
+      const msg = (id: string, role: MessageRole, content: string, minute: number) => ({
+        id,
+        threadId: 't1',
+        role,
+        content,
+        timestamp: `2026-01-01T00:0${minute}:00.000Z`,
+      });
+      const history = [
+        msg('u1', 'user', 'first question', 1),
+        msg('a1', 'assistant', 'first answer', 2),
+        msg('u2', 'user', 'second question', 3),
+        msg('a2', 'assistant', 'second answer', 4),
+      ];
+      const fork = {
+        ...baseThread,
+        status: 'idle' as const,
+        source: 'fork' as const,
+        messages: history,
+      };
+      useThreadStore.setState({
+        ...seedThreads({ p1: [fork] }),
+        threadDataById: { t1: fork },
+      });
+
+      useThreadStore.getState().appendOptimisticMessage('t1', 'follow-up in the fork');
+
+      const payload = useThreadStore.getState().threadDataById.t1;
+      expect(payload.messages.map((m) => m.content)).toEqual([
+        'first question',
+        'first answer',
+        'second question',
+        'second answer',
+        'follow-up in the fork',
+      ]);
+      expect(payload.lastUserMessage?.content).toBe('follow-up in the fork');
     });
   });
 

@@ -625,6 +625,42 @@ describe('sendMessage — idle/backlog regression', () => {
     );
   });
 
+  test('a fork keeps its title and its copied user message on its first send', async () => {
+    // Regression: a fork is idle (never run) but carries its conversation. The
+    // first send retitled it with the prompt and, when the copied history ended
+    // on a user message, overwrote that message as if it were a draft.
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-fork',
+      userId: 'u-1',
+      projectId: 'p-1',
+      status: 'idle',
+      stage: 'backlog',
+      source: 'fork',
+      title: 'Fork of the original',
+      provider: 'claude',
+      model: 'sonnet',
+      permissionMode: 'autoEdit',
+      sessionId: null,
+      worktreePath: null,
+      initialPrompt: null,
+    });
+    const copied = { id: 'msg-copied', role: 'user', content: 'an old question', images: null };
+    mocks.tm.getThreadMessages.mockResolvedValue({ messages: [copied], hasMore: false });
+
+    const result = await sendMessage({
+      threadId: 't-fork',
+      userId: 'u-1',
+      content: 'a new question in the fork',
+    });
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.tm.updateThread).toHaveBeenCalledWith('t-fork', { stage: 'in_progress' });
+    expect(mocks.tm.updateMessage).not.toHaveBeenCalled();
+    expect(mocks.tm.insertMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: 't-fork', content: 'a new question in the fork' }),
+    );
+  });
+
   test('handles non-idle threads without calling getThreadMessages for draft detection', async () => {
     mocks.tm.getThread.mockResolvedValue({
       id: 't-running',

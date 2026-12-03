@@ -19,6 +19,21 @@ type OptimisticActions = Pick<
   'appendOptimisticMessage' | 'revertOptimisticRun' | 'rollbackOptimisticMessage'
 >;
 
+/**
+ * True for an idle thread that never ran: its user message is a draft the
+ * send replaces. A fork (idle, never run) carries the conversation it was
+ * forked from, so it has none — the same rule `ThreadView` opens its starter by.
+ */
+function hasDraftMessage(
+  entry: Pick<Thread, 'status' | 'source'> & { messages: { role: MessageRole }[] },
+) {
+  return (
+    entry.status === 'idle' &&
+    entry.source !== 'fork' &&
+    !entry.messages.some((m) => m.role === 'assistant')
+  );
+}
+
 export function createOptimisticActions(set: Set, get: Get): OptimisticActions {
   return {
     appendOptimisticMessage: (
@@ -78,10 +93,12 @@ export function createOptimisticActions(set: Set, get: Get): OptimisticActions {
         effort,
       };
 
-      // For idle threads (backlog/planning), a draft user message already exists —
-      // replace it instead of appending a duplicate.
-      const existingDraftIdx =
-        entry.status === 'idle' ? entry.messages.findIndex((m) => m.role === 'user') : -1;
+      // An idle thread that never ran (backlog/planning) holds its draft user
+      // message — replace it instead of appending a duplicate. A fork is idle
+      // too, but it carries a conversation: its user messages are history.
+      const existingDraftIdx = hasDraftMessage(entry)
+        ? entry.messages.findIndex((m) => m.role === 'user')
+        : -1;
       const nextMessages =
         existingDraftIdx >= 0
           ? entry.messages.map((m, i) => (i === existingDraftIdx ? newMessage : m))

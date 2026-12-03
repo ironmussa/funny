@@ -53,6 +53,8 @@ type FactoryForm = Pick<
   | 'specStage'
   | 'commitSpecPath'
   | 'holdPathsAwaitingApproval'
+  | 'prComments'
+  | 'prCommentBots'
   | 'baseBranch'
   | 'laneLabelPrefix'
   | 'laneBranchPrefix'
@@ -80,6 +82,8 @@ const DEFAULT_FORM: FactoryForm = {
   specStage: false,
   commitSpecPath: '',
   holdPathsAwaitingApproval: false,
+  prComments: false,
+  prCommentBots: [],
   baseBranch: '',
   laneLabelPrefix: 'feature:',
   laneBranchPrefix: 'feature/',
@@ -94,7 +98,7 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
   const { maxLowRiskLines, sizeIgnoredPaths, tooBig, approvalAdjustMaxLines } = settings;
   const { holdPathsAwaitingApproval, baseBranch, sizeGateEnabled } = settings;
   const { laneLabelPrefix, laneBranchPrefix, specStage, commitSpecPath } = settings;
-  const { laneFinishBranch } = settings;
+  const { laneFinishBranch, prComments, prCommentBots } = settings;
   return {
     enabled,
     mode,
@@ -115,6 +119,8 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
     specStage,
     commitSpecPath,
     holdPathsAwaitingApproval,
+    prComments,
+    prCommentBots,
     baseBranch,
     laneLabelPrefix,
     laneBranchPrefix,

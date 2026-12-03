@@ -14,6 +14,7 @@ import { lintCleanupSource } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../../lib/logger.js';
 import { createRoleRunner, type RoleRunner } from '../../role-runner/index.js';
+import { createPrCommentsRepository } from '../../runs/index.js';
 import { getWatchedFactory } from '../../settings/index.js';
 import type { FactoryContinuation } from '../factory-action-provider/shared.js';
 import type { FlowRunsContext, RunAttempt } from '../factory-flow-runs-provider.js';
@@ -214,6 +215,12 @@ function runGatesOf(ctx: FlowRunsContext, attempt: RunAttempt): RunGates {
     lintCleanup: async () => {
       const now = await ctx.deps.runs.get(run.id);
       return now.isOk() && now.value !== null && lintCleanupSource(now.value) !== null;
+    },
+    // Read when `merge` is entered: a comment may arrive while the checks run.
+    unhandledComments: async () => {
+      const held = await createPrCommentsRepository().hasUnhandled(run.id);
+      // An unreadable store holds the merge: what was not read was not checked.
+      return held.isErr() || held.value;
     },
   };
 }

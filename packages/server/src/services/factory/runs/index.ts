@@ -24,3 +24,10 @@ export { RETRYABLE_STATES, TERMINAL_STATES } from './factory-runs-model.js';
 export { finishRoleThreadStage } from './factory-thread-stage.js';
 export type { FactoryRunScope, FactoryThreadMode, IssueRunScope } from './factory-run-scope.js';
 export type { FactoryRunControlError, KeptWorktree } from './factory-run-control-error.js';
+export {
+  createPrCommentsRepository,
+  MAX_PR_COMMENT_TRIAGES,
+  type NewPrComment,
+  type PrCommentRecord,
+  type PrCommentsRepository,
+} from './factory-pr-comments.js';

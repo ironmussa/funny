@@ -105,6 +105,34 @@ describe('factory settings service', () => {
     expect((await svc.get('alice', 'p1'))._unsafeUnwrap()).toMatchObject({ specStage: true });
   });
 
+  test('pull request comments are off by default; on, they are read from the moment they were turned on (factory-pr-comments)', async () => {
+    const svc = settings();
+    const first = (await svc.save('alice', 'p1', { enabled: false }))._unsafeUnwrap();
+    expect(first).toMatchObject({ prComments: false, prCommentBots: [], prCommentsSince: null });
+
+    const on = (
+      await svc.save('alice', 'p1', {
+        enabled: false,
+        prComments: true,
+        prCommentBots: ['coderabbitai[bot]', ' coderabbitai[bot] '],
+      })
+    )._unsafeUnwrap();
+    expect(on.prComments).toBe(true);
+    expect(on.prCommentBots).toEqual(['coderabbitai[bot]']);
+    expect(on.prCommentsSince).not.toBeNull();
+
+    // Another save, even one that turns them on again, keeps when they started.
+    const again = (
+      await svc.save('alice', 'p1', { enabled: false, prComments: true, maxConcurrent: 4 })
+    )._unsafeUnwrap();
+    expect(again.prCommentsSince).toBe(on.prCommentsSince);
+
+    const off = (
+      await svc.save('alice', 'p1', { enabled: false, prComments: false })
+    )._unsafeUnwrap();
+    expect(off).toMatchObject({ prComments: false, prCommentsSince: null });
+  });
+
   test('a commit spec path outside the repository is refused', async () => {
     const svc = settings();
     for (const commitSpecPath of ['/etc/specs', '../specs', 'docs/../../x', '~/specs']) {

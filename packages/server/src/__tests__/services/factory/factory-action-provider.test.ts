@@ -1182,14 +1182,23 @@ describe('factory action provider: a head that merged the base after the review'
    * `sha-merge`, whose parents are `parents`. Nothing carried the review to it
    * (the merge lane's step ended before the checks on the merge were green).
    */
-  function resumed(parents: string[]) {
+  function resumed(parents: string[], over: Partial<StepTestHost> = {}) {
     const merges: Array<FactoryMergeOptions | undefined> = [];
-    const recorded: Array<{ reviews?: ReadonlyArray<{ sha: string }> }> = [];
+    const recorded: Array<{
+      reviews?: ReadonlyArray<{ sha: string }>;
+      state?: string;
+      failureReason?: string | null;
+    }> = [];
     const { provider } = providerWith({
+      ...over,
       threadIds: ['t1'],
       prUrl: 'https://github.com/o/r/pull/9',
       reviews: [reviewed('sha-reviewed')],
-      record: async (patch: { reviews?: ReadonlyArray<{ sha: string }> }) => {
+      record: async (patch: {
+        reviews?: ReadonlyArray<{ sha: string }>;
+        state?: string;
+        failureReason?: string | null;
+      }) => {
         recorded.push(patch);
       },
       github: {
@@ -1233,6 +1242,19 @@ describe('factory action provider: a head that merged the base after the review'
     expect(merges[0]?.sha).toBe('sha-merge');
     const stored = recorded.flatMap((patch) => patch.reviews ?? []);
     expect(stored.map((review) => review.sha)).toContain('sha-merge');
+  });
+
+  test('a pull request with comments not acted on is not merged (factory-pr-comments)', async () => {
+    const { provider, merges, recorded } = resumed(['sha-reviewed', 'sha-base'], {
+      unhandledComments: async () => true,
+    });
+    const merged = await provider.merge({ requireRegressionProof: false });
+    expect(merged.ok).toBe(false);
+    expect(merged.error).toContain('review comments');
+    expect(merges).toHaveLength(0);
+    expect(recorded).toContainEqual(
+      expect.objectContaining({ state: 'waiting_human', failureReason: 'pull request comments' }),
+    );
   });
 
   test('a head that is not a merge of the reviewed commit still has no review', async () => {

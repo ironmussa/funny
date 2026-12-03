@@ -242,7 +242,9 @@ export type FactoryRunFixedReasonKind =
   /** The reviewer ended without a verdict. */
   | 'no-verdict'
   /** Its pull request was closed without a merge. */
-  | 'pr-closed';
+  | 'pr-closed'
+  /** Its pull request has comments the factory has not acted on (openspec factory-pr-comments). */
+  | 'pr-comments';
 
 /** The text each fixed kind is stored as. Pinned by a test: changing one strands stored rows. */
 export const FACTORY_RUN_REASON_TEXT = {
@@ -259,6 +261,7 @@ export const FACTORY_RUN_REASON_TEXT = {
   'needs-info': 'needs info',
   'no-verdict': 'review gave no verdict',
   'pr-closed': 'Its pull request was closed without a merge.',
+  'pr-comments': 'pull request comments',
 } as const satisfies Record<FactoryRunFixedReasonKind, string>;
 
 /**

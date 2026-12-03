@@ -64,6 +64,7 @@ import {
 } from '../role-runner/index.js';
 import { withReviewVerdict, type IssueRunScope, type UpdateRunInput } from '../runs/index.js';
 import { testWeakeningReport, type TestWeakeningFinding } from '../test-guard/index.js';
+import { PR_COMMENT_MARKER } from './factory-pr-comment-marker.js';
 
 /** Why a run whose review produced no verdict waits for a person. */
 export const NO_VERDICT_REASON = FACTORY_RUN_REASON_TEXT['no-verdict'];
@@ -399,7 +400,8 @@ export function reviewComment(verdict: FactoryReviewVerdict): string {
     checklist.length > 0 ? ['Spec validation checklist:', ...checklist].join('\n') : null,
     "_Automated review by the issue factory's reviewer agent, for this commit only. It does not approve the pull request._",
   ];
-  return withoutMentions(parts.filter(Boolean).join('\n\n'));
+  // Marked so the pull request comment watch never takes it for a reviewer's comment.
+  return `${withoutMentions(parts.filter(Boolean).join('\n\n'))}\n${PR_COMMENT_MARKER}`;
 }
 
 /** A stored verdict as the `review` step's result: ok either way, so the loop can act on a fail. */

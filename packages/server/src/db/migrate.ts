@@ -2847,6 +2847,54 @@ const migrations: Migration[] = [
       await ctx().addColumn('message_queue', 'thread_message', 'TEXT');
     },
   },
+  {
+    // Comments on a factory pull request, read when the factory is opted in,
+    // triaged by a read-only agent and sent to the implementer when they ask
+    // for a change (openspec factory-pr-comments).
+    name: '154_factory_pr_comments',
+    async up() {
+      await ctx().addColumn('factory_settings', 'pr_comments_since', 'TEXT');
+      await ctx().addColumn('factory_settings', 'pr_comment_bots', 'TEXT');
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_pr_comments (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL,
+          factory_id TEXT NOT NULL,
+          kind TEXT NOT NULL,
+          github_id TEXT NOT NULL,
+          author TEXT NOT NULL,
+          body TEXT NOT NULL,
+          url TEXT NOT NULL,
+          path TEXT,
+          line INTEGER,
+          review_state TEXT,
+          created_at TEXT NOT NULL,
+          state TEXT NOT NULL DEFAULT 'pending',
+          decision TEXT,
+          reply TEXT,
+          change TEXT,
+          triage_thread_id TEXT,
+          triage_started_at TEXT,
+          triage_attempts INTEGER NOT NULL DEFAULT 0,
+          round INTEGER,
+          sent_at TEXT,
+          sent_from_sha TEXT,
+          addressed_sha TEXT,
+          failure TEXT,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      // A comment read twice inserts nothing.
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS factory_pr_comments_one
+        ON factory_pr_comments (run_id, kind, github_id)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_pr_comments_run_state
+        ON factory_pr_comments (run_id, state)
+      `);
+    },
+  },
 ];
 
 /**

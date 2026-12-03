@@ -460,6 +460,8 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
       return t('factory.reason.noVerdict', 'The review gave no verdict');
     case 'not-pushed':
       return t('factory.reason.notPushed', 'Committed, but never pushed: no pull request');
+    case 'pr-comments':
+      return t('factory.reason.prComments', 'Not merged: its pull request has comments to act on');
     case 'merge-rounds-spent':
     case 'stacked':
     case 'merge-queue':
@@ -535,6 +537,11 @@ const REASON_DETAIL = {
     t(
       'factory.reasonDetail.baseMoving',
       'GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet.',
+    ),
+  'pr-comments': (t) =>
+    t(
+      'factory.reasonDetail.prComments',
+      'Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again.',
     ),
   stacked: storedText,
   'merge-queue': storedText,

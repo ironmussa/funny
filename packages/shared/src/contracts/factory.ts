@@ -331,6 +331,9 @@ export const factoryLaneBranchPrefixSchema = z
     message: 'Not the start of a valid branch name',
   });
 
+/** At most this many bots may be listed whose pull request comments count. */
+export const MAX_PR_COMMENT_BOTS = 20;
+
 export const saveFactorySettingsInput = z
   .object({
     projectId,
@@ -387,6 +390,10 @@ export const saveFactorySettingsInput = z
     laneBranchPrefix: factoryLaneBranchPrefixSchema.optional(),
     /** The branch "Finish lane" merges a lane into; empty: the "merge into" branch. */
     laneFinishBranch: factoryBaseBranchSchema.optional(),
+    /** Whether the factory reads comments on its pull requests (openspec factory-pr-comments). */
+    prComments: z.boolean().optional(),
+    /** Bot logins whose pull request comments count, besides people with write access. */
+    prCommentBots: z.array(z.string().trim().min(1).max(100)).max(MAX_PR_COMMENT_BOTS).optional(),
   })
   .strict();
 
@@ -450,6 +457,15 @@ export interface FactorySettings {
    * "merge into", so a lane can start from `master` and land on `qa`.
    */
   laneFinishBranch: string;
+  /**
+   * Whether the factory reads comments on its pull requests, from people with
+   * write access and the listed bots (openspec factory-pr-comments); off by default.
+   */
+  prComments: boolean;
+  /** Bot logins whose pull request comments count. */
+  prCommentBots: string[];
+  /** When pull request comments were turned on: only comments written since are read; null while off. */
+  prCommentsSince: string | null;
   /** Why the factory cannot make progress now (e.g. its runner is offline), or null. */
   blockedReason: string | null;
   /**

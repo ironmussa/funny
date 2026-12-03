@@ -17,7 +17,11 @@ import { threads } from '../../../db/schema.js';
 import type { RoleThreads } from '../role-runner/index.js';
 import { finishRoleThreadStage } from '../runs/index.js';
 import { findLaunchedThread, threadCompletedAt } from './factory-flow-runs-support.js';
-import { cleanupFactoryWorktrees, sendFactoryFollowUp } from './factory-thread-requests.js';
+import {
+  cleanupFactoryWorktrees,
+  sendFactoryFollowUp,
+  stopFactoryThreads,
+} from './factory-thread-requests.js';
 import {
   createThreadWaits,
   lastThreadMessage,
@@ -26,7 +30,7 @@ import {
 import { launchFor, type FactoryWatcherDeps } from './factory-watcher-state.js';
 
 /** A thread's stored status, or null when it is gone. */
-async function storedThreadStatus(threadId: string): Promise<string | null> {
+export async function storedThreadStatus(threadId: string): Promise<string | null> {
   const [row] = await db
     .select({ status: threads.status })
     .from(threads)
@@ -44,6 +48,32 @@ export function sentinelRoleThreads(
   d: FactoryWatcherDeps,
   owner: { userId: string; projectId: string },
 ): RoleThreads {
+  return watcherRoleThreads(d, owner, 'factory sentinel answered');
+}
+
+/**
+ * The pull request comment triage's threads (openspec factory-pr-comments):
+ * started and read on the watcher's ticks like the sentinel's, and stopped
+ * when it does not answer in time.
+ */
+export function prCommentRoleThreads(
+  d: FactoryWatcherDeps,
+  owner: { userId: string; projectId: string },
+): RoleThreads {
+  return {
+    ...watcherRoleThreads(d, owner, 'factory comment triage answered'),
+    abandon: async (threadId) => {
+      await stopFactoryThreads(d.ports, owner.userId, [threadId]);
+    },
+  };
+}
+
+/** Role threads started on one tick and read on a later one, as the enabler. */
+function watcherRoleThreads(
+  d: FactoryWatcherDeps,
+  owner: { userId: string; projectId: string },
+  answered: string,
+): RoleThreads {
   return {
     launch: (body) => launchFor(d)({ userId: owner.userId, body }),
     find: (prefix, since) => findLaunchedThread(owner, prefix, since, true),
@@ -51,7 +81,7 @@ export function sentinelRoleThreads(
     status: storedThreadStatus,
     finalMessage: d.lastThreadMessage ?? lastThreadMessage,
     release: async (threadId) => {
-      await finishRoleThreadStage(threadId, 'factory sentinel answered');
+      await finishRoleThreadStage(threadId, answered);
       // Read-only, but its checkout goes only when nothing in it would be lost.
       await cleanupFactoryWorktrees(d.ports, owner.userId, [threadId], d.browserEvents, {
         keepUnsaved: true,

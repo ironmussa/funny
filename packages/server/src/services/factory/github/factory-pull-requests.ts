@@ -14,6 +14,11 @@
  */
 
 import {
+  canWriteToRepo,
+  commentOnPullRequest,
+  listPullRequestComments,
+  replyToReviewComment,
+  type PullRequestComment,
   baseChangesSince,
   baseDistance,
   commentReview,
@@ -310,6 +315,23 @@ export interface FactoryPullRequests {
     pr: FactoryPullRequestRef,
     options?: FactoryMergeOptions,
   ): ResultAsync<FactoryMergeOutcome, FactoryPullRequestError>;
+  /**
+   * What people and bots wrote on the pull request, and the factory's replies
+   * (openspec factory-pr-comments). Absent (tests): comments are not read.
+   */
+  comments?: {
+    list(pr: FactoryPullRequestRef): ResultAsync<PullRequestComment[], FactoryPullRequestError>;
+    canWrite(
+      pr: FactoryPullRequestRef,
+      login: string,
+    ): ResultAsync<boolean, FactoryPullRequestError>;
+    replyInline(
+      pr: FactoryPullRequestRef,
+      commentId: number,
+      body: string,
+    ): ResultAsync<void, FactoryPullRequestError>;
+    comment(pr: FactoryPullRequestRef, body: string): ResultAsync<void, FactoryPullRequestError>;
+  };
 }
 
 export interface FactoryPullRequestsDeps {
@@ -516,28 +538,31 @@ function closeReplacedPullRequest(
     });
 }
 
+/** A token for the run's repository, refused when the enabler's level is below `needs`. */
+const repoTokenFor =
+  (deps: Pick<FactoryPullRequestsDeps, 'ownerToken' | 'issue'>) =>
+  (pr: FactoryPullRequestRef, needs: AccessLevel) =>
+  (repo: string): ResultAsync<string, FactoryPullRequestError> =>
+    ResultAsync.fromSafePromise(deps.ownerToken(pr.userId, pr.projectId))
+      .andThen((ownerToken) =>
+        deps.issue(repo, ownerToken).mapErr((error) => accessError(error, repo)),
+      )
+      .andThen((token) =>
+        needs === 'write' && token.level !== 'write'
+          ? errAsync<string, FactoryPullRequestError>({
+              kind: 'no-access',
+              message: `The factory's enabler can only read ${repo}; merging needs write access.`,
+            })
+          : okAsync(token.token),
+      );
+
 export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): FactoryPullRequests {
   const activities = deps.activities ?? serverActivities;
 
   const recordMerge = (pr: FactoryPullRequestRef, branchError: string | null, deleted: boolean) =>
     recordFactoryMerge(activities, pr, branchError, deleted);
 
-  /** A token for the run's repository, refused when the enabler's level is below `needs`. */
-  const tokenFor =
-    (pr: FactoryPullRequestRef, needs: AccessLevel) =>
-    (repo: string): ResultAsync<string, FactoryPullRequestError> =>
-      ResultAsync.fromSafePromise(deps.ownerToken(pr.userId, pr.projectId))
-        .andThen((ownerToken) =>
-          deps.issue(repo, ownerToken).mapErr((error) => accessError(error, repo)),
-        )
-        .andThen((token) =>
-          needs === 'write' && token.level !== 'write'
-            ? errAsync<string, FactoryPullRequestError>({
-                kind: 'no-access',
-                message: `The factory's enabler can only read ${repo}; merging needs write access.`,
-              })
-            : okAsync(token.token),
-        );
+  const tokenFor = repoTokenFor(deps);
 
   const repoGithubFor = (pr: FactoryPullRequestRef, needs: AccessLevel) =>
     createRepoGithub({
@@ -770,6 +795,8 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
       });
     },
 
+    comments: pullRequestComments(repoGithubFor),
+
     merge(pr, options = {}) {
       const github = pullRequestsFor(pr, 'write');
       return github
@@ -804,6 +831,27 @@ export function createFactoryPullRequests(deps: FactoryPullRequestsDeps): Factor
           );
         });
     },
+  };
+}
+
+/** What people and bots wrote on a pull request, and the factory's replies (openspec factory-pr-comments). */
+function pullRequestComments(
+  repoGithubFor: (
+    pr: FactoryPullRequestRef,
+    needs: AccessLevel,
+  ) => ReturnType<typeof createRepoGithub>,
+): NonNullable<FactoryPullRequests['comments']> {
+  return {
+    list: (pr) =>
+      listPullRequestComments(repoGithubFor(pr, 'read'), pr.repo, pr.number).mapErr(callError),
+    canWrite: (pr, login) =>
+      canWriteToRepo(repoGithubFor(pr, 'read'), pr.repo, login).mapErr(callError),
+    replyInline: (pr, commentId, body) =>
+      replyToReviewComment(repoGithubFor(pr, 'write'), pr.repo, pr.number, commentId, body).mapErr(
+        callError,
+      ),
+    comment: (pr, body) =>
+      commentOnPullRequest(repoGithubFor(pr, 'write'), pr.repo, pr.number, body).mapErr(callError),
   };
 }
 

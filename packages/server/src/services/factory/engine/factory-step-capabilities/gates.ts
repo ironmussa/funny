@@ -30,4 +30,9 @@ export interface RunGates {
   policy: RunGatePolicy;
   /** Whether a member marked the run as a lint cleanup, read when a commit is classed. */
   lintCleanup(): Promise<boolean>;
+  /**
+   * Whether the run's pull request has a recorded comment the factory has not
+   * acted on (openspec factory-pr-comments, D4): it holds the merge.
+   */
+  unhandledComments(): Promise<boolean>;
 }

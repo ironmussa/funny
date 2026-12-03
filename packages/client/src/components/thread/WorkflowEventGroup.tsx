@@ -254,7 +254,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
           </span>
         )}
         {timestamp && (
-          <span className="thread-timestamp text-muted-foreground/50 ml-auto">
+          <span className="thread-timestamp text-muted-foreground ml-auto">
             {timeAgo(timestamp, t, now)}
           </span>
         )}

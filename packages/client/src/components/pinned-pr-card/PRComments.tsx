@@ -44,7 +44,7 @@ export function EditableComment({
           size="xs"
           variant="plain"
         />
-        <span className="text-muted-foreground">{timeAgo(c.created_at, now)}</span>
+        <span className="text-muted-foreground text-2xs">{timeAgo(c.created_at, now)}</span>
         {c.author_association && c.author_association !== 'NONE' && (
           <Badge size="xxs" variant="outline">
             {c.author_association}
@@ -154,7 +154,7 @@ export function ReviewCard({ rv, now }: { rv: PRReview; now: number }) {
         <Badge variant={s.variant} size="xxs">
           {s.label}
         </Badge>
-        <span className="text-muted-foreground">{timeAgo(rv.submitted_at, now)}</span>
+        <span className="text-muted-foreground text-2xs">{timeAgo(rv.submitted_at, now)}</span>
       </div>
       {rv.body && <MarkdownBody body={rv.body} />}
     </div>

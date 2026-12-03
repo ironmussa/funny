@@ -24,7 +24,7 @@ export function PRRowMenu({ prNumber, url, branch, time, onCreateThread }: PRRow
   const { t } = useTranslation();
   if (!branch && !url) {
     return time === undefined ? null : (
-      <span className="text-muted-foreground min-w-10 shrink-0 text-xs tabular-nums">{time}</span>
+      <span className="text-muted-foreground text-2xs min-w-10 shrink-0 tabular-nums">{time}</span>
     );
   }
   return (

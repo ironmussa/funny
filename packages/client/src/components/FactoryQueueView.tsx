@@ -151,7 +151,7 @@ const FactoryRunRow = memo(function FactoryRunRow({ run, projectName, now, onSel
           <PanelRight className="icon-sm" />
         </TooltipIconButton>
       </span>
-      <span className="text-muted-foreground w-10 shrink-0 text-right text-xs">
+      <span className="text-muted-foreground text-2xs w-10 shrink-0 text-right">
         {timeAgo(run.admittedAt ?? run.startedAt, t, now)}
       </span>
     </li>

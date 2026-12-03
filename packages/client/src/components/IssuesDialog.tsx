@@ -172,7 +172,7 @@ export function IssuesDialog({ projectId, open, onOpenChange, onCreateThread }: 
                       <span className="text-muted-foreground text-xs">#{issue.number}</span>
                       <IssueBadges issue={issue} projectId={projectId} />
 
-                      <span className="text-muted-foreground text-xs">
+                      <span className="text-muted-foreground text-2xs">
                         {timeAgo(issue.created_at, now)}
                       </span>
                       {issue.user && (

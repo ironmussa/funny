@@ -325,7 +325,7 @@ export function EditFileCard({
             )
           )}
           {displayTime && (
-            <span className="text-muted-foreground/50 text-2xs ml-auto shrink-0 tabular-nums">
+            <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
               {displayTime}
             </span>
           )}

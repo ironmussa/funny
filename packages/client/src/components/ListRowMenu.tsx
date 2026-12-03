@@ -76,7 +76,7 @@ export function ListRowMenu({ testId, time, busy = false, children }: ListRowMen
   if (!swaps) return menu;
   return (
     <HoverTimeMenu
-      time={<span className="text-muted-foreground block text-xs tabular-nums">{time}</span>}
+      time={<span className="text-muted-foreground text-2xs block tabular-nums">{time}</span>}
       open={open || busy}
       className="min-w-10 shrink-0"
     >

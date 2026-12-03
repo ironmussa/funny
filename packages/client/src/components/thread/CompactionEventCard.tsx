@@ -23,7 +23,7 @@ export function CompactionEventCard({ event }: { event: CompactionEvent }) {
         {tokenK}K tokens → summarized ({event.trigger})
       </span>
       {event.timestamp && (
-        <span className="thread-timestamp text-muted-foreground/50 ml-auto">
+        <span className="thread-timestamp text-muted-foreground ml-auto">
           {timeAgo(event.timestamp, t, now)}
         </span>
       )}

@@ -273,7 +273,7 @@ export function WorktreeMoveCard({
           {cardTitle(t, states)}
         </span>
         {displayTime && (
-          <span className="text-muted-foreground/60 text-2xs shrink-0 tabular-nums">
+          <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
             {displayTime}
           </span>
         )}

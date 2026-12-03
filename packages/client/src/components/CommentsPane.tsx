@@ -121,7 +121,7 @@ export function CommentsPane() {
                       <span className="truncate text-sm font-medium">
                         {mine ? t('comments.you', '{{name}} (you)', { name }) : name}
                       </span>
-                      <span className="text-muted-foreground shrink-0 text-xs">
+                      <span className="text-muted-foreground text-2xs shrink-0">
                         {timeAgo(c.createdAt, t, now)}
                       </span>
                       {isOwner && (

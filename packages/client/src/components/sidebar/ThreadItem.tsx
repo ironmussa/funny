@@ -170,7 +170,7 @@ function ThreadItemActions({
   return (
     <HoverTimeMenu
       time={
-        <span className="text-muted-foreground block h-4 text-xs leading-4">{displayTime}</span>
+        <span className="text-muted-foreground text-2xs block h-4 leading-4">{displayTime}</span>
       }
       open={openDropdown}
       group="thread"

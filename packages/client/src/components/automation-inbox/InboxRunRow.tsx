@@ -144,12 +144,12 @@ export function InboxRunRow({
         {run.status !== 'running' && <RowActions runId={run.id} status={run.triageStatus} />}
         {when && (
           <span
-            className="text-muted-foreground text-right text-xs leading-5 whitespace-nowrap tabular-nums"
+            className="text-muted-foreground text-2xs text-right leading-5 whitespace-nowrap tabular-nums"
             title={new Date(when).toLocaleString(i18n.language)}
             data-testid={`inbox-row-time-${run.id}`}
           >
             {formatArrival(when, i18n.language)}
-            <span className="text-muted-foreground/60"> · {timeAgo(when, t, now)}</span>
+            <span> · {timeAgo(when, t, now)}</span>
           </span>
         )}
       </div>

@@ -149,7 +149,7 @@ const HooksEventCard = memo(function HooksEventCard({
           />
         )}
         {!hasError && event.createdAt && (
-          <span className="thread-timestamp text-muted-foreground/50 ml-auto">
+          <span className="thread-timestamp text-muted-foreground ml-auto">
             {timeAgo(event.createdAt, t, now)}
           </span>
         )}
@@ -368,7 +368,7 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
       <span className="text-muted-foreground shrink-0 font-mono font-medium">{config.label}</span>
       {detail}
       {event.createdAt && (
-        <span className="thread-timestamp text-muted-foreground/50 ml-auto">
+        <span className="thread-timestamp text-muted-foreground ml-auto">
           {timeAgo(event.createdAt, t, now)}
         </span>
       )}

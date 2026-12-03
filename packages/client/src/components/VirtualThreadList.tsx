@@ -194,7 +194,7 @@ export function VirtualThreadList({
                   )}
                 </div>
               </div>
-              <span className="text-muted-foreground hidden shrink-0 text-xs sm:inline">
+              <span className="text-muted-foreground text-2xs hidden shrink-0 sm:inline">
                 {timeAgo(thread.completedAt ?? thread.createdAt, t, now)}
               </span>
               {renderActions?.(thread)}

@@ -217,7 +217,7 @@ function McpToolCardMeta({
         </span>
       )}
       {displayTime && (
-        <span className="text-muted-foreground/50 text-2xs tabular-nums">{displayTime}</span>
+        <span className="text-muted-foreground text-2xs tabular-nums">{displayTime}</span>
       )}
     </span>
   );

@@ -137,7 +137,7 @@ function CheckHeader({
       <ListChecks className="icon-xs text-muted-foreground shrink-0" />
       <span className="text-foreground min-w-0 truncate font-mono font-medium">{label}</span>
       {displayTime && (
-        <span className="text-muted-foreground/50 ml-auto shrink-0 text-xs tabular-nums">
+        <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
           {displayTime}
         </span>
       )}

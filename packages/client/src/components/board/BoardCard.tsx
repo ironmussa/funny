@@ -89,7 +89,7 @@ export function BoardCard({
         <div className="-my-1.5 grid shrink-0 place-items-center justify-items-end">
           <span
             className={cn(
-              'text-muted-foreground col-start-1 row-start-1 h-4 text-xs leading-4',
+              'text-muted-foreground col-start-1 row-start-1 h-4 text-2xs leading-4',
               actions && 'group-hover/card:pointer-events-none group-hover/card:opacity-0',
               actionsOpen && 'pointer-events-none opacity-0',
             )}

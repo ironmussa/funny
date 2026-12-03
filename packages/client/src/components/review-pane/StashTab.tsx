@@ -151,7 +151,9 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
               <div className="text-muted-foreground text-compact flex items-center gap-1.5 pt-1">
                 <Archive className="icon-xs shrink-0" />
                 <code className="text-primary shrink-0 font-mono">{selectedStashEntry.index}</code>
-                <span className="shrink-0">{timeAgo(selectedStashEntry.createdAt, t, now)}</span>
+                <span className="text-2xs shrink-0">
+                  {timeAgo(selectedStashEntry.createdAt, t, now)}
+                </span>
                 <span className="text-muted-foreground shrink-0">
                   &middot; {stashFiles.length} file{stashFiles.length !== 1 ? 's' : ''}
                 </span>

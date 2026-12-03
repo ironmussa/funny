@@ -108,7 +108,7 @@ export function PanelRow({
         >
           {title}
         </span>
-        <span className="text-muted-foreground ml-auto shrink-0 text-xs">{when}</span>
+        <span className="text-muted-foreground text-2xs ml-auto shrink-0">{when}</span>
       </div>
       {detail ? (
         <p

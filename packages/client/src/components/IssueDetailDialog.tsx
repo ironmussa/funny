@@ -120,7 +120,7 @@ export function IssueDetailDialog({
                     size="xs"
                   />
                 )}
-                <span>{timeAgo(issue.created_at, t, now)}</span>
+                <span className="text-2xs">{timeAgo(issue.created_at, t, now)}</span>
                 <IssueBadges issue={issue} projectId={projectId} />
               </div>
             </DialogDescription>

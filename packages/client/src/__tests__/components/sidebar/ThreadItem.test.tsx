@@ -1,7 +1,7 @@
 import { describe, expect, test, vi, mock } from 'bun:test';
 
 import type { GitStatusInfo, Thread } from '@funny/shared';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
@@ -14,6 +14,8 @@ import type { FactoryRun } from '@/lib/api/factory';
 import { useBrowserLiveThreadsStore } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { useProjectStore } from '@/stores/project-store';
+import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadActiveToolStore } from '@/stores/thread-active-tool-store';
 
 import { buildJob, buildWatcher } from '../../helpers/builders-lib';
@@ -586,6 +588,92 @@ describe('ThreadItem', () => {
       expect(job.querySelector('svg')?.getAttribute('class')).not.toBe(
         watcher.querySelector('svg')?.getAttribute('class'),
       );
+      act(() => seedBackgroundActivity({}));
+    });
+
+    test('several running jobs show ×n, and a click lists them without opening the thread', async () => {
+      seedBackgroundActivity({
+        jobs: [
+          buildJob({ id: 'j1', threadId: 'scratch-1', status: 'running', command: 'bun dev' }),
+          buildJob({ id: 'j2', threadId: 'scratch-1', status: 'running', command: 'bun test' }),
+        ],
+      });
+      const onSelect = vi.fn();
+      renderWithProviders(
+        <ThreadItem
+          thread={makeThread({ status: 'idle' })}
+          projectPath=""
+          isSelected={false}
+          onSelect={onSelect}
+        />,
+      );
+
+      expect(screen.getByTestId('thread-job-count-scratch-1')).toHaveTextContent('×2');
+      expect(screen.queryByTestId('thread-job-tooltip-j1')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('thread-job-indicator-scratch-1'));
+
+      expect(await screen.findByTestId('thread-job-tooltip-j1')).toBeInTheDocument();
+      expect(screen.getByTestId('thread-job-tooltip-j2')).toBeInTheDocument();
+      expect(onSelect).not.toHaveBeenCalled();
+      act(() => seedBackgroundActivity({}));
+    });
+
+    test('a click on a listed job opens its output in the terminal panel', async () => {
+      seedBackgroundActivity({
+        jobs: [
+          buildJob({
+            id: 'j1',
+            threadId: 'scratch-1',
+            status: 'running',
+            label: 'check test',
+            command: 'bun test',
+          }),
+        ],
+      });
+      useProjectStore.setState({ selectedProjectId: 'p-terminal' });
+      const onSelect = vi.fn();
+      renderWithProviders(
+        <ThreadItem
+          thread={makeThread({ status: 'idle' })}
+          projectPath=""
+          isSelected={false}
+          onSelect={onSelect}
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId('thread-job-indicator-scratch-1'));
+      fireEvent.click(await screen.findByTestId('thread-job-tooltip-j1'));
+
+      const tab = useTerminalStore.getState().tabs.find((t) => t.jobId === 'j1');
+      expect(tab).toMatchObject({
+        type: 'job-log',
+        projectId: 'p-terminal',
+        label: 'job: check test',
+      });
+      expect(useTerminalStore.getState().panelVisibleByProject['p-terminal']).toBe(true);
+      await waitFor(() =>
+        expect(screen.queryByTestId('thread-job-tooltip-j1')).not.toBeInTheDocument(),
+      );
+      expect(onSelect).not.toHaveBeenCalled();
+
+      act(() => {
+        if (tab) useTerminalStore.getState().removeTab(tab.id);
+        useProjectStore.setState({ selectedProjectId: null });
+        seedBackgroundActivity({});
+      });
+    });
+
+    test('a single running job shows no count', () => {
+      seedBackgroundActivity({
+        jobs: [buildJob({ id: 'j1', threadId: 'scratch-1', status: 'running' })],
+      });
+      renderWithProviders(
+        <ThreadItem thread={makeThread()} projectPath="" isSelected={false} onSelect={vi.fn()} />,
+      );
+
+      expect(screen.getByTestId('thread-job-indicator-scratch-1')).toBeInTheDocument();
+      expect(screen.queryByTestId('thread-job-count-scratch-1')).not.toBeInTheDocument();
       act(() => seedBackgroundActivity({}));
     });
 

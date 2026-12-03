@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+import { waitFor } from '@funny/test-kit';
 import { Hono } from 'hono';
 import { ok } from 'neverthrow';
 
@@ -139,7 +140,7 @@ describe('POST /clone directory name', () => {
       name: '',
     });
 
-    expect(spawn).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(spawn).toHaveBeenCalledTimes(1));
     expect(spawn.mock.calls[0][0].at(-1)).toBe(join(parentDir, 'widget'));
   });
 
@@ -150,7 +151,7 @@ describe('POST /clone directory name', () => {
       name: 'my-widget',
     });
 
-    expect(spawn).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(spawn).toHaveBeenCalledTimes(1));
     const args = spawn.mock.calls[0][0];
     expect(args.at(-1)).toBe(join(parentDir, 'my-widget'));
   });

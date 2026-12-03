@@ -79,6 +79,21 @@ function stallWatch(ms: number) {
 }
 
 /**
+ * Remove `dir`, trying again while Windows still holds it for a process that
+ * just ended. A loop, because Bun ignores `rm`'s `maxRetries`.
+ */
+async function removeBestEffort(dir: string, attempts = 10): Promise<void> {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const removed = await rm(dir, { recursive: true, force: true }).then(
+      () => true,
+      () => false,
+    );
+    if (removed) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/**
  * Run `clone`, and when it fails remove `destination` if this call created it:
  * on Windows git is ended before it can remove a partial clone, and the next
  * try was refused because the directory exists. The exclusive mkdir is the
@@ -95,12 +110,7 @@ async function removingFailedClone<T>(destination: string, clone: () => Promise<
   } catch (error) {
     if (created) {
       // Best effort: the clone's own error is the one to report.
-      await rm(destination, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 100,
-      }).catch(() => {});
+      await removeBestEffort(destination);
     }
     throw error;
   }

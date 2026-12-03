@@ -90,6 +90,41 @@ function SearchResults({ blocks }: { blocks: SearchOutputBlock[] }) {
 const OUTPUT_PRE =
   'text-muted-foreground font-mono text-xs leading-relaxed break-words whitespace-pre-wrap';
 
+/** How a command's output is shown: ANSI colors, search matches, or highlighted code. */
+type OutputView =
+  | { kind: 'ansi'; html: string }
+  | { kind: 'search'; blocks: SearchOutputBlock[] }
+  | { kind: 'code'; language: string | null };
+
+function useOutputView(command: string, output: string | undefined, running: boolean): OutputView {
+  // Security M6: `createAnsiConverter` enforces escapeXML regardless of caller.
+  const ansiConverter = useMemo(
+    () => createAnsiConverter({ fg: '#a1a1aa', bg: 'transparent', newline: false }),
+    [],
+  );
+  const view = useMemo((): OutputView | null => {
+    if (!output) return null;
+    if (hasAnsi(output)) return { kind: 'ansi', html: ansiConverter.toHtml(output) };
+    const blocks = isSearchCommand(command) ? parseSearchOutput(output) : null;
+    if (blocks) return { kind: 'search', blocks };
+    const language = detectOutputLang(command);
+    return language ? { kind: 'code', language } : null;
+  }, [ansiConverter, command, output]);
+  // Guess only once the output is complete: a streaming output changes every chunk.
+  const contentLang = useDetectedLanguage(!view && !running ? (output ?? null) : null);
+  return view ?? { kind: 'code', language: contentLang };
+}
+
+function OutputBody({ output, view }: { output: string; view: OutputView }) {
+  if (view.kind === 'ansi') {
+    return <pre className={OUTPUT_PRE} dangerouslySetInnerHTML={{ __html: view.html }} />;
+  }
+  if (view.kind === 'search') return <SearchResults blocks={view.blocks} />;
+  return (
+    <HighlightedCode code={output} language={view.language} className="text-muted-foreground" />
+  );
+}
+
 /**
  * A shell command highlighted as bash, and its output: ANSI colors when the
  * output has them, otherwise highlighted in the language the command implies
@@ -107,28 +142,7 @@ export function CommandOutput({
   running?: boolean;
 }) {
   const { t } = useTranslation();
-  // Security M6: `createAnsiConverter` enforces escapeXML regardless of caller.
-  const ansiConverter = useMemo(
-    () => createAnsiConverter({ fg: '#a1a1aa', bg: 'transparent', newline: false }),
-    [],
-  );
-  const colored = useMemo(() => (output ? hasAnsi(output) : false), [output]);
-  const htmlOutput = useMemo(
-    () => (output && colored ? ansiConverter.toHtml(output) : null),
-    [ansiConverter, output, colored],
-  );
-  const outputLang = useMemo(
-    () => (output && !colored ? detectOutputLang(command) : null),
-    [command, output, colored],
-  );
-  const searchBlocks = useMemo(
-    () => (output && !colored && isSearchCommand(command) ? parseSearchOutput(output) : null),
-    [command, output, colored],
-  );
-  // Guess only once the output is complete: a streaming output changes every chunk.
-  const contentLang = useDetectedLanguage(
-    output && !colored && !outputLang && !searchBlocks && !running ? output : null,
-  );
+  const view = useOutputView(command, output, running);
 
   return (
     <div className="space-y-2 py-2">
@@ -143,17 +157,7 @@ export function CommandOutput({
         <div className={SECTION_LABEL}>{t('tools.output')}</div>
         {output ? (
           <div className={BOX}>
-            {htmlOutput ? (
-              <pre className={OUTPUT_PRE} dangerouslySetInnerHTML={{ __html: htmlOutput }} />
-            ) : searchBlocks ? (
-              <SearchResults blocks={searchBlocks} />
-            ) : (
-              <HighlightedCode
-                code={output}
-                language={outputLang ?? contentLang}
-                className="text-muted-foreground"
-              />
-            )}
+            <OutputBody output={output} view={view} />
           </div>
         ) : running ? (
           <div

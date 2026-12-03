@@ -10,7 +10,12 @@ import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
 import type { DockId } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
-import { type ComposedViewId, type ViewDef, withoutTestsView } from '@/lib/views/registry';
+import {
+  type ComposedViewDef,
+  type ComposedViewId,
+  type ViewDef,
+  withoutTestsView,
+} from '@/lib/views/registry';
 import {
   locationBelongsToView,
   planViewEntry,
@@ -110,20 +115,9 @@ export function useViewWorkspaces(): void {
   useEffect(() => {
     const current = committed.current;
     if (current && current.id === view.def.id) {
-      if (view.def.kind !== 'composed') return;
-      // A dock the view does not accept never stays open (a link, a shortcut).
-      const refused = unacceptedDocks(view.def, open);
-      for (const dock of refused) closeDock(dock, scope);
-      // The URL of the view being entered, before its flag is set: not ours.
-      if (!locationBelongsToView(view.def.id, here)) return;
-      // The tests are a view of their own, opened from the tool rail:
-      // the view under them does not keep them.
-      save(view.def.id, {
-        location: withoutTestsView(here),
-        docks: open.filter((dock) => dock !== 'tests' && !refused.includes(dock)),
-        reviewSubTab,
-        defaults: view.def.defaultDocks,
-      });
+      if (view.def.kind === 'composed') {
+        keepWorkspace({ def: view.def, here, open, scope, reviewSubTab, save });
+      }
       return;
     }
     const to = view.def;
@@ -139,19 +133,72 @@ export function useViewWorkspaces(): void {
       location: here,
       open,
     });
-    if (plan.navigateTo) navigate(restorableLocation(to.id, plan.navigateTo), { replace: true });
-    for (const dock of plan.closeDocks) closeDock(dock, scope);
-    for (const dock of plan.openDocks) openDock(dock, scope);
-    if (plan.reviewSubTab) useUIStore.getState().setReviewSubTab(plan.reviewSubTab);
-    metric('view.entered', 1, {
-      type: 'sum',
-      attributes: {
-        view: to.id,
-        restored: String(!!plan.navigateTo || plan.openDocks.length > 0),
-      },
-    });
-    log.debug('view entered', { from: current?.id ?? null, to: to.id, plan });
+    applyEntryPlan({ from: current, to, plan, scope, navigate });
   }, [view, here, open, scope, reviewSubTab, save, navigate, navigationState, location.pathname]);
+}
+
+type SaveWorkspace = ReturnType<typeof useViewWorkspacesStore.getState>['save'];
+
+/**
+ * While a composed view is shown: close the docks it does not accept, and save
+ * its location, open docks and review sub-tab.
+ */
+function keepWorkspace({
+  def,
+  here,
+  open,
+  scope,
+  reviewSubTab,
+  save,
+}: {
+  def: ComposedViewDef;
+  here: string;
+  open: DockId[];
+  scope: DockScope;
+  reviewSubTab: Parameters<SaveWorkspace>[1]['reviewSubTab'];
+  save: SaveWorkspace;
+}): void {
+  // A dock the view does not accept never stays open (a link, a shortcut).
+  const refused = unacceptedDocks(def, open);
+  for (const dock of refused) closeDock(dock, scope);
+  // The URL of the view being entered, before its flag is set: not ours.
+  if (!locationBelongsToView(def.id, here)) return;
+  // The tests are a view of their own, opened from the tool rail:
+  // the view under them does not keep them.
+  save(def.id, {
+    location: withoutTestsView(here),
+    docks: open.filter((dock) => dock !== 'tests' && !refused.includes(dock)),
+    reviewSubTab,
+    defaults: def.defaultDocks,
+  });
+}
+
+/** Entering a composed view: carry out what `planViewEntry` decided. */
+function applyEntryPlan({
+  from,
+  to,
+  plan,
+  scope,
+  navigate,
+}: {
+  from: ViewDef | null;
+  to: ComposedViewDef;
+  plan: ReturnType<typeof planViewEntry>;
+  scope: DockScope;
+  navigate: ReturnType<typeof useStableNavigate>;
+}): void {
+  if (plan.navigateTo) navigate(restorableLocation(to.id, plan.navigateTo), { replace: true });
+  for (const dock of plan.closeDocks) closeDock(dock, scope);
+  for (const dock of plan.openDocks) openDock(dock, scope);
+  if (plan.reviewSubTab) useUIStore.getState().setReviewSubTab(plan.reviewSubTab);
+  metric('view.entered', 1, {
+    type: 'sum',
+    attributes: {
+      view: to.id,
+      restored: String(!!plan.navigateTo || plan.openDocks.length > 0),
+    },
+  });
+  log.debug('view entered', { from: from?.id ?? null, to: to.id, plan });
 }
 
 /** A view's saved workspace, unless its location is not the view's (saved by an older build). */

@@ -62,9 +62,9 @@ import {
   isReviewGroupPanel,
 } from '@/lib/tool-panels/registry';
 import { cn } from '@/lib/utils';
+import { boardOverlayOf, centerContentOf, type CenterContentKind } from '@/lib/views/center-layout';
 import {
   type ViewDef,
-  boardViewOf,
   reviewTabFor,
   reviewTabNeedsThread,
   viewAcceptsDock,
@@ -453,33 +453,14 @@ function hiddenDocks(viewDef: ViewDef) {
   };
 }
 
-/**
- * The board drawn over the window: the active board view filling it, or the
- * board beside a thread opened from it (`?left=<view>`), over the navigator only.
- */
-function useBoardOverlay(activeView: ReturnType<typeof useActiveView>) {
-  const leftView = useLeftView();
-  const activeBoard = boardViewOf(activeView);
-  const boardFillingWindow = activeBoard && activeView.boardFillsWindow ? activeBoard : null;
-  const boardBeside =
-    activeBoard && !boardFillingWindow && leftView.view === activeBoard ? activeBoard : null;
-  return {
-    overlayBoard: boardFillingWindow ?? boardBeside,
-    boardFillingWindow,
-    boardCoversCenter: boardFillingWindow !== null,
-  };
-}
-
 /** The center: a single view over it, else the grid, else the open thread. */
 const CenterContent = memo(function CenterContent({
-  isFullScreenView,
-  gridOpen,
+  center,
   displayThreadId,
   onPrimaryViewReady,
   boardCoversCenter,
 }: {
-  isFullScreenView: boolean;
-  gridOpen: boolean;
+  center: CenterContentKind;
   displayThreadId: string | null;
   onPrimaryViewReady: () => void;
   boardCoversCenter: boolean;
@@ -490,7 +471,7 @@ const CenterContent = memo(function CenterContent({
         {/* Overlay views — same priority cascade as before. Wrapped in its
         own Suspense so a lazy overlay's first-load suspension does not
         unmount the persistent ThreadView below. */}
-        {isFullScreenView && (
+        {center === 'overlay' && (
           <Suspense>
             <div className="absolute inset-0 z-10 flex">
               <FullScreenViewContent />
@@ -502,7 +483,7 @@ const CenterContent = memo(function CenterContent({
         Settings/Analytics/etc. is instant (no message refetch / Monaco
         / syntax-highlight re-render). Hidden via display:none when an
         overlay is active. */}
-        {gridOpen && !isFullScreenView && (
+        {center === 'grid' && (
           <Suspense>
             <div className="flex min-h-0 min-w-0 flex-1">
               <LiveColumnsView />
@@ -510,12 +491,7 @@ const CenterContent = memo(function CenterContent({
           </Suspense>
         )}
         <Suspense>
-          <div
-            className={cn(
-              'flex min-h-0 min-w-0 flex-1',
-              (isFullScreenView || gridOpen) && 'hidden',
-            )}
-          >
+          <div className={cn('flex min-h-0 min-w-0 flex-1', center !== 'thread' && 'hidden')}>
             <ThreadProvider threadId={displayThreadId}>
               <ThreadView onReady={onPrimaryViewReady} covered={boardCoversCenter} />
             </ThreadProvider>
@@ -587,9 +563,13 @@ export function App() {
   // The active view (openspec `composed-views`) decides what fills the center
   // and whether the tools stay around it.
   const activeView = useActiveView();
-  const { overlayBoard, boardFillingWindow, boardCoversCenter } = useBoardOverlay(activeView);
-  // Drawn over the center: a single view or the tests (which also hide the navigator).
-  const isFullScreenView = activeView.def.kind === 'single' || activeView.testsInCenter;
+  const leftView = useLeftView();
+  const { overlayBoard, boardFillingWindow, boardCoversCenter } = boardOverlayOf(
+    activeView,
+    leftView.view,
+  );
+  // What fills the center: a single view or the tests (which also hide the navigator) over it, else the grid, else the thread.
+  const center = centerContentOf(activeView, liveColumnsOpen);
   // Note: right-pane resize is now handled by dockview's panel splitters.
 
   // Browser annotator panel — now lives as a native dockview panel; resize
@@ -691,8 +671,7 @@ export function App() {
 
   const threadContent = (
     <CenterContent
-      isFullScreenView={isFullScreenView}
-      gridOpen={liveColumnsOpen}
+      center={center}
       displayThreadId={displayThreadId}
       onPrimaryViewReady={markPrimaryViewReady}
       boardCoversCenter={boardCoversCenter}
@@ -700,9 +679,7 @@ export function App() {
   );
 
   const centerPanel = (
-    <CenterPanel showsThreadHeader={!isFullScreenView && !liveColumnsOpen}>
-      {threadContent}
-    </CenterPanel>
+    <CenterPanel showsThreadHeader={center === 'thread'}>{threadContent}</CenterPanel>
   );
 
   return (

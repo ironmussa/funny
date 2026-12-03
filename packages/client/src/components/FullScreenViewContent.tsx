@@ -1,9 +1,10 @@
-import { lazy, useMemo } from 'react';
+import { lazy, useMemo, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { parseRoute } from '@/hooks/route-parser';
+import { parseRoute, type ParsedRoute } from '@/hooks/route-parser';
+import { useActiveView } from '@/hooks/use-active-view';
+import type { SingleViewId } from '@/lib/views/registry';
 import { preloadAllThreadsView } from '@/platform/shortcut-target-preloads';
-import { useUIStore } from '@/stores/ui-store';
 
 // Lazy-load conditional views (bundle-conditional / bundle-dynamic-imports)
 const AllThreadsView = lazy(preloadAllThreadsView);
@@ -31,34 +32,31 @@ const ExternalClaudeSessionView = lazy(() =>
   })),
 );
 
+type ViewRenderer = (route: ParsedRoute) => ReactNode;
+
+/** Each single view's content; the route names the workflows' project and the external session. */
+const SINGLE_VIEWS: Record<SingleViewId, ViewRenderer> = {
+  workflows: (route) =>
+    route.workflowsProjectId ? <WorkflowsView projectId={route.workflowsProjectId} /> : null,
+  preferences: () => <GeneralSettingsView />,
+  'project-settings': () => <SettingsDetailView />,
+  analytics: () => <AnalyticsView />,
+  'external-session': (route) =>
+    route.externalClaudeSessionId ? (
+      <ExternalClaudeSessionView sessionId={route.externalClaudeSessionId} />
+    ) : null,
+  'add-project': () => <AddProjectView />,
+  'all-threads': () => <AllThreadsView />,
+};
+
 /**
- * The single view drawn over the center, by priority: workflows, preferences,
- * project settings, analytics, an external session, the tests, add project,
- * all threads. The inbox is a board view and draws nothing here.
+ * What is drawn over the center: the tests when they fill it, else the active
+ * single view. `resolveActiveView` decides which view is active.
  */
 export function FullScreenViewContent() {
+  const view = useActiveView();
   const { pathname } = useLocation();
-  const { externalClaudeSessionId, workflowsProjectId } = useMemo(
-    () => parseRoute(pathname),
-    [pathname],
-  );
-  const generalSettingsOpen = useUIStore((s) => s.generalSettingsOpen);
-  const settingsOpen = useUIStore((s) => s.settingsOpen);
-  const analyticsOpen = useUIStore((s) => s.analyticsOpen);
-  const testRunnerOpen = useUIStore((s) => s.testRunnerOpen);
-  const automationInboxOpen = useUIStore((s) => s.automationInboxOpen);
-  const addProjectOpen = useUIStore((s) => s.addProjectOpen);
-  const allThreadsProjectId = useUIStore((s) => s.allThreadsProjectId);
-
-  if (workflowsProjectId) return <WorkflowsView projectId={workflowsProjectId} />;
-  if (generalSettingsOpen) return <GeneralSettingsView />;
-  if (settingsOpen) return <SettingsDetailView />;
-  if (analyticsOpen) return <AnalyticsView />;
-  if (externalClaudeSessionId)
-    return <ExternalClaudeSessionView sessionId={externalClaudeSessionId} />;
-  if (testRunnerOpen) return <TestRunnerPane />;
-  if (automationInboxOpen) return null;
-  if (addProjectOpen) return <AddProjectView />;
-  if (allThreadsProjectId) return <AllThreadsView />;
-  return null;
+  const route = useMemo(() => parseRoute(pathname), [pathname]);
+  if (view.testsInCenter) return <TestRunnerPane />;
+  return view.def.kind === 'single' ? SINGLE_VIEWS[view.def.id](route) : null;
 }

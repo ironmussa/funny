@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,14 @@ import {
 } from '../../services/sandbox-github-auth.js';
 
 const homes: string[] = [];
+// These tests find the global git config through HOME, which the variable the
+// preload sets (isolate-git-config.ts) would override.
+const presetGitConfig = process.env.GIT_CONFIG_GLOBAL;
+beforeEach(() => {
+  delete process.env.GIT_CONFIG_GLOBAL;
+});
 afterEach(() => {
+  process.env.GIT_CONFIG_GLOBAL = presetGitConfig;
   while (homes.length) rmSync(homes.pop()!, { recursive: true, force: true });
 });
 const tempHome = () => {

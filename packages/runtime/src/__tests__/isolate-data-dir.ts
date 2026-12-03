@@ -19,5 +19,13 @@ if (!process.env.FUNNY_DATA_DIR) {
   // The preload runs once per test file, so this removes that file's dir after
   // its last test; without it every run leaves one behind per file. (Bun does
   // not fire `exit` for a test file's global.)
-  afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
+  afterAll(async () => {
+    // Windows cannot delete an open database. Only a file that loaded the DB
+    // module has one; importing it here otherwise would open it.
+    if (require.cache[require.resolve('../db/index.ts')]) {
+      const { getConnection } = await import('../db/index.js');
+      getConnection?.()?.close();
+    }
+    rmSync(dataDir, { recursive: true, force: true });
+  });
 }

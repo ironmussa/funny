@@ -3,4 +3,5 @@
 [test]
 root = "./src"
 # Each test process gets its own FUNNY_DATA_DIR (see the file), never ~/.funny.
-preload = ["./src/__tests__/isolate-data-dir.ts"]
+# The same for the global git config, never ~/.gitconfig.
+preload = ["./src/__tests__/isolate-data-dir.ts", "./src/__tests__/isolate-git-config.ts"]

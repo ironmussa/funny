@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { GITHUB_APP_TOKEN_REUSE_MARGIN_MS } from '@funny/shared/github-app-token';
+import { waitFor } from '@funny/test-kit';
 
 import {
   createSandboxGithubAuth,
@@ -130,7 +131,10 @@ describe('sandbox GitHub auth', () => {
     expect(() => statSync(join(home, '.config', 'gh', 'hosts.yml'))).toThrow();
   });
 
-  const fast = { renewBeforeExpiryMs: 30, minDelayMs: 5 };
+  // A token lives 10 s and is renewed 20 ms into it: a late timer never finds it expired.
+  const LIFETIME_MS = 10_000;
+  const fast = { renewBeforeExpiryMs: LIFETIME_MS - 20, minDelayMs: 5 };
+  const eventually = { timeout: 10_000, interval: 10 };
 
   test('renews each token shortly before it expires, until stopped', async () => {
     let n = 0;
@@ -138,15 +142,13 @@ describe('sandbox GitHub auth', () => {
     const auth = createSandboxGithubAuth({
       homeDir: home,
       configureGit: async () => (await import('neverthrow')).ok(undefined),
-      // Every token lives 50 ms, so it is renewed about every 20 ms.
-      fetchToken: async () => reply(++n, inMs(50)),
+      fetchToken: async () => reply(++n, inMs(LIFETIME_MS)),
       ...fast,
     });
-    auth.startRefresh('t-1', inMs(50));
-    await sleep(200);
+    auth.startRefresh('t-1', inMs(LIFETIME_MS));
+    await waitFor(() => expect(n).toBeGreaterThanOrEqual(3), eventually);
     await auth.stop();
     const renewals = n;
-    expect(renewals).toBeGreaterThanOrEqual(3);
     expect(readFileSync(join(home, '.config', 'gh', 'hosts.yml'), 'utf8')).toContain(
       `ghs_${renewals}`,
     );
@@ -182,10 +184,9 @@ describe('sandbox GitHub auth', () => {
       retryBaseMs: 1,
     });
     auth.startRefresh('t-1', inMs(60 * MIN));
-    await sleep(200);
-    await auth.stop();
     // More than one round of a first try plus five retries.
-    expect(calls).toBeGreaterThan(6);
+    await waitFor(() => expect(calls).toBeGreaterThan(6), eventually);
+    await auth.stop();
   });
 
   test('retries a failed renewal with backoff and keeps trying without a token', async () => {
@@ -200,10 +201,9 @@ describe('sandbox GitHub auth', () => {
       retryBaseMs: 1,
     });
     auth.startRefresh('t-1', null);
-    await sleep(150);
-    await auth.stop();
     // At least one full round: the first try plus five retries.
-    expect(calls).toBeGreaterThanOrEqual(6);
+    await waitFor(() => expect(calls).toBeGreaterThanOrEqual(6), eventually);
+    await auth.stop();
   });
 
   test('stopping during the backoff stops the retries', async () => {

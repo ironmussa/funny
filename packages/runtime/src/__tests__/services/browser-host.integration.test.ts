@@ -38,9 +38,12 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-/** Windows keeps a deleted profile's folder busy for a moment after Chromium exits. */
+/**
+ * Windows keeps a profile busy for a moment after Chromium exits, and for much
+ * longer when a loaded machine is slow to end it: then the temp folder stays.
+ */
 const removeProfile = (dir: string) =>
-  waitFor(() => rmSync(dir, { recursive: true, force: true }), { timeout: 10_000 });
+  waitFor(() => rmSync(dir, { recursive: true, force: true }), { timeout: 5_000 }).catch(() => {});
 
 const binary = await resolveChromiumBinary().catch(() => null);
 const describeWithChromium = binary && existsSync(binary) ? describe : describe.skip;
@@ -110,8 +113,9 @@ describeWithChromium('BrowserHost (real Chromium)', () => {
 });
 
 describeWithChromium('BrowserHost shutdown (real Chromium)', () => {
-  // Regression: shutdown waited without limit for Playwright to disconnect.
-  test('stops Chromium when Playwright never disconnects', async () => {
+  // Regression: shutdown waited without limit for Playwright to disconnect and
+  // for the exit, which Windows reported over a minute late on a loaded machine.
+  test('ends when Playwright never disconnects and the exit is never reported', async () => {
     const profileDir = mkdtempSync(join(tmpdir(), 'funny-host-shutdown-'));
     try {
       const host = unwrap(
@@ -125,8 +129,10 @@ describeWithChromium('BrowserHost shutdown (real Chromium)', () => {
         }),
       );
       const close = vi.spyOn(host.browser, 'close').mockReturnValue(new Promise(() => {}));
+      Object.defineProperty(host, 'exited', { value: new Promise(() => {}) });
       await host.shutdown();
       expect(host.alive).toBe(false);
+      expect(close).toHaveBeenCalled();
       close.mockRestore();
       await host.browser.close().catch(() => {});
     } finally {

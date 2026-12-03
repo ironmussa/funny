@@ -36,6 +36,11 @@ const NS = 'browser-host';
 const SPAWN_TIMEOUT_MS = 30_000;
 /** Longest wait for Playwright to disconnect before Chromium is stopped anyway. */
 const DISCONNECT_TIMEOUT_MS = 2_000;
+/**
+ * Longest wait for a stopped Chromium to exit. Windows can keep a terminated
+ * process for over a minute on a loaded machine, and no further kill helps.
+ */
+const EXIT_TIMEOUT_MS = 5_000;
 const execFileAsync = promisify(execFile);
 
 export type BrowserProfileKind = 'persistent' | 'ephemeral';
@@ -493,7 +498,8 @@ export class BrowserHost {
 
   /**
    * Disconnect Playwright and stop Chromium; resolves once the process has
-   * exited, so the profile directory is no longer being written.
+   * exited, so the profile directory is no longer being written, or after
+   * EXIT_TIMEOUT_MS when the system is slow to end it.
    */
   async shutdown(): Promise<void> {
     if (!(await settledWithin(this.browser.close(), DISCONNECT_TIMEOUT_MS))) {
@@ -508,7 +514,13 @@ export class BrowserHost {
         if (this.proc.exitCode === null) this.proc.kill('SIGKILL');
       }, 2000);
       force.unref?.();
-      await this.exited;
+      if (!(await settledWithin(this.exited, EXIT_TIMEOUT_MS))) {
+        log.warn('Chromium was stopped but has not exited yet', {
+          namespace: NS,
+          port: this.port,
+          pid: this.proc.pid,
+        });
+      }
       clearTimeout(force);
     }
   }

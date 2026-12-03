@@ -37,6 +37,8 @@ beforeEach(() => {
   git('config', 'user.email', 'test@example.com');
   git('config', 'user.name', 'Test');
   git('config', 'commit.gpgsign', 'false');
+  // Git for Windows turns it on, and the worktree's files would get CRLF.
+  git('config', 'core.autocrlf', 'false');
 });
 afterEach(() => rmSync(repo, { recursive: true, force: true }));
 

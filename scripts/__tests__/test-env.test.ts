@@ -47,7 +47,11 @@ function decoyRepo(): { gitDir: string; head: string } {
     dir,
     env,
   );
-  return { gitDir: join(dir, '.git'), head: git(['rev-parse', 'HEAD'], dir, env) };
+  // With `/`, as git exports it to hooks on Windows too.
+  return {
+    gitDir: join(dir, '.git').replaceAll('\\', '/'),
+    head: git(['rev-parse', 'HEAD'], dir, env),
+  };
 }
 
 afterEach(() => {

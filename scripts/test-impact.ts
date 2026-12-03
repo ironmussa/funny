@@ -26,7 +26,7 @@
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import { testSuiteEnv } from './test-env';
 
@@ -219,6 +219,11 @@ export function driftSince(mapCommit: string, head: string, cwd = ROOT): string[
   return [...new Set(sides.flatMap((side) => lines(side!)))];
 }
 
+/** `relative()` with `/`, as git writes paths: Windows answers `\\`. */
+function gitRelative(from: string, to: string): string {
+  return relative(from, to).replaceAll(sep, '/');
+}
+
 /** How `run-tests.ts` narrows a package: the files to run, or why it runs whole. */
 export type Narrowing = { tests: string[] } | { whole: string };
 
@@ -246,7 +251,7 @@ export function narrowPackage(
   return {
     tests: selection.tests
       .filter((test) => existsSync(join(root, test)))
-      .map((test) => `./${relative(pkgDir, test)}`),
+      .map((test) => `./${gitRelative(pkgDir, test)}`),
   };
 }
 
@@ -267,7 +272,7 @@ async function runCoverage(
         '--coverage',
         '--coverage-reporter=lcov',
         `--coverage-dir=${covDir}`,
-        `./${relative(absPkg, join(ROOT, test))}`,
+        `./${gitRelative(absPkg, join(ROOT, test))}`,
       ],
       {
         cwd: absPkg,
@@ -281,7 +286,7 @@ async function runCoverage(
     try {
       lcov = readFileSync(join(covDir, 'lcov.info'), 'utf8');
     } catch {}
-    const sources = coveredFiles(lcov).map((file) => relative(ROOT, resolve(absPkg, file)));
+    const sources = coveredFiles(lcov).map((file) => gitRelative(ROOT, resolve(absPkg, file)));
     return { sources: [...new Set(sources)].sort(), code, ms: performance.now() - started };
   } finally {
     rmSync(covDir, { recursive: true, force: true });

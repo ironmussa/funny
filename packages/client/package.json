@@ -52,6 +52,7 @@
     "@tiptap/extension-hard-break": "^3.32.2",
     "@trpc/client": "11.28.0",
     "@trpc/server": "11.28.0",
+    "@vscode/vscode-languagedetection": "^1.0.23",
     "@xstate/react": "^6.0.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",

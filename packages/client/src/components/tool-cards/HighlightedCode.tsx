@@ -34,7 +34,8 @@ export function HighlightedCode({
     };
   }, [code, language]);
 
-  const pre = 'm-0 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap';
+  // Wrap between words; a word longer than the line (a path, a hash) still breaks.
+  const pre = 'm-0 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap';
   if (language && highlighted?.code === code && highlighted.language === language) {
     return (
       <pre className={cn('code-viewer hljs text-foreground', pre, className)}>

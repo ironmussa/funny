@@ -2,6 +2,7 @@ import type { LanguageFn } from 'highlight.js';
 import hljs from 'highlight.js/lib/core';
 
 import { getGpuHighlight, prepareGpuHighlight } from '@/lib/gpu-highlight';
+import { detectLanguageLabel } from '@/lib/language-detection';
 
 /**
  * Skip syntax highlighting for content exceeding this many lines.
@@ -208,14 +209,22 @@ const AUTODETECT_SUBSET = [
 ];
 
 /**
- * Detect an hljs language from a code block's content. Used when no file path
- * is available to infer the language from (e.g. Cursor's ACP `read` tool calls
- * omit the path, so the extension is unknown). Registers the bounded
- * {@link AUTODETECT_SUBSET}, then runs hljs auto-detection limited to it.
- * Returns 'plaintext' when nothing matches with enough confidence.
+ * Detect an hljs language from a text's content. Used when no file path or
+ * command tells the language (e.g. Cursor's ACP `read` tool calls omit the
+ * path; a command's output). Asks VS Code's language detection model first;
+ * only when that model cannot run here does it fall back to hljs
+ * auto-detection over the bounded {@link AUTODETECT_SUBSET}. Returns
+ * 'plaintext' when nothing matches with enough confidence.
  */
 export async function detectLanguageFromContent(content: string): Promise<string> {
   if (!content.trim()) return 'plaintext';
+  const outcome = await detectLanguageLabel(content);
+  if (outcome.kind === 'detected') return extToHljsLang(outcome.label);
+  if (outcome.kind === 'unsure') return 'plaintext';
+  return detectWithHljs(content);
+}
+
+async function detectWithHljs(content: string): Promise<string> {
   await Promise.all(AUTODETECT_SUBSET.map((l) => ensureLanguage(l)));
   const candidates = AUTODETECT_SUBSET.flatMap((language) => {
     const resolved = resolveLang(language);

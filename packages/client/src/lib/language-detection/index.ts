@@ -1,0 +1,135 @@
+/**
+ * Guesses the language of a text from its content with VS Code's language
+ * detection model, run in a Web Worker that is started on the first request.
+ */
+import { createClientLogger } from '@/lib/client-logger';
+import { trackWorker } from '@/lib/worker-diagnostics';
+
+// Vite's `?worker` query gives a default-exported worker constructor.
+/* eslint-disable import/default */
+import DetectorWorker from './detector.worker?worker';
+/* eslint-enable import/default */
+import type { DetectionCandidate, DetectionResponse } from './protocol';
+
+const log = createClientLogger('language-detection');
+
+/**
+ * The model always names some language, even for `ls` output or prose, so a
+ * guess counts only when it is confident AND clearly ahead of the runner-up.
+ * Measured on real command output: a Markdown spec gives md 0.60 (next 0.22),
+ * Python py 0.51 (next 0.04), while `ls -la` gives bat 0.42 and `git log`
+ * yaml 0.45 (next 0.33).
+ */
+const MIN_CONFIDENCE = 0.5;
+const MIN_LEAD = 0.2;
+/** Shorter texts carry too little signal (the library's own floor). */
+const MIN_CONTENT_LENGTH = 20;
+/** The start of a long text is enough to tell its language. */
+const MAX_SAMPLE_LENGTH = 10_000;
+/** The first request also downloads the model (~1 MB). */
+const REQUEST_TIMEOUT_MS = 15_000;
+const CACHE_LIMIT = 200;
+
+export type DetectionOutcome =
+  /** The model's label, a file extension such as `md`, `ts` or `sh`. */
+  | { kind: 'detected'; label: string }
+  /** The model ran and was not sure: treat the text as plain. */
+  | { kind: 'unsure' }
+  /** No model here (no Worker, or it failed to load): use another detector. */
+  | { kind: 'unavailable' };
+
+const UNSURE: DetectionOutcome = { kind: 'unsure' };
+const UNAVAILABLE: DetectionOutcome = { kind: 'unavailable' };
+
+/** The model's answer, or null when no candidate is confident and clearly first. */
+export function pickLanguageLabel(candidates: readonly DetectionCandidate[]): string | null {
+  const [first, second] = [...candidates].sort((a, b) => b.confidence - a.confidence);
+  if (!first || first.confidence < MIN_CONFIDENCE) return null;
+  if (second && first.confidence - second.confidence < MIN_LEAD) return null;
+  return first.languageId;
+}
+
+type Pending = (response: DetectionResponse | null) => void;
+
+let worker: Worker | null = null;
+let broken = false;
+let nextId = 1;
+const pending = new Map<number, Pending>();
+const cache = new Map<string, Promise<DetectionOutcome>>();
+
+function failAll(reason: string) {
+  broken = true;
+  log.warn('language detection unavailable', { reason });
+  worker?.terminate();
+  worker = null;
+  for (const settle of pending.values()) settle(null);
+  pending.clear();
+}
+
+function getWorker(): Worker | null {
+  if (broken) return null;
+  if (worker) return worker;
+  if (typeof Worker === 'undefined') {
+    broken = true;
+    return null;
+  }
+  try {
+    const created = trackWorker('language-detection', new DetectorWorker());
+    created.addEventListener('message', (event: MessageEvent<DetectionResponse>) => {
+      const settle = pending.get(event.data.id);
+      if (!settle) return;
+      pending.delete(event.data.id);
+      settle(event.data);
+    });
+    created.addEventListener('error', (event) => failAll(event.message || 'worker error'));
+    worker = created;
+    return created;
+  } catch (error) {
+    failAll(String(error));
+    return null;
+  }
+}
+
+function request(content: string): Promise<DetectionOutcome> {
+  const target = getWorker();
+  if (!target) return Promise.resolve(UNAVAILABLE);
+  const id = nextId++;
+  return new Promise<DetectionOutcome>((resolve) => {
+    const timer = setTimeout(() => {
+      if (pending.delete(id)) resolve(UNSURE);
+    }, REQUEST_TIMEOUT_MS);
+    pending.set(id, (response) => {
+      clearTimeout(timer);
+      if (!response) return resolve(UNAVAILABLE);
+      if ('error' in response) {
+        log.warn('language detection failed', { error: response.error });
+        return resolve(UNSURE);
+      }
+      const label = pickLanguageLabel(response.results);
+      resolve(label ? { kind: 'detected', label } : UNSURE);
+    });
+    try {
+      target.postMessage({ id, content });
+    } catch (error) {
+      pending.delete(id);
+      clearTimeout(timer);
+      failAll(String(error));
+      resolve(UNAVAILABLE);
+    }
+  });
+}
+
+/** Guess the language of `content`; the same text is asked of the model once. */
+export function detectLanguageLabel(content: string): Promise<DetectionOutcome> {
+  const sample = content.length > MAX_SAMPLE_LENGTH ? content.slice(0, MAX_SAMPLE_LENGTH) : content;
+  if (sample.trim().length < MIN_CONTENT_LENGTH) return Promise.resolve(UNSURE);
+  const cached = cache.get(sample);
+  if (cached) return cached;
+  const outcome = request(sample);
+  if (cache.size >= CACHE_LIMIT) {
+    const oldest = cache.keys().next();
+    if (!oldest.done) cache.delete(oldest.value);
+  }
+  cache.set(sample, outcome);
+  return outcome;
+}

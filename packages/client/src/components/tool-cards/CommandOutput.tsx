@@ -1,7 +1,8 @@
 import { Loader2 } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { detectLanguageFromContent } from '@/hooks/use-highlight';
 import { createAnsiConverter, hasAnsi } from '@/lib/ansi-to-html';
 
 import { HighlightedCode } from './HighlightedCode';
@@ -20,9 +21,30 @@ function detectOutputLang(command: string): string | null {
   if (/(^|[\s;&|])(diff|patch)(\s|$)/.test(cmd)) return 'diff';
   if (/(^|[\s;&|])jq(\s|$)/.test(cmd)) return 'json';
   const catMatch = cmd.match(
-    /(?:^|[\s;&|])(?:cat|head|tail|less|more|bat)\s+[^|;&]*?\.([a-zA-Z0-9]+)(?:\s|$|[|;&])/,
+    /(?:^|[\s;&|])(?:cat|head|tail|less|more|bat|sed|awk|nl|Get-Content|gc|type)\s+[^|;&]*?\.([a-zA-Z0-9]+)(?:\s|$|[|;&])/,
   );
   return catMatch ? catMatch[1].toLowerCase() : null;
+}
+
+/**
+ * The language of a finished output the command did not name, guessed from
+ * its content (VS Code's language detection model); null while it is being
+ * guessed or when the guess is not confident.
+ */
+function useDetectedLanguage(text: string | null): string | null {
+  const [detected, setDetected] = useState<{ text: string; language: string } | null>(null);
+  useEffect(() => {
+    if (!text) return;
+    let cancelled = false;
+    void detectLanguageFromContent(text).then((language) => {
+      if (!cancelled) setDetected({ text, language });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [text]);
+  if (!text || detected?.text !== text || detected.language === 'plaintext') return null;
+  return detected.language;
 }
 
 const SECTION_LABEL = 'text-muted-foreground mb-1 text-xs font-semibold uppercase';
@@ -66,12 +88,13 @@ function SearchResults({ blocks }: { blocks: SearchOutputBlock[] }) {
 }
 
 const OUTPUT_PRE =
-  'text-muted-foreground font-mono text-xs leading-relaxed break-all whitespace-pre-wrap';
+  'text-muted-foreground font-mono text-xs leading-relaxed break-words whitespace-pre-wrap';
 
 /**
  * A shell command highlighted as bash, and its output: ANSI colors when the
  * output has them, otherwise highlighted in the language the command implies
- * (`git diff` → diff, `cat x.ts` → typescript), otherwise plain.
+ * (`git diff` → diff, `cat x.ts` → typescript), otherwise in the language its
+ * content looks like once the command has finished, otherwise plain.
  */
 export function CommandOutput({
   command,
@@ -102,6 +125,10 @@ export function CommandOutput({
     () => (output && !colored && isSearchCommand(command) ? parseSearchOutput(output) : null),
     [command, output, colored],
   );
+  // Guess only once the output is complete: a streaming output changes every chunk.
+  const contentLang = useDetectedLanguage(
+    output && !colored && !outputLang && !searchBlocks && !running ? output : null,
+  );
 
   return (
     <div className="space-y-2 py-2">
@@ -123,7 +150,7 @@ export function CommandOutput({
             ) : (
               <HighlightedCode
                 code={output}
-                language={outputLang}
+                language={outputLang ?? contentLang}
                 className="text-muted-foreground"
               />
             )}

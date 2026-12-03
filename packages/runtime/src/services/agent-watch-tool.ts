@@ -36,6 +36,7 @@ import type {
   AgentToolContext,
   AgentToolDefinition,
 } from './agent-mcp-http.js';
+import { SECRET_TOOL_INSTRUCTIONS, secretToolDefinition } from './agent-secret-tools.js';
 import { THREAD_TOOL_INSTRUCTIONS, threadToolDefinitions } from './agent-thread-tools.js';
 import { createOrReschedule } from './agent-watcher-manager.js';
 import { WORKTREE_TOOL_INSTRUCTIONS, worktreeToolDefinition } from './agent-worktree-tool.js';
@@ -74,6 +75,7 @@ export function funnyInstructions(ctx: AgentToolContext): string {
     ctx.scheduledWakes !== false && WAKE_INSTRUCTIONS,
     CHECK_INSTRUCTIONS,
     THREAD_TOOL_INSTRUCTIONS,
+    ctx.secretRequests !== false && SECRET_TOOL_INSTRUCTIONS,
     WORKTREE_TOOL_INSTRUCTIONS,
     MERMAID_INSTRUCTIONS,
     ctx.factoryTools !== false && FACTORY_TOOL_INSTRUCTIONS,
@@ -391,6 +393,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
       },
     },
     ...threadToolDefinitions(ctx),
+    ...(ctx.secretRequests === false ? [] : [secretToolDefinition(ctx)]),
     worktreeToolDefinition(ctx),
     checkToolDefinition(threadId, userId),
     // Left out where the server would refuse them (scratch, sandbox, read-only,

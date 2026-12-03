@@ -217,6 +217,13 @@ message AutomationTrigger { string thread_id = 1; string automation_id = 2; }
 // thread's row; `target` is a thread id or a funny link, resolved on the server.
 // `chain_depth` is how many thread-to-thread hops led to the sending turn, + 1.
 message SendToThread { string thread_id = 1; string target = 2; string content = 3; uint32 chain_depth = 4; }
+// agent-secret-access: an agent asks its thread's owner for a secret through a
+// private card in the thread. The value never travels in this request; the
+// owner answers in the browser. `delivery` is `secret` or `file`.
+message SecretRequestCreate { string thread_id = 1; string name = 2; string reason = 3; string delivery = 4; }
+// The values of the thread's answered `file` secret requests, each taken once:
+// the server wipes its copy in the same write.
+message SecretFilesTake { string thread_id = 1; }
 // fork: the server copies the messages and tool calls of `source_thread_id`
 // into `thread_id` (the fork), through the turn of the user message
 // `message_id`, or through that message alone with `exclude_response`. Both
@@ -330,6 +337,8 @@ message OperationsRequest {
     SendToThread send_to_thread = 99;
     FactoryStatus factory_status = 100;
     CopyThreadMessages copy_thread_messages = 101;
+    SecretRequestCreate secret_request_create = 102;
+    SecretFilesTake secret_files_take = 103;
   }
 }
 

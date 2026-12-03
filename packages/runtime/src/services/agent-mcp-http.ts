@@ -50,6 +50,8 @@ export interface AgentToolContext {
   factoryTools?: boolean;
   /** False for a thread the server refuses the automation tools to: they are not listed. */
   automationTools?: boolean;
+  /** False while the server does not serve secret requests: `funny_request_secret` is not listed. */
+  secretRequests?: boolean;
 }
 
 // A type alias, not an interface, so it is assignable to the MCP SDK's

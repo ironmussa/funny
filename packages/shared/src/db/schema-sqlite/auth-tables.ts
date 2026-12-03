@@ -1,5 +1,5 @@
 // Re-exported from `../schema.sqlite.js`.
-import { sqliteTable, text, integer, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
 
 import { dateText } from './columns.js';
 import { projects } from './runtime-tables.js';
@@ -145,6 +145,7 @@ export const pushSubscriptions = sqliteTable('push_subscriptions', {
  * treats NULLs as distinct, which would allow duplicate shared names);
  * `scope = 'user'` rows belong to one member. `ciphertext` is keyring-encrypted.
  */
+// fallow-ignore-next-line code-duplication
 export const projectSecrets = sqliteTable(
   'project_secrets',
   {
@@ -157,9 +158,43 @@ export const projectSecrets = sqliteTable(
     name: text('name').notNull(),
     ciphertext: text('ciphertext').notNull(),
     allowInSandbox: integer('allow_in_sandbox').notNull().default(0),
+    /** One line shown in settings and in the agent's system prompt (agent-secret-access). */
+    description: text('description'),
     updatedBy: text('updated_by').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [uniqueIndex('project_secrets_scope_name').on(t.projectId, t.scope, t.userId, t.name)],
+);
+
+/**
+ * A secret an agent asked its thread's owner for (openspec
+ * `agent-secret-requests`). A stored state machine: `pending` → `saved` →
+ * `delivered` → `removed`, or `declined` / `expired` / `cancelled`.
+ * `ciphertext` holds a `file` answer (keyring-encrypted) only while `saved`.
+ */
+// fallow-ignore-next-line code-duplication
+export const secretRequests = sqliteTable(
+  'secret_requests',
+  {
+    id: text('id').primaryKey(),
+    threadId: text('thread_id').notNull(),
+    userId: text('user_id').notNull(),
+    projectId: text('project_id'),
+    name: text('name').notNull(),
+    reason: text('reason').notNull(),
+    delivery: text('delivery').notNull(),
+    state: text('state').notNull(),
+    ciphertext: text('ciphertext'),
+    shared: integer('shared').notNull().default(0),
+    allowInSandbox: integer('allow_in_sandbox').notNull().default(0),
+    expiresAt: text('expires_at').notNull(),
+    createdAt: text('created_at').notNull(),
+    answeredAt: text('answered_at'),
+    deliveredAt: text('delivered_at'),
+  },
+  (t) => [
+    index('secret_requests_thread_state').on(t.threadId, t.state),
+    index('secret_requests_user_created').on(t.userId, t.createdAt),
+  ],
 );

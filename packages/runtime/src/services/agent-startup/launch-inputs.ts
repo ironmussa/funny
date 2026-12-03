@@ -19,6 +19,7 @@ import type { AgentMcpServers } from './load-mcp-servers.js';
 import { loadProjectSecrets } from './project-secrets.js';
 import { prepareReadOnlyStart, type ReadOnlyStart } from './read-only-fetch.js';
 import type { AgentTemplateResolution } from './resolve-agent-template.js';
+import { takeSecretFiles } from './secret-files.js';
 
 export interface LaunchToolingRequest {
   threadId: string;
@@ -47,6 +48,11 @@ export interface LaunchEnvironmentRequest {
 export interface LaunchEnvironment {
   readOnly: ReadOnlyStart | null;
   secrets: SecretValue[];
+  /**
+   * Values of answered `file` secret requests written for this start
+   * (agent-secret-requests): redacted like the secrets, never in the environment.
+   */
+  secretFileValues: SecretValue[];
   baseEnv: Record<string, string> | undefined;
   factoryGit: Record<string, string> | null;
 }
@@ -70,6 +76,10 @@ export interface LaunchInputsSources {
   loadProjectSecrets: (threadId: string) => ReturnType<typeof loadProjectSecrets>;
   buildAgentEnv: typeof buildAgentEnv;
   loadFactoryGitConfig: typeof loadFactoryGitConfig;
+  takeSecretFiles: (input: {
+    threadId: string;
+    userId: string;
+  }) => ReturnType<typeof takeSecretFiles>;
 }
 
 const DEFAULT_SOURCES: LaunchInputsSources = {
@@ -80,6 +90,7 @@ const DEFAULT_SOURCES: LaunchInputsSources = {
   loadProjectSecrets: (threadId) => loadProjectSecrets(threadId),
   buildAgentEnv,
   loadFactoryGitConfig,
+  takeSecretFiles: (input) => takeSecretFiles(input),
 };
 
 export function createLaunchInputsLoader(
@@ -122,12 +133,22 @@ export function createLaunchInputsLoader(
         if (loaded.isErr()) throw new Error(loaded.error);
         secrets = loaded.value;
       }
-      const baseEnv = await sources.buildAgentEnv({ threadId, userId, provider, assetsDir });
+      let baseEnv = await sources.buildAgentEnv({ threadId, userId, provider, assetsDir });
+      // Answered `file` secret requests, written before the agent reads them. A
+      // value the server handed over and the runner could not write stops the
+      // start: the server no longer has it.
+      let secretFileValues: SecretValue[] = [];
+      if (userId && !readOnly) {
+        const taken = await sources.takeSecretFiles({ threadId, userId });
+        if (taken.isErr()) throw new Error(taken.error);
+        secretFileValues = taken.value.values;
+        baseEnv = { ...baseEnv, FUNNY_SECRET_FILES_DIR: taken.value.dir };
+      }
       // Written to disk only for a thread that gets it.
       const factoryGit = receivesFactoryGit(thread, readOnly !== null)
         ? await sources.loadFactoryGitConfig()
         : null;
-      return { readOnly, secrets, baseEnv, factoryGit };
+      return { readOnly, secrets, secretFileValues, baseEnv, factoryGit };
     },
   };
 }

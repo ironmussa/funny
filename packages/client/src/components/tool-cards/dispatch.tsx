@@ -13,6 +13,7 @@ import { parseMcpToolName } from './mcp-tool';
 import { McpToolCard } from './McpToolCard';
 import { PlanCard } from './PlanCard';
 import { ReadFileCard } from './ReadFileCard';
+import { SecretRequestCard } from './SecretRequestCard';
 import { TaskCard } from './TaskCard';
 import { ThinkCard } from './ThinkCard';
 import { WorktreeMoveCard } from './WorktreeMoveCard';
@@ -124,6 +125,21 @@ const CARD_RENDERERS = new Map<string, CardRenderer>(
   } satisfies Record<string, CardRenderer>),
 );
 
+/** The `funny` MCP tools with a card of their own, by tool name. */
+const FUNNY_TOOL_CARDS = new Map<string, CardRenderer>([
+  [
+    'funny_run_checks',
+    ({ parsed, output, displayTime }) => (
+      <CheckRunCard parsed={parsed} output={output} displayTime={displayTime} />
+    ),
+  ],
+  ['funny_request_secret', ({ output }) => <SecretRequestCard output={output} />],
+  [
+    'funny_move_to_worktree',
+    ({ output, displayTime }) => <WorktreeMoveCard output={output} displayTime={displayTime} />,
+  ],
+]);
+
 /**
  * Routes a tool call to its specialized renderer. Returns `null` when the
  * tool name doesn't match any specialized card, so the caller falls back to
@@ -135,10 +151,8 @@ const CARD_RENDERERS = new Map<string, CardRenderer>(
 export function dispatchToolCard(args: Args): ReactNode | null {
   const { name, parsed, output, onRespond, hideLabel, planText, displayTime } = args;
   const mcp = parseMcpToolName(name);
-  if (mcp?.server === 'funny' && mcp.tool === 'funny_run_checks')
-    return <CheckRunCard parsed={parsed} output={output} displayTime={displayTime} />;
-  if (mcp?.server === 'funny' && mcp.tool === 'funny_move_to_worktree')
-    return <WorktreeMoveCard output={output} displayTime={displayTime} />;
+  const funnyCard = mcp?.server === 'funny' ? FUNNY_TOOL_CARDS.get(mcp.tool) : undefined;
+  if (funnyCard) return funnyCard(args);
   if (mcp)
     return (
       <McpToolCard

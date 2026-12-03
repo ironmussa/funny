@@ -65,6 +65,7 @@ export async function withWatchMcpServer(
   const { FUNNY_MCP_SERVER } = await import('../agent-watch-tool.js');
   const { grantAgentMcpHttp } = await import('../agent-mcp-http.js');
   const { hasProjectFactory } = await import('../agent-factory-tools.js');
+  const { secretRequestsSupported } = await import('./secret-requests-support.js');
   // Asked at every start, so turning a factory on shows the tools on the next one.
   const factoryTools = canUseFactoryTools(thread) && (await hasProjectFactory(threadId));
   return {
@@ -78,6 +79,7 @@ export async function withWatchMcpServer(
       scheduledWakes: canScheduleWakes(thread),
       factoryTools,
       automationTools: canUseAutomationTools(thread),
+      secretRequests: secretRequestsSupported(),
     }),
   };
 }

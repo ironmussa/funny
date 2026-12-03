@@ -27,6 +27,7 @@ import {
   stopAllAgents,
 } from './agent-runner-control.js';
 import type { AgentMcpServers } from './agent-startup/load-mcp-servers.js';
+import { startSecretFileSweep } from './agent-startup/secret-files.js';
 import { AgentStateTracker } from './agent-state.js';
 import { IdleReaper } from './idle-reaper.js';
 import type { IThreadManager, IWSBroker } from './server-interfaces.js';
@@ -198,6 +199,9 @@ registerAgentRunnerControl({
 
 export { startAgent };
 
+// Secret files of answered requests (agent-secret-requests) live 24 hours.
+const stopSecretFileSweep = startSecretFileSweep();
+
 // ── Bridge core debug logs to Winston/OTLP ──────────────────
 setLogSink((level, namespace, message, data) => {
   log[level](message, { namespace: `core:${namespace}`, ...data });
@@ -211,6 +215,7 @@ shutdownManager.register(
     // Stop the sweep ticker so a reload doesn't leave a second one running
     // (start() also dedupes via a global handle as a backstop).
     defaultRunner.stopIdleReaper();
+    stopSecretFileSweep();
     if (mode === 'hotReload') {
       const snapshot = extractActiveAgentSnapshot();
       if (snapshot.agents.size > 0) {

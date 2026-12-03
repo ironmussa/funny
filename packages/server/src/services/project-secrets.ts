@@ -17,8 +17,10 @@ import type { ProjectSecretSummary } from '@funny/shared/contracts/project-secre
 import { errorMessage } from '@funny/shared/errors';
 import {
   SECRET_MAX_PER_SCOPE,
+  secretDescriptionMessage,
   secretNameMessage,
   secretValueMessage,
+  validateSecretDescription,
   validateSecretName,
   validateSecretValue,
   type ProjectSecretScope,
@@ -55,6 +57,8 @@ export interface SetProjectSecret {
   /** Left out to keep the stored value (only for a secret that exists). */
   value?: string;
   allowInSandbox: boolean;
+  /** Left out keeps the stored description; `''` clears it. */
+  description?: string;
 }
 
 export interface ProjectSecretsDeps {
@@ -81,14 +85,18 @@ const accessErrors = (forbidden: string): ProjectAccessErrors<ProjectSecretError
 
 const invalid = (message: string): ProjectSecretError => ({ kind: 'invalid', message });
 
-const toSummary = (row: Row): ProjectSecretSummary => ({
-  id: row.id,
-  name: row.name,
-  scope: row.scope === 'user' ? 'user' : 'project',
-  allowInSandbox: row.allowInSandbox === 1,
-  updatedBy: row.updatedBy,
-  updatedAt: row.updatedAt,
-});
+function toSummary(row: Row): ProjectSecretSummary {
+  const summary: ProjectSecretSummary = {
+    id: row.id,
+    name: row.name,
+    scope: row.scope === 'user' ? 'user' : 'project',
+    allowInSandbox: row.allowInSandbox === 1,
+    updatedBy: row.updatedBy,
+    updatedAt: row.updatedAt,
+  };
+  if (row.description) summary.description = row.description;
+  return summary;
+}
 
 /** Shared rows carry `user_id = ''`, so the unique index also covers them. */
 const ownerOf = (scope: ProjectSecretScope, userId: string) => (scope === 'user' ? userId : '');
@@ -124,6 +132,38 @@ const writeAccess = (scope: ProjectSecretScope) =>
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
+/** The row a save writes: a new one, or `existing` with its changes. */
+function rowToSave(
+  deps: Pick<ProjectSecretsDeps, 'now' | 'newId'>,
+  userId: string,
+  input: SetProjectSecret,
+  existing: Row | undefined,
+  ciphertext: string,
+): Row {
+  const now = deps.now().toISOString();
+  const description =
+    input.description === undefined
+      ? (existing?.description ?? null)
+      : input.description.trim() || null;
+  const changes = {
+    ciphertext,
+    allowInSandbox: input.allowInSandbox ? 1 : 0,
+    description,
+    updatedBy: userId,
+  };
+  if (existing) return { ...existing, ...changes, updatedAt: now };
+  return {
+    id: deps.newId(),
+    projectId: input.projectId,
+    scope: input.scope,
+    userId: ownerOf(input.scope, userId),
+    name: input.name,
+    ...changes,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
 export function createProjectSecretsService(overrides: Partial<ProjectSecretsDeps> = {}) {
   const deps: ProjectSecretsDeps = {
     newId: () => crypto.randomUUID(),
@@ -143,29 +183,11 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
       const valueProblem = validateSecretValue(input.value);
       if (valueProblem) return invalid(secretValueMessage(valueProblem));
     }
+    if (input.description !== undefined) {
+      const descriptionProblem = validateSecretDescription(input.description);
+      if (descriptionProblem) return invalid(secretDescriptionMessage(descriptionProblem));
+    }
     return null;
-  }
-
-  /** The row a save writes: a new one, or `existing` with its changes. */
-  function rowToSave(
-    userId: string,
-    input: SetProjectSecret,
-    existing: Row | undefined,
-    ciphertext: string,
-  ): Row {
-    const now = deps.now().toISOString();
-    const changes = { ciphertext, allowInSandbox: input.allowInSandbox ? 1 : 0, updatedBy: userId };
-    if (existing) return { ...existing, ...changes, updatedAt: now };
-    return {
-      id: deps.newId(),
-      projectId: input.projectId,
-      scope: input.scope,
-      userId: ownerOf(input.scope, userId),
-      name: input.name,
-      ...changes,
-      createdAt: now,
-      updatedAt: now,
-    };
   }
 
   /** Insert, or on conflict change the sandbox setting and (when given) the value. */
@@ -175,7 +197,7 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
     if (ciphertext === undefined) {
       return errAsync<Row, ProjectSecretError>(invalid('A new secret needs a value.'));
     }
-    const row = rowToSave(userId, input, existing, ciphertext);
+    const row = rowToSave(deps, userId, input, existing, ciphertext);
     return ResultAsync.fromPromise(
       db
         .insert(projectSecrets)
@@ -189,6 +211,7 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
           ],
           set: {
             allowInSandbox: row.allowInSandbox,
+            description: row.description,
             updatedBy: row.updatedBy,
             updatedAt: row.updatedAt,
             ...(input.value !== undefined && { ciphertext }),
@@ -210,7 +233,9 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
           message: `The project secret ${row.name} cannot be decrypted. Save it again or delete it in the project settings.`,
         });
       }
-      values.push({ name: row.name, value });
+      const delivered: SecretValue = { name: row.name, value };
+      if (row.description) delivered.description = row.description;
+      values.push(delivered);
     }
     return okAsync(values);
   }

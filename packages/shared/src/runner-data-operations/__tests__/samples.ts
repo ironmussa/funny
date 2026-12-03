@@ -1814,4 +1814,32 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:secret_request_create': {
+    kind: 'secretRequestCreate',
+    cases: [
+      {
+        body: { threadId: 't1', name: 'STRIPE_KEY', reason: 'billing tests', delivery: 'file' },
+        value: { threadId: 't1', name: 'STRIPE_KEY', reason: 'billing tests', delivery: 'file' },
+        received: { threadId: 't1', name: 'STRIPE_KEY', reason: 'billing tests', delivery: 'file' },
+        request: {
+          type: 'data:secret_request_create',
+          threadId: 't1',
+          name: 'STRIPE_KEY',
+          reason: 'billing tests',
+          delivery: 'file',
+        },
+      },
+    ],
+  },
+  'data:secret_files_take': {
+    kind: 'secretFilesTake',
+    cases: [
+      {
+        body: { threadId: 't1' },
+        value: { threadId: 't1' },
+        received: { threadId: 't1' },
+        request: { type: 'data:secret_files_take', threadId: 't1' },
+      },
+    ],
+  },
 };

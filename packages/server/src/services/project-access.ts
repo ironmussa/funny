@@ -39,3 +39,16 @@ export function requireProjectAccess<E>(
     return errAsync<void, E>(refused.status === 404 ? errors.notFound() : errors.forbidden());
   });
 }
+
+/** Whether `userId` holds `capability` on `projectId` (false on a storage failure). */
+export async function projectAccessAllows(
+  userId: string,
+  projectId: string,
+  capability: Capability,
+): Promise<boolean> {
+  try {
+    return (await decideProjectAccess(projectRole, capability, projectId, userId)) === null;
+  } catch {
+    return false;
+  }
+}

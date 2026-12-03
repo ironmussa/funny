@@ -17,6 +17,7 @@ import type {
 const noEnvironment: LaunchEnvironment = {
   readOnly: null,
   secrets: [],
+  secretFileValues: [],
   baseEnv: undefined,
   factoryGit: null,
 };
@@ -523,6 +524,7 @@ describe('AgentLifecycleManager', () => {
       mocks.launchInputs.loadEnvironment.mockResolvedValue({
         readOnly: null,
         secrets: [{ name: 'DATABASE_URL', value: 'postgres://project' }],
+        secretFileValues: [],
         baseEnv: { GIT_AUTHOR_NAME: 'Ada' },
         factoryGit: null,
       });
@@ -548,6 +550,36 @@ describe('AgentLifecycleManager', () => {
       expect(call.mcpServers).toEqual(FUNNY_MCP);
       expect(call.permissionRuleLookup).toBeDefined();
       expect(call.bypassExecutor).toBeDefined();
+    });
+
+    // agent-secret-access: a follow-up is a new start, so a secret saved from a
+    // secret request card reaches the agent's environment and system prompt.
+    test('every start loads the secrets again: the next one sees a secret saved meanwhile', async () => {
+      seedProjectThread();
+      const environment = (secrets: { name: string; value: string; description?: string }[]) => ({
+        readOnly: null,
+        secrets,
+        secretFileValues: [],
+        baseEnv: undefined,
+        factoryGit: null,
+      });
+      mocks.launchInputs.loadEnvironment
+        .mockResolvedValueOnce(environment([]))
+        .mockResolvedValueOnce(
+          environment([{ name: 'STRIPE_KEY', value: 'sk_test_123456', description: 'Billing' }]),
+        );
+      const manager = createManager();
+
+      await manager.startAgent('thread-1', 'hello', '/tmp/repo');
+      expect(lastStartAgentCall().env?.STRIPE_KEY).toBeUndefined();
+      expect(lastStartAgentCall().systemPrefix ?? '').not.toContain('STRIPE_KEY');
+
+      await manager.startAgent('thread-1', 'the secret was saved', '/tmp/repo');
+      const call = lastStartAgentCall();
+      expect(mocks.launchInputs.loadEnvironment).toHaveBeenCalledTimes(2);
+      expect(call.env?.STRIPE_KEY).toBe('sk_test_123456');
+      expect(call.systemPrefix).toContain('- STRIPE_KEY: Billing');
+      expect(call.systemPrefix).not.toContain('sk_test_123456');
     });
 
     test('a thread with no user gets no permission-rule lookup', async () => {

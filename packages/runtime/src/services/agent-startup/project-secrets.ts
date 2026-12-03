@@ -42,6 +42,14 @@ function isSecretValue(value: unknown): value is SecretValue {
   );
 }
 
+/** A delivered secret as the start keeps it: a description only when it is text. */
+function toDeliveredSecret({ name, value, description }: SecretValue): SecretValue {
+  const secret: SecretValue = { name, value };
+  // Shown in the system prompt, so only a string is kept.
+  if (isString(description) && description) secret.description = description;
+  return secret;
+}
+
 /** The thread's project secrets, or the reason they could not be read. */
 export async function loadProjectSecrets(
   threadId: string,
@@ -64,7 +72,9 @@ export async function loadProjectSecrets(
   if (reply?.error) {
     return err(reply.message ?? `Could not read the project secrets (${reply.error})`);
   }
-  const secrets = Array.isArray(reply?.secrets) ? reply.secrets.filter(isSecretValue) : [];
+  const secrets = Array.isArray(reply?.secrets)
+    ? reply.secrets.filter(isSecretValue).map(toDeliveredSecret)
+    : [];
   if (secrets.length > 0) {
     log.info('Project secrets loaded for agent start', {
       namespace: 'project-secrets',

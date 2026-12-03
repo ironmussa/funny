@@ -36,6 +36,7 @@ import {
   recordActivity as defaultRecordActivity,
   trackActivity as defaultTrackActivity,
 } from './activity-tracker.js';
+import { removeThreadSecretFiles } from './agent-startup/secret-files.js';
 import { stopCommandsByCwd } from './command-runner.js';
 import { removeThreadCheckpoints } from './git-checkpoints.js';
 import { projectSearchRegistry } from './project-search-registry.js';
@@ -74,6 +75,8 @@ export interface WorkspaceCleanupDeps {
   pathExists: (path: string) => boolean;
   /** Drops a thread's rewind checkpoints from the project repository. */
   removeThreadCheckpoints: (projectPath: string, threadId: string) => Promise<number>;
+  /** Removes a thread's secret files (agent-secret-requests). */
+  removeThreadSecretFiles: (userId: string, threadId: string) => Promise<void>;
   trackActivity: typeof defaultTrackActivity;
   recordActivity: typeof defaultRecordActivity;
 }
@@ -109,6 +112,7 @@ const defaultDeps: WorkspaceCleanupDeps = {
   removeDirectory: (dir) => rm(dir, { recursive: true, force: true }),
   pathExists: existsSync,
   removeThreadCheckpoints,
+  removeThreadSecretFiles: (userId, threadId) => removeThreadSecretFiles(userId, threadId),
   trackActivity: defaultTrackActivity,
   recordActivity: defaultRecordActivity,
 };
@@ -143,6 +147,18 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
   }
 
   /** A thread's rewind checkpoints go with its workspace (track-pipeline-runs, D3). */
+  /** A thread's secret files go with its workspace; the 24-hour sweep is the fallback. */
+  async function dropThreadSecretFiles(userId: string, threadId?: string | null): Promise<void> {
+    if (!threadId) return;
+    await deps.removeThreadSecretFiles(userId, threadId).catch((error) =>
+      log.warn('Failed to remove thread secret files', {
+        namespace: 'workspace-cleanup',
+        threadId,
+        error: messageOf(error),
+      }),
+    );
+  }
+
   async function dropThreadCheckpoints(request: WorkspaceCleanupRequest): Promise<void> {
     if (!request.threadId) return;
     await deps.removeThreadCheckpoints(request.projectPath, request.threadId).catch((error) =>
@@ -230,6 +246,7 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
           else note({ effect: 'branch-deleted', target: branch });
         }
         await dropThreadCheckpoints(request);
+        await dropThreadSecretFiles(request.userId, request.threadId);
         const failure = worktreeError ?? branchError;
         return failure ? err(failure) : ok({ effects });
       },
@@ -295,6 +312,7 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
       async (activity): Promise<Result<CleanupOutcome, DomainError>> => {
         const effects: ActivityEffect[] = [];
         await stopProcessesUnder(request.scratchPath, effects);
+        await dropThreadSecretFiles(request.userId, request.threadId);
         try {
           await deps.removeDirectory(request.scratchPath);
         } catch (error) {

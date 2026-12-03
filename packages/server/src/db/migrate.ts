@@ -2903,6 +2903,43 @@ const migrations: Migration[] = [
       await makeThreadsProjectIdNullable();
     },
   },
+  {
+    // Openspec agent-secret-access: a project secret's description, shown to
+    // the agent with its name, and the secrets an agent asks its owner for
+    // through a private card. `ciphertext` holds a `file` answer only until
+    // the runner takes it.
+    name: '157_agent_secret_access',
+    async up() {
+      await ctx().addColumn('project_secrets', 'description', 'TEXT');
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS secret_requests (
+          id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          user_id TEXT NOT NULL,
+          project_id TEXT,
+          name TEXT NOT NULL,
+          reason TEXT NOT NULL,
+          delivery TEXT NOT NULL,
+          state TEXT NOT NULL,
+          ciphertext TEXT,
+          shared INTEGER NOT NULL DEFAULT 0,
+          allow_in_sandbox INTEGER NOT NULL DEFAULT 0,
+          expires_at TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          answered_at TEXT,
+          delivered_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS secret_requests_thread_state
+        ON secret_requests (thread_id, state)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS secret_requests_user_created
+        ON secret_requests (user_id, created_at)
+      `);
+    },
+  },
 ];
 
 /**

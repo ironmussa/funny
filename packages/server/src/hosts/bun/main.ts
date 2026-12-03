@@ -208,11 +208,15 @@ export async function startBunServer(opts: BunHostOptions) {
   // automation owner's runner (services/automation-scheduler.ts). Started only
   // after the exclusive bind above, so this process is the port's only owner.
   const automationScheduler = await import('../../services/automation-scheduler.js');
+  // Expires unanswered secret requests (agent-secret-requests).
+  let secretRequestExpiry: { stop(): void } | null = null;
   if (runnerTransport) {
     const ports = { requests: runnerTransport.requests, presence: runnerTransport.presence };
     await automationScheduler.startAutomationScheduler({ ports });
     const { configureThreadMessages } = await import('../../services/thread-messages/index.js');
     configureThreadMessages({ ports, browserEvents });
+    const { startSecretRequests } = await import('../../services/secret-requests/index.js');
+    secretRequestExpiry = startSecretRequests({ ports });
     await startIssueFactory(ports, browserEvents);
   }
 
@@ -315,6 +319,7 @@ export async function startBunServer(opts: BunHostOptions) {
 
     // Stop runner status monitor
     runnerStatusMonitor?.stop();
+    secretRequestExpiry?.stop();
     await runnerStatusMonitor?.done;
 
     // Force exit after 5 seconds if graceful shutdown hangs

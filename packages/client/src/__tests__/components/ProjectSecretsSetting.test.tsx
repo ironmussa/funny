@@ -100,8 +100,32 @@ describe('ProjectSecretsSetting', () => {
       name: 'API_KEY',
       value: VALUE,
       allowInSandbox: true,
+      description: '',
     });
     expect(document.body.innerHTML).not.toContain(VALUE);
+  });
+
+  test('sends the description the agent will see beside the name', async () => {
+    render(<ProjectSecretsSetting projectId="p1" />);
+    fireEvent.click(screen.getByTestId('settings-secret-add-user'));
+    type('settings-secret-name', 'API_KEY');
+    type('settings-secret-value', VALUE);
+    type('settings-secret-description', '  Stripe test key  ');
+    fireEvent.click(screen.getByTestId('settings-secret-save'));
+
+    await waitFor(() => expect(mocks.set).toHaveBeenCalled());
+    expect(mocks.set.mock.calls[0][0]).toMatchObject({ description: 'Stripe test key' });
+  });
+
+  // A one-line input drops line breaks itself; the server refuses them too.
+  test('a description longer than the limit cannot be saved', () => {
+    render(<ProjectSecretsSetting projectId="p1" />);
+    fireEvent.click(screen.getByTestId('settings-secret-add-user'));
+    type('settings-secret-name', 'API_KEY');
+    type('settings-secret-value', VALUE);
+    type('settings-secret-description', 'x'.repeat(301));
+    expect(screen.getByTestId('settings-secret-description-error')).toBeTruthy();
+    expect(screen.getByTestId('settings-secret-save')).toBeDisabled();
   });
 
   test('a reserved name shows the inline error and cannot be saved', () => {
@@ -141,6 +165,7 @@ describe('ProjectSecretsSetting', () => {
       scope: 'project',
       name: 'API_KEY',
       allowInSandbox: true,
+      description: '',
     });
   });
 

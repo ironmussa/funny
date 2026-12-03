@@ -1,3 +1,5 @@
+import { secretNamesPromptBlock, type SecretValue } from '@funny/shared/project-secrets';
+
 /** Wrap project-level instructions in the tag block the agent recognizes. */
 export function projectInstructionsBlock(projectSystemPrompt: string): string {
   return `[PROJECT INSTRUCTIONS]\n${projectSystemPrompt}\n[/PROJECT INSTRUCTIONS]`;
@@ -17,8 +19,10 @@ export function buildSystemPrefix(parts: {
   projectSystemPrompt?: string | null;
   assetsDir?: string;
   resumePrefix?: string | null;
+  /** The project secrets this start delivers: their names (never values) are listed. */
+  secrets?: readonly Pick<SecretValue, 'name' | 'description'>[];
 }): string | undefined {
-  const { templateSystemPrompt, projectSystemPrompt, assetsDir, resumePrefix } = parts;
+  const { templateSystemPrompt, projectSystemPrompt, assetsDir, resumePrefix, secrets } = parts;
   return (
     [
       templateSystemPrompt
@@ -26,6 +30,7 @@ export function buildSystemPrefix(parts: {
         : undefined,
       projectSystemPrompt ? projectInstructionsBlock(projectSystemPrompt) : undefined,
       assetsDir ? assetsBlock(assetsDir) : undefined,
+      secrets ? secretNamesPromptBlock(secrets) : undefined,
       resumePrefix,
     ]
       .filter(Boolean)

@@ -2351,7 +2351,10 @@
     "valueProblem": {
       "empty": "A secret needs a value.",
       "too-large": "A secret value has at most 32 KiB."
-    }
+    },
+    "descriptionLabel": "Description (optional)",
+    "descriptionPlaceholder": "What it is and when to use it, e.g. Stripe test key for the billing tests",
+    "descriptionHelp": "Agents see the name and this description, never the value."
   },
   "activity": {
     "title": "Activity",
@@ -2755,5 +2758,28 @@
     "send": "Send to the agent",
     "sendAgain": "Send again",
     "directMenu": "Take messages from other threads directly"
+  },
+  "secretRequest": {
+    "title": "The agent asks for",
+    "asking": "Asking for a secret…",
+    "refused": "Secret request refused",
+    "unreadable": "This secret request could not be read.",
+    "loading": "Loading the secret request…",
+    "pendingOwner": "The agent waits for your answer.",
+    "pendingOther": "Waiting for the thread owner's answer.",
+    "doneFile": "Answered: the agent reads it from a file for 24 hours.",
+    "doneSecret": "Answered: saved as a project secret.",
+    "declined": "Declined.",
+    "expired": "Expired without an answer.",
+    "cancelled": "Cancelled.",
+    "valueLabel": "Value of {{name}}",
+    "valuePlaceholder": "Paste the value",
+    "shared": "Share with the project (every member with edit access)",
+    "sandbox": "Available in sandboxes",
+    "replaces": "You already have a personal secret named {{name}}: saving replaces its value.",
+    "fileHelp": "It never appears in the chat. The agent reads it from a private file for 24 hours, and can see what its commands print.",
+    "secretHelp": "It never appears in the chat. The agent gets it as an environment variable, and can see what its commands print.",
+    "decline": "Decline",
+    "save": "Save securely"
   }
 }

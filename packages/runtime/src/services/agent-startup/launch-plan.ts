@@ -157,9 +157,9 @@ export interface PlannedEnv {
 
 /** The prompt and system prefix the agent gets. */
 export function planSession(
-  inputs: Pick<LaunchInputs, 'session' | 'thread' | 'tooling' | 'assetsDir'>,
+  inputs: Pick<LaunchInputs, 'session' | 'thread' | 'tooling' | 'assetsDir' | 'secrets'>,
 ): PlannedSession {
-  const { session, thread, tooling, assetsDir } = inputs;
+  const { session, thread, tooling, assetsDir, secrets } = inputs;
   // The project instructions go in the first prompt only; a resumed session already has them.
   const prompt =
     session.projectSystemPrompt && !session.sessionId
@@ -171,6 +171,9 @@ export function planSession(
     projectSystemPrompt: session.projectSystemPrompt,
     assetsDir,
     resumePrefix: session.resumePrefix,
+    // The same list `composeAgentEnv` puts in the environment, so the prompt
+    // never names a variable the agent lacks.
+    secrets,
   });
   return { prompt, sessionId: session.sessionId, systemPrefix };
 }

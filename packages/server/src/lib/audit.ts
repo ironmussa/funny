@@ -95,6 +95,14 @@ type AuditAction =
   | 'secret.delivered'
   /** A runner asked for a thread's project secrets and was refused. */
   | 'secret.delivery_refused'
+  /** An agent asked its thread's owner for a secret (agent-secret-requests). Never carries a value. */
+  | 'secret_request.created'
+  | 'secret_request.answered'
+  | 'secret_request.declined'
+  | 'secret_request.expired'
+  /** An answered `file` request's value was handed to the thread's runner. */
+  | 'secret_request.delivered'
+  | 'secret_request.refused'
   /** ADMIN_PASSWORD env failed the password policy on first-run bootstrap. */
   | 'auth.weak_admin_password_rejected';
 

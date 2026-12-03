@@ -2310,7 +2310,10 @@
     "valueProblem": {
       "empty": "Um segredo precisa de um valor.",
       "too-large": "O valor de um segredo tem no máximo 32 KiB."
-    }
+    },
+    "descriptionLabel": "Descrição (opcional)",
+    "descriptionPlaceholder": "O que é e quando usar, p. ex. chave de teste do Stripe para os testes de cobrança",
+    "descriptionHelp": "Os agentes veem o nome e esta descrição, nunca o valor."
   },
   "activity": {
     "title": "Atividade",
@@ -2714,5 +2717,28 @@
     "send": "Enviar ao agente",
     "sendAgain": "Enviar de novo",
     "directMenu": "Receber mensagens de outras threads diretamente"
+  },
+  "secretRequest": {
+    "title": "O agente pede",
+    "asking": "Pedindo um segredo…",
+    "refused": "Pedido de segredo recusado",
+    "unreadable": "Não foi possível ler este pedido de segredo.",
+    "loading": "Carregando o pedido de segredo…",
+    "pendingOwner": "O agente aguarda sua resposta.",
+    "pendingOther": "Aguardando a resposta do dono do thread.",
+    "doneFile": "Respondido: o agente lê de um arquivo por 24 horas.",
+    "doneSecret": "Respondido: salvo como segredo do projeto.",
+    "declined": "Recusado.",
+    "expired": "Expirou sem resposta.",
+    "cancelled": "Cancelado.",
+    "valueLabel": "Valor de {{name}}",
+    "valuePlaceholder": "Cole o valor",
+    "shared": "Compartilhar com o projeto (todos os membros com acesso de edição)",
+    "sandbox": "Disponível em sandboxes",
+    "replaces": "Você já tem um segredo pessoal chamado {{name}}: salvar substitui o valor.",
+    "fileHelp": "Nunca aparece no chat. O agente lê de um arquivo privado por 24 horas, e pode ver o que seus comandos imprimem.",
+    "secretHelp": "Nunca aparece no chat. O agente recebe como variável de ambiente, e pode ver o que seus comandos imprimem.",
+    "decline": "Recusar",
+    "save": "Salvar com segurança"
   }
 }

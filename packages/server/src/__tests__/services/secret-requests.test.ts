@@ -1,0 +1,328 @@
+/**
+ * Secret requests (openspec agent-secret-requests): who may ask and answer,
+ * the two deliveries, the state machine's compare-and-set writes, limits,
+ * expiry, and that no value reaches a follow-up, a view or an audit entry.
+ * Real migrated in-memory SQLite, fake keyring, recorded follow-ups.
+ */
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
+
+import {
+  SECRET_REQUEST_MAX_PENDING_PER_THREAD,
+  SECRET_REQUEST_TTL_MS,
+} from '@funny/shared/contracts/secret-requests';
+import { eq } from 'drizzle-orm';
+
+import { projectSecrets, secretRequests } from '../../db/schema.js';
+import { log } from '../../lib/logger.js';
+import { createProjectSecretsService } from '../../services/project-secrets.js';
+import { nextSecretRequestState } from '../../services/secret-requests/machine.js';
+import {
+  createSecretRequestsService,
+  outcomeFollowUp,
+} from '../../services/secret-requests/service.js';
+import { createTestDb, seedProject, seedProjectMember, seedThread } from '../helpers/test-db.js';
+
+const VALUE = 'sk_live_super_secret_value';
+
+let testDb: ReturnType<typeof createTestDb>;
+let ids = 0;
+let now = new Date('2026-12-03T10:00:00.000Z');
+let sandboxRunners: Record<string, string> = {};
+let followUps: { ownerId: string; threadId: string; content: string }[] = [];
+
+const fakeCrypto = {
+  encrypt: (plain: string) => `enc:${[...plain].reverse().join('')}`,
+  decrypt: (stored: string) =>
+    stored.startsWith('enc:') ? [...stored.slice(4)].reverse().join('') : null,
+  isEncryptedWithActiveKey: () => true,
+};
+
+function service() {
+  const secrets = createProjectSecretsService({
+    newId: () => `ps${++ids}`,
+    now: () => now,
+    crypto: fakeCrypto,
+    sandboxThreadOfRunner: async (runnerId) => sandboxRunners[runnerId] ?? null,
+  });
+  return createSecretRequestsService({
+    db: testDb.db,
+    newId: () => `req${++ids}`,
+    now: () => now,
+    crypto: fakeCrypto,
+    sandboxThreadOfRunner: async (runnerId) => sandboxRunners[runnerId] ?? null,
+    setProjectSecret: (userId, input) => secrets.set(userId, input),
+    canManageProject: async (userId) => userId === 'alice',
+    postFollowUp: async (ownerId, threadId, content) => {
+      followUps.push({ ownerId, threadId, content });
+    },
+  });
+}
+
+/** Lets the fire-and-forget follow-ups settle. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const ask = (
+  svc: ReturnType<typeof service>,
+  overrides: Partial<Parameters<ReturnType<typeof service>['create']>[0]> = {},
+) =>
+  svc.create({
+    threadId: 't1',
+    runnerId: 'runner-alice',
+    runnerOwnerId: 'alice',
+    name: 'STRIPE_KEY',
+    reason: 'Run the billing integration tests',
+    delivery: 'secret',
+    ...overrides,
+  });
+
+beforeEach(async () => {
+  testDb = createTestDb();
+  ids = 0;
+  now = new Date('2026-12-03T10:00:00.000Z');
+  sandboxRunners = {};
+  followUps = [];
+  const { setConnection } = await import('../../db/index.js');
+  setConnection({
+    db: testDb.db,
+    schema: testDb.schema,
+    sqlite: testDb.sqlite,
+    mode: 'sqlite',
+    close: async () => testDb.sqlite.close(),
+  });
+  seedProject(testDb.db, { id: 'p1', userId: 'alice' });
+  seedProjectMember(testDb.db, { projectId: 'p1', userId: 'carol', role: 'member' });
+  seedThread(testDb.db, { id: 't1', projectId: 'p1', userId: 'alice' });
+  seedThread(testDb.db, { id: 'scratch', projectId: null, userId: 'alice', isScratch: 1 });
+});
+
+describe('the state machine', () => {
+  test('allows only its declared transitions', () => {
+    expect(nextSecretRequestState('pending', 'answer')).toBe('saved');
+    expect(nextSecretRequestState('saved', 'deliver')).toBe('delivered');
+    expect(nextSecretRequestState('pending', 'decline')).toBe('declined');
+    expect(nextSecretRequestState('saved', 'cancel')).toBe('cancelled');
+    expect(nextSecretRequestState('declined', 'answer')).toBeNull();
+    expect(nextSecretRequestState('expired', 'answer')).toBeNull();
+    expect(nextSecretRequestState('delivered', 'decline')).toBeNull();
+  });
+});
+
+describe('asking', () => {
+  test("the owner's runner creates a pending request", async () => {
+    const row = (await ask(service()))._unsafeUnwrap();
+    expect(row).toMatchObject({ state: 'pending', name: 'STRIPE_KEY', userId: 'alice' });
+    expect(row.expiresAt).toBe(new Date(now.getTime() + SECRET_REQUEST_TTL_MS).toISOString());
+  });
+
+  test("another user's runner is refused", async () => {
+    const error = (
+      await ask(service(), { runnerId: 'runner-carol', runnerOwnerId: 'carol' })
+    )._unsafeUnwrapErr();
+    expect(error.kind).toBe('refused');
+  });
+
+  test('a sandbox runner may ask only for its own thread', async () => {
+    sandboxRunners['sbx'] = 'other-thread';
+    const error = (
+      await ask(service(), { runnerId: 'sbx', runnerOwnerId: 'alice' })
+    )._unsafeUnwrapErr();
+    expect(error.kind).toBe('refused');
+  });
+
+  test('a reserved name is refused', async () => {
+    const error = (await ask(service(), { name: 'GH_TOKEN' }))._unsafeUnwrapErr();
+    expect(error.kind).toBe('invalid');
+  });
+
+  test('a scratch thread must use file delivery', async () => {
+    const svc = service();
+    expect(
+      (await ask(svc, { threadId: 'scratch', delivery: 'secret' }))._unsafeUnwrapErr().kind,
+    ).toBe('invalid');
+    expect((await ask(svc, { threadId: 'scratch', delivery: 'file' })).isOk()).toBe(true);
+  });
+
+  test('a read-only thread is refused', async () => {
+    seedThread(testDb.db, { id: 'ro', projectId: 'p1', userId: 'alice', readOnly: 1 });
+    expect((await ask(service(), { threadId: 'ro' }))._unsafeUnwrapErr().kind).toBe('refused');
+  });
+
+  test('a thread holds at most a few pending requests', async () => {
+    const svc = service();
+    for (let i = 0; i < SECRET_REQUEST_MAX_PENDING_PER_THREAD; i++) {
+      expect((await ask(svc, { name: `KEY_${i}` })).isOk()).toBe(true);
+    }
+    expect((await ask(svc, { name: 'ONE_MORE' }))._unsafeUnwrapErr().kind).toBe('limited');
+  });
+});
+
+describe('answering', () => {
+  test('a `secret` answer becomes the owner personal secret, described by the reason', async () => {
+    const svc = service();
+    const row = (await ask(svc))._unsafeUnwrap();
+    const view = (
+      await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE })
+    )._unsafeUnwrap();
+    await settle();
+
+    expect(view.state).toBe('delivered');
+    const [secret] = testDb.db.select().from(projectSecrets).all();
+    expect(secret).toMatchObject({
+      name: 'STRIPE_KEY',
+      scope: 'user',
+      userId: 'alice',
+      description: 'Run the billing integration tests',
+    });
+    expect(secret.ciphertext).not.toContain(VALUE);
+    const [request] = testDb.db.select().from(secretRequests).all();
+    expect(request.ciphertext).toBeNull();
+    expect(followUps).toHaveLength(1);
+    expect(followUps[0].content).toContain('$STRIPE_KEY');
+    expect(followUps[0].content).not.toContain(VALUE);
+    expect(JSON.stringify(view)).not.toContain(VALUE);
+  });
+
+  test('a `file` answer is kept encrypted until the runner takes it, once', async () => {
+    const svc = service();
+    const row = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE });
+    await settle();
+
+    const [saved] = testDb.db.select().from(secretRequests).all();
+    expect(saved.state).toBe('saved');
+    expect(saved.ciphertext).not.toContain(VALUE);
+    expect(followUps[0].content).toContain(`$FUNNY_SECRET_FILES_DIR/${row.id}`);
+    expect(followUps[0].content).not.toContain(VALUE);
+
+    const taken = (
+      await svc.takeFiles({ threadId: 't1', runnerId: 'runner-alice', runnerOwnerId: 'alice' })
+    )._unsafeUnwrap();
+    expect(taken).toEqual([{ requestId: row.id, name: 'STRIPE_KEY', value: VALUE }]);
+    const [delivered] = testDb.db.select().from(secretRequests).all();
+    expect(delivered.state).toBe('delivered');
+    expect(delivered.ciphertext).toBeNull();
+
+    const again = (
+      await svc.takeFiles({ threadId: 't1', runnerId: 'runner-alice', runnerOwnerId: 'alice' })
+    )._unsafeUnwrap();
+    expect(again).toEqual([]);
+  });
+
+  test("another user's runner cannot take a file value", async () => {
+    const svc = service();
+    const row = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE });
+    const error = (
+      await svc.takeFiles({ threadId: 't1', runnerId: 'runner-carol', runnerOwnerId: 'carol' })
+    )._unsafeUnwrapErr();
+    expect(error.kind).toBe('refused');
+  });
+
+  test('only the thread owner answers', async () => {
+    const svc = service();
+    const row = (await ask(svc))._unsafeUnwrap();
+    const error = (
+      await svc.answer('carol', { threadId: 't1', requestId: row.id, value: VALUE })
+    )._unsafeUnwrapErr();
+    expect(error.kind).toBe('not-found');
+    expect(testDb.db.select().from(projectSecrets).all()).toHaveLength(0);
+  });
+
+  test('two answers at once store exactly one', async () => {
+    const svc = service();
+    const row = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    const [a, b] = await Promise.all([
+      svc.answer('alice', { threadId: 't1', requestId: row.id, value: 'first-value-1' }),
+      svc.answer('alice', { threadId: 't1', requestId: row.id, value: 'second-value' }),
+    ]);
+    expect([a.isOk(), b.isOk()].filter(Boolean)).toHaveLength(1);
+    expect((a.isErr() ? a : b)._unsafeUnwrapErr().kind).toBe('conflict');
+  });
+
+  test('a shared answer needs `manage`: a refused save reopens the request', async () => {
+    seedThread(testDb.db, { id: 't-carol', projectId: 'p1', userId: 'carol' });
+    const svc = service();
+    const row = (
+      await ask(svc, { threadId: 't-carol', runnerId: 'runner-carol', runnerOwnerId: 'carol' })
+    )._unsafeUnwrap();
+    const error = (
+      await svc.answer('carol', {
+        threadId: 't-carol',
+        requestId: row.id,
+        value: VALUE,
+        shared: true,
+      })
+    )._unsafeUnwrapErr();
+    expect(error.kind).toBe('forbidden');
+    const [request] = testDb.db
+      .select()
+      .from(secretRequests)
+      .where(eq(secretRequests.id, row.id))
+      .all();
+    expect(request.state).toBe('pending');
+  });
+
+  test('declining tells the agent not to ask in the chat', async () => {
+    const svc = service();
+    const row = (await ask(svc))._unsafeUnwrap();
+    expect((await svc.decline('alice', 't1', row.id))._unsafeUnwrap().state).toBe('declined');
+    await settle();
+    expect(followUps[0].content).toContain('Do not ask for it in the chat');
+    expect(
+      (await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE })).isErr(),
+    ).toBe(true);
+  });
+});
+
+describe('ending', () => {
+  test('a request expires after its time and takes no answer', async () => {
+    const svc = service();
+    const row = (await ask(svc))._unsafeUnwrap();
+    now = new Date(now.getTime() + SECRET_REQUEST_TTL_MS + 1);
+    expect((await svc.expireDue())._unsafeUnwrap()).toBe(1);
+    await settle();
+    expect(followUps[0].content).toContain('expired');
+    const error = (
+      await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE })
+    )._unsafeUnwrapErr();
+    expect(error.kind).toBe('conflict');
+  });
+
+  test('archiving cancels pending requests and wipes untaken values', async () => {
+    const svc = service();
+    const pending = (await ask(svc, { name: 'A_KEY' }))._unsafeUnwrap();
+    const answered = (await ask(svc, { name: 'B_KEY', delivery: 'file' }))._unsafeUnwrap();
+    await svc.answer('alice', { threadId: 't1', requestId: answered.id, value: VALUE });
+    expect((await svc.cancelForThread('t1'))._unsafeUnwrap()).toBe(2);
+    const rows = testDb.db.select().from(secretRequests).all();
+    expect(rows.map((r) => r.state)).toEqual(['cancelled', 'cancelled']);
+    expect(rows.every((r) => r.ciphertext === null)).toBe(true);
+    expect(pending.id).not.toBe(answered.id);
+  });
+});
+
+describe('audit', () => {
+  test('entries name the secret and never carry the value', async () => {
+    const spy = spyOn(log, 'info');
+    const svc = service();
+    const row = (await ask(svc, { delivery: 'file' }))._unsafeUnwrap();
+    await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE });
+    await svc.takeFiles({ threadId: 't1', runnerId: 'runner-alice', runnerOwnerId: 'alice' });
+    const logged = JSON.stringify(spy.mock.calls);
+    spy.mockRestore();
+    expect(logged).toContain('secret_request.created');
+    expect(logged).toContain('secret_request.answered');
+    expect(logged).toContain('secret_request.delivered');
+    expect(logged).not.toContain(VALUE);
+  });
+});
+
+describe('outcome follow-ups', () => {
+  test('name the variable or file, never a value', () => {
+    const row = { id: 'r1', name: 'API_KEY', delivery: 'secret', shared: 1 };
+    expect(outcomeFollowUp(row, 'delivered')).toContain('a shared project secret');
+    expect(outcomeFollowUp({ ...row, delivery: 'file' }, 'delivered')).toContain(
+      '$FUNNY_SECRET_FILES_DIR/r1',
+    );
+  });
+});

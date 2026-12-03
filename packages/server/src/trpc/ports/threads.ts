@@ -340,6 +340,14 @@ export function createThreadsPort(
           cleanUpArchivedThread(runnerPorts, thread.userId, workspace, browserEvents),
         );
       }
+      // An archived thread's secret requests take no answer, and an answered
+      // value the runner did not take yet is wiped (agent-secret-requests).
+      if (data.archived === true && !thread.archived) {
+        background(async () => {
+          const { secretRequests } = await import('../../services/secret-requests/index.js');
+          await secretRequests().cancelForThread(id);
+        });
+      }
 
       // Kanban drag moves and archive/unarchive both flow through here.
       // Record the stage transition (movement trail / analytics) and broadcast a

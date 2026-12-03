@@ -20,6 +20,7 @@ import { PERMISSION_OPERATIONS } from './permissions.js';
 import { PROFILE_OPERATIONS } from './profile.js';
 import { PROJECT_OPERATIONS } from './projects.js';
 import { QUEUE_OPERATIONS } from './queue.js';
+import { SECRET_REQUEST_OPERATIONS } from './secret-requests.js';
 import { THREAD_OPERATIONS } from './threads.js';
 import { WATCHER_JOB_OPERATIONS } from './watchers-jobs.js';
 import { normalizeProtobufObject, operationPayload, type DataRequestFields } from './wire.js';
@@ -34,6 +35,7 @@ export type {
 } from './define.js';
 export { decodeStruct, encodeStruct, type WireStruct } from './struct-codec.js';
 export { type DataRequestFields, type DataRequestValue } from './wire.js';
+export type { SecretFileValue } from './secret-requests.js';
 
 export const DATA_OPERATIONS = [
   ...THREAD_OPERATIONS,
@@ -46,6 +48,7 @@ export const DATA_OPERATIONS = [
   ...ACTIVITY_OPERATIONS,
   ...FACTORY_OPERATIONS,
   ...AUTOMATION_OPERATIONS,
+  ...SECRET_REQUEST_OPERATIONS,
 ] as const;
 
 /** Any entry of the catalog. */

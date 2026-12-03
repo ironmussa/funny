@@ -38,6 +38,9 @@ function sources(overrides: Partial<LaunchInputsSources> = {}) {
     loadProjectSecrets: vi.fn(async () => ok([{ name: 'STRIPE_KEY', value: 'sk' }])),
     buildAgentEnv: vi.fn(async () => ({ GIT_AUTHOR_NAME: 'Ada' })),
     loadFactoryGitConfig: vi.fn(async () => ({ GIT_CONFIG_COUNT: '0' })),
+    takeSecretFiles: vi.fn(async () =>
+      ok({ dir: '/home/u/.funny/secret-files/user-1/t1', values: [] }),
+    ),
     ...overrides,
   };
   return { fakes, loader: createLaunchInputsLoader(fakes as LaunchInputsSources) };
@@ -93,7 +96,11 @@ describe('loadEnvironment', () => {
     expect(loaded).toEqual({
       readOnly: null,
       secrets: [{ name: 'STRIPE_KEY', value: 'sk' }],
-      baseEnv: { GIT_AUTHOR_NAME: 'Ada' },
+      secretFileValues: [],
+      baseEnv: {
+        GIT_AUTHOR_NAME: 'Ada',
+        FUNNY_SECRET_FILES_DIR: '/home/u/.funny/secret-files/user-1/t1',
+      },
       factoryGit: null,
     });
   });
@@ -142,5 +149,38 @@ describe('loadEnvironment', () => {
     const person = sources();
     await person.loader.loadEnvironment({ ...environmentRequest, thread: thread() });
     expect(person.fakes.loadFactoryGitConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe('secret files (agent-secret-requests)', () => {
+  test('their values are kept for redaction and never enter the environment', async () => {
+    const { loader } = sources({
+      takeSecretFiles: vi.fn(async () =>
+        ok({ dir: '/s/u/t1', values: [{ name: 'API_KEY', value: 'file-value-123' }] }),
+      ),
+    });
+    const loaded = await loader.loadEnvironment({ ...environmentRequest, thread: thread() });
+    expect(loaded.secretFileValues).toEqual([{ name: 'API_KEY', value: 'file-value-123' }]);
+    expect(loaded.baseEnv?.FUNNY_SECRET_FILES_DIR).toBe('/s/u/t1');
+    expect(JSON.stringify(loaded.baseEnv)).not.toContain('file-value-123');
+  });
+
+  test('a value the runner could not write stops the start', async () => {
+    const { loader } = sources({
+      takeSecretFiles: vi.fn(async () => err('Could not write the secret file for API_KEY')),
+    });
+    await expect(
+      loader.loadEnvironment({ ...environmentRequest, thread: thread() }),
+    ).rejects.toThrow('Could not write the secret file');
+  });
+
+  test('a read-only start takes none', async () => {
+    const takeSecretFiles = vi.fn(async () => ok({ dir: '/s', values: [] }));
+    const { loader } = sources({
+      prepareReadOnlyStart: vi.fn(async () => READ_ONLY),
+      takeSecretFiles,
+    });
+    await loader.loadEnvironment({ ...environmentRequest, thread: thread() });
+    expect(takeSecretFiles).not.toHaveBeenCalled();
   });
 });

@@ -7,8 +7,10 @@
 import { z } from 'zod';
 
 import {
+  secretDescriptionMessage,
   secretNameMessage,
   secretValueMessage,
+  validateSecretDescription,
   validateSecretName,
   validateSecretValue,
 } from '../project-secrets.js';
@@ -22,16 +24,23 @@ const secretName = z.string().superRefine((name, ctx) => {
   if (problem) ctx.addIssue({ code: 'custom', message: secretNameMessage(problem) });
 });
 
-const secretValue = z.string().superRefine((value, ctx) => {
+/** A secret value: non-empty, at most 32 KiB (shared with secret request answers). */
+export const secretValue = z.string().superRefine((value, ctx) => {
   const problem = validateSecretValue(value);
   if (problem) ctx.addIssue({ code: 'custom', message: secretValueMessage(problem) });
+});
+
+const secretDescription = z.string().superRefine((description, ctx) => {
+  const problem = validateSecretDescription(description);
+  if (problem) ctx.addIssue({ code: 'custom', message: secretDescriptionMessage(problem) });
 });
 
 export const listProjectSecretsInput = z.object({ projectId }).strict();
 
 /**
  * Creates the secret, or changes the one with this name and scope. `value` may
- * be left out for a secret that exists, to change only its sandbox setting.
+ * be left out for a secret that exists, to change only its settings.
+ * `description`: left out keeps the stored one, `''` clears it.
  */
 export const setProjectSecretInput = z
   .object({
@@ -40,6 +49,7 @@ export const setProjectSecretInput = z
     name: secretName,
     value: secretValue.optional(),
     allowInSandbox: z.boolean(),
+    description: secretDescription.optional(),
   })
   .strict();
 
@@ -54,6 +64,8 @@ export interface ProjectSecretSummary {
   /** `project`: shared by the project's members. `user`: the caller's own. */
   scope: 'project' | 'user';
   allowInSandbox: boolean;
+  /** One line shown to the agent beside the name; absent when none was saved. */
+  description?: string;
   /** User id of whoever last saved it. */
   updatedBy: string;
   updatedAt: string;

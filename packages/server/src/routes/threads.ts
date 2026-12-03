@@ -715,6 +715,11 @@ threadRoutes.delete('/:id', requireThreadOwner, async (c) => {
   // A sandbox thread's machine goes with it (thread-sandboxes). Provider calls
   // take seconds, so the answer does not wait for them.
   void destroyThreadSandbox(threadId);
+  // Its secret requests take no answer, and an untaken value is wiped
+  // (agent-secret-requests).
+  void import('../services/secret-requests/index.js').then(({ secretRequests }) =>
+    secretRequests().cancelForThread(threadId),
+  );
 
   // The thread's workspace on its runner, after the answer (track-funny-actions,
   // design D8): the owner's runner only; a runner that cannot be reached is

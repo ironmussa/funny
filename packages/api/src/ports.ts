@@ -116,6 +116,7 @@ import type {
   AssignRunnerProjectBody,
   UpdateProjectRunnerSettingsBody,
 } from '@funny/shared/contracts/runners';
+import type { SecretRequestView } from '@funny/shared/contracts/secret-requests';
 import type { SmtpSettingsRequest, SmtpSettingsResponse } from '@funny/shared/contracts/settings';
 import type { ThreadMessage } from '@funny/shared/contracts/thread-messages';
 import type {
@@ -753,6 +754,27 @@ export interface ThreadMessagesPort {
   setDirect(userId: string, threadId: string, direct: boolean): PortResult<{ direct: boolean }>;
 }
 
+/**
+ * Secret requests on one thread (openspec agent-secret-requests). The procedure
+ * authorized the thread (`view` to read, `owner` to answer); the port checks
+ * the request belongs to it. No answer carries a value.
+ */
+export interface SecretRequestsPort {
+  get(userId: string, threadId: string, requestId: string): PortResult<SecretRequestView>;
+  /** 409 when the request was answered, declined, expired or cancelled. */
+  answer(
+    userId: string,
+    input: {
+      threadId: string;
+      requestId: string;
+      value: string;
+      shared?: boolean;
+      allowInSandbox?: boolean;
+    },
+  ): PortResult<SecretRequestView>;
+  decline(userId: string, threadId: string, requestId: string): PortResult<SecretRequestView>;
+}
+
 export interface ApiPorts {
   automations: AutomationsPort;
   pipelines: PipelinesPort;
@@ -774,6 +796,7 @@ export interface ApiPorts {
   projectRunners: ProjectRunnersPort;
   factory: FactoryPort;
   projectSecrets: ProjectSecretsPort;
+  secretRequests: SecretRequestsPort;
   threadAccess: ThreadAccessPort;
   authz: AuthzPort;
 }

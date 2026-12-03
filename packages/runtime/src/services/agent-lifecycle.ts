@@ -353,7 +353,14 @@ export class AgentLifecycleManager {
     const userId = thread?.userId;
     const assetsDir = userId ? tmpAssetsPathFor(userId) : undefined;
 
-    const { systemPrefix } = planSession({ session: ctx.session, thread, tooling, assetsDir });
+    // Logged only: the prefix the agent gets (with its secret names) comes from planLaunch.
+    const { systemPrefix } = planSession({
+      session: ctx.session,
+      thread,
+      tooling,
+      assetsDir,
+      secrets: [],
+    });
     logResumeContext({ threadId, newStatus, resumeReason, ctx, systemPrefix });
 
     this.emitRunningStatus(threadId, ownerId, provider);
@@ -370,8 +377,11 @@ export class AgentLifecycleManager {
       assetsDir,
     });
     // What the run stores and shows is redacted of the secrets it starts with.
-    if (environment.secrets.length > 0) {
-      this.state.secretRedactors.set(threadId, createSecretRedactor(environment.secrets));
+    // Also of the thread's secret files (agent-secret-requests), which never
+    // enter the environment.
+    const redacted = [...environment.secrets, ...environment.secretFileValues];
+    if (redacted.length > 0) {
+      this.state.secretRedactors.set(threadId, createSecretRedactor(redacted));
     }
 
     // The order of the environment layers is decided there, and only there.

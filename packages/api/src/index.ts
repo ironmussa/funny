@@ -24,6 +24,7 @@ import { profileRouter } from './routers/profile.js';
 import { projectSecretsRouter } from './routers/project-secrets.js';
 import { projectsRouter } from './routers/projects.js';
 import { projectRunnersRouter, runnersRouter } from './routers/runners.js';
+import { secretRequestsRouter } from './routers/secret-requests.js';
 import { settingsRouter } from './routers/settings.js';
 import { threadMessagesRouter } from './routers/thread-messages.js';
 import { threadsRouter } from './routers/threads.js';
@@ -50,6 +51,7 @@ export const appRouter = router({
   personalTokens: personalTokensRouter,
   factory: factoryRouter,
   projectSecrets: projectSecretsRouter,
+  secretRequests: secretRequestsRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -82,6 +84,7 @@ export type {
   ProjectCommand,
   ProjectRunnersPort,
   ProjectSecretsPort,
+  SecretRequestsPort,
   ThreadMessagesPort,
   ProjectsPort,
   PortResult,

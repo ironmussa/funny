@@ -490,6 +490,21 @@ const ADDED: { readonly [type: string]: Row } = {
     'ok',
     'thread t1 outside sandbox runner scope',
   ],
+  // agent-secret-access: the service adds the owner check on top of these.
+  'data:secret_request_create': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'ok',
+    'thread t1 outside sandbox runner scope',
+  ],
+  'data:secret_files_take': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'ok',
+    'thread t1 outside sandbox runner scope',
+  ],
 };
 
 const EXPECTED: { readonly [type: string]: Row } = { ...WRITTEN_BEFORE_THE_CATALOG, ...ADDED };
@@ -601,10 +616,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 79 operations, and no other', () => {
+  test('the table covers the 81 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(79);
+    expect(Object.keys(EXPECTED)).toHaveLength(81);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

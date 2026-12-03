@@ -146,8 +146,8 @@ function overTheWire(kind: string, value: JsonObject): unknown {
 }
 
 describe('server data operation samples', () => {
-  test('there is a sample for each of the 79 operations', () => {
-    expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(79);
+  test('there is a sample for each of the 81 operations', () => {
+    expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(81);
   });
 
   for (const [name, samples] of Object.entries(DATA_OPERATION_SAMPLES)) {

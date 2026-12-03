@@ -8,8 +8,11 @@
  * settings only, so replacing a secret starts from an empty field.
  */
 import {
+  SECRET_DESCRIPTION_MAX_LENGTH,
+  secretDescriptionMessage,
   secretNameMessage,
   secretValueMessage,
+  validateSecretDescription,
   validateSecretName,
   validateSecretValue,
 } from '@funny/shared/project-secrets';
@@ -93,6 +96,14 @@ function SecretRow({
             </Badge>
           )}
         </div>
+        {secret.description && (
+          <p
+            className="text-muted-foreground mt-0.5 text-xs break-words"
+            data-testid={`settings-secret-description-${key}`}
+          >
+            {secret.description}
+          </p>
+        )}
         <p className="text-muted-foreground mt-0.5 text-xs">
           {t('projectSecrets.updatedOn', 'Updated {{date}}', {
             date: formatDate(secret.updatedAt),
@@ -404,9 +415,11 @@ function SecretDialog({
   const [name, setName] = useState(replacing?.name ?? '');
   const [value, setValue] = useState('');
   const [allowInSandbox, setAllowInSandbox] = useState(replacing?.allowInSandbox ?? false);
+  const [description, setDescription] = useState(replacing?.description ?? '');
   const [saving, setSaving] = useState(false);
 
-  const canSave = !saving && isSavable(name, value, !!replacing);
+  const descriptionProblem = validateSecretDescription(description);
+  const canSave = !saving && !descriptionProblem && isSavable(name, value, !!replacing);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -417,6 +430,7 @@ function SecretDialog({
         scope,
         name,
         allowInSandbox,
+        description: description.trim(),
         ...(value !== '' && { value }),
       }),
     );
@@ -451,6 +465,41 @@ function SecretDialog({
             disabled={saving}
             onChange={setValue}
           />
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor={`${formId}-description`}
+              className="text-foreground text-xs font-medium"
+            >
+              {t('projectSecrets.descriptionLabel', 'Description (optional)')}
+            </label>
+            <Input
+              id={`${formId}-description`}
+              value={description}
+              maxLength={SECRET_DESCRIPTION_MAX_LENGTH}
+              disabled={saving}
+              placeholder={t(
+                'projectSecrets.descriptionPlaceholder',
+                'What it is and when to use it, e.g. Stripe test key for the billing tests',
+              )}
+              onChange={(e) => setDescription(e.target.value)}
+              data-testid="settings-secret-description"
+            />
+            <p className="text-muted-foreground text-xs">
+              {t(
+                'projectSecrets.descriptionHelp',
+                'Agents see the name and this description, never the value.',
+              )}
+            </p>
+            {descriptionProblem && (
+              <p
+                className="text-destructive text-xs"
+                data-testid="settings-secret-description-error"
+              >
+                {secretDescriptionMessage(descriptionProblem)}
+              </p>
+            )}
+          </div>
 
           <label className="flex items-start justify-between gap-3">
             <span className="min-w-0">

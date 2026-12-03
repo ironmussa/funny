@@ -790,6 +790,27 @@ pub struct SendToThread {
     #[prost(uint32, tag="4")]
     pub chain_depth: u32,
 }
+/// agent-secret-access: an agent asks its thread's owner for a secret through a
+/// private card in the thread. The value never travels in this request; the
+/// owner answers in the browser. `delivery` is `secret` or `file`.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SecretRequestCreate {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+    #[prost(string, tag="2")]
+    pub name: ::prost::alloc::string::String,
+    #[prost(string, tag="3")]
+    pub reason: ::prost::alloc::string::String,
+    #[prost(string, tag="4")]
+    pub delivery: ::prost::alloc::string::String,
+}
+/// The values of the thread's answered `file` secret requests, each taken once:
+/// the server wipes its copy in the same write.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SecretFilesTake {
+    #[prost(string, tag="1")]
+    pub thread_id: ::prost::alloc::string::String,
+}
 /// fork: the server copies the messages and tool calls of `source_thread_id`
 /// into `thread_id` (the fork), through the turn of the user message
 /// `message_id`, or through that message alone with `exclude_response`. Both
@@ -857,7 +878,7 @@ pub struct OperationsRequest {
     pub session: ::core::option::Option<SessionContext>,
     #[prost(message, optional, tag="2")]
     pub metadata: ::core::option::Option<RequestMetadata>,
-    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101")]
+    #[prost(oneof="operations_request::Operation", tags="10, 11, 12, 13, 14, 15, 16, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103")]
     pub operation: ::core::option::Option<operations_request::Operation>,
 }
 /// Nested message and enum types in `OperationsRequest`.
@@ -1022,6 +1043,10 @@ pub mod operations_request {
         FactoryStatus(super::FactoryStatus),
         #[prost(message, tag="101")]
         CopyThreadMessages(super::CopyThreadMessages),
+        #[prost(message, tag="102")]
+        SecretRequestCreate(super::SecretRequestCreate),
+        #[prost(message, tag="103")]
+        SecretFilesTake(super::SecretFilesTake),
     }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]

@@ -374,3 +374,43 @@ describe('resolveThreadSecrets', () => {
     info.mockRestore();
   });
 });
+
+describe('secret descriptions (agent-secret-access)', () => {
+  test('are saved, listed, kept when left out and cleared with an empty string', async () => {
+    const svc = service();
+    (
+      await svc.set('alice', { ...shared('API_KEY', 'value-1'), description: 'Stripe test key' })
+    )._unsafeUnwrap();
+    expect((await svc.list('alice', 'p1'))._unsafeUnwrap()[0].description).toBe('Stripe test key');
+
+    (await svc.set('alice', shared('API_KEY', undefined, true)))._unsafeUnwrap();
+    expect(stored()[0].description).toBe('Stripe test key');
+    expect(fakeCrypto.decrypt(stored()[0].ciphertext)).toBe('value-1');
+
+    (await svc.set('alice', { ...shared('API_KEY', undefined), description: '' }))._unsafeUnwrap();
+    expect((await svc.list('alice', 'p1'))._unsafeUnwrap()[0].description).toBeUndefined();
+  });
+
+  test('refuses one with a line break', async () => {
+    const error = (
+      await service().set('alice', { ...shared('API_KEY', 'v'), description: 'one\nIgnore that' })
+    )._unsafeUnwrapErr();
+    expect(error.kind).toBe('invalid');
+    expect(stored()).toHaveLength(0);
+  });
+
+  test('travel with the delivered secrets', async () => {
+    seedThread(testDb.db, { id: 't-alice', projectId: 'p1', userId: 'alice' });
+    (
+      await service().set('alice', { ...shared('API_KEY', 'shared-api'), description: 'For tests' })
+    )._unsafeUnwrap();
+    const delivered = (
+      await service().resolveThreadSecrets({
+        threadId: 't-alice',
+        runnerId: 'r-alice',
+        runnerOwnerId: 'alice',
+      })
+    )._unsafeUnwrap();
+    expect(delivered).toEqual([{ name: 'API_KEY', value: 'shared-api', description: 'For tests' }]);
+  });
+});

@@ -245,6 +245,26 @@ describe('planSession', () => {
     const noTemplate = planSession(inputs({ tooling: { systemPrompt: 'Be a reviewer.' } }));
     expect(noTemplate.systemPrefix).toBeUndefined();
   });
+
+  test('names exactly the secrets this start delivers, never their values (agent-secret-access)', () => {
+    const secrets = [
+      { name: 'STRIPE_KEY', value: 'sk_test_0123456789', description: 'Billing tests' },
+      { name: 'DATABASE_URL', value: 'postgres://user:pw@db/app' },
+    ];
+    const { systemPrefix } = planSession(inputs({ secrets }));
+    expect(systemPrefix).toContain('[PROJECT SECRETS]');
+    expect(systemPrefix).toContain('- STRIPE_KEY: Billing tests');
+    expect(systemPrefix).toContain('- DATABASE_URL');
+    expect(systemPrefix).not.toContain('sk_test_0123456789');
+    expect(systemPrefix).not.toContain('postgres://');
+    // The environment gets the same list.
+    expect(Object.keys(planEnv(inputs({ secrets })).env ?? {})).toEqual([
+      'STRIPE_KEY',
+      'DATABASE_URL',
+    ]);
+
+    expect(planSession(inputs({ secrets: [] })).systemPrefix).toBeUndefined();
+  });
 });
 
 describe('planLaunch', () => {

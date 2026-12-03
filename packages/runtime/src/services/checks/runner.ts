@@ -58,6 +58,13 @@ export const VITEST_REPORTER = join(
 );
 
 const KILL_GRACE_MS = 3_000;
+/**
+ * How long a stopped run waits for its step to wind down. On Windows the tree
+ * is ended by a PowerShell sweep (windows-tree.ts) that can take several
+ * seconds on a busy machine, and the step only ends once the whole tree has
+ * closed its output: returning sooner left processes running in the checkout.
+ */
+const STOP_WAIT_MS = process.platform === 'win32' ? 15_000 : KILL_GRACE_MS + 500;
 /** Output lines kept per step for the summary tail. */
 const TAIL_LINES = 30;
 
@@ -411,7 +418,7 @@ export async function runCheck(plan: CheckPlan, options: RunCheckOptions): Promi
   } catch (error) {
     // The interrupted step's process group got SIGTERM (SIGKILL after the
     // grace): wait for it to exit so the file is final when this returns.
-    await Promise.race([inflight, sleep(KILL_GRACE_MS + 500)]);
+    await Promise.race([inflight, sleep(STOP_WAIT_MS)]);
     stopped = error instanceof CheckTimeout ? 'timeout' : 'cancelled';
     outcome = {
       exitCode: 130,

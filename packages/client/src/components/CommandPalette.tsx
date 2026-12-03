@@ -1,11 +1,11 @@
 import type { Project } from '@funny/shared';
 import { findTextSearchMatches, normalizeSearchText } from '@funny/shared/lib/text-search';
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen, Layers, NotebookPen } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { newThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import { PickMark } from '@/components/app-sidebar/AppSidebar';
 import { settingsItems, settingsLabelKeys } from '@/components/settings/items';
 import {
   CommandDialog,
@@ -16,15 +16,14 @@ import {
   CommandItem,
 } from '@/components/ui/command';
 import { EmptyState } from '@/components/ui/empty-state';
-import { fetchForProject } from '@/data/git-status/actions';
 import { upsertProjects } from '@/data/projects/loaders';
+import { useProjectPick } from '@/hooks/use-project-pick';
 import { useProjectSearch } from '@/hooks/use-project-search';
 import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
 import { buildPath } from '@/lib/url';
 import { useAuthStore } from '@/stores/auth-store';
 import { useProjectStore } from '@/stores/project-store';
-import { useUIStore } from '@/stores/ui-store';
 
 const log = createClientLogger('command-palette');
 
@@ -122,19 +121,16 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
   const navigate = useNavigate();
   const activeOrgId = useAuthStore((s) => s.activeOrgId);
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
-  const startNewThread = useUIStore((s) => s.startNewThread);
   const navigatedRef = useRef(false);
-  /** The prompt editor to focus once the palette closes (default: the first one). */
-  const focusSelectorRef = useRef(PROMPT_EDITOR_SELECTOR);
   const listRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState('');
   const { projects, loading, error } = useProjectSearch(open, search, activeOrgId);
-  const { displayProjects, displaySettings, hasNoResults, searchLower } = useFilteredCommandItems(
-    projects,
-    search,
-    t,
-    !!selectedProjectId,
-  );
+  const {
+    displayProjects,
+    displaySettings,
+    hasNoResults: noFiltered,
+    searchLower,
+  } = useFilteredCommandItems(projects, search, t, !!selectedProjectId);
 
   // cmdk uses scrollIntoView({block:"nearest"}), which leaves the first
   // matched item partially clipped under the input when filtering. Reset
@@ -145,38 +141,37 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
 
   usePaletteOpenTiming(open, projects.length);
 
+  // Ctrl+K is another presentation of the global sidebar's project selector:
+  // the same pick (useProjectPick) over the same project scope, so a pick here
+  // shows there at once. A pick of one closes the palette; Shift adds to the
+  // pick and keeps it open, as in the selector.
+  const pick = useProjectPick();
+  const shiftRef = useRef(false);
+  const rememberShift = (e: { shiftKey: boolean }) => {
+    shiftRef.current = e.shiftKey;
+  };
+  const closeUnlessSeveral = () => {
+    if (!shiftRef.current) onOpenChange(false);
+  };
   const handleProjectSelect = (projectId: string) => {
     rememberSelectedProject(projects, projectId);
-    navigatedRef.current = true;
-
-    // In the grid, the new thread composes in a new column of the grid instead
-    // of leaving it for the single thread view.
-    const grid = newThreadInGrid(projectId);
-    if (grid.shown) {
-      log.info('palette.new_thread_in_grid', { projectId, cellIndex: grid.cellIndex });
-      if (grid.cellIndex !== null) {
-        focusSelectorRef.current = `[data-testid="grid-empty-cell-${grid.cellIndex}"] ${PROMPT_EDITOR_SELECTOR}`;
-      }
-      onOpenChange(false);
-      return;
-    }
-
-    // Close the command palette immediately so the UI feels responsive
-    onOpenChange(false);
-
-    // Defer the heavy navigation and state updates to avoid blocking the Radix UI
-    // close animation, which otherwise causes the palette to flash or stutter.
-    setTimeout(() => {
-      startNewThread(projectId);
-      fetchForProject(projectId);
-      navigate(buildPath(`/projects/${projectId}`));
-      // Re-select with revealIntent='start' AFTER startNewThread (which calls
-      // selectProject without intent and would otherwise reset it to 'nearest')
-      // and AFTER navigate (route-sync skips selectProject when the ID already
-      // matches, so it can't clobber the intent either).
-      useProjectStore.getState().selectProject(projectId, { revealIntent: 'start' });
-    }, 150);
+    pick.pickProject(projectId, shiftRef.current);
+    closeUnlessSeveral();
   };
+  const handleScratchSelect = () => {
+    pick.pickScratch(shiftRef.current);
+    closeUnlessSeveral();
+  };
+  const handleAllSelect = () => {
+    pick.pickAll();
+    onOpenChange(false);
+  };
+  const allLabel = t('sidebar.allProjects', 'All projects');
+  const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
+  const matches = (label: string) =>
+    !searchLower || normalizeSearchText(label).includes(searchLower);
+  const showAll = matches(allLabel);
+  const showScratch = matches(scratchLabel);
 
   // Prevent Radix from restoring focus to the previously-focused element
   // after a navigation action (project/settings select). Instead, manually
@@ -197,11 +192,9 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
     if (navigatedRef.current) {
       e.preventDefault();
       navigatedRef.current = false;
-      const selector = focusSelectorRef.current;
-      focusSelectorRef.current = PROMPT_EDITOR_SELECTOR;
 
       const focusEditor = () => {
-        const editor = document.querySelector<HTMLElement>(selector);
+        const editor = document.querySelector<HTMLElement>(PROMPT_EDITOR_SELECTOR);
         editor?.focus();
       };
 
@@ -232,6 +225,8 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
       onOpenChange={onOpenChange}
       onCloseAutoFocus={handleCloseAutoFocus}
       shouldFilter={false}
+      onClickCapture={rememberShift}
+      onKeyDownCapture={rememberShift}
     >
       <CommandInput
         data-testid="command-palette-search"
@@ -240,16 +235,34 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
         onValueChange={setSearch}
       />
       <CommandList ref={listRef}>
-        <PaletteSearchStatus loading={loading} error={error} hasNoResults={hasNoResults} />
-        {displayProjects.length > 0 && (
+        <PaletteSearchStatus
+          loading={loading}
+          error={error}
+          hasNoResults={noFiltered && !showAll && !showScratch}
+        />
+        {(showAll || displayProjects.length > 0 || showScratch) && (
           <CommandGroup heading={t('commandPalette.projects')}>
+            {showAll && (
+              <CommandItem
+                data-testid="command-palette-project-all"
+                value={allLabel}
+                onSelect={handleAllSelect}
+                aria-checked={pick.projectIds.length === 0 && !pick.scratchPicked}
+              >
+                <PickMark picked={pick.projectIds.length === 0 && !pick.scratchPicked} />
+                <Layers className="icon-base shrink-0" />
+                <span className="truncate">{allLabel}</span>
+              </CommandItem>
+            )}
             {displayProjects.map((project) => (
               <CommandItem
                 key={project.id}
                 data-testid={`command-palette-project-${project.id}`}
                 value={`${project.name} ${project.path}`}
                 onSelect={() => handleProjectSelect(project.id)}
+                aria-checked={pick.projectIds.includes(project.id)}
               >
+                <PickMark picked={pick.projectIds.includes(project.id)} />
                 <FolderOpen className="icon-base shrink-0" />
                 <div className="flex min-w-0 flex-col">
                   <span className="truncate">{project.name}</span>
@@ -257,12 +270,26 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
                 </div>
               </CommandItem>
             ))}
+            {showScratch && (
+              <CommandItem
+                data-testid="command-palette-project-scratch"
+                value={scratchLabel}
+                onSelect={handleScratchSelect}
+                aria-checked={pick.scratchPicked}
+              >
+                <PickMark picked={pick.scratchPicked} />
+                <NotebookPen className="icon-base shrink-0" />
+                <span className="truncate">{scratchLabel}</span>
+              </CommandItem>
+            )}
           </CommandGroup>
         )}
         {!loading && !error && !searchLower && displayProjects.length === 0 && (
           <EmptyState padding="md" fill={false} inset="sm" title={t('commandPalette.noProjects')} />
         )}
-        {displayProjects.length > 0 && displaySettings.length > 0 && <CommandSeparator />}
+        {(showAll || displayProjects.length > 0 || showScratch) && displaySettings.length > 0 && (
+          <CommandSeparator />
+        )}
         {displaySettings.length > 0 && (
           <CommandGroup heading={t('commandPalette.settings')}>
             {displaySettings.map((item) => {

@@ -65,12 +65,11 @@ import {
 } from '@/components/ui/sidebar';
 import { useAutomationInbox } from '@/data/automations/hooks';
 import { useProjects } from '@/data/projects/hooks';
+import { useProjectPick } from '@/hooks/use-project-pick';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { buildPath } from '@/lib/url';
-import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
-import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 interface ViewItem {
@@ -132,14 +131,12 @@ const initials = (name: string | undefined) =>
 function ProjectSwitcher() {
   const { t } = useTranslation();
   const projects = useProjects();
-  const { projectIds, setProjectIds } = useProjectScope();
+  const { projectIds, scratchPicked, ...pick } = useProjectPick();
   const picked = projects.filter((p) => projectIds.includes(p.id));
   const single = picked.length === 1 ? picked[0]! : null;
   const navigate = useNavigate();
   const activeOrgName = useAuthStore((s) => s.activeOrgName);
   const [open, setOpen] = useState(false);
-  const scratchPicked = useSidebarProjectStore((s) => s.scratchPicked);
-  const setScratchPicked = useSidebarProjectStore((s) => s.setScratchPicked);
   const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
 
   const scratchOnly = picked.length === 0 && scratchPicked;
@@ -150,31 +147,22 @@ function ProjectSwitcher() {
   const rememberShift = (e: { shiftKey: boolean }) => {
     shiftRef.current = e.shiftKey;
   };
+  // The same pick as the command palette's (useProjectPick); a pick of one
+  // closes the selector, adding to the pick with Shift keeps it open.
   const pickProject = (id: string) => {
-    if (shiftRef.current) {
-      setProjectIds(toggledPick(projectIds, id), { push: true });
-      return;
-    }
-    setScratchPicked(false);
-    setProjectIds([id], { push: true });
-    setOpen(false);
+    pick.pickProject(id, shiftRef.current);
+    if (!shiftRef.current) setOpen(false);
   };
   const pickScratch = () => {
-    if (shiftRef.current) {
-      setScratchPicked(!scratchPicked);
-      return;
-    }
-    setScratchPicked(true);
-    setProjectIds([], { push: true });
-    setOpen(false);
+    pick.pickScratch(shiftRef.current);
+    if (!shiftRef.current) setOpen(false);
   };
   const go = (path: string) => {
     setOpen(false);
     navigate(buildPath(path));
   };
   const pickAll = () => {
-    setScratchPicked(false);
-    setProjectIds([], { push: true });
+    pick.pickAll();
     setOpen(false);
   };
 
@@ -268,10 +256,6 @@ function ProjectSwitcher() {
   );
 }
 
-/** The pick with `id` added, or removed when it was in it. */
-const toggledPick = (projectIds: readonly string[], id: string): string[] =>
-  projectIds.includes(id) ? projectIds.filter((other) => other !== id) : [...projectIds, id];
-
 /** The icon of the project selector's button: one project, the quick chats alone, or several. */
 function PickIcon({ single, scratchOnly }: { single: boolean; scratchOnly: boolean }) {
   if (single) return <Folder className="icon-base" />;
@@ -344,14 +328,9 @@ function ProjectChoice({
   );
 }
 /** The box before a choice of the project selector, checked when it is picked. */
-function PickMark({ picked }: { picked: boolean }) {
+export function PickMark({ picked }: { picked: boolean }) {
   return (
-    <span
-      className={cn(
-        'flex size-3.5 shrink-0 items-center justify-center rounded-sm border',
-        picked ? 'bg-primary border-primary text-primary-foreground' : 'border-muted-foreground/30',
-      )}
-    >
+    <span className="bg-primary border-primary text-primary-foreground flex size-3.5 shrink-0 items-center justify-center rounded-sm border">
       {picked && <Check className="icon-2xs" />}
     </span>
   );

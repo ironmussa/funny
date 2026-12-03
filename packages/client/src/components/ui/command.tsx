@@ -37,6 +37,8 @@ function CommandDialog({
   value,
   defaultValue,
   onValueChange,
+  onClickCapture,
+  onKeyDownCapture,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   onCloseAutoFocus?: (e: Event) => void;
@@ -45,6 +47,8 @@ function CommandDialog({
   value?: CommandPrimitiveProps['value'];
   defaultValue?: CommandPrimitiveProps['defaultValue'];
   onValueChange?: CommandPrimitiveProps['onValueChange'];
+  onClickCapture?: React.MouseEventHandler<HTMLDivElement>;
+  onKeyDownCapture?: React.KeyboardEventHandler<HTMLDivElement>;
 }) {
   return (
     <Dialog {...props}>
@@ -59,6 +63,8 @@ function CommandDialog({
           value={value}
           defaultValue={defaultValue}
           onValueChange={onValueChange}
+          onClickCapture={onClickCapture}
+          onKeyDownCapture={onKeyDownCapture}
           className="**:[[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:font-medium **:[[cmdk-input]]:h-12 **:[[cmdk-item]]:px-2 **:[[cmdk-item]]:py-3"
         >
           {children}

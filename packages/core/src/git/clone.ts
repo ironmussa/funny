@@ -4,6 +4,7 @@
  * Authorization header scoped to https://github.com/, so `ps` shows a clean
  * URL, `origin` is stored without credentials, and no other host receives it.
  */
+import { mkdir, rm } from 'fs/promises';
 import { dirname } from 'path';
 
 import { internal, processError, type DomainError } from '@funny/shared/errors';
@@ -77,6 +78,34 @@ function stallWatch(ms: number) {
   return { signal: controller.signal, touch, stop: () => clearTimeout(timer) };
 }
 
+/**
+ * Run `clone`, and when it fails remove `destination` if this call created it:
+ * on Windows git is ended before it can remove a partial clone, and the next
+ * try was refused because the directory exists. The exclusive mkdir is the
+ * claim: a directory someone else made, even empty, is never removed.
+ */
+async function removingFailedClone<T>(destination: string, clone: () => Promise<T>): Promise<T> {
+  // When mkdir fails (it exists, no parent, no permission), git reports why.
+  const created = await mkdir(destination).then(
+    () => true,
+    () => false,
+  );
+  try {
+    return await clone();
+  } catch (error) {
+    if (created) {
+      // Best effort: the clone's own error is the one to report.
+      await rm(destination, {
+        recursive: true,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 100,
+      }).catch(() => {});
+    }
+    throw error;
+  }
+}
+
 /** Clone `url` into `destination` (whose parent must exist). */
 export function cloneRepository(
   url: string,
@@ -93,17 +122,19 @@ export function cloneRepository(
   const stall = stallWatch(stallTimeout);
   const lines = onProgress ? progressLines(onProgress) : undefined;
   return ResultAsync.fromPromise(
-    gitNetwork(['clone', '--progress', url, destination], {
-      cwd: dirname(destination),
-      env: cloneAuthEnv(url, githubToken),
-      timeout,
-      killTreeOnWindows: true,
-      signal: signal ? AbortSignal.any([signal, stall.signal]) : stall.signal,
-      onStderr: (chunk) => {
-        stall.touch();
-        lines?.(chunk);
-      },
-    }).finally(stall.stop),
+    removingFailedClone(destination, () =>
+      gitNetwork(['clone', '--progress', url, destination], {
+        cwd: dirname(destination),
+        env: cloneAuthEnv(url, githubToken),
+        timeout,
+        killTreeOnWindows: true,
+        signal: signal ? AbortSignal.any([signal, stall.signal]) : stall.signal,
+        onStderr: (chunk) => {
+          stall.touch();
+          lines?.(chunk);
+        },
+      }),
+    ).finally(stall.stop),
     (error) => {
       if (stall.signal.aborted && !signal?.aborted) {
         const seconds = Math.round(stallTimeout / 1000);

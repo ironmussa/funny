@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
  * https://github.com/, and the clone goes through the network pool with a
  * timeout and cancellation.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { createServer, type Server, type Socket } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -86,6 +86,27 @@ describe('cloneRepository', () => {
     expect(result.isErr() && result.error.message).toMatch(/does not exist|not appear/);
   });
 
+  test('a refused clone leaves the files already at the destination', async () => {
+    const destination = join(tempDir('funny-clone-dst-'), 'widget');
+    mkdirSync(destination);
+    writeFileSync(join(destination, 'mine.txt'), 'keep');
+
+    const result = await cloneRepository(sourceRepo(), destination);
+
+    expect(result.isErr()).toBe(true);
+    expect(readFileSync(join(destination, 'mine.txt'), 'utf8')).toBe('keep');
+  });
+
+  test('a failed clone keeps an empty directory it did not create', async () => {
+    const destination = join(tempDir('funny-clone-dst-'), 'widget');
+    mkdirSync(destination);
+
+    const result = await cloneRepository(join(tmpdir(), 'funny-no-such-repo'), destination);
+
+    expect(result.isErr()).toBe(true);
+    expect(existsSync(destination)).toBe(true);
+  });
+
   test('stops the clone when cancelled', async () => {
     const source = sourceRepo();
     const destination = join(tempDir('funny-clone-dst-'), 'widget');
@@ -129,6 +150,8 @@ describe('cloneRepository stall timeout', () => {
 
     expect(result.isErr()).toBe(true);
     expect(result.isErr() && result.error.message).toMatch(/Clone stalled/);
+    // Regression: the partial clone left on Windows refused the next try.
+    expect(existsSync(destination)).toBe(false);
   }, 15_000);
 
   test('a clone that keeps reporting progress is not cut off', async () => {

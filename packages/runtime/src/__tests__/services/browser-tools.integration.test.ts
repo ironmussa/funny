@@ -99,6 +99,13 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
   beforeAll(async () => {
     server = createServer((req, res) => {
       const path = (req.url ?? '/').split('?')[0];
+      if (path === '/slow') {
+        // The page commits at once; its title comes later.
+        res.writeHead(200, { 'content-type': 'text/html' });
+        res.write(`<!doctype html><html><head>${' '.repeat(2048)}`);
+        setTimeout(() => res.end('<title>Slow</title></head><body>ok</body></html>'), 1_500);
+        return;
+      }
       res.writeHead(PAGES[path] ? 200 : 404, { 'content-type': 'text/html' });
       res.end(PAGES[path] ?? 'not found');
     });
@@ -115,6 +122,13 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
   test('tools other than open fail before a session exists', async () => {
     const result = await browserSnapshot(ctx, {});
     expect(result.isErr() && result.error.code).toBe('no-browser-session');
+  });
+
+  // Regression: open answered before the page it navigated to had loaded.
+  test('open answers once the page has loaded', async () => {
+    const opened = allText(unwrap(await browserOpen(ctx, { url: `${base}/slow` })));
+    expect(opened).toContain(`URL: ${base}/slow`);
+    expect(opened).toContain('Title: Slow');
   });
 
   test('open, snapshot, fill and submit by ref', async () => {

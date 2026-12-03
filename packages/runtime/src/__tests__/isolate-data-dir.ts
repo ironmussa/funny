@@ -26,6 +26,15 @@ if (!process.env.FUNNY_DATA_DIR) {
       const { getConnection } = await import('../db/index.js');
       getConnection?.()?.close();
     }
-    rmSync(dataDir, { recursive: true, force: true });
+    // A loaded Windows keeps the profile of a stopped Chromium busy, sometimes for
+    // over a minute: then the temp dir stays instead of failing the file.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        rmSync(dataDir, { recursive: true, force: true });
+        return;
+      } catch {
+        await Bun.sleep(100);
+      }
+    }
   });
 }

@@ -32,6 +32,8 @@ const NS = 'browser-tools';
 const ACTION_TIMEOUT_MS = 10_000;
 const NAVIGATION_TIMEOUT_MS = 30_000;
 const MAX_WAIT_MS = 60_000;
+/** Longest wait for an opened page before its summary is answered as it is. */
+const OPEN_LOAD_WAIT_MS = 10_000;
 const MAX_SNAPSHOT_CHARS = 40_000;
 const MAX_EVALUATE_CHARS = 20_000;
 
@@ -176,6 +178,26 @@ function requireAgentControl(s: BrowserSession): void {
 function requireNoDialog(s: BrowserSession): void {
   const note = dialogNote(s);
   if (note) throw new ToolFailure('dialog-pending', note);
+}
+
+/**
+ * Wait for the page an open navigated to. The session navigates over its own
+ * CDP connection and returns before Playwright has seen it, so the summary
+ * could still describe the previous page. Never rejects: a page that does not
+ * load (or a download) is answered as it is.
+ */
+async function waitForOpenedPage(s: BrowserSession, previousUrl: string): Promise<void> {
+  const page = s.tab.page;
+  const loaded = (async () => {
+    if (page.url() === previousUrl) {
+      await page.waitForURL((url) => url.href !== previousUrl, {
+        waitUntil: 'commit',
+        timeout: OPEN_LOAD_WAIT_MS,
+      });
+    }
+    await page.waitForLoadState('domcontentloaded', { timeout: OPEN_LOAD_WAIT_MS });
+  })().catch(() => {});
+  if (!dialogNote(s)) await untilDialog(s, loaded);
 }
 
 async function pageSummary(s: BrowserSession, extra: string[] = []): Promise<BrowserToolContent> {
@@ -348,26 +370,33 @@ type Args<T extends Record<string, z.ZodTypeAny>> = z.infer<z.ZodObject<T>>;
 
 // ── Tools ──────────────────────────────────────────────────────────────────
 
+/** What `browser_open` adds when a session with another profile was reused. */
+function reusedProfileNote(
+  existing: BrowserSession | null | undefined,
+  profile: BrowserSession['profile'] | undefined,
+): string[] {
+  if (!existing || !profile || profile === existing.profile) return [];
+  return [
+    `Note: reused the existing ${existing.profile} session; close it first to switch profile.`,
+  ];
+}
+
 export function browserOpen(ctx: BrowserToolContext, args: Args<typeof openArgs>): ToolResult {
   return run('browser_open', ctx, async () => {
     const url = args.url ? normalizeUrl(args.url) : '';
     const existing = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
+    const previousUrl = existing ? existing.tab.page.url() : 'about:blank';
     const s =
       existing && !url
         ? existing
         : await browserSessionManager.openForThread(ctx.userId, ctx.threadId, url, args.profile);
     if (!s) throw new ToolFailure('no-browser-session', 'Could not open a browser session.');
     s.lastAgentActivity = Date.now();
-    const note =
-      existing && args.profile && args.profile !== existing.profile
-        ? [
-            `Note: reused the existing ${existing.profile} session; close it first to switch profile.`,
-          ]
-        : [];
+    if (url && url !== previousUrl) await waitForOpenedPage(s, previousUrl);
     return [
       await pageSummary(s, [
         `Profile: ${s.profile}`,
-        ...note,
+        ...reusedProfileNote(existing, args.profile),
         'The user can watch this browser in the Funny browser panel.',
       ]),
     ];

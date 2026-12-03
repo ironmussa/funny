@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { useCheckRun } from '@/stores/check-runs-store';
 import { useThreadId } from '@/stores/thread-context';
 
+import { readCheckResult } from './check-result';
 import { HighlightedCode } from './HighlightedCode';
 import { parseMcpResult } from './mcp-tool';
 
@@ -27,40 +28,12 @@ function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
-const PROGRESS_PATH = /^progressPath: (\S+)$/m;
-const COMMAND_LINE = /^\$ (.+?) {2}\(in (.+)\)$/m;
-const KINDS = new Set(['test', 'typecheck', 'lint', 'format', 'build', 'verify']);
-
 /** The text of a tool result (the MCP envelope's text parts, or the raw output). */
 function resultText(output: string | undefined): string {
   if (!output) return '';
   const result = parseMcpResult(output);
   if (!result) return output;
   return result.parts.map((part) => (part.kind === 'text' ? part.text : '')).join('\n');
-}
-
-interface CheckResult {
-  path: string | null;
-  kind: string | null;
-  command: string | null;
-  cwd: string | null;
-}
-
-const RESULT_KIND = /^(\w+) (?:PASSED|FAILED|TIMED OUT|CANCELLED)\b/;
-
-/** Group `index` of the first match of `pattern` in `text`, or null. */
-const capture = (pattern: RegExp, text: string, index = 1): string | null =>
-  pattern.exec(text)?.[index] ?? null;
-
-/** What the result says: its progress file, the kind it ran (`test FAILED …`) and the command (`$ … (in cwd)`). */
-function readCheckResult(text: string): CheckResult {
-  const kind = capture(RESULT_KIND, text);
-  return {
-    path: capture(PROGRESS_PATH, text),
-    kind: kind && KINDS.has(kind) ? kind : null,
-    command: capture(COMMAND_LINE, text, 1),
-    cwd: capture(COMMAND_LINE, text, 2),
-  };
 }
 
 /** The files or packages the call asked to run, from its `scope` list. */
@@ -210,15 +183,6 @@ function CheckRunBody({ path, kind, text }: { path: string | null; kind: string;
 }
 
 const NO_REQUEST: JsonObject = {};
-
-/**
- * Whether `text` is a check run's summary (`build PASSED (…)` … `progressPath:
- * …`): what a background `funny_run_checks` job prints, and nothing else.
- */
-export function isCheckSummary(text: string): boolean {
-  const result = readCheckResult(text);
-  return Boolean(result.kind && result.path);
-}
 
 /**
  * A finished check from its summary alone (a background check job's output):

@@ -25,9 +25,18 @@ function requireBundledChunk(path: string): WebpackChunk {
 }
 Object.defineProperty(globalThis, 'require', { value: requireBundledChunk });
 
+/** Fetches a model file; a failed response rejects, so the run reports an error. */
+async function fetchModelFile(url: string): Promise<Response> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`language detection: ${url} answered ${response.status}`);
+  }
+  return response;
+}
+
 const model = new ModelOperations({
-  modelJsonLoaderFunc: async () => (await fetch(modelJsonUrl)).json(),
-  weightsLoaderFunc: async () => (await fetch(weightsUrl)).arrayBuffer(),
+  modelJsonLoaderFunc: async () => (await fetchModelFile(modelJsonUrl)).json(),
+  weightsLoaderFunc: async () => (await fetchModelFile(weightsUrl)).arrayBuffer(),
 });
 
 function reply(response: DetectionResponse) {

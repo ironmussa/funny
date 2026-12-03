@@ -100,7 +100,8 @@ function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <span
+        <button
+          type="button"
           data-testid={`thread-job-indicator-${threadId}`}
           aria-label={label}
           onClick={stopRowEvent}
@@ -116,7 +117,7 @@ function JobsChip({ threadId, jobs }: { threadId: string; jobs: Job[] }) {
               ×{jobs.length}
             </span>
           )}
-        </span>
+        </button>
       </PopoverTrigger>
       <PopoverContent
         side="top"

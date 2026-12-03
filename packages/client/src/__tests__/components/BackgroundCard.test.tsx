@@ -4,7 +4,8 @@ import type { JsonObject } from '@funny/shared/json';
 import { fireEvent, screen } from '@testing-library/react';
 import { err } from 'neverthrow';
 
-import { BackgroundCard, jobOutput } from '@/components/tool-cards/BackgroundCard';
+import { BackgroundCard } from '@/components/tool-cards/BackgroundCard';
+import { jobOutput } from '@/components/tool-cards/job-output';
 
 import { renderWithProviders } from '../helpers/render';
 

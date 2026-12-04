@@ -67,6 +67,37 @@ describe('VirtualDiff', () => {
     }
   });
 
+  test('unified rows take their width from the longest line, not from an estimate', async () => {
+    // An estimated pixel width fell short of the rendered text (the measuring font
+    // was not the diff's font), so the +/- backgrounds ended before the end of the
+    // horizontal scroll. The browser sizes the rows container from the longest line.
+    const diff = `diff --git a/a.ts b/a.ts
+--- a/a.ts
++++ b/a.ts
+@@ -1,2 +1,2 @@
+-short
++short too
+ a context line that is much longer than the changed ones around it
+`;
+    render(<VirtualDiff unifiedDiff={diff} viewMode="unified" />);
+    await flushAsyncUpdates();
+
+    const sizer = screen.getByTestId('diff-width-sizer');
+    expect(sizer).toHaveTextContent(
+      'a context line that is much longer than the changed ones around it',
+    );
+    expect(sizer).toHaveClass('font-mono', 'whitespace-pre', 'invisible', 'h-0');
+    const container = sizer.parentElement!;
+    expect(container).toHaveClass('w-max', 'min-w-full');
+    expect(container.getAttribute('style') ?? '').not.toContain('--vdiff-content-width');
+  });
+
+  test('split rows keep the visible width and have no sizer', async () => {
+    render(<VirtualDiff unifiedDiff={SIMPLE_DIFF} viewMode="split" />);
+    await flushAsyncUpdates();
+    expect(screen.queryByTestId('diff-width-sizer')).not.toBeInTheDocument();
+  });
+
   test('does not render vertical edge fades while scrolling', async () => {
     render(<VirtualDiff unifiedDiff={SIMPLE_DIFF} viewMode="split" />);
 

@@ -27,7 +27,11 @@ interface DiffScrollBodyProps {
   renderRows: RenderRow[];
   rowHeightMap: Map<number, number> | null;
   totalSize: number;
-  maxContentWidth: number;
+  /**
+   * Unified mode without wrapping: the diff's longest line. Laid out as an
+   * invisible sizer, it gives the rows container its width.
+   */
+  sizerText: string | undefined;
   /** Search matches before each render row (prefix sums), when searching. */
   matchOffsets: number[] | undefined;
   /** Props shared by every row's content. */
@@ -63,14 +67,29 @@ function scrollAreaHandlers(selectable: boolean, drag: DragHandlers) {
 }
 
 /**
- * Width class of the rows container. In split/three-pane mode, horizontal
- * scroll is handled via CSS translateX on each pane's text — the container must
- * stay at 100% so flex-1 columns divide the *visible* width equally. Only
- * unified mode needs to expand the container (to `--vdiff-content-width`) for
- * native h-scroll.
+ * The line that sizes the rows container in unified mode. The rows are
+ * absolutely positioned, so they give the container no width of their own: this
+ * in-flow copy of the longest line does, in the rows' font and with their
+ * gutter, so every row (and its +/- background) is as wide as the longest text.
+ * The browser measures it, so the width follows the font actually rendered. An
+ * estimated width fell short of the text whenever the measuring font differed,
+ * and the row backgrounds ended before the end of the horizontal scroll.
  */
-function rowsContainerWidthClass(maxContentWidth: number, needsHScroll: boolean): string {
-  return maxContentWidth > 0 && !needsHScroll ? 'w-[var(--vdiff-content-width)]' : 'w-full';
+function DiffWidthSizer({ text, selectable }: { text: string; selectable: boolean }) {
+  return (
+    <div
+      aria-hidden
+      data-testid="diff-width-sizer"
+      className={cn(
+        'invisible h-0 w-max overflow-hidden pr-4 font-mono text-(length:--diff-font-size) whitespace-pre',
+        // The row's gutter: two line-number columns (2 × w-11) and the +/- column
+        // (w-4), plus the checkbox column (pl-1 + w-5) when lines are selectable.
+        selectable ? 'pl-32' : 'pl-26',
+      )}
+    >
+      {text}
+    </div>
+  );
 }
 
 /**
@@ -119,8 +138,7 @@ function DiffVirtualRows({
   renderRows,
   rowHeightMap,
   totalSize,
-  maxContentWidth,
-  widthClass,
+  sizerText,
   matchOffsets,
   rowContent,
 }: Pick<
@@ -129,18 +147,22 @@ function DiffVirtualRows({
   | 'renderRows'
   | 'rowHeightMap'
   | 'totalSize'
-  | 'maxContentWidth'
+  | 'sizerText'
   | 'matchOffsets'
   | 'rowContent'
-> & { widthClass: string }) {
+>) {
+  // In split/three-pane mode, horizontal scroll is handled via CSS translateX on
+  // each pane's text: the container stays at 100% so flex-1 columns divide the
+  // *visible* width equally. Only unified mode grows it, to its sizer line.
   return (
     <div
-      className={cn('relative h-[var(--vdiff-total-size)] min-w-full', widthClass)}
-      style={{
-        '--vdiff-total-size': `${totalSize}px`,
-        '--vdiff-content-width': `${maxContentWidth}px`,
-      }}
+      className={cn(
+        'relative h-[var(--vdiff-total-size)] min-w-full',
+        sizerText ? 'w-max' : 'w-full',
+      )}
+      style={{ '--vdiff-total-size': `${totalSize}px` }}
     >
+      {sizerText && <DiffWidthSizer text={sizerText} selectable={rowContent.selectable} />}
       {virtualizer.getVirtualItems().map((vItem) => (
         <VirtualRowSlot
           key={vItem.index}
@@ -193,7 +215,7 @@ function DiffScrollArea({
   renderRows,
   rowHeightMap,
   totalSize,
-  maxContentWidth,
+  sizerText,
   matchOffsets,
   rowContent,
 }: Omit<
@@ -230,8 +252,7 @@ function DiffScrollArea({
         renderRows={renderRows}
         rowHeightMap={rowHeightMap}
         totalSize={totalSize}
-        maxContentWidth={maxContentWidth}
-        widthClass={rowsContainerWidthClass(maxContentWidth, needsHScroll)}
+        sizerText={sizerText}
         matchOffsets={matchOffsets}
         rowContent={rowContent}
       />
@@ -258,7 +279,7 @@ export function DiffScrollBody({
   renderRows,
   rowHeightMap,
   totalSize,
-  maxContentWidth,
+  sizerText,
   matchOffsets,
   rowContent,
 }: DiffScrollBodyProps) {
@@ -286,7 +307,7 @@ export function DiffScrollBody({
           renderRows={renderRows}
           rowHeightMap={rowHeightMap}
           totalSize={totalSize}
-          maxContentWidth={maxContentWidth}
+          sizerText={sizerText}
           matchOffsets={matchOffsets}
           rowContent={rowContent}
         />

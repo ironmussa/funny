@@ -293,23 +293,50 @@ export function computeRowHeightMap({
   return heights;
 }
 
+/** Columns a line takes in a monospace font; a tab counts as a full tab stop. */
+function visualLength(text: string): number {
+  let tabs = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) === 9) tabs++;
+  }
+  return text.length + tabs * 7;
+}
+
+/** The text of the widest line of the diff ('' when it has none). */
+export function longestLineText(lines: DiffLine[]): string {
+  let maxLen = 0;
+  let longestText = '';
+  for (const line of lines) {
+    const len = visualLength(line.text);
+    if (len > maxLen) {
+      maxLen = len;
+      longestText = line.text;
+    }
+  }
+  return longestText;
+}
+
+/** The theme's monospace family (`--font-mono`), the font the diff rows render in. */
+function diffFontFamily(): string {
+  const family = getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim();
+  return family || 'monospace';
+}
+
 /**
  * Max content width of the diff, measured with a canvas for accurate
  * monospace measurement (tabs, unicode, etc.), plus the gutter.
+ *
+ * An estimate: the font may not be loaded yet. Split/three-pane use it for the
+ * range of their horizontal scrollbar. Unified mode does NOT size its rows with
+ * it (the browser does, from a sizer line: see `DiffVirtualRows`).
  */
 export function measureMaxContentWidth(
   lines: DiffLine[],
   viewMode: DiffViewMode,
   diffFontPx: number,
 ): number {
-  let maxLen = 0;
-  let longestText = '';
-  for (const line of lines) {
-    if (line.text.length > maxLen) {
-      maxLen = line.text.length;
-      longestText = line.text;
-    }
-  }
+  const longestText = longestLineText(lines);
+  const maxLen = longestText.length;
   if (maxLen === 0) return 0;
   // Gutter: unified = 2×w-11 (88px) + w-4 (16px) + pr-4 (16px) = 120px
   //         split/three-pane = w-11 (44px) + w-4 (16px) + padding = 80px
@@ -319,7 +346,7 @@ export function measureMaxContentWidth(
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.font = `${diffFontPx}px monospace`;
+      ctx.font = `${diffFontPx}px ${diffFontFamily()}`;
       const measured = ctx.measureText(longestText);
       return Math.ceil(measured.width) + gutter;
     }

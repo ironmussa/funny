@@ -17,6 +17,7 @@ import {
   buildRenderRows,
   computeRowHeightMap,
   computeSearchMatchData,
+  longestLineText,
   measureMaxContentWidth,
 } from '@/components/virtual-diff/diff-rows';
 import { DiffMinimap } from '@/components/virtual-diff/DiffMinimap';
@@ -224,14 +225,20 @@ export const VirtualDiff = memo(function VirtualDiff({
     }
   }, [currentMatchIndex, searchMatchData, virtualizer]);
 
-  // Measure actual max content width using a canvas for accurate monospace measurement.
-  // Used by split/three-pane for the custom horizontal scrollbar AND by unified mode
-  // to set an explicit container width so row backgrounds extend on horizontal scroll.
+  // Estimated max content width (canvas measurement), for the range of the custom
+  // horizontal scrollbar of split/three-pane.
   const needsHScroll = !wordWrap && viewMode !== 'unified';
   const maxContentWidth = useMemo(() => {
-    if (wordWrap) return 0;
+    if (!needsHScroll) return 0;
     return measureMaxContentWidth(parsed.lines, viewMode, diffFontPx);
-  }, [wordWrap, parsed.lines, viewMode, diffFontPx]);
+  }, [needsHScroll, parsed.lines, viewMode, diffFontPx]);
+
+  // Unified mode: the longest line, laid out by the browser as an invisible sizer,
+  // gives the rows container its width (no estimate to fall short of the text).
+  const sizerText = useMemo(
+    () => (wordWrap || viewMode !== 'unified' ? undefined : longestLineText(parsed.lines)),
+    [wordWrap, viewMode, parsed.lines],
+  );
 
   // Single horizontal scrollbar for split/three-pane (only when not wrapping)
   const hSpacerWidth = useHorizontalScroll(scrollRef, hScrollBarRef, needsHScroll, maxContentWidth);
@@ -270,7 +277,7 @@ export const VirtualDiff = memo(function VirtualDiff({
       renderRows={renderRows}
       rowHeightMap={rowHeightMap}
       totalSize={totalSize}
-      maxContentWidth={maxContentWidth}
+      sizerText={sizerText}
       matchOffsets={searchMatchData?.prefixSum}
       rowContent={{
         rowHeight,

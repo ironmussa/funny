@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from '@/components/ui/toast';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
+import { addedProjectPath } from '@/lib/project-scope';
 import { buildPath } from '@/lib/url';
 
 import type { ViewState } from './clone-view-state';
@@ -54,7 +55,7 @@ export function useCloneProgress({
     toast.success(t('github.clone.success'));
     await loadProjects();
     setAddProjectOpen(false);
-    if (data.projectId) navigate(buildPath(`/projects/${data.projectId}`));
+    if (data.projectId) navigate(buildPath(addedProjectPath(data.projectId)));
   });
 
   useEffect(() => {

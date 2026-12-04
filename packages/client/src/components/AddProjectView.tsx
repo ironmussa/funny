@@ -9,6 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
+import { addedProjectPath } from '@/lib/project-scope';
 import { toastError } from '@/lib/toast-error';
 import { buildPath } from '@/lib/url';
 import { useAuthStore } from '@/stores/auth-store';
@@ -59,7 +60,7 @@ export function AddProjectView() {
         defaultValue: `Project "${newProjectName}" created`,
       }),
     );
-    navigate(buildPath(`/projects/${retryResult.value.id}`));
+    navigate(buildPath(addedProjectPath(retryResult.value.id)));
     setIsCreating(false);
   };
 
@@ -114,7 +115,7 @@ export function AddProjectView() {
         defaultValue: `Project "${newProjectName}" created`,
       }),
     );
-    navigate(buildPath(`/projects/${result.value.id}`));
+    navigate(buildPath(addedProjectPath(result.value.id)));
     setIsCreating(false);
   };
 

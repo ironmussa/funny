@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { parseRoute } from '@/hooks/route-parser';
 import {
+  addedProjectPath,
   decideProjectScopeSync,
   pathForPick,
   pickLeavesOutPage,
@@ -167,6 +168,17 @@ describe('decideProjectScopeSync', () => {
       knownProjectIds: known,
       ...over,
     });
+
+  test('a project just added becomes the scope, whatever was picked', () => {
+    const at = addedProjectPath('p2');
+    const queryAt = at.indexOf('?');
+    const [path, search] = [at.slice(0, queryAt), at.slice(queryAt)];
+    expect(at).toBe('/projects/p2?projects=p2');
+    expect(decide(path, search)).toEqual({ storedProjectIds: ['p2'] });
+    expect(decide(path, search, { storedProjectIds: ['p1'] })).toEqual({
+      storedProjectIds: ['p2'],
+    });
+  });
 
   describe('on a scoped view', () => {
     test('the query is the scope, one project or several', () => {

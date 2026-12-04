@@ -112,6 +112,15 @@ export function scopedViewPath(view: string, projects: readonly string[] | strin
 }
 
 /**
+ * The page of a project that was just added (created, initialized or cloned).
+ * Its link names the project, so the scope becomes that project alone: left on
+ * every project, the new one would be lost among the others.
+ */
+export function addedProjectPath(projectId: string): string {
+  return `/projects/${projectId}${withProjects('', [projectId])}`;
+}
+
+/**
  * Where to go when the picked projects leave out the project of the page that
  * is open, so nothing of that project stays on screen: the board that was
  * beside the thread, for the pick; the same page of the one picked project

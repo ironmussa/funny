@@ -1286,7 +1286,8 @@
   "projectFiles": {
     "title": "Arquivos do Projeto",
     "description": "Navegar e abrir arquivos do projeto",
-    "filterPlaceholder": "Filtrar arquivos...",
+    "filterPlaceholder": "Filtrar arquivos (*.pdf, !*.log)",
+    "searching": "Buscando…",
     "loading": "Carregando arquivos...",
     "empty": "Sem arquivos neste projeto",
     "noMatches": "Nenhum arquivo corresponde ao filtro",

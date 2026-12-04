@@ -47,10 +47,27 @@ export const browseApi = {
       method: 'POST',
       body: JSON.stringify({ parent, name }),
     }),
-  browseFiles: (path: string, query?: string, limit?: number) => {
+  /**
+   * `filter` is a plain substring the runner applies to the whole listing
+   * before `limit` (the Files dock's filter box), unlike the scored `query`.
+   * The runner answers from the list it keeps for the directory; `refresh`
+   * makes it list the directory again first.
+   */
+  browseFiles: (
+    path: string,
+    query?: string,
+    limit?: number,
+    options?: { filter?: { text: string; caseSensitive: boolean }; refresh?: boolean },
+  ) => {
     const params = new URLSearchParams({ path });
     if (query) params.set('query', query);
     if (limit) params.set('limit', String(limit));
+    const filter = options?.filter;
+    if (filter?.text) {
+      params.set('filter', filter.text);
+      if (filter.caseSensitive) params.set('caseSensitive', '1');
+    }
+    if (options?.refresh) params.set('refresh', '1');
     return requestInThread<{
       files: Array<{ path: string; type: 'file' | 'folder' } | string>;
       truncated: boolean;

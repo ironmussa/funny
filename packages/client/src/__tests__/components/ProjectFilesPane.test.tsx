@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 
-import { act, screen, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { ResultAsync, okAsync } from 'neverthrow';
 
 import { mockT } from '../helpers/mock-i18n';
 
@@ -68,7 +68,9 @@ describe('ProjectFilesPane collapsed folders', () => {
     await waitFor(() => expect(screen.getByTestId('project-files-tree')).toHaveTextContent('src'));
 
     act(() => useProjectStore.setState({ selectedProjectId: 'p2' }));
-    await waitFor(() => expect(mockBrowseFiles).toHaveBeenCalledWith('/repo-b', undefined, 10000));
+    await waitFor(() =>
+      expect(mockBrowseFiles).toHaveBeenCalledWith('/repo-b', undefined, 10000, undefined),
+    );
     await waitFor(() => expect(screen.getByTestId('project-files-tree')).toHaveTextContent(/^$/));
     expect(localStorage.getItem(`${STORAGE_PREFIX}/repo-b`)).toBe('[]');
   });
@@ -82,5 +84,70 @@ describe('ProjectFilesPane collapsed folders', () => {
     act(() => useProjectStore.setState({ selectedProjectId: 'p2' }));
     await waitFor(() => expect(screen.getByTestId('project-files-tree')).toHaveTextContent('lib'));
     expect(localStorage.getItem(`${STORAGE_PREFIX}/repo-b`)).toBe('["lib"]');
+  });
+});
+
+describe('ProjectFilesPane filter', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    mockBrowseFiles.mockReset();
+    mockBrowseFiles.mockImplementation(() => okAsync({ files: ['src/a.ts'], truncated: true }));
+    seed();
+    useProjectStore.setState({ selectedProjectId: 'p1' });
+  });
+
+  test('asks the runner to filter the whole listing, not only the first page', async () => {
+    // Regression: the filter ran only over the first 10 000 files the pane had
+    // received, so a file past them (behind a big ignored venv) was never found.
+    renderWithProviders(<ProjectFilesPane />, { threadId: null });
+    await waitFor(() => expect(mockBrowseFiles).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByTestId('project-files-filter-input'), {
+      target: { value: 'pdf' },
+    });
+
+    await waitFor(() =>
+      expect(mockBrowseFiles).toHaveBeenLastCalledWith('/repo-a', undefined, 10000, {
+        filter: { text: 'pdf', caseSensitive: false },
+      }),
+    );
+  });
+
+  test('the refresh button makes the runner list the directory again', async () => {
+    // Opening the pane and typing in the filter are answered from the list the
+    // runner keeps; only the button asks for a new one.
+    renderWithProviders(<ProjectFilesPane />, { threadId: null });
+    await waitFor(() =>
+      expect(mockBrowseFiles).toHaveBeenLastCalledWith('/repo-a', undefined, 10000, undefined),
+    );
+
+    fireEvent.click(screen.getByTestId('project-files-refresh'));
+    await waitFor(() =>
+      expect(mockBrowseFiles).toHaveBeenLastCalledWith('/repo-a', undefined, 10000, {
+        refresh: true,
+      }),
+    );
+  });
+
+  test('says it is searching until the runner answers the filter', async () => {
+    // Regression: the filtered answer arrived seconds later with no sign that
+    // a search was running, so the first (partial) matches looked final.
+    let answer: (value: { files: string[]; truncated: boolean }) => void = () => {};
+    renderWithProviders(<ProjectFilesPane />, { threadId: null });
+    await waitFor(() => expect(mockBrowseFiles).toHaveBeenCalledTimes(1));
+
+    mockBrowseFiles.mockImplementation(() =>
+      ResultAsync.fromSafePromise(new Promise((resolve) => (answer = resolve))),
+    );
+    fireEvent.change(screen.getByTestId('project-files-filter-input'), {
+      target: { value: 'pdf' },
+    });
+    expect(screen.getByTestId('project-files-filter-count')).toHaveTextContent('Searching');
+
+    await waitFor(() => expect(mockBrowseFiles).toHaveBeenCalledTimes(2));
+    act(() => answer({ files: ['docs/a.pdf', 'b/x.pdf'], truncated: false }));
+    await waitFor(() =>
+      expect(screen.getByTestId('project-files-filter-count')).toHaveTextContent(/^2$/),
+    );
   });
 });

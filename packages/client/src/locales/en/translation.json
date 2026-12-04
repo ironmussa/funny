@@ -1298,7 +1298,8 @@
   "projectFiles": {
     "title": "Project Files",
     "description": "Browse and open project files",
-    "filterPlaceholder": "Filter files...",
+    "filterPlaceholder": "Filter files (*.pdf, !*.log)",
+    "searching": "Searching…",
     "loading": "Loading files...",
     "empty": "No files in this project",
     "noMatches": "No files match your filter",

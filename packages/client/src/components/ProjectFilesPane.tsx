@@ -1,4 +1,5 @@
 import type { FileDiffSummary } from '@funny/shared';
+import { createFileFilter } from '@funny/shared/file-filter';
 import { FolderMinus, FolderOpen, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +18,7 @@ import { createClientLogger } from '@/lib/client-logger';
 import { collectAllFolderPaths } from '@/lib/file-tree';
 import { isMediaFile } from '@/lib/media-preview';
 import { useThreadById } from '@/lib/thread-selectors';
+import { cn } from '@/lib/utils';
 import { getVisualizerForFileExt } from '@/lib/visualizer-registry';
 import { useInternalEditorStore } from '@/stores/internal-editor-store';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
@@ -26,6 +28,7 @@ import { useUIStore } from '@/stores/ui-store';
 const log = createClientLogger('project-files-pane');
 
 const MAX_FILES = 10000;
+const FILTER_DEBOUNCE_MS = 250;
 const COLLAPSED_STORAGE_PREFIX = 'project-files-collapsed:';
 
 function collapsedStorageKey(basePath: string | undefined): string | null {
@@ -56,6 +59,57 @@ function saveCollapsed(basePath: string | undefined, set: Set<string>): void {
 /** True for a string value. */
 function isString(value: unknown): value is string {
   return typeof value === 'string';
+}
+
+/** The files whose path contains `query`, applied at once to what the pane already has. */
+function filterSummaries(
+  summaries: FileDiffSummary[],
+  query: string,
+  caseSensitive: boolean,
+): FileDiffSummary[] {
+  const matches = createFileFilter(query, caseSensitive);
+  return matches ? summaries.filter((s) => matches(s.path)) : summaries;
+}
+
+interface RemoteFilter {
+  text: string;
+  caseSensitive: boolean;
+}
+
+/**
+ * The filter the runner applies to the WHOLE listing before the limit, so a
+ * file past the first MAX_FILES (behind a large ignored virtualenv, say) is
+ * still found. Debounced so typing does not send a request per key.
+ *
+ * `searching` is true until the tree shows the answer for what was typed (the
+ * caller reports it with `setShownFilter`), so the pane says it is searching
+ * instead of showing a stale partial list.
+ */
+function useRemoteFilter(query: string, caseSensitive: boolean) {
+  const [remoteFilter, setRemoteFilter] = useState<RemoteFilter>({
+    text: '',
+    caseSensitive: false,
+  });
+  useEffect(() => {
+    const text = query.trim();
+    const timer = setTimeout(
+      () =>
+        setRemoteFilter((prev) =>
+          prev.text === text && prev.caseSensitive === caseSensitive
+            ? prev
+            : { text, caseSensitive },
+        ),
+      text ? FILTER_DEBOUNCE_MS : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [query, caseSensitive]);
+
+  const [shownFilter, setShownFilter] = useState(remoteFilter);
+  const typed = query.trim();
+  const searching =
+    typed !== shownFilter.text || (typed !== '' && caseSensitive !== shownFilter.caseSensitive);
+
+  return { remoteFilter, searching, setShownFilter };
 }
 
 export function ProjectFilesPane() {
@@ -96,38 +150,52 @@ export function ProjectFilesPane() {
     collapsedInitializedRef.current = loadCollapsed(basePath) ? (basePath ?? null) : null;
   }, [basePath]);
 
-  const fetchFiles = useCallback(() => {
-    if (!basePath) return;
-    const requestId = ++requestIdRef.current;
+  const { remoteFilter, searching, setShownFilter } = useRemoteFilter(query, queryCaseSensitive);
 
-    api.browseFiles(basePath, undefined, MAX_FILES).then((result) => {
-      if (requestId !== requestIdRef.current) return;
-      if (result.isOk()) {
-        const normalized = result.value.files.map((f) => (isString(f) ? f : f.path));
-        setFiles(normalized);
-        setTruncated(result.value.truncated);
-        // Without a saved state, a project's folders start collapsed.
-        if (collapsedInitializedRef.current !== basePath && normalized.length > 0) {
-          const allFolders = collectAllFolderPaths(
-            normalized.map((path) => ({ path, status: 'modified', staged: false })),
-          );
-          setCollapsedFolders(allFolders);
-          saveCollapsed(basePath, allFolders);
-          collapsedInitializedRef.current = basePath;
+  // `refresh` makes the runner list the directory again instead of answering
+  // from the list it keeps (the refresh button).
+  const fetchFiles = useCallback(
+    (refresh = false) => {
+      if (!basePath) return;
+      const requestId = ++requestIdRef.current;
+      const filtered = remoteFilter.text !== '';
+      const options =
+        filtered || refresh
+          ? { ...(filtered && { filter: remoteFilter }), ...(refresh && { refresh }) }
+          : undefined;
+
+      api.browseFiles(basePath, undefined, MAX_FILES, options).then((result) => {
+        if (requestId !== requestIdRef.current) return;
+        if (result.isOk()) {
+          const normalized = result.value.files.map((f) => (isString(f) ? f : f.path));
+          setFiles(normalized);
+          setTruncated(result.value.truncated);
+          // Without a saved state, a project's folders start collapsed (decided
+          // on the full listing, never on a filtered one).
+          if (!filtered && collapsedInitializedRef.current !== basePath && normalized.length > 0) {
+            const allFolders = collectAllFolderPaths(
+              normalized.map((path) => ({ path, status: 'modified', staged: false })),
+            );
+            setCollapsedFolders(allFolders);
+            saveCollapsed(basePath, allFolders);
+            collapsedInitializedRef.current = basePath;
+          }
+        } else {
+          log.error('Failed to load project files', { error: String(result.error) });
+          setFiles([]);
+          setTruncated(false);
         }
-      } else {
-        log.error('Failed to load project files', { error: String(result.error) });
-        setFiles([]);
-        setTruncated(false);
-      }
-      setLoading(false);
-    });
-  }, [basePath]);
+        setShownFilter(remoteFilter);
+        setLoading(false);
+      });
+    },
+    [basePath, remoteFilter, setShownFilter],
+  );
 
   const loadFiles = useCallback(() => {
     if (!basePath) return;
     setLoading(true);
-    fetchFiles();
+    fetchFiles(true);
   }, [basePath, fetchFiles]);
 
   // Show the loader each time the base path changes; the effect below fetches its files.
@@ -156,15 +224,10 @@ export function ProjectFilesPane() {
     [files],
   );
 
-  const filteredSummaries = useMemo<FileDiffSummary[]>(() => {
-    const trimmed = query.trim();
-    if (!trimmed) return allSummaries;
-    if (queryCaseSensitive) {
-      return allSummaries.filter((s) => s.path.includes(trimmed));
-    }
-    const q = trimmed.toLowerCase();
-    return allSummaries.filter((s) => s.path.toLowerCase().includes(q));
-  }, [allSummaries, query, queryCaseSensitive]);
+  const filteredSummaries = useMemo(
+    () => filterSummaries(allSummaries, query, queryCaseSensitive),
+    [allSummaries, query, queryCaseSensitive],
+  );
 
   const handleCollapsedChange = useCallback(
     (next: Set<string>) => {
@@ -250,7 +313,7 @@ export function ProjectFilesPane() {
               disabled={loading || !basePath}
               data-testid="project-files-refresh"
             >
-              <RefreshCw className={loading ? 'icon-base animate-spin' : 'icon-base'} />
+              <RefreshCw className={cn('icon-base', (loading || searching) && 'animate-spin')} />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">{t('common.refresh', 'Refresh')}</TooltipContent>
@@ -261,9 +324,15 @@ export function ProjectFilesPane() {
         <SearchBar
           query={query}
           onQueryChange={setQuery}
-          placeholder={t('projectFiles.filterPlaceholder', 'Filter files\u2026')}
+          placeholder={t('projectFiles.filterPlaceholder', 'Filter files (*.pdf, !*.log)')}
           totalMatches={filteredSummaries.length}
-          resultLabel={query ? `${filteredSummaries.length}/${allSummaries.length}` : ''}
+          resultLabel={
+            !query
+              ? ''
+              : searching
+                ? t('projectFiles.searching', 'Searching…')
+                : `${filteredSummaries.length}${truncated ? '+' : ''}`
+          }
           caseSensitive={queryCaseSensitive}
           onCaseSensitiveChange={setQueryCaseSensitive}
           onClose={query ? () => setQuery('') : undefined}
@@ -279,6 +348,11 @@ export function ProjectFilesPane() {
           <LoadingState
             testId="project-files-loading"
             label={t('projectFiles.loading', 'Loading files...')}
+          />
+        ) : filteredSummaries.length === 0 && searching ? (
+          <LoadingState
+            testId="project-files-searching"
+            label={t('projectFiles.searching', 'Searching…')}
           />
         ) : filteredSummaries.length === 0 ? (
           <EmptyState

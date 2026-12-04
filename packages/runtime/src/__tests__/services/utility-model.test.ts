@@ -68,6 +68,20 @@ describe('runUtilityGeneration', () => {
     expect(h.getProviderKey).not.toHaveBeenCalled();
   });
 
+  test('the SDK session loads none of the user setup: settings, hooks, plugins, MCP servers', async () => {
+    // A user's session-end hook (claude-mem) held the result ~30 s after the
+    // answer, so every thread recap hit its timeout.
+    sdkReplies('ok');
+    await runUtilityGeneration({ ...base, setting: null });
+    expect(h.query.mock.calls[0][0].options).toMatchObject({
+      settingSources: [],
+      settings: { disableAllHooks: true },
+      mcpServers: {},
+      strictMcpConfig: true,
+      plugins: [],
+    });
+  });
+
   test('a claude setting passes effort and a full model id through', async () => {
     sdkReplies('ok');
     await runUtilityGeneration({

@@ -21,8 +21,12 @@ import { buildRecapTranscript, type RecapMessage } from './recap-transcript.js';
 import * as tm from './thread-manager.js';
 import { loadUtilityModel, runUtilityGeneration, type UtilityModelError } from './utility-model.js';
 
-/** A recap generation never runs longer than this. */
-const RECAP_TIMEOUT_MS = 30_000;
+/**
+ * A recap generation never runs longer than this. Below the server's 30 s
+ * tunnel deadline, so a slow model is answered as this runner's own `timeout`
+ * rather than cut off by the tunnel.
+ */
+const RECAP_TIMEOUT_MS = 25_000;
 /** Newest messages read for a recap; the transcript then keeps what fits its size limit. */
 const RECAP_MESSAGE_LIMIT = 200;
 

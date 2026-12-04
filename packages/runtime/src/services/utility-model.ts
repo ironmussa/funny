@@ -110,6 +110,15 @@ function claudeModelId(model: string): string {
   }
 }
 
+/** The Claude SDK options that start a utility generation without the user's settings, hooks, plugins or MCP servers. */
+export const UTILITY_SESSION_ISOLATION = {
+  settingSources: [],
+  settings: { disableAllHooks: true },
+  mcpServers: {},
+  strictMcpConfig: true,
+  plugins: [],
+} as const satisfies Partial<NonNullable<Parameters<typeof query>[0]['options']>>;
+
 async function runClaudeSdk(
   setting: UtilityModelSetting,
   options: UtilityGenerationOptions,
@@ -138,6 +147,11 @@ async function runClaudeSdk(
       pathToClaudeCodeExecutable: resolveSDKCliPath(),
       systemPrompt: options.system,
       tools: [],
+      // One turn with no tools needs none of the user's Claude Code setup:
+      // their settings' and plugins' hooks (a session-end hook held the result
+      // ~30 s after the answer, past every caller's timeout), MCP servers and
+      // claude.ai connectors (each one connects before the turn starts).
+      ...UTILITY_SESSION_ISOLATION,
     };
     if (setting.effort) queryOptions.effort = setting.effort;
     gen = query({

@@ -168,6 +168,13 @@ export class CodexProcess extends BaseAgentProcess {
    * updates while making them globally unique across turns.
    */
   private turnToken = randomUUID();
+  /**
+   * Settles once the Codex thread is ready and the first prompt is queued: a
+   * follow-up that arrives while the app server is still starting waits for
+   * it (and a failed start fails it, so the orchestrator respawns).
+   */
+  private readonly markStarted = Promise.withResolvers<void>();
+  private readonly started = startedPromise(this.markStarted.promise);
 
   /**
    * A follow-up. While Codex waits on a question, it is the answer (the
@@ -176,6 +183,7 @@ export class CodexProcess extends BaseAgentProcess {
    */
   // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
   async sendPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    await this.started;
     if (this.answerPendingQuestion(prompt)) return;
     this.declinePendingApprovals();
     return this.enqueuePrompt(prompt, images);
@@ -183,6 +191,7 @@ export class CodexProcess extends BaseAgentProcess {
 
   // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
   async steerPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    await this.started;
     if (this.answerPendingQuestion(prompt)) return;
     this.declinePendingApprovals();
     this.activeTurnAbort?.abort();
@@ -190,6 +199,7 @@ export class CodexProcess extends BaseAgentProcess {
   }
 
   async kill(): Promise<void> {
+    this.markStarted.reject(new Error('Agent process has exited'));
     this.declinePendingApprovals();
     this.pendingQuestion?.reject(new Error('The thread was stopped.'));
     this.pendingQuestion = null;
@@ -252,9 +262,13 @@ export class CodexProcess extends BaseAgentProcess {
       });
 
       await this.enqueuePrompt(this.options.prompt, this.options.images);
+      // After the first prompt is queued, so a follow-up runs after it.
+      this.markStarted.resolve();
       await this.awaitShutdown();
     } catch (err) {
-      if (!this.isAborted) throw withServerStderr(err, server);
+      const failure = withServerStderr(err, server);
+      this.markStarted.reject(failure);
+      if (!this.isAborted) throw failure;
     } finally {
       unsubscribe();
       server.close();
@@ -873,6 +887,15 @@ interface TurnOutcome {
   text: string;
   subtype: ResultSubtype;
   errors: string[];
+}
+
+/**
+ * The start promise follow-ups wait on. A failed start nobody waits on is
+ * reported by runProcess, not as an unhandled rejection.
+ */
+function startedPromise(promise: Promise<void>): Promise<void> {
+  promise.catch(() => {});
+  return promise;
 }
 
 /** A turn stopped by a steer, not by the thread being killed. */

@@ -66,8 +66,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   log({ method: msg.method, params: msg.params });
   if (msg.method === 'initialize') return send({ id: msg.id, result: {} });
   if (msg.method === 'initialized') return;
-  if (msg.method === 'thread/start' || msg.method === 'thread/resume')
-    return send({ id: msg.id, result: { thread: { id: msg.params.threadId || 'thread-1' } } });
+  if (msg.method === 'thread/start' || msg.method === 'thread/resume') {
+    const reply = () => send({ id: msg.id, result: { thread: { id: msg.params.threadId || 'thread-1' } } });
+    setTimeout(reply, script.startDelayMs || 0);
+    return;
+  }
   if (msg.method === 'turn/start') {
     const turnId = 'turn-' + (turnIndex + 1);
     const turn = turns[turnIndex++] || {};
@@ -138,6 +141,7 @@ function startFake(
   turns: FakeTurn[],
   extra: Partial<ClaudeProcessOptions> = {},
   onMessage?: (message: CLIMessage, agent: FakeCodexProcess) => void,
+  server: { startDelayMs?: number } = {},
 ): Run {
   const logFile = join(fixtureDir, `log-${++runs}.jsonl`);
   const agent = new FakeCodexProcess({
@@ -146,7 +150,7 @@ function startFake(
     env: {
       ...extra.env,
       FAKE_CODEX_LOG: logFile,
-      FAKE_CODEX_SCRIPT: JSON.stringify({ turns }),
+      FAKE_CODEX_SCRIPT: JSON.stringify({ turns, ...server }),
     },
   });
   const messages: CLIMessage[] = [];
@@ -307,6 +311,29 @@ describe('CodexProcess over codex app-server', () => {
       const [result] = await run.results();
       expect(result.subtype).toBe('error_during_execution');
       expect(result.errors?.[0]).toContain('exited');
+    } finally {
+      await run.agent.kill();
+    }
+  });
+
+  test('a follow-up sent while the thread is still starting runs after the first prompt', async () => {
+    // Regression: a follow-up that arrived before thread/start answered ran
+    // a turn on no thread ("Codex thread not initialized").
+    const run = startFake(
+      [{ steps: [agentMessage('a1', 'First.')] }, { steps: [agentMessage('a2', 'Second.')] }],
+      {},
+      undefined,
+      { startDelayMs: 300 },
+    );
+    try {
+      await run.agent.sendPrompt('second');
+      const [first, second] = await run.results(2);
+      expect(first).toMatchObject({ subtype: 'success', result: 'First.' });
+      expect(second).toMatchObject({ subtype: 'success', result: 'Second.' });
+      const inputs = (await run.log())
+        .filter((entry) => entry.method === 'turn/start')
+        .map((entry) => entry.params.input[0].text);
+      expect(inputs).toEqual(['hello', 'second']);
     } finally {
       await run.agent.kill();
     }

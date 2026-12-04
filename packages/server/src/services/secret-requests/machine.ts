@@ -6,7 +6,9 @@
  *   pending ──answer──▶ saved ──deliver──▶ delivered ──remove──▶ removed
  *   pending ──decline──▶ declined
  *   pending ──expire───▶ expired
- *   pending | saved ──cancel──▶ cancelled      (thread archived or deleted)
+ *   pending | saved ──cancel──▶ cancelled      (thread archived or deleted;
+ *                                               or, pending only, replaced by
+ *                                               a newer request for its name)
  *   saved ──reopen──▶ pending                  (a `secret` answer failed to save)
  */
 

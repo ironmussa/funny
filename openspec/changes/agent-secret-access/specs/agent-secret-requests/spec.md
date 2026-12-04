@@ -103,7 +103,7 @@ With delivery `file`, the value SHALL be written on the thread's runner to a fil
 
 ### Requirement: Requests end
 
-A pending request SHALL expire 30 minutes after it was made, and SHALL be cancelled when the thread is archived or deleted. An expired or cancelled request SHALL NOT accept an answer. Each request SHALL be answered at most once.
+A pending request SHALL expire 30 minutes after it was made, and SHALL be cancelled when the thread is archived or deleted. An expired or cancelled request SHALL NOT accept an answer. Each request SHALL be answered at most once. When an agent asks for a name its thread has a pending request for with the other delivery, the new request SHALL replace it: the old one is cancelled without a follow-up, so only one card per name is open and none expires later telling the agent that a secret is missing.
 
 #### Scenario: Owner answers too late
 
@@ -115,18 +115,28 @@ A pending request SHALL expire 30 minutes after it was made, and SHALL be cancel
 - **WHEN** two browser tabs answer the same request at the same time
 - **THEN** exactly one answer is stored and the other is refused as already answered
 
+#### Scenario: The same secret asked for with both deliveries
+
+- **WHEN** an agent asked for a secret as a project secret, then asks for it again as a file
+- **THEN** the project secret request is cancelled and refuses an answer, only the file request's card can be answered, and the agent never receives a follow-up saying the first one expired
+
 ### Requirement: Requests are limited
 
-A thread SHALL have at most 3 pending secret requests, and a user's threads SHALL make at most 20 secret requests per hour. A value SHALL be non-empty and at most 32 KiB.
+A thread SHALL have at most 10 pending secret requests, and a user's threads SHALL make at most 20 secret requests per hour. A value SHALL be non-empty and at most 32 KiB. An agent that asks again for a name its thread already has a pending request for, with the same delivery, SHALL get that same request back, with the new reason and a fresh expiry, and it SHALL NOT count toward either limit.
 
 #### Scenario: Too many pending requests
 
-- **WHEN** an agent asks for a fourth secret while three of its thread's requests are pending
+- **WHEN** an agent asks for an eleventh secret while ten of its thread's requests are pending
 - **THEN** the request is refused with the reason and no card appears
+
+#### Scenario: Asking again for a pending secret
+
+- **WHEN** an agent asks again for a secret whose request in its thread is still pending
+- **THEN** it gets the same request, renewed, and its card shows again in the new message, even when the thread is at the limit
 
 ### Requirement: Secret requests are audited
 
-The system SHALL record an audit entry when a secret request is made, answered, declined, expired or delivered, identifying the thread, the owner, the variable name and the delivery, and never the value.
+The system SHALL record an audit entry when a secret request is made, answered, declined, expired, replaced by a newer request for its name, or delivered, identifying the thread, the owner, the variable name and the delivery, and never the value.
 
 #### Scenario: Answer audited
 

@@ -14,7 +14,7 @@ import {
   type SecretRequestState,
 } from '@funny/shared/contracts/secret-requests';
 import { errorMessage } from '@funny/shared/errors';
-import { and, count, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, count, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 
 import type { AppDatabase } from '../../db/index.js';
@@ -87,6 +87,55 @@ export function createSecretRequestStore(deps: { db: AppDatabase; now: () => Dat
           .update(secretRequests)
           .set({ ...patch, state: to })
           .where(and(eq(secretRequests.id, id), inArray(secretRequests.state, [...from])))
+          .returning(),
+      ).map((rows): SecretRequestRow | null => rows[0] ?? null);
+    },
+
+    /** The thread's pending request for `name` with this delivery, if the agent asked already. */
+    pendingNamed(threadId: string, name: string, delivery: string) {
+      return run(
+        db
+          .select()
+          .from(secretRequests)
+          .where(
+            and(
+              eq(secretRequests.threadId, threadId),
+              eq(secretRequests.name, name),
+              eq(secretRequests.delivery, delivery),
+              eq(secretRequests.state, 'pending'),
+            ),
+          ),
+      ).map((rows): SecretRequestRow | undefined => rows[0]);
+    },
+
+    /**
+     * Cancel the thread's other pending requests for `name`, whatever their
+     * delivery: `latestId` replaces them. The rows cancelled.
+     */
+    cancelSiblings(threadId: string, name: string, latestId: string) {
+      return run(
+        db
+          .update(secretRequests)
+          .set({ state: 'cancelled' })
+          .where(
+            and(
+              eq(secretRequests.threadId, threadId),
+              eq(secretRequests.name, name),
+              ne(secretRequests.id, latestId),
+              eq(secretRequests.state, 'pending'),
+            ),
+          )
+          .returning(),
+      );
+    },
+
+    /** Give a still-pending request a new reason and expiry; the row after, or null. */
+    renew(id: string, patch: { reason: string; expiresAt: string }) {
+      return run(
+        db
+          .update(secretRequests)
+          .set(patch)
+          .where(and(eq(secretRequests.id, id), eq(secretRequests.state, 'pending')))
           .returning(),
       ).map((rows): SecretRequestRow | null => rows[0] ?? null);
     },

@@ -28,7 +28,7 @@ export const SECRET_REQUEST_TTL_MS = 30 * 60 * 1000;
 /** A `file` answer's file is removed after this long. */
 export const SECRET_FILE_TTL_MS = 24 * 60 * 60 * 1000;
 /** Pending requests one thread may have at once. */
-export const SECRET_REQUEST_MAX_PENDING_PER_THREAD = 3;
+export const SECRET_REQUEST_MAX_PENDING_PER_THREAD = 10;
 /** Requests one user's threads may make in an hour. */
 export const SECRET_REQUEST_MAX_PER_HOUR = 20;
 /** Longest reason an agent gives, in characters (it becomes the secret's description). */

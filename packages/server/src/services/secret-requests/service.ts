@@ -224,6 +224,41 @@ function expireDue(ctx: Context, threadId?: string): ResultAsync<number, SecretR
   });
 }
 
+/**
+ * The agent asked for `name` again with the other delivery: `latest` replaces
+ * the thread's other pending requests for it, so only one card per name is
+ * open and none expires later telling the agent a secret is missing. Silent
+ * for the agent; a failure is logged and does not undo the new request.
+ */
+function cancelSiblings(ctx: Context, latest: Row): ResultAsync<void, SecretRequestError> {
+  return ctx.store
+    .cancelSiblings(latest.threadId, latest.name, latest.id)
+    .map((rows) => {
+      for (const row of rows) {
+        audit({
+          action: 'secret_request.superseded',
+          actorId: row.userId,
+          detail: `Secret request for ${row.name} replaced by a newer request for it`,
+          meta: {
+            threadId: row.threadId,
+            requestId: row.id,
+            replacedByRequestId: latest.id,
+            secretName: row.name,
+          },
+        });
+      }
+    })
+    .orElse((error) => {
+      log.warn('Could not cancel the requests a newer secret request replaces', {
+        namespace: 'secret-requests',
+        requestId: latest.id,
+        threadId: latest.threadId,
+        error: error.message,
+      });
+      return okAsync<void, SecretRequestError>(undefined);
+    });
+}
+
 function checkLimits(ctx: Context, thread: ThreadFacts): ResultAsync<void, SecretRequestError> {
   const hourAgo = new Date(ctx.deps.now().getTime() - 60 * 60 * 1000).toISOString();
   return expireDue(ctx, thread.id)
@@ -419,43 +454,89 @@ function create(
         ? fail<ThreadFacts>(problem)
         : okAsync<ThreadFacts, SecretRequestError>(thread);
     })
-    .andThen((thread) => checkLimits(ctx, thread).map(() => thread))
-    .andThen((thread) => {
-      const now = ctx.deps.now();
+    .andThen((thread) =>
+      reaskPending(ctx, thread, input).andThen((reused) =>
+        reused
+          ? okAsync<Row, SecretRequestError>(reused)
+          : insertNew(ctx, thread, input).andThen((row) => cancelSiblings(ctx, row).map(() => row)),
+      ),
+    );
+}
+
+/**
+ * The agent asks again for a secret it already asked for and the owner has
+ * not answered (often because it did not see the card): the same request,
+ * with the new reason and a fresh expiry, instead of a second one. Its card
+ * shows again in the new message, and it does not count toward the limits.
+ */
+function reaskPending(
+  ctx: Context,
+  thread: ThreadFacts,
+  input: { name: string; reason: string; delivery: string },
+): ResultAsync<Row | null, SecretRequestError> {
+  return expireDue(ctx, thread.id)
+    .andThen(() => ctx.store.pendingNamed(thread.id, input.name, input.delivery))
+    .andThen((pending) => {
+      if (!pending) return okAsync<Row | null, SecretRequestError>(null);
+      const expiresAt = new Date(ctx.deps.now().getTime() + SECRET_REQUEST_TTL_MS).toISOString();
       return ctx.store
-        .insert({
-          id: ctx.deps.newId(),
-          threadId: input.threadId,
-          userId: thread.userId,
-          projectId: thread.projectId || null,
-          name: input.name,
-          reason: cleanReason(input.reason),
-          delivery: input.delivery,
-          state: 'pending',
-          ciphertext: null,
-          shared: 0,
-          allowInSandbox: 0,
-          expiresAt: new Date(now.getTime() + SECRET_REQUEST_TTL_MS).toISOString(),
-          createdAt: now.toISOString(),
-          answeredAt: null,
-          deliveredAt: null,
-        })
+        .renew(pending.id, { reason: cleanReason(input.reason), expiresAt })
         .mapErr((e): SecretRequestError => e)
         .map((row) => {
-          audit({
-            action: 'secret_request.created',
-            actorId: thread.userId,
-            detail: `An agent asked for the secret ${row.name}`,
-            meta: {
-              threadId: row.threadId,
-              requestId: row.id,
-              secretName: row.name,
-              delivery: row.delivery,
-            },
-          });
+          if (row) {
+            audit({
+              action: 'secret_request.reasked',
+              actorId: thread.userId,
+              detail: `An agent asked again for the secret ${row.name}`,
+              meta: { threadId: row.threadId, requestId: row.id, secretName: row.name },
+            });
+          }
           return row;
         });
     });
+}
+
+function insertNew(
+  ctx: Context,
+  thread: ThreadFacts,
+  input: RunnerAsk & { name: string; reason: string; delivery: string },
+) {
+  return checkLimits(ctx, thread).andThen(() => {
+    const now = ctx.deps.now();
+    return ctx.store
+      .insert({
+        id: ctx.deps.newId(),
+        threadId: input.threadId,
+        userId: thread.userId,
+        projectId: thread.projectId || null,
+        name: input.name,
+        reason: cleanReason(input.reason),
+        delivery: input.delivery,
+        state: 'pending',
+        ciphertext: null,
+        shared: 0,
+        allowInSandbox: 0,
+        expiresAt: new Date(now.getTime() + SECRET_REQUEST_TTL_MS).toISOString(),
+        createdAt: now.toISOString(),
+        answeredAt: null,
+        deliveredAt: null,
+      })
+      .mapErr((e): SecretRequestError => e)
+      .map((row) => {
+        audit({
+          action: 'secret_request.created',
+          actorId: thread.userId,
+          detail: `An agent asked for the secret ${row.name}`,
+          meta: {
+            threadId: row.threadId,
+            requestId: row.id,
+            secretName: row.name,
+            delivery: row.delivery,
+          },
+        });
+        return row;
+      });
+  });
 }
 
 /** Hand the thread's answered `file` values to its runner, each once. */

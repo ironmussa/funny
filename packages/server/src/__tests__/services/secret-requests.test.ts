@@ -154,6 +154,40 @@ describe('asking', () => {
     }
     expect((await ask(svc, { name: 'ONE_MORE' }))._unsafeUnwrapErr().kind).toBe('limited');
   });
+
+  test('asking again for a pending name reuses that request, renewed, even at the limit', async () => {
+    const svc = service();
+    for (let i = 0; i < SECRET_REQUEST_MAX_PENDING_PER_THREAD; i++) {
+      expect((await ask(svc, { name: `KEY_${i}` })).isOk()).toBe(true);
+    }
+    const first = (
+      await svc.create({
+        threadId: 't1',
+        runnerId: 'runner-alice',
+        runnerOwnerId: 'alice',
+        name: 'KEY_0',
+        reason: 'Asked again',
+        delivery: 'secret',
+      })
+    )._unsafeUnwrap();
+    expect(first.id).toBe('req1');
+
+    now = new Date(now.getTime() + 10 * 60 * 1000);
+    const again = (await ask(svc, { name: 'KEY_0', reason: 'Asked a third time' }))._unsafeUnwrap();
+    expect(again).toMatchObject({ id: 'req1', state: 'pending', reason: 'Asked a third time' });
+    expect(again.expiresAt).toBe(new Date(now.getTime() + SECRET_REQUEST_TTL_MS).toISOString());
+    expect(testDb.db.select().from(secretRequests).all()).toHaveLength(
+      SECRET_REQUEST_MAX_PENDING_PER_THREAD,
+    );
+  });
+
+  test('asking again for an answered name makes a new request', async () => {
+    const svc = service();
+    const row = (await ask(svc))._unsafeUnwrap();
+    (await svc.decline('alice', 't1', row.id))._unsafeUnwrap();
+    const again = (await ask(svc))._unsafeUnwrap();
+    expect(again.id).not.toBe(row.id);
+  });
 });
 
 describe('answering', () => {
@@ -286,6 +320,33 @@ describe('ending', () => {
       await svc.answer('alice', { threadId: 't1', requestId: row.id, value: VALUE })
     )._unsafeUnwrapErr();
     expect(error.kind).toBe('conflict');
+  });
+
+  test('asking for a name with the other delivery replaces its pending request', async () => {
+    const svc = service();
+    const asSecret = (await ask(svc, { name: 'BACKUP_KEY' }))._unsafeUnwrap();
+    const other = (await ask(svc, { name: 'OTHER_KEY' }))._unsafeUnwrap();
+    const asFile = (await ask(svc, { name: 'BACKUP_KEY', delivery: 'file' }))._unsafeUnwrap();
+    expect(asFile.id).not.toBe(asSecret.id);
+
+    const state = (id: string) =>
+      testDb.db.select().from(secretRequests).where(eq(secretRequests.id, id)).all()[0].state;
+    expect(state(asSecret.id)).toBe('cancelled');
+    expect(state(asFile.id)).toBe('pending');
+    expect(state(other.id)).toBe('pending');
+    const replaced = (
+      await svc.answer('alice', { threadId: 't1', requestId: asSecret.id, value: VALUE })
+    )._unsafeUnwrapErr();
+    expect(replaced.kind).toBe('conflict');
+
+    (
+      await svc.answer('alice', { threadId: 't1', requestId: asFile.id, value: VALUE })
+    )._unsafeUnwrap();
+    now = new Date(now.getTime() + SECRET_REQUEST_TTL_MS + 1);
+    expect((await svc.expireDue())._unsafeUnwrap()).toBe(1);
+    await settle();
+    const expired = followUps.filter((f) => f.content.includes('expired'));
+    expect(expired.map((f) => f.content)).toEqual([expect.stringContaining('OTHER_KEY')]);
   });
 
   test('archiving cancels pending requests and wipes untaken values', async () => {

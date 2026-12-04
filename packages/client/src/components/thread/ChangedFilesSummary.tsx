@@ -10,7 +10,11 @@ import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { countDiffStats, parseDiffNew, parseDiffOld } from '@/lib/diff-parse';
+import { isMediaFile } from '@/lib/media-preview';
 import { cn } from '@/lib/utils';
+import { useMediaPreviewStore } from '@/stores/media-preview-store';
+
+import { useCurrentProjectPath } from '../tool-cards/utils';
 
 /** Rows shown at first, and added by each "Show more" click. */
 const CHANGED_FILES_PAGE_SIZE = 20;
@@ -93,13 +97,21 @@ export function ChangedFilesSummary({
     [threadId, diffCache, files, fallbackDiffs],
   );
 
-  // Opening a file's diff starts loading it, unless it is already cached.
+  const basePath = useCurrentProjectPath();
+
+  // A media file (PDF, image, audio, video) has no text diff: open it in the
+  // media preview instead. Any other file opens its diff, which starts loading
+  // unless it is already cached.
   const expandFile = useCallback(
     (filePath: string) => {
+      if (basePath && isMediaFile(filePath)) {
+        useMediaPreviewStore.getState().open(`${basePath}/${filePath}`);
+        return;
+      }
       setExpandedFile(filePath);
       void loadDiffForFile(filePath);
     },
-    [loadDiffForFile],
+    [basePath, loadDiffForFile],
   );
 
   const requestFullDiff = useCallback(

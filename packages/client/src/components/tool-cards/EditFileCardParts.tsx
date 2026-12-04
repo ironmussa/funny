@@ -14,8 +14,9 @@ const PATH_BUTTON_CLASS =
   'text-muted-foreground hover:text-primary min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-xs hover:underline';
 
 /**
- * The edited file's path. When a diff is available, clicking it opens the
- * diff popup. Otherwise it falls back to opening the file in the editor.
+ * The edited file's path. A media file (PDF, image, audio, video) opens in the
+ * media preview; otherwise, when a diff is available, clicking it opens the
+ * diff popup, and it falls back to opening the file in the editor.
  */
 export function EditFilePathLink({
   filePath,
@@ -23,14 +24,37 @@ export function EditFilePathLink({
   hasDiff,
   defaultEditor,
   onExpand,
+  onPreview,
 }: {
   filePath: string;
   displayPath: string | undefined;
   hasDiff: boolean;
   defaultEditor: Editor;
   onExpand: () => void;
+  /** Set for a media file: clicking the path previews it instead. */
+  onPreview?: () => void;
 }) {
   const { t } = useTranslation();
+  if (onPreview) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPreview();
+            }}
+            className={PATH_BUTTON_CLASS}
+            data-testid="edit-file-preview-media"
+          >
+            {displayPath}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{t('tools.preview', 'Preview')}</TooltipContent>
+      </Tooltip>
+    );
+  }
   if (hasDiff) {
     return (
       <Tooltip>

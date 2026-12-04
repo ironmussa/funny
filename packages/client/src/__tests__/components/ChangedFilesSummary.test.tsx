@@ -4,6 +4,7 @@ import type { FileDiffSummary } from '@funny/shared';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { ChangedFilesSummary } from '@/components/thread/ChangedFilesSummary';
+import { useMediaPreviewStore } from '@/stores/media-preview-store';
 
 import { renderWithProviders } from '../helpers/render';
 
@@ -44,6 +45,12 @@ mock.module('@/lib/api', async () => {
 
 mock.module('@/components/ui/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
+}));
+
+const realToolCardUtils = await import('@/components/tool-cards/utils');
+mock.module('@/components/tool-cards/utils', () => ({
+  ...realToolCardUtils,
+  useCurrentProjectPath: () => '/repo',
 }));
 
 function file(path: string, additions: number, deletions: number): FileDiffSummary {
@@ -166,5 +173,21 @@ describe('ChangedFilesSummary', () => {
 
     await waitFor(() => expect(screen.getByTestId('expanded-diff-viewer')).toBeInTheDocument());
     expect(screen.queryByText('No diff available')).not.toBeInTheDocument();
+  });
+
+  test('clicking a PDF opens the media preview instead of an empty diff', () => {
+    useMediaPreviewStore.getState().close();
+    renderWithProviders(
+      <ChangedFilesSummary threadId="t1" files={[file('docs/report.pdf', 0, 0)]} />,
+    );
+
+    fireEvent.click(screen.getByTestId('changed-files-open-docs/report.pdf'));
+
+    expect(useMediaPreviewStore.getState()).toMatchObject({
+      isOpen: true,
+      filePath: '/repo/docs/report.pdf',
+    });
+    expect(getFileDiff).not.toHaveBeenCalled();
+    expect(screen.queryByText('No diff available')).toBeNull();
   });
 });

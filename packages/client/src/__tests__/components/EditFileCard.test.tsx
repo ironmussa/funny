@@ -14,6 +14,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 import { EditFileCard } from '@/components/tool-cards/EditFileCard';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useMediaPreviewStore } from '@/stores/media-preview-store';
 
 import {
   buildIntersectionEntry,
@@ -483,6 +484,22 @@ describe('EditFileCard', () => {
 
     expect(screen.getByText('/repo/src/same.ts')).toBeInTheDocument();
     expect(apiMocks.getFileDiff).not.toHaveBeenCalled();
+  });
+
+  test('opens a written PDF in the media preview instead of the editor', () => {
+    useMediaPreviewStore.getState().close();
+    render(
+      <TooltipProvider>
+        <EditFileCard parsed={{ file_path: '/repo/docs/report.pdf', content: '%PDF-1.7' }} />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId('edit-file-preview-media'));
+
+    expect(useMediaPreviewStore.getState()).toMatchObject({
+      isOpen: true,
+      filePath: '/repo/docs/report.pdf',
+    });
   });
 
   test('falls back to description when an Edit call has no file path', () => {

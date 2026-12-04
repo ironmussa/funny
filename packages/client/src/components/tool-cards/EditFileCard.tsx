@@ -8,8 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
+import { isMediaFile } from '@/lib/media-preview';
 import { computeUnifiedDiff } from '@/lib/snippet-unified-diff';
 import { cn } from '@/lib/utils';
+import { useMediaPreviewStore } from '@/stores/media-preview-store';
 import { DIFF_ROW_HEIGHT_PX, useSettingsStore } from '@/stores/settings-store';
 import { useThreadId } from '@/stores/thread-context';
 
@@ -217,7 +219,18 @@ export function EditFileCard({
   // react-doctor-disable-next-line no-derived-useState
   const [expanded, setExpanded] = useState(!hideLabel);
   const [showExpandedDiff, setShowExpandedDiff] = useState(false);
-  const openExpandedDiff = useCallback(() => setShowExpandedDiff(true), []);
+  const openExpandedDiff = useCallback(() => setShowExpandedDiff(true), [setShowExpandedDiff]);
+  // A media file (PDF, image, …) has no text diff: open it in the media preview.
+  // `diffFilePath` is relative to the worktree unless the file lies outside it.
+  const mediaPath =
+    diffFilePath && isMediaFile(diffFilePath)
+      ? projectPath && !/^([a-zA-Z]:)?[\\/]/.test(diffFilePath)
+        ? `${projectPath}/${diffFilePath}`
+        : diffFilePath
+      : undefined;
+  const openMediaPreview = useCallback(() => {
+    if (mediaPath) useMediaPreviewStore.getState().open(mediaPath);
+  }, [mediaPath]);
 
   const {
     oldString,
@@ -316,6 +329,7 @@ export function EditFileCard({
               hasDiff={hasDiff}
               defaultEditor={defaultEditor}
               onExpand={openExpandedDiff}
+              onPreview={mediaPath ? openMediaPreview : undefined}
             />
           ) : (
             fallbackDescription && (

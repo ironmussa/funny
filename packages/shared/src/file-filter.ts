@@ -40,38 +40,41 @@ function splitTerms(filter: string): string[] {
   return terms;
 }
 
+/** The source for the run of `*` at `index`, and the index after it. */
+function starSource(glob: string, index: number): [string, number] {
+  let end = index;
+  while (glob[end] === '*') end++;
+  if (end - index === 1) return ['[^/]*', end];
+  // `**/` also matches no folder at all.
+  if (glob[end] === '/') return ['(?:.*/)?', end + 1];
+  return ['.*', end];
+}
+
+/** The source for one character outside a `*` run, and the new brace depth. */
+function charSource(glob: string, index: number, braceDepth: number): [string, number] {
+  const char = glob[index];
+  if (char === '?') return ['[^/]', braceDepth];
+  if (char === '{' && glob.includes('}', index)) return ['(?:', braceDepth + 1];
+  if (char === '}' && braceDepth > 0) return [')', braceDepth - 1];
+  if (char === ',' && braceDepth > 0) return ['|', braceDepth];
+  const special = REGEXP_SPECIAL.test(char) || char === '{' || char === '}';
+  return [special ? `\\${char}` : char, braceDepth];
+}
+
 /** The regular expression source for the body of a glob. */
 function globBodySource(glob: string): string {
   let source = '';
   let braceDepth = 0;
   let index = 0;
   while (index < glob.length) {
-    const char = glob[index];
-    if (char === '*') {
-      let end = index;
-      while (glob[end] === '*') end++;
-      if (end - index === 1) {
-        source += '[^/]*';
-      } else if (glob[end] === '/') {
-        // `**/` also matches no folder at all.
-        source += '(?:.*/)?';
-        end++;
-      } else {
-        source += '.*';
-      }
-      index = end;
-      continue;
+    let part: string;
+    if (glob[index] === '*') {
+      [part, index] = starSource(glob, index);
+    } else {
+      [part, braceDepth] = charSource(glob, index, braceDepth);
+      index++;
     }
-    if (char === '?') source += '[^/]';
-    else if (char === '{' && glob.includes('}', index)) {
-      source += '(?:';
-      braceDepth++;
-    } else if (char === '}' && braceDepth > 0) {
-      source += ')';
-      braceDepth--;
-    } else if (char === ',' && braceDepth > 0) source += '|';
-    else source += REGEXP_SPECIAL.test(char) || char === '{' || char === '}' ? `\\${char}` : char;
-    index++;
+    source += part;
   }
   return source + ')'.repeat(braceDepth);
 }

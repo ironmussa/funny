@@ -112,6 +112,70 @@ function useRemoteFilter(query: string, caseSensitive: boolean) {
   return { remoteFilter, searching, setShownFilter };
 }
 
+/** What `browseFiles` is asked besides the path: the remote filter and a forced relisting. */
+function browseOptions(remoteFilter: RemoteFilter, refresh: boolean) {
+  const filtered = remoteFilter.text !== '';
+  if (!filtered && !refresh) return undefined;
+  return { ...(filtered && { filter: remoteFilter }), ...(refresh && { refresh }) };
+}
+
+/** The filter box's count: empty without a query, "Searching…" until the answer shows. */
+function filterResultLabel(
+  query: string,
+  searching: boolean,
+  count: number,
+  truncated: boolean,
+  t: (key: string, defaultValue: string) => string,
+): string {
+  if (!query) return '';
+  if (searching) return t('projectFiles.searching', 'Searching…');
+  return `${count}${truncated ? '+' : ''}`;
+}
+
+/** Which placeholder the pane shows instead of the tree, if any. */
+function emptyPaneState(p: {
+  basePath: string | undefined;
+  loading: boolean;
+  fileCount: number;
+  matchCount: number;
+  searching: boolean;
+}): 'no-project' | 'loading' | 'searching' | 'empty' | null {
+  if (!p.basePath) return 'no-project';
+  if (p.loading && p.fileCount === 0) return 'loading';
+  if (p.matchCount > 0) return null;
+  return p.searching ? 'searching' : 'empty';
+}
+
+type PaneState = NonNullable<ReturnType<typeof emptyPaneState>>;
+
+/** What the pane shows instead of the tree: no project, loading, searching or no files. */
+function FilesPlaceholder({ state, query }: { state: PaneState; query: string }) {
+  const { t } = useTranslation();
+  if (state === 'no-project') {
+    return <EmptyState title={t('projectFiles.noProject', 'Select a project first')} />;
+  }
+  if (state === 'loading') {
+    return (
+      <LoadingState
+        testId="project-files-loading"
+        label={t('projectFiles.loading', 'Loading files...')}
+      />
+    );
+  }
+  if (state === 'searching') {
+    return (
+      <LoadingState
+        testId="project-files-searching"
+        label={t('projectFiles.searching', 'Searching…')}
+      />
+    );
+  }
+  const title = query
+    ? t('projectFiles.noMatches', 'No files match your filter')
+    : t('projectFiles.empty', 'No files in this project');
+  return <EmptyState title={title} />;
+}
+
 export function ProjectFilesPane() {
   const { t } = useTranslation();
   const designViewDesignId = useUIStore((s) => s.designViewDesignId);
@@ -159,10 +223,7 @@ export function ProjectFilesPane() {
       if (!basePath) return;
       const requestId = ++requestIdRef.current;
       const filtered = remoteFilter.text !== '';
-      const options =
-        filtered || refresh
-          ? { ...(filtered && { filter: remoteFilter }), ...(refresh && { refresh }) }
-          : undefined;
+      const options = browseOptions(remoteFilter, refresh);
 
       api.browseFiles(basePath, undefined, MAX_FILES, options).then((result) => {
         if (requestId !== requestIdRef.current) return;
@@ -269,6 +330,14 @@ export function ProjectFilesPane() {
     [basePath],
   );
 
+  const paneState = emptyPaneState({
+    basePath,
+    loading,
+    fileCount: files.length,
+    matchCount: filteredSummaries.length,
+    searching,
+  });
+
   return (
     <div className="flex h-full flex-col overflow-hidden">
       <div className="border-border flex shrink-0 items-center gap-0.5 border-b px-2 py-1">
@@ -326,13 +395,7 @@ export function ProjectFilesPane() {
           onQueryChange={setQuery}
           placeholder={t('projectFiles.filterPlaceholder', 'Filter files (*.pdf, !*.log)')}
           totalMatches={filteredSummaries.length}
-          resultLabel={
-            !query
-              ? ''
-              : searching
-                ? t('projectFiles.searching', 'Searching…')
-                : `${filteredSummaries.length}${truncated ? '+' : ''}`
-          }
+          resultLabel={filterResultLabel(query, searching, filteredSummaries.length, truncated, t)}
           caseSensitive={queryCaseSensitive}
           onCaseSensitiveChange={setQueryCaseSensitive}
           onClose={query ? () => setQuery('') : undefined}
@@ -342,26 +405,8 @@ export function ProjectFilesPane() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        {!basePath ? (
-          <EmptyState title={t('projectFiles.noProject', 'Select a project first')} />
-        ) : loading && files.length === 0 ? (
-          <LoadingState
-            testId="project-files-loading"
-            label={t('projectFiles.loading', 'Loading files...')}
-          />
-        ) : filteredSummaries.length === 0 && searching ? (
-          <LoadingState
-            testId="project-files-searching"
-            label={t('projectFiles.searching', 'Searching…')}
-          />
-        ) : filteredSummaries.length === 0 ? (
-          <EmptyState
-            title={
-              query
-                ? t('projectFiles.noMatches', 'No files match your filter')
-                : t('projectFiles.empty', 'No files in this project')
-            }
-          />
+        {paneState ? (
+          <FilesPlaceholder state={paneState} query={query} />
         ) : (
           <FileTree
             files={filteredSummaries}

@@ -419,17 +419,40 @@ export function filterFilePaths(
   return matches ? allFiles.filter(matches) : allFiles;
 }
 
+/**
+ * The first `limit` files when there is no query (no folders: the search
+ * dialog and the Files dock). A `filter` narrows the WHOLE list before the
+ * limit, so a match is never lost to files that come earlier (the Files dock's
+ * filter box).
+ */
+function firstFiles(
+  allFiles: string[],
+  limit: number,
+  filter: string | undefined,
+  caseSensitive: boolean,
+) {
+  const listed = filter ? filterFilePaths(allFiles, filter, caseSensitive) : allFiles;
+  const files: BrowseItem[] = listed
+    .slice(0, limit)
+    .map((path) => ({ path, type: 'file' as const }));
+  return { files, truncated: listed.length > limit };
+}
+
+/** The `limit` query parameter, capped; the search default when absent or invalid. */
+function parseFileLimit(raw: string | undefined): number {
+  const limit = Number(raw);
+  return Number.isFinite(limit) && limit > 0
+    ? Math.min(limit, FILE_BROWSE_MAX_LIMIT)
+    : FILE_SEARCH_LIMIT;
+}
+
 // List files and folders in a git repository (respects .gitignore)
 app.get('/files', async (c) => {
   const dirPath = await projectPathFrom(c);
   if (dirPath instanceof Response) return dirPath;
 
   const query = c.req.query('query') || '';
-  const limitParam = Number(c.req.query('limit'));
-  const requestedLimit =
-    Number.isFinite(limitParam) && limitParam > 0
-      ? Math.min(limitParam, FILE_BROWSE_MAX_LIMIT)
-      : FILE_SEARCH_LIMIT;
+  const requestedLimit = parseFileLimit(c.req.query('limit'));
 
   try {
     // Answered from the stored list when there is one (relisted in the
@@ -443,18 +466,9 @@ app.get('/files', async (c) => {
     }
 
     if (!query) {
-      // No query — return first N files (no folders needed for search dialog).
-      // A `filter` narrows the WHOLE list before the limit, so a match is
-      // never lost to files that come earlier (the Files dock's filter box).
-      const filter = c.req.query('filter') || '';
-      const listed = filter
-        ? filterFilePaths(allFiles, filter, c.req.query('caseSensitive') === '1')
-        : allFiles;
-      const files: BrowseItem[] = listed.slice(0, requestedLimit).map((f) => ({
-        path: f,
-        type: 'file' as const,
-      }));
-      return c.json({ files, truncated: listed.length > requestedLimit });
+      const filter = c.req.query('filter');
+      const caseSensitive = c.req.query('caseSensitive') === '1';
+      return c.json(firstFiles(allFiles, requestedLimit, filter, caseSensitive));
     }
 
     return c.json(searchFilesAndFolders(allFiles, query));

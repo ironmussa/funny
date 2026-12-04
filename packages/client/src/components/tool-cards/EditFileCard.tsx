@@ -180,6 +180,32 @@ function getDialogDiffData(changeEntries: EditChangeEntry[]): DialogDiffData {
   return { dialogFiles, diffCache };
 }
 
+/**
+ * The absolute path of an edited media file (PDF, image, …), which has no text
+ * diff, or undefined for any other file. `diffFilePath` is relative to the
+ * worktree unless the file lies outside it.
+ */
+function mediaPreviewPath(
+  diffFilePath: string | undefined,
+  projectPath: string | undefined,
+): string | undefined {
+  if (!diffFilePath || !isMediaFile(diffFilePath)) return undefined;
+  if (!projectPath || /^([a-zA-Z]:)?[\\/]/.test(diffFilePath)) return diffFilePath;
+  return `${projectPath}/${diffFilePath}`;
+}
+
+/** Opens the edited media file in the media preview; undefined for any other file. */
+function useMediaPreviewOpener(
+  diffFilePath: string | undefined,
+  projectPath: string | undefined,
+): (() => void) | undefined {
+  const mediaPath = mediaPreviewPath(diffFilePath, projectPath);
+  const open = useCallback(() => {
+    if (mediaPath) useMediaPreviewStore.getState().open(mediaPath);
+  }, [mediaPath]);
+  return mediaPath ? open : undefined;
+}
+
 export function EditFileCard({
   parsed,
   hideLabel,
@@ -220,17 +246,7 @@ export function EditFileCard({
   const [expanded, setExpanded] = useState(!hideLabel);
   const [showExpandedDiff, setShowExpandedDiff] = useState(false);
   const openExpandedDiff = useCallback(() => setShowExpandedDiff(true), [setShowExpandedDiff]);
-  // A media file (PDF, image, …) has no text diff: open it in the media preview.
-  // `diffFilePath` is relative to the worktree unless the file lies outside it.
-  const mediaPath =
-    diffFilePath && isMediaFile(diffFilePath)
-      ? projectPath && !/^([a-zA-Z]:)?[\\/]/.test(diffFilePath)
-        ? `${projectPath}/${diffFilePath}`
-        : diffFilePath
-      : undefined;
-  const openMediaPreview = useCallback(() => {
-    if (mediaPath) useMediaPreviewStore.getState().open(mediaPath);
-  }, [mediaPath]);
+  const openMediaPreview = useMediaPreviewOpener(diffFilePath, projectPath);
 
   const {
     oldString,
@@ -329,7 +345,7 @@ export function EditFileCard({
               hasDiff={hasDiff}
               defaultEditor={defaultEditor}
               onExpand={openExpandedDiff}
-              onPreview={mediaPath ? openMediaPreview : undefined}
+              onPreview={openMediaPreview}
             />
           ) : (
             fallbackDescription && (

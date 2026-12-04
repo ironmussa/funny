@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'child_process';
  * BaseAgentProcess — abstract base class for all provider adapters.
  *
  * Extracts the common lifecycle boilerplate shared by SDKClaudeProcess,
- * CodexSDKProcess, and GeminiACPProcess:
+ * CodexProcess, and GeminiACPProcess:
  *
  *   - AbortController + hasExited flag
  *   - start() → runProcess() error wrapper

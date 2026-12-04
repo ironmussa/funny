@@ -1,11 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { chmod, mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { z } from 'zod';
 
-import { CodexAppServer, codexReviewTarget } from '../agents/codex-app-server.js';
+import {
+  CodexAppServer,
+  codexReviewTarget,
+  type CodexRequestHandler,
+} from '../agents/codex-app-server.js';
 
 let directory: string;
 let binary: string;
@@ -28,7 +32,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (method === 'exit') return process.exit(1);
   if (method === 'wait') return;
   if (method === 'approval') return send({ id: 'approval', method: 'item/commandExecution/requestApproval', params: {} });
-  if (id === 'approval') return send({ id: 1, result: request.error });
+  if (id === 'approval') return send({ id: 1, result: request.error ?? request.result });
   const event = (method, body) => send({ method, params: { threadId: params.threadId, ...body } });
   // Ignore a completion from another thread, even when it precedes our own.
   send({ method: 'turn/completed', params: { threadId: 'other', turn: { status: 'failed' } } });
@@ -39,20 +43,29 @@ createInterface({ input: process.stdin }).on('line', (line) => {
 });
 `,
   );
-  await chmod(binary, 0o755);
 });
 
 afterAll(async () => {
-  await rm(directory, { recursive: true, force: true });
+  // Windows keeps the directory busy until the last fixture server has exited;
+  // a temporary directory left behind is not a test failure.
+  await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(
+    () => {},
+  );
 });
 
-async function withServer(run: (server: CodexAppServer, abort: AbortController) => Promise<void>) {
+async function withServer(
+  run: (server: CodexAppServer, abort: AbortController) => Promise<void>,
+  onRequest?: CodexRequestHandler,
+) {
   const abort = new AbortController();
-  const server = new CodexAppServer(
-    directory,
-    { ...process.env, CODEX_BINARY_PATH: binary },
-    abort.signal,
-  );
+  // The fixture runs through this test's own runtime, on every platform.
+  const server = new CodexAppServer({
+    cwd: directory,
+    env: process.env,
+    signal: abort.signal,
+    executable: { path: process.execPath, args: [binary] },
+    onRequest,
+  });
   try {
     await server.initialize();
     await run(server, abort);
@@ -61,8 +74,7 @@ async function withServer(run: (server: CodexAppServer, abort: AbortController) 
   }
 }
 
-// The fixture is a shebang script spawned as the binary, which Windows cannot run.
-describe.skipIf(process.platform === 'win32')('Codex App Server', () => {
+describe('Codex App Server', () => {
   test('captures completion before acknowledgement and ignores unrelated threads', async () => {
     await withServer(async (server) => {
       await expect(server.runTurn('review/start', { threadId: 'session' })).resolves.toBe(
@@ -75,7 +87,7 @@ describe.skipIf(process.platform === 'win32')('Codex App Server', () => {
     ['failed', 'Turn failed'],
     ['rpc-error', 'Rejected request'],
     ['malformed', 'Invalid Codex App Server response'],
-    ['exit', 'exited before the operation completed'],
+    ['exit', 'Codex App Server exited'],
   ])('rejects %s without waiting for the operation timeout', async (method, message) => {
     await withServer(async (server) => {
       await expect(server.runTurn(method, { threadId: 'session' })).rejects.toThrow(message);
@@ -116,6 +128,33 @@ describe.skipIf(process.platform === 'win32')('Codex App Server', () => {
         server.request('approval', {}, z.object({ code: z.number() }).passthrough()),
       ).resolves.toMatchObject({ code: -32601 });
     });
+  });
+
+  test('answers a server request with the handler result', async () => {
+    const seen: string[] = [];
+    await withServer(
+      async (server) => {
+        await expect(server.request('approval', {}, z.unknown())).resolves.toEqual({
+          decision: 'accept',
+        });
+      },
+      async (request) => {
+        seen.push(request.method);
+        return { decision: 'accept' };
+      },
+    );
+    expect(seen).toEqual(['item/commandExecution/requestApproval']);
+  });
+
+  test('replies with an error when the handler fails', async () => {
+    await withServer(
+      async (server) => {
+        await expect(
+          server.request('approval', {}, z.object({ message: z.string() }).passthrough()),
+        ).resolves.toMatchObject({ message: 'not now' });
+      },
+      () => Promise.reject(new Error('not now')),
+    );
   });
 });
 

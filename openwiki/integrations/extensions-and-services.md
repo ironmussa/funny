@@ -7,7 +7,7 @@ funny's "integration surface" splits into three groups: (1) agent providers wire
 Multi-provider support lives in `packages/core/src/agents/`, selected per thread via `process-factory.ts`:
 
 - `sdk-claude.ts` — Claude via `@anthropic-ai/claude-agent-sdk`.
-- `codex-sdk.ts` — Codex via `@openai/codex-sdk`, including GPT-6 Astra (`gpt-6-astra`).
+- `codex-process.ts` — Codex over `codex app-server` (`codex-app-server.ts`, items mapped in `codex-items.ts`), the CLI's two-way JSON-RPC surface: Codex can ask the user a question (shown as the `AskUserQuestion` card) and ask for approvals (structured permission cards answered on the live connection). `@openai/codex-sdk` stays installed only to locate the vendored binary (`codex-binary.ts`).
 - `gemini-acp.ts`, `cursor-acp.ts`, `opencode-acp.ts`, `generic-acp.ts` — Agent Client Protocol (ACP) stdio adapters for Gemini, Cursor, opencode, and other installed ACP-compatible CLIs. `generic-acp.ts` resolves spawn commands from the pluggable provider-manifest system in `packages/shared/src/provider-manifest*.ts`.
 - `deepagent-process.ts`, `llm/llm-api-process.ts` — Deep Agent and generic LLM-API providers.
 

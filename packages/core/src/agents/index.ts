@@ -4,7 +4,7 @@ export { BaseAgentProcess, killProcessTree, type ResultSubtype } from './base-pr
 export { SDKClaudeProcess } from './sdk-claude.js';
 export { detectReadOnlySandboxMode, type ReadOnlySandboxMode } from './read-only.js';
 export { CHECK_TOOL, checkRedirectReason } from './check-redirect.js';
-export { CodexSDKProcess } from './codex-sdk.js';
+export { CodexProcess } from './codex-process.js';
 export { GeminiACPProcess } from './gemini-acp.js';
 export { CursorACPProcess } from './cursor-acp.js';
 export { OpenCodeACPProcess } from './opencode-acp.js';

@@ -8,9 +8,9 @@
  * (`bearer_token_env_var`), never through `--config` arguments, which other
  * local users could read from the process list.
  *
- * Codex asks for approval before MCP tool calls, and its SDK mode cannot ask
- * anyone, so calls fail ("requires approval") unless the server's tools are
- * pre-approved (`approveTools`).
+ * Codex asks for approval before MCP tool calls, through an MCP elicitation
+ * funny has no card for (`CodexProcess` declines it), so calls fail ("requires
+ * approval") unless the server's tools are pre-approved (`approveTools`).
  *
  * Codex also stops an MCP tool call after 60 s by default. funny's own
  * loopback servers (`agent-mcp-http.ts`) have tools that run longer (a

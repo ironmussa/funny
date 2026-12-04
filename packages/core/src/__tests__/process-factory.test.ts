@@ -58,7 +58,7 @@ describe('process-factory', () => {
     expect(process.constructor.name).toBe('SDKClaudeProcess');
   });
 
-  test('Codex always uses the SDK, including with the retired ACP setting', () => {
+  test('Codex always runs over its app server, including with the retired ACP setting', () => {
     const previous = process.env.FUNNY_CODEX_TRANSPORT;
     try {
       process.env.FUNNY_CODEX_TRANSPORT = 'acp';
@@ -67,10 +67,11 @@ describe('process-factory', () => {
         provider: 'codex',
         model: 'gpt-6-astra',
       });
-      expect(agent.constructor.name).toBe('CodexSDKProcess');
+      expect(agent.constructor.name).toBe('CodexProcess');
+      // Approvals are answered on the live app-server connection.
       expect(resolvePermissionApprovalCapability('codex')).toEqual({
-        kind: 'unavailable',
-        reason: 'codex-sdk-no-interactive-approval',
+        kind: 'structured',
+        transport: 'codex-acp',
       });
     } finally {
       if (previous === undefined) delete process.env.FUNNY_CODEX_TRANSPORT;

@@ -16,7 +16,7 @@ import {
 } from '@funny/shared/provider-manifests';
 
 import { AntigravityACPProcess } from './antigravity-acp.js';
-import { CodexSDKProcess } from './codex-sdk.js';
+import { CodexProcess } from './codex-process.js';
 import { CursorACPProcess } from './cursor-acp.js';
 import { DeepAgentProcess } from './deepagent-process.js';
 import { GeminiACPProcess } from './gemini-acp.js';
@@ -31,11 +31,11 @@ function isAcpCliProvider(id: string): id is GateableAcpProvider {
   return id in ACP_BUILTIN_PROCESSES;
 }
 
-// Always-on providers: Claude and Codex use SDKs and are never gated; the
+// Always-on providers: Claude (its SDK) and Codex (its app server) are never gated; the
 // non-ACP bundled backends aren't part of the lean-core ACP toggle.
 const ALWAYS_ON_PROVIDERS: ReadonlyArray<readonly [string, ProcessConstructor]> = [
   ['claude', SDKClaudeProcess],
-  ['codex', CodexSDKProcess],
+  ['codex', CodexProcess],
   ['deepagent', DeepAgentProcess],
   ['llm-api', LLMApiProcess],
   ['pi', PiSDKProcess],
@@ -81,14 +81,16 @@ const providerRegistry = buildProviderRegistry();
 
 /**
  * Capability advertised by the effective process factory. The runtime sends
- * this with status data so the client never presents an approval control that
- * the selected Codex transport cannot resume.
+ * this with status data so the client presents the approval control the
+ * selected transport can resume: Codex answers approvals on its live
+ * app-server connection (`CodexProcess.respondToPermission`). The wire tag
+ * stays `codex-acp` for history and older runners.
  */
 export function resolvePermissionApprovalCapability(
   provider: AgentProvider,
 ): PermissionApprovalCapability | undefined {
   if (provider !== 'codex') return undefined;
-  return { kind: 'unavailable', reason: 'codex-sdk-no-interactive-approval' };
+  return { kind: 'structured', transport: 'codex-acp' };
 }
 
 /** Register a new provider process class at runtime. */

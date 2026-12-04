@@ -19,8 +19,8 @@ describe('shouldForceColdPathRecovery', () => {
     ).toBe(true);
   });
 
-  // Codex uses @openai/codex-sdk (`resumeThread`), not ACP `session/load`, so
-  // it resumes without the ACP replay race.
+  // Codex resumes with its app server's `thread/resume`, which replays no
+  // past items (unlike ACP `session/load`), so there is no replay race.
   test('returns false for codex even when the process is gone', () => {
     expect(
       shouldForceColdPathRecovery({

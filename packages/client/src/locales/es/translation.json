@@ -2752,7 +2752,12 @@
     "directMenu": "Recibir mensajes de otros hilos directamente"
   },
   "secretRequest": {
-    "title": "El agente pide",
+    "label": "Secreto",
+    "badge": {
+      "declined": "Rechazada",
+      "expired": "Caducada",
+      "cancelled": "Cancelada"
+    },
     "asking": "Pidiendo un secreto…",
     "refused": "Solicitud de secreto rechazada",
     "unreadable": "No se pudo leer esta solicitud de secreto.",

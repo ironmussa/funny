@@ -2759,7 +2759,12 @@
     "directMenu": "Take messages from other threads directly"
   },
   "secretRequest": {
-    "title": "The agent asks for",
+    "label": "Secret",
+    "badge": {
+      "declined": "Declined",
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    },
     "asking": "Asking for a secret…",
     "refused": "Secret request refused",
     "unreadable": "This secret request could not be read.",

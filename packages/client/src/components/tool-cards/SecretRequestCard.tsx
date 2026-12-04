@@ -5,11 +5,14 @@
  * the form as soon as it is sent. Everyone else who sees the thread sees what
  * was asked and what happened to it, with no input.
  *
+ * Laid out like the question card (`AskQuestionCard`): a one-line header with
+ * the state on the right, then the body under a divider.
+ *
  * Everything shown comes from the server's request row (`secretRequests.get`):
  * the tool's output only names the request.
  */
 import type { SecretRequestView } from '@funny/shared/contracts/secret-requests';
-import { Check, CircleSlash, Clock, KeyRound, Loader2 } from 'lucide-react';
+import { KeyRound, Loader2, Lock } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -25,45 +28,71 @@ import { useThreadId } from '@/stores/thread-context';
 
 import { refusalOf, secretRequestIdOf } from './secret-request-output';
 
-function StateIcon({ state }: { state: SecretRequestView['state'] | 'waiting' }) {
-  if (state === 'pending') return <KeyRound className="text-status-warning icon-sm shrink-0" />;
-  if (state === 'waiting')
-    return <Loader2 className="text-muted-foreground icon-sm animate-spin" />;
-  if (state === 'saved' || state === 'delivered' || state === 'removed') {
-    return <Check className="text-status-success icon-sm shrink-0" />;
-  }
-  if (state === 'declined')
-    return <CircleSlash className="text-muted-foreground icon-sm shrink-0" />;
-  return <Clock className="text-muted-foreground icon-sm shrink-0" />;
+type CardState = SecretRequestView['state'] | 'waiting';
+
+/** The badge on the right of the header: what happened to the request. */
+function StateBadge({ state }: { state: CardState }) {
+  const { t } = useTranslation();
+  if (state === 'pending' || state === 'waiting') return null;
+  const done = state === 'saved' || state === 'delivered' || state === 'removed';
+  return (
+    <span
+      className={cn(
+        'ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs font-medium',
+        done ? 'bg-status-success/10 text-status-success/80' : 'bg-muted text-muted-foreground',
+      )}
+    >
+      {done ? t('tools.answered', 'Answered') : t(`secretRequest.badge.${state}`, state)}
+    </span>
+  );
 }
 
 function Frame({
   id,
   state,
-  title,
+  name,
+  displayTime,
   children,
 }: {
   id: string;
-  state: SecretRequestView['state'] | 'waiting';
-  title: ReactNode;
+  state: CardState;
+  /** The variable asked for, when the request is known. */
+  name?: string;
+  displayTime?: string | null;
   children?: ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <div
-      className={cn(
-        'space-y-2 rounded-lg border px-3 py-2.5 text-xs',
-        state === 'pending' ? 'border-status-warning/40 bg-status-warning/5' : 'bg-card',
-      )}
+      className="border-border max-w-full overflow-hidden rounded-lg border text-sm"
       data-testid={`secret-request-card-${id}`}
       data-state={state}
     >
-      <div className="flex items-center gap-2">
-        <StateIcon state={state} />
-        <span className="text-foreground min-w-0 flex-1 text-sm font-medium break-words">
-          {title}
+      <div className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-xs">
+        {state === 'waiting' ? (
+          <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />
+        ) : (
+          <KeyRound
+            className={cn(
+              'icon-xs shrink-0',
+              state === 'pending' ? 'text-status-warning' : 'text-muted-foreground',
+            )}
+          />
+        )}
+        <span className="text-foreground shrink-0 font-medium">
+          {t('secretRequest.label', 'Secret')}
         </span>
+        {name && (
+          <span className="text-muted-foreground min-w-0 truncate font-mono text-sm">{name}</span>
+        )}
+        {displayTime && (
+          <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
+            {displayTime}
+          </span>
+        )}
+        <StateBadge state={state} />
       </div>
-      {children}
+      {children && <div className="border-border/40 space-y-2 border-t px-3 py-2">{children}</div>}
     </div>
   );
 }
@@ -92,6 +121,32 @@ function useOutcomeText(request: SecretRequestView): string {
   const { t } = useTranslation();
   const key = outcomeKey(request);
   return t(`secretRequest.${key}`, OUTCOME_TEXT[key]);
+}
+
+function SwitchRow({
+  label,
+  checked,
+  disabled,
+  onChange,
+  testId,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+  testId: string;
+}) {
+  return (
+    <label className="text-muted-foreground flex items-center justify-between gap-3 text-xs">
+      {label}
+      <Switch
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+        data-testid={testId}
+      />
+    </label>
+  );
 }
 
 function AnswerForm({ threadId, request }: { threadId: string; request: SecretRequestView }) {
@@ -131,6 +186,8 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
     <form id={formId} className="space-y-2" onSubmit={submit} autoComplete="off">
       <Input
         type="password"
+        size="sm"
+        textSize="xs"
         value={value}
         disabled={busy}
         autoComplete="off"
@@ -140,29 +197,31 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
         data-testid={`secret-request-value-${request.id}`}
       />
       {request.delivery === 'secret' && request.canShare && (
-        <label className="text-muted-foreground flex items-center justify-between gap-3">
-          {t('secretRequest.shared', 'Share with the project (every member with edit access)')}
-          <Switch
-            checked={shared}
-            disabled={busy}
-            onCheckedChange={setShared}
-            data-testid={`secret-request-shared-${request.id}`}
-          />
-        </label>
+        <SwitchRow
+          label={t(
+            'secretRequest.shared',
+            'Share with the project (every member with edit access)',
+          )}
+          checked={shared}
+          disabled={busy}
+          onChange={setShared}
+          testId={`secret-request-shared-${request.id}`}
+        />
       )}
       {request.delivery === 'secret' && request.sandbox && (
-        <label className="text-muted-foreground flex items-center justify-between gap-3">
-          {t('secretRequest.sandbox', 'Available in sandboxes')}
-          <Switch
-            checked={allowInSandbox}
-            disabled={busy}
-            onCheckedChange={setAllowInSandbox}
-            data-testid={`secret-request-sandbox-${request.id}`}
-          />
-        </label>
+        <SwitchRow
+          label={t('secretRequest.sandbox', 'Available in sandboxes')}
+          checked={allowInSandbox}
+          disabled={busy}
+          onChange={setAllowInSandbox}
+          testId={`secret-request-sandbox-${request.id}`}
+        />
       )}
       {request.replacesPersonal && !shared && (
-        <p className="text-status-warning" data-testid={`secret-request-replaces-${request.id}`}>
+        <p
+          className="text-status-warning text-xs"
+          data-testid={`secret-request-replaces-${request.id}`}
+        >
           {t(
             'secretRequest.replaces',
             'You already have a personal secret named {{name}}: saving replaces its value.',
@@ -170,7 +229,7 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
           )}
         </p>
       )}
-      <p className="text-muted-foreground">
+      <p className="text-muted-foreground text-xs leading-relaxed">
         {request.delivery === 'file'
           ? t(
               'secretRequest.fileHelp',
@@ -181,10 +240,10 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
               'It never appears in the chat. The agent gets it as an environment variable, and can see what its commands print.',
             )}
       </p>
-      <div className="flex items-center justify-end gap-1">
+      <div className="flex items-center justify-end gap-1 pt-1">
         <Button
           type="button"
-          size="sm"
+          size="xs"
           variant="ghost"
           disabled={busy}
           onClick={decline}
@@ -194,10 +253,11 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
         </Button>
         <Button
           type="submit"
-          size="sm"
+          size="xs"
           disabled={busy || !value}
           data-testid={`secret-request-save-${request.id}`}
         >
+          <Lock />
           {t('secretRequest.save', 'Save securely')}
         </Button>
       </div>
@@ -205,7 +265,13 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
   );
 }
 
-export function SecretRequestCard({ output }: { output?: string }) {
+export function SecretRequestCard({
+  output,
+  displayTime,
+}: {
+  output?: string;
+  displayTime?: string | null;
+}) {
   const { t } = useTranslation();
   const threadId = useThreadId();
   const requestId = secretRequestIdOf(output);
@@ -213,50 +279,38 @@ export function SecretRequestCard({ output }: { output?: string }) {
 
   if (!output) {
     return (
-      <Frame
-        id="asking"
-        state="waiting"
-        title={t('secretRequest.asking', 'Asking for a secret…')}
-      />
+      <Frame id="asking" state="waiting" displayTime={displayTime}>
+        <p className="text-muted-foreground text-xs">
+          {t('secretRequest.asking', 'Asking for a secret…')}
+        </p>
+      </Frame>
     );
   }
   if (!requestId) {
     return (
-      <Frame
-        id="refused"
-        state="cancelled"
-        title={t('secretRequest.refused', 'Secret request refused')}
-      >
-        <p className="text-muted-foreground break-words">{refusalOf(output) ?? output}</p>
+      <Frame id="refused" state="cancelled" displayTime={displayTime}>
+        <p className="text-foreground text-xs font-medium">
+          {t('secretRequest.refused', 'Secret request refused')}
+        </p>
+        <p className="text-muted-foreground text-xs break-words">{refusalOf(output) ?? output}</p>
       </Frame>
     );
   }
   if (!request || !threadId) {
     return (
-      <Frame
-        id={requestId}
-        state="waiting"
-        title={
-          failed
+      <Frame id={requestId} state="waiting" displayTime={displayTime}>
+        <p className="text-muted-foreground text-xs">
+          {failed
             ? t('secretRequest.unreadable', 'This secret request could not be read.')
-            : t('secretRequest.loading', 'Loading the secret request…')
-        }
-      />
+            : t('secretRequest.loading', 'Loading the secret request…')}
+        </p>
+      </Frame>
     );
   }
   return (
-    <Frame
-      id={request.id}
-      state={request.state}
-      title={
-        <>
-          {t('secretRequest.title', 'The agent asks for')}{' '}
-          <span className="bg-muted rounded px-1 py-px font-mono">{request.name}</span>
-        </>
-      }
-    >
+    <Frame id={request.id} state={request.state} name={request.name} displayTime={displayTime}>
       <p
-        className="text-foreground break-words"
+        className="text-foreground text-xs leading-relaxed break-words"
         data-testid={`secret-request-reason-${request.id}`}
       >
         {request.reason}
@@ -264,7 +318,10 @@ export function SecretRequestCard({ output }: { output?: string }) {
       {request.canAnswer ? (
         <AnswerForm threadId={threadId} request={request} />
       ) : (
-        <p className="text-muted-foreground" data-testid={`secret-request-outcome-${request.id}`}>
+        <p
+          className="text-muted-foreground text-xs"
+          data-testid={`secret-request-outcome-${request.id}`}
+        >
           <OutcomeText request={request} />
         </p>
       )}

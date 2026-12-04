@@ -2718,7 +2718,12 @@
     "directMenu": "Receber mensagens de outras threads diretamente"
   },
   "secretRequest": {
-    "title": "O agente pede",
+    "label": "Segredo",
+    "badge": {
+      "declined": "Recusado",
+      "expired": "Expirado",
+      "cancelled": "Cancelado"
+    },
     "asking": "Pedindo um segredo…",
     "refused": "Pedido de segredo recusado",
     "unreadable": "Não foi possível ler este pedido de segredo.",

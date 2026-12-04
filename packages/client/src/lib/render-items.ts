@@ -20,8 +20,12 @@ export type ToolItem =
   | { type: 'toolcall'; tc: any }
   | { type: 'toolcall-group'; name: string; calls: any[] };
 
-/** Tool calls that should never be grouped (interactive / need per-item tracking). */
-const NO_GROUP = new Set(['AskUserQuestion', 'ExitPlanMode']);
+/**
+ * Tool calls that should never be grouped (interactive / need per-item tracking).
+ * A group starts collapsed, so a card the user must answer (a secret request)
+ * would be hidden inside it.
+ */
+const NO_GROUP = new Set(['AskUserQuestion', 'ExitPlanMode', 'mcp__funny__funny_request_secret']);
 
 /** Group consecutive tool calls with the same name into toolcall-group items. */
 function isString(value: unknown): value is string {

@@ -188,6 +188,30 @@ describe('buildGroupedRenderItems', () => {
     expect(askGroups).toHaveLength(0);
   });
 
+  test('does NOT group funny_request_secret calls, so each card shows its form', () => {
+    const name = 'mcp__funny__funny_request_secret';
+    const messages = [
+      makeMessage('m1', '', [
+        makeToolCall('tc1', name),
+        makeToolCall('tc2', name),
+        makeToolCall('tc3', name),
+      ]),
+    ];
+
+    const result = buildGroupedRenderItems(messages);
+
+    const groups: any[] = [];
+    for (const item of result) {
+      if (item.type === 'toolcall-group') groups.push(item);
+      if (item.type === 'toolcall-run') {
+        for (const sub of item.items) {
+          if (sub.type === 'toolcall-group') groups.push(sub);
+        }
+      }
+    }
+    expect(groups.filter((g: any) => g.name === name)).toHaveLength(0);
+  });
+
   test('does NOT group ExitPlanMode tool calls', () => {
     const tc1 = makeToolCall('tc1', 'ExitPlanMode');
     const tc2 = makeToolCall('tc2', 'ExitPlanMode');

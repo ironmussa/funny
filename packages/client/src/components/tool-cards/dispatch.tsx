@@ -133,7 +133,10 @@ const FUNNY_TOOL_CARDS = new Map<string, CardRenderer>([
       <CheckRunCard parsed={parsed} output={output} displayTime={displayTime} />
     ),
   ],
-  ['funny_request_secret', ({ output }) => <SecretRequestCard output={output} />],
+  [
+    'funny_request_secret',
+    ({ output, displayTime }) => <SecretRequestCard output={output} displayTime={displayTime} />,
+  ],
   [
     'funny_move_to_worktree',
     ({ output, displayTime }) => <WorktreeMoveCard output={output} displayTime={displayTime} />,

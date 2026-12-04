@@ -69,15 +69,23 @@ function vendoredCodex(codexPackageJson: string | null): CodexExecutable | null 
   const triple = TARGET_TRIPLES.get(`${process.platform}-${process.arch}`);
   const platformPackage = triple ? PLATFORM_PACKAGES.get(triple) : undefined;
   if (!triple || !platformPackage || !codexPackageJson) return null;
-  let vendorRoot: string;
+  const vendorRoot = platformVendorRoot(codexPackageJson, platformPackage);
+  return vendorRoot ? binaryIn(join(vendorRoot, triple)) : null;
+}
+
+/** The `vendor` directory of the platform package `@openai/codex` depends on. */
+function platformVendorRoot(codexPackageJson: string, platformPackage: string): string | null {
   try {
     const codexRequire = createRequire(codexPackageJson);
-    vendorRoot = join(dirname(codexRequire.resolve(`${platformPackage}/package.json`)), 'vendor');
+    return join(dirname(codexRequire.resolve(`${platformPackage}/package.json`)), 'vendor');
   } catch {
     return null;
   }
+}
+
+/** The binary in a vendored target directory, current layout first, then the legacy one. */
+function binaryIn(packageRoot: string): CodexExecutable | null {
   const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
-  const packageRoot = join(vendorRoot, triple);
   const packaged = join(packageRoot, 'bin', name);
   if (isFile(packaged) && isFile(join(packageRoot, 'codex-package.json'))) {
     return { path: packaged, pathDirs: existingDirs(join(packageRoot, 'codex-path')) };

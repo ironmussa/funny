@@ -174,12 +174,14 @@ export class CodexProcess extends BaseAgentProcess {
    * question card sends its answer this way) and starts no turn. While Codex
    * waits on an approval, the user moved on: the approval is declined.
    */
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
   async sendPrompt(prompt: string, images?: unknown[]): Promise<void> {
     if (this.answerPendingQuestion(prompt)) return;
     this.declinePendingApprovals();
     return this.enqueuePrompt(prompt, images);
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
   async steerPrompt(prompt: string, images?: unknown[]): Promise<void> {
     if (this.answerPendingQuestion(prompt)) return;
     this.declinePendingApprovals();
@@ -196,6 +198,7 @@ export class CodexProcess extends BaseAgentProcess {
   }
 
   /** Answer a live approval card; false when the request is no longer pending. */
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
   async respondToPermission(requestId: string, decision: PermissionDecision): Promise<boolean> {
     const pending = this.pendingApprovals.get(requestId);
     if (!pending) return false;
@@ -204,6 +207,7 @@ export class CodexProcess extends BaseAgentProcess {
     return true;
   }
 
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
   getPendingPermission(requestId: string): { toolName: string; toolInput?: string } | undefined {
     const pending = this.pendingApprovals.get(requestId);
     return pending
@@ -301,37 +305,17 @@ export class CodexProcess extends BaseAgentProcess {
     // previous turn's (Codex reuses item IDs across turns).
     await this.beginTurn();
 
-    let resultText = '';
-    let subtype: ResultSubtype = 'success';
-    const errors: string[] = [];
     const cleanupDirs: string[] = [];
-
+    let outcome: TurnOutcome;
     try {
-      const command = parseCodexCommand(prompt);
-      if (command && images?.length)
-        throw new Error('Send attachments separately from Codex commands.');
-      if (command && command.name !== 'init') {
-        resultText = await this.runCommand(server, threadId, command.name, command.args);
-        await this.emitItemUpdate({ type: 'agent_message', id: 'command', text: resultText }, true);
-      } else {
-        if (command?.name === 'init')
-          prompt = `Inspect this repository and create or update AGENTS.md with concise, accurate guidance for coding agents. ${command.args}`;
-        const input = await buildCodexInput(prompt, images, cleanupDirs);
-        const turn = await this.runTurn(server, threadId, input, turnAbort.signal);
-        resultText = this.lastAgentText;
-        if (turn.status === 'failed') throw new Error(turn.error?.message ?? 'Codex turn failed');
-        if (turn.status === 'interrupted' && !this.isAborted) throw new TurnInterrupted();
-      }
+      const text = await this.runPrompt(server, threadId, prompt, images, {
+        cleanupDirs,
+        signal: turnAbort.signal,
+      });
+      outcome = { text, subtype: 'success', errors: [] };
     } catch (err) {
-      if (err instanceof TurnInterrupted || turnAbort.signal.aborted || this.isAborted) {
-        subtype = this.isAborted ? 'success' : 'error_during_execution';
-        if (!this.isAborted) errors.push('Turn cancelled');
-      } else {
-        subtype = 'error_during_execution';
-        const message = this.extractErrorMessage(withServerStderr(err, server));
-        errors.push(message);
-        this.emitErrorToolCall(message);
-      }
+      // A failed turn still reports the text Codex wrote before failing.
+      outcome = { text: this.lastAgentText, ...this.failureOf(err, server, turnAbort.signal) };
     } finally {
       this.activeTurnAbort = null;
       this.activeTurnId = null;
@@ -342,13 +326,57 @@ export class CodexProcess extends BaseAgentProcess {
     this.numTurns++;
     this.emitResult({
       sessionId: threadId,
-      subtype,
+      subtype: outcome.subtype,
       startTime,
       numTurns: this.numTurns,
       totalCost: this.totalCost,
-      result: resultText || undefined,
-      errors: errors.length ? errors : undefined,
+      result: outcome.text || undefined,
+      errors: outcome.errors.length ? outcome.errors : undefined,
     });
+  }
+
+  /** Run one prompt (a slash command or a model turn); the text it ends with. */
+  private async runPrompt(
+    server: CodexAppServer,
+    threadId: string,
+    prompt: string,
+    images: unknown[] | undefined,
+    turn: { cleanupDirs: string[]; signal: AbortSignal },
+  ): Promise<string> {
+    const command = parseCodexCommand(prompt);
+    if (command && images?.length)
+      throw new Error('Send attachments separately from Codex commands.');
+    if (command && command.name !== 'init') {
+      const text = await this.runCommand(server, threadId, command.name, command.args);
+      await this.emitItemUpdate({ type: 'agent_message', id: 'command', text }, true);
+      return text;
+    }
+    const text =
+      command?.name === 'init'
+        ? `Inspect this repository and create or update AGENTS.md with concise, accurate guidance for coding agents. ${command.args}`
+        : prompt;
+    const input = await buildCodexInput(text, images, turn.cleanupDirs);
+    const result = await this.runTurn(server, threadId, input, turn.signal);
+    if (result.status === 'failed') throw new Error(result.error?.message ?? 'Codex turn failed');
+    if (result.status === 'interrupted' && !this.isAborted) throw new TurnInterrupted();
+    return this.lastAgentText;
+  }
+
+  /**
+   * How a turn that threw ends: a stop or a steer is a cancellation (no error
+   * card), anything else an error shown as a card, with the server's stderr.
+   */
+  private failureOf(
+    cause: unknown,
+    server: CodexAppServer,
+    signal: AbortSignal,
+  ): Pick<TurnOutcome, 'subtype' | 'errors'> {
+    if (this.isAborted) return { subtype: 'success', errors: [] };
+    if (cause instanceof TurnInterrupted || signal.aborted)
+      return { subtype: 'error_during_execution', errors: ['Turn cancelled'] };
+    const message = this.extractErrorMessage(withServerStderr(cause, server));
+    this.emitErrorToolCall(message);
+    return { subtype: 'error_during_execution', errors: [message] };
   }
 
   /** The final agent message of the turn in flight. */
@@ -405,16 +433,22 @@ export class CodexProcess extends BaseAgentProcess {
       );
       return;
     }
-    // Notifications about another thread (a sub-agent's) are not this one's cards.
-    const { threadId } = event.params;
-    if (this.threadId && threadId !== undefined && threadId !== this.threadId) return;
+    if (this.isOtherThread(event.params)) return;
     // Recorded at once: an approval request for the item can arrive before
     // the chain reaches its `item/started`.
-    if (event.method === 'item/started') {
-      const item = toCodexItem(event.params.item);
-      if (item?.type === 'file_change') this.startedFileChanges.set(item.id, item.changes);
-    }
+    if (event.method === 'item/started') this.recordStartedFileChange(event.params);
     this.enqueueEvent(() => this.handleNotification(event));
+  }
+
+  /** A notification about another thread (a sub-agent's) is not one of this thread's cards. */
+  private isOtherThread(params: JsonObject): boolean {
+    const { threadId } = params;
+    return !!this.threadId && threadId !== undefined && threadId !== this.threadId;
+  }
+
+  private recordStartedFileChange(params: JsonObject): void {
+    const item = toCodexItem(params.item);
+    if (item?.type === 'file_change') this.startedFileChanges.set(item.id, item.changes);
   }
 
   private enqueueEvent(work: () => Promise<void> | void): Promise<void> {
@@ -425,62 +459,80 @@ export class CodexProcess extends BaseAgentProcess {
     return next;
   }
 
+  /** The notifications that become cards, by method. */
+  private readonly notificationHandlers = new Map<
+    string,
+    (params: JsonObject) => Promise<void> | void
+  >([
+    ['item/started', (params) => this.onItemStarted(params)],
+    ['item/completed', (params) => this.onItemCompleted(params)],
+    ['item/agentMessage/delta', (params) => this.onAgentMessageDelta(params)],
+    ['turn/plan/updated', (params) => this.onPlanUpdated(params)],
+    ['thread/tokenUsage/updated', (params) => this.onTokenUsage(params)],
+  ]);
+
   /** Turn one server notification into funny messages. */
   private async handleNotification(event: CodexNotification): Promise<void> {
     if (event.method === 'turn/completed') {
-      const turn = turnSchema.safeParse(event.params.turn);
-      if (!turn.success) return;
-      if (this.activeTurnId && turn.data.id !== this.activeTurnId) return;
-      this.turnWaiter?.resolve(turn.data);
+      this.onTurnCompleted(event.params);
       return;
     }
+    // A command's own turn (`/review`, `/compact`) shows no cards.
     if (this.runningCommand) return;
-    switch (event.method) {
-      case 'item/started': {
-        const item = toCodexItem(event.params.item);
-        if (item) await this.emitItemUpdate(item, false);
-        return;
-      }
-      case 'item/completed': {
-        const item = toCodexItem(event.params.item);
-        if (!item) return;
-        if (item.type === 'agent_message') this.endStreamedText(item.id);
-        if (item.type === 'file_change') this.startedFileChanges.delete(item.id);
-        const text = await this.emitItemUpdate(item, true);
-        if (text) this.lastAgentText = text;
-        return;
-      }
-      case 'item/agentMessage/delta': {
-        const delta = deltaSchema.safeParse(event.params);
-        if (!delta.success) return;
-        const itemId = delta.data.itemId;
-        const text = (this.agentMessageDeltas.get(itemId) ?? '') + delta.data.delta;
-        this.agentMessageDeltas.set(itemId, text);
-        await this.publishStreamedText(itemId);
-        return;
-      }
-      case 'turn/plan/updated': {
-        const item = planToTodoItem(`plan-${++this.planUpdates}`, event.params.plan);
-        if (item) await this.emitItemUpdate(item, true);
-        return;
-      }
-      case 'thread/tokenUsage/updated': {
-        // `last` is the latest model request: what the context window holds
-        // now. (`total` sums the whole thread and would overfill the ring.)
-        const usage = tokenUsageSchema.safeParse(event.params);
-        // A resumed thread reports its last usage before `thread/resume` answers.
-        if (!usage.success || !this.threadId) return;
-        this.emitInitOnce(this.threadId);
-        const { last, modelContextWindow } = usage.data.tokenUsage;
-        this.emitContextUsageMessage({
-          inputTokens: Math.max(0, last.inputTokens - last.cachedInputTokens),
-          cacheReadTokens: last.cachedInputTokens,
-          outputTokens: last.outputTokens,
-          maxTokens: modelContextWindow ?? undefined,
-        });
-        return;
-      }
-    }
+    await this.notificationHandlers.get(event.method)?.(event.params);
+  }
+
+  private onTurnCompleted(params: JsonObject): void {
+    const turn = turnSchema.safeParse(params.turn);
+    if (!turn.success) return;
+    if (this.activeTurnId && turn.data.id !== this.activeTurnId) return;
+    this.turnWaiter?.resolve(turn.data);
+  }
+
+  private async onItemStarted(params: JsonObject): Promise<void> {
+    const item = toCodexItem(params.item);
+    if (item) await this.emitItemUpdate(item, false);
+  }
+
+  private async onItemCompleted(params: JsonObject): Promise<void> {
+    const item = toCodexItem(params.item);
+    if (!item) return;
+    if (item.type === 'agent_message') this.endStreamedText(item.id);
+    if (item.type === 'file_change') this.startedFileChanges.delete(item.id);
+    const text = await this.emitItemUpdate(item, true);
+    if (text) this.lastAgentText = text;
+  }
+
+  private async onAgentMessageDelta(params: JsonObject): Promise<void> {
+    const delta = deltaSchema.safeParse(params);
+    if (!delta.success) return;
+    const itemId = delta.data.itemId;
+    const text = (this.agentMessageDeltas.get(itemId) ?? '') + delta.data.delta;
+    this.agentMessageDeltas.set(itemId, text);
+    await this.publishStreamedText(itemId);
+  }
+
+  private async onPlanUpdated(params: JsonObject): Promise<void> {
+    const item = planToTodoItem(`plan-${++this.planUpdates}`, params.plan);
+    if (item) await this.emitItemUpdate(item, true);
+  }
+
+  /**
+   * `last` is the latest model request: what the context window holds now.
+   * (`total` sums the whole thread and would overfill the ring.)
+   */
+  private onTokenUsage(params: JsonObject): void {
+    const usage = tokenUsageSchema.safeParse(params);
+    // A resumed thread reports its last usage before `thread/resume` answers.
+    if (!usage.success || !this.threadId) return;
+    this.emitInitOnce(this.threadId);
+    const { last, modelContextWindow } = usage.data.tokenUsage;
+    this.emitContextUsageMessage({
+      inputTokens: Math.max(0, last.inputTokens - last.cachedInputTokens),
+      cacheReadTokens: last.cachedInputTokens,
+      outputTokens: last.outputTokens,
+      maxTokens: modelContextWindow ?? undefined,
+    });
   }
 
   /**
@@ -771,6 +823,7 @@ export class CodexProcess extends BaseAgentProcess {
   /** Start a fresh turn: rotate the ID namespace and drop per-item text state. */
   private async beginTurn(): Promise<void> {
     this.turnToken = randomUUID();
+    this.lastAgentText = '';
     this.agentMessageTextByItemId.clear();
     for (const itemId of [...this.agentMessageDeltas.keys()]) this.endStreamedText(itemId);
     await this.fileChanges.snapshotChangedFiles();
@@ -813,6 +866,13 @@ export class CodexProcess extends BaseAgentProcess {
       },
     } satisfies CLIMessage);
   }
+}
+
+/** How a turn ended: the text it produced, and whether it failed and why. */
+interface TurnOutcome {
+  text: string;
+  subtype: ResultSubtype;
+  errors: string[];
 }
 
 /** A turn stopped by a steer, not by the thread being killed. */

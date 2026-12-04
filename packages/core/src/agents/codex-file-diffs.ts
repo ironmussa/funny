@@ -15,11 +15,11 @@ const MAX_TRACKED_FILE_SNAPSHOTS = 64;
 const MAX_TRACKED_FILE_SNAPSHOT_BYTES = 512 * 1024;
 const MAX_TOTAL_FILE_SNAPSHOT_BYTES = 4 * 1024 * 1024;
 
-export function isFileCreation(kind: string): boolean {
+function isFileCreation(kind: string): boolean {
   return kind === 'add' || kind === 'create';
 }
 
-export function isFileDeletion(kind: string): boolean {
+function isFileDeletion(kind: string): boolean {
   return kind === 'delete' || kind === 'remove';
 }
 
@@ -28,7 +28,7 @@ export function isFileDeletion(kind: string): boolean {
  * SDK announces that a temporary file was deleted after it has disappeared
  * from disk, so Git cannot produce the historical patch anymore.
  */
-export function makeDeletionDiff(filePath: string, creationDiff: string): string {
+function makeDeletionDiff(filePath: string, creationDiff: string): string {
   let inHunk = false;
 
   return creationDiff
@@ -58,7 +58,7 @@ export function makeDeletionDiff(filePath: string, creationDiff: string): string
 }
 
 /** Read a file for snapshotting, skipping anything too large to diff cheaply. */
-export async function readSmallFile(absolutePath: string): Promise<Buffer | null> {
+async function readSmallFile(absolutePath: string): Promise<Buffer | null> {
   try {
     const content = await readFile(absolutePath);
     return content.byteLength > MAX_TRACKED_FILE_SNAPSHOT_BYTES ? null : content;
@@ -67,7 +67,7 @@ export async function readSmallFile(absolutePath: string): Promise<Buffer | null
   }
 }
 
-export function buffersEqual(a: Buffer | null, b: Buffer | null): boolean {
+function buffersEqual(a: Buffer | null, b: Buffer | null): boolean {
   if (!a || !b) return a === b;
   return a.equals(b);
 }
@@ -82,7 +82,7 @@ function isBinaryContent(content: Buffer | null): boolean {
  * repository, no HEAD yet) degrade to an empty list — snapshotting is a
  * best-effort optimization, never a hard requirement for the turn.
  */
-export async function listGitPaths(cwd: string, args: string[]): Promise<string[]> {
+async function listGitPaths(cwd: string, args: string[]): Promise<string[]> {
   const result = await gitRead(args, { cwd, reject: false });
   if (result.exitCode !== 0) return [];
   return result.stdout.split('\0').filter(Boolean);
@@ -93,7 +93,7 @@ export async function listGitPaths(cwd: string, args: string[]): Promise<string[
  * only diff what is on disk, so both sides are materialized into a temporary
  * directory and the resulting patch is re-headed with the real path.
  */
-export async function createHistoricalFileDiff(
+async function createHistoricalFileDiff(
   filePath: string,
   previousContent: Buffer,
   currentContent: Buffer | null,

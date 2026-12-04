@@ -37,11 +37,8 @@ const LISTINGS = new Map(
 
 const pageSchema = z.object({ nextCursor: z.string().nullish() }).passthrough();
 
-/** Refuse a command funny does not run, or one with arguments it does not take. */
-function checkCommand(context: CodexCommandContext, name: string, args: string): void {
-  // Its commands start an app-server thread outside the read-only profile.
-  if (context.options.readOnly)
-    throw new Error('This thread may only read: commands are not available.');
+/** Refuse a command Codex does not have, or one funny does not run. */
+function checkKnownCommand(name: string): void {
   if (!Object.hasOwn(CODEX_COMMANDS, name)) {
     throw new Error(
       CODEX_UNSUPPORTED_COMMANDS.has(name)
@@ -49,10 +46,18 @@ function checkCommand(context: CodexCommandContext, name: string, args: string):
         : `Unknown Codex command /${name}. Use /help to see available commands.`,
     );
   }
-  if (name !== 'review' && args) throw new Error(`/${name} does not accept arguments.`);
   if (!LISTINGS.has(name) && !['help', 'status', 'compact', 'review'].includes(name)) {
     throw new Error(`/${name} must be executed from the Funny composer.`);
   }
+}
+
+/** Refuse a command with arguments it does not take, or one its thread cannot run. */
+function checkCommand(context: CodexCommandContext, name: string, args: string): void {
+  // Its commands start an app-server thread outside the read-only profile.
+  if (context.options.readOnly)
+    throw new Error('This thread may only read: commands are not available.');
+  checkKnownCommand(name);
+  if (name !== 'review' && args) throw new Error(`/${name} does not accept arguments.`);
   if (name === 'compact' && !context.hasHistory)
     throw new Error('Send a message before compacting this conversation.');
 }

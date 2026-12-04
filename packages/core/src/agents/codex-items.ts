@@ -218,7 +218,6 @@ const userInputRequestSchema = z
   })
   .passthrough();
 
-export type CodexQuestion = z.infer<typeof questionSchema>;
 export type CodexUserInputRequest = z.infer<typeof userInputRequestSchema>;
 
 export function parseUserInputRequest(params: JsonObject): CodexUserInputRequest | null {

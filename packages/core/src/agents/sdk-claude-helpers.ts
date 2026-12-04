@@ -125,3 +125,29 @@ export function continuesSession(msg: any): boolean {
     (msg.type === 'system' && msg.subtype === 'init')
   );
 }
+
+/** The deny `canUseTool` answers, in the SDK's `PermissionResult` shape. */
+interface PermissionDenial {
+  behavior: 'deny';
+  message: string;
+}
+
+/**
+ * What `canUseTool` answers when the CLI would ask the user for a tool:
+ * no. funny asks through its own channel instead: the runtime reads this
+ * sentence from the tool result ("requested permissions to use"), puts the
+ * thread in waiting and shows the approval card. The CLI's own reason (a
+ * sensitive file, a path outside the project) follows it.
+ */
+export function unattendedPermissionDenial(
+  toolName: string,
+  decisionReason?: string,
+): PermissionDenial {
+  const reason = decisionReason?.trim();
+  return {
+    behavior: 'deny',
+    message:
+      `Claude requested permissions to use ${toolName}, but you haven't granted it yet.` +
+      (reason ? ` ${reason}` : ''),
+  };
+}

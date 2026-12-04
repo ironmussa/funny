@@ -46,6 +46,7 @@ import {
   nullAfter,
   toResultMessage,
   touchesSensitivePath,
+  unattendedPermissionDenial,
   type ResultMessage,
 } from './sdk-claude-helpers.js';
 import type { CLIMessage, ClaudeProcessOptions } from './types.js';
@@ -329,6 +330,11 @@ export class SDKClaudeProcess extends BaseAgentProcess {
           },
         ],
       },
+      // Declaring a permission prompt is what makes the CLI offer
+      // AskUserQuestion and ExitPlanMode to the model at all: a
+      // non-interactive CLI with no prompt tool drops them from its tool list.
+      canUseTool: (toolName, _input, { decisionReason }) =>
+        Promise.resolve(unattendedPermissionDenial(toolName, decisionReason)),
       stderr: (data: string) => {
         const trimmed = data.trimEnd();
         console.error('[sdk-claude-process:stderr]', trimmed);

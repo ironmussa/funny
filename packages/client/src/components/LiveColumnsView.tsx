@@ -314,7 +314,7 @@ export function LiveColumnsView() {
           {visibleColumns.flatMap(({ colId, c }) => [
             <div
               key={colId}
-              className="divide-border flex h-full min-w-[min(400px,100%)] flex-1 flex-col divide-y"
+              className="divide-border flex h-full min-w-[min(650px,100%)] flex-1 flex-col divide-y"
               data-testid={`grid-col-${c}`}
             >
               {Array.from({ length: gridRows }, (_, r) => {

@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'bun:test';
 
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Folder } from 'lucide-react';
 import { cloneElement } from 'react';
 
 import { PowerlineBar } from '@/components/ui/powerline-bar';
@@ -75,5 +76,33 @@ describe('PowerlineBar theme variant', () => {
       await Promise.resolve();
     });
     expect(screen.queryByText('/')).not.toBeInTheDocument();
+  });
+});
+
+describe('PowerlineBar plain icon color', () => {
+  test("fills a segment's icon with its iconColor", () => {
+    render(
+      <PowerlineBar
+        variant="plain"
+        segments={[
+          { key: 'project', label: 'funny', color: '#7CB9E8', iconColor: '#7CB9E8', icon: Folder },
+        ]}
+      />,
+    );
+    const segment = screen.getByTestId('powerline-segment-project');
+    expect(segment.style.getPropertyValue('--segment-icon-color')).toBe('#7CB9E8');
+    expect(segment.querySelector('svg')).toHaveClass('fill-[color:var(--segment-icon-color)]');
+  });
+
+  test('keeps the icon muted without an iconColor', () => {
+    render(
+      <PowerlineBar
+        variant="plain"
+        segments={[{ key: 'project', label: 'funny', color: '#7CB9E8', icon: Folder }]}
+      />,
+    );
+    const segment = screen.getByTestId('powerline-segment-project');
+    expect(segment.style.getPropertyValue('--segment-icon-color')).toBe('');
+    expect(segment.querySelector('svg')).not.toHaveClass('fill-[color:var(--segment-icon-color)]');
   });
 });

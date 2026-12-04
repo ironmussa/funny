@@ -101,7 +101,15 @@ export function ThreadPowerline({
     const segs: PowerlineSegmentData[] = [];
     if (projectName) {
       segs.push(
-        projectSegment({ projectName, projectTooltip, inSandbox, color: baseColor, copyable, t }),
+        projectSegment({
+          projectName,
+          projectTooltip,
+          inSandbox,
+          color: baseColor,
+          iconColor: rawColor,
+          copyable,
+          t,
+        }),
       );
     }
     if (branchName && showBaseBranch) {
@@ -139,6 +147,7 @@ export function ThreadPowerline({
     projectName,
     inSandbox,
     baseColor,
+    rawColor,
     projectTooltip,
     branchName,
     branchColor,
@@ -197,6 +206,7 @@ function projectSegment(p: {
   projectTooltip?: string;
   inSandbox: boolean;
   color: string;
+  iconColor: string;
   copyable: boolean;
   t: (key: string, values?: Record<string, string>) => string;
 }): PowerlineSegmentData {
@@ -206,6 +216,7 @@ function projectSegment(p: {
     icon: p.inSandbox ? Cloud : Folder,
     label: p.projectName,
     color: p.color,
+    iconColor: p.iconColor,
     tooltip: p.inSandbox ? p.t('powerline.tooltipSandbox', { project: p.projectName }) : localLabel,
     // Copy the full local project path when available, else the name.
     copyValue: p.copyable ? localLabel : undefined,

@@ -71,6 +71,11 @@ export interface PowerlineSegmentData {
   label: string;
   /** Background color as a hex string (e.g. '#7CB9E8') */
   color: string;
+  /**
+   * Fill for the icon in the `plain` variant, which has no background: the
+   * project's color, so a project tells apart at a glance. Omit for a muted icon.
+   */
+  iconColor?: string;
   /** Text color — auto-calculated via contrastText() if omitted */
   textColor?: string;
   /** Custom tooltip text — defaults to the label if omitted */
@@ -307,10 +312,21 @@ export function PowerlineBar({
                       'group/seg inline-flex items-center gap-1 min-w-0 text-muted-foreground',
                       copyable && 'cursor-pointer hover:text-foreground',
                     )}
+                    style={
+                      segment.iconColor ? { '--segment-icon-color': segment.iconColor } : undefined
+                    }
                     data-testid={testId}
                     {...interaction}
                   >
-                    <SegmentIcon Icon={Icon} copyable={copyable} className={config.icon} />
+                    <SegmentIcon
+                      Icon={Icon}
+                      copyable={copyable}
+                      className={cn(
+                        config.icon,
+                        segment.iconColor &&
+                          'fill-[color:var(--segment-icon-color)] text-[color:var(--segment-icon-color)]',
+                      )}
+                    />
                     {renderSegmentLabel(segment)}
                   </div>
                 </SegmentWrapper>

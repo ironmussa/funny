@@ -101,7 +101,7 @@ describe('POST /threads/:id/recap', () => {
     expect(h.runUtilityGeneration).toHaveBeenCalledTimes(1);
     const call = h.runUtilityGeneration.mock.calls[0][0];
     expect(call.userId).toBe(OWNER);
-    expect(call.timeoutMs).toBe(30_000);
+    expect(call.timeoutMs).toBe(25_000);
     expect(call.system).toContain('Spanish');
     expect(call.system).toContain('three');
     expect(call.prompt).toContain('Agent: Ran the tests');

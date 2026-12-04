@@ -1,5 +1,5 @@
 import { Download, FileQuestion } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
@@ -185,15 +185,14 @@ function VideoPreview({
   );
 }
 
+// pdf.js is large: download it only when a PDF is opened.
+const PdfViewer = lazy(() => import('@/components/PdfViewer'));
+
 function PdfPreview({ src, name }: { src: string; name?: string }) {
   return (
-    <iframe
-      src={src}
-      title={name ?? 'PDF preview'}
-      sandbox="allow-same-origin"
-      data-testid="media-preview-pdf"
-      className="h-[70vh] w-full"
-    />
+    <Suspense fallback={<LoadingState testId="media-preview-pdf-loading" />}>
+      <PdfViewer src={src} name={name} />
+    </Suspense>
   );
 }
 

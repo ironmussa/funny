@@ -10,6 +10,8 @@ import { startSpan } from '../lib/telemetry.js';
 
 // ─── Cache for resolveGitFiles ──────────────────────────────
 const GIT_FILES_CACHE_TTL = 5_000; // 5 seconds
+/** How old a stored list may be and still answer an interactive lookup. */
+const GIT_FILES_MAX_STALE = 10 * 60_000;
 
 // Shared across walks; only hold a permit during IO, never while awaiting children.
 const limitDirectoryRead = createConcurrencyLimiter(16);
@@ -210,27 +212,65 @@ export async function resolveGitFiles(cwd: string, prefix = ''): Promise<string[
     if (cached && Date.now() - cached.ts < GIT_FILES_CACHE_TTL) {
       return cached.files;
     }
-
-    // In-flight deduplication: share the same Promise if already running
-    const inflight = inflightRequests.get(cwd);
-    if (inflight) return inflight;
-
-    const promise = resolveTopLevel(cwd)
-      .then((files) => {
-        fileCache.set(cwd, { files, ts: Date.now() });
-        inflightRequests.delete(cwd);
-        return files;
-      })
-      .catch((err) => {
-        inflightRequests.delete(cwd);
-        throw err;
-      });
-
-    inflightRequests.set(cwd, promise);
-    return promise;
+    return relistGitFiles(cwd);
   }
 
   return resolveGitFilesInner(cwd, prefix);
+}
+
+/**
+ * List `cwd` again and store the result. Concurrent calls for the same path
+ * share one listing.
+ */
+function relistGitFiles(cwd: string): Promise<string[]> {
+  const inflight = inflightRequests.get(cwd);
+  if (inflight) return inflight;
+
+  const promise = resolveTopLevel(cwd)
+    .then((files) => {
+      fileCache.set(cwd, { files, ts: Date.now() });
+      inflightRequests.delete(cwd);
+      return files;
+    })
+    .catch((err) => {
+      inflightRequests.delete(cwd);
+      throw err;
+    });
+
+  inflightRequests.set(cwd, promise);
+  return promise;
+}
+
+/**
+ * The file listing for interactive search (the Files dock, the `@` picker):
+ * answers from the stored listing while it is younger than
+ * `GIT_FILES_MAX_STALE`, and lists again in the background once it is older
+ * than the TTL, so the next search sees the new one. Listing a repository with
+ * large ignored directories takes seconds; matching a query against the stored
+ * paths takes milliseconds, so only the first search of a repository waits for
+ * the walk.
+ *
+ * `refresh` waits for a new listing (the user asked to reload). `now` is for
+ * tests.
+ */
+export async function resolveGitFilesIndexed(
+  cwd: string,
+  options: { refresh?: boolean; now?: number } = {},
+): Promise<string[]> {
+  const cached = options.refresh ? undefined : fileCache.get(cwd);
+  const age = cached ? (options.now ?? Date.now()) - cached.ts : Infinity;
+
+  if (!cached || age >= GIT_FILES_MAX_STALE) return relistGitFiles(cwd);
+  if (age < GIT_FILES_CACHE_TTL) return cached.files;
+
+  relistGitFiles(cwd).catch((err) => {
+    log.warn('git-files: background relisting failed', {
+      namespace: 'git-files',
+      cwd,
+      error: String(err),
+    });
+  });
+  return cached.files;
 }
 
 /**

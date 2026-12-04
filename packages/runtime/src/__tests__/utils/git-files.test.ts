@@ -23,6 +23,7 @@ import {
   gitLsFiles,
   invalidateGitFilesCache,
   resolveGitFiles,
+  resolveGitFilesIndexed,
 } from '../../utils/git-files.js';
 
 function initRepo(dir: string) {
@@ -118,6 +119,43 @@ describe('git-files: heavy-dir filtering', () => {
     expect([...nativeSet].sort()).toEqual([...cliSet].sort());
   });
 
+  /**
+   * A caller that truncates the list (the Files dock keeps the first 10 000)
+   * must never lose a new file to an ignored virtualenv that sorts before it:
+   * ignored files come after every tracked and untracked one.
+   */
+  function seedIgnoredBeforeUntracked() {
+    writeFileSync(join(repo, '.gitignore'), '.venv-speech/\n');
+    writeFileSync(join(repo, 'tracked.ts'), '');
+    commitAll(repo);
+    mkdirSync(join(repo, '.venv-speech', 'lib'), { recursive: true });
+    for (let i = 0; i < 5; i++) {
+      writeFileSync(join(repo, '.venv-speech', 'lib', `m${i}.py`), '');
+    }
+    mkdirSync(join(repo, 'docs'), { recursive: true });
+    writeFileSync(join(repo, 'docs', 'new.pdf'), '');
+  }
+
+  function expectIgnoredLast(files: string[]) {
+    const firstIgnored = files.findIndex((f) => f.startsWith('.venv-speech/'));
+    expect(firstIgnored).toBeGreaterThan(-1);
+    expect(files.indexOf('tracked.ts')).toBeLessThan(firstIgnored);
+    expect(files.indexOf('docs/new.pdf')).toBeGreaterThan(-1);
+    expect(files.indexOf('docs/new.pdf')).toBeLessThan(firstIgnored);
+  }
+
+  test('CLI backend lists ignored files after untracked ones', async () => {
+    seedIgnoredBeforeUntracked();
+    expectIgnoredLast(await gitLsFiles(repo));
+  });
+
+  test('native backend lists ignored files after untracked ones', async () => {
+    const native = getNativeGit();
+    if (!native?.listFiles) return; // Native binary not built for this platform.
+    seedIgnoredBeforeUntracked();
+    expectIgnoredLast(await native.listFiles(repo, { includeIgnored: true }));
+  });
+
   test('resolveGitFiles caches and dedupes', async () => {
     writeFileSync(join(repo, 'one.ts'), '');
     writeFileSync(join(repo, 'two.ts'), '');
@@ -129,5 +167,47 @@ describe('git-files: heavy-dir filtering', () => {
     expect(b).toBe(a);
     expect(a).toContain('one.ts');
     expect(a).toContain('two.ts');
+  });
+
+  test('resolveGitFilesIndexed answers from an old listing and relists in the background', async () => {
+    // Regression: every search more than 5 s after the last one waited for a
+    // walk of the whole repository (seconds with a large ignored directory).
+    writeFileSync(join(repo, 'one.ts'), '');
+    commitAll(repo);
+    const first = await resolveGitFilesIndexed(repo);
+
+    writeFileSync(join(repo, 'later.ts'), '');
+    const stale = await resolveGitFilesIndexed(repo, { now: Date.now() + 60_000 });
+    // The stored list, at once: the new file is not in it yet.
+    expect(stale).toBe(first);
+
+    // The background listing replaces it without anyone asking to refresh.
+    const deadline = Date.now() + 10_000;
+    let current = stale;
+    while (!current.includes('later.ts') && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      current = await resolveGitFilesIndexed(repo);
+    }
+    expect(current).toContain('later.ts');
+  });
+
+  test('resolveGitFilesIndexed lists again when asked to refresh', async () => {
+    writeFileSync(join(repo, 'one.ts'), '');
+    commitAll(repo);
+    await resolveGitFilesIndexed(repo);
+
+    writeFileSync(join(repo, 'later.ts'), '');
+    expect(await resolveGitFilesIndexed(repo)).not.toContain('later.ts');
+    expect(await resolveGitFilesIndexed(repo, { refresh: true })).toContain('later.ts');
+  });
+
+  test('resolveGitFilesIndexed does not answer from a listing that is too old', async () => {
+    writeFileSync(join(repo, 'one.ts'), '');
+    commitAll(repo);
+    await resolveGitFilesIndexed(repo);
+
+    writeFileSync(join(repo, 'later.ts'), '');
+    const tooOld = Date.now() + 60 * 60_000;
+    expect(await resolveGitFilesIndexed(repo, { now: tooOld })).toContain('later.ts');
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { searchFilesAndFolders } from '../../routes/browse.js';
+import { filterFilePaths, searchFilesAndFolders } from '../../routes/browse.js';
 
 const FILES = [
   'src/components/Button.tsx',
@@ -56,5 +56,32 @@ describe('searchFilesAndFolders', () => {
     const { files, truncated } = searchFilesAndFolders(many, 'file', 3);
     expect(files).toHaveLength(3);
     expect(truncated).toBe(true);
+  });
+});
+
+describe('filterFilePaths', () => {
+  it('finds a file that sorts after more files than the limit', () => {
+    // Regression: the Files dock asked for the first 10 000 files and filtered
+    // them in the browser, so a new PDF behind a large ignored virtualenv was
+    // never found. The filter must run over the whole list before the limit.
+    const venv = Array.from({ length: 50 }, (_, i) => `.venv-x/lib/m${i}.py`);
+    const all = [...venv, 'docs/amazon/Report.pdf'];
+    expect(filterFilePaths(all, 'pdf', false).slice(0, 10)).toEqual(['docs/amazon/Report.pdf']);
+  });
+
+  it('matches case-insensitively unless asked, keeping the listing order', () => {
+    const all = ['b/Notes.PDF', 'a/x.pdf', 'c/y.ts'];
+    expect(filterFilePaths(all, 'pdf', false)).toEqual(['b/Notes.PDF', 'a/x.pdf']);
+    expect(filterFilePaths(all, 'pdf', true)).toEqual(['a/x.pdf']);
+  });
+
+  it('takes globs and exclusions, like the pane does on the files it already has', () => {
+    const all = ['docs/Report.pdf', 'docs/pdf_cache.npy', 'src/a.py', 'src/test_a.py'];
+    expect(filterFilePaths(all, '*.pdf', false)).toEqual(['docs/Report.pdf']);
+    expect(filterFilePaths(all, '*.py, !test_*', false)).toEqual(['src/a.py']);
+  });
+
+  it('returns every file for a blank filter', () => {
+    expect(filterFilePaths(FILES, '  ', false)).toEqual(FILES);
   });
 });

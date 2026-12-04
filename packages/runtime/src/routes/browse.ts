@@ -10,12 +10,13 @@ import { homedir, platform } from 'os';
 import { join, parse as parsePath, resolve, normalize } from 'path';
 
 import { getRemoteUrl, extractRepoName, initRepo } from '@funny/core/git';
+import { createFileFilter } from '@funny/shared/file-filter';
 import { Hono, type Context } from 'hono';
 
 import { openDirectoryOnHost } from '../services/directory-opener.js';
 import * as tm from '../services/thread-manager.js';
 import type { HonoEnv } from '../types/hono-env.js';
-import { resolveGitFiles } from '../utils/git-files.js';
+import { resolveGitFilesIndexed } from '../utils/git-files.js';
 import { requirePickerPath, requireProjectPath } from '../utils/path-scope.js';
 import { errorStatus, resultToResponse } from '../utils/result-response.js';
 import { ensureThreadCwd } from '../utils/route-helpers.js';
@@ -402,6 +403,22 @@ export function searchFilesAndFolders(
   return { files: scored.slice(0, limit).map((s) => s.item), truncated };
 }
 
+/**
+ * The paths `filter` keeps, in their listing order (the Files dock filter box:
+ * substrings, globs like `*.pdf` and `!` exclusions, see
+ * `@funny/shared/file-filter`). Applied to the whole listing before the limit,
+ * so a match is never lost to the files that come before it. Unlike the scored
+ * `query` search, it returns files only and does no fuzzy matching.
+ */
+export function filterFilePaths(
+  allFiles: string[],
+  filter: string,
+  caseSensitive: boolean,
+): string[] {
+  const matches = createFileFilter(filter, caseSensitive);
+  return matches ? allFiles.filter(matches) : allFiles;
+}
+
 // List files and folders in a git repository (respects .gitignore)
 app.get('/files', async (c) => {
   const dirPath = await projectPathFrom(c);
@@ -415,19 +432,29 @@ app.get('/files', async (c) => {
       : FILE_SEARCH_LIMIT;
 
   try {
-    const allFiles = await resolveGitFiles(dirPath);
+    // Answered from the stored list when there is one (relisted in the
+    // background); `refresh=1` lists the directory again first.
+    const allFiles = await resolveGitFilesIndexed(dirPath, {
+      refresh: c.req.query('refresh') === '1',
+    });
 
     if (allFiles.length === 0) {
       return c.json({ files: [], truncated: false });
     }
 
     if (!query) {
-      // No query — return first N files (no folders needed for search dialog)
-      const files: BrowseItem[] = allFiles.slice(0, requestedLimit).map((f) => ({
+      // No query — return first N files (no folders needed for search dialog).
+      // A `filter` narrows the WHOLE list before the limit, so a match is
+      // never lost to files that come earlier (the Files dock's filter box).
+      const filter = c.req.query('filter') || '';
+      const listed = filter
+        ? filterFilePaths(allFiles, filter, c.req.query('caseSensitive') === '1')
+        : allFiles;
+      const files: BrowseItem[] = listed.slice(0, requestedLimit).map((f) => ({
         path: f,
         type: 'file' as const,
       }));
-      return c.json({ files, truncated: allFiles.length > requestedLimit });
+      return c.json({ files, truncated: listed.length > requestedLimit });
     }
 
     return c.json(searchFilesAndFolders(allFiles, query));

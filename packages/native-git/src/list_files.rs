@@ -57,8 +57,13 @@ pub struct ListFilesOptions {
   pub include_ignored: Option<bool>,
 }
 
+/// Untracked and ignored files are kept apart so the listing can put the
+/// ignored ones last: a caller that truncates the list (the Files dock asks for
+/// at most 10 000) must never lose a new file to an ignored virtualenv or
+/// cache that happens to sort before it.
 struct ListDelegate {
-  files: Vec<String>,
+  untracked: Vec<String>,
+  ignored: Vec<String>,
 }
 
 impl gix::dir::walk::Delegate for ListDelegate {
@@ -75,7 +80,11 @@ impl gix::dir::walk::Delegate for ListDelegate {
       Some(gix::dir::entry::Kind::File) | Some(gix::dir::entry::Kind::Symlink) => {
         let path = entry.rela_path.to_str_lossy().to_string();
         if !is_under_heavy_dir(&path) {
-          self.files.push(path);
+          if matches!(entry.status, gix::dir::entry::Status::Ignored(_)) {
+            self.ignored.push(path);
+          } else {
+            self.untracked.push(path);
+          }
         }
       }
       _ => {}
@@ -111,7 +120,8 @@ impl gix::dir::walk::Delegate for ListDelegate {
 /// (optionally) `.gitignore`-ignored files from a worktree walk. Heavy build
 /// directories (`node_modules`, `dist`, `.next`, …) are pruned regardless.
 ///
-/// Returns repository-relative paths with unix separators, deduplicated.
+/// Returns repository-relative paths with unix separators, deduplicated, in
+/// three groups: tracked, untracked, then ignored.
 #[napi]
 pub async fn list_files(
   cwd: String,
@@ -169,14 +179,18 @@ pub async fn list_files(
     }
 
     let interrupt = AtomicBool::new(false);
-    let mut delegate = ListDelegate { files: Vec::new() };
+    let mut delegate = ListDelegate {
+      untracked: Vec::new(),
+      ignored: Vec::new(),
+    };
     let empty_patterns: Vec<BString> = Vec::new();
 
     repo
       .dirwalk(&index, empty_patterns, &interrupt, opts, &mut delegate)
       .map_err(|e| napi::Error::from_reason(format!("dirwalk failed: {e}")))?;
 
-    for path in delegate.files {
+    // Tracked, then untracked, then ignored (see `ListDelegate`).
+    for path in delegate.untracked.into_iter().chain(delegate.ignored) {
       if seen.insert(path.clone()) {
         files.push(path);
       }

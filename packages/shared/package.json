@@ -68,6 +68,7 @@
     "./async": "./src/async.ts",
     "./while-pending": "./src/while-pending.ts",
     "./stale-while-revalidate": "./src/stale-while-revalidate.ts",
+    "./file-filter": "./src/file-filter.ts",
     "./github-app-token": "./src/github-app-token.ts",
     "./project-secrets": "./src/project-secrets.ts",
     "./activities": "./src/activities/kinds.ts",

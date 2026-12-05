@@ -15,16 +15,34 @@
  * schemas are tested with), else `agent-desktop` on `PATH`. On Windows a
  * global install puts a `.cmd` shim on `PATH` that a spawn cannot run without
  * a shell, so the native `.exe` beside the package's launcher is used instead.
+ *
+ * On Windows the binary found is run from a copy named `agent-desktop.exe`
+ * (`overlayCapableBinary`): agent-desktop only starts its cursor overlay's
+ * renderer from an image named exactly that, and npm installs it as
+ * `agent-desktop-win32-x64.exe` (vercel-labs/agent-desktop#619, fixed after
+ * 1.4.0). Drop the copy once the pinned version has the fix.
  */
 
-import { accessSync, constants, existsSync, realpathSync } from 'fs';
-import { dirname, join } from 'path';
+import {
+  accessSync,
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  renameSync,
+  statSync,
+  utimesSync,
+} from 'fs';
+import { basename, dirname, join } from 'path';
 
 import { execute } from '@funny/core/git';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import type { z } from 'zod';
 
+import { DATA_DIR } from '../../lib/data-dir.js';
+import { log } from '../../lib/logger.js';
 import { envelopeSchema, type DesktopEnvelope, type EnvelopeError } from './desktop-schemas.js';
 
 export type DesktopToolErrorCode =
@@ -66,15 +84,59 @@ function findBinary(): string | null {
   const configured = process.env.FUNNY_AGENT_DESKTOP_BIN;
   if (configured) return existsSync(configured) ? configured : null;
   const bundled = bundledBinary(bundledPackageDir());
-  if (bundled) return bundled;
+  if (bundled) return overlayCapableBinary(bundled);
   const found = Bun.which('agent-desktop');
   if (!found) return null;
   if (process.platform !== 'win32' || !/\.(cmd|ps1)$/i.test(found)) {
     // Keep the binary where it is: the Linux clipboard helper must sit beside it.
-    return realpathOr(found);
+    return overlayCapableBinary(realpathOr(found));
   }
   const exe = join(dirname(found), 'node_modules', 'agent-desktop', 'bin', 'agent-desktop.exe');
   return existsSync(exe) ? exe : null;
+}
+
+/** Where the Windows copy named `agent-desktop.exe` is kept. */
+const OVERLAY_COPY_DIR = join(DATA_DIR, 'bin', 'agent-desktop');
+
+/**
+ * On Windows, `binary` itself when it is already named `agent-desktop.exe`,
+ * else a copy of it with that name in `dir`, refreshed when the source's size
+ * or modification time changes (an upgrade). Without that name the cursor
+ * overlay never renders (vercel-labs/agent-desktop#619). Falls back to
+ * `binary` when the copy cannot be written: the tools work, the overlay does not.
+ * Other platforms are unaffected.
+ */
+export function overlayCapableBinary(
+  binary: string,
+  dir: string = OVERLAY_COPY_DIR,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform !== 'win32' || basename(binary).toLowerCase() === 'agent-desktop.exe') {
+    return binary;
+  }
+  const copy = join(dir, 'agent-desktop.exe');
+  try {
+    const source = statSync(binary);
+    if (existsSync(copy)) {
+      const current = statSync(copy);
+      if (current.size === source.size && current.mtimeMs === source.mtimeMs) return copy;
+    }
+    mkdirSync(dir, { recursive: true });
+    // Write beside it, then swap: a runner that dies mid-copy leaves no half binary.
+    const partial = `${copy}.partial`;
+    copyFileSync(binary, partial);
+    utimesSync(partial, source.atime, source.mtime);
+    renameSync(partial, copy);
+    return copy;
+  } catch (error) {
+    // A running overlay renderer keeps an old copy locked until it exits. Run
+    // the installed version rather than a stale copy: the overlay is lost, not the tools.
+    log.warn('Could not copy agent-desktop as agent-desktop.exe; the cursor overlay is off', {
+      namespace: 'desktop-cli',
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return binary;
+  }
 }
 
 /** The directory of the `agent-desktop` package installed with the runtime, or null. */
@@ -164,6 +226,11 @@ export function parseEnvelope(stdout: string): DesktopEnvelope | null {
 export interface RunDesktopOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
+  /**
+   * The agent-desktop session to run in (`--session`): its snapshots, refs and
+   * cursor overlay. Omitted or null: the CLI's default namespace.
+   */
+  session?: string | null;
 }
 
 /**
@@ -191,8 +258,9 @@ export function runDesktop<S extends z.ZodType>(
     });
   }
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const argv = options.session ? [...args, '--session', options.session] : args;
   return ResultAsync.fromPromise(
-    execute(binary, args, {
+    execute(binary, argv, {
       timeout,
       signal: options.signal,
       reject: false,

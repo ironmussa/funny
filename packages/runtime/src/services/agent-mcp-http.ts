@@ -39,6 +39,8 @@ export interface AgentToolContext {
   assetsDir?: string;
   /** `funny_desktop`: false when the thread owner turned the panel's screen captures off. */
   desktopFrames?: boolean;
+  /** `funny_desktop`: false when the thread owner turned the agent's cursor on their screen off. */
+  desktopCursor?: boolean;
   /** The adapter supports native background execution and completion delivery. */
   nativeBackgroundJobs?: boolean;
   /** False for a thread that may not schedule a deferred wake: `funny_watch` is not listed. */

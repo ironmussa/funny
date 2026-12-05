@@ -165,6 +165,7 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
       r.threadRecapMinAbsenceMinutes ?? DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
     desktopToolsEnabled: r.desktopToolsEnabled === 1,
     desktopFramesEnabled: r.desktopFramesEnabled !== 0,
+    desktopCursorEnabled: r.desktopCursorEnabled !== 0,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -190,6 +191,7 @@ export async function upsertProfile(
     threadRecapMinAbsenceMinutes?: number;
     desktopToolsEnabled?: boolean;
     desktopFramesEnabled?: boolean;
+    desktopCursorEnabled?: boolean;
   },
 ): Promise<UserProfile> {
   // Handle provider keys (new generic + legacy fields)
@@ -231,6 +233,8 @@ export async function upsertProfile(
       set.desktopToolsEnabled = updates.desktopToolsEnabled ? 1 : 0;
     if (updates.desktopFramesEnabled !== undefined)
       set.desktopFramesEnabled = updates.desktopFramesEnabled ? 1 : 0;
+    if (updates.desktopCursorEnabled !== undefined)
+      set.desktopCursorEnabled = updates.desktopCursorEnabled ? 1 : 0;
 
     await db.update(userProfiles).set(set).where(eq(userProfiles.userId, userId));
   } else {
@@ -252,6 +256,7 @@ export async function upsertProfile(
         updates.threadRecapMinAbsenceMinutes ?? DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
       desktopToolsEnabled: updates.desktopToolsEnabled ? 1 : 0,
       desktopFramesEnabled: updates.desktopFramesEnabled === false ? 0 : 1,
+      desktopCursorEnabled: updates.desktopCursorEnabled === false ? 0 : 1,
       createdAt: now,
       updatedAt: now,
     });

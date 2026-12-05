@@ -372,6 +372,8 @@ export const userProfiles = sqliteTable('user_profiles', {
   desktopToolsEnabled: integer('desktop_tools_enabled').notNull().default(0),
   /** 0 = no screen capture after desktop actions for the panel (replaces FUNNY_DESKTOP_FRAMES=0). */
   desktopFramesEnabled: integer('desktop_frames_enabled').notNull().default(1),
+  /** 0 = no agent cursor overlay on the user's screen during desktop actions. */
+  desktopCursorEnabled: integer('desktop_cursor_enabled').notNull().default(1),
   createdAt: text('created_at').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

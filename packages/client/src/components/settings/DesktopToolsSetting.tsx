@@ -42,7 +42,9 @@ function availabilityText(
  * applies to the next thread without a restart. Off by default. Beside it,
  * whether the runner can offer the tools at all, and "Show my screen in the
  * desktop panel" (`desktopFramesEnabled`, on by default): the screen capture
- * after each action, which only the panel shows.
+ * after each action, which only the panel shows, and "Show the agent's cursor
+ * on my screen" (`desktopCursorEnabled`, on by default): agent-desktop's
+ * cursor overlay on the user's own screen, presentation only.
  */
 export function DesktopToolsSetting() {
   const { t } = useTranslation();
@@ -51,7 +53,10 @@ export function DesktopToolsSetting() {
   if (!profile) return null;
 
   const save = async (
-    update: Pick<UpdateProfileRequest, 'desktopToolsEnabled' | 'desktopFramesEnabled'>,
+    update: Pick<
+      UpdateProfileRequest,
+      'desktopToolsEnabled' | 'desktopFramesEnabled' | 'desktopCursorEnabled'
+    >,
   ) => {
     const result = await updateProfile(update);
     if (result.isOk()) toast.success(t('settings.saved'), { id: 'settings-saved' });
@@ -82,6 +87,19 @@ export function DesktopToolsSetting() {
           disabled={!profile.desktopToolsEnabled}
           onCheckedChange={(checked) => void save({ desktopFramesEnabled: checked })}
           data-testid="settings-desktop-frames-toggle"
+        />
+      </SettingRow>
+      <SettingRow
+        // Indexed with the row above (`general.desktop-tools`), which it depends on.
+        settingId={null}
+        title={t('settings.desktopCursor')}
+        description={t('settings.desktopCursorDesc')}
+      >
+        <Switch
+          checked={profile.desktopCursorEnabled}
+          disabled={!profile.desktopToolsEnabled}
+          onCheckedChange={(checked) => void save({ desktopCursorEnabled: checked })}
+          data-testid="settings-desktop-cursor-toggle"
         />
       </SettingRow>
     </>

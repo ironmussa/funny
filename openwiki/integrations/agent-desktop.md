@@ -71,6 +71,37 @@ taken after an action ("Screen captured", or why it was not), and the live view 
 is one per user, so its starts and stops show in every thread's list
 (`streamNotes` in `stores/desktop-panel-store.ts`, kept while the page lives).
 
+## The agent's cursor on the user's screen
+
+The agent acts through the accessibility tree, so on its own the screen changes without
+a pointer or a hint of what is happening. agent-desktop's **cursor overlay** fills that
+gap on the user's own screen: the agent's cursor, a ripple and an outline on the element
+it acts on, and a label with the action (`click button "7"`). It is presentation only:
+it sends no input, takes no focus and leaves the user's pointer alone.
+
+- `desktop-overlay.ts` keeps **one agent-desktop session per user**, started on the first
+  desktop call and ended when the runner shuts down. Every tool call runs in it
+  (`--session`, `RunDesktopOptions.session`), whether or not the overlay is shown, so
+  turning the overlay on or off never invalidates a ref. Without a session (the CLI
+  refused one) the tools run in the default namespace, as before.
+- Before a call that changes the screen (act, press, launch), `run` in `desktop-tools.ts`
+  sets the label with `cursor-overlay enable --label` and waits for it; reads keep a
+  shown cursor up. After 30 s without desktop calls (`HIDE_AFTER_MS`) the overlay is
+  hidden with `cursor-overlay disable`, which stops its renderer and keeps the session.
+- Each user turns it off in **Preferences › General › Show the agent's cursor on my screen**
+  (`user_profiles.desktop_cursor_enabled`, on by default, read at each agent start as
+  `ctx.desktopCursor`).
+- Where agent-desktop cannot draw it (Wayland; see below for Windows) the first attempt
+  fails or answers `rendered: false`, and the user's overlay stays off until the runner
+  restarts. The overlay never fails a tool.
+- **Windows:** agent-desktop only starts the overlay's renderer from an image named
+  exactly `agent-desktop.exe`, and npm installs `agent-desktop-win32-x64.exe`
+  ([vercel-labs/agent-desktop#619](https://github.com/vercel-labs/agent-desktop/issues/619),
+  fixed after 1.4.0). `overlayCapableBinary` (`desktop-cli.ts`) therefore runs a copy
+  named `agent-desktop.exe` in `<data dir>/bin/agent-desktop/`, refreshed when the
+  installed binary's size or modification time changes. Remove it once the pinned
+  version has the fix.
+
 ## Captures the agent shows
 
 `desktop_screenshot` saves the picture in the user's assets dir and answers it with the

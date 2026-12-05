@@ -718,6 +718,8 @@
     "desktopToolsNoAccessibility": "Not available: the desktop's accessibility service did not answer on your runner.",
     "desktopFrames": "Show my screen in the desktop panel",
     "desktopFramesDesc": "While the Desktop panel is open, funny streams your screen to it live, as video up to 1280 px wide, and captures it after each desktop action. The agent never sees these images. Turn it off to keep your screen out of funny.",
+    "desktopCursor": "Show the agent's cursor on my screen",
+    "desktopCursorDesc": "While an agent acts on your desktop, your screen shows its cursor, outlines the element it acts on and says what it is doing. Only on this computer, nothing is captured, and your own pointer and keyboard are not used. Not available on Wayland.",
     "appearance": "Appearance",
     "theme": "Theme",
     "themeDesc": "Choose a color theme for the interface",

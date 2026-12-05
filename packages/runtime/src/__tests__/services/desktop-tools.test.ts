@@ -43,6 +43,7 @@ import { withDesktopMcpServer } from '../../services/agent-startup/agent-profile
 import {
   bundledBinary,
   envelopeError,
+  overlayCapableBinary,
   parseEnvelope,
   resetDesktopBinary,
 } from '../../services/desktop-automation/desktop-cli.js';
@@ -141,6 +142,8 @@ echo "$*" >> "${callLog}"
 case "$1" in
   snapshot) echo '${JSON.stringify({ ok: true, data: { snapshot_id: 'snapA', app: 'calc', window: { title: 'Calculator' }, tree: TREE } })}' ;;
   click) echo '{"ok":true,"data":{"disposition":{"delivery":"delivered_unverified"}}}' ;;
+  session) echo '{"ok":true,"data":{"session_id":"sess1"}}' ;;
+  cursor-overlay) echo '{"ok":true,"data":{"rendered":true}}' ;;
   set-value) echo '{"ok":false,"error":{"code":"POLICY_DENIED","message":"no"}}'; exit 1 ;;
   *) echo '{"ok":true,"data":{}}' ;;
 esac
@@ -245,6 +248,33 @@ esac
     },
   );
 
+  test.skipIf(cannotRunScriptFixture)(
+    'every call runs in the user’s session; an action shows its label first',
+    async () => {
+      await desktopSnapshot(ctx, { app: 'calc' });
+      await desktopAct(ctx, { action: 'click', ref: '@snapA:e1' });
+      const lines = readFileSync(callLog, 'utf8').trim().split('\n');
+      expect(lines).toEqual([
+        'session start --name funny-u1 --no-trace',
+        'snapshot --compact --app calc -i --session sess1',
+        'cursor-overlay enable --label click button "7" --session sess1',
+        'click @snapA:e1 --session sess1',
+      ]);
+    },
+  );
+
+  test.skipIf(cannotRunScriptFixture)(
+    'no cursor when the user turned it off; the session stays',
+    async () => {
+      const off = { ...ctx, desktopCursor: false };
+      await desktopSnapshot(off, { app: 'calc' });
+      await desktopAct(off, { action: 'click', ref: '@snapA:e1' });
+      const log = readFileSync(callLog, 'utf8');
+      expect(log).not.toContain('cursor-overlay');
+      expect(log).toContain('click @snapA:e1 --session sess1');
+    },
+  );
+
   test('never forwards --headed or --force', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });
     await desktopAct(ctx, { action: 'press', keys: 'ctrl+q', app: '--force' });
@@ -271,6 +301,29 @@ describe('the agent-desktop installed with funny', () => {
     writeFileSync(join(dir, 'bin', 'agent-desktop'), '#!/usr/bin/env node\n');
     writeFileSync(join(dir, 'bin', native), '', { mode: 0o755 });
     expect(bundledBinary(dir)).toBe(realpathSync(join(dir, 'bin', native)));
+  });
+
+  test('on Windows, runs a copy named agent-desktop.exe, refreshed when the binary changes', () => {
+    // agent-desktop only starts its cursor overlay from an image with that name
+    // (vercel-labs/agent-desktop#619).
+    const source = join(dir, 'bin', 'agent-desktop-win32-x64.exe');
+    writeFileSync(source, 'v1');
+    const copies = join(dir, 'copies');
+    const copy = overlayCapableBinary(source, copies, 'win32');
+    expect(copy).toBe(join(copies, 'agent-desktop.exe'));
+    expect(readFileSync(copy, 'utf8')).toBe('v1');
+
+    writeFileSync(source, 'v2-upgraded');
+    expect(readFileSync(overlayCapableBinary(source, copies, 'win32'), 'utf8')).toBe('v2-upgraded');
+  });
+
+  test('keeps a binary already named agent-desktop.exe, and every binary off Windows', () => {
+    const named = join(dir, 'bin', 'agent-desktop.exe');
+    writeFileSync(named, '');
+    expect(overlayCapableBinary(named, join(dir, 'copies'), 'win32')).toBe(named);
+    const linux = join(dir, 'bin', 'agent-desktop-linux-x64');
+    writeFileSync(linux, '');
+    expect(overlayCapableBinary(linux, join(dir, 'copies'), 'linux')).toBe(linux);
   });
 
   test('none when the package has no binary for this platform, or is not installed', () => {

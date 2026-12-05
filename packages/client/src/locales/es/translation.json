@@ -716,6 +716,8 @@
     "desktopToolsNoAccessibility": "No disponible: el servicio de accesibilidad del escritorio no respondió en tu runner.",
     "desktopFrames": "Mostrar mi pantalla en el panel de escritorio",
     "desktopFramesDesc": "Mientras el panel Escritorio está abierto, funny te muestra tu pantalla en vivo, como video de hasta 1280 px de ancho, y la captura después de cada acción en el escritorio. El agente nunca ve estas imágenes. Apágalo para que tu pantalla no pase por funny.",
+    "desktopCursor": "Mostrar el cursor del agente en mi pantalla",
+    "desktopCursorDesc": "Mientras un agente actúa en tu escritorio, tu pantalla muestra su cursor, marca el elemento que toca y dice qué está haciendo. Solo en este equipo: no se captura nada y no usa tu mouse ni tu teclado. No disponible en Wayland.",
     "appearance": "Apariencia",
     "theme": "Tema",
     "themeDesc": "Elige un tema de color para la interfaz",

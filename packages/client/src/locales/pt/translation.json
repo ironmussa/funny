@@ -706,6 +706,8 @@
     "desktopToolsNoAccessibility": "Indisponível: o serviço de acessibilidade da área de trabalho não respondeu no seu runner.",
     "desktopFrames": "Mostrar minha tela no painel da área de trabalho",
     "desktopFramesDesc": "Enquanto o painel Área de trabalho está aberto, o funny transmite sua tela ao vivo, como vídeo de até 1280 px de largura, e a captura depois de cada ação na área de trabalho. O agente nunca vê essas imagens. Desligue para manter sua tela fora do funny.",
+    "desktopCursor": "Mostrar o cursor do agente na minha tela",
+    "desktopCursorDesc": "Enquanto um agente age na sua área de trabalho, sua tela mostra o cursor dele, destaca o elemento em que ele age e diz o que está fazendo. Só neste computador: nada é capturado e seu mouse e teclado não são usados. Indisponível no Wayland.",
     "appearance": "Aparência",
     "theme": "Tema",
     "themeDesc": "Escolha um tema de cores para a interface",

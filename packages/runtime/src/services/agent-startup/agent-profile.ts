@@ -131,6 +131,7 @@ export async function withDesktopMcpServer(
       userId,
       assetsDir: tmpAssetsPathFor(userId),
       desktopFrames: profile.desktopFramesEnabled !== false,
+      desktopCursor: profile.desktopCursorEnabled !== false,
     }),
   };
 }

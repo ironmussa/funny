@@ -107,6 +107,11 @@ export interface UserProfile {
    * the desktop panel. On by default; the agent never sees these captures.
    */
   desktopFramesEnabled: boolean;
+  /**
+   * Whether agent-desktop draws the agent's cursor, the element it acts on and
+   * what it is doing on the user's own screen. On by default; it sends no input.
+   */
+  desktopCursorEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -134,4 +139,5 @@ export interface UpdateProfileRequest {
   threadRecapMinAbsenceMinutes?: number;
   desktopToolsEnabled?: boolean;
   desktopFramesEnabled?: boolean;
+  desktopCursorEnabled?: boolean;
 }

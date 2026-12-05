@@ -105,7 +105,16 @@ const ENTRIES = [
     kind: 'row',
     title: 'settings.desktopTools',
     description: 'settings.desktopToolsDesc',
-    keywords: ['desktop', 'escritorio', 'computer use', 'agent-desktop', 'screenshot', 'captura'],
+    keywords: [
+      'desktop',
+      'escritorio',
+      'computer use',
+      'agent-desktop',
+      'screenshot',
+      'captura',
+      'cursor',
+      'overlay',
+    ],
   },
 
   // ── Preferences › Models ──────────────────────────────────────────────

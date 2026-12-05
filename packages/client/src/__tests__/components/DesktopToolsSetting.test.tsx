@@ -49,6 +49,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     threadRecapMinAbsenceMinutes: 5,
     desktopToolsEnabled: false,
     desktopFramesEnabled: true,
+    desktopCursorEnabled: true,
     createdAt: '2026-11-29T00:00:00.000Z',
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,
@@ -98,6 +99,29 @@ describe('DesktopToolsSetting', () => {
 
     await waitFor(() =>
       expect(updateProfile).toHaveBeenCalledWith({ desktopFramesEnabled: false }),
+    );
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  test("the agent's cursor on screen is on by default and follows the desktop tools", async () => {
+    writeProfile(profile());
+    const { unmount } = render(<DesktopToolsSetting />);
+    const off = screen.getByTestId('settings-desktop-cursor-toggle');
+    expect(off).toHaveAttribute('aria-checked', 'true');
+    expect(off).toBeDisabled();
+    unmount();
+
+    writeProfile(profile({ desktopToolsEnabled: true }));
+    updateProfile.mockReturnValue(
+      okAsync(profile({ desktopToolsEnabled: true, desktopCursorEnabled: false })),
+    );
+    render(<DesktopToolsSetting />);
+    const toggle = screen.getByTestId('settings-desktop-cursor-toggle');
+    expect(toggle).not.toBeDisabled();
+    fireEvent.click(toggle);
+
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith({ desktopCursorEnabled: false }),
     );
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
   });

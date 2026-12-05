@@ -2948,6 +2948,14 @@ const migrations: Migration[] = [
       await ctx().dropColumn('factory_settings', 'spec_stage');
     },
   },
+  {
+    // Agent desktop: agent-desktop's cursor overlay shows the agent's cursor and
+    // action on the user's own screen. A user preference, on for everyone.
+    name: '159_user_profiles_desktop_cursor_enabled',
+    async up() {
+      await ctx().addColumn('user_profiles', 'desktop_cursor_enabled', 'INTEGER NOT NULL', '1');
+    },
+  },
 ];
 
 /**

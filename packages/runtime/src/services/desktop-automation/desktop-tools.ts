@@ -17,6 +17,11 @@
  *
  * One desktop per user: the thread that acted last holds it for HOLD_MS, and
  * another thread's calls answer `desktop-busy` meanwhile.
+ *
+ * Every call runs in the user's agent-desktop session (desktop-overlay.ts).
+ * Before a call that changes the screen, the session's cursor overlay shows
+ * the agent's cursor and the call's label on the user's real screen, unless
+ * the user turned it off (`ctx.desktopCursor === false`).
  */
 
 import { readFileSync, unlinkSync } from 'fs';
@@ -29,7 +34,8 @@ import { z } from 'zod';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { wsBroker } from '../ws-broker.js';
-import { runDesktop, type DesktopToolError } from './desktop-cli.js';
+import { runDesktop, type DesktopToolError, type RunDesktopOptions } from './desktop-cli.js';
+import { desktopOverlays } from './desktop-overlay.js';
 import {
   actionDataSchema,
   anyDataSchema,
@@ -65,9 +71,21 @@ export interface DesktopToolContext {
    * which the agent asks for, still works.
    */
   desktopFrames?: boolean;
+  /**
+   * False when the user turned off the agent's cursor on their screen in
+   * Preferences (`desktopCursorEnabled`, read at each agent start).
+   */
+  desktopCursor?: boolean;
 }
 
 type ToolResult = ResultAsync<DesktopToolContent[], DesktopToolError>;
+
+/** `runDesktop` in the user's session. */
+type SessionCli = <S extends z.ZodType>(
+  args: string[],
+  schema: S,
+  options?: Omit<RunDesktopOptions, 'session'>,
+) => ResultAsync<z.output<S>, DesktopToolError>;
 
 // ── State ───────────────────────────────────────────────────
 
@@ -122,6 +140,7 @@ export function resetDesktopTools(): void {
   threadsByUser.clear();
   framesUnavailable.clear();
   frameInFlight.clear();
+  desktopOverlays.reset();
 }
 
 function claimDesktop(ctx: DesktopToolContext): DesktopToolError | null {
@@ -248,19 +267,41 @@ interface Activity {
 }
 
 /**
- * Run one tool: claim the desktop, run, record metrics, emit the activity and
- * (for a call that may change the screen) a frame.
+ * Before the call: a call that may change the screen shows the agent's cursor
+ * with its label (unless the user turned it off); any other call keeps a shown
+ * cursor up, since the agent is still at work.
+ */
+function announce(ctx: DesktopToolContext, activity: Activity): ResultAsync<void, never> {
+  if (activity.changesScreen && ctx.desktopCursor !== false) {
+    return desktopOverlays.showIntent(ctx.userId, activity.label);
+  }
+  desktopOverlays.keep(ctx.userId);
+  return okAsync(undefined);
+}
+
+/**
+ * Run one tool: claim the desktop, announce it on the overlay, run it in the
+ * user's session, record metrics, emit the activity and (for a call that may
+ * change the screen) a frame.
  */
 function run(
   tool: string,
   ctx: DesktopToolContext,
   activity: Activity,
-  fn: () => ResultAsync<DesktopToolContent[], DesktopToolError>,
+  fn: (cli: SessionCli) => ResultAsync<DesktopToolContent[], DesktopToolError>,
 ): ToolResult {
   const busy = claimDesktop(ctx);
   if (busy) return errAsync(busy);
   const started = Date.now();
-  return fn()
+  return desktopOverlays
+    .sessionOf(ctx.userId)
+    .andThen((session) =>
+      announce(ctx, activity).map(
+        (): SessionCli => (args, schema, options) =>
+          runDesktop(args, schema, { ...options, session }),
+      ),
+    )
+    .andThen((cli) => fn(cli))
     .map((content) => {
       metric('desktop_tool.calls', 1, { type: 'sum', attributes: { tool, outcome: 'ok' } });
       const seq = emitAction(ctx, { tool, label: activity.label, app: activity.app, ok: true });
@@ -295,8 +336,8 @@ function sleep(ms: number): ResultAsync<void, DesktopToolError> {
 // ── desktop_status ──────────────────────────────────────────
 
 export function desktopStatus(ctx: DesktopToolContext): ToolResult {
-  return run('status', ctx, { label: 'checked the desktop', changesScreen: false }, () =>
-    runDesktop(['status'], statusDataSchema).map((d) => {
+  return run('status', ctx, { label: 'checked the desktop', changesScreen: false }, (desktop) =>
+    desktop(['status'], statusDataSchema).map((d) => {
       const lines = [
         `platform: ${d.platform ?? process.platform}`,
         `session: ${process.env.XDG_SESSION_TYPE ?? 'unknown'}${process.env.XDG_CURRENT_DESKTOP ? ` (${process.env.XDG_CURRENT_DESKTOP})` : ''}`,
@@ -329,8 +370,8 @@ export const listAppsArgs = {
 };
 
 export function desktopListApps(ctx: DesktopToolContext, args: { all?: boolean }): ToolResult {
-  return run('list_apps', ctx, { label: 'listed the open apps', changesScreen: false }, () =>
-    runDesktop(['list-apps'], listAppsDataSchema).map(({ apps }) => {
+  return run('list_apps', ctx, { label: 'listed the open apps', changesScreen: false }, (desktop) =>
+    desktop(['list-apps'], listAppsDataSchema).map(({ apps }) => {
       const shown = args.all ? apps : apps.filter((a) => a.presentation !== 'background');
       const lines = shown.map(
         (a) => `- ${a.name ?? '?'} (pid ${a.pid ?? '?'})${a.bundle_id ? ` ${a.bundle_id}` : ''}`,
@@ -350,8 +391,8 @@ export function desktopListWindows(ctx: DesktopToolContext, args: { app?: string
     'list_windows',
     ctx,
     { label: 'listed the windows', app: args.app, changesScreen: false },
-    () =>
-      runDesktop(cli, listWindowsDataSchema).map((list) => {
+    (desktop) =>
+      desktop(cli, listWindowsDataSchema).map((list) => {
         const lines = list.map(
           (w) =>
             `- ${JSON.stringify(w.title ?? '')} app=${w.app_name ?? '?'} windowId=${w.id ?? '?'}${w.is_focused ? ' (focused)' : ''}${w.minimized ? ' (minimized)' : ''}`,
@@ -383,8 +424,8 @@ export function desktopLaunch(
     'launch',
     ctx,
     { label: `opened ${args.app}`, app: args.app, changesScreen: true },
-    () =>
-      runDesktop(cli, anyDataSchema, { timeoutMs: 40_000 }).map(() => [
+    (desktop) =>
+      desktop(cli, anyDataSchema, { timeoutMs: 40_000 }).map(() => [
         text(`Launched ${args.app}. Take a desktop_snapshot with app="${args.app}" to see it.`),
       ]),
   );
@@ -429,8 +470,8 @@ export function desktopSnapshot(
     'snapshot',
     ctx,
     { label: `read ${args.app ?? 'a window'}`, app: args.app, changesScreen: false },
-    () =>
-      runDesktop(cli, snapshotDataSchema, { timeoutMs: 30_000 }).map((d) => {
+    (desktop) =>
+      desktop(cli, snapshotDataSchema, { timeoutMs: 30_000 }).map((d) => {
         const rendered = renderTree(d.tree, MAX_SNAPSHOT_CHARS);
         const s = stateOf(ctx.threadId);
         s.snapshotId = d.snapshot_id ?? null;
@@ -506,8 +547,8 @@ function pressKeys(
 ): ToolResult {
   if (!keys) return errAsync({ code: 'invalid-arguments', message: 'press needs keys.' });
   const cli = ['press', keys, ...(app ? ['--app', app] : [])];
-  return run('act', ctx, { label: `pressed ${keys}`, app, changesScreen: true }, () =>
-    runDesktop(cli, anyDataSchema).andThen(() =>
+  return run('act', ctx, { label: `pressed ${keys}`, app, changesScreen: true }, (desktop) =>
+    desktop(cli, anyDataSchema).andThen(() =>
       sleep(SETTLE_MS).map(() => [
         text(`Pressed ${keys}. Take a desktop_snapshot to verify the effect.`),
       ]),
@@ -562,8 +603,8 @@ export function desktopAct(
   if (args.value !== undefined && VALUE_ACTIONS.has(action)) cli.push(args.value);
   const verb = action.replace('_', ' ');
   const label = refActionLabel(action, verb, target, args.value);
-  return run('act', ctx, { label, app: s.app, changesScreen: true }, () =>
-    runDesktop(cli, actionDataSchema).andThen((d) => {
+  return run('act', ctx, { label, app: s.app, changesScreen: true }, (desktop) =>
+    desktop(cli, actionDataSchema).andThen((d) => {
       const disposition = d.disposition?.delivery;
       return sleep(SETTLE_MS).map(() => [
         text(
@@ -606,8 +647,8 @@ export function desktopWait(
     'wait',
     ctx,
     { label: `waited for ${what}`, app: args.app, changesScreen: false },
-    () =>
-      runDesktop(cli, anyDataSchema, { timeoutMs: timeout + 5_000 }).map(() => [
+    (desktop) =>
+      desktop(cli, anyDataSchema, { timeoutMs: timeout + 5_000 }).map(() => [
         text(`Done waiting for ${what}.`),
       ]),
   );
@@ -645,8 +686,8 @@ function shotContent(
 /** The whole screen, as it looks (`agent-desktop screenshot`). */
 function screenShot(ctx: DesktopToolContext, assetsDir: string): ToolResult {
   const path = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.png`);
-  return run('screenshot', ctx, { label: 'captured the screen', changesScreen: false }, () =>
-    runDesktop(['screenshot', path], anyDataSchema, { timeoutMs: 40_000 }).andThen(() => {
+  return run('screenshot', ctx, { label: 'captured the screen', changesScreen: false }, (desktop) =>
+    desktop(['screenshot', path], anyDataSchema, { timeoutMs: 40_000 }).andThen(() => {
       try {
         const data = readFileSync(path).toString('base64');
         return okAsync<DesktopToolContent[], DesktopToolError>(
@@ -675,8 +716,8 @@ function appShot(
   if (process.platform === 'win32') {
     const path = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.png`);
     const activity = { label: `captured ${app}`, app, changesScreen: false, savedFrame: path };
-    return run('screenshot', ctx, activity, () =>
-      runDesktop(['screenshot', '--app', app, path], anyDataSchema, { timeoutMs: 40_000 }).andThen(
+    return run('screenshot', ctx, activity, (desktop) =>
+      desktop(['screenshot', '--app', app, path], anyDataSchema, { timeoutMs: 40_000 }).andThen(
         () => {
           try {
             const data = readFileSync(path).toString('base64');

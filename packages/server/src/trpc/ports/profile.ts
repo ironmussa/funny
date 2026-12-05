@@ -30,6 +30,7 @@ const defaultProfile = (userId: string) => ({
   threadRecapMinAbsenceMinutes: DEFAULT_THREAD_RECAP_MIN_ABSENCE_MINUTES,
   desktopToolsEnabled: false,
   desktopFramesEnabled: true,
+  desktopCursorEnabled: true,
 });
 
 export const profilePort: ProfilePort = {

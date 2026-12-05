@@ -41,6 +41,7 @@ mock.module('@/components/thread/MessageContent', () => ({
     return (
       <div data-testid="satteri-markdown">
         <div data-testid="live-md">rendered: {content}</div>
+        {content.includes('[pdf]') && <canvas data-testid="live-canvas" />}
       </div>
     );
   },
@@ -110,6 +111,16 @@ describe('FrozenMessage', () => {
     expect(el.innerHTML).toContain('freeze me');
     expect(el.textContent).toContain('freeze me');
     expect(live.mounts).toBe(0);
+  });
+
+  test('a message showing live media (a PDF canvas) stays live offscreen', () => {
+    // Freezing would capture a blank canvas and rehydrating would load the PDF again.
+    live.mounts = 0;
+    const { getByTestId } = render(<FrozenMessage content="here is the [pdf]" />);
+    act(() => setIntersecting(false));
+    expect(getByTestId('frozen-message').dataset.frozen).toBe('false');
+    expect(getByTestId('live-canvas')).toBeTruthy();
+    expect(live.mounts).toBe(1);
   });
 
   test('rehydrates to live React when scrolled back near', () => {

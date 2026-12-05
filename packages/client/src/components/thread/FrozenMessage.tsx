@@ -27,6 +27,12 @@ import { MessageContent } from './MessageContent';
  * tree on every chunk, as a `key={content}` did, cost a full mount per chunk.
  */
 const REFREEZE_IDLE_MS = 300;
+/**
+ * Live media whose state is not in its markup: a pdf.js page canvas, a playing
+ * video. Its captured HTML is blank, and rehydrating remounts it, which fetches
+ * and draws it again. A message holding one stays live.
+ */
+const LIVE_MEDIA_SELECTOR = 'canvas, video, audio, iframe';
 const MARKUP_RETRY_MS = 16;
 
 interface CapturedMarkup {
@@ -76,6 +82,10 @@ export const FrozenMessage = memo(function FrozenMessage({ content }: { content:
         return;
       }
       // Far offscreen: capture the live HTML (if it has rendered) and freeze.
+      if (wrapperRef.current?.querySelector(LIVE_MEDIA_SELECTOR)) {
+        setFar(false);
+        return;
+      }
       const current = contentRef.current;
       if (capturedRef.current?.content !== current) {
         const live = wrapperRef.current;

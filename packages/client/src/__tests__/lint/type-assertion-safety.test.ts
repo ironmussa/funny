@@ -35,5 +35,8 @@ test.skipIf(!bunHasLint(process.versions.bun ?? '0.0.0'))(
 
     expect(unjustified).toEqual([]);
   },
-  60_000,
+  // Lints the whole client package: seconds alone, past a minute while the
+  // pre-push hook runs other suites beside it. An explicit limit is not scaled
+  // by the runner's --timeout, so it carries the margin itself.
+  180_000,
 );

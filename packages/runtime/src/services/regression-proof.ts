@@ -24,6 +24,7 @@ import {
   gitRead,
   mergeBase,
   removeTempWorktree,
+  SHELL,
   sweepTempWorktrees,
 } from '@funny/core/git';
 import { readProjectConfig } from '@funny/core/ports';
@@ -174,7 +175,11 @@ export type RunOutcome =
   | { kind: 'timed-out'; output: string }
   | { kind: 'aborted'; output: string };
 
-/** Run `command` in `cwd` through `sh` within the time left, killing its process group. */
+/**
+ * Run `command` in `cwd` through the POSIX shell within the time left,
+ * killing its process group. `SHELL` is `sh`, or Git Bash on Windows, where
+ * a runner not started from Git Bash has no `sh` on its PATH.
+ */
 export async function runShellCommand(
   command: string,
   cwd: string,
@@ -183,7 +188,7 @@ export async function runShellCommand(
 ): Promise<RunOutcome> {
   if (timeoutMs <= 0) return { kind: 'timed-out', output: '' };
   try {
-    const result = await execute('sh', ['-c', command], {
+    const result = await execute(SHELL, ['-c', command], {
       cwd,
       signal,
       timeout: timeoutMs,

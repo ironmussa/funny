@@ -13,7 +13,14 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { execute, factoryGitConfigEnv, gitNetwork, gitRead, gitWrite } from '@funny/core/git';
+import {
+  execute,
+  factoryGitConfigEnv,
+  gitNetwork,
+  gitRead,
+  gitWrite,
+  SHELL,
+} from '@funny/core/git';
 
 import { log } from '../lib/logger.js';
 import { factoryGitDir } from './agent-startup/factory-git.js';
@@ -135,7 +142,8 @@ async function runShell(
 ) {
   const started = Date.now();
   try {
-    const result = await execute('sh', ['-c', command], {
+    // Git Bash on Windows, where a runner not started from it has no `sh` on PATH.
+    const result = await execute(SHELL, ['-c', command], {
       cwd,
       signal,
       env,

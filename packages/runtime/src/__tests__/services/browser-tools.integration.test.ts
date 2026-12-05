@@ -551,6 +551,10 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
     await input(true);
   }, 60_000);
 
+  // Real Chromium on a loaded machine opens a tab or applies the mute in seconds,
+  // not milliseconds; the test's own 60 s limit still bounds the whole run.
+  const POPUP_WAIT_MS = 15_000;
+
   test("a background tab's popup is muted and closed with the session", async () => {
     const other = { userId: ctx.userId, threadId: 'thread-bg-popup' };
     unwrap(await browserOpen(other, { url: `${base}/login` }));
@@ -563,11 +567,11 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
         ref: refOf(snap, /link "Open popup" \[ref=(e\d+)\]/),
       }),
     );
-    await waitFor(() => expect(session.backgroundTabs.length).toBe(1), 5000);
+    await waitFor(() => expect(session.backgroundTabs.length).toBe(1), POPUP_WAIT_MS);
     const background = session.backgroundTabs[0].page;
 
     await background.evaluate((url) => void window.open(url), `${base}/audio`);
-    await waitFor(() => expect(session.backgroundTabs.length).toBe(2), 5000);
+    await waitFor(() => expect(session.backgroundTabs.length).toBe(2), POPUP_WAIT_MS);
     const stray = session.backgroundTabs[1].page;
     await stray.waitForLoadState();
     await waitFor(async () => {
@@ -578,7 +582,7 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
         return el.muted;
       });
       expect(muted).toBe(true);
-    }, 5000);
+    }, POPUP_WAIT_MS);
 
     await browserSessionManager.close(session.sessionId, 'user');
     expect(stray.isClosed()).toBe(true);

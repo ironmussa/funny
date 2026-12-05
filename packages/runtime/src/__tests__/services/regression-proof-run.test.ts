@@ -4,7 +4,7 @@
  * `sh` scripts, so no test runner or dependency install is involved.
  */
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,11 @@ import {
   startProofJob,
   type ProofRequest,
 } from '../../services/regression-proof.js';
+
+// Each proof creates repositories and worktrees and runs the test on two or
+// three checkouts, a few of them up to their own time limit (3 to 4 s); real
+// git on a loaded Windows takes well past the suite's 5 s default.
+setDefaultTimeout(120_000);
 
 const dirs: string[] = [];
 

@@ -11,6 +11,7 @@ import {
   runTests,
   selectAffectedPackages,
   testCommand,
+  timeoutScaleFor,
   workersPerSuite,
 } from '../run-tests';
 
@@ -226,7 +227,7 @@ describe('runTests', () => {
     expect(peak).toBe(2);
   });
 
-  test('caps a bun test --parallel suite to its share of the cores when suites run side by side', async () => {
+  test('caps a bun test --parallel suite to its share of the cores, and widens its timeout, when suites run side by side', async () => {
     // `echo` (a Bun Shell builtin, so the same on every platform) records the
     // command line the runner built from the script.
     pkg('web', '@x/web', {}, 'echo bun test --parallel --timeout 20000 > args');
@@ -234,7 +235,7 @@ describe('runTests', () => {
 
     expect(await runTests(suites, root, 2)).toBe(0);
     expect(await Bun.file(join(root, 'packages/web/args')).text()).toMatch(
-      /^bun test --parallel=\d+ --timeout 20000\r?\n$/,
+      /^bun test --parallel=\d+ --timeout 40000\r?\n$/,
     );
   });
 
@@ -279,6 +280,22 @@ describe('testCommand', () => {
       'bun test --parallel=4 --timeout 1',
     ]);
     expect(testCommand({ pkg: suite('bun test --parallel=2') }, 4)).toEqual(['bun', 'run', 'test']);
+  });
+
+  test('scales the --timeout of a suite that shares the machine', () => {
+    expect(testCommand({ pkg: suite('bun test --parallel --timeout 20000') }, 5, 4)).toEqual([
+      process.execPath,
+      'exec',
+      'bun test --parallel=5 --timeout 80000',
+    ]);
+    // Alone (scale 1) the package script runs as written.
+    expect(testCommand({ pkg: suite('bun test --timeout 20000') }, undefined, 1)).toEqual([
+      'bun',
+      'run',
+      'test',
+    ]);
+    expect(timeoutScaleFor(4)).toBe(4);
+    expect(timeoutScaleFor(1)).toBe(1);
   });
 
   test('appends narrowed test files, quoted', () => {

@@ -237,16 +237,34 @@ const shellQuote = (arg: string) => `'${arg.replaceAll("'", `'\\''`)}'`;
 /** `--parallel` without a worker count in a `bun test` script. */
 const BUN_PARALLEL = /(\bbun test\b[^&|;]*?)--parallel(?![=\w-])/;
 
+/** `--timeout <ms>` in a `bun test` script. */
+const BUN_TIMEOUT = /(\bbun test\b[^&|;]*?--timeout[= ])(\d+)/;
+
 /**
  * The command for a run: the package's `test` script, narrowed to `testFiles`,
- * with a `bun test --parallel` suite capped at `maxWorkers` workers.
+ * with a `bun test --parallel` suite capped at `maxWorkers` workers and its
+ * `--timeout` multiplied by `timeoutScale`.
  */
-export function testCommand(run: TestRun, maxWorkers?: number): string[] {
+export function testCommand(run: TestRun, maxWorkers?: number, timeoutScale = 1): string[] {
   let script = run.pkg.testScript ?? '';
-  const capped = maxWorkers !== undefined && BUN_PARALLEL.test(script);
-  if (capped) script = script.replace(BUN_PARALLEL, `$1--parallel=${maxWorkers}`);
+  const original = script;
+  if (maxWorkers !== undefined && BUN_PARALLEL.test(script))
+    script = script.replace(BUN_PARALLEL, `$1--parallel=${maxWorkers}`);
+  if (timeoutScale > 1)
+    script = script.replace(BUN_TIMEOUT, (_m, flag, ms) => `${flag}${Number(ms) * timeoutScale}`);
   if (run.testFiles) return shellArgv([script, ...run.testFiles.map(shellQuote)].join(' '));
-  return capped ? shellArgv(script) : ['bun', 'run', 'test'];
+  return script !== original ? shellArgv(script) : ['bun', 'run', 'test'];
+}
+
+/**
+ * How much longer a test may take when `concurrency` suites share the machine:
+ * each gets a share of the cores, and tests that spawn real processes (git,
+ * a browser, a server) slow down with every suite beside them. A limit sized
+ * for a suite run alone would fail them on a loaded machine (seen on Windows,
+ * where process starts are slow), so it grows with the suites at once.
+ */
+export function timeoutScaleFor(concurrency: number): number {
+  return Math.max(1, concurrency);
 }
 
 /** Suites run at once; `FUNNY_TEST_CONCURRENCY` overrides it. */
@@ -288,7 +306,13 @@ async function runPackageTests(
     buffered,
     onLine,
     maxWorkers,
-  }: { buffered: boolean; onLine?: (line: string) => void; maxWorkers?: number },
+    timeoutScale,
+  }: {
+    buffered: boolean;
+    onLine?: (line: string) => void;
+    maxWorkers?: number;
+    timeoutScale?: number;
+  },
 ): Promise<TestResult> {
   const { pkg } = run;
   const start = performance.now();
@@ -297,7 +321,7 @@ async function runPackageTests(
   const env = testSuiteEnv(process.env);
   // Bun Shell does not get the bin dirs `bun run` adds to PATH.
   const bins = [join(root, pkg.dir, 'node_modules', '.bin'), join(root, 'node_modules', '.bin')];
-  const proc = Bun.spawn(testCommand(run, maxWorkers), {
+  const proc = Bun.spawn(testCommand(run, maxWorkers, timeoutScale), {
     cwd: join(root, pkg.dir),
     env: withPathPrefix(env, bins),
     stdout: 'pipe',
@@ -340,6 +364,7 @@ export async function runTests(
   const results: TestResult[] = new Array(queue.length);
   const buffered = concurrency > 1 && queue.length > 1;
   const maxWorkers = workersPerSuite(Math.min(concurrency, queue.length));
+  const timeoutScale = timeoutScaleFor(Math.min(concurrency, queue.length));
   const progress = progressPath
     ? new ProgressFile(
         progressPath,
@@ -357,7 +382,12 @@ export async function runTests(
       const parse = createOutputParser();
       progress?.start(index);
       const onLine = progress ? (line: string) => progress.report(index, parse(line)) : undefined;
-      const result = await runPackageTests(queue[index], root, { buffered, onLine, maxWorkers });
+      const result = await runPackageTests(queue[index], root, {
+        buffered,
+        onLine,
+        maxWorkers,
+        timeoutScale,
+      });
       progress?.finish(index, result.code, result.durationMs);
       results[index] = result;
     }

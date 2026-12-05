@@ -2,7 +2,7 @@
  * Undo snapshots (track-user-and-scheduled-actions, design D4–D5) against a
  * real temporary repository.
  */
-import { afterEach, describe, expect, test, vi } from 'bun:test';
+import { afterEach, describe, expect, setDefaultTimeout, test, vi } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -18,6 +18,10 @@ import {
   runDestructive,
   saveUndoSnapshot,
 } from '../../services/git-undo.js';
+
+// Each test builds a real repository and snapshots it with git, which a
+// loaded Windows (the suites run four at a time) slows past 20 s.
+setDefaultTimeout(120_000);
 
 const repos: string[] = [];
 

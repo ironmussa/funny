@@ -303,6 +303,14 @@ root.render(
   </React.StrictMode>,
 );
 
+// React's development build never clears the render measures it records.
+if (import.meta.env.DEV) {
+  void import('./lib/dev-user-timings').then(({ keepUserTimingsBounded }) => {
+    const stop = keepUserTimingsBounded();
+    import.meta.hot?.dispose(stop);
+  });
+}
+
 // Keep the profiler off the initial bundle. Abbacchio owns the bounded sampler;
 // Funny contributes only application-specific values. It ships in development
 // and wherever OTLP is configured — a run is only useful if there is a sink to

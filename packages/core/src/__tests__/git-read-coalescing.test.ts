@@ -16,7 +16,10 @@ import { executeSync, getGitWriteGeneration, gitWrite } from '../git/process.js'
 // loaded Windows (the suites run four at a time) slows well past 20 s.
 setDefaultTimeout(120_000);
 
-const TMP = resolve(tmpdir(), 'core-git-read-coalescing-' + Date.now());
+const TMP_ROOT = resolve(tmpdir(), 'core-git-read-coalescing-' + Date.now());
+let tests = 0;
+/** This test's directory: one each, since a previous one may not be removable yet. */
+let TMP = TMP_ROOT;
 
 function run(cwd: string, args: string[]): string {
   return executeSync('git', args, { cwd }).stdout.trim();
@@ -43,13 +46,22 @@ async function unwrap<T, E>(result: PromiseLike<Result<T, E>>): Promise<T> {
 describe('git read coalescing', () => {
   let repo: string;
   beforeEach(() => {
+    TMP = resolve(TMP_ROOT, String(++tests));
     mkdirSync(TMP, { recursive: true });
     invalidateStatusCache();
     repo = initRepo();
   });
   afterEach(() => {
     invalidateStatusCache();
-    rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    // A status read past the cache's fresh window (a loaded machine) starts a
+    // background `git status`; invalidating stops waiting for it but not the
+    // process, which on Windows keeps the directory busy (EBUSY) for a while.
+    // The next test uses its own directory, so a leftover one does no harm.
+    try {
+      rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch {
+      // Left in the OS temporary directory.
+    }
   });
 
   test('gitWrite bumps the write generation', async () => {

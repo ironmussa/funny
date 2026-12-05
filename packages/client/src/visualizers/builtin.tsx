@@ -18,6 +18,8 @@ const TestProgressBlock = lazy(() =>
 const TaskProgressBlock = lazy(() =>
   import('@/components/TaskProgressBlock').then((m) => ({ default: m.TaskProgressBlock })),
 );
+// pdf.js is large: it loads only when a PDF is shown.
+const PdfViewer = lazy(() => import('@/components/PdfViewer'));
 
 function VisualizerFallback() {
   return <div className="bg-muted/50 h-8 rounded" />;
@@ -114,6 +116,23 @@ function ImageVisualizer({ src, fill }: VisualizerProps) {
 }
 
 /**
+ * Built-in PDF preview. A `binary` visualizer: it renders from `src` with
+ * funny's pdf.js viewer (every page, scrollable), so an agent's
+ * `![doc](/abs/file.pdf)` shows the document in the chat instead of failing
+ * in an <img>.
+ */
+function PdfVisualizer({ src }: VisualizerProps) {
+  if (!src) return null;
+  return (
+    <div className="bg-card overflow-hidden rounded border" data-testid="visualizer-pdf">
+      <Suspense fallback={<VisualizerFallback />}>
+        <PdfViewer src={src} />
+      </Suspense>
+    </div>
+  );
+}
+
+/**
  * Register funny's built-in visualizers. These ship in the base bundle because
  * they're broadly useful and cheap to maintain (Mermaid has one dep and is
  * lazy-loaded; CSV and video have none). Video is the reference `binary`
@@ -165,5 +184,11 @@ export function registerBuiltinVisualizers(): void {
       binary: true,
     },
     Component: ImageVisualizer,
+  });
+  registerVisualizer({
+    id: '@funny/visualizer-pdf',
+    version: '1.0.0',
+    contributes: { fileExtensions: ['.pdf'], binary: true, fetchesSrc: true },
+    Component: PdfVisualizer,
   });
 }

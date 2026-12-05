@@ -102,6 +102,40 @@ describe('markdown img', () => {
     expect(container.querySelector('img')).toBeNull();
   });
 
+  test('a local PDF path renders the PDF visualizer, not a failing <img>', () => {
+    registerBuiltinVisualizers();
+    const { container } = render(
+      createElement(Img, { src: 'C:\\Users\\u\\AppData\\Local\\Temp\\report.pdf', alt: 'pdf' }),
+    );
+    expect(screen.getByTestId('markdown-binary-visualizer')).toBeTruthy();
+    expect(screen.getByTestId('visualizer-pdf')).toBeTruthy();
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  test('a local PDF is fetched through the proxied URL even when a signed runner URL exists', async () => {
+    // pdf.js fetch()es the bytes; the signed URL is another origin and its
+    // fetch fails ("Could not reach the runner"), so the PDF must stay proxied.
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/media/sign')) {
+        return new Response(JSON.stringify({ url: 'http://runner.example/media?sig=x' }));
+      }
+      return new Response('not a pdf', { status: 404 });
+    });
+    stubGlobal('fetch', fetchMock);
+    registerBuiltinVisualizers();
+    render(createElement(Img, { src: '/abs/report.pdf', alt: 'pdf' }));
+    // Let the signed-URL upgrade land; before the fix it re-pointed the viewer at it.
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/api/media/sign'))).toBe(true),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    await waitFor(() => expect(screen.getByTestId('media-load-error')).toBeTruthy());
+    const fetched = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(fetched.some((u) => u.includes('runner.example'))).toBe(false);
+    expect(fetched.some((u) => u.includes('/api/files/raw'))).toBe(true);
+  });
+
   test('a local image keeps the native <img>+lightbox path even with the image visualizer registered', () => {
     // The image visualizer is binary, but markdown images must NOT defer to it —
     // a native <img> renders them and this sink adds the click-to-zoom lightbox.

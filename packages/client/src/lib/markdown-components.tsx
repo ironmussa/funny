@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { ensureHighlight, getFileExtension, highlightCode } from '@/hooks/use-highlight';
 import { prettyJsonFence } from '@/lib/pretty-json';
-import { isExternalUrl } from '@/lib/raw-file-src';
+import { isExternalUrl, resolveImageSrc } from '@/lib/raw-file-src';
 import { useResolvedMediaSrc } from '@/lib/use-direct-media';
 import { getVisualizerForFence, getVisualizerForFileExt } from '@/lib/visualizer-registry';
 
@@ -188,9 +188,12 @@ export function MarkdownImage({
     const viz = getVisualizerForFileExt(getFileExtension(src));
     if (viz?.contributes.binary) {
       const Visualizer = viz.Component;
+      // A visualizer that fetch()es its bytes gets the same-origin proxied URL:
+      // the signed direct-runner URL is cross-origin and its fetch fails.
+      const vizSrc = viz.contributes.fetchesSrc ? resolveImageSrc(src) : resolved;
       return (
         <div className="my-2" data-testid="markdown-binary-visualizer">
-          <Visualizer source="" src={resolved} />
+          <Visualizer source="" src={vizSrc} />
         </div>
       );
     }

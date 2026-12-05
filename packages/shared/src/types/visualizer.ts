@@ -22,6 +22,13 @@ export interface VisualizerContributes {
    * `fileExtensions`; fenced blocks are always text. Defaults to `false`.
    */
   binary?: boolean;
+  /**
+   * The visualizer reads `src` with `fetch()` (pdf.js), not with a media
+   * element. The host then passes the same-origin proxied URL, never a signed
+   * URL straight to the runner: that one is another origin, which an
+   * `<img>` / `<video>` may load but a `fetch()` may not. Defaults to `false`.
+   */
+  fetchesSrc?: boolean;
 }
 
 /** The serializable identity + capabilities of a visualizer plugin. */

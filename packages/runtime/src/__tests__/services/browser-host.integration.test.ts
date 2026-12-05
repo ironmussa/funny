@@ -164,7 +164,9 @@ describeWithChromium('BrowserHost after an abrupt stop (real Chromium)', () => {
       await new Promise((resolve) => setTimeout(resolve, 2_500));
       // `proc` and `exited` are private: kill the process the way a crash would.
       first['proc'].kill('SIGKILL');
-      await first['exited'];
+      // SIGKILL ends it at once; a loaded Windows may report the exit over a
+      // minute late (see the shutdown test above), so do not wait for that.
+      await Promise.race([first['exited'], new Promise((resolve) => setTimeout(resolve, 15_000))]);
 
       const second = await launch();
       // Give a session restore time to open its tabs.

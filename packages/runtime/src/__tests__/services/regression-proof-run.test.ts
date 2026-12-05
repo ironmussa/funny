@@ -140,7 +140,9 @@ describe('regression proof run', () => {
   test('a background process a timed-out test starts dies with it', async () => {
     const pidFile = join(tempDir('funny-proof-pids-'), 'pids');
     const leaves = `sleep 30 >/dev/null 2>&1 &\necho $! >> '${pidFile}'\nsleep 30\n`;
-    const result = await prove(repoWithFix({ 'lib.test.sh': leaves }), { timeoutMs: 3_000 });
+    // Long enough that the test starts its background process even on a
+    // loaded Windows, where Git Bash alone can take seconds to start.
+    const result = await prove(repoWithFix({ 'lib.test.sh': leaves }), { timeoutMs: 10_000 });
     expect(result.verdict).toBe('fail');
     expect(result.finding).toContain('ran out of time on the head commit');
     const pids = readPids(pidFile);
@@ -157,7 +159,11 @@ describe('regression proof run', () => {
 
   test('a base run that only times out is inconclusive, not a proof', async () => {
     const slowOnBase = '[ "$(sh lib.sh)" = 2 ] && exit 0\nsleep 30\n';
-    const result = await prove(repoWithFix({ 'lib.test.sh': slowOnBase }), { timeoutMs: 4_000 });
+    // The head run must finish inside the budget and the base run use it up
+    // (it sleeps 30 s): wide enough for the head on a loaded machine.
+    const result = await prove(repoWithFix({ 'lib.test.sh': slowOnBase }), {
+      timeoutMs: 15_000,
+    });
     expect(result.verdict).toBe('fail');
     expect(result.finding).toContain('Inconclusive');
     expect(result.finding).toContain('timed out');

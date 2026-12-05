@@ -84,6 +84,8 @@ mock.module('@/components/thread/UserMessageCard', () => ({
 
 // Imported after the mocks, which bun does not hoist.
 const { FrozenMessageList } = await import('@/components/thread/FrozenMessageList');
+const { OffscreenRowSkippingContext } =
+  await import('@/components/thread/offscreen-row-skipping-context');
 
 function Harness({
   handleRef,
@@ -225,6 +227,21 @@ describe('FrozenMessageList', () => {
       expect(el).toHaveClass('[content-visibility:auto]');
       expect(el).toHaveClass('[contain-intrinsic-size:auto_var(--frozen-row-estimate)]');
       expect(el.style.getPropertyValue('--frozen-row-estimate')).toMatch(/^\d+px$/);
+    });
+  });
+
+  test('in a grid column no row is skipped offscreen', () => {
+    // The browser skips content-visibility rows offscreen sideways too, so a grid
+    // column scrolled out and back blinked and could move its scroll position.
+    const { container } = render(
+      <OffscreenRowSkippingContext.Provider value={false}>
+        <Harness handleRef={createRef()} />
+      </OffscreenRowSkippingContext.Provider>,
+    );
+    const rows = container.querySelectorAll('[data-virtual-row-key]');
+    expect(rows.length).toBeGreaterThanOrEqual(10);
+    rows.forEach((row) => {
+      expect(row).not.toHaveClass('[content-visibility:auto]');
     });
   });
 

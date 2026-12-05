@@ -12,6 +12,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { type MessageStreamHandle } from '@/components/thread/MessageStream';
+import { OffscreenRowSkippingContext } from '@/components/thread/offscreen-row-skipping-context';
 import { ProjectHeader } from '@/components/thread/ProjectHeader';
 import { ThreadConversation } from '@/components/thread/ThreadConversation';
 import { ThreadSearchBar } from '@/components/thread/ThreadSearchBar';
@@ -378,11 +379,15 @@ export const ThreadColumn = memo(function ThreadColumn({
           />
         </div>
 
-        <ThreadConversation
-          streamRef={streamRef}
-          onOpenLightbox={onOpenLightbox}
-          className="min-h-0 flex-1"
-        />
+        {/* Columns sit side by side: a row skipped for being offscreen sideways
+            blinked and moved the scroll when the column came back. */}
+        <OffscreenRowSkippingContext.Provider value={false}>
+          <ThreadConversation
+            streamRef={streamRef}
+            onOpenLightbox={onOpenLightbox}
+            className="min-h-0 flex-1"
+          />
+        </OffscreenRowSkippingContext.Provider>
       </div>
     </ThreadProvider>
   );

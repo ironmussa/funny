@@ -1,4 +1,12 @@
-import { useCallback, useImperativeHandle, useMemo, useRef, memo, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useContext,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  memo,
+  type CSSProperties,
+} from 'react';
 
 import { isUserCardMessage } from '@/lib/render-items';
 
@@ -29,6 +37,7 @@ import {
   getRowSectionId,
   type VirtualRow,
 } from './MemoizedMessageList.virtualRows';
+import { OffscreenRowSkippingContext } from './offscreen-row-skipping-context';
 import { PendingToolCallsContext, usePendingToolCallIds } from './pending-tool-calls-context';
 
 /** A sticky user row: the header of its section, stuck to the viewport's top. */
@@ -113,7 +122,8 @@ const FrozenRow = memo(
     // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
     // ghost of the stuck header when neighboring content-visibility rows
     // repaint during scroll. Other rows skip offscreen paint natively.
-    const skipsOffscreenPaint = !userRow && !pullsIntoRowGap(row);
+    const offscreenSkipping = useContext(OffscreenRowSkippingContext);
+    const skipsOffscreenPaint = offscreenSkipping && !userRow && !pullsIntoRowGap(row);
     const rowStyle: CSSProperties | undefined = skipsOffscreenPaint
       ? { '--frozen-row-estimate': `${estimate}px` }
       : undefined;

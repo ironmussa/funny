@@ -26,14 +26,22 @@ function useTodoSnapshots(): TodoSnapshot[] {
   );
 }
 
-/** The position of each todo snapshot in the thread, by the tool call that wrote it. */
+/**
+ * The position of each todo snapshot in the thread, by the tool call that wrote it.
+ *
+ * The map is the same object until a snapshot is added or removed. The
+ * snapshots are rebuilt from the messages on every streamed event, and every
+ * message row takes this map as a prop: a new map per event re-rendered every
+ * row of the thread, whatever the event changed.
+ */
 export function useTodoSnapshotIndex(): Map<string, number> {
   const snapshots = useTodoSnapshots();
-  return useMemo(() => {
-    const next = new Map<string, number>();
-    snapshots.forEach((s, i) => next.set(s.toolCallId, i));
-    return next;
-  }, [snapshots]);
+  // A tool call id holds no line break, so the joined ids say which map this is.
+  const idsKey = snapshots.map((s) => s.toolCallId).join('\n');
+  return useMemo(
+    () => new Map((idsKey ? idsKey.split('\n') : []).map((id, index) => [id, index])),
+    [idsKey],
+  );
 }
 
 /**

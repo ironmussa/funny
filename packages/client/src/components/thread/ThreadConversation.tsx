@@ -1,6 +1,13 @@
 import { DEFAULT_FOLLOW_UP_MODE } from '@funny/shared/models';
 import { useReducedMotion } from 'motion/react';
-import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PromptInput } from '@/components/PromptInput';
@@ -131,6 +138,12 @@ export function ThreadConversation({
     [gitCapable, stableThreadEvents],
   );
   const uiQueuedCount = useQueuedCount(activeThread?.id);
+  // Every message row takes this as a prop: a new function per render would
+  // re-render them all on each streamed event.
+  const activeThreadId = activeThread?.id;
+  const handleSessionReverted = useCallback(() => {
+    if (activeThreadId) refreshAfterRevert(activeThreadId);
+  }, [activeThreadId, refreshAfterRevert]);
 
   if (!activeThread) return null;
 
@@ -171,7 +184,7 @@ export function ThreadConversation({
         model={activeThread.model}
         permissionMode={activeThread.permissionMode}
         sessionChanges={sessionChanges}
-        onSessionReverted={() => refreshAfterRevert(activeThread.id)}
+        onSessionReverted={handleSessionReverted}
         onSend={handleSend}
         onPermissionApproval={handlePermissionApproval}
         onPermissionDecision={handlePermissionDecision}

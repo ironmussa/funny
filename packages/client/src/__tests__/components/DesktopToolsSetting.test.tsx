@@ -50,6 +50,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
     desktopToolsEnabled: false,
     desktopFramesEnabled: true,
     desktopCursorEnabled: true,
+    desktopHeadedEnabled: false,
     createdAt: '2026-11-29T00:00:00.000Z',
     updatedAt: '2026-11-29T00:00:00.000Z',
     ...overrides,
@@ -124,6 +125,20 @@ describe('DesktopToolsSetting', () => {
       expect(updateProfile).toHaveBeenCalledWith({ desktopCursorEnabled: false }),
     );
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  test('headed actions (the real mouse and keyboard) are off by default and saved when turned on', async () => {
+    writeProfile(profile({ desktopToolsEnabled: true }));
+    updateProfile.mockReturnValue(
+      okAsync(profile({ desktopToolsEnabled: true, desktopHeadedEnabled: true })),
+    );
+    render(<DesktopToolsSetting />);
+    const toggle = screen.getByTestId('settings-desktop-headed-toggle');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledWith({ desktopHeadedEnabled: true }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
   });
 
   test('says why the runner cannot offer the tools', () => {

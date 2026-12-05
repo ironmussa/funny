@@ -112,6 +112,11 @@ export interface UserProfile {
    * what it is doing on the user's own screen. On by default; it sends no input.
    */
   desktopCursorEnabled: boolean;
+  /**
+   * Whether the user's agents may run a desktop action headed, with the user's
+   * real mouse and keyboard, after the headless one was refused. Off by default.
+   */
+  desktopHeadedEnabled: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -140,4 +145,5 @@ export interface UpdateProfileRequest {
   desktopToolsEnabled?: boolean;
   desktopFramesEnabled?: boolean;
   desktopCursorEnabled?: boolean;
+  desktopHeadedEnabled?: boolean;
 }

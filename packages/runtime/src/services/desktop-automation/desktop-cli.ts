@@ -231,12 +231,20 @@ export interface RunDesktopOptions {
    * cursor overlay. Omitted or null: the CLI's default namespace.
    */
   session?: string | null;
+  /**
+   * Run with `--headed`: agent-desktop may move the user's real pointer, send
+   * physical input and bring the window to the front. Only for a call the user
+   * allowed in Preferences (`desktopHeadedEnabled`) and the agent asked for.
+   */
+  headed?: boolean;
 }
 
 /**
  * Run `agent-desktop <args>` and return its envelope's `data`. Never passes
- * `--force` or `--headed`: actions stay headless semantic calls and the
- * adapter's dangerous-shortcut guard stays on.
+ * `--force`, so the adapter's dangerous-shortcut guard stays on, and refuses
+ * `--force` / `--headed` inside `args` (they may carry the agent's values).
+ * Actions stay headless semantic calls unless the caller sets
+ * `options.headed`, which adds `--headed` itself.
  */
 export function runDesktop<S extends z.ZodType>(
   args: string[],
@@ -254,11 +262,15 @@ export function runDesktop<S extends z.ZodType>(
   if (args.some((a) => a === '--force' || a === '--headed')) {
     return errAsync({
       code: 'invalid-arguments',
-      message: 'funny never passes --force or --headed.',
+      message: 'funny never passes --force, and --headed only through its own option.',
     });
   }
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const argv = options.session ? [...args, '--session', options.session] : args;
+  const argv = [
+    ...args,
+    ...(options.session ? ['--session', options.session] : []),
+    ...(options.headed ? ['--headed'] : []),
+  ];
   return ResultAsync.fromPromise(
     execute(binary, argv, {
       timeout,

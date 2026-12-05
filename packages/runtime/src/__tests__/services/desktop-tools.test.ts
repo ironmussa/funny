@@ -275,6 +275,43 @@ esac
     },
   );
 
+  test('a headed action the user has not allowed is refused before the CLI runs', async () => {
+    writeFileSync(callLog, '');
+    const result = await desktopAct(ctx, {
+      action: 'press',
+      keys: 'return',
+      app: 'calc',
+      headed: true,
+    });
+    expect(result._unsafeUnwrapErr().code).toBe('policy-denied');
+    expect(result._unsafeUnwrapErr().message).toContain('Let agents use my mouse and keyboard');
+    expect(readFileSync(callLog, 'utf8')).toBe('');
+  });
+
+  test.skipIf(cannotRunScriptFixture)(
+    'a headed action the user allowed runs with --headed, and the activity says so',
+    async () => {
+      const allowed = { ...ctx, desktopHeaded: true };
+      await desktopSnapshot(allowed, { app: 'calc' });
+      await desktopAct(allowed, { action: 'click', ref: '@snapA:e1', headed: true });
+      expect(readFileSync(callLog, 'utf8')).toContain('click @snapA:e1 --session sess1 --headed');
+      const last = emitToUser.mock.calls.at(-1)?.[1];
+      expect(last.data.label).toBe('click button "7" (using your mouse)');
+    },
+  );
+
+  test.skipIf(cannotRunScriptFixture)(
+    'a refused headless action says whether headed may be tried',
+    async () => {
+      await desktopSnapshot(ctx, { app: 'calc' });
+      const off = await desktopAct(ctx, { action: 'fill', ref: '@snapA:e2', value: '3' });
+      expect(off._unsafeUnwrapErr().message).toContain('Headed actions are off');
+      const allowed = { ...ctx, desktopHeaded: true };
+      const on = await desktopAct(allowed, { action: 'fill', ref: '@snapA:e2', value: '3' });
+      expect(on._unsafeUnwrapErr().message).toContain('retry this action with headed: true');
+    },
+  );
+
   test('never forwards --headed or --force', async () => {
     await desktopSnapshot(ctx, { app: 'calc' });
     await desktopAct(ctx, { action: 'press', keys: 'ctrl+q', app: '--force' });

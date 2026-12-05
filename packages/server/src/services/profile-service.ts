@@ -166,6 +166,7 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
     desktopToolsEnabled: r.desktopToolsEnabled === 1,
     desktopFramesEnabled: r.desktopFramesEnabled !== 0,
     desktopCursorEnabled: r.desktopCursorEnabled !== 0,
+    desktopHeadedEnabled: r.desktopHeadedEnabled === 1,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -192,6 +193,7 @@ export async function upsertProfile(
     desktopToolsEnabled?: boolean;
     desktopFramesEnabled?: boolean;
     desktopCursorEnabled?: boolean;
+    desktopHeadedEnabled?: boolean;
   },
 ): Promise<UserProfile> {
   // Handle provider keys (new generic + legacy fields)
@@ -235,6 +237,8 @@ export async function upsertProfile(
       set.desktopFramesEnabled = updates.desktopFramesEnabled ? 1 : 0;
     if (updates.desktopCursorEnabled !== undefined)
       set.desktopCursorEnabled = updates.desktopCursorEnabled ? 1 : 0;
+    if (updates.desktopHeadedEnabled !== undefined)
+      set.desktopHeadedEnabled = updates.desktopHeadedEnabled ? 1 : 0;
 
     await db.update(userProfiles).set(set).where(eq(userProfiles.userId, userId));
   } else {
@@ -257,6 +261,7 @@ export async function upsertProfile(
       desktopToolsEnabled: updates.desktopToolsEnabled ? 1 : 0,
       desktopFramesEnabled: updates.desktopFramesEnabled === false ? 0 : 1,
       desktopCursorEnabled: updates.desktopCursorEnabled === false ? 0 : 1,
+      desktopHeadedEnabled: updates.desktopHeadedEnabled ? 1 : 0,
       createdAt: now,
       updatedAt: now,
     });

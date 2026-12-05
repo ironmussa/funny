@@ -44,7 +44,9 @@ function availabilityText(
  * desktop panel" (`desktopFramesEnabled`, on by default): the screen capture
  * after each action, which only the panel shows, and "Show the agent's cursor
  * on my screen" (`desktopCursorEnabled`, on by default): agent-desktop's
- * cursor overlay on the user's own screen, presentation only.
+ * cursor overlay on the user's own screen, presentation only, and "Let agents
+ * use my mouse and keyboard" (`desktopHeadedEnabled`, off by default): an agent
+ * may retry an action the headless way could not do with the user's real input.
  */
 export function DesktopToolsSetting() {
   const { t } = useTranslation();
@@ -55,7 +57,10 @@ export function DesktopToolsSetting() {
   const save = async (
     update: Pick<
       UpdateProfileRequest,
-      'desktopToolsEnabled' | 'desktopFramesEnabled' | 'desktopCursorEnabled'
+      | 'desktopToolsEnabled'
+      | 'desktopFramesEnabled'
+      | 'desktopCursorEnabled'
+      | 'desktopHeadedEnabled'
     >,
   ) => {
     const result = await updateProfile(update);
@@ -100,6 +105,19 @@ export function DesktopToolsSetting() {
           disabled={!profile.desktopToolsEnabled}
           onCheckedChange={(checked) => void save({ desktopCursorEnabled: checked })}
           data-testid="settings-desktop-cursor-toggle"
+        />
+      </SettingRow>
+      <SettingRow
+        // Indexed with the row above (`general.desktop-tools`), which it depends on.
+        settingId={null}
+        title={t('settings.desktopHeaded')}
+        description={t('settings.desktopHeadedDesc')}
+      >
+        <Switch
+          checked={profile.desktopHeadedEnabled}
+          disabled={!profile.desktopToolsEnabled}
+          onCheckedChange={(checked) => void save({ desktopHeadedEnabled: checked })}
+          data-testid="settings-desktop-headed-toggle"
         />
       </SettingRow>
     </>

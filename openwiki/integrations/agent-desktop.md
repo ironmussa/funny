@@ -39,7 +39,7 @@ need focus. Linux (GNOME, X11 and Wayland) is the platform tested so far.
 | File                      | Role                                                                                                                                                                                                         |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `desktop-availability.ts` | Whether the runner can offer the tools (binary, graphical session, `status`).                                                                                                                                |
-| `desktop-cli.ts`          | Finds the binary, runs one command, parses its envelope, maps error codes. Never passes `--force` or `--headed`.                                                                                             |
+| `desktop-cli.ts`          | Finds the binary, runs one command, parses its envelope, maps error codes. Never passes `--force`; `--headed` only for a call the user allowed (see below).                                                  |
 | `desktop-schemas.ts`      | zod schemas of the CLI output funny reads.                                                                                                                                                                   |
 | `desktop-tree.ts`         | Snapshot tree → compact text with `[ref=@<snapshot>:eN]`, plus ref labels.                                                                                                                                   |
 | `desktop-tools.ts`        | The tools, the per-user lock (one thread holds the desktop for 2 min), the panel events.                                                                                                                     |
@@ -101,6 +101,26 @@ it sends no input, takes no focus and leaves the user's pointer alone.
   named `agent-desktop.exe` in `<data dir>/bin/agent-desktop/`, refreshed when the
   installed binary's size or modification time changes. Remove it once the pinned
   version has the fix.
+
+## Headed actions (the user's real mouse and keyboard)
+
+Every action is headless by default. Some controls only answer to physical input or need
+their window in front (custom dropdowns in Chrome, some menus); agent-desktop refuses
+those headless with `POLICY_DENIED`. The user may allow the agent to retry such an action
+headed, with their real pointer and keyboard:
+
+- **Preferences › General › Let agents use my mouse and keyboard**
+  (`user_profiles.desktop_headed_enabled`, migration 160, **off** by default, read at each
+  agent start as `ctx.desktopHeaded`).
+- The agent asks per action: `desktop_act { …, headed: true }`. Without the user's
+  permission the call is refused with `policy-denied` before the CLI runs. With it,
+  `runDesktop` adds `--headed` itself (`RunDesktopOptions.headed`); a `--headed` or
+  `--force` inside the arguments is still refused, since they can carry the agent's values.
+  `--force` is never passed.
+- A headless `policy-denied` says in its message whether headed may be tried, and the
+  server's instructions tell the agent never to start headed, to tell the user before
+  taking their mouse, and to prefer `funny_browser` for web pages.
+- The panel's activity and the overlay label end with "(using your mouse)".
 
 ## Captures the agent shows
 

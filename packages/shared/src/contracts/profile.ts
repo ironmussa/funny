@@ -109,6 +109,7 @@ export const updateProfileBody = z.object({
   desktopToolsEnabled: z.boolean().optional(),
   desktopFramesEnabled: z.boolean().optional(),
   desktopCursorEnabled: z.boolean().optional(),
+  desktopHeadedEnabled: z.boolean().optional(),
   threadRecapMinAbsenceMinutes: z
     .number()
     .int()

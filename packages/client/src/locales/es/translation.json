@@ -718,6 +718,8 @@
     "desktopFramesDesc": "Mientras el panel Escritorio está abierto, funny te muestra tu pantalla en vivo, como video de hasta 1280 px de ancho, y la captura después de cada acción en el escritorio. El agente nunca ve estas imágenes. Apágalo para que tu pantalla no pase por funny.",
     "desktopCursor": "Mostrar el cursor del agente en mi pantalla",
     "desktopCursorDesc": "Mientras un agente actúa en tu escritorio, tu pantalla muestra su cursor, marca el elemento que toca y dice qué está haciendo. Solo en este equipo: no se captura nada y no usa tu mouse ni tu teclado. No disponible en Wayland.",
+    "desktopHeaded": "Dejar que los agentes usen mi mouse y teclado",
+    "desktopHeadedDesc": "Cuando una acción no se puede hacer en segundo plano (algunas listas desplegables y menús), el agente puede repetirla con tu mouse y teclado reales y traer la ventana al frente. Te avisa antes, y el panel marca esas acciones. Evita usar el equipo mientras lo hace.",
     "appearance": "Apariencia",
     "theme": "Tema",
     "themeDesc": "Elige un tema de color para la interfaz",

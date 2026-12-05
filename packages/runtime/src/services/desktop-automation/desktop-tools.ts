@@ -76,6 +76,13 @@ export interface DesktopToolContext {
    * Preferences (`desktopCursorEnabled`, read at each agent start).
    */
   desktopCursor?: boolean;
+  /**
+   * True when the user allowed headed actions in Preferences
+   * (`desktopHeadedEnabled`, off by default, read at each agent start): a
+   * `desktop_act` with `headed: true` may then move their real mouse, type
+   * with their keyboard and bring the window to the front.
+   */
+  desktopHeaded?: boolean;
 }
 
 type ToolResult = ResultAsync<DesktopToolContent[], DesktopToolError>;
@@ -537,22 +544,64 @@ export const actArgs = {
   value: z.string().optional().describe('Text for fill / type, the option for select.'),
   keys: z.string().optional().describe('Key combo for press: return, escape, ctrl+s, shift+tab …'),
   app: z.string().optional().describe('Target app for press.'),
+  headed: z
+    .boolean()
+    .optional()
+    .describe(
+      'Use the user’s real mouse and keyboard and bring the window to the front. Only after the same action failed with policy-denied, and only if the user allowed it; tell the user you are taking their mouse.',
+    ),
 };
+
+/**
+ * Whether this call may run headed, or the error that refuses it. Headed only
+ * when the agent asked for it AND the user allowed it in Preferences.
+ */
+function headedProblem(
+  ctx: DesktopToolContext,
+  headed: boolean | undefined,
+): DesktopToolError | null {
+  if (!headed || ctx.desktopHeaded === true) return null;
+  return {
+    code: 'policy-denied',
+    message:
+      'The user has not allowed headed actions. Ask them to turn on Preferences › General › "Let agents use my mouse and keyboard", or to do this step themselves.',
+  };
+}
+
+/** A headless action the platform refused: say whether headed may be tried. */
+function withHeadedHint(ctx: DesktopToolContext, error: DesktopToolError): DesktopToolError {
+  if (error.code !== 'policy-denied') return error;
+  const hint =
+    ctx.desktopHeaded === true
+      ? ' The user allows headed actions: retry this action with headed: true, telling them you are taking their mouse.'
+      : ' Headed actions are off: ask the user to do this step, or to allow them in Preferences › General.';
+  return { ...error, message: `${error.message}${hint}` };
+}
+
+/** The activity label of a call that moves the user's mouse says so. */
+const headedLabel = (label: string, headed: boolean | undefined) =>
+  headed ? `${label} (using your mouse)` : label;
 
 /** Send a key combo to an app: the one given, else the app of the thread's latest snapshot. */
 function pressKeys(
   ctx: DesktopToolContext,
   keys: string | undefined,
   app: string | undefined,
+  headed?: boolean,
 ): ToolResult {
   if (!keys) return errAsync({ code: 'invalid-arguments', message: 'press needs keys.' });
+  const refused = headedProblem(ctx, headed);
+  if (refused) return errAsync(refused);
   const cli = ['press', keys, ...(app ? ['--app', app] : [])];
-  return run('act', ctx, { label: `pressed ${keys}`, app, changesScreen: true }, (desktop) =>
-    desktop(cli, anyDataSchema).andThen(() =>
-      sleep(SETTLE_MS).map(() => [
-        text(`Pressed ${keys}. Take a desktop_snapshot to verify the effect.`),
-      ]),
-    ),
+  const label = headedLabel(`pressed ${keys}`, headed);
+  return run('act', ctx, { label, app, changesScreen: true }, (desktop) =>
+    desktop(cli, anyDataSchema, { headed })
+      .mapErr((e) => (headed ? e : withHeadedHint(ctx, e)))
+      .andThen(() =>
+        sleep(SETTLE_MS).map(() => [
+          text(`Pressed ${keys}. Take a desktop_snapshot to verify the effect.`),
+        ]),
+      ),
   );
 }
 
@@ -589,30 +638,42 @@ function refActionProblem(
 
 export function desktopAct(
   ctx: DesktopToolContext,
-  args: { action: RefAction | 'press'; ref?: string; value?: string; keys?: string; app?: string },
+  args: {
+    action: RefAction | 'press';
+    ref?: string;
+    value?: string;
+    keys?: string;
+    app?: string;
+    headed?: boolean;
+  },
 ): ToolResult {
   const s = stateOf(ctx.threadId);
-  if (args.action === 'press') return pressKeys(ctx, args.keys, args.app ?? s.app);
+  if (args.action === 'press') return pressKeys(ctx, args.keys, args.app ?? s.app, args.headed);
   const action = args.action;
   const ref = args.ref;
   if (!ref) return errAsync({ code: 'invalid-arguments', message: `${action} needs a ref.` });
   const problem = refActionProblem(action, ref, args.value, s.snapshotId);
   if (problem) return errAsync(problem);
+  const refused = headedProblem(ctx, args.headed);
+  if (refused) return errAsync(refused);
+  const headed = args.headed;
   const target = describeRef(s.refs.get(ref), ref);
   const cli: string[] = [REF_ACTIONS[action], ref];
   if (args.value !== undefined && VALUE_ACTIONS.has(action)) cli.push(args.value);
   const verb = action.replace('_', ' ');
-  const label = refActionLabel(action, verb, target, args.value);
+  const label = headedLabel(refActionLabel(action, verb, target, args.value), headed);
   return run('act', ctx, { label, app: s.app, changesScreen: true }, (desktop) =>
-    desktop(cli, actionDataSchema).andThen((d) => {
-      const disposition = d.disposition?.delivery;
-      return sleep(SETTLE_MS).map(() => [
-        text(
-          `${verb} on ${target}: ${disposition ?? 'done'}. ` +
-            'An action can report success and do nothing: verify with desktop_snapshot (or desktop_wait) before the next step.',
-        ),
-      ]);
-    }),
+    desktop(cli, actionDataSchema, { headed })
+      .mapErr((e) => (headed ? e : withHeadedHint(ctx, e)))
+      .andThen((d) => {
+        const disposition = d.disposition?.delivery;
+        return sleep(SETTLE_MS).map(() => [
+          text(
+            `${verb} on ${target}: ${disposition ?? 'done'}. ` +
+              'An action can report success and do nothing: verify with desktop_snapshot (or desktop_wait) before the next step.',
+          ),
+        ]);
+      }),
   );
 }
 

@@ -31,6 +31,7 @@ const defaultProfile = (userId: string) => ({
   desktopToolsEnabled: false,
   desktopFramesEnabled: true,
   desktopCursorEnabled: true,
+  desktopHeadedEnabled: false,
 });
 
 export const profilePort: ProfilePort = {

@@ -2956,6 +2956,14 @@ const migrations: Migration[] = [
       await ctx().addColumn('user_profiles', 'desktop_cursor_enabled', 'INTEGER NOT NULL', '1');
     },
   },
+  {
+    // Agent desktop: the user may let their agents run a desktop action headed
+    // (their real mouse and keyboard) after the headless one was refused. Off for everyone.
+    name: '160_user_profiles_desktop_headed_enabled',
+    async up() {
+      await ctx().addColumn('user_profiles', 'desktop_headed_enabled', 'INTEGER NOT NULL', '0');
+    },
+  },
 ];
 
 /**

@@ -219,7 +219,11 @@ export const FrozenMessageList = memo(function FrozenMessageList({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const containerWidth = useContainerWidth(containerRef);
-  usePretextWarmup(groupedItems, fontConfig);
+  // A row's estimate only seeds the height of a row the browser skips while
+  // offscreen. Where that is off (the grid) nothing reads it, so the texts are
+  // neither prepared nor measured.
+  const usesEstimates = useContext(OffscreenRowSkippingContext);
+  usePretextWarmup(groupedItems, fontConfig, undefined, usesEstimates);
   // An estimate only seeds a row's height until the browser has rendered it
   // (`contain-intrinsic-size: auto` then remembers the real one), so it is
   // computed once per row content and layout, not on every render.
@@ -355,7 +359,11 @@ export const FrozenMessageList = memo(function FrozenMessageList({
     <FrozenRow
       key={row.key}
       row={row}
-      estimate={Math.round(estimateCache.estimate(row, containerWidth, fontConfig, layoutKey))}
+      estimate={
+        usesEstimates
+          ? Math.round(estimateCache.estimate(row, containerWidth, fontConfig, layoutKey))
+          : 0
+      }
       threadId={threadId}
       changeSummaryRunning={changeSummaryRunning}
       onSessionReverted={onSessionReverted}

@@ -195,22 +195,79 @@ function isCallable(value: unknown): value is (...args: never[]) => void {
   return typeof value === 'function';
 }
 
+/** A message whose text a warmup pass still has to prepare. */
+interface PendingWarmup {
+  id: string;
+  content: string;
+  text: string;
+}
+
+/** The message contents a list has already prepared, for one font. */
+interface WarmedMessages {
+  font: string;
+  contentById: Map<string, string>;
+}
+
+/**
+ * The messages of `groupedItems` whose current content was not prepared yet.
+ * Forgets the messages that left the list.
+ */
+function collectPendingWarmups(
+  groupedItems: RenderItem[],
+  warmed: WarmedMessages,
+): PendingWarmup[] {
+  const pending: PendingWarmup[] = [];
+  const present = new Set<string>();
+  for (const item of groupedItems) {
+    if (item.type !== 'message' || !item.msg.content) continue;
+    const id: string = item.msg.id;
+    const content: string = item.msg.content;
+    present.add(id);
+    if (warmed.contentById.get(id) === content) continue;
+
+    const text =
+      item.msg.role === 'user'
+        ? parseReferencedFiles(content).inlineContent.trim()
+        : analyzeMarkdown(content.trim()).plainText;
+    if (!text || getCachedPrepared(text, warmed.font)) {
+      warmed.contentById.set(id, content);
+      continue;
+    }
+    pending.push({ id, content, text });
+  }
+  for (const id of warmed.contentById.keys()) {
+    if (!present.has(id)) warmed.contentById.delete(id);
+  }
+  return pending;
+}
+
 /**
  * Prepares the list's texts for pretext in idle time. `onPrepared` runs after
  * a batch that prepared at least one text, which is when a text estimate can
  * change.
+ *
+ * Each message content is prepared once per list. The prepare cache is shared
+ * and bounded, so a pass that asked the cache instead prepared again every text
+ * another list had pushed out: with several long threads side by side (the
+ * grid) every streamed event started such a pass in every column, and none was
+ * ever stopped. A pass is now aborted when a newer one replaces it, and
+ * `enabled: false` skips the work for a list that does not use the estimates.
  */
 export function usePretextWarmup(
   groupedItems: RenderItem[],
   fontConfig: FontConfig,
   onPrepared?: () => void,
+  enabled = true,
 ) {
   const notifyPrepared = useStableCallback(() => onPrepared?.());
+  const warmedRef = useRef<WarmedMessages | null>(null);
 
-  // The effect cleanup cancels the idle callback or fallback timeout and gates the pending promise.
+  // The effect cleanup cancels the idle callback or fallback timeout and aborts the running batch.
   // react-doctor-disable-next-line effect-needs-cleanup
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
+    const abort = new AbortController();
     const { proseFont } = fontConfig;
 
     const runPrepare = () => {
@@ -218,28 +275,26 @@ export function usePretextWarmup(
       ensurePretextLoaded().then(() => {
         if (cancelled) return;
 
-        const toPrepare: string[] = [];
-        for (const item of groupedItems) {
-          if (item.type !== 'message' || !item.msg.content) continue;
-
-          const text =
-            item.msg.role === 'user'
-              ? parseReferencedFiles(item.msg.content).inlineContent.trim()
-              : analyzeMarkdown(item.msg.content.trim()).plainText;
-          if (text && !getCachedPrepared(text, proseFont)) {
-            toPrepare.push(text);
-          }
+        if (warmedRef.current?.font !== proseFont) {
+          warmedRef.current = { font: proseFont, contentById: new Map() };
         }
+        const warmed = warmedRef.current;
+        const pending = collectPendingWarmups(groupedItems, warmed);
+        if (pending.length === 0) return;
 
-        if (toPrepare.length > 0) {
+        void prepareBatch(
+          pending.map((p) => p.text),
+          proseFont,
+          { signal: abort.signal },
+        ).then((prepared) => {
+          // The batch prepares in order: an aborted one leaves its tail to the next pass.
+          for (const done of pending.slice(0, prepared)) {
+            warmed.contentById.set(done.id, done.content);
+          }
           // Not gated on `cancelled`: a newer run finds these texts already
           // prepared and would never report them.
-          void prepareBatch(toPrepare, proseFont, {
-            signal: cancelled ? AbortSignal.abort() : undefined,
-          }).then((prepared) => {
-            if (prepared > 0) notifyPrepared();
-          });
-        }
+          if (prepared > 0) notifyPrepared();
+        });
       });
     };
 
@@ -251,13 +306,14 @@ export function usePretextWarmup(
 
     return () => {
       cancelled = true;
+      abort.abort();
       if (isCallable(globalThis.cancelIdleCallback)) {
         cancelIdleCallback(idleId);
       } else {
         clearTimeout(idleId);
       }
     };
-  }, [groupedItems, fontConfig, notifyPrepared]);
+  }, [groupedItems, fontConfig, notifyPrepared, enabled]);
 }
 
 /** Sync renders allowed per frame before falling back to React's own schedule. */

@@ -40,8 +40,9 @@ function reservePort(): number {
 }
 
 /** A cold server boot on a fresh DB runs every migration; Windows CI runners
- * have taken over 10 s for it, so leave room. */
-const SERVER_START_TIMEOUT_MS = 30_000;
+ * have taken over 10 s for it, and about 19 s alone on a Windows workstation,
+ * past 30 s while the pre-push hook runs other suites beside it. */
+const SERVER_START_TIMEOUT_MS = 60_000;
 
 async function waitFor(predicate: () => boolean | Promise<boolean>, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs;
@@ -221,5 +222,5 @@ describe('native client with a local Funny server', () => {
     first.composition.transport.dispose();
     await stopServer(server);
     // Two cold server starts plus the flow itself.
-  }, 90_000);
+  }, 120_000);
 });

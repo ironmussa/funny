@@ -1,3 +1,4 @@
+import { setDefaultTimeout } from 'bun:test';
 import { chmodSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
@@ -14,6 +15,10 @@ import {
   shouldRegisterSafeDirectory,
   worktreeUnsavedWork,
 } from '../git/worktree.js';
+
+// Each test builds a real repository with dozens of git processes, which a
+// loaded Windows (the suites run four at a time) slows well past 20 s.
+setDefaultTimeout(120_000);
 
 const TMP = resolve(tmpdir(), 'core-worktree-test-' + Date.now());
 let testCount = 0;
@@ -60,7 +65,7 @@ describe('worktree operations', () => {
   });
 
   afterEach(() => {
-    rmSync(TMP, { recursive: true, force: true });
+    rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   describe('createWorktree', () => {

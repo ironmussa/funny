@@ -1,7 +1,7 @@
 // Reflog parsing always uses the CLI path.
 process.env.FUNNY_DISABLE_NATIVE_GIT = '1';
 
-import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, setDefaultTimeout } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
@@ -22,6 +22,10 @@ mock.module('../git/process.js', () => {
 import { getRebaseReflogEvents } from '../git/index.js';
 import { executeSync } from '../git/process.js';
 import { clearRebasePairsCache } from '../git/rebase-pairs-cache.js';
+
+// Each test builds a real repository with dozens of git processes, which a
+// loaded Windows (the suites run four at a time) slows well past 20 s.
+setDefaultTimeout(120_000);
 
 const TMP = resolve(tmpdir(), 'core-reflog-events-' + Date.now());
 
@@ -75,7 +79,7 @@ describe('getRebaseReflogEvents', () => {
   });
 
   afterEach(() => {
-    rmSync(TMP, { recursive: true, force: true });
+    rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   it('groups rebase reflog steps into a completed event', async () => {

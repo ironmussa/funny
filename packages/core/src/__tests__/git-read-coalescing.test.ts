@@ -2,7 +2,7 @@
 // the CLI path so the tests behave the same with or without the native module.
 process.env.FUNNY_DISABLE_NATIVE_GIT = '1';
 
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
@@ -11,6 +11,10 @@ import type { Result } from 'neverthrow';
 
 import { getDiffSummary, getStatusSummary, invalidateStatusCache } from '../git/index.js';
 import { executeSync, getGitWriteGeneration, gitWrite } from '../git/process.js';
+
+// Each test builds a real repository with dozens of git processes, which a
+// loaded Windows (the suites run four at a time) slows well past 20 s.
+setDefaultTimeout(120_000);
 
 const TMP = resolve(tmpdir(), 'core-git-read-coalescing-' + Date.now());
 
@@ -45,7 +49,7 @@ describe('git read coalescing', () => {
   });
   afterEach(() => {
     invalidateStatusCache();
-    rmSync(TMP, { recursive: true, force: true });
+    rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   test('gitWrite bumps the write generation', async () => {

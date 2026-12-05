@@ -1,10 +1,14 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
 import { fetchRemote } from '../git/branch.js';
 import { executeSync, getGitWriteGeneration, gitNetwork, gitWrite } from '../git/process.js';
+
+// The slow commands below sleep for seconds (wide margins against a loaded
+// machine), and more of them than the network pool holds wait their turn.
+setDefaultTimeout(60_000);
 
 const TMP = resolve(tmpdir(), 'core-git-pools-' + process.pid + '-' + Date.now());
 const LOG = resolve(TMP, 'order.log');
@@ -30,12 +34,13 @@ describe('git process pools', () => {
     mkdirSync(TMP, { recursive: true });
     writeFileSync(LOG, '');
   });
-  afterEach(() => rmSync(TMP, { recursive: true, force: true }));
+  afterEach(() => rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
   test('slow network commands do not hold up local writes', async () => {
     const a = repo('a');
-    // Fill every network slot (and more) with slow "pushes".
-    const network = Array.from({ length: 5 }, (_, i) => gitNetwork(slow(`net${i}`, 1), { cwd: a }));
+    // Fill every network slot (and more) with slow "pushes": slow enough that
+    // starting the write on a loaded machine still finishes first.
+    const network = Array.from({ length: 5 }, (_, i) => gitNetwork(slow(`net${i}`, 3), { cwd: a }));
     await gitWrite(slow('write', 0), { cwd: repo('b') });
     await Promise.all(network);
 
@@ -53,7 +58,7 @@ describe('git process pools', () => {
 
   test('writes in different directories still run in parallel', async () => {
     await Promise.all([
-      gitWrite(slow('slow', 0.6), { cwd: repo('a') }),
+      gitWrite(slow('slow', 2), { cwd: repo('a') }),
       gitWrite(slow('fast', 0), { cwd: repo('b') }),
     ]);
     expect(order()).toEqual(['fast', 'slow']);
@@ -62,7 +67,7 @@ describe('git process pools', () => {
   test('worktree commands are not queued behind the main checkout', async () => {
     const a = repo('a');
     await Promise.all([
-      gitWrite(slow('checkout', 0.6), { cwd: a }),
+      gitWrite(slow('checkout', 2), { cwd: a }),
       gitWrite(['worktree', 'list'], { cwd: a }).then(() =>
         writeFileSync(LOG, `${readFileSync(LOG, 'utf8')}worktree\n`),
       ),

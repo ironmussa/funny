@@ -1,12 +1,16 @@
 process.env.FUNNY_DISABLE_NATIVE_GIT = '1';
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { resolve } from 'path';
 
 import { getGraphLog, isFocusBranchName, resolveGraphFocus } from '../git/index.js';
 import { executeSync } from '../git/process.js';
+
+// Each test builds a real repository with dozens of git processes, which a
+// loaded Windows (the suites run four at a time) slows well past 20 s.
+setDefaultTimeout(120_000);
 
 const TMP = resolve(tmpdir(), 'core-graph-focus-' + Date.now());
 
@@ -63,7 +67,7 @@ async function focusedMessages(repo: string, includePending: boolean): Promise<s
 
 describe('resolveGraphFocus', () => {
   beforeEach(() => mkdirSync(TMP, { recursive: true }));
-  afterEach(() => rmSync(TMP, { recursive: true, force: true }));
+  afterEach(() => rmSync(TMP, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
   it('shows the branch and what was merged into it, without the base history', async () => {
     const repo = initRepo();

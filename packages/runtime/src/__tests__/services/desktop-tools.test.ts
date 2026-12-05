@@ -301,6 +301,20 @@ esac
   );
 
   test.skipIf(cannotRunScriptFixture)(
+    'a headless action that answered ok says what to do if it changed nothing',
+    async () => {
+      await desktopSnapshot(ctx, { app: 'calc' });
+      const off = await desktopAct(ctx, { action: 'click', ref: '@snapA:e1' });
+      expect(JSON.stringify(off._unsafeUnwrap())).toContain('headed actions are off');
+      const allowed = { ...ctx, desktopHeaded: true };
+      const on = await desktopAct(allowed, { action: 'click', ref: '@snapA:e1' });
+      expect(JSON.stringify(on._unsafeUnwrap())).toContain('retry it with headed: true');
+      const headed = await desktopAct(allowed, { action: 'click', ref: '@snapA:e1', headed: true });
+      expect(JSON.stringify(headed._unsafeUnwrap())).not.toContain('headed');
+    },
+  );
+
+  test.skipIf(cannotRunScriptFixture)(
     'a refused headless action says whether headed may be tried',
     async () => {
       await desktopSnapshot(ctx, { app: 'calc' });

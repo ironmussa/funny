@@ -52,12 +52,13 @@ const DESKTOP_INSTRUCTIONS =
   'Prefer fill over type for text fields. Use desktop_launch to open an app. Do ' +
   'not close apps, quit them or send destructive shortcuts; ask the user. Never ' +
   'read or type passwords: ask the user to do it. ' +
-  'Every action is headless (no mouse, no focus). When one fails with policy-denied ' +
-  '(e.g. a dropdown that only opens with a real click), the error says whether the ' +
-  'user allows headed actions: if so, retry that one action with headed: true and ' +
-  'tell the user you are taking their mouse; if not, ask them to do the step. Never ' +
-  'use headed: true first. For web pages prefer the funny_browser tools when they ' +
-  'are available. ' +
+  'Every action is headless (no mouse, no focus). Some controls ignore it: the action ' +
+  'fails with policy-denied, or reports success and changes nothing (custom dropdowns ' +
+  'and menus in web pages). Each action result says whether the user allows headed ' +
+  'actions. If they do, retry that one action with headed: true once it failed or a ' +
+  'fresh snapshot shows it had no effect, and tell the user you are taking their ' +
+  'mouse; if they do not, ask them to do the step. Never use headed: true first. For ' +
+  'web pages prefer the funny_browser tools when they are available. ' +
   'Show the user what happened: when you operate an app, take desktop_screenshot ' +
   'with app=<name> at the moments that matter (the result of the task, an error ' +
   'or unexpected state, a step that needs their decision), not after every action, ' +
@@ -135,7 +136,7 @@ function desktopToolDefinitions(ctx: DesktopToolContext): AgentToolDefinition[] 
     {
       name: 'desktop_act',
       description:
-        'One action on an element by ref: click, right_click, double_click, fill, type, clear, select, toggle, check, uncheck, expand, collapse, focus, scroll_to; or press a key combo. headed: true uses the user’s real mouse and keyboard (only when allowed, after a policy-denied).',
+        'One action on an element by ref: click, right_click, double_click, fill, type, clear, select, toggle, check, uncheck, expand, collapse, focus, scroll_to; or press a key combo. headed: true uses the user’s real mouse and keyboard (only when allowed, after the headless action failed or had no effect).',
       schema: actArgs,
       run: (args, extra) => respond(desktopAct(ctx, args), extra),
     },

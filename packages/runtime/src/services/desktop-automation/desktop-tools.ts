@@ -548,7 +548,7 @@ export const actArgs = {
     .boolean()
     .optional()
     .describe(
-      'Use the user’s real mouse and keyboard and bring the window to the front. Only after the same action failed with policy-denied, and only if the user allowed it; tell the user you are taking their mouse.',
+      'Use the user’s real mouse and keyboard and bring the window to the front. Only after the same action without it failed or had no effect, and only if the user allowed it; tell the user you are taking their mouse.',
     ),
 };
 
@@ -599,7 +599,9 @@ function pressKeys(
       .mapErr((e) => (headed ? e : withHeadedHint(ctx, e)))
       .andThen(() =>
         sleep(SETTLE_MS).map(() => [
-          text(`Pressed ${keys}. Take a desktop_snapshot to verify the effect.`),
+          text(
+            `Pressed ${keys}. Take a desktop_snapshot to verify the effect.${noEffectHint(ctx, headed)}`,
+          ),
         ]),
       ),
   );
@@ -670,11 +672,24 @@ export function desktopAct(
         return sleep(SETTLE_MS).map(() => [
           text(
             `${verb} on ${target}: ${disposition ?? 'done'}. ` +
-              'An action can report success and do nothing: verify with desktop_snapshot (or desktop_wait) before the next step.',
+              'An action can report success and do nothing: verify with desktop_snapshot (or desktop_wait) before the next step.' +
+              noEffectHint(ctx, headed),
           ),
         ]);
       }),
   );
+}
+
+/**
+ * After a headless action that reported success: what to do if it changed
+ * nothing (a control that only answers to a real click). Said on every
+ * result, since the agent learns it had no effect only from its next snapshot.
+ */
+function noEffectHint(ctx: DesktopToolContext, headed: boolean | undefined): string {
+  if (headed) return '';
+  return ctx.desktopHeaded === true
+    ? ' If it had no effect, the user allows headed actions: retry it with headed: true, telling them you are taking their mouse.'
+    : ' If it had no effect, headed actions are off: ask the user to do this step, or to allow them in Preferences › General.';
 }
 
 // ── desktop_wait ────────────────────────────────────────────

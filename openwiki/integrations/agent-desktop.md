@@ -117,9 +117,12 @@ headed, with their real pointer and keyboard:
   `runDesktop` adds `--headed` itself (`RunDesktopOptions.headed`); a `--headed` or
   `--force` inside the arguments is still refused, since they can carry the agent's values.
   `--force` is never passed.
-- A headless `policy-denied` says in its message whether headed may be tried, and the
-  server's instructions tell the agent never to start headed, to tell the user before
-  taking their mouse, and to prefer `funny_browser` for web pages.
+- Some controls do not refuse a headless action: it answers `ok` and changes nothing
+  (Cloudflare's token form dropdowns in Chrome). So both a headless `policy-denied` and
+  every successful headless action's result say whether headed may be tried if it had no
+  effect. The server's instructions tell the agent never to start headed, to retry headed
+  only after the headless action failed or a fresh snapshot shows no effect, to tell the
+  user before taking their mouse, and to prefer `funny_browser` for web pages.
 - The panel's activity and the overlay label end with "(using your mouse)".
 
 ## Captures the agent shows

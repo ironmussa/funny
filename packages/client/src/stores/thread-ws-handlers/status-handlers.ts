@@ -10,6 +10,8 @@ import type {
   WaitingReason,
 } from '@funny/shared';
 
+import { refreshPendingSecretRequests } from '@/data/secret-requests/queries';
+
 import { settlePreSendState } from '../optimistic-run-state';
 import { useThreadActiveToolStore } from '../thread-active-tool-store';
 import {
@@ -55,6 +57,9 @@ export function handleWSStatus(
   // Invalidate cache unconditionally so the active thread's snapshot reflects
   // the new status when the user navigates away and returns.
   invalidateThreadData(threadId);
+  // A secret request decided in another tab, or expired, sends a follow-up:
+  // the status change it causes is when its card here reads the request again.
+  refreshPendingSecretRequests(threadId);
 
   const state = get();
   if (!isHydrated(state, threadId)) {

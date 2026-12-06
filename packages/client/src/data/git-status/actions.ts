@@ -83,8 +83,9 @@ function resolveBranchKey(threadId: string, layer: DataLayer): string | undefine
 
 /**
  * Bulk status for a project's threads (the sidebar badges). Asks only for the
- * threads mounted views registered; a widened scope bypasses the freshness
- * period, since the last request did not cover the newly visible threads.
+ * threads mounted views registered, and nothing when no view shows any; a
+ * widened scope bypasses the freshness period, since the last request did not
+ * cover the newly visible threads.
  */
 export function fetchForProject(
   projectId: string,
@@ -92,7 +93,9 @@ export function fetchForProject(
   layer: DataLayer = getDataLayer(),
 ): Promise<void> {
   const data = getGitStatusData(layer);
-  const threadIds = resolveThreadScope(projectId);
+  const resolved = resolveThreadScope(projectId);
+  if (!resolved) return Promise.resolve();
+  const threadIds = resolved === 'all' ? null : resolved;
   const scope = threadIds ? threadIds.join(',') : '';
   const widened = scopeWidened(data.fetchedScopeByProject.get(projectId), scope);
   return request(layer, projectKey(projectId), force || widened, async (signal, seq) => {

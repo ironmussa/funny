@@ -62,6 +62,8 @@ describe('git status data', () => {
   beforeEach(() => {
     installTestDataLayer();
     resetGitStatusScopes();
+    // A view that shows every thread of both projects, as Kanban registers.
+    setGitStatusScope('all-threads', { p1: 'all', p2: 'all' });
     useThreadStore.setState(
       withThreadIndex({
         threadsById: {},
@@ -657,6 +659,7 @@ describe('git status data', () => {
   // ── 8b. Thread scope ──────────────────────────────────────
   describe('thread scope', () => {
     beforeEach(() => {
+      resetGitStatusScopes();
       mockApi.getGitStatuses.mockReturnValue(okAsync({ statuses: [] }));
     });
 
@@ -693,13 +696,17 @@ describe('git status data', () => {
       expect(mockApi.getGitStatuses).toHaveBeenCalledWith('p1', expect.any(AbortSignal));
     });
 
-    test('unregistered projects and cleared scopes fall back to the whole project', async () => {
+    // Regression: a project no view showed was asked whole, so each connect
+    // made the runner compute every thread of every loaded project.
+    test('a project no mounted view shows is not requested', async () => {
       setGitStatusScope('sidebar', { p1: ['t1'] });
       clearGitStatusScope('sidebar');
 
       await fetchForProject('p1');
+      await fetchForProject('p2', true);
+      ensureStatusForThreads([{ id: 't1', projectId: 'p1', mode: 'local', branch: 'main' }]);
 
-      expect(mockApi.getGitStatuses).toHaveBeenCalledWith('p1', expect.any(AbortSignal));
+      expect(mockApi.getGitStatuses).not.toHaveBeenCalled();
     });
 
     test('a widened scope bypasses the cooldown; a narrowed one does not', async () => {
@@ -721,7 +728,7 @@ describe('git status data', () => {
       ]);
 
       // Whole project after a scoped fetch is a widening too.
-      clearGitStatusScope('sidebar');
+      setGitStatusScope('kanban', { p1: 'all' });
       await fetchForProject('p1');
       expect(mockApi.getGitStatuses).toHaveBeenCalledTimes(3);
     });

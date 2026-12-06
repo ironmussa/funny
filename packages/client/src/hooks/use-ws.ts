@@ -17,10 +17,10 @@ import { errorMessage } from '@funny/shared/errors';
 import { useEffect } from 'react';
 import { io, type Socket } from 'socket.io-client';
 
-import { fetchForProject } from '@/data/git-status/actions';
+import { refreshScopedProjects } from '@/data/git-status/actions';
 import { readProjects } from '@/data/projects/read';
 import { resyncDataLayer } from '@/data/resync';
-import { listedProjectIds, readThreadIndex } from '@/data/threads/read';
+import { readThreadIndex } from '@/data/threads/read';
 import { recoverBrowserPanelSession } from '@/hooks/dispatch-browser-session-events';
 import { parseRoute } from '@/hooks/route-parser';
 import { createClientLogger } from '@/lib/client-logger';
@@ -266,10 +266,8 @@ function connect() {
     // Re-sync git status — do NOT reset cooldowns; the increased cooldown (5s)
     // naturally throttles the thundering herd. WS git:status events will
     // invalidate specific keys when the server pushes fresh data.
-    const loadedProjectIds = listedProjectIds();
-    for (const pid of loadedProjectIds) {
-      fetchForProject(pid);
-    }
+    // Only the projects a mounted view shows threads of.
+    refreshScopedProjects();
 
     useTerminalStore.getState().resetSessionsChecked();
     // Reset runner readiness so we re-evaluate on this fresh connection — the

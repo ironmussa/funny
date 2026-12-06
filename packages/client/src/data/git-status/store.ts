@@ -117,7 +117,9 @@ export function patchStatus(data: GitStatusData, bk: string, patch: Partial<GitS
 // A project can hold thousands of threads while the sidebar shows a handful.
 // Views register which threads they render; the bulk fetch asks the runner for
 // just that union. A view that needs every thread (All threads, Kanban, archived
-// settings) registers 'all'. No registration for a project = whole project.
+// settings) registers 'all'. No registration for a project = no view shows its
+// threads, so nothing is requested: asking for the whole project then made the
+// runner compute every thread of every loaded project on each connect.
 export type GitStatusScope = Record<string, string[] | 'all'>;
 const scopeByConsumer = new Map<string, GitStatusScope>();
 
@@ -130,18 +132,20 @@ export function clearGitStatusScope(consumerId: string): void {
   scopeByConsumer.delete(consumerId);
 }
 
-/** Sorted thread IDs to fetch for `projectId`, or null for the whole project. */
-export function resolveThreadScope(projectId: string): string[] | null {
+/**
+ * What to fetch for `projectId`: the sorted thread IDs mounted views show,
+ * `'all'` when one of them needs the whole project, or `null` when no view
+ * shows any of its threads.
+ */
+export function resolveThreadScope(projectId: string): string[] | 'all' | null {
   const ids = new Set<string>();
-  let registered = false;
   for (const scope of scopeByConsumer.values()) {
     const entry = scope[projectId];
     if (!entry) continue;
-    if (entry === 'all') return null;
-    registered = true;
+    if (entry === 'all') return 'all';
     for (const id of entry) ids.add(id);
   }
-  return registered && ids.size > 0 ? [...ids].sort() : null;
+  return ids.size > 0 ? [...ids].sort() : null;
 }
 
 /** The projects some mounted view registered threads (or 'all') of. */

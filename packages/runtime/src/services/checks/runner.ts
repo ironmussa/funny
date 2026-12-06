@@ -47,6 +47,7 @@ import {
   type TestProgress,
 } from '@funny/shared/test-progress';
 
+import { claimRun, releaseRun } from './run-owner.js';
 import type { CheckPlan, CheckStep } from './toolchain.js';
 import { killWindowsTree } from './windows-tree.js';
 
@@ -398,6 +399,21 @@ async function runSteps(
 export async function runCheck(plan: CheckPlan, options: RunCheckOptions): Promise<CheckRunResult> {
   const now = options.now ?? Date.now;
   const started = now();
+  // Before the file says `running`: a sweep ends a running file with no live owner.
+  claimRun(options.progressPath);
+  try {
+    return await followRun(plan, options, now, started);
+  } finally {
+    releaseRun(options.progressPath);
+  }
+}
+
+async function followRun(
+  plan: CheckPlan,
+  options: RunCheckOptions,
+  now: () => number,
+  started: number,
+): Promise<CheckRunResult> {
   const run = new RunProgress(plan, options.progressPath, now);
   let stopped: CheckRunResult['stopped'];
   let outcome: StepsOutcome = { exitCode: 1, tail: [] };

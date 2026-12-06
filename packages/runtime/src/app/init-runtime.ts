@@ -165,6 +165,12 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   const { startAgentJobs } = await import('../services/agent-job-manager.js');
   startAgentJobs();
 
+  // End check runs whose owner process died (a restart, a reboot, a killed job):
+  // their progress file would say `running` forever and every card that shows
+  // one re-reads it every second.
+  const { startOrphanRunSweeper } = await import('../services/checks/orphan-sweeper.js');
+  startOrphanRunSweeper();
+
   autoResumeStaleThreads().catch((err) => {
     log.error('Failed to auto-resume stale threads', {
       namespace: 'server',

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { buildThread } from '@/data/threads/testing';
-import { getLoadedSidebarResyncTargets, shouldResyncThreadsOnConnect } from '@/hooks/use-ws';
+import { shouldResyncThreadsOnConnect } from '@/hooks/use-ws';
 
 /**
  * Regression: opening a heavy thread (megabytes of inline base64 images) showed
@@ -25,31 +24,5 @@ describe('shouldResyncThreadsOnConnect', () => {
     expect(shouldResyncThreadsOnConnect(true, '/settings/profile')).toBe(false);
     expect(shouldResyncThreadsOnConnect(true, '/preferences/appearance')).toBe(false);
     expect(shouldResyncThreadsOnConnect(false, '/settings/profile')).toBe(false);
-  });
-});
-
-describe('getLoadedSidebarResyncTargets', () => {
-  it('selects only loaded sidebar buckets that still contain active threads', () => {
-    const state = {
-      threadIdsByProject: {
-        p1: ['running-project-thread', 'completed-project-thread'],
-        p2: ['completed-other-project-thread'],
-      },
-      scratchThreadIds: ['waiting-scratch-thread'],
-      sharedThreadIds: ['completed-shared-thread'],
-      threadsById: {
-        'running-project-thread': buildThread({ status: 'running' }),
-        'completed-project-thread': buildThread({ status: 'completed' }),
-        'completed-other-project-thread': buildThread({ status: 'completed' }),
-        'waiting-scratch-thread': buildThread({ status: 'waiting' }),
-        'completed-shared-thread': buildThread({ status: 'completed' }),
-      },
-    };
-
-    expect(getLoadedSidebarResyncTargets(state)).toEqual({
-      projectIds: ['p1'],
-      scratch: true,
-      shared: false,
-    });
   });
 });

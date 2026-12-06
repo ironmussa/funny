@@ -18,7 +18,6 @@ import {
   like,
   desc,
   inArray,
-  gte,
   count as drizzleCount,
   sql,
   isNotNull,
@@ -155,8 +154,8 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     organizationId?: string | null;
     designId?: string;
     isScratch?: boolean | 'exclude';
-    /** ISO time: only threads whose `updated_at` is at or after it. */
-    updatedSince?: string;
+    /** `updated`: last changed first, instead of pinned then by activity. */
+    sort?: 'list' | 'updated';
     limit?: number;
     offset?: number;
   }): Promise<{ threads: any[]; total: number }> {
@@ -180,9 +179,6 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     if (designId) {
       filters.push(eq(schema.threads.designId, designId));
     }
-    if (opts.updatedSince) {
-      filters.push(gte(schema.threads.updatedAt, opts.updatedSince));
-    }
     if (!includeArchived) {
       filters.push(eq(schema.threads.archived, 0));
     }
@@ -200,7 +196,11 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
         .select()
         .from(schema.threads)
         .where(condition)
-        .orderBy(desc(schema.threads.pinned), desc(activityTime))
+        .orderBy(
+          ...(opts.sort === 'updated'
+            ? [desc(schema.threads.updatedAt)]
+            : [desc(schema.threads.pinned), desc(activityTime)]),
+        )
         .limit(limit)
         .offset(offset),
     );

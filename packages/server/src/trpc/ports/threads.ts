@@ -151,7 +151,7 @@ export function createThreadsPort(
   const background = options.background ?? runInBackground;
   return {
     async list({ userId, organizationId }, query) {
-      const { projectId, designId, includeArchived, limit, offset, changedWithinMs } = query;
+      const { projectId, designId, includeArchived, limit, offset, sort } = query;
 
       // Span on the native list path (mirrors get). Its start_time_ms reveals
       // WHEN the server began handling each sidebar list during app refresh — if the
@@ -173,9 +173,7 @@ export function createThreadsPort(
           includeArchived,
           organizationId,
           isScratch: scratchFilter(query.isScratch, projectId),
-          updatedSince: changedWithinMs
-            ? new Date(Date.now() - changedWithinMs).toISOString()
-            : undefined,
+          sort,
           limit,
           offset,
         });

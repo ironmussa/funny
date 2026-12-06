@@ -128,8 +128,8 @@ export interface ThreadState {
   loadMessagesUntil: (threadId: string, messageId: string) => Promise<boolean>;
   refreshActiveThread: () => Promise<void>;
   refreshAllLoadedThreads: () => Promise<void>;
-  /** One read of the threads changed in the last `withinMs`; `false` when it could not cover them all. */
-  refreshChangedThreads: (withinMs: number) => Promise<boolean>;
+  /** One read of the last changed threads of every project. */
+  refreshRecentThreads: () => Promise<void>;
   clearProjectThreads: (projectId: string) => void;
 
   // Agent lifecycle actions — centralize API calls that components previously made directly

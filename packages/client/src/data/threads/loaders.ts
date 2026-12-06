@@ -143,33 +143,24 @@ export async function loadMoreProjectThreads(
   ).catch(() => undefined);
 }
 
-/** Most rows one changed-threads read asks for (the server's cap). */
-const CHANGED_REFRESH_MAX = 200;
+/** How many of the last changed threads a tab reads when it comes back. */
+export const RECENT_REFRESH_LIMIT = 10;
 
 /**
- * Refresh the threads that changed in the last `withinMs`, across every
- * loaded list, with one request instead of one list per project. Known rows
- * are updated in place. A changed thread the client has not loaded, in a list
- * it has, is new to that list (created while away), so that one list is
- * reloaded. Returns `false` when more threads changed than one read returns:
- * the caller reloads every list instead.
+ * Refresh the last changed threads, of every project, with one request
+ * instead of one list per project. Known rows are updated in place. A thread
+ * the client has not loaded, in a list it has, is new to that list (created
+ * while away), so that one list is reloaded.
  */
-export async function refreshChangedThreads(
-  withinMs: number,
-  layer: DataLayer = getDataLayer(),
-): Promise<boolean> {
+export async function refreshRecentThreads(layer: DataLayer = getDataLayer()): Promise<void> {
   const data = getThreadsData(layer);
   const seq = data.beginRequest();
-  const result = await api.listChangedThreads(withinMs, CHANGED_REFRESH_MAX);
+  const result = await api.listRecentThreads(RECENT_REFRESH_LIMIT);
   if (result.isErr()) {
-    metric('data.threads.load_failed', 1, { attributes: { list: 'changed' } });
-    return false;
+    metric('data.threads.load_failed', 1, { attributes: { list: 'recent' } });
+    return;
   }
-  const { threads, hasMore } = result.value;
-  metric('data.threads.changed_refresh', threads.length, {
-    attributes: { complete: String(!hasMore) },
-  });
-  if (hasMore) return false;
+  const { threads } = result.value;
 
   const members = data.meta.getState().members;
   const known = threads.filter((thread) => data.collection.get(thread.id));
@@ -186,7 +177,6 @@ export async function refreshChangedThreads(
     ...[...projects].map((projectId) => loadProjectThreads(projectId, false, layer)),
     scratch ? loadScratchThreads(layer) : Promise.resolve(),
   ]);
-  return true;
 }
 
 async function loadWholeSource(

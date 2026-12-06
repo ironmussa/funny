@@ -178,8 +178,7 @@ export function createRealtimeDispatcher(options: {
 }
 
 export interface RealtimeResyncActions {
-  /** `awayMs`: how long the tab was hidden; `Infinity` when unknown. */
-  refreshForFocus(reason: 'visibility' | 'focus', awayMs: number): void;
+  refreshForFocus(reason: 'visibility' | 'focus'): void;
   refreshForReconnect(): void;
   skipped(
     reason: 'visibility' | 'focus',
@@ -210,7 +209,7 @@ export function createRealtimeController(options: {
   let hasConnectedBefore = false;
   let previousLifecycle = options.lifecycle.current();
 
-  const considerFocusResync = (reason: 'visibility' | 'focus', awayMs = Infinity): void => {
+  const considerFocusResync = (reason: 'visibility' | 'focus'): void => {
     const lifecycle = options.lifecycle.current();
     if (!lifecycle.visible) return options.actions.skipped(reason, 'hidden');
     if (!options.connected()) return options.actions.skipped(reason, 'disconnected');
@@ -222,7 +221,7 @@ export function createRealtimeController(options: {
       return options.actions.skipped(reason, 'route');
     }
     lastFocusResyncAt = now;
-    options.actions.refreshForFocus(reason, awayMs);
+    options.actions.refreshForFocus(reason);
   };
 
   return {
@@ -251,35 +250,9 @@ export function createRealtimeController(options: {
         if (away < (options.minimumAwayMs ?? 30_000)) {
           return options.actions.skipped('visibility', 'brief');
         }
-        considerFocusResync('visibility', away);
+        considerFocusResync('visibility');
       });
     },
     considerFocusResync,
-  };
-}
-
-const ACTIVE_THREAD_STATUSES = new Set(['setting_up', 'pending', 'running', 'waiting']);
-
-/** The sidebar lists that hold an active thread, and so need a resync. */
-export interface SidebarResyncTargets {
-  projectIds: string[];
-  scratch: boolean;
-  shared: boolean;
-}
-
-export function getSidebarResyncTargets(state: {
-  threadIdsByProject: Record<string, string[]>;
-  threadsById: Record<string, { status?: string } | undefined>;
-  scratchThreadIds: string[];
-  sharedThreadIds: string[];
-}): SidebarResyncTargets {
-  const active = (id: string): boolean =>
-    ACTIVE_THREAD_STATUSES.has(state.threadsById[id]?.status ?? '');
-  return {
-    projectIds: Object.entries(state.threadIdsByProject)
-      .filter(([, ids]) => ids.some(active))
-      .map(([projectId]) => projectId),
-    scratch: state.scratchThreadIds.some(active),
-    shared: state.sharedThreadIds.some(active),
   };
 }

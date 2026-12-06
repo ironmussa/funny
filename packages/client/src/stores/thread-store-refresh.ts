@@ -11,7 +11,7 @@ import {
   beginThreadRequest,
   dropProjectThreads as clearProjectThreadRows,
   loadProjectThreads,
-  refreshChangedThreads,
+  refreshRecentThreads,
 } from '@/data/threads/loaders';
 import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
 import { api } from '@/lib/api';
@@ -134,10 +134,7 @@ export function createRefreshActions(
   get: Get,
 ): Pick<
   ThreadState,
-  | 'refreshActiveThread'
-  | 'refreshAllLoadedThreads'
-  | 'refreshChangedThreads'
-  | 'clearProjectThreads'
+  'refreshActiveThread' | 'refreshAllLoadedThreads' | 'refreshRecentThreads' | 'clearProjectThreads'
 > {
   return {
     refreshActiveThread: async () => {
@@ -209,7 +206,7 @@ export function createRefreshActions(
       await get().refreshActiveThread();
     },
 
-    refreshChangedThreads: (withinMs: number) => refreshChangedThreads(withinMs),
+    refreshRecentThreads: () => refreshRecentThreads(),
 
     clearProjectThreads: (projectId: string) => {
       set((state) => {

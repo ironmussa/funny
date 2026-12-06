@@ -1,6 +1,6 @@
 /**
- * A tab that comes back asks for the threads that changed while it was
- * hidden, in one request, instead of the thread list of every project.
+ * A tab that comes back reads the last changed threads of every project in
+ * one request, instead of the thread list of each project.
  */
 import { beforeAll, describe, expect, test } from 'bun:test';
 
@@ -25,33 +25,32 @@ function thread(id: string, userId: string, updatedAt: string, status = 'running
   );
 }
 
-const ids = (rows: { id: string }[]) => rows.map((row) => row.id).sort();
-
-describe('listThreads updatedSince', () => {
-  test("returns the caller's threads changed since then, across projects", async () => {
+describe("listThreads sort: 'updated'", () => {
+  test("returns the caller's last changed threads first, across projects", async () => {
     thread('t-old', 'u-changed', '2026-01-01T00:00:00.000Z');
     thread('t-new-a', 'u-changed', '2026-06-01T00:00:00.000Z');
     thread('t-new-b', 'u-changed', '2026-06-02T00:00:00.000Z');
-    thread('t-other-user', 'u-someone-else', '2026-06-02T00:00:00.000Z');
+    thread('t-other-user', 'u-someone-else', '2026-07-01T00:00:00.000Z');
 
     const { threads } = await repos.threads().listThreads({
       userId: 'u-changed',
-      updatedSince: '2026-05-01T00:00:00.000Z',
+      sort: 'updated',
+      limit: 2,
     });
 
-    expect(ids(threads)).toEqual(['t-new-a', 't-new-b']);
+    expect(threads.map((row) => row.id)).toEqual(['t-new-b', 't-new-a']);
   });
 
-  test('sees a thread the startup sweep interrupted', async () => {
+  test('puts a thread the startup sweep interrupted first', async () => {
+    thread('t-quiet', 'u-sweep', '2026-06-01T00:00:00.000Z', 'completed');
     thread('t-stale', 'u-sweep', '2026-01-01T00:00:00.000Z');
-    const before = new Date().toISOString();
 
     await repos.threads().markStaleThreadsInterrupted();
 
-    const { threads } = await repos.threads().listThreads({
-      userId: 'u-sweep',
-      updatedSince: before,
-    });
-    expect(threads.map((row) => [row.id, row.status])).toEqual([['t-stale', 'interrupted']]);
+    const { threads } = await repos.threads().listThreads({ userId: 'u-sweep', sort: 'updated' });
+    expect(threads.map((row) => [row.id, row.status])).toEqual([
+      ['t-stale', 'interrupted'],
+      ['t-quiet', 'completed'],
+    ]);
   });
 });

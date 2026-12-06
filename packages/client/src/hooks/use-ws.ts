@@ -1,9 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import {
-  createEndpointPolicy,
-  createRealtimeController,
-  getSidebarResyncTargets,
-} from '@funny/client-core';
+import { createEndpointPolicy, createRealtimeController } from '@funny/client-core';
 import { BROWSER_V1_SCHEMA_FINGERPRINT } from '@funny/shared/browser-protocol';
 import {
   BrowserCapability,
@@ -24,7 +20,7 @@ import { io, type Socket } from 'socket.io-client';
 import { fetchForProject } from '@/data/git-status/actions';
 import { readProjects } from '@/data/projects/read';
 import { resyncDataLayer } from '@/data/resync';
-import { listedProjectIds, readThreadIndex, type ThreadIndexSnapshot } from '@/data/threads/read';
+import { listedProjectIds, readThreadIndex } from '@/data/threads/read';
 import { recoverBrowserPanelSession } from '@/hooks/dispatch-browser-session-events';
 import { parseRoute } from '@/hooks/route-parser';
 import { createClientLogger } from '@/lib/client-logger';
@@ -41,7 +37,6 @@ import { useCircuitBreakerStore } from '@/stores/circuit-breaker-store';
 import { loadDesktopThreads } from '@/stores/desktop-threads-loader';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 import { useTerminalStore } from '@/stores/terminal-store';
-import type { ThreadState } from '@/stores/thread-state';
 import { useThreadStore } from '@/stores/thread-store';
 import { readActiveThreadView } from '@/stores/thread-view';
 
@@ -407,59 +402,14 @@ export function shouldResyncThreadsOnConnect(isReconnect: boolean, pathname: str
   return isReconnect && routeNeedsThreadResync(pathname);
 }
 
-type SidebarResyncTargets = {
-  projectIds: string[];
-  scratch: boolean;
-  shared: boolean;
-};
-
-export function getLoadedSidebarResyncTargets(
-  index: Pick<
-    ThreadIndexSnapshot,
-    'threadIdsByProject' | 'threadsById' | 'scratchThreadIds' | 'sharedThreadIds'
-  > = readThreadIndex(),
-): SidebarResyncTargets {
-  return getSidebarResyncTargets(index);
-}
-
-function refreshLoadedSidebarRowsForActiveThreads(store: ThreadState) {
-  const targets = getLoadedSidebarResyncTargets();
-  for (const projectId of targets.projectIds) {
-    void store.loadThreadsForProject(projectId);
-  }
-  if (targets.scratch) void store.loadScratchThreads();
-  if (targets.shared) void store.loadSharedThreads();
-}
-
-/**
- * Added to the time the tab was hidden when asking what changed: a change
- * written just before the tab hid is still read, and a slow request too.
- */
-const FOCUS_RESYNC_MARGIN_MS = 60_000;
-
-async function refreshThreadsOnFocus(reason: 'visibility' | 'focus', awayMs: number) {
-  wsLog.info('Tab regained focus — resyncing threads', { reason, awayMs });
+function refreshThreadsOnFocus(reason: 'visibility' | 'focus') {
+  wsLog.info('Tab regained focus — resyncing threads', { reason });
   const store = useThreadStore.getState();
-  // One request for every thread that changed while the tab was hidden,
-  // instead of the thread list of each loaded project.
-  if (Number.isFinite(awayMs)) {
-    if (store.activeThread) void store.refreshActiveThread();
-    if (readThreadIndex().sharedThreadIds.length > 0) void store.loadSharedThreads();
-    if (await store.refreshChangedThreads(awayMs + FOCUS_RESYNC_MARGIN_MS)) return;
-    wsLog.info('Too many threads changed while away — reloading every list', { awayMs });
-    void store.refreshAllLoadedThreads();
-    return;
-  }
-  // Prefer narrow refresh: when one thread is active (project or scratch
-  // detail view), refreshing only that thread avoids the N+1 listThreads
-  // pattern. Bulk refresh is reserved for cross-project views (inbox,
-  // kanban, grid, analytics) where every loaded project's status matters.
-  if (store.activeThread) {
-    void store.refreshActiveThread();
-    refreshLoadedSidebarRowsForActiveThreads(store);
-  } else {
-    void store.refreshAllLoadedThreads();
-  }
+  // The open thread (its messages), then the last changed threads of every
+  // project in one request, instead of the thread list of each project.
+  if (store.activeThread) void store.refreshActiveThread();
+  if (readThreadIndex().sharedThreadIds.length > 0) void store.loadSharedThreads();
+  void store.refreshRecentThreads();
 }
 
 const realtimeController = createRealtimeController({

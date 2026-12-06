@@ -60,10 +60,8 @@ export const threadsApi = {
       procedures.list.query({ projectId: projectId || undefined, includeArchived, limit, offset }),
     ),
   /** Threads of every project (and scratch) changed in the last `withinMs`, archived included. */
-  listChangedThreads: (withinMs: number, limit: number) =>
-    trpcCall(() =>
-      procedures.list.query({ changedWithinMs: Math.ceil(withinMs), includeArchived: true, limit }),
-    ),
+  listRecentThreads: (limit: number) =>
+    trpcCall(() => procedures.list.query({ sort: 'updated', includeArchived: true, limit })),
   listThreadsByDesign: (designId: string, limit = 100) =>
     trpcCall(() => procedures.list.query({ designId, limit })),
   searchThreadContent: (query: string, projectId?: string, caseSensitive = false) =>

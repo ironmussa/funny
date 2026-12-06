@@ -5,6 +5,9 @@ import { useProgressFile, type ProgressFileState } from '@/hooks/use-progress-fi
 const isRunning = (progress: TaskProgress) => progress.status === 'running';
 
 /** Follows a task progress file (see `@funny/shared/task-progress`). */
-export function useTaskProgress(path: string | null): ProgressFileState<TaskProgress> {
-  return useProgressFile(path, parseTaskProgress, isRunning);
+export function useTaskProgress(
+  path: string | null,
+  enabled = true,
+): ProgressFileState<TaskProgress> {
+  return useProgressFile(path, parseTaskProgress, isRunning, enabled);
 }

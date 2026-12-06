@@ -58,11 +58,16 @@ export type ProgressFileState<T> =
  * A finished run's file never changes again: its content is kept for the
  * session (`data/progress`), and a card that mounts later shows it without
  * asking the runner.
+ *
+ * Nothing is read while `enabled` is false (the card is far from the visible
+ * area): the state stays `loading`. A transcript mounts all its cards at once,
+ * and one read per card filled the runner's request limit on every page load.
  */
 export function useProgressFile<T>(
   path: string | null,
   parse: (raw: string) => JsonValidationResult<T>,
   isRunning: (progress: T) => boolean,
+  enabled = true,
 ): ProgressFileState<T> {
   const [state, setState] = useState<ProgressFileState<T>>({ kind: 'loading' });
 
@@ -76,7 +81,7 @@ export function useProgressFile<T>(
   // The cleanup clears the pending poll timeout, and cancelled stops a read in flight.
   // react-doctor-disable-next-line effect-needs-cleanup
   useEffect(() => {
-    if (!path || finished !== undefined) return;
+    if (!path || !enabled || finished !== undefined) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hasSnapshot = false;
@@ -126,7 +131,7 @@ export function useProgressFile<T>(
       clearTimeout(timer);
     };
     // Callers pass module-level `parse` / `isRunning`, so they never change.
-  }, [path, parse, isRunning, finished]);
+  }, [path, parse, isRunning, finished, enabled]);
 
   if (!path) return { kind: 'error', message: 'invalid' };
   return finished === undefined ? state : { kind: 'ready', progress: finished };

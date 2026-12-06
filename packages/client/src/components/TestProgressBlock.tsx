@@ -16,6 +16,7 @@ import { TestFileList } from '@/components/progress/TestFileList';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
+import { useNearViewport } from '@/hooks/use-near-viewport';
 import { useTestProgress } from '@/hooks/use-test-progress';
 import { summarizeTestProgress, type SlowItem } from '@/lib/test-progress-summary';
 import { cn } from '@/lib/utils';
@@ -313,8 +314,14 @@ export function TestProgressBlock({
   /** Shown instead of the error when the file cannot be read (e.g. it was cleaned up). */
   fallback?: ReactNode;
 }) {
-  const state = useTestProgress(path);
+  // Read once the card is near the visible area: a transcript mounts them all.
+  const [ref, near] = useNearViewport<HTMLDivElement>();
+  const state = useTestProgress(path, near);
   if (state.kind === 'ready') return <TestProgressView progress={state.progress} />;
   if (state.kind === 'error' && fallback) return fallback;
-  return <ProgressFileFallback kind={state.kind} path={path} testIdPrefix="test-progress" />;
+  return (
+    <div ref={ref}>
+      <ProgressFileFallback kind={state.kind} path={path} testIdPrefix="test-progress" />
+    </div>
+  );
 }

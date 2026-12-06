@@ -13,6 +13,7 @@ import {
   type TFunction,
 } from '@/components/progress/progress-parts';
 import { Progress } from '@/components/ui/progress';
+import { useNearViewport } from '@/hooks/use-near-viewport';
 import { useTaskProgress } from '@/hooks/use-task-progress';
 import { createAnsiConverter, stripAnsi } from '@/lib/ansi-to-html';
 import { summarizeTaskProgress } from '@/lib/task-progress-summary';
@@ -244,8 +245,14 @@ export function TaskProgressBlock({
   /** Shown instead of the error when the file cannot be read (e.g. it was cleaned up). */
   fallback?: ReactNode;
 }) {
-  const state = useTaskProgress(path);
+  // Read once the card is near the visible area: a transcript mounts them all.
+  const [ref, near] = useNearViewport<HTMLDivElement>();
+  const state = useTaskProgress(path, near);
   if (state.kind === 'ready') return <TaskProgressView progress={state.progress} />;
   if (state.kind === 'error' && fallback) return fallback;
-  return <ProgressFileFallback kind={state.kind} path={path} testIdPrefix="task-progress" />;
+  return (
+    <div ref={ref}>
+      <ProgressFileFallback kind={state.kind} path={path} testIdPrefix="task-progress" />
+    </div>
+  );
 }

@@ -14,6 +14,6 @@ export type TestProgressState = ProgressFileState<TestProgress>;
 const isRunning = (progress: TestProgress) => progress.status === 'running';
 
 /** Follows a test progress file (see `@funny/shared/test-progress`). */
-export function useTestProgress(path: string | null): TestProgressState {
-  return useProgressFile(path, parseTestProgress, isRunning);
+export function useTestProgress(path: string | null, enabled = true): TestProgressState {
+  return useProgressFile(path, parseTestProgress, isRunning, enabled);
 }

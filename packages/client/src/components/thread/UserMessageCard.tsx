@@ -364,7 +364,12 @@ export function UserMessageCard({
   const { t } = useTranslation();
   const now = useMinuteTick();
   const presentation = claudeMessagePresentation(content, automatic);
-  const { files, inlineContent, fileMap } = parseReferencedFiles(presentation.text);
+  // Parsed once per text: the content below takes `fileMap` as a prop, and a new
+  // map on every render re-rendered each old message for every streamed event.
+  const { files, inlineContent, fileMap } = useMemo(
+    () => parseReferencedFiles(presentation.text),
+    [presentation.text],
+  );
   const [copied, copyToClipboard] = useCopyToClipboard();
   const visibleContent = inlineContent.trim();
 

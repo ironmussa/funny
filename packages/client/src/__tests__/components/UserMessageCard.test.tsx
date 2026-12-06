@@ -65,7 +65,27 @@ mock.module('@/components/ui/dropdown-menu', () => {
   };
 });
 
+const actualParseReferencedFiles = { ...(await import('@/lib/parse-referenced-files')) };
+const parseReferencedFilesSpy = vi.fn(actualParseReferencedFiles.parseReferencedFiles);
+mock.module('@/lib/parse-referenced-files', () => ({
+  ...actualParseReferencedFiles,
+  parseReferencedFiles: parseReferencedFilesSpy,
+}));
+
 describe('UserMessageCard', () => {
+  test('parses the referenced files once while the text stays the same', () => {
+    const content =
+      '<referenced-files>\n<file path="src/utils.ts" />\n</referenced-files>\nReview @src/utils.ts';
+    parseReferencedFilesSpy.mockClear();
+    const { rerender } = renderWithProviders(<UserMessageCard content={content} />);
+    expect(parseReferencedFilesSpy).toHaveBeenCalledTimes(1);
+
+    // A streamed event re-renders the card with the same text. A second parse
+    // returns a new file map, which re-renders the whole message body.
+    rerender(<UserMessageCard content={content} timestamp="2026-01-01T00:00:00.000Z" />);
+    expect(parseReferencedFilesSpy).toHaveBeenCalledTimes(1);
+  });
+
   test('renders plain message text in a card surface', () => {
     renderWithProviders(<UserMessageCard content="Fix the login bug" data-testid="msg-1" />);
 

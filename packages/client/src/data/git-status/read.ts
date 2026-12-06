@@ -1,7 +1,7 @@
 import type { DataLayer } from '../data-layer';
 import type { EntityStore } from '../entities';
 import { getDataLayer } from '../runtime';
-import type { GitStatusMaps, ProjectGitStatus } from './keys';
+import { gitStatusForThreadFromState, type GitStatusMaps, type ProjectGitStatus } from './keys';
 import { getGitStatusData } from './store';
 
 /** Imperative reads of git status, for event handlers and store actions. */
@@ -34,6 +34,14 @@ export function readGitStatusMaps(layer: DataLayer = getDataLayer()): GitStatusM
     statusByBranch: recordOf(data.statuses, (row) => withoutId(row)),
     threadToBranchKey: recordOf(data.threadKeys, (row) => row.branchKey),
   };
+}
+
+/** The status the lists show for `thread`, as of now (an event handler's read). */
+export function readGitStatusOfThread(
+  thread: Parameters<typeof gitStatusForThreadFromState>[1],
+  layer: DataLayer = getDataLayer(),
+) {
+  return gitStatusForThreadFromState(readGitStatusMaps(layer), thread);
 }
 
 export function readProjectGitStatus(

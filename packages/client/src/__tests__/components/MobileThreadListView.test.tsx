@@ -97,7 +97,7 @@ test('shows desktop metadata on mobile and updates the git state when git status
   expect(time).toBeVisible();
   expect(time?.textContent).toBeTruthy();
   expect(time?.className).not.toContain('hidden');
-  expect(ensureStatus).toHaveBeenCalledWith([threads[0]]);
+  expect(ensureStatus).toHaveBeenCalledWith([threads[0]], expect.anything());
 
   act(() =>
     seedGitStatus({

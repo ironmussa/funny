@@ -9,10 +9,8 @@ import { SearchBar } from '@/components/ui/search-bar';
 import { toast } from '@/components/ui/toast';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { VirtualThreadList } from '@/components/VirtualThreadList';
-import { useGitStatusMaps } from '@/data/git-status/hooks';
-import { statusBranchKeyForThread } from '@/data/git-status/keys';
+import { useGitStatuses } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import { api } from '@/lib/api';
 import { withCleanup } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
@@ -27,9 +25,8 @@ export function ArchivedThreadsSettings() {
   const projects = useProjects();
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
-  const { statusByBranch, threadToBranchKey } = useGitStatusMaps();
   const [threads, setThreads] = useState<Thread[]>([]);
-  useVisibleGitStatus(threads);
+  const gitStatusByThread = useGitStatuses(threads);
   const [total, setTotal] = useState(0);
   // The project + query of the last first-page fetch that settled. The first
   // page is loading whenever the current ones have not settled yet.
@@ -168,8 +165,7 @@ export function ArchivedThreadsSettings() {
             loadingMore={loadingMore}
             onEndReached={handleLoadMore}
             renderExtraBadges={(thread) => {
-              const gs: GitStatusInfo | undefined =
-                statusByBranch[statusBranchKeyForThread(thread, threadToBranchKey)];
+              const gs: GitStatusInfo | undefined = gitStatusByThread[thread.id];
               const project = projectMap[thread.projectId];
               return (
                 <ThreadPowerline

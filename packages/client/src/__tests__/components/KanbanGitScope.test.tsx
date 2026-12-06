@@ -9,9 +9,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { mockT } from '../helpers/mock-i18n';
 
 const scope = ((): { projectIds: string[] } => ({ projectIds: [] }))();
-mock.module('@/hooks/use-git-status-scope', () => ({
-  useGitStatusScope: (input: { projectIds: string[] }) => {
-    scope.projectIds = [...input.projectIds];
+mock.module('@/data/git-status/hooks', () => ({
+  useGitStatusMaps: (wholeProjects: string[]) => {
+    scope.projectIds = [...wholeProjects];
+    return { statusByBranch: {}, threadToBranchKey: {} };
   },
 }));
 mock.module('react-i18next', () => ({

@@ -1,6 +1,6 @@
 import { type ReactNode, createContext, useContext, useMemo } from 'react';
 
-import { useGitStatusForThread } from '@/data/git-status/hooks';
+import { useOpenThreadGitStatus } from '@/data/git-status/hooks';
 import type { ProjectGitStatus } from '@/data/git-status/keys';
 import type { usePRDetail } from '@/data/pull-requests/hooks';
 import type { useReviewState } from '@/hooks/use-review-state';
@@ -28,7 +28,7 @@ type ReviewPaneContextValue = ReturnType<typeof useReviewState> & {
   threadBranch: string | undefined;
   currentBranch: string | undefined;
   isAgentRunning: boolean;
-  gitStatus: NonNullable<ReturnType<typeof useGitStatusForThread>> | ProjectGitStatus | undefined;
+  gitStatus: NonNullable<ReturnType<typeof useOpenThreadGitStatus>> | ProjectGitStatus | undefined;
   prThreads: ReturnType<typeof usePRDetail>['threads'];
   unpushedCommitCount: number;
   remoteCheckProjectId: string | null;

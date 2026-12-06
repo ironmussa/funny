@@ -15,7 +15,6 @@ import { useLoadMoreServerThreads } from '@/components/all-threads/use-load-more
 import { useGitStatusMaps } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn, useProjectListTotals } from '@/data/threads/hooks';
-import { useGitStatusScope } from '@/hooks/use-git-status-scope';
 import { useThreadContentSearchState } from '@/hooks/use-thread-content-search';
 import { useThreadsByProject } from '@/lib/thread-selectors';
 import { useThreadStore } from '@/stores/thread-store';
@@ -83,8 +82,6 @@ function useThreadSearchSources() {
   const threadTotalByProject = useProjectListTotals();
   const loadMoreThreads = useThreadStore((s) => s.loadMoreThreads);
   const projects = useProjects();
-  // Filters and sorts by git state across every loaded thread.
-  useGitStatusScope({ all: true, projectIds: Object.keys(threadsByProject) });
   return { threadsByProject, threadTotalByProject, loadMoreThreads, projects };
 }
 
@@ -109,7 +106,8 @@ export function useThreadSearch({
 }: ThreadSearchInput) {
   const { threadsByProject, threadTotalByProject, loadMoreThreads, projects } =
     useThreadSearchSources();
-  const { statusByBranch, threadToBranchKey } = useGitStatusMaps();
+  // Filters and counts by git state across every loaded thread.
+  const { statusByBranch, threadToBranchKey } = useGitStatusMaps(Object.keys(threadsByProject));
 
   const filters = useAllThreadsFilters(searchParams, setSearchParams, viewMode, {
     id: scope.projectId,

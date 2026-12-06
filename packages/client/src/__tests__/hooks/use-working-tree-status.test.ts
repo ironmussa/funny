@@ -4,7 +4,7 @@ import { renderHook } from '@testing-library/react';
 
 import { useWorkingTreeStatus } from '@/hooks/use-working-tree-status';
 
-const { useGitStatusForThreadMock, fetchForThread, fetchProjectStatus, storeState } = (() => {
+const { useOpenThreadGitStatusMock, fetchForThread, fetchProjectStatus, storeState } = (() => {
   const statusByProject: Record<string, unknown> = {};
   const storeState = {
     statusByProject,
@@ -12,7 +12,7 @@ const { useGitStatusForThreadMock, fetchForThread, fetchProjectStatus, storeStat
     fetchProjectStatus: vi.fn(),
   };
   return {
-    useGitStatusForThreadMock: vi.fn(),
+    useOpenThreadGitStatusMock: vi.fn(),
     fetchForThread: storeState.fetchForThread,
     fetchProjectStatus: storeState.fetchProjectStatus,
     storeState,
@@ -20,7 +20,7 @@ const { useGitStatusForThreadMock, fetchForThread, fetchProjectStatus, storeStat
 })();
 
 mock.module('@/data/git-status/hooks', () => ({
-  useGitStatusForThread: useGitStatusForThreadMock,
+  useOpenThreadGitStatus: useOpenThreadGitStatusMock,
   useProjectGitStatus: (projectId: string | null | undefined) =>
     projectId ? storeState.statusByProject[projectId] : undefined,
 }));
@@ -32,12 +32,12 @@ mock.module('@/data/git-status/actions', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   storeState.statusByProject = {};
-  useGitStatusForThreadMock.mockReturnValue(undefined);
+  useOpenThreadGitStatusMock.mockReturnValue(undefined);
 });
 
 describe('useWorkingTreeStatus', () => {
   test('thread with line changes is dirty and triggers a thread fetch', () => {
-    useGitStatusForThreadMock.mockReturnValue({
+    useOpenThreadGitStatusMock.mockReturnValue({
       state: 'dirty',
       linesAdded: 3,
       linesDeleted: 0,

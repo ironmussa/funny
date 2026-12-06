@@ -1,26 +1,105 @@
-import type { GitStatusInfo } from '@funny/shared';
+import type { GitStatusInfo, Thread } from '@funny/shared';
 import { eq } from '@tanstack/db';
 import { useLiveQuery } from '@tanstack/react-db';
-import { useMemo } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 
 import { useDataLayer } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
 import { readThreadRow } from '../threads/read';
-import { branchKey, type GitStatusMaps, type ProjectGitStatus } from './keys';
+import { ensureStatusForThreads, fetchForProject } from './actions';
+import {
+  branchKey,
+  gitStatusForThreadFromState,
+  gitStatusSidebarFingerprint,
+  type GitStatusMaps,
+  type ProjectGitStatus,
+} from './keys';
 import { withoutId } from './read';
-import { getGitStatusData } from './store';
+import {
+  clearGitStatusScope,
+  getGitStatusData,
+  setGitStatusScope,
+  type GitStatusScope,
+} from './store';
 
-/** React reads of git status (live queries over the git-status collections). */
+/**
+ * React reads of git status (live queries over the git-status collections).
+ *
+ * A read of threads' statuses DECLARES those threads: the hook registers them
+ * as this view's scope, asks for the ones that have no status yet, and drops
+ * the registration on unmount. The bulk request of a project covers exactly
+ * what mounted views declared (`fetchForProject`), so a view cannot show a
+ * status nothing asked for, and nothing is asked that no view shows.
+ *
+ * - `useGitStatuses(threads)`: a list or a column, by thread id.
+ * - `useGitStatusForThread(thread)`: one row or card.
+ * - `useGitStatusMaps(wholeProjects)`: every status, for filters and counts;
+ *   names the projects it needs whole.
+ * - `useOpenThreadGitStatus(threadId)`: the open thread, whose own request the
+ *   thread view makes (`fetchForThread`); it declares nothing.
+ */
 
-/** Every status by branch key and the thread → branch key mapping, for list views. */
-export function useGitStatusMaps(): GitStatusMaps {
+/** Register `scopeKey` (the JSON entries of a scope) while mounted. */
+function useDeclaredScope(scopeKey: string): void {
+  const consumerId = useId();
+  useEffect(() => {
+    const scope: GitStatusScope = Object.fromEntries(JSON.parse(scopeKey));
+    setGitStatusScope(consumerId, scope);
+    // A view that needs a whole project asks for it: an earlier request may
+    // have covered only the rows another view shows.
+    for (const [projectId, entry] of Object.entries(scope)) {
+      if (entry === 'all') void fetchForProject(projectId);
+    }
+  }, [consumerId, scopeKey]);
+  useEffect(() => () => clearGitStatusScope(consumerId), [consumerId]);
+}
+
+/** Stable, content-based key of the threads a view shows: `[[projectId, ids], ...]` sorted. */
+function threadsScopeKey(threads: ReadonlyArray<{ id: string; projectId?: string | null }>) {
+  const byProject = new Map<string, string[]>();
+  for (const thread of threads) {
+    if (!thread.projectId) continue;
+    const ids = byProject.get(thread.projectId) ?? [];
+    ids.push(thread.id);
+    byProject.set(thread.projectId, ids);
+  }
+  return JSON.stringify(
+    [...byProject.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([projectId, ids]) => [projectId, ids.sort()]),
+  );
+}
+
+const NO_THREADS: Thread[] = [];
+
+/** Declare `threads` as shown by this view, and ask for the ones without a status. */
+function useDeclaredThreads(threads: readonly Thread[]): void {
+  const layer = useDataLayer();
+  // Registered before the request below is built, so it covers them.
+  useDeclaredScope(threadsScopeKey(threads));
+  useEffect(() => {
+    ensureStatusForThreads(threads, layer);
+  }, [threads, layer]);
+}
+
+/**
+ * Every status by branch key and the thread → branch key mapping, for views
+ * that filter or count by git state. `wholeProjects` are the projects whose
+ * every thread this view needs (none: it reads what other views asked for).
+ */
+export function useGitStatusMaps(wholeProjects: readonly string[]): GitStatusMaps {
+  useDeclaredScope(JSON.stringify([...wholeProjects].sort().map((id) => [id, 'all'])));
+  return useAllStatuses();
+}
+
+function useAllStatuses(): GitStatusMaps {
   const data = getGitStatusData(useDataLayer());
   const { data: statusRows } = useLiveQuery({
-    queryKey: liveQueryKey('git-status:useGitStatusMaps', data.statuses.collection),
+    queryKey: liveQueryKey('git-status:useAllStatuses', data.statuses.collection),
     query: (q) => q.from({ s: data.statuses.collection }),
   });
   const { data: keyRows } = useLiveQuery({
-    queryKey: liveQueryKey('git-status:useGitStatusMaps', data.threadKeys.collection),
+    queryKey: liveQueryKey('git-status:useAllStatuses', data.threadKeys.collection),
     query: (q) => q.from({ k: data.threadKeys.collection }),
   });
   const statusByBranch = useMemo(() => {
@@ -43,23 +122,72 @@ export function useGitStatusMaps(): GitStatusMaps {
 }
 
 /**
- * Git status of one thread: threadId → branch key (the server's mapping, else
- * computed from the thread row, so a sibling on the same branch shows cached
- * status before its own request) → status.
+ * The statuses of the threads a list or a column shows, by thread id. Pass
+ * `visible = false` while the view is hidden: it then asks for nothing.
  */
-export function useGitStatusForThread(threadId: string | undefined): GitStatusInfo | undefined {
+export function useGitStatuses(
+  threads: readonly Thread[],
+  visible = true,
+): Record<string, GitStatusInfo> {
+  useDeclaredThreads(visible ? threads : NO_THREADS);
+  // Branch keys computed from the rows, so a status shows before the server's
+  // thread → branch mapping (which needs a request per thread) is there.
+  const threadBranchKeys = useMemo(
+    () => new Map(threads.map((thread) => [thread.id, branchKey(thread)])),
+    [threads],
+  );
+  const maps = useAllStatuses();
+  // Fingerprint these threads and their statuses, so a change to an unrelated
+  // thread's status, or a new array of the same threads (a virtual list builds
+  // one per render), keeps the returned object stable.
+  const { fingerprint, statuses } = useMemo(() => {
+    let fp = '';
+    for (const [id, fallbackBk] of threadBranchKeys) {
+      const status = maps.statusByBranch[maps.threadToBranchKey[id] ?? fallbackBk];
+      fp += status ? `${gitStatusSidebarFingerprint(id, status)},` : `${id},`;
+    }
+    const result: Record<string, GitStatusInfo> = {};
+    for (const thread of threads) {
+      const status = gitStatusForThreadFromState(maps, thread);
+      if (status) result[thread.id] = status;
+    }
+    return { fingerprint: fp, statuses: result };
+  }, [maps, threads, threadBranchKeys]);
+
+  // Hand out a new object only when the fingerprint changes; otherwise callers
+  // keep the one they already have.
+  const [stable, setStable] = useState({ fingerprint, statuses });
+  if (stable.fingerprint === fingerprint) return stable.statuses;
+  setStable({ fingerprint, statuses });
+  return statuses;
+}
+
+/** The status of the thread one row or card shows. */
+export function useGitStatusForThread(thread: Thread | undefined): GitStatusInfo | undefined {
+  useDeclaredThreads(useMemo(() => (thread ? [thread] : NO_THREADS), [thread]));
+  return useOpenThreadGitStatus(thread?.id);
+}
+
+/**
+ * Git status of the open thread: threadId → branch key (the server's mapping,
+ * else computed from the thread row, so a sibling on the same branch shows
+ * cached status before its own request) → status. Read only: the thread view
+ * requests it (`fetchForThread`), since a sandbox thread's status is never
+ * part of its project's bulk request.
+ */
+export function useOpenThreadGitStatus(threadId: string | undefined): GitStatusInfo | undefined {
   const layer = useDataLayer();
   const data = getGitStatusData(layer);
   const tid = threadId ?? '';
   const { data: keyRows } = useLiveQuery({
-    queryKey: liveQueryKey('git-status:useGitStatusForThread', data.threadKeys.collection, tid),
+    queryKey: liveQueryKey('git-status:useOpenThreadGitStatus', data.threadKeys.collection, tid),
     query: (q) => q.from({ k: data.threadKeys.collection }).where(({ k }) => eq(k.id, tid)),
   });
   const mapped = keyRows?.[0]?.branchKey;
   const row = threadId ? readThreadRow(threadId, layer) : undefined;
   const bk = mapped ?? (row ? branchKey(row) : '');
   const { data: statusRows } = useLiveQuery({
-    queryKey: liveQueryKey('git-status:useGitStatusForThread', data.statuses.collection, bk),
+    queryKey: liveQueryKey('git-status:useOpenThreadGitStatus', data.statuses.collection, bk),
     query: (q) => q.from({ s: data.statuses.collection }).where(({ s }) => eq(s.id, bk)),
   });
   const status = statusRows?.[0];

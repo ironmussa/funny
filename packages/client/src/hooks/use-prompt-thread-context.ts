@@ -9,7 +9,7 @@ import {
 import { useMemo } from 'react';
 
 import { useContextUsage } from '@/data/context-usage/hooks';
-import { useGitStatusForThread } from '@/data/git-status/hooks';
+import { useOpenThreadGitStatus } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectThreadMode } from '@/data/runner/hooks';
 import type { ContextUsage } from '@/lib/context-usage-types';
@@ -199,7 +199,7 @@ export function usePromptActiveThread(
   // slash autocomplete alongside skills.
   const sdkSlashCommands =
     useThreadSelector((t) => t?.initInfo?.slashCommands) ?? EMPTY_SLASH_COMMANDS;
-  const activeThreadGitStatus = useGitStatusForThread(threadId);
+  const activeThreadGitStatus = useOpenThreadGitStatus(threadId);
   const contextUsage = useContextUsage(threadId);
   const activeThreadContextTokens =
     o.contextUsage?.cumulativeInputTokens ?? contextUsage?.cumulativeInputTokens ?? 0;

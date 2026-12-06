@@ -2,7 +2,7 @@ import type { GitStatusInfo } from '@funny/shared';
 import { useEffect } from 'react';
 
 import { fetchForThread, fetchProjectStatus } from '@/data/git-status/actions';
-import { useGitStatusForThread, useProjectGitStatus } from '@/data/git-status/hooks';
+import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
 import type { ProjectGitStatus } from '@/data/git-status/keys';
 
 export interface WorkingTreeStatus {
@@ -23,7 +23,7 @@ export function useWorkingTreeStatus(
   projectModeId: string | null,
   enabled: boolean,
 ): WorkingTreeStatus {
-  const threadStatus = useGitStatusForThread(effectiveThreadId);
+  const threadStatus = useOpenThreadGitStatus(effectiveThreadId);
   const projectStatus = useProjectGitStatus(effectiveThreadId ? null : projectModeId);
   const status = effectiveThreadId ? threadStatus : projectStatus;
 

@@ -14,7 +14,6 @@ import {
 import { useAllThreadsFilters } from '@/components/all-threads/use-all-threads-filters';
 import { useAutomationFilterOptions } from '@/components/all-threads/use-automation-filter-options';
 import { useGitStatusMaps } from '@/data/git-status/hooks';
-import { useGitStatusScope } from '@/hooks/use-git-status-scope';
 import { useThreadContentSearch } from '@/hooks/use-thread-content-search';
 
 interface KanbanFiltersInput {
@@ -40,7 +39,6 @@ export function useKanbanFilters({
 }: KanbanFiltersInput) {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { statusByBranch, threadToBranchKey } = useGitStatusMaps();
   const filters = useAllThreadsFilters(searchParams, setSearchParams, 'board', {
     id: projectId,
     set: setProjectId,
@@ -55,10 +53,9 @@ export function useKanbanFilters({
     () => (projectId ? [projectId] : [...new Set(threads.map((thread) => thread.projectId))]),
     [projectId, threads],
   );
-  useGitStatusScope({
-    all: true,
-    projectIds: gitFilter.size > 0 || gitMenuOpened ? wholeProjects : NO_PROJECTS,
-  });
+  const { statusByBranch, threadToBranchKey } = useGitStatusMaps(
+    gitFilter.size > 0 || gitMenuOpened ? wholeProjects : NO_PROJECTS,
+  );
   const contentMatches = useThreadContentSearch(search, projectId, caseSensitive);
 
   const projectNameById = useMemo(

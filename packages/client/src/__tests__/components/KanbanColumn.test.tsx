@@ -24,9 +24,10 @@ mock.module('@/components/kanban/KanbanCard', () => ({
 
 // The threads the column asked the git status of, as of its last render.
 const asked = ((): { ids: string[] } => ({ ids: [] }))();
-mock.module('@/hooks/use-git-status-scope', () => ({
-  useVisibleGitStatus: (shown: Thread[]) => {
+mock.module('@/data/git-status/hooks', () => ({
+  useGitStatuses: (shown: Thread[]) => {
     asked.ids = shown.map((thread) => thread.id);
+    return {};
   },
 }));
 
@@ -42,7 +43,6 @@ const baseProps = {
   projectId: 'project-1',
   projects: [],
   onAddThread: vi.fn(),
-  statusByThread: {},
 };
 
 /** Observers the load-more sentinel created; `scrollToEnd` reports it in view. */

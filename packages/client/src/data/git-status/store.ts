@@ -116,8 +116,8 @@ export function patchStatus(data: GitStatusData, bk: string, patch: Partial<GitS
 // ── Thread scope ─────────────────────────────────────────────
 // A project can hold thousands of threads while the sidebar shows a handful.
 // Views register which threads they render; the bulk fetch asks the runner for
-// just that union. A view that needs every thread (All threads, Kanban, archived
-// settings) registers 'all'. No registration for a project = no view shows its
+// just that union. A view that needs every thread (All threads, a board filtered
+// by git state) registers 'all'. Views register by reading: see `hooks.ts`. No registration for a project = no view shows its
 // threads, so nothing is requested: asking for the whole project then made the
 // runner compute every thread of every loaded project on each connect.
 export type GitStatusScope = Record<string, string[] | 'all'>;

@@ -1,6 +1,6 @@
 import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element';
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import type { Thread, ThreadStage, GitStatusInfo } from '@funny/shared';
+import type { Thread, ThreadStage } from '@funny/shared';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -9,8 +9,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { KanbanColumn } from '@/components/kanban/KanbanColumn';
 import { SlideUpPrompt } from '@/components/SlideUpPrompt';
 import { toast } from '@/components/ui/toast';
-import { useGitStatusMaps } from '@/data/git-status/hooks';
-import { branchKey as computeBranchKey } from '@/data/git-status/keys';
+import { readGitStatusOfThread } from '@/data/git-status/read';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectThreadMode } from '@/data/runner/hooks';
 import { groupThreadsByStage } from '@/data/threads/views';
@@ -70,12 +69,6 @@ export function KanbanView({
     newStage: ThreadStage;
     gitState: string;
   } | null>(null);
-  const { statusByBranch: _statusByBranch, threadToBranchKey: _threadToBranchKey } =
-    useGitStatusMaps();
-  // Resolve branch-keyed statuses to a threadId-keyed map for child components.
-  // Prefer server-provided threadToBranchKey mapping (stable across thread data
-  // refreshes) and fall back to client-side computation for threads not yet mapped.
-  const statusByThread = useKanbanGitStatuses(threads, _statusByBranch, _threadToBranchKey);
 
   // Highlight the card the user came from, then fade it out
   const [highlightThreadId, setHighlightThreadId] = useState<string | undefined>(
@@ -185,8 +178,9 @@ export function KanbanView({
 
       // Check if moving to "Done" with uncommitted changes
       if (newStage === 'done') {
-        const gitStatus = statusByThread[threadId];
         const thread = threads.find((t) => t.id === threadId);
+        // The dragged card is on screen, so its column asked for its status.
+        const gitStatus = thread && readGitStatusOfThread(thread);
 
         // Only warn for dirty (uncommitted) changes — unpushed commits are safe
         if (thread?.branch && gitStatus && gitStatus.state === 'dirty') {
@@ -213,7 +207,7 @@ export function KanbanView({
       const toLabel = t(stageConfig[newStage].labelKey);
       toast.success(t('toast.threadMoved', { title, from: fromLabel, to: toLabel }));
     },
-    [projectId, updateThreadStage, archiveThread, unarchiveThread, statusByThread, threads, t],
+    [projectId, updateThreadStage, archiveThread, unarchiveThread, threads, t],
   );
 
   useEffect(() => {
@@ -246,7 +240,6 @@ export function KanbanView({
             caseSensitive={caseSensitive}
             contentSnippets={contentSnippets}
             highlightThreadId={highlightThreadId}
-            statusByThread={statusByThread}
           />
         ))}
       </div>
@@ -286,22 +279,6 @@ export function KanbanView({
       />
     </>
   );
-}
-
-function useKanbanGitStatuses(
-  threads: Thread[],
-  _statusByBranch: Record<string, GitStatusInfo>,
-  _threadToBranchKey: Record<string, string>,
-) {
-  const statusByThread = useMemo(() => {
-    const result: Record<string, GitStatusInfo> = {};
-    for (const t of threads) {
-      const bk = _threadToBranchKey[t.id] || computeBranchKey(t);
-      if (_statusByBranch[bk]) result[t.id] = _statusByBranch[bk];
-    }
-    return result;
-  }, [threads, _statusByBranch, _threadToBranchKey]);
-  return statusByThread;
 }
 
 function moveThreadToStage(

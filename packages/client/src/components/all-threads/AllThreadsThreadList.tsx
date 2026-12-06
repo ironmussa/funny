@@ -19,9 +19,7 @@ import { normalize } from '@/components/ui/highlight-text';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ThreadListEmptyState } from '@/components/ui/thread-list-empty-state';
 import { ThreadListViewport } from '@/components/ui/thread-list-viewport';
-import { ensureStatusForThreads } from '@/data/git-status/actions';
-import { useGitStatusMaps } from '@/data/git-status/hooks';
-import { statusBranchKeyForThread } from '@/data/git-status/keys';
+import { useGitStatuses } from '@/data/git-status/hooks';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useSidebarActions } from '@/hooks/use-sidebar-actions';
@@ -78,7 +76,6 @@ export function AllThreadsThreadList({
   const [searchParams] = useSearchParams();
   const now = useMinuteTick();
   const activeThreadId = useActiveThreadId();
-  const { statusByBranch, threadToBranchKey } = useGitStatusMaps();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [highlightState, setHighlightState] = useState<{
     threadId: string | null;
@@ -184,9 +181,7 @@ export function AllThreadsThreadList({
     [threads, virtualItems],
   );
 
-  useEffect(() => {
-    ensureStatusForThreads(visibleThreads);
-  }, [visibleThreads]);
+  const gitStatusByThread = useGitStatuses(visibleThreads);
 
   useVirtualListPagination(virtualItems, threads.length, hasMore, loadingMore, onEndReached);
 
@@ -210,8 +205,7 @@ export function AllThreadsThreadList({
             const thread = threads[v.index];
             if (!thread) return null;
             const projectInfo = projectInfoById[thread.projectId];
-            const gitStatus: GitStatusInfo | undefined =
-              statusByBranch[statusBranchKeyForThread(thread, threadToBranchKey)];
+            const gitStatus: GitStatusInfo | undefined = gitStatusByThread[thread.id];
             const branch = resolveThreadBranch(thread);
             const isWorktree =
               thread.mode === 'worktree' && !!branch && thread.provider !== 'external';

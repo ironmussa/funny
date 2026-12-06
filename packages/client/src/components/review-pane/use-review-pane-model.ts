@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { resolveBasePath } from '@/components/review-pane/resolve-base-path';
 import { fetchForThread, fetchProjectStatus, fetchForProject } from '@/data/git-status/actions';
-import { useGitStatusForThread, useProjectGitStatus } from '@/data/git-status/hooks';
+import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
 import { useProjectCurrentBranch, useProjects } from '@/data/projects/hooks';
 import { usePRDetail } from '@/data/pull-requests/hooks';
 import { useReviewState } from '@/hooks/use-review-state';
@@ -164,7 +164,7 @@ function useReviewGitStatus(
   projectModeId: string | null,
   localThreadProjectId: string | null,
 ) {
-  const threadGitStatus = useGitStatusForThread(effectiveThreadId);
+  const threadGitStatus = useOpenThreadGitStatus(effectiveThreadId);
   const projectGitStatus = useProjectGitStatus(projectModeId ?? localThreadProjectId);
   return threadGitStatus ?? projectGitStatus;
 }

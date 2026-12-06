@@ -2,7 +2,7 @@ import { useMachine } from '@xstate/react';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { fromPromise } from 'xstate';
 
-import { useGitStatusForThread, useProjectGitStatus } from '@/data/git-status/hooks';
+import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { gitHistoryFingerprint } from '@/lib/git-history-fingerprint';
 import { subscribeGitHistoryChanged } from '@/lib/git-history-invalidation';
@@ -62,7 +62,7 @@ export function useGitHistoryAutoRefresh<Loaded>({
 }: GitHistoryAutoRefreshOptions<Loaded>): () => void {
   const contextKey = rawContextKey ?? '';
   const visible = !!rawVisible && enabled;
-  const threadStatus = useGitStatusForThread(effectiveThreadId);
+  const threadStatus = useOpenThreadGitStatus(effectiveThreadId);
   const projectStatus = useProjectGitStatus(effectiveThreadId ? null : projectModeId);
   const fingerprint = gitHistoryFingerprint(effectiveThreadId ? threadStatus : projectStatus);
 

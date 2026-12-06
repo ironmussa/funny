@@ -7,7 +7,6 @@ import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { VirtualThreadList } from '@/components/VirtualThreadList';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import { useThreadsForProject } from '@/lib/thread-selectors';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -32,7 +31,6 @@ export function ThreadListView({
   const projects = useProjects();
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   const threads = useThreadsForProject(projectId);
-  useVisibleGitStatus(threads);
 
   const project = projects.find((p) => p.id === projectId);
 
@@ -111,7 +109,7 @@ function MobileThreadItem({
   project?: Project;
   onSelectThread: (threadId: string) => void;
 }) {
-  const gitStatus = useGitStatusForThread(thread.id);
+  const gitStatus = useGitStatusForThread(thread);
   const pinThread = useThreadStore((s) => s.pinThread);
 
   return (

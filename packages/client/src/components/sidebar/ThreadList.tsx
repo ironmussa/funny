@@ -3,14 +3,13 @@ import { useMemo, useCallback, useRef, useLayoutEffect, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import { useGitStatuses } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
 import { ACTIVITY_LIMIT, selectActivityThreads } from '@/data/threads/views';
-import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
-import { useSidebarGitStatuses } from '@/hooks/use-sidebar-git-statuses';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { scopedViewPath } from '@/lib/project-scope';
 import { isThreadRunning, threadListTime } from '@/lib/thread-utils';
@@ -91,9 +90,7 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
     return { threads: enriched, totalCount: activity.totalCount };
   }, [loadedThreads, projects, sort, _t]);
 
-  const gitStatusByThread = useSidebarGitStatuses(threads);
-
-  useVisibleGitStatus(threads);
+  const gitStatusByThread = useGitStatuses(threads);
 
   // Keep a ref to threads so handleSelect always reads the latest list.
   const threadsRef = useRef(threads);

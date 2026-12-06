@@ -1,6 +1,6 @@
 import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element';
 import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import type { GitStatusInfo, Project, Thread, ThreadStage } from '@funny/shared';
+import type { Project, Thread, ThreadStage } from '@funny/shared';
 import {
   type ComponentProps,
   type ComponentType,
@@ -13,7 +13,7 @@ import {
 
 import { KanbanColumnSurface } from '@/components/kanban/KanbanColumnHeader';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
-import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
+import { useGitStatuses } from '@/data/git-status/hooks';
 
 import { KanbanCard } from './KanbanCard';
 
@@ -31,7 +31,6 @@ interface Props {
   cardComponent?: ComponentType<ComponentProps<typeof KanbanCard> & { caseSensitive?: boolean }>;
   contentSnippets?: Map<string, string>;
   highlightThreadId?: string;
-  statusByThread: Record<string, GitStatusInfo>;
 }
 
 export const KanbanColumn = memo(function KanbanColumn({
@@ -48,7 +47,6 @@ export const KanbanColumn = memo(function KanbanColumn({
   cardComponent: Card = KanbanCard,
   contentSnippets,
   highlightThreadId,
-  statusByThread,
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -85,7 +83,7 @@ export const KanbanColumn = memo(function KanbanColumn({
 
   const visibleThreads = useMemo(() => threads.slice(0, visibleCount), [threads, visibleCount]);
   // Only the cards on screen: a board of every project used to ask each one whole.
-  useVisibleGitStatus(visibleThreads);
+  const statusByThread = useGitStatuses(visibleThreads);
   const hasMore = threads.length > visibleCount;
 
   return (

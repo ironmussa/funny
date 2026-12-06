@@ -245,6 +245,23 @@ describe('FrozenMessageList', () => {
     });
   });
 
+  test('in a grid column a sticky user row has no paint layer of its own', () => {
+    // The layer avoids a ghost beside rows the browser skips offscreen. A grid
+    // column skips none, and one layer per user message of every column cost
+    // GPU memory for nothing.
+    const { container } = render(
+      <OffscreenRowSkippingContext.Provider value={false}>
+        <Harness handleRef={createRef()} />
+      </OffscreenRowSkippingContext.Provider>,
+    );
+    const userRows = container.querySelectorAll('[data-section-msg-id]');
+    expect(userRows.length).toBeGreaterThan(0);
+    userRows.forEach((row) => {
+      expect(row).toHaveClass('sticky', 'top-0', 'bg-background');
+      expect(row.className).not.toContain('translateZ');
+    });
+  });
+
   test('expandToItem scrolls to a loaded row (§6.6)', () => {
     const handleRef = createRef<MemoizedMessageListHandle>();
     const { container } = render(<Harness handleRef={handleRef} />);

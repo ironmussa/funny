@@ -122,6 +122,8 @@ const FrozenRow = memo(
     // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
     // ghost of the stuck header when neighboring content-visibility rows
     // repaint during scroll. Other rows skip offscreen paint natively.
+    // Where no row is skipped (the grid) there is no ghost to avoid, and a layer
+    // per user message of every column only cost GPU memory (~65 MB for 73 rows).
     const offscreenSkipping = useContext(OffscreenRowSkippingContext);
     const skipsOffscreenPaint = offscreenSkipping && !userRow && !pullsIntoRowGap(row);
     const rowStyle: CSSProperties | undefined = skipsOffscreenPaint
@@ -136,7 +138,9 @@ const FrozenRow = memo(
         // through the transparent padding around the card.
         className={
           userRow
-            ? 'bg-background sticky top-0 z-20 [transform:translateZ(0)] [overflow-anchor:auto]'
+            ? offscreenSkipping
+              ? 'bg-background sticky top-0 z-20 [transform:translateZ(0)] [overflow-anchor:auto]'
+              : 'bg-background sticky top-0 z-20 [overflow-anchor:auto]'
             : skipsOffscreenPaint
               ? '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
               : '[overflow-anchor:auto]'
@@ -395,7 +399,11 @@ export const FrozenMessageList = memo(function FrozenMessageList({
             <div
               data-testid="frozen-last-user-context"
               data-section-msg-id={detachedLastUserItem.msg.id}
-              className="bg-background sticky top-0 z-30 [transform:translateZ(0)] [overflow-anchor:auto]"
+              className={
+                usesEstimates
+                  ? 'bg-background sticky top-0 z-30 [transform:translateZ(0)] [overflow-anchor:auto]'
+                  : 'bg-background sticky top-0 z-30 [overflow-anchor:auto]'
+              }
             >
               <UserMessageRenderer
                 item={detachedLastUserItem}

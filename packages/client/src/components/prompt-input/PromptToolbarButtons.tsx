@@ -1,7 +1,8 @@
-import { ArrowUp, Inbox, Loader2, Mic, MicOff, Square } from 'lucide-react';
+import { ArrowUp, Inbox, Mic, MicOff, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -44,7 +45,7 @@ interface DictationButtonProps {
 }
 
 function DictationIcon({ isRecording, isTranscribing }: DictationButtonProps) {
-  if (isTranscribing) return <Loader2 className="icon-sm animate-spin" />;
+  if (isTranscribing) return <Spinner size="sm" />;
   if (isRecording) return <MicOff className="icon-sm" />;
   return <Mic className="icon-sm" />;
 }
@@ -117,7 +118,7 @@ export function SendOrStopButton({
       tabIndex={-1}
       aria-label={queueLabel ? t('prompt.queueMessage') : t('prompt.send', 'Send message')}
     >
-      {loading ? <Loader2 className="icon-sm animate-spin" /> : <ArrowUp className="icon-sm" />}
+      {loading ? <Spinner size="sm" /> : <ArrowUp className="icon-sm" />}
     </Button>
   );
 }

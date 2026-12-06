@@ -1,17 +1,10 @@
 import type { WSTestActionData } from '@funny/shared';
-import {
-  Check,
-  CircleIcon,
-  Loader2,
-  MousePointerClick,
-  Navigation,
-  PenLine,
-  X,
-} from 'lucide-react';
+import { Check, CircleIcon, MousePointerClick, Navigation, PenLine, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -32,7 +25,7 @@ function ActionIcon({ action }: { action: WSTestActionData }) {
     return action.endTime ? (
       <Check className={cn(cls, 'text-status-success')} />
     ) : (
-      <Loader2 className={cn(cls, 'animate-spin text-muted-foreground')} />
+      <Spinner size="3.5" tone="muted" />
     );
   }
 
@@ -56,7 +49,7 @@ function ActionIcon({ action }: { action: WSTestActionData }) {
   return action.endTime ? (
     <CircleIcon className={cn(cls, 'text-muted-foreground')} />
   ) : (
-    <Loader2 className={cn(cls, 'animate-spin text-muted-foreground')} />
+    <Spinner size="3.5" tone="muted" />
   );
 }
 

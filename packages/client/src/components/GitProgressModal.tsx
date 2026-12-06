@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Loader2, Minus, X, ExternalLink } from 'lucide-react';
+import { ArrowRight, Check, Minus, X, ExternalLink } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import type { GitProgressStep, GitProgressSubItem } from '@/lib/git-progress-types';
 import { cn } from '@/lib/utils';
@@ -216,9 +217,7 @@ export function GitProgressModal({
                   {step.status === 'completed' && (
                     <Check className="icon-base text-status-success" />
                   )}
-                  {step.status === 'running' && (
-                    <Loader2 className="icon-base text-primary animate-spin" />
-                  )}
+                  {step.status === 'running' && <Spinner size="base" tone="primary" />}
                   {step.status === 'failed' && <X className="icon-base text-destructive" />}
                 </div>
                 <div className="min-w-0 flex-1">

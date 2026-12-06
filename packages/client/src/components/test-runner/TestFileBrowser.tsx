@@ -5,7 +5,6 @@ import {
   FolderOpen,
   Play,
   Square,
-  Loader2,
   Check,
   X,
   CircleIcon,
@@ -27,6 +26,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { openFileInExternalEditor, getEditorLabel } from '@/lib/editor-utils';
@@ -69,7 +69,7 @@ function buildTree(files: TestFile[]): TreeNode[] {
 function StatusDot({ status }: { status: TestFileStatus | undefined }) {
   switch (status) {
     case 'running':
-      return <Loader2 className="icon-xs text-status-info animate-spin" />;
+      return <Spinner size="xs" tone="info" />;
     case 'passed':
       return <Check className="icon-xs text-status-success" />;
     case 'failed':
@@ -522,7 +522,7 @@ function TreeItem({
             className="text-muted-foreground flex h-6 items-center gap-2 pl-[var(--test-tree-indent)] text-xs"
             style={{ '--test-tree-indent': `${8 + (depth + 1) * INDENT_PX}px` }}
           >
-            <Loader2 className="icon-xs animate-spin" />
+            <Spinner size="xs" />
             Discovering tests…
           </div>
         ) : suites && suites.length > 0 ? (

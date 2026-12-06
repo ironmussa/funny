@@ -1,9 +1,10 @@
 import type { StartupCommand } from '@funny/shared';
-import { Play, Pencil, Trash2, Square, Loader2 } from 'lucide-react';
+import { Play, Pencil, Trash2, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { CommandHighlight } from '@/components/CommandHighlight';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { sendTerminalRealtime } from '@/hooks/use-ws';
 import { useTerminalStore } from '@/stores/terminal-store';
@@ -36,7 +37,7 @@ export function StartupCommandRow({
     <div className="settings-item-card group flex items-center justify-between gap-3">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          {isRunning && <Loader2 className="icon-sm text-status-success shrink-0 animate-spin" />}
+          {isRunning && <Spinner size="sm" tone="success" />}
           <span className="truncate text-sm font-medium">{cmd.label}</span>
         </div>
         <CommandHighlight command={cmd.command} />

@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -10,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
 
 interface SaveBacklogDialogProps {
   open: boolean;
@@ -44,7 +44,7 @@ export function SaveBacklogDialog({
             onClick={onSave}
             disabled={loading}
           >
-            {loading && <Loader2 className="icon-sm mr-1.5 animate-spin" />}
+            {loading && <Spinner size="sm" className="mr-1.5" />}
             {t('saveBacklog.save')}
           </Button>
           <Button

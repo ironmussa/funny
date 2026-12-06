@@ -1,5 +1,5 @@
 import type { GitHubPR } from '@funny/shared';
-import { ChevronDown, ExternalLink, GitMerge, Loader2 } from 'lucide-react';
+import { ChevronDown, ExternalLink, GitMerge } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
@@ -17,6 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import { timeAgo } from './pr-card-helpers';
@@ -125,11 +126,7 @@ export function PRCardSummary({
               disabled={merging}
               data-testid={`pinned-pr-merge-${pr.number}`}
             >
-              {merging ? (
-                <Loader2 className="icon-xs animate-spin" />
-              ) : (
-                <GitMerge className="icon-xs" />
-              )}
+              {merging ? <Spinner size="xs" /> : <GitMerge className="icon-xs" />}
               {t('review.pullRequests.merge', 'Merge')}
               <ChevronDown className="icon-xs" />
             </Button>

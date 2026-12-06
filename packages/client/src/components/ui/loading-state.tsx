@@ -1,8 +1,7 @@
-import { Loader2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { Spinner } from '@/components/ui/spinner';
 import {
-  STATE_ICON_CLASS,
   STATE_PADDING,
   STATE_SURFACE,
   STATE_TEXT_CLASS,
@@ -60,7 +59,7 @@ export function LoadingState({
         className,
       )}
     >
-      <Loader2 className={cn(STATE_ICON_CLASS, 'animate-spin text-muted-foreground/70')} />
+      <Spinner size="6" tone="subtle" />
       {label != null && label !== '' && (
         <p className={cn(STATE_TEXT_CLASS, 'text-muted-foreground')}>{label}</p>
       )}

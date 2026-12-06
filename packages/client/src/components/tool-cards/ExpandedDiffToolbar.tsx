@@ -5,7 +5,6 @@ import {
   Columns3,
   Copy,
   FileText,
-  Loader2,
   MessageSquare,
   RectangleVertical,
   Search,
@@ -18,6 +17,7 @@ import { PreviewModeToggle } from '@/components/PreviewModeToggle';
 import { MessageContent } from '@/components/thread/MessageContent';
 import { Button } from '@/components/ui/button';
 import { SearchBar } from '@/components/ui/search-bar';
+import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -169,11 +169,7 @@ function DiffToolbarToggles({
         tooltip={showFullFile ? 'Show changes only' : 'Show full file'}
         testId={`${testIdPrefix}-toggle-full-file`}
       >
-        {fullFileBusy ? (
-          <Loader2 className="icon-base animate-spin" />
-        ) : (
-          <FileText className="icon-base" />
-        )}
+        {fullFileBusy ? <Spinner size="base" /> : <FileText className="icon-base" />}
       </ToolbarToggleButton>
       <ToolbarToggleButton
         active={showSearch}
@@ -306,7 +302,7 @@ export function DiffHeaderControls({
 }
 
 function CopyIcon({ loading, copied }: { loading: boolean; copied: boolean }) {
-  if (loading) return <Loader2 className="icon-base animate-spin" />;
+  if (loading) return <Spinner size="base" />;
   if (copied) return <Check className="icon-base copy-feedback-icon text-status-success" />;
   return <Copy className="icon-base copy-feedback-icon" />;
 }

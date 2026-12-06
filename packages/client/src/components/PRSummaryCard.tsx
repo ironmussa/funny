@@ -1,12 +1,14 @@
 import type { CICheck } from '@funny/shared';
-import { Check, CircleIcon, Clock, Loader2, X } from 'lucide-react';
+import { Check, CircleIcon, Clock, X } from 'lucide-react';
+
+import { Spinner } from '@/components/ui/spinner';
 
 export { MergeStatus, ReviewDecisionBadge } from '@/components/pull-requests/PRStatusBadges';
 
 /** Status icon of a check, workflow run, job or step (anything with a status and conclusion). */
 export function CheckIcon({ check }: { check: Pick<CICheck, 'status' | 'conclusion'> }) {
   if (check.status !== 'completed') {
-    return <Loader2 className="icon-sm text-status-pending shrink-0 animate-spin" />;
+    return <Spinner size="sm" tone="pending" />;
   }
   switch (check.conclusion) {
     case 'success':

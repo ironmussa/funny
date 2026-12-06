@@ -1,6 +1,7 @@
-import { Code2, ExternalLink, FileText, FolderOpen, Loader2, X, Zap } from 'lucide-react';
+import { Code2, ExternalLink, FileText, FolderOpen, X, Zap } from 'lucide-react';
 import type { ComponentType, MouseEvent, ReactNode } from 'react';
 
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -269,7 +270,7 @@ export function AttachmentChip({
       )}
     >
       {loading ? (
-        <Loader2 className="icon-xs shrink-0 animate-spin opacity-70" />
+        <Spinner size="xs" tone="dimmed" />
       ) : (
         <FileText className="icon-xs shrink-0 opacity-70" />
       )}

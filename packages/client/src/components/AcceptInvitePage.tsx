@@ -1,11 +1,12 @@
 import type { SafeUser } from '@funny/shared';
 import { errorMessage as caughtMessage } from '@funny/shared/errors';
-import { Loader2, UserPlus } from 'lucide-react';
+import { UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
+import { Spinner } from '@/components/ui/spinner';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { api } from '@/lib/api';
 import { authClient } from '@/lib/auth-client';
@@ -287,7 +288,7 @@ export function AcceptInvitePage({ token }: Props) {
                 disabled={formLoading || !username || !password}
                 data-testid="invite-submit"
               >
-                {formLoading ? <Loader2 className="icon-base mr-2 animate-spin" /> : null}
+                {formLoading ? <Spinner size="base" className="mr-2" /> : null}
                 {isLoginMode ? 'Sign In & Join' : 'Create Account & Join'}
               </Button>
             </form>

@@ -1,5 +1,5 @@
 import type { TestFailure, TestProgress, TestProgressSuite } from '@funny/shared/test-progress';
-import { Loader2, Timer, X } from 'lucide-react';
+import { Timer, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,6 +15,7 @@ import {
 import { TestFileList } from '@/components/progress/TestFileList';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
+import { Spinner } from '@/components/ui/spinner';
 import { useTestProgress } from '@/hooks/use-test-progress';
 import { summarizeTestProgress, type SlowItem } from '@/lib/test-progress-summary';
 import { cn } from '@/lib/utils';
@@ -119,7 +120,7 @@ function SlowList({ items, t }: { items: SlowItem[]; t: T }) {
             data-running={item.running}
           >
             {item.running ? (
-              <Loader2 className="text-primary size-3 shrink-0 animate-spin" aria-hidden />
+              <Spinner size="3" tone="primary" aria-hidden />
             ) : (
               <span className="text-muted-foreground w-3 shrink-0 text-center">
                 {item.kind === 'file' ? '▤' : '·'}

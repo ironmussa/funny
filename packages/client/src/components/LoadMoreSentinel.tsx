@@ -1,6 +1,6 @@
-import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 /** Start the next page this far before the end of the list comes into view. */
@@ -70,7 +70,7 @@ export function LoadMoreSentinel({
       aria-busy={loading}
     >
       <div className="flex min-h-4 items-center justify-center">
-        {loading ? <Loader2 className="icon-sm text-muted-foreground animate-spin" /> : null}
+        {loading ? <Spinner size="sm" tone="muted" /> : null}
       </div>
     </div>
   );

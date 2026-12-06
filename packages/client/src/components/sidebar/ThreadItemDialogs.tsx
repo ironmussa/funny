@@ -1,5 +1,4 @@
 import type { Thread } from '@funny/shared';
-import { Loader2 } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { api } from '@/lib/api';
 import { toastError } from '@/lib/toast-error';
 import { whilePending } from '@/lib/while-pending';
@@ -164,7 +164,7 @@ export function CreateBranchDialog({
             disabled={!hasName || loading}
             data-testid={`thread-create-branch-confirm-${thread.id}`}
           >
-            {loading ? <Loader2 className="icon-sm animate-spin" /> : t('common.create', 'Create')}
+            {loading ? <Spinner size="sm" /> : t('common.create', 'Create')}
           </Button>
         </DialogFooter>
       </DialogContent>

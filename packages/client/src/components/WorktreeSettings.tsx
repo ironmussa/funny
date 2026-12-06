@@ -3,7 +3,6 @@ import { includesSearchText } from '@funny/shared/lib/text-search';
 import {
   Trash2,
   Plus,
-  Loader2,
   AlertCircle,
   GitBranch,
   GitFork,
@@ -27,6 +26,7 @@ import { HighlightText } from '@/components/ui/highlight-text';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
@@ -497,11 +497,7 @@ function WorktreeCreateForm({
         disabled={!branchName.trim() || creating}
         className="w-full"
       >
-        {creating ? (
-          <Loader2 className="icon-xs mr-1 animate-spin" />
-        ) : (
-          <Plus className="icon-xs mr-1" />
-        )}
+        {creating ? <Spinner size="xs" className="mr-1" /> : <Plus className="icon-xs mr-1" />}
         {creating ? t('worktreeSettings.creating') : t('worktreeSettings.createWorktree')}
       </Button>
     </div>
@@ -798,7 +794,7 @@ export function WorktreeSettings({
           className="shrink-0"
           data-testid="worktree-settings-refresh"
         >
-          <RefreshCw className={cn('icon-base', loading && 'animate-spin')} />
+          <Spinner icon={RefreshCw} size="base" spinning={loading} />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{t('worktreeSettings.refresh')}</TooltipContent>

@@ -1,5 +1,5 @@
 import { SiGithub } from '@icons-pack/react-simple-icons';
-import { Link2, Loader2 } from 'lucide-react';
+import { Link2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
@@ -278,7 +279,7 @@ export function PublishRepoDialog({
               disabled={publishing || !repoName.trim()}
               data-testid="publish-repo-submit"
             >
-              {publishing && <Loader2 className="icon-base mr-2 animate-spin" />}
+              {publishing && <Spinner size="base" className="mr-2" />}
               Publish repository
             </Button>
           ) : (
@@ -287,7 +288,7 @@ export function PublishRepoDialog({
               disabled={savingRemote || !remoteValid}
               data-testid="publish-remote-submit"
             >
-              {savingRemote && <Loader2 className="icon-base mr-2 animate-spin" />}
+              {savingRemote && <Spinner size="base" className="mr-2" />}
               Save remote
             </Button>
           )}

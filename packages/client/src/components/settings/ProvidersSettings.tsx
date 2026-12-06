@@ -1,10 +1,3 @@
-/**
- * ProvidersSettings — manage runner-installed (external) ACP providers
- * (provider-install-ui). Providers are runner-owned: install copies a manifest
- * into the user's runner `<DATA_DIR>/extensions` and registers it live; remove
- * de-registers it. The spawn command is disclosed on install. Per-user-runner —
- * each user manages their own runner's providers.
- */
 import { ACP_MANIFESTS, GATEABLE_ACP_PROVIDER_IDS } from '@funny/shared/provider-manifests';
 import { AlertTriangle, Cpu, Package, RefreshCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -13,6 +6,14 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
+/**
+ * ProvidersSettings — manage runner-installed (external) ACP providers
+ * (provider-install-ui). Providers are runner-owned: install copies a manifest
+ * into the user's runner `<DATA_DIR>/extensions` and registers it live; remove
+ * de-registers it. The spawn command is disclosed on install. Per-user-runner —
+ * each user manages their own runner's providers.
+ */
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/toast';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
@@ -178,7 +179,7 @@ export function ProvidersSettings() {
           onClick={() => void refresh()}
           data-testid="providers-refresh"
         >
-          <RefreshCw className={loading ? 'icon-base animate-spin' : 'icon-base'} />
+          <Spinner icon={RefreshCw} size="base" spinning={loading} />
         </TooltipIconButton>
       </div>
       <p className="text-muted-foreground px-1 pb-2 text-sm">

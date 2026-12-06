@@ -2,6 +2,7 @@ import { Check, CircleIcon, Loader2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 // Pieces shared by the live progress widgets (test-progress, task-progress).
@@ -26,12 +27,15 @@ const STATUS_ICON: Record<ProgressStatus, typeof CircleIcon> = {
 
 export function StatusIcon({ status, className }: { status: ProgressStatus; className?: string }) {
   const Glyph = STATUS_ICON[status];
+  if (status === 'running') {
+    // oxlint-disable-next-line shadcn/require-static-classes -- the caller's layout classes
+    return <Spinner size="3.5" tone="primary" className={className} aria-hidden />;
+  }
   return (
     <Glyph
       className={cn(
         'size-3.5 shrink-0',
         status === 'queued' && 'text-muted-foreground',
-        status === 'running' && 'animate-spin text-primary',
         status === 'passed' && TONE.passed,
         status === 'failed' && TONE.failed,
         className,
@@ -73,7 +77,7 @@ export function runElapsed(
 export function ProgressLoading({ label, testId }: { label: string; testId: string }) {
   return (
     <div className="text-muted-foreground flex items-center gap-2 text-xs" data-testid={testId}>
-      <Loader2 className="text-muted-foreground/70 size-3.5 shrink-0 animate-spin" aria-hidden />
+      <Spinner size="3.5" tone="subtle" aria-hidden />
       {label}
     </div>
   );

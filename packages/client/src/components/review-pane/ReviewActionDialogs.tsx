@@ -1,4 +1,4 @@
-import { GitMerge, GitPullRequest, Loader2 } from 'lucide-react';
+import { GitMerge, GitPullRequest } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 
 interface CreatePRDialogProps {
   prDialog: { title: string; body: string } | null;
@@ -97,7 +98,7 @@ export function CreatePRDialog({
             data-testid="review-pr-create"
           >
             {prInProgress ? (
-              <Loader2 className="icon-sm mr-1.5 animate-spin" />
+              <Spinner size="sm" className="mr-1.5" />
             ) : (
               <GitPullRequest className="icon-sm mr-1.5" />
             )}
@@ -206,7 +207,7 @@ export function MergeBranchDialog({
             data-testid="review-merge-confirm"
           >
             {mergeInProgress ? (
-              <Loader2 className="icon-sm mr-1.5 animate-spin" />
+              <Spinner size="sm" className="mr-1.5" />
             ) : (
               <GitMerge className="icon-sm mr-1.5" />
             )}

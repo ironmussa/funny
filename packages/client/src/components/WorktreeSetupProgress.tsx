@@ -9,6 +9,7 @@ import {
   useTotalFromSteps,
 } from '@/components/GitProgressModal';
 import { LoadingState } from '@/components/ui/loading-state';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 interface WorktreeSetupProgressProps {
@@ -18,7 +19,7 @@ interface WorktreeSetupProgressProps {
 const STEP_STYLE = {
   running: {
     Icon: Loader2,
-    icon: 'text-primary size-6 animate-spin',
+    icon: 'text-primary size-6',
     label: 'text-foreground',
     dot: 'bg-primary',
   },
@@ -79,7 +80,11 @@ export function WorktreeSetupProgress({ steps }: WorktreeSetupProgressProps) {
           >
             {/* Icon */}
             <div className="shrink-0">
-              <StepIcon className={style.icon} />
+              {focalStep.status === 'running' ? (
+                <Spinner size="6" tone="primary" />
+              ) : (
+                <StepIcon className={style.icon} />
+              )}
             </div>
 
             {/* Label */}

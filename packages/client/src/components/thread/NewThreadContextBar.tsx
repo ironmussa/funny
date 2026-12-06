@@ -1,12 +1,13 @@
 import type { Project } from '@funny/shared';
 import { SiGithub } from '@icons-pack/react-simple-icons';
-import { FolderOpen, GitBranch, GitFork, Globe, Loader2 } from 'lucide-react';
+import { FolderOpen, GitBranch, GitFork, Globe } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PowerlineBar, type PowerlineSegmentData } from '@/components/ui/powerline-bar';
 import { colorFromName, darkenHex } from '@/components/ui/project-chip';
+import { Spinner } from '@/components/ui/spinner';
 import { useProjects } from '@/data/projects/hooks';
 import { useBranchSwitch } from '@/hooks/use-branch-switch';
 import { api } from '@/lib/api';
@@ -202,7 +203,8 @@ function repositorySegment(remoteUrl: string, baseColor: string): PowerlineSegme
 }
 
 function LoadingBranchIcon({ className }: { className?: string }) {
-  return <Loader2 className={`${className ?? ''} animate-spin`} />;
+  // oxlint-disable-next-line shadcn/require-static-classes -- the segment sizes its icon
+  return <Spinner size="none" className={className} />;
 }
 
 function useProjectRemoteUrl(projectId?: string) {

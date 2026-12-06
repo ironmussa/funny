@@ -1,17 +1,9 @@
-import {
-  ArrowDown,
-  ArrowUp,
-  CaseSensitive,
-  Loader2,
-  Regex,
-  Search,
-  WholeWord,
-  X,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, CaseSensitive, Regex, Search, WholeWord, X } from 'lucide-react';
 import { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -191,7 +183,7 @@ export function SearchBar({
         data-testid={`${testIdPrefix}-input`}
       />
       <span aria-hidden={!loading} className="flex size-3.5 shrink-0 items-center justify-center">
-        {loading && <Loader2 className="text-muted-foreground icon-sm animate-spin" />}
+        {loading && <Spinner size="sm" tone="muted" />}
       </span>
       <span
         className="text-muted-foreground min-w-10 shrink-0 text-center text-xs tabular-nums"

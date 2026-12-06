@@ -1,10 +1,11 @@
 import type { McpServer } from '@funny/shared';
-import { Loader2, Plug, ShieldAlert } from 'lucide-react';
+import { Plug, ShieldAlert } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { buildPath } from '@/lib/url';
@@ -126,7 +127,7 @@ export function AvailableMcpServers({
         <span>{t('newThread.availableMcp')}</span>
       </Link>
       {loading ? (
-        <Loader2 className="icon-xs animate-spin" data-testid="available-mcp-loading" />
+        <Spinner size="xs" data-testid="available-mcp-loading" />
       ) : visibleServers.length === 0 ? (
         <span className="text-muted-foreground/60" data-testid="available-mcp-empty">
           {t('newThread.noMcpServers')}

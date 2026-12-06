@@ -1,3 +1,10 @@
+import { AlertTriangle, Package, Puzzle, RefreshCw, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
+import { LoadingState } from '@/components/ui/loading-state';
 /**
  * ExtensionsSettings — manage installed client extensions (visualizer plugins).
  *
@@ -7,13 +14,7 @@
  * unload on the next page reload. Install/remove are admin-only (they mutate
  * server-global, every-user state) — non-admins see a read-only list.
  */
-import { AlertTriangle, Package, Puzzle, RefreshCw, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-
-import { Button } from '@/components/ui/button';
-import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/input';
-import { LoadingState } from '@/components/ui/loading-state';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { api } from '@/lib/api';
@@ -100,7 +101,7 @@ export function ExtensionsSettings() {
           onClick={() => void refresh()}
           data-testid="extensions-refresh"
         >
-          <RefreshCw className={loading ? 'icon-base animate-spin' : 'icon-base'} />
+          <Spinner icon={RefreshCw} size="base" spinning={loading} />
         </TooltipIconButton>
       </div>
 

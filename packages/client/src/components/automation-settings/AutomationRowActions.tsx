@@ -1,8 +1,9 @@
 import type { Automation } from '@funny/shared';
-import { Pencil, Trash2, Play, Pause, History, Loader2 } from 'lucide-react';
+import { Pencil, Trash2, Play, Pause, History } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -66,7 +67,7 @@ function RunNowAction({
       busy={triggering}
       onClick={() => onTrigger(a)}
     >
-      {triggering ? <Loader2 className="icon-sm animate-spin" /> : <Play className="icon-sm" />}
+      {triggering ? <Spinner size="sm" /> : <Play className="icon-sm" />}
     </RowAction>
   );
 }

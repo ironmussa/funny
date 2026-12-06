@@ -3,7 +3,6 @@ import {
   Trash2,
   Globe,
   Terminal,
-  Loader2,
   Download,
   ShieldAlert,
   KeyRound,
@@ -18,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
@@ -234,11 +234,7 @@ export function InstalledServerCard({
 
             tooltip={t('common.delete')}
           >
-            {removing ? (
-              <Loader2 className="icon-sm animate-spin" />
-            ) : (
-              <Trash2 className="icon-sm" />
-            )}
+            {removing ? <Spinner size="sm" /> : <Trash2 className="icon-sm" />}
           </TooltipIconButton>
         </div>
       </CardHeader>
@@ -254,7 +250,7 @@ export function InstalledServerCard({
               data-testid={`mcp-oauth-${server.name}`}
             >
               {authenticating ? (
-                <Loader2 className="icon-xs mr-1 animate-spin" />
+                <Spinner size="xs" className="mr-1" />
               ) : (
                 <ShieldAlert className="icon-xs mr-1" />
               )}
@@ -297,11 +293,7 @@ export function InstalledServerCard({
                 disabled={!tokenValue || settingToken}
                 data-testid={`mcp-token-save-${server.name}`}
               >
-                {settingToken ? (
-                  <Loader2 className="icon-xs animate-spin" />
-                ) : (
-                  <Check className="icon-xs" />
-                )}
+                {settingToken ? <Spinner size="xs" /> : <Check className="icon-xs" />}
               </Button>
             </div>
           )}
@@ -345,7 +337,7 @@ export function RecommendedServerCard({
           data-testid={`mcp-install-${server.name}`}
         >
           {installing ? (
-            <Loader2 className="icon-xs mr-1 animate-spin" />
+            <Spinner size="xs" className="mr-1" />
           ) : installed ? null : (
             <Download className="icon-xs mr-1" />
           )}

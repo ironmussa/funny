@@ -1,5 +1,5 @@
 import type { GitHubPR, PRReviewThread } from '@funny/shared';
-import { Loader2, MessageSquare, Send, ThumbsUp } from 'lucide-react';
+import { MessageSquare, Send, ThumbsUp } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,6 +17,7 @@ import {
   usePRMerge,
 } from '@/components/pinned-pr-card/use-pr-conversation';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 
@@ -117,7 +118,7 @@ export function PinnedPRCard({
 
       {loading && (
         <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <Loader2 className="icon-xs animate-spin" />
+          <Spinner size="xs" />
           {t('review.pullRequests.loadingConversation', 'Loading conversation…')}
         </div>
       )}
@@ -226,7 +227,7 @@ export function PinnedPRCard({
                 data-testid="pinned-pr-new-comment-send"
               >
                 {posting ? (
-                  <Loader2 className="icon-xs animate-spin" />
+                  <Spinner size="xs" />
                 ) : (
                   <>
                     <Send className="icon-xs" />

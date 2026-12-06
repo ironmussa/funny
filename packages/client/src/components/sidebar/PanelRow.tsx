@@ -1,7 +1,8 @@
-import { CircleAlert, Check, CircleSlash, Clock, Loader2, type LucideIcon } from 'lucide-react';
+import { CircleAlert, Check, CircleSlash, Clock, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -18,7 +19,7 @@ function StatusIcon({ status, label }: { status: PanelRowStatus; label: string }
   const props = { role: 'img', 'aria-label': label } as const;
   switch (status) {
     case 'running':
-      return <Loader2 className="icon-sm text-muted-foreground animate-spin" {...props} />;
+      return <Spinner size="sm" tone="muted" {...props} />;
     case 'waiting':
       return <Clock className="icon-sm text-muted-foreground" {...props} />;
     case 'succeeded':

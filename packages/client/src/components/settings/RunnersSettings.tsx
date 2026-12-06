@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
@@ -473,7 +474,7 @@ export function RunnersSettings() {
             className="h-6"
             data-testid="runners-refresh"
           >
-            <RefreshCw className={cn('mr-1 icon-xs', loadingRunners && 'animate-spin')} />
+            <Spinner icon={RefreshCw} size="xs" spinning={loadingRunners} className="mr-1" />
             Refresh
           </Button>
         </div>

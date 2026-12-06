@@ -38,13 +38,20 @@ export type DisplayThreadStatus = ThreadStatus | 'runner_offline';
 export interface StatusGlyphConfig {
   icon: typeof Clock;
   className: string;
+  /**
+   * Set when the icon turns, to the spinner's tone. The icon is then drawn by
+   * `Spinner`, which animates a wrapper: a turning `<svg>` repaints the page
+   * on every frame.
+   */
+  spinner?: 'running' | 'info';
   dotClassName?: string;
 }
 
 export const statusConfig: Record<DisplayThreadStatus, StatusGlyphConfig> = {
   setting_up: {
     icon: Loader2,
-    className: 'text-thread-icon-running animate-spin',
+    className: 'text-thread-icon-running',
+    spinner: 'running',
     dotClassName: 'bg-thread-dot-running status-glyph-blink',
   },
   idle: { icon: CircleDot, className: 'text-gray-400' },
@@ -53,12 +60,14 @@ export const statusConfig: Record<DisplayThreadStatus, StatusGlyphConfig> = {
   // of flashing a different icon mid-launch.
   pending: {
     icon: Loader2,
-    className: 'text-thread-icon-running animate-spin',
+    className: 'text-thread-icon-running',
+    spinner: 'running',
     dotClassName: 'bg-thread-dot-running status-glyph-blink',
   },
   running: {
     icon: Loader2,
-    className: 'text-thread-icon-running animate-spin',
+    className: 'text-thread-icon-running',
+    spinner: 'running',
     dotClassName: 'bg-thread-dot-running status-glyph-blink',
   },
   waiting: { icon: Clock, className: 'text-thread-icon-waiting' },

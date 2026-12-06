@@ -1,5 +1,5 @@
 import type { FileDiffSummary, FileStatus } from '@funny/shared';
-import { FileCode, GitBranch, GitCommit, History, Loader2, RotateCcw, X } from 'lucide-react';
+import { FileCode, GitBranch, GitCommit, History, RotateCcw, X } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -14,6 +14,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ResizeHandle, useResizeHandle } from '@/components/ui/resize-handle';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCommitActions } from '@/hooks/use-commit-actions';
@@ -305,7 +306,7 @@ function CommitActionButton({
           disabled={inProgress}
           data-testid={testId}
         >
-          {busy ? <Loader2 className="animate-spin" /> : icon}
+          {busy ? <Spinner /> : icon}
           {label}
         </Button>
       </TooltipTrigger>

@@ -21,8 +21,13 @@ describe('placeholder consistency', () => {
           />
         </>,
       );
-      for (const id of ['loading', 'empty']) {
-        expect(screen.getByTestId(id).querySelector('svg')).toHaveClass('size-6', 'shrink-0');
+      // The loading icon is sized by the spinner's wrapper, which is what turns.
+      const icons = [
+        screen.getByTestId('loading').querySelector('[data-slot="spinner"]'),
+        screen.getByTestId('empty').querySelector('svg'),
+      ];
+      for (const icon of icons) {
+        expect(icon).toHaveClass('size-6', 'shrink-0');
       }
       for (const text of ['Loading files', 'No files', 'Add your first file']) {
         expect(screen.getByText(text)).toHaveClass('text-sm', 'font-normal');

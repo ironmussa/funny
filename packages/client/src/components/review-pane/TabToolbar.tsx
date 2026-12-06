@@ -4,8 +4,8 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { SearchBar, type SearchBarProps } from '@/components/ui/search-bar';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { cn } from '@/lib/utils';
 
 /**
  * The bar at the top of a review-pane tab (History, PRs, Actions, Issues):
@@ -57,7 +57,7 @@ export function TabToolbarRefresh({
           className="shrink-0"
           data-testid={testId}
         >
-          <RefreshCw className={cn('icon-base', loading && 'animate-spin')} />
+          <Spinner icon={RefreshCw} size="base" spinning={loading} />
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{t('common.refresh', 'Refresh')}</TooltipContent>

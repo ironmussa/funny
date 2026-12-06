@@ -2,6 +2,7 @@ import type { Thread } from '@funny/shared';
 import { CircleMinus, Clock, Loader2, Pin, PinOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   threadActivityTooltip,
@@ -217,7 +218,15 @@ function StatusGlyph({
 }) {
   const StatusIcon = cfg.icon;
   if (!cfg.dotClassName) {
-    return (
+    return cfg.spinner ? (
+      <Spinner
+        icon={StatusIcon}
+        size="sm"
+        tone={cfg.spinner}
+        data-testid={testId}
+        data-activity={activity}
+      />
+    ) : (
       <StatusIcon
         // oxlint-disable-next-line shadcn/require-static-classes -- the color comes from statusConfig (one entry per status)
         className={cn('icon-sm', cfg.className)}
@@ -228,12 +237,22 @@ function StatusGlyph({
   }
   return (
     <span className="inline-flex items-center justify-center">
-      <StatusIcon
-        // oxlint-disable-next-line shadcn/require-static-classes -- the color comes from statusConfig (one entry per status)
-        className={cn('status-glyph-icon icon-sm', cfg.className)}
-        data-testid={testId}
-        data-activity={activity}
-      />
+      {cfg.spinner ? (
+        <span
+          className="status-glyph-icon inline-flex"
+          data-testid={testId}
+          data-activity={activity}
+        >
+          <Spinner icon={StatusIcon} size="sm" tone={cfg.spinner} />
+        </span>
+      ) : (
+        <StatusIcon
+          // oxlint-disable-next-line shadcn/require-static-classes -- the color comes from statusConfig (one entry per status)
+          className={cn('status-glyph-icon icon-sm', cfg.className)}
+          data-testid={testId}
+          data-activity={activity}
+        />
+      )}
       <span className={cn('status-glyph-dot size-2 rounded-full', cfg.dotClassName)} />
     </span>
   );
@@ -251,7 +270,8 @@ function StatusGlyph({
 const ACTIVITY_GLYPH: Record<Exclude<ThreadActivityView['activity'], 'none'>, StatusGlyphConfig> = {
   factory: {
     icon: Loader2,
-    className: 'text-status-info animate-spin',
+    className: 'text-status-info',
+    spinner: 'info',
     dotClassName: statusConfig.running.dotClassName,
   },
   'factory-attention': { icon: Clock, className: 'text-status-warning' },

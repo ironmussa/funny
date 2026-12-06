@@ -1,4 +1,4 @@
-import { GitBranch, Loader2, Sparkles } from 'lucide-react';
+import { GitBranch, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export interface CreateBranchDialogProps {
@@ -137,7 +138,7 @@ function CreateBranchDialogContent({
           {t('common.cancel')}
         </Button>
         <Button onClick={submit} disabled={!canSubmit} data-testid="create-branch-confirm">
-          {loading ? <Loader2 className="icon-base animate-spin" /> : t('common.create', 'Create')}
+          {loading ? <Spinner size="base" /> : t('common.create', 'Create')}
         </Button>
       </DialogFooter>
     </DialogContent>

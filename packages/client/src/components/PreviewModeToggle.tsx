@@ -1,7 +1,8 @@
-import { BookOpen, FileCode2, Loader2 } from 'lucide-react';
+import { BookOpen, FileCode2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -48,7 +49,7 @@ export function PreviewModeToggle({
           aria-label={label}
         >
           {loading ? (
-            <Loader2 className={cn(iconClassName, 'animate-spin')} />
+            <Spinner size={size === 'icon-xs' ? 'sm' : 'base'} />
           ) : previewing ? (
             <FileCode2 className={iconClassName} />
           ) : (

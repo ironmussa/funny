@@ -26,12 +26,13 @@ import {
   type Connection,
   type Edge,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
 import { AlertCircle, AlertTriangle, CircleDashed } from 'lucide-react';
+import '@xyflow/react/dist/style.css';
 import { useCallback, useEffect, useMemo, useState, useTransition } from 'react';
 
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
+import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
 import { useResettableState } from '@/hooks/use-resettable-state';
@@ -535,7 +536,7 @@ function SourcePanel({
     <section className="border-border flex min-h-72 flex-1 flex-col rounded-md border">
       <div className="border-border flex items-center justify-between border-b px-3 py-2">
         <h3 className="text-sm font-medium">YAML</h3>
-        {pending ? <CircleDashed className="text-muted-foreground size-4 animate-spin" /> : null}
+        {pending ? <Spinner icon={CircleDashed} tone="muted" /> : null}
       </div>
       <Textarea
         value={source}

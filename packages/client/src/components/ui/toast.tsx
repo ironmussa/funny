@@ -1,7 +1,8 @@
 import { Toast } from '@base-ui/react/toast';
-import { Check, Info, LoaderCircle, OctagonX, TriangleAlert, X } from 'lucide-react';
+import { Check, Info, OctagonX, TriangleAlert, X } from 'lucide-react';
 import type * as React from 'react';
 
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 type ToastVariant = 'default' | 'success' | 'error' | 'warning' | 'info' | 'loading';
@@ -97,12 +98,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
     case 'error':
       return <OctagonX className="icon-base text-destructive mt-0.5 shrink-0" aria-hidden="true" />;
     case 'loading':
-      return (
-        <LoaderCircle
-          className="icon-base text-muted-foreground mt-0.5 shrink-0 animate-spin"
-          aria-hidden="true"
-        />
-      );
+      return <Spinner size="base" tone="muted" className="mt-0.5" aria-hidden="true" />;
     default:
       return null;
   }

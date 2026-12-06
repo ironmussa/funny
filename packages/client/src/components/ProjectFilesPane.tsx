@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SearchBar } from '@/components/ui/search-bar';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjects } from '@/data/projects/hooks';
 import { getFileExtension } from '@/hooks/use-highlight';
@@ -18,7 +19,6 @@ import { createClientLogger } from '@/lib/client-logger';
 import { collectAllFolderPaths } from '@/lib/file-tree';
 import { isMediaFile } from '@/lib/media-preview';
 import { useThreadById } from '@/lib/thread-selectors';
-import { cn } from '@/lib/utils';
 import { getVisualizerForFileExt } from '@/lib/visualizer-registry';
 import { useInternalEditorStore } from '@/stores/internal-editor-store';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
@@ -382,7 +382,7 @@ export function ProjectFilesPane() {
               disabled={loading || !basePath}
               data-testid="project-files-refresh"
             >
-              <RefreshCw className={cn('icon-base', (loading || searching) && 'animate-spin')} />
+              <Spinner icon={RefreshCw} size="base" spinning={loading || searching} />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom">{t('common.refresh', 'Refresh')}</TooltipContent>

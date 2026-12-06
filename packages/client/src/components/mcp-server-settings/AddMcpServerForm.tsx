@@ -1,4 +1,4 @@
-import { Loader2, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -10,6 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 
 import type { McpAddForm } from './use-mcp-servers';
 
@@ -103,11 +104,7 @@ export function AddMcpServerForm({ form, onAdd }: { form: McpAddForm; onAdd: () 
 
       <div className="flex justify-end">
         <Button size="sm" onClick={onAdd} disabled={!addName || adding}>
-          {adding ? (
-            <Loader2 className="icon-xs mr-1 animate-spin" />
-          ) : (
-            <Plus className="icon-xs mr-1" />
-          )}
+          {adding ? <Spinner size="xs" className="mr-1" /> : <Plus className="icon-xs mr-1" />}
           {t('mcp.addServer')}
         </Button>
       </div>

@@ -1,7 +1,7 @@
-import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 
 /** Inline form that edits a comment's body. */
 export function EditForm({
@@ -38,7 +38,7 @@ export function EditForm({
           disabled={saving || value.trim() === initial.trim() || !value.trim()}
           data-testid={`${testId}-save`}
         >
-          {saving ? <Loader2 className="icon-xs animate-spin" /> : 'Save'}
+          {saving ? <Spinner size="xs" /> : 'Save'}
         </Button>
       </div>
     </div>

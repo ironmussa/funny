@@ -1,4 +1,4 @@
-import { Loader2, MoreVertical } from 'lucide-react';
+import { MoreVertical } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
+import { Spinner } from '@/components/ui/spinner';
 import { listRowActionBusyClassName, listRowActionClassName } from '@/lib/list-row-styles';
 import { cn } from '@/lib/utils';
 
@@ -55,11 +56,7 @@ export function ListRowMenu({ testId, time, busy = false, children }: ListRowMen
           // oxlint-enable shadcn/require-static-classes
           data-testid={testId}
         >
-          {busy ? (
-            <Loader2 className="icon-sm animate-spin" />
-          ) : (
-            <MoreVertical className="icon-sm" />
-          )}
+          {busy ? <Spinner size="sm" /> : <MoreVertical className="icon-sm" />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

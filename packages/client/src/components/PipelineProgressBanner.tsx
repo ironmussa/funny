@@ -1,5 +1,6 @@
-import { Check, X, Loader2, Eye, Wrench, Shield } from 'lucide-react';
+import { Check, X, Eye, Wrench, Shield } from 'lucide-react';
 
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { usePipelineStore } from '@/stores/pipeline-store';
 
@@ -43,7 +44,7 @@ export function PipelineProgressBanner({ threadId }: { threadId: string }) {
       ) : isFailed ? (
         <X className="icon-sm" />
       ) : (
-        <Loader2 className="icon-sm animate-spin" />
+        <Spinner size="sm" />
       )}
 
       {/* Pipeline label */}

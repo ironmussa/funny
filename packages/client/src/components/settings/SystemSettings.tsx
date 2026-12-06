@@ -6,12 +6,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { createAnsiConverter } from '@/lib/ansi-to-html';
 import { api } from '@/lib/api';
 import { BUILD_INFO } from '@/lib/build-info';
 import { createClientLogger } from '@/lib/client-logger';
-import { cn } from '@/lib/utils';
 import { useNativeGitStore } from '@/stores/native-git-store';
 
 const log = createClientLogger('system-settings');
@@ -125,7 +125,7 @@ export function SystemSettings() {
               disabled={loading}
               data-testid="system-native-git-refresh"
             >
-              <RefreshCw className={cn('icon-sm', loading && 'animate-spin')} />
+              <Spinner icon={RefreshCw} size="sm" spinning={loading} />
             </Button>
           </div>
 

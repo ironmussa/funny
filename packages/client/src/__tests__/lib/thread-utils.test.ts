@@ -54,8 +54,11 @@ describe('statusConfig', () => {
     }
   });
 
-  test('running has animate-spin class', () => {
-    expect(statusConfig.running.className).toContain('animate-spin');
+  // The spin is not a class on the icon: `Spinner` animates a wrapper, because
+  // a turning <svg> repaints the page on every frame.
+  test('running is drawn as a spinner, with no animation class of its own', () => {
+    expect(statusConfig.running.spinner).toBe('running');
+    expect(statusConfig.running.className).not.toContain('animate-spin');
   });
 
   // A theme-driven token: gray by default, colored where a theme opts in (Minimal).
@@ -91,7 +94,8 @@ describe('statusConfig', () => {
   test('pending uses the same spinner as setting_up and running', () => {
     expect(statusConfig.pending.icon).toBe(statusConfig.running.icon);
     expect(statusConfig.pending.icon).toBe(statusConfig.setting_up.icon);
-    expect(statusConfig.pending.className).toContain('animate-spin');
+    expect(statusConfig.pending.spinner).toBe(statusConfig.running.spinner);
+    expect(statusConfig.setting_up.spinner).toBe(statusConfig.running.spinner);
   });
 });
 

@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { render, screen } from '@testing-library/react';
+import { RefreshCw } from 'lucide-react';
 
 import { Spinner } from '@/components/ui/spinner';
 
@@ -29,5 +33,31 @@ describe('Spinner', () => {
     render(<Spinner />);
 
     expect(screen.getByRole('status', { name: 'Loading' })).toBeInTheDocument();
+  });
+
+  test('turns another icon, and holds it still when it is not spinning', () => {
+    const { rerender } = render(
+      <Spinner data-testid="spinner" icon={RefreshCw} spinning={false} />,
+    );
+
+    const spinner = screen.getByTestId('spinner');
+    expect(spinner.querySelector('svg')).toHaveClass('lucide-refresh-cw');
+    expect(spinner).not.toHaveClass('animate-spin');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    rerender(<Spinner data-testid="spinner" icon={RefreshCw} spinning />);
+    expect(spinner).toHaveClass('animate-spin');
+    expect(spinner.querySelector('svg')).not.toHaveClass('animate-spin');
+  });
+
+  test('is the only place in the client that uses the spin animation', () => {
+    const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+    const offenders = (readdirSync(src, { recursive: true }) as string[])
+      .map((file) => file.replaceAll('\\', '/'))
+      .filter((file) => /\.(ts|tsx)$/.test(file))
+      .filter((file) => !file.startsWith('__tests__/') && file !== 'components/ui/spinner.tsx')
+      .filter((file) => readFileSync(join(src, file), 'utf8').includes('animate-spin'));
+
+    expect(offenders).toEqual([]);
   });
 });

@@ -5,7 +5,6 @@ import {
   GitCommit,
   GitMerge,
   GitPullRequest,
-  Loader2,
   PenLine,
   Sparkles,
   Upload,
@@ -22,6 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ProjectGitStatus } from '@/data/git-status/keys';
 import type { CommitAction } from '@/hooks/use-commit-workflow';
@@ -148,11 +148,7 @@ function CommitOpenButton({
           data-testid="review-commit-open"
           aria-label={t('review.commit', 'Commit')}
         >
-          {commitInProgress ? (
-            <Loader2 className="icon-base animate-spin" />
-          ) : (
-            <GitCommit className="icon-base" />
-          )}
+          {commitInProgress ? <Spinner size="base" /> : <GitCommit className="icon-base" />}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top">{t('review.commit', 'Commit')}</TooltipContent>
@@ -346,7 +342,7 @@ function CommitSubmit({
               disabled={!canCommit}
               data-testid="review-commit-execute"
             >
-              {busy ? <Loader2 className="icon-sm mr-1.5 animate-spin" /> : null}
+              {busy ? <Spinner size="sm" className="mr-1.5" /> : null}
               {t('review.continue', 'Continue')}
             </Button>
           </div>

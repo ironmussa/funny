@@ -1,7 +1,8 @@
-import { WifiOff, RefreshCw, Loader2 } from 'lucide-react';
+import { WifiOff, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { useCircuitBreakerStore } from '@/stores/circuit-breaker-store';
 
 export function CircuitBreakerDialog() {
@@ -28,7 +29,7 @@ export function CircuitBreakerDialog() {
 
         {isHalfOpen ? (
           <p className="text-muted-foreground flex items-center gap-2 text-sm">
-            <Loader2 className="icon-base animate-spin" />
+            <Spinner size="base" />
             {t('circuitBreaker.attemptingReconnect')}
           </p>
         ) : (

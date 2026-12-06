@@ -1,4 +1,4 @@
-import { Loader2, Plus, Sparkles } from 'lucide-react';
+import { Plus, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
@@ -179,11 +180,7 @@ export function CreateDesignDialog({
                 onClick={handleCreatePrototype}
                 disabled={!prototypeName.trim() || submitting}
               >
-                {submitting ? (
-                  <Loader2 className="icon-sm animate-spin" />
-                ) : (
-                  <Plus className="icon-sm" />
-                )}
+                {submitting ? <Spinner size="sm" /> : <Plus className="icon-sm" />}
                 {t('createDesign.create', 'Create')}
               </Button>
             </div>
@@ -228,11 +225,7 @@ export function CreateDesignDialog({
                 onClick={handleCreateSlides}
                 disabled={!slidesName.trim() || submitting}
               >
-                {submitting ? (
-                  <Loader2 className="icon-sm animate-spin" />
-                ) : (
-                  <Plus className="icon-sm" />
-                )}
+                {submitting ? <Spinner size="sm" /> : <Plus className="icon-sm" />}
                 {t('createDesign.create', 'Create')}
               </Button>
             </div>

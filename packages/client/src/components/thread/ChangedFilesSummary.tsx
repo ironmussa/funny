@@ -6,12 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { DiffStats } from '@/components/DiffStats';
 import { ExpandedDiffDialog } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { countDiffStats, parseDiffNew, parseDiffOld } from '@/lib/diff-parse';
 import { isMediaFile } from '@/lib/media-preview';
-import { cn } from '@/lib/utils';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 
 import { useCurrentProjectPath } from '../tool-cards/utils';
@@ -186,7 +186,7 @@ export function ChangedFilesSummary({
           className="ml-auto"
           data-testid="changed-files-undo"
         >
-          <RotateCcw className={cn('icon-xs', reverting && 'animate-spin')} />
+          <Spinner icon={RotateCcw} size="xs" spinning={reverting} />
           {t('thread.changedFilesUndo', 'Undo')}
         </Button>
       </div>

@@ -1,7 +1,8 @@
 import type { PRReviewThread } from '@funny/shared';
-import { Check, CircleDot, Loader2, Reply, Send, X } from 'lucide-react';
+import { Check, CircleDot, Reply, Send, X } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 import { EditableComment } from './PRComments';
@@ -55,11 +56,7 @@ function ThreadReplyForm({
           onClick={() => handleReply(th)}
           data-testid={`pinned-pr-thread-reply-send-${th.id}`}
         >
-          {replyingThread ? (
-            <Loader2 className="icon-xs animate-spin" />
-          ) : (
-            <Send className="icon-xs" />
-          )}
+          {replyingThread ? <Spinner size="xs" /> : <Send className="icon-xs" />}
         </Button>
       </div>
     </div>
@@ -107,13 +104,7 @@ export function ReviewThreadCard({
             onClick={() => handleResolve(th)}
             data-testid={`pinned-pr-thread-resolve-${th.id}`}
           >
-            {resolving ? (
-              <Loader2 className="icon-xs animate-spin" />
-            ) : th.is_resolved ? (
-              'Unresolve'
-            ) : (
-              'Resolve'
-            )}
+            {resolving ? <Spinner size="xs" /> : th.is_resolved ? 'Unresolve' : 'Resolve'}
           </Button>
         )}
       </div>

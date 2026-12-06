@@ -2,7 +2,6 @@ import type { Skill, Plugin, PluginCommand } from '@funny/shared';
 import {
   Trash2,
   Plus,
-  Loader2,
   Download,
   Sparkles,
   ExternalLink,
@@ -19,6 +18,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
 import { colorFromName } from '@/components/ui/project-chip';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { useProjects } from '@/data/projects/hooks';
@@ -87,7 +87,7 @@ function InstalledSkillCard({
           className="shrink-0"
           tooltip={t('common.remove')}
         >
-          {removing ? <Loader2 className="icon-sm animate-spin" /> : <Trash2 className="icon-sm" />}
+          {removing ? <Spinner size="sm" /> : <Trash2 className="icon-sm" />}
         </TooltipIconButton>
       )}
     </div>
@@ -127,7 +127,7 @@ function RecommendedSkillCard({
         className="shrink-0"
       >
         {installing ? (
-          <Loader2 className="icon-xs mr-1 animate-spin" />
+          <Spinner size="xs" className="mr-1" />
         ) : installed ? null : (
           <Download className="icon-xs mr-1" />
         )}
@@ -385,7 +385,7 @@ export function SkillsSettings() {
                 className="h-8"
               >
                 {addingCustom ? (
-                  <Loader2 className="icon-xs mr-1 animate-spin" />
+                  <Spinner size="xs" className="mr-1" />
                 ) : (
                   <Plus className="icon-xs mr-1" />
                 )}

@@ -1,4 +1,4 @@
-import { GitBranch, Loader2 } from 'lucide-react';
+import { GitBranch } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 export interface SwitchBranchDialogProps {
@@ -134,7 +135,7 @@ export function SwitchBranchDialog({
             disabled={loading}
             data-testid="switch-branch-confirm"
           >
-            {loading && <Loader2 className="icon-sm mr-1.5 animate-spin" />}
+            {loading && <Spinner size="sm" className="mr-1.5" />}
             {t('switchBranch.switchButton', 'Switch branch')}
           </Button>
         </DialogFooter>

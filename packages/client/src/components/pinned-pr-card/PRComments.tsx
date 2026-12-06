@@ -1,10 +1,11 @@
 import type { PRIssueComment, PRReview, PRThreadComment } from '@funny/shared';
-import { Loader2, Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Trash2 } from 'lucide-react';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
 import { MarkdownBody } from '@/components/MarkdownBody';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import { EditForm } from './EditForm';
@@ -75,11 +76,7 @@ export function EditableComment({
                   onClick={() => handleDelete(kind, c.id, editKey)}
                   data-testid={`${testPrefix}-delete-${c.id}`}
                 >
-                  {deletingId === editKey ? (
-                    <Loader2 className="icon-xs animate-spin" />
-                  ) : (
-                    <Trash2 className="icon-xs" />
-                  )}
+                  {deletingId === editKey ? <Spinner size="xs" /> : <Trash2 className="icon-xs" />}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top">Delete</TooltipContent>

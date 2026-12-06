@@ -1,9 +1,10 @@
 import type { QueuedMessage } from '@funny/shared';
-import { Check, ImageIcon, ListOrdered, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import { Check, ImageIcon, ListOrdered, Pencil, Trash2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import type { QueueEditing } from './use-queue-editing';
@@ -49,7 +50,7 @@ function QueueIconButton({
 }
 
 function BusyIcon({ busy, children }: { busy: boolean; children: React.ReactNode }) {
-  return busy ? <Loader2 className="icon-xs animate-spin" /> : children;
+  return busy ? <Spinner size="xs" /> : children;
 }
 
 function QueueIndex({ index }: { index: number }) {
@@ -205,7 +206,7 @@ export function QueueIndicator({
 
       {queueLoading && queuedMessages.length === 0 ? (
         <div className="border-border/60 bg-background/60 text-muted-foreground flex items-center gap-2 rounded-md border border-dashed px-3 py-2 text-xs">
-          <Loader2 className="icon-xs animate-spin" />
+          <Spinner size="xs" />
           {t('prompt.loadingQueuedMessages', 'Loading queued messages...')}
         </div>
       ) : (

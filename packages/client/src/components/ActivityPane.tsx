@@ -9,7 +9,6 @@ import {
   FileCode,
   FilePlus,
   FileX,
-  Loader2,
   PanelRightClose,
 } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
@@ -22,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { EmptyState as SharedEmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjects } from '@/data/projects/hooks';
@@ -224,7 +224,7 @@ function AgentCard({
     <div data-testid={testId} className="px-2.5 py-2">
       {/* Agent header */}
       <div className="flex items-center gap-2">
-        {isRunning && <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />}
+        {isRunning && <Spinner size="xs" tone="muted" />}
         <AgentIcon className="icon-sm text-muted-foreground shrink-0" />
         <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs font-medium">
           {label}

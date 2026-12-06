@@ -1,3 +1,9 @@
+import { Check, Circle, Factory, Loader2, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+
+import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
+import { Badge } from '@/components/ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 /**
  * The issue factory run a factory thread belongs to, as an icon in the prompt's
  * footer: the trigger shows the step the run is on (red when it failed), and
@@ -6,12 +12,7 @@
  * failed or parked run, stop one in flight). Without it a thread could keep
  * working after its run had already failed, with nothing saying so (#343).
  */
-import { Check, Circle, Factory, Loader2, X } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
-
-import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
-import { Badge } from '@/components/ui/badge';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Spinner } from '@/components/ui/spinner';
 import { useFactoryRunForThread } from '@/data/factory/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
 import {
@@ -34,7 +35,7 @@ const STEP_ICON: Record<FactoryStepStatus, typeof Check> = {
 
 const STEP_TONE: Record<FactoryStepStatus, string> = {
   done: 'text-status-success',
-  current: 'animate-spin text-status-info',
+  current: 'text-status-info',
   failed: 'text-status-error',
   pending: 'text-muted-foreground',
 };
@@ -53,13 +54,17 @@ function StepList({ run }: { run: FactoryRun }) {
             data-testid={`factory-run-step-${step.name}`}
             data-status={step.status}
           >
-            <Icon
-              className={cn(
-                'icon-xs shrink-0',
-                // oxlint-disable-next-line shadcn/require-static-classes -- STEP_TONE values are static literals
-                STEP_TONE[step.status],
-              )}
-            />
+            {step.status === 'current' ? (
+              <Spinner size="xs" tone="info" />
+            ) : (
+              <Icon
+                className={cn(
+                  'icon-xs shrink-0',
+                  // oxlint-disable-next-line shadcn/require-static-classes -- STEP_TONE values are static literals
+                  STEP_TONE[step.status],
+                )}
+              />
+            )}
             <span
               className={cn(
                 'truncate',
@@ -113,10 +118,7 @@ export function FactoryRunIndicator({
           data-testid="factory-run-indicator"
         >
           {inFlight ? (
-            <Loader2
-              className="icon-xs text-status-info animate-spin"
-              data-testid="factory-run-indicator-spinner"
-            />
+            <Spinner size="xs" tone="info" data-testid="factory-run-indicator-spinner" />
           ) : (
             <Factory className="icon-xs" />
           )}

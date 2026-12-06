@@ -2,7 +2,6 @@ import {
   FileText,
   FolderOpen,
   Zap,
-  Loader2,
   Code2,
   Box,
   FileType,
@@ -16,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { HighlightText } from '@/components/ui/highlight-text';
+import { Spinner } from '@/components/ui/spinner';
 import { middleTruncate } from '@/lib/text-truncate';
 import { cn } from '@/lib/utils';
 
@@ -156,7 +156,7 @@ export function SuggestionPopup({
     return (
       <SuggestionPopupFrame ref={popupRef}>
         <div className="text-muted-foreground flex items-center gap-2 px-3 py-2 text-xs">
-          <Loader2 className="icon-xs animate-spin" />
+          <Spinner size="xs" />
           {t(loadingLabel.key, loadingLabel.fallback)}
         </div>
       </SuggestionPopupFrame>

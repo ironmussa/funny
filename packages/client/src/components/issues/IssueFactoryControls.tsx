@@ -1,9 +1,3 @@
-/**
- * The issue factory in the Issues tab (change factory-manual-queue): each
- * issue's factory state, the checkbox that selects it, and the part of the
- * popup the selection bar opens to send the selection with one flow. Only a caller who may
- * start threads on the project selects issues; only one with a factory sends.
- */
 import { implementingThreadOf } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 import { Factory, RotateCw, Send, X } from 'lucide-react';
@@ -22,6 +16,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
+/**
+ * The issue factory in the Issues tab (change factory-manual-queue): each
+ * issue's factory state, the checkbox that selects it, and the part of the
+ * popup the selection bar opens to send the selection with one flow. Only a caller who may
+ * start threads on the project selects issues; only one with a factory sends.
+ */
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import {
@@ -306,7 +307,7 @@ export function IssuesFactoryUnavailable({ projectId }: { projectId: string }) {
         disabled={retrying}
         data-testid="issues-factory-retry"
       >
-        <RotateCw className={cn('icon-xs', retrying && 'animate-spin')} />
+        <Spinner icon={RotateCw} size="xs" spinning={retrying} />
         {t('common.retry', 'Retry')}
       </Button>
     </div>

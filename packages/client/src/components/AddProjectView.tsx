@@ -1,4 +1,4 @@
-import { FolderOpen, Loader2, Plus } from 'lucide-react';
+import { FolderOpen, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
@@ -199,7 +200,7 @@ export function AddProjectView() {
               >
                 {isCreating ? (
                   <>
-                    <Loader2 className="icon-base mr-2 animate-spin" />
+                    <Spinner size="base" className="mr-2" />
                     {t('common.loading')}
                   </>
                 ) : (

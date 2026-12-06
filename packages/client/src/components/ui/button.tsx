@@ -1,10 +1,10 @@
 import { mergeProps } from '@base-ui/react/merge-props';
 import { useRender } from '@base-ui/react/use-render';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { Loader2 } from 'lucide-react';
 import * as React from 'react';
 
 import { CONTROL_ICON, FIELD_SIZE, ICON_SIZE } from '@/components/ui/control-size';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
@@ -177,7 +177,7 @@ function Button({
           children
         ) : (
           <>
-            {loading && <Loader2 className="icon-base animate-spin" />}
+            {loading && <Spinner size="base" />}
             {children}
           </>
         ),

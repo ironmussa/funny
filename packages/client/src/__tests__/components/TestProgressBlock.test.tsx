@@ -7,10 +7,12 @@ import { ok, err } from 'neverthrow';
 import { TestProgressBlock } from '@/components/TestProgressBlock';
 import { TEST_PROGRESS_POLL_MS } from '@/hooks/use-test-progress';
 
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { renderWithProviders } from '../helpers/render';
 
 const apiMock = (() => ({ readFile: vi.fn() }))();
-mock.module('@/lib/api', () => ({ api: apiMock }));
+// The hook reads through the data layer, which calls the system API.
+mock.module('@/lib/api/system', () => ({ systemApi: apiMock }));
 
 const PATH = '/tmp/funny-u1/test-progress.json';
 
@@ -76,8 +78,13 @@ describe('TestProgressBlock', () => {
     vi.useFakeTimers();
     setSystemTime(10_000);
     apiMock.readFile.mockReset();
+    // A finished run is remembered for the session: each test starts without one.
+    installTestDataLayer();
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    resetTestDataLayer();
+    vi.useRealTimers();
+  });
 
   test('renders totals, suites and the running suite’s current test', async () => {
     apiMock.readFile.mockResolvedValue(respond(progress()));

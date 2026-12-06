@@ -1,7 +1,8 @@
 import type { JsonValidationResult } from '@funny/shared/json-validation';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
-import { api } from '@/lib/api';
+import { fetchProgressFile, rememberFinishedProgress } from '@/data/progress/queries';
+import { readFinishedProgress } from '@/data/progress/read';
 import { createClientLogger } from '@/lib/client-logger';
 
 const log = createClientLogger('progress-file');
@@ -53,6 +54,10 @@ export type ProgressFileState<T> =
  * while `isRunning` says the run is still going (`keepPollingProgress`). Keeps the last good snapshot
  * when a read fails mid-run (the file is replaced atomically, but the runner can
  * be briefly unreachable).
+ *
+ * A finished run's file never changes again: its content is kept for the
+ * session (`data/progress`), and a card that mounts later shows it without
+ * asking the runner.
  */
 export function useProgressFile<T>(
   path: string | null,
@@ -61,10 +66,17 @@ export function useProgressFile<T>(
 ): ProgressFileState<T> {
   const [state, setState] = useState<ProgressFileState<T>>({ kind: 'loading' });
 
+  // Read once per mount: a run that finishes while mounted is already in `state`.
+  const finished = useMemo(() => {
+    const content = path ? readFinishedProgress(path) : undefined;
+    const parsed = content === undefined ? undefined : parse(content);
+    return parsed?.ok ? parsed.value : undefined;
+  }, [path, parse]);
+
   // The cleanup clears the pending poll timeout, and cancelled stops a read in flight.
   // react-doctor-disable-next-line effect-needs-cleanup
   useEffect(() => {
-    if (!path) return;
+    if (!path || finished !== undefined) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let hasSnapshot = false;
@@ -72,12 +84,12 @@ export function useProgressFile<T>(
     let missingReads = 0;
 
     const poll = async () => {
-      const result = await api.readFile(path);
+      const result = await fetchProgressFile(path);
       if (cancelled) return;
       const missing = result.isErr() && result.error.type === 'NOT_FOUND';
       missingReads = missing ? missingReads + 1 : 0;
       const parsed = result.isOk()
-        ? parse(result.value.content)
+        ? parse(result.value)
         : { ok: false as const, error: result.error.message };
 
       if (parsed.ok) {
@@ -101,7 +113,8 @@ export function useProgressFile<T>(
       });
       if (again) {
         timer = setTimeout(poll, PROGRESS_POLL_MS);
-      } else if (parsed.ok) {
+      } else if (parsed.ok && result.isOk()) {
+        rememberFinishedProgress(path, result.value);
         log.info('run finished', { path });
       } else {
         log.info('progress file gone, stopped following it', { path, missingReads });
@@ -113,7 +126,8 @@ export function useProgressFile<T>(
       clearTimeout(timer);
     };
     // Callers pass module-level `parse` / `isRunning`, so they never change.
-  }, [path, parse, isRunning]);
+  }, [path, parse, isRunning, finished]);
 
-  return path ? state : { kind: 'error', message: 'invalid' };
+  if (!path) return { kind: 'error', message: 'invalid' };
+  return finished === undefined ? state : { kind: 'ready', progress: finished };
 }

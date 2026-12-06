@@ -7,10 +7,12 @@ import { ok } from 'neverthrow';
 import { TaskProgressBlock } from '@/components/TaskProgressBlock';
 import { PROGRESS_POLL_MS } from '@/hooks/use-progress-file';
 
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { renderWithProviders } from '../helpers/render';
 
 const apiMock = (() => ({ readFile: vi.fn() }))();
-mock.module('@/lib/api', () => ({ api: apiMock }));
+// The hook reads through the data layer, which calls the system API.
+mock.module('@/lib/api/system', () => ({ systemApi: apiMock }));
 
 const PATH = '/tmp/funny-u1/task-lint.json';
 
@@ -78,8 +80,13 @@ describe('TaskProgressBlock', () => {
     vi.useFakeTimers();
     setSystemTime(10_000);
     apiMock.readFile.mockReset();
+    // A finished run is remembered for the session: each test starts without one.
+    installTestDataLayer();
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    resetTestDataLayer();
+    vi.useRealTimers();
+  });
 
   test('renders steps, sub-units, counts, issues and a failed step’s output', async () => {
     apiMock.readFile.mockResolvedValue(respond(progress()));

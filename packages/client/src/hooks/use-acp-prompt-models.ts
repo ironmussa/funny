@@ -1,11 +1,8 @@
 import { DYNAMIC_MODEL_PROVIDER_IDS } from '@funny/shared/provider-manifests';
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAcpModels } from '@/data/runner/hooks';
-import { createClientLogger } from '@/lib/client-logger';
-
-const log = createClientLogger('PromptInputAcpModels');
 
 export interface ModelGroup {
   provider: string;
@@ -24,29 +21,13 @@ const DYNAMIC_PROVIDERS = new Set<string>(DYNAMIC_MODEL_PROVIDER_IDS);
  * `use-{pi,cursor,opencode}-prompt-models` hooks: the provider list comes from
  * the manifest registry and the per-provider labels/i18n keys are derived
  * (`thread.model.${provider}${Suffix}`), so adding a dynamic provider needs no
- * new hook. Fetch failures surface via Abbacchio.
+ * new hook. A failed discovery is logged where it is fetched
+ * (`data/runner/queries.ts`), once per request and not once per prompt input.
  */
 export function useAcpPromptModels(baseUnifiedModelGroups: ModelGroup[]): ModelGroup[] {
   const { t } = useTranslation();
   // Discovers each dynamic provider on mount (shared and cached per provider).
   const byProvider = useAcpModels();
-
-  // Warn once per (provider, reason, message) on discovery failure.
-  const lastWarnedRef = useRef<Record<string, string>>({});
-  useEffect(() => {
-    for (const provider of DYNAMIC_MODEL_PROVIDER_IDS) {
-      const st = byProvider[provider];
-      if (!st || st.status !== 'error' || !st.message) continue;
-      const key = `${st.reason ?? 'unknown'}|${st.message}`;
-      if (lastWarnedRef.current[provider] === key) continue;
-      lastWarnedRef.current[provider] = key;
-      log.warn('acp model discovery failed', {
-        provider,
-        reason: st.reason ?? 'unknown',
-        message: st.message,
-      });
-    }
-  }, [byProvider]);
 
   return useMemo(() => {
     const tr = (key: string, fallback: string) => {

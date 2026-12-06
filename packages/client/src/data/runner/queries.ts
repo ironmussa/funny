@@ -171,16 +171,25 @@ export const IDLE_MODELS: ProviderModels = {
   message: null,
 };
 
+// Logged here, once per request: every mounted prompt input reads the same
+// cached answer, and a warning per reader was ten copies of one failure.
+function modelsUnavailable(
+  provider: string,
+  reason: ProviderModels['reason'],
+  message: ProviderModels['message'],
+): ProviderModels {
+  log.warn('acp model discovery failed', { provider, reason, message });
+  return { ...IDLE_MODELS, status: 'error', reason, message };
+}
+
 async function fetchProviderModels(provider: string): Promise<ProviderModels> {
   const result = await systemApi.getAcpModels(provider);
   if (result.isErr()) {
     const message = result.error.message ?? `Failed to fetch ${provider} models`;
-    return { ...IDLE_MODELS, status: 'error', reason: 'agent_error', message };
+    return modelsUnavailable(provider, 'agent_error', message);
   }
   const payload = result.value;
-  if (!payload.ok) {
-    return { ...IDLE_MODELS, status: 'error', reason: payload.reason, message: payload.message };
-  }
+  if (!payload.ok) return modelsUnavailable(provider, payload.reason, payload.message);
   return {
     status: 'ready',
     models: payload.models,

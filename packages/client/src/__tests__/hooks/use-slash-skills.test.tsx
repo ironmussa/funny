@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
 import { useSlashSkills } from '@/hooks/use-slash-skills';
+
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 
 const { listAgentResourcesMock } = (() => ({
   listAgentResourcesMock: vi.fn(),
@@ -27,6 +29,25 @@ describe('useSlashSkills', () => {
     listAgentResourcesMock.mockImplementation((opts: { model?: string }) =>
       resourcesForModel(opts.model),
     );
+    // The request is a shared data-layer query: each test starts without one.
+    installTestDataLayer();
+  });
+  afterEach(() => resetTestDataLayer());
+
+  // Regression: each composer fetched its own copy, so a grid of six threads of
+  // one project asked six times for the same list.
+  test('surfaces asking for the same project, provider and model share one request', async () => {
+    const options = { projectId: 'p1', provider: 'codex', model: 'gpt', mode: 'eager' as const };
+    const first = renderHook(() => useSlashSkills(options));
+    const second = renderHook(() => useSlashSkills(options));
+
+    await waitFor(() => expect(first.result.current.slashSkills).toHaveLength(1));
+    await waitFor(() => expect(second.result.current.slashSkills).toHaveLength(1));
+    // A composer mounted later, while the list is fresh, asks for nothing.
+    const third = renderHook(() => useSlashSkills(options));
+    await waitFor(() => expect(third.result.current.slashSkills).toHaveLength(1));
+
+    expect(listAgentResourcesMock).toHaveBeenCalledTimes(1);
   });
 
   test('eager mode loads on mount', async () => {

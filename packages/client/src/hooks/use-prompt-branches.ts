@@ -1,10 +1,10 @@
 import type { Project } from '@funny/shared';
 import { useCallback, useEffect, useState, type ReactElement } from 'react';
 
+import { fetchProjectBranches } from '@/data/projects/branches';
 import { useBranchSwitch } from '@/hooks/use-branch-switch';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { api } from '@/lib/api';
 import { useBranchPickerStore } from '@/stores/branch-picker-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -82,18 +82,19 @@ function useFollowUpBranches({
   useEffect(() => {
     if (!branchProjectId || cachedProjectId === branchProjectId) return;
     let cancelled = false;
-    void api.listBranches(branchProjectId).then((result) => {
+    // The project's shared listing: the composers of one project make one request.
+    void fetchProjectBranches(branchProjectId).then((listing) => {
       if (cancelled) return;
-      if (result.isErr()) {
+      if (!listing) {
         resetBranches();
         return;
       }
       const data: FollowUpBranchData = {
         projectId: branchProjectId,
-        branches: result.value.branches,
-        remoteBranches: result.value.remoteBranches ?? [],
-        defaultBranch: result.value.defaultBranch,
-        currentBranch: result.value.currentBranch,
+        branches: listing.branches,
+        remoteBranches: listing.remoteBranches ?? [],
+        defaultBranch: listing.defaultBranch,
+        currentBranch: listing.currentBranch,
       };
       setBranchCache(data);
       applyBranchData(data);

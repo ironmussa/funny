@@ -2,9 +2,9 @@ import type { Project } from '@funny/shared';
 import type { WorkflowSummary } from '@funny/shared/types/workflows';
 import { useEffect, useMemo, useState } from 'react';
 
+import { fetchProjectWorkflows } from '@/data/workflows/queries';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
 import { useSlashSkills } from '@/hooks/use-slash-skills';
-import { api } from '@/lib/api';
 
 const EMPTY_WORKFLOW_SUGGESTIONS: WorkflowSummary[] = [];
 
@@ -29,9 +29,10 @@ function useWorkflowSuggestions(projectId: string | null | undefined) {
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
-    void api.listWorkflows(projectId).then((result) => {
+    // Shared per project: the composers of one project make one request.
+    void fetchProjectWorkflows(projectId).then((workflows) => {
       if (cancelled) return;
-      setWorkflowSuggestions(result.isOk() ? result.value.workflows : EMPTY_WORKFLOW_SUGGESTIONS);
+      setWorkflowSuggestions(workflows.length > 0 ? workflows : EMPTY_WORKFLOW_SUGGESTIONS);
       setWorkflowSuggestionsLoading(false);
     });
 

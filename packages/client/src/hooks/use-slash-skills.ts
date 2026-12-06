@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { PromptSlashResource } from '@/components/prompt-editor/PromptEditor';
+import { fetchComposerResources } from '@/data/skills/queries';
 import { useAdjustOnChange } from '@/hooks/use-resettable-state';
-import { api } from '@/lib/api';
 
 /**
  * Single source of truth for the provider-scoped slash `/` skills + custom
  * commands shown in a {@link PromptEditor}. Each editor surface (the composer,
  * an AskQuestion card, an ExitPlanMode card) owns exactly ONE instance of this
  * cache — the editor itself no longer caches, so switching model/provider can't
- * leave a stale list behind.
+ * leave a stale list behind. The request behind it is shared: surfaces asking
+ * for the same project, provider and model read one data-layer query
+ * (`data/skills/queries.ts`) instead of one request each.
  *
  * The cache auto-invalidates whenever `projectPath` / `provider` / `model`
  * change (the fetcher's identity changes, re-running the effect).
@@ -62,17 +64,13 @@ export function useSlashSkills({
   const epochRef = useRef(0);
 
   const fetchSkills = useCallback(async (): Promise<PromptSlashResource[]> => {
-    const result = await api.listAgentResources({
-      projectPath,
-      projectId,
-      provider,
-      model,
-      phase: 'composer',
-    });
-    if (!result.isOk()) return [];
+    const result = await fetchComposerResources({ projectPath, projectId, provider, model }).catch(
+      () => null,
+    );
+    if (!result) return [];
     // De-dupe by name; prefer project-scoped over global on collision.
     const deduped = new Map<string, PromptSlashResource>();
-    for (const r of result.value.resources) {
+    for (const r of result.resources) {
       if (r.kind !== 'skill' && r.kind !== 'slash-command') continue;
       const skill: PromptSlashResource = {
         name: r.name,

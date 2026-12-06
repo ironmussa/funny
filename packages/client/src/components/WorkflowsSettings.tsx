@@ -35,6 +35,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/toast';
+import { invalidateProjectWorkflows } from '@/data/workflows/queries';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { whilePending } from '@/lib/while-pending';
@@ -165,6 +166,8 @@ function WorkflowsDesigner({ projectId }: { projectId: string | null }) {
   const saveWorkflow = useCallback(async () => {
     if (!selectedProjectId || !selectedName || hasErrors) return;
     const result = await api.saveWorkflow(selectedProjectId, selectedName, source);
+    // The composers' `/` menu reads a cached list of this project's workflows.
+    if (result.isOk()) invalidateProjectWorkflows(selectedProjectId);
     if (result.isErr()) {
       toast.error(result.error.message);
       return;

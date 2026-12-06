@@ -1,8 +1,9 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, Bot, Loader2 } from 'lucide-react';
+import { ChevronRight, Bot } from 'lucide-react';
 import { Suspense, lazy, useState, useMemo, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Spinner } from '@/components/ui/spinner';
 import {
   remarkPlugins,
   baseMarkdownComponents,
@@ -168,7 +169,7 @@ export const TaskCard = memo(function TaskCard({
           {/* Waiting state when no children and no output yet */}
           {showsWaiting && (
             <div className="text-muted-foreground/50 flex items-center justify-center gap-2 px-3 py-3 text-xs italic">
-              <Loader2 className="icon-xs shrink-0 animate-spin" />
+              <Spinner size="xs" />
               {t('tools.waitingForOutput')}
             </div>
           )}
@@ -227,7 +228,7 @@ function TaskCardHeader({
           {displayTime}
         </span>
       )}
-      {spinning && <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />}
+      {spinning && <Spinner size="xs" tone="muted" />}
     </button>
   );
 }

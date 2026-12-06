@@ -1,5 +1,4 @@
 import {
-  Loader2,
   Clock,
   Check,
   X,
@@ -14,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { useAsyncHighlight } from '@/hooks/use-async-highlight';
 import { cn } from '@/lib/utils';
 import { CODE_FONT_SIZE_PX, CODE_LINE_HEIGHT_PX, useSettingsStore } from '@/stores/settings-store';
@@ -323,11 +323,7 @@ export function PermissionApprovalCard({
             loading && 'opacity-50 pointer-events-none',
           )}
         >
-          {loading === 'approve' ? (
-            <Loader2 className="icon-sm animate-spin" />
-          ) : (
-            <Check className="icon-sm" />
-          )}
+          {loading === 'approve' ? <Spinner size="sm" /> : <Check className="icon-sm" />}
           {t('thread.approveJustOnce')}
         </button>
         {onAlwaysAllow && (
@@ -340,11 +336,7 @@ export function PermissionApprovalCard({
               loading && 'opacity-50 pointer-events-none',
             )}
           >
-            {loading === 'always' ? (
-              <Loader2 className="icon-sm animate-spin" />
-            ) : (
-              <ShieldCheck className="icon-sm" />
-            )}
+            {loading === 'always' ? <Spinner size="sm" /> : <ShieldCheck className="icon-sm" />}
             {t('thread.alwaysAllow')}
           </button>
         )}
@@ -358,11 +350,7 @@ export function PermissionApprovalCard({
               loading && 'opacity-50 pointer-events-none',
             )}
           >
-            {loading === 'deny' ? (
-              <Loader2 className="icon-sm animate-spin" />
-            ) : (
-              <X className="icon-sm" />
-            )}
+            {loading === 'deny' ? <Spinner size="sm" /> : <X className="icon-sm" />}
             {t('thread.denyPermission')}
           </button>
         )}

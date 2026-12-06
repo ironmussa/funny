@@ -14,12 +14,13 @@
  * the files whose uncommitted changes went with the thread, and the ones that
  * stayed in the project checkout with why.
  */
-import { Check, FolderGit2, Loader2, X } from 'lucide-react';
+import { Check, FolderGit2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
 import type { GitProgressStep } from '@/components/GitProgressModal';
+import { Spinner } from '@/components/ui/spinner';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import { cn } from '@/lib/utils';
 import { useThreadId } from '@/stores/thread-context';
@@ -88,9 +89,12 @@ function readWorktreeMoveResult(output: string | undefined): WorktreeMoveResult 
   return { ok, branch, worktreePath, steps: stepLines(text), carried, left, text };
 }
 
-function StepIcon({ status, size = 'icon-sm' }: { status: StepStatus; size?: string }) {
+type StepIconSize = 'icon-xs' | 'icon-sm';
+const STEP_SPINNER_SIZE = { 'icon-xs': 'xs', 'icon-sm': 'sm' } as const;
+
+function StepIcon({ status, size = 'icon-sm' }: { status: StepStatus; size?: StepIconSize }) {
   if (status === 'completed') return <Check className={cn(size, 'text-status-success')} />;
-  if (status === 'running') return <Loader2 className={cn(size, 'text-primary animate-spin')} />;
+  if (status === 'running') return <Spinner size={STEP_SPINNER_SIZE[size]} tone="primary" />;
   if (status === 'failed') return <X className={cn(size, 'text-destructive')} />;
   return (
     <span

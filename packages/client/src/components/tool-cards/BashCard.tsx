@@ -1,8 +1,9 @@
 import type { JsonObject } from '@funny/shared/json';
-import { ChevronRight, Loader2, Terminal } from 'lucide-react';
+import { ChevronRight, Terminal } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 import { CommandOutput } from './CommandOutput';
@@ -85,12 +86,7 @@ export function BashCard({
           </span>
         )}
         {/* Open, the spinner sits beside "Waiting for output…" instead. */}
-        {running && !expanded && (
-          <Loader2
-            data-testid="bash-card-running"
-            className="icon-xs text-muted-foreground shrink-0 animate-spin"
-          />
-        )}
+        {running && !expanded && <Spinner data-testid="bash-card-running" size="xs" tone="muted" />}
       </button>
       {expanded && command && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>

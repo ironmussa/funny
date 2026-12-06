@@ -12,12 +12,13 @@
  * the tool's output only names the request.
  */
 import type { SecretRequestView } from '@funny/shared/contracts/secret-requests';
-import { KeyRound, Loader2, Lock } from 'lucide-react';
+import { KeyRound, Lock } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { answerSecretRequest, declineSecretRequest } from '@/data/secret-requests/actions';
 import { useSecretRequest } from '@/data/secret-requests/hooks';
@@ -70,7 +71,7 @@ function Frame({
     >
       <div className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-xs">
         {state === 'waiting' ? (
-          <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />
+          <Spinner size="xs" tone="muted" />
         ) : (
           <KeyRound
             className={cn(

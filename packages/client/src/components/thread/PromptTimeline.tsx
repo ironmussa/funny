@@ -1,8 +1,9 @@
 import type { ThreadStatus } from '@funny/shared';
-import { ListTodo, MessageCircleQuestion, FileCode2, Play, Check, Loader2 } from 'lucide-react';
+import { ListTodo, MessageCircleQuestion, FileCode2, Play, Check } from 'lucide-react';
 import { useMemo, useRef, useEffect, type RefObject } from 'react';
 
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import {
@@ -214,7 +215,7 @@ function TimelineMilestone({
       {/* Vertical line + dot/icon */}
       <div className="flex w-4 shrink-0 flex-col items-center">
         {milestone.inProgress ? (
-          <Loader2 className="icon-sm text-status-info mt-0.5 shrink-0 animate-spin" />
+          <Spinner size="sm" tone="info" className="mt-0.5" />
         ) : Icon ? (
           <Icon
             className={cn(

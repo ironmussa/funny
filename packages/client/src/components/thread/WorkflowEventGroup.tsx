@@ -5,13 +5,14 @@
  */
 
 import type { ThreadEvent } from '@funny/shared';
-import { ChevronRight, GitCommit, Check, X, Loader2 } from 'lucide-react';
+import { ChevronRight, GitCommit, Check, X } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/shallow';
 
 import { SubItemsList } from '@/components/GitProgressModal';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import type { GitProgressStep } from '@/lib/git-progress-types';
@@ -109,7 +110,7 @@ function useActiveProgress(
 function StepStatusIcon({ status }: { status: string }) {
   switch (status) {
     case 'running':
-      return <Loader2 className="icon-xs text-muted-foreground animate-spin" />;
+      return <Spinner size="xs" tone="muted" />;
     case 'completed':
       return <Check className="icon-xs text-muted-foreground" />;
     case 'failed':
@@ -228,7 +229,7 @@ export const WorkflowEventGroup = memo(function WorkflowEventGroup({
           className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
         />
         {status.running ? (
-          <Loader2 className="icon-xs text-muted-foreground shrink-0 animate-spin" />
+          <Spinner size="xs" tone="muted" />
         ) : (
           <StatusIcon className="icon-xs text-muted-foreground shrink-0" />
         )}

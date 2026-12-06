@@ -20,7 +20,6 @@ import {
   Plus,
   Minus,
   ChevronRight,
-  Loader2,
 } from 'lucide-react';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +27,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Spinner } from '@/components/ui/spinner';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { createAnsiConverter } from '@/lib/ansi-to-html';
 import {
@@ -293,7 +293,7 @@ export const WorkflowEventCard = memo(function WorkflowEventCard({
       const isRunning = metadata.status === 'running';
       const fixerThreadId = metadata.fixerThreadId;
       statusIcon = isRunning ? (
-        <Loader2 className="icon-xs text-muted-foreground animate-spin" />
+        <Spinner size="xs" tone="muted" />
       ) : (
         <Check className="icon-xs text-muted-foreground" />
       );

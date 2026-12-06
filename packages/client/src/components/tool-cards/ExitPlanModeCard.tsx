@@ -1,15 +1,4 @@
-import {
-  Check,
-  Copy,
-  FileCode2,
-  X,
-  Pencil,
-  Send,
-  Mic,
-  MicOff,
-  Loader2,
-  Maximize2,
-} from 'lucide-react';
+import { Check, Copy, FileCode2, X, Pencil, Send, Mic, MicOff, Maximize2 } from 'lucide-react';
 import {
   Suspense,
   lazy,
@@ -48,6 +37,8 @@ const LazyMarkdown = lazy(() =>
     },
   })),
 );
+import { Spinner } from '@/components/ui/spinner';
+
 import { PlanReviewDialog, type PlanComment } from './PlanReviewDialog';
 import { useCurrentProjectId, useCurrentProjectPath, useCurrentThreadProviderModel } from './utils';
 
@@ -137,7 +128,7 @@ function DictationButton({
           disabled={isTranscribing}
         >
           {isTranscribing ? (
-            <Loader2 className="icon-xs animate-spin" />
+            <Spinner size="xs" />
           ) : isRecording ? (
             <MicOff className="icon-xs" />
           ) : (

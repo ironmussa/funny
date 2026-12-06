@@ -1,7 +1,7 @@
-import { Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { Spinner } from '@/components/ui/spinner';
 import { detectLanguageFromContent } from '@/hooks/use-highlight';
 import { createAnsiConverter, hasAnsi } from '@/lib/ansi-to-html';
 
@@ -164,7 +164,7 @@ export function CommandOutput({
             data-testid="command-output-waiting"
             className="text-muted-foreground/50 flex items-center gap-2 py-1 text-sm italic"
           >
-            <Loader2 className="icon-xs shrink-0 animate-spin" />
+            <Spinner size="xs" />
             {t('tools.waitingForOutput')}
           </div>
         ) : (

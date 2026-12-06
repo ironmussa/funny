@@ -1,10 +1,11 @@
-import { Check, Send, PenLine, ChevronRight, Mic, MicOff, Loader2 } from 'lucide-react';
+import { Check, Send, PenLine, ChevronRight, Mic, MicOff } from 'lucide-react';
 import type { ComponentProps, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
 import { PromptEditor } from '@/components/prompt-editor/PromptEditor';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -174,7 +175,7 @@ function DictationButton({
             disabled={isTranscribing}
           >
             {isTranscribing ? (
-              <Loader2 className="icon-xs animate-spin" />
+              <Spinner size="xs" />
             ) : isRecording ? (
               <MicOff className="icon-xs" />
             ) : (

@@ -16,8 +16,10 @@ const __wasmUrl = new URL('./satteri_napi.wasm32-wasi.wasm', import.meta.url).hr
 const __emnapiContext = __emnapiGetDefaultContext()
 
 
+// funny: upstream reserves 4000 pages (250 MB) per tab. 985 is the minimum the
+// binary imports; the memory grows on demand up to `maximum`. See THIRD_PARTY.md.
 const __sharedMemory = new WebAssembly.Memory({
-  initial: 4000,
+  initial: 985,
   maximum: 65536,
   shared: true,
 })

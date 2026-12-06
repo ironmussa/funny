@@ -86,6 +86,18 @@ const listQuery = z.object({
   isScratch: queryFlag,
   limit: clampedInt(50, 1, 200),
   offset: clampedInt(0, 0, Number.MAX_SAFE_INTEGER),
+  /**
+   * Only threads changed in the last this many milliseconds (any project
+   * when `projectId` is absent). A duration, not a timestamp, so the client's
+   * clock never meets the server's. One request replaces a list per project
+   * when a tab comes back.
+   */
+  changedWithinMs: z
+    .number()
+    .int()
+    .positive()
+    .max(7 * 24 * 60 * 60_000)
+    .optional(),
 });
 
 const scratchQuery = z.object({

@@ -133,10 +133,12 @@ export async function updateThreadStatus(
   status: string,
   stage?: string,
 ): Promise<void> {
-  const updates: Partial<typeof threads.$inferInsert> = { status };
+  const now = new Date().toISOString();
+  // updated_at moves with every status change: a tab coming back reads what changed by it.
+  const updates: Partial<typeof threads.$inferInsert> = { status, updatedAt: now };
   if (stage) updates.stage = stage;
   if (status === 'completed' || status === 'error') {
-    updates.completedAt = new Date().toISOString();
+    updates.completedAt = now;
   }
 
   await db.update(threads).set(updates).where(eq(threads.id, threadId));

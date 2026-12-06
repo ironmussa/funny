@@ -431,13 +431,29 @@ function refreshLoadedSidebarRowsForActiveThreads(store: ThreadState) {
   if (targets.shared) void store.loadSharedThreads();
 }
 
-function refreshThreadsOnFocus(reason: 'visibility' | 'focus') {
-  wsLog.info('Tab regained focus — resyncing threads', { reason });
+/**
+ * Added to the time the tab was hidden when asking what changed: a change
+ * written just before the tab hid is still read, and a slow request too.
+ */
+const FOCUS_RESYNC_MARGIN_MS = 60_000;
+
+async function refreshThreadsOnFocus(reason: 'visibility' | 'focus', awayMs: number) {
+  wsLog.info('Tab regained focus — resyncing threads', { reason, awayMs });
+  const store = useThreadStore.getState();
+  // One request for every thread that changed while the tab was hidden,
+  // instead of the thread list of each loaded project.
+  if (Number.isFinite(awayMs)) {
+    if (store.activeThread) void store.refreshActiveThread();
+    if (readThreadIndex().sharedThreadIds.length > 0) void store.loadSharedThreads();
+    if (await store.refreshChangedThreads(awayMs + FOCUS_RESYNC_MARGIN_MS)) return;
+    wsLog.info('Too many threads changed while away — reloading every list', { awayMs });
+    void store.refreshAllLoadedThreads();
+    return;
+  }
   // Prefer narrow refresh: when one thread is active (project or scratch
   // detail view), refreshing only that thread avoids the N+1 listThreads
   // pattern. Bulk refresh is reserved for cross-project views (inbox,
   // kanban, grid, analytics) where every loaded project's status matters.
-  const store = useThreadStore.getState();
   if (store.activeThread) {
     void store.refreshActiveThread();
     refreshLoadedSidebarRowsForActiveThreads(store);

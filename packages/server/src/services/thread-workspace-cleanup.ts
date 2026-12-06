@@ -155,7 +155,7 @@ async function stillArchived(threadId: string): Promise<boolean> {
 export async function clearThreadWorkspace(threadId: string): Promise<void> {
   await db
     .update(threads)
-    .set({ worktreePath: null, branch: null })
+    .set({ worktreePath: null, branch: null, updatedAt: new Date().toISOString() })
     .where(eq(threads.id, threadId));
 }
 

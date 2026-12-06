@@ -619,7 +619,7 @@ export async function archiveReplacedFactoryThreads(
   if (rows.length === 0) return;
   await db
     .update(threads)
-    .set({ archived: 1 })
+    .set({ archived: 1, updatedAt: new Date().toISOString() })
     .where(
       inArray(
         threads.id,

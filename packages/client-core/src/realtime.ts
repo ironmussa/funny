@@ -178,7 +178,8 @@ export function createRealtimeDispatcher(options: {
 }
 
 export interface RealtimeResyncActions {
-  refreshForFocus(reason: 'visibility' | 'focus'): void;
+  /** `awayMs`: how long the tab was hidden; `Infinity` when unknown. */
+  refreshForFocus(reason: 'visibility' | 'focus', awayMs: number): void;
   refreshForReconnect(): void;
   skipped(
     reason: 'visibility' | 'focus',
@@ -209,7 +210,7 @@ export function createRealtimeController(options: {
   let hasConnectedBefore = false;
   let previousLifecycle = options.lifecycle.current();
 
-  const considerFocusResync = (reason: 'visibility' | 'focus'): void => {
+  const considerFocusResync = (reason: 'visibility' | 'focus', awayMs = Infinity): void => {
     const lifecycle = options.lifecycle.current();
     if (!lifecycle.visible) return options.actions.skipped(reason, 'hidden');
     if (!options.connected()) return options.actions.skipped(reason, 'disconnected');
@@ -221,7 +222,7 @@ export function createRealtimeController(options: {
       return options.actions.skipped(reason, 'route');
     }
     lastFocusResyncAt = now;
-    options.actions.refreshForFocus(reason);
+    options.actions.refreshForFocus(reason, awayMs);
   };
 
   return {
@@ -250,7 +251,7 @@ export function createRealtimeController(options: {
         if (away < (options.minimumAwayMs ?? 30_000)) {
           return options.actions.skipped('visibility', 'brief');
         }
-        considerFocusResync('visibility');
+        considerFocusResync('visibility', away);
       });
     },
     considerFocusResync,

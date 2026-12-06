@@ -109,7 +109,7 @@ async function moveThreadStage(
     if (!move) return null;
     const moved = await db
       .update(threads)
-      .set({ stage: move.to })
+      .set({ stage: move.to, updatedAt: new Date().toISOString() })
       .where(and(eq(threads.id, threadId), eq(threads.stage, move.from), eq(threads.archived, 0)))
       .returning({ id: threads.id });
     if (moved.length === 0) return null;

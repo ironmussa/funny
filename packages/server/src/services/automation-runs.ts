@@ -81,7 +81,7 @@ async function archiveRunsBeyondHistory(automationId: string, maxRunHistory: num
   await dbRun(
     db
       .update(schema.threads)
-      .set({ archived: 1 })
+      .set({ archived: 1, updatedAt: new Date().toISOString() })
       .where(and(inArray(schema.threads.id, old), eq(schema.threads.archived, 0))),
   );
   log.info('Archived automation runs beyond history limit', {

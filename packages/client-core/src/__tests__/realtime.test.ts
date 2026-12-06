@@ -122,7 +122,7 @@ describe('realtime core', () => {
       lifecycle: { focused: true, visible: true },
     });
     let now = 10_000;
-    const focus: string[] = [];
+    const focus: [string, number][] = [];
     const skipped: string[] = [];
     const controller = createRealtimeController({
       lifecycle: host.platform.lifecycle,
@@ -131,7 +131,7 @@ describe('realtime core', () => {
       routeEligible: () => true,
       clock: () => now,
       actions: {
-        refreshForFocus: (reason) => focus.push(reason),
+        refreshForFocus: (reason, awayMs) => focus.push([reason, awayMs]),
         refreshForReconnect: () => {},
         skipped: (_reason, cause) => skipped.push(cause),
       },
@@ -152,7 +152,8 @@ describe('realtime core', () => {
     host.controls.setLifecycle({ visible: false, focused: false });
     now += 60_000;
     host.controls.setLifecycle({ visible: true, focused: true });
-    expect(focus).toEqual(['visibility']);
+    // The resync is told how long the tab was away, to ask only what changed since.
+    expect(focus).toEqual([['visibility', 60_000]]);
     stop();
   });
 

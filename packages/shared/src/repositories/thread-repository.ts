@@ -18,6 +18,7 @@ import {
   like,
   desc,
   inArray,
+  gte,
   count as drizzleCount,
   sql,
   isNotNull,
@@ -50,6 +51,12 @@ export type ThreadRepositoryDeps = RepoDeps & {
    */
   onStatusWrite?: (write: { threadId: string; from: string | null; to: string }) => void;
 };
+
+/** A finished run's timestamps: completion, and `updated_at` so a changed-threads read sees it. */
+function finishedNow() {
+  const now = new Date().toISOString();
+  return { completedAt: now, updatedAt: now };
+}
 
 export function createThreadRepository(deps: ThreadRepositoryDeps) {
   const { db, schema, dbAll, dbGet, dbRun, log, commentRepo, stageHistoryRepo, onStatusWrite } =
@@ -148,6 +155,8 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     organizationId?: string | null;
     designId?: string;
     isScratch?: boolean | 'exclude';
+    /** ISO time: only threads whose `updated_at` is at or after it. */
+    updatedSince?: string;
     limit?: number;
     offset?: number;
   }): Promise<{ threads: any[]; total: number }> {
@@ -170,6 +179,9 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     }
     if (designId) {
       filters.push(eq(schema.threads.designId, designId));
+    }
+    if (opts.updatedSince) {
+      filters.push(gte(schema.threads.updatedAt, opts.updatedSince));
     }
     if (!includeArchived) {
       filters.push(eq(schema.threads.archived, 0));
@@ -465,7 +477,7 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
       await dbRun(
         db
           .update(schema.threads)
-          .set({ status: 'interrupted', completedAt: new Date().toISOString() })
+          .set({ status: 'interrupted', ...finishedNow() })
           .where(staleCondition),
       );
       log?.info(`Marked ${stale.length} stale thread(s) as interrupted`, {
@@ -494,7 +506,7 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
       await dbRun(
         db
           .update(schema.threads)
-          .set({ status: 'stopped', completedAt: new Date().toISOString() })
+          .set({ status: 'stopped', ...finishedNow() })
           .where(staleCondition),
       );
       log?.info(`Marked ${stale.length} stale external thread(s) as stopped`, {
@@ -522,7 +534,7 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
       await dbRun(
         db
           .update(schema.threads)
-          .set({ status: 'interrupted', completedAt: new Date().toISOString() })
+          .set({ status: 'interrupted', ...finishedNow() })
           .where(staleCondition),
       );
       log?.info(`Marked ${stale.length} stale thread(s) as interrupted for runner auto-resume`, {

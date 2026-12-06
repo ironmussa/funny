@@ -234,6 +234,29 @@ describe('thread-registry service', () => {
       expect(row?.status).toBe('completed');
       expect(row?.completedAt).toBeTruthy();
     });
+
+    // A tab coming back reads the threads changed while it was hidden by updated_at.
+    test('moves updated_at with the status', async () => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/repo' });
+      seedThread(t.db, {
+        id: 't1',
+        projectId: 'p1',
+        userId: 'user-1',
+        status: 'running',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
+
+      await tr.updateThreadStatus('t1', 'completed');
+
+      const row = await t.db
+        .select()
+        .from(t.schema.threads)
+        .where(eq(t.schema.threads.id, 't1'))
+        .get();
+
+      expect(row?.updatedAt).toBe(row?.completedAt ?? '');
+      expect((row?.updatedAt ?? '') > '2026-01-01T00:00:00.000Z').toBe(true);
+    });
   });
 
   describe('listThreadsForProject', () => {

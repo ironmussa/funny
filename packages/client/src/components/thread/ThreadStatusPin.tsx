@@ -238,11 +238,9 @@ function StatusGlyph({
   return (
     <span className="inline-flex items-center justify-center">
       {cfg.spinner ? (
-        <span
-          className="status-glyph-icon inline-flex"
-          data-testid={testId}
-          data-activity={activity}
-        >
+        // No display utility here: a dot theme hides `.status-glyph-icon` from
+        // the base layer, and any utility (`inline-flex`) would win over it.
+        <span className="status-glyph-icon" data-testid={testId} data-activity={activity}>
           <Spinner icon={StatusIcon} size="sm" tone={cfg.spinner} />
         </span>
       ) : (

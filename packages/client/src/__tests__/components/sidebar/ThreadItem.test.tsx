@@ -496,6 +496,19 @@ describe('ThreadItem', () => {
       expect(dot).toHaveClass('bg-thread-dot-running');
     });
 
+    // The theme hides `.status-glyph-icon` with a rule in the base layer. A
+    // display utility on that element wins over it, and the spinner then shows
+    // beside the dot.
+    test('the spinner a dot theme hides carries no display class of its own', () => {
+      seedActiveRuns([run()]);
+      renderThread();
+
+      const icon = screen.getByTestId('thread-factory-activity-t-factory');
+      expect(icon).toHaveClass('status-glyph-icon');
+      expect(icon.className).not.toMatch(/(^|\s)(inline-)?(flex|block|grid)(\s|$)/);
+      expect(icon.querySelector('[data-slot="spinner"]')).not.toBeNull();
+    });
+
     test('a run waiting for the member asks for attention and can be archived', async () => {
       seedActiveRuns([run({ state: 'waiting_human', currentStep: null })]);
       renderThread();

@@ -1,0 +1,73 @@
+// Regression: every page load asks the models of every dynamic provider, and
+// the runner spawned a probe for each one, the ones whose CLI is not installed
+// included (a shell per missing CLI on Windows, answered as `agent_error`).
+import { beforeEach, describe, expect, it, vi, mock } from 'bun:test';
+
+import { Hono } from 'hono';
+
+const mocks = (() => ({
+  installed: vi.fn(),
+  discoverAcp: vi.fn(),
+  discoverPi: vi.fn(),
+}))();
+
+mock.module('@funny/core/git', () => ({ getNativeGit: vi.fn() }));
+mock.module('@funny/core/agents', () => ({
+  discoverAcpModels: mocks.discoverAcp,
+  discoverPiModels: mocks.discoverPi,
+}));
+mock.module('../../lib/data-dir.js', () => ({ DATA_DIR: '/tmp/model-discovery-test' }));
+mock.module('../../lib/logger.js', () => ({ log: { info: vi.fn(), warn: vi.fn() } }));
+mock.module('../../services/ws-broker.js', () => ({ wsBroker: {} }));
+mock.module('../../utils/claude-binary.js', () => ({ resetBinaryCache: vi.fn() }));
+mock.module('../../utils/provider-detection.js', () => ({
+  getAvailableProviders: vi.fn(),
+  providerCommandInstalled: mocks.installed,
+  resetProviderCache: vi.fn(),
+}));
+mock.module('../../services/service-registry.js', () => ({ getServices: () => ({}) }));
+mock.module('../../services/provider-setup.js', () => ({
+  isInstallableProvider: () => false,
+  providerSetupStatus: vi.fn(),
+  startProviderInstall: vi.fn(),
+}));
+
+import { registerSystemRoutes } from '../../app/system-routes.js';
+import type { HonoEnv } from '../../types/hono-env.js';
+
+function createApp() {
+  const app = new Hono<HonoEnv>();
+  registerSystemRoutes(app);
+  return app;
+}
+
+describe('GET /api/system/:provider/models', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.discoverAcp.mockResolvedValue({
+      ok: true,
+      models: [{ modelId: 'm1', name: 'Model 1' }],
+      currentModelId: 'm1',
+    });
+  });
+
+  it('answers a provider whose CLI is missing without starting a probe', async () => {
+    mocks.installed.mockReturnValue(false);
+
+    const res = await createApp().request('/api/system/cursor/models');
+    const body = await res.json();
+
+    expect(mocks.discoverAcp).not.toHaveBeenCalled();
+    expect(body).toMatchObject({ ok: false, reason: 'spawn_failed' });
+    expect(body.message).toContain('not installed');
+  });
+
+  it('probes a provider whose CLI is installed', async () => {
+    mocks.installed.mockReturnValue(true);
+
+    const res = await createApp().request('/api/system/opencode/models');
+
+    expect(mocks.discoverAcp).toHaveBeenCalledTimes(1);
+    expect(await res.json()).toMatchObject({ ok: true, currentModelId: 'm1' });
+  });
+});

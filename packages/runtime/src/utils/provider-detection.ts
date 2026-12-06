@@ -172,6 +172,19 @@ function commandOnPath(command: string): boolean {
  *  to decide availability. The caller (which has manifest access via
  *  `@funny/core/agents`) supplies these — keeps this module free of the heavy
  *  agents barrel. */
+/**
+ * Whether the command a provider's manifest starts is on this runner. Asked
+ * before a probe is spawned: on Windows a probe goes through a shell, so a
+ * missing CLI started a shell anyway and failed as an unexplained closed
+ * connection.
+ */
+export function providerCommandInstalled(
+  spawn: ProviderSpawnRef['spawn'],
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return commandOnPath(resolveSpawnCommand(spawn, env).command);
+}
+
 export interface ProviderSpawnRef {
   id: string;
   spawn: SpawnConfig;

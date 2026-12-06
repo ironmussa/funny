@@ -11,6 +11,7 @@ import {
   PROVIDER_LABELS,
   PROVIDER_KEY_REGISTRY,
 } from '@funny/shared/models';
+import type { ProviderManifest } from '@funny/shared/provider-manifest';
 import { getManifest } from '@funny/shared/provider-manifests';
 import type { Context, Hono } from 'hono';
 
@@ -27,7 +28,11 @@ import { wsBroker } from '../services/ws-broker.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { resolveClaudeProfileRouteOptions } from '../utils/agent-profile-options.js';
 import { resetBinaryCache } from '../utils/claude-binary.js';
-import { getAvailableProviders, resetProviderCache } from '../utils/provider-detection.js';
+import {
+  getAvailableProviders,
+  providerCommandInstalled,
+  resetProviderCache,
+} from '../utils/provider-detection.js';
 import { readCargoVersion } from '../utils/rust-toolchain.js';
 import { NATIVE_GIT_DIR } from './native-git-status.js';
 
@@ -172,6 +177,24 @@ function registerExternalSessionRoutes(app: Hono<HonoEnv>): void {
   );
 }
 
+/**
+ * A provider's models. A provider whose CLI is not on this runner is answered
+ * without starting anything: every page load asks every dynamic provider, and
+ * each missing CLI used to cost a spawned shell and a misleading `agent_error`.
+ */
+async function discoverModels(provider: string, manifest: ProviderManifest | undefined) {
+  const { discoverAcpModels, discoverPiModels } = await import('@funny/core/agents');
+  if (provider === 'pi' || !manifest) return discoverPiModels();
+  if (!providerCommandInstalled(manifest.spawn)) {
+    return {
+      ok: false as const,
+      reason: 'spawn_failed' as const,
+      message: `${manifest.label} is not installed on this runner`,
+    };
+  }
+  return discoverAcpModels(manifest);
+}
+
 function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
   // Dynamic model discovery. Pi uses its native SDK; dynamic ACP providers use
   // manifest-driven ACP probing. The `:provider` param keeps existing URLs
@@ -199,9 +222,7 @@ function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
       return c.json(cached.payload);
     }
 
-    const { discoverAcpModels, discoverPiModels } = await import('@funny/core/agents');
-    const result =
-      provider === 'pi' ? await discoverPiModels() : await discoverAcpModels(manifest!);
+    const result = await discoverModels(provider, manifest);
     const payload = result.ok
       ? {
           ok: true as const,

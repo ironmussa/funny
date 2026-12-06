@@ -16,6 +16,7 @@ mock.module('../../services/ws-broker.js', () => ({ wsBroker: {} }));
 mock.module('../../utils/claude-binary.js', () => ({ resetBinaryCache: vi.fn() }));
 mock.module('../../utils/provider-detection.js', () => ({
   getAvailableProviders: vi.fn(),
+  providerCommandInstalled: vi.fn(),
   resetProviderCache: vi.fn(),
 }));
 mock.module('../../services/service-registry.js', () => ({

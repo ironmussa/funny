@@ -11,6 +11,7 @@ is a sink to persist it into. It stays idle by default; set
 `VITE_MEMORY_PROFILER_AUTO_START=true` to start a bounded run when Funny loads.
 
 The profiler cannot see all of Chrome's native memory. Use it together with
+Abbacchio's browser monitor (see **Watch the whole process from outside**) or
 Chrome Task Manager to distinguish V8/DOM retention from canvas, image decoder,
 and GPU/WebGL growth.
 
@@ -265,6 +266,41 @@ selector there lists each worker separately.
 The base64 payload total is cumulative traffic, not retained memory. The most
 useful Browser Panel signals are the rate of `framesReceived`, the gap between
 `decodesStarted` and terminal outcomes, and `decodesSuperseded`.
+
+## Watch the whole process from outside
+
+For what the profiler cannot see, run Abbacchio's browser monitor. It is a
+separate process: it reads Chrome from the operating system, needs no change in
+Funny, and keeps sampling while the tab reloads or hangs.
+
+```bash
+# From the Abbacchio repository, in packages/api. Samples every 30 seconds.
+bun src/cli.ts monitor chrome
+
+# What the last 30 minutes of samples say is wrong.
+bun src/cli.ts monitor check
+```
+
+The samples are metrics in the `chrome-monitor` channel
+(`chrome.process.private_bytes` per process, with `pid` and `kind`). `monitor
+check` reports a renderer or GPU process above 2 GB, a jump of more than 800 MB
+inside the window, and a low point that keeps climbing. It exits `3` when the
+window has no samples, which means no monitor is running, not that the tab is
+healthy.
+
+Started with `--cdp-port <n>`, the monitor also reads each tab's heap, DOM
+nodes, running animations and the share of time its main thread is busy, and
+reports a tab that stays busy while idle. That needs Chrome started with
+`--remote-debugging-port=<n> --user-data-dir=<profile>`; Chrome ignores the port
+on its default profile.
+
+A flat `client.memory.heap.used_bytes` beside a climbing
+`chrome.process.private_bytes` for the tab's renderer is the blind spot above,
+measured. That was the signature of the grid's memory spikes: endless spinners
+repainted the page on every frame, and the garbage was rendering memory, not
+JavaScript objects.
+
+Abbacchio's `docs/chrome-monitor.md` lists every metric, rule and option.
 
 ## Interpretation
 

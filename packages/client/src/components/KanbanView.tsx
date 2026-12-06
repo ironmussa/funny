@@ -14,7 +14,6 @@ import { branchKey as computeBranchKey } from '@/data/git-status/keys';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectThreadMode } from '@/data/runner/hooks';
 import { groupThreadsByStage } from '@/data/threads/views';
-import { useGitStatusScope } from '@/hooks/use-git-status-scope';
 import { useThreadCreation } from '@/hooks/use-thread-creation';
 import { stageConfig } from '@/lib/thread-utils';
 import { buildPath } from '@/lib/url';
@@ -73,11 +72,6 @@ export function KanbanView({
   } | null>(null);
   const { statusByBranch: _statusByBranch, threadToBranchKey: _threadToBranchKey } =
     useGitStatusMaps();
-  // Every card shows git state — request the whole project, not the sidebar rows.
-  useGitStatusScope({
-    all: true,
-    projectIds: projectId ? [projectId] : [...new Set(threads.map((t) => t.projectId))],
-  });
   // Resolve branch-keyed statuses to a threadId-keyed map for child components.
   // Prefer server-provided threadToBranchKey mapping (stable across thread data
   // refreshes) and fall back to client-side computation for threads not yet mapped.

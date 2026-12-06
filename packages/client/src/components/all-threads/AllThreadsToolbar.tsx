@@ -63,6 +63,8 @@ interface Props {
   automationCounts: Record<string, number>;
   statusCounts: Record<string, number>;
   gitCounts: Record<string, number>;
+  /** The Git filter's menu opened: its counts need every thread's git status. */
+  onGitFilterOpen?: () => void;
   threadStatuses: ThreadStatus[];
   gitStates: GitSyncState[];
 
@@ -131,6 +133,7 @@ export function AllThreadsToolbar(props: Props) {
     automationCounts,
     statusCounts,
     gitCounts,
+    onGitFilterOpen,
     threadStatuses,
     gitStates,
     sortField,
@@ -200,6 +203,7 @@ export function AllThreadsToolbar(props: Props) {
         selected={gitFilter}
         onToggle={toggleFilter(setGitFilter)}
         counts={gitCounts}
+        onOpen={onGitFilterOpen}
       />
 
       <FilterDropdown

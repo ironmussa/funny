@@ -1,10 +1,19 @@
 import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element';
 import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import type { GitStatusInfo, Project, Thread, ThreadStage } from '@funny/shared';
-import { type ComponentProps, type ComponentType, memo, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type ComponentType,
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { KanbanColumnSurface } from '@/components/kanban/KanbanColumnHeader';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
+import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 
 import { KanbanCard } from './KanbanCard';
 
@@ -74,7 +83,9 @@ export const KanbanColumn = memo(function KanbanColumn({
     return autoScrollForElements({ element: el });
   }, []);
 
-  const visibleThreads = threads.slice(0, visibleCount);
+  const visibleThreads = useMemo(() => threads.slice(0, visibleCount), [threads, visibleCount]);
+  // Only the cards on screen: a board of every project used to ask each one whole.
+  useVisibleGitStatus(visibleThreads);
   const hasMore = threads.length > visibleCount;
 
   return (

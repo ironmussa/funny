@@ -15,6 +15,8 @@ interface Props {
   testId?: string;
   /** Puts a field at the top of the menu that narrows the options by label and detail. */
   search?: { placeholder: string };
+  /** Called when the menu opens: a caller that loads its counts lazily starts here. */
+  onOpen?: () => void;
 }
 
 interface FilterOption {
@@ -114,6 +116,7 @@ export function FilterDropdown({
   counts,
   testId,
   search,
+  onOpen,
 }: Props) {
   const activeCount = selected.size;
   const listRef = useRef<HTMLDivElement>(null);
@@ -130,7 +133,12 @@ export function FilterDropdown({
   }, []);
 
   return (
-    <Popover onOpenChange={(open) => !open && setQuery('')}>
+    <Popover
+      onOpenChange={(open) => {
+        if (open) onOpen?.();
+        else setQuery('');
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           data-testid={testId}

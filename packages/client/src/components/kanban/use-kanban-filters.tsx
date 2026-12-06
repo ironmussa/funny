@@ -1,5 +1,5 @@
 import type { Project, Thread } from '@funny/shared';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
@@ -14,6 +14,7 @@ import {
 import { useAllThreadsFilters } from '@/components/all-threads/use-all-threads-filters';
 import { useAutomationFilterOptions } from '@/components/all-threads/use-automation-filter-options';
 import { useGitStatusMaps } from '@/data/git-status/hooks';
+import { useGitStatusScope } from '@/hooks/use-git-status-scope';
 import { useThreadContentSearch } from '@/hooks/use-thread-content-search';
 
 interface KanbanFiltersInput {
@@ -23,6 +24,8 @@ interface KanbanFiltersInput {
   projectId: string | null;
   setProjectId: (projectId: string | null, opts?: { search?: URLSearchParams }) => void;
 }
+
+const NO_PROJECTS: string[] = [];
 
 /**
  * The kanban board's search and filters (the same ones as the thread list,
@@ -45,6 +48,17 @@ export function useKanbanFilters({
   const { search, caseSensitive, statusFilter, gitFilter, modeFilter } = filters;
   const { typeFilter, originFilter, automationFilter, sortField, sortDir } = filters;
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // The columns ask for the cards they show. Filtering by git state, and the
+  // counts in that filter's menu, need every thread's status: asked only then.
+  const [gitMenuOpened, setGitMenuOpened] = useState(false);
+  const wholeProjects = useMemo(
+    () => (projectId ? [projectId] : [...new Set(threads.map((thread) => thread.projectId))]),
+    [projectId, threads],
+  );
+  useGitStatusScope({
+    all: true,
+    projectIds: gitFilter.size > 0 || gitMenuOpened ? wholeProjects : NO_PROJECTS,
+  });
   const contentMatches = useThreadContentSearch(search, projectId, caseSensitive);
 
   const projectNameById = useMemo(
@@ -172,6 +186,7 @@ export function useKanbanFilters({
       automationCounts={counts.automationCounts}
       statusCounts={counts.statusCounts}
       gitCounts={counts.gitCounts}
+      onGitFilterOpen={() => setGitMenuOpened(true)}
       threadStatuses={THREAD_STATUSES}
       gitStates={GIT_STATES}
       sortField={sortField}

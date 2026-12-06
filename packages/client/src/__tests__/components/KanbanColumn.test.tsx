@@ -22,6 +22,14 @@ mock.module('@/components/kanban/KanbanCard', () => ({
   ),
 }));
 
+// The threads the column asked the git status of, as of its last render.
+const asked = ((): { ids: string[] } => ({ ids: [] }))();
+mock.module('@/hooks/use-git-status-scope', () => ({
+  useVisibleGitStatus: (shown: Thread[]) => {
+    asked.ids = shown.map((thread) => thread.id);
+  },
+}));
+
 const threads = Array.from({ length: 45 }, (_, index) =>
   buildThread({ id: `thread-${index}`, projectId: 'project-1' }),
 );
@@ -74,6 +82,16 @@ describe('KanbanColumn pagination', () => {
     view.rerender(<KanbanColumn {...baseProps} search="new query" highlightThreadId="thread-35" />);
     expect(screen.getAllByTestId('kanban-test-card')).toHaveLength(36);
   });
+  // Regression: the board asked the git status of every thread of every
+  // project (20 whole-project requests to the runner) to show 20 cards a column.
+  test('asks the git status of the cards it shows, and of more as it pages', () => {
+    render(<KanbanColumn {...baseProps} />);
+    expect(asked.ids).toEqual(threads.slice(0, 20).map((thread) => thread.id));
+
+    scrollToEnd();
+    expect(asked.ids).toHaveLength(40);
+  });
+
   test('passes search settings to a custom card renderer', () => {
     const card = vi.fn(({ thread }: { thread: Thread; caseSensitive?: boolean }) => (
       <div>{thread.id}</div>

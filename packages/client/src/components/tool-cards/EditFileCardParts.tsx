@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
@@ -154,7 +153,8 @@ export function EditFileInlineDiff({
             className="text-muted-foreground flex h-16 items-center gap-2 px-3 text-xs"
             data-testid="edit-file-inline-diff-placeholder"
           >
-            <Loader2 className="icon-xs animate-spin" />
+            {/* No spinner: the slot is far from the viewport for as long as this
+                shows, and an endless animation there repaints the page each frame. */}
             <span>{t('tools.loadingDiff', 'Loading diff…')}</span>
           </div>
         )}

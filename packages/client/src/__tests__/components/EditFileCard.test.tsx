@@ -154,6 +154,25 @@ describe('EditFileCard', () => {
     expect(screen.queryByTestId('edit-file-inline-diff-placeholder')).not.toBeInTheDocument();
   });
 
+  test('the placeholder of a diff far from the viewport runs no animation', () => {
+    render(
+      <TooltipProvider>
+        <EditFileCard
+          parsed={{
+            file_path: '/repo/src/app.ts',
+            old_string: 'const a = 1;',
+            new_string: 'const a = 2;',
+          }}
+        />
+      </TooltipProvider>,
+    );
+
+    // The grid lays out every row, so an endless animation in an off-screen
+    // placeholder repainted the whole page on every frame.
+    const placeholder = screen.getByTestId('edit-file-inline-diff-placeholder');
+    expect(placeholder.querySelector('[class*="animate-"]')).toBeNull();
+  });
+
   test('sizes the inline diff from visible folded rows instead of raw patch lines', () => {
     const contextBefore = Array.from({ length: 30 }, (_, index) => ` before ${index}`);
     const contextAfter = Array.from({ length: 30 }, (_, index) => ` after ${index}`);

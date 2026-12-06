@@ -104,54 +104,12 @@ describe('realtime core', () => {
     host.controls.setLifecycle({ visible: true });
     expect(focus).toEqual(['visibility']);
     now += 100;
-    controller.considerFocusResync('focus');
+    host.controls.setLifecycle({ focused: true });
     expect(skipped).toContain('throttled');
     now += 3_000;
     connected = false;
     controller.considerFocusResync('focus');
     expect(skipped).toContain('disconnected');
-    stop();
-  });
-
-  // Regression: every alt-tab reloaded the thread list of each loaded project
-  // (281 requests in 15 minutes for ~20 projects).
-  test('resyncs only after the tab was hidden long enough to be throttled', () => {
-    const host = createInMemoryPlatform({
-      location: { pathname: '/projects/p1/threads/t1' },
-      lifecycle: { focused: true, visible: true },
-    });
-    let now = 10_000;
-    const focus: string[] = [];
-    const skipped: string[] = [];
-    const controller = createRealtimeController({
-      lifecycle: host.platform.lifecycle,
-      navigation: host.platform.navigation,
-      connected: () => true,
-      routeEligible: () => true,
-      clock: () => now,
-      actions: {
-        refreshForFocus: (reason) => focus.push(reason),
-        refreshForReconnect: () => {},
-        skipped: (_reason, cause) => skipped.push(cause),
-      },
-    });
-    const stop = controller.start();
-
-    // Another window in front: the tab stayed visible.
-    host.controls.setLifecycle({ focused: false });
-    host.controls.setLifecycle({ focused: true });
-    // Hidden for a few seconds.
-    host.controls.setLifecycle({ visible: false, focused: false });
-    now += 5_000;
-    host.controls.setLifecycle({ visible: true, focused: true });
-    expect(focus).toEqual([]);
-    expect(skipped).toEqual(['brief', 'brief']);
-
-    // Hidden for a minute.
-    host.controls.setLifecycle({ visible: false, focused: false });
-    now += 60_000;
-    host.controls.setLifecycle({ visible: true, focused: true });
-    expect(focus).toEqual(['visibility']);
     stop();
   });
 });

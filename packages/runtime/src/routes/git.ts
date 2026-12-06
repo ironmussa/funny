@@ -69,6 +69,10 @@ gitRoutes.use('/:threadId/*', async (c, next) => {
   const threadId = c.req.param('threadId');
   // `/project/:projectId/*` shares the shape; the `*` guard above covers it.
   if (!threadId || threadId === 'project' || c.req.query('threadId')) return next();
+  // The pattern also matches a path of one segment: `/status` (the project's
+  // bulk status) names a route, not a thread. Asking the server for a thread
+  // called "status" is refused, which failed the whole request.
+  if (c.req.path.endsWith(`/${threadId}`)) return next();
   return (await rejectThreadWithoutGit(c, threadId)) ?? next();
 });
 

@@ -592,6 +592,16 @@ describe('gitRoutes (mounted)', () => {
     );
   });
 
+  test('GET /api/git/status does not look up a thread called "status"', async () => {
+    // The server refuses a thread it does not know, and the refusal is thrown.
+    mocks.getThread.mockRejectedValue(new Error('operation is not authorized'));
+
+    const res = await makeApp().request('/api/git/status?projectId=p1');
+
+    expect(res.status).toBe(200);
+    expect(mocks.getThread).not.toHaveBeenCalled();
+  });
+
   test('GET /api/git/status without projectId returns 400', async () => {
     const app = makeApp();
     const res = await app.request('/api/git/status');

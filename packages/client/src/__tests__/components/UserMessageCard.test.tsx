@@ -410,7 +410,23 @@ describe('UserMessageCard', () => {
       'scrollHeight',
     );
 
+    const originalResizeObserver = globalThis.ResizeObserver;
+    const observed = { count: 0 };
+
+    // The message measures itself when the browser lays it out: here, at once.
+    class ImmediateResizeObserver {
+      constructor(private readonly notify: () => void) {}
+      observe() {
+        observed.count += 1;
+        act(() => this.notify());
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+
     beforeEach(() => {
+      observed.count = 0;
+      Object.assign(globalThis, { ResizeObserver: ImmediateResizeObserver });
       Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
         configurable: true,
         get() {
@@ -420,9 +436,35 @@ describe('UserMessageCard', () => {
     });
 
     afterEach(() => {
+      Object.assign(globalThis, { ResizeObserver: originalResizeObserver });
       if (originalDescriptor) {
         Object.defineProperty(HTMLElement.prototype, 'scrollHeight', originalDescriptor);
       }
+    });
+
+    // Regression: every user message read its height at mount, which made the
+    // browser lay out the ones it skips offscreen (1.8 s on a long thread).
+    test('does not read the height at mount, only when laid out', () => {
+      const reads = { count: 0 };
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+        configurable: true,
+        get() {
+          reads.count += 1;
+          return 200;
+        },
+      });
+      Object.assign(globalThis, {
+        ResizeObserver: class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      });
+
+      renderWithProviders(<UserMessageCard content={'line\n'.repeat(20)} data-testid="msg-9" />);
+
+      expect(reads.count).toBe(0);
+      expect(screen.queryByText('Show more')).toBeNull();
     });
 
     test('shows expand control for overflowing messages', () => {

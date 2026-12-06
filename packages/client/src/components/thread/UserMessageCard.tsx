@@ -275,11 +275,19 @@ function UserMessageContent({
     setIsScrolledToBottom(el.scrollHeight - el.scrollTop - el.clientHeight < threshold);
   }, []);
 
+  // Measured when the browser lays the message out, not at mount: a row far
+  // from the viewport is skipped (`content-visibility`), and reading its height
+  // at once made the browser lay out every user message of the thread on open.
+  // The observer reports before the frame is painted, so a visible message
+  // still gets its "show more" without a flash.
   useLayoutEffect(() => {
     const el = preRef.current;
-    if (el) {
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
       setIsOverflowing(el.scrollHeight > COLLAPSED_MAX_H);
-    }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [content]);
 
   useLayoutEffect(() => {

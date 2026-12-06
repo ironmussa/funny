@@ -11,7 +11,7 @@ import {
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { act, render } from '@testing-library/react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   createNearObserver,
@@ -29,6 +29,8 @@ setDefaultTimeout(60_000);
 // when frozen (the memory goal), rather than relying on DOM text (the captured
 // static HTML legitimately still contains the rendered markup).
 const live = (() => ({ mounts: 0, totalMounts: 0 }))();
+// A message whose content says `[slow]` shows its loading text until this runs.
+const slow = (() => ({ finish: () => {} }))();
 mock.module('@/components/thread/MessageContent', () => ({
   MessageContent: ({ content }: { content: string }) => {
     useEffect(() => {
@@ -38,6 +40,9 @@ mock.module('@/components/thread/MessageContent', () => ({
         live.mounts -= 1;
       };
     }, []);
+    const [compiled, setCompiled] = useState(!content.includes('[slow]'));
+    slow.finish = () => setCompiled(true);
+    if (!compiled) return <span>loading: {content}</span>;
     return (
       <div data-testid="satteri-markdown">
         <div data-testid="live-md">rendered: {content}</div>
@@ -111,6 +116,30 @@ describe('FrozenMessage', () => {
     expect(el.innerHTML).toContain('freeze me');
     expect(el.textContent).toContain('freeze me');
     expect(live.mounts).toBe(0);
+  });
+
+  // Regression: an offscreen row whose markdown was still compiling asked
+  // again every 16 ms (380 rows: thousands of timers a second on thread open).
+  test('a row waiting for its markdown sets no timer, and freezes when it arrives', async () => {
+    const timers = vi.spyOn(window, 'setTimeout');
+    const { getByTestId } = render(<FrozenMessage content="late [slow]" />);
+
+    act(() => setIntersecting(false));
+    expect(getByTestId('frozen-message').dataset.frozen).toBe('false');
+    expect(timers).not.toHaveBeenCalled();
+
+    // The mutation observer reports after the render that added the markdown.
+    await act(async () => {
+      slow.finish();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(getByTestId('frozen-message').dataset.frozen).toBe('true');
+    expect(getByTestId('frozen-message').innerHTML).toContain('late [slow]');
+    expect(timers).not.toHaveBeenCalled();
   });
 
   test('a message showing live media (a PDF canvas) stays live offscreen', () => {

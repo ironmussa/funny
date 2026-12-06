@@ -33,7 +33,6 @@ const REFREEZE_IDLE_MS = 300;
  * and draws it again. A message holding one stays live.
  */
 const LIVE_MEDIA_SELECTOR = 'canvas, video, audio, iframe';
-const MARKUP_RETRY_MS = 16;
 
 interface CapturedMarkup {
   /** The content the markup was rendered from. */
@@ -66,14 +65,23 @@ export const FrozenMessage = memo(function FrozenMessage({ content }: { content:
   useEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
-    let retryTimer: number | undefined;
+    let markupWatch: MutationObserver | undefined;
 
-    const scheduleRetry = () => {
-      if (retryTimer !== undefined) return;
-      retryTimer = window.setTimeout(() => {
-        retryTimer = undefined;
+    const stopWaitingForMarkup = () => {
+      markupWatch?.disconnect();
+      markupWatch = undefined;
+    };
+
+    // Tries again when the row's DOM changes, which is when its markdown
+    // arrives. This was a timer every 16 ms per waiting row: a thread of 380
+    // messages ran thousands of timers a second until its markdown compiled.
+    const waitForMarkup = (live: HTMLElement) => {
+      if (markupWatch) return;
+      markupWatch = new MutationObserver(() => {
+        stopWaitingForMarkup();
         settle();
-      }, MARKUP_RETRY_MS);
+      });
+      markupWatch.observe(live, { childList: true, subtree: true });
     };
 
     const settle = () => {
@@ -91,8 +99,9 @@ export const FrozenMessage = memo(function FrozenMessage({ content }: { content:
         const live = wrapperRef.current;
         // Do not freeze the temporary plain-text loading state. Wait for
         // compiler HTML or the explicit safe error state instead.
-        if (!live?.querySelector('[data-testid="satteri-markdown"], [data-satteri-error]')) {
-          scheduleRetry();
+        if (!live) return;
+        if (!live.querySelector('[data-testid="satteri-markdown"], [data-satteri-error]')) {
+          waitForMarkup(live);
           return;
         }
         const html = live.innerHTML;
@@ -119,7 +128,7 @@ export const FrozenMessage = memo(function FrozenMessage({ content }: { content:
     return () => {
       stopObserving();
       cancelAnimationFrame(raf);
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      stopWaitingForMarkup();
       settleRef.current = () => {};
     };
   }, [ctx]);

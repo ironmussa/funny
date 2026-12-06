@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { checkInputKey } from '@funny/shared/checks';
 import type { JsonObject } from '@funny/shared/json';
@@ -8,10 +8,12 @@ import { ok, err } from 'neverthrow';
 import { CheckRunCard } from '@/components/tool-cards/check-cards';
 import { useCheckRunsStore } from '@/stores/check-runs-store';
 
+import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 const apiMock = (() => ({ readFile: vi.fn() }))();
-mock.module('@/lib/api', () => ({ api: apiMock }));
+// The progress file is read through the data layer, which calls the system API.
+mock.module('@/lib/api/system', () => ({ systemApi: apiMock }));
 
 // Imported after the Vite `?url` plugin is registered (dispatch reaches
 // use-dictation's `pcm-worklet.js?url`).
@@ -52,7 +54,10 @@ const renderRun = (parsed: JsonObject, output?: string) =>
 beforeEach(() => {
   apiMock.readFile.mockReset();
   useCheckRunsStore.setState({ byThread: {} });
+  // A finished run's file is kept for the session: each test starts without it.
+  installTestDataLayer();
 });
+afterEach(() => resetTestDataLayer());
 
 describe('CheckRunCard', () => {
   test('a running call follows the file the runner announced for its input', async () => {

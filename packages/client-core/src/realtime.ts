@@ -182,7 +182,7 @@ export interface RealtimeResyncActions {
   refreshForReconnect(): void;
   skipped(
     reason: 'visibility' | 'focus',
-    cause: 'hidden' | 'disconnected' | 'throttled' | 'route',
+    cause: 'hidden' | 'disconnected' | 'throttled' | 'route' | 'brief',
   ): void;
 }
 
@@ -194,8 +194,18 @@ export function createRealtimeController(options: {
   clock(): number;
   actions: RealtimeResyncActions;
   minimumFocusIntervalMs?: number;
+  /**
+   * How long the tab must have been hidden before coming back resyncs. The
+   * resync recovers events a throttled background tab dropped; a tab that was
+   * hidden for a few seconds, or only lost focus while still visible (another
+   * window in front, alt-tab), is not throttled and missed nothing, and each
+   * resync reloads the thread list of every loaded project.
+   */
+  minimumAwayMs?: number;
 }) {
   let lastFocusResyncAt = 0;
+  // Unknown until the tab is seen hiding: a tab that starts hidden counts as away.
+  let hiddenAt: number | null = null;
   let hasConnectedBefore = false;
   let previousLifecycle = options.lifecycle.current();
 
@@ -227,10 +237,20 @@ export function createRealtimeController(options: {
     start(): Unsubscribe {
       return options.lifecycle.subscribe((next) => {
         const becameVisible = !previousLifecycle.visible && next.visible;
+        const becameHidden = previousLifecycle.visible && !next.visible;
         const gainedFocus = !previousLifecycle.focused && next.focused;
         previousLifecycle = next;
-        if (becameVisible) considerFocusResync('visibility');
-        else if (gainedFocus) considerFocusResync('focus');
+        if (becameHidden) hiddenAt = options.clock();
+        if (!becameVisible) {
+          // Focus came back to a tab that stayed visible: nothing was throttled.
+          if (gainedFocus) options.actions.skipped('focus', 'brief');
+          return;
+        }
+        const away = hiddenAt === null ? Infinity : options.clock() - hiddenAt;
+        if (away < (options.minimumAwayMs ?? 30_000)) {
+          return options.actions.skipped('visibility', 'brief');
+        }
+        considerFocusResync('visibility');
       });
     },
     considerFocusResync,

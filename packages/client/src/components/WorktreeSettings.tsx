@@ -31,6 +31,7 @@ import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
+import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
@@ -668,6 +669,7 @@ export function WorktreeSettings({
       ? projects[0]
       : undefined;
   const projectThreads = useThreadsForProject(project?.id ?? '');
+  useVisibleGitStatus(projectThreads);
   const threadsByWorktree = useMemo(
     () => groupThreadsByWorktree(worktrees, projectThreads),
     [worktrees, projectThreads],

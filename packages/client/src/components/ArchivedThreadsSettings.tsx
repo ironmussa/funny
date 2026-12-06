@@ -12,6 +12,7 @@ import { VirtualThreadList } from '@/components/VirtualThreadList';
 import { useGitStatusMaps } from '@/data/git-status/hooks';
 import { statusBranchKeyForThread } from '@/data/git-status/keys';
 import { useProjects } from '@/data/projects/hooks';
+import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import { api } from '@/lib/api';
 import { withCleanup } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
@@ -28,6 +29,7 @@ export function ArchivedThreadsSettings() {
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   const { statusByBranch, threadToBranchKey } = useGitStatusMaps();
   const [threads, setThreads] = useState<Thread[]>([]);
+  useVisibleGitStatus(threads);
   const [total, setTotal] = useState(0);
   // The project + query of the last first-page fetch that settled. The first
   // page is loading whenever the current ones have not settled yet.

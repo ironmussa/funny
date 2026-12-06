@@ -18,7 +18,7 @@ import {
   Split,
   Square,
 } from 'lucide-react';
-import { type ComponentProps, memo, type ReactNode, useState } from 'react';
+import { type ComponentProps, memo, type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BOARD_CARD_TITLE_CLASS, BoardCard } from '@/components/board/BoardCard';
@@ -42,6 +42,7 @@ import {
 import { usePendingApprovalRequestOfRun } from '@/data/factory/hooks';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjectGitHubRepoUrl } from '@/data/projects/hooks';
+import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunCardTitle, isFactoryRunAwaitingMergeApproval } from '@/lib/factory-run-labels';
 import type { PRState } from '@/lib/git-icons';
@@ -567,6 +568,8 @@ export const FactoryRunCard = memo(function FactoryRunCard({
   // flow step starts one), so the status shows the run's last thread's live pin.
   const statusThread = useThreadById(threadId ?? factoryRunStatusThread(run));
   const gitStatus = useGitStatusForThread(thread?.id);
+  // The card asks for its own thread: nothing else requests a status no view declared.
+  useVisibleGitStatus(useMemo(() => (thread ? [thread] : []), [thread]));
   const prState = useFactoryRunPrState(run);
   const open = () => onSelect(run);
   const testId = `factory-board-card-${run.id}`;

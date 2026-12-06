@@ -709,6 +709,27 @@ describe('git status data', () => {
       expect(mockApi.getGitStatuses).not.toHaveBeenCalled();
     });
 
+    // Regression: each card of a board registers its own thread; the request
+    // the first one started was built from its thread alone, and the others
+    // joined it, so their badges stayed empty.
+    test('views that register in the same tick share one request covering all of them', async () => {
+      setGitStatusScope('card-1', { p1: ['t1'] });
+      const first = fetchForProject('p1');
+      setGitStatusScope('card-2', { p1: ['t2'] });
+      const second = fetchForProject('p1');
+      await Promise.all([first, second]);
+
+      expect(mockApi.getGitStatuses).toHaveBeenCalledTimes(1);
+      expect(mockApi.getGitStatuses).toHaveBeenCalledWith('p1', expect.any(AbortSignal), [
+        't1',
+        't2',
+      ]);
+
+      // Both are covered: asking again within the freshness period reuses it.
+      await fetchForProject('p1');
+      expect(mockApi.getGitStatuses).toHaveBeenCalledTimes(1);
+    });
+
     test('a widened scope bypasses the cooldown; a narrowed one does not', async () => {
       setGitStatusScope('sidebar', { p1: ['t1', 't2'] });
       await fetchForProject('p1');

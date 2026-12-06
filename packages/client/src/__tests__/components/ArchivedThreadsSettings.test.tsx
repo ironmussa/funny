@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
 
 import { ArchivedThreadsSettings } from '@/components/ArchivedThreadsSettings';
 import { withProjects } from '@/data/projects/testing';
@@ -9,6 +10,13 @@ import { useAppStore } from '@/stores/app-store';
 const listArchivedThreads = (() => vi.fn())();
 
 mock.module('@/lib/api', () => ({ api: { listArchivedThreads } }));
+// The list asks for the git status of the threads it shows.
+const getGitStatuses = (() => vi.fn(() => okAsync({ statuses: [] })))();
+const actualLibApiGit = { ...(await import('@/lib/api/git')) };
+mock.module('@/lib/api/git', () => ({
+  ...actualLibApiGit,
+  gitApi: { ...actualLibApiGit.gitApi, getGitStatuses: getGitStatuses },
+}));
 mock.module('@/components/ThreadPowerline', () => ({ ThreadPowerline: () => null }));
 mock.module('@/components/VirtualThreadList', () => ({
   VirtualThreadList: ({

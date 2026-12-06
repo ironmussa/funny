@@ -81,6 +81,8 @@ function resolveBranchKey(threadId: string, layer: DataLayer): string | undefine
   return thread ? branchKey(thread) : undefined;
 }
 
+const scopeKey = (scope: string[] | 'all') => (scope === 'all' ? '' : scope.join(','));
+
 /**
  * Bulk status for a project's threads (the sidebar badges). Asks only for the
  * threads mounted views registered, and nothing when no view shows any; a
@@ -93,13 +95,15 @@ export function fetchForProject(
   layer: DataLayer = getDataLayer(),
 ): Promise<void> {
   const data = getGitStatusData(layer);
-  const resolved = resolveThreadScope(projectId);
-  if (!resolved) return Promise.resolve();
-  const threadIds = resolved === 'all' ? null : resolved;
-  const scope = threadIds ? threadIds.join(',') : '';
-  const widened = scopeWidened(data.fetchedScopeByProject.get(projectId), scope);
+  const asked = resolveThreadScope(projectId);
+  if (!asked) return Promise.resolve();
+  const widened = scopeWidened(data.fetchedScopeByProject.get(projectId), scopeKey(asked));
   return request(layer, projectKey(projectId), force || widened, async (signal, seq) => {
-    data.fetchedScopeByProject.set(projectId, scope);
+    // Read again when the request starts: views that registered in the same
+    // tick share this one request, which must cover all of them.
+    const resolved = resolveThreadScope(projectId) ?? asked;
+    const threadIds = resolved === 'all' ? null : resolved;
+    data.fetchedScopeByProject.set(projectId, scopeKey(resolved));
     const result = threadIds
       ? await unwrapResult(gitApi.getGitStatuses(projectId, signal, threadIds))
       : await unwrapResult(gitApi.getGitStatuses(projectId, signal));

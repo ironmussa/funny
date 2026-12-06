@@ -23,6 +23,14 @@ mock.module('@/lib/api', () => ({
   },
 }));
 
+// The list asks for the git status of the threads it shows.
+const getGitStatuses = (() => vi.fn(() => okAsync({ statuses: [] })))();
+const actualLibApiGit = { ...(await import('@/lib/api/git')) };
+mock.module('@/lib/api/git', () => ({
+  ...actualLibApiGit,
+  gitApi: { ...actualLibApiGit.gitApi, getGitStatuses: getGitStatuses },
+}));
+
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { WorktreeSettings } from '@/components/WorktreeSettings';
 import { seedProjects } from '@/data/projects/testing';

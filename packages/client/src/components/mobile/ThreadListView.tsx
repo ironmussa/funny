@@ -5,9 +5,9 @@ import { useTranslation } from 'react-i18next';
 
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { VirtualThreadList } from '@/components/VirtualThreadList';
-import { ensureStatusForThreads } from '@/data/git-status/actions';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
+import { useVisibleGitStatus } from '@/hooks/use-git-status-scope';
 import { useThreadsForProject } from '@/lib/thread-selectors';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -32,6 +32,7 @@ export function ThreadListView({
   const projects = useProjects();
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
   const threads = useThreadsForProject(projectId);
+  useVisibleGitStatus(threads);
 
   const project = projects.find((p) => p.id === projectId);
 
@@ -112,10 +113,6 @@ function MobileThreadItem({
 }) {
   const gitStatus = useGitStatusForThread(thread.id);
   const pinThread = useThreadStore((s) => s.pinThread);
-
-  useEffect(() => {
-    ensureStatusForThreads([thread]);
-  }, [thread]);
 
   return (
     <ThreadItem

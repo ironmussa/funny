@@ -117,6 +117,13 @@ mock.module('@/data/factory/actions', () => ({
   },
   emptyFactory: () => okAsync({ cleared: 0, stopped: 0 }),
 }));
+// A card asks for the git status of its own thread.
+const getGitStatuses = (() => vi.fn(() => okAsync({ statuses: [] })))();
+const actualLibApiGit = { ...(await import('@/lib/api/git')) };
+mock.module('@/lib/api/git', () => ({
+  ...actualLibApiGit,
+  gitApi: { ...actualLibApiGit.gitApi, getGitStatuses: getGitStatuses },
+}));
 mock.module('@/hooks/use-stable-navigate', () => ({ useStableNavigate: () => mocks.navigate }));
 mock.module('@/hooks/use-minute-tick', () => ({ useMinuteTick: () => Date.now() }));
 mock.module('@/lib/toast-error', () => ({ toastError: vi.fn() }));
@@ -340,6 +347,23 @@ describe('FactoryBoard', () => {
     );
     expect(screen.getByTestId('factory-board-pr-r1-icon-OPEN')).toBeTruthy();
     expect(screen.getByTestId('factory-board-pr-r2-icon-MERGED')).toBeTruthy();
+  });
+
+  // Regression: the cards read a git status nothing declared, so it was only
+  // there while every loaded project was asked whole on each connect.
+  test('a card asks the git status of its own thread, and of no other', async () => {
+    getGitStatuses.mockClear();
+    mocks.threads['t-impl'] = buildThread({ id: 't-impl', projectId: 'p1' });
+    renderBoard([
+      queueRun('r1', 'reviewing', {
+        threadIds: ['t-impl'],
+        stepOptions: [implementStep('t-impl')],
+      }),
+      queueRun('r2', 'requested', { projectId: 'p2' }),
+    ]);
+
+    await waitFor(() => expect(getGitStatuses).toHaveBeenCalledTimes(1));
+    expect(getGitStatuses).toHaveBeenCalledWith('p1', expect.any(AbortSignal), ['t-impl']);
   });
 
   test("a run's issue number sits in the footer beside the PR, not repeated in the title", () => {

@@ -136,7 +136,7 @@ cd packages/server && bun run dev
 | `RUNNER_GRPC_MAX_FRAME_BYTES`                                                    | `65536`                 | Negotiated frame-size ceiling                       |
 | `RUNNER_GRPC_MAX_PENDING_OPERATIONS`                                             | `32`                    | Negotiated pending-operation ceiling                |
 | `RUNNER_GRPC_IDEMPOTENCY_RETENTION_MS`                                           | `604800000`             | Completed mutation outcome retention (7 days)       |
-| `RUNNER_GRPC_MAX_ACTIVE_TUNNELS`                                                 | `4`                     | Negotiated active-tunnel ceiling                    |
+| `RUNNER_GRPC_MAX_ACTIVE_TUNNELS`                                                 | `16`                    | Requests to one runner in flight at once            |
 | `RUNNER_GRPC_MAX_ACTIVE_TERMINALS`                                               | `8`                     | Negotiated active-terminal ceiling                  |
 | `RUNNER_GRPC_MAX_BUFFERED_BYTES_PER_CLASS`                                       | `1048576`               | Negotiated buffer ceiling per traffic class         |
 | `RUNNER_GRPC_HEARTBEAT_INTERVAL_MS`                                              | `15000`                 | Negotiated runner heartbeat interval                |

@@ -24,7 +24,13 @@ const DEFAULT_AUTH_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_FRAME_BYTES = 64 * 1024;
 const DEFAULT_MAX_PENDING_OPERATIONS = 32;
 const DEFAULT_IDEMPOTENCY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-const DEFAULT_MAX_ACTIVE_TUNNELS = 4;
+/**
+ * Requests to one runner in flight at once; the rest wait their turn. At 4, a
+ * page load (some thirty requests, a few of them seconds long) waited seconds
+ * in line for work the runner did in milliseconds. Each one buffers at most
+ * `maxBufferedBytesPerClass`.
+ */
+const DEFAULT_MAX_ACTIVE_TUNNELS = 16;
 const DEFAULT_MAX_ACTIVE_TERMINALS = 8;
 const DEFAULT_MAX_BUFFERED_BYTES_PER_CLASS = 1024 * 1024;
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;

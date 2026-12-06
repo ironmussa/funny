@@ -9,9 +9,10 @@ import { okAsync } from 'neverthrow';
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 
 const warn = vi.fn();
+const debug = vi.fn();
 const quiet = () => {};
 mock.module('@/lib/client-logger', () => ({
-  createClientLogger: () => ({ warn, info: quiet, debug: quiet, error: quiet, trace: quiet }),
+  createClientLogger: () => ({ warn, info: quiet, debug, error: quiet, trace: quiet }),
 }));
 
 const getAcpModels = vi.fn(() =>
@@ -40,4 +41,19 @@ test('a failed discovery is logged once per request, not once per reader', async
 
   expect(failures).toHaveLength(DYNAMIC_MODEL_PROVIDER_IDS.length);
   expect(failures[0]?.[1]).toMatchObject({ reason: 'auth_required', message: 'sign in' });
+});
+
+// Regression: every page load warned once per provider whose CLI is not on the
+// runner (three warnings a load on a runner with only Claude).
+test('a provider that is not installed is not a warning', async () => {
+  getAcpModels.mockImplementation(() =>
+    okAsync({ ok: false, reason: 'spawn_failed', message: 'not installed', discoveredAt: 1 }),
+  );
+  const reader = renderHook(() => useAcpModels());
+  const [provider] = DYNAMIC_MODEL_PROVIDER_IDS;
+
+  await waitFor(() => expect(reader.result.current[provider!]?.status).toBe('error'));
+
+  expect(warn).not.toHaveBeenCalled();
+  expect(debug).toHaveBeenCalledWith('acp provider not installed', expect.anything());
 });

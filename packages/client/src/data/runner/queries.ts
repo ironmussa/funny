@@ -178,7 +178,10 @@ function modelsUnavailable(
   reason: ProviderModels['reason'],
   message: ProviderModels['message'],
 ): ProviderModels {
-  log.warn('acp model discovery failed', { provider, reason, message });
+  // A provider that is not installed is how most runners are, on every page
+  // load: a milestone of nothing. Any other failure is worth a warning.
+  if (reason === 'spawn_failed') log.debug('acp provider not installed', { provider, message });
+  else log.warn('acp model discovery failed', { provider, reason, message });
   return { ...IDLE_MODELS, status: 'error', reason, message };
 }
 

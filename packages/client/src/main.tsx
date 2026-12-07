@@ -311,6 +311,15 @@ if (import.meta.env.DEV) {
   });
 }
 
+// Long frames (jerky scroll, late clicks) go to the same sink as the rest of the
+// client telemetry, so they are reported wherever that sink exists.
+if (import.meta.env.DEV || import.meta.env.VITE_OTLP_ENDPOINT) {
+  void import('./lib/long-frame-telemetry').then(({ installLongFrameTelemetry }) => {
+    const stop = installLongFrameTelemetry();
+    import.meta.hot?.dispose(stop);
+  });
+}
+
 // Keep the profiler off the initial bundle. Abbacchio owns the bounded sampler;
 // Funny contributes only application-specific values. It ships in development
 // and wherever OTLP is configured — a run is only useful if there is a sink to

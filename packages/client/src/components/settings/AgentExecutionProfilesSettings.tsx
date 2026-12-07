@@ -1,8 +1,9 @@
 import type { AgentExecutionProfileResponse } from '@funny/shared';
-import { Bot, Check, Copy, Plus, Save, Trash2 } from 'lucide-react';
-import type { Dispatch, FormEvent, SetStateAction } from 'react';
+import { Bot, Check, Copy, Plus, Save, SquareTerminal, Trash2 } from 'lucide-react';
+import type { FormEvent } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -16,17 +17,28 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { toast } from '@/components/ui/toast';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { refreshProjectAgentProfiles } from '@/data/agent-profiles/queries';
-import { useProjectById } from '@/data/projects/hooks';
+import { useProjectById, useProjects } from '@/data/projects/hooks';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
+import {
+  buildClaudeLoginCommand,
+  defaultProfileConfigDir,
+  isWindowsShellList,
+  LOGIN_SHELL_KINDS,
+  type LoginShellKind,
+  preferredLoginShell,
+} from '@/lib/agent-profile-commands';
 import { api } from '@/lib/api';
+import { openProviderLoginTerminal } from '@/lib/open-terminal-tab';
+import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
 import { useProjectStore } from '@/stores/project-store';
+import { useSettingsStore } from '@/stores/settings-store';
+import { useTerminalStore } from '@/stores/terminal-store';
 
 const NO_PROFILE_VALUE = '__default__';
-const CONFIG_DIR_PLACEHOLDER = '<config-dir>';
-const SHELL_SAFE_VALUE = /^[A-Za-z0-9_@%+=:,./~-]+$/;
 
 interface ProfileDraft {
   name: string;
@@ -51,17 +63,6 @@ function profileDraftPayload(draft: ProfileDraft) {
   };
 }
 
-function shellQuoteEnvValue(value: string) {
-  const trimmed = value.trim();
-  if (!trimmed) return CONFIG_DIR_PLACEHOLDER;
-  if (SHELL_SAFE_VALUE.test(trimmed)) return trimmed;
-  return `'${trimmed.replaceAll("'", "'\\''")}'`;
-}
-
-function buildClaudeAuthCommand(configDir: string) {
-  return `CLAUDE_CONFIG_DIR=${shellQuoteEnvValue(configDir)} claude auth login`;
-}
-
 /** The agent execution profiles, or null after telling the user they could not be loaded. */
 async function fetchProfiles(
   t: ReturnType<typeof useTranslation>['t'],
@@ -74,6 +75,47 @@ async function fetchProfiles(
   return null;
 }
 
+/**
+ * Which login command syntax is shown: the runner's OS once its shells are
+ * known, until the user picks another one.
+ */
+function useLoginCommandShell() {
+  const shells = useSettingsStore((s) => s.availableShells);
+  const fetchAvailableShells = useSettingsStore((s) => s.fetchAvailableShells);
+  const [picked, setShell] = useState<LoginShellKind | null>(null);
+  useEffect(() => {
+    void fetchAvailableShells();
+  }, [fetchAvailableShells]);
+  const shell = picked ?? preferredLoginShell(shells, navigator.platform);
+  return { shell, setShell };
+}
+
+/**
+ * Runs a profile's login in a funny terminal of the selected project (else the
+ * first one), on that project's runner, and shows it. Null without a project.
+ */
+function useRunLoginInTerminal(): ((configDir: string) => void) | null {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const projects = useProjects();
+  const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
+  const shells = useSettingsStore((s) => s.availableShells);
+  const projectId =
+    projects.find((project) => project.id === selectedProjectId)?.id ?? projects[0]?.id;
+  if (!projectId) return null;
+  return (configDir: string) => {
+    const windows = isWindowsShellList(shells);
+    openProviderLoginTerminal({
+      projectId,
+      command: buildClaudeLoginCommand(configDir, windows ? 'powershell' : 'posix'),
+      shell: windows ? 'powershell' : 'default',
+      label: t('agentProfiles.loginTerminalLabel', 'Claude login'),
+    });
+    useTerminalStore.getState().setPanelVisible(projectId, true);
+    navigate(buildPath(`/projects/${projectId}`));
+  };
+}
+
 export function AgentExecutionProfilesSettings() {
   const { t } = useTranslation();
   const [profiles, setProfiles] = useState<AgentExecutionProfileResponse[]>([]);
@@ -82,9 +124,28 @@ export function AgentExecutionProfilesSettings() {
     name: '',
     configDir: '',
   });
+  // The config directory follows the name until the user edits it.
+  const [configDirEdited, setConfigDirEdited] = useState(false);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const login = useLoginCommandShell();
+  const runInTerminal = useRunLoginInTerminal();
+
+  const changeCreateDraft = useCallback(
+    (field: keyof ProfileDraft, value: string) => {
+      if (field === 'configDir') {
+        setConfigDirEdited(value.trim().length > 0);
+        setCreateDraft((current) => ({ ...current, configDir: value }));
+        return;
+      }
+      setCreateDraft((current) => ({
+        name: value,
+        configDir: configDirEdited ? current.configDir : defaultProfileConfigDir(value),
+      }));
+    },
+    [configDirEdited],
+  );
 
   const load = useCallback(async () => {
     await whilePending(setLoading, async () => {
@@ -136,6 +197,7 @@ export function AgentExecutionProfilesSettings() {
       setProfiles((current) => [...current, result.value]);
       setDrafts((current) => ({ ...current, [result.value.id]: profileToDraft(result.value) }));
       setCreateDraft({ name: '', configDir: '' });
+      setConfigDirEdited(false);
       toast.success(t('agentProfiles.created', 'Profile created'));
     },
     [createDraft, t],
@@ -209,12 +271,14 @@ export function AgentExecutionProfilesSettings() {
             <h3 className="text-sm font-semibold">{t('agentProfiles.profiles', 'Profiles')}</h3>
             <p className="text-muted-foreground text-xs">Claude</p>
           </div>
+          <LoginShellPicker loginShell={login.shell} onLoginShellChange={login.setShell} />
         </div>
 
         <CreateProfileForm
           draft={createDraft}
           creating={creating}
-          onDraftChange={setCreateDraft}
+          loginShell={login.shell}
+          onDraftChange={changeCreateDraft}
           onSubmit={createProfile}
         />
 
@@ -233,6 +297,8 @@ export function AgentExecutionProfilesSettings() {
                 profile={profile}
                 draft={drafts[profile.id] ?? profileToDraft(profile)}
                 saving={savingId === profile.id}
+                loginShell={login.shell}
+                onRunInTerminal={runInTerminal}
                 onDraftChange={updateDraft}
                 onSave={saveProfile}
                 onDelete={deleteProfile}
@@ -371,10 +437,11 @@ function CreateProfileForm({
   creating,
   onDraftChange,
   onSubmit,
-}: {
+  loginShell,
+}: LoginShellProps & {
   draft: ProfileDraft;
   creating: boolean;
-  onDraftChange: Dispatch<SetStateAction<ProfileDraft>>;
+  onDraftChange: (field: keyof ProfileDraft, value: string) => void;
   onSubmit: (event: FormEvent) => void;
 }) {
   const { t } = useTranslation();
@@ -388,7 +455,7 @@ function CreateProfileForm({
         id="agent-profile-new-name"
         label={t('agentProfiles.name', 'Name')}
         value={draft.name}
-        onChange={(value) => onDraftChange((current) => ({ ...current, name: value }))}
+        onChange={(value) => onDraftChange('name', value)}
         placeholder={t('agentProfiles.namePlaceholder', 'Work Claude')}
         data-testid="agent-profile-create-name"
       />
@@ -396,7 +463,7 @@ function CreateProfileForm({
         id="agent-profile-new-config-dir"
         label={t('agentProfiles.configDir', 'CLAUDE_CONFIG_DIR')}
         value={draft.configDir}
-        onChange={(value) => onDraftChange((current) => ({ ...current, configDir: value }))}
+        onChange={(value) => onDraftChange('configDir', value)}
         placeholder="~/.claude-work"
         mono
         data-testid="agent-profile-create-config-dir"
@@ -413,7 +480,11 @@ function CreateProfileForm({
           {t('common.create', 'Create')}
         </Button>
       </div>
-      <ClaudeAuthCommand configDir={draft.configDir} className="sm:col-span-3" />
+      <ClaudeAuthCommand
+        configDir={draft.configDir}
+        loginShell={loginShell}
+        className="sm:col-span-3"
+      />
     </form>
   );
 }
@@ -455,13 +526,16 @@ function ProfileEditor({
   profile,
   draft,
   saving,
+  loginShell,
+  onRunInTerminal,
   onDraftChange,
   onSave,
   onDelete,
-}: {
+}: LoginShellProps & {
   profile: AgentExecutionProfileResponse;
   draft: ProfileDraft;
   saving: boolean;
+  onRunInTerminal: ((configDir: string) => void) | null;
   onDraftChange: (id: string, field: keyof ProfileDraft, value: string) => void;
   onSave: (profile: AgentExecutionProfileResponse) => void;
   onDelete: (profile: AgentExecutionProfileResponse) => void;
@@ -512,15 +586,76 @@ function ProfileEditor({
           <Trash2 className="icon-sm" />
         </Button>
       </div>
-      <ClaudeAuthCommand configDir={draft.configDir} className="sm:col-span-3" />
+      <ClaudeAuthCommand
+        configDir={draft.configDir}
+        loginShell={loginShell}
+        onRunInTerminal={onRunInTerminal}
+        className="sm:col-span-3"
+      />
     </div>
   );
 }
 
-function ClaudeAuthCommand({ configDir, className }: { configDir: string; className?: string }) {
+interface LoginShellProps {
+  loginShell: LoginShellKind;
+}
+
+const LOGIN_SHELL_LABELS: Record<LoginShellKind, [key: string, fallback: string]> = {
+  posix: ['agentProfiles.shellPosix', 'Linux / macOS'],
+  powershell: ['agentProfiles.shellPowershell', 'Windows (PowerShell)'],
+  cmd: ['agentProfiles.shellCmd', 'Windows (CMD)'],
+};
+
+function isLoginShellKind(value: unknown): value is LoginShellKind {
+  return LOGIN_SHELL_KINDS.some((shell) => shell === value);
+}
+
+/** The OS whose login command syntax every profile shows, picked once for the section. */
+function LoginShellPicker({
+  loginShell,
+  onLoginShellChange,
+}: LoginShellProps & { onLoginShellChange: (shell: LoginShellKind) => void }) {
+  const { t } = useTranslation();
+  return (
+    <ToggleGroup
+      size="xs"
+      segmented
+      className="w-fit"
+      value={[loginShell]}
+      onValueChange={([shell]) => {
+        // Clicking the pressed item would clear it; one shell stays selected.
+        if (isLoginShellKind(shell)) onLoginShellChange(shell);
+      }}
+      aria-label={t('agentProfiles.loginShell', 'Login command for')}
+      data-testid="agent-profile-login-shell"
+    >
+      {LOGIN_SHELL_KINDS.map((shell) => (
+        <ToggleGroupItem
+          key={shell}
+          value={shell}
+          data-testid={`agent-profile-login-shell-${shell}`}
+        >
+          {t(...LOGIN_SHELL_LABELS[shell])}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+function ClaudeAuthCommand({
+  configDir,
+  loginShell,
+  onRunInTerminal,
+  className,
+}: LoginShellProps & {
+  configDir: string;
+  /** Opens the login in a funny terminal; absent for an unsaved profile. */
+  onRunInTerminal?: ((configDir: string) => void) | null;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const [copied, copy] = useCopyToClipboard();
-  const command = buildClaudeAuthCommand(configDir);
+  const command = buildClaudeLoginCommand(configDir, loginShell);
   const hasConfigDir = configDir.trim().length > 0;
 
   return (
@@ -531,6 +666,7 @@ function ClaudeAuthCommand({ configDir, className }: { configDir: string; classN
       <div className="flex min-w-0 items-center gap-2">
         <code
           className="bg-muted text-foreground min-w-0 flex-1 truncate rounded px-3 py-2 font-mono text-xs"
+          title={command}
           data-testid="agent-profile-auth-command"
         >
           {command}
@@ -550,6 +686,19 @@ function ClaudeAuthCommand({ configDir, className }: { configDir: string; classN
             <Copy className="icon-sm copy-feedback-icon" />
           )}
         </Button>
+        {onRunInTerminal && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onRunInTerminal(configDir)}
+            disabled={!hasConfigDir}
+            data-testid="agent-profile-run-auth-command"
+          >
+            <SquareTerminal className="icon-sm mr-1.5" />
+            {t('agentProfiles.runInTerminal', 'Run in terminal')}
+          </Button>
+        )}
       </div>
     </div>
   );

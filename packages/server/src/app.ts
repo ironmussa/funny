@@ -21,12 +21,16 @@ import {
   MCP_OAUTH_CALLBACK_CSP,
   MCP_OAUTH_CALLBACK_SCRIPT,
 } from './lib/mcp-oauth-callback-page.js';
+import { clientTelemetryOrigins } from './lib/csp-origins.js';
 import { sandboxAttachmentResponse } from './lib/runner-content-policy.js';
 import type { ServerEnv } from './lib/types.js';
 import { authMiddleware, setAuthInstance } from './middleware/auth.js';
 
 /** Where the browser posts what the Content Security Policy blocked. */
 const CSP_REPORT_PATH = '/api/csp-report';
+
+/** The client's telemetry endpoint, when it is configured and on another origin. */
+const CLIENT_TELEMETRY_ORIGINS = clientTelemetryOrigins(process.env);
 
 // CSP source expression for the inline visualizer import map (see secureHeaders
 // below). Computed from the exact bytes the client injects, so the policy always
@@ -125,7 +129,9 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
         // contents). Cross-origin WebSocket targets must be added explicitly
         // by a future deployment that needs them (e.g. a remote analytics
         // collector) — keep the default closed.
-        connectSrc: ["'self'"],
+        // The one opening: the origin the client bundle exports its telemetry
+        // to, when the deployment names it (lib/csp-origins.ts).
+        connectSrc: ["'self'", ...CLIENT_TELEMETRY_ORIGINS],
         fontSrc: ["'self'", 'data:'],
         objectSrc: ["'none'"],
         // Only the raw-file response may be framed, and only by the app (#222).

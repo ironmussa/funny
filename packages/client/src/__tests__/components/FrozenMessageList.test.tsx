@@ -12,8 +12,15 @@ import {
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { fireEvent, render } from '@testing-library/react';
 import { createRef, useRef, type RefObject } from 'react';
+import { renderToString } from 'react-dom/server';
 
 import type { MemoizedMessageListHandle } from '@/components/thread/MemoizedMessageList.types';
+import {
+  deferredAfterStep,
+  deferredAtOpen,
+  ROWS_MOUNTED_AT_OPEN,
+  ROWS_MOUNTED_PER_STEP,
+} from '@/components/thread/use-staged-rows';
 import { useTurnEndHover } from '@/components/thread/use-turn-end-hover';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { makeLongThread } from '@/test-fixtures/long-thread-fixture';
@@ -432,6 +439,57 @@ describe('FrozenMessageList', () => {
     expect(handleRef.current!.captureVisibleAnchor()).toEqual({
       key: content[1].dataset.virtualRowKey!,
       offsetFromViewportTop: -10,
+    });
+  });
+
+  describe('opening a long thread', () => {
+    const long = makeLongThread({ messageCount: 120, seed: 9, toolCallRatio: 0 });
+
+    test('the first render holds the last rows; the earlier ones are placeholders', () => {
+      // A server render is the first render alone: no effect has run a step yet.
+      const html = renderToString(
+        <Harness handleRef={createRef<MemoizedMessageListHandle>()} messages={long.messages} />,
+      );
+      const view = document.createElement('div');
+      view.innerHTML = html;
+
+      const rows = [...view.querySelectorAll<HTMLElement>('[data-virtual-row-key]')];
+      const waiting = rows.filter((row) => row.hasAttribute('data-deferred-row'));
+      expect(rows.length).toBeGreaterThan(ROWS_MOUNTED_AT_OPEN * 2);
+      expect(waiting.length).toBe(rows.length - ROWS_MOUNTED_AT_OPEN);
+      // The waiting rows are the leading ones, each with a height and no content.
+      expect(rows.slice(0, waiting.length)).toEqual(waiting);
+      expect(
+        waiting.every(
+          (row) =>
+            row.childElementCount === 0 &&
+            row.style.getPropertyValue('--frozen-row-estimate').endsWith('px'),
+        ),
+      ).toBe(true);
+      expect(view.textContent).not.toContain('(turn 0)');
+    });
+
+    test('every row is rendered after the steps, for find-in-page (§6.8)', () => {
+      const { container } = render(
+        <Harness handleRef={createRef<MemoizedMessageListHandle>()} messages={long.messages} />,
+      );
+
+      expect(container.querySelector('[data-deferred-row]')).toBeNull();
+      expect(container.textContent).toContain('(turn 0)');
+    });
+
+    test('a short thread is rendered whole', () => {
+      const html = renderToString(<Harness handleRef={createRef<MemoizedMessageListHandle>()} />);
+
+      expect(html).not.toContain('data-deferred-row');
+    });
+
+    test('steps: the opening batch, then a batch per step down to none', () => {
+      expect(deferredAtOpen(0)).toBe(0);
+      expect(deferredAtOpen(ROWS_MOUNTED_AT_OPEN * 2)).toBe(0);
+      expect(deferredAtOpen(300)).toBe(300 - ROWS_MOUNTED_AT_OPEN);
+      expect(deferredAfterStep(260)).toBe(260 - ROWS_MOUNTED_PER_STEP);
+      expect(deferredAfterStep(ROWS_MOUNTED_PER_STEP - 1)).toBe(0);
     });
   });
 });

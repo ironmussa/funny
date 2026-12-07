@@ -1,6 +1,7 @@
 import {
   useCallback,
   useContext,
+  useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -8,6 +9,7 @@ import {
   type CSSProperties,
 } from 'react';
 
+import { useStableCallback } from '@/hooks/use-stable-callback';
 import { isUserCardMessage } from '@/lib/render-items';
 
 import {
@@ -39,6 +41,15 @@ import {
 } from './MemoizedMessageList.virtualRows';
 import { OffscreenRowSkippingContext } from './offscreen-row-skipping-context';
 import { PendingToolCallsContext, usePendingToolCallIds } from './pending-tool-calls-context';
+import { useStagedRows } from './use-staged-rows';
+
+/**
+ * Height of a row that waits for its step where rows have no estimate (the
+ * grid, which does not measure texts).
+ */
+const DEFERRED_ROW_HEIGHT_PX = 96;
+/** Rows rendered above a restored scroll position, so the view has content over it. */
+const ROWS_ABOVE_RESTORED_ANCHOR = 10;
 
 /** A sticky user row: the header of its section, stuck to the viewport's top. */
 const STICKY_ROW_SELECTOR = '[data-section-msg-id]';
@@ -107,6 +118,8 @@ function pullsIntoRowGap(row: FrozenRowProps['row']): boolean {
 type FrozenRowProps = VirtualRowContentProps & {
   /** Height the browser assumes for the row until it has rendered it once. */
   estimate: number;
+  /** The row waits for its step (`useStagedRows`): it shows a placeholder. */
+  deferred: boolean;
 };
 
 /**
@@ -115,16 +128,31 @@ type FrozenRowProps = VirtualRowContentProps & {
  * streamed chunk: without it a chunk re-rendered the whole thread.
  */
 const FrozenRow = memo(
-  function FrozenRow({ estimate, ...content }: FrozenRowProps) {
+  function FrozenRow({ estimate, deferred, ...content }: FrozenRowProps) {
     const row = content.row;
     const userMessageId = userRowMessageId(row);
     const userRow = userMessageId !== undefined;
+    const offscreenSkipping = useContext(OffscreenRowSkippingContext);
+    if (deferred) {
+      // Same attributes as the row, so a saved position can be restored to it.
+      return (
+        <div
+          data-virtual-row-key={row.key}
+          data-turn-section={getRowSectionId(row)}
+          data-deferred-row=""
+          {...(userRow ? { 'data-section-msg-id': userMessageId } : {})}
+          className="h-[var(--frozen-row-estimate)] [overflow-anchor:auto]"
+          style={{
+            '--frozen-row-estimate': `${estimate > 0 ? estimate : DEFERRED_ROW_HEIGHT_PX}px`,
+          }}
+        />
+      );
+    }
     // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
     // ghost of the stuck header when neighboring content-visibility rows
     // repaint during scroll. Other rows skip offscreen paint natively.
     // Where no row is skipped (the grid) there is no ghost to avoid, and a layer
     // per user message of every column only cost GPU memory (~65 MB for 73 rows).
-    const offscreenSkipping = useContext(OffscreenRowSkippingContext);
     const skipsOffscreenPaint = offscreenSkipping && !userRow && !pullsIntoRowGap(row);
     const rowStyle: CSSProperties | undefined = skipsOffscreenPaint
       ? { '--frozen-row-estimate': `${estimate}px` }
@@ -240,6 +268,14 @@ export const FrozenMessageList = memo(function FrozenMessageList({
   // position restore wired through MessageStream works unchanged.
   const scrollAnchorRef = useRef<MessageListScrollAnchor | null>(null);
 
+  const { deferred, mountFrom } = useStagedRows(virtualRows.length);
+  /** Renders the row of `key` and the ones after it, when they still wait. */
+  const mountRowsFromKey = useStableCallback((key: string) => {
+    if (deferred === 0) return;
+    const index = virtualRows.findIndex((row) => row.key === key);
+    if (index !== -1) mountFrom(index - ROWS_ABOVE_RESTORED_ANCHOR);
+  });
+
   const captureVisibleAnchor = useCallback((): MessageListScrollAnchor | null => {
     const viewport = scrollRef.current;
     const container = containerRef.current;
@@ -261,6 +297,9 @@ export const FrozenMessageList = memo(function FrozenMessageList({
       const container = containerRef.current;
       const anchor = providedAnchor ?? scrollAnchorRef.current;
       if (!viewport || !container || !anchor) return false;
+      // The position is restored onto the row's placeholder; its content and
+      // the rows after it follow in the next render.
+      mountRowsFromKey(anchor.key);
       const el = container.querySelector<HTMLElement>(
         `[data-virtual-row-key="${CSS.escape(anchor.key)}"]`,
       );
@@ -274,37 +313,66 @@ export const FrozenMessageList = memo(function FrozenMessageList({
       if (!providedAnchor) scrollAnchorRef.current = null;
       return true;
     },
-    [scrollRef],
+    [scrollRef, mountRowsFromKey],
   );
 
   const scrollToRowByAttr = useCallback((attr: string, value: string) => {
-    const el = containerRef.current?.querySelector<HTMLElement>(`[${attr}="${CSS.escape(value)}"]`);
+    const el = containerRef.current?.querySelector<HTMLElement>(
+      `[${attr}="${CSS.escape(value)}"]:not([data-deferred-row])`,
+    );
     if (!el) return false;
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return true;
   }, []);
 
+  // A jump to a row that still waits for its step: every row is rendered, and
+  // the jump is made once they are.
+  const pendingJumpRef = useRef<(() => boolean) | null>(null);
+  const jumpWhenMounted = useStableCallback((jump: () => boolean) => {
+    if (jump() || deferred === 0) return;
+    pendingJumpRef.current = jump;
+    mountFrom(0);
+  });
+  useEffect(() => {
+    if (deferred !== 0) return;
+    const jump = pendingJumpRef.current;
+    pendingJumpRef.current = null;
+    jump?.();
+  }, [deferred]);
+
   const scrollToUserMessagePosition = useCallback(
     (msgId: string) => {
-      if (scrollToRowByAttr('data-section-msg-id', msgId)) return;
-      scrollToRowByAttr('data-item-key', msgId);
+      jumpWhenMounted(
+        () =>
+          scrollToRowByAttr('data-section-msg-id', msgId) ||
+          scrollToRowByAttr('data-item-key', msgId),
+      );
     },
-    [scrollToRowByAttr],
+    [scrollToRowByAttr, jumpWhenMounted],
   );
 
   useImperativeHandle(
     ref,
     () => ({
       expandToItem: (id: string) => {
-        if (scrollToRowByAttr('data-item-key', id)) return;
-        scrollToRowByAttr('data-virtual-row-key', id);
+        jumpWhenMounted(
+          () =>
+            scrollToRowByAttr('data-item-key', id) || scrollToRowByAttr('data-virtual-row-key', id),
+        );
       },
       hasHiddenItems: () => (scrollRef.current?.scrollTop ?? 0) > 0,
       captureScrollAnchor,
       restoreScrollAnchor,
       captureVisibleAnchor,
     }),
-    [captureScrollAnchor, restoreScrollAnchor, captureVisibleAnchor, scrollToRowByAttr, scrollRef],
+    [
+      captureScrollAnchor,
+      restoreScrollAnchor,
+      captureVisibleAnchor,
+      scrollToRowByAttr,
+      jumpWhenMounted,
+      scrollRef,
+    ],
   );
 
   // Created on the first message that asks, in an effect: the scroll viewport
@@ -346,11 +414,11 @@ export const FrozenMessageList = memo(function FrozenMessageList({
   // piles every header at top:0 (they share one containing block) — the stacking
   // bug. Rows before the first user message form a headerless leading section.
   const sections = useMemo(() => {
-    const out: { key: string; rows: typeof virtualRows }[] = [];
-    let current: { key: string; rows: typeof virtualRows } | null = null;
-    for (const row of virtualRows) {
+    const out: { key: string; start: number; rows: typeof virtualRows }[] = [];
+    let current: { key: string; start: number; rows: typeof virtualRows } | null = null;
+    for (const [index, row] of virtualRows.entries()) {
       if (isUserRow(row) || current === null) {
-        current = { key: row.key, rows: [row] };
+        current = { key: row.key, start: index, rows: [row] };
         out.push(current);
       } else {
         current.rows.push(row);
@@ -359,10 +427,11 @@ export const FrozenMessageList = memo(function FrozenMessageList({
     return out;
   }, [virtualRows]);
 
-  const renderRow = (row: VirtualRow) => (
+  const renderRow = (row: VirtualRow, index: number) => (
     <FrozenRow
       key={row.key}
       row={row}
+      deferred={index < deferred}
       estimate={
         usesEstimates
           ? Math.round(estimateCache.estimate(row, containerWidth, fontConfig, layoutKey))
@@ -425,7 +494,7 @@ export const FrozenMessageList = memo(function FrozenMessageList({
               data-turn-section={getRowSectionId(section.rows[0])}
               className="flex flex-col gap-4"
             >
-              {section.rows.map(renderRow)}
+              {section.rows.map((row, offset) => renderRow(row, section.start + offset))}
             </div>
           ))}
         </div>

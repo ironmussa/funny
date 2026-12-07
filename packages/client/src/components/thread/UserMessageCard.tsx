@@ -32,13 +32,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
+import { useTimeAgo } from '@/hooks/use-time-ago';
 import { claudeMessagePresentation } from '@/lib/claude-message-presentation';
 import type { ReferencedItem } from '@/lib/parse-referenced-files';
 import { parseReferencedFiles } from '@/lib/parse-referenced-files';
 import { EFFORT_LEVELS } from '@/lib/providers';
 import { parseGitHubPullRequestReference, parseLinearIssueReference } from '@/lib/thread-title';
-import { resolveModelLabel, timeAgo } from '@/lib/thread-utils';
+import { resolveModelLabel } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 import { useOptionalThreadProjectId } from '@/stores/thread-context';
 
@@ -370,7 +370,7 @@ export function UserMessageCard({
   ...props
 }: UserMessageCardProps) {
   const { t } = useTranslation();
-  const now = useMinuteTick();
+  const ago = useTimeAgo(timestamp);
   const presentation = claudeMessagePresentation(content, automatic);
   // Parsed once per text: the content below takes `fileMap` as a prop, and a new
   // map on every render re-rendered each old message for every streamed event.
@@ -499,11 +499,7 @@ export function UserMessageCard({
           )}
         >
           <UserMessageMetadata model={model} permissionMode={permissionMode} effort={effort} />
-          {timestamp && (
-            <span className="thread-timestamp text-muted-foreground">
-              {timeAgo(timestamp, t, now)}
-            </span>
-          )}
+          {timestamp && <span className="thread-timestamp text-muted-foreground">{ago}</span>}
           {hasCopyableContent && (
             <Button
               variant="muted"

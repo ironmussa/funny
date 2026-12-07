@@ -15,6 +15,16 @@ function publishTick() {
   for (const cb of listeners) cb();
 }
 
+/** Subscribes to the shared clock; for a hook that derives its own snapshot from it. */
+export function subscribeMinuteTick(cb: () => void) {
+  return subscribe(cb);
+}
+
+/** The shared clock's current value. */
+export function readMinuteTick(): number {
+  return now;
+}
+
 function subscribe(cb: () => void) {
   listeners.add(cb);
   if (!interval) {

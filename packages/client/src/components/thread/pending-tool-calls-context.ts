@@ -31,3 +31,8 @@ export function useToolCallRunning(id: string | undefined): boolean {
   const pending = useContext(PendingToolCallsContext);
   return id !== undefined && pending.has(id);
 }
+
+/** The ids of every tool call still in progress in the shown thread. */
+export function usePendingToolCalls(): ReadonlySet<string> {
+  return useContext(PendingToolCallsContext);
+}

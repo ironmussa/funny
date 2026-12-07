@@ -1,12 +1,12 @@
 import type { JsonObject } from '@funny/shared/json';
 import { ChevronRight, Wrench, ListTodo, Bot } from 'lucide-react';
-import { useState, memo, useMemo, type ReactNode } from 'react';
+import { useState, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useMinuteTick } from '@/hooks/use-minute-tick';
-import { timeAgo } from '@/lib/thread-utils';
+import { usePendingToolCalls } from '@/components/thread/pending-tool-calls-context';
 import { cn } from '@/lib/utils';
 
+import { useToolCallTime } from './tool-cards/use-tool-call-time';
 import { getToolLabel, isTodoToolName, useCallHeaderSummary } from './tool-cards/utils';
 
 export interface ToolCallItem {
@@ -62,16 +62,18 @@ export const ToolCallGroup = memo(function ToolCallGroup({
   renderCall,
 }: ToolCallGroupProps) {
   const { t } = useTranslation();
-  const now = useMinuteTick(); // memo blocks parent ticks, so subscribe directly
+  const pending = usePendingToolCalls();
+  // While a call runs, the header times that call; otherwise it dates the group.
+  const runningCall = calls.findLast((call) => pending.has(call.id));
+  const displayTime = useToolCallTime(
+    runningCall?.timestamp ?? timestamp,
+    runningCall?.timestamp !== undefined,
+  );
   const [expanded, setExpanded] = useState(
     name === 'Bash' && calls.some((call) => call.author === 'shell'),
   );
   const isTodo = isTodoToolName(name);
   const label = getToolLabel(isTodo ? 'TodoWrite' : name, t);
-  const displayTime = useMemo(
-    () => (timestamp ? timeAgo(timestamp, t, now) : null),
-    [timestamp, t, now],
-  );
   // Collapsed, the header shows what the latest call is doing (the command it
   // runs, the file it reads, …), like a single card would.
   const lastSummary = useCallHeaderSummary(calls.at(-1), t);

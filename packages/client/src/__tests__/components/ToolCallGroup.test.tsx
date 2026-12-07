@@ -2,9 +2,14 @@ import { describe, expect, test } from 'bun:test';
 
 import { fireEvent, screen } from '@testing-library/react';
 
+import { PendingToolCallsContext } from '@/components/thread/pending-tool-calls-context';
+
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 const { ToolCallGroup } = await import('@/components/ToolCallGroup');
+
+const LIVE_PENDING: ReadonlySet<string> = new Set(['live']);
+const NONE_PENDING: ReadonlySet<string> = new Set();
 
 describe('ToolCallGroup', () => {
   test.each<[string, Record<string, string>[], string]>([
@@ -27,6 +32,28 @@ describe('ToolCallGroup', () => {
     expect(screen.getByTestId('tool-call-group-last-summary')).toHaveTextContent(expected);
     fireEvent.click(screen.getByRole('button'));
     expect(screen.queryByTestId('tool-call-group-last-summary')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
+  });
+
+  test('a running call shows how long it has run instead of "now"', async () => {
+    const startedAt = new Date(Date.now() - 83_000).toISOString();
+    const calls = [
+      { id: 'done', name: 'Bash', input: { command: 'ls' }, timestamp: startedAt },
+      { id: 'live', name: 'Bash', input: { command: 'sleep 99' }, timestamp: startedAt },
+    ];
+    const { rerender } = renderWithProviders(
+      <PendingToolCallsContext.Provider value={LIVE_PENDING}>
+        <ToolCallGroup name="Bash" calls={calls} timestamp={startedAt} renderCall={() => null} />
+      </PendingToolCallsContext.Provider>,
+    );
+    expect(screen.getByRole('button')).toHaveTextContent(/1m 23s/);
+
+    rerender(
+      <PendingToolCallsContext.Provider value={NONE_PENDING}>
+        <ToolCallGroup name="Bash" calls={calls} timestamp={startedAt} renderCall={() => null} />
+      </PendingToolCallsContext.Provider>,
+    );
+    expect(screen.getByRole('button')).not.toHaveTextContent(/1m 23s/);
     await flushAsyncUpdates();
   });
 });

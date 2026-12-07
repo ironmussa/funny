@@ -4,15 +4,12 @@
  */
 
 import { Minimize2 } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
 
-import { useMinuteTick } from '@/hooks/use-minute-tick';
-import { timeAgo } from '@/lib/thread-utils';
+import { useTimeAgo } from '@/hooks/use-time-ago';
 import type { CompactionEvent } from '@/stores/thread-store';
 
 export function CompactionEventCard({ event }: { event: CompactionEvent }) {
-  const { t } = useTranslation();
-  const now = useMinuteTick();
+  const ago = useTimeAgo(event.timestamp);
   const tokenK = Math.round(event.preTokens / 1000);
 
   return (
@@ -23,9 +20,7 @@ export function CompactionEventCard({ event }: { event: CompactionEvent }) {
         {tokenK}K tokens → summarized ({event.trigger})
       </span>
       {event.timestamp && (
-        <span className="thread-timestamp text-muted-foreground ml-auto">
-          {timeAgo(event.timestamp, t, now)}
-        </span>
+        <span className="thread-timestamp text-muted-foreground ml-auto">{ago}</span>
       )}
     </div>
   );

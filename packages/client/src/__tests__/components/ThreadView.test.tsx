@@ -95,6 +95,9 @@ mock.module('@/components/thread/AgentStatusCards', () => ({
 
 mock.module('@/hooks/use-minute-tick', () => ({
   useMinuteTick: () => {},
+  // The cards' "time ago" labels read the clock through these (use-time-ago.ts).
+  subscribeMinuteTick: () => () => {},
+  readMinuteTick: () => Date.now(),
 }));
 
 mock.module('@/hooks/use-todo-panel', () => ({

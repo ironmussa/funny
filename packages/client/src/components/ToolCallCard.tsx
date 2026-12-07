@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useToolCallRunning } from '@/components/thread/pending-tool-calls-context';
 import { dispatchToolCard } from '@/components/tool-cards/dispatch';
 import { GenericToolCard } from '@/components/tool-cards/GenericToolCard';
+import { useToolCallTime } from '@/components/tool-cards/use-tool-call-time';
 import {
   formatInput,
   getFilePath,
@@ -15,9 +16,7 @@ import {
   makeRelativePath,
   useCurrentProjectPath,
 } from '@/components/tool-cards/utils';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { stripAnsi } from '@/lib/ansi-to-html';
-import { timeAgo } from '@/lib/thread-utils';
 
 interface ToolCallCardProps {
   /** The tool call's id: tells whether it is still in progress. */
@@ -68,7 +67,6 @@ export const ToolCallCard = memo(
     timestamp,
   }: ToolCallCardProps) {
     const { t } = useTranslation();
-    const now = useMinuteTick();
     const running = useToolCallRunning(id);
     const isTodo = isTodoToolName(name);
     const parsed = useMemo(() => formatInput(input), [input]);
@@ -87,10 +85,7 @@ export const ToolCallCard = memo(
     const filePath = getFilePath(name, parsed);
     const projectPath = useCurrentProjectPath();
     const displayPath = filePath ? makeRelativePath(filePath, projectPath) : null;
-    const displayTime = useMemo(
-      () => (timestamp ? timeAgo(timestamp, t, now) : null),
-      [timestamp, t, now],
-    );
+    const displayTime = useToolCallTime(timestamp, running);
     const displayOutput = useMemo(
       () => (shouldSuppressDuplicateProviderErrorOutput(name, parsed, output) ? undefined : output),
       [name, parsed, output],

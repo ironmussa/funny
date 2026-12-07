@@ -17,6 +17,7 @@
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 
 const OWNER_SUFFIX = '.owner';
@@ -60,15 +61,15 @@ const runningFile = z.object({ status: z.literal('running') }).passthrough();
 
 /** Ends a run left `running` as failed, as `finalizeOwnProgress` does for a killed command. */
 function endRun(progressPath: string, at: number): boolean {
-  let raw: unknown;
+  let text: string;
   try {
-    raw = JSON.parse(readFileSync(progressPath, 'utf8'));
+    text = readFileSync(progressPath, 'utf8');
   } catch {
     return false;
   }
-  const parsed = runningFile.safeParse(raw);
-  if (!parsed.success) return false;
-  const run = { ...parsed.data, status: 'failed', finishedAt: at, updatedAt: at };
+  const parsed = parseStoredJson(runningFile, text, 'check progress');
+  if (!parsed.ok) return false;
+  const run = { ...parsed.value, status: 'failed', finishedAt: at, updatedAt: at };
   const tmp = `${progressPath}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(run));
   renameSync(tmp, progressPath);

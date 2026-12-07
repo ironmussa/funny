@@ -1,6 +1,6 @@
 import type { AgentExecutionProfileResponse } from '@funny/shared';
 import { Bot, Check, Copy, Plus, Save, SquareTerminal, Trash2 } from 'lucide-react';
-import type { FormEvent } from 'react';
+import type { ComponentProps, FormEvent } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -63,6 +63,24 @@ function profileDraftPayload(draft: ProfileDraft) {
   };
 }
 
+/** An error handler that tells the user `title` and the error's message. */
+function toastError(title: string) {
+  return (error: { message: string }) => toast.error(title, { description: error.message });
+}
+
+/** The draft's payload, or null (after telling the user when a required field is empty). */
+function completeDraftPayload(
+  draft: ProfileDraft | undefined,
+  t: ReturnType<typeof useTranslation>['t'],
+): ReturnType<typeof profileDraftPayload> | null {
+  // No draft: the profile is gone from the list, there is nothing to save.
+  if (!draft) return null;
+  const payload = profileDraftPayload(draft);
+  if (payload.name && payload.config.claude.configDir) return payload;
+  toast.error(t('agentProfiles.required', 'Name and config directory are required'));
+  return null;
+}
+
 /** The agent execution profiles, or null after telling the user they could not be loaded. */
 async function fetchProfiles(
   t: ReturnType<typeof useTranslation>['t'],
@@ -116,36 +134,39 @@ function useRunLoginInTerminal(): ((configDir: string) => void) | null {
   };
 }
 
-export function AgentExecutionProfilesSettings() {
-  const { t } = useTranslation();
-  const [profiles, setProfiles] = useState<AgentExecutionProfileResponse[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, ProfileDraft>>({});
-  const [createDraft, setCreateDraft] = useState<ProfileDraft>({
-    name: '',
-    configDir: '',
-  });
-  // The config directory follows the name until the user edits it.
-  const [configDirEdited, setConfigDirEdited] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const login = useLoginCommandShell();
-  const runInTerminal = useRunLoginInTerminal();
+const EMPTY_DRAFT: ProfileDraft = { name: '', configDir: '' };
 
-  const changeCreateDraft = useCallback(
+/** The new-profile form's draft: its config directory follows the name until the user edits it. */
+function useCreateProfileDraft() {
+  const [draft, setDraft] = useState<ProfileDraft>(EMPTY_DRAFT);
+  const [configDirEdited, setConfigDirEdited] = useState(false);
+  const change = useCallback(
     (field: keyof ProfileDraft, value: string) => {
       if (field === 'configDir') {
         setConfigDirEdited(value.trim().length > 0);
-        setCreateDraft((current) => ({ ...current, configDir: value }));
+        setDraft((current) => ({ ...current, configDir: value }));
         return;
       }
-      setCreateDraft((current) => ({
+      setDraft((current) => ({
         name: value,
         configDir: configDirEdited ? current.configDir : defaultProfileConfigDir(value),
       }));
     },
     [configDirEdited],
   );
+  const reset = useCallback(() => {
+    setDraft(EMPTY_DRAFT);
+    setConfigDirEdited(false);
+  }, []);
+  return { draft, change, reset };
+}
+
+/** The saved profiles, loaded on mount, and the edits drafted on each of them. */
+function useSavedProfiles() {
+  const { t } = useTranslation();
+  const [profiles, setProfiles] = useState<AgentExecutionProfileResponse[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, ProfileDraft>>({});
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     await whilePending(setLoading, async () => {
@@ -171,14 +192,24 @@ export function AgentExecutionProfilesSettings() {
     }));
   }, []);
 
+  return { profiles, setProfiles, drafts, setDrafts, loading, updateDraft };
+}
+
+export function AgentExecutionProfilesSettings() {
+  const { t } = useTranslation();
+  const { profiles, setProfiles, drafts, setDrafts, loading, updateDraft } = useSavedProfiles();
+  const create = useCreateProfileDraft();
+  const { draft: createDraft, reset: resetCreateDraft } = create;
+  const [creating, setCreating] = useState(false);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const login = useLoginCommandShell();
+  const runInTerminal = useRunLoginInTerminal();
+
   const createProfile = useCallback(
     async (event: FormEvent) => {
       event.preventDefault();
-      const payload = profileDraftPayload(createDraft);
-      if (!payload.name || !payload.config.claude.configDir) {
-        toast.error(t('agentProfiles.required', 'Name and config directory are required'));
-        return;
-      }
+      const payload = completeDraftPayload(createDraft, t);
+      if (!payload) return;
 
       setCreating(true);
       const result = await api.createAgentExecutionProfile({
@@ -196,42 +227,32 @@ export function AgentExecutionProfilesSettings() {
 
       setProfiles((current) => [...current, result.value]);
       setDrafts((current) => ({ ...current, [result.value.id]: profileToDraft(result.value) }));
-      setCreateDraft({ name: '', configDir: '' });
-      setConfigDirEdited(false);
+      resetCreateDraft();
       toast.success(t('agentProfiles.created', 'Profile created'));
     },
-    [createDraft, t],
+    [createDraft, resetCreateDraft, setDrafts, setProfiles, t],
   );
 
   const saveProfile = useCallback(
     async (profile: AgentExecutionProfileResponse) => {
-      const draft = drafts[profile.id];
-      if (!draft) return;
-      const payload = profileDraftPayload(draft);
-      if (!payload.name || !payload.config.claude.configDir) {
-        toast.error(t('agentProfiles.required', 'Name and config directory are required'));
-        return;
-      }
+      const payload = completeDraftPayload(drafts[profile.id], t);
+      if (!payload) return;
 
       setSavingId(profile.id);
       const result = await api.updateAgentExecutionProfile(profile.id, payload);
       setSavingId(null);
 
-      if (result.isErr()) {
-        toast.error(t('agentProfiles.saveError', 'Failed to save profile'), {
-          description: result.error.message,
-        });
-        return;
-      }
-
-      setProfiles((current) =>
-        current.map((item) => (item.id === result.value.id ? result.value : item)),
+      result.match(
+        (saved) => {
+          setProfiles((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+          setDrafts((current) => ({ ...current, [saved.id]: profileToDraft(saved) }));
+          refreshProjectAgentProfiles();
+          toast.success(t('agentProfiles.saved', 'Profile saved'));
+        },
+        toastError(t('agentProfiles.saveError', 'Failed to save profile')),
       );
-      setDrafts((current) => ({ ...current, [result.value.id]: profileToDraft(result.value) }));
-      refreshProjectAgentProfiles();
-      toast.success(t('agentProfiles.saved', 'Profile saved'));
     },
-    [drafts, t],
+    [drafts, setDrafts, setProfiles, t],
   );
 
   const deleteProfile = useCallback(
@@ -240,23 +261,21 @@ export function AgentExecutionProfilesSettings() {
       const result = await api.deleteAgentExecutionProfile(profile.id);
       setSavingId(null);
 
-      if (result.isErr()) {
-        toast.error(t('agentProfiles.deleteError', 'Failed to delete profile'), {
-          description: result.error.message,
-        });
-        return;
-      }
-
-      setProfiles((current) => current.filter((item) => item.id !== profile.id));
-      setDrafts((current) => {
-        const next = { ...current };
-        delete next[profile.id];
-        return next;
-      });
-      refreshProjectAgentProfiles();
-      toast.success(t('agentProfiles.deleted', 'Profile deleted'));
+      result.match(
+        () => {
+          setProfiles((current) => current.filter((item) => item.id !== profile.id));
+          setDrafts((current) => {
+            const next = { ...current };
+            delete next[profile.id];
+            return next;
+          });
+          refreshProjectAgentProfiles();
+          toast.success(t('agentProfiles.deleted', 'Profile deleted'));
+        },
+        toastError(t('agentProfiles.deleteError', 'Failed to delete profile')),
+      );
     },
-    [t],
+    [setDrafts, setProfiles, t],
   );
 
   if (loading) {
@@ -278,35 +297,61 @@ export function AgentExecutionProfilesSettings() {
           draft={createDraft}
           creating={creating}
           loginShell={login.shell}
-          onDraftChange={changeCreateDraft}
+          onDraftChange={create.change}
           onSubmit={createProfile}
         />
 
-        {profiles.length === 0 ? (
-          <EmptyState
-            fill={false}
-            surface="dashed"
-            icon={Bot}
-            title={t('agentProfiles.empty', 'No profiles yet.')}
-          />
-        ) : (
-          <div className="space-y-2">
-            {profiles.map((profile) => (
-              <ProfileEditor
-                key={profile.id}
-                profile={profile}
-                draft={drafts[profile.id] ?? profileToDraft(profile)}
-                saving={savingId === profile.id}
-                loginShell={login.shell}
-                onRunInTerminal={runInTerminal}
-                onDraftChange={updateDraft}
-                onSave={saveProfile}
-                onDelete={deleteProfile}
-              />
-            ))}
-          </div>
-        )}
+        <ProfileList
+          profiles={profiles}
+          drafts={drafts}
+          savingId={savingId}
+          loginShell={login.shell}
+          onRunInTerminal={runInTerminal}
+          onDraftChange={updateDraft}
+          onSave={saveProfile}
+          onDelete={deleteProfile}
+        />
       </section>
+    </div>
+  );
+}
+
+/** The saved profiles, each in its own editor, or an empty state. */
+function ProfileList({
+  profiles,
+  drafts,
+  savingId,
+  ...editorProps
+}: {
+  profiles: AgentExecutionProfileResponse[];
+  drafts: Record<string, ProfileDraft>;
+  savingId: string | null;
+} & Pick<
+  ComponentProps<typeof ProfileEditor>,
+  'loginShell' | 'onRunInTerminal' | 'onDraftChange' | 'onSave' | 'onDelete'
+>) {
+  const { t } = useTranslation();
+  if (profiles.length === 0) {
+    return (
+      <EmptyState
+        fill={false}
+        surface="dashed"
+        icon={Bot}
+        title={t('agentProfiles.empty', 'No profiles yet.')}
+      />
+    );
+  }
+  return (
+    <div className="space-y-2">
+      {profiles.map((profile) => (
+        <ProfileEditor
+          key={profile.id}
+          profile={profile}
+          draft={drafts[profile.id] ?? profileToDraft(profile)}
+          saving={savingId === profile.id}
+          {...editorProps}
+        />
+      ))}
     </div>
   );
 }

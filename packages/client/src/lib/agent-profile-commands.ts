@@ -13,7 +13,7 @@ const POSIX_SAFE_VALUE = /^[A-Za-z0-9_@%+=:,./~-]+$/;
 const LOGIN = 'claude auth login';
 
 /** The profile name as a directory suffix: "Work Claude" → "work-claude". */
-export function profileNameSlug(name: string): string {
+function profileNameSlug(name: string): string {
   return name
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')

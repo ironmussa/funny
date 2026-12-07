@@ -147,10 +147,11 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
     onOpenChange(false);
     navigate(buildPath(path));
   };
-  const shown = projectChoicesShown(t, searchLower);
-  const showProjects = shown.showAll || displayProjects.length > 0 || shown.showScratch;
-  const selection = useFirstItemSelection(
-    paletteItemValues(shown, showProjects, displayProjects, displaySettings),
+  const { shown, showProjects, selection } = usePaletteChoices(
+    t,
+    searchLower,
+    displayProjects,
+    displaySettings,
   );
 
   // Prevent Radix from restoring focus to the previously-focused element
@@ -260,6 +261,21 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
       </p>
     </CommandDialog>
   );
+}
+
+/** Which project choices are shown, and the highlighted item among all the items. */
+function usePaletteChoices(
+  t: (key: string, fallback: string) => string,
+  searchLower: string,
+  projects: ProjectEntry[],
+  settings: ReadonlyArray<{ label: string }>,
+) {
+  const shown = projectChoicesShown(t, searchLower);
+  const showProjects = shown.showAll || projects.length > 0 || shown.showScratch;
+  const selection = useFirstItemSelection(
+    paletteItemValues(shown, showProjects, projects, settings),
+  );
+  return { shown, showProjects, selection };
 }
 
 /** The values of the palette's items, in the order they are rendered. */

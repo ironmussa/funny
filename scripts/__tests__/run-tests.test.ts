@@ -14,6 +14,7 @@ import {
   timeoutScaleFor,
   workersPerSuite,
 } from '../run-tests';
+import type { TestTelemetry } from '../test-telemetry';
 
 let root: string;
 
@@ -255,6 +256,41 @@ describe('runTests', () => {
     expect(await Bun.file(join(root, 'packages/server/args')).text()).toBe(
       "./src/a.test.ts ./src/it's.test.ts\n",
     );
+  });
+});
+
+describe('runTests telemetry', () => {
+  test('reports each suite with its result, its failed tests and the concurrency it ran at', async () => {
+    // What `bun test` prints for a failed test, from a Bun Shell builtin.
+    pkg('flaky', '@x/flaky', {}, "echo '(fail) lanes > reports conflicts [30600.64ms]'; exit 1");
+    const suites = discoverPackages(root).filter((p) => ['@x/flaky', '@x/shared'].includes(p.name));
+    const sent: TestTelemetry[] = [];
+
+    const code = await runTests(suites, root, 2, undefined, {
+      trigger: 'pre-push',
+      send: async (telemetry) => void sent.push(telemetry),
+    });
+
+    expect(code).toBe(1);
+    expect(sent).toHaveLength(1);
+    const durations = sent[0].metrics.filter((m) => m.name === 'tests.suite.duration_ms');
+    expect(durations.map((m) => [m.attributes.suite, m.attributes.result]).sort()).toEqual([
+      ['@x/flaky', 'fail'],
+      ['@x/shared', 'pass'],
+    ]);
+    expect(durations.every((m) => m.attributes.run_id === durations[0].attributes.run_id)).toBe(
+      true,
+    );
+    expect(durations[0].attributes).toMatchObject({
+      trigger: 'pre-push',
+      concurrency: 2,
+      timeout_scale: 2,
+    });
+    const failed = sent[0].metrics.filter((m) => m.name === 'tests.test.failed');
+    expect(failed.map((m) => [m.attributes.suite, m.attributes.test])).toEqual([
+      ['@x/flaky', 'lanes > reports conflicts'],
+    ]);
+    expect(sent[0].logs.map((l) => l.attributes.test)).toEqual(['lanes > reports conflicts']);
   });
 });
 

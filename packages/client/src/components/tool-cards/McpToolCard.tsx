@@ -124,9 +124,9 @@ export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Pro
 function otherMcpInputs(
   parsed: JsonObject,
   shownKeys: (string | undefined)[],
-): [string, unknown][] {
-  return Object.entries(parsed).filter(
-    ([key, value]) => !shownKeys.includes(key) && value !== undefined && value !== null,
+): [string, JsonValue][] {
+  return Object.entries(parsed).flatMap(([key, value]): [string, JsonValue][] =>
+    shownKeys.includes(key) || value === undefined || value === null ? [] : [[key, value]],
   );
 }
 
@@ -141,7 +141,7 @@ function McpToolCardBody({
 }: {
   mcp: McpToolName;
   codeInput: ReturnType<typeof getCodeInput>;
-  otherInputs: [string, unknown][];
+  otherInputs: [string, JsonValue][];
   output?: string;
   result: McpResult | null;
   resultText: string;
@@ -175,7 +175,7 @@ function McpToolCardBody({
   );
 }
 
-function McpInputList({ label, inputs }: { label: string; inputs: [string, unknown][] }) {
+function McpInputList({ label, inputs }: { label: string; inputs: [string, JsonValue][] }) {
   return (
     <Section label={label}>
       <dl className="space-y-1">

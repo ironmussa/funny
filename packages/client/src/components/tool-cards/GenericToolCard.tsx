@@ -7,7 +7,7 @@ import { MessageContent } from '@/components/thread/MessageContent';
 import { TodoList } from '@/components/tool-cards/TodoList';
 import { getEditorLabel, openFileInEditor, toEditorUri } from '@/components/tool-cards/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { createAnsiConverter, stripAnsi } from '@/lib/ansi-to-html';
+import { stripAnsi } from '@/lib/ansi-to-html';
 import { cn } from '@/lib/utils';
 import { useSettingsStore, type Editor } from '@/stores/settings-store';
 
@@ -61,14 +61,6 @@ export function GenericToolCard({
   const [expanded, setExpanded] = useState(!!onRespond || isTodo);
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
 
-  const ansiConverter = useMemo(
-    () => createAnsiConverter({ fg: '#a1a1aa', bg: 'transparent', newline: false }),
-    [],
-  );
-  const htmlOutput = useMemo(
-    () => (output ? ansiConverter.toHtml(output) : null),
-    [ansiConverter, output],
-  );
   // ACP agents (Antigravity, Gemini, …) send images and resources as an MCP
   // result envelope; show those parts instead of the raw JSON.
   const mediaResult = useMemo(() => {
@@ -205,10 +197,7 @@ export function GenericToolCard({
                     </div>
                   ) : (
                     <div className="border-border/40 bg-background/80 rounded border px-2.5 py-1.5">
-                      <pre
-                        className="text-muted-foreground font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
-                        dangerouslySetInnerHTML={{ __html: htmlOutput! }}
-                      />
+                      <ToolValue value={output} />
                     </div>
                   )}
                 </div>

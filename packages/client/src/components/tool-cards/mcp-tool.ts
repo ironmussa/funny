@@ -264,7 +264,7 @@ export interface McpResult {
   parts: McpResultPart[];
   isError: boolean;
   /** `structuredContent` when the server returned one. */
-  structured: unknown;
+  structured: JsonValue;
   /** Execution time reported in `_meta` (any `…DurationMs` key), if any. */
   durationMs: number | null;
 }

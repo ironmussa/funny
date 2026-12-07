@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Spinner } from '@/components/ui/spinner';
-import { detectLanguageFromContent } from '@/hooks/use-highlight';
 import { createAnsiConverter, hasAnsi } from '@/lib/ansi-to-html';
 
 import { HighlightedCode } from './HighlightedCode';
 import { isSearchCommand, parseSearchOutput, type SearchOutputBlock } from './search-output';
+import { prettyJsonText, useDetectedLanguage } from './use-detected-language';
 
 /**
  * Pick a syntax-highlighting language for command output based on the command
@@ -24,27 +24,6 @@ function detectOutputLang(command: string): string | null {
     /(?:^|[\s;&|])(?:cat|head|tail|less|more|bat|sed|awk|nl|Get-Content|gc|type)\s+[^|;&]*?\.([a-zA-Z0-9]+)(?:\s|$|[|;&])/,
   );
   return catMatch ? catMatch[1].toLowerCase() : null;
-}
-
-/**
- * The language of a finished output the command did not name, guessed from
- * its content (VS Code's language detection model); null while it is being
- * guessed or when the guess is not confident.
- */
-function useDetectedLanguage(text: string | null): string | null {
-  const [detected, setDetected] = useState<{ text: string; language: string } | null>(null);
-  useEffect(() => {
-    if (!text) return;
-    let cancelled = false;
-    void detectLanguageFromContent(text).then((language) => {
-      if (!cancelled) setDetected({ text, language });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [text]);
-  if (!text || detected?.text !== text || detected.language === 'plaintext') return null;
-  return detected.language;
 }
 
 const SECTION_LABEL = 'text-muted-foreground mb-1 text-xs font-semibold uppercase';
@@ -94,7 +73,7 @@ const OUTPUT_PRE =
 type OutputView =
   | { kind: 'ansi'; html: string }
   | { kind: 'search'; blocks: SearchOutputBlock[] }
-  | { kind: 'code'; language: string | null };
+  | { kind: 'code'; language: string | null; code?: string };
 
 function useOutputView(command: string, output: string | undefined, running: boolean): OutputView {
   // Security M6: `createAnsiConverter` enforces escapeXML regardless of caller.
@@ -108,8 +87,11 @@ function useOutputView(command: string, output: string | undefined, running: boo
     const blocks = isSearchCommand(command) ? parseSearchOutput(output) : null;
     if (blocks) return { kind: 'search', blocks };
     const language = detectOutputLang(command);
-    return language ? { kind: 'code', language } : null;
-  }, [ansiConverter, command, output]);
+    if (language) return { kind: 'code', language };
+    // A finished JSON output (`gh … --json`, `curl` of an API) is told by parsing.
+    const json = running ? null : prettyJsonText(output);
+    return json ? { kind: 'code', language: 'json', code: json } : null;
+  }, [ansiConverter, command, output, running]);
   // Guess only once the output is complete: a streaming output changes every chunk.
   const contentLang = useDetectedLanguage(!view && !running ? (output ?? null) : null);
   return view ?? { kind: 'code', language: contentLang };
@@ -121,7 +103,11 @@ function OutputBody({ output, view }: { output: string; view: OutputView }) {
   }
   if (view.kind === 'search') return <SearchResults blocks={view.blocks} />;
   return (
-    <HighlightedCode code={output} language={view.language} className="text-muted-foreground" />
+    <HighlightedCode
+      code={view.code ?? output}
+      language={view.language}
+      className="text-muted-foreground"
+    />
   );
 }
 

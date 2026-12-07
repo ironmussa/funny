@@ -251,7 +251,16 @@ function StatusGlyph({
           data-activity={activity}
         />
       )}
-      <span className={cn('status-glyph-dot size-2 rounded-full', cfg.dotClassName)} />
+      {/* The blink is on an inner element: `content-visibility` stops the
+          animations of what an element contains, not its own, and a dot that
+          blinks out of view costs a frame of the whole page each time. */}
+      <span className="status-glyph-dot size-2 [content-visibility:auto]">
+        <span
+          data-slot="status-dot"
+          // oxlint-disable-next-line shadcn/require-static-classes -- the fill comes from statusConfig (one entry per status)
+          className={cn('block size-full rounded-full', cfg.dotClassName)}
+        />
+      </span>
     </span>
   );
 }

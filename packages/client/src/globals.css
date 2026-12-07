@@ -472,6 +472,10 @@ mark.md-search-match[data-active='true'] {
 @layer utilities {
   .d4c-mark {
     isolation: isolate;
+    /* Out of view its frames stop animating: each one running there costs a
+       frame of the whole page. The mark already clips its content. */
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 1em;
   }
 
   .d4c-frame {

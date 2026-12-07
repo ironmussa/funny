@@ -493,7 +493,21 @@ describe('ThreadItem', () => {
       const glyph = screen.getByTestId('thread-factory-activity-t-factory').parentElement!;
       const dot = glyph.querySelector('.status-glyph-dot');
       expect(dot).not.toBeNull();
-      expect(dot).toHaveClass('bg-thread-dot-running');
+      expect(dot?.querySelector('[data-slot="status-dot"]')).toHaveClass('bg-thread-dot-running');
+    });
+
+    // A dot that blinks out of view makes the browser draw a frame of the whole
+    // page each time. `content-visibility` stops the animations inside an
+    // element that is out of view, never the element's own.
+    test('the blink is inside an element the browser skips out of view', () => {
+      seedActiveRuns([run()]);
+      renderThread();
+
+      const glyph = screen.getByTestId('thread-factory-activity-t-factory').parentElement!;
+      const blinking = glyph.querySelector('.status-glyph-blink');
+      expect(blinking).not.toBeNull();
+      expect(blinking?.parentElement).toHaveClass('status-glyph-dot', '[content-visibility:auto]');
+      expect(blinking).not.toHaveClass('[content-visibility:auto]');
     });
 
     // The theme hides `.status-glyph-icon` with a rule in the base layer. A

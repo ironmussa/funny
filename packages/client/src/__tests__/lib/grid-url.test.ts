@@ -34,6 +34,18 @@ describe('grid URL', () => {
     });
   });
 
+  test('closing a column does not reopen it when its URL write lands late', () => {
+    // Pointer-down on t2's close button selected t2 and wrote it; the click
+    // closed t2 (selection cleared) before the router showed ?thread=t2.
+    const stale = { selected: null, inUrl: 't1', lastSynced: 't2', pendingWrite: 't2' };
+    expect(decideGridUrlSync(stale)).toEqual({ kind: 'wait' });
+    // The write lands: t2 is our own echo, not a link to open.
+    expect(decideGridUrlSync({ ...stale, inUrl: 't2' })).toEqual({
+      kind: 'write',
+      threadId: null,
+    });
+  });
+
   test('a URL without a thread keeps the selection and gets it written', () => {
     expect(decideGridUrlSync({ selected: 't1', inUrl: null, lastSynced: 't1' })).toEqual({
       kind: 'write',

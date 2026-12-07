@@ -4,7 +4,13 @@ import { useLocation } from 'react-router-dom';
 import { parseRoute } from '@/hooks/route-parser';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { createClientLogger } from '@/lib/client-logger';
-import { NOT_SYNCED, decideGridUrlSync, gridThreadOf, withGridThread } from '@/lib/grid-url';
+import {
+  NOT_SYNCED,
+  NO_PENDING_WRITE,
+  decideGridUrlSync,
+  gridThreadOf,
+  withGridThread,
+} from '@/lib/grid-url';
 
 import { openThreadInGrid } from './grid-thread-opener';
 
@@ -21,12 +27,25 @@ export function useGridUrlSelection(selected: string | null): void {
   const { pathname, search, hash, state } = useLocation();
   const navigate = useStableNavigate();
   const lastSynced = useRef<string | null | typeof NOT_SYNCED>(NOT_SYNCED);
+  const pendingWrite = useRef<string | null | typeof NO_PENDING_WRITE>(NO_PENDING_WRITE);
   const inUrl = gridThreadOf(search);
 
   useEffect(() => {
     // Leaving the grid: the next route is not the grid's, never write to it.
-    if (!parseRoute(pathname).liveColumns) return;
-    const decision = decideGridUrlSync({ selected, inUrl, lastSynced: lastSynced.current });
+    // A write that had not landed never will: the route moved on.
+    if (!parseRoute(pathname).liveColumns) {
+      pendingWrite.current = NO_PENDING_WRITE;
+      return;
+    }
+    const decision = decideGridUrlSync({
+      selected,
+      inUrl,
+      lastSynced: lastSynced.current,
+      pendingWrite: pendingWrite.current,
+    });
+    if (decision.kind === 'wait') return;
+    // The URL shows our last write (or there was none): it has landed.
+    pendingWrite.current = NO_PENDING_WRITE;
     if (decision.kind === 'none') {
       lastSynced.current = selected;
       return;
@@ -39,6 +58,7 @@ export function useGridUrlSelection(selected: string | null): void {
       return;
     }
     lastSynced.current = decision.threadId;
+    pendingWrite.current = decision.threadId;
     navigate(
       { pathname, search: withGridThread(search, decision.threadId), hash },
       { replace: true, state },

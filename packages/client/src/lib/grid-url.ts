@@ -25,6 +25,9 @@ export function withGridThread(search: string, threadId: string | null): string 
 /** Sentinel for "nothing synced yet" (the grid just mounted). */
 export const NOT_SYNCED = Symbol('grid-url-not-synced');
 
+/** Sentinel for "no URL write of the grid is on its way". */
+export const NO_PENDING_WRITE = Symbol('grid-url-no-pending-write');
+
 interface SyncInput {
   /** The grid's selected thread. */
   selected: string | null;
@@ -32,10 +35,18 @@ interface SyncInput {
   inUrl: string | null;
   /** The value the selection and the URL last agreed on. */
   lastSynced: string | null | typeof NOT_SYNCED;
+  /**
+   * The thread the grid last wrote to the URL, until the URL shows it. The
+   * router applies a navigation later than the selection changes, so until
+   * then the URL still names the old thread.
+   */
+  pendingWrite?: string | null | typeof NO_PENDING_WRITE;
 }
 
 export type GridUrlSync =
   | { kind: 'none' }
+  /** The grid's own URL write has not landed yet: decide nothing. */
+  | { kind: 'wait' }
   /** The URL changed (a pasted link, back / forward): show its thread in the grid. */
   | { kind: 'open'; threadId: string }
   /** The selection changed: write it to the URL. */
@@ -45,9 +56,24 @@ export type GridUrlSync =
  * Which side wins when the selection and the URL disagree: the one that
  * changed since they last agreed. A URL that stops naming a thread (the view
  * switcher's `/threads`) does not clear the selection: the URL is rewritten.
+ *
+ * The grid's own write is never read back as a link: while it is on its way
+ * nothing is decided, and once the URL shows it, it counts as agreed. Without
+ * this, closing a column (whose pointer-down selected it and wrote it to the
+ * URL) reopened the closed thread in the first cell when that write landed.
  */
-export function decideGridUrlSync({ selected, inUrl, lastSynced }: SyncInput): GridUrlSync {
+export function decideGridUrlSync({
+  selected,
+  inUrl,
+  lastSynced,
+  pendingWrite = NO_PENDING_WRITE,
+}: SyncInput): GridUrlSync {
+  let agreed = lastSynced;
+  if (pendingWrite !== NO_PENDING_WRITE) {
+    if (inUrl !== pendingWrite) return { kind: 'wait' };
+    agreed = pendingWrite;
+  }
   if (selected === inUrl) return { kind: 'none' };
-  if (inUrl && inUrl !== lastSynced) return { kind: 'open', threadId: inUrl };
+  if (inUrl && inUrl !== agreed) return { kind: 'open', threadId: inUrl };
   return { kind: 'write', threadId: selected };
 }

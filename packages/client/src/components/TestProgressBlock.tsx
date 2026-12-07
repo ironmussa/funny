@@ -321,7 +321,12 @@ export function TestProgressBlock({
   if (state.kind === 'error' && fallback) return fallback;
   return (
     <div ref={ref}>
-      <ProgressFileFallback kind={state.kind} path={path} testIdPrefix="test-progress" />
+      <ProgressFileFallback
+        kind={state.kind}
+        path={path}
+        testIdPrefix="test-progress"
+        reading={near}
+      />
     </div>
   );
 }

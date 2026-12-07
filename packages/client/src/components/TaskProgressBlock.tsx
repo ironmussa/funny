@@ -252,7 +252,12 @@ export function TaskProgressBlock({
   if (state.kind === 'error' && fallback) return fallback;
   return (
     <div ref={ref}>
-      <ProgressFileFallback kind={state.kind} path={path} testIdPrefix="task-progress" />
+      <ProgressFileFallback
+        kind={state.kind}
+        path={path}
+        testIdPrefix="task-progress"
+        reading={near}
+      />
     </div>
   );
 }

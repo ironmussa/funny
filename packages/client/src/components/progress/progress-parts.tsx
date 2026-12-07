@@ -74,10 +74,19 @@ export function runElapsed(
 }
 
 /** A spinner and label at the size of the tool cards (`LoadingState` is pane-sized). */
-export function ProgressLoading({ label, testId }: { label: string; testId: string }) {
+export function ProgressLoading({
+  label,
+  testId,
+  spinning = true,
+}: {
+  label: string;
+  testId: string;
+  /** `false` shows the icon still: nothing is being loaded yet. */
+  spinning?: boolean;
+}) {
   return (
     <div className="text-muted-foreground flex items-center gap-2 text-xs" data-testid={testId}>
-      <Spinner size="3.5" tone="subtle" aria-hidden />
+      <Spinner size="3.5" tone="subtle" spinning={spinning} aria-hidden />
       {label}
     </div>
   );
@@ -88,14 +97,28 @@ export function ProgressFileFallback({
   kind,
   path,
   testIdPrefix,
+  reading,
 }: {
   kind: 'loading' | 'error';
   path: string | null;
   testIdPrefix: string;
+  /**
+   * The block reads its file: `false` while it waits to come near the visible
+   * area. A transcript mounts every block, and a thread with 49 of them kept 49
+   * spinners turning offscreen: about half of the main thread on a large page,
+   * with nothing loading.
+   */
+  reading: boolean;
 }) {
   const { t } = useTranslation();
   if (kind === 'loading') {
-    return <ProgressLoading label={t('progressFile.loading')} testId={`${testIdPrefix}-loading`} />;
+    return (
+      <ProgressLoading
+        label={t('progressFile.loading')}
+        testId={`${testIdPrefix}-loading`}
+        spinning={reading}
+      />
+    );
   }
   return (
     <div

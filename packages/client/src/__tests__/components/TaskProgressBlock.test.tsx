@@ -234,6 +234,42 @@ describe('TaskProgressBlock', () => {
     expect(apiMock.readFile).toHaveBeenCalledTimes(2);
   });
 
+  // A transcript mounts every block. With 49 of them offscreen, 49 spinners
+  // turned with nothing loading: about half of the main thread on a large page.
+  test('far from the visible area it does not read, and its loading icon is still', async () => {
+    const seen: IntersectionObserverCallback[] = [];
+    const original = globalThis.IntersectionObserver;
+    Object.assign(globalThis, {
+      IntersectionObserver: class {
+        constructor(callback: IntersectionObserverCallback) {
+          seen.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    });
+    try {
+      // Never answered: the block stays in its loading state.
+      apiMock.readFile.mockReturnValue(new Promise(() => {}));
+      renderWithProviders(<TaskProgressBlock path={PATH} />);
+      await flush();
+
+      const icon = () =>
+        screen.getByTestId('task-progress-loading').querySelector('[data-slot="spinner"]');
+      expect(icon()?.querySelector('.animate-spin')).toBeNull();
+      expect(apiMock.readFile).not.toHaveBeenCalled();
+
+      await act(async () => {
+        // SAFETY: the hook reads only `isIntersecting` of each entry.
+        for (const callback of seen) callback([{ isIntersecting: true }] as never, {} as never);
+      });
+      expect(icon()?.querySelector('.animate-spin')).not.toBeNull();
+      expect(apiMock.readFile).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.assign(globalThis, { IntersectionObserver: original });
+    }
+  });
+
   test('shows an error for an invalid fence without reading anything', () => {
     renderWithProviders(<TaskProgressBlock path={null} />);
     expect(screen.getByTestId('task-progress-error')).toBeInTheDocument();

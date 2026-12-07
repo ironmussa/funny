@@ -699,6 +699,47 @@ describe('AgentOrchestrator', () => {
       expect(errors).toHaveLength(0);
     });
 
+    const immediateErrorResult = {
+      type: 'result' as const,
+      subtype: 'error_during_execution' as const,
+      is_error: true,
+      duration_ms: 10,
+      num_turns: 0,
+      total_cost_usd: 0,
+      session_id: 'foreign-sess',
+    };
+
+    test('a 0-turn resume failure hands the run to agent:resume-lost when someone listens', async () => {
+      const errors: Error[] = [];
+      const lost: string[] = [];
+      const cleared: string[] = [];
+      orchestrator.on('agent:error', (_id, err) => errors.push(err));
+      orchestrator.on('agent:resume-lost', (id) => lost.push(id));
+      orchestrator.on('agent:session-cleared', (id) => cleared.push(id));
+
+      await orchestrator.startAgent(baseOpts({ sessionId: 'foreign-sess' }));
+      const proc = factory.lastProcess;
+      proc.simulateMessage(immediateErrorResult);
+      proc.simulateExit(1);
+
+      expect(lost).toEqual(['t1']);
+      expect(cleared).toEqual(['t1']);
+      expect(errors).toHaveLength(0);
+    });
+
+    test('a 0-turn resume failure fails the run when nobody listens for resume-lost', async () => {
+      const errors: Error[] = [];
+      orchestrator.on('agent:error', (_id, err) => errors.push(err));
+
+      await orchestrator.startAgent(baseOpts({ sessionId: 'foreign-sess' }));
+      const proc = factory.lastProcess;
+      proc.simulateMessage(immediateErrorResult);
+      proc.simulateExit(1);
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0].message).toContain('Session resume failed (0 turns)');
+    });
+
     test('resume error after messages is forwarded', async () => {
       const errors: Error[] = [];
       orchestrator.on('agent:error', (_id, err) => errors.push(err));

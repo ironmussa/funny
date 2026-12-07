@@ -136,6 +136,7 @@ mock.module('../../services/thread-event-bus.js', () => ({
   threadEventBus: {
     emit: (...args: unknown[]) => mocks.threadEventBusEmit(...args),
     on: (...args: unknown[]) => mocks.threadEventBusOn(...args),
+    off: vi.fn(),
   },
 }));
 
@@ -162,6 +163,9 @@ import {
   writeGlobal,
 } from '../helpers/builders.js';
 
+/** The orchestrator of the last `createManager()`, for tests that emit its events. */
+let lastOrchestrator: AgentOrchestrator | undefined;
+
 /** Real collaborators whose methods the tests observe are replaced by `mocks`. */
 function createManager(): AgentLifecycleManager {
   const orchestrator = stubMethods(
@@ -172,6 +176,7 @@ function createManager(): AgentLifecycleManager {
     }),
     mocks.orchestrator,
   );
+  lastOrchestrator = orchestrator;
   const threadManager = createThreadManagerFake(mocks.threadManager);
   const state = stubMethods(new AgentStateTracker(), mocks.state);
   const wsBroker = createWsBrokerFake();
@@ -998,6 +1003,57 @@ describe('AgentLifecycleManager', () => {
 
       expect(mocks.eventRouter.destroy).toHaveBeenCalled();
       expect(mocks.orchestrator.stopAll).toHaveBeenCalled();
+    });
+  });
+
+  describe('lost resumed session', () => {
+    const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+
+    test('replays the message with the conversation history instead of failing', async () => {
+      seedProjectThread({ status: 'completed', sessionId: 'sess-other-account' });
+      const manager = createManager();
+      await manager.startAgent('thread-1', 'hello', '/tmp/repo');
+      expect(mocks.orchestrator.startAgent).toHaveBeenCalledTimes(1);
+
+      expectDefined(lastOrchestrator).emit('agent:resume-lost', 'thread-1');
+      await flush();
+
+      expect(mocks.threadManager.updateThread).toHaveBeenCalledWith('thread-1', {
+        sessionId: null,
+        contextRecoveryReason: 'stale-session',
+      });
+      expect(mocks.orchestrator.startAgent).toHaveBeenCalledTimes(2);
+      expect(lastStartAgentCall().prompt).toContain('hello');
+      // The user message is stored once; the replay does not insert it again.
+      expect(mocks.threadManager.insertMessage).toHaveBeenCalledTimes(1);
+      // The replay recovers the context of the thread.
+      expect(mocks.recoverThreadContext).toHaveBeenCalledTimes(2);
+      expect(mocks.eventRouter.emitWSToUser).not.toHaveBeenCalledWith(
+        'thread-1',
+        'user-1',
+        'agent:error',
+        expect.anything(),
+      );
+    });
+
+    test('a replay that loses its session again fails instead of looping', async () => {
+      seedProjectThread({ status: 'completed', sessionId: 'sess-other-account' });
+      const manager = createManager();
+      await manager.startAgent('thread-1', 'hello', '/tmp/repo');
+      const orchestrator = expectDefined(lastOrchestrator);
+
+      orchestrator.emit('agent:resume-lost', 'thread-1');
+      await flush();
+      orchestrator.emit('agent:resume-lost', 'thread-1');
+      await flush();
+
+      expect(mocks.orchestrator.startAgent).toHaveBeenCalledTimes(2);
+      expect(mocks.eventRouter.emitWSToUser).toHaveBeenCalledWith(
+        'thread-1',
+        'user-1',
+        'agent:error',
+        expect.objectContaining({ error: expect.stringContaining('Session resume failed') }),
+      );
     });
   });
 

@@ -169,6 +169,13 @@ export interface OrchestratorEvents {
   /** Emitted when a session resume fails and the session ID is discarded. */
   'agent:session-cleared': (threadId: string) => void;
   /**
+   * Emitted instead of `agent:error` when a resumed session fails at once
+   * (0 turns: the session belongs to another account, or its transcript is
+   * gone). The listener restarts the run with the conversation history in its
+   * prompt; without a listener the run fails as before.
+   */
+  'agent:resume-lost': (threadId: string) => void;
+  /**
    * Emitted when an idle agent is reaped (process tree terminated to free
    * memory). NON-destructive: the thread keeps its status and sessionId and
    * resumes on the next message. `idleMs` is how long it had been idle.
@@ -1070,16 +1077,25 @@ export class AgentOrchestrator extends EventEmitter {
     };
 
     // When the session produces an immediate error result (0 turns), the
-    // prompt doesn't contain the conversation history — retrying fresh
-    // immediately would lose context. Instead, clear the session and let
-    // the thread fail; the next user message will trigger context recovery
-    // via buildThreadContext which injects the full conversation.
+    // prompt doesn't contain the conversation history — retrying fresh here
+    // would lose context. The session is cleared and the runtime restarts the
+    // run with the conversation rebuilt into the prompt (`agent:resume-lost`).
+    // Without a listener the thread fails, and the next user message recovers
+    // the context instead.
     const failWithRecovery = () => {
+      this.emit('agent:session-cleared', threadId);
+      if (this.listenerCount('agent:resume-lost') > 0) {
+        dlog.warn('Resume produced immediate error — restarting with recovered context', {
+          threadId,
+          sessionId,
+        });
+        this.emit('agent:resume-lost', threadId);
+        return;
+      }
       dlog.warn('Resume produced immediate error — failing with context recovery flag', {
         threadId,
         sessionId,
       });
-      this.emit('agent:session-cleared', threadId);
       this.emit(
         'agent:error',
         threadId,

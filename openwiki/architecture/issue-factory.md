@@ -151,9 +151,11 @@ for high risk offers the approval, never a retry.
    via `startThreadOnRunner`, also when their runtime is `local`, so an unattended agent never
    works in their own checkout; or their sandbox). Every later agent step (e.g. a CI fix)
    **continues that thread** with a follow-up message, so the agent keeps its context. When the
-   agent cannot resume that session (`Session resume failed (0 turns)`, read from the thread's last
-   `agent:error`), the step sends the message once more: the runner cleared the session, and the
-   new turn carries the thread's history in its prompt (`resendAfterLostSession`). The agent
+   agent cannot resume that session (0 turns, e.g. the agent's account changed), the runner
+   clears the session and replays the message once with the thread's history in its prompt
+   (`agent:resume-lost`, `AgentLifecycleManager.restartWithRecoveredContext`). Only when that
+   replay fails too does the thread end with `Session resume failed (0 turns)`; the step then
+   sends the message once more (`resendAfterLostSession`). The agent
    commits, pushes the run's branch (`factory/issue-<n>-<runId8>`) and opens the PR; the server has no
    checkout. A worktree thread is created on that branch (the launch passes `branch`), so the
    thread, its worktree and the PR share one branch. A new branch starts from the remote's copy

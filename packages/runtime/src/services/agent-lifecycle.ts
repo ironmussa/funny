@@ -80,6 +80,8 @@ interface StartRequest {
   skipMessageInsert?: boolean;
   effort?: string;
   steer?: boolean;
+  /** This start replays one whose resumed session was lost; it is not replayed again. */
+  lostSessionReplay?: boolean;
 }
 
 /** State produced by the running-transition, forwarded to the start sequence. */
@@ -122,6 +124,12 @@ declare global {
 
 export class AgentLifecycleManager {
   private runSpans = new Map<string, ReturnType<typeof startSpan>>();
+  /** The last start of each thread, replayed once when its resumed session is lost. */
+  private lastStarts = new Map<string, StartRequest>();
+  /** A finished run has nothing left to replay. */
+  private readonly forgetFinishedStart = ({ threadId }: { threadId: string }): void => {
+    this.lastStarts.delete(threadId);
+  };
 
   constructor(
     private orchestrator: AgentOrchestrator,
@@ -131,6 +139,10 @@ export class AgentLifecycleManager {
     /** What a start loads before its launch is planned; tests give fixed inputs. */
     private launchInputs: LaunchInputsLoader = createLaunchInputsLoader(),
   ) {
+    this.orchestrator.on('agent:resume-lost', (threadId: string) => {
+      void this.restartWithRecoveredContext(threadId);
+    });
+    threadEventBus.on('agent:completed', this.forgetFinishedStart);
     // Adopt agents preserved across an in-process hot-reload (globalThis snapshot)...
     this.adoptSurvivingProcesses();
     // ...then reap agents leaked by a FULL restart, where the snapshot was lost
@@ -230,8 +242,77 @@ export class AgentLifecycleManager {
     );
   }
 
+  /**
+   * A resumed session failed at once (0 turns), typically because the agent's
+   * account changed and the session is not its own. The session is cleared and
+   * the same message is started again with the conversation history rebuilt
+   * into its prompt, so the user does not have to re-send it. Once per message:
+   * the replay starts fresh (no session), and a missing start fails the run.
+   */
+  private async restartWithRecoveredContext(threadId: string): Promise<void> {
+    const last = this.lastStarts.get(threadId);
+    this.lastStarts.delete(threadId);
+    if (!last || last.lostSessionReplay) {
+      log.warn('Resumed session lost with no start to replay', {
+        namespace: 'agent',
+        threadId,
+        alreadyReplayed: !!last?.lostSessionReplay,
+      });
+      this.endRunSpan(threadId, 'error', 'session resume lost');
+      try {
+        const thread = await this.threadManager.getThread(threadId);
+        await this.failStart(
+          threadId,
+          thread?.userId,
+          'Session resume failed (0 turns). Re-send your message to continue with full conversation context.',
+        );
+      } catch (err) {
+        log.error('Failed to mark the thread failed after a lost session', {
+          namespace: 'agent',
+          threadId,
+          error: caughtMessage(err),
+        });
+      }
+      return;
+    }
+
+    log.warn('Resumed session lost — restarting with recovered context', {
+      namespace: 'agent',
+      threadId,
+      provider: last.provider,
+    });
+    metric('agent.resume_lost_recovered', 1, {
+      type: 'sum',
+      attributes: { provider: last.provider },
+    });
+    this.endRunSpan(threadId, 'error', 'session resume lost');
+    try {
+      // Written here (not only by the router's session-cleared handler) so the
+      // replay reads it: the next start rebuilds the history into its prompt.
+      await this.threadManager.updateThread(threadId, {
+        sessionId: null,
+        contextRecoveryReason: 'stale-session',
+      });
+    } catch (err) {
+      log.error('Failed to clear the lost session before replay', {
+        namespace: 'agent',
+        threadId,
+        error: caughtMessage(err),
+      });
+    }
+    // The user message is already stored; the start failure path marks the
+    // thread failed if the replay cannot start.
+    await this.startAgentImpl({
+      ...last,
+      skipMessageInsert: true,
+      steer: false,
+      lostSessionReplay: true,
+    }).catch(() => {});
+  }
+
   private async startAgentImpl(req: StartRequest): Promise<void> {
     const { threadId, prompt, model, permissionMode, images, provider, skipMessageInsert } = req;
+    this.lastStarts.set(threadId, req);
     log.info('startAgent called', {
       namespace: 'agent',
       threadId,
@@ -707,10 +788,12 @@ export class AgentLifecycleManager {
     this.orchestrator.cleanupThread(threadId);
     this.state.cleanupThread(threadId);
     this.eventRouter.clearQueue(threadId);
+    this.lastStarts.delete(threadId);
   }
 
   async stopAllAgents(): Promise<void> {
     this.eventRouter.destroy();
+    threadEventBus.off('agent:completed', this.forgetFinishedStart);
     await this.orchestrator.stopAll();
   }
 

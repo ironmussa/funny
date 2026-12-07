@@ -1,5 +1,5 @@
 import type { Project, Thread } from '@funny/shared';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
@@ -27,6 +27,23 @@ interface KanbanFiltersInput {
 const NO_PROJECTS: string[] = [];
 
 /**
+ * Every git status of the board's projects, asked only once it is needed: the
+ * columns ask for the cards they show, and only filtering by git state, or
+ * the counts in that filter's menu, need every thread's status.
+ */
+function useBoardGitStatusMaps(threads: Thread[], projectId: string | null, filtering: boolean) {
+  const [gitMenuOpened, setGitMenuOpened] = useState(false);
+  const wholeProjects = useMemo(
+    () => (projectId ? [projectId] : [...new Set(threads.map((thread) => thread.projectId))]),
+    [projectId, threads],
+  );
+  const needed = filtering || gitMenuOpened;
+  const maps = useGitStatusMaps(needed ? wholeProjects : NO_PROJECTS);
+  const openGitMenu = useCallback(() => setGitMenuOpened(true), []);
+  return { ...maps, openGitMenu };
+}
+
+/**
  * The kanban board's search and filters (the same ones as the thread list,
  * without its order and archived toggle: the board has an Archived column),
  * the threads they keep, and the toolbar that edits them.
@@ -46,15 +63,10 @@ export function useKanbanFilters({
   const { search, caseSensitive, statusFilter, gitFilter, modeFilter } = filters;
   const { typeFilter, originFilter, automationFilter, sortField, sortDir } = filters;
   const searchInputRef = useRef<HTMLInputElement>(null);
-  // The columns ask for the cards they show. Filtering by git state, and the
-  // counts in that filter's menu, need every thread's status: asked only then.
-  const [gitMenuOpened, setGitMenuOpened] = useState(false);
-  const wholeProjects = useMemo(
-    () => (projectId ? [projectId] : [...new Set(threads.map((thread) => thread.projectId))]),
-    [projectId, threads],
-  );
-  const { statusByBranch, threadToBranchKey } = useGitStatusMaps(
-    gitFilter.size > 0 || gitMenuOpened ? wholeProjects : NO_PROJECTS,
+  const { statusByBranch, threadToBranchKey, openGitMenu } = useBoardGitStatusMaps(
+    threads,
+    projectId,
+    gitFilter.size > 0,
   );
   const contentMatches = useThreadContentSearch(search, projectId, caseSensitive);
 
@@ -183,7 +195,7 @@ export function useKanbanFilters({
       automationCounts={counts.automationCounts}
       statusCounts={counts.statusCounts}
       gitCounts={counts.gitCounts}
-      onGitFilterOpen={() => setGitMenuOpened(true)}
+      onGitFilterOpen={openGitMenu}
       threadStatuses={THREAD_STATUSES}
       gitStates={GIT_STATES}
       sortField={sortField}

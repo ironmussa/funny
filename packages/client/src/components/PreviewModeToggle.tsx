@@ -18,6 +18,21 @@ interface PreviewModeToggleProps {
   className?: string;
 }
 
+/** What the button shows: the wait, or the mode a click switches to. */
+function ToggleIcon({
+  loading,
+  previewing,
+  small,
+}: {
+  loading: boolean;
+  previewing: boolean;
+  small: boolean;
+}) {
+  if (loading) return <Spinner size={small ? 'sm' : 'base'} />;
+  const Icon = previewing ? FileCode2 : BookOpen;
+  return <Icon className={small ? 'icon-sm' : 'icon-base'} />;
+}
+
 export function PreviewModeToggle({
   previewing,
   onToggle,
@@ -33,7 +48,6 @@ export function PreviewModeToggle({
   const label = previewing
     ? (sourceLabel ?? t('tools.viewSource', 'View source'))
     : t('tools.preview', 'Preview');
-  const iconClassName = size === 'icon-xs' ? 'icon-sm' : 'icon-base';
 
   return (
     <Tooltip>
@@ -48,13 +62,7 @@ export function PreviewModeToggle({
           aria-pressed={previewing}
           aria-label={label}
         >
-          {loading ? (
-            <Spinner size={size === 'icon-xs' ? 'sm' : 'base'} />
-          ) : previewing ? (
-            <FileCode2 className={iconClassName} />
-          ) : (
-            <BookOpen className={iconClassName} />
-          )}
+          <ToggleIcon loading={loading} previewing={previewing} small={size === 'icon-xs'} />
         </Button>
       </TooltipTrigger>
       <TooltipContent side={tooltipSide}>{label}</TooltipContent>

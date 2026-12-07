@@ -104,16 +104,31 @@ export function sweepOrphanRunsIn(dir: string, options: SweepOptions): number {
 
   for (const name of names) {
     if (name.endsWith(OWNER_SUFFIX)) {
-      const pid = readOwner(join(dir, name));
-      if (pid !== null && alive(pid)) continue;
-      const progressPath = join(dir, name.slice(0, -OWNER_SUFFIX.length) + '.json');
-      if (endRun(progressPath, now())) ended++;
-      rmSync(join(dir, name), { force: true });
-      continue;
+      if (endOwnedRun(dir, name, alive, now)) ended++;
+    } else if (options.unowned && isUnownedRun(name, present)) {
+      if (endRun(join(dir, name), now())) ended++;
     }
-    if (!options.unowned || !name.endsWith('.json') || name.endsWith(PLAN_SUFFIX)) continue;
-    if (present.has(name.replace(/\.json$/, OWNER_SUFFIX))) continue;
-    if (endRun(join(dir, name), now())) ended++;
   }
   return ended;
+}
+
+/** Ends the run of an owner file whose process is gone, and removes the file. */
+function endOwnedRun(
+  dir: string,
+  ownerName: string,
+  alive: (pid: number) => boolean,
+  now: () => number,
+): boolean {
+  const pid = readOwner(join(dir, ownerName));
+  if (pid !== null && alive(pid)) return false;
+  const progressPath = join(dir, ownerName.slice(0, -OWNER_SUFFIX.length) + '.json');
+  const ended = endRun(progressPath, now());
+  rmSync(join(dir, ownerName), { force: true });
+  return ended;
+}
+
+/** A run's progress file (not a plan) that has no owner file beside it. */
+function isUnownedRun(name: string, present: Set<string>): boolean {
+  if (!name.endsWith('.json') || name.endsWith(PLAN_SUFFIX)) return false;
+  return !present.has(name.replace(/\.json$/, OWNER_SUFFIX));
 }

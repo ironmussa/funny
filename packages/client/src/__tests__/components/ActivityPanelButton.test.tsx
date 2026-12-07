@@ -177,7 +177,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
     await screen.findByTestId('job-row-ok-job');
     expect(icon('job-row-ok-job')).toHaveClass('lucide-check');
     expect(icon('job-row-bad-job')).toHaveClass('lucide-circle-alert');
-    expect(icon('job-row-live-job')).toHaveClass('animate-spin');
+    expect(icon('job-row-live-job')?.querySelector('.animate-spin')).not.toBeNull();
     expect(icon('job-row-stopped-job')).toHaveClass('lucide-circle-slash');
 
     act(() => useActivityPanelStore.setState({ tab: 'watchers' }));

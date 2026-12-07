@@ -161,7 +161,8 @@ describe('AvailableMcpServers', () => {
     renderMcpList(<AvailableMcpServers projectPath="/repo" />);
 
     const spinner = await screen.findByTestId('available-mcp-loading');
-    expect(spinner).toHaveClass('icon-xs', 'animate-spin');
+    expect(spinner).toHaveClass('icon-xs');
+    expect(spinner.querySelector('.animate-spin')).not.toBeNull();
   });
 
   test('still loads after StrictMode cancels the initial idle callback', async () => {

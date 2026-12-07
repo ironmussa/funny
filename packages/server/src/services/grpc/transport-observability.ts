@@ -29,6 +29,17 @@ export interface RunnerGrpcObservation {
 }
 
 /**
+ * Events that happen once per operation or agent event, thousands an hour on a
+ * busy runner. A successful one is a debug log: the `runner.grpc.transport.events`
+ * metric already counts every one, and at `info` they were over 99 % of the
+ * server's log volume. A failed one is still a warning.
+ */
+const PER_MESSAGE_EVENTS: ReadonlySet<RunnerGrpcObservationEvent> = new Set([
+  'operation-completed',
+  'event-receipt',
+]);
+
+/**
  * Emits only an explicit transport-health allowlist. Callers cannot attach
  * metadata, credentials, request fields, or payload bodies to these signals.
  */
@@ -77,6 +88,8 @@ export function observeRunnerGrpc(observation: RunnerGrpcObservation): void {
     });
   }
 
-  if (observation.status === 'ok') log.info('Runner gRPC transport observation', logAttributes);
-  else log.warn('Runner gRPC transport observation', logAttributes);
+  if (observation.status !== 'ok') log.warn('Runner gRPC transport observation', logAttributes);
+  else if (PER_MESSAGE_EVENTS.has(observation.event)) {
+    log.debug('Runner gRPC transport observation', logAttributes);
+  } else log.info('Runner gRPC transport observation', logAttributes);
 }

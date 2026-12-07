@@ -11,6 +11,7 @@ afterEach(() => {
 describe('runner gRPC transport observability', () => {
   test('emits protocol and epoch health signals without arbitrary secret or payload fields', () => {
     const info = spyOn(log, 'info').mockImplementation(() => log);
+    const debug = spyOn(log, 'debug').mockImplementation(() => log);
     const addMetric = spyOn(telemetry, 'addMetric').mockImplementation(() => undefined);
     const addHistogram = spyOn(telemetry, 'addHistogram').mockImplementation(() => undefined);
 
@@ -41,7 +42,9 @@ describe('runner gRPC transport observability', () => {
       },
     });
     // winston's typings name only the one-argument overload; the logger passes (message, meta).
-    const call: readonly unknown[] = info.mock.calls[0] ?? [];
+    // One per operation: counted by the metric, logged at debug only.
+    expect(info).not.toHaveBeenCalled();
+    const call: readonly unknown[] = debug.mock.calls[0] ?? [];
     const logged = call[1];
     expect(logged).toMatchObject({
       protocolVersion: 'runner.v2.0',
@@ -51,6 +54,36 @@ describe('runner gRPC transport observability', () => {
     });
     expect(logged).not.toHaveProperty('credential');
     expect(logged).not.toHaveProperty('payload');
+  });
+
+  test('a successful per-message event is a debug log, a lifecycle event an info log', () => {
+    const info = spyOn(log, 'info').mockImplementation(() => log);
+    const debug = spyOn(log, 'debug').mockImplementation(() => log);
+    spyOn(telemetry, 'addMetric').mockImplementation(() => undefined);
+
+    observeRunnerGrpc({ event: 'event-receipt', streamClass: 'events', status: 'ok' });
+    observeRunnerGrpc({ event: 'operation-completed', streamClass: 'operations', status: 'ok' });
+    expect(debug).toHaveBeenCalledTimes(2);
+    expect(info).not.toHaveBeenCalled();
+
+    observeRunnerGrpc({ event: 'stream-opened', streamClass: 'control', status: 'ok' });
+    observeRunnerGrpc({ event: 'session-activated', streamClass: 'control', status: 'ok' });
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(debug).toHaveBeenCalledTimes(2);
+  });
+
+  test('a failed per-message event is still a warning', () => {
+    const warn = spyOn(log, 'warn').mockImplementation(() => log);
+    const debug = spyOn(log, 'debug').mockImplementation(() => log);
+    spyOn(telemetry, 'addMetric').mockImplementation(() => undefined);
+
+    observeRunnerGrpc({
+      event: 'operation-completed',
+      streamClass: 'operations',
+      status: 'UNAVAILABLE',
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(debug).not.toHaveBeenCalled();
   });
 
   test('warns and records typed failures, reconnects, receipt lag, and gaps', () => {

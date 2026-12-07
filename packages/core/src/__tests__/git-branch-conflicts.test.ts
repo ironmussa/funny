@@ -4,7 +4,7 @@
  * worktree.
  */
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -12,15 +12,20 @@ import { join } from 'path';
 import { checkBranchConflicts, parseGitVersion } from '../git/branch-conflicts.js';
 import { executeSync } from '../git/process.js';
 
+/** Directories of the running test, and the ones every test shares. */
 const dirs: string[] = [];
+const sharedDirs: string[] = [];
 
-afterEach(() => {
-  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
-});
+function removeAll(list: string[]) {
+  while (list.length) rmSync(list.pop()!, { recursive: true, force: true });
+}
 
-function tempDir(prefix: string): string {
+afterEach(() => removeAll(dirs));
+afterAll(() => removeAll(sharedDirs));
+
+function tempDir(prefix: string, owner = dirs): string {
   const dir = mkdtempSync(join(tmpdir(), prefix));
-  dirs.push(dir);
+  owner.push(dir);
   return dir;
 }
 
@@ -39,14 +44,14 @@ function commitFile(cwd: string, path: string, text: string, message: string) {
 
 /**
  * An `origin` with `dev` and three lanes: `feature/a` and `feature/b` change
- * the same line of `src/router.ts`; `feature/c` touches another file. Returns
- * a clone that has fetched nothing but `dev`.
+ * the same line of `src/router.ts`; `feature/c` touches another file. Built
+ * once: it takes some twenty git processes and no test writes to it.
  */
-function lanesRepo(): string {
-  const origin = tempDir('funny-lanes-origin-');
+function lanesOrigin(): string {
+  const origin = tempDir('funny-lanes-origin-', sharedDirs);
   git(origin, 'init', '-q', '--bare', '-b', 'dev');
 
-  const seed = tempDir('funny-lanes-seed-');
+  const seed = tempDir('funny-lanes-seed-', sharedDirs);
   git(seed, 'init', '-q', '-b', 'dev');
   commitFile(seed, 'src/router.ts', 'export const route = "home";\n', 'base');
   git(seed, 'remote', 'add', 'origin', origin);
@@ -60,7 +65,11 @@ function lanesRepo(): string {
     commitFile(seed, path, text, branch);
     git(seed, 'push', '-q', 'origin', branch);
   }
+  return origin;
+}
 
+/** A clone of `origin` that has fetched nothing but `dev`. */
+function lanesClone(origin: string): string {
   const clone = tempDir('funny-lanes-clone-');
   git(clone, 'clone', '-q', '--single-branch', '--branch', 'dev', origin, '.');
   // A plain clone's refspec fetches every branch; the check relies on that.
@@ -68,36 +77,56 @@ function lanesRepo(): string {
   return clone;
 }
 
-// Each test runs dozens of git processes: slow on Windows beside other suites.
+// Git processes are slow to start on Windows, and slower beside other suites:
+// a pre-push run has taken more than 30 s to build what one test needs. So the
+// origin is built once, and each limit covers a busy machine.
+const GIT_TEST_MS = 120_000;
+
 describe('checkBranchConflicts', () => {
-  test('reports the pairs that conflict and their paths, and writes no branch or worktree', async () => {
-    const clone = lanesRepo();
-    const headsBefore = git(clone, 'for-each-ref', '--format=%(refname)', 'refs/heads');
-    const worktreesBefore = git(clone, 'worktree', 'list', '--porcelain');
-    const statusBefore = git(clone, 'status', '--porcelain');
+  let origin: string;
 
-    const report = await checkBranchConflicts(clone, ['feature/a', 'feature/b', 'feature/c']);
+  beforeAll(() => {
+    origin = lanesOrigin();
+  }, GIT_TEST_MS);
 
-    expect(report.isOk()).toBe(true);
-    const value = report._unsafeUnwrap();
-    if (value.kind !== 'checked') throw new Error(`expected a check, got ${value.reason}`);
-    expect(value.fetched).toBe(true);
-    expect(value.missing).toEqual([]);
-    expect(value.conflicts).toEqual([{ a: 'feature/a', b: 'feature/b', paths: ['src/router.ts'] }]);
+  test(
+    'reports the pairs that conflict and their paths, and writes no branch or worktree',
+    async () => {
+      const clone = lanesClone(origin);
+      const headsBefore = git(clone, 'for-each-ref', '--format=%(refname)', 'refs/heads');
+      const worktreesBefore = git(clone, 'worktree', 'list', '--porcelain');
+      const statusBefore = git(clone, 'status', '--porcelain');
 
-    expect(git(clone, 'for-each-ref', '--format=%(refname)', 'refs/heads')).toBe(headsBefore);
-    expect(git(clone, 'worktree', 'list', '--porcelain')).toBe(worktreesBefore);
-    expect(git(clone, 'status', '--porcelain')).toBe(statusBefore);
-  }, 30_000);
+      const report = await checkBranchConflicts(clone, ['feature/a', 'feature/b', 'feature/c']);
 
-  test('leaves out a branch the remote does not have, and an unsafe ref name', async () => {
-    const clone = lanesRepo();
-    const report = await checkBranchConflicts(clone, ['feature/a', 'feature/gone', '--output=x']);
-    const value = report._unsafeUnwrap();
-    if (value.kind !== 'checked') throw new Error('expected a check');
-    expect(value.missing).toEqual(['feature/gone', '--output=x']);
-    expect(value.conflicts).toEqual([]);
-  }, 30_000);
+      expect(report.isOk()).toBe(true);
+      const value = report._unsafeUnwrap();
+      if (value.kind !== 'checked') throw new Error(`expected a check, got ${value.reason}`);
+      expect(value.fetched).toBe(true);
+      expect(value.missing).toEqual([]);
+      expect(value.conflicts).toEqual([
+        { a: 'feature/a', b: 'feature/b', paths: ['src/router.ts'] },
+      ]);
+
+      expect(git(clone, 'for-each-ref', '--format=%(refname)', 'refs/heads')).toBe(headsBefore);
+      expect(git(clone, 'worktree', 'list', '--porcelain')).toBe(worktreesBefore);
+      expect(git(clone, 'status', '--porcelain')).toBe(statusBefore);
+    },
+    GIT_TEST_MS,
+  );
+
+  test(
+    'leaves out a branch the remote does not have, and an unsafe ref name',
+    async () => {
+      const clone = lanesClone(origin);
+      const report = await checkBranchConflicts(clone, ['feature/a', 'feature/gone', '--output=x']);
+      const value = report._unsafeUnwrap();
+      if (value.kind !== 'checked') throw new Error('expected a check');
+      expect(value.missing).toEqual(['feature/gone', '--output=x']);
+      expect(value.conflicts).toEqual([]);
+    },
+    GIT_TEST_MS,
+  );
 });
 
 describe('parseGitVersion', () => {

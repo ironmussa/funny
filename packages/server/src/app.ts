@@ -21,9 +21,16 @@ import {
   MCP_OAUTH_CALLBACK_CSP,
   MCP_OAUTH_CALLBACK_SCRIPT,
 } from './lib/mcp-oauth-callback-page.js';
+import { clientTelemetryOrigins } from './lib/csp-origins.js';
 import { sandboxAttachmentResponse } from './lib/runner-content-policy.js';
 import type { ServerEnv } from './lib/types.js';
 import { authMiddleware, setAuthInstance } from './middleware/auth.js';
+
+/** Where the browser posts what the Content Security Policy blocked. */
+const CSP_REPORT_PATH = '/api/csp-report';
+
+/** The client's telemetry endpoint, when it is configured and on another origin. */
+const CLIENT_TELEMETRY_ORIGINS = clientTelemetryOrigins(process.env);
 
 // CSP source expression for the inline visualizer import map (see secureHeaders
 // below). Computed from the exact bytes the client injects, so the policy always
@@ -122,7 +129,9 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
         // contents). Cross-origin WebSocket targets must be added explicitly
         // by a future deployment that needs them (e.g. a remote analytics
         // collector) — keep the default closed.
-        connectSrc: ["'self'"],
+        // The one opening: the origin the client bundle exports its telemetry
+        // to, when the deployment names it (lib/csp-origins.ts).
+        connectSrc: ["'self'", ...CLIENT_TELEMETRY_ORIGINS],
         fontSrc: ["'self'", 'data:'],
         objectSrc: ["'none'"],
         // Only the raw-file response may be framed, and only by the app (#222).
@@ -131,6 +140,9 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
         formAction: ["'self'"],
         // Same-origin frames only: the PDF preview iframes `/api/files/raw` (#222).
         frameSrc: FRAME_SRC,
+        // The browser reports what this policy blocks to the server itself
+        // (routes/csp-report.ts), so a blocked request shows up in the logs.
+        reportUri: CSP_REPORT_PATH,
       },
       // Satteri's WASM workers share memory, requiring cross-origin isolation.
       crossOriginOpenerPolicy: 'same-origin',
@@ -227,6 +239,12 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
     }),
   );
   app.route('/api/llm-proxy', llmProxyRoutes());
+
+  // Content Security Policy reports: sent by the browser itself, from the login
+  // page too, so they are public and tightly limited per address.
+  const { cspReportRoutes } = await import('./routes/csp-report.js');
+  app.use(CSP_REPORT_PATH, rateLimit({ windowMs: 60_000, max: 60 }));
+  app.route(CSP_REPORT_PATH, cspReportRoutes());
 
   // Better Auth routes — use app.all to handle all HTTP methods (GET, POST, DELETE, etc.)
   app.all('/api/auth/*', (c) => authInstance.handler(c.req.raw));

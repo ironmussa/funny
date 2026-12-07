@@ -17,12 +17,13 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 
-import { createOutputParser, isEventLine } from '../packages/shared/src/checks';
+import { createOutputParser, isEventLine, type SuiteCounts } from '../packages/shared/src/checks';
 import { collectOutput } from './progress-io';
 import { shellArgv, withPathPrefix } from './shell';
 import { testSuiteEnv } from './test-env';
 import { BUN_TEST, type Narrowing, narrowPackage } from './test-impact';
 import { ProgressFile } from './test-progress';
+import { sendTestTelemetry, testTelemetry, type TestTelemetry } from './test-telemetry';
 
 export type { Narrowing };
 
@@ -56,6 +57,15 @@ interface TestResult extends TestPackage {
   narrowed: boolean;
   code: number;
   durationMs: number;
+  /** What the output parser counted, when the suite printed anything it knows. */
+  counts?: SuiteCounts;
+}
+
+/** Where a run's records go (scripts/test-telemetry.ts). */
+export interface TestRunTelemetry {
+  /** `pre-push` or `manual`. */
+  trigger: string;
+  send?: (telemetry: TestTelemetry) => Promise<void>;
 }
 
 const ROOT = join(import.meta.dir, '..');
@@ -352,13 +362,15 @@ function printSummary(results: readonly TestResult[]): void {
  * Runs the suites, up to `concurrency` at once, and prints a summary in input
  * order; resolves to the exit code. A bare package runs its whole suite. With
  * `progressPath` (`FUNNY_TEST_PROGRESS`), live progress is written there for
- * the client's `test-progress` visualizer.
+ * the client's `test-progress` visualizer. What each suite did (result, failed
+ * tests, concurrency) is sent to Abbacchio when `OTLP_ENDPOINT` is set.
  */
 export async function runTests(
   runs: readonly (TestPackage | TestRun)[],
   root = ROOT,
   concurrency = concurrencyFrom(process.env),
   progressPath = process.env.FUNNY_TEST_PROGRESS,
+  telemetry: TestRunTelemetry = { trigger: 'manual' },
 ): Promise<number> {
   const queue = runs.map((run): TestRun => ('pkg' in run ? run : { pkg: run }));
   const results: TestResult[] = new Array(queue.length);
@@ -380,8 +392,12 @@ export async function runTests(
     while (next < queue.length) {
       const index = next++;
       const parse = createOutputParser();
+      let counts: SuiteCounts | undefined;
       progress?.start(index);
-      const onLine = progress ? (line: string) => progress.report(index, parse(line)) : undefined;
+      const onLine = (line: string) => {
+        counts = parse(line);
+        progress?.report(index, counts);
+      };
       const result = await runPackageTests(queue[index], root, {
         buffered,
         onLine,
@@ -389,11 +405,29 @@ export async function runTests(
         timeoutScale,
       });
       progress?.finish(index, result.code, result.durationMs);
-      results[index] = result;
+      results[index] = { ...result, counts };
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
   printSummary(results);
+  await (telemetry.send ?? sendTestTelemetry)(
+    testTelemetry(
+      {
+        runId: crypto.randomUUID(),
+        trigger: telemetry.trigger,
+        concurrency: Math.min(concurrency, queue.length),
+        workers: maxWorkers,
+        timeoutScale,
+      },
+      results.map((result) => ({
+        suite: result.name,
+        code: result.code,
+        durationMs: result.durationMs,
+        narrowed: result.narrowed,
+        counts: result.counts,
+      })),
+    ),
+  );
 
   const failed = results.filter((result) => result.code !== 0);
   progress?.close(failed.length);

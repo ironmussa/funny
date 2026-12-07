@@ -14,6 +14,7 @@ import type { Thread } from '@funny/shared';
 import { createContext, useContext, useMemo, type Context, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
+import { useProjects } from '@/data/projects/hooks';
 import { useThreadById } from '@/data/threads/hooks';
 
 import type { ThreadWithMessages } from './thread-store';
@@ -33,8 +34,27 @@ const ThreadContext =
   (import.meta.hot?.data?.threadContext as Context<ThreadContextValue | null> | undefined) ??
   createContext<ThreadContextValue | null>(null);
 
+// The thread's live row, read once by the provider. Every `useThread*` hook
+// used to run its own live query for it, and a thread view has hundreds of
+// consumers (three queries per tool card): opening a thread of 200 to 300 rows
+// spent about 100 ms building those queries. It is a context of its own, so a
+// row change does not re-render the hooks that read only the thread's id.
+// SAFETY: the only writer of `hot.data.threadRowContext` is the block below.
+const ThreadRowContext =
+  (import.meta.hot?.data?.threadRowContext as Context<Thread | undefined> | undefined) ??
+  createContext<Thread | undefined>(undefined);
+
+// The directory the thread works in, resolved once by the provider for the
+// same reason: every tool card reads it to shorten the paths it shows.
+// SAFETY: the only writer of `hot.data.threadWorkspacePathContext` is the block below.
+const ThreadWorkspacePathContext =
+  (import.meta.hot?.data?.threadWorkspacePathContext as Context<string | undefined> | undefined) ??
+  createContext<string | undefined>(undefined);
+
 if (import.meta.hot?.data) {
   import.meta.hot.data.threadContext = ThreadContext;
+  import.meta.hot.data.threadRowContext = ThreadRowContext;
+  import.meta.hot.data.threadWorkspacePathContext = ThreadWorkspacePathContext;
 }
 
 interface ThreadProviderProps {
@@ -44,7 +64,23 @@ interface ThreadProviderProps {
 
 export function ThreadProvider({ threadId, children }: ThreadProviderProps) {
   const value = useMemo<ThreadContextValue>(() => ({ threadId }), [threadId]);
-  return <ThreadContext.Provider value={value}>{children}</ThreadContext.Provider>;
+  const row = useThreadById(threadId);
+  const projects = useProjects();
+  const projectId = useThreadStore((s) => resolveThread(s, value, row)?.projectId);
+  const worktreePath = useThreadStore((s) => resolveThread(s, value, row)?.worktreePath);
+  const workspacePath = useMemo(
+    () => worktreePath || projects.find((p) => p.id === projectId)?.path,
+    [projects, projectId, worktreePath],
+  );
+  return (
+    <ThreadContext.Provider value={value}>
+      <ThreadRowContext.Provider value={row}>
+        <ThreadWorkspacePathContext.Provider value={workspacePath}>
+          {children}
+        </ThreadWorkspacePathContext.Provider>
+      </ThreadRowContext.Provider>
+    </ThreadContext.Provider>
+  );
 }
 
 function useThreadContext(): ThreadContextValue {
@@ -73,8 +109,7 @@ interface ThreadSource {
 
 /** Context plus the live row, so row changes re-render consumers. */
 function useThreadSource(): ThreadSource {
-  const ctx = useThreadContext();
-  return { ctx, row: useThreadById(ctx.threadId) };
+  return { ctx: useThreadContext(), row: useContext(ThreadRowContext) };
 }
 
 // ── Public hooks ─────────────────────────────────────────────────────
@@ -107,13 +142,21 @@ export function useThreadProjectId() {
  * (a message card rendered on its own) and for a scratch thread.
  */
 export function useOptionalThreadProjectId(): string | undefined {
-  const ctx = useContext(ThreadContext);
-  return useThreadById(ctx?.threadId ?? undefined)?.projectId || undefined;
+  return useContext(ThreadRowContext)?.projectId || undefined;
 }
 
 export function useThreadWorktreePath() {
   const { ctx, row } = useThreadSource();
   return useThreadStore((s) => resolveThread(s, ctx, row)?.worktreePath);
+}
+
+/**
+ * The directory the thread works in: its worktree, or its project's path.
+ * Undefined for a scratch thread and while the project is not loaded.
+ */
+export function useThreadWorkspacePath(): string | undefined {
+  useThreadContext();
+  return useContext(ThreadWorkspacePathContext);
 }
 
 export function useThreadBranch() {

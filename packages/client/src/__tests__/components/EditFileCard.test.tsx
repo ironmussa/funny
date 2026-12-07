@@ -72,6 +72,7 @@ mock.module('@/stores/thread-context', () => ({
   useThreadId: () => 'thread-1',
   useThreadProjectId: () => undefined,
   useThreadWorktreePath: () => undefined,
+  useThreadWorkspacePath: () => undefined,
   useThreadSelector: () => undefined,
 }));
 

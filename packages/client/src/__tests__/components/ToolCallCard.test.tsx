@@ -15,6 +15,7 @@ mock.module('react-i18next', () => ({
 mock.module('@/stores/thread-context', () => ({
   useThreadProjectId: () => undefined,
   useThreadWorktreePath: () => undefined,
+  useThreadWorkspacePath: () => undefined,
   useThreadSelector: () => undefined,
 }));
 

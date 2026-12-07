@@ -1,12 +1,11 @@
 import type { JsonObject } from '@funny/shared/json';
 import { useMemo } from 'react';
 
-import { useProjects } from '@/data/projects/hooks';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import {
   useThreadProjectId,
   useThreadSelector,
-  useThreadWorktreePath,
+  useThreadWorkspacePath,
 } from '@/stores/thread-context';
 
 import { formatInput, getCallHeaderSummary, getFilePath } from './format-utils';
@@ -17,13 +16,7 @@ export * from './format-utils';
  * Hook that returns the current thread's project path (for stripping from absolute file paths).
  */
 export function useCurrentProjectPath(): string | undefined {
-  const projectId = useThreadProjectId();
-  const worktreePath = useThreadWorktreePath();
-  const projects = useProjects();
-  return useMemo(
-    () => worktreePath || projects.find((p) => p.id === projectId)?.path,
-    [projects, projectId, worktreePath],
-  );
+  return useThreadWorkspacePath();
 }
 
 export function useCurrentProjectId(): string | undefined {

@@ -27,6 +27,8 @@ import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
 // cmdk scrolls the highlighted choice into view, which the test DOM does not implement.
 Element.prototype.scrollIntoView ??= () => {};
+// The palette scrolls its list to the top when the search changes.
+Element.prototype.scrollTo ??= () => {};
 
 const PROJECTS = [
   buildProject({ id: 'p1', name: 'Alpha' }),
@@ -137,6 +139,21 @@ describe('CommandPalette project pick', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/settings/general');
     expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  test('filtering highlights the first matching project once the search answers', async () => {
+    await renderPalette('/kanban');
+    listSpy.mockReturnValue(okAsync([PROJECTS[1]]) as never);
+    fireEvent.change(screen.getByTestId('command-palette-search'), { target: { value: 'Bet' } });
+    // The project search is debounced (250 ms) when there is a query.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await flushAsyncUpdates();
+    expect(screen.getByTestId('command-palette-project-p2')).toHaveAttribute(
+      'data-selected',
+      'true',
+    );
   });
 
   test('adds a project', async () => {

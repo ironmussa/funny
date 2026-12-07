@@ -149,6 +149,9 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
   };
   const shown = projectChoicesShown(t, searchLower);
   const showProjects = shown.showAll || displayProjects.length > 0 || shown.showScratch;
+  const selection = useFirstItemSelection(
+    paletteItemValues(shown, showProjects, displayProjects, displaySettings),
+  );
 
   // Prevent Radix from restoring focus to the previously-focused element
   // after a navigation action (project/settings select). Instead, manually
@@ -202,6 +205,8 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
       onOpenChange={onOpenChange}
       onCloseAutoFocus={handleCloseAutoFocus}
       shouldFilter={false}
+      value={selection.value}
+      onValueChange={selection.onValueChange}
       onClickCapture={palettePick.rememberShift}
       onKeyDownCapture={palettePick.rememberShift}
     >
@@ -255,6 +260,51 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
       </p>
     </CommandDialog>
   );
+}
+
+/** The values of the palette's items, in the order they are rendered. */
+function paletteItemValues(
+  shown: ShownChoices,
+  showProjects: boolean,
+  projects: ProjectEntry[],
+  settings: ReadonlyArray<{ label: string }>,
+): string[] {
+  const values: string[] = [];
+  if (showProjects) {
+    if (shown.showAll) values.push(shown.allLabel);
+    for (const p of projects) values.push(projectItemValue(p));
+    if (shown.showScratch) values.push(shown.scratchLabel);
+  }
+  if (shown.showAdd) values.push(shown.addLabel);
+  for (const item of settings) values.push(item.label);
+  // cmdk trims item values before comparing them with the selected value.
+  return values.map((v) => v.trim());
+}
+
+function projectItemValue(project: ProjectEntry) {
+  return `${project.name} ${project.path}`;
+}
+
+/**
+ * The highlighted item, reset to the first one whenever the rendered items
+ * change. cmdk only selects the first item when the search changes, but the
+ * projects arrive from the server after a debounce, so its selection pointed
+ * at an item that was gone and the palette opened a filter with nothing
+ * highlighted (Enter did nothing). Arrow keys and hover still move it.
+ */
+function useFirstItemSelection(values: string[]) {
+  const itemsKey = values.join('\n');
+  // The choice is kept with the items it was made among, so a new list of
+  // items falls back to its first one without a state reset during render.
+  const [chosen, setChosen] = useState<{ value: string; itemsKey: string } | null>(null);
+  const value =
+    chosen && chosen.itemsKey === itemsKey && values.includes(chosen.value)
+      ? chosen.value
+      : (values[0] ?? '');
+  return {
+    value,
+    onValueChange: (next: string) => setChosen({ value: next, itemsKey }),
+  };
 }
 
 /** The labels of the palette's fixed project choices, and which of them match the search. */
@@ -346,7 +396,7 @@ function PaletteProjectGroups({
             <CommandItem
               key={project.id}
               data-testid={`command-palette-project-${project.id}`}
-              value={`${project.name} ${project.path}`}
+              value={projectItemValue(project)}
               onSelect={() => palettePick.selectProject(project.id)}
               aria-checked={pick.projectIds.includes(project.id)}
               className="group/project"

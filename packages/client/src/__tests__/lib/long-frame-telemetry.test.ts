@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createWindowLimiter, summarizeLongFrame } from '@/lib/long-frame-telemetry';
+import {
+  createWindowLimiter,
+  isFeltLongFrame,
+  summarizeLongFrame,
+} from '@/lib/long-frame-telemetry';
 
 describe('summarizeLongFrame', () => {
   test('a frame spent in scripts names the longest one', () => {
@@ -58,6 +62,29 @@ describe('summarizeLongFrame', () => {
     expect(summary.attributes.dominant).toBe('other');
     expect(summary.attributes.style_layout_ms).toBe('0');
     expect(summary.attributes.src).toBe('');
+  });
+});
+
+describe('isFeltLongFrame', () => {
+  test('a long frame that blocked the main thread is reported', () => {
+    expect(isFeltLongFrame({ startTime: 0, duration: 300, blockingDuration: 250 })).toBe(true);
+  });
+
+  test('a frame under 100 ms is not', () => {
+    expect(isFeltLongFrame({ startTime: 0, duration: 99, blockingDuration: 49 })).toBe(false);
+  });
+
+  // A covered or background window presents its frames late with the main
+  // thread free: about one such sample a second from an idle window.
+  test('a frame that only waited to be presented is not', () => {
+    expect(isFeltLongFrame({ startTime: 0, duration: 400, blockingDuration: 0 })).toBe(false);
+    expect(isFeltLongFrame({ startTime: 0, duration: 400 })).toBe(false);
+  });
+
+  test('a tab that slept is not a frame of an hour and a half', () => {
+    expect(
+      isFeltLongFrame({ startTime: 0, duration: 5_515_403, blockingDuration: 5_515_353 }),
+    ).toBe(false);
   });
 });
 

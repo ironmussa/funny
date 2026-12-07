@@ -8,6 +8,8 @@ import { metric } from '@/lib/telemetry';
 
 /** A frame shorter than this is not reported. */
 const MIN_FRAME_MS = 100;
+/** A longer "frame" is a tab that slept (suspended, laptop lid), not a slow one. */
+const MAX_FRAME_MS = 60_000;
 /** At most this many frames per window, so a janky stretch cannot flood the sink. */
 const MAX_FRAMES_PER_WINDOW = 30;
 const WINDOW_MS = 10_000;
@@ -91,6 +93,20 @@ export function summarizeLongFrame(entry: LongFrameEntry, pathname: string): Lon
   };
 }
 
+/**
+ * Whether a frame kept the main thread from answering: long enough, and with
+ * blocked time in it.
+ *
+ * A frame's duration also counts the wait until it is presented. A window that
+ * is covered or in the background presents late with the main thread free
+ * (`blockingDuration` 0): those were 7 of every 10 samples, about one a second
+ * from an idle window, and none of them was a jerk.
+ */
+export function isFeltLongFrame(entry: LongFrameEntry): boolean {
+  if (entry.duration < MIN_FRAME_MS || entry.duration >= MAX_FRAME_MS) return false;
+  return (entry.blockingDuration ?? 0) > 0;
+}
+
 /** Lets `limit` calls through per `windowMs`; the rest are refused. */
 export function createWindowLimiter(limit: number, windowMs: number, now: () => number) {
   let windowStart = now();
@@ -118,10 +134,10 @@ export function installLongFrameTelemetry(): () => void {
   const allow = createWindowLimiter(MAX_FRAMES_PER_WINDOW, WINDOW_MS, () => performance.now());
   const observer = new PerformanceObserver((list) => {
     for (const entry of list.getEntries()) {
-      if (entry.duration < MIN_FRAME_MS || !allow()) continue;
       // The observer only receives `long-animation-frame` entries: the optional
       // fields of `LongFrameEntry` are theirs, which `PerformanceEntry` does not name.
       const frame: LongFrameEntry = entry;
+      if (!isFeltLongFrame(frame) || !allow()) continue;
       const summary = summarizeLongFrame(frame, location.pathname);
       metric('ui.long_frame', summary.durationMs, {
         type: 'gauge',

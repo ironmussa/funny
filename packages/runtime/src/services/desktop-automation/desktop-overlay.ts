@@ -35,7 +35,7 @@ import { runDesktop } from './desktop-cli.js';
 
 const NS = 'desktop-overlay';
 /** Hide the cursor this long after the agent's last desktop call. */
-export const HIDE_AFTER_MS = 30_000;
+const HIDE_AFTER_MS = 30_000;
 
 const sessionStartSchema = z.object({ session_id: z.string().min(1) }).passthrough();
 const overlaySchema = z.object({ rendered: z.boolean().optional() }).passthrough();

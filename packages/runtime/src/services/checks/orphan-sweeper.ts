@@ -17,7 +17,7 @@ import { sweepOrphanRunsIn, type SweepOptions } from './run-owner.js';
 const NS = 'checks';
 
 /** How often the runner looks for runs whose owner died while it runs. */
-export const ORPHAN_SWEEP_MS = 60_000;
+const ORPHAN_SWEEP_MS = 60_000;
 
 /** The `checks` folders of every user under the OS temp dir (`funny-<userId>/checks`). */
 function checkDirs(root: string): string[] {
@@ -56,7 +56,7 @@ export function startOrphanRunSweeper(): void {
   timer.unref?.();
 }
 
-export function stopOrphanRunSweeper(): void {
+function stopOrphanRunSweeper(): void {
   if (timer) clearInterval(timer);
   timer = null;
 }

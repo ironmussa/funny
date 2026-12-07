@@ -36,8 +36,8 @@ const spinnerVariants = cva('inline-flex shrink-0', {
 });
 
 type SpinnerVariants = VariantProps<typeof spinnerVariants>;
-export type SpinnerSize = NonNullable<SpinnerVariants['size']>;
-export type SpinnerTone = NonNullable<SpinnerVariants['tone']>;
+type SpinnerSize = NonNullable<SpinnerVariants['size']>;
+type SpinnerTone = NonNullable<SpinnerVariants['tone']>;
 
 interface SpinnerProps extends React.ComponentProps<'span'> {
   size?: SpinnerSize;

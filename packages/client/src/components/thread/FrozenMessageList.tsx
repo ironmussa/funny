@@ -7,6 +7,7 @@ import {
   useRef,
   memo,
   type CSSProperties,
+  type RefObject,
 } from 'react';
 
 import { useStableCallback } from '@/hooks/use-stable-callback';
@@ -190,6 +191,124 @@ const FrozenRow = memo(
 );
 
 /**
+ * The list's scroll controls: capturing and restoring the visible row, and
+ * jumping to a row, which first renders the rows that still wait for their step.
+ */
+function useFrozenListScroll({
+  scrollRef,
+  containerRef,
+  virtualRows,
+  deferred,
+  mountFrom,
+}: {
+  scrollRef: MemoizedMessageListProps['scrollRef'];
+  containerRef: RefObject<HTMLDivElement | null>;
+  virtualRows: VirtualRow[];
+  deferred: number;
+  mountFrom: (index: number) => void;
+}) {
+  // ── Scroll anchoring (native): capture the top-most visible row + its offset,
+  // restore by nudging scrollTop so the same row lands at the same place. Shares
+  // the `[data-virtual-row-key]` contract with the virtual list, so thread-switch
+  // position restore wired through MessageStream works unchanged.
+  const scrollAnchorRef = useRef<MessageListScrollAnchor | null>(null);
+
+  /** Renders the row of `key` and the ones after it, when they still wait. */
+  const mountRowsFromKey = useStableCallback((key: string) => {
+    if (deferred === 0) return;
+    const index = virtualRows.findIndex((row) => row.key === key);
+    if (index !== -1) mountFrom(index - ROWS_ABOVE_RESTORED_ANCHOR);
+  });
+
+  const captureVisibleAnchor = useCallback((): MessageListScrollAnchor | null => {
+    const viewport = scrollRef.current;
+    const container = containerRef.current;
+    if (!viewport || !container) return null;
+    const vpTop = viewport.getBoundingClientRect().top;
+    const anchor = findVisibleAnchorRow(container, vpTop);
+    return anchor
+      ? { key: anchor.row.dataset.virtualRowKey!, offsetFromViewportTop: anchor.top - vpTop }
+      : null;
+  }, [scrollRef, containerRef]);
+
+  const captureScrollAnchor = useCallback(() => {
+    scrollAnchorRef.current = captureVisibleAnchor();
+  }, [captureVisibleAnchor]);
+
+  const restoreScrollAnchor = useCallback(
+    (providedAnchor?: MessageListScrollAnchor) => {
+      const viewport = scrollRef.current;
+      const container = containerRef.current;
+      const anchor = providedAnchor ?? scrollAnchorRef.current;
+      if (!viewport || !container || !anchor) return false;
+      // The position is restored onto the row's placeholder; its content and
+      // the rows after it follow in the next render.
+      mountRowsFromKey(anchor.key);
+      const el = container.querySelector<HTMLElement>(
+        `[data-virtual-row-key="${CSS.escape(anchor.key)}"]`,
+      );
+      if (!el) {
+        if (!providedAnchor) scrollAnchorRef.current = null;
+        return false;
+      }
+      const vpTop = viewport.getBoundingClientRect().top;
+      const currentOffset = el.getBoundingClientRect().top - vpTop;
+      viewport.scrollTop += currentOffset - anchor.offsetFromViewportTop;
+      if (!providedAnchor) scrollAnchorRef.current = null;
+      return true;
+    },
+    [scrollRef, containerRef, mountRowsFromKey],
+  );
+
+  const scrollToRowByAttr = useCallback(
+    (attr: string, value: string) => {
+      const el = containerRef.current?.querySelector<HTMLElement>(
+        `[${attr}="${CSS.escape(value)}"]:not([data-deferred-row])`,
+      );
+      if (!el) return false;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return true;
+    },
+    [containerRef],
+  );
+
+  // A jump to a row that still waits for its step: every row is rendered, and
+  // the jump is made once they are.
+  const pendingJumpRef = useRef<(() => boolean) | null>(null);
+  const jumpWhenMounted = useStableCallback((jump: () => boolean) => {
+    if (jump() || deferred === 0) return;
+    pendingJumpRef.current = jump;
+    mountFrom(0);
+  });
+  useEffect(() => {
+    if (deferred !== 0) return;
+    const jump = pendingJumpRef.current;
+    pendingJumpRef.current = null;
+    jump?.();
+  }, [deferred]);
+
+  const scrollToUserMessagePosition = useCallback(
+    (msgId: string) => {
+      jumpWhenMounted(
+        () =>
+          scrollToRowByAttr('data-section-msg-id', msgId) ||
+          scrollToRowByAttr('data-item-key', msgId),
+      );
+    },
+    [scrollToRowByAttr, jumpWhenMounted],
+  );
+
+  return {
+    captureScrollAnchor,
+    restoreScrollAnchor,
+    captureVisibleAnchor,
+    scrollToRowByAttr,
+    jumpWhenMounted,
+    scrollToUserMessagePosition,
+  };
+}
+
+/**
  * Frozen viewer — the in-flow list renderer of every thread.
  *
  * Unlike `MemoizedMessageList` (absolute-positioned TanStack Virtual rows +
@@ -262,94 +381,15 @@ export const FrozenMessageList = memo(function FrozenMessageList({
   const estimateCache = useMemo(() => createRowEstimateCache(), []);
   const layoutKey = `${fontConfig.proseFont}:${fontConfig.proseLineHeight}:${fontConfig.codeLineHeight}:${containerWidth}`;
 
-  // ── Scroll anchoring (native): capture the top-most visible row + its offset,
-  // restore by nudging scrollTop so the same row lands at the same place. Shares
-  // the `[data-virtual-row-key]` contract with the virtual list, so thread-switch
-  // position restore wired through MessageStream works unchanged.
-  const scrollAnchorRef = useRef<MessageListScrollAnchor | null>(null);
-
   const { deferred, mountFrom } = useStagedRows(virtualRows.length);
-  /** Renders the row of `key` and the ones after it, when they still wait. */
-  const mountRowsFromKey = useStableCallback((key: string) => {
-    if (deferred === 0) return;
-    const index = virtualRows.findIndex((row) => row.key === key);
-    if (index !== -1) mountFrom(index - ROWS_ABOVE_RESTORED_ANCHOR);
-  });
-
-  const captureVisibleAnchor = useCallback((): MessageListScrollAnchor | null => {
-    const viewport = scrollRef.current;
-    const container = containerRef.current;
-    if (!viewport || !container) return null;
-    const vpTop = viewport.getBoundingClientRect().top;
-    const anchor = findVisibleAnchorRow(container, vpTop);
-    return anchor
-      ? { key: anchor.row.dataset.virtualRowKey!, offsetFromViewportTop: anchor.top - vpTop }
-      : null;
-  }, [scrollRef]);
-
-  const captureScrollAnchor = useCallback(() => {
-    scrollAnchorRef.current = captureVisibleAnchor();
-  }, [captureVisibleAnchor]);
-
-  const restoreScrollAnchor = useCallback(
-    (providedAnchor?: MessageListScrollAnchor) => {
-      const viewport = scrollRef.current;
-      const container = containerRef.current;
-      const anchor = providedAnchor ?? scrollAnchorRef.current;
-      if (!viewport || !container || !anchor) return false;
-      // The position is restored onto the row's placeholder; its content and
-      // the rows after it follow in the next render.
-      mountRowsFromKey(anchor.key);
-      const el = container.querySelector<HTMLElement>(
-        `[data-virtual-row-key="${CSS.escape(anchor.key)}"]`,
-      );
-      if (!el) {
-        if (!providedAnchor) scrollAnchorRef.current = null;
-        return false;
-      }
-      const vpTop = viewport.getBoundingClientRect().top;
-      const currentOffset = el.getBoundingClientRect().top - vpTop;
-      viewport.scrollTop += currentOffset - anchor.offsetFromViewportTop;
-      if (!providedAnchor) scrollAnchorRef.current = null;
-      return true;
-    },
-    [scrollRef, mountRowsFromKey],
-  );
-
-  const scrollToRowByAttr = useCallback((attr: string, value: string) => {
-    const el = containerRef.current?.querySelector<HTMLElement>(
-      `[${attr}="${CSS.escape(value)}"]:not([data-deferred-row])`,
-    );
-    if (!el) return false;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    return true;
-  }, []);
-
-  // A jump to a row that still waits for its step: every row is rendered, and
-  // the jump is made once they are.
-  const pendingJumpRef = useRef<(() => boolean) | null>(null);
-  const jumpWhenMounted = useStableCallback((jump: () => boolean) => {
-    if (jump() || deferred === 0) return;
-    pendingJumpRef.current = jump;
-    mountFrom(0);
-  });
-  useEffect(() => {
-    if (deferred !== 0) return;
-    const jump = pendingJumpRef.current;
-    pendingJumpRef.current = null;
-    jump?.();
-  }, [deferred]);
-
-  const scrollToUserMessagePosition = useCallback(
-    (msgId: string) => {
-      jumpWhenMounted(
-        () =>
-          scrollToRowByAttr('data-section-msg-id', msgId) ||
-          scrollToRowByAttr('data-item-key', msgId),
-      );
-    },
-    [scrollToRowByAttr, jumpWhenMounted],
-  );
+  const {
+    captureScrollAnchor,
+    restoreScrollAnchor,
+    captureVisibleAnchor,
+    scrollToRowByAttr,
+    jumpWhenMounted,
+    scrollToUserMessagePosition,
+  } = useFrozenListScroll({ scrollRef, containerRef, virtualRows, deferred, mountFrom });
 
   useImperativeHandle(
     ref,

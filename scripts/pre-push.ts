@@ -228,5 +228,5 @@ async function testPush(stdin: string, heads: readonly string[], root: string): 
   for (const run of runs) {
     if (run.note) console.log(`pre-push: ${run.pkg.name} runs whole (${run.note})`);
   }
-  return runTests(runs, root);
+  return runTests(runs, root, undefined, undefined, { trigger: 'pre-push' });
 }

@@ -59,10 +59,42 @@ function pruneSignedCache(): void {
   }
 }
 
+/** Origins the server signed a direct media URL for in this page session. */
+const signedOrigins = new Set<string>();
+let watchingPolicy = false;
+
+/**
+ * The page's Content Security Policy can refuse the runner's origin (the
+ * server's `img-src` / `media-src` name only its own). Each media element then
+ * costs a sign request and a blocked load before it falls back to the proxied
+ * URL. The first block of an origin we signed for latches direct media off for
+ * the session, like a runner without a public media URL does.
+ */
+function watchForBlockedMedia(): void {
+  if (watchingPolicy) return;
+  watchingPolicy = true;
+  document.addEventListener('securitypolicyviolation', (event) => {
+    if (directMediaDisabled || !URL.canParse(event.blockedURI)) return;
+    if (!signedOrigins.has(new URL(event.blockedURI).origin)) return;
+    directMediaDisabled = true;
+    signedCache.clear();
+    log.warn('direct media is blocked by the content security policy — using proxied urls', {
+      directive: event.effectiveDirective,
+      origin: new URL(event.blockedURI).origin,
+    });
+  });
+}
+
 /** Test seam: clear the latched flag + cache between cases. */
 export function resetDirectMediaForTests(): void {
   directMediaDisabled = false;
   signedCache.clear();
+  signedOrigins.clear();
+}
+
+/** Test seam: whether direct media is latched off for the session. */
+export function directMediaDisabledForTests(): boolean {
+  return directMediaDisabled;
 }
 
 export function cacheSignedMediaForTests(path: string, url: string): void {
@@ -111,6 +143,8 @@ async function signMedia(path: string): Promise<string | null> {
       directMediaDisabled = true;
       return null;
     }
+    if (URL.canParse(data.url)) signedOrigins.add(new URL(data.url).origin);
+    watchForBlockedMedia();
     signedCache.set(key, data.url);
     pruneSignedCache();
     return data.url;

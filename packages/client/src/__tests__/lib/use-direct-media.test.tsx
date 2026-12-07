@@ -5,6 +5,7 @@ import { renderHook, waitFor, cleanup, act } from '@testing-library/react';
 
 import {
   cacheSignedMediaForTests,
+  directMediaDisabledForTests,
   hasSignedMediaForTests,
   resetDirectMediaForTests,
   useResolvedMediaSrc,
@@ -97,5 +98,48 @@ describe('useResolvedMediaSrc signed-URL cache', () => {
     const firstAgain = renderHook(() => useResolvedMediaSrc('/img-0.png'));
     await waitFor(() => expect(firstAgain.result.current.src).toContain('sig=refetched'));
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Regression: a production build's policy names only the server's own origin
+// in img-src, so every image cost a sign request and a blocked load before it
+// fell back to the proxied URL.
+describe('useResolvedMediaSrc under a content security policy', () => {
+  function policyBlocked(blockedURI: string) {
+    const event = new Event('securitypolicyviolation');
+    Object.assign(event, { blockedURI, effectiveDirective: 'img-src' });
+    document.dispatchEvent(event);
+  }
+
+  test('a blocked signed URL turns direct media off for the session', async () => {
+    const now = Date.now();
+    const fetchMock = mockSign(signedUrl(now + TTL, 'first'), signedUrl(now + TTL, 'never'));
+
+    const first = renderHook(() => useResolvedMediaSrc('/x.png'));
+    await waitFor(() => expect(first.result.current.src).toContain('sig=first'));
+
+    act(() => policyBlocked(signedUrl(now + TTL, 'first')));
+    expect(directMediaDisabledForTests()).toBe(true);
+    // The element's own error handler falls back to the proxied URL.
+    act(() => void first.result.current.onError());
+    expect(first.result.current.src).not.toContain('raw-signed');
+
+    const second = renderHook(() => useResolvedMediaSrc('/y.png'));
+    await act(async () => {});
+    expect(second.result.current.src).not.toContain('raw-signed');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('a block of another origin changes nothing', async () => {
+    const now = Date.now();
+    mockSign(signedUrl(now + TTL, 'kept'));
+
+    const hook = renderHook(() => useResolvedMediaSrc('/x.png'));
+    await waitFor(() => expect(hook.result.current.src).toContain('sig=kept'));
+
+    act(() => policyBlocked('https://elsewhere.test/pixel.png'));
+    act(() => policyBlocked('inline'));
+    expect(directMediaDisabledForTests()).toBe(false);
+    expect(hook.result.current.src).toContain('sig=kept');
   });
 });

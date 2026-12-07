@@ -152,15 +152,15 @@
   --animate-mic-wave-delayed: mic-wave 1.5s ease-out 0.4s infinite;
 
   @keyframes d4c-frame {
+    /* Each figure shows for a quarter of the cycle and is swapped at once: a
+       fade between them makes the browser draw every frame of it. */
     0%,
-    20% {
+    24.99% {
       opacity: 1;
-      transform: translateY(0) scale(1) rotate(0deg);
     }
     25%,
     100% {
       opacity: 0;
-      transform: translateY(-2px) scale(0.92) rotate(10deg);
     }
   }
   @keyframes fade-in {
@@ -479,10 +479,8 @@ mark.md-search-match[data-active='true'] {
   }
 
   .d4c-frame {
-    animation: d4c-frame 7.2s ease-in-out infinite;
+    animation: d4c-frame 7.2s steps(1, end) infinite;
     opacity: 0;
-    transform-origin: center;
-    will-change: transform, opacity;
   }
 
   @media (prefers-reduced-motion: reduce) {

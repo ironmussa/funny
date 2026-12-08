@@ -143,19 +143,31 @@ if (command === 'form') {
 
 const binDir = join(DATA_DIR, 'bin');
 const scriptPath = join(binDir, 'funny-artifact.mjs');
-const commandPath = join(binDir, 'funny-artifact');
+const isWindows = process.platform === 'win32';
+// Windows runs no `#!/bin/sh` script: the command is a `.cmd` file there.
+const commandPath = join(binDir, isWindows ? 'funny-artifact.cmd' : 'funny-artifact');
 let commandReady: Promise<void> | null = null;
 
 const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+
+/**
+ * The command's wrapper, which runs the script with this runner's Bun.
+ * BUN_BE_BUN: a runner built as one executable still runs the script.
+ */
+function commandWrapper(): string {
+  if (isWindows) {
+    // `setlocal` keeps BUN_BE_BUN out of the calling shell.
+    return `@echo off\r\nsetlocal\r\nset BUN_BE_BUN=1\r\n"${process.execPath}" "${scriptPath}" %*\r\n`;
+  }
+  return `#!/bin/sh\nBUN_BE_BUN=1 exec ${shellQuote(process.execPath)} ${shellQuote(scriptPath)} "$@"\n`;
+}
 
 function ensureCommand(): Promise<void> {
   commandReady ??= (async () => {
     await mkdir(binDir, { recursive: true });
     await writeFile(scriptPath, SCRIPT, { mode: 0o644 });
-    // BUN_BE_BUN: a runner built as one executable still runs the script.
-    const wrapper = `#!/bin/sh\nBUN_BE_BUN=1 exec ${shellQuote(process.execPath)} ${shellQuote(scriptPath)} "$@"\n`;
-    await writeFile(commandPath, wrapper, { mode: 0o755 });
-    await chmod(commandPath, 0o755);
+    await writeFile(commandPath, commandWrapper(), { mode: 0o755 });
+    if (!isWindows) await chmod(commandPath, 0o755);
   })().catch((error) => {
     commandReady = null;
     throw error;

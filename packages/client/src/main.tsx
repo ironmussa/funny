@@ -84,6 +84,9 @@ const LoginPage = lazy(() =>
 const AcceptInvitePage = lazy(() =>
   import('./components/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })),
 );
+const PublicFormPage = lazy(() =>
+  import('./components/public-form/PublicFormPage').then((m) => ({ default: m.PublicFormPage })),
+);
 const PreviewBrowser = lazy(() =>
   import('./components/PreviewBrowser').then((m) => ({ default: m.PreviewBrowser })),
 );
@@ -112,6 +115,16 @@ function getInviteToken(): string | null {
   const match = window.location.pathname.match(/^\/invite\/([^/]+)$/);
   return match ? match[1] : null;
 }
+
+/**
+ * The token of a form link, `/f/<token>` (form-artifacts). Whoever opens one
+ * has no account: the page is rendered instead of the app, with no session check.
+ */
+function getFormToken(): string | null {
+  const match = window.location.pathname.match(/^\/f\/([A-Za-z0-9_-]+)\/?$/);
+  return match ? match[1] : null;
+}
+const formToken = getFormToken();
 
 function AuthGate() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -291,6 +304,10 @@ root.render(
               {isPreviewWindow ? (
                 <Suspense fallback={null}>
                   <PreviewBrowser />
+                </Suspense>
+              ) : formToken ? (
+                <Suspense fallback={null}>
+                  <PublicFormPage token={formToken} />
                 </Suspense>
               ) : (
                 <AuthGate />

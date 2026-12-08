@@ -35,6 +35,7 @@ const STATIC_ROUTES = new Set([
   'threads',
   'new',
   'invite',
+  'f',
   'scratch',
   'external',
 ]);

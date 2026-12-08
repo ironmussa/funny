@@ -2782,5 +2782,33 @@
     "secretHelp": "Nunca aparece en el chat. El agente lo recibe como variable de entorno, y puede ver lo que imprimen sus comandos.",
     "decline": "Rechazar",
     "save": "Guardar de forma segura"
+  },
+  "publicForm": {
+    "loading": "Cargando…",
+    "notFound": "Este enlace ya no es válido. Pide uno nuevo a quien te lo envió.",
+    "unavailable": "No se pudo cargar el formulario. Revisa tu conexión y recarga la página.",
+    "saveFailed": "Tu respuesta no se guardó. Revisa tu conexión e inténtalo de nuevo.",
+    "submitFailed": "Tus respuestas están guardadas, pero no se pudieron enviar. Inténtalo de nuevo.",
+    "answeredCount": "{{answered}} de {{total}} respondidas",
+    "from": "De {{name}}",
+    "to": "Para {{name}}",
+    "answersUse": "Cómo se usarán tus respuestas: {{use}}",
+    "introHint": "{{total}} preguntas, una a la vez. Cada respuesta se guarda al avanzar: puedes cerrar esta página y volver con el mismo enlace.",
+    "start": "Empezar",
+    "position": "{{position}} de {{total}}",
+    "why": "Por qué lo preguntamos: {{why}}",
+    "placeholder": "Tu respuesta. «No lo sé» también sirve.",
+    "back": "Atrás",
+    "retry": "Reintentar",
+    "next": "Siguiente",
+    "skip": "Saltar",
+    "sentTitle": "Gracias. Tus respuestas fueron enviadas.",
+    "doneTitle": "Esa era la última pregunta.",
+    "allAnswered": "Respondiste las {{total}} preguntas.",
+    "someLeft": "Respondiste {{answered}} de {{total}} preguntas. {{left}} aún no tienen respuesta.",
+    "sentHint": "Puedes cambiar una respuesta con este mismo enlace. Ya puedes cerrar esta página.",
+    "review": "Revisar mis respuestas",
+    "reviewLeft": "Ir a las preguntas sin responder",
+    "submit": "Enviar mis respuestas"
   }
 }

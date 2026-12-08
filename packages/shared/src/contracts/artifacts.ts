@@ -192,3 +192,6 @@ export interface PublicFormSaved {
   ok: true;
   answered: number;
 }
+
+/** What a public form route answers when it refuses a request. */
+export const publicFormRefusal = z.object({ error: z.string() });

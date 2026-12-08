@@ -2789,5 +2789,33 @@
     "secretHelp": "It never appears in the chat. The agent gets it as an environment variable, and can see what its commands print.",
     "decline": "Decline",
     "save": "Save securely"
+  },
+  "publicForm": {
+    "loading": "Loading…",
+    "notFound": "This link is not valid any more. Ask the person who sent it for a new one.",
+    "unavailable": "The form could not be loaded. Check your connection and reload the page.",
+    "saveFailed": "Your answer was not saved. Check your connection and try again.",
+    "submitFailed": "Your answers are saved, but could not be sent. Try again.",
+    "answeredCount": "{{answered}} of {{total}} answered",
+    "from": "From {{name}}",
+    "to": "For {{name}}",
+    "answersUse": "How your answers will be used: {{use}}",
+    "introHint": "{{total}} questions, one at a time. Every answer is saved as you go: you can close this page and come back with the same link.",
+    "start": "Start",
+    "position": "{{position}} of {{total}}",
+    "why": "Why we ask: {{why}}",
+    "placeholder": "Your answer. \"I don't know\" is useful too.",
+    "back": "Back",
+    "retry": "Try again",
+    "next": "Next",
+    "skip": "Skip",
+    "sentTitle": "Thank you. Your answers were sent.",
+    "doneTitle": "That was the last question.",
+    "allAnswered": "You answered all {{total}} questions.",
+    "someLeft": "You answered {{answered}} of {{total}} questions. {{left}} have no answer yet.",
+    "sentHint": "You can still change an answer with this same link. You may close this page.",
+    "review": "Review my answers",
+    "reviewLeft": "Go to the unanswered questions",
+    "submit": "Send my answers"
   }
 }

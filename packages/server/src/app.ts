@@ -206,6 +206,12 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
   const { inviteLinkPublicRoutes, inviteLinkRoutes } = await import('./routes/invite-links.js');
   app.route('/api/invite-links', inviteLinkPublicRoutes);
 
+  // Public form links (openspec form-artifacts): a respondent has no account;
+  // the link's token is the credential. Mounted before auth so it never reads
+  // a session and never falls through to the runner proxy.
+  const { mountPublicForms } = await import('./routes/public-forms.js');
+  mountPublicForms(app);
+
   // Public REST API v1 (openspec public-rest-api-v1): authenticated by a
   // personal API token, never by a session, so it is mounted before auth.
   app.use('/api/v1/*', rateLimit({ windowMs: 60_000, max: 120 }));

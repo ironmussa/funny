@@ -1,0 +1,55 @@
+// ── Artifacts (openspec form-artifacts) ────────────────────────
+// Re-exported from `../schema.sqlite.js`.
+import { index, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const artifacts = sqliteTable(
+  'artifacts',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id').notNull(),
+    /** A label for filtering, not an owner: the project may be gone. */
+    projectId: text('project_id'),
+    /** The thread whose agent made it. */
+    threadId: text('thread_id'),
+    type: text('type').notNull(),
+    title: text('title').notNull(),
+    /** JSON, validated by the type's content schema. */
+    content: text('content').notNull(),
+    createdAt: text('created_at').notNull(),
+  },
+  (t) => [index('idx_artifacts_user_created').on(t.userId, t.createdAt)],
+);
+
+// fallow-ignore-next-line code-duplication
+export const artifactLinks = sqliteTable(
+  'artifact_links',
+  {
+    id: text('id').primaryKey(),
+    artifactId: text('artifact_id')
+      .notNull()
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull().unique(),
+    label: text('label'),
+    createdAt: text('created_at').notNull(),
+    openedAt: text('opened_at'),
+    submittedAt: text('submitted_at'),
+    revokedAt: text('revoked_at'),
+  },
+  (t) => [index('idx_artifact_links_artifact').on(t.artifactId)],
+);
+
+// fallow-ignore-next-line code-duplication
+export const artifactAnswers = sqliteTable(
+  'artifact_answers',
+  {
+    linkId: text('link_id')
+      .notNull()
+      .references(() => artifactLinks.id, { onDelete: 'cascade' }),
+    questionId: text('question_id').notNull(),
+    answer: text('answer').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.linkId, t.questionId] })],
+);

@@ -49,6 +49,14 @@ import type {
   AnalyticsTimelineQuery,
 } from '@funny/shared/contracts/analytics';
 import type {
+  ArtifactAnswersMarkdown,
+  ArtifactDetail,
+  ArtifactInfo,
+  CreatedArtifact,
+  CreatedArtifactLink,
+  CreateFormArtifactBody,
+} from '@funny/shared/contracts/artifacts';
+import type {
   CreateAutomationRequest,
   UpdateAutomationRequest,
 } from '@funny/shared/contracts/automations';
@@ -389,6 +397,25 @@ export interface PersonalTokensPort {
   create(userId: string, data: CreatePersonalTokenBody): PortResult<CreatedPersonalToken>;
   /** 404 when the token is not the caller's or is already revoked. */
   revoke(userId: string, id: string): PortResult<Ok>;
+}
+
+/**
+ * The caller's artifacts (form-artifacts). Every method acts on artifacts the
+ * caller made: anyone else's is 404. A link's path is answered once, when the
+ * link is made.
+ */
+export interface ArtifactsPort {
+  /** Newest first, optionally those of one project. */
+  list(userId: string, projectId?: string): PortResult<ArtifactInfo[]>;
+  get(userId: string, id: string): PortResult<ArtifactDetail>;
+  /** 400 when the Markdown is not a questionnaire; 404 for a project the caller cannot view. */
+  createForm(userId: string, data: CreateFormArtifactBody): PortResult<CreatedArtifact>;
+  remove(userId: string, id: string): PortResult<Ok>;
+  /** 409 when the artifact has as many links as it may. */
+  createLink(userId: string, id: string, label?: string): PortResult<CreatedArtifactLink>;
+  /** 404 when the link is not the artifact's or is already revoked. */
+  revokeLink(userId: string, id: string, linkId: string): PortResult<Ok>;
+  answersMarkdown(userId: string, id: string, linkId: string): PortResult<ArtifactAnswersMarkdown>;
 }
 
 /** The caller of a runner operation: an instance admin reaches every runner. */
@@ -793,6 +820,7 @@ export interface ApiPorts {
   runners: RunnersPort;
   githubApp: GithubAppPort;
   personalTokens: PersonalTokensPort;
+  artifacts: ArtifactsPort;
   projectRunners: ProjectRunnersPort;
   factory: FactoryPort;
   projectSecrets: ProjectSecretsPort;

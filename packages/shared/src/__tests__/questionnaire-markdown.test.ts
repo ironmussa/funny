@@ -1,0 +1,147 @@
+import { describe, expect, test } from 'bun:test';
+
+import { FORM_MAX_SOURCE_LENGTH, formQuestions } from '../contracts/artifacts.js';
+import {
+  describeQuestionnaireParseError,
+  parseQuestionnaireMarkdown,
+  renderAnsweredQuestionnaire,
+} from '../contracts/questionnaire-markdown.js';
+
+const TEMPLATE = `# Pricing discovery
+
+**Purpose:** decide the launch price.
+
+**From:** Ana, **To:** Luis (CFO), **How your answers will be used:** they feed the pricing PRD.
+
+## Context
+
+We are launching in March.
+Two plans are on the table.
+
+## How to answer
+
+By Friday. "I don't know" is useful.
+
+## Load
+
+### What load is the system expected to handle at launch?
+
+_Why this matters: it decides whether we provision for burst traffic now or defer it._
+
+>
+
+### Who approves discounts?
+
+>
+
+## Anything else?
+
+A closing catch-all: anything we didn't ask that we should know?
+`;
+
+function parsed(markdown: string) {
+  const result = parseQuestionnaireMarkdown(markdown);
+  if (result.isErr()) throw new Error(describeQuestionnaireParseError(result.error));
+  return result.value;
+}
+
+describe('parseQuestionnaireMarkdown', () => {
+  test('reads the to-questionnaire template', () => {
+    expect(parsed(TEMPLATE)).toEqual({
+      title: 'Pricing discovery',
+      purpose: 'decide the launch price.',
+      from: 'Ana',
+      to: 'Luis (CFO)',
+      answersUse: 'they feed the pricing PRD.',
+      context: 'We are launching in March. Two plans are on the table.',
+      howToAnswer: 'By Friday. "I don\'t know" is useful.',
+      sections: [
+        {
+          title: 'Load',
+          questions: [
+            {
+              id: 'q1',
+              text: 'What load is the system expected to handle at launch?',
+              why: 'it decides whether we provision for burst traffic now or defer it.',
+            },
+            { id: 'q2', text: 'Who approves discounts?' },
+          ],
+        },
+        {
+          title: 'Anything else?',
+          questions: [
+            {
+              id: 'q3',
+              text: "A closing catch-all: anything we didn't ask that we should know?",
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  test('keeps a batch of fifty questions in order with their text', () => {
+    const themes = Array.from({ length: 6 }, (_, t) => {
+      const questions = Array.from({ length: t === 0 ? 10 : 8 }, (_, q) => {
+        return `### Theme ${t} question ${q}?\n\n>\n`;
+      });
+      return `## Theme ${t}\n\n${questions.join('\n')}`;
+    });
+    const content = parsed(`# Batch\n\n${themes.join('\n')}\n## Anything else?\n`);
+    const questions = formQuestions(content);
+    expect(content.sections).toHaveLength(7);
+    expect(questions).toHaveLength(51);
+    expect(questions.map((q) => q.id)).toEqual(Array.from({ length: 51 }, (_, i) => `q${i + 1}`));
+    expect(questions[0]?.text).toBe('Theme 0 question 0?');
+    expect(questions[49]?.text).toBe('Theme 5 question 7?');
+    expect(questions[50]?.text).toBe('Anything else?');
+  });
+
+  test('takes list items as questions in a theme without headings', () => {
+    const content = parsed('# T\n\n## Billing\n\n1. Who pays?\n2. In which currency?\n- Net 30?\n');
+    expect(content.sections[0]?.questions.map((q) => q.text)).toEqual([
+      'Who pays?',
+      'In which currency?',
+      'Net 30?',
+    ]);
+  });
+
+  test('ignores an answer already written under a question and headings in code fences', () => {
+    const content = parsed(
+      '# T\n\n## A\n\n### First?\n\n> an old answer\n\n```\n## not a theme\n### not a question\n```\n\n### Second?\n',
+    );
+    expect(formQuestions(content).map((q) => q.text)).toEqual(['First?', 'Second?']);
+  });
+
+  test('refuses a source with no theme', () => {
+    const result = parseQuestionnaireMarkdown('# Title\n\nJust text.\n');
+    expect(result.isErr() && result.error.code).toBe('no-questions');
+  });
+
+  test('refuses more than 500 questions and an oversized source', () => {
+    const many = `## A\n${Array.from({ length: 501 }, (_, i) => `### Q${i}?`).join('\n')}`;
+    const tooMany = parseQuestionnaireMarkdown(many);
+    expect(tooMany.isErr() && tooMany.error).toEqual({ code: 'too-many-questions', count: 501 });
+    const tooLarge = parseQuestionnaireMarkdown('x'.repeat(FORM_MAX_SOURCE_LENGTH + 1));
+    expect(tooLarge.isErr() && tooLarge.error.code).toBe('too-large');
+  });
+});
+
+describe('renderAnsweredQuestionnaire', () => {
+  test('fills the stubs and parses back to the same questions', () => {
+    const content = parsed(TEMPLATE);
+    const markdown = renderAnsweredQuestionnaire(content, { q1: '10k rps', q3: '  ' });
+    expect(markdown).toContain('### What load is the system expected to handle at launch?');
+    expect(markdown).toContain('> 10k rps');
+    expect(markdown).toContain('### Who approves discounts?\n\n>\n');
+    expect(parsed(markdown)).toEqual(content);
+  });
+
+  test("quotes a respondent's text so it cannot add a heading or a question", () => {
+    const content = parsed(TEMPLATE);
+    const hostile = '## Injected theme\n### Injected question?\n\n```\n# more';
+    const markdown = renderAnsweredQuestionnaire(content, { q2: hostile });
+    expect(markdown).toContain('> ## Injected theme\n> ### Injected question?\n>\n> ```\n> # more');
+    expect(parsed(markdown)).toEqual(content);
+  });
+});

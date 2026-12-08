@@ -334,6 +334,27 @@ describe('testCommand', () => {
     expect(timeoutScaleFor(1)).toBe(1);
   });
 
+  // Regression: suites without a --timeout kept bun's 5 s limit beside three
+  // other suites and timed out in the pre-push hook, a different one each push.
+  test("scales bun's default limit for a suite that sets no --timeout", () => {
+    expect(testCommand({ pkg: suite('bun test') }, undefined, 4)).toEqual([
+      process.execPath,
+      'exec',
+      'bun test --timeout 20000',
+    ]);
+    expect(testCommand({ pkg: suite('bun test --parallel') }, 3, 2)).toEqual([
+      process.execPath,
+      'exec',
+      'bun test --timeout 10000 --parallel=3',
+    ]);
+    // Only bun test is changed: another command runs as written.
+    expect(testCommand({ pkg: suite('cargo test --all-targets') }, undefined, 4)).toEqual([
+      'bun',
+      'run',
+      'test',
+    ]);
+  });
+
   test('appends narrowed test files, quoted', () => {
     expect(
       testCommand({ pkg: suite('bun test --parallel'), testFiles: ["./it's.test.ts"] }, 3),

@@ -35,6 +35,7 @@ import {
   runTests,
 } from './run-tests';
 import { testSuiteEnv } from './test-env';
+import { lowerTestPriority, withTestQueue } from './test-queue';
 
 const ZERO_SHA = /^0+$/;
 const DEFAULT_BASE = 'origin/master';
@@ -192,17 +193,21 @@ if (import.meta.main) {
   if (!process.env.FUNNY_PREPUSH_NATIVE_WINDOWS) process.env.FUNNY_SKIP_NATIVE_WINDOW_TESTS = '1';
   const stdin = await Bun.stdin.text();
   const heads = pushedHeads(stdin) ?? [];
-  const checkout = testCheckout(heads);
-  if (checkout.warning) console.log(`pre-push: ${checkout.warning}`);
-  else if (checkout.root !== process.cwd()) {
-    console.log(`pre-push: testing the pushed commit in ${checkout.root}`);
-  }
-  let code = 0;
-  try {
-    code = await testPush(stdin, heads, checkout.root);
-  } finally {
-    checkout.dispose();
-  }
+  // One test run at a time on the machine, below normal priority (test-queue.ts):
+  // the worktree's install and the suites leave the dev server and browser responsive.
+  lowerTestPriority();
+  const code = await withTestQueue(async () => {
+    const checkout = testCheckout(heads);
+    if (checkout.warning) console.log(`pre-push: ${checkout.warning}`);
+    else if (checkout.root !== process.cwd()) {
+      console.log(`pre-push: testing the pushed commit in ${checkout.root}`);
+    }
+    try {
+      return await testPush(stdin, heads, checkout.root);
+    } finally {
+      checkout.dispose();
+    }
+  });
   process.exit(code);
 }
 

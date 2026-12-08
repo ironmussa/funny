@@ -23,6 +23,7 @@ import { shellArgv, withPathPrefix } from './shell';
 import { testSuiteEnv } from './test-env';
 import { BUN_TEST, type Narrowing, narrowPackage } from './test-impact';
 import { ProgressFile } from './test-progress';
+import { lowerTestPriority, withTestQueue } from './test-queue';
 import { sendTestTelemetry, testTelemetry, type TestTelemetry } from './test-telemetry';
 
 export type { Narrowing };
@@ -250,18 +251,33 @@ const BUN_PARALLEL = /(\bbun test\b[^&|;]*?)--parallel(?![=\w-])/;
 /** `--timeout <ms>` in a `bun test` script. */
 const BUN_TIMEOUT = /(\bbun test\b[^&|;]*?--timeout[= ])(\d+)/;
 
+/** A `bun test` command that sets no `--timeout`. */
+const BUN_TEST_WITHOUT_TIMEOUT = /\bbun test\b(?![^&|;]*--timeout)/;
+
+/** `bun test`'s own limit per test, which a script without `--timeout` runs with. */
+const BUN_DEFAULT_TIMEOUT_MS = 5_000;
+
+/** A script's `--timeout` multiplied by `scale`; one without it gets bun's default, scaled. */
+function scaleTimeout(script: string, scale: number): string {
+  if (BUN_TIMEOUT.test(script))
+    return script.replace(BUN_TIMEOUT, (_m, flag, ms) => `${flag}${Number(ms) * scale}`);
+  return script.replace(
+    BUN_TEST_WITHOUT_TIMEOUT,
+    `bun test --timeout ${BUN_DEFAULT_TIMEOUT_MS * scale}`,
+  );
+}
+
 /**
  * The command for a run: the package's `test` script, narrowed to `testFiles`,
  * with a `bun test --parallel` suite capped at `maxWorkers` workers and its
- * `--timeout` multiplied by `timeoutScale`.
+ * `--timeout` (bun's 5 s default when it sets none) multiplied by `timeoutScale`.
  */
 export function testCommand(run: TestRun, maxWorkers?: number, timeoutScale = 1): string[] {
   let script = run.pkg.testScript ?? '';
   const original = script;
   if (maxWorkers !== undefined && BUN_PARALLEL.test(script))
     script = script.replace(BUN_PARALLEL, `$1--parallel=${maxWorkers}`);
-  if (timeoutScale > 1)
-    script = script.replace(BUN_TIMEOUT, (_m, flag, ms) => `${flag}${Number(ms) * timeoutScale}`);
+  if (timeoutScale > 1) script = scaleTimeout(script, timeoutScale);
   if (run.testFiles) return shellArgv([script, ...run.testFiles.map(shellQuote)].join(' '));
   return script !== original ? shellArgv(script) : ['bun', 'run', 'test'];
 }
@@ -447,5 +463,6 @@ if (import.meta.main) {
   for (const run of selected) {
     if ('note' in run && run.note) console.log(`${run.pkg.name}: whole suite (${run.note})`);
   }
-  process.exit(await runTests(selected));
+  lowerTestPriority();
+  process.exit(await withTestQueue(() => runTests(selected)));
 }

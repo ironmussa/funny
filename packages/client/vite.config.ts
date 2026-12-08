@@ -24,6 +24,26 @@ function visualizerImportMap(): Plugin {
   };
 }
 
+/**
+ * Dev server only: a module from `node_modules` is served without its source
+ * map. Vite appends the map to the module as a base64 comment, and the browser
+ * keeps every module's text for as long as the page lives: the maps of the
+ * dependencies alone held tens of MB of the tab's memory (20 MB for the file
+ * icon set). The app's own modules keep their maps.
+ */
+function dependenciesWithoutSourceMaps(): Plugin {
+  return {
+    name: 'funny-dependencies-without-source-maps',
+    apply: 'serve',
+    enforce: 'post',
+    transform(code, id) {
+      if (!id.includes('/node_modules/')) return null;
+      // Empty mappings are how a plugin says that a module has no source map.
+      return { code, map: { mappings: '' } };
+    },
+  };
+}
+
 type ViteEnv = Record<string, string>;
 type HttpsCert = { cert: Buffer; key: Buffer };
 
@@ -102,6 +122,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react({ compiler: true }),
       visualizerImportMap(),
+      dependenciesWithoutSourceMaps(),
       ...httpsPlugins(httpsEnabled, httpsCert),
     ],
     resolve: {
@@ -169,6 +190,14 @@ export default defineConfig(({ mode }) => {
       ...httpsServerOptions(httpsCert),
       port: clientPort,
       allowedHosts: true,
+      watch: {
+        // Build, report and cache output (gitignored) is never imported by the
+        // app: watching it only costs the dev server a watcher per file and a
+        // burst of events on every build or storybook run.
+        ignored: ['dist', 'coverage', 'storybook-static', '.fallow'].map(
+          (dir) => `${resolve(__dirname, dir).replaceAll('\\', '/')}/**`,
+        ),
+      },
       proxy: {
         // All API requests go to the server (which handles auth and proxies to runners)
         '/api': {

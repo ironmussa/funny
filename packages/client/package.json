@@ -8,6 +8,7 @@
     "dev:test": "vite --mode test",
     "build": "bun check && vite build",
     "preview": "vite preview",
+    "generate:file-icons": "bun scripts/generate-file-icons.ts",
     "test": "bun test --parallel",
     "test:coverage": "bun ../../scripts/coverage-gate.ts --min 80 --parallel",
     "storybook": "storybook dev -p 6006",

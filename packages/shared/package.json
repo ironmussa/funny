@@ -13,6 +13,7 @@
     },
     "./errors": "./src/errors.ts",
     "./models": "./src/models.ts",
+    "./effort-levels": "./src/effort-levels.ts",
     "./test-progress": "./src/test-progress.ts",
     "./task-progress": "./src/task-progress.ts",
     "./checks": "./src/checks/index.ts",
@@ -77,7 +78,8 @@
     "./frame-policy": "./src/frame-policy.ts",
     "./json": "./src/json.ts",
     "./ci-blocked-cause": "./src/ci-blocked-cause.ts",
-    "./thread-id": "./src/thread-id.ts"
+    "./thread-id": "./src/thread-id.ts",
+    "./tool-output": "./src/tool-output.ts"
   },
   "scripts": {
     "test": "bun test"

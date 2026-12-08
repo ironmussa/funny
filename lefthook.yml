@@ -82,6 +82,9 @@ commit-msg:
       run: sh scripts/git-hooks/conventional-commit.sh {1}
 
 pre-push:
+  # Print each job's output as it runs (the jobs run one after another), so a
+  # suite's result shows when it ends, not when the whole hook does.
+  follow: true
   jobs:
     # Runs only the test suites the pushed commits can affect; CI runs every
     # suite and builds Storybook. Git passes the pushed refs on stdin.

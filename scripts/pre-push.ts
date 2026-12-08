@@ -186,6 +186,9 @@ export function testCheckout(
   return { root: dir, dispose };
 }
 
+/** Where the hook writes its live test progress unless FUNNY_TEST_PROGRESS names a file. */
+const PRE_PUSH_PROGRESS = join(tmpdir(), 'funny-pre-push-progress.json');
+
 if (import.meta.main) {
   // The GPUIX native test renderer opens a real window on Windows and macOS,
   // so a push would pop windows over the user's work. CI runs those tests.
@@ -196,6 +199,10 @@ if (import.meta.main) {
   // One test run at a time on the machine, below normal priority (test-queue.ts):
   // the worktree's install and the suites leave the dev server and browser responsive.
   lowerTestPriority();
+  // Live progress (each suite's passed / failed counts and failed tests) while
+  // the hook runs, for the `test-progress` visualizer or anyone asking how it goes.
+  process.env.FUNNY_TEST_PROGRESS ??= PRE_PUSH_PROGRESS;
+  console.log(`pre-push: live progress in ${process.env.FUNNY_TEST_PROGRESS}`);
   const code = await withTestQueue(async () => {
     const checkout = testCheckout(heads);
     if (checkout.warning) console.log(`pre-push: ${checkout.warning}`);

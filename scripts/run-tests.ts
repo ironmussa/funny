@@ -60,6 +60,58 @@ interface TestResult extends TestPackage {
   durationMs: number;
   /** What the output parser counted, when the suite printed anything it knows. */
   counts?: SuiteCounts;
+  /** bun reported an error outside any test (an unhandled error between tests). */
+  erroredOutsideTests?: boolean;
+  /** Test files that failed beside other suites and passed when re-run alone. */
+  flakyFiles?: string[];
+}
+
+/** bun's summary line for errors outside tests, or its heading for one. */
+const BUN_ERRORS_OUTSIDE_TESTS = /^\s*[1-9]\d* errors?$|Unhandled error/;
+
+/**
+ * The `./` test files to re-run alone for a failed bun test suite: every file
+ * with a failed test, but only when they account for every failure and nothing
+ * failed outside a test. Otherwise none, and the failure stands.
+ */
+export function retryableFailedFiles(
+  result: Pick<TestResult, 'code' | 'counts' | 'erroredOutsideTests' | 'testScript'>,
+): string[] {
+  const { counts } = result;
+  if (result.code === 0 || result.erroredOutsideTests || !counts || counts.failed === 0) return [];
+  if (!BUN_TEST.test(result.testScript ?? '')) return [];
+  const failing = counts.files.filter((file) => file.failed > 0 && file.name);
+  if (failing.reduce((sum, file) => sum + file.failed, 0) < counts.failed) return [];
+  return failing.map((file) => `./${file.name.replaceAll('\\', '/').replace(/^\.\//, '')}`);
+}
+
+/**
+ * Re-runs alone the failed test files of each failed suite (`retryableFailedFiles`).
+ * A suite whose files then pass failed only for the load of the suites beside
+ * it: it passes, with the files kept as `flakyFiles`. One that fails again
+ * failed for real.
+ */
+async function retryFailedAlone(
+  results: TestResult[],
+  runs: readonly TestRun[],
+  root: string,
+): Promise<void> {
+  for (const [index, result] of results.entries()) {
+    const files = retryableFailedFiles(result);
+    if (files.length === 0) continue;
+    console.log(`\n↻ ${result.name}: re-running its ${files.length} failed test file(s) alone`);
+    const retry = await runPackageTests({ pkg: runs[index].pkg, testFiles: files }, root, {
+      buffered: false,
+    });
+    if (retry.code !== 0) {
+      console.log(`✗ ${result.name}: the failed tests fail alone too`);
+      continue;
+    }
+    console.log(
+      `⚠ ${result.name}: failed beside the other suites, passed alone (flaky under load): ${files.join(', ')}`,
+    );
+    results[index] = { ...result, code: 0, flakyFiles: files };
+  }
 }
 
 /** Where a run's records go (scripts/test-telemetry.ts). */
@@ -369,7 +421,9 @@ function printSummary(results: readonly TestResult[]): void {
   for (const result of results) {
     const status = result.code === 0 ? 'PASS' : `FAIL (${result.code})`;
     const seconds = (result.durationMs / 1000).toFixed(1);
-    const scope = result.narrowed ? ' (narrowed)' : '';
+    const scope =
+      (result.narrowed ? ' (narrowed)' : '') +
+      (result.flakyFiles ? ` (flaky: ${result.flakyFiles.join(', ')})` : '');
     console.log(`${status.padEnd(10)} ${result.name}${scope} ${seconds}s`);
   }
 }
@@ -387,6 +441,8 @@ export async function runTests(
   concurrency = concurrencyFrom(process.env),
   progressPath = process.env.FUNNY_TEST_PROGRESS,
   telemetry: TestRunTelemetry = { trigger: 'manual' },
+  /** Re-run failed test files alone before failing (`retryFailedAlone`); FUNNY_TEST_RETRY=off disables it. */
+  { retryFailures = false }: { retryFailures?: boolean } = {},
 ): Promise<number> {
   const queue = runs.map((run): TestRun => ('pkg' in run ? run : { pkg: run }));
   const results: TestResult[] = new Array(queue.length);
@@ -409,9 +465,11 @@ export async function runTests(
       const index = next++;
       const parse = createOutputParser();
       let counts: SuiteCounts | undefined;
+      let erroredOutsideTests = false;
       progress?.start(index);
       const onLine = (line: string) => {
         counts = parse(line);
+        if (BUN_ERRORS_OUTSIDE_TESTS.test(line)) erroredOutsideTests = true;
         progress?.report(index, counts);
       };
       const result = await runPackageTests(queue[index], root, {
@@ -421,10 +479,13 @@ export async function runTests(
         timeoutScale,
       });
       progress?.finish(index, result.code, result.durationMs);
-      results[index] = { ...result, counts };
+      results[index] = { ...result, counts, erroredOutsideTests };
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+  if (retryFailures && process.env.FUNNY_TEST_RETRY !== 'off') {
+    await retryFailedAlone(results, queue, root);
+  }
   printSummary(results);
   await (telemetry.send ?? sendTestTelemetry)(
     testTelemetry(
@@ -441,6 +502,7 @@ export async function runTests(
         durationMs: result.durationMs,
         narrowed: result.narrowed,
         counts: result.counts,
+        flakyFiles: result.flakyFiles,
       })),
     ),
   );

@@ -52,6 +52,8 @@ export interface SuiteOutcome {
   narrowed: boolean;
   /** What the output parser counted; absent when the suite printed nothing it knows. */
   counts?: Pick<SuiteCounts, 'passed' | 'failed' | 'skipped' | 'failures' | 'slow'>;
+  /** Test files that failed beside other suites and passed when re-run alone. */
+  flakyFiles?: readonly string[];
 }
 
 /** What every record of a run carries. */
@@ -107,6 +109,15 @@ export function testTelemetry(run: RunContext, outcomes: readonly SuiteOutcome[]
           line: failure.line,
           error: failure.message ? cut(failure.message, MESSAGE_MAX) : undefined,
         },
+      });
+    }
+    for (const file of outcome.flakyFiles ?? []) {
+      // Failed under the load of the other suites, passed alone: which files keep doing it.
+      metrics.push({
+        name: 'tests.file.flaky',
+        type: 'sum',
+        value: 1,
+        attributes: { ...suite, file },
       });
     }
     for (const slow of outcome.counts?.slow ?? []) {

@@ -7,6 +7,7 @@ import {
   discoverPackages,
   type Narrowing,
   planTests,
+  retryableFailedFiles,
   runLabel,
   runTests,
   selectAffectedPackages,
@@ -256,6 +257,120 @@ describe('runTests', () => {
     expect(await Bun.file(join(root, 'packages/server/args')).text()).toBe(
       "./src/a.test.ts ./src/it's.test.ts\n",
     );
+  });
+});
+
+describe('re-running failed tests alone', () => {
+  /** A bun test package whose `check.test.ts` fails on its first run and passes after (flaky), or always fails. */
+  function bunTestPackage(dir: string, name: string, flaky: boolean) {
+    pkg(dir, name, {}, 'bun test');
+    writeFileSync(
+      join(root, 'packages', dir, 'check.test.ts'),
+      [
+        "import { expect, test } from 'bun:test';",
+        "import { existsSync, writeFileSync } from 'node:fs';",
+        "test('check', () => {",
+        "  const firstRun = !existsSync('ran');",
+        "  writeFileSync('ran', '');",
+        `  expect(firstRun && ${flaky}).toBe(false);`,
+        `  expect(${!flaky}).toBe(false);`,
+        '});',
+        '',
+      ].join('\n'),
+    );
+    return discoverPackages(root).filter((p) => p.name === name);
+  }
+
+  test('a file that fails beside the other suites and passes alone does not fail the run', async () => {
+    const suites = bunTestPackage('flaky', '@x/flaky', true);
+    const sent: TestTelemetry[] = [];
+    const code = await runTests(
+      suites,
+      root,
+      1,
+      undefined,
+      { trigger: 'pre-push', send: async (t) => void sent.push(t) },
+      { retryFailures: true },
+    );
+    expect(code).toBe(0);
+    const flaky = sent[0].metrics.filter((m) => m.name === 'tests.file.flaky');
+    expect(flaky.map((m) => m.attributes.file)).toEqual(['./check.test.ts']);
+  });
+
+  test('a file that fails alone too fails the run', async () => {
+    const suites = bunTestPackage('broken', '@x/broken', false);
+    const code = await runTests(
+      suites,
+      root,
+      1,
+      undefined,
+      { trigger: 'pre-push', send: async () => {} },
+      { retryFailures: true },
+    );
+    expect(code).toBe(1);
+  });
+
+  test('without retryFailures the first failure stands', async () => {
+    const suites = bunTestPackage('flaky', '@x/flaky', true);
+    const code = await runTests(suites, root, 1, undefined, {
+      trigger: 'manual',
+      send: async () => {},
+    });
+    expect(code).toBe(1);
+  });
+
+  test('re-runs only when every failure is in a known file and nothing failed outside a test', () => {
+    const file = (name: string, failed: number) => ({
+      name,
+      passed: 0,
+      failed,
+      skipped: 0,
+      tests: [],
+    });
+    const counts = (failed: number, files: ReturnType<typeof file>[]) => ({
+      passed: 3,
+      failed,
+      skipped: 0,
+      running: [],
+      slow: [],
+      failures: [],
+      files,
+      summarized: true,
+    });
+    const failed = { code: 1, testScript: 'bun test --parallel' };
+
+    expect(
+      retryableFailedFiles({
+        ...failed,
+        counts: counts(2, [
+          file('src\\a.test.ts', 1),
+          file('src/b.test.tsx', 1),
+          file('c.test.ts', 0),
+        ]),
+      }),
+    ).toEqual(['./src/a.test.ts', './src/b.test.tsx']);
+    // One failure with no file: the run is not re-run.
+    expect(retryableFailedFiles({ ...failed, counts: counts(2, [file('a.test.ts', 1)]) })).toEqual(
+      [],
+    );
+    // An error outside the tests (an unhandled error, a crashed worker).
+    expect(
+      retryableFailedFiles({
+        ...failed,
+        erroredOutsideTests: true,
+        counts: counts(1, [file('a.test.ts', 1)]),
+      }),
+    ).toEqual([]);
+    // A suite that exited non-zero with no failed test (a crash, a lint).
+    expect(retryableFailedFiles({ ...failed, counts: counts(0, []) })).toEqual([]);
+    // Not bun test.
+    expect(
+      retryableFailedFiles({
+        code: 101,
+        testScript: 'cargo test',
+        counts: counts(1, [file('a.test.ts', 1)]),
+      }),
+    ).toEqual([]);
   });
 });
 

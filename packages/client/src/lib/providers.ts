@@ -111,12 +111,7 @@ export function getUnifiedModelOptions(
 
 // ── Effort levels ───────────────────────────────────────────────
 
-export {
-  EFFORT_LEVELS,
-  getEffortLevels,
-  normalizeEffort,
-  type EffortConfig,
-} from '@funny/shared/effort-levels';
+export { EFFORT_LEVELS, getEffortLevels, normalizeEffort } from '@funny/shared/effort-levels';
 
 const DEFAULT_CONTEXT_WINDOW = 200_000;
 

@@ -1,7 +1,7 @@
 /** Messages `data:get_thread_with_messages` loads when the runner names no limit. */
 export const DEFAULT_RUNNER_MESSAGE_LIMIT = 200;
 /** The most messages one `data:get_thread_with_messages` loads. */
-export const MAX_RUNNER_MESSAGE_LIMIT = 1_000;
+const MAX_RUNNER_MESSAGE_LIMIT = 1_000;
 
 /**
  * The message window a runner's `data:get_thread_with_messages` loads. Never

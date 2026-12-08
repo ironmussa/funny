@@ -15,7 +15,7 @@ import { eventValue, Textarea } from '@funny/gpuix-ui/input';
 import { PermissionCard as UiPermissionCard } from '@funny/gpuix-ui/status-card';
 import type { AgentModel, EffortLevel, PermissionMode } from '@funny/shared';
 import { whilePending } from '@funny/shared/while-pending';
-import { memo, useCallback, useState } from 'react';
+import { type ComponentProps, memo, useCallback, useState } from 'react';
 
 import type { NativeApplicationServices } from '../application';
 import {
@@ -95,71 +95,93 @@ export const PermissionCard = memo(function PermissionCard({
   );
 });
 
-export const ThreadControls = memo(function ThreadControls({
-  threadId,
-  application,
-}: {
+type ComposerLifecycle = ComponentProps<typeof PromptComposer>['lifecycle'];
+
+/** What the composer's selectors may change; the rest comes from the thread. */
+interface ComposerChoice {
   threadId: string;
-  application: NativeApplicationServices;
-}) {
-  const colors = useNativeColors();
-  const run = useStoreValue(
-    application.workspaceState,
-    useCallback((workspace) => selectThreadRun(workspace, threadId), [threadId]),
-  );
-  const viewerShareLevel = useStoreValue(
-    application.navigationState,
-    useCallback((navigation) => selectThreadViewerShareLevel(navigation, threadId), [threadId]),
-  );
+  model?: AgentModel;
+  permissionMode?: PermissionMode;
+  effort?: EffortLevel;
+}
+
+interface ComposerAgent {
+  agent: PromptAgentSettings & { permissionMode: PermissionMode };
+  modelOptions: ReturnType<typeof composerModelOptions>;
+  effortOptions: ReturnType<typeof composerEffortOptions>;
+  choose(patch: Omit<ComposerChoice, 'threadId'>): void;
+}
+
+/**
+ * The composer's model, mode and thinking level: the thread's own until the
+ * user picks one, kept per thread (the same controls follow another thread in
+ * the single view). The thinking level starts from the thread's last message,
+ * as the web composer's does.
+ */
+function useComposerAgent(application: NativeApplicationServices, threadId: string): ComposerAgent {
   const thread = useStoreValue(
     application.navigationState,
     useCallback((navigation) => selectThreadRecord(navigation, threadId), [threadId]),
   );
-  const [content, setContent] = useState('');
-  // The composer's model and mode: the thread's own until the user picks one,
-  // kept per thread (the same controls follow another thread in the single view).
-  const [choice, setChoice] = useState<{
-    threadId: string;
-    model?: AgentModel;
-    permissionMode?: PermissionMode;
-    effort?: EffortLevel;
-  }>({ threadId });
-  const chosen = choice.threadId === threadId ? choice : { threadId };
-  const selectedModel = chosen.model ?? thread?.model;
-  const selectedMode = chosen.permissionMode ?? thread?.permissionMode ?? 'autoEdit';
-  // The thinking level starts from the thread's last message, as the web composer's does.
+  const [choice, setChoice] = useState<ComposerChoice>({ threadId });
   const lastEffort = useStoreValue(
     application.workspaceState,
     useCallback((workspace) => selectLastUserEffort(workspace, threadId), [threadId]),
   );
-  const effortOptions = composerEffortOptions(thread?.provider, selectedModel);
-  const selectedEffort = composerEffort(
-    thread?.provider,
-    selectedModel,
-    chosen.effort ?? lastEffort,
-  );
-  const modelOptions = composerModelOptions(thread?.provider, selectedModel);
-  const agent: PromptAgentSettings = {
-    provider: thread?.provider,
-    model: selectedModel,
-    permissionMode: selectedMode,
-    effort: selectedEffort,
+  const chosen = choice.threadId === threadId ? choice : { threadId };
+  const provider = thread?.provider;
+  const model = chosen.model ?? thread?.model;
+  return {
+    agent: {
+      provider,
+      model,
+      permissionMode: chosen.permissionMode ?? thread?.permissionMode ?? 'autoEdit',
+      effort: composerEffort(provider, model, chosen.effort ?? lastEffort),
+    },
+    modelOptions: composerModelOptions(provider, model),
+    effortOptions: composerEffortOptions(provider, model),
+    choose: (patch) => setChoice({ ...chosen, ...patch }),
   };
-  const [pending, setPending] = useState(false);
-  const canSteer = !viewerShareLevel || viewerShareLevel === 'steer';
+}
+
+/** The run's state as the composer reads it: running, or waiting for an answer. */
+function composerRunState(run: ReturnType<typeof selectThreadRun>) {
   const active = ['setting_up', 'pending', 'running'].includes(run?.status ?? '');
   const waitingRunId = run?.status === 'waiting' && run.runId ? run.runId : null;
-  const waiting = waitingRunId !== null;
-  const lifecycle = !canSteer
-    ? 'read-only'
-    : pending
-      ? 'pending'
-      : active
-        ? 'running'
-        : waiting
-          ? 'waiting'
-          : 'idle';
-  const submit = async (submittedContent = content) => {
+  return { active, waitingRunId };
+}
+
+function composerLifecycle(state: {
+  canSteer: boolean;
+  pending: boolean;
+  active: boolean;
+  waiting: boolean;
+}): ComposerLifecycle {
+  if (!state.canSteer) return 'read-only';
+  if (state.pending) return 'pending';
+  if (state.active) return 'running';
+  if (state.waiting) return 'waiting';
+  return 'idle';
+}
+
+/** Sends the composer's text: a new prompt, or the answer that resumes a waiting run. */
+function usePromptSubmit({
+  agent,
+  application,
+  canSteer,
+  onSent,
+  threadId,
+  waitingRunId,
+}: {
+  agent: PromptAgentSettings;
+  application: NativeApplicationServices;
+  canSteer: boolean;
+  onSent(submittedContent: string): void;
+  threadId: string;
+  waitingRunId: string | null;
+}) {
+  const [pending, setPending] = useState(false);
+  const submit = async (submittedContent: string) => {
     const trimmed = submittedContent.trim();
     if (!trimmed || pending || !canSteer) return;
     await whilePending(setPending, async () => {
@@ -182,11 +204,137 @@ export const ThreadControls = memo(function ThreadControls({
               timestamp: new Date().toISOString(),
             },
           });
-      if (ok) {
-        setContent((current) => (current === submittedContent ? '' : current));
-      }
+      if (ok) onSent(submittedContent);
     });
   };
+  return { pending, submit };
+}
+
+/** The model, thinking level and mode selectors, and the "Waiting" chip. */
+function ComposerAgentSelects({
+  canSteer,
+  composer,
+  waiting,
+}: {
+  canSteer: boolean;
+  composer: ComposerAgent;
+  waiting: boolean;
+}) {
+  const { agent, choose, effortOptions, modelOptions } = composer;
+  return (
+    <ComposerContext style={{ flexShrink: 1, minWidth: 0, gap: 4 }}>
+      {agent.model && modelOptions.length > 0 ? (
+        <ComposerSelect
+          testId="prompt-model"
+          prefix={composerProviderLabel(agent.provider) ?? undefined}
+          value={agent.model}
+          items={modelOptions}
+          disabled={!canSteer}
+          onValueChange={(value) => {
+            const model = modelOptions.find((option) => option.value === value)?.value;
+            if (model) choose({ model });
+          }}
+        />
+      ) : null}
+      {agent.effort && effortOptions.length > 0 ? (
+        <ComposerSelect
+          testId="prompt-effort"
+          value={agent.effort}
+          items={effortOptions}
+          disabled={!canSteer}
+          onValueChange={(value) => {
+            if (isEffortLevel(value)) choose({ effort: value });
+          }}
+        />
+      ) : null}
+      <ComposerSelect
+        testId="prompt-mode"
+        value={agent.permissionMode}
+        items={composerModeOptions()}
+        disabled={!canSteer}
+        onValueChange={(value) => {
+          if (isPermissionMode(value)) choose({ permissionMode: value });
+        }}
+      />
+      {waiting ? (
+        <ComposerChip testId="prompt-waiting" parts={[{ text: 'Waiting', muted: true }]} />
+      ) : null}
+    </ComposerContext>
+  );
+}
+
+/** Stop while the agent runs and nothing is typed; send (or answer and resume) otherwise. */
+function ComposerPrimaryAction({
+  application,
+  canSend,
+  showStop,
+  threadId,
+  waiting,
+  onSubmit,
+}: {
+  application: NativeApplicationServices;
+  canSend: boolean;
+  showStop: boolean;
+  threadId: string;
+  waiting: boolean;
+  onSubmit(): void;
+}) {
+  const colors = useNativeColors();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+      {showStop ? (
+        <ComposerActionButton
+          testId="run-stop"
+          label="Stop agent"
+          tone="stop"
+          icon={<Icon name="stop" size={14} color={colors.text} />}
+          onPress={() => void application.commands.stopRun(threadId)}
+          disabled={application.commands.isStopPending(threadId)}
+        />
+      ) : (
+        <ComposerActionButton
+          testId="prompt-submit"
+          label={waiting ? 'Respond and resume' : 'Send message'}
+          icon={<Icon name="send" size={14} color={colors.background} />}
+          onPress={onSubmit}
+          disabled={!canSend}
+        />
+      )}
+    </div>
+  );
+}
+
+export const ThreadControls = memo(function ThreadControls({
+  threadId,
+  application,
+}: {
+  threadId: string;
+  application: NativeApplicationServices;
+}) {
+  const colors = useNativeColors();
+  const run = useStoreValue(
+    application.workspaceState,
+    useCallback((workspace) => selectThreadRun(workspace, threadId), [threadId]),
+  );
+  const viewerShareLevel = useStoreValue(
+    application.navigationState,
+    useCallback((navigation) => selectThreadViewerShareLevel(navigation, threadId), [threadId]),
+  );
+  const [content, setContent] = useState('');
+  const composer = useComposerAgent(application, threadId);
+  const canSteer = !viewerShareLevel || viewerShareLevel === 'steer';
+  const { active, waitingRunId } = composerRunState(run);
+  const waiting = waitingRunId !== null;
+  const { pending, submit } = usePromptSubmit({
+    agent: composer.agent,
+    application,
+    canSteer,
+    onSent: (submittedContent) =>
+      setContent((current) => (current === submittedContent ? '' : current)),
+    threadId,
+    waitingRunId,
+  });
+  const hasContent = content.trim().length > 0;
   return (
     <div
       style={{
@@ -204,7 +352,7 @@ export const ThreadControls = memo(function ThreadControls({
       <div style={{ width: '100%', maxWidth: 768, alignSelf: 'center' }}>
         <PermissionCard threadId={threadId} application={application} />
       </div>
-      <PromptComposer lifecycle={lifecycle}>
+      <PromptComposer lifecycle={composerLifecycle({ canSteer, pending, active, waiting })}>
         <PromptEditorSurface>
           <Textarea
             testId="thread-prompt"
@@ -225,64 +373,15 @@ export const ThreadControls = memo(function ThreadControls({
           />
         </PromptEditorSurface>
         <ComposerActions>
-          <ComposerContext style={{ flexShrink: 1, minWidth: 0, gap: 4 }}>
-            {selectedModel && modelOptions.length > 0 ? (
-              <ComposerSelect
-                testId="prompt-model"
-                prefix={composerProviderLabel(thread?.provider) ?? undefined}
-                value={selectedModel}
-                items={modelOptions}
-                disabled={!canSteer}
-                onValueChange={(value) => {
-                  const model = modelOptions.find((option) => option.value === value)?.value;
-                  if (model) setChoice({ ...chosen, model });
-                }}
-              />
-            ) : null}
-            {selectedEffort && effortOptions.length > 0 ? (
-              <ComposerSelect
-                testId="prompt-effort"
-                value={selectedEffort}
-                items={effortOptions}
-                disabled={!canSteer}
-                onValueChange={(value) => {
-                  if (isEffortLevel(value)) setChoice({ ...chosen, effort: value });
-                }}
-              />
-            ) : null}
-            <ComposerSelect
-              testId="prompt-mode"
-              value={selectedMode}
-              items={composerModeOptions()}
-              disabled={!canSteer}
-              onValueChange={(value) => {
-                if (isPermissionMode(value)) setChoice({ ...chosen, permissionMode: value });
-              }}
-            />
-            {waiting ? (
-              <ComposerChip testId="prompt-waiting" parts={[{ text: 'Waiting', muted: true }]} />
-            ) : null}
-          </ComposerContext>
-          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            {active && !content.trim() ? (
-              <ComposerActionButton
-                testId="run-stop"
-                label="Stop agent"
-                tone="stop"
-                icon={<Icon name="stop" size={14} color={colors.text} />}
-                onPress={() => void application.commands.stopRun(threadId)}
-                disabled={application.commands.isStopPending(threadId)}
-              />
-            ) : (
-              <ComposerActionButton
-                testId="prompt-submit"
-                label={waiting ? 'Respond and resume' : 'Send message'}
-                icon={<Icon name="send" size={14} color={colors.background} />}
-                onPress={() => void submit()}
-                disabled={!canSteer || pending || !content.trim()}
-              />
-            )}
-          </div>
+          <ComposerAgentSelects canSteer={canSteer} composer={composer} waiting={waiting} />
+          <ComposerPrimaryAction
+            application={application}
+            canSend={canSteer && !pending && hasContent}
+            showStop={active && !hasContent}
+            threadId={threadId}
+            waiting={waiting}
+            onSubmit={() => void submit(content)}
+          />
         </ComposerActions>
       </PromptComposer>
     </div>

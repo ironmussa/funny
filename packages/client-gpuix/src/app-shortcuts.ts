@@ -19,7 +19,7 @@ export function dispatchWindowKeyDown(event: KeyEvent): void {
 }
 
 /** Ctrl+<key> on Windows and Linux, Cmd+<key> on macOS, with no other modifier. */
-export function isPrimaryShortcut(event: KeyEvent, key: string): boolean {
+function isPrimaryShortcut(event: KeyEvent, key: string): boolean {
   const modifiers = event.modifiers;
   if (!modifiers || modifiers.shift || modifiers.alt) return false;
   if (!(modifiers.ctrl || modifiers.cmd)) return false;

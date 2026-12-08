@@ -91,7 +91,8 @@ test('shows desktop metadata on mobile and updates the git state when git status
   );
 
   expect(screen.getByTestId('thread-powerline-thread-1')).toHaveTextContent('main');
-  expect(screen.getByText('Resumen del trabajo realizado')).toBeVisible();
+  // The row no longer shows the agent's last message.
+  expect(screen.queryByText('Resumen del trabajo realizado')).toBeNull();
   const row = screen.getByTestId('thread-item-thread-1').parentElement!;
   const time = row.querySelector('.text-right');
   expect(time).toBeVisible();

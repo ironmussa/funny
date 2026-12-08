@@ -5,7 +5,7 @@ import { useListScrollMargin } from './MemoizedMessageList.hooks';
 import { VIRTUAL_ROW_GAP_PX } from './MemoizedMessageList.measurement';
 
 /** Rows kept mounted before and after the ones in view: the scroll buffer. */
-export const VIRTUAL_WINDOW_OVERSCAN_ROWS = 20;
+const VIRTUAL_WINDOW_OVERSCAN_ROWS = 20;
 /**
  * Rows mounted, counted from the end, while the viewport has no size to
  * compute a window from: the render before the list is attached, and a thread
@@ -73,25 +73,65 @@ export function mountedRowIndexes({
 }): number[] {
   if (count === 0) return [];
   const last = count - 1;
-  const mounted = new Set<number>();
-  let headerOf: number | null = visibleStartIndex;
-
-  if (carry) {
-    const from = Math.max(0, carry.shift, carry.startIndex);
-    const to = Math.min(last, carry.endIndex);
-    for (let index = from; index <= to; index++) mounted.add(index);
-    // A header among the new rows waits for the window that follows.
-    headerOf = from <= to && sectionStartOf(from) >= carry.shift ? from : null;
-  } else if (windowIndexes.length > 0) {
-    for (const index of windowIndexes) if (index <= last) mounted.add(index);
-  } else {
-    const from = Math.max(0, count - ROWS_MOUNTED_WITHOUT_VIEWPORT);
-    for (let index = from; index <= last; index++) mounted.add(index);
-    headerOf = from;
-  }
-
+  const { mounted, headerOf } = baseMountedRows({
+    windowIndexes,
+    visibleStartIndex,
+    carry,
+    last,
+    sectionStartOf,
+  });
   if (headerOf !== null && headerOf <= last) mounted.add(sectionStartOf(headerOf));
   return [...mounted].sort((a, b) => a - b);
+}
+
+/** Rows to mount before the header of the section in view is added. */
+interface BaseMountedRows {
+  mounted: Set<number>;
+  /** The row whose section header is mounted too; null for none. */
+  headerOf: number | null;
+}
+
+function indexRange(from: number, to: number): Set<number> {
+  const indexes = new Set<number>();
+  for (let index = from; index <= to; index++) indexes.add(index);
+  return indexes;
+}
+
+/** The carried rows, or the window, or the last rows while there is no viewport. */
+function baseMountedRows({
+  windowIndexes,
+  visibleStartIndex,
+  carry,
+  last,
+  sectionStartOf,
+}: {
+  windowIndexes: readonly number[];
+  visibleStartIndex: number | null;
+  carry: CarriedRows | null;
+  last: number;
+  sectionStartOf: (index: number) => number;
+}): BaseMountedRows {
+  if (carry) return carriedMountedRows(carry, last, sectionStartOf);
+  if (windowIndexes.length > 0) {
+    return {
+      mounted: new Set(windowIndexes.filter((index) => index <= last)),
+      headerOf: visibleStartIndex,
+    };
+  }
+  const from = Math.max(0, last + 1 - ROWS_MOUNTED_WITHOUT_VIEWPORT);
+  return { mounted: indexRange(from, last), headerOf: from };
+}
+
+function carriedMountedRows(
+  carry: CarriedRows,
+  last: number,
+  sectionStartOf: (index: number) => number,
+): BaseMountedRows {
+  const from = Math.max(0, carry.shift, carry.startIndex);
+  const to = Math.min(last, carry.endIndex);
+  // A header among the new rows waits for the window that follows.
+  const headerOf = from <= to && sectionStartOf(from) >= carry.shift ? from : null;
+  return { mounted: indexRange(from, to), headerOf };
 }
 
 export interface VirtualWindow {

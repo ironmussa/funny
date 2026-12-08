@@ -60,6 +60,32 @@ function GroupIcon({ name }: { name: string }) {
   return <Wrench className={className} />;
 }
 
+/**
+ * The group header's times, and whether one of its calls is running. While a
+ * call runs, the collapsed header times that call; otherwise it dates the
+ * group. Open, the header shows the group's total time; the running row times
+ * itself.
+ */
+function useToolCallGroupTimes(calls: ToolCallItem[], timestamp: string | undefined) {
+  const pending = usePendingToolCalls();
+  const runningCall = calls.findLast((call) => pending.has(call.id));
+  const collapsedTime = useToolCallTime(
+    runningCall?.timestamp ?? timestamp,
+    runningCall?.timestamp !== undefined,
+  );
+  const totalTime = useToolGroupTotalTime(
+    calls[0]?.timestamp ?? timestamp,
+    calls.at(-1)?.timestamp,
+    runningCall !== undefined,
+  );
+  return { running: runningCall !== undefined, collapsedTime, totalTime };
+}
+
+/** A shell group (commands the user ran) opens expanded. */
+function opensExpanded(name: string, calls: ToolCallItem[]) {
+  return name === 'Bash' && calls.some((call) => call.author === 'shell');
+}
+
 export const ToolCallGroup = memo(function ToolCallGroup({
   name,
   calls,
@@ -67,22 +93,8 @@ export const ToolCallGroup = memo(function ToolCallGroup({
   renderCall,
 }: ToolCallGroupProps) {
   const { t } = useTranslation();
-  const pending = usePendingToolCalls();
-  // While a call runs, the header times that call; otherwise it dates the group.
-  const runningCall = calls.findLast((call) => pending.has(call.id));
-  const collapsedTime = useToolCallTime(
-    runningCall?.timestamp ?? timestamp,
-    runningCall?.timestamp !== undefined,
-  );
-  // Open, the header shows the group's total time; the running row times itself.
-  const totalTime = useToolGroupTotalTime(
-    calls[0]?.timestamp ?? timestamp,
-    calls.at(-1)?.timestamp,
-    runningCall !== undefined,
-  );
-  const [expanded, setExpanded] = useState(
-    name === 'Bash' && calls.some((call) => call.author === 'shell'),
-  );
+  const { running, collapsedTime, totalTime } = useToolCallGroupTimes(calls, timestamp);
+  const [expanded, setExpanded] = useState(() => opensExpanded(name, calls));
   const displayTime = expanded ? totalTime : collapsedTime;
   const isTodo = isTodoToolName(name);
   const label = getToolLabel(isTodo ? 'TodoWrite' : name, t);
@@ -128,7 +140,7 @@ export const ToolCallGroup = memo(function ToolCallGroup({
               {displayTime}
             </span>
           )}
-          {runningCall && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
+          {running && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
         </div>
       </button>
       {expanded && renderCall && (

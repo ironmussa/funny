@@ -75,7 +75,7 @@ export function patchSidebarThread(threadId: string, updater: (thread: Thread) =
  * a large string per thread). Building the result from its characters makes
  * V8 allocate a flat copy that does not reference the parent.
  */
-export function detachedPrefix(text: string, length: number): string {
+function detachedPrefix(text: string, length: number): string {
   if (text.length <= length) return text;
   return Array.from({ length }, (_, i) => text[i]).join('');
 }

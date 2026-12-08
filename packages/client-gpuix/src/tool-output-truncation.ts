@@ -14,7 +14,7 @@ import {
 } from '@funny/shared/tool-output';
 
 /** The line between a truncated output's head and tail. */
-export function toolOutputOmittedMarker(size: string): string {
+function toolOutputOmittedMarker(size: string): string {
   return `… ${size} omitted …`;
 }
 

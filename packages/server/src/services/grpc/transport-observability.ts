@@ -44,27 +44,37 @@ const PER_MESSAGE_EVENTS: ReadonlySet<RunnerGrpcObservationEvent> = new Set([
  * metadata, credentials, request fields, or payload bodies to these signals.
  */
 export function observeRunnerGrpc(observation: RunnerGrpcObservation): void {
-  const protocolVersion = observation.protocolVersion ?? 'runner.v2';
   const metricAttributes = {
-    protocolVersion,
+    protocolVersion: observation.protocolVersion ?? 'runner.v2',
     streamClass: observation.streamClass,
     event: observation.event,
     status: observation.status,
   };
-  const logAttributes = {
+  recordObservationMetrics(observation, metricAttributes);
+  logObservation(observation, {
     namespace: 'runner-grpc',
     ...metricAttributes,
-    runnerId: observation.runnerId ?? undefined,
-    correlationId: observation.correlationId ?? undefined,
+    runnerId: observation.runnerId,
+    correlationId: observation.correlationId,
     sessionEpoch:
       observation.sessionEpoch !== undefined ? String(observation.sessionEpoch) : undefined,
-    reconnectReason: observation.reconnectReason ?? undefined,
-    queueDepth: observation.queueDepth ?? undefined,
-    receiptLag: observation.receiptLag ?? undefined,
-    gapSize: observation.gapSize ?? undefined,
-    latencyMs: observation.latencyMs ?? undefined,
-  };
+    reconnectReason: observation.reconnectReason,
+    queueDepth: observation.queueDepth,
+    receiptLag: observation.receiptLag,
+    gapSize: observation.gapSize,
+    latencyMs: observation.latencyMs,
+  });
+}
 
+type ObservationMetricAttributes = Record<
+  'protocolVersion' | 'streamClass' | 'event' | 'status',
+  string
+>;
+
+function recordObservationMetrics(
+  observation: RunnerGrpcObservation,
+  metricAttributes: ObservationMetricAttributes,
+): void {
   metric('runner.grpc.transport.events', 1, { attributes: metricAttributes });
   if (observation.queueDepth !== undefined) {
     metric('runner.grpc.queue.depth', observation.queueDepth, {
@@ -87,7 +97,13 @@ export function observeRunnerGrpc(observation: RunnerGrpcObservation): void {
       attributes: metricAttributes,
     });
   }
+}
 
+/** A failure is a warning; a success is debug for per-message events, info otherwise. */
+function logObservation(
+  observation: RunnerGrpcObservation,
+  logAttributes: Record<string, string | number | undefined>,
+): void {
   if (observation.status !== 'ok') log.warn('Runner gRPC transport observation', logAttributes);
   else if (PER_MESSAGE_EVENTS.has(observation.event)) {
     log.debug('Runner gRPC transport observation', logAttributes);

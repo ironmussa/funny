@@ -36,7 +36,7 @@ const MONO_FONT_BY_PLATFORM = new Map<string, string>([
   ['win32', 'Consolas'],
   ['darwin', 'Menlo'],
 ]);
-export const NATIVE_MONO_FONT = MONO_FONT_BY_PLATFORM.get(process.platform) ?? 'DejaVu Sans Mono';
+const NATIVE_MONO_FONT = MONO_FONT_BY_PLATFORM.get(process.platform) ?? 'DejaVu Sans Mono';
 
 /**
  * A tool call as the web client shows it: a one-line row (chevron, icon, the
@@ -145,10 +145,12 @@ function ToolCallOutput({
   const colors = useNativeColors();
   const full = useFullToolOutput(toolCall, onLoadFullOutput);
   const content = toolOutputDisplayText(toolCall, full.output);
-  const truncationNotice = full.output === undefined ? truncatedToolOutputNotice(toolCall) : null;
-  const [requestedCharacters, setRequestedCharacters] = useState(TOOL_OUTPUT_COLLAPSED_CHARACTERS);
-  const preview = createToolOutputPreview(content, requestedCharacters);
-  const collapsed = requestedCharacters <= TOOL_OUTPUT_COLLAPSED_CHARACTERS;
+  const paged = usePagedPreview(
+    content,
+    TOOL_OUTPUT_COLLAPSED_CHARACTERS,
+    createToolOutputPreview,
+    nextToolOutputPreviewLength,
+  );
   return (
     <div
       style={{
@@ -163,75 +165,144 @@ function ToolCallOutput({
         borderColor: colors.border,
       }}
     >
-      {richContent ? (
-        <code
-          code={preview.content}
-          language="json"
-          style={collapsed ? { lineClamp: TOOL_OUTPUT_COLLAPSED_LINES } : undefined}
-        />
-      ) : (
-        <text
-          style={{
-            color: colors.text,
-            fontFamily: NATIVE_MONO_FONT,
-            fontSize: 12,
-            lineClamp: collapsed ? TOOL_OUTPUT_COLLAPSED_LINES : undefined,
-          }}
+      <ToolOutputText
+        collapsed={paged.collapsed}
+        content={paged.preview.content}
+        richContent={richContent}
+      />
+      <PreviewPagingControls
+        collapsedCharacters={TOOL_OUTPUT_COLLAPSED_CHARACTERS}
+        hiddenLabel="characters hidden"
+        lessTestId={`tool-output-collapse-${toolCall.id}`}
+        moreTestId={`tool-output-more-${toolCall.id}`}
+        paged={paged}
+      />
+      <ToolOutputTruncationNotice full={full} toolCall={toolCall} />
+    </div>
+  );
+}
+
+/** The shown part of a tool call's output: highlighted JSON, or plain monospace text. */
+function ToolOutputText({
+  collapsed,
+  content,
+  richContent,
+}: {
+  collapsed: boolean;
+  content: string;
+  richContent: boolean;
+}) {
+  const colors = useNativeColors();
+  const lineClamp = collapsed ? TOOL_OUTPUT_COLLAPSED_LINES : undefined;
+  if (richContent) {
+    return <code code={content} language="json" style={collapsed ? { lineClamp } : undefined} />;
+  }
+  return (
+    <text style={{ color: colors.text, fontFamily: NATIVE_MONO_FONT, fontSize: 12, lineClamp }}>
+      {content}
+    </text>
+  );
+}
+
+/** Says the stored output is cut short, and offers to read the whole of it. */
+function ToolOutputTruncationNotice({
+  full,
+  toolCall,
+}: {
+  full: FullToolOutput;
+  toolCall: ToolCall;
+}) {
+  const colors = useNativeColors();
+  const notice = full.output === undefined ? truncatedToolOutputNotice(toolCall) : null;
+  if (!notice) return null;
+  const loading = full.status === 'loading';
+  return (
+    <div
+      testId={`tool-output-truncated-${toolCall.id}`}
+      style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}
+    >
+      <text style={{ color: colors.muted, fontSize: 11 }}>
+        {full.status === 'failed' ? 'Could not load the full output.' : notice}
+      </text>
+      {full.load ? (
+        <NativeButton
+          testId={`tool-output-load-full-${toolCall.id}`}
+          variant="ghost"
+          size="small"
+          disabled={loading}
+          onPress={full.load}
         >
-          {preview.content}
-        </text>
-      )}
+          <text>{loading ? 'Loading full output…' : 'Show full output'}</text>
+        </NativeButton>
+      ) : null}
+    </div>
+  );
+}
+
+interface ContentPreview {
+  content: string;
+  remainingCharacters: number;
+  visibleCharacters: number;
+}
+
+interface PagedPreview {
+  preview: ContentPreview;
+  /** Whether no more than the first page is asked for. */
+  collapsed: boolean;
+  showMore(): void;
+  showLess(): void;
+}
+
+/** A long text shown a page at a time: "Show more" asks for the next, "Show less" for the first. */
+function usePagedPreview(
+  content: string,
+  collapsedCharacters: number,
+  createPreview: (content: string, requestedCharacters: number) => ContentPreview,
+  nextLength: (current: number, total: number) => number,
+): PagedPreview {
+  const [requestedCharacters, setRequestedCharacters] = useState(collapsedCharacters);
+  return {
+    preview: createPreview(content, requestedCharacters),
+    collapsed: requestedCharacters <= collapsedCharacters,
+    showMore: () => setRequestedCharacters((current) => nextLength(current, content.length)),
+    showLess: () => setRequestedCharacters(collapsedCharacters),
+  };
+}
+
+/** "N … hidden · Show more" while text is left, and "Show less" once past the first page. */
+function PreviewPagingControls({
+  collapsedCharacters,
+  hiddenLabel,
+  lessTestId,
+  moreTestId,
+  paged,
+}: {
+  collapsedCharacters: number;
+  hiddenLabel: string;
+  lessTestId: string;
+  moreTestId: string;
+  paged: PagedPreview;
+}) {
+  const colors = useNativeColors();
+  const { preview } = paged;
+  return (
+    <>
       {preview.remainingCharacters > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <text style={{ color: colors.muted, fontSize: 11 }}>
-            {`${preview.remainingCharacters.toLocaleString()} characters hidden`}
+            {`${preview.remainingCharacters.toLocaleString()} ${hiddenLabel}`}
           </text>
-          <NativeButton
-            testId={`tool-output-more-${toolCall.id}`}
-            variant="ghost"
-            size="small"
-            onPress={() =>
-              setRequestedCharacters((current) =>
-                nextToolOutputPreviewLength(current, content.length),
-              )
-            }
-          >
+          <NativeButton testId={moreTestId} variant="ghost" size="small" onPress={paged.showMore}>
             <text>Show more</text>
           </NativeButton>
         </div>
       ) : null}
-      {preview.visibleCharacters > TOOL_OUTPUT_COLLAPSED_CHARACTERS ? (
-        <NativeButton
-          testId={`tool-output-collapse-${toolCall.id}`}
-          variant="ghost"
-          size="small"
-          onPress={() => setRequestedCharacters(TOOL_OUTPUT_COLLAPSED_CHARACTERS)}
-        >
+      {preview.visibleCharacters > collapsedCharacters ? (
+        <NativeButton testId={lessTestId} variant="ghost" size="small" onPress={paged.showLess}>
           <text>Show less</text>
         </NativeButton>
       ) : null}
-      {truncationNotice ? (
-        <div
-          testId={`tool-output-truncated-${toolCall.id}`}
-          style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}
-        >
-          <text style={{ color: colors.muted, fontSize: 11 }}>
-            {full.status === 'failed' ? 'Could not load the full output.' : truncationNotice}
-          </text>
-          {full.load ? (
-            <NativeButton
-              testId={`tool-output-load-full-${toolCall.id}`}
-              variant="ghost"
-              size="small"
-              disabled={full.status === 'loading'}
-              onPress={full.load}
-            >
-              <text>{full.status === 'loading' ? 'Loading full output…' : 'Show full output'}</text>
-            </NativeButton>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
+    </>
   );
 }
 
@@ -324,7 +395,7 @@ function hasTextContent(
 }
 
 /** Lines a user's message shows before "Show more" (the web's 48px). */
-export const USER_MESSAGE_COLLAPSED_LINES = 2;
+const USER_MESSAGE_COLLAPSED_LINES = 2;
 const USER_MESSAGE_COLLAPSED_CHARACTERS = 160;
 
 /** Whether a user's message is longer than its collapsed two lines (estimated: no layout pass). */
@@ -374,19 +445,120 @@ function UserMessageToggle({
   );
 }
 
+/** A user's message: two lines until it is opened, then a page at a time, as on the web. */
+function UserMessageText({
+  content,
+  expanded,
+  messageId,
+  onExpandedChange,
+  paged,
+}: {
+  content: string;
+  expanded: boolean;
+  messageId: string;
+  onExpandedChange(expanded: boolean): void;
+  paged: PagedPreview;
+}) {
+  const colors = useNativeColors();
+  const { preview } = paged;
+  const more = !expanded || preview.remainingCharacters > 0;
+  const toggle = () => {
+    if (!expanded) onExpandedChange(true);
+    else if (preview.remainingCharacters > 0) paged.showMore();
+    else {
+      onExpandedChange(false);
+      paged.showLess();
+    }
+  };
+  return (
+    <>
+      <text
+        style={{
+          color: colors.inverseText,
+          fontSize: 14,
+          lineHeight: 22,
+          lineClamp: expanded ? undefined : USER_MESSAGE_COLLAPSED_LINES,
+        }}
+      >
+        {preview.content}
+      </text>
+      {userMessageOverflows(content) ? (
+        <UserMessageToggle messageId={messageId} label={more ? 'more' : 'less'} onPress={toggle} />
+      ) : null}
+    </>
+  );
+}
+
+/** An assistant's message, a page at a time. */
+function AssistantMessageText({
+  messageId,
+  paged,
+  rich,
+}: {
+  messageId: string;
+  paged: PagedPreview;
+  rich: boolean;
+}) {
+  return (
+    <>
+      <AssistantMessage source={paged.preview.content} rich={rich} />
+      <PreviewPagingControls
+        collapsedCharacters={MESSAGE_CONTENT_COLLAPSED_CHARACTERS}
+        hiddenLabel="message characters hidden"
+        lessTestId={`message-content-collapse-${messageId}`}
+        moreTestId={`message-content-more-${messageId}`}
+        paged={paged}
+      />
+    </>
+  );
+}
+
+/** What follows a message's text: the diff it holds (rich and fully shown) and its attachment count. */
+function MessageTrailer({
+  content,
+  fullyShown,
+  imageCount,
+  messageId,
+  rich,
+}: {
+  content: string;
+  fullyShown: boolean;
+  imageCount: number | undefined;
+  messageId: string;
+  rich: boolean;
+}) {
+  const colors = useNativeColors();
+  const diff = rich && fullyShown ? extractDiff(content) : null;
+  return (
+    <>
+      {diff ? <ExpandableNativeDiff testId={`message-diff-${messageId}`} patch={diff} /> : null}
+      {imageCount ? <text style={{ color: colors.warning }}>Attachments: {imageCount}</text> : null}
+    </>
+  );
+}
+
+/**
+ * An assistant turn that only called tools has no text: it takes no height,
+ * as on the web (its tool calls are their own rows).
+ */
+function isEmptyAssistantTurn(message: NonNullable<RowMessage> & { content: string }): boolean {
+  return message.role !== 'user' && message.content.trim().length === 0 && !message.images?.length;
+}
+
 export const MessageRow = memo(function MessageRow({
   message,
   messageId,
   richContent,
 }: MessageRowProps) {
-  const colors = useNativeColors();
   const content = hasTextContent(message) ? message.content : '';
-  const [requestedCharacters, setRequestedCharacters] = useState(
+  const paged = usePagedPreview(
+    content,
     MESSAGE_CONTENT_COLLAPSED_CHARACTERS,
+    createMessageContentPreview,
+    nextMessageContentPreviewLength,
   );
   // A user's message shows two lines until it is opened, as on the web.
   const [userExpanded, setUserExpanded] = useState(false);
-  const preview = createMessageContentPreview(content, requestedCharacters);
   if (!hasTextContent(message)) {
     return (
       <ConversationRow>
@@ -394,9 +566,7 @@ export const MessageRow = memo(function MessageRow({
       </ConversationRow>
     );
   }
-  // An assistant turn that only called tools has no text: it takes no height,
-  // as on the web (its tool calls are their own rows).
-  if (message.role !== 'user' && content.trim().length === 0 && !message.images?.length) {
+  if (isEmptyAssistantTurn(message)) {
     return (
       <ConversationRow
         testId={`message-${message.id}`}
@@ -404,85 +574,33 @@ export const MessageRow = memo(function MessageRow({
       />
     );
   }
+  const isUser = message.role === 'user';
   const renderRichAssistant = assistantMessageUsesRichPresentation(richContent, message.delivery);
-  const diff = preview.remainingCharacters === 0 ? extractDiff(content) : null;
   const body = (
     <>
-      {message.role === 'user' ? (
-        <>
-          <text
-            style={{
-              color: colors.inverseText,
-              fontSize: 14,
-              lineHeight: 22,
-              lineClamp: userExpanded ? undefined : USER_MESSAGE_COLLAPSED_LINES,
-            }}
-          >
-            {preview.content}
-          </text>
-          {userMessageOverflows(content) ? (
-            <UserMessageToggle
-              messageId={message.id}
-              label={!userExpanded || preview.remainingCharacters > 0 ? 'more' : 'less'}
-              onPress={() => {
-                if (!userExpanded) setUserExpanded(true);
-                else if (preview.remainingCharacters > 0)
-                  setRequestedCharacters((current) =>
-                    nextMessageContentPreviewLength(current, content.length),
-                  );
-                else {
-                  setUserExpanded(false);
-                  setRequestedCharacters(MESSAGE_CONTENT_COLLAPSED_CHARACTERS);
-                }
-              }}
-            />
-          ) : null}
-        </>
+      {isUser ? (
+        <UserMessageText
+          content={content}
+          expanded={userExpanded}
+          messageId={message.id}
+          onExpandedChange={setUserExpanded}
+          paged={paged}
+        />
       ) : (
-        <>
-          <AssistantMessage source={preview.content} rich={renderRichAssistant} />
-          {preview.remainingCharacters > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <text style={{ color: colors.muted, fontSize: 11 }}>
-                {`${preview.remainingCharacters.toLocaleString()} message characters hidden`}
-              </text>
-              <NativeButton
-                testId={`message-content-more-${message.id}`}
-                variant="ghost"
-                size="small"
-                onPress={() =>
-                  setRequestedCharacters((current) =>
-                    nextMessageContentPreviewLength(current, content.length),
-                  )
-                }
-              >
-                <text>Show more</text>
-              </NativeButton>
-            </div>
-          ) : null}
-          {preview.visibleCharacters > MESSAGE_CONTENT_COLLAPSED_CHARACTERS ? (
-            <NativeButton
-              testId={`message-content-collapse-${message.id}`}
-              variant="ghost"
-              size="small"
-              onPress={() => setRequestedCharacters(MESSAGE_CONTENT_COLLAPSED_CHARACTERS)}
-            >
-              <text>Show less</text>
-            </NativeButton>
-          ) : null}
-        </>
+        <AssistantMessageText messageId={message.id} paged={paged} rich={renderRichAssistant} />
       )}
-      {renderRichAssistant && diff ? (
-        <ExpandableNativeDiff testId={`message-diff-${message.id}`} patch={diff} />
-      ) : null}
-      {message.images?.length ? (
-        <text style={{ color: colors.warning }}>Attachments: {message.images.length}</text>
-      ) : null}
+      <MessageTrailer
+        content={content}
+        fullyShown={paged.preview.remainingCharacters === 0}
+        imageCount={message.images?.length}
+        messageId={message.id}
+        rich={renderRichAssistant}
+      />
     </>
   );
   return (
     <ConversationRow testId={`message-${message.id}`}>
-      {message.role === 'user' ? <UserMessageCard>{body}</UserMessageCard> : body}
+      {isUser ? <UserMessageCard>{body}</UserMessageCard> : body}
     </ConversationRow>
   );
 }, areMessageRowsEqual);

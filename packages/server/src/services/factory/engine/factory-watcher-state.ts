@@ -29,11 +29,7 @@ import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-s
 import { type FactoryFlow, type FactoryFlowError } from '../flow/index.js';
 import { type FactoryGithubPort } from '../github/index.js';
 import type { FactoryIncidentsRepository } from '../roles/index.js';
-import {
-  createFactoryRunsRepository,
-  IN_FLIGHT_STATES,
-  type FactoryRunView,
-} from '../runs/index.js';
+import { createFactoryRunsRepository, type FactoryRunView } from '../runs/index.js';
 import {
   setFactoryBlocked,
   type WatchedFactory,
@@ -54,9 +50,6 @@ import {
   type KeptWorktree,
 } from './factory-thread-requests.js';
 import { type ThreadOutcome, type WaitAfter } from './factory-thread-waits.js';
-
-/** The in-flight states, widened so a stored state string can be looked up. */
-export const IN_FLIGHT: readonly string[] = IN_FLIGHT_STATES;
 
 /** A repeating poll — a real interval in production, a fake in tests. */
 export interface FactoryPoll {

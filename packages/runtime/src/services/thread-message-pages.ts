@@ -18,7 +18,7 @@ import * as tm from './thread-manager.js';
 type MessagePager = Pick<IThreadRepository, 'getThreadMessages'>;
 
 /** Messages per `data:get_thread_messages` page. */
-export const THREAD_MESSAGE_PAGE_SIZE = 100;
+const THREAD_MESSAGE_PAGE_SIZE = 100;
 
 /**
  * Call `onPage` with each page of the thread's messages, oldest first. With

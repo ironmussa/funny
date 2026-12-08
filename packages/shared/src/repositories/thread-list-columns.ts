@@ -12,7 +12,7 @@ import type * as sqliteSchema from '../db/schema.sqlite.js';
 type ThreadsTable = typeof sqliteSchema.threads;
 
 /** Columns a list leaves out. */
-export const THREAD_LIST_OMITTED_COLUMNS = ['initTools', 'initSlashCommands', 'initCwd'] as const;
+const THREAD_LIST_OMITTED_COLUMNS = ['initTools', 'initSlashCommands', 'initCwd'] as const;
 
 type OmittedColumn = (typeof THREAD_LIST_OMITTED_COLUMNS)[number];
 

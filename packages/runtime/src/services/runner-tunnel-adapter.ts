@@ -15,7 +15,7 @@ const DEFAULT_MAX_TUNNEL_REQUEST_BODY_BYTES = RUNNER_GRPC_MAX_MESSAGE_BYTES;
  * How long a request may take from its start frame to its end frame. A
  * request whose end never comes would otherwise keep its chunks forever.
  */
-export const DEFAULT_TUNNEL_REQUEST_ASSEMBLY_MS = 60_000;
+const DEFAULT_TUNNEL_REQUEST_ASSEMBLY_MS = 60_000;
 
 type TunnelRequestState = {
   method: string;

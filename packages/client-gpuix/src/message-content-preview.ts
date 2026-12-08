@@ -1,5 +1,4 @@
 export const MESSAGE_CONTENT_COLLAPSED_CHARACTERS = 400;
-export const MESSAGE_CONTENT_COLLAPSED_LINES = 12;
 export const MESSAGE_CONTENT_EXPANDED_CHARACTERS = 4_000;
 
 export interface MessageContentPreview {

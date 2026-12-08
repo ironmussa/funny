@@ -7,7 +7,7 @@ import { noteSkippedLiveMessage } from '../thread-live-skips';
 import { invalidateThreadData } from '../thread-machine-bridge';
 import * as mutations from '../thread-mutations';
 import { appendLiveMessages } from '../thread-store-messages';
-import type { AgentInitInfo } from '../thread-types';
+import type { AgentInitInfo, ThreadWithMessages } from '../thread-types';
 import { takeDequeuedUserMessages } from './dequeued-messages';
 import {
   findTailUserMessageWithContent,
@@ -185,19 +185,55 @@ export function handleWSMessage(get: Get, set: Set, threadId: string, data: WSMe
 
 // ── Tool Call ───────────────────────────────────────────────────
 
-export function handleWSToolCall(
-  get: Get,
-  set: Set,
-  threadId: string,
-  data: {
-    toolCallId?: string;
-    messageId?: string;
-    name: string;
-    input: unknown;
-    author?: string;
-    parentToolCallId?: string;
-  },
-): void {
+interface WSToolCallData {
+  toolCallId?: string;
+  messageId?: string;
+  name: string;
+  input: unknown;
+  author?: string;
+  parentToolCallId?: string;
+}
+
+/** The tool call row for a live `agent:tool_call`, dated now. */
+function newWSToolCall(data: WSToolCallData) {
+  return {
+    id: data.toolCallId || crypto.randomUUID(),
+    messageId: data.messageId || '',
+    name: data.name,
+    input: JSON.stringify(data.input),
+    timestamp: new Date().toISOString(),
+    author: data.author || undefined,
+    parentToolCallId: data.parentToolCallId || undefined,
+  };
+}
+
+type LoadedMessages = ThreadWithMessages['messages'];
+
+/**
+ * The messages with the tool call added to its message, and the dequeued user
+ * cards (`extra`) placed before that message. Null when the tool call names no
+ * message or its message is not loaded.
+ */
+function withToolCallInLoadedMessage(
+  loaded: LoadedMessages,
+  messageId: string | undefined,
+  tcEntry: ReturnType<typeof newWSToolCall>,
+  extra: ReturnType<typeof takeDequeuedUserMessages>,
+): LoadedMessages | null {
+  if (!messageId) return null;
+  const msgIdx = loaded.findIndex((m) => m.id === messageId);
+  if (msgIdx < 0) return null;
+  const messages = loaded.slice();
+  const msg = messages[msgIdx];
+  messages[msgIdx] = {
+    ...msg,
+    toolCalls: (msg.toolCalls ?? []).concat(tcEntry),
+  };
+  if (extra.length) messages.splice(msgIdx, 0, ...extra);
+  return messages;
+}
+
+export function handleWSToolCall(get: Get, set: Set, threadId: string, data: WSToolCallData): void {
   const state = get();
 
   // Drop the cached snapshot so the next selectThread() refetches and includes
@@ -212,16 +248,8 @@ export function handleWSToolCall(
 
   set((s) =>
     mutations.applyThreadDataPatch(s, threadId, (t) => {
-      const toolCallId = data.toolCallId || crypto.randomUUID();
-      const tcEntry = {
-        id: toolCallId,
-        messageId: data.messageId || '',
-        name: data.name,
-        input: JSON.stringify(data.input),
-        timestamp: new Date().toISOString(),
-        author: data.author || undefined,
-        parentToolCallId: data.parentToolCallId || undefined,
-      };
+      const tcEntry = newWSToolCall(data);
+      const toolCallId = tcEntry.id;
 
       // De-dup against any existing entry — WS retries can land twice.
       if (t.messages.some((m) => m.toolCalls?.some((tc: any) => tc.id === toolCallId))) {
@@ -241,19 +269,8 @@ export function handleWSToolCall(
       const extra = takeDequeuedUserMessages(threadId, t.messages);
       const userPatch = extra.length ? { lastUserMessage: extra[extra.length - 1] } : null;
 
-      if (data.messageId) {
-        const msgIdx = t.messages.findIndex((m) => m.id === data.messageId);
-        if (msgIdx >= 0) {
-          const messages = t.messages.slice();
-          const msg = messages[msgIdx];
-          messages[msgIdx] = {
-            ...msg,
-            toolCalls: (msg.toolCalls ?? []).concat(tcEntry),
-          };
-          if (extra.length) messages.splice(msgIdx, 0, ...extra);
-          return { ...t, ...userPatch, messages };
-        }
-      }
+      const messages = withToolCallInLoadedMessage(t.messages, data.messageId, tcEntry, extra);
+      if (messages) return { ...t, ...userPatch, messages };
 
       return {
         ...t,

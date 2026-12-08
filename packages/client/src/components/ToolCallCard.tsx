@@ -148,25 +148,9 @@ function ToolCallCardBody({
   childToolCalls,
   timestamp,
 }: ToolCallCardProps) {
-  const { t } = useTranslation();
   const running = useToolCallRunning(id);
-  const isTodo = isTodoToolName(name);
   const parsed = useMemo(() => formatInput(input), [input]);
-  const label = getToolLabel(isTodo ? 'TodoWrite' : name, t);
-  const rawSummary = getSummary(isTodo ? 'TodoWrite' : name, parsed, t);
-  // `getSummary` is typed `string | null`, but its `as string` casts are unsafe:
-  // a tool's input field can be a non-string (e.g. a number from an MCP tool), and
-  // that value flows through untouched. Only run ANSI stripping on real strings —
-  // calling `.replace` on a non-string throws and crashes the whole thread view.
-  const summary = useMemo(
-    () => (isString(rawSummary) ? stripAnsi(rawSummary) : rawSummary),
-    [rawSummary],
-  );
-
-  const todos = isTodo ? getTodos(parsed) : null;
-  const filePath = getFilePath(name, parsed);
-  const projectPath = useCurrentProjectPath();
-  const displayPath = filePath ? makeRelativePath(filePath, projectPath) : null;
+  const generic = useGenericCardFields(name, parsed);
   const displayTime = useToolCallTime(timestamp, running);
   const displayOutput = useMemo(
     () => (shouldSuppressDuplicateProviderErrorOutput(name, parsed, output) ? undefined : output),
@@ -209,12 +193,34 @@ function ToolCallCardBody({
       onRespond={onRespond}
       hideLabel={hideLabel}
       displayTime={displayTime}
-      label={label}
-      summary={summary}
-      filePath={filePath}
-      displayPath={displayPath}
-      isTodo={isTodo}
-      todos={todos}
+      label={generic.label}
+      summary={generic.summary}
+      filePath={generic.filePath}
+      displayPath={generic.displayPath}
+      isTodo={generic.isTodo}
+      todos={generic.todos}
     />
   );
+}
+
+/** What the generic card's header shows: the tool's label, its summary and file, its todos. */
+function useGenericCardFields(name: string, parsed: ReturnType<typeof formatInput>) {
+  const { t } = useTranslation();
+  const isTodo = isTodoToolName(name);
+  const label = getToolLabel(isTodo ? 'TodoWrite' : name, t);
+  const rawSummary = getSummary(isTodo ? 'TodoWrite' : name, parsed, t);
+  // `getSummary` is typed `string | null`, but its `as string` casts are unsafe:
+  // a tool's input field can be a non-string (e.g. a number from an MCP tool), and
+  // that value flows through untouched. Only run ANSI stripping on real strings —
+  // calling `.replace` on a non-string throws and crashes the whole thread view.
+  const summary = useMemo(
+    () => (isString(rawSummary) ? stripAnsi(rawSummary) : rawSummary),
+    [rawSummary],
+  );
+
+  const todos = isTodo ? getTodos(parsed) : null;
+  const filePath = getFilePath(name, parsed);
+  const projectPath = useCurrentProjectPath();
+  const displayPath = filePath ? makeRelativePath(filePath, projectPath) : null;
+  return { label, summary, filePath, displayPath, isTodo, todos };
 }

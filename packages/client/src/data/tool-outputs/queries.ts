@@ -11,7 +11,7 @@ import { unwrapResult } from '../query-client';
  */
 
 /** How long a whole output stays cached after the last card showing it unmounts. */
-export const TOOL_OUTPUT_GC_MS = 60_000;
+const TOOL_OUTPUT_GC_MS = 60_000;
 
 export function toolCallOutputQuery(threadId: string, toolCallId: string) {
   return {

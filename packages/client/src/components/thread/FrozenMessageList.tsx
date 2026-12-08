@@ -12,7 +12,7 @@ import {
 } from 'react';
 
 import { useStableCallback } from '@/hooks/use-stable-callback';
-import { isUserCardMessage } from '@/lib/render-items';
+import { isUserCardMessage, type RenderItem } from '@/lib/render-items';
 
 import {
   createNearObserver,
@@ -254,7 +254,7 @@ function renderWindowedSections(
     const sectionEnd = section.start + section.rows.length - 1;
     lastIndex = sectionEnd;
     const first = cursor;
-    while (cursor < indexes.length && indexes[cursor] <= sectionEnd) cursor++;
+    cursor = endOfSectionIndexes(indexes, cursor, sectionEnd);
     if (cursor === first) {
       if (skippedFrom === -1) skippedFrom = section.start;
       continue;
@@ -263,19 +263,40 @@ function renderWindowedSections(
       out.push(spacer(skippedFrom, section.start - 1));
       skippedFrom = -1;
     }
-    const children: ReactNode[] = [];
-    let next = section.start;
-    for (let at = first; at < cursor; at++) {
-      const index = indexes[at];
-      if (index > next) children.push(spacer(next, index - 1));
-      children.push(renderRow(section.rows[index - section.start], index));
-      next = index + 1;
-    }
-    if (next <= sectionEnd) children.push(spacer(next, sectionEnd));
-    out.push(renderSection(section, children));
+    const mounted = indexes.slice(first, cursor);
+    out.push(renderSection(section, renderSectionRows(section, mounted, spacer, renderRow)));
   }
   if (skippedFrom !== -1) out.push(spacer(skippedFrom, lastIndex));
   return out;
+}
+
+/**
+ * Where the mounted indexes of a section end: the position after the last of
+ * `indexes`, from `cursor` on, that is at most `sectionEnd`.
+ */
+function endOfSectionIndexes(indexes: readonly number[], cursor: number, sectionEnd: number) {
+  let end = cursor;
+  while (end < indexes.length && indexes[end] <= sectionEnd) end++;
+  return end;
+}
+
+/** A section's mounted rows, with one spacer for each run of its unmounted rows. */
+function renderSectionRows(
+  section: RowSection,
+  mounted: readonly number[],
+  spacer: (from: number, to: number) => ReactNode,
+  renderRow: (row: VirtualRow, index: number) => ReactNode,
+): ReactNode[] {
+  const children: ReactNode[] = [];
+  let next = section.start;
+  for (const index of mounted) {
+    if (index > next) children.push(spacer(next, index - 1));
+    children.push(renderRow(section.rows[index - section.start], index));
+    next = index + 1;
+  }
+  const sectionEnd = section.start + section.rows.length - 1;
+  if (next <= sectionEnd) children.push(spacer(next, sectionEnd));
+  return children;
 }
 
 /**
@@ -404,6 +425,220 @@ function useFrozenListScroll({
 }
 
 /**
+ * Groups rows into sections, each starting at a user message. The sticky
+ * header (§6.7) lives INSIDE its section container, so it is bounded by that
+ * section: when the section scrolls out the header goes with it and the next
+ * section's header takes the top. A flat list of sibling stickies instead
+ * piles every header at top:0 (they share one containing block) — the stacking
+ * bug. Rows before the first user message form a headerless leading section.
+ */
+function buildRowSections(virtualRows: VirtualRow[]): RowSection[] {
+  const out: RowSection[] = [];
+  let current: RowSection | null = null;
+  for (const [index, row] of virtualRows.entries()) {
+    if (isUserRow(row) || current === null) {
+      current = { key: row.key, start: index, rows: [row] };
+      out.push(current);
+    } else {
+      current.rows.push(row);
+    }
+  }
+  return out;
+}
+
+/** The index of each row's section start, by row index. */
+function buildSectionStarts(sections: RowSection[], rowCount: number): Int32Array {
+  const starts = new Int32Array(rowCount);
+  for (const section of sections) {
+    starts.fill(section.start, section.start, section.start + section.rows.length);
+  }
+  return starts;
+}
+
+/** The list's rows, their sections, and the lookups from keys and items to rows. */
+function useFrozenRowModel({
+  messages,
+  threadEvents,
+  compactionEvents,
+  threadStatus,
+  threadId,
+  sessionChanges,
+}: Pick<
+  MemoizedMessageListProps,
+  'messages' | 'threadEvents' | 'compactionEvents' | 'threadStatus' | 'threadId' | 'sessionChanges'
+>) {
+  const groupedItems = useGroupedRenderItems(
+    messages,
+    threadEvents,
+    compactionEvents,
+    threadStatus,
+    threadId,
+  );
+  const virtualRows = useMemo(
+    () => buildVirtualRows(groupedItems, sessionChanges),
+    [groupedItems, sessionChanges],
+  );
+  const sections = useMemo(() => buildRowSections(virtualRows), [virtualRows]);
+  const rowKeys = useMemo(() => virtualRows.map((row) => row.key), [virtualRows]);
+  const rowIndexByKey = useMemo(() => buildRowKeyIndexMap(virtualRows), [virtualRows]);
+  const itemIndexMap = useMemo(
+    () => buildItemIndexMap(groupedItems, virtualRows),
+    [groupedItems, virtualRows],
+  );
+  // Stable: the maps are rebuilt on every streamed chunk, and a new function
+  // here would re-render every mounted row through the jump callbacks.
+  const rowIndexOfItem = useStableCallback(
+    (id: string) => itemIndexMap.get(id) ?? rowIndexByKey.get(id),
+  );
+  const sectionStarts = useMemo(
+    () => buildSectionStarts(sections, virtualRows.length),
+    [sections, virtualRows.length],
+  );
+  return {
+    groupedItems,
+    virtualRows,
+    sections,
+    rowKeys,
+    rowIndexByKey,
+    rowIndexOfItem,
+    sectionStarts,
+  };
+}
+
+/**
+ * The rows' height estimates. An estimate only seeds the height of a row the
+ * browser skips while offscreen. Where that is off (the grid) nothing reads it,
+ * so the texts are neither prepared nor measured.
+ */
+function useFrozenRowEstimates(
+  groupedItems: RenderItem[],
+  containerRef: RefObject<HTMLDivElement | null>,
+) {
+  const { fontConfig } = useListFontConfig();
+  const containerWidth = useContainerWidth(containerRef);
+  const usesEstimates = useContext(OffscreenRowSkippingContext);
+  usePretextWarmup(groupedItems, fontConfig, undefined, usesEstimates);
+  // An estimate only seeds a row's height until the browser has rendered it
+  // (`contain-intrinsic-size: auto` then remembers the real one), so it is
+  // computed once per row content and layout, not on every render.
+  const estimateCache = useMemo(() => createRowEstimateCache(), []);
+  const layoutKey = `${fontConfig.proseFont}:${fontConfig.proseLineHeight}:${fontConfig.codeLineHeight}:${containerWidth}`;
+  const estimateOf = (row: VirtualRow) =>
+    Math.round(estimateCache.estimate(row, containerWidth, fontConfig, layoutKey));
+  return { usesEstimates, estimateOf };
+}
+
+/** The value of `FrozenViewerContext`: the scroll root and its shared near-observer. */
+function useFrozenViewerValue(scrollRef: MemoizedMessageListProps['scrollRef']) {
+  // Created on the first message that asks, in an effect: the scroll viewport
+  // element exists by then, and a ref is not read during render.
+  const nearObserverRef = useRef<ObserveNear | null>(null);
+  const observeNear = useCallback<ObserveNear>(
+    (el, onChange) => {
+      if (!nearObserverRef.current) {
+        nearObserverRef.current = createNearObserver(() => scrollRef.current);
+      }
+      return nearObserverRef.current(el, onChange);
+    },
+    [scrollRef],
+  );
+  return useMemo(() => ({ scrollRootRef: scrollRef, observeNear }), [scrollRef, observeNear]);
+}
+
+/** The list's imperative handle, the same contract as the virtual list's. */
+function useFrozenListHandle(
+  ref: MemoizedMessageListProps['ref'],
+  scrollRef: MemoizedMessageListProps['scrollRef'],
+  scroll: ReturnType<typeof useFrozenListScroll>,
+  rowIndexOfItem: (id: string) => number | undefined,
+) {
+  const {
+    captureScrollAnchor,
+    restoreScrollAnchor,
+    captureVisibleAnchor,
+    scrollToRowByAttr,
+    jumpWhenMounted,
+  } = scroll;
+  useImperativeHandle(
+    ref,
+    () => ({
+      expandToItem: (id: string) => {
+        jumpWhenMounted(
+          () =>
+            scrollToRowByAttr('data-item-key', id) || scrollToRowByAttr('data-virtual-row-key', id),
+          rowIndexOfItem(id),
+        );
+      },
+      hasHiddenItems: () => (scrollRef.current?.scrollTop ?? 0) > 0,
+      captureScrollAnchor,
+      restoreScrollAnchor,
+      captureVisibleAnchor,
+    }),
+    [
+      captureScrollAnchor,
+      restoreScrollAnchor,
+      captureVisibleAnchor,
+      scrollToRowByAttr,
+      jumpWhenMounted,
+      rowIndexOfItem,
+      scrollRef,
+    ],
+  );
+}
+
+/**
+ * A restored long-thread window can sit before the newest user prompt. Keep
+ * that prompt in a separate sticky card until its real row arrives through
+ * newer-message pagination; otherwise frozen mode loses the user's current
+ * question entirely.
+ */
+function useDetachedLastUserItem(lastUserMessage: any, messages: any[]) {
+  return useMemo(() => {
+    if (
+      !lastUserMessage ||
+      !isUserCardMessage(lastUserMessage) ||
+      messages.some((message) => message.id === lastUserMessage.id)
+    ) {
+      return null;
+    }
+    return { type: 'message' as const, msg: lastUserMessage };
+  }, [lastUserMessage, messages]);
+}
+
+type DetachedLastUserCardProps = Pick<
+  VirtualRowContentProps,
+  | 'onOpenLightbox'
+  | 'onFork'
+  | 'onRewind'
+  | 'onForkAndRewind'
+  | 'forkingMessageId'
+  | 'rewindDisabled'
+  | 'rewindDisabledReason'
+  | 'scrollToUserMessagePosition'
+> & {
+  item: { type: 'message'; msg: any };
+  /** Rows are skipped offscreen: the sticky card then owns a paint layer. */
+  usesEstimates: boolean;
+};
+
+/** The newest user prompt, kept stuck at the top while its row is not loaded. */
+function DetachedLastUserCard({ item, usesEstimates, ...renderer }: DetachedLastUserCardProps) {
+  return (
+    <div
+      data-testid="frozen-last-user-context"
+      data-section-msg-id={item.msg.id}
+      className={
+        usesEstimates
+          ? 'bg-background sticky top-0 z-30 [transform:translateZ(0)] [overflow-anchor:auto]'
+          : 'bg-background sticky top-0 z-30 [overflow-anchor:auto]'
+      }
+    >
+      <UserMessageRenderer item={item} {...renderer} />
+    </div>
+  );
+}
+
+/**
  * Frozen viewer — the in-flow list renderer of every thread.
  *
  * Unlike `MemoizedMessageList` (absolute-positioned TanStack Virtual rows +
@@ -431,181 +666,35 @@ function useFrozenListScroll({
  */
 export const FrozenMessageList = memo(function FrozenMessageList({
   ref,
-  messages,
-  lastUserMessage,
-  threadEvents,
-  compactionEvents,
-  threadId,
-  threadStatus,
-  snapshotMap,
-  onSend,
-  onOpenLightbox,
-  onToolRespond,
-  onFork,
-  onRewind,
-  onForkAndRewind,
-  forkingMessageId,
-  rewindDisabled,
-  rewindDisabledReason,
-  scrollRef,
-  sessionChanges,
-  changeSummaryRunning,
-  onSessionReverted,
+  ...props
 }: MemoizedMessageListProps) {
-  const { fontConfig } = useListFontConfig();
-
-  const isWaiting = threadStatus === 'waiting';
-  const pendingToolCalls = usePendingToolCallIds(messages, threadStatus);
-
-  const groupedItems = useGroupedRenderItems(
-    messages,
-    threadEvents,
-    compactionEvents,
-    threadStatus,
-    threadId,
-  );
-  const virtualRows = useMemo(
-    () => buildVirtualRows(groupedItems, sessionChanges),
-    [groupedItems, sessionChanges],
-  );
+  const { scrollRef } = props;
+  const pendingToolCalls = usePendingToolCallIds(props.messages, props.threadStatus);
+  const model = useFrozenRowModel(props);
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const containerWidth = useContainerWidth(containerRef);
-  // A row's estimate only seeds the height of a row the browser skips while
-  // offscreen. Where that is off (the grid) nothing reads it, so the texts are
-  // neither prepared nor measured.
-  const usesEstimates = useContext(OffscreenRowSkippingContext);
-  usePretextWarmup(groupedItems, fontConfig, undefined, usesEstimates);
-  // An estimate only seeds a row's height until the browser has rendered it
-  // (`contain-intrinsic-size: auto` then remembers the real one), so it is
-  // computed once per row content and layout, not on every render.
-  const estimateCache = useMemo(() => createRowEstimateCache(), []);
-  const layoutKey = `${fontConfig.proseFont}:${fontConfig.proseLineHeight}:${fontConfig.codeLineHeight}:${containerWidth}`;
-
-  // Group rows into sections, each starting at a user message. The sticky
-  // header (§6.7) lives INSIDE its section container, so it is bounded by that
-  // section: when the section scrolls out the header goes with it and the next
-  // section's header takes the top. A flat list of sibling stickies instead
-  // piles every header at top:0 (they share one containing block) — the stacking
-  // bug. Rows before the first user message form a headerless leading section.
-  const sections = useMemo(() => {
-    const out: RowSection[] = [];
-    let current: RowSection | null = null;
-    for (const [index, row] of virtualRows.entries()) {
-      if (isUserRow(row) || current === null) {
-        current = { key: row.key, start: index, rows: [row] };
-        out.push(current);
-      } else {
-        current.rows.push(row);
-      }
-    }
-    return out;
-  }, [virtualRows]);
-
-  const rowKeys = useMemo(() => virtualRows.map((row) => row.key), [virtualRows]);
-  const rowIndexByKey = useMemo(() => buildRowKeyIndexMap(virtualRows), [virtualRows]);
-  const itemIndexMap = useMemo(
-    () => buildItemIndexMap(groupedItems, virtualRows),
-    [groupedItems, virtualRows],
-  );
-  // Stable: the maps are rebuilt on every streamed chunk, and a new function
-  // here would re-render every mounted row through the jump callbacks.
-  const rowIndexOfItem = useStableCallback(
-    (id: string) => itemIndexMap.get(id) ?? rowIndexByKey.get(id),
-  );
-  const sectionStarts = useMemo(() => {
-    const starts = new Int32Array(virtualRows.length);
-    for (const section of sections) {
-      starts.fill(section.start, section.start, section.start + section.rows.length);
-    }
-    return starts;
-  }, [sections, virtualRows.length]);
+  const { usesEstimates, estimateOf } = useFrozenRowEstimates(model.groupedItems, containerRef);
   const virtualWindow = useVirtualWindow({
-    rowKeys,
-    indexByKey: rowIndexByKey,
+    rowKeys: model.rowKeys,
+    indexByKey: model.rowIndexByKey,
     estimateRowHeight: (index) =>
-      usesEstimates
-        ? Math.round(
-            estimateCache.estimate(virtualRows[index], containerWidth, fontConfig, layoutKey),
-          )
-        : UNMEASURED_ROW_HEIGHT_PX,
-    sectionStartOf: (index) => sectionStarts[index] ?? index,
+      usesEstimates ? estimateOf(model.virtualRows[index]) : UNMEASURED_ROW_HEIGHT_PX,
+    sectionStartOf: (index) => model.sectionStarts[index] ?? index,
     scrollRef,
     containerRef,
   });
 
-  const {
-    captureScrollAnchor,
-    restoreScrollAnchor,
-    captureVisibleAnchor,
-    scrollToRowByAttr,
-    jumpWhenMounted,
-    scrollToUserMessagePosition,
-  } = useFrozenListScroll({
+  const scroll = useFrozenListScroll({
     scrollRef,
     containerRef,
     virtualWindow,
-    rowIndexByKey,
-    rowIndexOfItem,
+    rowIndexByKey: model.rowIndexByKey,
+    rowIndexOfItem: model.rowIndexOfItem,
   });
+  useFrozenListHandle(ref, scrollRef, scroll, model.rowIndexOfItem);
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      expandToItem: (id: string) => {
-        jumpWhenMounted(
-          () =>
-            scrollToRowByAttr('data-item-key', id) || scrollToRowByAttr('data-virtual-row-key', id),
-          rowIndexOfItem(id),
-        );
-      },
-      hasHiddenItems: () => (scrollRef.current?.scrollTop ?? 0) > 0,
-      captureScrollAnchor,
-      restoreScrollAnchor,
-      captureVisibleAnchor,
-    }),
-    [
-      captureScrollAnchor,
-      restoreScrollAnchor,
-      captureVisibleAnchor,
-      scrollToRowByAttr,
-      jumpWhenMounted,
-      rowIndexOfItem,
-      scrollRef,
-    ],
-  );
-
-  // Created on the first message that asks, in an effect: the scroll viewport
-  // element exists by then, and a ref is not read during render.
-  const nearObserverRef = useRef<ObserveNear | null>(null);
-  const observeNear = useCallback<ObserveNear>(
-    (el, onChange) => {
-      if (!nearObserverRef.current) {
-        nearObserverRef.current = createNearObserver(() => scrollRef.current);
-      }
-      return nearObserverRef.current(el, onChange);
-    },
-    [scrollRef],
-  );
-  const frozenCtxValue = useMemo(
-    () => ({ scrollRootRef: scrollRef, observeNear }),
-    [scrollRef, observeNear],
-  );
-
-  // A restored long-thread window can sit before the newest user prompt. Keep
-  // that prompt in a separate sticky card until its real row arrives through
-  // newer-message pagination; otherwise frozen mode loses the user's current
-  // question entirely.
-  const detachedLastUserItem = useMemo(() => {
-    if (
-      !lastUserMessage ||
-      !isUserCardMessage(lastUserMessage) ||
-      messages.some((message) => message.id === lastUserMessage.id)
-    ) {
-      return null;
-    }
-    return { type: 'message' as const, msg: lastUserMessage };
-  }, [lastUserMessage, messages]);
+  const frozenCtxValue = useFrozenViewerValue(scrollRef);
+  const detachedLastUserItem = useDetachedLastUserItem(props.lastUserMessage, props.messages);
 
   const renderRow = (row: VirtualRow, index: number) => (
     <FrozenRow
@@ -613,26 +702,22 @@ export const FrozenMessageList = memo(function FrozenMessageList({
       row={row}
       index={index}
       measureRef={virtualWindow.measureElement}
-      estimate={
-        usesEstimates
-          ? Math.round(estimateCache.estimate(row, containerWidth, fontConfig, layoutKey))
-          : 0
-      }
-      threadId={threadId}
-      changeSummaryRunning={changeSummaryRunning}
-      onSessionReverted={onSessionReverted}
-      snapshotMap={snapshotMap}
-      isWaiting={isWaiting}
-      onSend={onSend}
-      onToolRespond={onToolRespond}
-      onOpenLightbox={onOpenLightbox}
-      onFork={onFork}
-      onRewind={onRewind}
-      onForkAndRewind={onForkAndRewind}
-      forkingMessageId={forkingMessageId}
-      rewindDisabled={rewindDisabled}
-      rewindDisabledReason={rewindDisabledReason}
-      scrollToUserMessagePosition={scrollToUserMessagePosition}
+      estimate={usesEstimates ? estimateOf(row) : 0}
+      threadId={props.threadId}
+      changeSummaryRunning={props.changeSummaryRunning}
+      onSessionReverted={props.onSessionReverted}
+      snapshotMap={props.snapshotMap}
+      isWaiting={props.threadStatus === 'waiting'}
+      onSend={props.onSend}
+      onToolRespond={props.onToolRespond}
+      onOpenLightbox={props.onOpenLightbox}
+      onFork={props.onFork}
+      onRewind={props.onRewind}
+      onForkAndRewind={props.onForkAndRewind}
+      forkingMessageId={props.forkingMessageId}
+      rewindDisabled={props.rewindDisabled}
+      rewindDisabledReason={props.rewindDisabledReason}
+      scrollToUserMessagePosition={scroll.scrollToUserMessagePosition}
     />
   );
 
@@ -646,29 +731,20 @@ export const FrozenMessageList = memo(function FrozenMessageList({
           className="flex flex-col gap-4"
         >
           {detachedLastUserItem ? (
-            <div
-              data-testid="frozen-last-user-context"
-              data-section-msg-id={detachedLastUserItem.msg.id}
-              className={
-                usesEstimates
-                  ? 'bg-background sticky top-0 z-30 [transform:translateZ(0)] [overflow-anchor:auto]'
-                  : 'bg-background sticky top-0 z-30 [overflow-anchor:auto]'
-              }
-            >
-              <UserMessageRenderer
-                item={detachedLastUserItem}
-                onOpenLightbox={onOpenLightbox}
-                onFork={onFork}
-                onRewind={onRewind}
-                onForkAndRewind={onForkAndRewind}
-                forkingMessageId={forkingMessageId}
-                rewindDisabled={rewindDisabled}
-                rewindDisabledReason={rewindDisabledReason}
-                scrollToUserMessagePosition={scrollToUserMessagePosition}
-              />
-            </div>
+            <DetachedLastUserCard
+              item={detachedLastUserItem}
+              usesEstimates={usesEstimates}
+              onOpenLightbox={props.onOpenLightbox}
+              onFork={props.onFork}
+              onRewind={props.onRewind}
+              onForkAndRewind={props.onForkAndRewind}
+              forkingMessageId={props.forkingMessageId}
+              rewindDisabled={props.rewindDisabled}
+              rewindDisabledReason={props.rewindDisabledReason}
+              scrollToUserMessagePosition={scroll.scrollToUserMessagePosition}
+            />
           ) : null}
-          {renderWindowedSections(virtualWindow, sections, renderRow)}
+          {renderWindowedSections(virtualWindow, model.sections, renderRow)}
         </div>
       </PendingToolCallsContext.Provider>
     </FrozenViewerContext.Provider>

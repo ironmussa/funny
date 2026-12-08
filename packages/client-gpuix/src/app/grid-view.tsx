@@ -15,14 +15,13 @@ import { memo, useCallback, useEffect } from 'react';
 import type { NativeApplicationServices } from '../application';
 import { sidebarThreadStatus } from '../sidebar-model';
 import type { NativeThreadGridState } from '../thread-grid-state';
-import { selectProjectName, selectThreadRecord, selectThreadRun } from '../thread-render-selectors';
 import { threadDisplayTitle } from '../thread-title';
 import { selectSelectedThreadId, useNativeColors, useStoreValue } from './hooks';
 import { ThreadControls } from './thread-controls';
-import { SelectedThreadContent } from './thread-view';
+import { SelectedThreadContent, useThreadHeaderRecord } from './thread-view';
 
 /** A column never gets narrower than this; past it the grid scrolls sideways. */
-export const NATIVE_GRID_COLUMN_MIN_WIDTH = 420;
+const NATIVE_GRID_COLUMN_MIN_WIDTH = 420;
 
 const selectGridColumns = (state: NativeThreadGridState) => state.columns;
 
@@ -36,21 +35,7 @@ const GridColumnHeader = memo(function GridColumnHeader({
   threadId: string;
 }) {
   const colors = useNativeColors();
-  const thread = useStoreValue(
-    application.navigationState,
-    useCallback((navigation) => selectThreadRecord(navigation, threadId), [threadId]),
-  );
-  const projectName = useStoreValue(
-    application.navigationState,
-    useCallback(
-      (navigation) => selectProjectName(navigation, thread?.projectId),
-      [thread?.projectId],
-    ),
-  );
-  const run = useStoreValue(
-    application.workspaceState,
-    useCallback((workspace) => selectThreadRun(workspace, threadId), [threadId]),
-  );
+  const { thread, projectName, run } = useThreadHeaderRecord(application, threadId);
   const status = run?.status ?? thread?.status ?? 'idle';
   const place = thread?.projectId ? (projectName ?? 'Project') : 'Scratch';
   return (

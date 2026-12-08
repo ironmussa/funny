@@ -25,21 +25,8 @@ import {
 import { ThreadControls } from './thread-controls';
 import { ThreadTranscript } from './thread-transcript';
 
-export const SelectedThreadHeader = memo(function SelectedThreadHeader({
-  application,
-  diagnostics,
-  onResetFrameStats,
-  onToggleRichContent,
-  richContent,
-  threadId,
-}: {
-  application: NativeApplicationServices;
-  diagnostics: boolean;
-  onResetFrameStats?: () => void;
-  onToggleRichContent(): void;
-  richContent: boolean;
-  threadId: string;
-}) {
+/** What a thread's header shows: its record, its project's name and its run. */
+export function useThreadHeaderRecord(application: NativeApplicationServices, threadId: string) {
   const thread = useStoreValue(
     application.navigationState,
     useCallback((navigation) => selectThreadRecord(navigation, threadId), [threadId]),
@@ -55,6 +42,25 @@ export const SelectedThreadHeader = memo(function SelectedThreadHeader({
     application.workspaceState,
     useCallback((workspace) => selectThreadRun(workspace, threadId), [threadId]),
   );
+  return { thread, projectName, run };
+}
+
+export const SelectedThreadHeader = memo(function SelectedThreadHeader({
+  application,
+  diagnostics,
+  onResetFrameStats,
+  onToggleRichContent,
+  richContent,
+  threadId,
+}: {
+  application: NativeApplicationServices;
+  diagnostics: boolean;
+  onResetFrameStats?: () => void;
+  onToggleRichContent(): void;
+  richContent: boolean;
+  threadId: string;
+}) {
+  const { thread, projectName, run } = useThreadHeaderRecord(application, threadId);
   const realtime = useRealtimeState(application);
   return (
     <ThreadHeader
@@ -120,38 +126,8 @@ export const SelectedThreadContent = memo(function SelectedThreadContent({
   );
   return (
     <>
-      {realtime.phase === 'disconnected' || realtime.phase === 'error' ? (
-        <ConversationRow style={{ paddingLeft: 16, paddingRight: 16 }}>
-          <StatusCard
-            title="Connection interrupted"
-            detail={realtime.error ?? 'Reconnecting…'}
-            status="disconnected"
-            tone="danger"
-          />
-        </ConversationRow>
-      ) : null}
-      {data?.error ? (
-        <ConversationRow style={{ paddingLeft: 16, paddingRight: 16 }}>
-          <StatusCard title="Unable to load thread" detail={data.error} tone="danger">
-            <NativeButton
-              size="small"
-              onPress={() => {
-                void application.data.loadThread(threadId);
-              }}
-            >
-              <text>Retry</text>
-            </NativeButton>
-          </StatusCard>
-        </ConversationRow>
-      ) : data?.loading && data.messageIds.length === 0 ? (
-        <ConversationRow>
-          <StatusCard title="Loading thread…" status="pending" />
-        </ConversationRow>
-      ) : !data || data.messageIds.length === 0 ? (
-        <ConversationRow>
-          <StatusCard title="This thread has no messages" detail="Send a message to begin." />
-        </ConversationRow>
-      ) : (
+      <ConnectionInterruptedRow realtime={realtime} />
+      {data && data.messageIds.length > 0 && !data.error ? (
         <ThreadTranscript
           key={threadId}
           application={application}
@@ -162,10 +138,67 @@ export const SelectedThreadContent = memo(function SelectedThreadContent({
           scrollbarTestId={scrollbarTestId}
           threadId={threadId}
         />
+      ) : (
+        <ThreadContentPlaceholder application={application} data={data} threadId={threadId} />
       )}
     </>
   );
 });
+
+/** A card above the conversation while the realtime connection is down. */
+function ConnectionInterruptedRow({ realtime }: { realtime: ReturnType<typeof useRealtimeState> }) {
+  if (realtime.phase !== 'disconnected' && realtime.phase !== 'error') return null;
+  return (
+    <ConversationRow style={{ paddingLeft: 16, paddingRight: 16 }}>
+      <StatusCard
+        title="Connection interrupted"
+        detail={realtime.error ?? 'Reconnecting…'}
+        status="disconnected"
+        tone="danger"
+      />
+    </ConversationRow>
+  );
+}
+
+/** What stands in for a transcript: a load error, the loading card, or an empty thread. */
+function ThreadContentPlaceholder({
+  application,
+  data,
+  threadId,
+}: {
+  application: NativeApplicationServices;
+  data: ReturnType<typeof selectThreadWorkspaceData>;
+  threadId: string;
+}) {
+  if (data?.error) {
+    return (
+      <ConversationRow style={{ paddingLeft: 16, paddingRight: 16 }}>
+        <StatusCard title="Unable to load thread" detail={data.error} tone="danger">
+          <NativeButton
+            size="small"
+            onPress={() => {
+              void application.data.loadThread(threadId);
+            }}
+          >
+            <text>Retry</text>
+          </NativeButton>
+        </StatusCard>
+      </ConversationRow>
+    );
+  }
+  if (data?.loading) {
+    return (
+      <ConversationRow>
+        <StatusCard title="Loading thread…" status="pending" />
+      </ConversationRow>
+    );
+  }
+  return (
+    <ConversationRow>
+      <StatusCard title="This thread has no messages" detail="Send a message to begin." />
+    </ConversationRow>
+  );
+}
 
 const SelectedThreadView = memo(function SelectedThreadView({
   application,

@@ -6,7 +6,7 @@ import type { FileSymbols } from '@funny/core/symbols';
 import { createConcurrencyLimiter } from '@funny/shared/async';
 
 import { log } from '../lib/logger.js';
-import { resolveGitFiles } from '../utils/git-files.js';
+import { invalidateGitFilesCache, resolveGitFiles } from '../utils/git-files.js';
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -192,6 +192,8 @@ export function isIndexing(projectPath: string): boolean {
  * detached index, which is then garbage.
  */
 export function forgetProjectIndex(projectPath: string): boolean {
+  // The path's file listing goes with it: nothing will list it again.
+  invalidateGitFilesCache(projectPath);
   return projectIndexes.delete(projectPath);
 }
 
@@ -218,6 +220,7 @@ function evictLeastRecentlyUsed(): void {
     if (projectIndexes.size <= MAX_PROJECT_INDEXES) return;
     if (index.indexing) continue;
     projectIndexes.delete(path);
+    invalidateGitFilesCache(path);
     log.info('Evicted symbol index', { namespace: 'symbol-index', projectPath: path });
   }
 }

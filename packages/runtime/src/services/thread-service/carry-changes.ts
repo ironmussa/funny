@@ -20,7 +20,7 @@ import { mkdir, copyFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { gitRead, gitWrite } from '@funny/core/git';
+import { gitRead, gitWrite, LARGE_OUTPUT_BYTES } from '@funny/core/git';
 import { toolCallFilePath } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 
@@ -99,6 +99,8 @@ async function applyPatch(projectPath: string, worktreePath: string, paths: stri
   const diff = await gitRead(['diff', '--binary', '--', ...paths], {
     cwd: projectPath,
     reject: false,
+    // A binary patch can be far larger than the default output cap.
+    maxOutputBytes: LARGE_OUTPUT_BYTES,
   });
   if (diff.exitCode !== 0) return `git diff failed: ${diff.stderr.trim()}`;
   if (!diff.stdout.trim()) return null;

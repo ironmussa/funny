@@ -18,10 +18,27 @@ interface Result {
   needsRecovery: boolean;
 }
 
+/** Why an auto-resumed thread is restarted from its stored history. */
+export const INTERRUPTED_BEFORE_SESSION = 'interrupted-before-session';
+
 /**
- * If the thread needs context recovery (post-merge or model/provider
- * change), prepend the rebuilt context to the prompt and clear the session
- * id so the orchestrator starts a fresh agent run.
+ * The recovery reason to set before the runner auto-resumes a thread its
+ * restart interrupted. A thread with no session id was interrupted before its
+ * agent reported one: resuming it with `continue` alone would start a fresh
+ * agent that never saw the user's request, so its history is rebuilt instead.
+ * A thread that already has a session or a recovery reason needs nothing.
+ */
+export function autoResumeRecoveryReason(
+  thread: { sessionId?: string | null; contextRecoveryReason?: string | null } | null | undefined,
+): string | null {
+  if (!thread || thread.sessionId || thread.contextRecoveryReason) return null;
+  return INTERRUPTED_BEFORE_SESSION;
+}
+
+/**
+ * Prepend the rebuilt context to the prompt and clear the session id, so the
+ * orchestrator starts a fresh agent run, when the thread needs context
+ * recovery (post-merge, model/provider change, or an interrupted start).
  *
  * Pulled out of agent-lifecycle so the parent doesn't import
  * thread-context-builder directly.

@@ -8,7 +8,7 @@ import { badRequest, processError, type DomainError } from '@funny/shared/errors
 import { errAsync, ResultAsync } from 'neverthrow';
 
 import { getNativeGit } from './native.js';
-import { gitRead } from './process.js';
+import { gitRead, LARGE_OUTPUT_BYTES } from './process.js';
 import { enrichRebaseEventsWithCommitPairs } from './rebase-commit-pairs.js';
 import { isSafeGitRefArg, withSafeGitRef } from './ref-guard.js';
 
@@ -913,9 +913,11 @@ export function getCommitFileDiff(
     const cliArgs = ['diff-tree', '-p', '--no-commit-id', '--end-of-options', hash];
     const diff = native
       ? native.getCommitFileDiff(cwd, hash, filePath)
-      : gitRead([...cliArgs, '--', filePath], { cwd, reject: false }).then((r) =>
-          r.exitCode === 0 ? r.stdout : '',
-        );
+      : gitRead([...cliArgs, '--', filePath], {
+          cwd,
+          reject: false,
+          maxOutputBytes: LARGE_OUTPUT_BYTES,
+        }).then((r) => (r.exitCode === 0 ? r.stdout : ''));
     return ResultAsync.fromPromise(diff, (error) => processError(String(error), 1, ''));
   });
 }

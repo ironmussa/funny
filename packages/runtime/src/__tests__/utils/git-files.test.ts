@@ -20,6 +20,8 @@ import { getNativeGit } from '@funny/core/git';
 
 import {
   HEAVY_IGNORED_DIRS,
+  MAX_GIT_FILES_CACHE_ENTRIES,
+  gitFilesCacheSize,
   gitLsFiles,
   invalidateGitFilesCache,
   resolveGitFiles,
@@ -209,5 +211,34 @@ describe('git-files: heavy-dir filtering', () => {
     writeFileSync(join(repo, 'later.ts'), '');
     const tooOld = Date.now() + 60 * 60_000;
     expect(await resolveGitFilesIndexed(repo, { now: tooOld })).toContain('later.ts');
+  });
+});
+
+describe('git-files: listing cache is bounded', () => {
+  const dirs: string[] = [];
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    invalidateGitFilesCache();
+  });
+
+  test('keeps at most MAX_GIT_FILES_CACHE_ENTRIES listings', async () => {
+    invalidateGitFilesCache();
+    for (let i = 0; i < MAX_GIT_FILES_CACHE_ENTRIES + 4; i++) {
+      const dir = mkdtempSync(join(tmpdir(), 'git-files-lru-'));
+      dirs.push(dir);
+      await resolveGitFiles(dir);
+    }
+    expect(gitFilesCacheSize()).toBe(MAX_GIT_FILES_CACHE_ENTRIES);
+  });
+
+  test('invalidating a directory drops its listing', async () => {
+    invalidateGitFilesCache();
+    const dir = mkdtempSync(join(tmpdir(), 'git-files-lru-'));
+    dirs.push(dir);
+    await resolveGitFiles(dir);
+    expect(gitFilesCacheSize()).toBe(1);
+    invalidateGitFilesCache(dir);
+    expect(gitFilesCacheSize()).toBe(0);
   });
 });

@@ -15,6 +15,14 @@ import type {
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
 
+/** Delete the oldest entries (insertion order) until `max` remain. */
+function dropOldest(collection: Map<string, unknown> | Set<string>, max: number): void {
+  for (const key of collection.keys()) {
+    if (collection.size <= max) return;
+    collection.delete(key);
+  }
+}
+
 /**
  * Tracks per-thread DB-mapping state for running agents.
  * Lifecycle fields (activeAgents, manuallyStopped) are now owned
@@ -149,6 +157,15 @@ export class AgentStateTracker {
   static readonly STALE_THREAD_AGE_MS = 60 * 60 * 1000;
   /** Sweep interval (5 minutes). */
   static readonly SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+  /**
+   * Most recent entries kept per thread in each id map (`processedToolUseIds`,
+   * `cliToDbMsgId`, `ownMessageIds`, `toolCallNames`). A long-lived thread adds
+   * one per tool call or message; a resume re-sends only its recent content,
+   * and an id that fell out is still de-duplicated by the DB lookup.
+   */
+  static readonly MAX_IDS_PER_THREAD = 2_000;
+  /** A collection is trimmed back to the cap once it outgrows it by this much. */
+  private static readonly TRIM_AT = Math.floor(AgentStateTracker.MAX_IDS_PER_THREAD * 1.5);
 
   /**
    * Mark a thread as active. Also enforces the hard cap by evicting the
@@ -170,6 +187,8 @@ export class AgentStateTracker {
     let ids = this.ownMessageIds.get(threadId);
     if (!ids) this.ownMessageIds.set(threadId, (ids = new Set()));
     ids.add(messageId);
+    // Forgetting a message only costs a DB duplicate lookup later.
+    if (ids.size > AgentStateTracker.TRIM_AT) dropOldest(ids, AgentStateTracker.MAX_IDS_PER_THREAD);
   }
 
   isOwnMessage(threadId: string, messageId: string): boolean {
@@ -180,6 +199,9 @@ export class AgentStateTracker {
     let names = this.toolCallNames.get(threadId);
     if (!names) this.toolCallNames.set(threadId, (names = new Map()));
     names.set(toolCallId, name);
+    // Called once per tool call, right after it is recorded in
+    // `processedToolUseIds`: a cheap point to keep the thread's maps bounded.
+    this.trimThreadIds(threadId);
   }
 
   toolCallName(threadId: string, toolCallId: string): string | undefined {
@@ -194,6 +216,32 @@ export class AgentStateTracker {
   clearRunState(threadId: string): void {
     this.touch(threadId);
     this.clearRunScopedState(threadId);
+    this.trimThreadIds(threadId);
+  }
+
+  /**
+   * Keep only the most recent `MAX_IDS_PER_THREAD` entries (insertion order)
+   * of each of the thread's id maps, once one has outgrown it.
+   *
+   * `ownMessageIds` promises that every tool call under a listed message is in
+   * `processedToolUseIds`; when tool use ids are dropped that no longer holds,
+   * so the set is emptied too. That only costs a DB duplicate lookup for later
+   * tool calls of those messages, never a duplicate row.
+   */
+  trimThreadIds(threadId: string): void {
+    const max = AgentStateTracker.MAX_IDS_PER_THREAD;
+    const trimAt = AgentStateTracker.TRIM_AT;
+    const seen = this.processedToolUseIds.get(threadId);
+    if (seen && seen.size > trimAt) {
+      dropOldest(seen, max);
+      this.ownMessageIds.get(threadId)?.clear();
+    }
+    const own = this.ownMessageIds.get(threadId);
+    if (own && own.size > trimAt) dropOldest(own, max);
+    const cliMap = this.cliToDbMsgId.get(threadId);
+    if (cliMap && cliMap.size > trimAt) dropOldest(cliMap, max);
+    const names = this.toolCallNames.get(threadId);
+    if (names && names.size > trimAt) dropOldest(names, max);
   }
 
   /** Completely remove all in-memory state for a thread. */

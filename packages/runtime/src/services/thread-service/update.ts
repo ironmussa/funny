@@ -28,6 +28,7 @@ import { getServices } from '../service-registry.js';
 import { isScratchThread } from '../thread-context.js';
 import { threadEventBus } from '../thread-event-bus.js';
 import * as tm from '../thread-manager.js';
+import { forEachThreadMessagePage } from '../thread-message-pages.js';
 import { wsBroker } from '../ws-broker.js';
 import { carryThreadChanges, threadEditedPaths, type LeftFile } from './carry-changes.js';
 import { ThreadServiceError, emitAgentFailed, emitThreadUpdated, slugifyTitle } from './helpers.js';
@@ -706,8 +707,12 @@ async function carryEditedFiles(
   worktreePath: string,
 ) {
   try {
-    const detail = await tm.getThreadWithMessages(threadId);
-    const paths = threadEditedPaths(detail?.messages ?? [], projectPath);
+    // Page through the history: only the edit tools' paths are kept.
+    const edited = new Set<string>();
+    await forEachThreadMessagePage(threadId, (messages) => {
+      for (const file of threadEditedPaths(messages, projectPath)) edited.add(file);
+    });
+    const paths = [...edited].sort();
     const outcome = await carryThreadChanges({
       projectPath,
       worktreePath,

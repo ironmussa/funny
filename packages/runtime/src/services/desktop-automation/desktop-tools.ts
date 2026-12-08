@@ -45,7 +45,14 @@ import {
   statusDataSchema,
 } from './desktop-schemas.js';
 import { desktopStream } from './desktop-stream.js';
-import { describeRef, renderTree, snapshotIdOf, type RefLabel } from './desktop-tree.js';
+import {
+  describeRef,
+  hasHiddenWebContent,
+  renderTree,
+  snapshotIdOf,
+  type DesktopNode,
+  type RefLabel,
+} from './desktop-tree.js';
 import { captureWindowShot } from './desktop-window-shot.js';
 
 const NS = 'desktop-tools';
@@ -485,13 +492,24 @@ export function desktopSnapshot(
         s.refs = rendered.refs;
         s.app = d.app ?? args.app;
         const header = `Snapshot ${s.snapshotId ?? '?'} · ${s.app ?? '?'} · ${JSON.stringify(d.window?.title ?? '')} · ${rendered.refs.size} refs${d.complete === false ? ' · INCOMPLETE (the app was still loading: snapshot again)' : ''}`;
-        const empty =
-          rendered.refs.size === 0
-            ? '\nNo actionable elements. An Electron or Chromium app may need its accessibility turned on (GNOME: toolkit-accessibility; Chrome: --force-renderer-accessibility).'
-            : '';
-        return [text(`${header}\n${rendered.text}${empty}`)];
+        return [text(`${header}\n${rendered.text}${snapshotHint(d.tree, rendered.refs.size)}`)];
       }),
   );
+}
+
+/** What to tell the agent when a snapshot cannot show what it needs. */
+export function snapshotHint(tree: DesktopNode | undefined, refCount: number): string {
+  if (hasHiddenWebContent(tree)) {
+    return (
+      "\nThe page content is not exposed: every web document in this window is empty, so only the browser's own toolbar and tabs have refs (its renderer accessibility is off). " +
+      'Ask the user to open chrome://accessibility (edge://accessibility in Edge) and turn on "Web accessibility", which applies at once without a restart, ' +
+      'or to relaunch the browser with --force-renderer-accessibility. Do not close or relaunch it yourself. For web tasks prefer the funny_browser tools.'
+    );
+  }
+  if (refCount === 0) {
+    return '\nNo actionable elements. An Electron or Chromium app may need its accessibility turned on (GNOME: toolkit-accessibility; Chrome: --force-renderer-accessibility).';
+  }
+  return '';
 }
 
 // ── desktop_act ─────────────────────────────────────────────
@@ -740,11 +758,91 @@ export const screenshotArgs = {
     .describe(
       'Capture only this app’s window (the name desktop_list_apps prints), even when other windows cover it. Without it: the whole screen as it looks.',
     ),
+  windowId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Capture only this window (the windowId desktop_list_windows prints). Use it when the app has several windows or instances: app alone then fails with ambiguous-target.',
+    ),
   pick: z
     .boolean()
     .optional()
     .describe('With app: ask the user to pick the window again (the wrong one was captured).'),
 };
+
+/**
+ * The CLI's answer when several instances of an app match `--app` (Chrome runs
+ * one process per window), with what to do instead. The CLI suggests quitting
+ * the other instances; the agent must not close the user's apps, so it is told
+ * to name one window.
+ */
+export function ambiguousShotError(app: string, error: DesktopToolError): DesktopToolError {
+  if (error.code !== 'ambiguous-target') return error;
+  return {
+    code: error.code,
+    message:
+      `Several windows of ${app} are open, so app alone does not say which to capture. ` +
+      `Call desktop_list_windows with app="${app}" and pass the windowId of the one you want. ` +
+      'Do not close or quit any of them.',
+  };
+}
+
+export type ScreenshotArgs = { app?: string; windowId?: string; pick?: boolean };
+
+/**
+ * How a capture is taken: agent-desktop's own `screenshot` (the whole screen,
+ * one window by id, or on Windows one app by name), or the window picker of
+ * the live stream's helper (an app on Linux / macOS).
+ */
+export type ScreenshotPlan =
+  | { kind: 'cli'; target: string[]; app?: string; label: string; oneWindow: boolean }
+  | { kind: 'picker'; app: string; pick?: boolean }
+  | { kind: 'refused'; error: DesktopToolError };
+
+export function screenshotPlan(
+  args: ScreenshotArgs,
+  platform: NodeJS.Platform = process.platform,
+  sessionType: string | undefined = process.env.XDG_SESSION_TYPE,
+): ScreenshotPlan {
+  if (args.windowId) {
+    // A Wayland compositor hands no window to another app: only the picker does.
+    if (platform === 'linux' && sessionType === 'wayland') {
+      return {
+        kind: 'refused',
+        error: {
+          code: 'unsupported',
+          message:
+            'Wayland captures one window only through the desktop’s picker: pass app (and pick: true to choose again) instead of windowId.',
+        },
+      };
+    }
+    return {
+      kind: 'cli',
+      target: ['--window-id', args.windowId],
+      app: args.app,
+      label: `captured ${args.app ?? `window ${args.windowId}`}`,
+      oneWindow: true,
+    };
+  }
+  if (!args.app) {
+    return { kind: 'cli', target: [], label: 'captured the screen', oneWindow: false };
+  }
+  // Windows: agent-desktop's own `screenshot --app` copies the window's surface
+  // (even behind other windows, without raising it or moving the pointer), as a
+  // PNG. No streaming helper or window picker. It picks the process by name
+  // only, so an app with several instances needs windowId.
+  if (platform === 'win32') {
+    return {
+      kind: 'cli',
+      target: ['--app', args.app],
+      app: args.app,
+      label: `captured ${args.app}`,
+      oneWindow: true,
+    };
+  }
+  return { kind: 'picker', app: args.app, pick: args.pick };
+}
 
 /** The answer of a capture saved at `path`: the picture, and how to show it to the user. */
 function shotContent(
@@ -759,59 +857,52 @@ function shotContent(
   ];
 }
 
-/** The whole screen, as it looks (`agent-desktop screenshot`). */
-function screenShot(ctx: DesktopToolContext, assetsDir: string): ToolResult {
+/**
+ * agent-desktop's own `screenshot`: the whole screen as it looks, or one window
+ * (shown in the panel as well).
+ */
+function cliShot(
+  ctx: DesktopToolContext,
+  assetsDir: string,
+  plan: Extract<ScreenshotPlan, { kind: 'cli' }>,
+): ToolResult {
   const path = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.png`);
-  return run('screenshot', ctx, { label: 'captured the screen', changesScreen: false }, (desktop) =>
-    desktop(['screenshot', path], anyDataSchema, { timeoutMs: 40_000 }).andThen(() => {
-      try {
-        const data = readFileSync(path).toString('base64');
-        return okAsync<DesktopToolContent[], DesktopToolError>(
-          shotContent(path, data, 'image/png'),
-        );
-      } catch (cause) {
-        return errAsync<DesktopToolContent[], DesktopToolError>({
-          code: 'action-failed',
-          message: `The capture was not saved: ${String(cause)}`,
-        });
-      }
-    }),
+  const activity: Activity = {
+    label: plan.label,
+    app: plan.app,
+    changesScreen: false,
+    savedFrame: plan.oneWindow ? path : undefined,
+  };
+  return run('screenshot', ctx, activity, (desktop) =>
+    desktop(['screenshot', ...plan.target, path], anyDataSchema, { timeoutMs: 40_000 })
+      .mapErr((error) => (plan.app ? ambiguousShotError(plan.app, error) : error))
+      .andThen(() => {
+        try {
+          const data = readFileSync(path).toString('base64');
+          return okAsync<DesktopToolContent[], DesktopToolError>(
+            shotContent(path, data, 'image/png'),
+          );
+        } catch (cause) {
+          return errAsync<DesktopToolContent[], DesktopToolError>({
+            code: 'action-failed',
+            message: `The capture was not saved: ${String(cause)}`,
+          });
+        }
+      }),
   );
 }
 
-/** One app's window, shown in the panel as well. */
-function appShot(
+/**
+ * Linux / macOS: one app's window through the live stream's portal/X11 helper
+ * (desktop-window-shot.ts), which hands over a window other apps cannot read,
+ * with a one-time picker.
+ */
+function pickerShot(
   ctx: DesktopToolContext,
   assetsDir: string,
   app: string,
   pick: boolean | undefined,
 ): ToolResult {
-  // Windows: agent-desktop's own `screenshot --app` copies the window's surface
-  // (even behind other windows, without raising it or moving the pointer), as a
-  // PNG. No streaming helper or window picker, so there is nothing to pick.
-  if (process.platform === 'win32') {
-    const path = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.png`);
-    const activity = { label: `captured ${app}`, app, changesScreen: false, savedFrame: path };
-    return run('screenshot', ctx, activity, (desktop) =>
-      desktop(['screenshot', '--app', app, path], anyDataSchema, { timeoutMs: 40_000 }).andThen(
-        () => {
-          try {
-            const data = readFileSync(path).toString('base64');
-            return okAsync<DesktopToolContent[], DesktopToolError>(
-              shotContent(path, data, 'image/png'),
-            );
-          } catch (cause) {
-            return errAsync<DesktopToolContent[], DesktopToolError>({
-              code: 'action-failed',
-              message: `The capture was not saved: ${String(cause)}`,
-            });
-          }
-        },
-      ),
-    );
-  }
-  // Linux / macOS: the live stream's portal/X11 helper (desktop-window-shot.ts),
-  // which hands over a window other apps cannot read, with a one-time picker.
   const outPath = join(assetsDir, `desktop-shot-${ctx.threadId}-${Date.now()}.jpg`);
   const activity = { label: `captured ${app}`, app, changesScreen: false, savedFrame: outPath };
   return run('screenshot', ctx, activity, () =>
@@ -824,14 +915,12 @@ function appShot(
   );
 }
 
-export function desktopScreenshot(
-  ctx: DesktopToolContext,
-  args: { app?: string; pick?: boolean } = {},
-): ToolResult {
+export function desktopScreenshot(ctx: DesktopToolContext, args: ScreenshotArgs = {}): ToolResult {
   if (!ctx.assetsDir) {
     return errAsync({ code: 'desktop-unavailable', message: 'No assets directory for captures.' });
   }
-  return args.app
-    ? appShot(ctx, ctx.assetsDir, args.app, args.pick)
-    : screenShot(ctx, ctx.assetsDir);
+  const plan = screenshotPlan(args);
+  if (plan.kind === 'refused') return errAsync(plan.error);
+  if (plan.kind === 'picker') return pickerShot(ctx, ctx.assetsDir, plan.app, plan.pick);
+  return cliShot(ctx, ctx.assetsDir, plan);
 }

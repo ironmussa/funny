@@ -7,6 +7,13 @@ export type GrpcTerminalReplay =
   | { kind: 'replay'; outputs: GrpcTerminalOutput[]; latestSequence: bigint }
   | { kind: 'gap'; earliestAvailableSequence: bigint; latestSequence: bigint };
 
+/**
+ * Default replay bytes kept per terminal. A reconnect replays what the client
+ * missed; a longer history is restored from the terminal's serialized state,
+ * so more than this is memory held per open terminal for a rare gap.
+ */
+export const DEFAULT_REPLAY_BYTES_PER_TERMINAL = 256 * 1024;
+
 interface TerminalHistory {
   nextSequence: bigint;
   lastInputOrdinal: bigint;
@@ -24,7 +31,7 @@ export class GrpcTerminalReplayStore {
 
   constructor(
     private readonly maxFramesPerTerminal = 1_000,
-    private readonly maxBytesPerTerminal = 1024 * 1024,
+    private readonly maxBytesPerTerminal = DEFAULT_REPLAY_BYTES_PER_TERMINAL,
     private readonly maxFrameBytes = 64 * 1024,
   ) {
     if (!Number.isSafeInteger(maxFramesPerTerminal) || maxFramesPerTerminal <= 0) {

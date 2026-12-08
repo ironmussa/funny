@@ -32,7 +32,14 @@ function nonNegInt(raw: string | undefined, def: number): number {
 /**
  * Read reaper config from the environment.
  * - `FUNNY_AGENT_IDLE_REAP_MS` (default 600000) — non-claude idle window.
- * - `FUNNY_AGENT_IDLE_REAP_MS_CLAUDE` (default 0 = disabled) — claude window.
+ * - `FUNNY_AGENT_IDLE_REAP_MS_CLAUDE` (default 1800000 = 30 min) — claude window.
+ *   Longer than the default window because reaping a claude process discards
+ *   its warm prompt cache; after 30 idle minutes that cache has expired anyway,
+ *   while the CLI and its MCP servers keep hundreds of MB alive (steer-mode
+ *   threads keep their process until stopped). Reaping is non-destructive: the
+ *   next message resumes the persisted session, and a process mid-turn or
+ *   waiting on a permission / question has no `result` yet, so it is never a
+ *   candidate.
  * - `FUNNY_AGENT_IDLE_SWEEP_MS` (default 60000) — sweep interval; `0` disables the reaper.
  * A window of `0` disables reaping for that class.
  */
@@ -40,7 +47,7 @@ export function loadIdleReaperConfig(env: NodeJS.ProcessEnv = process.env): Idle
   return {
     policy: {
       defaultIdleMs: nonNegInt(env.FUNNY_AGENT_IDLE_REAP_MS, 600_000),
-      claudeIdleMs: nonNegInt(env.FUNNY_AGENT_IDLE_REAP_MS_CLAUDE, 0),
+      claudeIdleMs: nonNegInt(env.FUNNY_AGENT_IDLE_REAP_MS_CLAUDE, 1_800_000),
     },
     sweepMs: nonNegInt(env.FUNNY_AGENT_IDLE_SWEEP_MS, 60_000),
   };

@@ -38,6 +38,9 @@ import * as tm from '../thread-manager.js';
 import { forkThread } from './fork.js';
 import { ThreadServiceError } from './helpers.js';
 
+/** Messages read around a rewind anchor: enough to hold it wherever it sits in the window. */
+const ANCHOR_WINDOW = 21;
+
 export interface RewindCodeParams {
   threadId: string;
   messageId: string;
@@ -105,11 +108,16 @@ async function resolveAnchor(params: {
     });
   const cwd = source.worktreePath ?? projectPath;
 
-  const detail = await tm.getThreadWithMessages(params.threadId);
+  // A window centered on the anchor, never the whole history: the server
+  // places it around `messageAnchorId` and says where it starts.
+  const detail = await tm.getThreadWithMessages(params.threadId, ANCHOR_WINDOW, {
+    messageAnchorId: params.messageId,
+  });
   const dbMessages: any[] = detail?.messages ?? [];
-  const anchorIdx = dbMessages.findIndex((m) => m.id === params.messageId);
-  if (anchorIdx < 0) throw new ThreadServiceError('Message not found in thread', 404);
-  const anchor = dbMessages[anchorIdx];
+  const localIdx = dbMessages.findIndex((m) => m.id === params.messageId);
+  if (localIdx < 0) throw new ThreadServiceError('Message not found in thread', 404);
+  const anchor = dbMessages[localIdx];
+  const anchorIdx = (detail?.windowStart ?? 0) + localIdx;
   if (anchor.role !== 'user') {
     throw new ThreadServiceError('Can only rewind to a user message', 400);
   }

@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
-import { GrpcTerminalReplayStore } from '../../services/grpc-terminal-replay-store.js';
+import {
+  DEFAULT_REPLAY_BYTES_PER_TERMINAL,
+  GrpcTerminalReplayStore,
+} from '../../services/grpc-terminal-replay-store.js';
 
 describe('GrpcTerminalReplayStore', () => {
   test('replays ordered output after the last seen sequence within retention', () => {
@@ -41,6 +44,18 @@ describe('GrpcTerminalReplayStore', () => {
       kind: 'gap',
       earliestAvailableSequence: 2n,
       latestSequence: 2n,
+    });
+  });
+
+  test('keeps at most 256 KiB per terminal by default', () => {
+    expect(DEFAULT_REPLAY_BYTES_PER_TERMINAL).toBe(256 * 1024);
+    const store = new GrpcTerminalReplayStore();
+    // 8 frames of 64 KiB = 512 KiB; only the last 4 fit in 256 KiB.
+    for (let i = 0; i < 8; i++) store.append('pty-1', new Uint8Array(64 * 1024));
+    expect(store.replay('pty-1', 0n)).toEqual({
+      kind: 'gap',
+      earliestAvailableSequence: 5n,
+      latestSequence: 8n,
     });
   });
 

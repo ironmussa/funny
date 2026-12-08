@@ -9,7 +9,7 @@
  * patch is applied and committed on the parent thread. Loops until the
  * review passes or the corrector changes nothing.
  */
-import { gitRead, gitWrite } from '@funny/core/git';
+import { gitRead, gitWrite, LARGE_OUTPUT_BYTES } from '@funny/core/git';
 import { definePipeline, node } from '@funny/pipelines';
 
 import { log } from '../../lib/logger.js';
@@ -22,6 +22,9 @@ import { emitWorkflowEvent } from '../workflow-event-helpers.js';
 import { waitForAgentCompletion } from './agent-completion.js';
 import type { GitPipelineContext } from './context.js';
 import { commitPipelineFix, resolveParentCwd } from './node-helpers.js';
+
+/** The newest messages read for an agent thread's final reply, never its whole history. */
+const LAST_REPLY_WINDOW = 20;
 
 async function reviewNode(
   ctx: GitPipelineContext,
@@ -62,7 +65,8 @@ async function reviewNode(
   await waitForAgentCompletion(reviewerThread.id, signal);
 
   // Parse verdict from the last assistant message
-  const reviewerWithMessages = await tm.getThreadWithMessages(reviewerThread.id);
+  // The verdict is the newest assistant message: the last few messages hold it.
+  const reviewerWithMessages = await tm.getThreadWithMessages(reviewerThread.id, LAST_REPLY_WINDOW);
   const lastAssistantMsg = reviewerWithMessages?.messages
     ? [...reviewerWithMessages.messages].reverse().find((m) => m.role === 'assistant')
     : null;
@@ -181,7 +185,11 @@ async function readCorrectorChanges(
 
   // Stage all and generate diff patch
   await gitRead(['add', '-A'], { cwd: correctorCwd, reject: false });
-  const diffResult = await gitRead(['diff', '--cached'], { cwd: correctorCwd, reject: false });
+  const diffResult = await gitRead(['diff', '--cached'], {
+    cwd: correctorCwd,
+    reject: false,
+    maxOutputBytes: LARGE_OUTPUT_BYTES,
+  });
 
   if (diffResult.exitCode !== 0 || !diffResult.stdout.trim()) {
     throw new Error('Failed to generate diff patch');

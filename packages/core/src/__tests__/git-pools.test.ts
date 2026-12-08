@@ -4,7 +4,13 @@ import { tmpdir } from 'os';
 import { resolve } from 'path';
 
 import { fetchRemote } from '../git/branch.js';
-import { executeSync, getGitWriteGeneration, gitNetwork, gitWrite } from '../git/process.js';
+import {
+  executeSync,
+  forgetGitWriteGeneration,
+  getGitWriteGeneration,
+  gitNetwork,
+  gitWrite,
+} from '../git/process.js';
 
 // The slow commands below sleep for seconds (wide margins against a loaded
 // machine), and more of them than the network pool holds wait their turn.
@@ -98,6 +104,19 @@ describe('git process pools', () => {
     await gitWrite(['config', 'user.name', 'x'], { cwd: a });
     expect(getGitWriteGeneration(a)).toBeGreaterThan(beforeA);
     expect(getGitWriteGeneration(b)).toBe(beforeB);
+  });
+
+  test('forgetting a removed directory keeps every generation monotonic', async () => {
+    const a = repo('a');
+    const b = repo('b');
+    await gitWrite(['config', 'user.name', 'x'], { cwd: a });
+    const beforeA = getGitWriteGeneration(a);
+    const beforeB = getGitWriteGeneration(b);
+    const beforeAll = getGitWriteGeneration();
+    forgetGitWriteGeneration(a);
+    expect(getGitWriteGeneration(a)).toBeGreaterThan(beforeA);
+    expect(getGitWriteGeneration(b)).toBeGreaterThan(beforeB);
+    expect(getGitWriteGeneration()).toBeGreaterThan(beforeAll);
   });
 
   test('a write without a directory bumps every directory', async () => {

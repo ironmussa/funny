@@ -48,13 +48,20 @@ import {
   resetDesktopBinary,
 } from '../../services/desktop-automation/desktop-cli.js';
 import {
+  ambiguousShotError,
   desktopAct,
   desktopSnapshot,
   desktopThreadsOf,
   releaseDesktopThread,
   resetDesktopTools,
+  screenshotPlan,
+  snapshotHint,
 } from '../../services/desktop-automation/desktop-tools.js';
-import { renderTree, snapshotIdOf } from '../../services/desktop-automation/desktop-tree.js';
+import {
+  hasHiddenWebContent,
+  renderTree,
+  snapshotIdOf,
+} from '../../services/desktop-automation/desktop-tree.js';
 import { canUseDesktop } from '../../services/thread-context.js';
 
 const TREE = {
@@ -102,6 +109,40 @@ describe('renderTree', () => {
   });
 });
 
+/** A browser window: its own toolbar has a ref, the page lives under a document. */
+function browserTree(page: object[]) {
+  return {
+    role: 'window',
+    name: 'Vultr - Google Chrome',
+    children: [
+      { role: 'textfield', name: 'Address and search bar', ref_id: '@snapB:e1' },
+      { role: 'document', children: [{ role: 'group', children: [] }] },
+      { role: 'group', children: [{ role: 'document', children: page }] },
+    ],
+  };
+}
+
+describe('hidden web content', () => {
+  test('a browser whose documents are all empty hides its page', () => {
+    const tree = browserTree([{ role: 'group' }]);
+    expect(hasHiddenWebContent(tree)).toBe(true);
+    // It has a ref (the address bar), so the zero-refs hint alone never fired.
+    expect(snapshotHint(tree, 1)).toContain('chrome://accessibility');
+  });
+
+  test('a page with content in one document is shown', () => {
+    const tree = browserTree([{ role: 'button', name: 'Sign in', ref_id: '@snapB:e2' }]);
+    expect(hasHiddenWebContent(tree)).toBe(false);
+    expect(snapshotHint(tree, 2)).toBe('');
+  });
+
+  test('a window without documents is not a browser', () => {
+    expect(hasHiddenWebContent(TREE)).toBe(false);
+    expect(snapshotHint(TREE, 2)).toBe('');
+    expect(snapshotHint({ role: 'window' }, 0)).toContain('No actionable elements');
+  });
+});
+
 describe('envelopes', () => {
   test('parses the last JSON line', () => {
     expect(parseEnvelope('noise\n{"ok":true,"data":{"a":1}}\n')).toEqual({
@@ -125,6 +166,57 @@ describe('envelopes', () => {
 });
 
 // The fake agent-desktop is a shebang script, which Windows cannot spawn as a binary.
+describe('desktop_screenshot of one window', () => {
+  test('windowId captures that window through the CLI, on Windows too', () => {
+    expect(screenshotPlan({ app: 'Chrome', windowId: 'w-1' }, 'win32')).toMatchObject({
+      kind: 'cli',
+      target: ['--window-id', 'w-1'],
+      oneWindow: true,
+    });
+    expect(screenshotPlan({ windowId: 'w-1' }, 'darwin', undefined)).toMatchObject({
+      kind: 'cli',
+      target: ['--window-id', 'w-1'],
+    });
+  });
+
+  test('app alone: by name on Windows, the picker elsewhere, the screen without either', () => {
+    expect(screenshotPlan({ app: 'Chrome' }, 'win32')).toMatchObject({
+      kind: 'cli',
+      target: ['--app', 'Chrome'],
+    });
+    expect(screenshotPlan({ app: 'Chrome' }, 'linux', 'x11')).toEqual({
+      kind: 'picker',
+      app: 'Chrome',
+      pick: undefined,
+    });
+    expect(screenshotPlan({}, 'win32')).toMatchObject({
+      kind: 'cli',
+      target: [],
+      oneWindow: false,
+    });
+  });
+
+  test('Wayland refuses a windowId: only the picker hands over a window', () => {
+    const plan = screenshotPlan({ windowId: 'w-1' }, 'linux', 'wayland');
+    expect(plan.kind).toBe('refused');
+  });
+
+  test('an ambiguous app says to pass a windowId, never to quit the other windows', () => {
+    const cli = envelopeError({
+      code: 'AMBIGUOUS_TARGET',
+      message: "Multiple application instances matched 'Chrome'",
+      suggestion: 'Quit all but one instance yourself (list-apps shows them), then retry',
+    });
+    const error = ambiguousShotError('Chrome', cli);
+    expect(error.code).toBe('ambiguous-target');
+    expect(error.message).toContain('desktop_list_windows');
+    expect(error.message).toContain('windowId');
+    expect(error.message).not.toContain('Quit all');
+    const other = { code: 'action-failed' as const, message: 'x' };
+    expect(ambiguousShotError('Chrome', other)).toBe(other);
+  });
+});
+
 const cannotRunScriptFixture = process.platform === 'win32';
 
 describe('tools against a fake agent-desktop', () => {

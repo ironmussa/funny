@@ -7,7 +7,7 @@ import { ResultAsync } from 'neverthrow';
 
 import { git } from './base.js';
 import { getNativeGit } from './native.js';
-import { gitRead } from './process.js';
+import { gitRead, LARGE_OUTPUT_BYTES } from './process.js';
 
 // ─── Types ──────────────────────────────────────────────
 
@@ -147,6 +147,7 @@ export function stashFileDiff(
       const result = await gitRead(['diff', `${stashRef}^1`, stashRef, '--', filePath], {
         cwd,
         reject: false,
+        maxOutputBytes: LARGE_OUTPUT_BYTES,
       });
       if (result.exitCode !== 0 && result.exitCode !== 1) return '';
       return result.stdout;

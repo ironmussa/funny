@@ -19,6 +19,7 @@ import {
   gitNetwork,
   gitRead,
   gitWrite,
+  LARGE_OUTPUT_BYTES,
   SHELL,
 } from '@funny/core/git';
 
@@ -470,7 +471,11 @@ async function followRewrittenBranch(
 
 /** What the base changed in `paths` since the branch left it (three dots: the base's side only). */
 async function baseDiffOf(cwd: string, base: string, paths: string[]): Promise<string> {
-  const diff = await gitRead(['diff', `HEAD...${base}`, '--', ...paths], { cwd, reject: false });
+  const diff = await gitRead(['diff', `HEAD...${base}`, '--', ...paths], {
+    cwd,
+    reject: false,
+    maxOutputBytes: LARGE_OUTPUT_BYTES,
+  });
   return diff.exitCode === 0 ? diff.stdout.slice(0, BASE_DIFF_LIMIT) : '';
 }
 

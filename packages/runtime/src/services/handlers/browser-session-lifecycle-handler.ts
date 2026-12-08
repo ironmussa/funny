@@ -7,10 +7,14 @@
  *
  * Closes a thread's browser session when the thread is deleted or archived,
  * so its Chromium tab does not linger until the idle timeout. Deleting also
- * revokes the thread's token for funny's MCP servers (`agent-mcp-http.ts`).
+ * revokes the thread's token for funny's MCP servers (`agent-mcp-http.ts`);
+ * archiving revokes it when no agent process of the thread is alive. A live
+ * process keeps the token it was spawned with (a follow-up may reuse it), and
+ * the next spawn is granted a new one.
  */
 
 import { revokeAgentMcpHttp } from '../agent-mcp-http.js';
+import { isAgentRunning } from '../agent-runner-control.js';
 import { browserSessionManager } from '../browser-session-manager.js';
 import type { ThreadDeletedEvent, ThreadStageChangedEvent } from '../thread-event-bus.js';
 import type { EventHandler } from './types.js';
@@ -25,12 +29,28 @@ export const browserSessionThreadDeletedHandler: EventHandler<'thread:deleted'> 
   },
 };
 
-export const browserSessionThreadArchivedHandler: EventHandler<'thread:stage-changed'> = {
-  name: 'browser-session-close-on-thread-archived',
-  event: 'thread:stage-changed',
-  filter: (event: ThreadStageChangedEvent) => event.toStage === 'archived',
+/** Whether the thread has a live agent process; unknown counts as live. */
+function agentProcessAlive(threadId: string): boolean {
+  try {
+    return isAgentRunning(threadId);
+  } catch {
+    return true; // no runner registered: keep the grant
+  }
+}
 
-  action(event: ThreadStageChangedEvent) {
-    return browserSessionManager.closeForThread(event.userId, event.threadId);
-  },
-};
+export function createBrowserSessionThreadArchivedHandler(
+  isAgentAlive: (threadId: string) => boolean = agentProcessAlive,
+): EventHandler<'thread:stage-changed'> {
+  return {
+    name: 'browser-session-close-on-thread-archived',
+    event: 'thread:stage-changed',
+    filter: (event: ThreadStageChangedEvent) => event.toStage === 'archived',
+
+    action(event: ThreadStageChangedEvent) {
+      if (!isAgentAlive(event.threadId)) revokeAgentMcpHttp(event.threadId);
+      return browserSessionManager.closeForThread(event.userId, event.threadId);
+    },
+  };
+}
+
+export const browserSessionThreadArchivedHandler = createBrowserSessionThreadArchivedHandler();

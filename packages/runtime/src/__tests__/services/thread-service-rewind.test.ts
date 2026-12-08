@@ -82,6 +82,16 @@ describe('rewindCode — validation', () => {
     mocks.projects.resolveProjectPath.mockResolvedValue(ok('/repo'));
   });
 
+  test('reads a window around the anchor, not the whole thread', async () => {
+    seedAnchorMocks();
+
+    await rewindCode({ threadId: 't-1', messageId: 'm-user-2', userId: 'u-1' });
+
+    expect(mocks.tm.getThreadWithMessages).toHaveBeenCalledWith('t-1', expect.any(Number), {
+      messageAnchorId: 'm-user-2',
+    });
+  });
+
   test('returns 404 when thread is missing', async () => {
     mocks.tm.getThread.mockResolvedValue(undefined);
 

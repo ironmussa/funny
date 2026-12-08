@@ -379,4 +379,50 @@ describe('AgentStateTracker', () => {
       expect(tracker2.currentAssistantMsgId.has('thread-1')).toBe(false);
     });
   });
+
+  // ── Per-thread id bounds ────────────────────────────────────────
+
+  describe('per-thread id maps stay bounded', () => {
+    const MAX = AgentStateTracker.MAX_IDS_PER_THREAD;
+
+    test('tool call ids keep the most recent entries', () => {
+      const seen = new Map<string, string>();
+      tracker.processedToolUseIds.set('t1', seen);
+      for (let i = 0; i < MAX * 3; i++) {
+        seen.set(`tu-${i}`, `tc-${i}`);
+        tracker.rememberToolCall('t1', `tc-${i}`, 'Bash');
+      }
+      expect(seen.size).toBeLessThanOrEqual(Math.floor(MAX * 1.5));
+      expect(tracker.toolCallNames.get('t1')!.size).toBeLessThanOrEqual(Math.floor(MAX * 1.5));
+      // The newest ids are still known; the oldest are gone.
+      expect(seen.get(`tu-${MAX * 3 - 1}`)).toBe(`tc-${MAX * 3 - 1}`);
+      expect(tracker.toolCallName('t1', `tc-${MAX * 3 - 1}`)).toBe('Bash');
+      expect(seen.has('tu-0')).toBe(false);
+    });
+
+    test('dropping tool use ids also drops own-message marks', () => {
+      const seen = new Map<string, string>();
+      tracker.processedToolUseIds.set('t1', seen);
+      tracker.markOwnMessage('t1', 'm1');
+      for (let i = 0; i <= MAX * 1.5; i++) seen.set(`tu-${i}`, `tc-${i}`);
+      tracker.trimThreadIds('t1');
+      expect(seen.size).toBe(MAX);
+      expect(tracker.isOwnMessage('t1', 'm1')).toBe(false);
+    });
+
+    test('a new run trims CLI message ids', () => {
+      const cliMap = new Map<string, string>();
+      tracker.cliToDbMsgId.set('t1', cliMap);
+      for (let i = 0; i < MAX * 2; i++) cliMap.set(`cli-${i}`, `db-${i}`);
+      tracker.clearRunState('t1');
+      expect(cliMap.size).toBe(MAX);
+      expect(cliMap.get(`cli-${MAX * 2 - 1}`)).toBe(`db-${MAX * 2 - 1}`);
+    });
+
+    test('own-message marks stay bounded', () => {
+      for (let i = 0; i < MAX * 3; i++) tracker.markOwnMessage('t1', `m-${i}`);
+      expect(tracker.ownMessageIds.get('t1')!.size).toBeLessThanOrEqual(Math.floor(MAX * 1.5));
+      expect(tracker.isOwnMessage('t1', `m-${MAX * 3 - 1}`)).toBe(true);
+    });
+  });
 });

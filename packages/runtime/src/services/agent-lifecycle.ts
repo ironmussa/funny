@@ -693,11 +693,15 @@ export class AgentLifecycleManager {
   /** A failed capture must not block the agent; it simply keeps rewind disabled. */
   private async captureRewindCheckpoint(threadId: string, cwd: string): Promise<void> {
     try {
-      const detail = await this.threadManager.getThreadWithMessages(threadId);
-      const latestUserMessage = detail?.messages
-        ?.slice()
-        .reverse()
-        .find((message: any) => message.role === 'user');
+      // One message is enough: the answer always carries the thread's latest
+      // user message, from outside the window when it has to.
+      const detail = await this.threadManager.getThreadWithMessages(threadId, 1);
+      const latestUserMessage =
+        detail?.lastUserMessage ??
+        detail?.messages
+          ?.slice()
+          .reverse()
+          .find((message: any) => message.role === 'user');
       if (!latestUserMessage?.id) {
         throw new Error('No user message is available for checkpointing');
       }

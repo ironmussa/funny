@@ -20,6 +20,8 @@ import { basename, normalize, resolve } from 'path';
 
 import {
   checkWorktreePathInProject,
+  forgetGitWriteGeneration,
+  invalidateStatusCache,
   isRegisteredWorktreePath,
   pruneOrphanWorktrees,
   removeBranch,
@@ -71,6 +73,11 @@ export interface WorkspaceCleanupDeps {
   invalidateSearchIndex: (cwd: string) => Promise<void>;
   /** Evicts the cached symbol index of a removed directory (#408). */
   forgetSymbolIndex: (dir: string) => void;
+  /**
+   * Drops what the git read caches keep for a removed directory: its status
+   * and diff summaries and its write generation.
+   */
+  forgetGitCaches: (dir: string) => void;
   removeDirectory: (dir: string) => Promise<void>;
   pathExists: (path: string) => boolean;
   /** Drops a thread's rewind checkpoints from the project repository. */
@@ -108,6 +115,10 @@ const defaultDeps: WorkspaceCleanupDeps = {
     ),
   forgetSymbolIndex: (dir) => {
     forgetProjectIndex(dir);
+  },
+  forgetGitCaches: (dir) => {
+    invalidateStatusCache(dir);
+    forgetGitWriteGeneration(dir);
   },
   removeDirectory: (dir) => rm(dir, { recursive: true, force: true }),
   pathExists: existsSync,
@@ -185,6 +196,7 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
       effects.push({ effect: 'terminal-closed', target: terminal });
     }
     deps.forgetSymbolIndex(dir);
+    deps.forgetGitCaches(dir);
     await deps.invalidateSearchIndex(dir);
   }
 

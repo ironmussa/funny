@@ -16,6 +16,7 @@ import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../lib/logger.js';
 import { metric, type startSpan } from '../lib/telemetry.js';
+import { revokeAgentMcpHttp } from './agent-mcp-http.js';
 import type { AgentMessageHandler } from './agent-message-handler.js';
 import type { AgentStateTracker } from './agent-state.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
@@ -232,6 +233,9 @@ export class AgentEventRouter {
       // only — do NOT transition thread status (contrast with agent:stopped).
       // The thread stays completed/waiting and resumes on the next message.
       log.info('Agent reaped (idle)', { namespace: 'agent', threadId, provider, idleMs });
+      // The process that held the MCP bearer token is gone, and the next start
+      // grants a fresh one, so the grant (and its tool context) can go now.
+      revokeAgentMcpHttp(threadId);
       metric('agent.idle_reaped', 1, { type: 'sum', attributes: { provider } });
     });
   }

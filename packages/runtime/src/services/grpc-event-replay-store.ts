@@ -378,6 +378,36 @@ export class GrpcEventReplayStore {
   }
 
   /**
+   * Delete this process's settled executions (no stored event left) except the
+   * ones still open in memory, and return how many. An open execution must keep
+   * its row: deleting it would restart its sequence at 1, and the server would
+   * take the next events for duplicates. A closed one (its terminal event was
+   * published) is never appended to again, so its row only takes disk space.
+   */
+  dropClosedSettledScopes(openExecutionIds: ReadonlySet<string>): number {
+    return this.database.transaction(() => {
+      const settled = this.database
+        .query<{ thread_id: string; execution_id: string }, []>(
+          `SELECT thread_id, execution_id FROM grpc_event_scopes
+           WHERE MAX(acknowledged_sequence, trimmed_through_sequence) >= next_sequence - 1`,
+        )
+        .all()
+        .filter((row) => !openExecutionIds.has(row.execution_id));
+      const deleteEvents = this.database.query(
+        'DELETE FROM grpc_event_replay WHERE thread_id = ? AND execution_id = ?',
+      );
+      const deleteScope = this.database.query(
+        'DELETE FROM grpc_event_scopes WHERE thread_id = ? AND execution_id = ?',
+      );
+      for (const row of settled) {
+        deleteEvents.run(row.thread_id, row.execution_id);
+        deleteScope.run(row.thread_id, row.execution_id);
+      }
+      return settled.length;
+    })();
+  }
+
+  /**
    * Returns scopes ready for replay, prioritizing executions whose terminal
    * state is waiting while preserving sequence order inside each scope.
    */

@@ -149,7 +149,7 @@ function desktopToolDefinitions(ctx: DesktopToolContext): AgentToolDefinition[] 
     {
       name: 'desktop_screenshot',
       description:
-        "A picture to show the user (saved where funny previews it) or to see what the accessibility tree does not tell. With app: only that app's window, even when covered; the first time, the user picks the window in the desktop's dialog. Without app: the whole screen as it looks. It costs many tokens: take it when it matters, not after every action.",
+        "A picture to show the user (saved where funny previews it) or to see what the accessibility tree does not tell. With app: only that app's window, even when covered; the first time, the user picks the window in the desktop's dialog. With windowId (from desktop_list_windows): that one window, for an app with several windows open. Without app: the whole screen as it looks. It costs many tokens: take it when it matters, not after every action.",
       schema: screenshotArgs,
       run: (args, extra) => respond(desktopScreenshot(ctx, args), extra),
     },

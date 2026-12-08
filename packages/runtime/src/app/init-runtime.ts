@@ -11,6 +11,7 @@ import type { Hono } from 'hono';
 import { log } from '../lib/logger.js';
 import { invalidateGitStatusCacheByProject } from '../routes/git.js';
 import { startAgent } from '../services/agent-runner.js';
+import { autoResumeRecoveryReason } from '../services/agent-startup/recover-context.js';
 import { rehydrateWatchers } from '../services/git-watcher-service.js';
 import { registerAllHandlers } from '../services/handlers/handler-registry.js';
 import type { HandlerServiceContext } from '../services/handlers/types.js';
@@ -217,9 +218,16 @@ async function autoResumeStaleThreads(): Promise<void> {
         cwd = pathResult.value;
       }
 
-      // The runner sends this prompt, not the user: mark it so the UI shows a
-      // resume divider instead of a user card. The interrupted-resume system
-      // note tells the agent what happened.
+      // Interrupted before its agent saved a session: rebuild the context, or
+      // the agent would receive only `continue` and not the user's request.
+      const recoveryReason = autoResumeRecoveryReason(thread);
+      if (recoveryReason) {
+        await tm.updateThread(thread.id, { contextRecoveryReason: recoveryReason });
+      }
+
+      // This prompt is the runner's, not the user's: it is marked so the UI
+      // shows a resume divider instead of a user card. The interrupted-resume
+      // system note tells the agent what happened.
       await tm.insertMessage({
         threadId: thread.id,
         role: 'user',

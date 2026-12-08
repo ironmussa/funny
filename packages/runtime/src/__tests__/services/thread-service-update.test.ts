@@ -653,12 +653,16 @@ describe('moveThreadToWorktree (the agent moves its own thread)', () => {
   test('reports no carried files when the thread edited none', async () => {
     const result = await moveThreadToWorktree('t-1', 'u-1');
 
-    expect(mocks.tm.getThreadWithMessages).toHaveBeenCalledWith('t-1');
+    // Paged, never the whole history in one answer.
+    expect(mocks.tm.getThreadWithMessages).not.toHaveBeenCalled();
+    expect(mocks.tm.getThreadMessages).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: 't-1', direction: 'after' }),
+    );
     expect(result._unsafeUnwrap()).toMatchObject({ carried: [], left: [] });
   });
 
   test('a failure reading the thread edits does not fail the move', async () => {
-    mocks.tm.getThreadWithMessages.mockRejectedValueOnce(new Error('data channel down'));
+    mocks.tm.getThreadMessages.mockRejectedValueOnce(new Error('data channel down'));
 
     const result = await moveThreadToWorktree('t-1', 'u-1');
 

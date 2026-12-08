@@ -45,6 +45,7 @@ function setup(overrides: Partial<WorkspaceCleanupDeps> = {}) {
       calls.push('invalidate');
     },
     forgetSymbolIndex: () => {},
+    forgetGitCaches: () => {},
     removeWorktree: () => {
       calls.push('remove-worktree');
       return okAsync(undefined);
@@ -111,6 +112,14 @@ describe('cleanupWorkspace', () => {
         { effect: 'branch-deleted', target: 'feature' },
       ],
     });
+  });
+
+  test('drops the git read caches of the removed worktree', async () => {
+    const forgotten: string[] = [];
+    const { cleanup, tracker } = setup({ forgetGitCaches: (dir) => forgotten.push(dir) });
+    await cleanup.cleanupWorkspace(REQUEST);
+    await tracker.flush();
+    expect(forgotten).toEqual([WORKTREE]);
   });
 
   test('a manual cleanup is user-started', async () => {

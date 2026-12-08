@@ -69,6 +69,14 @@ export class RunnerEventPublisher {
     if (stored.durability === EventDurability.TERMINAL) this.executions.delete(threadId);
   }
 
+  /**
+   * Drop the stored rows of executions that are closed and fully acknowledged.
+   * Without this a long-lived runner keeps one row per execution it ever ran.
+   */
+  sweepSettledExecutions(): number {
+    return this.store.dropClosedSettledScopes(new Set(this.executions.values()));
+  }
+
   /** Apply the capabilities the server enabled in its hello. */
   setUserEventsEnabled(enabled: boolean): void {
     this.userEventsEnabled = enabled;

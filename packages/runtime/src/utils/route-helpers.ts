@@ -87,12 +87,17 @@ export async function requireThread(
   return ok(thread);
 }
 
-/** Get a thread with messages by ID or return Err(NOT_FOUND). Verifies ownership. */
+/**
+ * Get a thread with its newest `messageLimit` messages by ID or return
+ * Err(NOT_FOUND). Verifies ownership. Never the whole history: page older
+ * messages with `tm.getThreadMessages`.
+ */
 export async function requireThreadWithMessages(
   id: string,
   userId?: string,
+  messageLimit = 50,
 ): Promise<Result<NonNullable<Awaited<ReturnType<typeof tm.getThreadWithMessages>>>, DomainError>> {
-  const result = await tm.getThreadWithMessages(id);
+  const result = await tm.getThreadWithMessages(id, messageLimit);
   if (!result) return err(notFound('Thread not found'));
   if (userId) {
     const ownerCheck = checkOwnership(result, userId);

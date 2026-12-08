@@ -199,12 +199,17 @@ export function grantAgentMcpHttp(
   };
 }
 
-/** Revoke the thread's token (thread deleted). */
+/** Revoke the thread's token (thread deleted, or archived with no live agent). */
 export function revokeAgentMcpHttp(threadId: string): void {
   const token = tokenByThread.get(threadId);
   if (!token) return;
   grants.delete(token);
   tokenByThread.delete(threadId);
+}
+
+/** Whether the thread holds a token (for tests and diagnostics). */
+export function hasAgentMcpHttpGrant(threadId: string): boolean {
+  return tokenByThread.has(threadId);
 }
 
 /** Stop the listener and drop every grant (runner shutdown / tests). */

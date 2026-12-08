@@ -207,8 +207,19 @@ function killGroup(pid: number | undefined): void {
   } catch {}
 }
 
-/** 50MB default — protects against huge `git diff` outputs OOMing the runner. */
-const DEFAULT_MAX_OUTPUT_BYTES = 50 * 1024 * 1024;
+/**
+ * 16 MiB default for stdout + stderr together — protects the runner from a
+ * command that prints far more than its caller expects. The whole output is
+ * held in memory (twice while it is decoded), so the default stays small.
+ */
+export const DEFAULT_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+
+/**
+ * The cap for commands whose output is legitimately large: whole working-tree
+ * diffs, a file's full-context diff, a pull request's diff, full file
+ * listings. Pass it as `maxOutputBytes` at those call sites.
+ */
+export const LARGE_OUTPUT_BYTES = 50 * 1024 * 1024;
 
 class ProcessOutputTooLargeError extends Error {
   constructor(
@@ -354,6 +365,21 @@ function bumpWriteGeneration(cwd: string | undefined): void {
 }
 
 /**
+ * Stop tracking writes for a directory that is gone (a removed worktree), so
+ * the map does not keep one entry per directory ever written. Its count moves
+ * into the global counter, which keeps every generation monotonic (a
+ * recreated directory never sees an old generation again); the price is one
+ * fresh read per cached directory.
+ */
+export function forgetGitWriteGeneration(cwd: string): void {
+  const directory = resolve(cwd);
+  const generation = directoryWriteGenerations.get(directory);
+  if (generation === undefined) return;
+  directoryWriteGenerations.delete(directory);
+  globalWriteGeneration += generation + 1;
+}
+
+/**
  * Monotonic counter bumped around every local git write (and every network
  * command but `fetch`) made in `cwd`, or anywhere when `cwd` is omitted.
  * Read-side caches record it when a read starts and only reuse that read
@@ -398,34 +424,42 @@ async function executeRaw(
  * kill the process) and throws ProcessOutputTooLargeError once the cap is hit,
  * avoiding unbounded Buffer.concat for huge diffs.
  */
+/** Bytes read so far across every stream of one command (stdout + stderr). */
+interface OutputBudget {
+  used: number;
+  readonly max: number;
+}
+
 async function readStreamWithCap(
   stream: ReadableStream<Uint8Array>,
-  maxBytes: number,
+  budget: OutputBudget,
   onOverflow: () => void,
   onText: (text: string) => void = () => {},
 ): Promise<string> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
-  let total = 0;
-  let out = '';
+  // Collected and joined once: `out += text` over thousands of chunks builds
+  // a rope the engine may flatten (copy) more than once.
+  const parts: string[] = [];
   const append = (text: string) => {
-    out += text;
-    if (text) onText(text);
+    if (!text) return;
+    parts.push(text);
+    onText(text);
   };
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       if (!value) continue;
-      total += value.byteLength;
-      if (total > maxBytes) {
+      budget.used += value.byteLength;
+      if (budget.used > budget.max) {
         onOverflow();
-        throw new ProcessOutputTooLargeError('stream', maxBytes);
+        throw new ProcessOutputTooLargeError('stream', budget.max);
       }
       append(decoder.decode(value, { stream: true }));
     }
     append(decoder.decode());
-    return out;
+    return parts.join('');
   } finally {
     try {
       reader.releaseLock();
@@ -500,9 +534,13 @@ async function executeRawBun(
     // In Bun, once proc.exited resolves the ReadableStreams may already be
     // closed/drained, causing read failures and ECONNRESET on the HTTP side.
     // A cap of 0 disables it.
-    const cap = maxBytes > 0 ? maxBytes : Number.POSITIVE_INFINITY;
+    // One budget for stdout and stderr together, like the Node path.
+    const budget: OutputBudget = {
+      used: 0,
+      max: maxBytes > 0 ? maxBytes : Number.POSITIVE_INFINITY,
+    };
     const readCapped = (stream: ReadableStream<Uint8Array>, onText?: (text: string) => void) =>
-      readStreamWithCap(stream, cap, kill, onText);
+      readStreamWithCap(stream, budget, kill, onText);
 
     const [stdout, stderr, exitCode] = await runAsync(
       async (signal) => {

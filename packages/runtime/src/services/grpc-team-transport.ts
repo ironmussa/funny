@@ -25,6 +25,9 @@ export type { GrpcTerminalCommand };
 
 export type { GrpcControlCommandHandler };
 
+/** How often closed, acknowledged executions are dropped from the event log. */
+const SETTLED_SWEEP_MS = 10 * 60_000;
+
 /** The runner's event log, without the executions earlier processes finished. */
 function openEventReplayStore(): GrpcEventReplayStore {
   const store = new GrpcEventReplayStore();
@@ -47,6 +50,7 @@ export class GrpcTeamTransport {
   private readonly tunnel: RunnerTunnelAdapter;
   private readonly control: RunnerControlDispatcher;
   private shutdownComplete = false;
+  private readonly settledSweep: ReturnType<typeof setInterval>;
 
   constructor(
     options: RunnerGrpcClientOptions & {
@@ -124,6 +128,22 @@ export class GrpcTeamTransport {
         options.onStreamMessage?.(name, message);
       },
     });
+    this.settledSweep = setInterval(() => this.sweepSettledExecutions(), SETTLED_SWEEP_MS);
+    this.settledSweep.unref?.();
+  }
+
+  private sweepSettledExecutions(): void {
+    try {
+      const dropped = this.events.sweepSettledExecutions();
+      if (dropped > 0) {
+        log.debug('Dropped acknowledged event executions', { namespace: 'runner-grpc', dropped });
+      }
+    } catch (error) {
+      log.warn('Sweeping acknowledged event executions failed', {
+        namespace: 'runner-grpc',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   start(): void {
@@ -133,6 +153,7 @@ export class GrpcTeamTransport {
   shutdown(reason?: string): void {
     if (this.shutdownComplete) return;
     this.shutdownComplete = true;
+    clearInterval(this.settledSweep);
     this.client.shutdown(reason);
     this.operations.shutdown();
     this.tunnel.shutdown();

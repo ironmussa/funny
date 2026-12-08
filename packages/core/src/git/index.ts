@@ -8,6 +8,8 @@ export {
   gitWrite,
   gitNetwork,
   getGitWriteGeneration,
+  forgetGitWriteGeneration,
+  LARGE_OUTPUT_BYTES,
   SHELL,
   ProcessExecutionError,
   type ProcessResult,

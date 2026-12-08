@@ -23,9 +23,10 @@ const PR_INFO_STALE_MAX_MS = 10 * 60_000;
 
 const prInfoCache = new Map<string, { data: BranchPRInfo | null; ts: number }>();
 const prFetchInflight = new Map<string, Promise<BranchPRInfo | null>>();
-// Bumped by invalidatePRInfo: a lookup that started before an invalidation
-// must not write its (possibly stale) answer back afterwards.
-const prGeneration = new Map<string, number>();
+// Lookups detached by invalidatePRInfo: one that started before an
+// invalidation must not write its (possibly stale) answer back afterwards.
+// A lookup leaves the set when it settles, so nothing is kept per branch.
+const detachedLookups = new Set<Promise<BranchPRInfo | null>>();
 
 function prCacheKey(projectPath: string, branch: string): string {
   return `${projectPath}::${branch}`;
@@ -60,6 +61,20 @@ function cachedEntry(projectPath: string, branch: string) {
   return cached;
 }
 
+/** Cache an answer, dropping answers too old to be shown at all. */
+function storePR(key: string, data: BranchPRInfo | null): void {
+  const now = Date.now();
+  for (const [other, entry] of prInfoCache) {
+    if (now - entry.ts >= PR_INFO_STALE_MAX_MS) prInfoCache.delete(other);
+  }
+  prInfoCache.set(key, { data, ts: now });
+}
+
+/** Number of cached answers (for tests and diagnostics). */
+export function prInfoCacheSize(): number {
+  return prInfoCache.size;
+}
+
 /** Start (or join) the lookup for a branch; the result is cached on success. */
 function fetchPR(
   projectPath: string,
@@ -71,23 +86,23 @@ function fetchPR(
   const inflight = prFetchInflight.get(key);
   if (inflight) return inflight;
   const span = startSpan('github.pr_lookup', { attributes: { branch, background } });
-  const generation = prGeneration.get(key) ?? 0;
   // A failed lookup (gh error, rate limit, timeout) rejects instead of reading
   // as "no PR", so it is never cached and the next call retries.
-  const promise = (async () => {
+  // Assigned before the body's first await resumes, so the check below sees it.
+  let promise!: Promise<BranchPRInfo | null>;
+  promise = (async () => {
     const result = await lookupPRForBranch(projectPath, branch, ghEnv);
     if (result.isErr()) {
       span.end('error', result.error.message);
       throw new Error(result.error.message);
     }
     span.end('ok');
-    if ((prGeneration.get(key) ?? 0) === generation) {
-      prInfoCache.set(key, { data: result.value, ts: Date.now() });
-    }
+    if (!detachedLookups.has(promise)) storePR(key, result.value);
     return result.value;
   })();
   prFetchInflight.set(key, promise);
   const clear = () => {
+    detachedLookups.delete(promise);
     if (prFetchInflight.get(key) === promise) prFetchInflight.delete(key);
   };
   promise.then(clear, clear);
@@ -158,8 +173,9 @@ export function invalidatePRInfo(branch: string): void {
     prInfoCache.delete(key);
     // Detach a lookup already in flight: callers start a fresh one, and its
     // completion can no longer overwrite the cache.
+    const inflight = prFetchInflight.get(key);
+    if (inflight) detachedLookups.add(inflight);
     prFetchInflight.delete(key);
-    prGeneration.set(key, (prGeneration.get(key) ?? 0) + 1);
   }
 }
 
@@ -167,5 +183,5 @@ export function invalidatePRInfo(branch: string): void {
 export function resetPRInfoCacheForTests(): void {
   prInfoCache.clear();
   prFetchInflight.clear();
-  prGeneration.clear();
+  detachedLookups.clear();
 }

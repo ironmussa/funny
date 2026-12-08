@@ -60,6 +60,27 @@ const WS_TUNNEL_ONLY = process.env.WS_TUNNEL_ONLY === 'true' || process.env.WS_T
 // Cache validated sessions: cookie hash → { userId, role, orgId, expiresAt }
 const sessionCache = new Map<string, SessionEntry>();
 const SESSION_CACHE_TTL = 15_000; // 15 seconds — balance between performance and session revocation freshness
+/** Most sessions cached at once; each login (new cookie) adds one. */
+export const SESSION_CACHE_MAX_ENTRIES = 256;
+
+/** Number of cached sessions (for tests and diagnostics). */
+export function sessionCacheSize(): number {
+  return sessionCache.size;
+}
+
+/** Store a session, dropping expired entries and then the oldest beyond the cap. */
+function cacheSession(cacheKey: string, entry: SessionEntry): void {
+  sessionCache.delete(cacheKey);
+  sessionCache.set(cacheKey, entry);
+  const now = Date.now();
+  for (const [key, value] of sessionCache) {
+    if (value.expiresAt <= now) sessionCache.delete(key);
+  }
+  for (const key of sessionCache.keys()) {
+    if (sessionCache.size <= SESSION_CACHE_MAX_ENTRIES) break;
+    sessionCache.delete(key);
+  }
+}
 
 /**
  * Security ME-7: cache lookups are only honoured for read-only methods
@@ -164,6 +185,7 @@ async function cookieAuth(c: Context, next: Next, cookie: string) {
   // re-validate so a stale (post-logout / post-revoke) session can't be
   // used to perform destructive writes during the cache window.
   const cached = sessionCache.get(cacheKey);
+  if (cached && cached.expiresAt <= Date.now()) sessionCache.delete(cacheKey);
   const useCache = cached && cached.expiresAt > Date.now() && READ_ONLY_METHODS.has(c.req.method);
   const entry = useCache ? cached : await validateSession(cookie, cacheKey);
   if (!entry) return c.json({ error: 'Unauthorized' }, 401);
@@ -201,7 +223,7 @@ async function validateSession(cookie: string, cacheKey: string): Promise<Sessio
       orgId: data.session?.activeOrganizationId ?? null,
       expiresAt: Date.now() + SESSION_CACHE_TTL,
     };
-    sessionCache.set(cacheKey, entry);
+    cacheSession(cacheKey, entry);
     return entry;
   } catch (err) {
     log.warn('Failed to validate session with central server', {

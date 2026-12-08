@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { basename, dirname, isAbsolute, join, resolve } from 'path';
 
-import { getFullContextFileDiff, gitRead } from '../git/index.js';
+import { getFullContextFileDiff, gitRead, LARGE_OUTPUT_BYTES } from '../git/index.js';
 
 const MAX_CACHED_CREATED_FILE_DIFFS = 64;
 const MAX_CACHED_CREATED_FILE_DIFF_BYTES = 512 * 1024;
@@ -112,6 +112,7 @@ async function createHistoricalFileDiff(
     const result = await gitRead(['diff', '--no-index', '-U99999', '--', oldPath, newPath], {
       cwd: dir,
       reject: false,
+      maxOutputBytes: LARGE_OUTPUT_BYTES,
     });
     if (!result.stdout.trim()) return undefined;
     return rewriteDiffPaths(result.stdout, filePath, !currentContent || isFileDeletion(kind));

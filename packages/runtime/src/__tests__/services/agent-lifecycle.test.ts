@@ -634,6 +634,25 @@ describe('AgentLifecycleManager', () => {
       });
     });
 
+    test('reads one message and checkpoints the latest user message the answer carries', async () => {
+      const thread = seedProjectThread();
+      mocks.threadManager.getThreadWithMessages.mockResolvedValue({
+        ...thread,
+        messages: [{ id: 'assistant-9', role: 'assistant' }],
+        lastUserMessage: { id: 'user-7', role: 'user' },
+      });
+
+      const manager = createManager();
+      await manager.startAgent('thread-1', 'hello', '/tmp/repo', 'sonnet', 'autoEdit');
+
+      expect(mocks.threadManager.getThreadWithMessages).toHaveBeenCalledWith('thread-1', 1);
+      expect(mocks.captureGitCheckpoint).toHaveBeenCalledWith({
+        threadId: 'thread-1',
+        messageId: 'user-7',
+        cwd: '/tmp/repo',
+      });
+    });
+
     test('captures a Git checkpoint before a Claude turn too', async () => {
       const thread = seedProjectThread();
       mocks.threadManager.getThreadWithMessages.mockResolvedValue({

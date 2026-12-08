@@ -26,6 +26,7 @@ import { basename, dirname, resolve, sep } from 'node:path';
 import {
   createTempWorktree,
   gitRead,
+  LARGE_OUTPUT_BYTES,
   removeTempWorktree,
   sweepTempWorktrees,
 } from '@funny/core/git';
@@ -147,7 +148,11 @@ export interface VerifyFlowSetupDeps {
 }
 
 async function defaultListTrackedFiles(worktreePath: string): Promise<string[]> {
-  const res = await gitRead(['ls-files'], { cwd: worktreePath, reject: false });
+  const res = await gitRead(['ls-files'], {
+    cwd: worktreePath,
+    reject: false,
+    maxOutputBytes: LARGE_OUTPUT_BYTES,
+  });
   if (res.exitCode !== 0) return [];
   return res.stdout
     .split('\n')

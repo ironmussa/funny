@@ -24,6 +24,7 @@ import { computeBranchKey } from '../../utils/git-status-helpers.js';
 import type { RuntimeThreadWithMessages, ThreadEventData } from '../server-interfaces.js';
 import { getServices } from '../service-registry.js';
 import { canDoGitOps } from '../thread-context.js';
+import { forEachThreadMessagePage } from '../thread-message-pages.js';
 import type { MessageHandlerContext } from './context.js';
 import { backfillStats } from './helpers.js';
 
@@ -45,14 +46,22 @@ export const LATEST_TURN_WINDOW = 100;
  * every turn end moved megabytes over the runner tunnel on long threads.
  * The newest window is enough when it holds a user message (the newest one
  * in the window is then the newest overall, and its turn follows it inside
- * the window); otherwise the turn started earlier and the full history is
- * loaded as before.
+ * the window); otherwise the turn started earlier, and it is read in pages
+ * from the latest user message (which the answer always carries) onward,
+ * never as the whole history in one answer.
  */
 export async function loadLatestTurn(ctx: MessageHandlerContext, threadId: string): Promise<any> {
   const recent = await ctx.threadManager.getThreadWithMessages(threadId, LATEST_TURN_WINDOW);
   const messages: { role?: string }[] = recent?.messages ?? [];
   if (!recent || !recent.hasMore || messages.some((m) => m.role === 'user')) return recent;
-  return ctx.threadManager.getThreadWithMessages(threadId);
+  const lastUser = recent.lastUserMessage;
+  if (!lastUser?.timestamp) return recent;
+  const turn: any[] = [lastUser];
+  await forEachThreadMessagePage(threadId, (page) => turn.push(...page), {
+    afterTimestamp: lastUser.timestamp,
+    source: ctx.threadManager,
+  });
+  return { ...recent, messages: turn };
 }
 
 /**

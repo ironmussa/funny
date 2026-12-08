@@ -18,7 +18,7 @@ import { err, errAsync, ok, ResultAsync } from 'neverthrow';
 
 import { getNativeGit } from './native.js';
 import { resolveRepoRelativePath } from './path-validation.js';
-import { getGitWriteGeneration, gitRead } from './process.js';
+import { getGitWriteGeneration, gitRead, LARGE_OUTPUT_BYTES } from './process.js';
 import { unquoteGitPath } from './quoted-path.js';
 
 // ─── Helpers ────────────────────────────────────────────
@@ -357,8 +357,17 @@ export function getDiff(cwd: string): ResultAsync<FileDiff[], DomainError> {
       const [{ stagedFiles, allUnstaged, stagedPaths }, stagedDiffResult, unstagedDiffResult] =
         await Promise.all([
           readWorkingTreeFiles(cwd),
-          gitRead(['diff', '--staged', '--no-renames'], { cwd, reject: false }),
-          gitRead(['diff', '--no-renames'], { cwd, reject: false }),
+          // Whole working-tree diffs: split and size-limited per file below.
+          gitRead(['diff', '--staged', '--no-renames'], {
+            cwd,
+            reject: false,
+            maxOutputBytes: LARGE_OUTPUT_BYTES,
+          }),
+          gitRead(['diff', '--no-renames'], {
+            cwd,
+            reject: false,
+            maxOutputBytes: LARGE_OUTPUT_BYTES,
+          }),
         ]);
 
       // Parse the full diff blobs into per-file maps
@@ -863,6 +872,7 @@ async function cliFileDiff(
     const noIndex = await gitRead(['diff', '--no-index', ...ctxArgs, '--', '/dev/null', filePath], {
       cwd,
       reject: false,
+      maxOutputBytes: LARGE_OUTPUT_BYTES,
     });
     // --no-index exits with 1 when there are differences (expected)
     return noIndex.stdout;
@@ -871,6 +881,7 @@ async function cliFileDiff(
   const tracked = await gitRead(['diff', ...stagedArgs, ...ctxArgs, '--', filePath], {
     cwd,
     reject: false,
+    maxOutputBytes: LARGE_OUTPUT_BYTES,
   });
   return tracked.exitCode === 0 ? tracked.stdout : '';
 }

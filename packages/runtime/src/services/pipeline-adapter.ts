@@ -51,6 +51,9 @@ import { updateThread as updateThreadService } from './thread-service/update.js'
 import { emitWorkflowEvent } from './workflow-event-helpers.js';
 import { wsBroker } from './ws-broker.js';
 
+/** The newest messages read for an agent thread's final reply, never its whole history. */
+const LAST_REPLY_WINDOW = 20;
+
 /**
  * What a pipeline-level event carries: `runWorkflow` (`@funny/harness`), the
  * only caller, reports the workflow name, plus the node and its error when a
@@ -171,7 +174,8 @@ export class RuntimeActionProvider implements ActionProvider {
       await waitForAgentCompletionPoll(childThread.id);
 
       // Get the last assistant message as output
-      const threadWithMessages = await tm.getThreadWithMessages(childThread.id);
+      // The reply is the newest assistant message: the last few messages hold it.
+      const threadWithMessages = await tm.getThreadWithMessages(childThread.id, LAST_REPLY_WINDOW);
       const lastAssistantMsg = threadWithMessages?.messages
         ? [...threadWithMessages.messages].reverse().find((m) => m.role === 'assistant')
         : null;

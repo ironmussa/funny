@@ -16,8 +16,31 @@ mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn() },
 }));
 
-import { recoverThreadContext } from '../../services/agent-startup/recover-context.js';
+import {
+  autoResumeRecoveryReason,
+  INTERRUPTED_BEFORE_SESSION,
+  recoverThreadContext,
+} from '../../services/agent-startup/recover-context.js';
 import { createThreadManagerFake } from '../helpers/builders.js';
+
+describe('autoResumeRecoveryReason', () => {
+  test('rebuilds the history of a thread interrupted before its agent saved a session', () => {
+    expect(autoResumeRecoveryReason({ sessionId: null, contextRecoveryReason: null })).toBe(
+      INTERRUPTED_BEFORE_SESSION,
+    );
+    expect(autoResumeRecoveryReason({})).toBe(INTERRUPTED_BEFORE_SESSION);
+  });
+
+  test('lets a thread with a session resume it', () => {
+    expect(autoResumeRecoveryReason({ sessionId: 'sess-1' })).toBeNull();
+  });
+
+  test('keeps a recovery reason already set', () => {
+    expect(
+      autoResumeRecoveryReason({ sessionId: null, contextRecoveryReason: 'forked' }),
+    ).toBeNull();
+  });
+});
 
 describe('recoverThreadContext', () => {
   beforeEach(() => {
@@ -62,5 +85,30 @@ describe('recoverThreadContext', () => {
       sessionId: null,
       contextRecoveryReason: null,
     });
+  });
+
+  test('gives an interrupted first start the user request, not only `continue`', async () => {
+    mocks.tm.getThread.mockResolvedValue({
+      id: 't-1',
+      sessionId: null,
+      contextRecoveryReason: INTERRUPTED_BEFORE_SESSION,
+      mergedAt: null,
+    });
+    mocks.tm.getThreadWithMessages.mockResolvedValue({
+      messages: [
+        { role: 'user', content: 'Fix the desktop snapshot', images: null, toolCalls: [] },
+        { role: 'user', content: 'continue', author: 'funny:auto-resume', toolCalls: [] },
+      ],
+    });
+
+    const result = await recoverThreadContext({
+      threadId: 't-1',
+      prompt: 'continue',
+      thread: { sessionId: null, contextRecoveryReason: INTERRUPTED_BEFORE_SESSION },
+      threadManager: createThreadManagerFake(mocks.threadManager),
+    });
+
+    expect(result.needsRecovery).toBe(true);
+    expect(result.effectivePrompt).toContain('USER:\nFix the desktop snapshot');
   });
 });

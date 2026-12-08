@@ -143,7 +143,9 @@ export function newSessionRecord(init: {
     panelAttached: init.origin === 'panel',
     lastAgentActivity: init.origin === 'agent' ? now : 0,
     lastUserActivity: init.origin === 'panel' ? now : 0,
-    controller: 'agent',
+    // Whoever opened the tab drives it: the agent only controls a session it
+    // started; one the user opened from the panel stays theirs until they hand it over.
+    controller: init.origin === 'agent' ? 'agent' : 'user',
     audioMuted: true,
     refs: new RefGenerations(),
     pendingDialog: null,

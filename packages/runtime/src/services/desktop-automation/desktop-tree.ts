@@ -118,6 +118,29 @@ export function renderTree(root: DesktopNode | undefined, maxChars: number): Ren
   return { text: lines.join('\n'), refs, truncated };
 }
 
+/** Whether a node or one of its descendants shows something: a ref, a name or a value. */
+function showsContent(node: DesktopNode): boolean {
+  if (node.ref_id || node.name?.trim() || hasValue(node.value)) return true;
+  return (node.children ?? []).some(showsContent);
+}
+
+/**
+ * Whether the window hosts web content it does not expose: it has `document`
+ * nodes and every one of them is empty. A Chromium browser or Electron app
+ * does that while its renderer accessibility is off (Chrome on Windows keeps
+ * it off for UI Automation clients): its own toolbar and tabs have refs, the
+ * page has none.
+ */
+export function hasHiddenWebContent(root: DesktopNode | undefined): boolean {
+  const documents: DesktopNode[] = [];
+  const collect = (node: DesktopNode) => {
+    if (node.role === 'document') documents.push(node);
+    else for (const child of node.children ?? []) collect(child);
+  };
+  if (root) collect(root);
+  return documents.length > 0 && !documents.some((d) => (d.children ?? []).some(showsContent));
+}
+
 /** The snapshot id a qualified ref belongs to (`@<snapshot>:eN`), or null. */
 export function snapshotIdOf(ref: string): string | null {
   return /^@([A-Za-z0-9]+):e\d+$/.exec(ref)?.[1] ?? null;

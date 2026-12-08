@@ -129,6 +129,19 @@ const ACCOUNT_AT_START_TIMEOUT_MS = 30_000;
  */
 export const EMPTY_RESUME_RESULT_HOLD_MS = 10_000;
 
+/** How many stderr chunks are kept to word a failed query's error. */
+export const STDERR_TAIL_CHUNKS = 50;
+
+/**
+ * Append a stderr chunk, keeping only the last {@link STDERR_TAIL_CHUNKS}.
+ * Only the tail is read (to word a failed query's error), and a long-lived
+ * CLI can print for hours.
+ */
+export function appendStderrTail(buffer: string[], chunk: string): void {
+  buffer.push(chunk);
+  if (buffer.length > STDERR_TAIL_CHUNKS) buffer.splice(0, buffer.length - STDERR_TAIL_CHUNKS);
+}
+
 export class SDKClaudeProcess extends BaseAgentProcess {
   private activeQuery: Query | null = null;
   private stderrBuffer: string[] = [];
@@ -338,7 +351,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       stderr: (data: string) => {
         const trimmed = data.trimEnd();
         console.error('[sdk-claude-process:stderr]', trimmed);
-        this.stderrBuffer.push(trimmed);
+        appendStderrTail(this.stderrBuffer, trimmed);
       },
     };
 

@@ -52,9 +52,15 @@ describe('IdleReaper.sweep', () => {
 describe('loadIdleReaperConfig', () => {
   test('applies defaults when env is empty', () => {
     expect(loadIdleReaperConfig({})).toEqual({
-      policy: { defaultIdleMs: 600_000, claudeIdleMs: 0 },
+      policy: { defaultIdleMs: 600_000, claudeIdleMs: 1_800_000 },
       sweepMs: 60_000,
     });
+  });
+
+  test('claude window can still be disabled with 0', () => {
+    expect(loadIdleReaperConfig({ FUNNY_AGENT_IDLE_REAP_MS_CLAUDE: '0' }).policy.claudeIdleMs).toBe(
+      0,
+    );
   });
 
   test('reads overrides from env', () => {

@@ -43,6 +43,45 @@ describe('RunnerTunnelAdapter', () => {
     expect(dataFrames).toHaveLength(2);
   });
 
+  test('drops a request whose end frame never arrives', async () => {
+    const send = vi.fn((_name: 'tunnel', _message: Record<string, any>) => true);
+    const handle = vi.fn(async () => new Response());
+    const adapter = new RunnerTunnelAdapter({ send }, handle);
+    adapter.setRequestAssemblyMs(10);
+    adapter.receive({ tunnelId: 't1', requestStart: { method: 'POST', path: '/', headers: [] } });
+    adapter.receive({
+      tunnelId: 't1',
+      data: { sequence: '1', data: Buffer.from('partial').toString('base64') },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(send).toHaveBeenCalledWith('tunnel', {
+      tunnelId: 't1',
+      failure: {
+        code: FailureCode.DEADLINE_EXCEEDED,
+        message: 'tunnel request was not completed in time',
+        retryable: false,
+      },
+    });
+    // The state is gone: a late end frame dispatches nothing.
+    adapter.receive({ tunnelId: 't1', end: { finalSequence: '1' } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  test('a request that ends in time is not failed by the assembly deadline', async () => {
+    const send = vi.fn((_name: 'tunnel', _message: Record<string, any>) => true);
+    const handle = vi.fn(async () => new Response('ok'));
+    const adapter = new RunnerTunnelAdapter({ send }, handle);
+    adapter.setRequestAssemblyMs(10);
+    adapter.receive({ tunnelId: 't1', requestStart: { method: 'GET', path: '/', headers: [] } });
+    adapter.receive({ tunnelId: 't1', end: { finalSequence: '0' } });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls.some(([, message]) => message.failure)).toBe(false);
+  });
+
   test('rejects invalid input sequencing before dispatch', () => {
     const send = vi.fn((_name: 'tunnel', _message: Record<string, any>) => true);
     const handle = vi.fn(async () => new Response());

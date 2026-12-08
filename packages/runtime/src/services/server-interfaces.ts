@@ -75,7 +75,11 @@ export type RuntimeThreadWithMessages = RuntimeThreadRecord &
   Pick<
     ThreadWithMessages,
     'hasMore' | 'hasMoreAfter' | 'total' | 'windowStart' | 'waitingReason' | 'pendingPermission'
-  > & { messages: any[] };
+  > & {
+    messages: any[];
+    /** The thread's latest user message, from outside the window when it has to be. */
+    lastUserMessage?: any;
+  };
 
 /** A `threads` row the runtime creates (`data:create_thread`). */
 export type RuntimeThreadInsert = typeof threads.$inferInsert;
@@ -110,7 +114,7 @@ export interface IThreadQuery {
   getThreadWithMessages(
     id: string,
     messageLimit?: number,
-    opts?: { messageProgress?: number },
+    opts?: { messageProgress?: number; messageAnchorId?: string },
   ): RuntimeThreadWithMessages | null | Promise<RuntimeThreadWithMessages | null>;
 }
 
@@ -169,7 +173,13 @@ export interface IToolCallRepository {
 
 // ── Combined interface (backward-compatible) ────────────────────
 
-export interface IThreadManager extends IThreadQuery, IMessageRepository, IToolCallRepository {}
+/** What the agent pipeline reads and writes: a thread, its messages (a window, or pages) and tool calls. */
+export interface IThreadManager
+  extends
+    IThreadQuery,
+    IMessageRepository,
+    IToolCallRepository,
+    Pick<IThreadRepository, 'getThreadMessages'> {}
 
 // ── WebSocket broker ────────────────────────────────────────────
 

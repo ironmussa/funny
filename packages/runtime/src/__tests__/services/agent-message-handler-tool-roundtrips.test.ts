@@ -142,14 +142,33 @@ describe('AgentMessageHandler — tool call round trips', () => {
       expect(getThreadWithMessages).toHaveBeenCalledWith(THREAD_ID, LIMIT);
     });
 
-    test('falls back to the full history when the turn started before the window', async () => {
-      const full = { hasMore: false, messages: [{ role: 'user' }, { role: 'assistant' }] };
-      const { handler, getThreadWithMessages } = withThread([
-        { hasMore: true, messages: [{ role: 'assistant' }] },
-        full,
+    test('pages the turn from the latest user message when it started before the window', async () => {
+      const lastUser = { id: 'u', role: 'user', timestamp: 't1' };
+      const { handler, tm, getThreadWithMessages } = withThread([
+        { hasMore: true, messages: [{ role: 'assistant' }], lastUserMessage: lastUser },
       ]);
-      expect(await load(handler)).toBe(full);
-      expect(getThreadWithMessages).toHaveBeenNthCalledWith(2, THREAD_ID);
+      const getThreadMessages = vi.fn(async (opts: { cursor?: string }) =>
+        opts.cursor === 't1'
+          ? { messages: [{ id: 'a1', timestamp: 't2' }], hasMore: true, hasMoreAfter: true }
+          : { messages: [{ id: 'a2', timestamp: 't3' }], hasMore: true, hasMoreAfter: false },
+      );
+      tm.getThreadMessages = getThreadMessages as any;
+
+      const turn = await load(handler);
+
+      expect(turn.messages.map((m: { id: string }) => m.id)).toEqual(['u', 'a1', 'a2']);
+      // Never the whole history in one answer.
+      expect(getThreadWithMessages).toHaveBeenCalledTimes(1);
+      expect(getThreadMessages).toHaveBeenNthCalledWith(1, {
+        threadId: THREAD_ID,
+        cursor: 't1',
+        limit: expect.any(Number),
+        direction: 'after',
+      });
+      expect(getThreadMessages).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ cursor: 't2' }),
+      );
     });
 
     test('a window that already holds the whole thread needs no second fetch', async () => {

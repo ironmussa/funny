@@ -2,7 +2,7 @@ import type { Dirent } from 'fs';
 import { readdir } from 'fs/promises';
 import { join } from 'path';
 
-import { getNativeGit, gitRead } from '@funny/core/git';
+import { getNativeGit, gitRead, LARGE_OUTPUT_BYTES } from '@funny/core/git';
 import { createConcurrencyLimiter } from '@funny/shared/async';
 
 import { log } from '../lib/logger.js';
@@ -70,6 +70,13 @@ interface CacheEntry {
   ts: number;
 }
 
+/**
+ * Most listings kept at once (matches the symbol index's `MAX_PROJECT_INDEXES`).
+ * A listing of a large repository is tens of MB of path strings, so the cache
+ * is a bounded LRU: insertion order is recency order (a hit re-inserts).
+ */
+export const MAX_GIT_FILES_CACHE_ENTRIES = 16;
+
 const fileCache = new Map<string, CacheEntry>();
 const inflightRequests = new Map<string, Promise<string[]>>();
 
@@ -78,10 +85,41 @@ export function invalidateGitFilesCache(cwd?: string): void {
   if (cwd) {
     fileCache.delete(cwd);
     for (const key of fileCache.keys()) {
-      if (key.startsWith(cwd + '/')) fileCache.delete(key);
+      if (key.startsWith(cwd + '/') || key.startsWith(cwd + '\\')) fileCache.delete(key);
     }
   } else {
     fileCache.clear();
+  }
+}
+
+/** Number of stored listings (for tests and diagnostics). */
+export function gitFilesCacheSize(): number {
+  return fileCache.size;
+}
+
+/** Read a stored listing and mark it most recently used. */
+function readCached(cwd: string): CacheEntry | undefined {
+  const entry = fileCache.get(cwd);
+  if (entry) {
+    fileCache.delete(cwd);
+    fileCache.set(cwd, entry);
+  }
+  return entry;
+}
+
+/**
+ * Store a listing, dropping listings too old to answer any lookup
+ * (`GIT_FILES_MAX_STALE`) and then the least recently used beyond the cap.
+ */
+function storeCached(cwd: string, entry: CacheEntry): void {
+  fileCache.delete(cwd);
+  fileCache.set(cwd, entry);
+  for (const [key, value] of fileCache) {
+    if (entry.ts - value.ts >= GIT_FILES_MAX_STALE) fileCache.delete(key);
+  }
+  for (const key of fileCache.keys()) {
+    if (fileCache.size <= MAX_GIT_FILES_CACHE_ENTRIES) break;
+    fileCache.delete(key);
   }
 }
 
@@ -101,11 +139,14 @@ export async function gitLsFiles(cwd: string): Promise<string[]> {
       cwd,
       reject: false,
       timeout: 10_000,
+      maxOutputBytes: LARGE_OUTPUT_BYTES,
     }),
+    // Lists every ignored file (`node_modules` included) before the filter below.
     gitRead(['ls-files', '--others', '--ignored', '--exclude-standard'], {
       cwd,
       reject: false,
       timeout: 10_000,
+      maxOutputBytes: LARGE_OUTPUT_BYTES,
     }),
   ]);
 
@@ -208,7 +249,7 @@ export async function walkDirectoryTree(cwd: string): Promise<string[]> {
 export async function resolveGitFiles(cwd: string, prefix = ''): Promise<string[]> {
   // Only cache top-level calls; recursive calls are part of the same operation
   if (prefix === '') {
-    const cached = fileCache.get(cwd);
+    const cached = readCached(cwd);
     if (cached && Date.now() - cached.ts < GIT_FILES_CACHE_TTL) {
       return cached.files;
     }
@@ -228,7 +269,7 @@ function relistGitFiles(cwd: string): Promise<string[]> {
 
   const promise = resolveTopLevel(cwd)
     .then((files) => {
-      fileCache.set(cwd, { files, ts: Date.now() });
+      storeCached(cwd, { files, ts: Date.now() });
       inflightRequests.delete(cwd);
       return files;
     })
@@ -257,7 +298,7 @@ export async function resolveGitFilesIndexed(
   cwd: string,
   options: { refresh?: boolean; now?: number } = {},
 ): Promise<string[]> {
-  const cached = options.refresh ? undefined : fileCache.get(cwd);
+  const cached = options.refresh ? undefined : readCached(cwd);
   const age = cached ? (options.now ?? Date.now()) - cached.ts : Infinity;
 
   if (!cached || age >= GIT_FILES_MAX_STALE) return relistGitFiles(cwd);

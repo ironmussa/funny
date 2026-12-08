@@ -23,7 +23,8 @@ mock.module('../../lib/auth.js', () => ({
 }));
 
 const { configureRunnerKeys } = await import('../../lib/runner-keys.js');
-const { authMiddleware } = await import('../../middleware/auth.js');
+const { authMiddleware, SESSION_CACHE_MAX_ENTRIES, sessionCacheSize } =
+  await import('../../middleware/auth.js');
 
 const sessionPayload = {
   user: { id: 'user-1', role: 'user' },
@@ -123,5 +124,24 @@ describe('runtime session cache — read-only methods only (security ME-7)', () 
     const res = await app.request('/api/resource', { method: 'POST', headers: { Cookie: COOKIE } });
     // Mutating verb re-validates → no user.id in payload → 401.
     expect(res.status).toBe(401);
+  });
+});
+
+describe('runtime session cache — bounded', () => {
+  test('keeps at most SESSION_CACHE_MAX_ENTRIES sessions', async () => {
+    fetchSpy.mockImplementation(
+      async () =>
+        new Response(JSON.stringify(sessionPayload), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+    const app = buildApp();
+    for (let i = 0; i < SESSION_CACHE_MAX_ENTRIES + 20; i++) {
+      await app.request('/api/resource', {
+        headers: { Cookie: `better-auth.session_token=bound-${i}` },
+      });
+    }
+    expect(sessionCacheSize()).toBe(SESSION_CACHE_MAX_ENTRIES);
   });
 });

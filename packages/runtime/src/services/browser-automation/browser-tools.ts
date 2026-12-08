@@ -385,6 +385,8 @@ export function browserOpen(ctx: BrowserToolContext, args: Args<typeof openArgs>
   return run('browser_open', ctx, async () => {
     const url = args.url ? normalizeUrl(args.url) : '';
     const existing = browserSessionManager.findByThread(ctx.userId, ctx.threadId);
+    // Navigating a tab the user drives (one they opened, or took over) is theirs to allow.
+    if (existing && url) requireAgentControl(existing);
     const previousUrl = existing ? existing.tab.page.url() : 'about:blank';
     const s =
       existing && !url

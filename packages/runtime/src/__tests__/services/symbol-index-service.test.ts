@@ -10,6 +10,7 @@ import {
   projectIndexCount,
   searchSymbols,
 } from '../../services/symbol-index-service.js';
+import { gitFilesCacheSize, invalidateGitFilesCache } from '../../utils/git-files.js';
 
 const dirs: string[] = [];
 
@@ -53,5 +54,15 @@ describe('symbol index retention', () => {
       truncated: false,
       indexed: false,
     });
+  });
+
+  test('forgetProjectIndex also drops the file listing of the path', async () => {
+    invalidateGitFilesCache();
+    const project = makeProject();
+    await indexProject(project);
+    expect(gitFilesCacheSize()).toBe(1);
+
+    forgetProjectIndex(project);
+    expect(gitFilesCacheSize()).toBe(0);
   });
 });

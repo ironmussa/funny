@@ -11,6 +11,12 @@ import { binary, unsigned } from './grpc-wire-values.js';
  */
 const DEFAULT_MAX_TUNNEL_REQUEST_BODY_BYTES = RUNNER_GRPC_MAX_MESSAGE_BYTES;
 
+/**
+ * How long a request may take from its start frame to its end frame. A
+ * request whose end never comes would otherwise keep its chunks forever.
+ */
+export const DEFAULT_TUNNEL_REQUEST_ASSEMBLY_MS = 60_000;
+
 type TunnelRequestState = {
   method: string;
   path: string;
@@ -22,7 +28,14 @@ type TunnelRequestState = {
   responding: boolean;
   /** The session the request arrived on; its frames never go to another one. */
   session: number;
+  /** Fails the request if its end frame has not arrived in time. */
+  assemblyTimer: ReturnType<typeof setTimeout> | null;
 };
+
+function stopAssemblyTimer(state: TunnelRequestState): void {
+  if (state.assemblyTimer) clearTimeout(state.assemblyTimer);
+  state.assemblyTimer = null;
+}
 
 export interface RunnerTunnelSender {
   /** Returns `false` when the stream is gone or its write buffer is full. */
@@ -43,6 +56,7 @@ export class RunnerTunnelAdapter {
   private readonly requests = new Map<string, TunnelRequestState>();
   private maxFrameBytes = 64 * 1024;
   private maxRequestBodyBytes = DEFAULT_MAX_TUNNEL_REQUEST_BODY_BYTES;
+  private assemblyMs = DEFAULT_TUNNEL_REQUEST_ASSEMBLY_MS;
   private session = 0;
 
   constructor(
@@ -58,18 +72,26 @@ export class RunnerTunnelAdapter {
     if (Number.isSafeInteger(value) && value > 0) this.maxRequestBodyBytes = value;
   }
 
+  setRequestAssemblyMs(value: number): void {
+    if (Number.isSafeInteger(value) && value > 0) this.assemblyMs = value;
+  }
+
   receive(message: RunnerGrpcWireMessage): void {
     const tunnelId = String(message.tunnelId ?? '');
     if (!tunnelId) return;
     if (message.cancel) {
-      this.requests.get(tunnelId)?.controller.abort(message.cancel.reason ?? 'tunnel cancelled');
+      const cancelled = this.requests.get(tunnelId);
+      if (cancelled) stopAssemblyTimer(cancelled);
+      cancelled?.controller.abort(message.cancel.reason ?? 'tunnel cancelled');
       this.requests.delete(tunnelId);
       return;
     }
     if (message.requestStart) {
       // A reused id replaces the old exchange; never leave it running unowned.
-      this.requests.get(tunnelId)?.controller.abort('tunnel request replaced');
-      this.requests.set(tunnelId, {
+      const replaced = this.requests.get(tunnelId);
+      if (replaced) stopAssemblyTimer(replaced);
+      replaced?.controller.abort('tunnel request replaced');
+      const state: TunnelRequestState = {
         method: String(message.requestStart.method ?? 'GET'),
         path: String(message.requestStart.path ?? '/'),
         headers: Array.isArray(message.requestStart.headers) ? message.requestStart.headers : [],
@@ -79,7 +101,20 @@ export class RunnerTunnelAdapter {
         controller: new AbortController(),
         responding: false,
         session: this.session,
-      });
+        assemblyTimer: null,
+      };
+      state.assemblyTimer = setTimeout(() => {
+        state.assemblyTimer = null;
+        if (state.responding || this.requests.get(tunnelId) !== state) return;
+        this.fail(
+          tunnelId,
+          state,
+          FailureCode.DEADLINE_EXCEEDED,
+          'tunnel request was not completed in time',
+        );
+      }, this.assemblyMs);
+      state.assemblyTimer.unref?.();
+      this.requests.set(tunnelId, state);
       return;
     }
     const state = this.requests.get(tunnelId);
@@ -101,6 +136,7 @@ export class RunnerTunnelAdapter {
         return;
       }
       state.responding = true;
+      stopAssemblyTimer(state);
       void this.respond(tunnelId, state);
     }
   }
@@ -137,7 +173,10 @@ export class RunnerTunnelAdapter {
    */
   shutdown(reason = 'gRPC transport shut down'): void {
     this.session++;
-    for (const request of this.requests.values()) request.controller.abort(reason);
+    for (const request of this.requests.values()) {
+      stopAssemblyTimer(request);
+      request.controller.abort(reason);
+    }
     this.requests.clear();
   }
 
@@ -235,6 +274,7 @@ export class RunnerTunnelAdapter {
     code: FailureCode,
     message: string,
   ): void {
+    stopAssemblyTimer(state);
     if (this.requests.get(tunnelId) === state) this.requests.delete(tunnelId);
     if (!state.controller.signal.aborted) state.controller.abort(message);
     // A request from an ended session has no one to report to.

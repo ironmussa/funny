@@ -76,6 +76,27 @@ describe('GrpcEventReplayStore', () => {
     restarted.close();
   });
 
+  test('drops closed settled executions while running and keeps the open and pending ones', () => {
+    const store = new GrpcEventReplayStore(':memory:');
+    const closed = { threadId: 'thread-1', executionId: 'execution-closed' };
+    const open = { threadId: 'thread-2', executionId: 'execution-open' };
+    const pending = { threadId: 'thread-3', executionId: 'execution-pending' };
+    store.append({ scope: closed, eventType: 'agent:result', data: {}, durability: 3 });
+    store.append({ scope: open, eventType: 'agent:chunk', data: {}, durability: 2 });
+    store.append({ scope: pending, eventType: 'agent:chunk', data: {}, durability: 2 });
+    store.acknowledge(closed, 1n);
+    store.acknowledge(open, 1n);
+
+    expect(store.dropClosedSettledScopes(new Set(['execution-open']))).toBe(1);
+    expect(store.dropClosedSettledScopes(new Set(['execution-open']))).toBe(0);
+    // The open execution keeps its sequence instead of restarting at 1.
+    expect(
+      store.append({ scope: open, eventType: 'agent:chunk', data: {}, durability: 2 }).sequence,
+    ).toBe(2n);
+    expect(store.pendingScopes().map((scope) => scope.executionId)).toContain('execution-pending');
+    store.close();
+  });
+
   test('drops the acknowledged executions of an earlier process and keeps the pending ones', () => {
     const path = databasePath();
     const settled = { threadId: 'thread-1', executionId: 'execution-settled' };

@@ -33,7 +33,7 @@ interface RemoteThreadMessageMatch {
 }
 
 /** Cohesive remote client for threads, messages, tool calls, and message queues. */
-class RemoteThreadDataClient {
+export class RemoteThreadDataClient {
   private readonly threadCache = new Map<string, { value: any; expiry: number }>();
   private readonly threadInflight = new Map<string, Promise<any>>();
   private readonly pendingMessageUpdates = new Map<
@@ -102,7 +102,11 @@ class RemoteThreadDataClient {
 
   async getThread(threadId: string): Promise<any> {
     const cached = this.threadCache.get(threadId);
-    if (cached && this.now() < cached.expiry) return cached.value;
+    if (cached) {
+      if (this.now() < cached.expiry) return cached.value;
+      // An expired entry is dropped, so a thread read once is not kept forever.
+      this.threadCache.delete(threadId);
+    }
     const inflight = this.threadInflight.get(threadId);
     if (inflight) return inflight;
     const promise = this.request('data:get_thread', { threadId })
@@ -133,15 +137,21 @@ class RemoteThreadDataClient {
     this.threadCache.delete(threadId);
   }
 
+  /** How many thread rows are cached (tests). */
+  get cachedThreadCount(): number {
+    return this.threadCache.size;
+  }
+
   async getThreadWithMessages(
     threadId: string,
     messageLimit?: number,
-    opts: { messageProgress?: number } = {},
+    opts: { messageProgress?: number; messageAnchorId?: string } = {},
   ): Promise<any> {
     const response = await this.request('data:get_thread_with_messages', {
       threadId,
       messageLimit: messageLimit ?? undefined,
       messageProgress: opts.messageProgress ?? undefined,
+      messageAnchorId: opts.messageAnchorId ?? undefined,
     });
     return response?.thread ?? null;
   }
@@ -195,6 +205,7 @@ class RemoteThreadDataClient {
     await this.request('data:create_thread', { payload: data });
   }
   async deleteThread(threadId: string): Promise<void> {
+    this.invalidateThread(threadId);
     await this.request('data:delete_thread', { threadId });
   }
   enqueueMessage(threadId: string, data: EnqueueMessageInput) {

@@ -49,10 +49,15 @@ export function createRemoteThreadManager(): IThreadManager {
     async getThreadWithMessages(
       id: string,
       messageLimit?: number,
-      opts?: { messageProgress?: number },
+      opts?: { messageProgress?: number; messageAnchorId?: string },
     ) {
       const { remoteGetThreadWithMessages } = await import('./remote-thread-data-client.js');
       return remoteGetThreadWithMessages(id, messageLimit, opts);
+    },
+
+    async getThreadMessages(opts) {
+      const { remoteGetThreadMessages } = await import('./remote-thread-data-client.js');
+      return remoteGetThreadMessages(opts);
     },
 
     async insertMessage(data) {

@@ -25,15 +25,55 @@ import { metric, recordHistogram, startSpan } from '../lib/telemetry.js';
 import type { PtyBackend, PtyBackendCallbacks } from './pty-backend.js';
 import { detectShells } from './shell-detector.js';
 
-interface HeadlessSession {
+/** The serialization cache of one session. */
+export interface SerializationCache {
+  cachedSerialization: string | null;
+  dirty: boolean;
+  /** Drops `cachedSerialization` once the terminal has been quiet a while. */
+  cacheTimer: ReturnType<typeof setTimeout> | null;
+}
+
+interface HeadlessSession extends SerializationCache {
   proc: Subprocess;
   headless: InstanceType<typeof HeadlessTerminal>;
   serialize: SerializeAddon;
-  cachedSerialization: string | null;
-  dirty: boolean;
 }
 
 const SCROLLBACK_LINES = 2000;
+
+/**
+ * How long a serialized copy of a quiet terminal is kept. It only saves a
+ * re-serialization when several clients attach in a burst; past that it is a
+ * full second copy of the scrollback held per terminal for nothing.
+ */
+export const SERIALIZATION_CACHE_TTL_MS = 30_000;
+
+/** Keep a fresh serialization, dropped after {@link SERIALIZATION_CACHE_TTL_MS}. */
+export function rememberSerialization(
+  cache: SerializationCache,
+  state: string,
+  ttlMs: number = SERIALIZATION_CACHE_TTL_MS,
+): void {
+  cache.cachedSerialization = state;
+  cache.dirty = false;
+  if (cache.cacheTimer) clearTimeout(cache.cacheTimer);
+  const timer = setTimeout(() => {
+    if (cache.cacheTimer !== timer) return;
+    cache.cacheTimer = null;
+    cache.cachedSerialization = null;
+    cache.dirty = true;
+  }, ttlMs);
+  timer.unref?.();
+  cache.cacheTimer = timer;
+}
+
+/** Drop the serialization (new output, a resize, or the session ends). */
+export function forgetSerialization(cache: SerializationCache): void {
+  if (cache.cacheTimer) clearTimeout(cache.cacheTimer);
+  cache.cacheTimer = null;
+  cache.cachedSerialization = null;
+  cache.dirty = true;
+}
 
 // Aggregated PTY write throughput — flushed periodically rather than per-chunk
 // to keep the data callback allocation-free at high stream rates.
@@ -135,10 +175,7 @@ export class HeadlessPtyBackend implements PtyBackend {
             headless.write(str);
             accountWrite(str.length);
             const s = sessions.get(id);
-            if (s) {
-              s.dirty = true;
-              s.cachedSerialization = null;
-            }
+            if (s) forgetSerialization(s);
             // Forward to client
             callbacks.onData(id, str);
           },
@@ -147,6 +184,7 @@ export class HeadlessPtyBackend implements PtyBackend {
             // Cleanup headless terminal
             const session = sessions.get(id);
             if (session) {
+              forgetSerialization(session);
               session.headless.dispose();
               sessions.delete(id);
             }
@@ -160,6 +198,7 @@ export class HeadlessPtyBackend implements PtyBackend {
         serialize,
         cachedSerialization: null,
         dirty: true,
+        cacheTimer: null,
       });
       log.info('Headless PTY spawned', { namespace: 'pty-headless', ptyId: id, shell: exe });
     } catch (err: any) {
@@ -193,8 +232,7 @@ export class HeadlessPtyBackend implements PtyBackend {
       try {
         session.proc.terminal?.resize(cols, rows);
         session.headless.resize(cols, rows);
-        session.dirty = true;
-        session.cachedSerialization = null;
+        forgetSerialization(session);
       } catch (err: any) {
         log.error('Failed to resize headless PTY', {
           namespace: 'pty-headless',
@@ -225,6 +263,7 @@ export class HeadlessPtyBackend implements PtyBackend {
     const session = this.sessions.get(id);
     if (session) {
       this.sessions.delete(id);
+      forgetSerialization(session);
       try {
         session.headless.dispose();
         session.proc.kill();
@@ -236,6 +275,7 @@ export class HeadlessPtyBackend implements PtyBackend {
 
   killAll(): void {
     for (const [, session] of this.sessions) {
+      forgetSerialization(session);
       try {
         session.headless.dispose();
         session.proc.kill();
@@ -260,8 +300,7 @@ export class HeadlessPtyBackend implements PtyBackend {
     const span = startSpan('pty.capturePane', { attributes: { ptyId: id } });
     try {
       const state = session.serialize.serialize();
-      session.cachedSerialization = state;
-      session.dirty = false;
+      rememberSerialization(session, state);
       span.attributes['bytes'] = state.length;
       span.end('ok');
       recordHistogram('pty.capturePane.bytes', state.length, { unit: 'By' });
@@ -296,8 +335,7 @@ export class HeadlessPtyBackend implements PtyBackend {
           cacheHits++;
         } else {
           state = session.serialize.serialize();
-          session.cachedSerialization = state;
-          session.dirty = false;
+          rememberSerialization(session, state);
         }
         if (state) {
           states.set(id, state);
@@ -324,6 +362,7 @@ export class HeadlessPtyBackend implements PtyBackend {
   detachAll(): void {
     // Kill all PTY processes but the headless state was already serialized
     for (const [, session] of this.sessions) {
+      forgetSerialization(session);
       try {
         session.proc.kill();
         session.headless.dispose();
@@ -384,16 +423,14 @@ export class HeadlessPtyBackend implements PtyBackend {
             const str = data.toString();
             headless.write(str);
             const s = sessions.get(id);
-            if (s) {
-              s.dirty = true;
-              s.cachedSerialization = null;
-            }
+            if (s) forgetSerialization(s);
             callbacks.onData(id, str);
           },
           exit(_terminal, exitCode) {
             callbacks.onExit(id, exitCode);
             const session = sessions.get(id);
             if (session) {
+              forgetSerialization(session);
               session.headless.dispose();
               sessions.delete(id);
             }
@@ -407,6 +444,7 @@ export class HeadlessPtyBackend implements PtyBackend {
         serialize,
         cachedSerialization: null,
         dirty: true,
+        cacheTimer: null,
       });
       log.info('Headless PTY restored', {
         namespace: 'pty-headless',

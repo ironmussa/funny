@@ -151,6 +151,10 @@ function createMockThreadManager(): IThreadManager & {
       const msgs = Array.from(messages.values()).filter((m: any) => m.threadId === id);
       return { ...thread, messages: msgs };
     },
+    async getThreadMessages(opts) {
+      const msgs = Array.from(messages.values()).filter((m: any) => m.threadId === opts.threadId);
+      return { messages: msgs, hasMore: false, hasMoreAfter: false };
+    },
   };
 }
 

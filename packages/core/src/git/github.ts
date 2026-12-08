@@ -10,7 +10,7 @@ import { parseStoredJson } from '@funny/shared/json-validation';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
-import { execute, ProcessExecutionError } from './process.js';
+import { execute, LARGE_OUTPUT_BYTES, ProcessExecutionError } from './process.js';
 
 // ── Types ────────────────────────────────────────────────────
 
@@ -95,6 +95,7 @@ export function getPRDiff(cwd: string, prNumber: number): ResultAsync<string, Do
         cwd,
         timeout: 60_000,
         reject: false,
+        maxOutputBytes: LARGE_OUTPUT_BYTES,
       });
 
       if (result.exitCode !== 0) {

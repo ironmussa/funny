@@ -13,6 +13,7 @@ import {
   getLastKnownPR,
   getPRInfoCached,
   invalidatePRInfo,
+  prInfoCacheSize,
   schedulePRLookup,
 } from '../../services/pr-info-cache.js';
 
@@ -122,6 +123,19 @@ describe('pr-info-cache', () => {
       expect(getLastKnownPR('/repo', 'feat')).toEqual(PR); // but can still be shown
       vi.advanceTimersByTime(10 * 60_000);
       expect(getLastKnownPR('/repo', 'feat')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('answers too old to show are swept when a new one is stored', async () => {
+    vi.useFakeTimers();
+    try {
+      core.lookupPRForBranch.mockImplementation(() => okAsync(PR));
+      for (let i = 0; i < 5; i++) await getPRInfoCached('/repo', `old-${i}`);
+      vi.advanceTimersByTime(10 * 60_000);
+      await getPRInfoCached('/repo', 'new');
+      expect(prInfoCacheSize()).toBe(1);
     } finally {
       vi.useRealTimers();
     }

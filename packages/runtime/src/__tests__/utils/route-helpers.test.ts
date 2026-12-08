@@ -95,6 +95,8 @@ describe('route-helpers', () => {
 
     const result = await requireThreadWithMessages('t-1', 'u-1');
 
+    // A bounded window, never the whole history.
+    expect(mocks.getThreadWithMessages).toHaveBeenCalledWith('t-1', 50);
     expect(result.isOk()).toBe(true);
     if (result.isOk()) {
       expect(result.value.messages).toEqual([]);

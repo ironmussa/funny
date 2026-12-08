@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import {
   buildProcessEnv,
+  DEFAULT_MAX_OUTPUT_BYTES,
   execute,
   executeSync,
   executeResult,
@@ -54,6 +55,25 @@ describe('ProcessExecutionError', () => {
 });
 
 describe('execute', () => {
+  test('caps stdout and stderr together, not each stream on its own', async () => {
+    // 600 bytes on each stream: under a 1000-byte cap apiece, over it together.
+    const script = 'process.stdout.write("o".repeat(600)); process.stderr.write("e".repeat(600))';
+    await expect(execute('node', ['-e', script], { maxOutputBytes: 1000 })).rejects.toThrow(
+      /exceeded 1000 bytes/,
+    );
+  });
+
+  test('keeps both streams whole under the cap', async () => {
+    const script = 'process.stdout.write("o".repeat(600)); process.stderr.write("e".repeat(600))';
+    const result = await execute('node', ['-e', script], { maxOutputBytes: 2000 });
+    expect(result.stdout).toBe('o'.repeat(600));
+    expect(result.stderr).toBe('e'.repeat(600));
+  });
+
+  test('defaults to a 16 MiB cap', () => {
+    expect(DEFAULT_MAX_OUTPUT_BYTES).toBe(16 * 1024 * 1024);
+  });
+
   test('runs a command and captures stdout', async () => {
     const result = await execute('node', ['-e', 'process.stdout.write("hello")']);
     expect(result.stdout.trim()).toBe('hello');

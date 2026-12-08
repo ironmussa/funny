@@ -101,6 +101,7 @@ export function createThreadManagerFake(overrides: Partial<IThreadManager> = {})
     getThread: vi.fn(),
     updateThread: vi.fn(),
     getThreadWithMessages: vi.fn(() => null),
+    getThreadMessages: vi.fn(async () => ({ messages: [], hasMore: false })),
     insertMessage: vi.fn(() => 'message-1'),
     updateMessage: vi.fn(),
     deleteMessagesAfter: vi.fn(async () => 0),

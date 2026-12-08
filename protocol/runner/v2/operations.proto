@@ -224,6 +224,12 @@ message SecretRequestCreate { string thread_id = 1; string name = 2; string reas
 // The values of the thread's answered `file` secret requests, each taken once:
 // the server wipes its copy in the same write.
 message SecretFilesTake { string thread_id = 1; }
+// form-artifacts: an agent makes a form artifact from a questionnaire's
+// Markdown, as its thread's owner. The link's path is answered this once.
+message CreateFormArtifact { string thread_id = 1; string markdown = 2; optional string link_label = 3; }
+// The answers of an artifact of the thread's owner: the questionnaire's
+// Markdown per link, answers quoted.
+message GetArtifactAnswers { string thread_id = 1; string artifact_id = 2; }
 // fork: the server copies the messages and tool calls of `source_thread_id`
 // into `thread_id` (the fork), through the turn of the user message
 // `message_id`, or through that message alone with `exclude_response`. Both
@@ -339,6 +345,8 @@ message OperationsRequest {
     CopyThreadMessages copy_thread_messages = 101;
     SecretRequestCreate secret_request_create = 102;
     SecretFilesTake secret_files_take = 103;
+    CreateFormArtifact create_form_artifact = 104;
+    GetArtifactAnswers get_artifact_answers = 105;
   }
 }
 

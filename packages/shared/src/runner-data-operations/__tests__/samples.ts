@@ -1842,4 +1842,36 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:create_form_artifact': {
+    kind: 'createFormArtifact',
+    cases: [
+      {
+        body: { threadId: 't1', markdown: '# T\n\n## A\n\n### Q?', linkLabel: 'Luis' },
+        value: { threadId: 't1', markdown: '# T\n\n## A\n\n### Q?', linkLabel: 'Luis' },
+        received: {
+          threadId: 't1',
+          markdown: '# T\n\n## A\n\n### Q?',
+          linkLabel: 'Luis',
+          _linkLabel: 'linkLabel',
+        },
+        request: {
+          type: 'data:create_form_artifact',
+          threadId: 't1',
+          markdown: '# T\n\n## A\n\n### Q?',
+          linkLabel: 'Luis',
+        },
+      },
+    ],
+  },
+  'data:get_artifact_answers': {
+    kind: 'getArtifactAnswers',
+    cases: [
+      {
+        body: { threadId: 't1', artifactId: 'a1' },
+        value: { threadId: 't1', artifactId: 'a1' },
+        received: { threadId: 't1', artifactId: 'a1' },
+        request: { type: 'data:get_artifact_answers', threadId: 't1', artifactId: 'a1' },
+      },
+    ],
+  },
 };

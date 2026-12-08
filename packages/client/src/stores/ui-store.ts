@@ -120,6 +120,7 @@ interface UIState {
   automationInboxOpen: boolean;
   addProjectOpen: boolean;
   analyticsOpen: boolean;
+  artifactsOpen: boolean;
   /**
    * The thread currently selected in the grid view (`LiveColumnsView`). The
    * grid's consolidated header action bar and the global right pane act on this
@@ -227,6 +228,7 @@ interface UIState {
   setAddProjectOpen: (open: boolean) => void;
   showGlobalSearch: () => void;
   setAnalyticsOpen: (open: boolean) => void;
+  setArtifactsOpen: (open: boolean) => void;
   /**
    * Entering the grid (`/threads`), called by the route sync: no thread is
    * selected and no other window-filling view stays open. The URL alone says
@@ -303,6 +305,7 @@ function readInitialUIState() {
     automationInboxOpen: false,
     addProjectOpen: false,
     analyticsOpen: false,
+    artifactsOpen: false,
     gridSelectedThreadId: (() => {
       try {
         const stored = localStorage.getItem(GRID_SELECTED_THREAD_KEY);
@@ -563,6 +566,7 @@ function rightPaneActions(set: SetUIState, get: GetUIState) {
               addProjectOpen: false,
               automationInboxOpen: false,
               analyticsOpen: false,
+              artifactsOpen: false,
               generalSettingsOpen: false,
             }
           : { testRunnerOpen: false },
@@ -609,6 +613,7 @@ function navigationActions(set: SetUIState, get: GetUIState) {
               addProjectOpen: false,
               allThreadsProjectId: null,
               analyticsOpen: false,
+              artifactsOpen: false,
               testRunnerOpen: false,
             }
           : { generalSettingsOpen: false, activePreferencesPage: null, settingsReturnPath: null },
@@ -719,6 +724,7 @@ function navigationActions(set: SetUIState, get: GetUIState) {
         addProjectOpen: false,
         settingsOpen: false,
         analyticsOpen: false,
+        artifactsOpen: false,
         openPanels: withRightClosed(get().openPanels),
         testRunnerOpen: false,
       });
@@ -732,6 +738,7 @@ function navigationActions(set: SetUIState, get: GetUIState) {
         open
           ? {
               analyticsOpen: true,
+              artifactsOpen: false,
               openPanels: withRightClosed(get().openPanels),
               settingsOpen: false,
               activeSettingsPage: null,
@@ -744,6 +751,27 @@ function navigationActions(set: SetUIState, get: GetUIState) {
       );
     },
 
+    setArtifactsOpen: (open) => {
+      if (open) {
+        clearSelectedThread();
+      }
+      set(
+        open
+          ? {
+              artifactsOpen: true,
+              analyticsOpen: false,
+              openPanels: withRightClosed(get().openPanels),
+              settingsOpen: false,
+              activeSettingsPage: null,
+              allThreadsProjectId: null,
+              addProjectOpen: false,
+              automationInboxOpen: false,
+              testRunnerOpen: false,
+            }
+          : { artifactsOpen: false },
+      );
+    },
+
     enterGrid: () => {
       clearSelectedThread();
       set({
@@ -753,6 +781,7 @@ function navigationActions(set: SetUIState, get: GetUIState) {
         addProjectOpen: false,
         automationInboxOpen: false,
         analyticsOpen: false,
+        artifactsOpen: false,
         testRunnerOpen: false,
       });
     },
@@ -775,6 +804,7 @@ function designAndMiscActions(set: SetUIState, get: GetUIState) {
         addProjectOpen: false,
         automationInboxOpen: false,
         analyticsOpen: false,
+        artifactsOpen: false,
         testRunnerOpen: false,
       });
     },
@@ -801,6 +831,7 @@ function designAndMiscActions(set: SetUIState, get: GetUIState) {
         addProjectOpen: false,
         automationInboxOpen: false,
         analyticsOpen: false,
+        artifactsOpen: false,
         testRunnerOpen: false,
       });
     },

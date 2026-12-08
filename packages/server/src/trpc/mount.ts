@@ -13,6 +13,7 @@ import { log } from '../lib/logger.js';
 import type { ServerEnv } from '../lib/types.js';
 import { createActivitiesPort } from './ports/activities.js';
 import { agentTemplatesPort } from './ports/agent-templates.js';
+import { artifactsPort } from './ports/artifacts.js';
 import { authzPort } from './ports/authz.js';
 import { automationsPort } from './ports/automations.js';
 import { jobsPort, watchersPort } from './ports/background.js';
@@ -60,6 +61,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     runners: runnersPort,
     githubApp: createGithubAppPort(defaultGithubAppDeps(), c.req.header('origin')),
     personalTokens: personalTokensPort,
+    artifacts: artifactsPort,
     projectRunners: createProjectRunnersPort({
       requests: c.env?.runnerRequests,
       presence: c.env?.runnerPresence,

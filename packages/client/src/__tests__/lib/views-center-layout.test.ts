@@ -8,6 +8,7 @@ const view = (patch: Partial<ViewInputs> = {}) =>
     settingsOpen: false,
     generalSettingsOpen: false,
     analyticsOpen: false,
+    artifactsOpen: false,
     testRunnerOpen: false,
     automationInboxOpen: false,
     addProjectOpen: false,

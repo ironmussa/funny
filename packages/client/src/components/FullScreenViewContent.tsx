@@ -23,6 +23,9 @@ const AddProjectView = lazy(() =>
 const AnalyticsView = lazy(() =>
   import('@/components/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
 );
+const ArtifactsView = lazy(() =>
+  import('@/components/artifacts/ArtifactsView').then((m) => ({ default: m.ArtifactsView })),
+);
 const WorkflowsView = lazy(() =>
   import('@/components/WorkflowsSettings').then((m) => ({ default: m.WorkflowsView })),
 );
@@ -41,6 +44,7 @@ const SINGLE_VIEWS: Record<SingleViewId, ViewRenderer> = {
   preferences: () => <GeneralSettingsView />,
   'project-settings': () => <SettingsDetailView />,
   analytics: () => <AnalyticsView />,
+  artifacts: () => <ArtifactsView />,
   'external-session': (route) =>
     route.externalClaudeSessionId ? (
       <ExternalClaudeSessionView sessionId={route.externalClaudeSessionId} />

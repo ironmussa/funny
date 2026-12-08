@@ -505,6 +505,21 @@ const ADDED: { readonly [type: string]: Row } = {
     'ok',
     'thread t1 outside sandbox runner scope',
   ],
+  // form-artifacts: a sandbox agent must not publish a page in the owner's name.
+  'data:create_form_artifact': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:create_form_artifact is not available to a sandbox runner',
+    'data:create_form_artifact is not available to a sandbox runner',
+  ],
+  'data:get_artifact_answers': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:get_artifact_answers is not available to a sandbox runner',
+    'data:get_artifact_answers is not available to a sandbox runner',
+  ],
 };
 
 const EXPECTED: { readonly [type: string]: Row } = { ...WRITTEN_BEFORE_THE_CATALOG, ...ADDED };
@@ -616,10 +631,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 81 operations, and no other', () => {
+  test('the table covers the 83 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(81);
+    expect(Object.keys(EXPECTED)).toHaveLength(83);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

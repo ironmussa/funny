@@ -91,6 +91,14 @@ Openspec `agent-secret-requests` (change `agent-secret-access`). Two additions t
 - **Secret files.** At each agent start the runtime takes the answered `file` values and writes them `0600` under `~/.funny/secret-files/<userId>/<threadId>/` (`agent-startup/secret-files.ts`), exports `FUNNY_SECRET_FILES_DIR`, and adds every value still on disk to the thread's redaction. Files go with the thread's workspace cleanup and, otherwise, with the hourly sweep after 24 hours; the server wipes a value no runner took within 24 hours.
 - **Limits.** 10 pending requests per thread, 20 an hour per user, 30 minutes to answer. Asking again for a name that is still pending (same delivery) returns that request with a fresh expiry instead of a new one, and counts toward no limit; asking for it with the other delivery cancels the pending one (no follow-up), so one card per name is open. Read-only threads have no `funny` MCP server, so no tool. Scratch threads may use only `file` delivery.
 
+## Form artifacts and the `funny-artifact` command
+
+An **artifact** is something a member makes in funny and hands to someone else (openspec `form-artifacts`). The first type is `form`: a questionnaire in the `to-questionnaire` Markdown layout, parsed without a model (`@funny/shared/contracts/questionnaire-markdown`), that a person without an account answers one question per screen at `/f/<token>`.
+
+- **Server:** `services/artifacts/` owns `artifacts`, `artifact_links` and `artifact_answers`. An artifact is its owner's only. A link is per respondent, stored as a SHA-256 hash, shown once and revocable. The owner uses the `artifacts` tRPC group and the Artifacts view (`/artifacts`); the respondent uses `/api/public/forms/:token`, mounted before the session middleware, rate-limited and size-capped.
+- **Agent:** no MCP tool. A thread that is not read-only and not a sandbox (`canUseArtifactCommand`) gets `$FUNNY_ARTIFACT` and a per-thread token for plain routes on the loopback listener of `agent-mcp-http.ts` (`runtime/services/agent-artifact-command.ts`). `"$FUNNY_ARTIFACT" form <file.md>` sends the file's Markdown with `data:create_form_artifact`; the server makes the form as the thread's owner under the thread's project (`services/artifacts/agent.ts`). `"$FUNNY_ARTIFACT" answers <id>` writes each link's answers to a file and prints only paths and counts, so a respondent's text does not enter the conversation unread.
+- **Skill:** `skills/to-form/SKILL.md` tells any provider's agent to run the command once per questionnaire file. It disables model invocation, so it costs no context until the member asks for it.
+
 ## Thread modes and git operations
 
 - **`local` mode** runs the agent directly in the project directory; **`worktree` mode** creates an isolated git worktree + branch per thread (`packages/core/src/git/worktree.ts`).

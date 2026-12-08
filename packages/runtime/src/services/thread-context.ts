@@ -176,6 +176,19 @@ export function canUseDesktop(
 }
 
 /**
+ * Returns true for a thread whose agent gets the `funny-artifact` command
+ * (openspec form-artifacts): it publishes a page in the owner's name, so never
+ * a read-only role or a sandbox. It mirrors the server's
+ * `artifactAgentRefusal`, which stays the guard. An unknown thread gets none.
+ */
+export function canUseArtifactCommand(
+  thread: { readOnly?: number | boolean | null; runtime?: string | null } | undefined,
+): boolean {
+  if (!thread) return false;
+  return !isReadOnlyThread(thread) && thread.runtime !== 'sandbox';
+}
+
+/**
  * Returns true for a thread that runs in its own sandbox (thread-sandboxes).
  * Its checkout lives on the sandbox runner, so its git status is never the
  * project checkout's: it gets its own status key, and a project runner's bulk

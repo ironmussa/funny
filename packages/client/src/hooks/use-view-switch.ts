@@ -22,6 +22,7 @@ export type SwitchableView =
   | 'inbox'
   | 'tests'
   | 'analytics'
+  | 'artifacts'
   | 'workflows';
 
 /**
@@ -61,25 +62,29 @@ interface ViewPathContext {
   projectIds: readonly string[];
 }
 
+type PathView = Exclude<SwitchableView, 'tests' | 'grid'>;
+
+/** The views that open at one path, filtered by the project scope. */
+const SCOPED_VIEW_PATHS: Record<Exclude<PathView, 'threads' | 'workflows'>, string> = {
+  ...LEFT_VIEW_ROUTES,
+  analytics: '/analytics',
+  artifacts: '/artifacts',
+};
+
 /** Where a view other than the tests and the grid opens (null: it cannot open now). */
 function pathOfView(
-  view: Exclude<SwitchableView, 'tests' | 'grid'>,
+  view: PathView,
   { threadLocation, projectId, projectIds }: ViewPathContext,
 ): string | null {
-  switch (view) {
-    case 'threads':
-      return threadLocation
-        ? withLeftView(withoutTestsView(threadLocation), null)
-        : buildPath(pathBehindThreadlessView());
-    case 'kanban':
-    case 'factory':
-    case 'inbox':
-      return buildPath(scopedViewPath(LEFT_VIEW_ROUTES[view], projectIds));
-    case 'analytics':
-      return buildPath(scopedViewPath('/analytics', projectIds));
-    case 'workflows':
-      return projectId ? buildPath(`/projects/${projectId}/workflows`) : null;
+  if (view === 'threads') {
+    return threadLocation
+      ? withLeftView(withoutTestsView(threadLocation), null)
+      : buildPath(pathBehindThreadlessView());
   }
+  if (view === 'workflows') {
+    return projectId ? buildPath(`/projects/${projectId}/workflows`) : null;
+  }
+  return buildPath(scopedViewPath(SCOPED_VIEW_PATHS[view], projectIds));
 }
 
 export interface ViewSwitch {
@@ -111,6 +116,7 @@ export function useViewSwitch(): ViewSwitch {
         id === 'factory' ||
         id === 'inbox' ||
         id === 'analytics' ||
+        id === 'artifacts' ||
         id === 'workflows'
       ? id
       : null;

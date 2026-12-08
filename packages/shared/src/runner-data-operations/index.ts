@@ -12,6 +12,7 @@ import type { z } from 'zod';
 
 import type { JsonObject } from '../json.js';
 import { ACTIVITY_OPERATIONS } from './activities.js';
+import { ARTIFACT_OPERATIONS } from './artifacts.js';
 import { AUTOMATION_OPERATIONS } from './automations.js';
 import type { OperationKind, OutputType } from './define.js';
 import { FACTORY_OPERATIONS } from './factory.js';
@@ -36,6 +37,7 @@ export type {
 export { decodeStruct, encodeStruct, type WireStruct } from './struct-codec.js';
 export { type DataRequestFields, type DataRequestValue } from './wire.js';
 export type { SecretFileValue } from './secret-requests.js';
+export type { ArtifactLinkAnswersValue } from './artifacts.js';
 
 export const DATA_OPERATIONS = [
   ...THREAD_OPERATIONS,
@@ -49,6 +51,7 @@ export const DATA_OPERATIONS = [
   ...FACTORY_OPERATIONS,
   ...AUTOMATION_OPERATIONS,
   ...SECRET_REQUEST_OPERATIONS,
+  ...ARTIFACT_OPERATIONS,
 ] as const;
 
 /** Any entry of the catalog. */

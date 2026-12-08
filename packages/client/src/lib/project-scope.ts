@@ -37,7 +37,8 @@ export type ScopedView =
   | '/inbox'
   | '/inbox/automations'
   | '/list'
-  | '/analytics';
+  | '/analytics'
+  | '/artifacts';
 
 /** The scoped view a route shows, or null when it shows none. */
 export function scopedViewOf(route: ParsedRoute): ScopedView | null {
@@ -47,6 +48,7 @@ export function scopedViewOf(route: ParsedRoute): ScopedView | null {
   if (route.inbox) return '/inbox';
   if (route.globalSearch) return '/list';
   if (route.analytics) return '/analytics';
+  if (route.artifacts) return '/artifacts';
   return null;
 }
 

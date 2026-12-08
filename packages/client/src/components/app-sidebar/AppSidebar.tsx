@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  ClipboardList,
   ChevronRight,
   ChevronsUpDown,
   Ellipsis,
@@ -91,6 +92,12 @@ const COMPOSED_ITEMS: readonly ViewItem[] = [
 /** The single views under More. */
 const MORE_ITEMS: readonly ViewItem[] = [
   { id: 'analytics', icon: BarChart3, labelKey: 'sidebar.analytics', labelFallback: 'Analytics' },
+  {
+    id: 'artifacts',
+    icon: ClipboardList,
+    labelKey: 'sidebar.artifacts',
+    labelFallback: 'Artifacts',
+  },
   {
     id: 'workflows',
     icon: Workflow,

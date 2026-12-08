@@ -57,6 +57,7 @@ function isSingleViewRoute(r: Route): boolean {
   return Boolean(
     r.globalSearch ||
     r.analytics ||
+    r.artifacts ||
     r.workflowsProjectId ||
     r.settingsPage ||
     r.preferencesPage ||

@@ -106,6 +106,11 @@ type AuditAction =
   /** An answered `file` request's value was handed to the thread's runner. */
   | 'secret_request.delivered'
   | 'secret_request.refused'
+  /** An artifact or one of its links was made or removed (form-artifacts). Never carries a link token. */
+  | 'artifact.created'
+  | 'artifact.deleted'
+  | 'artifact.link_created'
+  | 'artifact.link_revoked'
   /** ADMIN_PASSWORD env failed the password policy on first-run bootstrap. */
   | 'auth.weak_admin_password_rejected';
 

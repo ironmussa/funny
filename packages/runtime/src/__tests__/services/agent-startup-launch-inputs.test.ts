@@ -41,6 +41,7 @@ function sources(overrides: Partial<LaunchInputsSources> = {}) {
     takeSecretFiles: vi.fn(async () =>
       ok({ dir: '/home/u/.funny/secret-files/user-1/t1', values: [] }),
     ),
+    grantArtifactCommand: vi.fn(async () => ({ FUNNY_ARTIFACT: '/bin/funny-artifact' })),
     ...overrides,
   };
   return { fakes, loader: createLaunchInputsLoader(fakes as LaunchInputsSources) };
@@ -100,6 +101,7 @@ describe('loadEnvironment', () => {
       baseEnv: {
         GIT_AUTHOR_NAME: 'Ada',
         FUNNY_SECRET_FILES_DIR: '/home/u/.funny/secret-files/user-1/t1',
+        FUNNY_ARTIFACT: '/bin/funny-artifact',
       },
       factoryGit: null,
     });
@@ -182,5 +184,25 @@ describe('secret files (agent-secret-requests)', () => {
     });
     await loader.loadEnvironment({ ...environmentRequest, thread: thread() });
     expect(takeSecretFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe('the funny-artifact command', () => {
+  test('is granted to the thread and its owner', async () => {
+    const { fakes, loader } = sources();
+    await loader.loadEnvironment({ ...environmentRequest, thread: thread() });
+    expect(fakes.grantArtifactCommand).toHaveBeenCalledWith({ threadId: 't1', userId: 'user-1' });
+  });
+
+  test('a read-only thread and a sandbox thread get no token', async () => {
+    for (const overrides of [{ readOnly: 1 }, { runtime: 'sandbox' }]) {
+      const { fakes, loader } = sources();
+      const loaded = await loader.loadEnvironment({
+        ...environmentRequest,
+        thread: thread(overrides as Partial<RuntimeThreadRecord>),
+      });
+      expect(fakes.grantArtifactCommand).not.toHaveBeenCalled();
+      expect(loaded.baseEnv?.FUNNY_ARTIFACT).toBeUndefined();
+    }
   });
 });

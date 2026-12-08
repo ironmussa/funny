@@ -547,7 +547,7 @@ describe('production TypeScript runner gRPC adapters', () => {
     }
 
     expect(executed).toHaveLength(sent);
-    expect(new Set(executed).size).toBe(81);
+    expect(new Set(executed).size).toBe(83);
     expect(fixture.outbox.pending()).toEqual([]);
   });
 

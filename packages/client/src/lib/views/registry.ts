@@ -20,6 +20,7 @@ export type SingleViewId =
   | 'project-settings'
   | 'workflows'
   | 'analytics'
+  | 'artifacts'
   | 'external-session'
   | 'add-project'
   | 'all-threads';
@@ -139,6 +140,7 @@ export const VIEWS: readonly ViewDef[] = [
   single('project-settings'),
   single('workflows'),
   single('analytics'),
+  single('artifacts'),
   single('external-session'),
   single('add-project'),
   single('all-threads'),
@@ -204,6 +206,7 @@ export interface ViewInputs {
   settingsOpen: boolean;
   generalSettingsOpen: boolean;
   analyticsOpen: boolean;
+  artifactsOpen: boolean;
   testRunnerOpen: boolean;
   automationInboxOpen: boolean;
   addProjectOpen: boolean;
@@ -250,6 +253,7 @@ function resolveBaseView(i: ViewInputs): ActiveView {
   if (i.generalSettingsOpen) return active('preferences');
   if (i.settingsOpen) return active('project-settings');
   if (i.analyticsOpen) return active('analytics');
+  if (i.artifactsOpen) return active('artifacts');
   if (i.externalClaudeSessionId) return active('external-session');
   // `/inbox` names the inbox before the route sync sets its flag.
   const inboxRoute = i.leftView.view === 'inbox' && i.leftView.fillsWindow;

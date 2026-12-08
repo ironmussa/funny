@@ -136,6 +136,11 @@ mock.module('../../services/agent-mcp-http.js', () => ({
     url: `http://mcp/${server.name}`,
   }),
 }));
+// The `funny-artifact` command writes a script and opens a route: not in these starts.
+mock.module('../../services/agent-artifact-command.js', () => ({
+  grantArtifactCommand: async () => ({}),
+  revokeArtifactCommand: () => {},
+}));
 mock.module('../../services/browser-automation/browser-mcp-server.js', () => ({
   BROWSER_MCP_SERVER: { name: 'funny-browser' },
 }));

@@ -101,6 +101,14 @@ const tokenByThread = new Map<string, string>();
 /** Servers ever granted, by name — what `/mcp/<name>` can serve. */
 const servers = new Map<string, AgentMcpServerSpec>();
 
+/**
+ * A plain HTTP route on the same loopback listener, for an agent command that
+ * is not an MCP tool (`funny-artifact`). The route authenticates its own
+ * requests: the MCP token does not open it.
+ */
+export type AgentHttpRoute = (req: Request, url: URL) => Promise<Response>;
+const routes = new Map<string, AgentHttpRoute>();
+
 let listener: ReturnType<typeof Bun.serve> | null = null;
 
 function contextFor(req: Request): AgentToolContext | null {
@@ -110,7 +118,11 @@ function contextFor(req: Request): AgentToolContext | null {
 }
 
 async function handle(req: Request): Promise<Response> {
-  const name = /^\/mcp\/([\w-]+)$/.exec(new URL(req.url).pathname)?.[1];
+  const url = new URL(req.url);
+  for (const [prefix, route] of routes) {
+    if (url.pathname.startsWith(prefix)) return route(req, url);
+  }
+  const name = /^\/mcp\/([\w-]+)$/.exec(url.pathname)?.[1];
   const spec = name ? servers.get(name) : undefined;
   if (!spec) return new Response('Not found', { status: 404 });
   const ctx = contextFor(req);
@@ -199,6 +211,15 @@ export function grantAgentMcpHttp(
   };
 }
 
+/**
+ * Serve `route` for every path under `prefix` (not `/mcp/`). Returns the
+ * listener's base URL. Mounting again replaces the route.
+ */
+export function mountAgentHttpRoute(prefix: string, route: AgentHttpRoute): string {
+  routes.set(prefix, route);
+  return `http://127.0.0.1:${ensureListener().port}`;
+}
+
 /** Revoke the thread's token (thread deleted, or archived with no live agent). */
 export function revokeAgentMcpHttp(threadId: string): void {
   const token = tokenByThread.get(threadId);
@@ -217,6 +238,7 @@ export function stopAgentMcpHttp(): void {
   grants.clear();
   tokenByThread.clear();
   servers.clear();
+  routes.clear();
   listener?.stop(true);
   listener = null;
 }

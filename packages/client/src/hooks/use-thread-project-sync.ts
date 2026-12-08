@@ -19,6 +19,7 @@ function isOverlayActive(parsed: ParsedRoute): boolean {
     parsed.settingsPage ||
     parsed.inbox ||
     parsed.analytics ||
+    parsed.artifacts ||
     parsed.workflowsProjectId ||
     parsed.liveColumns ||
     parsed.addProject ||

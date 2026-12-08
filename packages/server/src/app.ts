@@ -17,11 +17,11 @@ import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 
 import { clientIp, REVERSE_LINK_CALLER_ADDRESS } from './lib/client-ip.js';
+import { clientTelemetryOrigins } from './lib/csp-origins.js';
 import {
   MCP_OAUTH_CALLBACK_CSP,
   MCP_OAUTH_CALLBACK_SCRIPT,
 } from './lib/mcp-oauth-callback-page.js';
-import { clientTelemetryOrigins } from './lib/csp-origins.js';
 import { sandboxAttachmentResponse } from './lib/runner-content-policy.js';
 import type { ServerEnv } from './lib/types.js';
 import { authMiddleware, setAuthInstance } from './middleware/auth.js';
@@ -217,6 +217,12 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
   // ── Public routes (before auth middleware) ────────────────
   const { inviteLinkPublicRoutes, inviteLinkRoutes } = await import('./routes/invite-links.js');
   app.route('/api/invite-links', inviteLinkPublicRoutes);
+
+  // Public form links (openspec form-artifacts): a respondent has no account;
+  // the link's token is the credential. Mounted before auth so it never reads
+  // a session and never falls through to the runner proxy.
+  const { mountPublicForms } = await import('./routes/public-forms.js');
+  mountPublicForms(app);
 
   // Public REST API v1 (openspec public-rest-api-v1): authenticated by a
   // personal API token, never by a session, so it is mounted before auth.

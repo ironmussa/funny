@@ -12,6 +12,7 @@
 
 import { activitiesRouter } from './routers/activities.js';
 import { agentTemplatesRouter } from './routers/agent-templates.js';
+import { artifactsRouter } from './routers/artifacts.js';
 import { automationsRouter } from './routers/automations.js';
 import { jobsRouter, watchersRouter } from './routers/background.js';
 import { designsRouter } from './routers/designs.js';
@@ -52,6 +53,7 @@ export const appRouter = router({
   factory: factoryRouter,
   projectSecrets: projectSecretsRouter,
   secretRequests: secretRequestsRouter,
+  artifacts: artifactsRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -79,6 +81,7 @@ export type {
   GithubAppPort,
   JobsPort,
   PersonalTokensPort,
+  ArtifactsPort,
   PipelinesPort,
   ProfilePort,
   ProjectCommand,

@@ -127,6 +127,8 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
   mountTrpc(app);
   app.route('/api/pipelines', pipelineRoutes);
   app.route('/api/invite-links', inviteLinkPublicRoutes);
+  const { mountPublicForms } = await import('../../routes/public-forms.js');
+  mountPublicForms(app);
   app.route('/api/invite-links', inviteLinkRoutes);
 
   // 6. Build helpers

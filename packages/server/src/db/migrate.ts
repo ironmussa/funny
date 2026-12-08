@@ -2964,6 +2964,51 @@ const migrations: Migration[] = [
       await ctx().addColumn('user_profiles', 'desktop_headed_enabled', 'INTEGER NOT NULL', '0');
     },
   },
+  {
+    // form-artifacts: artifacts, their per-respondent links (token hash only) and answers.
+    name: '161_artifacts',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS artifacts (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          project_id TEXT,
+          thread_id TEXT,
+          type TEXT NOT NULL,
+          title TEXT NOT NULL,
+          content TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_artifacts_user_created ON artifacts (user_id, created_at)
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS artifact_links (
+          id TEXT PRIMARY KEY,
+          artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+          token_hash TEXT NOT NULL UNIQUE,
+          label TEXT,
+          created_at TEXT NOT NULL,
+          opened_at TEXT,
+          submitted_at TEXT,
+          revoked_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS idx_artifact_links_artifact ON artifact_links (artifact_id)
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS artifact_answers (
+          link_id TEXT NOT NULL REFERENCES artifact_links(id) ON DELETE CASCADE,
+          question_id TEXT NOT NULL,
+          answer TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (link_id, question_id)
+        )
+      `);
+    },
+  },
 ];
 
 /**

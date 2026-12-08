@@ -29,6 +29,7 @@ import { deriveRunnerForwardingKey } from '@funny/shared/auth/runner-keys';
 import type { Named } from '@gdp-ts/core';
 
 import type {
+  RunnerRequest,
   RunnerRequestPort,
   RunnerResponse,
   RunnerTerminalEvent,
@@ -43,7 +44,7 @@ export interface UnsignedRunnerRequest {
   method: string;
   path: string;
   headers?: Record<string, string>;
-  body?: string | Uint8Array | null;
+  body?: RunnerRequest['body'];
   signal?: AbortSignal;
   deadlineAt?: number;
   /** See RunnerRequest.streamBody. */

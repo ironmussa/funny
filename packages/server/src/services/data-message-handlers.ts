@@ -42,6 +42,7 @@ import {
 import * as messageQueueRepo from './message-queue-repository.js';
 import type { CreateRuleInput } from './permission-rules-service.js';
 import * as projectRepo from './project-repository.js';
+import { runnerMessageLimit } from './runner-message-limit.js';
 import * as startupCommandsRepo from './startup-commands-repository.js';
 
 /**
@@ -346,7 +347,7 @@ const DATA_MESSAGE_HANDLERS = {
     const messageRepo = repos.messages();
     const thread = await messageRepo.getThreadWithMessages(
       input.threadId,
-      isNumber(input.messageLimit) ? input.messageLimit : undefined,
+      runnerMessageLimit(isNumber(input.messageLimit) ? input.messageLimit : undefined),
       {
         messageProgress: isNumber(input.messageProgress) ? input.messageProgress : undefined,
         messageAnchorId: isString(input.messageAnchorId) ? input.messageAnchorId : undefined,

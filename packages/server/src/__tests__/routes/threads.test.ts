@@ -924,6 +924,31 @@ describe('Thread Routes (Integration)', () => {
       expect((await res.json()).results).toHaveLength(1);
     });
 
+    test('answers occurrence counts, not message content', async () => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+      seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-1' });
+      seedMessage(t.db, { id: 'm1', threadId: 't1', content: 'Findme findme FINDME' });
+
+      const insensitive = await (
+        await threads('user-1').query('searchMessages', { id: 't1', q: ' findme ' })
+      ).json();
+      expect(insensitive.results).toEqual([
+        expect.objectContaining({ messageId: 'm1', matchCount: 3 }),
+      ]);
+      expect(insensitive.results[0]).not.toHaveProperty('content');
+
+      const sensitive = await (
+        await threads('user-1').query('searchMessages', {
+          id: 't1',
+          q: 'findme',
+          caseSensitive: true,
+        })
+      ).json();
+      expect(sensitive.results).toEqual([
+        expect.objectContaining({ messageId: 'm1', matchCount: 1 }),
+      ]);
+    });
+
     test('returns empty results for blank query', async () => {
       seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
       seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-1' });
@@ -950,6 +975,20 @@ describe('Thread Routes (Integration)', () => {
       const body = await res.json();
       expect(body.events).toHaveLength(1);
       expect(body.events[0].type).toBe('workflow:step');
+    });
+
+    test("leaves out the runner's agent events stored beside the timeline", async () => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+      seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-1' });
+      seedThreadEvent(t.db, { id: 'ev-out', threadId: 't1', eventType: 'turn_outcome' });
+      seedThreadEvent(t.db, { id: 'ev-tool', threadId: 't1', eventType: 'agent:tool_output' });
+      seedThreadEvent(t.db, { id: 'ev-usage', threadId: 't1', eventType: 'agent:context_usage' });
+      seedThreadEvent(t.db, { id: 'ev-git', threadId: 't1', eventType: 'git:commit' });
+
+      const res = await t.requestAs('user-1').get('/api/threads/t1/events');
+      expect(res.status).toBe(200);
+      const types = (await res.json()).events.map((e: { type: string }) => e.type).sort();
+      expect(types).toEqual(['git:commit', 'turn_outcome']);
     });
 
     test('returns 404 for cross-tenant access', async () => {

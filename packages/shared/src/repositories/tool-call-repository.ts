@@ -145,11 +145,30 @@ export function createToolCallRepository(deps: ToolCallRepositoryDeps) {
     return Array.from(paths).sort();
   }
 
+  /**
+   * The whole output of a tool call of the given thread (a thread view holds
+   * long outputs truncated). `undefined` when no such call belongs to that
+   * thread; `output` is null while the call has none.
+   */
+  async function getToolCallOutputInThread(
+    threadId: string,
+    toolCallId: string,
+  ): Promise<{ output: string | null } | undefined> {
+    return dbGet<{ output: string | null }>(
+      db
+        .select({ output: schema.toolCalls.output })
+        .from(schema.toolCalls)
+        .innerJoin(schema.messages, eq(schema.toolCalls.messageId, schema.messages.id))
+        .where(and(eq(schema.toolCalls.id, toolCallId), eq(schema.messages.threadId, threadId))),
+    );
+  }
+
   return {
     insertToolCall,
     updateToolCallOutput,
     findToolCall,
     getToolCall,
+    getToolCallOutputInThread,
     findLastUnansweredInteractiveToolCall,
     getTouchedFiles,
   };

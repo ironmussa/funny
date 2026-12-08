@@ -32,7 +32,18 @@ interface Viewer {
 
 /** threadId → (socketId → Viewer). Module-level live presence roster. */
 const presenceByThread = new Map<string, Map<string, Viewer>>();
+/**
+ * threadId → its last presence revision, while it has viewers. Revisions come
+ * from one counter for every thread, so a thread's revisions keep increasing
+ * even after its entry is dropped (its last viewer left) and made again.
+ */
 const presenceRevisionByThread = new Map<string, bigint>();
+let presenceRevisionCounter = 0n;
+
+/** The thread's revision now: its last one, or (no viewers) the counter, never lower. */
+function currentPresenceRevision(threadId: string): bigint {
+  return presenceRevisionByThread.get(threadId) ?? presenceRevisionCounter;
+}
 
 function rosterFor(threadId: string): Viewer[] {
   return Array.from(presenceByThread.get(threadId)?.values() ?? []);
@@ -42,18 +53,22 @@ function rosterFor(threadId: string): Viewer[] {
 export function resetPresenceForTests(): void {
   presenceByThread.clear();
   presenceRevisionByThread.clear();
+  presenceRevisionCounter = 0n;
 }
 
 function advancePresenceRevision(threadId: string): bigint {
-  const revision = (presenceRevisionByThread.get(threadId) ?? 0n) + 1n;
-  presenceRevisionByThread.set(threadId, revision);
+  presenceRevisionCounter += 1n;
+  const revision = presenceRevisionCounter;
+  // A thread nobody views keeps no entry; the counter stays above its last revision.
+  if (presenceByThread.has(threadId)) presenceRevisionByThread.set(threadId, revision);
+  else presenceRevisionByThread.delete(threadId);
   return revision;
 }
 
 /** Remove a socket from a thread's roster + rooms and announce the departure. */
 export function closeThreadForSocket(socket: Socket, threadId: string): bigint {
   const roster = presenceByThread.get(threadId);
-  if (!roster || !roster.has(socket.id)) return presenceRevisionByThread.get(threadId) ?? 0n;
+  if (!roster || !roster.has(socket.id)) return currentPresenceRevision(threadId);
   roster.delete(socket.id);
   if (roster.size === 0) presenceByThread.delete(threadId);
 
@@ -80,12 +95,12 @@ export async function openThreadForSocket(
       userId,
       threadId,
     });
-    return { authorized: false, revision: presenceRevisionByThread.get(threadId) ?? 0n };
+    return { authorized: false, revision: currentPresenceRevision(threadId) };
   }
 
   const openThreads: Set<string> = (socket.data.openThreads ??= new Set<string>());
   if (openThreads.has(threadId)) {
-    return { authorized: true, revision: presenceRevisionByThread.get(threadId) ?? 0n };
+    return { authorized: true, revision: currentPresenceRevision(threadId) };
   }
   const display = (await getUserDisplay(userId)) ?? { id: userId, name: userId, image: null };
   const viewer: Viewer = { clientId: socket.id, user: display };

@@ -53,9 +53,10 @@ export function createSqliteProvider(options: CreateSqliteOptions): DatabaseProv
   // events and trusts its own cursor on reconnect, so a lost receipt would
   // stall that execution.
   sqliteDb.exec('PRAGMA synchronous = FULL');
-  // 64 MiB page cache (negative = KiB) instead of the 2 MiB default, and
-  // in-memory temp tables for sorts and GROUP BY.
-  sqliteDb.exec('PRAGMA cache_size = -65536');
+  // 32 MiB page cache (negative = KiB) instead of the 2 MiB default, and
+  // in-memory temp tables for sorts and GROUP BY. 64 MiB held too much of the
+  // server's resident memory for what the hot pages need.
+  sqliteDb.exec('PRAGMA cache_size = -32768');
   sqliteDb.exec('PRAGMA temp_store = MEMORY');
 
   const WAL_CHECKPOINT_INTERVAL_MS = 5 * 60 * 1000;

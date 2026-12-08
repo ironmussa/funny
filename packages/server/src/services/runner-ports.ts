@@ -8,7 +8,11 @@ export interface RunnerRequest {
   method: string;
   path: string;
   headers: Record<string, string>;
-  body?: string | Uint8Array | null;
+  /**
+   * A stream (the proxy relays the browser's body as it arrives) can be read
+   * once: a sender that retries must only retry a send that never started.
+   */
+  body?: string | Uint8Array | AsyncIterable<Uint8Array> | null;
   signal?: AbortSignal;
   deadlineAt?: number;
   /**

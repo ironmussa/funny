@@ -6,27 +6,80 @@
 
 import { eq, and, lt, lte, desc, inArray, sql } from 'drizzle-orm';
 
+import {
+  TOOL_OUTPUT_HEAD_CHARS,
+  TOOL_OUTPUT_TAIL_CHARS,
+  TOOL_OUTPUT_TRUNCATE_THRESHOLD,
+} from '../../tool-output.js';
 import type { RepoDeps } from '../deps.js';
 
 export type MessageRow = RepoDeps['schema']['messages']['$inferSelect'];
-export type ToolCallRow = RepoDeps['schema']['toolCalls']['$inferSelect'];
+/**
+ * A tool call row. When read for a thread view (`truncateOutputs`), an output
+ * over `TOOL_OUTPUT_TRUNCATE_THRESHOLD` comes as its head in `output`, its tail
+ * in `outputTail` and its length in `outputLength`; both are null otherwise.
+ */
+export type ToolCallRow = RepoDeps['schema']['toolCalls']['$inferSelect'] & {
+  outputTail?: string | null;
+  outputLength?: number | null;
+};
+
+/** How tool calls are read: whole (default), or with long outputs cut for a thread view. */
+export interface ToolCallReadOptions {
+  truncateOutputs?: boolean;
+}
+
+/**
+ * The output columns of a thread view: a long output's head, tail and length,
+ * cut in SQL so the whole text never leaves the database. `length` / `substr`
+ * count characters in both SQLite and Postgres.
+ */
+function truncatedOutputColumns(deps: RepoDeps) {
+  const output = deps.schema.toolCalls.output;
+  const threshold = sql.raw(String(TOOL_OUTPUT_TRUNCATE_THRESHOLD));
+  const isLong = sql`length(${output}) > ${threshold}`;
+  return {
+    output: sql<
+      string | null
+    >`CASE WHEN ${isLong} THEN substr(${output}, 1, ${sql.raw(String(TOOL_OUTPUT_HEAD_CHARS))}) ELSE ${output} END`,
+    outputTail: sql<
+      string | null
+    >`CASE WHEN ${isLong} THEN substr(${output}, length(${output}) - ${sql.raw(String(TOOL_OUTPUT_TAIL_CHARS - 1))}) ELSE NULL END`,
+    outputLength: sql<number | null>`CASE WHEN ${isLong} THEN length(${output}) ELSE NULL END`,
+  };
+}
 
 /** Tool calls of the given messages, in one query (none for no ids). */
 export async function fetchToolCallsForMessages(
   deps: RepoDeps,
   messageIds: string[],
+  opts: ToolCallReadOptions = {},
 ): Promise<ToolCallRow[]> {
   const { db, schema, dbAll } = deps;
   if (messageIds.length === 0) return [];
-  return dbAll(
+  const where =
+    messageIds.length === 1
+      ? eq(schema.toolCalls.messageId, messageIds[0])
+      : inArray(schema.toolCalls.messageId, messageIds);
+  if (!opts.truncateOutputs) return dbAll(db.select().from(schema.toolCalls).where(where));
+
+  const rows = await dbAll<ToolCallRow>(
     db
-      .select()
+      .select({
+        id: schema.toolCalls.id,
+        messageId: schema.toolCalls.messageId,
+        name: schema.toolCalls.name,
+        input: schema.toolCalls.input,
+        author: schema.toolCalls.author,
+        parentToolCallId: schema.toolCalls.parentToolCallId,
+        ...truncatedOutputColumns(deps),
+      })
       .from(schema.toolCalls)
-      .where(
-        messageIds.length === 1
-          ? eq(schema.toolCalls.messageId, messageIds[0])
-          : inArray(schema.toolCalls.messageId, messageIds),
-      ),
+      .where(where),
+  );
+  // Postgres may answer `length` as a string (bigint drivers); keep it a number.
+  return rows.map((row) =>
+    row.outputLength == null ? row : { ...row, outputLength: Number(row.outputLength) },
   );
 }
 
@@ -35,12 +88,14 @@ export async function enrichMessages(
   deps: RepoDeps,
   messages: MessageRow[],
   allToolCalls?: ToolCallRow[],
+  opts: ToolCallReadOptions = {},
 ) {
   const toolCalls =
     allToolCalls ??
     (await fetchToolCallsForMessages(
       deps,
       messages.map((m) => m.id),
+      opts,
     ));
 
   // Group once instead of filtering every tool call per message (O(m × t)

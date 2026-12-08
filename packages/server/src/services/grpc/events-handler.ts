@@ -72,10 +72,20 @@ export interface EventsHandlerOptions {
   /** May this runner emit events for `threadId`? (owner + project scope) */
   authorizeThread?: (context: RunnerGrpcCallContext, threadId: string) => Promise<boolean>;
   publishUserEvent?: (userId: string, event: RunnerUserEvent) => void;
+  /** Frames handled at once on one stream before it is paused (default 256). */
+  maxInFlight?: number;
 }
 
 /** How long a thread authorization is reused for user events on one stream. */
 const USER_EVENT_THREAD_AUTH_TTL_MS = 60_000;
+/** Threads whose user-event authorization one stream keeps at most. */
+const USER_EVENT_THREAD_AUTH_MAX = 1_000;
+/**
+ * Frames one stream handles at once. At it the call is paused (grpc-js stops
+ * reading, so HTTP/2 flow control pushes back on the runner) until half of
+ * them are done, instead of starting an unbounded number of tasks.
+ */
+const DEFAULT_MAX_IN_FLIGHT = 256;
 
 function defaultAuthorizeThread(context: RunnerGrpcCallContext, threadId: string) {
   return canRunnerActOnThread(context.principal.runnerId, context.principal.userId, threadId);
@@ -172,6 +182,7 @@ export function createEventsHandler(
   const publishEvent = options.publishEvent ?? defaultPublishEvent;
   const authorizeThread = options.authorizeThread ?? defaultAuthorizeThread;
   const publishUserEvent = options.publishUserEvent ?? relayToUser;
+  const maxInFlight = Math.max(1, options.maxInFlight ?? DEFAULT_MAX_IN_FLIGHT);
 
   return (call: RunnerGrpcCall, context: RunnerGrpcCallContext) => {
     let closed = false;
@@ -182,6 +193,8 @@ export function createEventsHandler(
       const cached = threadAuthorizations.get(threadId);
       if (cached && Date.now() - cached.at < USER_EVENT_THREAD_AUTH_TTL_MS) return cached.allowed;
       const allowed = authorizeThread(context, threadId).catch(() => false);
+      // Bounded: a long-lived stream sees many threads; past the cap the cache restarts.
+      if (threadAuthorizations.size >= USER_EVENT_THREAD_AUTH_MAX) threadAuthorizations.clear();
       threadAuthorizations.set(threadId, { at: Date.now(), allowed });
       return allowed;
     };
@@ -204,176 +217,201 @@ export function createEventsHandler(
     call.once('close', close);
     call.once('error', close);
 
+    // Bounded in-flight frames. Tasks still start in arrival order (a pause
+    // only delays the next `data`), so an execution's events keep their order;
+    // the receipt store chains them.
+    let inFlight = 0;
+    let paused = false;
+    const track = (task: Promise<unknown>): void => {
+      inFlight += 1;
+      if (!paused && inFlight >= maxInFlight) {
+        paused = true;
+        call.pause();
+      }
+      void task.finally(() => {
+        inFlight -= 1;
+        if (paused && inFlight <= Math.floor(maxInFlight / 2)) {
+          paused = false;
+          if (!closed) call.resume();
+        }
+      });
+    };
+
     call.on('data', (request: WireRequest) => {
       if (request.userEvent) {
         // Unscoped and unacknowledged: an inactive session's events are dropped.
         const epoch = parseUnsigned(request.session?.sessionEpoch) ?? 0n;
         if (sessions.isActive(context.principal.runnerId, epoch)) {
-          void relayUserEvent(request.userEvent).catch(() => {});
+          track(relayUserEvent(request.userEvent).catch(() => {}));
         }
         return;
       }
-      void (async () => {
-        const epoch = parseUnsigned(request.session?.sessionEpoch) ?? 0n;
-        const scope =
-          request.scope?.threadId && request.scope.executionId
-            ? { threadId: request.scope.threadId, executionId: request.scope.executionId }
-            : undefined;
-        const sendFailure = (code: FailureCode, message: string, retryable = false) => {
-          if (!closed) {
-            call.write({
-              ...responseBase(epoch, scope),
-              failure: { code, message, retryable },
-            });
-          }
-        };
+      track(
+        (async () => {
+          const epoch = parseUnsigned(request.session?.sessionEpoch) ?? 0n;
+          const scope =
+            request.scope?.threadId && request.scope.executionId
+              ? { threadId: request.scope.threadId, executionId: request.scope.executionId }
+              : undefined;
+          const sendFailure = (code: FailureCode, message: string, retryable = false) => {
+            if (!closed) {
+              call.write({
+                ...responseBase(epoch, scope),
+                failure: { code, message, retryable },
+              });
+            }
+          };
 
-        if (!sessions.isActive(context.principal.runnerId, epoch)) {
-          sendFailure(FailureCode.UNAVAILABLE, 'runner session is not active', true);
-          return;
-        }
-        if (!scope) {
-          sendFailure(FailureCode.INVALID_ARGUMENT, 'event thread and execution IDs are required');
-          return;
-        }
-        const sequence = parseUnsigned(request.sequence);
-        if (sequence === null || sequence === 0n) {
-          sendFailure(FailureCode.INVALID_ARGUMENT, 'event sequence must be a positive integer');
-          return;
-        }
-
-        const kind = requestKind(request);
-        if (kind === 'gap') {
-          const requestedSequence = parseUnsigned(request.gap?.requestedSequence);
-          const earliestAvailableSequence = parseUnsigned(request.gap?.earliestAvailableSequence);
-          if (
-            requestedSequence === null ||
-            requestedSequence === 0n ||
-            earliestAvailableSequence === null ||
-            earliestAvailableSequence <= requestedSequence
-          ) {
-            sendFailure(FailureCode.INVALID_ARGUMENT, 'event gap sequence range is invalid');
+          if (!sessions.isActive(context.principal.runnerId, epoch)) {
+            sendFailure(FailureCode.UNAVAILABLE, 'runner session is not active', true);
             return;
           }
-          const reason = request.gap?.reason ?? 'event replay history is unavailable';
-          const gap = {
-            scope,
-            requestedSequence,
-            earliestAvailableSequence,
-            reason,
-          };
-          try {
-            await receipts.resynchronize(
-              {
-                runnerId: context.principal.runnerId,
-                scope,
-                missingThroughSequence: earliestAvailableSequence - 1n,
-              },
-              () => resynchronizeThread(context, gap),
+          if (!scope) {
+            sendFailure(
+              FailureCode.INVALID_ARGUMENT,
+              'event thread and execution IDs are required',
             );
-          } catch (error) {
-            if (error instanceof ThreadResynchronizationDenied) {
-              sendFailure(FailureCode.PERMISSION_DENIED, 'event scope is not authorized');
+            return;
+          }
+          const sequence = parseUnsigned(request.sequence);
+          if (sequence === null || sequence === 0n) {
+            sendFailure(FailureCode.INVALID_ARGUMENT, 'event sequence must be a positive integer');
+            return;
+          }
+
+          const kind = requestKind(request);
+          if (kind === 'gap') {
+            const requestedSequence = parseUnsigned(request.gap?.requestedSequence);
+            const earliestAvailableSequence = parseUnsigned(request.gap?.earliestAvailableSequence);
+            if (
+              requestedSequence === null ||
+              requestedSequence === 0n ||
+              earliestAvailableSequence === null ||
+              earliestAvailableSequence <= requestedSequence
+            ) {
+              sendFailure(FailureCode.INVALID_ARGUMENT, 'event gap sequence range is invalid');
               return;
             }
-            throw error;
+            const reason = request.gap?.reason ?? 'event replay history is unavailable';
+            const gap = {
+              scope,
+              requestedSequence,
+              earliestAvailableSequence,
+              reason,
+            };
+            try {
+              await receipts.resynchronize(
+                {
+                  runnerId: context.principal.runnerId,
+                  scope,
+                  missingThroughSequence: earliestAvailableSequence - 1n,
+                },
+                () => resynchronizeThread(context, gap),
+              );
+            } catch (error) {
+              if (error instanceof ThreadResynchronizationDenied) {
+                sendFailure(FailureCode.PERMISSION_DENIED, 'event scope is not authorized');
+                return;
+              }
+              throw error;
+            }
+            if (!closed) {
+              call.write({
+                ...responseBase(epoch, scope),
+                gap: {
+                  requestedSequence: requestedSequence.toString(),
+                  earliestAvailableSequence: earliestAvailableSequence.toString(),
+                  reason,
+                },
+              });
+              observeRunnerGrpc({
+                event: 'event-gap',
+                streamClass: 'events',
+                status: 'gap',
+                runnerId: context.principal.runnerId,
+                sessionEpoch: epoch,
+                gapSize: Number(earliestAvailableSequence - requestedSequence),
+              });
+            }
+            return;
           }
-          if (!closed) {
+          if (kind !== 'event' || !request.event?.eventType) {
+            sendFailure(FailureCode.INVALID_ARGUMENT, 'an agent event or replay gap is required');
+            return;
+          }
+
+          // Never persist or relay an event for a thread the runner may not act
+          // on: another user's thread, or a project outside its scope
+          // (project-runner-binding).
+          if (!(await authorizeThread(context, scope.threadId))) {
+            sendFailure(FailureCode.PERMISSION_DENIED, 'event scope is not authorized');
+            return;
+          }
+
+          const event: AcceptedAgentEvent = {
+            scope,
+            sequence,
+            eventType: request.event.eventType,
+            data: decodeStruct(request.event.data),
+            durability: request.event.durability ?? 0,
+            occurredAt: request.event.occurredAt ?? undefined,
+          };
+          const result = await receipts.accept(
+            {
+              runnerId: context.principal.runnerId,
+              scope,
+              sequence,
+              // Only the default applyEvent is known to write nothing for
+              // transient events; a custom one keeps the transactional path.
+              durable: event.durability >= 2 || options.applyEvent !== undefined,
+            },
+            () => applyEvent(context, event),
+          );
+          if (result.kind === 'accepted') publishEvent(context, event);
+          if (closed) return;
+          if (result.kind === 'out_of_order') {
             call.write({
               ...responseBase(epoch, scope),
               gap: {
-                requestedSequence: requestedSequence.toString(),
-                earliestAvailableSequence: earliestAvailableSequence.toString(),
-                reason,
+                requestedSequence: sequence.toString(),
+                earliestAvailableSequence: (result.highestContiguousSequence + 1n).toString(),
+                reason: 'event sequence is not contiguous',
               },
             });
             observeRunnerGrpc({
               event: 'event-gap',
               streamClass: 'events',
-              status: 'gap',
+              status: 'out_of_order',
               runnerId: context.principal.runnerId,
               sessionEpoch: epoch,
-              gapSize: Number(earliestAvailableSequence - requestedSequence),
+              gapSize: Number(sequence - result.highestContiguousSequence),
             });
+            return;
           }
-          return;
-        }
-        if (kind !== 'event' || !request.event?.eventType) {
-          sendFailure(FailureCode.INVALID_ARGUMENT, 'an agent event or replay gap is required');
-          return;
-        }
-
-        // Never persist or relay an event for a thread the runner may not act
-        // on: another user's thread, or a project outside its scope
-        // (project-runner-binding).
-        if (!(await authorizeThread(context, scope.threadId))) {
-          sendFailure(FailureCode.PERMISSION_DENIED, 'event scope is not authorized');
-          return;
-        }
-
-        const event: AcceptedAgentEvent = {
-          scope,
-          sequence,
-          eventType: request.event.eventType,
-          data: decodeStruct(request.event.data),
-          durability: request.event.durability ?? 0,
-          occurredAt: request.event.occurredAt ?? undefined,
-        };
-        const result = await receipts.accept(
-          {
-            runnerId: context.principal.runnerId,
-            scope,
-            sequence,
-            // Only the default applyEvent is known to write nothing for
-            // transient events; a custom one keeps the transactional path.
-            durable: event.durability >= 2 || options.applyEvent !== undefined,
-          },
-          () => applyEvent(context, event),
-        );
-        if (result.kind === 'accepted') publishEvent(context, event);
-        if (closed) return;
-        if (result.kind === 'out_of_order') {
           call.write({
             ...responseBase(epoch, scope),
-            gap: {
-              requestedSequence: sequence.toString(),
-              earliestAvailableSequence: (result.highestContiguousSequence + 1n).toString(),
-              reason: 'event sequence is not contiguous',
-            },
+            accepted: { highestContiguousSequence: result.highestContiguousSequence.toString() },
           });
           observeRunnerGrpc({
-            event: 'event-gap',
+            event: 'event-receipt',
             streamClass: 'events',
-            status: 'out_of_order',
+            status: 'ok',
             runnerId: context.principal.runnerId,
             sessionEpoch: epoch,
-            gapSize: Number(sequence - result.highestContiguousSequence),
+            receiptLag: Math.max(0, Number(sequence - result.highestContiguousSequence)),
           });
-          return;
-        }
-        call.write({
-          ...responseBase(epoch, scope),
-          accepted: { highestContiguousSequence: result.highestContiguousSequence.toString() },
-        });
-        observeRunnerGrpc({
-          event: 'event-receipt',
-          streamClass: 'events',
-          status: 'ok',
-          runnerId: context.principal.runnerId,
-          sessionEpoch: epoch,
-          receiptLag: Math.max(0, Number(sequence - result.highestContiguousSequence)),
-        });
-      })().catch(() => {
-        if (!closed) {
-          call.write({
-            failure: {
-              code: FailureCode.INTERNAL,
-              message: 'event could not be durably accepted',
-              retryable: true,
-            },
-          });
-        }
-      });
+        })().catch(() => {
+          if (!closed) {
+            call.write({
+              failure: {
+                code: FailureCode.INTERNAL,
+                message: 'event could not be durably accepted',
+                retryable: true,
+              },
+            });
+          }
+        }),
+      );
     });
   };
 }

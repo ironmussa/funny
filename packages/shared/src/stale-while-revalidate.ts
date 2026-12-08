@@ -138,11 +138,27 @@ export function createStaleWhileRevalidate<A, E = unknown>(
   const invalidateEffect = (key: string) =>
     Effect.andThen(FiberMap.remove(refreshes, key), Cache.invalidate(cache, key));
 
+  /**
+   * Drop the registered lookups of keys the cache evicted (by capacity), so
+   * `latest` stays bounded by the cache. Runs only once it outgrows the
+   * capacity; a key with a lookup or refresh in flight is in the cache or the
+   * refresh map, so it is kept.
+   */
+  const pruneLatest = () => {
+    if (latest.size <= options.capacity) return;
+    for (const key of latest.keys()) {
+      if (Effect.runSync(Cache.has(cache, key))) continue;
+      if (Effect.runSync(FiberMap.has(refreshes, key))) continue;
+      latest.delete(key);
+    }
+  };
+
   return {
     /** The cached value for `key`: fresh, stale (refreshing in the background), or newly computed. */
     async get(key: string, readOptions: ReadOptions<A, E>): Promise<Result<A, E>> {
       latest.set(key, readOptions);
       const exit = await Effect.runPromiseExit(read(key));
+      pruneLatest();
       if (Exit.isSuccess(exit)) return ok(exit.value);
       const failure = Cause.squash(exit.cause);
       if (failure instanceof LookupFailure) {
@@ -172,6 +188,11 @@ export function createStaleWhileRevalidate<A, E = unknown>(
 
     has(key: string): boolean {
       return Effect.runSync(Cache.has(cache, key));
+    },
+
+    /** Number of keys with a registered lookup (for tests and diagnostics). */
+    trackedKeyCount(): number {
+      return latest.size;
     },
   };
 }

@@ -29,12 +29,23 @@ interface SocketIOHandles {
   browserEvents: SocketIoBrowserEventSink;
 }
 
+/**
+ * The largest message a browser may send over Socket.IO (a WebSocket message,
+ * or a polling POST). The largest legitimate one is a browser.v1 carrier frame,
+ * capped at `BROWSER_V1_DEFAULT_MAX_MESSAGE_BYTES` (2 MiB) and base64-grown
+ * over polling; terminal input is cut at the runner frame size (64 KiB). The
+ * Bun host keeps its own, larger, HTTP body and WebSocket payload limits for
+ * uploads and the runner carrier (hosts/bun/websocket-limits.ts) and enforces
+ * this one on the Socket.IO sockets.
+ */
+export const SOCKETIO_MAX_MESSAGE_BYTES = 4 * 1024 * 1024;
+
 export function createSocketIOServer(auth: any, corsOrigins: string[]): SocketIOHandles {
   const engine = new BunEngine({
     path: '/socket.io/',
     pingInterval: 25_000,
     pingTimeout: 20_000,
-    maxHttpBufferSize: 32 * 1024 * 1024,
+    maxHttpBufferSize: SOCKETIO_MAX_MESSAGE_BYTES,
     cors: {
       origin: corsOrigins,
       credentials: true,

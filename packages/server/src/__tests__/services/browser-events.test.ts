@@ -180,6 +180,36 @@ describe('browser-events Socket.IO delivery', () => {
     expect(browserV1ResourceStore.get(resourceId, 'bob')).toBeUndefined();
   });
 
+  test('a closed browser session forgets its frame sequence', () => {
+    const sink = new FakeBrowserEventSink();
+    setBrowserEventSink(sink);
+    const frame = () =>
+      relayToUser('alice', {
+        type: 'browser-session:frame',
+        threadId: '',
+        data: { sessionId: 'browser-closing', data: Buffer.from('jpeg').toString('base64') },
+      });
+    const sequenceOf = (index: number) => {
+      const interactive = sink.publications[index]?.browserV1Interactive;
+      return interactive?.payload.case === 'browserSession' &&
+        interactive.payload.value.payload.case === 'frame'
+        ? interactive.payload.value.payload.value.sequence
+        : undefined;
+    };
+
+    frame();
+    frame();
+    expect(sequenceOf(1)).toBe(2n);
+    relayToUser('alice', {
+      type: 'browser-session:closed',
+      threadId: '',
+      data: { sessionId: 'browser-closing', reason: 'closed' },
+    });
+    frame();
+
+    expect(sequenceOf(3)).toBe(1n);
+  });
+
   test.each([
     [
       'ready',

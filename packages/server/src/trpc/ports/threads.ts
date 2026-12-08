@@ -33,6 +33,7 @@ import { definedFields } from './defined-fields.js';
 const stageHistoryRepo = repos.stageHistory();
 const threadRepo = repos.threads();
 const messageRepo = repos.messages();
+const toolCallRepo = repos.toolCalls();
 const shareRepo = repos.threadShares();
 const pendingPermissionRepo = repos.pendingPermissions();
 
@@ -235,7 +236,13 @@ export function createThreadsPort(
         const queuePeekSpan = childSpan(span, 'thread.queue_peek', id);
         const [result, queuedCount, queuedNext, pendingPermissionRequest] = await Promise.all([
           messageRepo
-            .getThreadWithMessages(id, messageLimit, { messageProgress, messageAnchorId })
+            .getThreadWithMessages(id, messageLimit, {
+              messageProgress,
+              messageAnchorId,
+              // A thread view holds long tool outputs as a head and a tail;
+              // `toolCallOutput` reads one whole on demand.
+              truncateToolOutputs: true,
+            })
             .finally(() => fetchSpan.end('ok')),
           messageQueueRepo.queueCount(id).finally(() => queueCountSpan.end('ok')),
           messageQueueRepo.peek(id).finally(() => queuePeekSpan.end('ok')),
@@ -275,6 +282,7 @@ export function createThreadsPort(
         cursor: query.cursor || undefined,
         limit: query.limit,
         direction: query.direction,
+        truncateToolOutputs: true,
       });
       return ok({
         ...result,
@@ -283,14 +291,26 @@ export function createThreadsPort(
       });
     },
 
+    // `threadProcedure('view')` authorized the thread; the call must be one of
+    // its own, or it answers 404 like a missing one.
+    async toolCallOutput(threadId, { toolCallId }) {
+      const row = await toolCallRepo.getToolCallOutputInThread(threadId, toolCallId);
+      if (!row) return err(failure(404, 'Tool call not found'));
+      return ok({ toolCallId, output: row.output });
+    },
+
     async searchMessages(threadId, query) {
       const q = query.q?.trim() ?? '';
       if (!q) return ok({ results: [] });
+      const { contentPrefilter } = await import('../../services/search-repository.js');
+      // The database discards the messages that cannot match; the scan pages
+      // through the rest and stops at the limit.
       const results = await messageRepo.searchMessages({
         threadId,
         query: q,
         limit: query.limit,
         caseSensitive: query.caseSensitive,
+        prefilter: query.caseSensitive ? undefined : contentPrefilter(q),
       });
       return ok({ results });
     },

@@ -21,6 +21,7 @@ import type {
   ThreadWithMessages,
 } from '@funny/shared';
 import { parseStoredJson } from '@funny/shared/json-validation';
+import type { ThreadListRow } from '@funny/shared/repositories';
 import { z } from 'zod';
 
 import type { threads } from '../db/schema.js';
@@ -29,12 +30,15 @@ import { toMessage, toOptionalMessage } from './message-response.js';
 
 type ThreadRow = typeof threads.$inferSelect;
 
-/** List rows also carry the comment count and the last assistant snippet. */
-type ListedThreadRow = ThreadRow & { commentCount?: number; lastAssistantMessage?: string };
+/**
+ * List rows carry every column but the agent's init info (`ThreadListRow`),
+ * plus the comment count and the last assistant snippet.
+ */
+type ListedThreadRow = ThreadListRow & { commentCount?: number; lastAssistantMessage?: string };
 
 const templateVariablesSchema = z.record(z.string(), z.string());
 
-function templateVariables(row: ThreadRow): Record<string, string> | undefined {
+function templateVariables(row: ThreadListRow): Record<string, string> | undefined {
   if (!row.templateVariables) return undefined;
   const parsed = parseStoredJson(
     templateVariablesSchema,

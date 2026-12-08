@@ -54,3 +54,21 @@ describe("listThreads sort: 'updated'", () => {
     ]);
   });
 });
+
+describe('listThreads columns', () => {
+  test("reads a list row without the agent's init info", async () => {
+    thread('t-init', 'u-init', '2026-06-01T00:00:00.000Z');
+    raw.run(`UPDATE threads SET init_tools = ?, init_slash_commands = ? WHERE id = ?`, [
+      JSON.stringify(['Read', 'Write']),
+      JSON.stringify(['/review']),
+      't-init',
+    ]);
+
+    const { threads } = await repos.threads().listThreads({ userId: 'u-init' });
+
+    expect(threads.map((row) => row.id)).toEqual(['t-init']);
+    expect(threads[0]).not.toHaveProperty('initTools');
+    expect(threads[0]).not.toHaveProperty('initSlashCommands');
+    expect(threads[0]).toHaveProperty('title', 't-init');
+  });
+});

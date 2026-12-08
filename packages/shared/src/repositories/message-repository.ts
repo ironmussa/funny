@@ -12,6 +12,11 @@
 
 import type { RepoDeps } from './deps.js';
 import { copyThreadPrefix } from './message-repository/copy.js';
+export type { ToolCallReadOptions, ToolCallRow } from './message-repository/rows.js';
+export type {
+  ThreadWindowOptions,
+  ThreadWithMessagesOptions,
+} from './message-repository/thread-with-messages.js';
 import { enrichMessages } from './message-repository/rows.js';
 import { searchMessages } from './message-repository/search.js';
 import { getThreadMessages } from './message-repository/thread-messages.js';

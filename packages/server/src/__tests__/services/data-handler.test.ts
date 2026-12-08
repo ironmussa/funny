@@ -1569,6 +1569,32 @@ describe('data-handler handleDataMessageWithAck', () => {
     expect(res.thread?.messages?.length).toBeGreaterThanOrEqual(1);
   });
 
+  test('get_thread_with_messages without a limit loads a capped window, not the whole thread', async () => {
+    const { DEFAULT_RUNNER_MESSAGE_LIMIT } = await import('../../services/runner-message-limit.js');
+    const count = DEFAULT_RUNNER_MESSAGE_LIMIT + 5;
+    for (let i = 0; i < count; i++) {
+      seedMessage(db, {
+        id: `cap-${i}`,
+        threadId: 't1',
+        role: i === 0 ? 'user' : 'assistant',
+        content: `m${i}`,
+        timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+      });
+    }
+
+    const res = await handleDataMessageWithAck('runner-1', 'user-1', {
+      type: 'data:get_thread_with_messages',
+      threadId: 't1',
+    });
+
+    expect(res.thread?.messages?.length).toBe(DEFAULT_RUNNER_MESSAGE_LIMIT);
+    expect(res.thread?.hasMore).toBe(true);
+    expect(res.thread?.total).toBe(count);
+    // The newest messages, and the latest user prompt from outside the window.
+    expect(res.thread?.messages?.at(-1)?.id).toBe(`cap-${count - 1}`);
+    expect(res.thread?.lastUserMessage?.id).toBe('cap-0');
+  });
+
   describe('copy_thread_messages (fork)', () => {
     const copy = (sourceThreadId: string) =>
       handleDataMessageWithAck('runner-1', 'user-1', {

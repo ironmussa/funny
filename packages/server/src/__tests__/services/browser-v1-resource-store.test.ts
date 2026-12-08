@@ -29,6 +29,45 @@ describe('browser.v1 authorized resource store', () => {
     expect(store.put('user-1', new Uint8Array(5), 'image/jpeg')).toBeNull();
     now += 101;
     expect(store.get('resource-2', 'user-1')).toBeUndefined();
+    store.dispose();
+  });
+
+  test("a user over their budget loses their own oldest resources, never another user's", () => {
+    let id = 0;
+    const store = new BrowserV1ResourceStore({
+      maxResourceBytes: 4,
+      maxTotalBytes: 100,
+      maxUserBytes: 6,
+      retentionMs: 60_000,
+      id: () => `r-${++id}`,
+    });
+    store.put('other', new Uint8Array(4), 'image/jpeg');
+    store.put('user-1', new Uint8Array(4), 'image/jpeg');
+    store.put('user-1', new Uint8Array(4), 'image/jpeg');
+
+    expect(store.get('r-1', 'other')).toBeDefined();
+    expect(store.get('r-2', 'user-1')).toBeUndefined();
+    expect(store.get('r-3', 'user-1')).toBeDefined();
+    expect(store.usage('user-1')).toEqual({ total: 8, user: 4, count: 2 });
+    store.dispose();
+  });
+
+  test('a sweep timer drops expired resources without any put or get', async () => {
+    let now = 1_000;
+    const store = new BrowserV1ResourceStore({
+      maxResourceBytes: 4,
+      maxTotalBytes: 8,
+      retentionMs: 50,
+      sweepIntervalMs: 5,
+      now: () => now,
+    });
+    store.put('user-1', new Uint8Array(3), 'image/jpeg');
+    now += 51;
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(store.usage('user-1')).toEqual({ total: 0, user: 0, count: 0 });
+    store.dispose();
   });
 
   test('serves no-store bytes only to the authenticated owner', async () => {

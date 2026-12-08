@@ -196,4 +196,30 @@ describe('searchThreadRows', () => {
     });
     expect(inP1.map((r) => r.id)).toEqual(['by-title']);
   });
+
+  test('answers at most 200 rows, title matches first, without the init info columns', async () => {
+    seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+    for (let i = 0; i < 260; i++) {
+      seedThread(t.db, {
+        id: `t-${String(i).padStart(3, '0')}`,
+        projectId: 'p1',
+        title: i % 2 === 0 ? `login ${i}` : `other ${i}`,
+        createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+      });
+    }
+    const odd = Array.from({ length: 130 }, (_, i) => `t-${String(i * 2 + 1).padStart(3, '0')}`);
+
+    const rows = await repo.searchThreadRows({
+      query: 'login',
+      userId: 'user-1',
+      contentMatchIds: odd,
+    });
+
+    expect(rows).toHaveLength(200);
+    // All 130 title matches, newest first, then the newest content matches.
+    expect(rows.slice(0, 130).every((r) => r.title.startsWith('login'))).toBe(true);
+    expect(rows[0].id).toBe('t-258');
+    expect(rows[130].id).toBe('t-259');
+    expect(rows[0]).not.toHaveProperty('initTools');
+  });
 });

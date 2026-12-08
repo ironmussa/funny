@@ -158,9 +158,19 @@ function routingQuery(c: Context<ServerEnv>, url: URL): RoutingQuery {
   return { ...threadContextQuery(c), ...Object.fromEntries(url.searchParams.entries()) };
 }
 
-/** Read body for non-GET/HEAD requests. */
-async function readRequestBody(c: Context<ServerEnv>): Promise<Uint8Array | null> {
+/**
+ * The body of a non-GET/HEAD request. Relayed as a stream: the tunnel sends
+ * it frame by frame as the browser uploads it, so the server never holds a
+ * whole upload (Bun's `maxRequestBodySize` still caps it). A body an earlier
+ * handler already read is taken from Hono's copy. The OAuth callback (a GET)
+ * never has one.
+ */
+async function readRequestBody(
+  c: Context<ServerEnv>,
+): Promise<Uint8Array | AsyncIterable<Uint8Array> | null> {
   if (c.req.method === 'GET' || c.req.method === 'HEAD') return null;
+  const raw = c.req.raw;
+  if (raw.body && !raw.bodyUsed) return raw.body;
   try {
     return new Uint8Array(await c.req.arrayBuffer());
   } catch {

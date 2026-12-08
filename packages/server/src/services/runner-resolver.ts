@@ -60,6 +60,17 @@ type CachedThreadRunner = ResolvedRunner & {
 // sufficient authorization boundary because cache hits bypass DB ownership
 // checks for speed.
 const threadRunnerCache = new Map<string, CachedThreadRunner>();
+/** Routes `threadRunnerCache` keeps at most; full, it starts over (like data-scope's). */
+const THREAD_RUNNER_CACHE_MAX = 5_000;
+
+/** Remember a certified route; a miss only costs one DB round trip, so a full cache is dropped. */
+function rememberThreadRunner(entry: CachedThreadRunner): void {
+  const key = threadCacheKey(entry.userId, entry.threadId);
+  if (!threadRunnerCache.has(key) && threadRunnerCache.size >= THREAD_RUNNER_CACHE_MAX) {
+    threadRunnerCache.clear();
+  }
+  threadRunnerCache.set(key, entry);
+}
 
 // Any change to runner roles / project pins / grants can invalidate a cached
 // route — drop them all (cheap: the cache only saves one DB round-trip). Entries
@@ -286,12 +297,7 @@ export async function resolveRunnerDetailed(
 
   const remember = (runnerId: string) => {
     if (threadId) {
-      threadRunnerCache.set(threadCacheKey(userId, threadId), {
-        runnerId,
-        threadId,
-        userId,
-        policyVersion,
-      });
+      rememberThreadRunner({ runnerId, threadId, userId, policyVersion });
     }
     return { ok: true as const, runnerId };
   };
@@ -391,7 +397,7 @@ export function describeResolutionFailure(reason: RunnerResolutionFailure): Reso
  * Cache a thread → runner mapping (called when threads are created).
  */
 export function cacheThreadRunner(threadId: string, userId: string, runnerId: string): void {
-  threadRunnerCache.set(threadCacheKey(userId, threadId), {
+  rememberThreadRunner({
     threadId,
     userId,
     runnerId,

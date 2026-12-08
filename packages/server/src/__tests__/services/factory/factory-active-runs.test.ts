@@ -76,3 +76,44 @@ describe('activeForOwner', () => {
     expect((await runs.activeForOwner('bob', NOW))._unsafeUnwrap()).toEqual([]);
   });
 });
+
+describe('listOpen', () => {
+  beforeEach(async () => {
+    testDb = createTestDb();
+    const { setConnection } = await import('../../../db/index.js');
+    setConnection({
+      db: testDb.db,
+      schema: testDb.schema,
+      sqlite: testDb.sqlite,
+      mode: 'sqlite',
+      close: async () => testDb.sqlite.close(),
+    });
+    seedProject(testDb.db, { id: 'p1', userId: 'alice' });
+  });
+
+  test("reads only the factory's runs that have not ended", async () => {
+    const factoryId = await factoryFor('alice', 'p1');
+    const runs = createFactoryRunsRepository();
+    const start = async (issueNumber: number, state: string) => {
+      const run = (
+        await runs.start({
+          factoryId,
+          issueNumber,
+          threadIds: [`t-${issueNumber}`],
+          state: 'working',
+        })
+      )._unsafeUnwrap();
+      testDb.db.update(factoryRuns).set({ state }).where(eq(factoryRuns.id, run.id)).run();
+      return run.id;
+    };
+    const working = await start(1, 'working');
+    const parked = await start(2, 'waiting_human');
+    await start(3, 'merged');
+    await start(4, 'failed');
+    await start(5, 'stopped');
+
+    const open = (await runs.listOpen(factoryId))._unsafeUnwrap();
+
+    expect(open.map((run) => run.id).sort()).toEqual([working, parked].sort());
+  });
+});

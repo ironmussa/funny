@@ -22,6 +22,8 @@ export async function getThreadMessages(
     cursor?: string;
     limit: number;
     direction?: 'before' | 'after';
+    /** Cut long tool-call outputs to a head and a tail (thread views; `@funny/shared/tool-output`). */
+    truncateToolOutputs?: boolean;
   },
 ): Promise<{
   messages: EnrichedMessage[];
@@ -33,6 +35,7 @@ export async function getThreadMessages(
 }> {
   const { db, schema, dbAll } = deps;
   const { threadId, cursor, limit, direction = 'before' } = opts;
+  const toolCallRead = { truncateOutputs: opts.truncateToolOutputs };
 
   const [rows, total] = await Promise.all([
     dbAll(
@@ -68,13 +71,13 @@ export async function getThreadMessages(
       : undefined;
 
   return {
-    messages: await enrichMessages(deps, sliced),
+    messages: await enrichMessages(deps, sliced, undefined, toolCallRead),
     hasMore: direction === 'after' || cursor ? windowStart > 0 : hasMore,
     hasMoreAfter: direction === 'after' ? hasMore : windowStart + sliced.length < total,
     total,
     windowStart,
     leadingUserMessage: leadingUserMessage
-      ? (await enrichMessages(deps, [leadingUserMessage]))[0]
+      ? (await enrichMessages(deps, [leadingUserMessage], undefined, toolCallRead))[0]
       : undefined,
   };
 }

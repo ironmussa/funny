@@ -19,7 +19,20 @@ import type {
 
 import type { messages, toolCalls } from '../db/schema.js';
 
-type ToolCallRow = typeof toolCalls.$inferSelect & { timestamp?: string | null };
+/** A tool call row; a thread view's read adds a long output's tail and length (`message-repository/rows.ts`). */
+type ToolCallRow = typeof toolCalls.$inferSelect & {
+  timestamp?: string | null;
+  outputTail?: string | null;
+  outputLength?: number | null;
+};
+
+/** A long output read truncated: its tail and whole length, else nothing. */
+function truncationFields(
+  row: ToolCallRow,
+): Pick<ToolCall, 'outputTail' | 'outputTruncated' | 'outputLength'> {
+  if (row.outputTail == null || row.outputLength == null) return {};
+  return { outputTail: row.outputTail, outputTruncated: true, outputLength: row.outputLength };
+}
 
 /** A message row after enrichment: images parsed, tool calls attached. */
 type EnrichedMessageRow = Omit<typeof messages.$inferSelect, 'images'> & {
@@ -38,6 +51,7 @@ function toToolCall(row: ToolCallRow): ToolCall {
     // reads as "no arguments" so the client still parses the input as an empty object.
     input: row.input ?? '{}',
     output: row.output ?? undefined,
+    ...truncationFields(row),
     timestamp: row.timestamp ?? undefined,
     author: row.author ?? undefined,
     parentToolCallId: row.parentToolCallId ?? undefined,

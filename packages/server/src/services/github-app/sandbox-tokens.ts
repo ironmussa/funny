@@ -63,14 +63,22 @@ const GITHUB_ACCESS_HINTS: Partial<Record<IssueError['kind'], string>> = {
 
 const refused = (kind: IssueError['kind'], message: string): IssueError => ({ kind, message });
 
+/** Thread-and-reason keys a token service remembers having told the owner about. */
+const NOTIFIED_MAX = 5_000;
+
 export function createSandboxTokenService(deps: SandboxTokenDeps) {
   // The runner keeps asking (before each expiry, or every 45 minutes without a
   // token): one card per thread and reason.
+  // Bounded: past NOTIFIED_MAX the oldest keys go first (a Set keeps insertion order).
   const notified = new Set<string>();
   const tell = (threadId: string, ownerId: string, error: IssueError) => {
     const key = `${threadId}:${error.kind}`;
     if (!GITHUB_ACCESS_HINTS[error.kind] || notified.has(key)) return;
     notified.add(key);
+    if (notified.size > NOTIFIED_MAX) {
+      const oldest = notified.values().next().value;
+      if (oldest !== undefined) notified.delete(oldest);
+    }
     deps.notify?.(threadId, ownerId, error);
   };
   return {

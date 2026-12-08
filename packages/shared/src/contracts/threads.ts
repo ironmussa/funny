@@ -149,11 +149,18 @@ export interface ThreadContentSearchResult {
   threads: Thread[];
 }
 
+/**
+ * One message of `threads.searchMessages`. It carries no content (a long
+ * thread's matches would weigh megabytes): `matchCount` is the number of
+ * occurrences of the query in the content (`findTextSearchMatches`, the same
+ * matching the rendered message highlights), and the snippet is the text
+ * around the first one.
+ */
 export interface MessageSearchResult {
   messageId: string;
   role: string;
-  content: string;
   timestamp: string;
+  matchCount: number;
   snippet: string;
 }
 
@@ -162,6 +169,19 @@ const detailQuery = z.object({
   messageProgress: z.coerce.number().min(0).max(1).optional(),
   messageAnchorId: z.string().min(1).optional(),
 });
+
+/** One tool call of the thread whose whole output to read (`threads.toolCallOutput`). */
+const toolCallOutputQuery = z.object({ toolCallId: z.string().min(1) });
+
+/**
+ * The answer of `threads.toolCallOutput`: the whole output of a tool call the
+ * thread view holds truncated (`@funny/shared/tool-output`). `null` while the
+ * call has no output yet.
+ */
+export interface ToolCallOutputResponse {
+  toolCallId: string;
+  output: string | null;
+}
 
 // ── Bodies ───────────────────────────────────────────────────────
 
@@ -225,6 +245,7 @@ export const threadQueries = {
   messages: messagesQuery,
   searchMessages: messageSearchQuery,
   searchContent: contentSearchQuery,
+  toolCallOutput: toolCallOutputQuery,
 };
 
 /**

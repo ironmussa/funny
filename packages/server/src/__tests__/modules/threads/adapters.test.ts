@@ -117,7 +117,9 @@ describe('runner resolution adapter (real resolver, two users)', () => {
 /** The body a runner request carries, as text (it may be sent as bytes). */
 function bodyText(request: RunnerRequest): string {
   const body = request.body;
-  return body instanceof Uint8Array ? new TextDecoder().decode(body) : (body ?? '');
+  if (body instanceof Uint8Array) return new TextDecoder().decode(body);
+  if (body == null || typeof body === 'string') return body ?? '';
+  throw new Error('bodyText reads a buffered body; this one is a stream');
 }
 
 describe('remote creation adapter', () => {

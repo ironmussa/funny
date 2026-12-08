@@ -125,6 +125,7 @@ import type {
   ThreadContentSearchResult,
   ThreadPatchRequest,
   ThreadQuery,
+  ToolCallOutputResponse,
 } from '@funny/shared/contracts/threads';
 import type {
   EnrollmentInfo,
@@ -187,6 +188,11 @@ export interface ThreadsPort {
     threadId: string,
     query: ThreadQuery<'searchMessages'>,
   ): PortResult<{ results: MessageSearchResult[] }>;
+  /** The whole output of one of the thread's tool calls; 404 for a call of another thread. */
+  toolCallOutput(
+    threadId: string,
+    query: ThreadQuery<'toolCallOutput'>,
+  ): PortResult<ToolCallOutputResponse>;
   searchContent(
     userId: string,
     query: ThreadQuery<'searchContent'>,

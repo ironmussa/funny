@@ -117,6 +117,8 @@ export interface TokenIssuerDeps {
 
 /** How long the owner's level on a repository is remembered. */
 const CACHE_MS = 10 * 60 * 1000;
+/** Owner-level entries at which a read also drops the expired ones. */
+const OWNER_LEVELS_SWEEP_AT = 1_000;
 const USER_AGENT = 'funny-sandbox-github-app';
 
 const fail = (kind: IssueErrorKind, message: string): IssueError => ({ kind, message });
@@ -144,6 +146,12 @@ export function createGithubAppTokenIssuer(deps: TokenIssuerDeps) {
     const key = `${sha256(ownerToken)}:${repo}`;
     const cached = ownerLevels.get(key);
     if (cached && cached.until > now().getTime()) return okAsync(cached.level);
+    // An expired entry goes; a full cache drops its other expired ones too.
+    if (cached) ownerLevels.delete(key);
+    if (ownerLevels.size >= OWNER_LEVELS_SWEEP_AT) {
+      const at = now().getTime();
+      for (const [other, entry] of ownerLevels) if (entry.until <= at) ownerLevels.delete(other);
+    }
     return github(`/repos/${repo}`, { method: 'GET', auth: `Bearer ${ownerToken}` }).andThen(
       (res): ResultAsync<AccessLevel | null, IssueError> => {
         if (res.status === 404 || res.status === 403 || res.status === 401) {

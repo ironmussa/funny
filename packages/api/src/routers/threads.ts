@@ -51,6 +51,12 @@ export const threadsRouter = router({
     .query(async ({ ctx, input: { id: threadId, ...query } }) =>
       unwrap(await ctx.ports.threads.searchMessages(threadId, query)),
     ),
+  // The whole output of a tool call the thread view holds truncated.
+  toolCallOutput: threadProcedure('view')
+    .input(threadQueries.toolCallOutput.extend({ id }))
+    .query(async ({ ctx, input: { id: threadId, ...query } }) =>
+      unwrap(await ctx.ports.threads.toolCallOutput(threadId, query)),
+    ),
   update: threadProcedure('owner')
     .input(z.object({ id, data: threadPatchBody }))
     .mutation(async ({ ctx, input }) =>

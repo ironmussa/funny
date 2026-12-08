@@ -103,6 +103,8 @@ interface CacheEntry<T> {
 const runnerCache = new Map<string, CacheEntry<RunnerScopeRecord | null>>();
 const policyCache = new Map<string, CacheEntry<ProjectRunnerPolicy | null>>();
 const sandboxByThreadCache = new Map<string, CacheEntry<string | null>>();
+/** Threads `sandboxByThreadCache` keeps at most; full, it starts over (like data-scope's). */
+const SANDBOX_BY_THREAD_CACHE_MAX = 5_000;
 
 /** Highest policy version this instance has seen; -1 = not read yet. */
 let knownVersion = -1;
@@ -360,6 +362,7 @@ export async function sandboxRunnerIdForThread(threadId: string): Promise<string
     .from(runners)
     .where(and(eq(runners.threadId, threadId), eq(runners.role, 'sandbox')));
   const value = row?.id ?? null;
+  if (sandboxByThreadCache.size >= SANDBOX_BY_THREAD_CACHE_MAX) sandboxByThreadCache.clear();
   sandboxByThreadCache.set(threadId, { value, at: Date.now(), version });
   return value;
 }

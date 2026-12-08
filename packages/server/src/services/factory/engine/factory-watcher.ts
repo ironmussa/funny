@@ -95,7 +95,6 @@ import {
   cleanupMergedFor,
   closeSupersededFor,
   defaultResolveRuntime,
-  IN_FLIGHT,
   launchFor,
   reportBlocked,
   type CreatePoll,
@@ -568,8 +567,18 @@ async function recordSkippedTrigger(
 
 /** Each factory's last look at its repository's base head (early integration, D8). */
 const baseHeads = new Map<string, string>();
-/** Each stacked run's last look at its blocker's head (D10). */
-const blockerHeads = new Map<string, string>();
+/** Each stacked run's last look at its blocker's head (D10), per factory. */
+const blockerHeads = new Map<string, Map<string, string>>();
+
+/** The factory's stacked runs' blocker heads (pruned to its candidates each tick). */
+function blockerHeadsOf(factoryId: string): Map<string, string> {
+  let heads = blockerHeads.get(factoryId);
+  if (!heads) {
+    heads = new Map();
+    blockerHeads.set(factoryId, heads);
+  }
+  return heads;
+}
 
 /**
  * Early integration (openspec factory-integration D8): when the base moved
@@ -596,12 +605,12 @@ async function watchEarlyIntegration(
     head: async () => (await github.defaultBranchHead(reader)).map((h) => h.sha).unwrapOr(null),
     changedPaths: async (from, to) => (await host.changedPaths(repo, from, to)).unwrapOr(null),
     candidates: async () => {
-      const listed = await repository.list(factory.id);
+      // Only in-flight runs are candidates: read those, not the factory's history.
+      const listed = await repository.inFlight(factory.id);
       if (listed.isErr()) return [];
       return listed.value.flatMap((run) => {
         const prNumber = prNumberOf(run.prUrl);
-        const inFlight = IN_FLIGHT.includes(run.state);
-        if (prNumber === null || !inFlight) return [];
+        if (prNumber === null) return [];
         const paths = run.risk?.paths ?? contractOf(run)?.likelyPaths ?? [];
         return [{ runId: run.id, prNumber, paths }];
       });
@@ -611,18 +620,22 @@ async function watchEarlyIntegration(
     integrate: (runId) => driver.earlyIntegrate(runId),
   });
   const stacked = await integrateStacked({
-    lastBlockerHead: blockerHeads,
+    lastBlockerHead: blockerHeadsOf(factory.id),
     candidates: async () => {
-      const listed = await repository.list(factory.id);
+      const listed = await repository.inFlight(factory.id);
       if (listed.isErr()) return [];
-      return listed.value.flatMap((run) => {
+      const found: Array<{ runId: string; blockerPr: number }> = [];
+      for (const run of listed.value) {
         const on = run.stackedOn;
-        const inFlight = IN_FLIGHT.includes(run.state);
-        if (!on || on.retargeted || !inFlight) return [];
-        const blocker = listed.value.find((other) => other.id === on.runId);
+        if (!on || on.retargeted) continue;
+        // The blocker may be in any state (parked, ended): read it by id.
+        const blocker =
+          listed.value.find((other) => other.id === on.runId) ??
+          (await repository.get(on.runId)).unwrapOr(null);
         const blockerPr = prNumberOf(blocker?.prUrl ?? null);
-        return blockerPr === null ? [] : [{ runId: run.id, blockerPr }];
-      });
+        if (blockerPr !== null) found.push({ runId: run.id, blockerPr });
+      }
+      return found;
     },
     blockerHead: async (prNumber) =>
       (await host.pullRequestMergeability(repo, prNumber)).map((pr) => pr.headSha).unwrapOr(null),
@@ -887,11 +900,9 @@ async function enablerCanStillSteer(
 
 /** Stop every run of a factory that lost its enabler's access: nothing acts for them now. */
 async function stopOpenRuns(w: FactoryWatcherContext, factory: WatchedFactory): Promise<void> {
-  const all = await w.runs.list(factory.id);
-  if (all.isErr()) return;
-  const open = all.value.filter(
-    (run) => !['merged', 'no_change', 'done', 'failed', 'stopped'].includes(run.state),
-  );
+  const listed = await w.runs.listOpen(factory.id);
+  if (listed.isErr()) return;
+  const open = listed.value;
   for (const run of open) w.flows.stop(run.id);
   await w.runs.stopMany(open.map((run) => run.id));
   await stopFactoryThreads(

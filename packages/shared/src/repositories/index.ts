@@ -11,6 +11,10 @@ export {
   type CopyThreadPrefixInput,
   type CopyThreadPrefixResult,
   type MessageRepositoryDeps,
+  type ThreadWindowOptions,
+  type ThreadWithMessagesOptions,
+  type ToolCallReadOptions,
+  type ToolCallRow,
 } from './message-repository.js';
 export {
   createPendingPermissionRepository,
@@ -19,6 +23,7 @@ export {
 } from './pending-permission-repository.js';
 export { createToolCallRepository, type ToolCallRepositoryDeps } from './tool-call-repository.js';
 export { createThreadRepository, type ThreadRepositoryDeps } from './thread-repository.js';
+export { threadListColumns, type ThreadListRow } from './thread-list-columns.js';
 export { createCommentRepository, type CommentRepositoryDeps } from './comment-repository.js';
 export {
   createThreadShareRepository,

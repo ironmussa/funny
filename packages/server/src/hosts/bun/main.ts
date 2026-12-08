@@ -15,6 +15,7 @@ import { attachFileLogTransport, log } from '../../lib/logger.js';
 import type { BrowserEvent } from '../../services/runner-ports.js';
 import { mountBunAssets } from './assets.js';
 import { serveExclusive } from './listen.js';
+import { withServerLimits } from './websocket-limits.js';
 
 export interface BunHostOptions {
   /** Built client bundle (`packages/client/dist`), served when it exists. */
@@ -124,7 +125,8 @@ export async function startBunServer(opts: BunHostOptions) {
   const HOST = resolveHost(process.env.HOST);
 
   // Initialize Socket.IO server with Bun-native engine
-  const { createSocketIOServer, closeSocketIO } = await import('../../services/socketio.js');
+  const { createSocketIOServer, closeSocketIO, SOCKETIO_MAX_MESSAGE_BYTES } =
+    await import('../../services/socketio.js');
   const { engine: socketEngine, browserEvents } = createSocketIOServer(authInstance, corsOrigins);
   const { startRunnerServerComposition } =
     await import('../../services/runner-server-composition.js');
@@ -162,7 +164,12 @@ export async function startBunServer(opts: BunHostOptions) {
         unauthenticated: unauthenticatedCarrierPolicyFromEnv(),
       })
     : null;
-  const socketEngineHandler = socketEngine.handler();
+  // Shared by this listener and the reverse-link one: the engine handler (idle
+  // timeout) with the server's own body and payload limits; the `websocket`
+  // lifecycle is shared with the runner carrier.
+  const serveOptions = withServerLimits(socketEngine.handler(), SOCKETIO_MAX_MESSAGE_BYTES, (ws) =>
+    withRunnerCarrier(ws, runnerCarrier),
+  );
   const appEnv = {
     runnerRequests: runnerTransport?.requests,
     runnerPresence: runnerTransport?.presence,
@@ -173,10 +180,7 @@ export async function startBunServer(opts: BunHostOptions) {
   // Exclusive bind (./listen.ts): a second process on this port fails here,
   // before it starts the automation cron or the factory watcher below.
   const server = serveExclusive<any>({
-    // Spread Bun engine handler FIRST — provides idle/body limits; the
-    // `websocket` lifecycle is shared with the runner carrier.
-    ...socketEngineHandler,
-    websocket: withRunnerCarrier(socketEngineHandler.websocket, runnerCarrier),
+    ...serveOptions,
     port: PORT,
     hostname: HOST,
     async fetch(req, server) {
@@ -227,10 +231,7 @@ export async function startBunServer(opts: BunHostOptions) {
     await import('../../services/thread-sandboxes/reverse-link/listener.js');
   const reverseLinkListener = runnerTransport
     ? startReverseLinkListener({
-        serve: {
-          ...socketEngineHandler,
-          websocket: withRunnerCarrier(socketEngineHandler.websocket, runnerCarrier),
-        },
+        serve: serveOptions,
         fetch(req, server, ip) {
           const carried = routeRunnerCarrier(req, server, runnerCarrier, ip.address);
           if (carried !== null) return carried;

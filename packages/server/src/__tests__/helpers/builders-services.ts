@@ -12,6 +12,7 @@ import { err, ok, type Result } from 'neverthrow';
 import type { Server as SocketIOServer } from 'socket.io';
 
 import type { FactoryFlowRunsDeps } from '../../services/factory/engine/factory-flow-runs.js';
+import type { RunnerRequest } from '../../services/runner-ports.js';
 import type {
   RunnerPorts,
   StartThreadError,
@@ -120,9 +121,10 @@ export function buildStartAgentPayload(
 }
 
 /** A runner request body as text (the tests send JSON strings). */
-export function bodyText(body: string | Uint8Array | null | undefined): string {
+export function bodyText(body: RunnerRequest['body']): string {
   if (body instanceof Uint8Array) return new TextDecoder().decode(body);
-  return body ?? '';
+  if (body == null || typeof body === 'string') return body ?? '';
+  throw new Error('bodyText reads a buffered body; this one is a stream');
 }
 
 // ── Socket.IO ───────────────────────────────────────────────────

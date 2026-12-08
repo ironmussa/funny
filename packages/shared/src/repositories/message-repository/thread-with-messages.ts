@@ -20,9 +20,15 @@ import { findPendingWaitState } from './wait-state.js';
 type ThreadRow = RepoDeps['schema']['threads']['$inferSelect'];
 
 /** Where a client last was in the thread: its scroll progress (0-1) or an anchor message / tool call. */
-interface ThreadWindowOptions {
+export interface ThreadWindowOptions {
   messageProgress?: number;
   messageAnchorId?: string;
+}
+
+/** A thread read's options: where the window sits, and whether long tool outputs are cut. */
+export interface ThreadWithMessagesOptions extends ThreadWindowOptions {
+  /** Cut long tool-call outputs to a head and a tail (thread views; `@funny/shared/tool-output`). */
+  truncateToolOutputs?: boolean;
 }
 
 interface MessageWindow {
@@ -202,7 +208,7 @@ export async function getThreadWithMessages(
   deps: RepoDeps,
   id: string,
   messageLimit?: number,
-  opts: { messageProgress?: number; messageAnchorId?: string } = {},
+  opts: ThreadWithMessagesOptions = {},
 ) {
   const { db, schema, dbGet } = deps;
   const thread = await dbGet(db.select().from(schema.threads).where(eq(schema.threads.id, id)));
@@ -226,7 +232,9 @@ export async function getThreadWithMessages(
     leadingUserMessage && !messages.some((m) => m.id === leadingUserMessage.id);
   if (leadingUserOutsideWindow && leadingUserMessage) toolCallIds.push(leadingUserMessage.id);
 
-  const allToolCalls = await fetchToolCallsForMessages(deps, toolCallIds);
+  const allToolCalls = await fetchToolCallsForMessages(deps, toolCallIds, {
+    truncateOutputs: opts.truncateToolOutputs,
+  });
 
   const enrichedMessages = await enrichMessages(deps, messages, allToolCalls);
   const enrichedLastUser = await enrichContextMessage(

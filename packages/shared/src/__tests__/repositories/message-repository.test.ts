@@ -1,5 +1,9 @@
 import { describe, test, expect, beforeEach } from 'bun:test';
 
+import { sql } from 'drizzle-orm';
+
+import * as schema from '../../db/schema.sqlite.js';
+import { findTextSearchMatches } from '../../lib/text-search.js';
 import { createMessageRepository } from '../../repositories/message-repository.js';
 import {
   createTestDb,
@@ -751,6 +755,63 @@ describe('searchMessages', () => {
       caseSensitive: true,
     });
     expect(sensitive).toHaveLength(0);
+  });
+
+  test('counts occurrences like the rendered highlights, and returns no content', async () => {
+    const contents: Record<string, string> = {
+      m1: 'Needle needle NEEDLE',
+      m2: 'one needle, then néédle and néedle',
+      m3: 'needleneedle',
+    };
+    Object.entries(contents).forEach(([id, content], i) =>
+      seedMessage(deps.db, { id, role: 'assistant', content, timestamp: ts(i) }),
+    );
+
+    const insensitive = await repo.searchMessages({ threadId: 't1', query: 'needle' });
+    const sensitive = await repo.searchMessages({
+      threadId: 't1',
+      query: 'needle',
+      caseSensitive: true,
+    });
+    const counts = (rows: typeof insensitive) =>
+      Object.fromEntries(rows.map((r) => [r.messageId, r.matchCount]));
+
+    expect(counts(insensitive)).toEqual({ m1: 3, m2: 3, m3: 2 });
+    expect(counts(sensitive)).toEqual({ m1: 1, m2: 1, m3: 2 });
+    // Parity with the matching the client highlights with.
+    for (const [rows, cs] of [
+      [insensitive, false],
+      [sensitive, true],
+    ] as const) {
+      for (const r of rows) {
+        expect(r.matchCount).toBe(
+          findTextSearchMatches(contents[r.messageId]!, 'needle', cs).length,
+        );
+      }
+    }
+    expect(insensitive.every((r) => !('content' in r))).toBe(true);
+    expect(insensitive[0]!.snippet).toBe('Needle needle NEEDLE');
+  });
+
+  test('pages through a long thread and applies the caller pre-filter', async () => {
+    for (let i = 0; i < 1_100; i++) {
+      seedMessage(deps.db, {
+        id: `p${String(i).padStart(4, '0')}`,
+        role: 'assistant',
+        content: i === 1_050 ? 'the needle is here' : `hay ${i}`,
+        timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, Math.floor(i / 3))).toISOString(),
+      });
+    }
+
+    const found = await repo.searchMessages({ threadId: 't1', query: 'needle' });
+    expect(found.map((r) => r.messageId)).toEqual(['p1050']);
+
+    const filtered = await repo.searchMessages({
+      threadId: 't1',
+      query: 'needle',
+      prefilter: sql`${schema.messages.id} <> 'p1050'`,
+    });
+    expect(filtered).toEqual([]);
   });
 });
 

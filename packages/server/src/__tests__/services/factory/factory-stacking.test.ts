@@ -282,4 +282,24 @@ describe("a push to the blocker's branch", () => {
     await integrateStacked(deps);
     expect(asked).toEqual(['stacked']);
   });
+
+  test('forgets a run that is no longer stacked', async () => {
+    let candidates = [
+      { runId: 'stacked', blockerPr: 70 },
+      { runId: 'ended', blockerPr: 71 },
+    ];
+    const deps = {
+      lastBlockerHead: new Map<string, string>(),
+      candidates: async () => candidates,
+      blockerHead: async () => 'a1',
+      integrate: async () => 'integrated' as const,
+    };
+    await integrateStacked(deps);
+    expect([...deps.lastBlockerHead.keys()].sort()).toEqual(['ended', 'stacked']);
+
+    candidates = [{ runId: 'stacked', blockerPr: 70 }];
+    await integrateStacked(deps);
+
+    expect([...deps.lastBlockerHead.keys()]).toEqual(['stacked']);
+  });
 });

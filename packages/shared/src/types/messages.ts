@@ -121,7 +121,14 @@ export interface ToolCall {
   messageId: string;
   name: string;
   input: string;
+  /** The output; only its head when `outputTruncated` (`@funny/shared/tool-output`). */
   output?: string;
+  /** The output's last characters, when the thread view truncated it. */
+  outputTail?: string;
+  /** The thread view holds only the output's head and tail; `threads.toolCallOutput` reads it whole. */
+  outputTruncated?: boolean;
+  /** The whole output's length, when truncated. */
+  outputLength?: number;
   /** Event timestamp used by the client to interleave tool cards chronologically. */
   timestamp?: string;
   /** Agent name that executed this tool call (for pipeline threads) */

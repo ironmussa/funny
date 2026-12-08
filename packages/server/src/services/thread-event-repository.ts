@@ -3,7 +3,8 @@
  */
 
 import type { JsonObject } from '@bufbuild/protobuf';
-import { eq, desc } from 'drizzle-orm';
+import { RUNNER_AGENT_EVENT_TYPE_PATTERN } from '@funny/shared';
+import { and, desc, eq, notLike } from 'drizzle-orm';
 
 import { db } from '../db/index.js';
 import { threadEvents } from '../db/schema.js';
@@ -51,12 +52,22 @@ export async function saveThreadEvent(
   return createThreadEvent({ threadId, type, data, id });
 }
 
-export async function getThreadEvents(threadId: string): Promise<ThreadEvent[]> {
+/**
+ * A thread's timeline events, newest first: every stored event but the
+ * runner's agent events (`isRunnerAgentEventType`), which no timeline shows and
+ * which were most of a long thread's rows.
+ */
+export async function getTimelineThreadEvents(threadId: string): Promise<ThreadEvent[]> {
   try {
     const rows = await db
       .select()
       .from(threadEvents)
-      .where(eq(threadEvents.threadId, threadId))
+      .where(
+        and(
+          eq(threadEvents.threadId, threadId),
+          notLike(threadEvents.eventType, RUNNER_AGENT_EVENT_TYPE_PATTERN),
+        ),
+      )
       .orderBy(desc(threadEvents.createdAt));
 
     return rows.map((row) => ({

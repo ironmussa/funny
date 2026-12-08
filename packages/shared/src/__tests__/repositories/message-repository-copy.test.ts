@@ -164,3 +164,39 @@ describe('copyThreadPrefix', () => {
     expect(await messagesOf('fork')).toEqual([]);
   });
 });
+
+describe('copyThreadPrefix — long threads', () => {
+  test('copies a prefix longer than one page, with tied timestamps, and nothing after it', async () => {
+    seedThread(deps.db, { id: 'long' });
+    seedThread(deps.db, { id: 'long-fork' });
+    const count = 450;
+    for (let i = 0; i < count; i++) {
+      seedMessage(deps.db, {
+        id: `m${String(i).padStart(4, '0')}`,
+        threadId: 'long',
+        role: i === 0 || i === count - 10 ? 'user' : 'assistant',
+        content: `c${i}`,
+        // Pairs of messages share a timestamp.
+        timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, 0, Math.floor(i / 2))).toISOString(),
+      });
+    }
+    toolCall('parent', 'm0001');
+    toolCall('child', 'm0300', 'parent');
+
+    const result = await repo.copyThreadPrefix({
+      sourceThreadId: 'long',
+      targetThreadId: 'long-fork',
+      messageId: 'm0000',
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.messages).toHaveLength(count - 10);
+    expect(new Set(result.messages.map((m) => m.sourceId)).size).toBe(count - 10);
+    const forkCalls = deps.db.select().from(schema.toolCalls).all();
+    const copiedParent = forkCalls.find((tc) => tc.name === 'parent' && tc.id !== 'parent');
+    const copiedChild = forkCalls.find((tc) => tc.name === 'child' && tc.id !== 'child');
+    // A parent copied in an earlier page still maps to its copy.
+    expect(copiedChild?.parentToolCallId).toBe(copiedParent?.id);
+  });
+});

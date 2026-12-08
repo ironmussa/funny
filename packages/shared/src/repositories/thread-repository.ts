@@ -27,6 +27,7 @@ import type { createCommentRepository } from './comment-repository.js';
 import type { RepoDeps } from './deps.js';
 import { createGrantRepository } from './grant-repository.js';
 import type { createStageHistoryRepository } from './stage-history.js';
+import { threadListColumns } from './thread-list-columns.js';
 
 /** Max characters for the last-message snippet returned with thread lists */
 const SNIPPET_MAX_LENGTH = 120;
@@ -191,9 +192,10 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     );
 
     const activityTime = sql`COALESCE(${schema.threads.completedAt}, ${schema.threads.createdAt})`;
+    // The list's columns only: not the init info a thread's detail reads.
     const threads = await dbAll(
       db
-        .select()
+        .select(threadListColumns(schema.threads))
         .from(schema.threads)
         .where(condition)
         .orderBy(

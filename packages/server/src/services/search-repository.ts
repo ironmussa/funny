@@ -8,7 +8,8 @@ import {
   includesSearchText,
   normalizeSearchText,
 } from '@funny/shared/lib/text-search';
-import { eq, and, desc, inArray } from 'drizzle-orm';
+import { threadListColumns, type ThreadListRow } from '@funny/shared/repositories';
+import { eq, and, desc, inArray, notInArray } from 'drizzle-orm';
 import { sql, type SQL } from 'drizzle-orm';
 
 import { db, dbAll, dbDialect, schema } from '../db/index.js';
@@ -165,11 +166,54 @@ export async function searchThreadIdsByContent(opts: {
 /** Most thread rows one search answers with; enough to fill a result list. */
 const SEARCH_THREAD_ROWS_LIMIT = 200;
 
+/** The user's threads, in the project when one is given. */
+function threadScope(userId: string, projectId: string | undefined): SQL[] {
+  const filters: SQL[] = [eq(schema.threads.userId, userId)];
+  if (projectId) filters.push(eq(schema.threads.projectId, projectId));
+  return filters;
+}
+
+/**
+ * Up to `limit` of the scoped threads whose title matches, most recent first.
+ * The SQL filter is a superset (it cannot fold diacritics), so rows are read
+ * in keyset pages and checked here, never all at once.
+ */
+async function threadsByTitle(
+  scope: SQL[],
+  query: string,
+  caseSensitive: boolean,
+  limit: number,
+): Promise<ThreadListRow[]> {
+  const { createdAt, id } = schema.threads;
+  const titleFilter = textFilter(schema.threads.title, query, caseSensitive);
+  const found: ThreadListRow[] = [];
+  let after: SQL | undefined;
+  while (found.length < limit) {
+    const rows = await dbAll(
+      db
+        .select(threadListColumns(schema.threads))
+        .from(schema.threads)
+        .where(and(...scope, titleFilter, after))
+        .orderBy(desc(createdAt), desc(id))
+        .limit(SCAN_PAGE_SIZE),
+    );
+    for (const row of rows) {
+      if (includesSearchText(row.title, query, caseSensitive)) found.push(row);
+      if (found.length >= limit) break;
+    }
+    if (rows.length < SCAN_PAGE_SIZE) break;
+    const last = rows[rows.length - 1]!;
+    after = sql`(${createdAt} < ${last.createdAt} or (${createdAt} = ${last.createdAt} and ${id} < ${last.id}))`;
+  }
+  return found;
+}
+
 /**
  * The user's threads a search matches: by title, or by message content
  * (`contentMatchIds`, from {@link searchThreadIdsByContent}). Title matches
  * come first, then the rest most recent first; at most
- * {@link SEARCH_THREAD_ROWS_LIMIT} rows. Always scoped to `userId`.
+ * {@link SEARCH_THREAD_ROWS_LIMIT} rows, read with list columns (no init
+ * info). Always scoped to `userId`.
  */
 export async function searchThreadRows(opts: {
   query: string;
@@ -177,31 +221,33 @@ export async function searchThreadRows(opts: {
   userId: string;
   caseSensitive?: boolean;
   contentMatchIds: readonly string[];
-}): Promise<Array<typeof schema.threads.$inferSelect>> {
+}): Promise<ThreadListRow[]> {
   const { projectId, userId, caseSensitive = false } = opts;
   const query = opts.query.trim();
   if (!query) return [];
 
+  const scope = threadScope(userId, projectId);
+  const byTitle = await threadsByTitle(scope, query, caseSensitive, SEARCH_THREAD_ROWS_LIMIT);
+  const room = SEARCH_THREAD_ROWS_LIMIT - byTitle.length;
   const ids = opts.contentMatchIds.slice(0, SEARCH_THREAD_ROWS_LIMIT * 5);
-  const titleFilter = textFilter(schema.threads.title, query, caseSensitive);
-  const filters: SQL[] = [eq(schema.threads.userId, userId)];
-  if (projectId) filters.push(eq(schema.threads.projectId, projectId));
-  filters.push(
-    ids.length > 0 ? sql`(${titleFilter} or ${inArray(schema.threads.id, ids)})` : titleFilter,
-  );
+  if (room <= 0 || ids.length === 0) return byTitle;
 
-  const rows = await dbAll(
+  const titleIds = byTitle.map((row) => row.id);
+  const byContent = await dbAll(
     db
-      .select()
+      .select(threadListColumns(schema.threads))
       .from(schema.threads)
-      .where(and(...filters))
-      .orderBy(desc(schema.threads.createdAt)),
+      .where(
+        and(
+          ...scope,
+          inArray(schema.threads.id, ids),
+          titleIds.length > 0 ? notInArray(schema.threads.id, titleIds) : undefined,
+        ),
+      )
+      .orderBy(desc(schema.threads.createdAt))
+      .limit(room),
   );
-  const contentIds = new Set(ids);
-  const byTitle = rows.filter((row) => includesSearchText(row.title, query, caseSensitive));
-  const titleIds = new Set(byTitle.map((row) => row.id));
-  const byContent = rows.filter((row) => !titleIds.has(row.id) && contentIds.has(row.id));
-  return [...byTitle, ...byContent].slice(0, SEARCH_THREAD_ROWS_LIMIT);
+  return [...byTitle, ...byContent];
 }
 
 /** One matching message returned by {@link searchThreadMessages}. */

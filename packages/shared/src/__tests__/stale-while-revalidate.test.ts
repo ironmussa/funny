@@ -176,4 +176,14 @@ describe('createStaleWhileRevalidate', () => {
     await flush();
     expect(startedB).toBe(true);
   });
+
+  test('forgets the lookups of keys the cache evicted by capacity', async () => {
+    const { swr } = setup(); // capacity 10
+    for (let i = 0; i < 50; i++) {
+      await swr.get(`k${i}`, { lookup: async () => ok(i) });
+    }
+    expect(swr.trackedKeyCount()).toBeLessThanOrEqual(10);
+    // The newest keys still answer from the cache.
+    expect(swr.has('k49')).toBe(true);
+  });
 });

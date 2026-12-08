@@ -66,6 +66,27 @@ export function runReadOperations() {
     },
 
     /**
+     * The factory's runs that have not ended (queued, in flight, parked or on
+     * hold), filtered in SQL: a watcher tick that acts only on open runs must
+     * not read every run the factory ever had.
+     */
+    listOpen(factoryId: string): ResultAsync<FactoryRunView[], FactoryRunsError> {
+      return ResultAsync.fromPromise(
+        db
+          .select()
+          .from(factoryRuns)
+          .where(
+            and(
+              eq(factoryRuns.factoryId, factoryId),
+              notInArray(factoryRuns.state, [...TERMINAL_STATES]),
+            ),
+          )
+          .orderBy(desc(factoryRuns.startedAt)),
+        storage,
+      ).map((rows) => rows.map(toView));
+    },
+
+    /**
      * The runs of every factory `userId` owns that the thread lists show on
      * their threads: not ended (in flight, or parked waiting for the member),
      * or ended without a merge (failed, stopped, no change) within

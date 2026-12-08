@@ -64,7 +64,10 @@ export interface StackedCandidate {
 }
 
 export interface StackedWatchDeps {
-  /** Each stacked run's blocker head when it was last looked at, by run id. */
+  /**
+   * Each stacked run's blocker head when it was last looked at, by run id:
+   * the runs of one factory. A run that is no longer a candidate is dropped.
+   */
   lastBlockerHead: Map<string, string>;
   candidates(): Promise<StackedCandidate[]>;
   /** The head commit of the blocker's pull request; null when it cannot be read. */
@@ -81,7 +84,12 @@ export async function integrateStacked(
   deps: StackedWatchDeps,
 ): Promise<Array<{ runId: string; outcome: EarlyOutcome | 'not-running' }>> {
   const asked: Array<{ runId: string; outcome: EarlyOutcome | 'not-running' }> = [];
-  for (const run of await deps.candidates()) {
+  const candidates = await deps.candidates();
+  const current = new Set(candidates.map((run) => run.runId));
+  for (const runId of deps.lastBlockerHead.keys()) {
+    if (!current.has(runId)) deps.lastBlockerHead.delete(runId);
+  }
+  for (const run of candidates) {
     const head = await deps.blockerHead(run.blockerPr);
     if (!head) continue;
     const before = deps.lastBlockerHead.get(run.runId);

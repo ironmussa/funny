@@ -24,7 +24,7 @@ describe('createSqliteProvider pragmas', () => {
       expect(pragma('journal_mode')).toBe('wal');
       // FULL: acknowledged runner event receipts must survive power loss.
       expect(pragma('synchronous')).toBe(2);
-      expect(pragma('cache_size')).toBe(-65536);
+      expect(pragma('cache_size')).toBe(-32768);
       expect(pragma('temp_store')).toBe(2); // MEMORY
       expect(pragma('foreign_keys')).toBe(1);
     } finally {

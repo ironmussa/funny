@@ -323,6 +323,7 @@ export type {
 } from './types/automations.js';
 
 export type { ThreadEventType, ThreadEvent, TurnOutcomeEventData } from './types/thread-events.js';
+export { isRunnerAgentEventType, RUNNER_AGENT_EVENT_TYPE_PATTERN } from './types/thread-events.js';
 
 export type { ChangedFilesSummaryEventData } from './session-changed-files.js';
 export {

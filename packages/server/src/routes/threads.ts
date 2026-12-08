@@ -609,7 +609,8 @@ threadRoutes.post('/:id/fork-and-rewind', requireThreadOwner, (c) =>
 // Owner-only: mutates agent execution state. Not part of the steer allow-list.
 threadRoutes.patch('/:id/tool-calls/:toolCallId', requireThreadOwner, proxyToRunner);
 
-// GET /api/threads/:id/events — served from server DB
+// GET /api/threads/:id/events — the thread's timeline events, served from the
+// server DB. The runner's agent events stored beside them are left out.
 threadRoutes.get('/:id/events', async (c) => {
   const id = c.req.param('id');
   const userId = c.get('userId');
@@ -620,7 +621,7 @@ threadRoutes.get('/:id/events', async (c) => {
   try {
     // Run the ownership lookup and the events query in parallel — events
     // is the slow leg and can't read user data we wouldn't already return.
-    const { getThreadEvents } = await import('../services/thread-event-repository.js');
+    const { getTimelineThreadEvents } = await import('../services/thread-event-repository.js');
     const ownerSpan = startSpan('thread.owner_check', {
       traceId: span.traceId,
       parentSpanId: span.spanId,
@@ -633,7 +634,7 @@ threadRoutes.get('/:id/events', async (c) => {
     });
     const [thread, events] = await Promise.all([
       threadRepo.getThread(id).finally(() => ownerSpan.end('ok')),
-      getThreadEvents(id).finally(() => eventsSpan.end('ok')),
+      getTimelineThreadEvents(id).finally(() => eventsSpan.end('ok')),
     ]);
 
     if (!thread || !(await authorizer.authorize(userId, 'thread', thread.id, 'view'))) {

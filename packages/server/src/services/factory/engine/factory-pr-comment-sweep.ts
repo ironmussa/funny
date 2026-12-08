@@ -200,7 +200,8 @@ export async function sweepPrCommentsOf(
   repo: string,
   mode: 'local' | 'worktree' | 'sandbox',
 ): Promise<void> {
-  const all = await w.runs.list(factory.id);
+  // A watched run is open (in flight, or parked for a person): read only those.
+  const all = await w.runs.listOpen(factory.id);
   if (all.isErr()) return;
   const github = w.deps.github.pullRequests.comments;
   if (!github) return;

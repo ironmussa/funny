@@ -433,8 +433,10 @@ const BROWSER_SESSION_MAPPERS = new Map<string, BrowserSessionMapper>([
   ],
   [
     'browser-session:closed',
-    ({ data }) =>
-      sessionMapping(
+    ({ sessionId, data }) => {
+      // A closed session sends no more frames: forget its frame sequence.
+      browserSessionSequences.delete(sessionId);
+      return sessionMapping(
         {
           case: 'close',
           value: {
@@ -444,7 +446,8 @@ const BROWSER_SESSION_MAPPERS = new Map<string, BrowserSessionMapper>([
           },
         },
         { priority: 100 },
-      ),
+      );
+    },
   ],
 ]);
 

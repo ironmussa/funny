@@ -38,6 +38,8 @@ import {
 } from '@funny/shared/socket-events';
 
 import {
+  closeThreadForSocket,
+  openThreadForSocket,
   resetPresenceForTests,
   setupThreadPresenceHandlers,
 } from '../../services/socketio/thread-presence.js';
@@ -153,5 +155,26 @@ describe('thread presence handler', () => {
 
     const syncB = b.emitted.find((e) => e.event === PRESENCE_SYNC_EVENT);
     expect(syncB!.payload.viewers.map((v: any) => v.clientId)).toEqual(['s-a']);
+  });
+});
+
+describe('thread presence revisions', () => {
+  beforeEach(() => {
+    canView = true;
+    isOwner = false;
+    resetPresenceForTests();
+  });
+
+  test('keep increasing after the last viewer left and the thread is opened again', async () => {
+    const f = makeSocket('rev-1');
+    const opened = await openThreadForSocket(f.socket, 'ana', 'rev-thread');
+    const closed = closeThreadForSocket(f.socket, 'rev-thread');
+    // Nobody views it now; a no-op close does not go back in time.
+    const again = closeThreadForSocket(f.socket, 'rev-thread');
+    const reopened = await openThreadForSocket(f.socket, 'ana', 'rev-thread');
+
+    expect(closed).toBeGreaterThan(opened.revision);
+    expect(again).toBeGreaterThanOrEqual(closed);
+    expect(reopened.revision).toBeGreaterThan(closed);
   });
 });

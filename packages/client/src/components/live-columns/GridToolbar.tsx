@@ -1,11 +1,7 @@
 import { SquarePen } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
-import {
-  GRID_COLS_KEY,
-  GRID_ROWS_KEY,
-  MAX_GRID_COLS,
-} from '@/components/live-columns/grid-constants';
+import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-constants';
 import { GridPicker } from '@/components/live-columns/GridPicker';
 import { Button } from '@/components/ui/button';
 
@@ -34,13 +30,7 @@ export function GridToolbar({
   const slot = useGridToolbarSlot((s) => s.element);
   const controls = (
     <div className="flex items-center gap-1" data-testid="grid-toolbar">
-      <Button
-        variant="muted"
-        size="icon-sm"
-        data-testid="grid-new-thread"
-        disabled={gridCols >= MAX_GRID_COLS}
-        onClick={onNewColumn}
-      >
+      <Button variant="muted" size="icon-sm" data-testid="grid-new-thread" onClick={onNewColumn}>
         <SquarePen className="icon-base" />
       </Button>
       <GridPicker

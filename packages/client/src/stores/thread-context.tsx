@@ -118,6 +118,11 @@ export function useThreadId(): string | undefined {
   return useThreadContext().threadId ?? undefined;
 }
 
+/** The thread id, or undefined outside a `<ThreadProvider>` (cards rendered on their own). */
+export function useOptionalThreadId(): string | undefined {
+  return useContext(ThreadContext)?.threadId ?? undefined;
+}
+
 /**
  * Generic selector — for one-off reads not covered by the named hooks.
  * Re-runs on every store change, row change AND context change.

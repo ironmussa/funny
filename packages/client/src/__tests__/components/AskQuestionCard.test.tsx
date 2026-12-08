@@ -1,6 +1,6 @@
 import { describe, expect, test, vi, mock } from 'bun:test';
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 const presenceState = (() => ({ mounts: 0, unmounts: 0 }))();
 
@@ -65,6 +65,40 @@ mock.module('@/hooks/use-slash-skills', () => ({
 }));
 mock.module('@/data/profile/hooks', () => ({ useProfile: () => undefined }));
 
+// A stand-in for the Tiptap editor: a plain input whose handle records every
+// programmatic `setContent`, which is what wiped a typed trailing space.
+const editorState = { setContentCalls: [] as string[] };
+mock.module('@/components/prompt-editor/PromptEditor', async () => {
+  const React = await import('react');
+  const PromptEditor = React.forwardRef<unknown, { onChange?: () => void; placeholder?: string }>(
+    ({ onChange, placeholder }, ref) => {
+      const inputRef = React.useRef<HTMLInputElement>(null);
+      // Stable for the editor's life, like the real handle (`[editor]`).
+      React.useImperativeHandle(
+        ref,
+        () => ({
+          setContent: (content: string) => {
+            editorState.setContentCalls.push(content);
+            if (inputRef.current) inputRef.current.value = content;
+          },
+          getText: () => inputRef.current?.value ?? '',
+          focus: () => inputRef.current?.focus(),
+        }),
+        [],
+      );
+      return (
+        <input
+          ref={inputRef}
+          data-testid="prompt-editor"
+          placeholder={placeholder}
+          onChange={() => onChange?.()}
+        />
+      );
+    },
+  );
+  return { PromptEditor };
+});
+
 // Imported after the mocks, which bun does not hoist.
 const { AskQuestionCard } = await import('@/components/tool-cards/AskQuestionCard');
 
@@ -98,5 +132,18 @@ describe('AskQuestionCard', () => {
 
     unmount();
     expect(presenceState.unmounts).toBe(1);
+  });
+
+  test('typing in the "Other" editor does not restore its saved text over what is typed', () => {
+    editorState.setContentCalls = [];
+    render(<AskQuestionCard parsed={parsed} onRespond={vi.fn()} />);
+
+    fireEvent.click(screen.getByText('tools.other'));
+    const editor = screen.getByTestId('prompt-editor') as HTMLInputElement;
+    fireEvent.change(editor, { target: { value: 'two words' } });
+    fireEvent.change(editor, { target: { value: 'two words ' } });
+
+    expect(editorState.setContentCalls).toEqual([]);
+    expect(editor.value).toBe('two words ');
   });
 });

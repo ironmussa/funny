@@ -90,6 +90,7 @@ mock.module('@/stores/thread-machine-bridge', () => ({
   isThreadDataPrefetched: vi.fn().mockReturnValue(false),
   prefetchThreadData: vi.fn(),
   invalidateThreadData: vi.fn(),
+  releaseThreadData: vi.fn(),
 }));
 
 const readCalls: string[] = [];
@@ -146,6 +147,8 @@ const { buildThread, buildThreadWithMessages, withThreadIndex } =
   await import('@/data/threads/testing');
 const { prefetchThreadData } = await import('@/stores/thread-machine-bridge');
 const { useThreadStore } = await import('@/stores/thread-store');
+const { MAX_LOADED_MESSAGES } = await import('@/stores/thread-store-messages');
+const { noteSkippedLiveMessage } = await import('@/stores/thread-live-skips');
 const {
   clearWSBuffer,
   getAndClearWSBuffer,
@@ -1597,6 +1600,49 @@ describe('thread store actions', () => {
 
       expect(useThreadStore.getState().threadDataById.t1.loadingMore).toBe(false);
     });
+
+    test('pages the named thread, not the active one (a grid column)', async () => {
+      const message = (id: string, threadId: string, timestamp: string) => ({
+        id,
+        threadId,
+        role: 'assistant' as const,
+        content: id,
+        timestamp,
+      });
+      const active = {
+        ...baseThread,
+        hasMore: true,
+        messages: [message('a2', 't1', '2026-01-02T00:00:00.000Z')],
+      };
+      const column = {
+        ...baseThread,
+        id: 't2',
+        hasMore: true,
+        messages: [message('c2', 't2', '2026-01-02T00:00:00.000Z')],
+      };
+      useThreadStore.setState({
+        selectedThreadId: 't1',
+        activeThread: active,
+        threadDataById: { t1: active, t2: column },
+      });
+      mockGetThreadMessages.mockReturnValue(
+        okAsync({
+          messages: [message('c1', 't2', '2026-01-01T00:00:00.000Z')],
+          hasMore: false,
+        }),
+      );
+
+      await useThreadStore.getState().loadOlderMessages('t2');
+
+      expect(mockGetThreadMessages.mock.calls.at(-1)?.[0]).toBe('t2');
+      const state = useThreadStore.getState();
+      expect(state.threadDataById.t2.messages.map((m: { id: string }) => m.id)).toEqual([
+        'c1',
+        'c2',
+      ]);
+      expect(state.threadDataById.t2.hasMore).toBe(false);
+      expect(state.threadDataById.t1.messages.map((m: { id: string }) => m.id)).toEqual(['a2']);
+    });
   });
 
   describe('loadNewerMessages', () => {
@@ -1758,6 +1804,77 @@ describe('thread store actions', () => {
 
       const payload = useThreadStore.getState().threadDataById.t1;
       expect(payload.messages.map((m: { id: string }) => m.id)).toEqual(['u1', 'u2']);
+    });
+  });
+
+  describe('message window cap', () => {
+    const at = (i: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString();
+    const assistant = (i: number) => ({
+      id: `m${i}`,
+      threadId: 't1',
+      role: 'assistant' as const,
+      content: `m${i}`,
+      timestamp: at(i),
+    });
+    const range = (from: number, count: number) =>
+      Array.from({ length: count }, (_, i) => assistant(from + i));
+    const select = (thread: any) =>
+      useThreadStore.setState({
+        selectedThreadId: 't1',
+        activeThread: thread,
+        threadDataById: { t1: thread },
+      });
+
+    test('an older page drops the newest end past the cap and flags it loadable', async () => {
+      select({ ...baseThread, hasMore: true, hasMoreAfter: false, messages: range(1000, 600) });
+      mockGetThreadMessages.mockReturnValue(okAsync({ messages: range(800, 200), hasMore: true }));
+
+      await useThreadStore.getState().loadOlderMessages();
+
+      const payload = useThreadStore.getState().threadDataById.t1;
+      expect(payload.messages).toHaveLength(MAX_LOADED_MESSAGES);
+      expect(payload.messages[0].id).toBe('m800');
+      expect(payload.messages.at(-1)?.id).toBe('m1399');
+      expect(payload.hasMoreAfter).toBe(true);
+    });
+
+    test('a newer page drops the oldest end past the cap and flags it loadable', async () => {
+      select({
+        ...baseThread,
+        hasMore: false,
+        hasMoreAfter: true,
+        windowStart: 0,
+        messages: range(0, 600),
+      });
+      mockGetThreadMessages.mockReturnValue(
+        okAsync({ messages: range(600, 200), hasMoreAfter: false }),
+      );
+
+      await useThreadStore.getState().loadNewerMessages();
+
+      const payload = useThreadStore.getState().threadDataById.t1;
+      expect(payload.messages).toHaveLength(MAX_LOADED_MESSAGES);
+      expect(payload.messages[0].id).toBe('m200');
+      expect(payload.hasMore).toBe(true);
+      expect(payload.windowStart).toBe(200);
+      expect(payload.hasMoreAfter).toBe(false);
+    });
+
+    test('a live message skipped while a newer page loads keeps the next page loadable', async () => {
+      select({ ...baseThread, hasMoreAfter: true, messages: range(0, 3) });
+      mockGetThreadMessages.mockImplementation(() => {
+        // The WS handler leaves a message to paging while the request is in flight.
+        noteSkippedLiveMessage('t1');
+        return okAsync({ messages: [assistant(3)], hasMoreAfter: false });
+      });
+
+      await useThreadStore.getState().loadNewerMessages();
+      expect(useThreadStore.getState().threadDataById.t1.hasMoreAfter).toBe(true);
+
+      // The next page finds nothing new and nothing was skipped meanwhile.
+      mockGetThreadMessages.mockReturnValue(okAsync({ messages: [], hasMoreAfter: false }));
+      await useThreadStore.getState().loadNewerMessages();
+      expect(useThreadStore.getState().threadDataById.t1.hasMoreAfter).toBe(false);
     });
   });
 

@@ -13,7 +13,6 @@ import type {
 import { refreshPendingSecretRequests } from '@/data/secret-requests/queries';
 
 import { settlePreSendState } from '../optimistic-run-state';
-import { useThreadActiveToolStore } from '../thread-active-tool-store';
 import {
   invalidateThreadData,
   transitionThreadStatus,
@@ -66,8 +65,6 @@ export function handleWSStatus(
     maybeBuffer(state, threadId, 'status', data);
     // Sidebar still gets the status update below.
   }
-
-  if (data.status !== 'running') useThreadActiveToolStore.getState().clear(threadId);
 
   const machineEvent = wsEventToMachineEvent('agent:status', data);
   if (!machineEvent) {

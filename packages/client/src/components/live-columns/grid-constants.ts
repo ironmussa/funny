@@ -1,7 +1,7 @@
 /**
- * Maximum number of columns/rows the live-grid view will allow. Shared so
- * LiveColumnsView, GridPicker, and the drop-target components agree on the
- * cap (and the parent doesn't import these constants from a child).
+ * The size of the grid picker. Rows are capped at MAX_GRID_ROWS; columns are
+ * not: adding a thread to a grid of MAX_GRID_COLS columns adds another column
+ * (the grid scrolls sideways).
  */
 export const MAX_GRID_COLS = 10;
 export const MAX_GRID_ROWS = 5;

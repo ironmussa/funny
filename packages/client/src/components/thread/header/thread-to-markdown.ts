@@ -1,5 +1,7 @@
 import type { Message, ToolCall } from '@funny/shared';
 
+import { composeTruncatedOutput } from '@/lib/tool-output-view';
+
 type MessageWithToolCalls = Message & { toolCalls?: ToolCall[] };
 
 /** True for a string value. */
@@ -33,8 +35,10 @@ export function threadToMarkdown(
           inputStr = String(tc.input);
         }
         lines.push(`### Tool: ${tc.name}\n\n\`\`\`json\n${inputStr}\n\`\`\`\n`);
-        if (tc.output) {
-          lines.push(`**Output:**\n\n\`\`\`\n${tc.output}\n\`\`\`\n`);
+        // A truncated output exports as head, marker and tail, as the card shows it.
+        const output = composeTruncatedOutput(tc, (size) => `… ${size} omitted …`);
+        if (output) {
+          lines.push(`**Output:**\n\n\`\`\`\n${output}\n\`\`\`\n`);
         }
       }
     }

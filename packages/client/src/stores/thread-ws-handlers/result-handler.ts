@@ -8,7 +8,6 @@ import { readThreadIndex, readThreadRow } from '@/data/threads/read';
 import { isFactoryThread, isScratch } from '@/lib/thread-variant';
 
 import { settlePreSendState } from '../optimistic-run-state';
-import { useThreadActiveToolStore } from '../thread-active-tool-store';
 import {
   invalidateThreadData,
   transitionThreadStatus,
@@ -17,6 +16,7 @@ import {
 import * as mutations from '../thread-mutations';
 import { useThreadReadStore } from '../thread-read-store';
 import { getNavigate, getProjectIdForThread } from '../thread-store-internals';
+import { appendLiveMessages } from '../thread-store-messages';
 import {
   dequeuedUserAlreadyShownInTurn,
   hasAssistantContentAfterLastUser,
@@ -145,7 +145,9 @@ function appendFallbackResultText(
   let appendedResultMessage = false;
   set((s) =>
     mutations.applyThreadDataPatch(s, threadId, (t) => {
-      if (hasAssistantContentAfterLastUser(t.messages)) return t;
+      // A window that ends before the newest messages says nothing about the
+      // turn's last reply, and an append there would sit past an unloaded gap.
+      if (t.hasMoreAfter || hasAssistantContentAfterLastUser(t.messages)) return t;
       appendedResultMessage = true;
       const role: MessageRole = 'assistant';
       const message = {
@@ -155,7 +157,7 @@ function appendFallbackResultText(
         content: resultText,
         timestamp: new Date().toISOString(),
       };
-      return { ...t, messages: [...t.messages, message] };
+      return { ...t, ...appendLiveMessages(t, [message]) };
     }),
   );
   if (appendedResultMessage) {
@@ -194,8 +196,6 @@ export function handleWSResult(get: Get, set: Set, threadId: string, data: any):
   if (!isHydrated(state, threadId)) {
     maybeBuffer(state, threadId, 'result', data);
   }
-
-  useThreadActiveToolStore.getState().clear(threadId);
 
   const machineEvent = wsEventToMachineEvent('agent:result', data);
   if (!machineEvent) {

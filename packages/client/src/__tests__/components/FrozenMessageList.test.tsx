@@ -12,16 +12,10 @@ import {
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { fireEvent, render } from '@testing-library/react';
 import { createRef, useRef, type RefObject } from 'react';
-import { renderToString } from 'react-dom/server';
 
 import type { MemoizedMessageListHandle } from '@/components/thread/MemoizedMessageList.types';
-import {
-  deferredAfterStep,
-  deferredAtOpen,
-  ROWS_MOUNTED_AT_OPEN,
-  ROWS_MOUNTED_PER_STEP,
-} from '@/components/thread/use-staged-rows';
 import { useTurnEndHover } from '@/components/thread/use-turn-end-hover';
+import { ROWS_MOUNTED_WITHOUT_VIEWPORT } from '@/components/thread/use-virtual-window';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { makeLongThread } from '@/test-fixtures/long-thread-fixture';
 
@@ -445,51 +439,58 @@ describe('FrozenMessageList', () => {
   describe('opening a long thread', () => {
     const long = makeLongThread({ messageCount: 120, seed: 9, toolCallRatio: 0 });
 
-    test('the first render holds the last rows; the earlier ones are placeholders', () => {
-      // A server render is the first render alone: no effect has run a step yet.
-      const html = renderToString(
-        <Harness handleRef={createRef<MemoizedMessageListHandle>()} messages={long.messages} />,
-      );
-      const view = document.createElement('div');
-      view.innerHTML = html;
-
-      const rows = [...view.querySelectorAll<HTMLElement>('[data-virtual-row-key]')];
-      const waiting = rows.filter((row) => row.hasAttribute('data-deferred-row'));
-      expect(rows.length).toBeGreaterThan(ROWS_MOUNTED_AT_OPEN * 2);
-      expect(waiting.length).toBe(rows.length - ROWS_MOUNTED_AT_OPEN);
-      // The waiting rows are the leading ones, each with a height and no content.
-      expect(rows.slice(0, waiting.length)).toEqual(waiting);
-      expect(
-        waiting.every(
-          (row) =>
-            row.childElementCount === 0 &&
-            row.style.getPropertyValue('--frozen-row-estimate').endsWith('px'),
-        ),
-      ).toBe(true);
-      expect(view.textContent).not.toContain('(turn 0)');
-    });
-
-    test('every row is rendered after the steps, for find-in-page (§6.8)', () => {
+    test('only the last rows are mounted; one spacer stands in for the earlier ones', () => {
       const { container } = render(
         <Harness handleRef={createRef<MemoizedMessageListHandle>()} messages={long.messages} />,
       );
 
-      expect(container.querySelector('[data-deferred-row]')).toBeNull();
-      expect(container.textContent).toContain('(turn 0)');
+      // jsdom gives the viewport no size, so the list mounts the rows a thread
+      // opens on. Mounting every loaded row held 140,000 elements in a thread
+      // of 3,000 rows.
+      const rows = [...container.querySelectorAll<HTMLElement>('[data-virtual-row-key]')];
+      // The header of the first mounted row's section is mounted with them.
+      expect(rows.length).toBeGreaterThanOrEqual(ROWS_MOUNTED_WITHOUT_VIEWPORT);
+      expect(rows.length).toBeLessThanOrEqual(ROWS_MOUNTED_WITHOUT_VIEWPORT + 1);
+      expect(rows.every((row) => row.dataset.index !== undefined)).toBe(true);
+      expect(container.textContent).not.toContain('(turn 0)');
+      expect(container.textContent).toContain(long.messages.at(-1)!.content);
+
+      const spacers = [...container.querySelectorAll<HTMLElement>('[data-unmounted-rows]')];
+      expect(spacers.length).toBeGreaterThan(0);
+      expect(
+        spacers.every(
+          (spacer) =>
+            spacer.childElementCount === 0 &&
+            Number.parseFloat(spacer.style.getPropertyValue('--unmounted-rows-height')) > 0,
+        ),
+      ).toBe(true);
+      // The first spacer covers every row before the mounted ones.
+      expect(
+        container.querySelector('[data-testid="frozen-message-list"]')!.firstElementChild,
+      ).toBe(spacers[0]);
+    });
+
+    test('a grid column mounts only the last rows too, at a fixed height per unmounted row', () => {
+      const { container } = render(
+        <OffscreenRowSkippingContext.Provider value={false}>
+          <Harness handleRef={createRef<MemoizedMessageListHandle>()} messages={long.messages} />
+        </OffscreenRowSkippingContext.Provider>,
+      );
+
+      // Six columns that mounted every row held 950 rows and 45,000 elements.
+      const rows = container.querySelectorAll('[data-virtual-row-key]');
+      expect(rows.length).toBeLessThanOrEqual(ROWS_MOUNTED_WITHOUT_VIEWPORT + 1);
+      expect(container.textContent).not.toContain('(turn 0)');
+      const spacer = container.querySelector<HTMLElement>('[data-unmounted-rows]')!;
+      expect(
+        Number.parseFloat(spacer.style.getPropertyValue('--unmounted-rows-height')),
+      ).toBeGreaterThan(0);
     });
 
     test('a short thread is rendered whole', () => {
-      const html = renderToString(<Harness handleRef={createRef<MemoizedMessageListHandle>()} />);
+      const { container } = render(<Harness handleRef={createRef<MemoizedMessageListHandle>()} />);
 
-      expect(html).not.toContain('data-deferred-row');
-    });
-
-    test('steps: the opening batch, then a batch per step down to none', () => {
-      expect(deferredAtOpen(0)).toBe(0);
-      expect(deferredAtOpen(ROWS_MOUNTED_AT_OPEN * 2)).toBe(0);
-      expect(deferredAtOpen(300)).toBe(300 - ROWS_MOUNTED_AT_OPEN);
-      expect(deferredAfterStep(260)).toBe(260 - ROWS_MOUNTED_PER_STEP);
-      expect(deferredAfterStep(ROWS_MOUNTED_PER_STEP - 1)).toBe(0);
+      expect(container.querySelector('[data-unmounted-rows]')).toBeNull();
     });
   });
 });

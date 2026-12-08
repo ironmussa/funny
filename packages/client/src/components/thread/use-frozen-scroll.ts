@@ -115,13 +115,21 @@ export function useFrozenScroll({
       return 'progress';
     };
 
+    // The list mounts the rows around the scroll offset it last heard of, and
+    // the browser reports a new offset only on the next frame: until then the
+    // list would mount the rows of the old position and the restored one would
+    // paint empty. A scroll event now makes it read the offset in this commit.
+    const announce = () => viewport.dispatchEvent(new Event('scroll'));
+
     const outcome = restore();
+    announce();
     metric('thread.scroll_restore', 1, { attributes: { outcome } });
     // content-visibility rows settle their real heights over a couple frames;
     // re-apply so an anchor/progress restore lands precisely.
     const raf1 = requestAnimationFrame(() => {
       if (threadIdRef.current !== threadId) return;
       restore();
+      announce();
       updateScrollDownButton(viewport);
     });
     return () => cancelAnimationFrame(raf1);

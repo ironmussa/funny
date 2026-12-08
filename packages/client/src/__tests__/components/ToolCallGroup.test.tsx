@@ -57,3 +57,31 @@ describe('ToolCallGroup', () => {
     await flushAsyncUpdates();
   });
 });
+
+describe('ToolCallGroup open', () => {
+  test('shows the total time, ticking with a spinner while a call runs', async () => {
+    const first = new Date(Date.now() - 125_000).toISOString();
+    const last = new Date(Date.now() - 5_000).toISOString();
+    const calls = [
+      { id: 'done', name: 'Bash', input: { command: 'ls' }, timestamp: first },
+      { id: 'live', name: 'Bash', input: { command: 'sleep 99' }, timestamp: last },
+    ];
+    const { rerender } = renderWithProviders(
+      <PendingToolCallsContext.Provider value={LIVE_PENDING}>
+        <ToolCallGroup name="Bash" calls={calls} renderCall={() => null} />
+      </PendingToolCallsContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByTestId('tool-call-group-time')).toHaveTextContent('2m 5s');
+    expect(screen.getByTestId('tool-call-group-running')).toBeInTheDocument();
+
+    rerender(
+      <PendingToolCallsContext.Provider value={NONE_PENDING}>
+        <ToolCallGroup name="Bash" calls={calls} renderCall={() => null} />
+      </PendingToolCallsContext.Provider>,
+    );
+    expect(screen.getByTestId('tool-call-group-time')).toHaveTextContent('2m 0s');
+    expect(screen.queryByTestId('tool-call-group-running')).not.toBeInTheDocument();
+    await flushAsyncUpdates();
+  });
+});

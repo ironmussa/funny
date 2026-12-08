@@ -36,6 +36,7 @@ type ThreadDataEvent =
   | { type: 'PREFETCH' }
   | { type: 'LOAD' }
   | { type: 'INVALIDATE' }
+  | { type: 'RELEASE' }
   | { type: 'RETRY' };
 
 // SAFETY: the `{} as T` values in `types` are xstate's type-only slots: setup() reads
@@ -135,6 +136,12 @@ export const threadDataMachine = setup({
     loaded: {
       on: {
         INVALIDATE: {
+          target: 'unloaded',
+          actions: assign({ data: null, error: null, stale: false }),
+        },
+        // The snapshot was landed into the thread store, which now holds the
+        // payload: drop this copy so a thread is not cached twice.
+        RELEASE: {
           target: 'unloaded',
           actions: assign({ data: null, error: null, stale: false }),
         },

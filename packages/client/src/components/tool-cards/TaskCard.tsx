@@ -13,6 +13,7 @@ import { groupConsecutiveToolCalls, type ToolItem } from '@/lib/render-items';
 import { cn } from '@/lib/utils';
 
 import { ToolContentArea } from './MobileContentPreview';
+import { TruncatedOutputNotice } from './truncated-output';
 
 const LazyMarkdown = lazy(() =>
   import('react-markdown').then(({ default: ReactMarkdown }) => ({
@@ -93,6 +94,7 @@ function TaskResult({ rawOutput }: { rawOutput?: string }) {
               <LazyMarkdown content={output} />
             </Suspense>
           </div>
+          <TruncatedOutputNotice />
         </div>
       )}
     </>

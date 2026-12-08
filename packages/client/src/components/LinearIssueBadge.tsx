@@ -1,8 +1,8 @@
-import { SiLinear } from '@icons-pack/react-simple-icons';
 import { useTranslation } from 'react-i18next';
 
 import { Chip, type ChipSize, type ChipVariant } from '@/components/ui/chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { SiLinear } from '@/lib/brand-icons';
 
 export interface LinearIssueBadgeProps {
   issueKey: string;

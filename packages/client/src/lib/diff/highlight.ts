@@ -1,4 +1,5 @@
 import { highlightLine } from '@/hooks/use-highlight';
+import { CharBudgetLru } from '@/lib/char-budget-lru';
 import { escapeRegExp } from '@/lib/diff-math';
 import { metric } from '@/lib/telemetry';
 
@@ -6,7 +7,14 @@ export { countTextMatches } from '@/lib/diff-math';
 
 /* ── Highlight cache ── */
 
-export const highlightCache = new Map<string, string>();
+/**
+ * `${lang}:${line}` → highlighted HTML, bounded by the characters it retains
+ * (key plus HTML) as well as by count. Lines longer than
+ * `MAX_CACHED_LINE_CHARS` (minified files) are highlighted on every call
+ * instead: one such line would take a large share of the budget.
+ */
+export const highlightCache = new CharBudgetLru<string>(20_000, 4_000_000);
+const MAX_CACHED_LINE_CHARS = 2_000;
 
 // Module-local counters flushed periodically to keep hot path allocation-free.
 // metric() is gated on telemetry-enabled, so the flush itself is near-free when disabled.
@@ -38,16 +46,11 @@ function getCachedHighlight(text: string, lang: string): string {
     const t0 = performance.now();
     cached = highlightLine(text, lang);
     hMissTotalMs += performance.now() - t0;
-    highlightCache.set(key, cached);
     hCacheMisses++;
-    if (highlightCache.size > 20_000) {
-      const iter = highlightCache.keys();
-      for (let i = 0; i < 5_000; i++) {
-        const k = iter.next();
-        if (k.done) break;
-        highlightCache.delete(k.value);
-      }
-      hEvictions++;
+    if (text.length <= MAX_CACHED_LINE_CHARS) {
+      const sizeBefore = highlightCache.size;
+      highlightCache.set(key, cached, key.length + cached.length);
+      hEvictions += Math.max(0, sizeBefore + 1 - highlightCache.size);
     }
   } else {
     hCacheHits++;

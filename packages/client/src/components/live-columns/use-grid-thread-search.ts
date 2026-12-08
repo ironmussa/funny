@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { useTranslation } from 'react-i18next';
 
-import { toast } from '@/components/ui/toast';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
 import type { GridCellAssignments } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
-import { GRID_COLS_KEY, MAX_GRID_COLS } from './grid-constants';
+import { GRID_COLS_KEY } from './grid-constants';
 import { withInsertedColumn, withThreadInNewColumn } from './grid-layout';
 import { useGridColumnFocus } from './grid-thread-opener';
 
@@ -42,7 +40,6 @@ interface GridThreadSearchOptions {
 export function useGridThreadSearch(options: GridThreadSearchOptions) {
   const { gridThreadIds, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt } =
     options;
-  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
 
   const show = useStableCallback(() => setOpen(true));
@@ -62,10 +59,6 @@ export function useGridThreadSearch(options: GridThreadSearchOptions) {
     (threadId: string) => {
       const alreadyInGrid = gridThreadIds.has(threadId);
       if (!alreadyInGrid) {
-        if (gridCols >= MAX_GRID_COLS) {
-          toast.info(t('live.gridFull', 'Grid is full'));
-          return;
-        }
         const oldCols = gridCols;
         setGridCells((prev) => withThreadInNewColumn(prev, threadId, oldCols));
         setPendingProjectByCell((prev) => withInsertedColumn(prev, oldCols, oldCols));
@@ -76,7 +69,7 @@ export function useGridThreadSearch(options: GridThreadSearchOptions) {
       useGridColumnFocus.getState().requestFocus(threadId);
       log.info({ threadId, alreadyInGrid }, 'grid.open_from_search');
     },
-    [gridThreadIds, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt, t],
+    [gridThreadIds, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt],
   );
 
   return { open, onOpenChange: setOpen, onSelect };

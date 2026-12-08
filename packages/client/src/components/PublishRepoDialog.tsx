@@ -1,4 +1,3 @@
-import { SiGithub } from '@icons-pack/react-simple-icons';
 import { Link2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -22,6 +21,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
+import { SiGithub } from '@/lib/brand-icons';
 import { createClientLogger } from '@/lib/client-logger';
 import { whilePending } from '@/lib/while-pending';
 

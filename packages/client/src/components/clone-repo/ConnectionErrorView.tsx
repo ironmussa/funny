@@ -1,7 +1,7 @@
-import { SiGithub } from '@icons-pack/react-simple-icons';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { SiGithub } from '@/lib/brand-icons';
 
 /** Shown when the GitHub connection check itself failed (network error, server down, etc.). */
 export function ConnectionErrorView({ onRetry }: { onRetry: () => void }) {

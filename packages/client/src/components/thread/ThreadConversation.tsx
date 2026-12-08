@@ -51,12 +51,6 @@ interface ThreadConversationProps {
   searchBar?: ReactNode;
   /** Shared lightbox opener. When omitted the component uses its own. */
   onOpenLightbox?: OpenLightboxFn;
-  /**
-   * Wire older-message pagination. The store paginates the globally-active
-   * thread, so only the main view (whose context thread IS the active thread)
-   * enables it; the grid omits it.
-   */
-  enablePagination?: boolean;
   /** Notified as the top-most visible message changes (for the timeline). */
   onVisibleMessageChange?: (id: string | null) => void;
   /** Shown in the bottom dock, right above the follow-up input (the thread recap). */
@@ -78,7 +72,6 @@ export function ThreadConversation({
   streamRef,
   searchBar,
   onOpenLightbox,
-  enablePagination = false,
   onVisibleMessageChange,
   aboveInput,
   className,
@@ -144,8 +137,26 @@ export function ThreadConversation({
   const handleSessionReverted = useCallback(() => {
     if (activeThreadId) refreshAfterRevert(activeThreadId);
   }, [activeThreadId, refreshAfterRevert]);
+  // Paging names this conversation's thread: a grid column's thread is not the
+  // active one, and paging the active one left the column stuck on its last page.
+  const loadOlder = useCallback(() => {
+    if (activeThreadId) void loadOlderMessages(activeThreadId);
+  }, [activeThreadId, loadOlderMessages]);
+  const loadNewer = useCallback(() => {
+    if (activeThreadId) void loadNewerMessages(activeThreadId);
+  }, [activeThreadId, loadNewerMessages]);
 
   if (!activeThread) return null;
+
+  const pagination = {
+    hasMore: activeThread.hasMore ?? false,
+    hasMoreAfter: activeThread.hasMoreAfter ?? false,
+    loadingMore: activeThread.loadingMore ?? false,
+    load: loadOlder,
+    loadAfter: loadNewer,
+    total: activeThread.totalMessages ?? 0,
+    windowStart: activeThread.windowStart ?? 0,
+  };
 
   const isRunning = activeThread.status === 'running' || uiQueuedCount > 0;
   // Until the server confirms a thread being created, the prompt stays in place but inert.
@@ -200,19 +211,7 @@ export function ThreadConversation({
           'thread.rewindNoCheckpoints',
           'No file checkpoint has been captured for this thread yet',
         )}
-        pagination={
-          enablePagination
-            ? {
-                hasMore: activeThread.hasMore ?? false,
-                hasMoreAfter: activeThread.hasMoreAfter ?? false,
-                loadingMore: activeThread.loadingMore ?? false,
-                load: loadOlderMessages,
-                loadAfter: loadNewerMessages,
-                total: activeThread.totalMessages ?? 0,
-                windowStart: activeThread.windowStart ?? 0,
-              }
-            : undefined
-        }
+        pagination={pagination}
         snapshotMap={snapshotMap}
         knownIds={knownIds}
         onOpenLightbox={openLightbox}

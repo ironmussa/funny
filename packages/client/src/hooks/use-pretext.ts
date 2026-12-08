@@ -1,5 +1,7 @@
 import type { LayoutResult, PreparedText, PrepareOptions } from '@chenglou/pretext';
 
+import { CharBudgetLru } from '@/lib/char-budget-lru';
+
 /* ── Module-level singleton state ── */
 
 type PretextModule = typeof import('@chenglou/pretext');
@@ -7,10 +9,12 @@ type PretextModule = typeof import('@chenglou/pretext');
 let pretextModule: PretextModule | null = null;
 let pretextLoadPromise: Promise<PretextModule> | null = null;
 
-/** Global prepare cache: cacheKey → PreparedText */
-const prepareCache = new Map<string, PreparedText>();
-const MAX_CACHE_SIZE = 500;
-const EVICT_COUNT = 125;
+/**
+ * Global prepare cache: cacheKey → PreparedText. Keys hold whole message texts
+ * and a prepared text grows with its text, so the cache is bounded by the
+ * characters it retains as well as by count.
+ */
+const prepareCache = new CharBudgetLru<PreparedText>(500, 4_000_000);
 
 /** Font readiness tracking */
 const fontReadySet = new Set<string>();
@@ -88,18 +92,6 @@ async function ensureFontReady(font: string): Promise<boolean> {
   return promise;
 }
 
-/* ── Cache management ── */
-
-function evictIfNeeded() {
-  if (prepareCache.size <= MAX_CACHE_SIZE) return;
-  const iter = prepareCache.keys();
-  for (let i = 0; i < EVICT_COUNT; i++) {
-    const k = iter.next();
-    if (k.done) break;
-    prepareCache.delete(k.value);
-  }
-}
-
 /* ── Core functions (usable outside React) ── */
 
 /**
@@ -111,6 +103,7 @@ async function prepareText(
   text: string,
   font: string,
   options?: PrepareOptions,
+  ownerId?: string,
 ): Promise<PreparedText> {
   const key = makeCacheKey(text, font);
   const cached = prepareCache.get(key);
@@ -120,8 +113,9 @@ async function prepareText(
   await ensureFontReady(font);
 
   const prepared = mod.prepare(text, font, options);
-  prepareCache.set(key, prepared);
-  evictIfNeeded();
+  // The owner is per font: one message can be prepared in several fonts.
+  const owner = ownerId === undefined ? undefined : font + '\x00' + ownerId;
+  prepareCache.set(key, prepared, key.length, owner);
   return prepared;
 }
 
@@ -155,18 +149,21 @@ export function isPretextReady(): boolean {
 /**
  * Prepare a batch of texts, yielding to the main thread every `yieldEvery` items.
  * Returns the number of items prepared.
+ *
+ * `ownerIds[i]` (a message id) keeps one cache entry per message for
+ * `texts[i]`: a streamed message's earlier versions are dropped as it grows.
  */
 export async function prepareBatch(
   texts: string[],
   font: string,
-  options?: { yieldEvery?: number; signal?: AbortSignal },
+  options?: { yieldEvery?: number; signal?: AbortSignal; ownerIds?: readonly string[] },
 ): Promise<number> {
   const yieldEvery = options?.yieldEvery ?? 5;
   let prepared = 0;
 
   for (let i = 0; i < texts.length; i++) {
     if (options?.signal?.aborted) break;
-    await prepareText(texts[i], font);
+    await prepareText(texts[i], font, undefined, options?.ownerIds?.[i]);
     prepared++;
     if (i > 0 && i % yieldEvery === 0) {
       await new Promise((r) => setTimeout(r, 0));

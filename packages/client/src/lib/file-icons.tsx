@@ -1,7 +1,10 @@
-import vscodeIcons from '@iconify-json/vscode-icons/icons.json';
 import { Icon, addCollection } from '@iconify/react/offline';
 
-addCollection(vscodeIcons);
+// Only the icons this file names, written by `bun run generate:file-icons`
+// (run it after adding a name here): the whole set is 3.7 MB of JSON.
+import fileIcons from './file-icons.generated.json';
+
+addCollection(fileIcons);
 
 const DEFAULT_FILE_ICON = 'vscode-icons:default-file';
 

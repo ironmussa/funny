@@ -72,7 +72,46 @@ export interface TerminalTab {
 // sends raw UTF-8 bytes as binary frames to skip JSON.stringify; the
 // restore/adopt paths still send strings.
 type PtyChunk = string | Uint8Array;
-const pendingPtyData = new Map<string, PtyChunk[]>();
+interface PendingPty {
+  chunks: PtyChunk[];
+  /** Characters (strings) plus bytes (Uint8Arrays) held in `chunks`. */
+  size: number;
+}
+const pendingPtyData = new Map<string, PendingPty>();
+
+/**
+ * Most output held for one PTY whose xterm is not mounted. A terminal left
+ * running in a tab that never mounts (another project, a closed panel) would
+ * otherwise grow without bound; past the cap the oldest chunks go, as they
+ * would scroll out of the terminal anyway.
+ */
+export const MAX_PENDING_PTY_SIZE = 256 * 1024;
+
+function chunkSize(chunk: PtyChunk): number {
+  return chunk instanceof Uint8Array ? chunk.byteLength : chunk.length;
+}
+
+function bufferPtyChunk(ptyId: string, chunk: PtyChunk): void {
+  let pending = pendingPtyData.get(ptyId);
+  if (!pending) {
+    pending = { chunks: [], size: 0 };
+    pendingPtyData.set(ptyId, pending);
+  }
+  pending.chunks.push(chunk);
+  pending.size += chunkSize(chunk);
+  let drop = 0;
+  // Keep at least the newest chunk, even when it alone is over the cap.
+  while (pending.size > MAX_PENDING_PTY_SIZE && drop < pending.chunks.length - 1) {
+    pending.size -= chunkSize(pending.chunks[drop]);
+    drop++;
+  }
+  if (drop > 0) pending.chunks.splice(0, drop);
+}
+
+/** Size held for a PTY whose xterm is not mounted (tests). */
+export function pendingPtySizeForTest(ptyId: string): number {
+  return pendingPtyData.get(ptyId)?.size ?? 0;
+}
 
 // Terminal views listening for "the server/runner lost this session" (a
 // `pty:error` carrying TERMINAL_SESSION_UNAVAILABLE). Outside Zustand: it is
@@ -169,6 +208,8 @@ export const useTerminalStore = create<TerminalState>()(
         set((state) => {
           const tab = state.tabs.find((t) => t.id === id);
           const remaining = state.tabs.filter((t) => t.id !== id);
+          // The PTY exited or its tab closed: nothing will mount to read it.
+          pendingPtyData.delete(id);
           const activeTabId =
             state.activeTabId === id
               ? (remaining[remaining.length - 1]?.id ?? null)
@@ -286,7 +327,7 @@ export const useTerminalStore = create<TerminalState>()(
         // strings (restore/adopt) and Uint8Arrays (hot path binary frames);
         // Array.join() would stringify Uint8Arrays as "1,2,3,…" and corrupt
         // the stream, so we hand each chunk to the callback as-is.
-        const buffered = pendingPtyData.get(ptyId);
+        const buffered = pendingPtyData.get(ptyId)?.chunks;
         if (buffered && buffered.length > 0) {
           pendingPtyData.delete(ptyId);
           // Replay in a microtask so the callback is set in state first
@@ -319,12 +360,7 @@ export const useTerminalStore = create<TerminalState>()(
           // Buffer data until the xterm callback is registered.
           // This happens when pty:restore response arrives before the
           // terminal component has finished mounting.
-          let buf = pendingPtyData.get(ptyId);
-          if (!buf) {
-            buf = [];
-            pendingPtyData.set(ptyId, buf);
-          }
-          buf.push(normalized);
+          bufferPtyChunk(ptyId, normalized);
         }
       },
 

@@ -1,8 +1,8 @@
-import { SiGithub } from '@icons-pack/react-simple-icons';
 import { Settings } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { SiGithub } from '@/lib/brand-icons';
 
 interface ConnectGithubViewProps {
   onConnect: () => void;

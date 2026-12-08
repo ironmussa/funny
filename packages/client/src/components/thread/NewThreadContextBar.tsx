@@ -1,5 +1,4 @@
 import type { Project } from '@funny/shared';
-import { SiGithub } from '@icons-pack/react-simple-icons';
 import { FolderOpen, GitBranch, GitFork, Globe } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
@@ -11,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useProjects } from '@/data/projects/hooks';
 import { useBranchSwitch } from '@/hooks/use-branch-switch';
 import { api } from '@/lib/api';
+import { SiGithub } from '@/lib/brand-icons';
 import { formatRemoteUrl, remoteUrlToBrowseUrl } from '@/lib/git-remote-url';
 import { useBranchPickerStore } from '@/stores/branch-picker-store';
 

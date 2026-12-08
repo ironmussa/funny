@@ -6,6 +6,8 @@
  * extra height that plain text measurement cannot capture.
  */
 
+import { CharBudgetLru } from './char-budget-lru';
+
 export interface MarkdownAnalysis {
   /** Plain text approximation (markdown stripped) for pretext measurement */
   plainText: string;
@@ -17,15 +19,18 @@ export interface MarkdownAnalysis {
   codeBlockCount: number;
 }
 
-// Cache to avoid re-analyzing the same markdown
-const analysisCache = new Map<string, MarkdownAnalysis>();
-const MAX_ANALYSIS_CACHE = 500;
+// Cache to avoid re-analyzing the same markdown. Keyed by the whole text, so it
+// is bounded by the characters it retains as well as by count.
+const analysisCache = new CharBudgetLru<MarkdownAnalysis>(500, 4_000_000);
 
 /**
  * Analyze markdown content and return a plain-text approximation plus
  * extra height adjustments for elements that pretext cannot measure.
+ *
+ * `ownerId` (the message id) keeps one cache entry per message: a streamed
+ * message arrives cumulatively, and each version would otherwise stay cached.
  */
-export function analyzeMarkdown(markdown: string): MarkdownAnalysis {
+export function analyzeMarkdown(markdown: string, ownerId?: string): MarkdownAnalysis {
   const cached = analysisCache.get(markdown);
   if (cached) return cached;
 
@@ -116,15 +121,7 @@ export function analyzeMarkdown(markdown: string): MarkdownAnalysis {
     codeBlockCount,
   };
 
-  analysisCache.set(markdown, result);
-  if (analysisCache.size > MAX_ANALYSIS_CACHE) {
-    const iter = analysisCache.keys();
-    for (let i = 0; i < 125; i++) {
-      const k = iter.next();
-      if (k.done) break;
-      analysisCache.delete(k.value);
-    }
-  }
+  analysisCache.set(markdown, result, markdown.length + result.plainText.length, ownerId);
 
   return result;
 }

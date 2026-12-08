@@ -1,4 +1,4 @@
-import { findTextSearchMatches } from '@funny/shared/lib/text-search';
+import type { MessageSearchResult } from '@funny/shared/contracts/threads';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,14 +8,6 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 import { api } from '@/lib/api';
 import { withCleanup } from '@/lib/while-pending';
 import { useUIStore } from '@/stores/ui-store';
-
-interface SearchResult {
-  messageId: string;
-  role: string;
-  content: string;
-  timestamp: string;
-  snippet: string;
-}
 
 interface Occurrence {
   messageId: string;
@@ -38,10 +30,6 @@ interface ThreadSearchBarProps {
   testIdPrefix?: string;
   /** `floating` hangs from the chat view's top edge; `column-overlay` floats inside a live column. */
   variant: 'floating' | 'column-overlay';
-}
-
-function countOccurrences(haystack: string, needle: string, caseSensitive: boolean): number {
-  return findTextSearchMatches(haystack, needle, caseSensitive).length;
 }
 
 function isPromise(value: void | Promise<void>): value is Promise<void> {
@@ -69,7 +57,7 @@ export function ThreadSearchBar({
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [results, setResults] = useState<MessageSearchResult[]>([]);
   const [current, setCurrent] = useState<Occurrence | null>(null);
   const [loading, setLoading] = useState(false);
   // Real DOM mark count per messageId, reported back from the chat view after
@@ -118,15 +106,15 @@ export function ThreadSearchBar({
   );
 
   // Flatten results into per-occurrence entries. Prefer the real DOM mark
-  // count (once known) and fall back to a raw-content estimate for messages
-  // we haven't visited yet.
+  // count (once known) and fall back to the server's raw-content count for
+  // messages we haven't visited yet.
   const occurrences = useMemo<Occurrence[]>(() => {
     const q = query.trim();
     if (!q || results.length === 0) return [];
     const flat: Occurrence[] = [];
     for (const r of results) {
       const known = markCounts.get(r.messageId);
-      const n = known ?? countOccurrences(r.content, q, caseSensitive);
+      const n = known ?? r.matchCount;
       // Skip messages with zero real marks (e.g. match was inside a link href).
       if (n <= 0) continue;
       for (let i = 0; i < n; i++) {
@@ -134,7 +122,7 @@ export function ThreadSearchBar({
       }
     }
     return flat;
-  }, [results, query, caseSensitive, markCounts]);
+  }, [results, query, markCounts]);
 
   const currentIndex = useMemo(() => {
     if (!current || occurrences.length === 0) return -1;

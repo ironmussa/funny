@@ -17,13 +17,15 @@ import {
   removeThreadLocally,
 } from '@/data/threads/loaders';
 import { api } from '@/lib/api';
+import { removeContextUsage } from '@/lib/context-usage-storage';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 import { loadThreadScrollFetchOptions } from '@/lib/thread-scroll-position';
 
 import { settlePreSendStateFromFetch } from './optimistic-run-state';
 import { optimisticThreadPayload, optimisticThreadRow } from './optimistic-thread';
 import { flushWSBuffer, hydrateThreadSnapshot } from './thread-hydrate';
-import { cleanupThreadActor } from './thread-machine-bridge';
+import { clearSkippedLiveMessages } from './thread-live-skips';
+import { cleanupThreadActor, releaseThreadData } from './thread-machine-bridge';
 import * as mutations from './thread-mutations';
 import type { ThreadState } from './thread-state';
 import type { Get, Set } from './thread-ws-handlers/shared';
@@ -58,6 +60,8 @@ export function evictIfUnreferenced(get: Get, set: Set, threadId: string): void 
  */
 export function forgetThread(get: Get, set: Set, threadId: string): void {
   cleanupThreadActor(threadId);
+  clearSkippedLiveMessages(threadId);
+  removeContextUsage(threadId);
   dropLiveRef(threadId);
   removeThreadFromGrid(threadId);
   set((state) => mutations.clearThreadData(state, threadId));
@@ -92,6 +96,8 @@ function landLiveThread(
   settlePreSendStateFromFetch(thread.id, thread.status);
   adoptThreadDetail(thread);
   set((state) => mutations.setThreadData(state, threadId, hydrated));
+  // A hover prefetch of this thread is superseded by the payload just landed.
+  releaseThreadData(threadId);
   flushWSBuffer(threadId, get());
 }
 

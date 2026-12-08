@@ -5,7 +5,7 @@ import { createClientLogger } from '@/lib/client-logger';
 import type { GridCellAssignments } from '@/lib/grid-storage';
 import { useUIStore } from '@/stores/ui-store';
 
-import { MAX_GRID_COLS, GRID_COLS_KEY } from './grid-constants';
+import { GRID_COLS_KEY } from './grid-constants';
 import { withInsertedColumn, withThreadInColumnAt, withThreadInFirstCell } from './grid-layout';
 import { takePendingGridOpen, useGridColumnFocus, useGridThreadOpener } from './grid-thread-opener';
 import { columnOfThread } from './use-grid-reveal-column';
@@ -132,9 +132,9 @@ export function useGridThreadBesideRegistration(options: GridThreadBesideOptions
   const openBeside = useStableCallback((threadId: string, besideThreadId: string) => {
     const { gridCells, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt } = options;
     const col = columnOfThread(gridCells, besideThreadId, gridCols);
-    if (col === null || gridCols >= MAX_GRID_COLS) {
+    if (col === null) {
       useGridThreadOpener.getState().open?.(threadId);
-      log.info({ threadId, besideThreadId, full: col !== null }, 'grid.open_beside_fallback');
+      log.info({ threadId, besideThreadId }, 'grid.open_beside_fallback');
       return;
     }
     const insertIndex = col + 1;
@@ -151,7 +151,7 @@ export function useGridThreadBesideRegistration(options: GridThreadBesideOptions
   const openInNewColumn = useStableCallback((threadId: string) => {
     const { gridCells, gridCols, setGridCells, setPendingProjectByCell, insertColumnAt } = options;
     const inGrid = columnOfThread(gridCells, threadId, gridCols) !== null;
-    if (inGrid || gridCols >= MAX_GRID_COLS) {
+    if (inGrid) {
       useGridThreadOpener.getState().open?.(threadId);
       log.info({ threadId, inGrid }, 'grid.open_in_new_column_fallback');
       return;

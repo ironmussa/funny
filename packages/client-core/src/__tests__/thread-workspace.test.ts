@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { PendingPermissionRequest, ToolCall } from '@funny/shared';
+import { TOOL_OUTPUT_HEAD_CHARS, TOOL_OUTPUT_TAIL_CHARS } from '@funny/shared/tool-output';
 
 import {
   createThreadWorkspaceStore,
@@ -117,6 +118,23 @@ describe('portable thread workspace merges', () => {
       run: { runId: 'r1', status: 'waiting' },
       permission: { requestId: 'q1', status: 'resolved', decision: 'allow_once' },
     });
+  });
+
+  test('keeps a long live tool output as a head and a tail, like thread pages', () => {
+    const store = createThreadWorkspaceStore();
+    store.getState().upsertToolCall('t1', tool('tc1'));
+    const output = 'h'.repeat(TOOL_OUTPUT_HEAD_CHARS) + 'm'.repeat(50_000) + 't'.repeat(4_000);
+    store.getState().updateToolOutput('t1', 'tc1', output);
+    const stored = store.getState().byThreadId.t1.toolCallsById.tc1;
+    expect(stored.output).toBe('h'.repeat(TOOL_OUTPUT_HEAD_CHARS));
+    expect(stored.outputTail).toBe('t'.repeat(TOOL_OUTPUT_TAIL_CHARS));
+    expect(stored.outputTruncated).toBe(true);
+    expect(stored.outputLength).toBe(output.length);
+
+    // A later short output clears the truncation fields.
+    store.getState().updateToolOutput('t1', 'tc1', 'short');
+    expect(store.getState().byThreadId.t1.toolCallsById.tc1).toMatchObject({ output: 'short' });
+    expect(store.getState().byThreadId.t1.toolCallsById.tc1.outputTruncated).toBeUndefined();
   });
 
   test('reconciles optimistic user identity and bounds retained history', () => {

@@ -17,3 +17,10 @@ declare const __BUILD_INFO__: {
   /** Human-readable label, e.g. "0.1.3 · build 142 (a1b2c3d)". */
   label: string;
 };
+
+declare module '@icons-pack/react-simple-icons/icons/*.mjs' {
+  import type { IconType } from '@icons-pack/react-simple-icons';
+
+  const icon: IconType;
+  export default icon;
+}

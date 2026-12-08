@@ -228,7 +228,7 @@ function collectPendingWarmups(
     const text =
       item.msg.role === 'user'
         ? parseReferencedFiles(content).inlineContent.trim()
-        : analyzeMarkdown(content.trim()).plainText;
+        : analyzeMarkdown(content.trim(), id).plainText;
     if (!text || getCachedPrepared(text, warmed.font)) {
       warmed.contentById.set(id, content);
       continue;
@@ -285,7 +285,7 @@ export function usePretextWarmup(
         void prepareBatch(
           pending.map((p) => p.text),
           proseFont,
-          { signal: abort.signal },
+          { signal: abort.signal, ownerIds: pending.map((p) => p.id) },
         ).then((prepared) => {
           // The batch prepares in order: an aborted one leaves its tail to the next pass.
           for (const done of pending.slice(0, prepared)) {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, mock, test, vi } from 'bun:test';
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const destroy = vi.fn(async () => {});
 const getDocument = vi.fn((_params: unknown) => ({
@@ -64,5 +64,25 @@ describe('PdfViewer', () => {
 
     await waitFor(() => expect(screen.queryByTestId('media-preview-pdf')).toBeNull());
     expect(getDocument).not.toHaveBeenCalled();
+  });
+
+  test('the full screen button puts the whole viewer in full screen', async () => {
+    stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]))),
+    );
+    const original = HTMLElement.prototype.requestFullscreen;
+    const requestFullscreen = vi.fn(async function (this: HTMLElement) {});
+    HTMLElement.prototype.requestFullscreen = requestFullscreen;
+    try {
+      render(<PdfViewer src="/api/files/raw?path=a.pdf" />);
+
+      fireEvent.click(screen.getByTestId('pdf-viewer-fullscreen'));
+
+      expect(requestFullscreen).toHaveBeenCalledTimes(1);
+      expect(requestFullscreen.mock.contexts[0]).toBe(screen.getByTestId('media-preview-pdf'));
+    } finally {
+      HTMLElement.prototype.requestFullscreen = original;
+    }
   });
 });

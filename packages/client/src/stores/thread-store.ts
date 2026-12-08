@@ -40,6 +40,7 @@ import {
   loadSharedThreads as loadSharedThreadRows,
 } from '@/data/threads/loaders';
 import { subscribeProjectLists } from '@/data/threads/read';
+import { sweepExpiredContextUsage } from '@/lib/context-usage-storage';
 
 import { registerThreadStore } from './store-bridge';
 import type { ThreadState } from './thread-state';
@@ -55,6 +56,8 @@ import { createPagingActions } from './thread-store-paging';
 import { createRefreshActions } from './thread-store-refresh';
 import { createSelectActions } from './thread-store-select';
 import { createAgentActions, createWSActions, createWorktreeSetupActions } from './thread-store-ws';
+
+const CONTEXT_USAGE_SWEEP_DELAY_MS = 10_000;
 
 // Re-export for external consumers
 export {
@@ -125,6 +128,10 @@ setClearThreadSelection(() => {
 // Keep the threadId→projectId index in sync with the project lists. Runs
 // synchronously after every list change in the data layer.
 subscribeProjectLists(rebuildThreadProjectIndex);
+
+// Saved context usage of threads not opened for a week expires once per page
+// load, off the startup path (reading a thread only expires that thread's).
+setTimeout(sweepExpiredContextUsage, CONTEXT_USAGE_SWEEP_DELAY_MS);
 
 // ── activeThread → threadDataById back-fill (legacy callers) ──────
 //

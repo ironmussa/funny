@@ -6,6 +6,7 @@ import { createAnsiConverter, hasAnsi } from '@/lib/ansi-to-html';
 
 import { HighlightedCode } from './HighlightedCode';
 import { isSearchCommand, parseSearchOutput, type SearchOutputBlock } from './search-output';
+import { TruncatedOutputNotice } from './truncated-output';
 import { prettyJsonText, useDetectedLanguage } from './use-detected-language';
 
 /**
@@ -142,9 +143,12 @@ export function CommandOutput({
       <div className="px-3">
         <div className={SECTION_LABEL}>{t('tools.output')}</div>
         {output ? (
-          <div className={BOX}>
-            <OutputBody output={output} view={view} />
-          </div>
+          <>
+            <div className={BOX}>
+              <OutputBody output={output} view={view} />
+            </div>
+            <TruncatedOutputNotice />
+          </>
         ) : running ? (
           <div
             data-testid="command-output-waiting"

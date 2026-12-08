@@ -54,6 +54,9 @@ function ToolItemRenderer({
           name={tc.name}
           input={tc.input}
           output={tc.output}
+          outputTail={tc.outputTail}
+          outputTruncated={tc.outputTruncated}
+          outputLength={tc.outputLength}
           author={tc.author}
           timestamp={tc.timestamp}
           planText={tc['planText']}
@@ -94,6 +97,9 @@ function ToolItemRenderer({
               name={item.name}
               input={call.input}
               output={call.output}
+              outputTail={call.outputTail}
+              outputTruncated={call.outputTruncated}
+              outputLength={call.outputLength}
               author={call.author}
               timestamp={call.timestamp}
               childToolCalls={call['childToolCalls']}

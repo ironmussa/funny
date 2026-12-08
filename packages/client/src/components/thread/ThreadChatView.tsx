@@ -85,7 +85,6 @@ export function ThreadChatView({ activeThread }: Props) {
       <div className="thread-container flex min-h-0 flex-1">
         <ThreadConversation
           streamRef={streamRef}
-          enablePagination
           onVisibleMessageChange={setVisibleMessageId}
           aboveInput={<ThreadRecapCard thread={activeThread} />}
           searchBar={

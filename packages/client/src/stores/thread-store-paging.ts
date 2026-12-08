@@ -7,10 +7,16 @@ import { sleep as effectSleep } from '@funny/shared/async';
 import { api } from '@/lib/api';
 import { THREAD_MESSAGE_PAGE_SIZE } from '@/lib/thread-message-page';
 
+import { clearSkippedLiveMessages, skippedLiveMessageCount } from './thread-live-skips';
 import * as mutations from './thread-mutations';
 import type { ThreadState } from './thread-state';
 import { getUrlThreadId } from './thread-store-internals';
-import { appendNewerMessages, prependOlderMessages } from './thread-store-messages';
+import {
+  appendNewerMessages,
+  prependOlderMessages,
+  trimWindowHead,
+  trimWindowTail,
+} from './thread-store-messages';
 import type { ThreadWithMessages } from './thread-types';
 import type { Get, Set } from './thread-ws-handlers/shared';
 
@@ -24,6 +30,12 @@ import type { Get, Set } from './thread-ws-handlers/shared';
 export function getActiveThread(state: ThreadState): ThreadWithMessages | null {
   const id = getUrlThreadId() ?? state.selectedThreadId;
   return id ? (state.threadDataById[id] ?? null) : null;
+}
+
+/** The thread a paging action works on: the one named, else the active one. */
+function pagedThread(state: ThreadState, threadId?: string): ThreadWithMessages | null {
+  if (threadId) return state.threadDataById[threadId] ?? null;
+  return getActiveThread(state);
 }
 
 function setLoadingMore(set: Set, threadId: string, loadingMore: boolean): void {
@@ -72,11 +84,18 @@ function prependPage(
   set((state) =>
     mutations.applyThreadDataPatch(state, threadId, (t) => {
       const merged = prependOlderMessages(t, page.messages, page.leadingUserMessage);
+      const fields = windowFields(t, merged.added);
+      // The window grew at its oldest end: drop its newest end past the cap.
+      const trimmed = trimWindowTail(
+        { hasMoreAfter: fields.hasMoreAfter ?? t.hasMoreAfter },
+        merged.messages,
+      );
       return {
         ...t,
-        messages: merged.messages,
         hasMore: page.hasMore,
-        ...windowFields(t, merged.added),
+        ...fields,
+        messages: trimmed.messages,
+        hasMoreAfter: trimmed.hasMoreAfter,
         leadingUserMessage: merged.leadingUserMessage,
         loadingMore: false,
       };
@@ -135,8 +154,8 @@ export function createPagingActions(
   get: Get,
 ): Pick<ThreadState, 'loadOlderMessages' | 'loadNewerMessages' | 'loadMessagesUntil'> {
   return {
-    loadOlderMessages: async () => {
-      const active = getActiveThread(get());
+    loadOlderMessages: async (threadId) => {
+      const active = pagedThread(get(), threadId);
       if (!active || !active.hasMore || active.loadingMore) return;
 
       const oldestMessage = active.messages[0];
@@ -144,13 +163,14 @@ export function createPagingActions(
       await fetchOlderPage(get, set, active.id, oldestMessage.timestamp, THREAD_MESSAGE_PAGE_SIZE);
     },
 
-    loadNewerMessages: async () => {
-      const active = getActiveThread(get());
+    loadNewerMessages: async (requestedThreadId) => {
+      const active = pagedThread(get(), requestedThreadId);
       if (!active || !active.hasMoreAfter || active.loadingMore) return;
 
       const newestMessage = active.messages.at(-1);
       if (!newestMessage) return;
       const threadId = active.id;
+      const skippedBefore = skippedLiveMessageCount(threadId);
 
       setLoadingMore(set, threadId, true);
       const result = await api.getThreadMessages(
@@ -167,18 +187,29 @@ export function createPagingActions(
         return;
       }
 
-      const { messages: newerMessages, hasMoreAfter, total } = result.value;
+      const { messages: newerMessages, total } = result.value;
+      // A live message skipped while the page was in flight may be newer than it.
+      const skippedDuringFetch = skippedLiveMessageCount(threadId) !== skippedBefore;
+      const hasMoreAfter = (result.value.hasMoreAfter ?? false) || skippedDuringFetch;
+      if (!hasMoreAfter) clearSkippedLiveMessages(threadId);
       set((state) =>
         mutations.applyThreadDataPatch(state, threadId, (t) => {
           const merged = appendNewerMessages(t, newerMessages);
+          // The window grew at its newest end: drop its oldest end past the cap.
+          const trimmed = trimWindowHead(
+            {
+              hasMore: result.value.hasMore ?? t.hasMore,
+              windowStart: result.value.windowStart ?? t.windowStart,
+              leadingUserMessage: t.leadingUserMessage,
+            },
+            merged.messages,
+          );
           return {
             ...t,
-            messages: merged.messages,
+            ...trimmed,
             lastUserMessage: merged.lastUserMessage,
-            hasMore: result.value.hasMore ?? t.hasMore,
-            hasMoreAfter: hasMoreAfter ?? false,
+            hasMoreAfter,
             totalMessages: total ?? t.totalMessages,
-            windowStart: result.value.windowStart ?? t.windowStart,
             loadingMore: false,
           };
         }),

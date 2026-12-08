@@ -7,7 +7,6 @@ import { GitStatsChip } from '@/components/git/GitStatsChip';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { ThreadWatcherIndicator } from '@/components/thread/ThreadWatcherIndicator';
 import { ThreadPowerline } from '@/components/ThreadPowerline';
-import { getSummary, getToolLabel } from '@/components/tool-cards/format-utils';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAgentTemplate } from '@/data/templates/hooks';
@@ -16,7 +15,6 @@ import { cn } from '@/lib/utils';
 import { useThreadHasLiveBrowser } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore, useThreadUsesDesktop } from '@/stores/desktop-panel-store';
-import { useThreadActiveTool, type ActiveTool } from '@/stores/thread-active-tool-store';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
 
@@ -152,70 +150,44 @@ export function ThreadItemTitleRow({
   );
 }
 
-const LAUNCHING_STATUSES: ReadonlySet<Thread['status']> = new Set([
+const ACTIVE_STATUSES: ReadonlySet<Thread['status']> = new Set([
   'running',
   'setting_up',
   'pending',
 ]);
 
-type SnippetKind = 'highlight' | 'text' | 'tool' | 'launching' | 'backlog' | null;
+type SnippetKind = 'highlight' | 'backlog' | null;
 
 /**
- * What the snippet slot shows. While the thread runs, the tool it is executing
- * wins over older text (it is cleared when the agent writes new text). A
- * newly-created thread is returned as `pending` before the runner emits its
- * first `running` status, so it counts as launching and never briefly looks
- * like an idle backlog item ("Ready to Launch").
+ * What the snippet slot shows: a search match in the thread's content, or
+ * "Ready to Launch" for an idle backlog thread the agent has not answered in.
+ * Neither the agent's last message nor the tool it runs is shown. A thread
+ * that is starting or running shows no text (its blinking status dot says so);
+ * a newly-created thread is returned as `pending` before the runner emits its
+ * first `running` status, so it never briefly looks like a backlog item.
  */
-function resolveSnippetKind(
-  thread: Thread,
-  snippetText: string | undefined,
-  highlight: boolean,
-  activeTool: ActiveTool | undefined,
-): SnippetKind {
+function resolveSnippetKind(thread: Thread, highlight: boolean): SnippetKind {
   if (highlight) return 'highlight';
-  if (activeTool && thread.status === 'running') return 'tool';
-  if (snippetText) return 'text';
-  if (LAUNCHING_STATUSES.has(thread.status)) return 'launching';
+  if (thread.lastAssistantMessage) return null;
+  if (ACTIVE_STATUSES.has(thread.status)) return null;
   return (thread.stage ?? 'backlog') === 'backlog' ? 'backlog' : null;
 }
 
 const SNIPPET_CLASS = 'text-muted-foreground/50 min-w-0 flex-1 truncate text-xs';
 
-function ActiveToolSnippet({ tool }: { tool: ActiveTool }) {
-  const { t } = useTranslation();
-  const summary = getSummary(tool.name, tool.input, t);
-  return (
-    <span className={SNIPPET_CLASS}>
-      <span className="text-muted-foreground">{getToolLabel(tool.name, t)}</span>
-      {summary ? <span className="font-mono"> · {summary}</span> : null}
-    </span>
-  );
-}
-
 function ThreadSnippet({
   kind,
   text,
   search,
-  activeTool,
 }: {
   kind: SnippetKind;
   text: string;
   search?: string;
-  activeTool?: ActiveTool;
 }) {
   const { t } = useTranslation();
   switch (kind) {
     case 'highlight':
       return <HighlightText text={text} query={search!} className={SNIPPET_CLASS} />;
-    case 'text':
-      return <span className={SNIPPET_CLASS}>{text}</span>;
-    case 'tool':
-      return activeTool ? <ActiveToolSnippet tool={activeTool} /> : null;
-    case 'launching':
-      return (
-        <span className={cn(SNIPPET_CLASS, 'italic')}>{t('thread.launching', 'Launching...')}</span>
-      );
     case 'backlog':
       return (
         <span className={cn(SNIPPET_CLASS, 'italic')}>
@@ -342,16 +314,10 @@ function resolveMetaRow(
   props: ThreadItemMetaRowProps,
   /** The thread shows a live browser or desktop icon. */
   liveSurface: boolean,
-  activeTool: ActiveTool | undefined,
 ) {
   const { thread, subtitle, contentSnippet, search } = props;
-  const snippetText = contentSnippet ?? thread.lastAssistantMessage;
-  const snippetKind = resolveSnippetKind(
-    thread,
-    snippetText,
-    !!(contentSnippet && search),
-    activeTool,
-  );
+  const snippetText = contentSnippet;
+  const snippetKind = resolveSnippetKind(thread, !!(contentSnippet && search));
   const scratch = isScratch(thread);
   const showPowerline = hasPowerlineInfo(thread, subtitle);
   return {
@@ -367,9 +333,8 @@ function resolveMetaRow(
 export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
   const liveBrowser = useThreadHasLiveBrowser(thread.id);
-  const activeTool = useThreadActiveTool(thread.id);
   const usesDesktop = useThreadUsesDesktop(thread.id);
-  const row = resolveMetaRow(props, liveBrowser || usesDesktop, activeTool);
+  const row = resolveMetaRow(props, liveBrowser || usesDesktop);
   if (!row.visible) return null;
 
   return (
@@ -393,12 +358,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
       {usesDesktop && <DesktopInUseIcon threadId={thread.id} />}
       {row.scratch && <ScratchBadge threadId={thread.id} />}
       {metadataBadge}
-      <ThreadSnippet
-        kind={row.snippetKind}
-        text={row.snippetText ?? ''}
-        search={search}
-        activeTool={activeTool}
-      />
+      <ThreadSnippet kind={row.snippetKind} text={row.snippetText ?? ''} search={search} />
     </div>
   );
 }

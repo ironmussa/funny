@@ -117,8 +117,13 @@ export interface ThreadState {
    * status since the send.
    */
   revertOptimisticRun: (threadId: string) => void;
-  loadOlderMessages: () => Promise<void>;
-  loadNewerMessages: () => Promise<void>;
+  /**
+   * Load the page before / after the loaded window of a thread: `threadId`
+   * when given (a grid column paginates its own thread), the active one
+   * otherwise.
+   */
+  loadOlderMessages: (threadId?: string) => Promise<void>;
+  loadNewerMessages: (threadId?: string) => Promise<void>;
   /**
    * Load older message pages for a thread until the given message id is
    * present in the loaded window (or there is nothing left to load).

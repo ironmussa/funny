@@ -22,6 +22,7 @@ import {
   loadThreadData,
   isThreadDataPrefetched,
   isThreadDataLoaded,
+  releaseThreadData,
 } from './thread-machine-bridge';
 import * as mutations from './thread-mutations';
 import { recordThreadOpened } from './thread-read-store';
@@ -215,6 +216,8 @@ function landSelectedThread(
   };
   if (prevActive) startTransition(publishHydratedThread);
   else publishHydratedThread();
+  // The store holds the payload now: the data actor's copy would only double it.
+  releaseThreadData(threadId);
 
   // Deferred eviction for the `keepStale` path: we skipped it in
   // `swapSelection` so the back-fill subscriber wouldn't see `activeThread`

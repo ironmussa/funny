@@ -1,7 +1,7 @@
-import { SiGithub } from '@icons-pack/react-simple-icons';
 import { FolderOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { SiGithub } from '@/lib/brand-icons';
 import { cn } from '@/lib/utils';
 
 export type AddMode = 'local' | 'github';

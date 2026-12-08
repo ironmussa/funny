@@ -1,15 +1,12 @@
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import type { TFunction } from 'i18next';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 
-import { GRID_COLS_KEY, MAX_GRID_COLS } from '@/components/live-columns/grid-constants';
+import { GRID_COLS_KEY } from '@/components/live-columns/grid-constants';
 import { withInsertedColumn } from '@/components/live-columns/grid-layout';
-import { toast } from '@/components/ui/toast';
 import type { GridCellAssignments } from '@/lib/grid-storage';
 
 interface GridDragMonitorInput {
   gridCols: number;
-  t: TFunction;
   setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
   setPendingProjectByCell: Dispatch<SetStateAction<Record<number, string>>>;
   onInsertColumn: (insertIndex: number) => void;
@@ -22,7 +19,6 @@ interface GridDragMonitorInput {
  */
 export function useGridDragMonitor({
   gridCols,
-  t,
   setGridCells,
   setPendingProjectByCell,
   onInsertColumn,
@@ -77,10 +73,6 @@ export function useGridDragMonitor({
           // SAFETY: GridColumnInsertDropTarget's 'grid-col-insert' data carries its
           // `insertIndex: number` prop.
           const insertIndex = targetData.insertIndex as number;
-          if (gridCols >= MAX_GRID_COLS) {
-            toast.info(t('live.gridFull', 'Grid is full'));
-            return;
-          }
           const oldCols = gridCols;
           const newCols = oldCols + 1;
           setGridCells((prev) => {
@@ -100,7 +92,7 @@ export function useGridDragMonitor({
         }
       },
     });
-  }, [gridCols, t, setGridCells, setPendingProjectByCell, onInsertColumn]);
+  }, [gridCols, setGridCells, setPendingProjectByCell, onInsertColumn]);
 
   return isDragging;
 }

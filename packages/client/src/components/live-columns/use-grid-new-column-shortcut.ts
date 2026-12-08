@@ -1,6 +1,5 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
-import { MAX_GRID_COLS } from '@/components/live-columns/grid-constants';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
 import type { GridCellAssignments } from '@/lib/grid-storage';
@@ -19,7 +18,6 @@ export function gridNewThreadAction(
 }
 
 interface GridNewThreadShortcutOptions {
-  gridCols: number;
   gridCells: GridCellAssignments;
   setGridCells: Dispatch<SetStateAction<GridCellAssignments>>;
   /** The header "+": pick a project for a new column. */
@@ -37,19 +35,15 @@ interface GridNewThreadShortcutOptions {
  * Capture phase + stopImmediatePropagation so the global handler never sees them.
  */
 export function useGridNewColumnShortcut(options: GridNewThreadShortcutOptions) {
-  const { gridCols, gridCells, setGridCells, openNewColumnPicker } = options;
+  const { gridCells, setGridCells, openNewColumnPicker } = options;
   const { presetProjectInCell, pickProjectForCell } = options;
-  const addColumn = () => {
-    if (gridCols >= MAX_GRID_COLS) return;
-    openNewColumnPicker();
-  };
   const replaceSelectedCell = () => {
     const selected = useUIStore.getState().gridSelectedThreadId;
     const cellKey = selected
       ? Object.keys(gridCells).find((key) => gridCells[key] === selected)
       : undefined;
     if (!selected || cellKey === undefined) {
-      addColumn();
+      openNewColumnPicker();
       return;
     }
     const cellIndex = Number(cellKey);
@@ -66,7 +60,7 @@ export function useGridNewColumnShortcut(options: GridNewThreadShortcutOptions) 
   };
   // Stable identity reading the latest props, so the listener is registered once.
   const run = useStableCallback((action: 'replace-column' | 'new-column') => {
-    if (action === 'new-column') addColumn();
+    if (action === 'new-column') openNewColumnPicker();
     else replaceSelectedCell();
   });
 

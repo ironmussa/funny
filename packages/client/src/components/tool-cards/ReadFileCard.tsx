@@ -15,6 +15,7 @@ import { useSettingsStore } from '@/stores/settings-store';
 
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
+import { TruncatedOutputNotice } from './truncated-output';
 import {
   toEditorUri,
   openFileInEditor,
@@ -278,6 +279,7 @@ export function ReadFileCard({
               <FileCopyButton content={cleanContent} testId="read-file-copy" stopPropagation />
             </div>
           </div>
+          <TruncatedOutputNotice className="px-3" />
           <div>
             {isMarkdown && renderMarkdown ? (
               <div className="px-3 py-2">

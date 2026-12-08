@@ -84,8 +84,6 @@ const {
   handleWSInit,
 } = await import('@/stores/thread-ws-handlers');
 
-const { useThreadActiveToolStore } = await import('@/stores/thread-active-tool-store');
-
 const THREAD_ID = 'thread-active';
 
 /**
@@ -267,28 +265,64 @@ describe('thread-ws-handlers — cache invalidation for the active thread', () =
     expect(state.threadDataById[THREAD_ID].lastUserMessage.id).toBe('real-user-id');
   });
 
+  describe('message window cap', () => {
+    const range = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `m${i}`,
+        threadId: THREAD_ID,
+        role: 'assistant',
+        content: `m${i}`,
+        timestamp: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+      }));
+    const withWindow = (fields: Record<string, unknown>) =>
+      makeState({
+        threadDataById: { [THREAD_ID]: { ...makeState().activeThread, ...fields } },
+      });
+
+    test('a live message at the newest end trims the oldest end past the cap', () => {
+      const state = withWindow({ messages: range(600), hasMore: false, windowStart: 0 });
+      const { get, set } = makeGetSet(state);
+
+      handleWSMessage(get, set, THREAD_ID, { messageId: 'live', role: 'assistant', content: 'x' });
+
+      const payload = state.threadDataById[THREAD_ID];
+      expect(payload.messages).toHaveLength(600);
+      expect(payload.messages[0].id).toBe('m1');
+      expect(payload.messages.at(-1).id).toBe('live');
+      expect(payload.hasMore).toBe(true);
+      expect(payload.windowStart).toBe(1);
+    });
+
+    test('a live message or tool call is left to paging past an unloaded newest range', () => {
+      const state = withWindow({ messages: range(3), hasMoreAfter: true });
+      const { get, set } = makeGetSet(state);
+
+      handleWSMessage(get, set, THREAD_ID, { messageId: 'live', role: 'assistant', content: 'x' });
+      handleWSToolCall(get, set, THREAD_ID, {
+        toolCallId: 'tc-live',
+        messageId: 'other',
+        name: 'Bash',
+        input: {},
+      });
+
+      const ids = state.threadDataById[THREAD_ID].messages.map((m: { id: string }) => m.id);
+      expect(ids).toEqual(['m0', 'm1', 'm2']);
+    });
+
+    test('a loaded message still streams while the newest range is unloaded', () => {
+      const state = withWindow({ messages: range(3), hasMoreAfter: true });
+      const { get, set } = makeGetSet(state);
+
+      handleWSMessage(get, set, THREAD_ID, { messageId: 'm2', role: 'assistant', content: 'more' });
+
+      expect(state.threadDataById[THREAD_ID].messages[2].content).toBe('more');
+    });
+  });
+
   test('handleWSToolCall invalidates when thread is active', () => {
     const { get, set } = makeGetSet(makeState());
     handleWSToolCall(get, set, THREAD_ID, { name: 'Bash', input: {} });
     expect(mockInvalidate).toHaveBeenCalledWith(THREAD_ID);
-  });
-
-  test('tracks the running tool for the sidebar until the agent writes text or the run ends', () => {
-    const { get, set } = makeGetSet(makeState());
-    const active = () => useThreadActiveToolStore.getState().byThread[THREAD_ID];
-
-    handleWSToolCall(get, set, THREAD_ID, {
-      name: 'Bash',
-      input: JSON.stringify({ command: 'ls' }),
-    });
-    expect(active()).toEqual({ name: 'Bash', input: { command: 'ls' } });
-
-    handleWSMessage(get, set, THREAD_ID, { role: 'assistant', content: 'Done' });
-    expect(active()).toBeUndefined();
-
-    handleWSToolCall(get, set, THREAD_ID, { name: 'Read', input: { file_path: 'a.ts' } });
-    handleWSResult(get, set, THREAD_ID, { status: 'completed', cost: 0, duration: 1 });
-    expect(active()).toBeUndefined();
   });
 
   test('handleWSToolOutput invalidates when thread is active', () => {

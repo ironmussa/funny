@@ -1,7 +1,18 @@
 import type { JsonObject } from '@funny/shared/json';
 import { MessageCircleQuestion } from 'lucide-react';
 import { AnimatePresence, m, useReducedMotion } from 'motion/react';
-import { useState, useRef, useEffect, useMemo, useCallback, useReducer, memo } from 'react';
+import {
+  useState,
+  useRef,
+  useEffect,
+  useMemo,
+  useCallback,
+  useReducer,
+  memo,
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
@@ -187,6 +198,54 @@ function slideVariants(prefersReducedMotion: boolean | null) {
   };
 }
 
+/**
+ * The "Other" answer editor of the active question: keeps each question's text
+ * in `otherTexts` as it is typed, and puts it back when that question's editor
+ * mounts again.
+ */
+function useOtherEditorText(
+  activeTab: number,
+  otherTexts: Map<number, string>,
+  setOtherTexts: Dispatch<SetStateAction<Map<number, string>>>,
+  otherEditorRef: MutableRefObject<PromptEditorHandle | null>,
+) {
+  // Sync editor content → otherTexts state
+  const handleOtherEditorChange = useCallback(() => {
+    const text = otherEditorRef.current?.getText() ?? '';
+    setOtherTexts((prev) => {
+      const next = new Map(prev);
+      next.set(activeTab, text);
+      return next;
+    });
+  }, [activeTab, otherEditorRef, setOtherTexts]);
+
+  // The saved texts, read when an editor mounts. Kept out of the callback's
+  // dependencies: a ref callback that changes on every keystroke is called
+  // again with the live editor, and restoring the text then would wipe what is
+  // being typed (`setContent` drops a trailing space, so Space never sticks).
+  const otherTextsRef = useRef(otherTexts);
+  useEffect(() => {
+    otherTextsRef.current = otherTexts;
+  }, [otherTexts]);
+
+  // Restore editor content on mount via callback ref. The PromptEditor lives
+  // inside an AnimatePresence(mode="wait") subtree keyed by activeTab, so it
+  // remounts on every tab switch — a regular effect would run before the new
+  // editor exists. The callback changes only with the tab, so it runs once per
+  // mounted editor.
+  const handleOtherEditorRef = useCallback(
+    (handle: PromptEditorHandle | null) => {
+      otherEditorRef.current = handle;
+      if (!handle) return;
+      const savedText = otherTextsRef.current.get(activeTab) || '';
+      if (savedText) handle.setContent(savedText);
+    },
+    [activeTab, otherEditorRef],
+  );
+
+  return { handleOtherEditorChange, handleOtherEditorRef };
+}
+
 export const AskQuestionCard = memo(function AskQuestionCard({
   parsed,
   onRespond,
@@ -257,29 +316,11 @@ export const AskQuestionCard = memo(function AskQuestionCard({
     mode: 'lazy',
   });
 
-  // Sync editor content → otherTexts state
-  const handleOtherEditorChange = useCallback(() => {
-    const text = otherEditorRef.current?.getText() ?? '';
-    setOtherTexts((prev) => {
-      const next = new Map(prev);
-      next.set(activeTab, text);
-      return next;
-    });
-  }, [activeTab]);
-
-  // Restore editor content on mount via callback ref. The PromptEditor lives
-  // inside an AnimatePresence(mode="wait") subtree keyed by activeTab, so it
-  // remounts on every tab switch — a regular effect would run before the new
-  // editor exists. The callback is recreated for committed tab state, so it
-  // never depends on mutating refs during render.
-  const handleOtherEditorRef = useCallback(
-    (handle: PromptEditorHandle | null) => {
-      otherEditorRef.current = handle;
-      if (!handle) return;
-      const savedText = otherTexts.get(activeTab) || '';
-      if (savedText) handle.setContent(savedText);
-    },
-    [activeTab, otherTexts],
+  const { handleOtherEditorChange, handleOtherEditorRef } = useOtherEditorText(
+    activeTab,
+    otherTexts,
+    setOtherTexts,
+    otherEditorRef,
   );
 
   const toggleOption = (qIndex: number, optIndex: number, multiSelect: boolean) => {

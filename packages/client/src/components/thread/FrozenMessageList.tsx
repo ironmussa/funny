@@ -7,6 +7,7 @@ import {
   useRef,
   memo,
   type CSSProperties,
+  type ReactNode,
   type RefObject,
 } from 'react';
 
@@ -36,21 +37,23 @@ import type {
   MessageListScrollAnchor,
 } from './MemoizedMessageList.types';
 import {
+  buildItemIndexMap,
+  buildRowKeyIndexMap,
   buildVirtualRows,
   getRowSectionId,
   type VirtualRow,
 } from './MemoizedMessageList.virtualRows';
 import { OffscreenRowSkippingContext } from './offscreen-row-skipping-context';
 import { PendingToolCallsContext, usePendingToolCallIds } from './pending-tool-calls-context';
-import { useStagedRows } from './use-staged-rows';
+import { useVirtualWindow, type VirtualWindow } from './use-virtual-window';
 
 /**
- * Height of a row that waits for its step where rows have no estimate (the
- * grid, which does not measure texts).
+ * Height assumed for a row that has not been mounted where rows have no
+ * estimate (the grid, which does not measure texts).
  */
-const DEFERRED_ROW_HEIGHT_PX = 96;
-/** Rows rendered above a restored scroll position, so the view has content over it. */
-const ROWS_ABOVE_RESTORED_ANCHOR = 10;
+const UNMEASURED_ROW_HEIGHT_PX = 96;
+/** How long a jump waits for the list to mount the window around its row. */
+const PENDING_JUMP_MS = 2000;
 
 /** A sticky user row: the header of its section, stuck to the viewport's top. */
 const STICKY_ROW_SELECTOR = '[data-section-msg-id]';
@@ -119,70 +122,43 @@ function pullsIntoRowGap(row: FrozenRowProps['row']): boolean {
 type FrozenRowProps = VirtualRowContentProps & {
   /** Height the browser assumes for the row until it has rendered it once. */
   estimate: number;
-  /** The row waits for its step (`useStagedRows`): it shows a placeholder. */
-  deferred: boolean;
+  /** The row's index in the list, which measures the row by this attribute. */
+  index: number;
+  /** Reports the row's element to the list, which reads its height. */
+  measureRef: (element: HTMLElement | null) => void;
 };
 
 /**
- * One in-flow row. Memoized on what the row shows (`sameVirtualRow`), because
- * the list mounts every loaded row and rebuilds its row objects on each
- * streamed chunk: without it a chunk re-rendered the whole thread.
+ * Stands in for a run of rows that are not mounted: one box of their height,
+ * so the rows that are mounted keep their place in the list's flow.
+ *
+ * The browser must not anchor the scroll to it: its top stays where it is
+ * while the rows mounted in its place take their real height, so a view whose
+ * top edge was inside the box moved by the difference.
  */
-const FrozenRow = memo(
-  function FrozenRow({ estimate, deferred, ...content }: FrozenRowProps) {
-    const row = content.row;
-    const userMessageId = userRowMessageId(row);
-    const userRow = userMessageId !== undefined;
-    const offscreenSkipping = useContext(OffscreenRowSkippingContext);
-    if (deferred) {
-      // Same attributes as the row, so a saved position can be restored to it.
-      return (
-        <div
-          data-virtual-row-key={row.key}
-          data-turn-section={getRowSectionId(row)}
-          data-deferred-row=""
-          {...(userRow ? { 'data-section-msg-id': userMessageId } : {})}
-          className="h-[var(--frozen-row-estimate)] [overflow-anchor:auto]"
-          style={{
-            '--frozen-row-estimate': `${estimate > 0 ? estimate : DEFERRED_ROW_HEIGHT_PX}px`,
-          }}
-        />
-      );
-    }
-    // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
-    // ghost of the stuck header when neighboring content-visibility rows
-    // repaint during scroll. Other rows skip offscreen paint natively.
-    // Where no row is skipped (the grid) there is no ghost to avoid, and a layer
-    // per user message of every column only cost GPU memory (~65 MB for 73 rows).
-    const skipsOffscreenPaint = offscreenSkipping && !userRow && !pullsIntoRowGap(row);
-    const rowStyle: CSSProperties | undefined = skipsOffscreenPaint
-      ? { '--frozen-row-estimate': `${estimate}px` }
-      : undefined;
-    return (
-      <div
-        data-virtual-row-key={row.key}
-        data-turn-section={getRowSectionId(row)}
-        {...(userRow ? { 'data-section-msg-id': userMessageId } : {})}
-        // Opaque bg so content scrolling under the stuck header cannot bleed
-        // through the transparent padding around the card.
-        className={
-          userRow
-            ? offscreenSkipping
-              ? 'bg-background sticky top-0 z-20 [transform:translateZ(0)] [overflow-anchor:auto]'
-              : 'bg-background sticky top-0 z-20 [overflow-anchor:auto]'
-            : skipsOffscreenPaint
-              ? '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
-              : '[overflow-anchor:auto]'
-        }
-        style={rowStyle}
-      >
-        <VirtualRowContent {...content} />
-      </div>
-    );
+function UnmountedRows({ height }: { height: number }) {
+  return (
+    <div
+      aria-hidden="true"
+      data-unmounted-rows=""
+      className="h-[var(--unmounted-rows-height)] shrink-0 [overflow-anchor:none]"
+      style={{ '--unmounted-rows-height': `${height}px` }}
+    />
+  );
+}
+
+/**
+ * What a row shows. Memoized on that (`sameVirtualRow`), because the list
+ * rebuilds its row objects on each streamed chunk: without it a chunk
+ * re-rendered every mounted row.
+ */
+const FrozenRowContent = memo(
+  function FrozenRowContent(content: VirtualRowContentProps) {
+    return <VirtualRowContent {...content} />;
   },
   (prev, next) => {
     // SAFETY: the keys of a props object are the names of its props.
-    for (const key of Object.keys(next) as (keyof FrozenRowProps)[]) {
+    for (const key of Object.keys(next) as (keyof VirtualRowContentProps)[]) {
       if (key === 'row') continue;
       if (!Object.is(prev[key], next[key])) return false;
     }
@@ -191,34 +167,140 @@ const FrozenRow = memo(
 );
 
 /**
+ * One in-flow row: its box, which the list measures, around its content. The
+ * box takes the row's index, which changes for every row when older messages
+ * load; the content does not, so it is not rendered again then. Rendering it
+ * again replaced the nodes the browser's scroll anchoring held on to, and the
+ * view jumped by the height of the loaded page.
+ */
+function FrozenRow({ estimate, index, measureRef, ...content }: FrozenRowProps) {
+  const row = content.row;
+  const userMessageId = userRowMessageId(row);
+  const userRow = userMessageId !== undefined;
+  const offscreenSkipping = useContext(OffscreenRowSkippingContext);
+  // Sticky user rows own a paint layer (`translateZ(0)`): avoids a trailing
+  // ghost of the stuck header when neighboring content-visibility rows
+  // repaint during scroll. Other rows skip offscreen paint natively.
+  // Where no row is skipped (the grid) there is no ghost to avoid, and a layer
+  // per user message of every column only cost GPU memory (~65 MB for 73 rows).
+  const skipsOffscreenPaint = offscreenSkipping && !userRow && !pullsIntoRowGap(row);
+  const rowStyle: CSSProperties | undefined = skipsOffscreenPaint
+    ? { '--frozen-row-estimate': `${estimate}px` }
+    : undefined;
+  return (
+    <div
+      ref={measureRef}
+      data-index={index}
+      data-virtual-row-key={row.key}
+      data-turn-section={getRowSectionId(row)}
+      {...(userRow ? { 'data-section-msg-id': userMessageId } : {})}
+      // Opaque bg so content scrolling under the stuck header cannot bleed
+      // through the transparent padding around the card.
+      className={
+        userRow
+          ? offscreenSkipping
+            ? 'bg-background sticky top-0 z-20 [transform:translateZ(0)] [overflow-anchor:auto]'
+            : 'bg-background sticky top-0 z-20 [overflow-anchor:auto]'
+          : skipsOffscreenPaint
+            ? '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
+            : '[overflow-anchor:auto]'
+      }
+      style={rowStyle}
+    >
+      <FrozenRowContent {...content} />
+    </div>
+  );
+}
+
+/** A run of rows that starts at a user message, which is its sticky header. */
+interface RowSection {
+  key: string;
+  /** Index of the section's first row in the list. */
+  start: number;
+  rows: VirtualRow[];
+}
+
+function renderSection(section: RowSection, children: ReactNode) {
+  return (
+    <div
+      key={section.key}
+      data-frozen-section=""
+      data-turn-section={getRowSectionId(section.rows[0])}
+      className="flex flex-col gap-4"
+    >
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The mounted rows of a virtualized list in their sections, with one spacer
+ * for each run of rows that are not mounted: inside a section, and across
+ * whole sections.
+ */
+function renderWindowedSections(
+  { indexes, spanHeight }: VirtualWindow,
+  sections: RowSection[],
+  renderRow: (row: VirtualRow, index: number) => ReactNode,
+): ReactNode[] {
+  const out: ReactNode[] = [];
+  const spacer = (from: number, to: number) => (
+    <UnmountedRows key={`unmounted:${from}`} height={spanHeight(from, to)} />
+  );
+  let cursor = 0;
+  let skippedFrom = -1;
+  let lastIndex = -1;
+  for (const section of sections) {
+    const sectionEnd = section.start + section.rows.length - 1;
+    lastIndex = sectionEnd;
+    const first = cursor;
+    while (cursor < indexes.length && indexes[cursor] <= sectionEnd) cursor++;
+    if (cursor === first) {
+      if (skippedFrom === -1) skippedFrom = section.start;
+      continue;
+    }
+    if (skippedFrom !== -1) {
+      out.push(spacer(skippedFrom, section.start - 1));
+      skippedFrom = -1;
+    }
+    const children: ReactNode[] = [];
+    let next = section.start;
+    for (let at = first; at < cursor; at++) {
+      const index = indexes[at];
+      if (index > next) children.push(spacer(next, index - 1));
+      children.push(renderRow(section.rows[index - section.start], index));
+      next = index + 1;
+    }
+    if (next <= sectionEnd) children.push(spacer(next, sectionEnd));
+    out.push(renderSection(section, children));
+  }
+  if (skippedFrom !== -1) out.push(spacer(skippedFrom, lastIndex));
+  return out;
+}
+
+/**
  * The list's scroll controls: capturing and restoring the visible row, and
- * jumping to a row, which first renders the rows that still wait for their step.
+ * jumping to a row, which first moves the mounted window to it.
  */
 function useFrozenListScroll({
   scrollRef,
   containerRef,
-  virtualRows,
-  deferred,
-  mountFrom,
+  virtualWindow,
+  rowIndexByKey,
+  rowIndexOfItem,
 }: {
   scrollRef: MemoizedMessageListProps['scrollRef'];
   containerRef: RefObject<HTMLDivElement | null>;
-  virtualRows: VirtualRow[];
-  deferred: number;
-  mountFrom: (index: number) => void;
+  virtualWindow: VirtualWindow;
+  rowIndexByKey: ReadonlyMap<string, number>;
+  /** The row that shows a message, tool call or event, by the item's id or the row's key. */
+  rowIndexOfItem: (id: string) => number | undefined;
 }) {
   // ── Scroll anchoring (native): capture the top-most visible row + its offset,
   // restore by nudging scrollTop so the same row lands at the same place. Shares
   // the `[data-virtual-row-key]` contract with the virtual list, so thread-switch
   // position restore wired through MessageStream works unchanged.
   const scrollAnchorRef = useRef<MessageListScrollAnchor | null>(null);
-
-  /** Renders the row of `key` and the ones after it, when they still wait. */
-  const mountRowsFromKey = useStableCallback((key: string) => {
-    if (deferred === 0) return;
-    const index = virtualRows.findIndex((row) => row.key === key);
-    if (index !== -1) mountFrom(index - ROWS_ABOVE_RESTORED_ANCHOR);
-  });
 
   const captureVisibleAnchor = useCallback((): MessageListScrollAnchor | null => {
     const viewport = scrollRef.current;
@@ -241,15 +323,18 @@ function useFrozenListScroll({
       const container = containerRef.current;
       const anchor = providedAnchor ?? scrollAnchorRef.current;
       if (!viewport || !container || !anchor) return false;
-      // The position is restored onto the row's placeholder; its content and
-      // the rows after it follow in the next render.
-      mountRowsFromKey(anchor.key);
       const el = container.querySelector<HTMLElement>(
         `[data-virtual-row-key="${CSS.escape(anchor.key)}"]`,
       );
       if (!el) {
         if (!providedAnchor) scrollAnchorRef.current = null;
-        return false;
+        // The row is outside the mounted window: the position comes from the
+        // heights the list holds. The caller restores again on the next frame,
+        // when the row is mounted, and lands on it exactly.
+        const index = rowIndexByKey.get(anchor.key);
+        if (index === undefined) return false;
+        viewport.scrollTop = virtualWindow.offsetOf(index) - anchor.offsetFromViewportTop;
+        return true;
       }
       const vpTop = viewport.getBoundingClientRect().top;
       const currentOffset = el.getBoundingClientRect().top - vpTop;
@@ -257,13 +342,13 @@ function useFrozenListScroll({
       if (!providedAnchor) scrollAnchorRef.current = null;
       return true;
     },
-    [scrollRef, containerRef, mountRowsFromKey],
+    [scrollRef, containerRef, virtualWindow, rowIndexByKey],
   );
 
   const scrollToRowByAttr = useCallback(
     (attr: string, value: string) => {
       const el = containerRef.current?.querySelector<HTMLElement>(
-        `[${attr}="${CSS.escape(value)}"]:not([data-deferred-row])`,
+        `[${attr}="${CSS.escape(value)}"]`,
       );
       if (!el) return false;
       el.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -272,20 +357,29 @@ function useFrozenListScroll({
     [containerRef],
   );
 
-  // A jump to a row that still waits for its step: every row is rendered, and
-  // the jump is made once they are.
-  const pendingJumpRef = useRef<(() => boolean) | null>(null);
-  const jumpWhenMounted = useStableCallback((jump: () => boolean) => {
-    if (jump() || deferred === 0) return;
-    pendingJumpRef.current = jump;
-    mountFrom(0);
+  // A jump to a row that is not mounted: the view first moves to where the
+  // row's height puts it, and the jump is made when the window around it is
+  // mounted.
+  const pendingJumpRef = useRef<{ jump: () => boolean; until: number } | null>(null);
+  const jumpWhenMounted = useStableCallback((jump: () => boolean, index?: number) => {
+    if (jump()) return;
+    const viewport = scrollRef.current;
+    if (!viewport || index === undefined) return;
+    pendingJumpRef.current = { jump, until: performance.now() + PENDING_JUMP_MS };
+    viewport.scrollTop = virtualWindow.offsetOf(index) - viewport.clientHeight / 2;
   });
+  // Retried as the window moves, until the row is mounted.
+  const runPendingJump = useStableCallback(() => {
+    const pending = pendingJumpRef.current;
+    if (!pending) return;
+    if (pending.jump() || performance.now() > pending.until) pendingJumpRef.current = null;
+  });
+  // The window is a new object on every render: its bounds say when it moved.
+  const windowStart = virtualWindow.indexes[0];
+  const windowEnd = virtualWindow.indexes.at(-1);
   useEffect(() => {
-    if (deferred !== 0) return;
-    const jump = pendingJumpRef.current;
-    pendingJumpRef.current = null;
-    jump?.();
-  }, [deferred]);
+    runPendingJump();
+  }, [windowStart, windowEnd, runPendingJump]);
 
   const scrollToUserMessagePosition = useCallback(
     (msgId: string) => {
@@ -293,9 +387,10 @@ function useFrozenListScroll({
         () =>
           scrollToRowByAttr('data-section-msg-id', msgId) ||
           scrollToRowByAttr('data-item-key', msgId),
+        rowIndexOfItem(msgId),
       );
     },
-    [scrollToRowByAttr, jumpWhenMounted],
+    [scrollToRowByAttr, jumpWhenMounted, rowIndexOfItem],
   );
 
   return {
@@ -312,14 +407,20 @@ function useFrozenListScroll({
  * Frozen viewer — the in-flow list renderer of every thread.
  *
  * Unlike `MemoizedMessageList` (absolute-positioned TanStack Virtual rows +
- * hand-rolled scroll anchoring), every loaded row is mounted in normal document
- * flow. Offscreen work is skipped by the browser via `content-visibility: auto`;
- * `contain-intrinsic-size: auto <estimate>` seeds a height and the `auto`
- * keyword makes the UA remember each row's real rendered size, so scrolling back
- * does not re-measure or jump. Because rows stay in flow, native
- * `overflow-anchor` keeps the position stable during prepends/streaming and
- * find-in-page (Ctrl+F) can reach offscreen rows — the whole point of the
- * frozen viewer.
+ * hand-rolled scroll anchoring), rows are in normal document flow, so native
+ * `overflow-anchor` keeps the position stable during prepends and streaming.
+ *
+ * Only the rows in view and a buffer around them are mounted
+ * (`useVirtualWindow`); each run of the others is one spacer of their height.
+ * Mounting every loaded row kept its nodes whatever the browser skipped: a
+ * thread of 3,000 rows held 140,000 elements and its tab 2.5 GB. A mounted row
+ * outside the viewport is still skipped by the browser via
+ * `content-visibility: auto`, at its estimated height
+ * (`contain-intrinsic-size`). Text outside the mounted rows is not in the
+ * page, so it is found with the thread's own search (Ctrl+F), which asks the
+ * server, not with the browser's find-in-page. A grid column's rows are not
+ * skipped offscreen and have no estimate: an unmounted row counts as
+ * `UNMEASURED_ROW_HEIGHT_PX` until it has been mounted once.
  *
  * This reuses the existing per-row renderer (`VirtualRowContent`) and the same
  * imperative handle contract as the virtual list, so it drops into
@@ -381,7 +482,58 @@ export const FrozenMessageList = memo(function FrozenMessageList({
   const estimateCache = useMemo(() => createRowEstimateCache(), []);
   const layoutKey = `${fontConfig.proseFont}:${fontConfig.proseLineHeight}:${fontConfig.codeLineHeight}:${containerWidth}`;
 
-  const { deferred, mountFrom } = useStagedRows(virtualRows.length);
+  // Group rows into sections, each starting at a user message. The sticky
+  // header (§6.7) lives INSIDE its section container, so it is bounded by that
+  // section: when the section scrolls out the header goes with it and the next
+  // section's header takes the top. A flat list of sibling stickies instead
+  // piles every header at top:0 (they share one containing block) — the stacking
+  // bug. Rows before the first user message form a headerless leading section.
+  const sections = useMemo(() => {
+    const out: RowSection[] = [];
+    let current: RowSection | null = null;
+    for (const [index, row] of virtualRows.entries()) {
+      if (isUserRow(row) || current === null) {
+        current = { key: row.key, start: index, rows: [row] };
+        out.push(current);
+      } else {
+        current.rows.push(row);
+      }
+    }
+    return out;
+  }, [virtualRows]);
+
+  const rowKeys = useMemo(() => virtualRows.map((row) => row.key), [virtualRows]);
+  const rowIndexByKey = useMemo(() => buildRowKeyIndexMap(virtualRows), [virtualRows]);
+  const itemIndexMap = useMemo(
+    () => buildItemIndexMap(groupedItems, virtualRows),
+    [groupedItems, virtualRows],
+  );
+  // Stable: the maps are rebuilt on every streamed chunk, and a new function
+  // here would re-render every mounted row through the jump callbacks.
+  const rowIndexOfItem = useStableCallback(
+    (id: string) => itemIndexMap.get(id) ?? rowIndexByKey.get(id),
+  );
+  const sectionStarts = useMemo(() => {
+    const starts = new Int32Array(virtualRows.length);
+    for (const section of sections) {
+      starts.fill(section.start, section.start, section.start + section.rows.length);
+    }
+    return starts;
+  }, [sections, virtualRows.length]);
+  const virtualWindow = useVirtualWindow({
+    rowKeys,
+    indexByKey: rowIndexByKey,
+    estimateRowHeight: (index) =>
+      usesEstimates
+        ? Math.round(
+            estimateCache.estimate(virtualRows[index], containerWidth, fontConfig, layoutKey),
+          )
+        : UNMEASURED_ROW_HEIGHT_PX,
+    sectionStartOf: (index) => sectionStarts[index] ?? index,
+    scrollRef,
+    containerRef,
+  });
+
   const {
     captureScrollAnchor,
     restoreScrollAnchor,
@@ -389,7 +541,13 @@ export const FrozenMessageList = memo(function FrozenMessageList({
     scrollToRowByAttr,
     jumpWhenMounted,
     scrollToUserMessagePosition,
-  } = useFrozenListScroll({ scrollRef, containerRef, virtualRows, deferred, mountFrom });
+  } = useFrozenListScroll({
+    scrollRef,
+    containerRef,
+    virtualWindow,
+    rowIndexByKey,
+    rowIndexOfItem,
+  });
 
   useImperativeHandle(
     ref,
@@ -398,6 +556,7 @@ export const FrozenMessageList = memo(function FrozenMessageList({
         jumpWhenMounted(
           () =>
             scrollToRowByAttr('data-item-key', id) || scrollToRowByAttr('data-virtual-row-key', id),
+          rowIndexOfItem(id),
         );
       },
       hasHiddenItems: () => (scrollRef.current?.scrollTop ?? 0) > 0,
@@ -411,6 +570,7 @@ export const FrozenMessageList = memo(function FrozenMessageList({
       captureVisibleAnchor,
       scrollToRowByAttr,
       jumpWhenMounted,
+      rowIndexOfItem,
       scrollRef,
     ],
   );
@@ -447,31 +607,12 @@ export const FrozenMessageList = memo(function FrozenMessageList({
     return { type: 'message' as const, msg: lastUserMessage };
   }, [lastUserMessage, messages]);
 
-  // Group rows into sections, each starting at a user message. The sticky
-  // header (§6.7) lives INSIDE its section container, so it is bounded by that
-  // section: when the section scrolls out the header goes with it and the next
-  // section's header takes the top. A flat list of sibling stickies instead
-  // piles every header at top:0 (they share one containing block) — the stacking
-  // bug. Rows before the first user message form a headerless leading section.
-  const sections = useMemo(() => {
-    const out: { key: string; start: number; rows: typeof virtualRows }[] = [];
-    let current: { key: string; start: number; rows: typeof virtualRows } | null = null;
-    for (const [index, row] of virtualRows.entries()) {
-      if (isUserRow(row) || current === null) {
-        current = { key: row.key, start: index, rows: [row] };
-        out.push(current);
-      } else {
-        current.rows.push(row);
-      }
-    }
-    return out;
-  }, [virtualRows]);
-
   const renderRow = (row: VirtualRow, index: number) => (
     <FrozenRow
       key={row.key}
       row={row}
-      deferred={index < deferred}
+      index={index}
+      measureRef={virtualWindow.measureElement}
       estimate={
         usesEstimates
           ? Math.round(estimateCache.estimate(row, containerWidth, fontConfig, layoutKey))
@@ -527,16 +668,7 @@ export const FrozenMessageList = memo(function FrozenMessageList({
               />
             </div>
           ) : null}
-          {sections.map((section) => (
-            <div
-              key={section.key}
-              data-frozen-section=""
-              data-turn-section={getRowSectionId(section.rows[0])}
-              className="flex flex-col gap-4"
-            >
-              {section.rows.map((row, offset) => renderRow(row, section.start + offset))}
-            </div>
-          ))}
+          {renderWindowedSections(virtualWindow, sections, renderRow)}
         </div>
       </PendingToolCallsContext.Provider>
     </FrozenViewerContext.Provider>

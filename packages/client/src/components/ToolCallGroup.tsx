@@ -4,9 +4,10 @@ import { useState, memo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { usePendingToolCalls } from '@/components/thread/pending-tool-calls-context';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
-import { useToolCallTime } from './tool-cards/use-tool-call-time';
+import { useToolCallTime, useToolGroupTotalTime } from './tool-cards/use-tool-call-time';
 import { getToolLabel, isTodoToolName, useCallHeaderSummary } from './tool-cards/utils';
 
 export interface ToolCallItem {
@@ -14,6 +15,10 @@ export interface ToolCallItem {
   name: string;
   input: string | JsonObject;
   output?: string;
+  /** A truncated output's tail, flag and whole length (`@funny/shared/tool-output`). */
+  outputTail?: string;
+  outputTruncated?: boolean;
+  outputLength?: number;
   author?: string;
   /** ISO timestamp of when this tool call was executed */
   timestamp?: string;
@@ -65,13 +70,20 @@ export const ToolCallGroup = memo(function ToolCallGroup({
   const pending = usePendingToolCalls();
   // While a call runs, the header times that call; otherwise it dates the group.
   const runningCall = calls.findLast((call) => pending.has(call.id));
-  const displayTime = useToolCallTime(
+  const collapsedTime = useToolCallTime(
     runningCall?.timestamp ?? timestamp,
     runningCall?.timestamp !== undefined,
+  );
+  // Open, the header shows the group's total time; the running row times itself.
+  const totalTime = useToolGroupTotalTime(
+    calls[0]?.timestamp ?? timestamp,
+    calls.at(-1)?.timestamp,
+    runningCall !== undefined,
   );
   const [expanded, setExpanded] = useState(
     name === 'Bash' && calls.some((call) => call.author === 'shell'),
   );
+  const displayTime = expanded ? totalTime : collapsedTime;
   const isTodo = isTodoToolName(name);
   const label = getToolLabel(isTodo ? 'TodoWrite' : name, t);
   // Collapsed, the header shows what the latest call is doing (the command it
@@ -108,10 +120,15 @@ export const ToolCallGroup = memo(function ToolCallGroup({
             </span>
           )}
           {displayTime && (
-            <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
+            <span
+              data-testid="tool-call-group-time"
+              title={expanded ? t('tools.groupTotalTime') : undefined}
+              className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums"
+            >
               {displayTime}
             </span>
           )}
+          {runningCall && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
         </div>
       </button>
       {expanded && renderCall && (

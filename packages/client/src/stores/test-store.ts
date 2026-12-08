@@ -98,7 +98,30 @@ interface TestState extends TestData {
   setSelectedActionIndex: (index: number) => void;
   addFrameToHistory: (data: string, timestamp: number) => void;
   setStreaming: (streaming: boolean) => void;
+  /** Drop the frames kept for the scrubber (the test pane closed). */
+  clearFrameHistory: () => void;
   reset: () => void;
+}
+
+/**
+ * Most entries a run keeps in each of its streams (output lines, console,
+ * network, errors, actions). A long or chatty run would otherwise grow them
+ * for as long as the pane is open; past the cap the oldest entries go.
+ */
+export const MAX_RUN_ENTRIES = 5_000;
+
+/** `list` plus `item`, dropping the oldest entries past `MAX_RUN_ENTRIES`. */
+function appendRing<T>(list: readonly T[], item: T): T[] {
+  const next =
+    list.length >= MAX_RUN_ENTRIES ? list.slice(list.length - MAX_RUN_ENTRIES + 1) : [...list];
+  next.push(item);
+  return next;
+}
+
+/** An action index after `dropped` actions left the front of the list. */
+function shiftActionIndex(index: number, dropped: number): number {
+  if (index < 0 || dropped === 0) return index;
+  return index - dropped >= 0 ? index - dropped : -1;
 }
 
 function initialTestData(): TestData {
@@ -312,21 +335,22 @@ export const useTestStore = create<TestState>((set, get) => ({
 
   handleTestOutput: (data: WSTestOutputData) => {
     set((s) => ({
-      outputLines: [
-        ...s.outputLines,
-        { line: data.line, stream: data.stream, timestamp: Date.now() },
-      ],
+      outputLines: appendRing(s.outputLines, {
+        line: data.line,
+        stream: data.stream,
+        timestamp: Date.now(),
+      }),
     }));
   },
 
   handleTestConsole: (data: WSTestConsoleData) => {
-    set((s) => ({ consoleEntries: [...s.consoleEntries, data] }));
+    set((s) => ({ consoleEntries: appendRing(s.consoleEntries, data) }));
   },
 
   handleTestNetwork: (data: WSTestNetworkData) => {
     set((s) => {
       if (data.phase === 'request') {
-        return { networkEntries: [...s.networkEntries, data.entry] };
+        return { networkEntries: appendRing(s.networkEntries, data.entry) };
       }
       // Update the existing entry with response/completed/failure info
       return {
@@ -338,7 +362,7 @@ export const useTestStore = create<TestState>((set, get) => ({
   },
 
   handleTestError: (data: WSTestErrorData) => {
-    set((s) => ({ errorEntries: [...s.errorEntries, data] }));
+    set((s) => ({ errorEntries: appendRing(s.errorEntries, data) }));
   },
 
   handleTestAction: (data: WSTestActionData) => {
@@ -363,7 +387,13 @@ export const useTestStore = create<TestState>((set, get) => ({
         };
       }
       // stepBegin — append new action
-      return { actions: [...s.actions, data] };
+      const actions = appendRing(s.actions, data);
+      const dropped = s.actions.length + 1 - actions.length;
+      return {
+        actions,
+        hoveredActionIndex: shiftActionIndex(s.hoveredActionIndex, dropped),
+        selectedActionIndex: shiftActionIndex(s.selectedActionIndex, dropped),
+      };
     });
   },
 
@@ -378,6 +408,10 @@ export const useTestStore = create<TestState>((set, get) => ({
       return { frameHistory: next };
     });
   },
+
+  // The frame scrubber (BrowserPreview) reads the frames after a run ends, so
+  // they stay until the pane closes.
+  clearFrameHistory: () => set({ frameHistory: [] }),
 
   setStreaming: (streaming: boolean) => set({ isStreaming: streaming }),
 

@@ -9,7 +9,6 @@ import { isThreadListed, listedProjectIds } from '@/data/threads/read';
 import { createClientLogger } from '@/lib/client-logger';
 import { isGridRoute } from '@/lib/grid-route';
 
-import { useThreadActiveToolStore } from '../thread-active-tool-store';
 import { patchThreadRow } from '../thread-row-writes';
 import type { ThreadState } from '../thread-state';
 import { bufferWSEvent, getUrlThreadId } from '../thread-store-internals';
@@ -68,14 +67,26 @@ export function patchSidebarThread(threadId: string, updater: (thread: Thread) =
 }
 
 /**
+ * The first `length` characters of `text` as a string of their own.
+ *
+ * V8 may represent `text.slice()` as a "sliced string": a view that keeps the
+ * whole parent alive. A snippet stored on a long-lived thread row would then
+ * pin the full message (streamed messages arrive cumulatively, so that can be
+ * a large string per thread). Building the result from its characters makes
+ * V8 allocate a flat copy that does not reference the parent.
+ */
+export function detachedPrefix(text: string, length: number): string {
+  if (text.length <= length) return text;
+  return Array.from({ length }, (_, i) => text[i]).join('');
+}
+
+/**
  * Convenience wrapper around `patchSidebarThread` for the common case of
  * patching `lastAssistantMessage`. Slices content to 120 chars to match the
  * existing sidebar snippet truncation.
  */
 export function patchSidebarLastAssistant(threadId: string, content: string): void {
-  const snippet = content.slice(0, 120);
-  // The agent's text replaces the tool it was running as the row's snippet.
-  useThreadActiveToolStore.getState().clear(threadId);
+  const snippet = detachedPrefix(content, 120);
   patchSidebarThread(threadId, (t) =>
     t.lastAssistantMessage === snippet ? t : { ...t, lastAssistantMessage: snippet },
   );

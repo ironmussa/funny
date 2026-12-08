@@ -5,7 +5,6 @@ import { EmptyGridCell } from '@/components/live-columns/EmptyGridCell';
 import {
   GRID_COLS_KEY,
   GRID_ROWS_KEY,
-  MAX_GRID_COLS,
   MAX_GRID_ROWS,
 } from '@/components/live-columns/grid-constants';
 import {
@@ -30,6 +29,7 @@ import { useGridColumnsInScope } from '@/components/live-columns/use-grid-column
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
 import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-column';
+import { useGridScopeFirstThread } from '@/components/live-columns/use-grid-scope-first-thread';
 import {
   useGridNewThreadRegistration,
   useGridThreadBesideRegistration,
@@ -39,7 +39,6 @@ import {
 import { useGridThreadSearch } from '@/components/live-columns/use-grid-thread-search';
 import { useGridUrlSelection } from '@/components/live-columns/use-grid-url-selection';
 import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
-import { toast } from '@/components/ui/toast';
 import { useProjects } from '@/data/projects/hooks';
 import { isProjectListed } from '@/data/threads/read';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
@@ -73,7 +72,6 @@ function GridScopeEmpty({ visibleColumnCount }: { visibleColumnCount: number }) 
 }
 
 export function LiveColumnsView() {
-  const { t } = useTranslation();
   useMinuteTick();
   const projects = useProjects();
   const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
@@ -82,7 +80,7 @@ export function LiveColumnsView() {
   // and evict/refetch thread payloads).
   const [columnIds, setColumnIds] = useState<string[]>(() => {
     const saved = localStorage.getItem(GRID_COLS_KEY);
-    const initialCols = saved ? Math.min(Math.max(Number(saved), 1), MAX_GRID_COLS) : 2;
+    const initialCols = saved ? Math.max(Number(saved) || 1, 1) : 2;
     return createColumnIds(initialCols, allocColumnId);
   });
   const gridCols = columnIds.length;
@@ -221,10 +219,6 @@ export function LiveColumnsView() {
   // user types the prompt there, as in EmptyGridCell); no draft thread up front.
   const addColumn = useCallback(
     (pid: string) => {
-      if (gridCols >= MAX_GRID_COLS) {
-        toast.info(t('live.gridFull', 'Grid is full'));
-        return null;
-      }
       const insertIndex = gridCols;
       setGridCells((prev) => withInsertedColumn(prev, insertIndex, gridCols));
       setPendingProjectByCell((prev) => ({
@@ -236,7 +230,7 @@ export function LiveColumnsView() {
       log.info({ projectId: pid, cellIndex: insertIndex }, 'header preset project for new column');
       return insertIndex;
     },
-    [gridCols, insertColumnAt, t],
+    [gridCols, insertColumnAt],
   );
   useGridNewThreadRegistration({ gridCells, setGridCells, presetProjectInCell, addColumn });
 
@@ -255,7 +249,6 @@ export function LiveColumnsView() {
   );
   const openNewColumnPicker = useCallback(() => setPickerTarget({ kind: 'new-column' }), []);
   useGridNewColumnShortcut({
-    gridCols,
     gridCells,
     setGridCells,
     openNewColumnPicker,
@@ -273,7 +266,6 @@ export function LiveColumnsView() {
 
   const isDragging = useGridDragMonitor({
     gridCols,
-    t,
     setGridCells,
     setPendingProjectByCell,
     onInsertColumn: insertColumnAt,
@@ -286,6 +278,8 @@ export function LiveColumnsView() {
     pendingProjectByCell,
     gridRows,
   );
+  // A scope that hides every column opens its first thread in a new column.
+  useGridScopeFirstThread(visibleColumns.length, threadSearch.onSelect);
 
   const gridContainerRef = useGridRevealColumn(columnIds, gridCells, gridSelectedThreadId);
 
@@ -305,11 +299,7 @@ export function LiveColumnsView() {
         className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden"
       >
         <div className="flex h-full">
-          <GridColumnInsertDropTarget
-            insertIndex={0}
-            isDragging={isDragging}
-            disabled={gridCols >= MAX_GRID_COLS}
-          />
+          <GridColumnInsertDropTarget insertIndex={0} isDragging={isDragging} />
           <GridScopeEmpty visibleColumnCount={visibleColumns.length} />
           {visibleColumns.flatMap(({ colId, c }) => [
             <div
@@ -363,7 +353,6 @@ export function LiveColumnsView() {
               insertIndex={c + 1}
               isDragging={isDragging}
               divider={c < columnIds.length - 1}
-              disabled={gridCols >= MAX_GRID_COLS}
             />,
           ])}
         </div>

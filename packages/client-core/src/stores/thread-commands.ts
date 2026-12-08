@@ -1,18 +1,35 @@
-import type { Message, PermissionDecision } from '@funny/shared';
+import type {
+  AgentModel,
+  AgentProvider,
+  EffortLevel,
+  Message,
+  PermissionDecision,
+  PermissionMode,
+} from '@funny/shared';
 
 import type { PortableMessage, ThreadWorkspaceState } from './thread-workspace';
 import type { StoreApi } from './vanilla-store';
+
+/** The agent settings a follow-up asks for (the composer's model and mode). Absent: the thread's own. */
+export interface PromptAgentSettings {
+  provider?: AgentProvider;
+  model?: AgentModel;
+  permissionMode?: PermissionMode;
+  effort?: EffortLevel;
+}
 
 export interface PromptSubmission {
   threadId: string;
   content: string;
   optimisticMessage: PortableMessage;
+  agent?: PromptAgentSettings;
 }
 
 export interface ResumeSubmission {
   threadId: string;
   runId: string;
   content: string;
+  agent?: PromptAgentSettings;
 }
 
 export interface PermissionResponse {

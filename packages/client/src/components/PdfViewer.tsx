@@ -1,4 +1,4 @@
-import { Download, Minus, Plus } from 'lucide-react';
+import { Download, Maximize2, Minimize2, Minus, Plus } from 'lucide-react';
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -15,6 +15,7 @@ import { MediaLoadError } from '@/components/MediaLoadError';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { LoadingState } from '@/components/ui/loading-state';
 import { createClientLogger } from '@/lib/client-logger';
+import { cn } from '@/lib/utils';
 
 /**
  * funny's own PDF viewer: pdf.js draws each page on a canvas inside the app,
@@ -111,6 +112,32 @@ function useNearViewport(ref: RefObject<HTMLElement | null>, root: RefObject<HTM
   return near;
 }
 
+/**
+ * Browser full screen for the element: whether it is the full-screen element
+ * now, and a toggle. Escape (handled by the browser) leaves it too.
+ */
+function useFullscreen(ref: RefObject<HTMLElement | null>) {
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === ref.current);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, [ref]);
+  const toggle = () => {
+    const el = ref.current;
+    if (!el) return;
+    const request =
+      document.fullscreenElement === el ? document.exitFullscreen() : el.requestFullscreen();
+    request.catch((cause: unknown) => {
+      log.warn('PDF full screen toggle failed', {
+        error: cause instanceof Error ? cause.message : String(cause),
+      });
+    });
+  };
+  const supported = typeof document !== 'undefined' && document.fullscreenEnabled !== false;
+  return { fullscreen, toggle, supported };
+}
+
 function PdfPage({
   doc,
   pageNumber,
@@ -179,7 +206,9 @@ function PdfPage({
 export default function PdfViewer({ src, name }: { src: string; name?: string }) {
   const { t } = useTranslation();
   const { doc, error, loading } = usePdfDocument(src);
+  const rootRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { fullscreen, toggle: toggleFullscreen, supported: canFullscreen } = useFullscreen(rootRef);
   const containerWidth = useElementWidth(scrollRef);
   const [zoomIndex, setZoomIndex] = useState(DEFAULT_ZOOM_INDEX);
   const zoom = ZOOM_STEPS[zoomIndex];
@@ -188,7 +217,11 @@ export default function PdfViewer({ src, name }: { src: string; name?: string })
   if (error) return <MediaLoadError probeUrl={src} path={name} fill />;
 
   return (
-    <div data-testid="media-preview-pdf" className="flex h-[70vh] flex-col">
+    <div
+      ref={rootRef}
+      data-testid="media-preview-pdf"
+      className={cn('flex flex-col', fullscreen ? 'bg-background h-screen w-screen' : 'h-[70vh]')}
+    >
       <div className="flex items-center gap-1 border-b px-2 py-1">
         <span className="text-muted-foreground text-xs" data-testid="pdf-viewer-page-count">
           {doc
@@ -231,6 +264,22 @@ export default function PdfViewer({ src, name }: { src: string; name?: string })
           >
             <Download className="icon-xs" />
           </a>
+          {canFullscreen && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={toggleFullscreen}
+              aria-label={
+                fullscreen
+                  ? t('mediaPreview.exitFullscreen', 'Exit full screen')
+                  : t('mediaPreview.fullscreen', 'Full screen')
+              }
+              aria-pressed={fullscreen}
+              data-testid="pdf-viewer-fullscreen"
+            >
+              {fullscreen ? <Minimize2 className="icon-xs" /> : <Maximize2 className="icon-xs" />}
+            </Button>
+          )}
         </div>
       </div>
       <div ref={scrollRef} className="bg-muted/30 min-h-0 flex-1 overflow-auto">

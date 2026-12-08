@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, mock, test } from 'bun:test';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 
-import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-constants';
+import {
+  GRID_COLS_KEY,
+  GRID_ROWS_KEY,
+  MAX_GRID_COLS,
+} from '@/components/live-columns/grid-constants';
 import {
   newThreadInGrid,
   openThreadInNewGridColumn,
@@ -178,6 +182,27 @@ describe('LiveColumnsView', () => {
       screen.getByTestId('mock-thread-column-t2'),
     );
     expect(useUIStore.getState().gridSelectedThreadId).toBe('t2');
+  });
+
+  test('a grid at the picker largest size still takes a new thread in another column', () => {
+    localStorage.setItem(GRID_COLS_KEY, String(MAX_GRID_COLS));
+    localStorage.setItem(GRID_ROWS_KEY, '1');
+
+    renderWithProviders(<LiveColumnsView />);
+
+    let result = { shown: false } as ReturnType<typeof newThreadInGrid>;
+    act(() => {
+      result = newThreadInGrid('p1');
+    });
+    expect(result).toEqual({ shown: true, cellIndex: MAX_GRID_COLS });
+    expect(screen.getByTestId(`mock-empty-cell-${MAX_GRID_COLS}`).dataset.project).toBe('p1');
+
+    act(() => {
+      openThreadInNewGridColumn('t2');
+    });
+    expect(screen.getByTestId(`grid-col-${MAX_GRID_COLS + 1}`)).toContainElement(
+      screen.getByTestId('mock-thread-column-t2'),
+    );
   });
 
   test('with no thread selected, a project picked in the command palette composes in a new column', () => {

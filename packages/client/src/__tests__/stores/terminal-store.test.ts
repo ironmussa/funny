@@ -2,7 +2,13 @@ import { describe, test, expect, beforeEach, vi } from 'bun:test';
 
 import { waitFor } from '@funny/test-kit';
 
-import { appendCapped, MAX_COMMAND_OUTPUT_CHARS, useTerminalStore } from '@/stores/terminal-store';
+import {
+  appendCapped,
+  MAX_COMMAND_OUTPUT_CHARS,
+  MAX_PENDING_PTY_SIZE,
+  pendingPtySizeForTest,
+  useTerminalStore,
+} from '@/stores/terminal-store';
 import type { TerminalTab } from '@/stores/terminal-store';
 
 function makeTab(overrides: Partial<TerminalTab> = {}): TerminalTab {
@@ -392,6 +398,29 @@ describe('useTerminalStore', () => {
       useTerminalStore.getState().emitPtyData('pty-1', 'to-cb2');
       expect(cb2).toHaveBeenCalledWith('to-cb2');
       expect(cb1).toHaveBeenCalledTimes(1); // cb1 not called again
+    });
+
+    // Regression: a PTY whose xterm never mounted buffered all its output.
+    test('caps the output buffered for an unmounted PTY, dropping the oldest chunks', async () => {
+      const id = 'pty-capped';
+      const chunk = 'x'.repeat(64 * 1024);
+      for (let i = 0; i < 5; i++) useTerminalStore.getState().emitPtyData(id, chunk);
+      useTerminalStore.getState().emitPtyData(id, new Uint8Array(1024));
+      expect(pendingPtySizeForTest(id)).toBeLessThanOrEqual(MAX_PENDING_PTY_SIZE);
+
+      const callback = vi.fn();
+      useTerminalStore.getState().registerPtyCallback(id, callback);
+      await waitFor(() => expect(callback).toHaveBeenCalled());
+      // Three 64 KiB strings plus the 1 KiB frame fit under 256 KiB.
+      expect(callback).toHaveBeenCalledTimes(4);
+      expect(callback.mock.calls.at(-1)?.[0]).toBeInstanceOf(Uint8Array);
+    });
+
+    test('drops the buffered output when the PTY exits or its tab closes', () => {
+      useTerminalStore.getState().emitPtyData('pty-gone', 'late output');
+      expect(pendingPtySizeForTest('pty-gone')).toBeGreaterThan(0);
+      useTerminalStore.getState().removeTab('pty-gone');
+      expect(pendingPtySizeForTest('pty-gone')).toBe(0);
     });
 
     test('buffers pty data until a callback is registered', async () => {

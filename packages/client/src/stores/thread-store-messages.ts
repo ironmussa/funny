@@ -64,6 +64,80 @@ export function mergeMessagesById(local: LocalMessage[], fresh: LocalMessage[]):
   return [...before, ...fresh, ...after];
 }
 
+/**
+ * Most messages a loaded thread payload keeps (three pages). Paging and live
+ * appends extend the window at one end; past the cap the OTHER end is dropped
+ * (with the tool calls nested in its messages) and flagged as loadable again
+ * (`hasMore` / `hasMoreAfter`), so a long read does not keep every page.
+ */
+export const MAX_LOADED_MESSAGES = 600;
+
+type WindowFields = Pick<
+  ThreadWithMessages,
+  'messages' | 'hasMore' | 'hasMoreAfter' | 'windowStart' | 'leadingUserMessage'
+>;
+
+/**
+ * Drop the oldest messages beyond `cap` after the window grew at its newest
+ * end. The dropped range becomes loadable again (`hasMore`), `windowStart`
+ * moves past it, and the last user message it held becomes the leading user
+ * message, so a window that now starts mid-turn still shows its prompt.
+ * Returns the fields unchanged when the window fits.
+ */
+export function trimWindowHead(
+  t: Pick<WindowFields, 'hasMore' | 'windowStart' | 'leadingUserMessage'>,
+  messages: LocalMessage[],
+  cap: number = MAX_LOADED_MESSAGES,
+): Pick<WindowFields, 'messages' | 'hasMore' | 'windowStart' | 'leadingUserMessage'> {
+  const dropped = messages.length - cap;
+  if (dropped <= 0) {
+    return {
+      messages,
+      hasMore: t.hasMore,
+      windowStart: t.windowStart,
+      leadingUserMessage: t.leadingUserMessage,
+    };
+  }
+  let leadingUserMessage = t.leadingUserMessage;
+  for (let i = dropped - 1; i >= 0; i--) {
+    if (messages[i].role === 'user') {
+      leadingUserMessage = messages[i];
+      break;
+    }
+  }
+  return {
+    messages: messages.slice(dropped),
+    hasMore: true,
+    windowStart: (t.windowStart ?? 0) + dropped,
+    leadingUserMessage,
+  };
+}
+
+/**
+ * Drop the newest messages beyond `cap` after the window grew at its oldest
+ * end (an older page). The dropped range becomes loadable again
+ * (`hasMoreAfter`); `windowStart` is unaffected.
+ */
+export function trimWindowTail(
+  t: Pick<WindowFields, 'hasMoreAfter'>,
+  messages: LocalMessage[],
+  cap: number = MAX_LOADED_MESSAGES,
+): Pick<WindowFields, 'messages' | 'hasMoreAfter'> {
+  if (messages.length <= cap) return { messages, hasMoreAfter: t.hasMoreAfter };
+  return { messages: messages.slice(0, cap), hasMoreAfter: true };
+}
+
+/**
+ * Append live messages (WebSocket, local echoes) to the newest end of a loaded
+ * window, trimming its oldest end past the cap.
+ */
+export function appendLiveMessages(
+  t: ThreadWithMessages,
+  appended: LocalMessage[],
+): Pick<WindowFields, 'messages' | 'hasMore' | 'windowStart' | 'leadingUserMessage'> {
+  return trimWindowHead(t, [...t.messages, ...appended]);
+}
+
 /** Prepend an older page, dropping ids already loaded (overlapping timestamps).
  *  Returns the merged messages, how many were new, and the leading user
  *  message to keep (cleared when it is now part of the loaded window). */

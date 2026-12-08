@@ -28,6 +28,7 @@ import {
 import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolValue } from './ToolValue';
+import { TruncatedOutputNotice } from './truncated-output';
 
 interface Props {
   mcp: McpToolName;
@@ -424,6 +425,7 @@ function McpOutputSection({
       ) : (
         <ToolValue value={raw ? prettyJson(output) : output} />
       )}
+      <TruncatedOutputNotice />
     </Section>
   );
 }

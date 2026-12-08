@@ -68,30 +68,62 @@ export function cleanupThreadActor(threadId: string): void {
 // running, its waiter resolves (and replays the buffered WS events), and the
 // next `loadThreadData` refetches instead of serving the stale snapshot.
 
-const DATA_ACTOR_LIMIT = 8;
-const dataActors = new Map<string, ReturnType<typeof createActor<typeof threadDataMachine>>>();
+//
+// Each actor holds a full fetched snapshot until it is landed into the thread
+// store (`releaseThreadData`), so the registry is small and evicts the least
+// recently used actor. Hover prefetches fill it; one that is never opened keeps
+// its snapshot until it is evicted.
+
+export const DATA_ACTOR_LIMIT = 4;
+type DataActor = ReturnType<typeof createActor<typeof threadDataMachine>>;
+/** Insertion order is recency order: `getDataActor` re-inserts on every access. */
+const dataActors = new Map<string, DataActor>();
+
+/**
+ * Stop the least recently used actor that is not fetching (a fetching one has
+ * a `loadThreadData` waiting on it). When every actor is fetching the registry
+ * briefly exceeds the limit instead.
+ */
+function evictLeastRecentlyUsed(): void {
+  for (const [id, actor] of dataActors) {
+    if (actor.getSnapshot().matches('fetching')) continue;
+    actor.stop();
+    dataActors.delete(id);
+    return;
+  }
+}
 
 function getDataActor(threadId: string) {
   let actor = dataActors.get(threadId);
-  if (!actor) {
-    if (dataActors.size >= DATA_ACTOR_LIMIT) {
-      const oldestId = dataActors.keys().next().value;
-      if (oldestId) {
-        const oldest = dataActors.get(oldestId);
-        oldest?.stop();
-        dataActors.delete(oldestId);
-      }
-    }
-    actor = createActor(threadDataMachine, { input: { threadId } });
-    actor.start();
+  if (actor) {
+    // Touch: move to the most recent end.
+    dataActors.delete(threadId);
     dataActors.set(threadId, actor);
+    return actor;
   }
+  if (dataActors.size >= DATA_ACTOR_LIMIT) evictLeastRecentlyUsed();
+  actor = createActor(threadDataMachine, { input: { threadId } });
+  actor.start();
+  dataActors.set(threadId, actor);
   return actor;
 }
 
 /** Kick off a background prefetch (no-op if already fetching/loaded). */
 export function prefetchThreadData(threadId: string): void {
   getDataActor(threadId).send({ type: 'PREFETCH' });
+}
+
+/**
+ * Drop the actor's snapshot once it has been landed into the thread store,
+ * which then owns the payload. The next load of the thread fetches again.
+ */
+export function releaseThreadData(threadId: string): void {
+  dataActors.get(threadId)?.send({ type: 'RELEASE' });
+}
+
+/** Ids of the live data actors, least recently used first (tests). */
+export function dataActorIdsForTest(): string[] {
+  return [...dataActors.keys()];
 }
 
 /** Mark a thread's cached data as stale; next load will refetch. */

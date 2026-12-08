@@ -46,6 +46,20 @@ export const recapUnavailableQuery = {
   enabled: false,
 };
 
+/**
+ * Drop the thread's recaps for older newest messages once a newer one is asked
+ * for: they are kept forever (`gcTime: Infinity`) and would otherwise pile up
+ * one per message for every thread opened in the session. A recap a component
+ * still reads is kept.
+ */
+function dropOlderRecaps(layer: DataLayer, threadId: string, newestMessageId: string): void {
+  if (layer.disposed) return;
+  layer.queryClient.removeQueries({
+    queryKey: ['thread-recap', threadId],
+    predicate: (query) => query.queryKey[2] !== newestMessageId && query.getObserversCount() === 0,
+  });
+}
+
 export function threadRecapQuery(
   threadId: string,
   body: ThreadRecapRequest,
@@ -55,6 +69,7 @@ export function threadRecapQuery(
   return {
     queryKey: threadRecapKey(threadId, body.newestMessageId),
     queryFn: async (): Promise<string | null> => {
+      dropOlderRecaps(layer, threadId, body.newestMessageId);
       try {
         const { recap } = await unwrapResult(threadRecapApi.generate(threadId, body));
         metric('thread.recap.received', 1, { attributes: { empty: String(recap === null) } });

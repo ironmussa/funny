@@ -1,10 +1,12 @@
 /** `agent:init`, `agent:message`, `agent:tool_call` and `agent:tool_output`. */
 
 import type { MessageRole } from '@funny/shared';
+import { truncateToolOutput } from '@funny/shared/tool-output';
 
-import { parseToolInput, useThreadActiveToolStore } from '../thread-active-tool-store';
+import { noteSkippedLiveMessage } from '../thread-live-skips';
 import { invalidateThreadData } from '../thread-machine-bridge';
 import * as mutations from '../thread-mutations';
+import { appendLiveMessages } from '../thread-store-messages';
 import type { AgentInitInfo } from '../thread-types';
 import { takeDequeuedUserMessages } from './dequeued-messages';
 import {
@@ -51,6 +53,24 @@ interface WSMessageData {
   author?: string;
   /** Set when the message is dated earlier than now (a sandbox retry's initial prompt). */
   timestamp?: string;
+}
+
+/**
+ * True when a live user message is the persisted copy of the optimistic bubble
+ * at the window's tail, which it replaces in place.
+ *
+ * Any other new message is not applied while the loaded window ends before the
+ * thread's newest messages (`hasMoreAfter`: the user paged back and the newest
+ * end was dropped, or the thread opened at an older position). It belongs past
+ * the unloaded range, and appended here it would leave a gap that paging
+ * (whose cursor is the newest loaded message) never fills: loading newer pages
+ * fetches it from the server instead.
+ */
+function isOptimisticEcho(
+  t: { messages: Parameters<typeof findTailUserMessageWithContent>[0] },
+  data: WSMessageData,
+): boolean {
+  return data.role === 'user' && findTailUserMessageWithContent(t.messages, data.content) >= 0;
 }
 
 export function handleWSMessage(get: Get, set: Set, threadId: string, data: WSMessageData): void {
@@ -109,6 +129,11 @@ export function handleWSMessage(get: Get, set: Set, threadId: string, data: WSMe
         }
       }
 
+      if (t.hasMoreAfter && !isOptimisticEcho(t, data)) {
+        noteSkippedLiveMessage(threadId);
+        return t;
+      }
+
       // If there's a buffered dequeued user message AND the current event is
       // an assistant message, prepend the user message so it appears in the
       // correct position. Skip injection when:
@@ -147,7 +172,7 @@ export function handleWSMessage(get: Get, set: Set, threadId: string, data: WSMe
       return {
         ...t,
         lastUserMessage,
-        messages: [...t.messages, ...extraMessages, newMsg],
+        ...appendLiveMessages(t, [...extraMessages, newMsg]),
       };
     }),
   );
@@ -174,11 +199,6 @@ export function handleWSToolCall(
   },
 ): void {
   const state = get();
-
-  // Sidebar snippet: what the agent is doing right now.
-  useThreadActiveToolStore
-    .getState()
-    .setActive(threadId, { name: data.name, input: parseToolInput(data) });
 
   // Drop the cached snapshot so the next selectThread() refetches and includes
   // this tool call. Runs unconditionally so the active thread's cache stays in
@@ -208,6 +228,12 @@ export function handleWSToolCall(
         return t;
       }
 
+      // A tool call of a message outside the loaded window: see `isOptimisticEcho`.
+      if (t.hasMoreAfter && !t.messages.some((m) => m.id === data.messageId)) {
+        noteSkippedLiveMessage(threadId);
+        return t;
+      }
+
       // A queued follow-up often starts its turn with a tool call. Inject the
       // buffered dequeued user card now — before this tool call's message — so
       // it doesn't stay invisible until the first assistant text lands. Placed
@@ -232,8 +258,7 @@ export function handleWSToolCall(
       return {
         ...t,
         ...userPatch,
-        messages: [
-          ...t.messages,
+        ...appendLiveMessages(t, [
           ...extra,
           {
             id: data.messageId || crypto.randomUUID(),
@@ -243,7 +268,7 @@ export function handleWSToolCall(
             timestamp: new Date().toISOString(),
             toolCalls: [tcEntry],
           },
-        ],
+        ]),
       };
     }),
   );
@@ -278,7 +303,8 @@ export function handleWSToolOutput(
         if (tcIdx < 0) continue;
         const messages = t.messages.slice();
         const updatedTCs = [...msg.toolCalls];
-        updatedTCs[tcIdx] = { ...updatedTCs[tcIdx], output: data.output };
+        // A long output is kept as a head and a tail, as thread pages hold it.
+        updatedTCs[tcIdx] = { ...updatedTCs[tcIdx], ...truncateToolOutput(data.output) };
         messages[i] = { ...msg, toolCalls: updatedTCs };
         return { ...t, messages };
       }

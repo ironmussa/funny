@@ -5,6 +5,7 @@ import type {
   ThreadStatus,
   ToolCall,
 } from '@funny/shared';
+import { truncateToolOutput } from '@funny/shared/tool-output';
 
 import { createStore, type StoreApi } from './vanilla-store';
 
@@ -294,9 +295,13 @@ export function createThreadWorkspaceStore(): StoreApi<ThreadWorkspaceState> {
         withThread(state, threadId, (data) => {
           const current = data.toolCallsById[toolCallId];
           if (!current) return data;
+          // A long output is kept as a head and a tail, as thread pages hold it.
           return {
             ...data,
-            toolCallsById: { ...data.toolCallsById, [toolCallId]: { ...current, output } },
+            toolCallsById: {
+              ...data.toolCallsById,
+              [toolCallId]: { ...current, ...truncateToolOutput(output) },
+            },
           };
         }),
       );

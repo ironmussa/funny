@@ -18,6 +18,7 @@ import {
 } from '@/benchmarks/browser-benchmark-adapter';
 import { FrozenMessageList } from '@/components/thread/FrozenMessageList';
 import { MemoizedMessageList } from '@/components/thread/MemoizedMessageList';
+import { OffscreenRowSkippingContext } from '@/components/thread/offscreen-row-skipping-context';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ThreadProvider } from '@/stores/thread-context';
 
@@ -37,6 +38,8 @@ export interface ThreadViewerProfile {
   handleCommand: (command: BenchmarkCommand) => Promise<BenchmarkEvent[]>;
   scrollSweep: () => Promise<{ meanMs: number; p95Ms: number; maxMs: number; samples: number }>;
   switchThread: () => Promise<number>;
+  /** Loads `count` older messages before the loaded window (`?window=N`), as a page of history does. */
+  prependOlder: (count: number) => void;
 }
 
 declare global {
@@ -83,8 +86,21 @@ function delay(durationMs: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, durationMs));
 }
 
+/** `?window=N`: the page opens on the last N messages; the rest load with `prependOlder`. */
+function getInitialWindow(): number | null {
+  const value = Number(new URLSearchParams(window.location.search).get('window'));
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+/** `?grid=1`: the list as a grid column renders it, with no row skipped offscreen. */
+const SKIPS_OFFSCREEN_ROWS = new URLSearchParams(window.location.search).get('grid') !== '1';
+
 function ThreadViewerFixture() {
   const viewer = getViewer();
+  const [hiddenOlder, setHiddenOlder] = useState(() => {
+    const initial = getInitialWindow();
+    return initial === null ? 0 : Math.max(0, FIXTURES.a.messages.length - initial);
+  });
   const [fixtureKey, setFixtureKey] = useState<'a' | 'b'>('a');
   const fixtureKeyRef = useRef<'a' | 'b'>('a');
   const [streamRevision, setStreamRevision] = useState(0);
@@ -94,13 +110,14 @@ function ThreadViewerFixture() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const fixture = FIXTURES[fixtureKey];
   const renderedMessages = useMemo(() => {
-    if (streamRevision === 0) return fixture.messages;
-    return fixture.messages.map((message, index) =>
-      index === fixture.messages.length - 1
+    const loaded = hiddenOlder > 0 ? fixture.messages.slice(hiddenOlder) : fixture.messages;
+    if (streamRevision === 0) return loaded;
+    return loaded.map((message, index) =>
+      index === loaded.length - 1
         ? { ...message, content: `${message.content}\n\nstream revision ${streamRevision}` }
         : message,
     );
-  }, [fixture, streamRevision]);
+  }, [fixture, streamRevision, hiddenOlder]);
   const commonProps = useMemo(
     () => ({
       messages: renderedMessages,
@@ -259,6 +276,7 @@ function ThreadViewerFixture() {
           };
         },
         switchThread: switchOnce,
+        prependOlder: (count) => setHiddenOlder((hidden) => Math.max(0, hidden - count)),
       };
       window.funnyThreadProfile = profile;
       requiredElement('profile-status').textContent =
@@ -283,7 +301,9 @@ function ThreadViewerFixture() {
 
   const list =
     viewer === 'frozen' ? (
-      <FrozenMessageList {...commonProps} />
+      <OffscreenRowSkippingContext.Provider value={SKIPS_OFFSCREEN_ROWS}>
+        <FrozenMessageList {...commonProps} />
+      </OffscreenRowSkippingContext.Provider>
     ) : (
       <MemoizedMessageList {...commonProps} />
     );

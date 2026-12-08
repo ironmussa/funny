@@ -101,7 +101,7 @@ function estimateAssistantMessageHeight(
 ): number {
   const content = item.msg.content?.trim();
   if (content && containerWidth > 100 && isPretextReady() && fonts) {
-    const analysis = analyzeMarkdown(content);
+    const analysis = analyzeMarkdown(content, item.msg.id);
     const prepared = getCachedPrepared(analysis.plainText, fonts.proseFont);
     if (prepared) {
       // Effective text width: container minus avatar(32) + gap(8) + copyBtn(32) + gap(8) + padding(32)

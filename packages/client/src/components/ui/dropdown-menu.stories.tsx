@@ -1,4 +1,3 @@
-import { SiGithub } from '@icons-pack/react-simple-icons';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   Cloud,
@@ -27,6 +26,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { SiGithub } from '@/lib/brand-icons';
 
 const meta = {
   title: 'UI/DropdownMenu',

@@ -16,7 +16,6 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useTerminalStore } from '@/stores/terminal-store';
-import { useThreadActiveToolStore } from '@/stores/thread-active-tool-store';
 
 import { buildJob, buildWatcher } from '../../helpers/builders-lib';
 import { mockT } from '../../helpers/mock-i18n';
@@ -44,22 +43,41 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
 }
 
 describe('ThreadItem', () => {
-  test('shows a pending scratch thread as launching instead of ready to launch', () => {
-    renderWithProviders(
-      <ThreadItem thread={makeThread()} projectPath="" isSelected={false} onSelect={vi.fn()} />,
-    );
+  test('a pending or running thread shows neither launching nor ready to launch', () => {
+    for (const status of ['pending', 'setting_up', 'running'] as const) {
+      const { unmount } = renderWithProviders(
+        <ThreadItem
+          thread={makeThread({ status })}
+          projectPath=""
+          isSelected={false}
+          onSelect={vi.fn()}
+        />,
+      );
 
-    expect(screen.getByTestId('thread-item-scratch-1')).toHaveTextContent('Launching...');
-    expect(screen.queryByText('Ready to Launch')).not.toBeInTheDocument();
+      const row = screen.getByTestId('thread-item-scratch-1');
+      expect(row).not.toHaveTextContent('Launching...');
+      expect(row).not.toHaveTextContent('Ready to Launch');
+      unmount();
+    }
   });
 
-  test('shows the tool a running thread is executing instead of launching', () => {
-    useThreadActiveToolStore
-      .getState()
-      .setActive('scratch-1', { name: 'Bash', input: { command: 'grep -rn sandbox packages' } });
+  test('a thread row does not show the agent’s last message', () => {
     renderWithProviders(
       <ThreadItem
-        thread={makeThread({ status: 'running' })}
+        thread={makeThread({ status: 'completed', lastAssistantMessage: 'Reading the logs' })}
+        projectPath=""
+        isSelected={false}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('thread-item-scratch-1')).not.toHaveTextContent('Reading the logs');
+  });
+
+  test('a running thread the agent already answered in is not shown as launching', () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ status: 'running', lastAssistantMessage: 'Reading the logs' })}
         projectPath=""
         isSelected={false}
         onSelect={vi.fn()}
@@ -67,9 +85,25 @@ describe('ThreadItem', () => {
     );
 
     const row = screen.getByTestId('thread-item-scratch-1');
-    expect(row).toHaveTextContent('grep -rn sandbox packages');
     expect(row).not.toHaveTextContent('Launching...');
-    act(() => useThreadActiveToolStore.getState().clear('scratch-1'));
+    expect(row).not.toHaveTextContent('Reading the logs');
+  });
+
+  test('a content match still shows while searching', () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ status: 'completed', lastAssistantMessage: 'Reading the logs' })}
+        projectPath=""
+        isSelected={false}
+        onSelect={vi.fn()}
+        search="token"
+        contentSnippet="refresh the token first"
+      />,
+    );
+
+    expect(screen.getByTestId('thread-item-scratch-1')).toHaveTextContent(
+      'refresh the token first',
+    );
   });
 
   test('Alt+click opens the thread in a new grid column when the grid is shown', () => {

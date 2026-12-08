@@ -1,4 +1,5 @@
 import type { DomainError } from '@funny/shared/errors';
+import type { QueryClient } from '@tanstack/query-core';
 import { ResultAsync } from 'neverthrow';
 
 import { systemApi } from '@/lib/api/system';
@@ -43,13 +44,44 @@ export function fetchProgressFile(
   );
 }
 
-/** Keeps the content of a finished run's file for the rest of the session. */
+/**
+ * How many finished files a session keeps. A long session reads hundreds of
+ * runs; past this the least recently used file is dropped, and a card that
+ * mounts for it later reads it from the runner again.
+ */
+export const MAX_FINISHED_PROGRESS_FILES = 200;
+
+/** Paths of the kept finished files per query client, least recently used first. */
+const finishedPaths = new WeakMap<QueryClient, Set<string>>();
+
+/** Mark a kept finished file as used now. */
+export function touchFinishedProgress(path: string, client: QueryClient): void {
+  const paths = finishedPaths.get(client);
+  if (!paths?.delete(path)) return;
+  paths.add(path);
+}
+
+/** Keeps the content of a finished run's file (see `MAX_FINISHED_PROGRESS_FILES`). */
 export function rememberFinishedProgress(
   path: string,
   content: string,
   layer: DataLayer = getDataLayer(),
 ): void {
+  const client = layer.queryClient;
   // No reader observes this key, so the default expiry would drop it.
-  layer.queryClient.setQueryDefaults([FINISHED_KEY], { gcTime: Infinity, staleTime: Infinity });
-  layer.queryClient.setQueryData<string>(finishedProgressKey(path), content);
+  client.setQueryDefaults([FINISHED_KEY], { gcTime: Infinity, staleTime: Infinity });
+  client.setQueryData<string>(finishedProgressKey(path), content);
+
+  let paths = finishedPaths.get(client);
+  if (!paths) {
+    paths = new Set();
+    finishedPaths.set(client, paths);
+  }
+  paths.delete(path);
+  paths.add(path);
+  for (const oldest of paths) {
+    if (paths.size <= MAX_FINISHED_PROGRESS_FILES) break;
+    paths.delete(oldest);
+    client.removeQueries({ queryKey: finishedProgressKey(oldest), exact: true });
+  }
 }

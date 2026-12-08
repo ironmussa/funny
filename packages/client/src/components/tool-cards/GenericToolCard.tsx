@@ -16,6 +16,7 @@ import { parseMcpResult } from './mcp-tool';
 import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
 import { ToolValue } from './ToolValue';
+import { TruncatedOutputNotice } from './truncated-output';
 
 function isString(value: unknown): value is string {
   return typeof value === 'string';
@@ -200,6 +201,7 @@ export function GenericToolCard({
                       <ToolValue value={output} />
                     </div>
                   )}
+                  <TruncatedOutputNotice />
                 </div>
               )}
               {onRespond && !output && (

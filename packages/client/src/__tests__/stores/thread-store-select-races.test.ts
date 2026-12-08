@@ -40,6 +40,7 @@ mock.module('@/stores/thread-machine-bridge', () => ({
   isThreadDataPrefetched: vi.fn().mockReturnValue(false),
   prefetchThreadData: vi.fn(),
   invalidateThreadData: vi.fn(),
+  releaseThreadData: vi.fn(),
 }));
 
 mock.module('@/stores/store-bridge', () => ({

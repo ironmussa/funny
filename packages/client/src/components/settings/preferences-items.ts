@@ -1,4 +1,3 @@
-import { SiGithub } from '@icons-pack/react-simple-icons';
 import {
   Bot,
   Boxes,
@@ -16,6 +15,8 @@ import {
   Users,
   UsersRound,
 } from 'lucide-react';
+
+import { SiGithub } from '@/lib/brand-icons';
 
 export type GeneralPage =
   | 'general'

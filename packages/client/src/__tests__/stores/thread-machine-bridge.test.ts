@@ -27,6 +27,9 @@ const {
   isThreadDataPrefetched,
   cleanupThreadActor,
   transitionThreadStatus,
+  releaseThreadData,
+  dataActorIdsForTest,
+  DATA_ACTOR_LIMIT,
 } = await import('@/stores/thread-machine-bridge');
 
 function fakeThreadWindow(
@@ -257,6 +260,72 @@ describe('thread-machine-bridge — data actors', () => {
 
     test('cleanup on unknown thread is a no-op', () => {
       expect(() => cleanupThreadActor(uniqueId('cleanup-missing'))).not.toThrow();
+    });
+  });
+
+  describe('memory bounds', () => {
+    test('releaseThreadData drops the landed snapshot, so the next load fetches', async () => {
+      const id = uniqueId('release');
+      mockOk(id);
+      await loadThreadData(id);
+      expect(isThreadDataPrefetched(id)).toBe(true);
+
+      releaseThreadData(id);
+      expect(isThreadDataPrefetched(id)).toBe(false);
+
+      mockOk(id);
+      await loadThreadData(id);
+      expect(mockGetThread).toHaveBeenCalledTimes(2);
+      cleanupThreadActor(id);
+    });
+
+    test('evicts the least recently used actor, not the oldest inserted', async () => {
+      for (const id of dataActorIdsForTest()) cleanupThreadActor(id);
+      const ids = Array.from({ length: DATA_ACTOR_LIMIT }, () => uniqueId('lru'));
+      for (const id of ids) {
+        mockOk(id);
+        await loadThreadData(id);
+      }
+      // Touch the oldest: it becomes the most recently used.
+      await loadThreadData(ids[0]);
+
+      const extra = uniqueId('lru-extra');
+      mockOk(extra);
+      await loadThreadData(extra);
+
+      const live = dataActorIdsForTest();
+      expect(live).toHaveLength(DATA_ACTOR_LIMIT);
+      expect(live).toContain(ids[0]);
+      expect(live).not.toContain(ids[1]);
+      expect(isThreadDataPrefetched(ids[0])).toBe(true);
+      for (const id of live) cleanupThreadActor(id);
+    });
+
+    test('never evicts an actor whose fetch is in flight', async () => {
+      for (const id of dataActorIdsForTest()) cleanupThreadActor(id);
+      const pending = uniqueId('lru-pending');
+      let resolveFetch: (v: ThreadWithMessages) => void = () => {};
+      mockGetThread.mockReturnValueOnce(
+        ResultAsync.fromPromise(
+          new Promise<ThreadWithMessages>((res) => {
+            resolveFetch = res;
+          }),
+          (e) => e,
+        ),
+      );
+      mockGetThreadEvents.mockReturnValueOnce(okAsync({ events: [] }));
+      const load = loadThreadData(pending);
+
+      for (let i = 0; i < DATA_ACTOR_LIMIT; i++) {
+        const id = uniqueId('lru-fill');
+        mockOk(id);
+        await loadThreadData(id);
+      }
+      expect(dataActorIdsForTest()).toContain(pending);
+
+      resolveFetch(buildThreadWithMessages({ id: pending }));
+      expect((await load).thread.id).toBe(pending);
+      for (const id of dataActorIdsForTest()) cleanupThreadActor(id);
     });
   });
 

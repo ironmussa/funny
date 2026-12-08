@@ -46,6 +46,10 @@ export function TestRunnerPane() {
     toggleProject,
   } = useTestStore();
 
+  // The scrubber's frames (base64 screenshots) are only read while the pane
+  // is open: drop them when it closes.
+  useEffect(() => () => useTestStore.getState().clearFrameHistory(), []);
+
   // Load test files when the selected project changes
   useEffect(() => {
     if (selectedProjectId && selectedProjectId !== activeProjectId) {

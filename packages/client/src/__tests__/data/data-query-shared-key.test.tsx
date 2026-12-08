@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
 import { render, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 
-import { useDataQuery } from '@/data/hooks';
+import { sharedObserverCountForTest, useDataQueries, useDataQuery } from '@/data/hooks';
 
 import { installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
 
@@ -44,3 +45,29 @@ describe('useDataQuery on a shared key', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('shared observers', () => {
+  // Regression: the observer map only grew, so every key a component had ever
+  // read kept its observer, and through it its query and data, until logout.
+  test('a key drops its observer when its last reader unmounts, StrictMode included', async () => {
+    const layer = installTestDataLayer();
+    const view = render(
+      <StrictMode>
+        <Fetching />
+        <Fetching />
+        <Queries />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(view.getAllByTestId('fetching')[0].textContent).toBe('loaded'));
+    // One observer per key, shared by both readers, plus the queries observer.
+    expect(sharedObserverCountForTest(layer.queryClient)).toBe(2);
+
+    view.unmount();
+    expect(sharedObserverCountForTest(layer.queryClient)).toBe(0);
+  });
+});
+
+function Queries() {
+  const results = useDataQueries([{ queryKey: ['shared-queries-test'], queryFn }]);
+  return <span data-testid="queries">{results[0]?.data?.value ?? 'none'}</span>;
+}

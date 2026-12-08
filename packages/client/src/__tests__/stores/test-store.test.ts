@@ -10,7 +10,7 @@ const api = (() => ({
 }))();
 mock.module('@/lib/api/tests', () => ({ testsApi: api }));
 
-const { useTestStore } = await import('@/stores/test-store');
+const { MAX_RUN_ENTRIES, useTestStore } = await import('@/stores/test-store');
 
 const initial = useTestStore.getState();
 
@@ -71,5 +71,35 @@ describe('test store', () => {
     const [entry] = useTestStore.getState().networkEntries;
     expect(entry).toMatchObject({ id: 'n1', url: 'https://x', method: 'GET', status: 200 });
     expect(entry.duration).toBe(50);
+  });
+
+  // Regression: a run's streams grew for as long as the run lasted.
+  test('a run keeps at most MAX_RUN_ENTRIES output lines, the newest', () => {
+    const { handleTestOutput } = useTestStore.getState();
+    for (let i = 0; i < MAX_RUN_ENTRIES + 10; i++) {
+      handleTestOutput({ line: `l${i}`, stream: 'stdout' } as never);
+    }
+    const lines = useTestStore.getState().outputLines;
+    expect(lines).toHaveLength(MAX_RUN_ENTRIES);
+    expect(lines[0].line).toBe('l10');
+    expect(lines.at(-1)?.line).toBe(`l${MAX_RUN_ENTRIES + 9}`);
+  });
+
+  test('a selected action keeps pointing at it when older actions are dropped', () => {
+    const actions = Array.from({ length: MAX_RUN_ENTRIES }, (_, i) => ({ id: `a${i}` }));
+    useTestStore.setState({ actions: actions as never, selectedActionIndex: 3 });
+    useTestStore.getState().handleTestAction({ id: 'new' } as never);
+    const state = useTestStore.getState();
+    expect(state.actions).toHaveLength(MAX_RUN_ENTRIES);
+    expect(state.actions[state.selectedActionIndex].id).toBe('a3');
+  });
+
+  test('the scrubber frames stay after the run until the pane clears them', () => {
+    const store = useTestStore.getState();
+    store.addFrameToHistory('frame', 1);
+    store.handleTestStatus({ file: 'a.spec.ts', status: 'passed' } as never);
+    expect(useTestStore.getState().frameHistory).toHaveLength(1);
+    useTestStore.getState().clearFrameHistory();
+    expect(useTestStore.getState().frameHistory).toEqual([]);
   });
 });

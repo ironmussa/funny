@@ -7,9 +7,11 @@
  *
  * Closes a thread's browser session when the thread is deleted or archived,
  * so its Chromium tab does not linger until the idle timeout. Deleting also
- * revokes the thread's token for funny's MCP servers (`agent-mcp-http.ts`).
+ * revokes the thread's tokens for funny's MCP servers (`agent-mcp-http.ts`) and
+ * the `funny-artifact` command.
  */
 
+import { revokeArtifactCommand } from '../agent-artifact-command.js';
 import { revokeAgentMcpHttp } from '../agent-mcp-http.js';
 import { browserSessionManager } from '../browser-session-manager.js';
 import type { ThreadDeletedEvent, ThreadStageChangedEvent } from '../thread-event-bus.js';
@@ -21,6 +23,7 @@ export const browserSessionThreadDeletedHandler: EventHandler<'thread:deleted'> 
 
   action(event: ThreadDeletedEvent) {
     revokeAgentMcpHttp(event.threadId);
+    revokeArtifactCommand(event.threadId);
     return browserSessionManager.closeForThread(event.userId, event.threadId);
   },
 };

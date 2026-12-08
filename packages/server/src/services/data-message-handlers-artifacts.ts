@@ -13,6 +13,7 @@
 
 import { artifactAgentTools } from './artifacts/agent.js';
 import type { DataOperationHandlers } from './data-message-handler-types.js';
+import { resolvePublicServerUrl } from './thread-sandboxes/public-server-url.js';
 
 export const ARTIFACT_DATA_HANDLERS = {
   'data:create_form_artifact': async ({ ownerId, input }) => {
@@ -21,8 +22,10 @@ export const ARTIFACT_DATA_HANDLERS = {
       { threadId: input.threadId, runnerOwnerId: ownerId },
       { markdown: input.markdown, linkLabel: input.linkLabel || undefined },
     );
+    // The link's origin, when this server knows its public address.
+    const origin = resolvePublicServerUrl().unwrapOr(undefined);
     return created.isOk()
-      ? { type, ...created.value }
+      ? { type, ...created.value, ...(origin && { origin }) }
       : { type, error: created.error.kind, message: created.error.message };
   },
   'data:get_artifact_answers': async ({ ownerId, input }) => {

@@ -23,7 +23,8 @@ export interface ArtifactLinkAnswersValue {
 
 export const ARTIFACT_OPERATIONS = [
   // The service refuses Markdown that is not a questionnaire with an answer the
-  // command prints. `path` is the link (`/f/<token>`), answered this once.
+  // command prints. `path` is the link (`/f/<token>`), answered this once; `origin` is the
+  // server's public address when it knows one.
   defineDataOperation({
     name: 'data:create_form_artifact',
     kind: 'createFormArtifact',
@@ -35,7 +36,7 @@ export const ARTIFACT_OPERATIONS = [
       returns<
         AgentToolAnswer<
           'data:create_form_artifact_response',
-          { id: string; title: string; questionCount: number; path: string }
+          { id: string; title: string; questionCount: number; path: string; origin?: string }
         >
       >(),
     toWire: (input) => ({

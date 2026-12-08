@@ -70,14 +70,14 @@ A single view `artifacts` (`/artifacts`), in the sidebar's More menu: the list (
 
 ### The agent's command instead of an MCP tool
 
-The loopback listener gains `POST /agent/artifacts` (create a form from a file) and `GET /agent/artifacts/:id/answers`. They authenticate with a per-thread agent API token that is separate from the MCP bearer, since it is exported to every subprocess of the agent. The runner writes a shim, `funny-artifact`, next to `funny-open-url`, and exports `FUNNY_ARTIFACT` (its path), `FUNNY_AGENT_API_URL` and `FUNNY_AGENT_API_TOKEN`.
+The loopback listener gains plain routes beside `/mcp/<name>`: `POST /agent/artifacts/form` and `POST /agent/artifacts/answers`. They authenticate with a per-thread agent API token that is separate from the MCP bearer, since it is exported to every subprocess of the agent. The runner writes the command, `funny-artifact`, next to `funny-open-url` (a script run by the runner's own Bun), and exports `FUNNY_ARTIFACT` (its path), `FUNNY_AGENT_API_URL` and `FUNNY_AGENT_API_TOKEN`.
 
-- `"$FUNNY_ARTIFACT" create <file.md> [--for <name>]` prints the artifact id and the link. The runner reads the file (inside the thread's working directory, size-capped) and sends its Markdown with `data:create_form_artifact`. The server makes the artifact as the THREAD OWNER, with the thread's project, and answers the link's path; the runner prefixes its `TEAM_SERVER_URL`.
-- `"$FUNNY_ARTIFACT" answers <id> [--out <file>]` writes each link's answered Markdown to a file in the working directory and prints only the path and counts (`data:get_artifact_answers`, owner's artifacts only).
+- `"$FUNNY_ARTIFACT" form <file.md> [--label <name>]` prints the artifact id and the link. The command reads the file itself, with the agent's own file access, and posts its Markdown (size-capped); the runner never opens a path an agent names. The runner sends it with `data:create_form_artifact`. The server makes the artifact as the THREAD OWNER, with the thread's project, and answers the link's path and its public origin when it knows one (`FUNNY_PUBLIC_URL`); otherwise the runner prefixes its own `FUNNY_PUBLIC_URL` or `TEAM_SERVER_URL`.
+- `"$FUNNY_ARTIFACT" answers <id> [--out <directory>]` writes each link's answered Markdown to a file and prints only the paths and counts (`data:get_artifact_answers`, owner's artifacts only).
 
 Both operations are `scope: 'refs'` (the thread must be the runner owner's) and `sandbox: 'never'`. Read-only threads and sandbox threads get no token and no variables (`canUseArtifactCommand` in `thread-context.ts`). A steer sharee's follow-up can therefore make a form in the owner's name through the agent, as it can already make commits; the share dialog's wording covers agent actions.
 
-The skill (`skills/to-form/SKILL.md`, installed like the other skills) says: find the questionnaire file(s), run the command once per file, report the links. It disables model invocation, like `to-questionnaire`, so it costs no context until the member types `/to-form`.
+The skill (`skills/to-form/SKILL.md`, a portable skill folder the member installs for their agent) says: find the questionnaire file(s), run the command once per file, report the links. It disables model invocation, like `to-questionnaire`, so it costs no context until the member types `/to-form`.
 
 _Alternatives:_ an MCP tool `funny_create_form` (rejected: one more tool listed at every start of every agent, for an action used a few times a month); a personal API token and `/api/v1` (rejected: the member would have to put a long-lived token in the agent's environment).
 

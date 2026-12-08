@@ -35,9 +35,11 @@ import {
   sidebarThreadSummary,
   visibleProjectThreads,
 } from '../sidebar-model';
+import { threadDisplayTitle } from '../thread-title';
 import { selectSelectedThreadId, useNativeColors, useStore, useStoreValue } from './hooks';
 
-const SIDEBAR_RETAINED_WINDOW_SIZE = 48;
+// Room for the visible rows plus slack on each side: the retained range centers on them when it moves.
+const SIDEBAR_RETAINED_WINDOW_SIZE = 96;
 const SIDEBAR_WINDOW_BUFFER = 12;
 
 function ThreadLink({
@@ -63,7 +65,7 @@ function ThreadLink({
       testId={`thread-${thread.id}`}
       selected={selected}
       onSelect={onSelect}
-      title={thread.title || 'Untitled thread'}
+      title={threadDisplayTitle(thread.title, 'Untitled thread')}
       status={status}
       time={formatSidebarRelativeTime(thread.updatedAt)}
       marker={thread.pinned ? <Icon name="pin" size={12} color={colors.muted} /> : undefined}
@@ -135,7 +137,7 @@ export const Sidebar = memo(function Sidebar({
             key={`${key}:thread:${id}`}
             thread={thread}
             selected={selectedThreadId === id}
-            onSelect={() => void application.data.selectThread(id)}
+            onSelect={() => void application.openThread(id)}
             projectName={projectName}
             projectColor={projectColor}
             gitStatus={nativeGitStatusForThread(gitStatuses, thread)}

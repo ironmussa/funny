@@ -33,9 +33,13 @@ describe('gpuix-ui components', () => {
     const button = root.renderer.findByTestId('save');
     expect(button?.style.backgroundColor).toBe(darkTheme.colors.accent);
     expect(root.renderer.findByTestId('name')?.style.borderRadius).toBe(darkTheme.radii.medium);
+    // The caret is the text color: `accent` is a near-background gray it would vanish into.
     expect(root.renderer.findByTestId('name')?.customProps?.theme).toEqual({
-      caret: darkTheme.colors.accent,
+      caret: darkTheme.colors.text,
     });
+    expect(root.renderer.findByTestId('name')?.style.selectionColor).toBe(
+      `${darkTheme.colors.borderStrong}73`,
+    );
     expect(root.renderer.findByTestId('thread')?.style.backgroundColor).toBe(
       darkTheme.colors.accent,
     );

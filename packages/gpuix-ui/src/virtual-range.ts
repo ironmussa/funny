@@ -15,6 +15,13 @@ export function clampWindowStart(start: number, itemCount: number, windowSize: n
   return Math.min(maximumWindowStart(itemCount, windowSize), Math.max(0, start));
 }
 
+/**
+ * Where a retained window starts for the visible range. It stays put while the
+ * visible rows are at least `buffer` rows from both its edges; when it has to
+ * move it centers on them. Moving it only until the rows sat `buffer` rows from
+ * its edge left them on that edge, so the next scroll step moved it again: a
+ * list re-laid its rows out on every step, and flickered.
+ */
 export function windowStartForVisibleRange({
   currentStart,
   itemCount,
@@ -29,7 +36,8 @@ export function windowStartForVisibleRange({
   const safelyInsideWindow =
     visibleStart >= clampedCurrent + safeBuffer && visibleEnd <= retainedEnd - safeBuffer;
   if (safelyInsideWindow) return clampedCurrent;
-  return clampWindowStart(visibleStart - safeBuffer, itemCount, windowSize);
+  const slack = Math.max(0, windowSize - (visibleEnd - visibleStart));
+  return clampWindowStart(visibleStart - Math.floor(slack / 2), itemCount, windowSize);
 }
 
 export function shiftedWindowStartForItems<T extends { key: string }>(

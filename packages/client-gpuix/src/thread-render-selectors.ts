@@ -26,3 +26,14 @@ export function selectProjectName(
 ): string | undefined {
   return projectId ? state.projectsById[projectId]?.name : undefined;
 }
+
+/** The thinking level of the thread's latest user message that names one. */
+export function selectLastUserEffort(state: ThreadWorkspaceState, threadId: string) {
+  const data = state.byThreadId[threadId];
+  if (!data) return undefined;
+  for (let index = data.messageIds.length - 1; index >= 0; index--) {
+    const message = data.messagesById[data.messageIds[index]!];
+    if (message?.role === 'user' && message.effort) return message.effort;
+  }
+  return undefined;
+}

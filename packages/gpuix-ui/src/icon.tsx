@@ -17,6 +17,7 @@ export const ICON_NAMES = [
   'expand',
   'collapse',
   'chevron-down',
+  'chevron-up',
   'check',
   'warning',
   'pin',
@@ -31,6 +32,8 @@ export const ICON_NAMES = [
   'clock',
   'error',
   'file',
+  'grid',
+  'close',
 ] as const;
 export type IconName = (typeof ICON_NAMES)[number];
 
@@ -50,6 +53,7 @@ const paths: Record<IconName, string> = {
   expand: '<path d="m9 18 6-6-6-6"/>',
   collapse: '<path d="m6 9 6 6 6-6"/>',
   'chevron-down': '<path d="m6 9 6 6 6-6"/>',
+  'chevron-up': '<path d="m18 15-6-6-6 6"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   warning: '<path d="M12 3 2 21h20L12 3zM12 9v5M12 18h.01"/>',
   pin: '<path d="M12 17v5M7 3h10l-2 5 3 3v2H6v-2l3-3z"/>',
@@ -65,6 +69,8 @@ const paths: Record<IconName, string> = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   error: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
   file: '<path d="M6 3h8l4 4v14H6zM14 3v5h5"/>',
+  grid: '<rect x="3" y="4" width="7" height="16" rx="1"/><rect x="14" y="4" width="7" height="16" rx="1"/>',
+  close: '<path d="M18 6 6 18M6 6l12 12"/>',
 };
 
 type NativeSvgProps = JSX.IntrinsicElements['svg'];

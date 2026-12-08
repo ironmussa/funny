@@ -1,8 +1,6 @@
 /** Selected thread: header, transcript and controls. */
 
-import { IconButton } from '@funny/gpuix-ui/button';
 import { ConversationRow } from '@funny/gpuix-ui/conversation';
-import { Icon } from '@funny/gpuix-ui/icon';
 import { StatusCard } from '@funny/gpuix-ui/status-card';
 import { ThreadHeader } from '@funny/gpuix-ui/thread-header';
 import { memo, useCallback, useMemo, useState } from 'react';
@@ -16,6 +14,7 @@ import {
   selectThreadRun,
   selectThreadWorkspaceData,
 } from '../thread-render-selectors';
+import { threadDisplayTitle } from '../thread-title';
 import {
   NativeButton,
   selectSelectedThreadId,
@@ -29,24 +28,16 @@ import { ThreadTranscript } from './thread-transcript';
 export const SelectedThreadHeader = memo(function SelectedThreadHeader({
   application,
   diagnostics,
-  filesVisible,
   onResetFrameStats,
-  onToggleFiles,
   onToggleRichContent,
-  onToggleSidebar,
   richContent,
-  sidebarVisible,
   threadId,
 }: {
   application: NativeApplicationServices;
   diagnostics: boolean;
-  filesVisible: boolean;
   onResetFrameStats?: () => void;
-  onToggleFiles(): void;
   onToggleRichContent(): void;
-  onToggleSidebar(): void;
   richContent: boolean;
-  sidebarVisible: boolean;
   threadId: string;
 }) {
   const thread = useStoreValue(
@@ -67,70 +58,55 @@ export const SelectedThreadHeader = memo(function SelectedThreadHeader({
   const realtime = useRealtimeState(application);
   return (
     <ThreadHeader
-      title={thread?.title ?? 'Thread'}
+      title={threadDisplayTitle(thread?.title, 'Thread')}
       metadata={`${thread?.projectId ? (projectName ?? 'Project') : 'Scratch'} · ${run?.status ?? thread?.status ?? 'idle'} · ${realtime.phase}`}
-      leading={
-        <IconButton
-          testId="sidebar-toggle"
-          label={sidebarVisible ? 'Hide sidebar' : 'Show sidebar'}
-          selected={sidebarVisible}
-          icon={<Icon name="navigation" />}
-          onPress={onToggleSidebar}
-        />
-      }
       actions={
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 5,
-          }}
-        >
-          <IconButton
-            testId="file-tree-toggle"
-            label={filesVisible ? 'Hide files' : 'Show files'}
-            selected={filesVisible}
-            icon={<Icon name="file" />}
-            onPress={onToggleFiles}
-          />
-          {diagnostics ? (
-            <>
+        diagnostics ? (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <NativeButton
+              testId="rich-content-toggle"
+              variant="ghost"
+              size="small"
+              onPress={onToggleRichContent}
+            >
+              <text>{nativeRenderingModeLabel(richContent)}</text>
+            </NativeButton>
+            {onResetFrameStats ? (
               <NativeButton
-                testId="rich-content-toggle"
+                testId="frame-stats-reset"
                 variant="ghost"
                 size="small"
-                onPress={onToggleRichContent}
+                onPress={onResetFrameStats}
               >
-                <text>{nativeRenderingModeLabel(richContent)}</text>
+                <text>Reset stats</text>
               </NativeButton>
-              {onResetFrameStats ? (
-                <NativeButton
-                  testId="frame-stats-reset"
-                  variant="ghost"
-                  size="small"
-                  onPress={onResetFrameStats}
-                >
-                  <text>Reset stats</text>
-                </NativeButton>
-              ) : null}
-            </>
-          ) : null}
-        </div>
+            ) : null}
+          </div>
+        ) : undefined
       }
     />
   );
 });
 
-const SelectedThreadContent = memo(function SelectedThreadContent({
+/** A thread's conversation: its transcript, or the state that stands in for it. */
+export const SelectedThreadContent = memo(function SelectedThreadContent({
   application,
   onHistoryList,
   richContent,
+  scrollbarTestId,
   threadId,
 }: {
   application: NativeApplicationServices;
   onHistoryList?: (id: number | null) => void;
   richContent: boolean;
+  scrollbarTestId?: string;
   threadId: string;
 }) {
   const data = useStoreValue(
@@ -160,7 +136,7 @@ const SelectedThreadContent = memo(function SelectedThreadContent({
             <NativeButton
               size="small"
               onPress={() => {
-                void application.data.selectThread(threadId);
+                void application.data.loadThread(threadId);
               }}
             >
               <text>Retry</text>
@@ -183,6 +159,7 @@ const SelectedThreadContent = memo(function SelectedThreadContent({
           onHistoryList={onHistoryList}
           renderItems={renderItems}
           richContent={richContent}
+          scrollbarTestId={scrollbarTestId}
           threadId={threadId}
         />
       )}
@@ -193,22 +170,14 @@ const SelectedThreadContent = memo(function SelectedThreadContent({
 const SelectedThreadView = memo(function SelectedThreadView({
   application,
   diagnostics,
-  filesVisible,
   onHistoryList,
   onResetFrameStats,
-  onToggleFiles,
-  onToggleSidebar,
-  sidebarVisible,
   threadId,
 }: {
   application: NativeApplicationServices;
   diagnostics: boolean;
-  filesVisible: boolean;
   onHistoryList?: (id: number | null) => void;
   onResetFrameStats?: () => void;
-  onToggleFiles(): void;
-  onToggleSidebar(): void;
-  sidebarVisible: boolean;
   threadId: string;
 }) {
   const [richContent, setRichContent] = useState(true);
@@ -226,13 +195,9 @@ const SelectedThreadView = memo(function SelectedThreadView({
       <SelectedThreadHeader
         application={application}
         diagnostics={diagnostics}
-        filesVisible={filesVisible}
         onResetFrameStats={onResetFrameStats}
-        onToggleFiles={onToggleFiles}
         onToggleRichContent={toggleRichContent}
-        onToggleSidebar={onToggleSidebar}
         richContent={richContent}
-        sidebarVisible={sidebarVisible}
         threadId={threadId}
       />
       <SelectedThreadContent
@@ -249,21 +214,13 @@ const SelectedThreadView = memo(function SelectedThreadView({
 export const ThreadView = memo(function ThreadView({
   application,
   diagnostics,
-  filesVisible,
   onHistoryList,
   onResetFrameStats,
-  onToggleFiles,
-  onToggleSidebar,
-  sidebarVisible,
 }: {
   application: NativeApplicationServices;
   diagnostics: boolean;
-  filesVisible: boolean;
   onHistoryList?: (id: number | null) => void;
   onResetFrameStats?: () => void;
-  onToggleFiles(): void;
-  onToggleSidebar(): void;
-  sidebarVisible: boolean;
 }) {
   const colors = useNativeColors();
   const threadId = useStoreValue(application.workspaceState, selectSelectedThreadId);
@@ -277,12 +234,8 @@ export const ThreadView = memo(function ThreadView({
     <SelectedThreadView
       application={application}
       diagnostics={diagnostics}
-      filesVisible={filesVisible}
       onHistoryList={onHistoryList}
       onResetFrameStats={onResetFrameStats}
-      onToggleFiles={onToggleFiles}
-      onToggleSidebar={onToggleSidebar}
-      sidebarVisible={sidebarVisible}
       threadId={threadId}
     />
   );

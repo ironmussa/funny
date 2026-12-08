@@ -139,6 +139,32 @@ describe('native thread data', () => {
     expect(workspace.getState().byThreadId.t1.messageIds).toEqual(['m0', 'm1', 'm2']);
   });
 
+  test('a grid column loads its thread once, without selecting or navigating to it', async () => {
+    const { data, workspace, composition, requests } = setup();
+    const threadGets = () =>
+      requests.filter((path) => path.startsWith('/api/trpc/threads.get?')).length;
+    await data.loadNavigation();
+    expect(await data.ensureThreadLoaded('t1')).toBe(true);
+    expect(workspace.getState().byThreadId.t1.messageIds).toEqual(['m1', 'm2']);
+    expect(workspace.getState().selectedThreadId).toBeNull();
+    expect(composition.navigation.current().pathname).not.toBe('/projects/p1/threads/t1');
+    expect(await data.ensureThreadLoaded('t1')).toBe(true);
+    expect(threadGets()).toBe(1);
+    // Clicking the loaded column selects it without fetching it again.
+    expect(await data.focusThread('t1')).toBe(true);
+    expect(workspace.getState().selectedThreadId).toBe('t1');
+    expect(composition.navigation.current().pathname).toBe('/projects/p1/threads/t1');
+    expect(threadGets()).toBe(1);
+  });
+
+  test('focusing a thread that only received events still fetches its first page', async () => {
+    const { data, workspace, requests } = setup();
+    workspace.getState().upsertDurableMessage('t1', message('m2'));
+    expect(await data.focusThread('t1')).toBe(true);
+    expect(requests.some((path) => path.startsWith('/api/trpc/threads.get?'))).toBe(true);
+    expect(workspace.getState().byThreadId.t1.messageIds).toEqual(['m1', 'm2']);
+  });
+
   test('keeps access-denied state visible and retryable', async () => {
     const { data, workspace } = setup(403);
     expect(await data.selectThread('t1')).toBe(false);

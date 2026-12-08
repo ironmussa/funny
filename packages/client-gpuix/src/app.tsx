@@ -4,15 +4,21 @@ import { gpuixTheme, GpuixUiProvider } from '@funny/gpuix-ui/theme';
 import { useWindowSize } from '@gpuix/react';
 import { type ReactElement, useCallback, useMemo, useState } from 'react';
 
+import { isToggleSidebarShortcut, useWindowShortcut } from './app-shortcuts';
 import { NativeFileTreeDock } from './app/file-tree-dock';
-import { NativeButton, useNativeColors, useStore } from './app/hooks';
+import { GridView } from './app/grid-view';
+import { NativeButton, useNativeColors, useStore, useStoreValue } from './app/hooks';
 import { LoginView } from './app/login-view';
+import { ToolRail, ViewRail } from './app/rails';
 import { Sidebar } from './app/sidebar';
 import { ThreadView } from './app/thread-view';
 import type { NativeApplicationServices } from './application';
 import { diagnosticSurfacePosition } from './diagnostic-mode';
 import { NATIVE_HOST_FOCUS_EVIDENCE } from './platform/lifecycle';
 import { resolveFileTreeVisibility, resolveSidebarVisibility } from './responsive-layout';
+import type { NativeThreadGridState } from './thread-grid-state';
+
+const selectMainView = (state: NativeThreadGridState) => state.view;
 
 // Re-exported for the tests and other consumers that import them from `./app`.
 export { NativeFileTreeDock } from './app/file-tree-dock';
@@ -37,6 +43,7 @@ function AuthenticatedShell({
   onResetFrameStats?: () => void;
 }) {
   const colors = useNativeColors();
+  const mainView = useStoreValue(application.grid.state, selectMainView);
   const { width, height } = useWindowSize({ intervalMs: 250 });
   const [sidebarOverride, setSidebarOverride] = useState<boolean | null>(null);
   const [filesOverride, setFilesOverride] = useState<boolean | null>(null);
@@ -50,6 +57,7 @@ function AuthenticatedShell({
     () => setFilesOverride((current) => !resolveFileTreeVisibility(width, current)),
     [width],
   );
+  useWindowShortcut(isToggleSidebarShortcut, toggleSidebar);
   return (
     <div
       style={{
@@ -61,6 +69,12 @@ function AuthenticatedShell({
         position: 'relative',
       }}
     >
+      <ViewRail
+        application={application}
+        mainView={mainView}
+        sidebarVisible={sidebarVisible}
+        onToggleSidebar={toggleSidebar}
+      />
       <DockLayout.Root
         key={`${sidebarVisible ? 'expanded' : 'compact'}-${filesVisible ? 'files' : 'no-files'}`}
         defaultValue={application.dockLayoutPreference.current()}
@@ -86,18 +100,19 @@ function AuthenticatedShell({
           <DockLayout.Handle testId="conversation-dock-handle">
             <text style={{ color: colors.muted, fontSize: 10 }}>Conversation</text>
           </DockLayout.Handle>
-          <ThreadView
-            application={application}
-            diagnostics={diagnostics}
-            sidebarVisible={sidebarVisible}
-            filesVisible={filesVisible}
-            onToggleSidebar={toggleSidebar}
-            onToggleFiles={toggleFiles}
-            onHistoryList={onHistoryList}
-            onResetFrameStats={onResetFrameStats}
-          />
+          {mainView === 'grid' ? (
+            <GridView application={application} />
+          ) : (
+            <ThreadView
+              application={application}
+              diagnostics={diagnostics}
+              onHistoryList={onHistoryList}
+              onResetFrameStats={onResetFrameStats}
+            />
+          )}
         </DockLayout.Panel>
       </DockLayout.Root>
+      <ToolRail filesVisible={filesVisible} onToggleFiles={toggleFiles} />
       {diagnostics ? (
         <div
           testId="diagnostic-surface"

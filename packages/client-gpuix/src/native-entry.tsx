@@ -1,6 +1,7 @@
 import { collectGarbageWhenIdle, createRenderer, createRoot, startFrameLoop } from '@gpuix/react';
 
 import { GpuixClientApp } from './app';
+import { dispatchWindowKeyDown } from './app-shortcuts';
 import type { NativeApplicationServices } from './application';
 import { configureNativeFrameDiagnostics, resetNativeFrameDiagnostics } from './frame-diagnostics';
 import { NATIVE_CLIENT_WINDOW_OPTIONS } from './native-frame-options';
@@ -24,7 +25,7 @@ export function startNativeClient(
   renderer.init(NATIVE_CLIENT_WINDOW_OPTIONS);
   configureNativeFrameDiagnostics(renderer, diagnostics);
   const resetFrameStats = () => resetNativeFrameDiagnostics(renderer);
-  const root = createRoot(renderer);
+  const root = createRoot(renderer, { onKeyDown: dispatchWindowKeyDown });
   root.render(
     <NativeRendererErrorBoundary diagnostics={composition.platform.diagnostics}>
       <GpuixClientApp

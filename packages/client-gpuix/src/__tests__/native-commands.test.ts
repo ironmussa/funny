@@ -54,7 +54,12 @@ describe('native thread command transport', () => {
     });
     workspace.getState().setRun('t1', { runId: 'r1', status: 'running' });
     await commands.stopRun('t1');
-    await commands.resumeRun({ threadId: 't1', runId: 'r1', content: 'continue' });
+    await commands.resumeRun({
+      threadId: 't1',
+      runId: 'r1',
+      content: 'continue',
+      agent: { provider: 'claude', model: 'opus', permissionMode: 'plan', effort: 'medium' },
+    });
     workspace.getState().setPermission('t1', {
       requestId: 'q1',
       threadId: 't1',
@@ -79,7 +84,15 @@ describe('native thread command transport', () => {
       '/api/threads/t1/message',
       '/api/threads/t1/permission-requests/q1/respond',
     ]);
+    // Without a choice the follow-up sends only its text; the composer's model and mode go with it.
     expect(requests[0]?.body).toEqual({ content: 'hello' });
+    expect(requests[2]?.body).toEqual({
+      content: 'continue',
+      provider: 'claude',
+      model: 'opus',
+      permissionMode: 'plan',
+      effort: 'medium',
+    });
     expect(requests[3]?.body).toEqual({ decision: 'deny' });
   });
 });

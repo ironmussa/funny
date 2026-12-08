@@ -72,12 +72,8 @@ describe('native streaming render isolation', () => {
           <SelectedThreadHeader
             application={application}
             diagnostics={false}
-            filesVisible
-            onToggleFiles={noop}
             onToggleRichContent={noop}
-            onToggleSidebar={noop}
             richContent
-            sidebarVisible
             threadId="t1"
           />
         </Profiler>

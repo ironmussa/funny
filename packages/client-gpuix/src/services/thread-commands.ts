@@ -1,13 +1,24 @@
 import {
   createThreadCommandController,
+  type PromptAgentSettings,
   type StoreApi,
   type ThreadCommandPorts,
   type ThreadWorkspaceState,
 } from '@funny/client-core';
-import type { JsonValue } from '@funny/shared/json';
+import { definedJsonFields, type JsonObject, type JsonValue } from '@funny/shared/json';
 
 import type { NativeClientComposition } from '../platform/composition';
 import { nativeJsonRequest } from './native-api';
+
+/** The follow-up body's agent fields: only the settings the composer chose. */
+export function agentFields(agent: PromptAgentSettings | undefined): JsonObject {
+  return definedJsonFields({
+    provider: agent?.provider,
+    model: agent?.model,
+    permissionMode: agent?.permissionMode,
+    effort: agent?.effort,
+  });
+}
 
 export function createNativeThreadCommands(options: {
   composition: NativeClientComposition;
@@ -25,6 +36,7 @@ export function createNativeThreadCommands(options: {
     async submitPrompt(input) {
       await request(`/threads/${encodeURIComponent(input.threadId)}/message`, {
         content: input.content,
+        ...agentFields(input.agent),
       });
     },
     async stopRun(threadId) {
@@ -33,6 +45,7 @@ export function createNativeThreadCommands(options: {
     async resumeRun(input) {
       await request(`/threads/${encodeURIComponent(input.threadId)}/message`, {
         content: input.content,
+        ...agentFields(input.agent),
       });
     },
     async respondPermission(input) {

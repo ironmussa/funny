@@ -40,7 +40,8 @@ function inputStyle(theme: ReturnType<typeof useGpuixUiTheme>, style?: StyleDesc
     borderWidth: 1,
     borderColor: theme.colors.border,
     borderRadius: theme.radii.medium,
-    selectionColor: theme.colors.accent,
+    // The web's `::selection`: the info blue at 45%. `accent` is a near-background gray.
+    selectionColor: `${theme.colors.borderStrong}73`,
     ...style,
   };
 }
@@ -61,7 +62,8 @@ function useEditorProps({
     ...props,
     tabIndex,
     style: inputStyle(theme, style),
-    theme: { caret: theme.colors.accent, ...nativeTheme },
+    // The caret is the text color, as in a browser: `accent` is a near-background gray.
+    theme: { caret: theme.colors.text, ...nativeTheme },
     onChange: (event: EventPayload) => {
       onChange?.(event);
       onValueChange?.(eventValue(event));

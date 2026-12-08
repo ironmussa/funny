@@ -34,23 +34,44 @@ export function ConversationViewport({
   );
 }
 
+/**
+ * One row of the conversation, centered in a column of at most
+ * `conversationMaximumWidth`. A `<virtual-list>` lays its rows out at its left
+ * edge and ignores `alignSelf`, so the row is a full-width band that centers
+ * its content column itself.
+ */
 export function ConversationRow({
   compact = false,
   style,
+  children,
   ...props
 }: ConversationProps): ReactElement {
   return (
     <div
       {...props}
       style={{
+        display: 'flex',
+        flexDirection: 'row',
+        justifyContent: 'center',
         width: '100%',
-        maxWidth: referenceDark.layout.conversationMaximumWidth,
-        alignSelf: 'center',
-        paddingTop: compact ? 5 : 8,
-        paddingBottom: compact ? 5 : 8,
-        ...style,
       }}
-    />
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          flexGrow: 1,
+          flexShrink: 1,
+          minWidth: 0,
+          maxWidth: referenceDark.layout.conversationMaximumWidth,
+          paddingTop: compact ? 5 : 8,
+          paddingBottom: compact ? 5 : 8,
+          ...style,
+        }}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -77,16 +98,19 @@ export function UserMessageCard({
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: theme.spacing.small,
+        gap: theme.spacing.xsmall,
         width: '100%',
-        padding: theme.spacing.medium,
+        paddingTop: theme.spacing.small,
+        paddingBottom: theme.spacing.small,
+        paddingLeft: theme.spacing.medium,
+        paddingRight: theme.spacing.medium,
         color: referenceDark.colors.inverseText,
         backgroundColor: referenceDark.colors.inverseSurface,
         borderWidth: onActivate ? 1 : 0,
         borderColor: referenceDark.colors.inverseSurface,
         borderRadius: theme.radii.large,
         cursor: onActivate ? 'pointer' : 'default',
-        boxShadow: { offsetX: 0, offsetY: 3, blurRadius: 9, spreadRadius: 0, color: '#00000044' },
+        boxShadow: { offsetX: 0, offsetY: 4, blurRadius: 6, spreadRadius: -1, color: '#00000040' },
         ...style,
       }}
     />

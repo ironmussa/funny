@@ -1,21 +1,36 @@
 /** Permission card and composer controls of the selected thread. */
 
-import { IconButton } from '@funny/gpuix-ui/button';
+import type { PromptAgentSettings } from '@funny/client-core';
 import {
+  ComposerActionButton,
   ComposerActions,
+  ComposerChip,
   ComposerContext,
+  ComposerSelect,
   PromptComposer,
   PromptEditorSurface,
 } from '@funny/gpuix-ui/composer';
 import { Icon } from '@funny/gpuix-ui/icon';
 import { eventValue, Textarea } from '@funny/gpuix-ui/input';
 import { PermissionCard as UiPermissionCard } from '@funny/gpuix-ui/status-card';
+import type { AgentModel, EffortLevel, PermissionMode } from '@funny/shared';
 import { whilePending } from '@funny/shared/while-pending';
 import { memo, useCallback, useState } from 'react';
 
 import type { NativeApplicationServices } from '../application';
 import {
+  composerEffort,
+  composerEffortOptions,
+  composerModelOptions,
+  composerModeOptions,
+  composerProviderLabel,
+  isEffortLevel,
+  isPermissionMode,
+} from '../composer-labels';
+import {
+  selectLastUserEffort,
   selectThreadPermission,
+  selectThreadRecord,
   selectThreadRun,
   selectThreadViewerShareLevel,
 } from '../thread-render-selectors';
@@ -96,7 +111,40 @@ export const ThreadControls = memo(function ThreadControls({
     application.navigationState,
     useCallback((navigation) => selectThreadViewerShareLevel(navigation, threadId), [threadId]),
   );
+  const thread = useStoreValue(
+    application.navigationState,
+    useCallback((navigation) => selectThreadRecord(navigation, threadId), [threadId]),
+  );
   const [content, setContent] = useState('');
+  // The composer's model and mode: the thread's own until the user picks one,
+  // kept per thread (the same controls follow another thread in the single view).
+  const [choice, setChoice] = useState<{
+    threadId: string;
+    model?: AgentModel;
+    permissionMode?: PermissionMode;
+    effort?: EffortLevel;
+  }>({ threadId });
+  const chosen = choice.threadId === threadId ? choice : { threadId };
+  const selectedModel = chosen.model ?? thread?.model;
+  const selectedMode = chosen.permissionMode ?? thread?.permissionMode ?? 'autoEdit';
+  // The thinking level starts from the thread's last message, as the web composer's does.
+  const lastEffort = useStoreValue(
+    application.workspaceState,
+    useCallback((workspace) => selectLastUserEffort(workspace, threadId), [threadId]),
+  );
+  const effortOptions = composerEffortOptions(thread?.provider, selectedModel);
+  const selectedEffort = composerEffort(
+    thread?.provider,
+    selectedModel,
+    chosen.effort ?? lastEffort,
+  );
+  const modelOptions = composerModelOptions(thread?.provider, selectedModel);
+  const agent: PromptAgentSettings = {
+    provider: thread?.provider,
+    model: selectedModel,
+    permissionMode: selectedMode,
+    effort: selectedEffort,
+  };
   const [pending, setPending] = useState(false);
   const canSteer = !viewerShareLevel || viewerShareLevel === 'steer';
   const active = ['setting_up', 'pending', 'running'].includes(run?.status ?? '');
@@ -120,10 +168,12 @@ export const ThreadControls = memo(function ThreadControls({
             threadId,
             runId: waitingRunId,
             content: trimmed,
+            agent,
           })
         : await application.commands.submitPrompt({
             threadId,
             content: trimmed,
+            agent,
             optimisticMessage: {
               id: `native-${crypto.randomUUID()}`,
               threadId,
@@ -145,7 +195,7 @@ export const ThreadControls = memo(function ThreadControls({
         flexShrink: 0,
         gap: 8,
         paddingTop: 8,
-        paddingBottom: 12,
+        paddingBottom: 16,
         paddingLeft: 16,
         paddingRight: 16,
         backgroundColor: colors.background,
@@ -161,40 +211,77 @@ export const ThreadControls = memo(function ThreadControls({
             value={content}
             placeholder={canSteer ? 'Send a message…' : 'This shared thread is read-only'}
             readOnly={!canSteer}
-            minRows={2}
+            // The web editor: 14px text, at least 60px (3 lines) tall.
+            minRows={3}
             maxRows={7}
             style={{
-              backgroundColor: colors.raised,
+              backgroundColor: 'transparent',
               borderWidth: 0,
-              padding: 4,
+              padding: 0,
+              fontSize: 14,
             }}
             onValueChange={setContent}
             onSubmit={(event) => void submit(eventValue(event))}
           />
         </PromptEditorSurface>
         <ComposerActions>
-          <ComposerContext>
-            <text>{`Native · ${waiting ? 'Waiting' : active ? 'Running' : 'Auto Edit'}`}</text>
+          <ComposerContext style={{ flexShrink: 1, minWidth: 0, gap: 4 }}>
+            {selectedModel && modelOptions.length > 0 ? (
+              <ComposerSelect
+                testId="prompt-model"
+                prefix={composerProviderLabel(thread?.provider) ?? undefined}
+                value={selectedModel}
+                items={modelOptions}
+                disabled={!canSteer}
+                onValueChange={(value) => {
+                  const model = modelOptions.find((option) => option.value === value)?.value;
+                  if (model) setChoice({ ...chosen, model });
+                }}
+              />
+            ) : null}
+            {selectedEffort && effortOptions.length > 0 ? (
+              <ComposerSelect
+                testId="prompt-effort"
+                value={selectedEffort}
+                items={effortOptions}
+                disabled={!canSteer}
+                onValueChange={(value) => {
+                  if (isEffortLevel(value)) setChoice({ ...chosen, effort: value });
+                }}
+              />
+            ) : null}
+            <ComposerSelect
+              testId="prompt-mode"
+              value={selectedMode}
+              items={composerModeOptions()}
+              disabled={!canSteer}
+              onValueChange={(value) => {
+                if (isPermissionMode(value)) setChoice({ ...chosen, permissionMode: value });
+              }}
+            />
+            {waiting ? (
+              <ComposerChip testId="prompt-waiting" parts={[{ text: 'Waiting', muted: true }]} />
+            ) : null}
           </ComposerContext>
-          <div style={{ display: 'flex', flexDirection: 'row', gap: 5 }}>
-            {active ? (
-              <IconButton
+          <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            {active && !content.trim() ? (
+              <ComposerActionButton
                 testId="run-stop"
                 label="Stop agent"
-                variant="danger"
-                icon={<Icon name="stop" />}
+                tone="stop"
+                icon={<Icon name="stop" size={14} color={colors.text} />}
                 onPress={() => void application.commands.stopRun(threadId)}
                 disabled={application.commands.isStopPending(threadId)}
               />
-            ) : null}
-            <IconButton
-              testId="prompt-submit"
-              label={waiting ? 'Respond and resume' : 'Send message'}
-              variant="primary"
-              icon={<Icon name="send" color={colors.accentForeground} />}
-              onPress={() => void submit()}
-              disabled={!canSteer || pending || !content.trim()}
-            />
+            ) : (
+              <ComposerActionButton
+                testId="prompt-submit"
+                label={waiting ? 'Respond and resume' : 'Send message'}
+                icon={<Icon name="send" size={14} color={colors.background} />}
+                onPress={() => void submit()}
+                disabled={!canSteer || pending || !content.trim()}
+              />
+            )}
           </div>
         </ComposerActions>
       </PromptComposer>

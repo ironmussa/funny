@@ -18,8 +18,31 @@ import type { ThreadRenderItem } from '../thread-render-items';
 import { NativeButton, useNativeColors } from './hooks';
 import { MessageRow, ToolCallBlock } from './message-row';
 
-export const THREAD_RETAINED_WINDOW_SIZE = 48;
-const THREAD_WINDOW_BUFFER = 12;
+export const THREAD_RETAINED_WINDOW_SIZE = 120;
+const THREAD_WINDOW_BUFFER = 40;
+const THREAD_MAXIMUM_WINDOW_SIZE = 360;
+/**
+ * What a row not laid out yet is assumed to measure. Close to the real average
+ * (collapsed tool calls are about 45px, short messages 60 to 120px): a far
+ * larger guess made the list jump each time the retained range moved and those
+ * rows were measured.
+ */
+const THREAD_ESTIMATED_ROW_HEIGHT = 80;
+
+/**
+ * The retained range size for `visibleCount` rows on screen: never smaller than
+ * them plus a buffer on each side. Short rows (collapsed tool calls) fit 30 or
+ * more on a screen; a range that cannot hold them with its buffers moves on
+ * every scroll event, each move shifts the list, and the list flickers. The
+ * range only grows, so it does not shrink back and forth either.
+ */
+export function retainedWindowSizeFor(currentSize: number, visibleCount: number): number {
+  const needed = visibleCount + 2 * THREAD_WINDOW_BUFFER + 4;
+  return Math.min(THREAD_MAXIMUM_WINDOW_SIZE, Math.max(currentSize, needed));
+}
+
+/** How close the visible rows may come to an edge of the retained range before it moves. */
+const THREAD_WINDOW_EDGE = 12;
 
 type ThreadTranscriptItem =
   | ThreadRenderItem
@@ -41,6 +64,7 @@ export const ThreadTranscript = memo(function ThreadTranscript({
   onHistoryList,
   renderItems,
   richContent,
+  scrollbarTestId = 'conversation-scrollbar',
   threadId,
 }: {
   application: NativeApplicationServices;
@@ -48,19 +72,27 @@ export const ThreadTranscript = memo(function ThreadTranscript({
   onHistoryList?: (id: number | null) => void;
   renderItems: readonly ThreadRenderItem[];
   richContent: boolean;
+  /** Unique per transcript: the grid shows several at once. */
+  scrollbarTestId?: string;
   threadId: string;
 }) {
   const colors = useNativeColors();
+  const loadFullToolOutput = useCallback(
+    (toolCallId: string) => application.data.loadToolCallOutput(threadId, toolCallId),
+    [application, threadId],
+  );
   const items = useMemo<ThreadTranscriptItem[]>(
     () => (data.hasMore ? [LOAD_OLDER_ITEM, ...renderItems] : [...renderItems]),
     [data.hasMore, renderItems],
   );
-  // followsTail lives in state, next to the retained range it moves: render reads it.
+  // followsTail and the range size live in state, next to the retained range they move.
   const [retainedState, setRetainedState] = useState(() => ({
     items,
     start: maximumWindowStart(items.length, THREAD_RETAINED_WINDOW_SIZE),
     followsTail: true,
+    size: THREAD_RETAINED_WINDOW_SIZE,
   }));
+  const windowSize = retainedState.size;
   let currentRetainedState = retainedState;
   if (retainedState.items !== items) {
     const shiftedStart = shiftedWindowStartForItems(
@@ -71,35 +103,37 @@ export const ThreadTranscript = memo(function ThreadTranscript({
     currentRetainedState = {
       items,
       followsTail: retainedState.followsTail,
+      size: windowSize,
       start: retainedState.followsTail
-        ? maximumWindowStart(items.length, THREAD_RETAINED_WINDOW_SIZE)
-        : clampWindowStart(shiftedStart, items.length, THREAD_RETAINED_WINDOW_SIZE),
+        ? maximumWindowStart(items.length, windowSize)
+        : clampWindowStart(shiftedStart, items.length, windowSize),
     };
     setRetainedState(currentRetainedState);
   }
   const effectiveWindowStart = currentRetainedState.followsTail
-    ? maximumWindowStart(items.length, THREAD_RETAINED_WINDOW_SIZE)
-    : clampWindowStart(currentRetainedState.start, items.length, THREAD_RETAINED_WINDOW_SIZE);
-  const retainedItems = items.slice(
-    effectiveWindowStart,
-    effectiveWindowStart + THREAD_RETAINED_WINDOW_SIZE,
-  );
+    ? maximumWindowStart(items.length, windowSize)
+    : clampWindowStart(currentRetainedState.start, items.length, windowSize);
+  const retainedItems = items.slice(effectiveWindowStart, effectiveWindowStart + windowSize);
   const updateRetainedWindow = useCallback(
     (event: EventPayload) => {
       const visibleStart = Math.max(0, Math.floor(event.startIndex ?? 0));
       const visibleEnd = Math.max(visibleStart + 1, Math.ceil(event.endIndex ?? visibleStart + 1));
-      setRetainedState((current) => ({
-        items,
-        followsTail: visibleEnd >= items.length - 1,
-        start: windowStartForVisibleRange({
-          currentStart: current.items === items ? current.start : effectiveWindowStart,
-          itemCount: items.length,
-          windowSize: THREAD_RETAINED_WINDOW_SIZE,
-          buffer: THREAD_WINDOW_BUFFER,
-          visibleStart,
-          visibleEnd,
-        }),
-      }));
+      setRetainedState((current) => {
+        const size = retainedWindowSizeFor(current.size, visibleEnd - visibleStart);
+        return {
+          items,
+          followsTail: visibleEnd >= items.length - 1,
+          size,
+          start: windowStartForVisibleRange({
+            currentStart: current.items === items ? current.start : effectiveWindowStart,
+            itemCount: items.length,
+            windowSize: size,
+            buffer: THREAD_WINDOW_EDGE,
+            visibleStart,
+            visibleEnd,
+          }),
+        };
+      });
     },
     [effectiveWindowStart, items],
   );
@@ -107,14 +141,14 @@ export const ThreadTranscript = memo(function ThreadTranscript({
   return (
     <ScrollableVirtualList
       onListId={onHistoryList}
-      scrollbarTestId="conversation-scrollbar"
+      scrollbarTestId={scrollbarTestId}
       alignment="bottom"
       followTail
       itemCount={items.length}
       windowStart={effectiveWindowStart}
       onVisibleRange={updateRetainedWindow}
       overdraw={360}
-      estimatedItemHeight={220}
+      estimatedItemHeight={THREAD_ESTIMATED_ROW_HEIGHT}
       role="log"
       aria-label="Conversation"
       style={{
@@ -154,7 +188,12 @@ export const ThreadTranscript = memo(function ThreadTranscript({
         }
         const toolCall = data.toolCallsById[item.id];
         return toolCall ? (
-          <ToolCallBlock key={item.key} richContent={richContent} toolCall={toolCall} />
+          <ToolCallBlock
+            key={item.key}
+            onLoadFullOutput={loadFullToolOutput}
+            richContent={richContent}
+            toolCall={toolCall}
+          />
         ) : null;
       })}
     </ScrollableVirtualList>

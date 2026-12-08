@@ -11,6 +11,7 @@ import type {
   Project,
   ThreadWithMessages,
 } from '@funny/shared';
+import type { ToolCallOutputResponse } from '@funny/shared/contracts/threads';
 import type { JsonObject } from '@funny/shared/json';
 
 import type { NativeGitStatusState } from '../git-status-state';
@@ -19,6 +20,9 @@ import type { NativeAuthService } from './auth';
 import { NativeApiError, nativeJsonRequest } from './native-api';
 
 export class NativeThreadDataService {
+  /** Threads whose first page this service fetched (an event alone leaves a partial thread). */
+  private readonly loadedThreadIds = new Set<string>();
+
   constructor(
     private readonly options: {
       composition: NativeClientComposition;
@@ -85,6 +89,33 @@ export class NativeThreadDataService {
 
   async selectThread(threadId: string): Promise<boolean> {
     this.options.workspace.getState().selectThread(threadId);
+    const loaded = await this.loadThread(threadId);
+    if (loaded) this.navigateToThread(threadId);
+    return loaded;
+  }
+
+  /**
+   * Marks `threadId` as the selected thread without fetching it again when its
+   * first page is already loaded: a grid column that is clicked is already live.
+   */
+  async focusThread(threadId: string): Promise<boolean> {
+    const data = this.options.workspace.getState().byThreadId[threadId];
+    if (!data || data.error || !this.loadedThreadIds.has(threadId))
+      return this.selectThread(threadId);
+    this.options.workspace.getState().selectThread(threadId);
+    this.navigateToThread(threadId);
+    return true;
+  }
+
+  /** Loads the first page of `threadId` (a grid column) without selecting it. */
+  async ensureThreadLoaded(threadId: string): Promise<boolean> {
+    const data = this.options.workspace.getState().byThreadId[threadId];
+    if (data && !data.error && (data.loading || this.loadedThreadIds.has(threadId))) return true;
+    return this.loadThread(threadId);
+  }
+
+  /** Fetches the first page of `threadId`, its run and its pending permission. */
+  async loadThread(threadId: string): Promise<boolean> {
     this.options.workspace.getState().setLoading(threadId, true);
     try {
       const thread = await this.query<ThreadWithMessages>('threads.get', {
@@ -111,7 +142,7 @@ export class NativeThreadDataService {
             ? { ...thread.pendingPermissionRequest, status: 'active' }
             : null,
         );
-      this.navigateToThread(threadId);
+      this.loadedThreadIds.add(threadId);
       return true;
     } catch (error) {
       this.options.workspace.getState().setError(threadId, this.errorMessage(error));
@@ -139,9 +170,39 @@ export class NativeThreadDataService {
     }
   }
 
+  /**
+   * The whole output of a tool call the thread page holds truncated (head and
+   * tail, `@funny/shared/tool-output`), read through `threads.toolCallOutput`.
+   * Not stored: the workspace keeps the truncated form.
+   */
+  async loadToolCallOutput(threadId: string, toolCallId: string): Promise<string | null> {
+    try {
+      const result = await this.query<ToolCallOutputResponse>('threads.toolCallOutput', {
+        id: threadId,
+        toolCallId,
+      });
+      return result.output;
+    } catch (error) {
+      this.options.composition.platform.diagnostics.report({
+        capability: 'transport',
+        operation: 'tool-call-output.request',
+        error,
+      });
+      if (error instanceof NativeApiError && error.status === 401)
+        this.options.auth.rejectSession();
+      throw error;
+    }
+  }
+
   async resyncSelected(): Promise<void> {
     const threadId = this.options.workspace.getState().selectedThreadId;
     if (threadId) await this.selectThread(threadId);
+  }
+
+  /** Reloads the threads open in the grid (after a reconnect or a refocus). */
+  async resyncThreads(threadIds: readonly string[]): Promise<void> {
+    const selected = this.options.workspace.getState().selectedThreadId;
+    await Promise.all(threadIds.flatMap((id) => (id === selected ? [] : [this.loadThread(id)])));
   }
 
   private navigateToThread(threadId: string): void {

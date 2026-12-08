@@ -122,7 +122,10 @@ describe('visual component contracts', () => {
       </GpuixUiProvider>,
     );
 
-    expect(root.renderer.findByTestId('conversation-row')?.style.maxWidth).toBe(768);
+    // The row is a full-width band; its centered column carries the maximum width.
+    const conversationRow = root.renderer.findByTestId('conversation-row')!;
+    const conversationColumn = root.renderer.getElement(conversationRow.children[0]!);
+    expect(conversationColumn?.style.maxWidth).toBe(768);
     expect(root.renderer.findByTestId('composer')?.style.maxWidth).toBe(768);
     expect(root.renderer.findByTestId('user-card')?.style.backgroundColor).toBe('#c8cbd0');
     expect(root.renderer.findByTestId('status-card')?.style.borderRadius).toBe(8);

@@ -232,6 +232,11 @@ describe('native read-only shell', () => {
     );
     expect(root.renderer.getPaintedText()).toContain('Long thread');
     expect(root.renderer.findByTestId('navigation-diff-summary')).toBeDefined();
+    // Layout controls live in the rails, as on the web, not in the thread header.
+    expect(root.renderer.findByTestId('view-rail')).toBeDefined();
+    expect(root.renderer.findByTestId('view-switch-grid')).toBeDefined();
+    expect(root.renderer.findByTestId('tool-rail')).toBeDefined();
+    expect(root.renderer.findByTestId('grid-view-toggle')).toBeFalsy();
     // The files dock shows by default only on wide windows, and the host may cap
     // the requested width; open it through the toolbar toggle when it is hidden.
     if (!root.renderer.findByTestId('files-diff-summary')) {
@@ -245,10 +250,69 @@ describe('native read-only shell', () => {
     }
     expect(root.renderer.findByTestId('files-diff-summary')).toBeDefined();
     expect(root.renderer.getPaintedText()).toContain('+24');
-    // Painted runs are whole strings ("999,771 characters hidden"), so match substrings.
+    // A tool call starts closed, as on the web: its row shows, its million-character output does not.
     const painted = root.renderer.getPaintedText();
-    expect(painted.some((text) => text.includes('characters hidden'))).toBeTrue();
+    expect(root.renderer.findByTestId('tool-call-toggle-large-output')).toBeDefined();
     expect(painted.some((text) => text.includes('tail-marker'))).toBeFalse();
+    const toggle = root.renderer.findByTestId('tool-call-toggle-large-output')!;
+    const toggleRow = root.renderer.getElementBounds(toggle.id)!;
+    root.renderer.nativeSimulateClick(
+      toggleRow.x + toggleRow.width / 2,
+      toggleRow.y + toggleRow.height / 2,
+    );
+    // Opened, it shows the first page and says how much it hides (painted runs are whole strings).
+    const opened = root.renderer.getPaintedText();
+    expect(opened.some((text) => text.includes('characters hidden'))).toBeTrue();
+    expect(opened.some((text) => text.includes('tail-marker'))).toBeFalse();
+    application.dispose();
+    root.unmount();
+  });
+
+  nativeTest('shows the grid threads in columns and takes one out with its close button', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'funny-native-grid-'));
+    directories.push(directory);
+    const composition = createNativeClientComposition({
+      dataDirectory: directory,
+      persistentSession: false,
+      diagnosticSink: () => undefined,
+      fetch: async () => ({
+        status: 200,
+        ok: true,
+        headers: new HeadersStub(),
+        text: async () => '{}',
+      }),
+    });
+    const application = createNativeApplicationServices(composition);
+    application.authState.getState().authenticate({
+      id: 'u1',
+      username: 'ada',
+      displayName: 'Ada',
+      role: 'user',
+    });
+    application.navigationState
+      .getState()
+      .replaceProjects([buildProject({ id: 'p1', name: 'Project' })]);
+    application.navigationState
+      .getState()
+      .replaceProjectThreads('p1', [
+        buildThread({ id: 't1', projectId: 'p1', title: 'First column' }),
+        buildThread({ id: 't2', projectId: 'p1', title: 'Second column' }),
+      ]);
+    application.workspaceState.getState().selectThread('t1');
+    // An empty grid starts with the open thread; t2 then gets its own column.
+    application.showGrid();
+    application.grid.addColumn('t2');
+    application.statusState.setState({ phase: 'ready', error: null });
+    const root = createTestRoot({ width: 1600, height: 900 });
+    root.render(<GpuixClientApp application={application} />);
+
+    expect(root.renderer.findByTestId('grid-view')).toBeDefined();
+    expect(root.renderer.findByTestId('grid-column-t1')).toBeDefined();
+    expect(root.renderer.findByTestId('grid-column-t2')).toBeDefined();
+    const remove = root.renderer.findByTestId('grid-remove-t2')!;
+    const bounds = root.renderer.getElementBounds(remove.id)!;
+    root.renderer.nativeSimulateClick(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    expect(application.grid.current().columns).toEqual(['t1']);
     application.dispose();
     root.unmount();
   });

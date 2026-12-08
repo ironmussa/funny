@@ -16,6 +16,7 @@ import { createNativeRealtimeActions } from './services/realtime-actions';
 import { createNativeThreadCommands } from './services/thread-commands';
 import { NativeThreadDataService } from './services/thread-data';
 import { NativeThemePreferenceService } from './theme-preference';
+import { NativeThreadGridService } from './thread-grid-state';
 
 export function createNativeApplicationServices(
   composition: NativeClientComposition,
@@ -41,6 +42,7 @@ export function createNativeApplicationServices(
     clientOrigin: composition.clientOrigin,
   });
   const themePreference = new NativeThemePreferenceService(composition.platform.storage);
+  const grid = new NativeThreadGridService(composition.platform.storage);
   const auth = new NativeAuthService({
     platform: composition.platform,
     cookies: composition.cookies,
@@ -80,9 +82,11 @@ export function createNativeApplicationServices(
     socketFactory: options.socketFactory,
     refreshForFocus: () => {
       void data.resyncSelected();
+      void data.resyncThreads(grid.current().columns);
     },
     refreshForReconnect: () => {
       void data.resyncSelected();
+      void data.resyncThreads(grid.current().columns);
     },
     onSessionRejected() {
       auth.rejectSession();
@@ -90,6 +94,7 @@ export function createNativeApplicationServices(
       workspaceState.getState().clearProtectedResources();
       gitStatusState.getState().clear();
       fileTree.clear();
+      grid.clear();
     },
   });
 
@@ -102,10 +107,30 @@ export function createNativeApplicationServices(
     dockLayoutPreference,
     fileTree,
     themePreference,
+    grid,
     auth,
     realtime,
     data,
     commands,
+    /**
+     * Opens a thread picked in the sidebar: in the thread view it replaces the
+     * shown thread; in the grid it gets a column (or keeps its own) and is selected.
+     */
+    openThread(threadId: string): Promise<boolean> {
+      if (grid.current().view !== 'grid') return data.selectThread(threadId);
+      grid.addColumn(threadId);
+      return data.focusThread(threadId);
+    },
+    /** Shows the grid; an empty grid starts with the thread that was open. */
+    showGrid(): void {
+      const selected = workspaceState.getState().selectedThreadId;
+      if (selected && grid.current().columns.length === 0) grid.addColumn(selected);
+      grid.setView('grid');
+    },
+    /** Shows the selected thread alone. */
+    showThread(): void {
+      grid.setView('thread');
+    },
     async start() {
       statusState.setState({ phase: 'bootstrapping', error: null });
       try {
@@ -173,6 +198,7 @@ export function createNativeApplicationServices(
         workspaceState.getState().clearProtectedResources();
         gitStatusState.getState().clear();
         fileTree.clear();
+        grid.clear();
         statusState.setState({ phase: 'ready', error: null });
       }
     },
@@ -180,6 +206,7 @@ export function createNativeApplicationServices(
       realtime.disconnect();
       fileTree.clear();
       themePreference.dispose();
+      grid.dispose();
       composition.transport.dispose();
     },
   };

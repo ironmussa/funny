@@ -33,7 +33,28 @@ describe('virtual window', () => {
         visibleStart: 136,
         visibleEnd: 148,
       }),
-    ).toBe(124);
+      // Moving, it centers on the 12 visible rows: (48 - 12) / 2 = 18 rows each side.
+    ).toBe(118);
+  });
+
+  test('moves rarely while scrolling: centered, the visible rows are clear of its edges again', () => {
+    // 33 rows on screen scrolling up a 400-row list, 3 rows a step.
+    let start = 400 - 120;
+    let moves = 0;
+    for (let visibleStart = 400 - 33; visibleStart >= 0; visibleStart -= 3) {
+      const next = windowStartForVisibleRange({
+        currentStart: start,
+        itemCount: 400,
+        windowSize: 120,
+        buffer: 12,
+        visibleStart,
+        visibleEnd: visibleStart + 33,
+      });
+      if (next !== start) moves++;
+      start = next;
+    }
+    // Stopping the rows on the window's edge moved it on nearly every one of the 123 steps.
+    expect(moves).toBeLessThanOrEqual(10);
   });
 
   test('preserves the anchored item when rows are prepended or a loader disappears', () => {

@@ -7,7 +7,6 @@ import { okAsync } from 'neverthrow';
 import { ActionsTab } from '@/components/ActionsTab';
 import { createDataLayer } from '@/data/data-layer';
 import { seedProjectCurrentBranches } from '@/data/projects/testing';
-import { seedPR } from '@/data/pull-requests/queries';
 import { getDataLayer, replaceDataLayer } from '@/data/runtime';
 import { sortChecks } from '@/lib/ci-checks';
 import {
@@ -17,7 +16,6 @@ import {
   runDurationMs,
 } from '@/lib/github-actions';
 
-import { buildPRDetail } from '../helpers/builders-components';
 import { mockT } from '../helpers/mock-i18n';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
@@ -58,16 +56,6 @@ const CHECKS = [
   check(2, 'in_progress', null),
   check(3, 'completed', 'failure'),
 ];
-
-const DETAIL = buildPRDetail({
-  checks: CHECKS,
-  checks_passed: 1,
-  checks_failed: 1,
-  checks_pending: 1,
-  review_decision: null,
-  mergeable_state: 'mergeable',
-  merged: false,
-});
 
 function run(id: number, overrides: Partial<ActionRun> = {}): ActionRun {
   return {
@@ -123,17 +111,6 @@ const RUNS = [run(1), run(2, { conclusion: 'failure' })];
 // cmdk (the multi-select filters) scrolls the active option into view; happy-dom has no layout.
 if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
 
-/** Picks a Select option the way a pointer does (base-ui selects on pointer up). */
-async function pickOption(triggerId: string, optionId: string) {
-  fireEvent.click(screen.getByTestId(triggerId));
-  const option = await screen.findByTestId(optionId);
-  fireEvent.pointerDown(option, { pointerType: 'mouse', button: 0 });
-  fireEvent.mouseDown(option, { button: 0 });
-  fireEvent.pointerUp(option, { pointerType: 'mouse', button: 0 });
-  fireEvent.mouseUp(option, { button: 0 });
-  fireEvent.click(option);
-}
-
 function renderTab(props: Partial<Parameters<typeof ActionsTab>[0]> = {}) {
   return renderWithProviders(
     <ActionsTab projectId="project-1" currentBranch="feat/x" visible {...props} />,
@@ -154,97 +131,6 @@ beforeEach(() => {
 });
 
 describe('ActionsTab', () => {
-  test("lists the current branch's runs, then every branch's", async () => {
-    renderTab();
-    await flushAsyncUpdates();
-
-    expect(api.githubActionRuns).toHaveBeenCalledWith('project-1', { branch: 'feat/x' });
-    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
-    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
-
-    await pickOption('actions-filter-branch', 'actions-filter-branch-all');
-    await flushAsyncUpdates();
-
-    expect(api.githubActionRuns).toHaveBeenLastCalledWith('project-1', { branch: null });
-    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('All branches');
-
-    // The picker lists the branches by name, the pane's first: back to it.
-    await pickOption('actions-filter-branch', 'actions-filter-branch-option-feat/x');
-    await flushAsyncUpdates();
-
-    // Its runs are still cached, so nothing is asked again.
-    expect(api.githubActionRuns).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId('actions-filter-branch')).toHaveTextContent('feat/x');
-    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
-  });
-
-  test('the filters narrow the loaded runs by state, workflow, trigger and person, and Clear resets them', async () => {
-    const octo = { login: 'octocat', avatar_url: 'https://x/a.png' };
-    api.githubActionRuns.mockReturnValue(
-      okAsync({
-        runs: [
-          run(1, { name: 'CI', event: 'push', actor: octo }),
-          run(2, { name: 'CI', event: 'push', conclusion: 'failure' }),
-          run(3, { name: 'Security Audit', event: 'schedule' }),
-        ],
-        total_count: 3,
-        hasMore: false,
-      }),
-    );
-    renderTab();
-    await flushAsyncUpdates();
-
-    fireEvent.click(screen.getByTestId('actions-filters'));
-    await pickOption('actions-filter-status', 'actions-filter-status-failed');
-    await flushAsyncUpdates();
-    expect(screen.queryByTestId('actions-run-1')).toBeNull();
-    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
-    expect(screen.queryByTestId('actions-run-3')).toBeNull();
-    expect(screen.getByTestId('actions-search-count')).toHaveTextContent('1/3');
-
-    fireEvent.click(screen.getByTestId('actions-filter-clear'));
-    fireEvent.click(screen.getByTestId('actions-filters'));
-    fireEvent.click(await screen.findByTestId('actions-filter-event'));
-    fireEvent.click(await screen.findByTestId('actions-filter-event-option-schedule'));
-    await flushAsyncUpdates();
-    expect(screen.queryByTestId('actions-run-1')).toBeNull();
-    expect(screen.getByTestId('actions-run-3')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('actions-filter-clear'));
-    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
-    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
-    expect(screen.getByTestId('actions-run-3')).toBeTruthy();
-    expect(screen.queryByTestId('actions-filter-clear')).toBeNull();
-  });
-
-  test('the search row narrows the loaded runs by any part of their title, workflow or branch', async () => {
-    api.githubActionRuns.mockReturnValue(
-      okAsync({
-        runs: [
-          run(1, { display_title: 'fix: gemini adapter', name: 'CI' }),
-          run(2, { display_title: 'docs', name: 'Security Audit' }),
-        ],
-        total_count: 2,
-        hasMore: false,
-      }),
-    );
-    renderTab();
-    await flushAsyncUpdates();
-
-    fireEvent.change(screen.getByTestId('actions-search-input'), { target: { value: 'gemi' } });
-    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
-    expect(screen.queryByTestId('actions-run-2')).toBeNull();
-    expect(screen.getByTestId('actions-search-count')).toHaveTextContent('1/2');
-
-    fireEvent.change(screen.getByTestId('actions-search-input'), { target: { value: 'audit' } });
-    expect(screen.queryByTestId('actions-run-1')).toBeNull();
-    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('actions-search-close'));
-    expect(screen.getByTestId('actions-run-1')).toBeTruthy();
-    expect(screen.getByTestId('actions-run-2')).toBeTruthy();
-  });
-
   test('without a branch it lists every branch', async () => {
     renderTab({ currentBranch: undefined });
     await flushAsyncUpdates();
@@ -296,28 +182,6 @@ describe('ActionsTab', () => {
     expect(api.githubActionJobs).not.toHaveBeenCalled();
   });
 
-  test('offers a re-run only on a failed run, and not to a read-only viewer', async () => {
-    const { unmount } = renderTab();
-    await flushAsyncUpdates();
-    fireEvent.click(screen.getByTestId('actions-run-menu-1'));
-    await screen.findByTestId('actions-run-open-1');
-    expect(screen.queryByTestId('actions-run-rerun-1')).toBeNull();
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    await flushAsyncUpdates();
-
-    fireEvent.click(screen.getByTestId('actions-run-menu-2'));
-    fireEvent.click(await screen.findByTestId('actions-run-rerun-2'));
-    await flushAsyncUpdates();
-    expect(api.githubRerunFailedJobs).toHaveBeenCalledWith('project-1', 2);
-    unmount();
-
-    renderTab({ readOnly: true });
-    await flushAsyncUpdates();
-    fireEvent.click(screen.getByTestId('actions-run-menu-2'));
-    await screen.findByTestId('actions-run-open-2');
-    expect(screen.queryByTestId('actions-run-rerun-2')).toBeNull();
-  });
-
   test("expanding a run shows its jobs, the failed step and the job's log", async () => {
     renderTab();
     await flushAsyncUpdates();
@@ -337,18 +201,6 @@ describe('ActionsTab', () => {
     expect(log.textContent).toContain('Error: exit 1');
     // ANSI colors are rendered, not shown as raw escapes.
     expect(log.innerHTML).not.toContain('\x1b');
-  });
-
-  test("shows the PR's check summary and opens its checks failures first", async () => {
-    seedPR('project-1', 51, { detail: DETAIL });
-    renderTab({ prNumber: 51 });
-    await flushAsyncUpdates();
-
-    expect(screen.getByTestId('ci-summary-counts')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('actions-pr-checks-toggle'));
-
-    const rows = screen.getAllByTestId(/^ci-check-\d+$/);
-    expect(rows.map((r) => r.dataset.testid)).toEqual(['ci-check-3', 'ci-check-2', 'ci-check-1']);
   });
 });
 

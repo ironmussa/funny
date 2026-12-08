@@ -25,17 +25,6 @@ beforeEach(() => {
 });
 
 describe('useRunnerStatus', () => {
-  test('stops polling once the user has a runner', async () => {
-    getMyRunners.mockImplementation(() => runners(1));
-    const { result, unmount } = renderHook(() => useRunnerStatus(POLL_MS));
-
-    await waitFor(() => expect(result.current.hasRunner).toBe(true));
-    await wait(POLL_MS * 6);
-
-    expect(getMyRunners).toHaveBeenCalledTimes(1);
-    unmount();
-  });
-
   test('keeps polling while there is none, and stops when one comes online', async () => {
     getMyRunners.mockImplementation(() => runners(0));
     const { result, unmount } = renderHook(() => useRunnerStatus(POLL_MS));

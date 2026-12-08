@@ -7,6 +7,7 @@ import { okAsync } from 'neverthrow';
 import { ActionsTab } from '@/components/ActionsTab';
 import { createDataLayer } from '@/data/data-layer';
 import { seedProjectCurrentBranches } from '@/data/projects/testing';
+import { seedPR } from '@/data/pull-requests/queries';
 import { getDataLayer, replaceDataLayer } from '@/data/runtime';
 import { sortChecks } from '@/lib/ci-checks';
 import {
@@ -16,6 +17,7 @@ import {
   runDurationMs,
 } from '@/lib/github-actions';
 
+import { buildPRDetail } from '../helpers/builders-components';
 import { mockT } from '../helpers/mock-i18n';
 import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 
@@ -56,6 +58,16 @@ const CHECKS = [
   check(2, 'in_progress', null),
   check(3, 'completed', 'failure'),
 ];
+
+const DETAIL = buildPRDetail({
+  checks: CHECKS,
+  checks_passed: 1,
+  checks_failed: 1,
+  checks_pending: 1,
+  review_decision: null,
+  mergeable_state: 'mergeable',
+  merged: false,
+});
 
 function run(id: number, overrides: Partial<ActionRun> = {}): ActionRun {
   return {
@@ -201,6 +213,18 @@ describe('ActionsTab', () => {
     expect(log.textContent).toContain('Error: exit 1');
     // ANSI colors are rendered, not shown as raw escapes.
     expect(log.innerHTML).not.toContain('\x1b');
+  });
+
+  test("shows the PR's check summary and opens its checks failures first", async () => {
+    seedPR('project-1', 51, { detail: DETAIL });
+    renderTab({ prNumber: 51 });
+    await flushAsyncUpdates();
+
+    expect(screen.getByTestId('ci-summary-counts')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('actions-pr-checks-toggle'));
+
+    const rows = screen.getAllByTestId(/^ci-check-\d+$/);
+    expect(rows.map((r) => r.dataset.testid)).toEqual(['ci-check-3', 'ci-check-2', 'ci-check-1']);
   });
 });
 

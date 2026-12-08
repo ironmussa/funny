@@ -14,7 +14,7 @@ import { join } from 'node:path';
 type Env = Record<string, string | undefined>;
 
 /** The lock every local test run of this machine takes, whatever checkout it runs in. */
-export const TEST_QUEUE_LOCK = join(tmpdir(), 'funny-test-queue.lock');
+const TEST_QUEUE_LOCK = join(tmpdir(), 'funny-test-queue.lock');
 
 /**
  * Lowers this process to below normal priority. The suites it starts after
@@ -36,7 +36,7 @@ export function lowerTestPriority(
 }
 
 /** Whether a process with `pid` is running (a process of another user counts). */
-export function processIsAlive(pid: number): boolean {
+function processIsAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

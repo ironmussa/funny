@@ -178,6 +178,16 @@ describe('artifacts', () => {
     expect(detail.responses).toEqual([{ linkId, answers: { q2: 'The CFO' } }]);
   });
 
+  test('an answer is stored without invisible or control characters', async () => {
+    const { token } = await createForm();
+    const saved = await publicRequest(`${token}/answers`, {
+      method: 'PUT',
+      body: { questionId: 'q1', answer: 'pay\u202Eeeyolpme\u200B \u001B[2Jnow\r\nline 2\u{E0041}' },
+    });
+    expect(saved.status).toBe(200);
+    expect((await publicRequest(token)).body.answers).toEqual({ q1: 'payeeyolpme [2Jnow\nline 2' });
+  });
+
   test('an answer for a question the form lacks, or a longer one than allowed, is refused', async () => {
     const { token } = await createForm();
     const unknown = await publicRequest(`${token}/answers`, {

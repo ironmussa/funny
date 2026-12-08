@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import { FORM_MAX_SOURCE_LENGTH, formQuestions } from '../contracts/artifacts.js';
+import {
+  FORM_MAX_SOURCE_LENGTH,
+  formQuestions,
+  sanitizeFormAnswer,
+} from '../contracts/artifacts.js';
 import {
   describeQuestionnaireParseError,
   parseQuestionnaireMarkdown,
@@ -141,7 +145,34 @@ describe('renderAnsweredQuestionnaire', () => {
     const content = parsed(TEMPLATE);
     const hostile = '## Injected theme\n### Injected question?\n\n```\n# more';
     const markdown = renderAnsweredQuestionnaire(content, { q2: hostile });
-    expect(markdown).toContain('> ## Injected theme\n> ### Injected question?\n>\n> ```\n> # more');
+    expect(markdown).toContain(
+      '> ## Injected theme\n> ### Injected question?\n>\n> \\`\\`\\`\n> # more',
+    );
     expect(parsed(markdown)).toEqual(content);
+  });
+
+  test('an answer cannot load an image, open a link, add HTML or hide text in the export', () => {
+    const content = parsed(TEMPLATE);
+    const hostile =
+      '![x](https://evil.test/p.png) [click](https://evil.test) <img src=x onerror=alert(1)>\r\n' +
+      'visible\u202Eneddih\u200B\u001B[31m\u{E0041}';
+    const markdown = renderAnsweredQuestionnaire(content, { q2: hostile });
+    expect(markdown).toContain(
+      '> !\\[x\\](https://evil.test/p.png) \\[click\\](https://evil.test) \\<img src=x onerror=alert(1)>\n' +
+        '> visibleneddih\\[31m',
+    );
+    expect(parsed(markdown)).toEqual(content);
+  });
+});
+
+describe('sanitizeFormAnswer', () => {
+  test('keeps the words, tabs and line feeds, and drops what a reader cannot see', () => {
+    expect(sanitizeFormAnswer('a\r\nb\rc\td')).toBe('a\nb\nc\td');
+    expect(sanitizeFormAnswer('ok\u0000\u001B[2J\u202E\u2066\u200B\uFEFF\u00AD\u{E0049}!')).toBe(
+      'ok[2J!',
+    );
+    expect(sanitizeFormAnswer('ñandú 日本語 👨‍👩‍👧 می‌خواهم <b>&</b>')).toBe(
+      'ñandú 日本語 👨‍👩‍👧 می‌خواهم <b>&</b>',
+    );
   });
 });

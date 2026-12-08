@@ -181,6 +181,25 @@ export const saveFormAnswerBody = z
   .strict();
 export type SaveFormAnswerBody = z.input<typeof saveFormAnswerBody>;
 
+// Control characters except tab and line feed, the bidirectional overrides and
+// isolates, and the invisible format characters. The zero-width joiner and
+// non-joiner stay: emoji and several scripts are written with them.
+const UNSAFE_ANSWER_CHARACTERS =
+  // eslint-disable-next-line no-control-regex -- removing control characters is the point
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u180E\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF\uFFF9-\uFFFB]|[\u{E0000}-\u{E007F}]/gu;
+
+/**
+ * A respondent's answer as it is stored: line endings as line feeds, and
+ * without the characters a reader cannot see. Those hide text from the member
+ * who reads the answer while an agent or a terminal still acts on it (terminal
+ * escape sequences, right-to-left overrides, zero-width and tag characters).
+ * The words themselves are kept as written: they are shown as text, quoted in
+ * the Markdown export, and never run.
+ */
+export function sanitizeFormAnswer(answer: string): string {
+  return answer.replace(/\r\n?/g, '\n').replace(UNSAFE_ANSWER_CHARACTERS, '');
+}
+
 /** What a respondent's browser gets for a link. */
 export interface PublicForm {
   content: FormContent;

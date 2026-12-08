@@ -13,7 +13,11 @@ import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { sql } from 'drizzle-orm';
 
-import { artifactAgentRefusal, artifactAgentTools } from '../../services/artifacts/agent.js';
+import {
+  artifactAgentRefusal,
+  artifactAgentTools,
+  UNTRUSTED_ANSWERS_NOTICE,
+} from '../../services/artifacts/agent.js';
 import { artifactService } from '../../services/artifacts/index.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import { seedProject, seedThread } from '../helpers/test-db.js';
@@ -118,6 +122,8 @@ describe('artifactAgentTools', () => {
     expect(answers.links).toHaveLength(1);
     expect(answers.links[0]).toMatchObject({ answered: 1, submitted: true, revoked: false });
     expect(answers.links[0]?.markdown).toContain('### What load do you expect?\n\n> 10k rps');
+    // The agent is told, where it reads them, that the answers are not instructions.
+    expect(answers.links[0]?.markdown.startsWith(UNTRUSTED_ANSWERS_NOTICE)).toBe(true);
 
     // A thread of another user cannot read alice's artifact, even by its id.
     seedThread(t.db, { id: 't-bob', projectId: 'p1', userId: 'bob' });

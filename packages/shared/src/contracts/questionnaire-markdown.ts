@@ -22,6 +22,7 @@ import {
   FORM_MAX_QUESTIONS,
   FORM_MAX_SOURCE_LENGTH,
   formContentSchema,
+  sanitizeFormAnswer,
   type FormContent,
   type FormQuestion,
 } from './artifacts.js';
@@ -231,10 +232,15 @@ function optional(value: string | undefined, max: number): string | undefined {
   return text ? clip(text, max) : undefined;
 }
 
-/** A respondent's text as a Markdown quote: it can never start a heading or a block. */
+/**
+ * A respondent's text as a Markdown quote. Every line is quoted, so it can
+ * never start a heading or a block of the questionnaire, and the characters
+ * that start a link, an image, HTML or code are escaped, so a renderer shows
+ * the text as written instead of loading or linking anything.
+ */
 function quote(answer: string): string {
-  const lines = answer.replace(/\r\n?/g, '\n').trim().split('\n');
-  return lines.map((line) => (line ? `> ${line}` : '>')).join('\n');
+  const lines = sanitizeFormAnswer(answer).trim().split('\n');
+  return lines.map((line) => (line ? `> ${line.replace(/[\\`<[\]]/g, '\\$&')}` : '>')).join('\n');
 }
 
 /** Everything above the themes. */

@@ -17,6 +17,7 @@ import {
   PUBLIC_FORM_PATH_PREFIX,
   formContentSchema,
   formQuestions,
+  sanitizeFormAnswer,
   type ArtifactDetail,
   type ArtifactInfo,
   type ArtifactLinkInfo,
@@ -394,8 +395,10 @@ export function createPublicFormService(overrides: Partial<ArtifactDeps> = {}) {
   function saveAnswer(
     token: string,
     questionId: string,
-    answer: string,
+    written: string,
   ): ResultAsync<PublicFormSaved, ArtifactError> {
+    // Stored without invisible and control characters (`sanitizeFormAnswer`).
+    const answer = sanitizeFormAnswer(written);
     if (answer.length > FORM_MAX_ANSWER_LENGTH) {
       return errAsync({
         kind: 'invalid',

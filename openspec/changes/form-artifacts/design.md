@@ -58,7 +58,12 @@ _Alternative:_ keep the token so the owner can copy the link again. Rejected: a 
 
 `GET /api/public/forms/:token` (content, saved answers; records the first open), `PUT /api/public/forms/:token/answers` (one answer), `POST /api/public/forms/:token/submit`. Mounted before the session middleware under their own prefix, so they never reach the runner proxy. Limits: 120 requests a minute per IP, 600 a minute per token, bodies up to 64 KB, answers up to 10,000 characters. The token shape is checked before the database is read. The routes read no session and answer nothing about the owner beyond what the questionnaire itself says.
 
-Respondent text is untrusted: the client renders it as text, the Markdown export quotes it, and the agent command writes it to a file instead of printing it into the conversation.
+Respondent text is untrusted, and is handled at four places:
+
+- **On save** (`sanitizeFormAnswer`): control characters (terminal escape sequences), bidirectional overrides and isolates, and invisible format and tag characters are removed, so an answer holds no text the member cannot see. The zero-width joiner and non-joiner stay, since emoji and several scripts need them. The words are kept as written.
+- **In the browser:** answers are rendered as text, never as HTML or Markdown.
+- **In the Markdown export:** every line is quoted and the characters that start a link, an image, HTML or code are escaped, so a renderer loads and links nothing. A bare URL is still shown as written.
+- **For an agent:** the command writes the answers to a file instead of printing them, and the file starts with a notice that the quoted lines are another person's text and not instructions. This lowers the risk of prompt injection; it cannot remove it. The words of an answer still reach a model that reads the file, so an agent that reads answers should not also hold permissions the member would not give to the respondent.
 
 ### The form page
 

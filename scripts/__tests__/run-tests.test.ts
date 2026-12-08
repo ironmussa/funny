@@ -270,6 +270,8 @@ describe('re-running failed tests alone', () => {
         "import { expect, test } from 'bun:test';",
         "import { existsSync, writeFileSync } from 'node:fs';",
         "test('check', () => {",
+        // A test's own log line, as the runtime's error-handler tests print: not an error of bun's.
+        "  console.log('[error-handler] Unhandled error something broke');",
         "  const firstRun = !existsSync('ran');",
         "  writeFileSync('ran', '');",
         `  expect(firstRun && ${flaky}).toBe(false);`,

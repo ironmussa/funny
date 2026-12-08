@@ -66,8 +66,11 @@ interface TestResult extends TestPackage {
   flakyFiles?: string[];
 }
 
-/** bun's summary line for errors outside tests, or its heading for one. */
-const BUN_ERRORS_OUTSIDE_TESTS = /^\s*[1-9]\d* errors?$|Unhandled error/;
+/**
+ * bun's summary line for errors outside tests, or its heading for one. Only
+ * bun's own lines: a test's log that says "Unhandled error" is not one.
+ */
+const BUN_ERRORS_OUTSIDE_TESTS = /^\s*[1-9]\d* errors?$|^# Unhandled error between tests/;
 
 /**
  * The `./` test files to re-run alone for a failed bun test suite: every file

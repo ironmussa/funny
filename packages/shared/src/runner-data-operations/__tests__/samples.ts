@@ -1848,7 +1848,12 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       {
         body: { threadId: 't1', markdown: '# T\n\n## A\n\n### Q?', linkLabel: 'Luis' },
         value: { threadId: 't1', markdown: '# T\n\n## A\n\n### Q?', linkLabel: 'Luis' },
-        received: { threadId: 't1', markdown: '# T\n\n## A\n\n### Q?', linkLabel: 'Luis' },
+        received: {
+          threadId: 't1',
+          markdown: '# T\n\n## A\n\n### Q?',
+          linkLabel: 'Luis',
+          _linkLabel: 'linkLabel',
+        },
         request: {
           type: 'data:create_form_artifact',
           threadId: 't1',

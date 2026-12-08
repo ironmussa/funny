@@ -304,4 +304,76 @@ describe('PullRequestsTab', () => {
     expect(apiMock.githubPRs.mock.calls.length).toBe(calls);
     expect(apiMock.githubPRsSearch).not.toHaveBeenCalled();
   });
+
+  test('loads open pull requests by default without branch toolbar controls', async () => {
+    apiMock.githubPRs.mockReturnValue(
+      okAsync({
+        prs: [
+          makePR(),
+          makePR({
+            number: 52,
+            html_url: 'https://github.com/acme/repo/pull/52',
+            head: { ref: 'other-branch', label: 'acme:other-branch' },
+            commits: undefined,
+            last_commit: {
+              sha: 'abc123',
+              message: 'fix: handle edge case',
+              author: { login: 'alice', avatar_url: 'https://example.test/alice.png' },
+              author_name: 'Raw Author',
+              date: '2026-01-01T00:01:00.000Z',
+            },
+          }),
+        ],
+        hasMore: false,
+        owner: 'acme',
+        repo: 'repo',
+      }),
+    );
+
+    renderWithProviders(
+      <ThreadProvider threadId="thread-pr">
+        <PullRequestsTab visible />
+      </ThreadProvider>,
+    );
+
+    await waitFor(() => {
+      expect(apiMock.githubPRs).toHaveBeenCalledWith(
+        'project-1',
+        expect.objectContaining({ state: 'open' }),
+        expect.any(AbortSignal),
+      );
+    });
+    expect(screen.queryByTestId('prs-toggle-view-all')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('prs-branch-focus-indicator')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('prs-filters'));
+    expect(await screen.findByTestId('prs-state-trigger-value')).toHaveTextContent('Open');
+    fireEvent.keyDown(screen.getByTestId('prs-filters-menu'), { key: 'Escape' });
+    // The list renders when the query resolves, after the request is made.
+    expect(await screen.findByText('Last commit by')).toBeInTheDocument();
+    expect(screen.getByText('alice')).toBeInTheDocument();
+    // The list row leaves out the "wants to merge … into … from …" line.
+    expect(screen.queryByText(/wants to merge/)).not.toBeInTheDocument();
+    // The last update shows in the row's ⋮ slot, not in the meta line.
+    expect(screen.getByTestId('pr-meta-52')).not.toHaveTextContent('Updated');
+    expect(screen.getByTestId('pr-menu-52')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('pr-status-52')).toHaveTextContent('Ready to merge');
+    });
+    // The list row leaves out the diff stats (files, lines added and deleted).
+    expect(screen.getByTestId('pr-status-52')).not.toHaveTextContent('+103');
+    expect(screen.getByTestId('pr-status-52')).not.toHaveTextContent('-37');
+    expect(screen.queryByTestId('pr-diff-link-52')).not.toBeInTheDocument();
+
+    // Refresh and the GitHub link are on the search line, not in the scrolling filters.
+    const filters = screen.getByTestId('prs-filter-bar');
+    expect(filters).toHaveClass('min-w-0', 'overflow-x-auto');
+    expect(filters).not.toContainElement(screen.getByTestId('prs-refresh'));
+    await waitFor(() => {
+      expect(screen.getByTestId('prs-open-github')).toHaveAttribute(
+        'href',
+        'https://github.com/acme/repo/pulls',
+      );
+    });
+    expect(filters).not.toContainElement(screen.getByTestId('prs-open-github'));
+  });
 });

@@ -804,6 +804,15 @@ describe('FactoryBoard', () => {
   }
 
   for (const column of FACTORY_BOARD_COLUMNS) {
+    test(`the ${column} column shows a page, then loads the rest as it scrolls`, () => {
+      // Without an IntersectionObserver the sentinel never fires: the first page only.
+      renderBoard(longColumn(column));
+      expect(cardsIn(column)).toHaveLength(50);
+      const columnEl = screen.getByTestId(`factory-board-column-${column}`);
+      expect(within(columnEl).getByTestId(`factory-board-more-${column}`)).toBeTruthy();
+      expect(within(columnEl).queryByRole('button', { name: /show .* more/i })).toBeNull();
+    });
+
     test(`scrolling to the end of the ${column} column loads its next page`, () => {
       const original = globalThis.IntersectionObserver;
       globalThis.IntersectionObserver = InViewObserver;

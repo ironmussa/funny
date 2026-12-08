@@ -5,7 +5,7 @@ import { artifactService, type ArtifactError } from '../../services/artifacts/in
 const STATUS = { 'not-found': 404, invalid: 400, limit: 409, storage: 500 } as const;
 
 /** The HTTP status an artifact refusal answers, the same for tRPC and the public routes. */
-export const artifactFailure = (error: ArtifactError): ApiFailure =>
+const artifactFailure = (error: ArtifactError): ApiFailure =>
   failure(STATUS[error.kind], error.message);
 
 const done = () => ({ ok: true as const });

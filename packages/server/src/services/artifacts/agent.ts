@@ -8,6 +8,7 @@
 
 import type { ArtifactLinkInfo } from '@funny/shared/contracts/artifacts';
 import { errorMessage } from '@funny/shared/errors';
+import type { ArtifactLinkAnswersValue } from '@funny/shared/runner-data-operations';
 import { eq } from 'drizzle-orm';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -15,26 +16,16 @@ import { db } from '../../db/index.js';
 import { threads } from '../../db/schema.js';
 import { artifactService, type ArtifactError } from './index.js';
 
-export interface ArtifactAgentContext {
+interface ArtifactAgentContext {
   threadId: string;
   /** The owner of the runner that asked, from its authenticated connection. */
   runnerOwnerId: string | null;
 }
 
-/** One link's answers, as the questionnaire's Markdown. */
-export interface ArtifactLinkAnswersMarkdown {
-  linkId: string;
-  label: string | null;
-  answered: number;
-  submitted: boolean;
-  revoked: boolean;
-  markdown: string;
-}
-
-export interface ArtifactAnswersForAgent {
+interface ArtifactAnswersForAgent {
   title: string;
   questionCount: number;
-  links: ArtifactLinkAnswersMarkdown[];
+  links: ArtifactLinkAnswersValue[];
 }
 
 const refused = (message: string): ArtifactError => ({ kind: 'not-found', message });
@@ -85,7 +76,7 @@ function authorizedThread(
   });
 }
 
-const toLinkAnswers = (link: ArtifactLinkInfo, markdown: string): ArtifactLinkAnswersMarkdown => ({
+const toLinkAnswers = (link: ArtifactLinkInfo, markdown: string): ArtifactLinkAnswersValue => ({
   linkId: link.id,
   label: link.label ?? null,
   answered: link.answered,

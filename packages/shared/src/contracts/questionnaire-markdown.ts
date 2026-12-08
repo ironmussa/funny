@@ -68,90 +68,123 @@ const inline = (text: string) => text.replace(/\s+/g, ' ').trim();
 const paragraph = (lines: string[]) => inline(lines.join(' '));
 const isSection = (title: string, name: RegExp) => name.test(title.trim());
 
-/** Parse a questionnaire's Markdown into a form's content. */
-export function parseQuestionnaireMarkdown(
-  markdown: string,
-): Result<FormContent, QuestionnaireParseError> {
-  if (markdown.length > FORM_MAX_SOURCE_LENGTH) return err({ code: 'too-large' });
+interface ScannedQuestionnaire {
+  title: string;
+  preamble: string[];
+  sections: DraftSection[];
+}
 
-  let title = '';
-  const preamble: string[] = [];
-  const sections: DraftSection[] = [];
-  let section: DraftSection | null = null;
-  let question: DraftQuestion | null = null;
+interface ScanState extends ScannedQuestionnaire {
+  section: DraftSection | null;
+  question: DraftQuestion | null;
+}
+
+/** A heading: `#` the title, `##` a new section, `###` a question of the open section. */
+function takeHeading(state: ScanState, level: number, text: string): void {
+  if (level === 1) {
+    state.title ||= text;
+  } else if (level === 2) {
+    state.section = { title: text, body: [], questions: [] };
+    state.sections.push(state.section);
+    state.question = null;
+  } else if (state.section && text) {
+    state.question = { text };
+    state.section.questions.push(state.question);
+  }
+}
+
+/** Any other line goes to the preamble, the open section's body, or the open question. */
+function takeLine(state: ScanState, line: string): void {
+  if (!state.section) {
+    state.preamble.push(line);
+  } else if (!state.question) {
+    state.section.body.push(line);
+  } else if (!state.question.why) {
+    // Under a question: the hint is kept, the answer stub and anything else is not.
+    const why = WHY.exec(line.trim());
+    if (why?.[1]) state.question.why = inline(why[1]);
+  }
+}
+
+/** Split the lines into the title, the lines before the first section, and the sections. */
+function scan(markdown: string): ScannedQuestionnaire {
+  const state: ScanState = { title: '', preamble: [], sections: [], section: null, question: null };
   let fenced = false;
-
   for (const raw of markdown.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trimEnd();
     if (FENCE.test(line)) fenced = !fenced;
     const heading = fenced ? null : HEADING.exec(line);
-    if (heading) {
-      const [, hashes = '', text = ''] = heading;
-      const headingText = inline(text);
-      if (hashes.length === 1) {
-        if (!title) title = headingText;
-      } else if (hashes.length === 2) {
-        section = { title: headingText, body: [], questions: [] };
-        sections.push(section);
-        question = null;
-      } else if (section && headingText) {
-        question = { text: headingText };
-        section.questions.push(question);
-      }
-      continue;
-    }
-    if (!section) {
-      preamble.push(line);
-      continue;
-    }
-    if (!question) {
-      section.body.push(line);
-      continue;
-    }
-    // Under a question: the hint is kept, the answer stub and anything else is not.
-    const why = WHY.exec(line.trim());
-    if (why?.[1] && !question.why) question.why = inline(why[1]);
+    if (heading) takeHeading(state, (heading[1] ?? '').length, inline(heading[2] ?? ''));
+    else takeLine(state, line);
   }
+  return state;
+}
 
+/** The `**Name:** value` fields before the first section, by lower-case name. */
+function preambleFields(preamble: string[]): Map<string, string> {
   const fields = new Map<string, string>();
   for (const match of preamble.join('\n').matchAll(FIELD)) {
     const [, name = '', value = ''] = match;
     fields.set(name.toLowerCase(), inline(value).replace(/,$/, '').trim());
   }
+  return fields;
+}
 
-  let context: string | undefined;
-  let howToAnswer: string | undefined;
-  const themes: { title: string; questions: DraftQuestion[] }[] = [];
+/** A theme's questions: its `###` headings, else its list items, else itself. */
+function themeQuestions(draft: DraftSection, body: string[]): DraftQuestion[] {
+  if (draft.questions.length > 0) return draft.questions;
+  const items = body.flatMap((line) => {
+    const item = LIST_ITEM.exec(line);
+    return item?.[1] ? [{ text: inline(item[1]) }] : [];
+  });
+  // A theme with neither headings nor a list is one open question.
+  return items.length > 0 ? items : [{ text: paragraph(body) || draft.title }];
+}
+
+interface DraftTheme {
+  title: string;
+  questions: DraftQuestion[];
+}
+
+interface SortedSections {
+  context?: string;
+  howToAnswer?: string;
+  themes: DraftTheme[];
+}
+
+/** Tell the two prose sections from the themes. */
+function sortSections(sections: DraftSection[]): SortedSections {
+  const sorted: SortedSections = { themes: [] };
   for (const draft of sections) {
     const body = draft.body.filter((line) => line.trim() && !/^\s*>/.test(line));
-    if (draft.questions.length === 0 && isSection(draft.title, /^context$/i)) {
-      context = paragraph(body) || undefined;
-      continue;
+    const prose = draft.questions.length === 0;
+    if (prose && isSection(draft.title, /^context$/i)) {
+      sorted.context = paragraph(body) || undefined;
+    } else if (prose && isSection(draft.title, /^how to answer$/i)) {
+      sorted.howToAnswer = paragraph(body) || undefined;
+    } else if (draft.title) {
+      sorted.themes.push({ title: draft.title, questions: themeQuestions(draft, body) });
     }
-    if (draft.questions.length === 0 && isSection(draft.title, /^how to answer$/i)) {
-      howToAnswer = paragraph(body) || undefined;
-      continue;
-    }
-    let questions = draft.questions;
-    if (questions.length === 0) {
-      const items = body.flatMap((line) => {
-        const item = LIST_ITEM.exec(line);
-        return item?.[1] ? [{ text: inline(item[1]) }] : [];
-      });
-      // A theme with neither headings nor a list is one open question.
-      questions = items.length > 0 ? items : [{ text: paragraph(body) || draft.title }];
-    }
-    if (draft.title) themes.push({ title: draft.title, questions });
   }
+  return sorted;
+}
 
-  const count = themes.reduce((total, theme) => total + theme.questions.length, 0);
-  if (count === 0) return err({ code: 'no-questions' });
-  if (count > FORM_MAX_QUESTIONS) return err({ code: 'too-many-questions', count });
+const OPTIONAL_FIELDS = [
+  ['purpose', 'purpose', 4000],
+  ['from', 'from', 300],
+  ['to', 'to', 300],
+  ['answersUse', 'how your answers will be used', 4000],
+] as const;
 
+function buildContent(
+  title: string,
+  fields: Map<string, string>,
+  sorted: SortedSections,
+): FormContent {
   let next = 0;
   const content: FormContent = {
     title: clip(title || 'Questionnaire', 300),
-    sections: themes.map((theme) => ({
+    sections: sorted.themes.map((theme) => ({
       title: clip(theme.title, 300),
       questions: theme.questions.map((draft) => {
         next += 1;
@@ -162,19 +195,30 @@ export function parseQuestionnaireMarkdown(
       }),
     })),
   };
-  const purpose = optional(fields.get('purpose'), 4000);
-  if (purpose) content.purpose = purpose;
-  const from = optional(fields.get('from'), 300);
-  if (from) content.from = from;
-  const to = optional(fields.get('to'), 300);
-  if (to) content.to = to;
-  const answersUse = optional(fields.get('how your answers will be used'), 4000);
-  if (answersUse) content.answersUse = answersUse;
-  const contextText = optional(context, 4000);
-  if (contextText) content.context = contextText;
-  const howText = optional(howToAnswer, 4000);
-  if (howText) content.howToAnswer = howText;
+  for (const [key, field, max] of OPTIONAL_FIELDS) {
+    const value = optional(fields.get(field), max);
+    if (value) content[key] = value;
+  }
+  const context = optional(sorted.context, 4000);
+  if (context) content.context = context;
+  const howToAnswer = optional(sorted.howToAnswer, 4000);
+  if (howToAnswer) content.howToAnswer = howToAnswer;
+  return content;
+}
 
+/** Parse a questionnaire's Markdown into a form's content. */
+export function parseQuestionnaireMarkdown(
+  markdown: string,
+): Result<FormContent, QuestionnaireParseError> {
+  if (markdown.length > FORM_MAX_SOURCE_LENGTH) return err({ code: 'too-large' });
+
+  const scanned = scan(markdown);
+  const sorted = sortSections(scanned.sections);
+  const count = sorted.themes.reduce((total, theme) => total + theme.questions.length, 0);
+  if (count === 0) return err({ code: 'no-questions' });
+  if (count > FORM_MAX_QUESTIONS) return err({ code: 'too-many-questions', count });
+
+  const content = buildContent(scanned.title, preambleFields(scanned.preamble), sorted);
   const parsed = formContentSchema.safeParse(content);
   if (!parsed.success) {
     return err({ code: 'invalid', message: parsed.error.issues[0]?.message ?? 'invalid content' });
@@ -193,15 +237,8 @@ function quote(answer: string): string {
   return lines.map((line) => (line ? `> ${line}` : '>')).join('\n');
 }
 
-/**
- * The questionnaire's Markdown with the answers under their questions, in the
- * layout `parseQuestionnaireMarkdown` reads. An unanswered question keeps its
- * empty stub.
- */
-export function renderAnsweredQuestionnaire(
-  content: FormContent,
-  answers: Readonly<Record<string, string>>,
-): string {
+/** Everything above the themes. */
+function renderHeader(content: FormContent): string[] {
   const out: string[] = [`# ${content.title}`, ''];
   if (content.purpose) out.push(`**Purpose:** ${content.purpose}`, '');
   const who = [
@@ -212,6 +249,19 @@ export function renderAnsweredQuestionnaire(
   if (who.length > 0) out.push(who.join(', '), '');
   if (content.context) out.push('## Context', '', content.context, '');
   if (content.howToAnswer) out.push('## How to answer', '', content.howToAnswer, '');
+  return out;
+}
+
+/**
+ * The questionnaire's Markdown with the answers under their questions, in the
+ * layout `parseQuestionnaireMarkdown` reads. An unanswered question keeps its
+ * empty stub.
+ */
+export function renderAnsweredQuestionnaire(
+  content: FormContent,
+  answers: Readonly<Record<string, string>>,
+): string {
+  const out = renderHeader(content);
   for (const section of content.sections) {
     out.push(`## ${section.title}`, '');
     for (const question of section.questions) {

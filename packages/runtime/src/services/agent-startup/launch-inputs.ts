@@ -96,6 +96,16 @@ const DEFAULT_SOURCES: LaunchInputsSources = {
   grantArtifactCommand,
 };
 
+/** The `funny-artifact` variables of a thread that gets the command, else none. */
+async function artifactCommandEnv(
+  sources: LaunchInputsSources,
+  threadId: string,
+  thread: RuntimeThreadRecord | undefined,
+): Promise<Record<string, string>> {
+  if (!thread?.userId || !canUseArtifactCommand(thread)) return {};
+  return sources.grantArtifactCommand({ threadId, userId: thread.userId });
+}
+
 export function createLaunchInputsLoader(
   sources: LaunchInputsSources = DEFAULT_SOURCES,
 ): LaunchInputsLoader {
@@ -149,9 +159,7 @@ export function createLaunchInputsLoader(
       }
       // The `funny-artifact` command (form-artifacts): its token is in the
       // environment only of a thread that may publish in its owner's name.
-      if (userId && canUseArtifactCommand(thread)) {
-        baseEnv = { ...baseEnv, ...(await sources.grantArtifactCommand({ threadId, userId })) };
-      }
+      baseEnv = { ...baseEnv, ...(await artifactCommandEnv(sources, threadId, thread)) };
       // Written to disk only for a thread that gets it.
       const factoryGit = receivesFactoryGit(thread, readOnly !== null)
         ? await sources.loadFactoryGitConfig()

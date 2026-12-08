@@ -357,7 +357,7 @@ async function readAnswers(
 }
 
 /** The route's handler, with the data channel injected (tests). */
-export function createArtifactCommandRoute(request: RemoteDataRequest = sendRemoteData) {
+function createArtifactCommandRoute(request: RemoteDataRequest = sendRemoteData) {
   return async (req: Request, url: URL): Promise<Response> => {
     const token = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
     const grant = token ? grants.get(token) : undefined;

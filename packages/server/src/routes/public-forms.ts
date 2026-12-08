@@ -36,7 +36,7 @@ function refuse(c: Context, error: ArtifactError) {
 
 const notFound = (c: Context) => c.json({ error: 'Form not found' }, 404);
 
-export function publicFormRoutes() {
+function publicFormRoutes() {
   const routes = new Hono();
   const perLink = createSlidingWindowLimiter({ windowMs: WINDOW_MS, max: MAX_PER_LINK });
 

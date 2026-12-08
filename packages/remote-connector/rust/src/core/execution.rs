@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use russh::client;
-use russh::keys::{HashAlg, ssh_key};
+use russh::keys::{HashAlg, PublicKeyOrCertificate};
 use russh::{ChannelMsg, Disconnect};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -487,11 +487,19 @@ impl client::Handler for PinnedHostKeyHandler {
 
     async fn check_server_key(
         &mut self,
-        server_public_key: &ssh_key::PublicKey,
+        server_key: &PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
         self.verification.saw_key.store(true, Ordering::Release);
-        let fingerprint = server_public_key.fingerprint(HashAlg::Sha256).to_string();
-        let matched = self.verification.pins.contains(&fingerprint);
+        // Pins are bare host-key fingerprints. The client advertises no
+        // certificate algorithm (russh's default), so a certificate is
+        // unexpected and is refused rather than trusted through its key.
+        let matched = match server_key {
+            PublicKeyOrCertificate::PublicKey { key, .. } => {
+                let fingerprint = key.fingerprint(HashAlg::Sha256).to_string();
+                self.verification.pins.contains(&fingerprint)
+            }
+            PublicKeyOrCertificate::Certificate(_) => false,
+        };
         self.verification
             .matched_key
             .store(matched, Ordering::Release);
@@ -512,6 +520,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use russh::client::Handler;
+    use russh::keys::ssh_key;
     use zeroize::Zeroizing;
 
     use super::*;
@@ -815,7 +824,7 @@ mod tests {
     fn tokio_test_check_key(handler: &mut PinnedHostKeyHandler, key: &ssh_key::PublicKey) -> bool {
         let runtime = tokio::runtime::Runtime::new().expect("test runtime");
         runtime
-            .block_on(handler.check_server_key(key))
+            .block_on(handler.check_server_key(&key.clone().into()))
             .expect("key check")
     }
 }

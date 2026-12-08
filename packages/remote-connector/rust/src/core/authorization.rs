@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use rand::RngCore;
-use rand::rngs::OsRng;
+use rand::TryRng;
+use rand::rngs::SysRng;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -368,7 +368,9 @@ impl ExecutionAuthorizer {
             .parent()
             .ok_or(AuthorizationError::InvalidState)?;
         let mut suffix = [0_u8; 8];
-        OsRng.fill_bytes(&mut suffix);
+        SysRng
+            .try_fill_bytes(&mut suffix)
+            .map_err(|_| AuthorizationError::InvalidState)?;
         let temporary_path = parent.join(format!(
             ".execution-replay-state-{}.tmp",
             URL_SAFE_NO_PAD.encode(suffix)

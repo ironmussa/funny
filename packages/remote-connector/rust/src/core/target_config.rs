@@ -9,8 +9,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use base64::Engine;
 use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, VerifyingKey};
-use rand::RngCore;
-use rand::rngs::OsRng;
+use rand::TryRng;
+use rand::rngs::SysRng;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -306,7 +306,9 @@ impl TargetConfigStore {
             serde_json::to_vec(&self.state).map_err(|_| TargetConfigError::InvalidCache)?;
         let parent = self.path.parent().ok_or(TargetConfigError::InvalidCache)?;
         let mut suffix = [0_u8; 8];
-        OsRng.fill_bytes(&mut suffix);
+        SysRng
+            .try_fill_bytes(&mut suffix)
+            .map_err(|_| TargetConfigError::InvalidCache)?;
         let temporary_path = parent.join(format!(
             ".target-config-cache-{}.tmp",
             URL_SAFE_NO_PAD.encode(suffix)

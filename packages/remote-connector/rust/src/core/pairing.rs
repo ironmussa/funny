@@ -7,11 +7,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use rand::RngCore;
-use rand::distributions::{Distribution, Uniform};
-use rand::rngs::OsRng;
+use rand::TryRng;
+use rand::distr::{Distribution, Uniform};
+use rand::rand_core::UnwrapErr;
+use rand::rngs::SysRng;
 use rsa::pkcs8::{DecodePrivateKey, EncodePrivateKey, EncodePublicKey};
-use rsa::{RsaPrivateKey, RsaPublicKey};
+use rsa::{PrivateKey, PublicKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -184,7 +185,9 @@ impl PairingStore {
         }
 
         let mut connector_random = [0_u8; 16];
-        OsRng.fill_bytes(&mut connector_random);
+        SysRng
+            .try_fill_bytes(&mut connector_random)
+            .map_err(|_| PairingError::Cryptography)?;
         let connector_id = format!("connector-{}", URL_SAFE_NO_PAD.encode(connector_random));
         let mut store = Self {
             path,
@@ -379,7 +382,7 @@ impl PairingStore {
             .next_key_version
             .checked_add(1)
             .ok_or(PairingError::InvalidState)?;
-        let code = generate_pairing_code();
+        let code = generate_pairing_code()?;
         let code_hash = pairing_code_hash(&self.state.connector_id, &key.fingerprint, &code);
         let expires_at = now
             .checked_add(PAIRING_CODE_TTL)
@@ -415,7 +418,9 @@ impl PairingStore {
         let encoded = serde_json::to_vec(&self.state).map_err(|_| PairingError::InvalidState)?;
         let parent = self.path.parent().ok_or(PairingError::InvalidState)?;
         let mut suffix = [0_u8; 8];
-        OsRng.fill_bytes(&mut suffix);
+        SysRng
+            .try_fill_bytes(&mut suffix)
+            .map_err(|_| PairingError::InvalidState)?;
         let temporary_path = parent.join(format!(
             ".pairing-state-{}.tmp",
             URL_SAFE_NO_PAD.encode(suffix)
@@ -486,11 +491,11 @@ fn validate_state(state: &PersistedPairingState) -> Result<(), PairingError> {
 
 fn generate_key(version: u32) -> Result<PersistedKey, PairingError> {
     let private_key =
-        RsaPrivateKey::new(&mut OsRng, RSA_KEY_BITS).map_err(|_| PairingError::Cryptography)?;
+        PrivateKey::new(&mut SysRng, RSA_KEY_BITS).map_err(|_| PairingError::Cryptography)?;
     let private_der = private_key
         .to_pkcs8_der()
         .map_err(|_| PairingError::Cryptography)?;
-    let public_der = RsaPublicKey::from(&private_key)
+    let public_der = PublicKey::from(&private_key)
         .to_public_key_der()
         .map_err(|_| PairingError::Cryptography)?;
     let public_bytes = public_der.as_ref();
@@ -513,8 +518,8 @@ fn validate_key(key: &PersistedKey) -> Result<(), PairingError> {
         .decode(&key.private_key_pkcs8)
         .map_err(|_| PairingError::InvalidState)?;
     let private_key =
-        RsaPrivateKey::from_pkcs8_der(&private_der).map_err(|_| PairingError::InvalidState)?;
-    let public_der = RsaPublicKey::from(&private_key)
+        PrivateKey::from_pkcs8_der(&private_der).map_err(|_| PairingError::InvalidState)?;
+    let public_der = PublicKey::from(&private_key)
         .to_public_key_der()
         .map_err(|_| PairingError::InvalidState)?;
     let public_bytes = public_der.as_ref();
@@ -562,9 +567,11 @@ fn registration(
     })
 }
 
-fn generate_pairing_code() -> String {
-    let distribution = Uniform::from(0..PAIRING_CODE_ALPHABET.len());
-    let mut random = OsRng;
+fn generate_pairing_code() -> Result<String, PairingError> {
+    let distribution =
+        Uniform::new(0, PAIRING_CODE_ALPHABET.len()).map_err(|_| PairingError::Cryptography)?;
+    // Panics if the OS generator fails, as `OsRng` did before rand 0.10.
+    let mut random = UnwrapErr(SysRng);
     let mut code = String::with_capacity(9);
     for index in 0..8 {
         if index == 4 {
@@ -574,7 +581,7 @@ fn generate_pairing_code() -> String {
             PAIRING_CODE_ALPHABET[distribution.sample(&mut random)],
         ));
     }
-    code
+    Ok(code)
 }
 
 pub fn pairing_code_hash(connector_id: &str, fingerprint: &str, code: &str) -> String {

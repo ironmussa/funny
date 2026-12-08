@@ -907,10 +907,10 @@ mod tests {
     use base64::Engine;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use ed25519_dalek::SigningKey;
-    use rand::RngCore;
-    use rand::rngs::OsRng;
+    use rand::TryRng;
+    use rand::rngs::SysRng;
     use rsa::pkcs8::DecodePublicKey;
-    use rsa::{Oaep, RsaPublicKey};
+    use rsa::{Oaep, PublicKey};
     use serde_json::Value;
     use sha2::Sha256;
     use tempfile::{TempDir, tempdir};
@@ -993,14 +993,13 @@ mod tests {
         let public_der = URL_SAFE_NO_PAD
             .decode(public_key)
             .expect("public key encoding");
-        let public_key =
-            RsaPublicKey::from_public_key_der(&public_der).expect("public enrolment key");
+        let public_key = PublicKey::from_public_key_der(&public_der).expect("public enrolment key");
         let mut content_key = [0_u8; 32];
         let mut iv = [0_u8; 12];
-        OsRng.fill_bytes(&mut content_key);
-        OsRng.fill_bytes(&mut iv);
+        SysRng.try_fill_bytes(&mut content_key).expect("random key");
+        SysRng.try_fill_bytes(&mut iv).expect("random iv");
         let wrapped_key = public_key
-            .encrypt(&mut OsRng, Oaep::new::<Sha256>(), &content_key)
+            .encrypt(&mut SysRng, Oaep::<Sha256>::new(), &content_key)
             .expect("wrap content key");
         let aad = serde_json::to_vec(binding).expect("canonical binding");
         let ciphertext = Aes256Gcm::new_from_slice(&content_key)

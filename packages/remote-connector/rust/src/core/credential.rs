@@ -5,7 +5,7 @@ use aes_gcm::{Aes256Gcm, KeyInit};
 use base64::Engine;
 use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
 use rsa::pkcs8::DecodePrivateKey;
-use rsa::{Oaep, RsaPrivateKey};
+use rsa::{Oaep, PrivateKey};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 use thiserror::Error;
@@ -240,13 +240,13 @@ pub(crate) fn decrypt_enrolment(
     let private_der = Zeroizing::new(
         decode_base64_url(private_key_pkcs8).map_err(|_| CredentialError::EnrolmentRejected)?,
     );
-    let private_key = RsaPrivateKey::from_pkcs8_der(&private_der)
-        .map_err(|_| CredentialError::EnrolmentRejected)?;
+    let private_key =
+        PrivateKey::from_pkcs8_der(&private_der).map_err(|_| CredentialError::EnrolmentRejected)?;
     let wrapped_key =
         decode_base64_url(&envelope.wrapped_key).map_err(|_| CredentialError::EnrolmentRejected)?;
     let content_key = Zeroizing::new(
         private_key
-            .decrypt(Oaep::new::<Sha256>(), &wrapped_key)
+            .decrypt(Oaep::<Sha256>::new(), &wrapped_key)
             .map_err(|_| CredentialError::EnrolmentRejected)?,
     );
     if content_key.len() != AES_256_KEY_BYTES {
@@ -270,7 +270,9 @@ pub(crate) fn decrypt_enrolment(
     let plaintext = Zeroizing::new(
         cipher
             .decrypt(
-                iv.as_slice().into(),
+                iv.as_slice()
+                    .try_into()
+                    .map_err(|_| CredentialError::EnrolmentRejected)?,
                 Payload {
                     msg: &ciphertext,
                     aad: &aad,

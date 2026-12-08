@@ -21,14 +21,32 @@ trait SecretStore: Send + Sync {
     fn write(&self, target_id: &str, value: &[u8]) -> Result<(), ()>;
 }
 
+/// The platform keystore, held by the provider instead of being installed as
+/// keyring-core's process-wide default store. Both stores' `new()` keep the
+/// credential names keyring 3 used (`<user>.<service>` on Windows, service and
+/// account attributes in the user keychain on macOS), so credentials saved by
+/// earlier connector versions stay readable.
 #[cfg(any(target_os = "macos", windows))]
-#[derive(Debug, Default)]
-struct KeyringSecretStore;
+struct KeyringSecretStore {
+    store: Arc<keyring_core::CredentialStore>,
+}
 
 #[cfg(any(target_os = "macos", windows))]
 impl KeyringSecretStore {
-    fn entry(target_id: &str) -> Result<keyring::Entry, ()> {
-        keyring::Entry::new(KEYRING_SERVICE, target_id).map_err(|_| ())
+    fn native() -> Result<Self, ()> {
+        #[cfg(windows)]
+        let store: Arc<keyring_core::CredentialStore> =
+            windows_native_keyring_store::Store::new().map_err(|_| ())?;
+        #[cfg(target_os = "macos")]
+        let store: Arc<keyring_core::CredentialStore> =
+            apple_native_keyring_store::keychain::Store::new().map_err(|_| ())?;
+        Ok(Self { store })
+    }
+
+    fn entry(&self, target_id: &str) -> Result<keyring_core::Entry, ()> {
+        self.store
+            .build(KEYRING_SERVICE, target_id, None)
+            .map_err(|_| ())
     }
 
     fn without_prompt<T>(operation: impl FnOnce() -> Result<T, ()>) -> Result<T, ()> {
@@ -49,24 +67,24 @@ impl KeyringSecretStore {
 impl SecretStore for KeyringSecretStore {
     fn persistence_is_safe(&self) -> bool {
         matches!(
-            keyring::default::default_credential_builder().persistence(),
-            keyring::credential::CredentialPersistence::UntilDelete
+            self.store.persistence(),
+            keyring_core::CredentialPersistence::UntilDelete
         )
     }
 
     fn read(&self, target_id: &str) -> Result<Option<Zeroizing<Vec<u8>>>, ()> {
         Self::without_prompt(|| {
-            let entry = Self::entry(target_id)?;
+            let entry = self.entry(target_id)?;
             match entry.get_secret() {
                 Ok(value) => Ok(Some(Zeroizing::new(value))),
-                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(keyring_core::Error::NoEntry) => Ok(None),
                 Err(_) => Err(()),
             }
         })
     }
 
     fn write(&self, target_id: &str, value: &[u8]) -> Result<(), ()> {
-        Self::without_prompt(|| Self::entry(target_id)?.set_secret(value).map_err(|_| ()))
+        Self::without_prompt(|| self.entry(target_id)?.set_secret(value).map_err(|_| ()))
     }
 }
 
@@ -187,7 +205,15 @@ impl std::fmt::Debug for NativeCredentialProvider {
 impl NativeCredentialProvider {
     pub fn discover() -> Self {
         #[cfg(any(target_os = "macos", windows))]
-        let store: Arc<dyn SecretStore> = Arc::new(KeyringSecretStore);
+        let store: Arc<dyn SecretStore> = match KeyringSecretStore::native() {
+            Ok(store) => Arc::new(store),
+            Err(()) => {
+                return Self {
+                    store: None,
+                    operation_lock: Mutex::new(()),
+                };
+            }
+        };
         #[cfg(target_os = "linux")]
         let store: Arc<dyn SecretStore> = Arc::new(SecretServiceStore);
         #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]

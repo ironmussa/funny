@@ -72,6 +72,7 @@
     "externalClaudeUnavailable": "Indisponível",
     "noProjects": "Nenhum projeto ainda. Clique em + para adicionar.",
     "analytics": "Analíticas",
+    "artifacts": "Artifacts",
     "threadsView": "Threads",
     "workflows": "Workflows",
     "githubIssues": "GitHub Issues",
@@ -2776,5 +2777,36 @@
     "review": "Rever minhas respostas",
     "reviewLeft": "Ir para as perguntas sem resposta",
     "submit": "Enviar minhas respostas"
+  },
+  "artifacts": {
+    "title": "Artifacts",
+    "refresh": "Atualizar",
+    "newForm": "Novo formulário",
+    "empty": "Ainda não há artifacts",
+    "emptyHint": "Crie um formulário a partir de um questionário e envie o link. Quem responde não precisa de conta.",
+    "itemProgress": "{{answered}} de {{total}} respondidas",
+    "newLinkNotice": "Link de \"{{title}}\". Copie agora: ele não é mostrado de novo.",
+    "copyLink": "Copiar link",
+    "newFormTitle": "Novo formulário a partir de um questionário",
+    "newFormHint": "Cole o Markdown de um questionário (temas com \"##\", perguntas com \"###\") ou escolha o arquivo. Cada pergunta vira uma tela do formulário.",
+    "markdown": "Markdown do questionário",
+    "linkLabelPlaceholder": "Para quem é? (opcional)",
+    "linkLabel": "Para quem é o link",
+    "createForm": "Criar formulário e link",
+    "questionCount": "{{count}} perguntas",
+    "unnamedLink": "Link sem nome",
+    "copyMarkdown": "Copiar respostas como Markdown",
+    "revoke": "Revogar link",
+    "newLink": "Novo link",
+    "deleteTitle": "Excluir este formulário?",
+    "deleteHint": "Os links param de funcionar e todas as respostas são excluídas. Não pode ser desfeito.",
+    "noAnswer": "Sem resposta",
+    "state": {
+      "revoked": "Revogado",
+      "completed": "Concluído",
+      "inProgress": "Em andamento",
+      "opened": "Aberto",
+      "notOpened": "Não aberto"
+    }
   }
 }

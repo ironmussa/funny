@@ -27,6 +27,7 @@ export function useViewRouteSync(
       ui.settingsOpen ||
       ui.generalSettingsOpen ||
       ui.analyticsOpen ||
+      ui.artifactsOpen ||
       ui.testRunnerOpen ||
       ui.automationInboxOpen ||
       ui.addProjectOpen ||
@@ -38,6 +39,7 @@ export function useViewRouteSync(
         generalSettingsOpen: false,
         activePreferencesPage: null,
         analyticsOpen: false,
+        artifactsOpen: false,
         testRunnerOpen: false,
         automationInboxOpen: false,
         addProjectOpen: false,
@@ -100,6 +102,17 @@ export function useViewRouteSync(
       ui.setAnalyticsOpen(false);
     }
   }, [initialized, parsed.analytics]);
+
+  useEffect(() => {
+    if (!initialized) return;
+    const ui = useUIStore.getState();
+    if (parsed.artifacts) {
+      if (!ui.artifactsOpen) ui.setArtifactsOpen(true);
+      if (ui.allThreadsProjectId) ui.closeAllThreads();
+    } else if (ui.artifactsOpen) {
+      ui.setArtifactsOpen(false);
+    }
+  }, [initialized, parsed.artifacts]);
 
   useEffect(() => {
     if (!initialized) return;

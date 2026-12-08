@@ -456,6 +456,16 @@ describe('useUIStore', () => {
       expect(state.automationInboxOpen).toBe(false);
     });
 
+    test('artifacts and analytics are never open together', () => {
+      useUIStore.getState().setAnalyticsOpen(true);
+      useUIStore.getState().setArtifactsOpen(true);
+      expect(useUIStore.getState().artifactsOpen).toBe(true);
+      expect(useUIStore.getState().analyticsOpen).toBe(false);
+
+      useUIStore.getState().setAnalyticsOpen(true);
+      expect(useUIStore.getState().artifactsOpen).toBe(false);
+    });
+
     test('opening calls invalidateSelectThread', () => {
       useUIStore.getState().setAnalyticsOpen(true);
       expect(mockInvalidateSelectThread).toHaveBeenCalled();

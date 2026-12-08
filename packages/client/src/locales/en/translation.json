@@ -73,6 +73,7 @@
     "externalClaudeUnavailable": "Unavailable",
     "noProjects": "No projects yet. Click + to add one.",
     "analytics": "Analytics",
+    "artifacts": "Artifacts",
     "threadsView": "Threads",
     "workflows": "Workflows",
     "githubIssues": "GitHub Issues",
@@ -2817,5 +2818,36 @@
     "review": "Review my answers",
     "reviewLeft": "Go to the unanswered questions",
     "submit": "Send my answers"
+  },
+  "artifacts": {
+    "title": "Artifacts",
+    "refresh": "Refresh",
+    "newForm": "New form",
+    "empty": "No artifacts yet",
+    "emptyHint": "Make a form from a questionnaire and send its link. Whoever answers needs no account.",
+    "itemProgress": "{{answered}} of {{total}} answered",
+    "newLinkNotice": "Link for \"{{title}}\". Copy it now: it is not shown again.",
+    "copyLink": "Copy link",
+    "newFormTitle": "New form from a questionnaire",
+    "newFormHint": "Paste the Markdown of a questionnaire (themes as \"##\", questions as \"###\") or choose its file. Each question becomes one screen of the form.",
+    "markdown": "Questionnaire Markdown",
+    "linkLabelPlaceholder": "Who is it for? (optional)",
+    "linkLabel": "Who the link is for",
+    "createForm": "Create form and link",
+    "questionCount": "{{count}} questions",
+    "unnamedLink": "Unnamed link",
+    "copyMarkdown": "Copy answers as Markdown",
+    "revoke": "Revoke link",
+    "newLink": "New link",
+    "deleteTitle": "Delete this form?",
+    "deleteHint": "Its links stop working and every answer is deleted. This cannot be undone.",
+    "noAnswer": "No answer",
+    "state": {
+      "revoked": "Revoked",
+      "completed": "Completed",
+      "inProgress": "In progress",
+      "opened": "Opened",
+      "notOpened": "Not opened"
+    }
   }
 }

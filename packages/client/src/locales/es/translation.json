@@ -72,6 +72,7 @@
     "externalClaudeUnavailable": "No disponible",
     "noProjects": "No hay proyectos. Presiona + para agregar uno.",
     "analytics": "Analíticas",
+    "artifacts": "Artifacts",
     "threadsView": "Hilos",
     "workflows": "Workflows",
     "githubIssues": "GitHub Issues",
@@ -2810,5 +2811,36 @@
     "review": "Revisar mis respuestas",
     "reviewLeft": "Ir a las preguntas sin responder",
     "submit": "Enviar mis respuestas"
+  },
+  "artifacts": {
+    "title": "Artifacts",
+    "refresh": "Actualizar",
+    "newForm": "Nuevo formulario",
+    "empty": "Aún no hay artifacts",
+    "emptyHint": "Crea un formulario a partir de un cuestionario y envía su enlace. Quien responde no necesita cuenta.",
+    "itemProgress": "{{answered}} de {{total}} respondidas",
+    "newLinkNotice": "Enlace de «{{title}}». Cópialo ahora: no se vuelve a mostrar.",
+    "copyLink": "Copiar enlace",
+    "newFormTitle": "Nuevo formulario desde un cuestionario",
+    "newFormHint": "Pega el Markdown de un cuestionario (temas con «##», preguntas con «###») o elige su archivo. Cada pregunta es una pantalla del formulario.",
+    "markdown": "Markdown del cuestionario",
+    "linkLabelPlaceholder": "¿Para quién es? (opcional)",
+    "linkLabel": "Para quién es el enlace",
+    "createForm": "Crear formulario y enlace",
+    "questionCount": "{{count}} preguntas",
+    "unnamedLink": "Enlace sin nombre",
+    "copyMarkdown": "Copiar respuestas como Markdown",
+    "revoke": "Revocar enlace",
+    "newLink": "Nuevo enlace",
+    "deleteTitle": "¿Eliminar este formulario?",
+    "deleteHint": "Sus enlaces dejan de funcionar y se eliminan todas las respuestas. No se puede deshacer.",
+    "noAnswer": "Sin respuesta",
+    "state": {
+      "revoked": "Revocado",
+      "completed": "Completado",
+      "inProgress": "En curso",
+      "opened": "Abierto",
+      "notOpened": "Sin abrir"
+    }
   }
 }

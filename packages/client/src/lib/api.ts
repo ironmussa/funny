@@ -2,6 +2,7 @@ import { validateContainerUrl, type PullStrategy } from './api/_core';
 import { agentExecutionProfilesApi } from './api/agent-execution-profiles';
 import { agentTemplatesApi } from './api/agent-templates';
 import { analyticsApi } from './api/analytics';
+import { artifactsApi } from './api/artifacts';
 import { automationsApi } from './api/automations';
 import { browseApi } from './api/browse';
 import { designsApi } from './api/designs';
@@ -50,6 +51,7 @@ export const api = {
   ...analyticsApi, // Analytics + Logs
   ...systemApi, // Setup + System + Files
   ...profileApi, // Profile
+  ...artifactsApi, // Artifacts: forms answered through public links
   ...personalTokensApi, // Personal API tokens for the public REST API
   ...teamApi, // Team / Organization / Invites / Runners
   ...testsApi, // Test Runner

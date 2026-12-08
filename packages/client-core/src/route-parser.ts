@@ -9,6 +9,8 @@ export interface ParsedClientRoute {
   /** `/inbox/automations`: the inbox's automation list (set together with `inbox`). */
   inboxAutomations: boolean;
   analytics: boolean;
+  /** The caller's artifacts (`/artifacts`). */
+  artifacts: boolean;
   workflowsProjectId: string | null;
   liveColumns: boolean;
   addProject: boolean;
@@ -30,6 +32,7 @@ const STATIC_ROUTES = new Set([
   'list',
   'kanban',
   'analytics',
+  'artifacts',
   'factory',
   'grid',
   'threads',
@@ -73,6 +76,7 @@ function blank(orgSlug: string | null): ParsedClientRoute {
     inbox: false,
     inboxAutomations: false,
     analytics: false,
+    artifacts: false,
     workflowsProjectId: null,
     liveColumns: false,
     addProject: false,
@@ -96,6 +100,7 @@ const SCOPED_VIEWS: ReadonlyArray<readonly [string, Partial<ParsedClientRoute>]>
   ['/list', { globalSearch: true }],
   ['/kanban', { kanban: true }],
   ['/analytics', { analytics: true }],
+  ['/artifacts', { artifacts: true }],
   ['/factory', { factory: true }],
 ];
 

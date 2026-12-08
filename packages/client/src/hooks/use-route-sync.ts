@@ -22,6 +22,7 @@ function isAnyRouteActive(parsed: ParsedRoute): boolean {
     parsed.globalSearch ||
     parsed.inbox ||
     parsed.analytics ||
+    parsed.artifacts ||
     parsed.workflowsProjectId ||
     parsed.liveColumns ||
     parsed.factory ||

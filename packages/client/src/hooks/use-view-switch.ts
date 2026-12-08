@@ -22,6 +22,7 @@ export type SwitchableView =
   | 'inbox'
   | 'tests'
   | 'analytics'
+  | 'artifacts'
   | 'workflows';
 
 /**
@@ -77,6 +78,8 @@ function pathOfView(
       return buildPath(scopedViewPath(LEFT_VIEW_ROUTES[view], projectIds));
     case 'analytics':
       return buildPath(scopedViewPath('/analytics', projectIds));
+    case 'artifacts':
+      return buildPath(scopedViewPath('/artifacts', projectIds));
     case 'workflows':
       return projectId ? buildPath(`/projects/${projectId}/workflows`) : null;
   }
@@ -111,6 +114,7 @@ export function useViewSwitch(): ViewSwitch {
         id === 'factory' ||
         id === 'inbox' ||
         id === 'analytics' ||
+        id === 'artifacts' ||
         id === 'workflows'
       ? id
       : null;

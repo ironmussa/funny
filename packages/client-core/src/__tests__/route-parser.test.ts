@@ -73,5 +73,8 @@ describe('renderer-neutral route parser', () => {
       projectId: 'p1',
       analytics: true,
     });
+    expect(parseClientRoute('/artifacts')).toMatchObject({ artifacts: true, projectId: null });
+    // `/f/<token>` is a form link, never an organization's slug.
+    expect(parseClientRoute('/f/abc').orgSlug).toBeNull();
   });
 });

@@ -37,10 +37,10 @@ export const MAX_CHECK_INS = 12;
 const MIN_GAP_MS = 60_000;
 
 /** No scheduled report unless the agent asks for one. */
-export const DEFAULT_FIRST_MINUTES = 0;
-export const DEFAULT_QUIET_MINUTES = 5;
+const DEFAULT_FIRST_MINUTES = 0;
+const DEFAULT_QUIET_MINUTES = 5;
 
-export const checkInPolicySchema = z.object({
+const checkInPolicySchema = z.object({
   /** Minutes until the first scheduled report, each later one twice as long; 0 schedules none. */
   firstMinutes: z.number().nonnegative(),
   /** Minutes without output reported once per silence; 0 never reports a silence. */

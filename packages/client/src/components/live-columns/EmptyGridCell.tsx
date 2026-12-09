@@ -62,6 +62,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
       <div
         className="bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden"
         data-testid={`grid-empty-cell-${cellIndex}`}
+        onPointerDownCapture={() => focusComposeProject(null)}
       >
         <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
         <NewThreadInput
@@ -173,6 +174,10 @@ function useCellCompose({
 }: Pick<Props, 'initialProjectId' | 'onConsumePreset' | 'onCreateFailed' | 'onDiscardPrompt'>) {
   const [selectedProject, setSelectedProject] = useState<string | null>(initialProjectId ?? null);
   const [scratchMode, setScratchMode] = useState(false);
+  // A quick chat composed here takes the focus as a project's composer does.
+  useEffect(() => {
+    if (scratchMode) focusComposeProject(null);
+  }, [scratchMode]);
 
   // Sync from preset coming in via props (header "+" or Ctrl+N landed a project
   // in this cell). Mount-time presets and post-mount presets are handled the
@@ -223,14 +228,16 @@ function useCellCompose({
 }
 
 /**
- * A cell composing a thread on a project is the grid's focus: the right pane,
- * the terminal and the thread list follow that project, not the column that
- * was selected before (whose thread is not the one being written).
+ * A cell composing a thread (on a project, or a quick chat: `null`) is the
+ * grid's focus: the right pane, the terminal and the thread list follow that
+ * project, not the column that was selected before (whose thread is not the
+ * one being written).
  */
-function focusComposeProject(projectId: string) {
+function focusComposeProject(projectId: string | null) {
   const ui = useUIStore.getState();
   if (ui.gridSelectedThreadId) ui.setGridSelectedThreadId(null);
   const projects = useProjectStore.getState();
+  // A quick chat (`null`) has no project: nothing of another one stays shown.
   if (projects.selectedProjectId !== projectId) projects.selectProject(projectId);
 }
 

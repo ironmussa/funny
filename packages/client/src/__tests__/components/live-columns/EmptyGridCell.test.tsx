@@ -124,4 +124,12 @@ describe('EmptyGridCell focus', () => {
     expect(useUIStore.getState().gridSelectedThreadId).toBeNull();
     expect(selectProject).toHaveBeenCalledWith('p1');
   });
+
+  test('a cell composing a quick chat takes the focus and selects no project', () => {
+    const selectProject = focusFrom('thread-of-p0', 'p0');
+    renderCell(SCRATCH_PICK);
+    expect(useUIStore.getState().gridSelectedThreadId).toBeNull();
+    expect(selectProject).toHaveBeenCalledWith(null);
+    expect(useProjectStore.getState().selectedProjectId).toBeNull();
+  });
 });

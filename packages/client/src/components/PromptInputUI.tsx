@@ -171,9 +171,39 @@ export interface PromptInputUIProps {
   onCompact?: () => void;
 }
 
-/** True for a number value. */
-function isNumber(value: number | undefined): value is number {
-  return typeof value === 'number';
+/**
+ * The context usage ring in the toolbar, beside the attach button (follow-up
+ * only; nothing until the thread has a usage figure). It reads the thread's row
+ * live: its provider and profile change with the follow-ups, and the passed
+ * thread is a load-time snapshot, kept for a row not in the collection.
+ */
+function PromptContextRing(
+  props: Pick<
+    PromptInputUIProps,
+    | 'activeThread'
+    | 'contextPct'
+    | 'contextUsedTokens'
+    | 'contextMaxTokens'
+    | 'contextBreakdown'
+    | 'onCompact'
+  > & { onRequestCompact: () => void },
+) {
+  const row = useThreadById(props.activeThread?.id) ?? props.activeThread;
+  if (props.contextPct === undefined) return null;
+  return (
+    <ContextUsageRing
+      pct={props.contextPct}
+      usedTokens={props.contextUsedTokens}
+      maxTokens={props.contextMaxTokens}
+      breakdown={props.contextBreakdown}
+      onCompact={props.onCompact ? props.onRequestCompact : undefined}
+      disabled={!props.onCompact}
+      threadId={row?.id}
+      agentProfileId={row?.agentProfileId}
+      agentProfileName={row?.agentProfileName}
+      provider={row?.provider}
+    />
+  );
 }
 
 // ── Component ────────────────────────────────────────────────────
@@ -250,9 +280,6 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
   const props = withDefaults(rawProps);
   const { isNewThread, loading, running, unifiedModel, mode, modes, onModeChange } = props;
   const { t } = useTranslation();
-  // The thread's row, live (its provider and profile change with the follow-ups);
-  // the passed thread is a load-time snapshot, kept for a row not in the collection.
-  const activeThreadRow = useThreadById(props.activeThread?.id) ?? props.activeThread;
 
   const { compactConfirmOpen, setCompactConfirmOpen, needsProviderSetup, setNeedsProviderSetup } =
     usePromptDialogs();
@@ -486,20 +513,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
           onStop={props.onStop}
           onSend={handleSubmit}
           contextRing={
-            isNumber(props.contextPct) ? (
-              <ContextUsageRing
-                pct={props.contextPct}
-                usedTokens={props.contextUsedTokens}
-                maxTokens={props.contextMaxTokens}
-                breakdown={props.contextBreakdown}
-                onCompact={props.onCompact ? () => setCompactConfirmOpen(true) : undefined}
-                disabled={!props.onCompact}
-                threadId={activeThreadRow?.id}
-                agentProfileId={activeThreadRow?.agentProfileId}
-                agentProfileName={activeThreadRow?.agentProfileName}
-                provider={activeThreadRow?.provider}
-              />
-            ) : undefined
+            <PromptContextRing {...props} onRequestCompact={() => setCompactConfirmOpen(true)} />
           }
         />
       </PromptBox>

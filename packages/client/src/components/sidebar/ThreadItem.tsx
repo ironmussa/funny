@@ -161,6 +161,28 @@ interface ThreadItemActionsProps {
   extraMenuItems?: ReactNode;
 }
 
+/** "Move to Done" in a thread's ⋮ menu, then a separator; nothing for a done thread. */
+function MoveToDoneMenuItem(props: { thread: Thread; canChange: boolean; isBusy: boolean }) {
+  const { thread } = props;
+  const { t } = useTranslation();
+  if (!props.canChange || props.isBusy || thread.stage === 'done') return null;
+  return (
+    <>
+      <DropdownMenuItem
+        data-testid={`thread-move-to-done-${thread.id}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          void moveThreadStage(thread.id, 'done');
+        }}
+      >
+        <CircleCheck className="icon-sm" />
+        {t('sidebar.moveToDone', 'Move to Done')}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
+  );
+}
+
 function ThreadItemActions({
   thread,
   displayTime,
@@ -200,21 +222,7 @@ function ThreadItemActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="bottom">
           {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
-          {onArchive && !isBusy && thread.stage !== 'done' && (
-            <>
-              <DropdownMenuItem
-                data-testid={`thread-move-to-done-${thread.id}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void moveThreadStage(thread.id, 'done');
-                }}
-              >
-                <CircleCheck className="icon-sm" />
-                {t('sidebar.moveToDone', 'Move to Done')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-            </>
-          )}
+          <MoveToDoneMenuItem thread={thread} canChange={!!onArchive} isBusy={isBusy} />
           <ThreadOpenMenuItems thread={thread} />
           {canConvertToWorktree(thread) && !isBusy && (
             <>

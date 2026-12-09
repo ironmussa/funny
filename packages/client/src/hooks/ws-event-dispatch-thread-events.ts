@@ -3,10 +3,12 @@ import { startTransition } from 'react';
 
 import { applyJobEvent, applyWatcherEvent } from '@/data/background/loaders';
 import { applyCommentAdded, applyCommentDeleted } from '@/data/comments/store';
+import { fetchProjectBranches } from '@/data/projects/branches';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
 import { buildPath } from '@/lib/url';
 import { clientComposition } from '@/platform/client-composition';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { findThreadById } from '@/stores/store-bridge';
 import * as threadMutations from '@/stores/thread-mutations';
 import { patchThreadRow } from '@/stores/thread-row-writes';
 import { useThreadStore } from '@/stores/thread-store';
@@ -128,6 +130,7 @@ export function handleThreadUpdated(threadId: string, data: any): void {
     store.refreshAllLoadedThreads();
   }
   if (hasLocationChange(data)) {
+    refetchProjectBranchesOnCheckout(threadId, data);
     store.refreshAllLoadedThreads();
     if (isViewingThread(store, threadId)) {
       store.refreshActiveThread();
@@ -136,6 +139,19 @@ export function handleThreadUpdated(threadId: string, data: any): void {
   if (data.permissionMode) {
     patchPermissionMode(threadId, data.permissionMode);
   }
+}
+
+/**
+ * A branch change of a thread changes its project's branch listing: a local
+ * thread's agent checked a branch out in the project's own directory (the
+ * runner's branch-drift check sends it), or a merge removed a worktree. The
+ * review pane of a local thread shows the project's current branch from that
+ * listing, which otherwise stays on the old branch until its next refetch.
+ */
+function refetchProjectBranchesOnCheckout(threadId: string, data: any): void {
+  if (data.branch === undefined) return;
+  const projectId = findThreadById(threadId)?.projectId;
+  if (projectId) void fetchProjectBranches(projectId, { force: true });
 }
 
 export function handlePresenceJoin(threadId: string, data: any): void {

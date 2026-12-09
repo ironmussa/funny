@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setSystemTime, test, vi } from 'bun:test';
 
 import { renderHook, waitFor } from '@testing-library/react';
 
@@ -22,6 +22,7 @@ describe('useCachedAvatar', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    setSystemTime();
     URL.createObjectURL = realCreateObjectURL;
     URL.revokeObjectURL = realRevokeObjectURL;
   });
@@ -46,6 +47,44 @@ describe('useCachedAvatar', () => {
     rerender({ url: a });
     expect(result.current).toBe('blob:avatar-1');
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('serves a stale blob at once and refreshes it in the background', async () => {
+    const d = `https://example.test/d-${Math.random()}.png`;
+    const first = renderHook(() => useCachedAvatar(d));
+    resolvers.get(d)?.(new Response('d'));
+    await waitFor(() => expect(first.result.current).toBe('blob:avatar-1'));
+    first.unmount();
+
+    // Still fresh after a few minutes: a remount makes no request.
+    setSystemTime(new Date(Date.now() + 5 * 60_000));
+    const fresh = renderHook(() => useCachedAvatar(d));
+    expect(fresh.result.current).toBe('blob:avatar-1');
+    fresh.unmount();
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+
+    // Past the TTL: the stale blob shows in the first render, one refresh replaces it.
+    setSystemTime(new Date(Date.now() + 60 * 60_000));
+    const stale = renderHook(() => useCachedAvatar(d));
+    expect(stale.result.current).toBe('blob:avatar-1');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
+    resolvers.get(d)?.(new Response('d2'));
+    await waitFor(() => expect(stale.result.current).toBe('blob:avatar-2'));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:avatar-1');
+  });
+
+  test('keeps the stale blob when its refresh fails', async () => {
+    const e = `https://example.test/e-${Math.random()}.png`;
+    const first = renderHook(() => useCachedAvatar(e));
+    resolvers.get(e)?.(new Response('e'));
+    await waitFor(() => expect(first.result.current).toBe('blob:avatar-1'));
+    first.unmount();
+
+    setSystemTime(new Date(Date.now() + 60 * 60_000));
+    const stale = renderHook(() => useCachedAvatar(e));
+    resolvers.get(e)?.(new Response('', { status: 429 }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(stale.result.current).toBe('blob:avatar-1');
   });
 
   test('falls back to the direct URL when the fetch fails', async () => {

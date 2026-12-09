@@ -5,12 +5,13 @@ import { createClientLogger } from '@/lib/client-logger';
 const log = createClientLogger('avatar-cache');
 
 /**
- * TTL for a cached avatar blob. Short on purpose: avatars rarely change, but a
- * 1-minute window is enough to collapse the burst of identical requests a
- * virtualized commit list fires while you scroll (each row mount would
- * otherwise re-hit GitHub, which rate-limits `github.com/<user>.png` with 429s).
+ * How long a cached avatar blob is fresh. Avatars rarely change, so this is
+ * long: with a short window every mounted commit row re-fetched its avatar and
+ * made a new blob each minute, a burst the grid showed as a blocked frame. A
+ * stale blob is still shown while its refresh runs (stale-while-revalidate), so
+ * an expiry never blanks an avatar.
  */
-const TTL_MS = 60_000;
+const TTL_MS = 30 * 60_000;
 
 /** Soft cap on distinct cached avatars; oldest are evicted (and revoked) past it. */
 const MAX_ENTRIES = 300;
@@ -32,6 +33,11 @@ function getFresh(url: string): string | null {
   const e = cache.get(url);
   if (e && e.expiresAt > Date.now()) return e.objectUrl;
   return null;
+}
+
+/** The cached blob for a URL, fresh or stale. */
+function getCached(url: string): string | null {
+  return cache.get(url)?.objectUrl ?? null;
 }
 
 function evictIfNeeded(): void {
@@ -67,17 +73,18 @@ async function load(url: string): Promise<string | null> {
 }
 
 /**
- * Resolve a remote avatar URL to a locally-cached `blob:` object URL with a
- * short TTL (see {@link TTL_MS}). Within the TTL the image is served from an
- * in-memory blob — zero network — so a virtualized list remounting rows doesn't
- * re-hit GitHub. Falls back to the original URL if the fetch can't be cached
- * (e.g. CORS), so the `<img>` / SVG `<image>` still renders either way.
+ * Resolve a remote avatar URL to a locally-cached `blob:` object URL (fresh for
+ * {@link TTL_MS}). Within the TTL the image is served from an in-memory blob —
+ * zero network — so a virtualized list remounting rows doesn't re-hit GitHub.
+ * After it, the stale blob is served while one shared refresh runs. Falls back
+ * to the original URL if the fetch can't be cached (e.g. CORS), so the `<img>` /
+ * SVG `<image>` still renders either way.
  *
  * Returns `undefined` only while the very first fetch for an uncached URL is in
  * flight (callers show their avatar-less fallback briefly).
  */
 function freshOrUndefined(url: string | undefined | null): string | undefined {
-  return url ? (getFresh(url) ?? undefined) : undefined;
+  return url ? (getCached(url) ?? undefined) : undefined;
 }
 
 export function useCachedAvatar(url: string | undefined | null): string | undefined {
@@ -101,9 +108,10 @@ export function useCachedAvatar(url: string | undefined | null): string | undefi
       inflight.set(url, promise);
     }
     promise.then((obj) => {
-      // On success use the cached blob; on failure fall back to the direct URL
-      // so the image still loads (just uncached) via the browser.
-      const next = obj ?? url;
+      // On success use the cached blob; on failure keep a stale blob if there is
+      // one, else fall back to the direct URL so the image still loads (just
+      // uncached) via the browser.
+      const next = obj ?? getCached(url) ?? url;
       if (active) {
         setState((prev) =>
           prev.url === url && prev.resolved === next ? prev : { url, resolved: next },

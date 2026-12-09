@@ -26,6 +26,7 @@ import { parseRoute } from '@/hooks/route-parser';
 import { createClientLogger } from '@/lib/client-logger';
 import { setBrowserSessionTransport } from '@/lib/realtime/browser-session-realtime';
 import { browserSessionEventFromV1 } from '@/lib/realtime/browser-session-v1-events';
+import { createInputOrdinals } from '@/lib/realtime/input-ordinals';
 import { createLatestFrameFetcher } from '@/lib/realtime/latest-frame-fetcher';
 import { notifyIncompatibleProtocol } from '@/lib/realtime/protocol-mismatch';
 import { SocketIoClientRealtimePort } from '@/lib/realtime/socketio-realtime-port';
@@ -73,7 +74,7 @@ let lastOpenThreadId: string | undefined;
 // don't tear down a still-handshaking socket and re-run the heavy on-connect
 // refresh path on every Vite HMR update.
 let teardownTimer: ReturnType<typeof setTimeout> | null = null;
-const terminalInputOrdinals = new Map<string, bigint>();
+const terminalInputOrdinals = createInputOrdinals();
 const TEARDOWN_DEFER_MS = 100;
 
 async function authorizedResourceBase64(url: string): Promise<string> {
@@ -565,8 +566,7 @@ export function sendTerminalRealtime(
       break;
     case 'write': {
       deliveryClass = DeliveryClass.AT_MOST_ONCE;
-      const ordinal = (terminalInputOrdinals.get(terminalId) ?? 0n) + 1n;
-      terminalInputOrdinals.set(terminalId, ordinal);
+      const ordinal = terminalInputOrdinals.next(terminalId);
       payload = {
         case: 'write',
         value: { inputOrdinal: ordinal, data: new TextEncoder().encode(command.data) },

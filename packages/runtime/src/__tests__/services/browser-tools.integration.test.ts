@@ -37,6 +37,7 @@ import {
   type BrowserToolContent,
 } from '../../services/browser-automation/browser-tools.js';
 import { browserSessionManager } from '../../services/browser-session-manager.js';
+import { USER_CONTROL_GRACE_MS } from '../../services/browser-session/control.js';
 import { wsBroker } from '../../services/ws-broker.js';
 
 /** Value of an Ok result; fails the test with the error otherwise. */
@@ -228,7 +229,7 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
     expect(allText(unwrap(value))).toBe('"together"');
   }, 60_000);
 
-  test('the user can take control; agent page tools wait until handed back', async () => {
+  test('the user can take control; agent page tools wait while the user is driving', async () => {
     unwrap(await browserNavigate(ctx, { url: `${base}/login` }));
     const snap = allText(unwrap(await browserSnapshot(ctx, {})));
     const email = refOf(snap, /textbox "Email" \[ref=(e\d+)\]/);
@@ -250,6 +251,19 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
     // Refs taken before the change of control are stale.
     const stale = await browserAct(ctx, { action: 'fill', ref: email, text: 'x' });
     expect(stale.isErr() && stale.error.code).toBe('stale-ref');
+  }, 60_000);
+
+  test('an agent action takes control back once the user stopped driving', async () => {
+    const sessionId = `thread:${ctx.threadId}`;
+    await browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+      sessionId,
+      kind: 'takeControl',
+    });
+    const s = browserSessionManager.findByThread(ctx.userId, ctx.threadId)!;
+    // The user's last click was long enough ago.
+    s.lastUserAction = Date.now() - USER_CONTROL_GRACE_MS;
+    unwrap(await browserNavigate(ctx, { url: `${base}/login` }));
+    expect(s.controller).toBe('agent');
   }, 60_000);
 
   test('the panel can answer a dialog', async () => {
@@ -354,6 +368,11 @@ describeWithChromium('agent browser tools (real Chromium)', () => {
           modifiers,
         });
       }
+      // A keystroke takes control; hand it back so the agent can read the field.
+      await browserSessionManager.dispatchInput(ctx.userId, sessionId, {
+        sessionId,
+        kind: 'releaseControl',
+      });
     };
     await press('ArrowLeft', 'ArrowLeft', 37);
     await press('ArrowLeft', 'ArrowLeft', 37, 8); // Shift

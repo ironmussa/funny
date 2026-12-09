@@ -17,6 +17,7 @@ import {
   panelViewportSize,
   type BrowserSession,
 } from '../../services/browser-session-manager.js';
+import { USER_CONTROL_GRACE_MS } from '../../services/browser-session/control.js';
 import {
   buildBrowserSession,
   buildBrowserTab,
@@ -187,6 +188,53 @@ describe('BrowserSessionManager lifecycle', () => {
     const before = s.lastUserActivity;
     browserSessionManager.heartbeat('u1', 'thread:t1');
     expect(s.lastUserActivity).toBe(before);
+  });
+
+  test('a click or a key from the panel takes control; a mouse move does not', async () => {
+    const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
+    s.chromeSession = stubChromeSession({
+      dispatchMouseEvent: vi.fn(),
+      dispatchKeyEvent: vi.fn(),
+    });
+    const input = (kind: 'mouseMove' | 'mouseDown' | 'keyDown') =>
+      browserSessionManager.dispatchInput('u1', 'thread:t1', {
+        sessionId: 'thread:t1',
+        kind,
+        x: 1,
+        y: 1,
+        key: 'a',
+      });
+    await input('mouseMove');
+    expect(s.controller).toBe('agent');
+    await input('mouseDown');
+    expect(s.controller).toBe('user');
+    expect(mocks.emitToUser).toHaveBeenCalled();
+    browserSessionManager.control(s, 'hand-back');
+    await input('keyDown');
+    expect(s.controller).toBe('user');
+  });
+
+  test('an agent action takes control back once the user stops driving', () => {
+    const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
+    const clicked = 1_000_000;
+    browserSessionManager.control(s, 'user-drove', clicked);
+    // The user is in the middle of something: the agent waits.
+    expect(browserSessionManager.control(s, 'agent-acts', clicked + 1_000)).toBe(false);
+    expect(s.controller).toBe('user');
+    const later = clicked + USER_CONTROL_GRACE_MS;
+    expect(browserSessionManager.control(s, 'agent-acts', later)).toBe(true);
+    expect(s.controller).toBe('agent');
+  });
+
+  test('handing back lets the agent act at once', async () => {
+    const s = addSession({ sessionId: 'thread:t1', threadId: 't1', owner: 'thread' });
+    browserSessionManager.control(s, 'user-drove');
+    await browserSessionManager.dispatchInput('u1', 'thread:t1', {
+      sessionId: 'thread:t1',
+      kind: 'releaseControl',
+    });
+    expect(s.controller).toBe('agent');
+    expect(s.lastUserAction).toBe(0);
   });
 
   test('recent agent activity keeps a thread session open', () => {

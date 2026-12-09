@@ -64,6 +64,9 @@ export function handleBrowserSessionMessage(
 
     case 'browser-session:navigate': {
       const d = commandData<WSBrowserSessionNavigateData>(data);
+      // The user typed a URL in the panel: they take control of the page.
+      const s = browserSessionManager.getOwned(userId, d.sessionId);
+      if (s) browserSessionManager.control(s, 'user-drove');
       browserSessionManager.navigate(userId, d.sessionId, d.url).catch((err) => {
         log.warn('navigate failed', {
           namespace: NS,

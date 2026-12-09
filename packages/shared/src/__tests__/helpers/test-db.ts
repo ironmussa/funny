@@ -258,6 +258,7 @@ export function createTestDb() {
       pid INTEGER,
       log_path TEXT NOT NULL,
       exit_path TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'command',
       status TEXT NOT NULL DEFAULT 'running',
       exit_code INTEGER,
       started_at TEXT NOT NULL,

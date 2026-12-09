@@ -641,6 +641,8 @@
     "commitCount_one": "{{count}} commit",
     "commitCount_other": "{{count}} commits",
     "currentBranch": "{{ref}} (rama actual)",
+    "branchPendingStats_one": "Sin subir: {{count}} archivo, +{{added}} −{{deleted}} respecto a {{base}}",
+    "branchPendingStats_other": "Sin subir: {{count}} archivos, +{{added}} −{{deleted}} respecto a {{base}}",
     "threadBranchMarker": "Este hilo trabaja en {{branch}}",
     "pullRequest": "PR #{{number}} ({{state}})",
     "pullRequestMerged": "PR #{{number}} mergeado — su código ya está en la rama base",

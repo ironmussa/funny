@@ -10,6 +10,7 @@ import {
   getDefaultBranch,
   getGraphLog,
   getGraphAuthors,
+  getBranchPendingStats,
   listBranchRefs,
   resolveGraphFocus,
   getRebaseReflogEvents,
@@ -620,6 +621,21 @@ onBothCheckouts(
   },
   { steerable: true },
 );
+
+// GET /api/git/(project/:projectId | :threadId)/branch-pending-stats?branch=a&branch=b
+// — line stats of each branch's unpushed commits, for the graph's branch chips.
+// Not on the server's steer allow-list: a sharee's graph shows no stats.
+onBothCheckouts(logRoutes, 'GET', '/branch-pending-stats', async (c, { cwd, ids }) => {
+  const branches = (c.req.queries('branch') ?? []).filter(Boolean);
+  const result = await traced(
+    c,
+    'git.branch_pending_stats',
+    { ...ids, branches: branches.length },
+    () => getBranchPendingStats(cwd, branches),
+  );
+  if (result.isErr()) return resultToResponse(c, result);
+  return c.json({ stats: result.value });
+});
 
 // GET /api/git/(project/:projectId | :threadId)/commit/:hash/files
 onBothCheckouts(

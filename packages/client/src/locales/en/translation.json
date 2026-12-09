@@ -643,6 +643,8 @@
     "commitCount_one": "{{count}} commit",
     "commitCount_other": "{{count}} commits",
     "currentBranch": "{{ref}} (current branch)",
+    "branchPendingStats_one": "Not pushed: {{count}} file, +{{added}} −{{deleted}} against {{base}}",
+    "branchPendingStats_other": "Not pushed: {{count}} files, +{{added}} −{{deleted}} against {{base}}",
     "threadBranchMarker": "This thread works on {{branch}}",
     "pullRequest": "PR #{{number}} ({{state}})",
     "pullRequestMerged": "PR #{{number}} merged — its code is already in the base branch",

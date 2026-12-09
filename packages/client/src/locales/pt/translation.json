@@ -635,6 +635,8 @@
     "commitCount_one": "{{count}} commit",
     "commitCount_other": "{{count}} commits",
     "currentBranch": "{{ref}} (ramificação atual)",
+    "branchPendingStats_one": "Não enviado: {{count}} arquivo, +{{added}} −{{deleted}} em relação a {{base}}",
+    "branchPendingStats_other": "Não enviado: {{count}} arquivos, +{{added}} −{{deleted}} em relação a {{base}}",
     "threadBranchMarker": "Esta conversa trabalha em {{branch}}",
     "pullRequest": "PR #{{number}} ({{state}})",
     "pullRequestMerged": "PR #{{number}} mesclado — seu código já está no branch base",

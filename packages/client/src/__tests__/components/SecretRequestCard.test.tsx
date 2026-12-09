@@ -96,6 +96,20 @@ describe('SecretRequestCard', () => {
     await waitFor(() => expect(input.value).toBe(''));
   });
 
+  test('the eye shows the pasted value, and hides it again', () => {
+    render(<SecretRequestCard output={OUTPUT} />);
+    const input = screen.getByTestId('secret-request-value-req-1') as HTMLInputElement;
+    const reveal = screen.getByTestId('secret-request-reveal-req-1');
+    expect(reveal).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(reveal);
+    expect(input.type).toBe('text');
+    expect(reveal).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(reveal);
+    expect(input.type).toBe('password');
+  });
+
   test('declining sends no value', async () => {
     render(<SecretRequestCard output={OUTPUT} />);
     fireEvent.click(screen.getByTestId('secret-request-decline-req-1'));

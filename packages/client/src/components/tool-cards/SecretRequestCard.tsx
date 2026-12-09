@@ -12,7 +12,7 @@
  * the tool's output only names the request.
  */
 import type { SecretRequestView } from '@funny/shared/contracts/secret-requests';
-import { KeyRound, Lock } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -154,6 +154,8 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
   const { t } = useTranslation();
   const formId = useId();
   const [value, setValue] = useState('');
+  // Masked by default; the owner may show it to check what they pasted.
+  const [revealed, setRevealed] = useState(false);
   const [shared, setShared] = useState(false);
   const [allowInSandbox, setAllowInSandbox] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -185,18 +187,37 @@ function AnswerForm({ threadId, request }: { threadId: string; request: SecretRe
 
   return (
     <form id={formId} className="space-y-2" onSubmit={submit} autoComplete="off">
-      <Input
-        type="password"
-        size="sm"
-        textSize="xs"
-        value={value}
-        disabled={busy}
-        autoComplete="off"
-        aria-label={t('secretRequest.valueLabel', 'Value of {{name}}', { name: request.name })}
-        placeholder={t('secretRequest.valuePlaceholder', 'Paste the value')}
-        onChange={(e) => setValue(e.target.value)}
-        data-testid={`secret-request-value-${request.id}`}
-      />
+      <div className="flex items-center gap-1.5">
+        <Input
+          // A CSS-masked text field would still expose the value to screen readers.
+          type={revealed ? 'text' : 'password'}
+          size="sm"
+          textSize="xs"
+          value={value}
+          disabled={busy}
+          autoComplete="off"
+          aria-label={t('secretRequest.valueLabel', 'Value of {{name}}', { name: request.name })}
+          placeholder={t('secretRequest.valuePlaceholder', 'Paste the value')}
+          onChange={(e) => setValue(e.target.value)}
+          data-testid={`secret-request-value-${request.id}`}
+        />
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          disabled={busy}
+          aria-pressed={revealed}
+          aria-label={
+            revealed
+              ? t('projectSecrets.hideValue', 'Hide value')
+              : t('projectSecrets.showValue', 'Show value')
+          }
+          onClick={() => setRevealed((current) => !current)}
+          data-testid={`secret-request-reveal-${request.id}`}
+        >
+          {revealed ? <EyeOff className="icon-sm" /> : <Eye className="icon-sm" />}
+        </Button>
+      </div>
       {request.delivery === 'secret' && request.canShare && (
         <SwitchRow
           label={t(

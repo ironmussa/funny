@@ -94,7 +94,6 @@ export function CommandCard({
   actions?: ReactNode;
   testId?: string;
 }) {
-  const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const { command, cwd, summary, status, exitCode } = jobFields(parsed);
   const shownOutput = useMemo(() => jobOutput(output), [output]);
@@ -109,41 +108,15 @@ export function CommandCard({
       data-testid={testId}
     >
       <div className="flex min-w-0 items-center">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-          data-testid="command-card-toggle"
-          className="hover:bg-accent/30 flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
-        >
-          <ChevronRight
-            className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-          />
-          {!hideLabel && <Timer className="icon-xs text-muted-foreground shrink-0" />}
-          {!hideLabel && (
-            <span className="text-foreground shrink-0 font-mono font-medium">
-              {t('tools.command')}
-            </span>
-          )}
-          {summary && (
-            <span
-              className="text-muted-foreground min-w-0 truncate font-mono text-xs"
-              title={summary}
-            >
-              {summary}
-            </span>
-          )}
-          {/* A running job spins, like the other cards; a badge says how it ended. */}
-          {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
-          {displayTime && (
-            <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-              {displayTime}
-            </span>
-          )}
-          {status === 'running' && (
-            <Spinner size="xs" tone="muted" data-testid="command-card-running" />
-          )}
-        </button>
+        <CommandCardHeader
+          expanded={expanded}
+          onToggle={() => setExpanded(!expanded)}
+          hideLabel={hideLabel}
+          summary={summary}
+          status={status}
+          exitCode={exitCode}
+          displayTime={displayTime}
+        />
         {actions && <div className="flex shrink-0 items-center gap-1 pr-2">{actions}</div>}
       </div>
       {!expanded && preview && (
@@ -155,21 +128,108 @@ export function CommandCard({
           {preview}
         </code>
       )}
-      {expanded && checkSummary && (
-        <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
-          <CheckSummaryBody text={checkSummary} />
-        </ToolContentArea>
-      )}
-      {expanded && !checkSummary && command && (
-        <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
-          {cwd && (
-            <div className="text-muted-foreground truncate px-3 pt-2 font-mono text-xs" title={cwd}>
-              {cwd}
-            </div>
-          )}
-          <CommandOutput command={command} output={shownOutput} running={running} />
-        </ToolContentArea>
+      {expanded && (
+        <CommandCardBody
+          checkSummary={checkSummary}
+          command={command}
+          cwd={cwd}
+          output={shownOutput}
+          running={running}
+        />
       )}
     </div>
+  );
+}
+
+type JobFields = ReturnType<typeof jobFields>;
+
+/** The toggle row: label, the command's summary, how it ended, its time. */
+function CommandCardHeader({
+  expanded,
+  onToggle,
+  hideLabel,
+  summary,
+  status,
+  exitCode,
+  displayTime,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+  hideLabel?: boolean;
+  summary: JobFields['summary'];
+  status: JobFields['status'];
+  exitCode: JobFields['exitCode'];
+  displayTime?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={onToggle}
+      data-testid="command-card-toggle"
+      className="hover:bg-accent/30 flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+    >
+      <ChevronRight
+        className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+      />
+      {!hideLabel && (
+        <>
+          <Timer className="icon-xs text-muted-foreground shrink-0" />
+          <span className="text-foreground shrink-0 font-mono font-medium">
+            {t('tools.command')}
+          </span>
+        </>
+      )}
+      {summary && (
+        <span className="text-muted-foreground min-w-0 truncate font-mono text-xs" title={summary}>
+          {summary}
+        </span>
+      )}
+      {/* A running job spins, like the other cards; a badge says how it ended. */}
+      {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
+      {displayTime && (
+        <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
+          {displayTime}
+        </span>
+      )}
+      {status === 'running' && (
+        <Spinner size="xs" tone="muted" data-testid="command-card-running" />
+      )}
+    </button>
+  );
+}
+
+/** The expanded body: a check job's result widget, else the command and its output. */
+function CommandCardBody({
+  checkSummary,
+  command,
+  cwd,
+  output,
+  running,
+}: {
+  checkSummary: string | null;
+  command: JobFields['command'];
+  cwd: JobFields['cwd'];
+  output: string | undefined;
+  running: boolean;
+}) {
+  if (checkSummary) {
+    return (
+      <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
+        <CheckSummaryBody text={checkSummary} />
+      </ToolContentArea>
+    );
+  }
+  if (!command) return null;
+  return (
+    <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
+      {cwd && (
+        <div className="text-muted-foreground truncate px-3 pt-2 font-mono text-xs" title={cwd}>
+          {cwd}
+        </div>
+      )}
+      <CommandOutput command={command} output={output} running={running} />
+    </ToolContentArea>
   );
 }

@@ -33,14 +33,7 @@ interface NewThreadContextBarProps {
  * "Add thread" dialog (`SlideUpPrompt`) so the bar stays consistent.
  */
 export function NewThreadContextBar({ projectId, worktreeBranch }: NewThreadContextBarProps) {
-  const { t } = useTranslation();
-
   // ── Branch picker (shared store) ──
-  const branches = useBranchPickerStore((s) => s.branches);
-  const remoteBranches = useBranchPickerStore((s) => s.remoteBranches);
-  const defaultBranch = useBranchPickerStore((s) => s.defaultBranch);
-  const loading = useBranchPickerStore((s) => s.loading);
-  const selectedBranch = useBranchPickerStore((s) => s.selectedBranch);
   const setSelectedBranch = useBranchPickerStore((s) => s.setSelectedBranch);
   const currentBranch = useBranchPickerStore((s) => s.currentBranch);
 
@@ -67,24 +60,7 @@ export function NewThreadContextBar({ projectId, worktreeBranch }: NewThreadCont
   return (
     <>
       <div className="flex min-w-0 items-center gap-1" data-testid="new-thread-context">
-        {loading ? (
-          <span className="text-muted-foreground flex items-center gap-1.5 px-2 text-xs">
-            <Spinner size="none" className="icon-xs" />
-            {t('common.loading')}
-          </span>
-        ) : branches.length > 0 ? (
-          <BranchPicker
-            trigger={<BranchTrigger label={selectedBranch || t('newThread.selectBranch')} />}
-            mobilePresentation="drawer"
-            branches={branches}
-            remoteBranches={remoteBranches}
-            defaultBranch={defaultBranch}
-            selected={selectedBranch}
-            onChange={handleBranchChange}
-            showCreateNew
-            testId="new-thread-branch-picker"
-          />
-        ) : null}
+        <BranchControl onChange={handleBranchChange} />
         {worktreeBranch && (
           <span
             className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs"
@@ -97,6 +73,39 @@ export function NewThreadContextBar({ projectId, worktreeBranch }: NewThreadCont
       </div>
       {branchSwitchDialog}
     </>
+  );
+}
+
+/** The branch dropdown, a loading line while branches load, or nothing without branches. */
+function BranchControl({ onChange }: { onChange: (branch: string) => void }) {
+  const { t } = useTranslation();
+  const branches = useBranchPickerStore((s) => s.branches);
+  const remoteBranches = useBranchPickerStore((s) => s.remoteBranches);
+  const defaultBranch = useBranchPickerStore((s) => s.defaultBranch);
+  const loading = useBranchPickerStore((s) => s.loading);
+  const selectedBranch = useBranchPickerStore((s) => s.selectedBranch);
+
+  if (loading) {
+    return (
+      <span className="text-muted-foreground flex items-center gap-1.5 px-2 text-xs">
+        <Spinner size="none" className="icon-xs" />
+        {t('common.loading')}
+      </span>
+    );
+  }
+  if (branches.length === 0) return null;
+  return (
+    <BranchPicker
+      trigger={<BranchTrigger label={selectedBranch || t('newThread.selectBranch')} />}
+      mobilePresentation="drawer"
+      branches={branches}
+      remoteBranches={remoteBranches}
+      defaultBranch={defaultBranch}
+      selected={selectedBranch}
+      onChange={onChange}
+      showCreateNew
+      testId="new-thread-branch-picker"
+    />
   );
 }
 

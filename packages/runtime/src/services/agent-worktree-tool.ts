@@ -123,6 +123,7 @@ async function resumeInWorktree(
     userId,
     content: resumeMessage(moved.branch, moved.worktreePath, setupSteps, moved.carried, next),
     forceQueue: isAgentRunning(threadId),
+    deliverWhileJobRuns: true,
   });
   if (queued.isErr()) {
     log.warn('funny_move_to_worktree could not send the resume message', {

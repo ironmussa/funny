@@ -82,6 +82,12 @@ export interface SendMessageParams {
   baseBranch?: string;
   forceQueue?: boolean;
   /**
+   * A wake funny sends on the agent's behalf (a watcher firing, the resume after
+   * a move to a worktree): delivered even while one of the thread's background
+   * commands runs. Never set from a request body (the route's schema drops it).
+   */
+  deliverWhileJobRuns?: boolean;
+  /**
    * An earlier prompt the agent never answered (a sandbox whose setup failed).
    * The agent sees it before `content`; it is already persisted as its own
    * message, so only `content` is saved here.
@@ -187,7 +193,14 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
     cwd,
   );
 
-  const { willQueue, steer } = decideFollowUpDelivery(params, thread, project, effectiveProvider);
+  const jobRunning = await waitsForJob(params, thread);
+  const { willQueue, steer } = decideFollowUpDelivery(
+    params,
+    thread,
+    project,
+    effectiveProvider,
+    jobRunning,
+  );
 
   if (willQueue) {
     return enqueueFollowUp(params, thread, {
@@ -555,7 +568,13 @@ function decideFollowUpDelivery(
   thread: SendThread,
   project: SendProject | null,
   effectiveProvider: AgentProvider,
+  jobRunning: boolean,
 ): FollowUpDelivery {
+  // While one of its background commands runs, the thread is working: the
+  // follow-up waits until the command ends and the agent has read its result,
+  // as it would for a command run in the foreground (openspec `job-check-ins`).
+  if (jobRunning) return { willQueue: true, steer: false };
+
   const followUpMode = followUpModeFor(project);
   const turnInFlight = isTurnInFlight(params.threadId, thread.status);
 
@@ -586,6 +605,17 @@ function decideFollowUpDelivery(
 }
 
 const TERMINAL_THREAD_STATUSES = new Set(['stopped', 'completed', 'failed']);
+
+/**
+ * Whether this send waits for one of the thread's background commands
+ * (`funny_run_command`; a service never holds it). Not an answer to a question the agent is waiting on
+ * (it would never get it), and not a wake funny sends for the agent itself.
+ */
+async function waitsForJob(params: SendMessageParams, thread: SendThread): Promise<boolean> {
+  if (params.deliverWhileJobRuns || thread.status === 'waiting') return false;
+  const { threadHasHoldingJob } = await import('../agent-job-manager.js');
+  return threadHasHoldingJob(params.threadId);
+}
 
 function followUpModeFor(project: SendProject | null): string {
   return project?.followUpMode || DEFAULT_FOLLOW_UP_MODE;
@@ -867,6 +897,13 @@ async function stopThreadImpl(threadId: string): Promise<void> {
   }
   const stopped = await stopAgent(threadId);
   if (stopped.isErr()) throw new ThreadServiceError(stopped.error.message, 500);
+  // While one of its background commands runs the thread counts as working
+  // (openspec `job-check-ins`), so Stop ends those commands too. After the
+  // agent, so the follow-ups their end releases are not cut by this stop.
+  if (thread.userId) {
+    const { cancelThreadJobs } = await import('../agent-job-manager.js');
+    await cancelThreadJobs(threadId, thread.userId);
+  }
 }
 
 // ── Queue Operations ────────────────────────────────────────────

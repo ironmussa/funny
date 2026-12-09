@@ -3024,6 +3024,14 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // job-check-ins: a job is a `command` (its thread works while it runs) or a
+    // `service` (an emulator, a dev server: it never holds its thread).
+    name: '163_jobs_kind',
+    async up() {
+      await ctx().addColumn('jobs', 'kind', 'TEXT NOT NULL', "'command'");
+    },
+  },
 ];
 
 /**

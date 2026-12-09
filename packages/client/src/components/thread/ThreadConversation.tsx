@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { PromptInput } from '@/components/PromptInput';
+import { useRunningThreadJobs } from '@/components/thread/CommandWaiting';
 import { HeldThreadMessages } from '@/components/thread/HeldThreadMessages';
 import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constants';
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
@@ -131,6 +132,7 @@ export function ThreadConversation({
     [gitCapable, stableThreadEvents],
   );
   const uiQueuedCount = useQueuedCount(activeThread?.id);
+  const runningJobs = useRunningThreadJobs(activeThread?.id);
   // Every message row takes this as a prop: a new function per render would
   // re-render them all on each streamed event.
   const activeThreadId = activeThread?.id;
@@ -158,12 +160,17 @@ export function ThreadConversation({
     windowStart: activeThread.windowStart ?? 0,
   };
 
-  const isRunning = activeThread.status === 'running' || uiQueuedCount > 0;
+  // While one of its background commands runs the thread is still working: the
+  // runtime queues a follow-up until the command ends and the agent has read its
+  // result, and Stop ends the command too. An answer to a question the agent is
+  // waiting on is still delivered (openspec `job-check-ins`).
+  const holdsForJob = activeThread.status !== 'waiting' && runningJobs.length > 0;
+  const isRunning = activeThread.status === 'running' || uiQueuedCount > 0 || holdsForJob;
   // Until the server confirms a thread being created, the prompt stays in place but inert.
   const unconfirmed = isUnconfirmedThread(activeThread);
   const currentProject = readProject(activeThread.projectId);
   const followUpMode = currentProject?.followUpMode || DEFAULT_FOLLOW_UP_MODE;
-  const isQueueMode = followUpMode === 'queue';
+  const isQueueMode = followUpMode === 'queue' || holdsForJob;
   const gitOps = canDoGitOps(activeThread);
 
   return (

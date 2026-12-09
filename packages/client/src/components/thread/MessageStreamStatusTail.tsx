@@ -76,13 +76,16 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   // The runner dropped mid-turn: it resumes the turn on its own once it is back.
   const runnerOffline = useRunnerStatusStore((s) => s.status === 'offline');
   // A turn that ended with a background job running is not the end of the run:
-  // the thread waits for the command, so it shows that instead of the result.
+  // the thread is still working (it waits for the command, and a follow-up waits
+  // with it), so it shows the agent working and the command instead of the result.
   const waitingJobs = useRunningThreadJobs(copyThreadId);
   const waitsForJob = !isRunning && waitingJobs.length > 0;
+  // Not while the agent waits on the user: that is the user's turn, not the agent's.
+  const showsWorking = isRunning || (waitsForJob && status !== 'waiting');
 
   return (
     <>
-      {isRunning && !isExternal && (
+      {showsWorking && !isExternal && (
         <AgentWorkingIndicator
           label={runnerOffline ? t('thread.reconnectingRunner') : t('thread.agentWorking')}
           startedAt={turnStartedAt}

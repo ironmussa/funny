@@ -11,9 +11,9 @@ import {
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import type { DomainError } from '@funny/shared/errors';
+import { internal, type DomainError } from '@funny/shared/errors';
 import { advanceTimersByTimeAsync } from '@funny/test-kit';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 
 const { fakeJobs, fakeThreads, agentState, startAgentMock } = (() => ({
   agentState: { running: false },
@@ -56,6 +56,7 @@ mock.module('../../services/shutdown-manager.js', () => ({
 
 import {
   cancelJob,
+  cancelThreadJobs,
   deriveStatus,
   jobShell,
   jobWrapper,
@@ -63,6 +64,7 @@ import {
   stopAgentJobs,
   stopThreadJob,
 } from '../../services/agent-job-manager.js';
+import { threadEventBus } from '../../services/thread-event-bus.js';
 
 let dir: string;
 beforeAll(() => {
@@ -475,6 +477,94 @@ describe('cancelJob', () => {
   test('answers null for a job the caller does not have', async () => {
     fakeJobs.getJob.mockResolvedValue({ ...job('running'), userId: 'someone-else' });
     expect(await cancelJob('j1', 'u1')).toBeNull();
+  });
+});
+
+describe('a job that ends without waking its agent releases the queued follow-ups', () => {
+  const settled: string[] = [];
+  const onSettled = ({ threadId }: { threadId: string }) => settled.push(threadId);
+  beforeAll(() => threadEventBus.on('thread:jobs-settled', onSettled));
+  afterAll(() => threadEventBus.off('thread:jobs-settled', onSettled));
+  afterEach(() => {
+    settled.length = 0;
+  });
+  const job = { id: 'j1', userId: 'u1', threadId: 't1', pid: null, status: 'running' };
+
+  test('a cancelled job, with the agent idle', async () => {
+    fakeJobs.getJob.mockResolvedValue(job);
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    await cancelJob('j1', 'u1');
+    expect(settled).toEqual(['t1']);
+  });
+
+  test('not while the agent runs: its turn drains the queue when it ends', async () => {
+    fakeJobs.getJob.mockResolvedValue(job);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    agentState.running = true;
+
+    await cancelJob('j1', 'u1');
+    expect(settled).toEqual([]);
+  });
+
+  test('a job whose wake failed', async () => {
+    vi.useFakeTimers();
+    const exitPath = join(dir, 'exit-wake-fails');
+    writeFileSync(exitPath, 'EXIT=0\n');
+    const ended = {
+      ...job,
+      command: 'sleep 1',
+      label: 'x',
+      pid: 1,
+      logPath: join(dir, 'none'),
+      exitPath,
+    };
+    fakeJobs.listRunningJobs.mockResolvedValue([ended]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    startAgentMock.mockImplementationOnce(() => errAsync(internal('no runner')));
+
+    startAgentJobs();
+    await flushMicrotasks();
+    expect(startAgentMock).toHaveBeenCalledTimes(1);
+    expect(settled).toEqual(['t1']);
+  });
+
+  test('a job that woke its agent leaves the queue to that turn', async () => {
+    vi.useFakeTimers();
+    const exitPath = join(dir, 'exit-wake-ok');
+    writeFileSync(exitPath, 'EXIT=0\n');
+    const ended = {
+      ...job,
+      command: 'sleep 1',
+      label: 'x',
+      pid: 1,
+      logPath: join(dir, 'none'),
+      exitPath,
+    };
+    fakeJobs.listRunningJobs.mockResolvedValue([ended]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    startAgentJobs();
+    await flushMicrotasks();
+    expect(startAgentMock).toHaveBeenCalledTimes(1);
+    expect(settled).toEqual([]);
+  });
+});
+
+describe('cancelThreadJobs', () => {
+  test("cancels the thread's own running commands, no one else's and not its services", async () => {
+    const running = [
+      { id: 'a', userId: 'u1', threadId: 't1', pid: null, status: 'running' },
+      { id: 's', userId: 'u1', threadId: 't1', pid: null, status: 'running', kind: 'service' },
+      { id: 'b', userId: 'u1', threadId: 'other', pid: null, status: 'running' },
+      { id: 'c', userId: 'u2', threadId: 't1', pid: null, status: 'running' },
+    ];
+    fakeJobs.listRunningJobs.mockResolvedValue(running as never);
+    fakeJobs.getJob.mockImplementation(async (id) => running.find((j) => j.id === id));
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    expect(await cancelThreadJobs('t1', 'u1')).toBe(1);
+    expect(fakeJobs.updateJob.mock.calls).toEqual([['a', { status: 'cancelled' }]]);
   });
 });
 

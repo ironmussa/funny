@@ -569,6 +569,7 @@ export type {
   WatcherStatus,
   Watcher,
   WSWatcherData,
+  JobKind,
   JobStatus,
   Job,
   JobLogChunk,

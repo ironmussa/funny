@@ -1,10 +1,15 @@
-import { describe, expect, setSystemTime, test, vi } from 'bun:test';
+import { describe, expect, setSystemTime, spyOn, test, vi } from 'bun:test';
 
+import type { Job } from '@funny/shared';
 import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
 import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
 import { MessageStreamStatusTail } from '@/components/thread/MessageStreamStatusTail';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { seedBackgroundActivity } from '@/data/background/testing';
+import { jobsApi } from '@/lib/api/jobs';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
 const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
@@ -217,6 +222,77 @@ describe('MessageStreamStatusTail', () => {
     } finally {
       vi.useRealTimers();
       setSystemTime();
+    }
+  });
+});
+
+describe('a thread whose background command is still running', () => {
+  const runningJob: Job = {
+    id: 'job-1',
+    threadId: 'thread-1',
+    userId: 'u1',
+    command: 'sdkmanager system-images',
+    cwd: null,
+    label: 'download image',
+    pid: 42,
+    logPath: '/jobs/job-1/log',
+    exitPath: '/jobs/job-1/exit',
+    status: 'running',
+    exitCode: null,
+    startedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  const withJob = (status: string) => {
+    const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
+      okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),
+    );
+    seedBackgroundActivity({ jobs: [runningJob] });
+    render(
+      <MemoryRouter>
+        <MessageStreamStatusTail {...baseProps} status={status} copyThreadId="thread-1" />
+      </MemoryRouter>,
+    );
+    return () => {
+      reads.mockRestore();
+      seedBackgroundActivity({});
+    };
+  };
+
+  test('is still working once its turn ended: the agent line and the command', () => {
+    const cleanup = withJob('completed');
+    try {
+      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
+    } finally {
+      cleanup();
+    }
+  });
+
+  test('a service (an emulator) does not keep the thread working', () => {
+    const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
+      okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),
+    );
+    seedBackgroundActivity({ jobs: [{ ...runningJob, kind: 'service' }] });
+    try {
+      render(
+        <MemoryRouter>
+          <MessageStreamStatusTail {...baseProps} status="completed" copyThreadId="thread-1" />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByText('thread.agentWorking')).toBeNull();
+      expect(screen.queryByTestId('command-waiting')).toBeNull();
+    } finally {
+      reads.mockRestore();
+      seedBackgroundActivity({});
+    }
+  });
+
+  test('does not say the agent works while it waits on the user', () => {
+    const cleanup = withJob('waiting');
+    try {
+      expect(screen.queryByText('thread.agentWorking')).toBeNull();
+    } finally {
+      cleanup();
     }
   });
 });

@@ -53,6 +53,15 @@ export interface AgentCompletedEvent extends ThreadLifecycleContext {
   cost: number;
 }
 
+/**
+ * A thread's background command (`funny_run_command`) ended without starting
+ * its agent: it was cancelled, or the wake that reports its end failed. The
+ * follow-ups queued while it ran are then sent (openspec `job-check-ins`).
+ */
+export interface JobsSettledEvent {
+  threadId: string;
+}
+
 export interface GitChangedEvent extends Partial<ThreadLifecycleContext> {
   threadId: string;
   projectId: string;
@@ -184,6 +193,7 @@ export interface ThreadEventMap {
   'thread:deleted': (event: ThreadDeletedEvent) => void;
   'agent:started': (event: AgentStartedEvent) => void;
   'agent:completed': (event: AgentCompletedEvent) => void;
+  'thread:jobs-settled': (event: JobsSettledEvent) => void;
   'git:changed': (event: GitChangedEvent) => void;
   'git:committed': (event: GitCommittedEvent) => void;
   'git:pushed': (event: GitPushedEvent) => void;

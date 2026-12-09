@@ -35,7 +35,14 @@ import { open, stat } from 'fs/promises';
 import { dirname, join } from 'path';
 
 import { SHELL } from '@funny/core/git';
-import type { AgentModel, Job, JobLogChunk, JobStatus, PermissionMode } from '@funny/shared';
+import type {
+  AgentModel,
+  Job,
+  JobKind,
+  JobLogChunk,
+  JobStatus,
+  PermissionMode,
+} from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
@@ -60,6 +67,7 @@ import { buildLogTail } from './job-log-tail.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { resolveThreadCwd } from './thread-context.js';
+import { threadEventBus } from './thread-event-bus.js';
 import { wsBroker } from './ws-broker.js';
 
 const HEARTBEAT_MS = 5_000;
@@ -100,6 +108,25 @@ export interface SpawnArgs {
    * reports only its end.
    */
   checkIn?: Partial<CheckInPolicy> | false;
+  /**
+   * `service` for a process that runs until stopped (an emulator, a dev server):
+   * it never holds its thread, and it does not report its silence unless asked.
+   */
+  kind?: JobKind;
+}
+
+/**
+ * Whether a job keeps its thread working: a running `command` does (a follow-up
+ * waits for it, Stop ends it); a `service` never does, it runs until stopped.
+ */
+export function holdsThread(job: Pick<Job, 'kind' | 'status'>): boolean {
+  return job.status === 'running' && job.kind !== 'service';
+}
+
+/** Whether one of the thread's running jobs keeps it working (`holdsThread`). */
+export async function threadHasHoldingJob(threadId: string): Promise<boolean> {
+  const running = await getServices().jobs.listRunningJobs();
+  return running.some((job) => job.threadId === threadId && holdsThread(job));
 }
 
 /**
@@ -170,13 +197,14 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
     pid,
     logPath,
     exitPath,
+    kind: args.kind ?? 'command',
     status: 'running',
     exitCode: null,
     startedAt: now,
     updatedAt: now,
   };
   writeCheckInRecord(job, {
-    policy: args.checkIn === false ? null : { ...DEFAULT_CHECK_IN_POLICY, ...args.checkIn },
+    policy: args.checkIn === false ? null : checkInPolicyFor(args.kind, args.checkIn),
     reports: 0,
     reportedBytes: 0,
   });
@@ -186,6 +214,13 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
   log.info('Job spawned', { namespace: NS, jobId: id, pid, label: args.label });
 
   return job;
+}
+
+/** A service is silent by design: its quiet does not wake the agent unless asked. */
+function checkInPolicyFor(kind: JobKind | undefined, given: Partial<CheckInPolicy> = {}) {
+  const defaults =
+    kind === 'service' ? { ...DEFAULT_CHECK_IN_POLICY, quietMinutes: 0 } : DEFAULT_CHECK_IN_POLICY;
+  return { ...defaults, ...given };
 }
 
 // ── Status detection (restart-robust: exitfile + pid liveness) ────
@@ -434,7 +469,19 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
       jobId: job.id,
       error: errorMessage(err),
     });
+    settleJobs(job.threadId);
   });
+}
+
+/**
+ * A job ended and no turn of its agent will follow (cancelled, or its wake
+ * failed): the follow-ups queued while it ran are sent now, unless another of
+ * the thread's jobs still runs (the queue handler checks). A running agent
+ * drains them itself when its turn ends.
+ */
+function settleJobs(threadId: string): void {
+  if (isAgentRunning(threadId)) return;
+  threadEventBus.emit('thread:jobs-settled', { threadId });
 }
 
 /** The `Command` card of a job's report or end: its state in the input, its output below. */
@@ -576,7 +623,22 @@ export async function cancelJob(jobId: string, userId: string): Promise<JobStatu
   }
   emit(userId, 'job:cancelled', { ...job, status: 'cancelled' });
   log.info('Job cancelled', { namespace: NS, jobId });
+  settleJobs(job.threadId);
   return 'cancelled';
+}
+
+/**
+ * Cancel the running commands of one thread (the thread's Stop button: while a
+ * command runs the thread counts as working, so Stop ends it too). Its services
+ * keep running: they have their own stop. Answers how many were cancelled.
+ */
+export async function cancelThreadJobs(threadId: string, userId: string): Promise<number> {
+  const running = await getServices().jobs.listRunningJobs();
+  const own = running.filter(
+    (job) => job.threadId === threadId && job.userId === userId && holdsThread(job),
+  );
+  const results = await Promise.all(own.map((job) => cancelJob(job.id, userId)));
+  return results.filter((status) => status === 'cancelled').length;
 }
 
 /**

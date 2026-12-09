@@ -213,7 +213,7 @@ const WATCHER_WAKES = ['pending', 'fired'];
 async function dbReadWakeSources(threadId: string): Promise<WakeSource[]> {
   const [jobRows, watcherRows] = await Promise.all([
     db
-      .select({ status: jobs.status, updatedAt: jobs.updatedAt })
+      .select({ status: jobs.status, kind: jobs.kind, updatedAt: jobs.updatedAt })
       .from(jobs)
       .where(and(eq(jobs.threadId, threadId), inArray(jobs.status, JOB_WAKES))),
     db
@@ -222,7 +222,11 @@ async function dbReadWakeSources(threadId: string): Promise<WakeSource[]> {
       .where(and(eq(watchers.threadId, threadId), inArray(watchers.status, WATCHER_WAKES))),
   ]);
   return [
-    ...jobRows.map((row) => ({ live: row.status === 'running', updatedAt: row.updatedAt })),
+    // A service (an emulator, a dev server) runs until stopped: only its end is a wake.
+    ...jobRows.map((row) => ({
+      live: row.status === 'running' && row.kind !== 'service',
+      updatedAt: row.updatedAt,
+    })),
     ...watcherRows.map((row) => ({ live: row.status === 'pending', updatedAt: row.updatedAt })),
   ];
 }

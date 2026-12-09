@@ -79,6 +79,7 @@ export function createHandlerContext(
     })),
     queueCount: vi.fn(async () => 0),
     peekMessage: vi.fn(async () => null),
+    hasRunningJob: vi.fn(async () => false),
     startAgent: vi.fn(() => okAsync(undefined)),
     emitToUser: vi.fn(),
     broadcast: vi.fn(),

@@ -6,17 +6,24 @@
  * @domain consumes: agent:completed
  * @domain depends: MessageQueue, AgentRunner
  *
- * Drains the message queue when an agent completes, fails, or is stopped.
- * If there's a queued message, it auto-starts the agent with the next one, in
- * the thread's working directory (project, worktree or scratch directory).
+ * Drains the message queue when an agent completes, fails, or is stopped, or
+ * when the thread's background commands end without starting it. If there's a
+ * queued message, it auto-starts the agent with the next one, in the thread's
+ * working directory (project, worktree or scratch directory).
+ *
+ * While one of the thread's background commands (`funny_run_command`) runs, the
+ * queue waits: the thread counts as working until the command ends and its
+ * agent has read the result (openspec `job-check-ins`). The command's end wakes
+ * the agent, and that turn's completion drains the queue.
  */
 
 import { threadAuthor } from '@funny/shared/contracts/thread-messages';
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, DEFAULT_PERMISSION_MODE } from '@funny/shared/models';
 import { Result } from 'neverthrow';
 
+import { isAgentRunning } from '../agent-runner-control.js';
 import { resolveThreadCwd } from '../thread-context.js';
-import type { AgentCompletedEvent } from '../thread-event-bus.js';
+import type { AgentCompletedEvent, JobsSettledEvent } from '../thread-event-bus.js';
 import {
   queuedThreadMessage,
   startTurnChain,
@@ -144,26 +151,65 @@ async function reEnqueue(threadId: string, next: Queued, ctx: Ctx): Promise<void
   }
 }
 
+/**
+ * Threads whose queue is being drained. A stop can end the turn and cancel the
+ * thread's command at once; only one of the two drains may send a message.
+ */
+const draining = new Set<string>();
+
+/** Send the thread's next queued message, unless one of its commands still runs. */
+async function drainQueue(threadId: string, ctx: Ctx): Promise<void> {
+  if (draining.has(threadId)) return;
+  draining.add(threadId);
+  try {
+    await drainQueueOnce(threadId, ctx);
+  } finally {
+    draining.delete(threadId);
+  }
+}
+
+async function drainQueueOnce(threadId: string, ctx: Ctx): Promise<void> {
+  const thread = await ctx.getThread(threadId);
+  if (!thread) return;
+  if (await ctx.hasRunningJob(threadId)) {
+    ctx.log(`Not draining queue for thread ${threadId}: a background command is still running`);
+    return;
+  }
+  const cwd = await drainCwd(thread, ctx);
+  if (cwd === null) return;
+
+  const next = await ctx.dequeueMessage(threadId);
+  if (!next) return;
+
+  ctx.log(`Auto-sending queued message for thread ${threadId} (messageId: ${next.id})`);
+  try {
+    await startQueued(thread, next, cwd, ctx);
+  } catch (err: any) {
+    ctx.log(`Failed to auto-send queued message for thread ${threadId}: ${err.message}`);
+    await reEnqueue(threadId, next, ctx);
+  }
+}
+
 export const agentCompletedQueueHandler: EventHandler<'agent:completed'> = {
   name: 'drain-message-queue-on-completion',
   event: 'agent:completed',
 
   async action(event: AgentCompletedEvent, ctx) {
-    const { threadId } = event;
-    const thread = await ctx.getThread(threadId);
-    if (!thread) return;
-    const cwd = await drainCwd(thread, ctx);
-    if (cwd === null) return;
+    await drainQueue(event.threadId, ctx);
+  },
+};
 
-    const next = await ctx.dequeueMessage(threadId);
-    if (!next) return;
+/**
+ * A command ended without waking its agent (cancelled, or the wake failed): no
+ * turn will end to drain the queue, so drain it now.
+ */
+export const jobsSettledQueueHandler: EventHandler<'thread:jobs-settled'> = {
+  name: 'drain-message-queue-on-jobs-settled',
+  event: 'thread:jobs-settled',
+  // A running agent drains the queue itself when its turn ends.
+  filter: (event) => !isAgentRunning(event.threadId),
 
-    ctx.log(`Auto-sending queued message for thread ${threadId} (messageId: ${next.id})`);
-    try {
-      await startQueued(thread, next, cwd, ctx);
-    } catch (err: any) {
-      ctx.log(`Failed to auto-send queued message for thread ${threadId}: ${err.message}`);
-      await reEnqueue(threadId, next, ctx);
-    }
+  async action(event: JobsSettledEvent, ctx) {
+    await drainQueue(event.threadId, ctx);
   },
 };

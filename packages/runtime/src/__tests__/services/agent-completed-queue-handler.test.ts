@@ -15,7 +15,10 @@ import { internal } from '@funny/shared/errors';
 import { mocked } from '@funny/test-kit';
 import { errAsync, okAsync } from 'neverthrow';
 
-import { agentCompletedQueueHandler } from '../../services/handlers/agent-completed-queue-handler.js';
+import {
+  agentCompletedQueueHandler,
+  jobsSettledQueueHandler,
+} from '../../services/handlers/agent-completed-queue-handler.js';
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import { scratchPathFor } from '../../services/thread-context.js';
 import type { AgentCompletedEvent } from '../../services/thread-event-bus.js';
@@ -74,6 +77,7 @@ function makeCtx(overrides: Partial<HandlerServiceContext> = {}): HandlerService
     enqueueMessage: vi.fn(async () => makeQueueEntry()),
     queueCount: vi.fn(async () => 0),
     peekMessage: vi.fn(async () => null),
+    hasRunningJob: vi.fn(async () => false),
     startAgent: vi.fn(() => okAsync(undefined)),
     emitToUser: vi.fn(),
     broadcast: vi.fn(),
@@ -430,5 +434,39 @@ describe('agentCompletedQueueHandler', () => {
     expect(ctx.insertMessage).not.toHaveBeenCalled();
     expect(mocked(ctx.startAgent).mock.calls[0][9]).toBe(false);
     expect(turnChainDepth('t-1')).toBe(0);
+  });
+});
+
+describe('the queue while a background command runs', () => {
+  test('a turn that ends while the command runs leaves the queue for the command', async () => {
+    const ctx = makeCtx({
+      hasRunningJob: vi.fn(async () => true),
+      dequeueMessage: vi.fn(async () => makeQueueEntry()),
+    });
+    await agentCompletedQueueHandler.action(makeEvent(), ctx);
+
+    expect(ctx.hasRunningJob).toHaveBeenCalledWith('t-1');
+    expect(ctx.dequeueMessage).not.toHaveBeenCalled();
+    expect(ctx.startAgent).not.toHaveBeenCalled();
+  });
+
+  test('a command that ends without waking the agent sends the next queued message', async () => {
+    expect(jobsSettledQueueHandler.event).toBe('thread:jobs-settled');
+    const ctx = makeCtx({ dequeueMessage: vi.fn(async () => makeQueueEntry()) });
+    await jobsSettledQueueHandler.action({ threadId: 't-1' }, ctx);
+
+    expect(ctx.startAgent).toHaveBeenCalledTimes(1);
+    expect(mocked(ctx.startAgent).mock.calls[0][1]).toBe('Queued prompt');
+  });
+
+  test('two drains at once (a stop ends the turn and the command) send one message', async () => {
+    const ctx = makeCtx({ dequeueMessage: vi.fn(async () => makeQueueEntry()) });
+    await Promise.all([
+      agentCompletedQueueHandler.action(makeEvent(), ctx),
+      jobsSettledQueueHandler.action({ threadId: 't-1' }, ctx),
+    ]);
+
+    expect(ctx.dequeueMessage).toHaveBeenCalledTimes(1);
+    expect(ctx.startAgent).toHaveBeenCalledTimes(1);
   });
 });

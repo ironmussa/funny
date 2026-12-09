@@ -402,6 +402,34 @@ describe('factory thread waits over the database', () => {
     expect(await settles()).toBeNull();
   });
 
+  function seedRunningJob(kind: 'command' | 'service') {
+    testDb.db
+      .insert(testDb.schema.jobs)
+      .values({
+        id: `job-${kind}`,
+        threadId: 't1',
+        userId: 'alice',
+        command: kind === 'service' ? 'emulator -avd test' : 'bun test',
+        logPath: '/jobs/log',
+        exitPath: '/jobs/exit',
+        kind,
+        status: 'running',
+        startedAt: finishedAt,
+        updatedAt: finishedAt,
+      })
+      .run();
+  }
+
+  test('a running command holds a finished thread', async () => {
+    seedRunningJob('command');
+    expect(await settles()).toBeNull();
+  });
+
+  test('a running service (an emulator) does not hold a finished thread', async () => {
+    seedRunningJob('service');
+    expect(await settles()).toBe('completed');
+  });
+
   test('a thread with every message answered is settled', async () => {
     seedMessage(testDb.db, { threadId: 't1', timestamp: '2026-11-24T07:01:32.782Z' });
     expect(await settles()).toBe('completed');

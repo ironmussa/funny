@@ -315,7 +315,9 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
         '`quietMinutes`, or its output matches `wakeOnOutput`; you then let it ' +
         'run or stop it with funny_stop_command. Make the command print its progress ' +
         'and its failures: you are told only what it prints. Never relaunch a ' +
-        'command that is still running.',
+        'command that is still running. While a command runs the thread is ' +
+        "working and the user's messages wait for it; a `service` does not hold " +
+        'the thread.',
       schema: {
         command: z.string().describe('The shell command to run (executed via bash -c).'),
         cwd: z
@@ -346,6 +348,14 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
             'Case-insensitive regular expression; wake you at once when new output matches ' +
               'it, e.g. `error|retry|backoff`.',
           ),
+        service: z
+          .boolean()
+          .optional()
+          .describe(
+            'True for a process that runs until stopped (an emulator, a dev server, a log ' +
+              'tail): the thread does not wait for it, and its silence wakes nobody unless ' +
+              '`quietMinutes` is given. Its end still wakes you.',
+          ),
       },
       run: async (args) => {
         if (args.wakeOnOutput && !compilePattern(args.wakeOnOutput)) {
@@ -365,6 +375,7 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
           command: args.command,
           cwd: args.cwd,
           label: args.label,
+          kind: args.service ? 'service' : 'command',
           checkIn: {
             ...(args.checkInMinutes != null && { firstMinutes: args.checkInMinutes }),
             ...(args.quietMinutes != null && { quietMinutes: args.quietMinutes }),

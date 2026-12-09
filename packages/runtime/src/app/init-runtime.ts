@@ -10,6 +10,7 @@ import type { Hono } from 'hono';
 
 import { log } from '../lib/logger.js';
 import { invalidateGitStatusCacheByProject } from '../routes/git.js';
+import { threadHasHoldingJob } from '../services/agent-job-manager.js';
 import { startAgent } from '../services/agent-runner.js';
 import { autoResumeRecoveryReason } from '../services/agent-startup/recover-context.js';
 import { rehydrateWatchers } from '../services/git-watcher-service.js';
@@ -88,6 +89,7 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
     enqueueMessage: getServices().messageQueue.enqueue,
     queueCount: getServices().messageQueue.queueCount,
     peekMessage: getServices().messageQueue.peek,
+    hasRunningJob: threadHasHoldingJob,
     log: (msg) => log.info(msg, { namespace: 'handler' }),
   };
   registerAllHandlers(handlerCtx);

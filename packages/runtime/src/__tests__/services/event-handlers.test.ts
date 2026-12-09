@@ -350,6 +350,13 @@ describe('registerAllHandlers', () => {
     expect(threadEventBus.on.mock.calls.length).toBeGreaterThan(20);
   });
 
+  test("drains the queue when a thread's background commands settle", () => {
+    registerAllHandlers(makeCtx());
+
+    const events = threadEventBus.on.mock.calls.map(([event]) => event);
+    expect(events).toContain('thread:jobs-settled');
+  });
+
   test('swallows handler errors without rethrowing', async () => {
     const ctx = makeCtx({
       insertComment: vi.fn(async () => {

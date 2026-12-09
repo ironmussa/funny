@@ -127,6 +127,10 @@ export interface HandlerServiceContext {
   queueCount(threadId: string): number | Promise<number>;
   peekMessage(threadId: string): QueueEntry | null | Promise<QueueEntry | null>;
 
+  // Background commands (funny_run_command)
+  /** Whether one of the thread's background commands is still running: its queue then waits. */
+  hasRunningJob(threadId: string): Promise<boolean>;
+
   // Logging
   log(message: string): void;
 }

@@ -229,6 +229,7 @@ async function fire(watcher: Watcher, now: number): Promise<void> {
     userId: watcher.userId,
     content: renderFollowUp(fired),
     forceQueue: isAgentRunning(watcher.threadId),
+    deliverWhileJobRuns: true,
   });
   if (result.isErr()) {
     log.error('Watcher wake failed to deliver', {

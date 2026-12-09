@@ -20,11 +20,29 @@ have the same blind wait.
 
 ## What Changes
 
-- **The thread waits for the job, visibly.** A turn that ended with a job
-  running is not shown as finished: where the "agent is working" line goes, the
-  thread shows what it waits for, for how long, the last line the command
-  printed (refreshed every 5 seconds) and a way to its whole output. The agent
-  stays asleep; this costs no turn.
+- **The thread is working while its job runs**, as it would be with the command
+  in the foreground. A turn that ended with a job running is not shown as
+  finished: the thread shows "agent is working" and, under it, what it waits
+  for, for how long, the last line the command printed (refreshed every 5
+  seconds) and a way to its whole output. The agent stays asleep; this costs no
+  turn.
+  - A follow-up the user sends meanwhile is **queued** (the composer says so),
+    and sent once the job has ended and the agent has read its result. It does
+    not start a turn beside the running command.
+  - An answer to a question the agent is waiting on is still delivered, and so
+    are funny's own wakes (a watcher firing, the resume after a move to a
+    worktree).
+  - **Stop** ends the thread's running commands too. A command that ends
+    without waking its agent (cancelled, or its wake failed) sends the queued
+    follow-ups.
+  - **A service never holds its thread.** `funny_run_command` takes
+    `service: true` for a process that runs until stopped (an emulator, a dev
+    server, a log tail). On 2026-12-09 an agent started an Android emulator as a
+    job: the thread would have stayed "working" and kept every follow-up queued
+    for as long as the emulator was open. A service shows only in the thread's
+    jobs chip, Stop leaves it running, its silence wakes nobody unless the agent
+    sets `quietMinutes`, its end still wakes the agent, and it does not keep a
+    factory step waiting.
 - A running job **wakes its agent only when there is something to decide** (a
   "check-in"), as a follow-up with the output since the last report:
   - once per silence, when the job prints nothing for `quietMinutes`
@@ -61,14 +79,22 @@ have the same blind wait.
 ## Impact
 
 - Client: `components/thread/CommandWaiting.tsx` (the waiting line, in
-  `MessageStreamStatusTail`), `data/background/job-log.ts` (the last line of a
-  job's log as a polled query).
+  `MessageStreamStatusTail`, under "agent is working"), `ThreadConversation.tsx`
+  (a running job keeps the thread running and the composer in queue mode),
+  `data/background/job-log.ts` (the last line of a job's log as a polled query).
+- Runtime follow-ups: `thread-service/messaging.ts` (a send waits while a job of
+  the thread runs; `stopThread` cancels its jobs),
+  `handlers/agent-completed-queue-handler.ts` (the queue does not drain while a
+  job runs; drains on `thread:jobs-settled`).
 - `packages/runtime/src/services/job-check-in.ts` (new, pure: when and what),
   `agent-job-manager.ts` (the scan, the record in the job's directory, the
   stop), `agent-watch-tool.ts` (tools and instructions), `agent-mcp-http.ts`,
   `agent-startup/agent-profile.ts`, `agent-startup/agent-tooling.ts`,
   `checks/check-tool.ts`.
-- No schema change: a job's report policy and progress are a `check-in.json`
-  beside its log and exit files, read back after a runner restart.
+- A job's report policy and progress are a `check-in.json` beside its log and
+  exit files, read back after a runner restart. The one schema change is
+  `jobs.kind` (`command`, the default for existing rows, or `service`;
+  migration `163_jobs_kind`), read by the runtime, the client and the factory's
+  wait (`factory-thread-waits.ts`).
 - Not covered: a command an agent still starts with its provider's own
   background execution. It is not a funny job, so funny cannot report on it.

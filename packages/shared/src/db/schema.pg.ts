@@ -895,6 +895,7 @@ export const jobs = pgTable('jobs', {
   pid: integer('pid'),
   logPath: text('log_path').notNull(),
   exitPath: text('exit_path').notNull(),
+  kind: text('kind').notNull().default('command'),
   status: text('status').notNull().default('running'),
   exitCode: integer('exit_code'),
   startedAt: text('started_at').notNull(),

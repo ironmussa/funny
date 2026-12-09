@@ -6,16 +6,19 @@ import { Button } from '@/components/ui/button';
 import { useJobLastLine, useThreadJobsById } from '@/data/background/hooks';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
 import { openJobLogTerminal } from '@/lib/open-terminal-tab';
-import { selectRunningJobsForThread } from '@/lib/watcher-utils';
+import { selectHoldingJobsForThread } from '@/lib/watcher-utils';
 
 import { AgentWorkingIndicator } from './AgentWorkingIndicator';
 import { jobThreadScope } from './ThreadWatcherIndicator';
 
-/** The thread's running background jobs; none for no thread. */
+/**
+ * The thread's running commands, which keep it working; none for no thread. Its
+ * services (an emulator, a dev server) are left out: they never hold it.
+ */
 export function useRunningThreadJobs(threadId: string | undefined): Job[] {
   const jobsById = useThreadJobsById(threadId ?? '');
   return useMemo(
-    () => (threadId ? selectRunningJobsForThread(jobsById, threadId) : []),
+    () => (threadId ? selectHoldingJobsForThread(jobsById, threadId) : []),
     [jobsById, threadId],
   );
 }

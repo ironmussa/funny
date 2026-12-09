@@ -1014,7 +1014,8 @@ export class AgentMessageHandler {
       const services = getServices();
       if ((await services.messageQueue.queueCount(threadId)) > 0) return true;
       const running = await services.jobs.listRunningJobs();
-      return running.some((job) => job.threadId === threadId);
+      // A service (an emulator, a dev server) runs until stopped: not a continuation.
+      return running.some((job) => job.threadId === threadId && job.kind !== 'service');
     } catch (err) {
       log.warn('Automatic continuation lookup failed', {
         namespace: 'agent-message',

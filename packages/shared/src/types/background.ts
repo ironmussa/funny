@@ -33,6 +33,13 @@ export interface WSWatcherData {
 
 export type JobStatus = 'running' | 'exited' | 'failed' | 'killed' | 'cancelled';
 
+/**
+ * A `command` is a task that ends (a build, a download): while it runs its
+ * thread is working and follow-ups wait for it. A `service` keeps running until
+ * stopped (an emulator, a dev server, a log tail): it never holds its thread.
+ */
+export type JobKind = 'command' | 'service';
+
 export interface Job {
   id: string;
   threadId: string;
@@ -44,6 +51,8 @@ export interface Job {
   pid: number | null;
   logPath: string;
   exitPath: string;
+  /** Absent on rows written before job kinds: a `command`. */
+  kind?: JobKind;
   status: JobStatus;
   exitCode: number | null;
   startedAt: string;

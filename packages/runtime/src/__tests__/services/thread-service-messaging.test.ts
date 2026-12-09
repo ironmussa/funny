@@ -7,7 +7,7 @@
  * `draftMessages[0]` threw "undefined is not an object".
  */
 
-import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
+import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:test';
 
 import { mocked, waitFor } from '@funny/test-kit';
 
@@ -39,7 +39,20 @@ const mocks = (() => ({
     cancel: vi.fn(async (): Promise<any> => undefined),
     update: vi.fn(async (): Promise<any> => undefined),
   },
+  jobs: {
+    listRunningJobs: vi.fn(async (): Promise<Array<{ threadId: string; kind?: string }>> => []),
+  },
+  cancelThreadJobs: vi.fn(async () => 0),
 }))();
+
+mock.module('../../services/agent-job-manager.js', () => ({
+  cancelThreadJobs: mocks.cancelThreadJobs,
+  // The real rule, over the mocked running jobs.
+  threadHasHoldingJob: async (threadId: string) =>
+    (await mocks.jobs.listRunningJobs()).some(
+      (job) => job.threadId === threadId && job.kind !== 'service',
+    ),
+}));
 
 mock.module('../../services/agent-resources/resolver.js', () => ({
   resolveAgentResources: mocks.resolveAgentResources,
@@ -92,6 +105,7 @@ mock.module('../../services/service-registry.js', () => ({
     projects: mocks.projects,
     agentProfiles: { resolveEffectiveProfile: vi.fn(async () => ({})) },
     messageQueue: mocks.messageQueue,
+    jobs: mocks.jobs,
   }),
 }));
 
@@ -1553,6 +1567,94 @@ describe('sendMessage — a message from another thread', () => {
   });
 });
 
+describe('sendMessage — while a background command runs', () => {
+  const idleThread = (status: string) => ({
+    id: 't-job',
+    userId: 'u-1',
+    projectId: 'p-1',
+    status,
+    stage: 'in_progress',
+    provider: 'claude',
+    model: 'sonnet',
+    permissionMode: 'autoEdit',
+    sessionId: 'sess-1',
+    worktreePath: null,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.projects.resolveProjectPath.mockResolvedValue(ok('/projects/test'));
+    mocks.projects.getProject.mockResolvedValue({ followUpMode: 'steer', path: '/projects/test' });
+    mocked(isAgentRunning).mockReturnValue(false);
+    mocks.jobs.listRunningJobs.mockResolvedValue([{ threadId: 't-job' }]);
+    mocks.messageQueue.enqueue.mockResolvedValue({ id: 'queued-job' });
+    mocks.messageQueue.queueCount.mockResolvedValue(1);
+    mocks.tm.findLastUnansweredInteractiveToolCall.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    mocks.jobs.listRunningJobs.mockResolvedValue([]);
+  });
+
+  test('queues the follow-up until the command ends, even with the agent idle', async () => {
+    mocks.tm.getThread.mockResolvedValue(idleThread('completed'));
+
+    const result = await sendMessage({ threadId: 't-job', userId: 'u-1', content: 'and now?' });
+
+    expect(result.isOk()).toBe(true);
+    expect(result._unsafeUnwrap().queued).toBe(true);
+    expect(mocks.messageQueue.enqueue).toHaveBeenCalledTimes(1);
+    expect(startAgent).not.toHaveBeenCalled();
+  });
+
+  test('a service (an emulator, a dev server) does not hold the follow-up', async () => {
+    mocks.jobs.listRunningJobs.mockResolvedValue([{ threadId: 't-job', kind: 'service' }]);
+    mocks.tm.getThread.mockResolvedValue(idleThread('completed'));
+    mocks.tm.getThreadMessages.mockResolvedValue({ messages: [] });
+
+    await sendMessage({ threadId: 't-job', userId: 'u-1', content: 'and now?' });
+
+    expect(mocks.messageQueue.enqueue).not.toHaveBeenCalled();
+    expect(startAgent).toHaveBeenCalledTimes(1);
+  });
+
+  test("a command of another thread does not hold this thread's follow-up", async () => {
+    mocks.jobs.listRunningJobs.mockResolvedValue([{ threadId: 'other' }]);
+    mocks.tm.getThread.mockResolvedValue(idleThread('completed'));
+    mocks.tm.getThreadMessages.mockResolvedValue({ messages: [] });
+
+    await sendMessage({ threadId: 't-job', userId: 'u-1', content: 'and now?' });
+
+    expect(mocks.messageQueue.enqueue).not.toHaveBeenCalled();
+    expect(startAgent).toHaveBeenCalledTimes(1);
+  });
+
+  test('an answer to a question the agent waits on is delivered', async () => {
+    mocks.tm.getThread.mockResolvedValue(idleThread('waiting'));
+    mocks.tm.getThreadMessages.mockResolvedValue({ messages: [] });
+
+    await sendMessage({ threadId: 't-job', userId: 'u-1', content: 'yes' });
+
+    expect(mocks.messageQueue.enqueue).not.toHaveBeenCalled();
+    expect(mocks.jobs.listRunningJobs).not.toHaveBeenCalled();
+  });
+
+  test("funny's own wake (a watcher) is delivered", async () => {
+    mocks.tm.getThread.mockResolvedValue(idleThread('completed'));
+    mocks.tm.getThreadMessages.mockResolvedValue({ messages: [] });
+
+    await sendMessage({
+      threadId: 't-job',
+      userId: 'u-1',
+      content: 'watcher fired',
+      deliverWhileJobRuns: true,
+    });
+
+    expect(mocks.messageQueue.enqueue).not.toHaveBeenCalled();
+    expect(startAgent).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('stopThread', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -1579,6 +1681,18 @@ describe('stopThread', () => {
 
     expect(result.isOk()).toBe(true);
     expect(stopAgent).toHaveBeenCalledWith('t-1');
+  });
+
+  test('also cancels the background commands of the thread, after the agent', async () => {
+    mocks.tm.getThread.mockResolvedValue({ id: 't-1', userId: 'u-1', provider: 'claude' });
+
+    const result = await stopThread('t-1');
+
+    expect(result.isOk()).toBe(true);
+    expect(mocks.cancelThreadJobs).toHaveBeenCalledWith('t-1', 'u-1');
+    expect(mocked(stopAgent).mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.cancelThreadJobs.mock.invocationCallOrder[0]!,
+    );
   });
 
   test('cleans up external provider threads via ingest mapper', async () => {

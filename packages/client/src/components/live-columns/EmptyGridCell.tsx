@@ -7,6 +7,8 @@ import { ThreadPickerDialog } from '@/components/live-columns/ThreadPickerDialog
 import { NewThreadInput } from '@/components/thread/NewThreadInput';
 import { Button } from '@/components/ui/button';
 import { useStableCallback } from '@/hooks/use-stable-callback';
+import { useProjectStore } from '@/stores/project-store';
+import { useUIStore } from '@/stores/ui-store';
 
 interface Props {
   cellIndex: number;
@@ -125,6 +127,7 @@ export const EmptyGridCell = memo(function EmptyGridCell({
     <div
       className="bg-muted/10 relative flex h-full w-full min-w-0 flex-col overflow-hidden"
       data-testid={`grid-empty-cell-${cellIndex}`}
+      onPointerDownCapture={() => focusComposeProject(selectedProject)}
     >
       <CloseCellButton cellIndex={cellIndex} onClose={onClose} />
       <NewThreadInput
@@ -183,7 +186,10 @@ function useCellCompose({
       onConsumePreset?.();
       return;
     }
-    if (presetProjectId && presetProjectId !== selectedProject) {
+    if (!presetProjectId) return;
+    // A preset present at mount is already the cell's project: focus it all the same.
+    focusComposeProject(presetProjectId);
+    if (presetProjectId !== selectedProject) {
       setSelectedProject(presetProjectId);
       setScratchMode(false);
       onConsumePreset?.();
@@ -214,6 +220,18 @@ function useCellCompose({
     handleScratchFailed,
     handleProjectFailed,
   };
+}
+
+/**
+ * A cell composing a thread on a project is the grid's focus: the right pane,
+ * the terminal and the thread list follow that project, not the column that
+ * was selected before (whose thread is not the one being written).
+ */
+function focusComposeProject(projectId: string) {
+  const ui = useUIStore.getState();
+  if (ui.gridSelectedThreadId) ui.setGridSelectedThreadId(null);
+  const projects = useProjectStore.getState();
+  if (projects.selectedProjectId !== projectId) projects.selectProject(projectId);
 }
 
 /** The X at the top right of an empty cell; rendered only when the cell can close. */

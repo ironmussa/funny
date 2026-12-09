@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 
 import { fireEvent, screen } from '@testing-library/react';
 
@@ -22,6 +22,23 @@ mock.module('@/components/thread/NewThreadInput', () => ({
 
 const { EmptyGridCell } = await import('@/components/live-columns/EmptyGridCell');
 const { SCRATCH_PICK } = await import('@/components/live-columns/scratch-pick');
+const { useProjectStore } = await import('@/stores/project-store');
+const { useUIStore } = await import('@/stores/ui-store');
+
+// The cell selects its project; the real action fetches branches and git status.
+const realSelectProject = useProjectStore.getState().selectProject;
+const stubSelectProject = () =>
+  mock((id: string | null) => {
+    useProjectStore.setState({ selectedProjectId: id });
+  });
+beforeEach(() => {
+  useProjectStore.setState({ selectedProjectId: null, selectProject: stubSelectProject() });
+  useUIStore.setState({ gridSelectedThreadId: null });
+});
+afterEach(() => {
+  useProjectStore.setState({ selectedProjectId: null, selectProject: realSelectProject });
+  useUIStore.setState({ gridSelectedThreadId: null });
+});
 
 const renderCell = (initialProjectId?: string, onClose?: () => void) => {
   const onConsumePreset = mock(() => {});
@@ -79,5 +96,32 @@ describe('EmptyGridCell close', () => {
   test('a cell that cannot close shows no X', () => {
     renderCell('p1');
     expect(screen.queryByTestId('grid-empty-close-0')).not.toBeInTheDocument();
+  });
+});
+
+describe('EmptyGridCell focus', () => {
+  const focusFrom = (gridThreadId: string, projectId: string) => {
+    const selectProject = stubSelectProject();
+    useProjectStore.setState({ selectedProjectId: projectId, selectProject });
+    useUIStore.setState({ gridSelectedThreadId: gridThreadId });
+    return selectProject;
+  };
+
+  // Regression: the right pane, terminal and thread list kept the project of
+  // the column selected before, not the one the new thread is composed on.
+  test('a cell composing on a project takes the focus from the selected column', () => {
+    const selectProject = focusFrom('thread-of-p0', 'p0');
+    renderCell('p1');
+    expect(useUIStore.getState().gridSelectedThreadId).toBeNull();
+    expect(selectProject).toHaveBeenCalledWith('p1');
+    expect(useProjectStore.getState().selectedProjectId).toBe('p1');
+  });
+
+  test('clicking a composing cell takes the focus back', () => {
+    renderCell('p1');
+    const selectProject = focusFrom('thread-of-p0', 'p0');
+    fireEvent.pointerDown(screen.getByTestId('mock-new-thread-input'));
+    expect(useUIStore.getState().gridSelectedThreadId).toBeNull();
+    expect(selectProject).toHaveBeenCalledWith('p1');
   });
 });

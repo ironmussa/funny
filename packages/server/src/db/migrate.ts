@@ -2964,6 +2964,21 @@ const migrations: Migration[] = [
       await ctx().addColumn('user_profiles', 'desktop_headed_enabled', 'INTEGER NOT NULL', '0');
     },
   },
+  {
+    // Thread search: each message's content folded for search (no case, no
+    // diacritics), so a case-insensitive search is one LIKE on it. Existing
+    // messages are filled after startup (`backfillMessageSearchText`); until
+    // then search falls back to scanning a message's content.
+    name: '161_message_search_text',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS message_search_text (
+          message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+          text TEXT NOT NULL
+        )
+      `);
+    },
+  },
 ];
 
 /**

@@ -1247,6 +1247,7 @@
     "threads": "threads",
     "searchPlaceholder": "Search threads and messages...",
     "noMatch": "No threads match your search",
+    "searchingContent": "Searching messages…",
     "noThreads": "No threads yet",
     "found": "found",
     "threadCount": "{{count}} thread",

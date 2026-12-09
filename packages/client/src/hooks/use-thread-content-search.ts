@@ -74,10 +74,14 @@ export function useThreadContentSearchState(
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     if (!q || isCached) return;
 
+    // A search the text moved past is cancelled, so its answer cannot land
+    // after (and over) the current one, and the requests do not pile up.
+    const controller = new AbortController();
     // Debounce to avoid hammering the server on every keystroke
     searchTimerRef.current = setTimeout(() => {
       const pid = projectFilter || undefined;
-      api.searchThreadContent(q, pid, caseSensitive).then((res) => {
+      api.searchThreadContent(q, pid, caseSensitive, controller.signal).then((res) => {
+        if (controller.signal.aborted) return;
         if (res.isErr()) {
           setFailedKey(cacheKey);
           return;
@@ -97,6 +101,7 @@ export function useThreadContentSearchState(
 
     return () => {
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+      controller.abort();
     };
     // `search` restarts the debounce on every keystroke, as before.
   }, [search, q, cacheKey, isCached, projectFilter, caseSensitive]);

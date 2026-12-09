@@ -64,13 +64,21 @@ export const threadsApi = {
     trpcCall(() => procedures.list.query({ sort: 'updated', includeArchived: true, limit })),
   listThreadsByDesign: (designId: string, limit = 100) =>
     trpcCall(() => procedures.list.query({ designId, limit })),
-  searchThreadContent: (query: string, projectId?: string, caseSensitive = false) =>
+  searchThreadContent: (
+    query: string,
+    projectId?: string,
+    caseSensitive = false,
+    signal?: AbortSignal,
+  ) =>
     trpcCall(() =>
-      procedures.searchContent.query({
-        q: query,
-        projectId: projectId || undefined,
-        caseSensitive: caseSensitive || undefined,
-      }),
+      procedures.searchContent.query(
+        {
+          q: query,
+          projectId: projectId || undefined,
+          caseSensitive: caseSensitive || undefined,
+        },
+        { signal },
+      ),
     ),
   getThread: (
     id: string,

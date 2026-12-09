@@ -220,6 +220,14 @@ export const messages = pgTable('messages', {
   timestamp: text('timestamp').notNull(),
 });
 
+/** A message's content folded for search (see the SQLite schema). */
+export const messageSearchText = pgTable('message_search_text', {
+  messageId: text('message_id')
+    .primaryKey()
+    .references(() => messages.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+});
+
 export const startupCommands = pgTable('startup_commands', {
   id: text('id').primaryKey(),
   projectId: text('project_id')

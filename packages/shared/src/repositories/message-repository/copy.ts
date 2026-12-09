@@ -10,6 +10,7 @@ import { nanoid } from 'nanoid';
 
 import type { RepoDeps } from '../deps.js';
 import { fetchToolCallsForMessages, type MessageRow, type ToolCallRow } from './rows.js';
+import { writeMessageSearchText } from './search-text.js';
 
 /** Rows per INSERT, well under SQLite's bound-parameter limit. */
 const INSERT_CHUNK = 100;
@@ -160,6 +161,7 @@ async function copyPage(
   );
   for (const rows of chunks(messageRows)) await dbRun(tx.insert(schema.messages).values(rows));
   for (const rows of chunks(toolCallRows)) await dbRun(tx.insert(schema.toolCalls).values(rows));
+  await writeMessageSearchText(deps, messageRows, tx);
   return page.map((msg) => ({
     sourceId: msg.id,
     newId: newMessageIds.get(msg.id) ?? '',

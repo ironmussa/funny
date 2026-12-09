@@ -1245,6 +1245,7 @@
     "threads": "hilos",
     "searchPlaceholder": "Buscar hilos y mensajes...",
     "noMatch": "Ningún hilo coincide con tu búsqueda",
+    "searchingContent": "Buscando en los mensajes…",
     "noThreads": "No hay hilos aún",
     "found": "encontrados",
     "threadCount": "{{count}} hilo",

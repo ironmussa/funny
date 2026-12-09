@@ -97,6 +97,11 @@ describe('copyThreadPrefix', () => {
         ['a2', 'assistant'],
       ]);
       expect(new Set(result.messages.map((m) => m.newId)).size).toBe(3);
+      // The copies are searchable like any other message.
+      const searchTexts = deps.db.select().from(schema.messageSearchText).all();
+      expect(
+        result.messages.map((m) => searchTexts.find((row) => row.messageId === m.newId)?.text),
+      ).toEqual(['one', 'answer one', 'more']);
     }
     const copied = await messagesOf('fork');
     expect(copied).toEqual([

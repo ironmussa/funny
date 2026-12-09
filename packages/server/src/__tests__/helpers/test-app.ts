@@ -151,6 +151,7 @@ export async function createTestApp(opts: TestAppOptions = {}): Promise<TestApp>
       'project_runner_grants',
       'project_runner_settings',
       'tool_calls',
+      'message_search_text',
       'messages',
       'thread_comments',
       'thread_shares',

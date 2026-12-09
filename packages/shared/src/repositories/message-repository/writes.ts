@@ -4,6 +4,7 @@ import { eq, and, gt, inArray } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 
 import type { RepoDeps } from '../deps.js';
+import { writeMessageSearchText } from './search-text.js';
 
 /** New content for a message: the text alone, or the text with its images. */
 type MessageUpdate = string | { content: string; images?: string | null };
@@ -43,6 +44,7 @@ export async function insertMessage(
       timestamp: data.timestamp ?? new Date().toISOString(),
     }),
   );
+  await writeMessageSearchText(deps, [{ id, content: data.content }]);
   return id;
 }
 
@@ -61,6 +63,7 @@ export async function updateMessage(
         timestamp: new Date().toISOString(),
       };
   await dbRun(db.update(schema.messages).set(updates).where(eq(schema.messages.id, id)));
+  await writeMessageSearchText(deps, [{ id, content: updates.content }]);
 }
 
 /**

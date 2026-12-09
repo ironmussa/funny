@@ -6,6 +6,7 @@
 import { describe, test, expect, beforeAll, beforeEach } from 'bun:test';
 
 import { normalizeSearchText } from '@funny/shared/lib/text-search';
+import { eq } from 'drizzle-orm';
 
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
 import { seedMessage, seedProject, seedThread } from '../helpers/test-db.js';
@@ -44,7 +45,10 @@ function prefiltered(query: string): string[] {
     .sort();
 }
 
-beforeEach(() => t.cleanup());
+beforeEach(() => {
+  t.cleanup();
+  repo.forgetSearchTextBackfill();
+});
 
 describe('contentPrefilter (case-insensitive)', () => {
   test('excludes all-ASCII messages that cannot match an ASCII query', () => {
@@ -165,6 +169,89 @@ describe('search results', () => {
     seed({ a: 'match one', b: 'no', c: 'Match two', d: 'MATCH three' });
     const res = await repo.searchThreadMessages({ userId: 'user-1', query: 'match', limit: 2 });
     expect(res.map((r) => r.messageId)).toEqual(['m-d', 'm-c']);
+  });
+});
+
+describe('message_search_text', () => {
+  function searchTextOf(messageId: string): string | undefined {
+    const { schema, db } = t;
+    return db
+      .select({ text: schema.messageSearchText.text })
+      .from(schema.messageSearchText)
+      .where(eq(schema.messageSearchText.messageId, messageId))
+      .get()?.text;
+  }
+
+  test('a search matches the folded text, without scanning the content', async () => {
+    // The folded row decides: the content (accented, so the old pre-filter
+    // would load it) is never read for a message that has one.
+    seed({ t1: 'Probé Terraform', t2: 'otra café' });
+    await repo.backfillMessageSearchText();
+    t.db
+      .update(t.schema.messageSearchText)
+      .set({ text: 'unrelated' })
+      .where(eq(t.schema.messageSearchText.messageId, 'm-t1'))
+      .run();
+    const res = await repo.searchThreadMessages({ userId: 'user-1', query: 'terraform' });
+    expect(res).toEqual([]);
+  });
+
+  test('a message without a folded row is still found through its content', async () => {
+    seed({ t1: 'Probé Terraform', t2: 'nada' });
+    const res = await repo.searchThreadIdsByContent({ query: 'terraform', userId: 'user-1' });
+    expect([...res.keys()]).toEqual(['t1']);
+  });
+
+  test('after the backfill, searches still fold case and accents', async () => {
+    seed({ t1: 'La NIÑA tomó café', t2: 'Probé Pulumi', t3: 'nothing' });
+    expect(await repo.backfillMessageSearchText()).toBe(3);
+    expect(searchTextOf('m-t1')).toBe(normalizeSearchText('La NIÑA tomó café'));
+
+    const nina = await repo.searchThreadIdsByContent({ query: 'nina', userId: 'user-1' });
+    expect([...nina.keys()]).toEqual(['t1']);
+    const pulumi = await repo.searchThreadMessages({ userId: 'user-1', query: 'PULUMI' });
+    expect(pulumi.map((r) => r.messageId)).toEqual(['m-t2']);
+  });
+
+  test('the backfill writes only missing rows, in batches, and is idempotent', async () => {
+    seed(Object.fromEntries(Array.from({ length: 7 }, (_, i) => [`t${i}`, `mensaje ${i}`])));
+    let pauses = 0;
+    const pause = async () => {
+      pauses++;
+    };
+    expect(await repo.backfillMessageSearchText({ batch: 3, pause })).toBe(7);
+    expect(pauses).toBe(2);
+    expect(await repo.backfillMessageSearchText({ batch: 3, pause })).toBe(0);
+  });
+
+  test('the message repository writes the folded row on insert and edit', async () => {
+    const { createMessageRepository } = await import('@funny/shared/repositories');
+    const { dbAll, dbGet, dbRun } = await import('../../db/index.js');
+    const messages = createMessageRepository({ db: t.db, schema: t.schema, dbAll, dbGet, dbRun });
+    seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+    seedThread(t.db, { id: 't1', projectId: 'p1', userId: 'user-1' });
+
+    const id = await messages.insertMessage({ threadId: 't1', role: 'user', content: 'Árbol' });
+    expect(searchTextOf(id)).toBe('arbol');
+    await messages.updateMessage(id, 'Otoño');
+    expect(searchTextOf(id)).toBe('otono');
+  });
+
+  test('after the backfill, a message written later is found without the content scan', async () => {
+    const { createMessageRepository } = await import('@funny/shared/repositories');
+    const { dbAll, dbGet, dbRun } = await import('../../db/index.js');
+    const messages = createMessageRepository({ db: t.db, schema: t.schema, dbAll, dbGet, dbRun });
+    seed({ old: 'Probé Terraform ayer' });
+    await repo.backfillMessageSearchText();
+    seedThread(t.db, { id: 'new', projectId: 'p1', userId: 'user-1' });
+    await messages.insertMessage({ threadId: 'new', role: 'user', content: 'Más TERRAFORM' });
+    // Written behind the repository's back: skipped once the backfill has run.
+    seedThread(t.db, { id: 'raw', projectId: 'p1', userId: 'user-1' });
+    seedMessage(t.db, { id: 'm-raw', threadId: 'raw', content: 'terraform' });
+
+    const res = await repo.searchThreadIdsByContent({ query: 'terraform', userId: 'user-1' });
+    expect([...res.keys()].sort()).toEqual(['new', 'old']);
+    expect(res.get('new')).toBe('Más TERRAFORM');
   });
 });
 

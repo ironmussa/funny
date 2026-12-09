@@ -119,7 +119,7 @@ export interface SpawnArgs {
  * Whether a job keeps its thread working: a running `command` does (a follow-up
  * waits for it, Stop ends it); a `service` never does, it runs until stopped.
  */
-export function holdsThread(job: Pick<Job, 'kind' | 'status'>): boolean {
+function holdsThread(job: Pick<Job, 'kind' | 'status'>): boolean {
   return job.status === 'running' && job.kind !== 'service';
 }
 

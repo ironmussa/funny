@@ -214,7 +214,7 @@ function PRDetailInfoTab({
               </div>
             )}
 
-            <ScrollArea className="min-h-0 flex-1">
+            <div className="min-h-0 flex-1">
               {loadingCommitFiles ? (
                 <LoadingState testId="pr-detail-files-loading" label="Loading…" />
               ) : fileSummaries.length === 0 ? (
@@ -231,9 +231,10 @@ function PRDetailInfoTab({
                   revertLabel="Revert to base"
                   searchQuery={fileSearch}
                   testIdPrefix="pr-detail"
+                  virtualize
                 />
               )}
-            </ScrollArea>
+            </div>
           </div>
 
           <div className="flex min-w-0 flex-1 flex-col" data-testid="pr-detail-diff-pane">

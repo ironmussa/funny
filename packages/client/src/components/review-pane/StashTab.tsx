@@ -190,7 +190,7 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
                     />
                   </div>
                 )}
-                <ScrollArea className="min-h-0 flex-1">
+                <div className="min-h-0 flex-1">
                   {stashFiles.length === 0 ? (
                     <EmptyState fill={false} title={t('review.noFiles', 'No files')} />
                   ) : stashTreeFiles.length === 0 ? (
@@ -206,10 +206,11 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
                         selectedStashIndex && loadStashFileDiff(selectedStashIndex, p)
                       }
                       testIdPrefix="stash-detail"
+                      virtualize
                       searchQuery={stashFileSearch || undefined}
                     />
                   )}
-                </ScrollArea>
+                </div>
               </div>
 
               <div className="flex min-w-0 flex-1 flex-col" data-testid="stash-detail-diff-pane">

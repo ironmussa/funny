@@ -491,7 +491,7 @@ function CommitFileSidebar({ data, width }: { data: CommitDetailData; width: num
           />
         </div>
       )}
-      <ScrollArea className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1">
         {commitFiles.length === 0 ? (
           <EmptyState fill={false} title={t('history.noFiles', 'No files changed')} />
         ) : treeFiles.length === 0 ? (
@@ -502,10 +502,11 @@ function CommitFileSidebar({ data, width }: { data: CommitDetailData; width: num
             selectedFile={expandedFile}
             onFileClick={handleFileClick}
             testIdPrefix="commit-detail"
+            virtualize
             searchQuery={fileSearch || undefined}
           />
         )}
-      </ScrollArea>
+      </div>
     </div>
   );
 }

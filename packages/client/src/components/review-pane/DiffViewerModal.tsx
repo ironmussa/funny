@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { FileTree } from '@/components/FileTree';
 import { ExpandedDiffView } from '@/components/tool-cards/ExpandedDiffDialog';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
 
@@ -124,7 +123,9 @@ export function DiffViewerModal({
                   testIdPrefix="expanded-diff-file-filter"
                 />
               </div>
-              <ScrollArea className="min-h-0 flex-1">
+              {/* Virtualized: a branch can change tens of thousands of files, and
+                  mounting every row blocked the main thread for ~40 s. */}
+              <div className="min-h-0 flex-1">
                 <FileTree
                   files={filteredDiffs}
                   selectedFile={expandedFile}
@@ -136,8 +137,9 @@ export function DiffViewerModal({
                   basePath={basePath}
                   searchQuery={fileSearch || undefined}
                   testIdPrefix="expanded-diff"
+                  virtualize
                 />
-              </ScrollArea>
+              </div>
             </div>
 
             {/* Diff viewer */}

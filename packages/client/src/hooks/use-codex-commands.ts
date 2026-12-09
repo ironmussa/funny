@@ -2,12 +2,16 @@ import { CODEX_COMMANDS, parseCodexCommand } from '@funny/shared/codex-commands'
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import {
+  openThreadBesideInGrid,
+  showThreadInGrid,
+} from '@/components/live-columns/grid-thread-opener';
 import type { ModelSelectGroup } from '@/components/PromptInputUI';
 import { toast } from '@/components/ui/toast';
 import { readThreadRow } from '@/data/threads/read';
 import { threadsApi } from '@/lib/api/threads';
 import { getEffortLevels } from '@/lib/providers';
-import { canDoGitOps, isScratch, getThreadRoute } from '@/lib/thread-variant';
+import { canDoGitOps, isScratch } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
@@ -181,8 +185,8 @@ export function useCodexCommands(options: Options) {
             const fork = await threadsApi.forkThread(id, message.id);
             if (fork.isErr()) throw new Error(fork.error.message);
             await useThreadStore.getState().loadThreadsForProject(source.projectId);
-            useThreadStore.setState({ selectedThreadId: fork.value.id });
-            navigate(buildPath(getThreadRoute(fork.value)));
+            if (!openThreadBesideInGrid(fork.value.id, id))
+              showThreadInGrid(fork.value.id, navigate);
           }
           return true;
         }

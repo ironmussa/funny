@@ -12,14 +12,13 @@ import { useSaveBacklogOnLeave } from '@/hooks/use-save-backlog-on-leave';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useThreadCreation, type OptimisticCreateHandlers } from '@/hooks/use-thread-creation';
 import { api } from '@/lib/api';
-import { getThreadRoute } from '@/lib/thread-variant';
-import { buildPath } from '@/lib/url';
 import { whilePending } from '@/lib/while-pending';
 import {
   buildWorkflowRunBody,
   parseWorkflowInvocation,
   type WorkflowInvocation,
 } from '@/lib/workflow-invocation';
+import { buildThreadPath } from '@/navigation/thread-paths';
 import { useProjectStore } from '@/stores/project-store';
 import { useSettingsStore } from '@/stores/settings-store';
 import { useThreadStore } from '@/stores/thread-store';
@@ -207,7 +206,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
         onCreated,
         cancelNewThread,
         navigate,
-        createdThreadPath(kind, threadId, thread, effectiveProjectId, activeDesignId),
+        createdThreadPath(kind, threadId, effectiveProjectId, activeDesignId),
         {
           pendingPrompt: submittedPromptRef.current,
           pendingMetadata: submittedMetadataRef.current,
@@ -516,18 +515,15 @@ function shouldNavigateAfterCreate(
   return !hasCallback && !idleOnly && !sendToBacklog && (scratch || !hasDesign);
 }
 
-/** Where a created scratch or normal thread opens; `undefined` stays in place. */
+/** Where a created scratch or normal thread opens (the grid); `undefined` stays in place. */
 function createdThreadPath(
   kind: 'scratch' | 'normal',
   threadId: string,
-  thread: Parameters<typeof getThreadRoute>[0],
   projectId: string | null | undefined,
   designId: string | null | undefined,
 ) {
-  if (kind === 'scratch') return buildPath(getThreadRoute(thread));
-  return !designId && projectId
-    ? buildPath(`/projects/${projectId}/threads/${threadId}`)
-    : undefined;
+  if (kind === 'scratch') return buildThreadPath({ id: threadId });
+  return !designId && projectId ? buildThreadPath({ id: threadId }) : undefined;
 }
 
 function finishCreatedThread(

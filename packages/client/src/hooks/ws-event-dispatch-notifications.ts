@@ -1,8 +1,9 @@
 import type { RealtimeEffect } from '@funny/client-core';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { readThreadRow } from '@/data/threads/read';
 import { showAgentNotification } from '@/hooks/use-notifications';
-import { getThreadRoute, isScratch } from '@/lib/thread-variant';
+import { gridThreadPath } from '@/lib/grid-url';
 import { buildPath } from '@/lib/url';
 import { useThreadStore } from '@/stores/thread-store';
 import { getNavigate } from '@/stores/thread-store-internals';
@@ -14,8 +15,6 @@ import { readActiveThreadView } from '@/stores/thread-view';
 interface NotifiedThread {
   title?: string;
   branch?: string;
-  projectId?: string;
-  isScratch?: boolean;
 }
 
 function findThread(threadId: string): NotifiedThread {
@@ -24,8 +23,6 @@ function findThread(threadId: string): NotifiedThread {
     return {
       title: active.title,
       branch: active.branch,
-      projectId: active.projectId,
-      isScratch: active.isScratch,
     };
   }
   const t = readThreadRow(threadId);
@@ -33,8 +30,6 @@ function findThread(threadId: string): NotifiedThread {
     return {
       title: t.title,
       branch: t.branch,
-      projectId: t.projectId,
-      isScratch: !!t.isScratch,
     };
   }
   return {};
@@ -54,31 +49,17 @@ export function maybeNotifyAgentResult(
   const status = data.status;
   const info = findThread(threadId);
   const title = buildNotificationTitle(info);
+  // A click always opens the thread in the grid view, never the single thread view.
+  const url = buildPath(gridThreadPath(threadId));
   const onClick = () => {
     const navigate = getNavigate();
-    if (!navigate) return;
-    if (!isScratch(info) && !info.projectId) return;
-    navigate(
-      buildPath(
-        getThreadRoute({
-          id: threadId,
-          projectId: info.projectId ?? '',
-          isScratch: info.isScratch,
-        }),
-      ),
-    );
+    if (navigate) showThreadInGrid(threadId, navigate);
   };
   if (status === 'completed') {
     showAgentNotification(title, 'Agent finished', {
       tag: `agent-result-${threadId}`,
       skipIfViewingThreadId: threadId,
-      url: buildPath(
-        getThreadRoute({
-          id: threadId,
-          projectId: info.projectId ?? '',
-          isScratch: info.isScratch,
-        }),
-      ),
+      url,
       onClick,
     });
   } else if (status === 'failed' || status === 'error') {
@@ -86,13 +67,7 @@ export function maybeNotifyAgentResult(
     showAgentNotification(title, `Agent failed${reason}`, {
       tag: `agent-result-${threadId}`,
       skipIfViewingThreadId: threadId,
-      url: buildPath(
-        getThreadRoute({
-          id: threadId,
-          projectId: info.projectId ?? '',
-          isScratch: info.isScratch,
-        }),
-      ),
+      url,
       onClick,
     });
   }

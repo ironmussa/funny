@@ -22,6 +22,15 @@ export function withGridThread(search: string, threadId: string | null): string 
   return next ? `?${next}` : '';
 }
 
+/**
+ * The grid's address with `threadId` selected (`/threads?thread=<id>`), for
+ * links that must open a thread in the grid, never in the single thread view
+ * (a notification's click).
+ */
+export function gridThreadPath(threadId: string): string {
+  return `/threads${withGridThread('', threadId)}`;
+}
+
 /** Sentinel for "nothing synced yet" (the grid just mounted). */
 export const NOT_SYNCED = Symbol('grid-url-not-synced');
 

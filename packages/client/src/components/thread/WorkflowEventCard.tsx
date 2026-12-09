@@ -25,6 +25,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
@@ -36,22 +37,12 @@ import {
   type ThreadEventMetadata,
 } from '@/lib/thread-event-data';
 import { timeAgo } from '@/lib/thread-utils';
-import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
-import { useThreadProjectId } from '@/stores/thread-context';
 
-/** Navigate to a child thread by updating the URL (so the back button works). */
+/** Open a child thread in the grid view. */
 function useNavigateToThread() {
   const navigate = useNavigate();
-  const projectId = useThreadProjectId();
-  return useCallback(
-    (threadId: string) => {
-      if (projectId) {
-        navigate(buildPath(`/projects/${projectId}/threads/${threadId}`));
-      }
-    },
-    [navigate, projectId],
-  );
+  return useCallback((threadId: string) => showThreadInGrid(threadId, navigate), [navigate]);
 }
 
 const ansiConverter = createAnsiConverter({

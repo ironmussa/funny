@@ -2,12 +2,13 @@ import type { Thread } from '@funny/shared';
 import { useEffect } from 'react';
 import { type NavigateFunction, useNavigate } from 'react-router-dom';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { terminalRegistry } from '@/components/terminal/xterm-utils';
 import { readProject } from '@/data/projects/read';
 import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
 import { createClientLogger } from '@/lib/client-logger';
-import { getThreadRoute } from '@/lib/thread-variant';
+import { isGridRoute } from '@/lib/grid-route';
 import { TOOL_PANELS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
@@ -17,17 +18,9 @@ import {
   type TerminalTab,
   useTerminalStore,
 } from '@/stores/terminal-store';
-import { type ThreadHistoryEntry, useThreadHistoryStore } from '@/stores/thread-history-store';
+import { useThreadHistoryStore } from '@/stores/thread-history-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
-
-function routeForHistoryEntry(entry: ThreadHistoryEntry): string {
-  return getThreadRoute({
-    id: entry.threadId,
-    projectId: entry.projectId,
-    isScratch: entry.isScratch,
-  });
-}
 
 const log = createClientLogger('hooks:global-shortcuts');
 
@@ -121,7 +114,7 @@ function walkThreadHistory(e: KeyboardEvent, ctx: ShortcutContext): void {
   if (!entry) return;
   consume(e);
   log.info('shortcut.thread_history', { direction: back ? 'back' : 'forward' });
-  ctx.navigate(buildPath(routeForHistoryEntry(entry)));
+  showThreadInGrid(entry.threadId, ctx.navigate);
 }
 
 type ThreadState = ReturnType<typeof useThreadStore.getState>;
@@ -157,7 +150,9 @@ function cycledThread(
   // but `selectedThreadId` is updated synchronously by `selectThread()`.
   // Without this, consecutive presses snapped to `threads[1]` /
   // `threads[length-1]` regardless of current position.
-  const currentId = state.selectedThreadId ?? state.activeThread?.id ?? null;
+  // In the grid the current thread is its selected column.
+  const gridSelected = isGridRoute() ? useUIStore.getState().gridSelectedThreadId : null;
+  const currentId = gridSelected ?? state.selectedThreadId ?? state.activeThread?.id ?? null;
   const currentIdx = currentId ? threads.findIndex((th) => th.id === currentId) : -1;
   const baseIdx = currentIdx >= 0 ? currentIdx : 0;
   const nextIdx = (baseIdx + delta + threads.length) % threads.length;
@@ -180,7 +175,7 @@ function cycleProjectThreads(e: KeyboardEvent, ctx: ShortcutContext): void {
   if (!next) return;
   consume(e);
   log.info('shortcut.thread_nav', { direction: delta > 0 ? 'next' : 'prev' });
-  ctx.navigate(buildPath(`/projects/${projectId}/threads/${next.id}`));
+  showThreadInGrid(next.id, ctx.navigate);
 }
 
 function openProjectSettings(e: KeyboardEvent, ctx: ShortcutContext): void {

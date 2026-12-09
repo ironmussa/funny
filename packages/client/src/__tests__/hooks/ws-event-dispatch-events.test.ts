@@ -857,7 +857,11 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
       expect(mockShowAgentNotification).toHaveBeenCalledWith(
         expect.stringContaining('Fix bug'),
         'Agent finished',
-        expect.objectContaining({ tag: 'agent-result-t1' }),
+        expect.objectContaining({
+          tag: 'agent-result-t1',
+          // A click opens the grid view, never the single thread view.
+          url: expect.stringMatching(/\/threads\?thread=t1$/),
+        }),
       );
     });
   });

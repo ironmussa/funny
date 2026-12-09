@@ -39,7 +39,7 @@ describe('FromThreadChip', () => {
     );
     const chip = screen.getByTestId('from-thread-chip-known');
     expect(chip.textContent).toBe('From thread Fix the graph');
-    expect(chip.getAttribute('href')).toContain('/projects/p1/threads/known');
+    expect(chip.getAttribute('href')).toContain('/threads?thread=known');
   });
 
   test('an unknown sender is named by the title the server gave, without a link', () => {

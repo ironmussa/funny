@@ -2,15 +2,14 @@ import { ChevronRight, Users } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { useSharedThreads } from '@/lib/thread-selectors';
-import { getThreadRoute } from '@/lib/thread-variant';
-import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
+import { buildThreadPath } from '@/navigation/thread-paths';
 
 /**
  * Sidebar bucket for threads other users have shared WITH the current user.
@@ -80,12 +79,12 @@ function SharedThreadRow({
   isSelected: boolean;
 }) {
   const navigate = useStableNavigate();
-  const href = buildPath(getThreadRoute(thread));
+  const href = buildThreadPath(thread);
 
-  const handleSelect = useCallback(() => {
-    if (openThreadInGrid(thread.id)) return;
-    navigate(href);
-  }, [navigate, href, thread.id]);
+  const handleSelect = useCallback(
+    () => showThreadInGrid(thread.id, navigate),
+    [navigate, thread.id],
+  );
 
   return (
     <ThreadItem

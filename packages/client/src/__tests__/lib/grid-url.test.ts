@@ -1,8 +1,24 @@
 import { describe, expect, test } from 'bun:test';
 
-import { NOT_SYNCED, decideGridUrlSync, gridThreadOf, withGridThread } from '@/lib/grid-url';
+import { parseClientRoute } from '@funny/client-core';
+
+import {
+  NOT_SYNCED,
+  decideGridUrlSync,
+  gridThreadOf,
+  gridThreadPath,
+  withGridThread,
+} from '@/lib/grid-url';
 
 describe('grid URL', () => {
+  test('a thread link for notifications opens the grid with the thread selected', () => {
+    const path = gridThreadPath('t 1');
+    expect(path).toBe('/threads?thread=t+1');
+    const [pathname, search] = path.split('?');
+    expect(parseClientRoute(pathname).liveColumns).toBe(true);
+    expect(gridThreadOf(`?${search}`)).toBe('t 1');
+  });
+
   test('reads and writes the thread next to other parameters', () => {
     expect(gridThreadOf('?projects=a,b&thread=t1')).toBe('t1');
     expect(gridThreadOf('?projects=a')).toBeNull();

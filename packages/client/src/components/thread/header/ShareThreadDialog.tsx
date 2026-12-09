@@ -24,14 +24,10 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { api } from '@/lib/api';
 import { threadsApi, type ShareLevel, type ThreadShareGrant } from '@/lib/api/threads';
 import { createClientLogger } from '@/lib/client-logger';
-import {
-  getThreadRoute,
-  steerReachesProjectSecrets,
-  steerReachesRepository,
-} from '@/lib/thread-variant';
-import { buildPath } from '@/lib/url';
+import { steerReachesProjectSecrets, steerReachesRepository } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { whilePending } from '@/lib/while-pending';
+import { buildThreadPath } from '@/navigation/thread-paths';
 import { useAuthStore } from '@/stores/auth-store';
 import { useThreadSelector } from '@/stores/thread-context';
 import { useUIStore } from '@/stores/ui-store';
@@ -183,9 +179,7 @@ export function ShareThreadDialog({
   }, [threadId, setOpen]);
 
   const copyLink = () => {
-    const url = `${window.location.origin}${buildPath(
-      getThreadRoute({ id: threadId, projectId, isScratch: false }),
-    )}`;
+    const url = `${window.location.origin}${buildThreadPath({ id: threadId })}`;
     void copy(url);
   };
 

@@ -45,7 +45,7 @@ describe('activity retry', () => {
       input: {},
     });
     retryActivity(activity, d);
-    expect(d.navigate).toHaveBeenCalledWith('/projects/p1/threads/t1');
+    expect(d.navigate).toHaveBeenCalledWith('/threads?thread=t1');
     expect(d.openReviewPane).not.toHaveBeenCalled();
   });
 
@@ -59,7 +59,7 @@ describe('activity retry', () => {
       input: { action: 'push' },
     });
     retryActivity(activity, d);
-    expect(d.navigate).toHaveBeenCalledWith('/projects/p1/threads/t1');
+    expect(d.navigate).toHaveBeenCalledWith('/threads?thread=t1');
     expect(d.openReviewPane).toHaveBeenCalled();
   });
 
@@ -105,7 +105,7 @@ describe('activity retry', () => {
         input: {},
       });
       retryActivity(activity, withThread);
-      expect(withThread.navigate).toHaveBeenCalledWith('/projects/p1/threads/t1');
+      expect(withThread.navigate).toHaveBeenCalledWith('/threads?thread=t1');
 
       const gone = deps(null);
       retryActivity(activity, gone);

@@ -401,7 +401,7 @@ describe('NewThreadInput', () => {
     fireEvent.click(screen.getByTestId('mock-workflow-submit'));
 
     await waitFor(() =>
-      expect(mockNavigate).toHaveBeenCalledWith('/projects/p1/threads/thread-workflow', {
+      expect(mockNavigate).toHaveBeenCalledWith('/threads?thread=thread-workflow', {
         state: {
           pendingPrompt: expect.any(String),
           pendingMetadata: expect.objectContaining({

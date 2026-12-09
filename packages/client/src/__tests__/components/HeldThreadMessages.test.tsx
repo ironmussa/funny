@@ -74,7 +74,7 @@ describe('HeldThreadMessages', () => {
     renderHeld();
     const from = screen.getByTestId('held-thread-message-from-m1');
     expect(from.textContent).toContain('From thread Sender thread');
-    expect(from.getAttribute('href')).toContain('/projects/p1/threads/a');
+    expect(from.getAttribute('href')).toContain('/threads?thread=a');
     expect(screen.getByText('please fix the fallow findings')).toBeTruthy();
   });
 

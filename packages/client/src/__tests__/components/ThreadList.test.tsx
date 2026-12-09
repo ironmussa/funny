@@ -4,6 +4,7 @@ import type { GitStatusInfo, Thread } from '@funny/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
+import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { ThreadList } from '@/components/sidebar/ThreadList';
 import { seedGitStatus } from '@/data/git-status/testing';
 import { buildProject, withProjects } from '@/data/projects/testing';
@@ -309,7 +310,8 @@ describe('ThreadList', () => {
 
     await waitFor(() => {
       expect(mockEnsureBranch).not.toHaveBeenCalled();
-      expect(mockNavigate).toHaveBeenCalledWith('/projects/p1/threads/t-nav');
+      expect(mockNavigate).toHaveBeenCalledWith('/threads');
+      expect(takePendingGridOpen()).toBe('t-nav');
     });
   });
 

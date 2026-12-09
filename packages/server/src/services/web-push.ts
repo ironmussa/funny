@@ -104,9 +104,9 @@ export async function pushAgentResult(userId: string, event: BrowserEvent) {
       .where(and(eq(threads.id, event.threadId), eq(threads.userId, userId))),
   );
   if (!thread || (!thread.isScratch && !thread.projectId)) return;
-  const url = thread.isScratch
-    ? `/scratch/${encodeURIComponent(thread.id)}`
-    : `/projects/${encodeURIComponent(thread.projectId!)}/threads/${encodeURIComponent(thread.id)}`;
+  // A click opens the thread in the grid view (`/threads?thread=<id>`, the
+  // client's `gridThreadPath`), never the single thread view.
+  const url = `/threads?thread=${encodeURIComponent(thread.id)}`;
   await sendPush(userId, {
     title: 'funny',
     body: data?.status === 'completed' ? 'Agent finished' : 'Agent failed',

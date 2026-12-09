@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 
-import { readThreadRow } from '@/data/threads/read';
 import { buildPath } from '@/lib/url';
 import { buildThreadPath } from '@/navigation/thread-paths';
 
@@ -14,15 +13,8 @@ export function useAllThreadsBack(
   return useCallback(() => {
     const returnThreadId = searchParams.get('returnThread');
     if (returnThreadId) {
-      const returnThread = readThreadRow(returnThreadId);
-      if (returnThread) {
-        navigate(buildThreadPath(returnThread));
-        return;
-      }
-      if (projectFilter) {
-        navigate(buildPath(`/projects/${projectFilter}/threads/${returnThreadId}`));
-        return;
-      }
+      navigate(buildThreadPath({ id: returnThreadId }));
+      return;
     }
     if (projectFilter) {
       navigate(buildPath(`/projects/${projectFilter}`));

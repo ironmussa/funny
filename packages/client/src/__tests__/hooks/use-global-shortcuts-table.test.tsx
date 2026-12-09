@@ -15,6 +15,7 @@ mock.module('react-router-dom', () => {
   return { ...actual, useNavigate: () => mockNavigate };
 });
 
+import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { buildThreadWithMessages, withThreadIndex } from '@/data/threads/testing';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
 import { useProjectStore } from '@/stores/project-store';
@@ -115,10 +116,12 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
 
     const back = press({ key: 'ArrowLeft', altKey: true });
     expect(back.defaultPrevented).toBe(true);
-    expect(mockNavigate).toHaveBeenLastCalledWith('/projects/p1/threads/t1');
+    expect(mockNavigate).toHaveBeenLastCalledWith('/threads');
+    expect(takePendingGridOpen()).toBe('t1');
 
     press({ key: 'ArrowRight', altKey: true });
-    expect(mockNavigate).toHaveBeenLastCalledWith('/scratch/s1');
+    expect(mockNavigate).toHaveBeenLastCalledWith('/threads');
+    expect(takePendingGridOpen()).toBe('s1');
 
     // Nothing further forward → not consumed.
     const noop = press({ key: 'ArrowRight', altKey: true });
@@ -147,10 +150,12 @@ describe('useGlobalShortcuts — shortcut table precedence and actions', () => {
     document.body.appendChild(input);
     const next = press({ key: ']', altKey: true }, input);
     expect(next.defaultPrevented).toBe(true);
-    expect(mockNavigate).toHaveBeenLastCalledWith('/projects/p1/threads/b');
+    expect(mockNavigate).toHaveBeenLastCalledWith('/threads');
+    expect(takePendingGridOpen()).toBe('b');
 
     press({ key: '[', altKey: true });
-    expect(mockNavigate).toHaveBeenLastCalledWith('/projects/p1/threads/c');
+    expect(mockNavigate).toHaveBeenLastCalledWith('/threads');
+    expect(takePendingGridOpen()).toBe('c');
   });
 
   test('Alt+] is not consumed when the project has fewer than two threads', () => {

@@ -115,7 +115,7 @@ describe('ProjectFactoryFlowSetupCard (Task 5.1)', () => {
 
     expect(screen.getByTestId('factory-setup-generating')).toBeTruthy();
     const link = screen.getByTestId('factory-setup-thread-link');
-    expect(link.getAttribute('href')).toBe('/projects/p1/threads/t-setup-1');
+    expect(link.getAttribute('href')).toBe('/threads?thread=t-setup-1');
   });
 
   test('renders verifying state', () => {

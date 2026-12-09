@@ -22,11 +22,12 @@
 
 import type { NavigateFunction } from 'react-router-dom';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { isScratch } from '@/lib/thread-variant';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 
-import { buildThreadPath, type ThreadRouteTarget } from './thread-paths';
+import { buildThreadDetailPath, type ThreadRouteTarget } from './thread-paths';
 
 export interface GoToThreadOptions {
   /** Replace the current history entry instead of pushing a new one. */
@@ -41,8 +42,10 @@ export interface GoToThreadOptions {
 }
 
 /**
- * Navigate to a thread's detail view, expanding/selecting its project and
- * kicking hydration so the fetch overlaps route-sync.
+ * Open a thread in the grid view, expanding/selecting its project. With
+ * `mapPath` (a board view showing the thread beside itself) it navigates to the
+ * thread's detail route instead and kicks hydration so the fetch overlaps
+ * route-sync. The single thread view is never a destination of its own.
  */
 export function goToThread(
   navigate: NavigateFunction,
@@ -66,6 +69,14 @@ export function goToThread(
     }
   }
 
+  if (!opts.mapPath) {
+    // The grid loads its own columns: no `selectThread`, as the thread list in the grid.
+    showThreadInGrid(thread.id, (path) =>
+      opts.replace ? navigate(path, { replace: true }) : navigate(path),
+    );
+    return;
+  }
+
   // Kick hydration before navigate so the network fetch overlaps route-sync
   // instead of waiting for useThreadProjectSync's effect. `selectThread`
   // updates `selectedThreadId` urgently and defers the heavy chat mount.
@@ -78,8 +89,7 @@ export function goToThread(
 
   // Keep the bare `navigate(path)` form when not replacing so the call is
   // identical to the pre-facade call sites (no behavior drift).
-  const path = buildThreadPath(thread);
-  const target = opts.mapPath ? opts.mapPath(path) : path;
+  const target = opts.mapPath(buildThreadDetailPath(thread));
   if (opts.replace) {
     navigate(target, { replace: true });
   } else {

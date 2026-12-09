@@ -1,6 +1,7 @@
 import { History } from 'lucide-react';
 import { useState } from 'react';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -37,7 +38,7 @@ export function HistoryPopover() {
   const goToThread = (threadId: string) => {
     setOpen(false);
     closePanel();
-    navigate(`/threads/${threadId}`);
+    showThreadInGrid(threadId, navigate);
   };
 
   return (

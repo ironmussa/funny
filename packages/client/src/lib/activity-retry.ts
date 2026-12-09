@@ -1,7 +1,7 @@
 import type { Activity } from '@funny/shared';
 import { ACTIVITY_KINDS, isActivityKind } from '@funny/shared/activities';
 
-import { getThreadRoute } from '@/lib/thread-variant';
+import { gridThreadPath } from '@/lib/grid-url';
 import { buildPath } from '@/lib/url';
 
 /**
@@ -32,7 +32,7 @@ type RetryTarget = (activity: Activity, deps: RetryDeps) => boolean;
 function openThreadOrProject(activity: Activity, deps: RetryDeps): 'thread' | 'project' | null {
   const thread = activity.threadId ? deps.findThread(activity.threadId) : null;
   if (thread) {
-    deps.navigate(buildPath(getThreadRoute(thread)));
+    deps.navigate(buildPath(gridThreadPath(thread.id)));
     return 'thread';
   }
   if (activity.projectId) {

@@ -38,9 +38,9 @@ import {
   factoryRunStateLabel,
   factoryWaitReasonText,
 } from '@/lib/factory-run-labels';
-import { getThreadRoute } from '@/lib/thread-variant';
 import { toastError } from '@/lib/toast-error';
 import { cn } from '@/lib/utils';
+import { buildThreadPath } from '@/navigation/thread-paths';
 
 import { reportSend } from './issue-factory-send';
 import { IssueFactorySendFields } from './IssueFactorySendFields';
@@ -234,7 +234,7 @@ export function IssueFactoryStatus({
         <TooltipTrigger asChild>
           {lastThread ? (
             <Link
-              to={getThreadRoute({ id: lastThread, projectId, isScratch: false })}
+              to={buildThreadPath({ id: lastThread })}
               data-testid={`issue-factory-thread-${run.issueNumber}`}
             >
               {badge}

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { act, renderHook } from '@testing-library/react';
 
+import { takePendingGridOpen } from '@/components/live-columns/grid-thread-opener';
 import { buildThread, withThreadIndex } from '@/data/threads/testing';
 import { useSidebarActions } from '@/hooks/use-sidebar-actions';
 import { useThreadStore } from '@/stores/thread-store';
@@ -335,8 +336,9 @@ describe('useSidebarActions — archive, pin, and select', () => {
       await result.current.handleSelectThread('p1', 't1');
     });
 
-    expect(mockNavigate).toHaveBeenCalledWith('/projects/p1/threads/t1');
-    expect(useThreadStore.getState().selectThread).toHaveBeenCalledWith('t1');
+    // Opens in the grid view, which loads its own columns.
+    expect(mockNavigate).toHaveBeenCalledWith('/threads');
+    expect(takePendingGridOpen()).toBe('t1');
     expect(mockEnsureBranch).not.toHaveBeenCalled();
   });
 });

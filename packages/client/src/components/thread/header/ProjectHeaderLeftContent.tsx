@@ -2,6 +2,7 @@ import { ArrowLeft, FolderIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import {
   Breadcrumb,
@@ -137,11 +138,7 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
               data-testid="header-back-parent"
               variant="muted"
               size="icon-sm"
-              onClick={() =>
-                navigate(
-                  buildPath(`/projects/${activeThreadProjectId}/threads/${activeThreadParentId}`),
-                )
-              }
+              onClick={() => showThreadInGrid(activeThreadParentId, navigate)}
               className="shrink-0"
             >
               <ArrowLeft className="icon-base" />

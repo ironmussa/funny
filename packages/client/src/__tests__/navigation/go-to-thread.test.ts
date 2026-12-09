@@ -2,9 +2,13 @@ import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'bu
 
 import type { NavigateFunction } from 'react-router-dom';
 
+import {
+  takePendingGridOpen,
+  useGridThreadOpener,
+} from '@/components/live-columns/grid-thread-opener';
 import { buildThreadWithMessages } from '@/data/threads/testing';
 import { goToThread } from '@/navigation/go-to-thread';
-import { buildThreadPath } from '@/navigation/thread-paths';
+import { buildThreadDetailPath, buildThreadPath } from '@/navigation/thread-paths';
 import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore, type ThreadState } from '@/stores/thread-store';
 
@@ -14,12 +18,22 @@ const PROJECT_THREAD = { id: 't1', projectId: 'p1', isScratch: false } as const;
 const SCRATCH_THREAD = { id: 's1', projectId: '', isScratch: true } as const;
 
 describe('buildThreadPath', () => {
+  test('a project thread opens in the grid, never the single thread view', () => {
+    expect(buildThreadPath(PROJECT_THREAD)).toBe('/threads?thread=t1');
+  });
+
+  test('a scratch thread opens in the grid too', () => {
+    expect(buildThreadPath(SCRATCH_THREAD)).toBe('/threads?thread=s1');
+  });
+});
+
+describe('buildThreadDetailPath (a thread beside a board)', () => {
   test('project thread → /projects/:pid/threads/:id', () => {
-    expect(buildThreadPath(PROJECT_THREAD)).toBe('/projects/p1/threads/t1');
+    expect(buildThreadDetailPath(PROJECT_THREAD)).toBe('/projects/p1/threads/t1');
   });
 
   test('scratch thread → /scratch/:id', () => {
-    expect(buildThreadPath(SCRATCH_THREAD)).toBe('/scratch/s1');
+    expect(buildThreadDetailPath(SCRATCH_THREAD)).toBe('/scratch/s1');
   });
 });
 
@@ -54,11 +68,22 @@ describe('goToThread', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    useGridThreadOpener.setState({ open: null });
+    takePendingGridOpen();
   });
 
-  test('navigates to the thread path', () => {
+  test('opens the grid view on the thread', () => {
     goToThread(navigateFn, PROJECT_THREAD);
-    expect(navigate).toHaveBeenCalledWith('/projects/p1/threads/t1');
+    expect(navigate).toHaveBeenCalledWith('/threads');
+    expect(takePendingGridOpen()).toBe('t1');
+  });
+
+  test('a grid that is shown opens the thread in place, with no navigation', () => {
+    const open = vi.fn<(threadId: string) => void>();
+    useGridThreadOpener.setState({ open });
+    goToThread(navigateFn, PROJECT_THREAD);
+    expect(open).toHaveBeenCalledWith('t1');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   test('expands and selects the owning project for a project thread', () => {
@@ -67,39 +92,48 @@ describe('goToThread', () => {
     expect(selectProject).toHaveBeenCalledWith('p1');
   });
 
-  test('kicks hydration via selectThread when not already selected', () => {
-    goToThread(navigateFn, PROJECT_THREAD);
-    expect(selectThreadSpy).toHaveBeenCalledWith('t1');
-  });
-
-  test('does not re-select when the thread is already active', () => {
-    useThreadStore.setState({
-      selectedThreadId: 't1',
-      activeThread: buildThreadWithMessages({ id: 't1' }),
-    });
+  test('the grid loads its own columns: no selectThread', () => {
     goToThread(navigateFn, PROJECT_THREAD);
     expect(selectThreadSpy).not.toHaveBeenCalled();
-    // ...but navigation still happens.
-    expect(navigate).toHaveBeenCalledWith('/projects/p1/threads/t1');
-  });
-
-  test('skipSelect navigates without kicking hydration', () => {
-    goToThread(navigateFn, PROJECT_THREAD, { skipSelect: true });
-    expect(selectThreadSpy).not.toHaveBeenCalled();
-    expect(navigate).toHaveBeenCalledWith('/projects/p1/threads/t1');
   });
 
   test('replace option is forwarded to navigate', () => {
     goToThread(navigateFn, PROJECT_THREAD, { replace: true });
-    expect(navigate).toHaveBeenCalledWith('/projects/p1/threads/t1', { replace: true });
+    expect(navigate).toHaveBeenCalledWith('/threads', { replace: true });
   });
 
-  test('scratch thread: no project expand/select, routes to /scratch/:id', () => {
+  test('scratch thread: no project expand/select, opens in the grid', () => {
     goToThread(navigateFn, SCRATCH_THREAD);
     expect(toggleProject).not.toHaveBeenCalled();
     expect(selectProject).not.toHaveBeenCalled();
-    expect(selectThreadSpy).toHaveBeenCalledWith('s1');
-    expect(navigate).toHaveBeenCalledWith('/scratch/s1');
+    expect(navigate).toHaveBeenCalledWith('/threads');
+    expect(takePendingGridOpen()).toBe('s1');
+  });
+
+  describe('beside a board (mapPath)', () => {
+    const beside = (path: string) => `${path}?left=inbox`;
+
+    test('navigates to the mapped detail path and kicks hydration', () => {
+      goToThread(navigateFn, PROJECT_THREAD, { mapPath: beside });
+      expect(navigate).toHaveBeenCalledWith('/projects/p1/threads/t1?left=inbox');
+      expect(selectThreadSpy).toHaveBeenCalledWith('t1');
+    });
+
+    test('does not re-select when the thread is already active', () => {
+      useThreadStore.setState({
+        selectedThreadId: 't1',
+        activeThread: buildThreadWithMessages({ id: 't1' }),
+      });
+      goToThread(navigateFn, PROJECT_THREAD, { mapPath: beside });
+      expect(selectThreadSpy).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith('/projects/p1/threads/t1?left=inbox');
+    });
+
+    test('skipSelect navigates without kicking hydration', () => {
+      goToThread(navigateFn, PROJECT_THREAD, { mapPath: beside, skipSelect: true });
+      expect(selectThreadSpy).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith('/projects/p1/threads/t1?left=inbox');
+    });
   });
 
   test('does not toggle an already-expanded project', () => {

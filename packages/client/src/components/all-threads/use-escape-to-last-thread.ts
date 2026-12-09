@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 
 import { buildPath } from '@/lib/url';
+import { buildThreadPath } from '@/navigation/thread-paths';
 import { useThreadStore } from '@/stores/thread-store';
 
 /**
@@ -19,15 +20,10 @@ export function useEscapeToLastThread(
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (search.trim()) return;
       const threadStore = useThreadStore.getState();
-      const last = threadStore.activeThread;
+      const lastId = threadStore.activeThread?.id ?? threadStore.selectedThreadId;
       e.preventDefault();
-      if (last) {
-        navigate(buildPath(`/projects/${last.projectId}/threads/${last.id}`));
-        return;
-      }
-      const lastId = threadStore.selectedThreadId;
-      if (lastId && projectFilter) {
-        navigate(buildPath(`/projects/${projectFilter}/threads/${lastId}`));
+      if (lastId) {
+        navigate(buildThreadPath({ id: lastId }));
         return;
       }
       if (projectFilter) {

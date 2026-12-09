@@ -2,10 +2,10 @@ import type { Automation } from '@funny/shared';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { EmptyState } from '@/components/ui/empty-state';
 import { deleteAutomation, updateAutomation } from '@/data/automations/actions';
 import { useProjects } from '@/data/projects/hooks';
-import { buildPath } from '@/lib/url';
 import { useProjectStore } from '@/stores/project-store';
 
 import { AutomationFormDialog } from './automation-settings/AutomationFormDialog';
@@ -99,7 +99,7 @@ export function AutomationSettings({
             onEdit: dialog.openEditDialog,
             onDelete: handleDelete,
             onOpenThread: (a, threadId) => {
-              navigate(buildPath(`/projects/${a.projectId}/threads/${threadId}`));
+              showThreadInGrid(threadId, navigate);
             },
             onCloseRuns: history.closeRuns,
           }}

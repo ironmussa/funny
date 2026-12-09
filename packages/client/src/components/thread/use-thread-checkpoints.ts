@@ -16,11 +16,13 @@ import { useCallback, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
-import { openThreadBesideInGrid } from '@/components/live-columns/grid-thread-opener';
+import {
+  openThreadBesideInGrid,
+  showThreadInGrid,
+} from '@/components/live-columns/grid-thread-opener';
 import { toast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
-import { buildPath } from '@/lib/url';
 import type { ThreadCore } from '@/stores/thread-context';
 import { invalidateThreadData } from '@/stores/thread-machine-bridge';
 import { invalidateSelectThread, useThreadStore } from '@/stores/thread-store';
@@ -72,7 +74,7 @@ async function resolvePersistedMessageId(
 
 /**
  * Show a fresh fork: beside its source in a new grid column when the grid is
- * shown (the user stays in the grid), otherwise in the single thread view.
+ * shown (the user stays in the grid), otherwise the grid view opens on it.
  */
 async function openFork(
   source: ThreadCore,
@@ -81,8 +83,7 @@ async function openFork(
 ): Promise<void> {
   await useThreadStore.getState().loadThreadsForProject(source.projectId);
   if (openThreadBesideInGrid(forkId, source.id)) return;
-  useThreadStore.setState({ selectedThreadId: forkId });
-  navigate(buildPath(`/projects/${source.projectId}/threads/${forkId}`));
+  showThreadInGrid(forkId, navigate);
 }
 
 export function useThreadCheckpoints(refs: Refs): UseThreadCheckpointsResult {

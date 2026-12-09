@@ -129,7 +129,7 @@ test('completed scratch threads send without connected browsers; other users and
   await pushAgentResult('alice', event);
   expect(send).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(send.mock.calls[0][1]))).toMatchObject({
-    url: '/scratch/scratch-1',
+    url: '/threads?thread=scratch-1',
     body: 'Agent finished',
   });
 });

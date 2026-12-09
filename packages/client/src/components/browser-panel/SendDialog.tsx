@@ -1,6 +1,7 @@
 import { Send } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -167,7 +168,7 @@ function SendDialog({
         useBrowserPanelStore.getState().reset();
         closePanel();
         onOpenChange(false);
-        navigate(`/threads/${newId}`);
+        showThreadInGrid(newId, navigate);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         log.error('createThread threw', { error: message });

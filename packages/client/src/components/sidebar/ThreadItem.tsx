@@ -36,10 +36,10 @@ import {
 import { api } from '@/lib/api';
 import { threadsVisuallyEqual } from '@/lib/shallow-compare';
 import { timeAgo } from '@/lib/thread-utils';
-import { canConvertToWorktree, getThreadRoute } from '@/lib/thread-variant';
+import { canConvertToWorktree } from '@/lib/thread-variant';
 import { toastError } from '@/lib/toast-error';
-import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
+import { buildThreadPath } from '@/navigation/thread-paths';
 import { useThreadStore } from '@/stores/thread-store';
 
 import {
@@ -435,7 +435,7 @@ function useThreadItemState({
   // While its factory run is active the row names the run's step ("ci") instead of a time.
   const displayTime =
     threadActivityShortLabel(t, activity) ?? timeValue ?? timeAgo(thread.createdAt, t, now);
-  const threadHref = href ?? buildPath(getThreadRoute(thread));
+  const threadHref = href ?? buildThreadPath(thread);
   const rowHandlers = useThreadRowHandlers(thread.id, isSelected, threadHref, onSelect);
 
   return {

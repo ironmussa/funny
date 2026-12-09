@@ -18,6 +18,7 @@ import type {
   FactoryFlowSetupView,
 } from '@/lib/api/factory';
 import { toastError } from '@/lib/toast-error';
+import { buildThreadPath } from '@/navigation/thread-paths';
 
 interface ProjectFactoryFlowSetupCardProps {
   projectId: string;
@@ -127,12 +128,12 @@ interface SetupStateProps {
   actions: SetupActions;
 }
 
-function SetupThreadLink({ setup, projectId }: Omit<SetupStateProps, 'actions'>) {
+function SetupThreadLink({ setup }: Pick<SetupStateProps, 'setup'>) {
   const { t } = useTranslation();
   if (!setup.threadId) return null;
   return (
     <a
-      href={`/projects/${projectId}/threads/${setup.threadId}`}
+      href={buildThreadPath({ id: setup.threadId })}
       className="text-primary text-xs font-medium underline"
       data-testid="factory-setup-thread-link"
     >
@@ -142,7 +143,7 @@ function SetupThreadLink({ setup, projectId }: Omit<SetupStateProps, 'actions'>)
 }
 
 /** Generating on the runner, or verifying in a clean checkout: say so and link the thread. */
-function InProgressState({ setup, projectId }: Omit<SetupStateProps, 'actions'>) {
+function InProgressState({ setup }: Pick<SetupStateProps, 'setup'>) {
   const { t } = useTranslation();
   const generating = setup.state === 'generating';
   return (
@@ -162,7 +163,7 @@ function InProgressState({ setup, projectId }: Omit<SetupStateProps, 'actions'>)
               { branch: setup.defaultBranch },
             )}
       </p>
-      <SetupThreadLink setup={setup} projectId={projectId} />
+      <SetupThreadLink setup={setup} />
     </div>
   );
 }
@@ -297,7 +298,7 @@ function SetupStateBody(props: SetupStateProps) {
   switch (setup.state) {
     case 'generating':
     case 'verifying':
-      return <InProgressState setup={setup} projectId={props.projectId} />;
+      return <InProgressState setup={setup} />;
     case 'committing':
       return (
         <p className="text-muted-foreground" data-testid="factory-setup-committing">

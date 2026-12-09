@@ -1,0 +1,137 @@
+import { afterEach, describe, expect, spyOn, test, vi } from 'bun:test';
+
+import type { Job } from '@funny/shared';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+
+import { MessageStreamStatusTail } from '@/components/thread/MessageStreamStatusTail';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { lastOutputLine } from '@/data/background/job-log';
+import { seedBackgroundActivity } from '@/data/background/testing';
+import { jobsApi } from '@/lib/api/jobs';
+
+// The waiting line opens the job's output in the terminal scope, which reads the route.
+const render = (ui: ReactElement) =>
+  rtlRender(
+    <MemoryRouter>
+      <TooltipProvider>{ui}</TooltipProvider>
+    </MemoryRouter>,
+  );
+
+const job = (over: Partial<Job> = {}): Job => ({
+  id: 'job-1',
+  threadId: 'thread-1',
+  userId: 'u1',
+  command: 'sd apply b.yaml',
+  cwd: null,
+  label: 'activate',
+  pid: 42,
+  logPath: '/jobs/job-1/log',
+  exitPath: '/jobs/job-1/exit',
+  status: 'running',
+  exitCode: null,
+  startedAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  ...over,
+});
+
+const tail = (over: Record<string, unknown> = {}) => (
+  <MessageStreamStatusTail
+    status="completed"
+    isRunning={false}
+    isExternal={false}
+    compact={false}
+    model="test-model"
+    permissionMode="default"
+    copyThreadId="thread-1"
+    completedAt="2026-12-09T04:23:21.000Z"
+    resultInfo={{ status: 'completed', cost: 0, duration: 0 }}
+    // SAFETY: i18next's TFunction is branded; the component only calls t(key, fallback).
+    t={((key: string, fallback?: string) => fallback ?? key) as any}
+    onSend={vi.fn()}
+    onPermissionApprove={vi.fn()}
+    onPermissionAlwaysAllow={vi.fn()}
+    onPermissionDeny={vi.fn()}
+    {...over}
+  />
+);
+
+function logReads(output: string) {
+  return spyOn(jobsApi, 'readLog').mockImplementation(() =>
+    okAsync({
+      output,
+      offset: output.length,
+      size: output.length,
+      status: 'running',
+      exitCode: null,
+    }),
+  );
+}
+
+afterEach(() => {
+  seedBackgroundActivity({});
+});
+
+describe('a thread whose turn ended with a background job running', () => {
+  test('waits for the job, with its last output, instead of showing the run as finished', async () => {
+    const reads = logReads('creating cluster\nrestore pod: BackOff (attempt 3)\n');
+    try {
+      seedBackgroundActivity({ jobs: [job()] });
+      const { container } = render(tail());
+
+      expect(screen.getByTestId('command-waiting-job-1')).toHaveTextContent(
+        'Waiting for the command activate...',
+      );
+      // The result card (its completion time) would say the run is over.
+      expect(container.querySelector('time')).toBeNull();
+      await waitFor(() =>
+        expect(screen.getByTestId('command-waiting-last-line-job-1')).toHaveTextContent(
+          'restore pod: BackOff (attempt 3)',
+        ),
+      );
+      expect(screen.getByTestId('command-waiting-open-job-1')).toBeEnabled();
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  test('shows the result once no job of the thread is running', () => {
+    seedBackgroundActivity({
+      jobs: [job({ status: 'exited', exitCode: 0 }), job({ id: 'job-2', threadId: 'other' })],
+    });
+    const { container } = render(tail());
+
+    expect(screen.queryByTestId('command-waiting')).toBeNull();
+    expect(container.querySelector('time')).not.toBeNull();
+  });
+
+  test('while the agent is in a turn, the working line is the only one', () => {
+    const reads = logReads('');
+    try {
+      seedBackgroundActivity({ jobs: [job()] });
+      render(tail({ status: 'running', isRunning: true, resultInfo: undefined }));
+
+      expect(screen.getByTestId('agent-working-indicator')).toBeInTheDocument();
+      expect(screen.queryByTestId('command-waiting')).toBeNull();
+    } finally {
+      reads.mockRestore();
+    }
+  });
+});
+
+describe('lastOutputLine', () => {
+  test.each([
+    ['the last line with text', 'one\ntwo\n\n', 'two'],
+    [
+      'only the last state of a repainted progress line',
+      'start\n10%\r55%\r100% done\n',
+      '100% done',
+    ],
+    ['without colors', '\u001b[32mok\u001b[0m built\n', 'ok built'],
+    ['null for no output', '\n  \n', null],
+  ])('%s', (_name, text, expected) => {
+    expect(lastOutputLine(text)).toBe(expected);
+  });
+});

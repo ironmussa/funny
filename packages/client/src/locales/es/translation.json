@@ -262,6 +262,8 @@
     "autoResumed": "Reanudado tras reiniciar el runner",
     "autoResumedTooltip": "El runner se reinició a mitad del turno, así que funny reanudó la sesión automáticamente.",
     "waitingForResponse": "Esperando tu respuesta...",
+    "waitingForCommand": "Esperando al comando {{name}}...",
+    "viewCommandOutput": "Ver salida",
     "providerAuthExpired": "Tu sesión con el proveedor expiró o falló la autenticación. Vuelve a conectar y reintenta tu mensaje.",
     "reconnectProvider": "Reconectar",
     "providerErrorWaiting": "El proveedor devolvió un error. Reintenta cuando esté listo.",
@@ -1121,8 +1123,8 @@
     "question": "Pregunta",
     "thinking": "Pensando",
     "providerError": "Error del Proveedor",
-    "background": "Segundo plano",
-    "backgroundExitCode": "salida",
+    "command": "Comando",
+    "commandExitCode": "salida",
     "jobStatus": {
       "running": "en curso",
       "exited": "terminado",
@@ -1186,7 +1188,8 @@
       "left": "Siguen cambiados en el checkout del proyecto:"
     },
     "mcp": {
-      "backgroundJob": "Tarea en segundo plano",
+      "commandLaunched": "Comando lanzado",
+      "stopCommand": "Detener comando",
       "scheduledCheck": "Revisión programada",
       "newThread": "Nuevo hilo",
       "searchThreads": "Buscar hilos",

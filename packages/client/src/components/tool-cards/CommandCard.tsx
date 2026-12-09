@@ -22,8 +22,8 @@ function isNumber(value: unknown): value is number {
   return typeof value === 'number';
 }
 
-/** The job fields a background tool call reports; any of them may be missing. */
-interface BackgroundJobInput {
+/** The job fields a `Command` tool call reports; any of them may be missing. */
+interface CommandJobInput {
   command?: unknown;
   cwd?: unknown;
   label?: unknown;
@@ -37,7 +37,7 @@ function isText(value: unknown): value is string {
 }
 
 /** The job fields the card shows, each null when the call did not report it. */
-function jobFields(parsed: BackgroundJobInput) {
+function jobFields(parsed: CommandJobInput) {
   const command = isText(parsed.command) ? parsed.command : null;
   return {
     command,
@@ -56,21 +56,21 @@ function JobStatusBadge({ status, exitCode }: { status: string; exitCode: number
       variant={failed ? 'destructive' : 'secondary'}
       size="xs"
       weight="normal"
-      data-testid="background-card-status"
+      data-testid="command-card-status"
     >
       {JOB_STATUSES.has(status) ? t(`tools.jobStatus.${status}`) : status}
-      {exitCode !== null && ` · ${t('tools.backgroundExitCode')} ${exitCode}`}
+      {exitCode !== null && ` · ${t('tools.commandExitCode')} ${exitCode}`}
     </Badge>
   );
 }
 
 /**
- * A background job's completion (the `Background` tool call the runtime adds
- * when a job ends): its label, status and exit code in the header, and the
+ * A command's report or end (the `Command` tool call the runtime adds, named
+ * `Background` in older threads): its label, status and exit code in the header, and the
  * command highlighted with its output when expanded; a check job shows the
  * command it ran and its result widget instead.
  */
-export function BackgroundCard({
+export function CommandCard({
   parsed,
   output,
   running = false,
@@ -101,7 +101,7 @@ export function BackgroundCard({
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded(!expanded)}
-        data-testid="background-card-toggle"
+        data-testid="command-card-toggle"
         className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
       >
         <ChevronRight
@@ -110,7 +110,7 @@ export function BackgroundCard({
         {!hideLabel && <Timer className="icon-xs text-muted-foreground shrink-0" />}
         {!hideLabel && (
           <span className="text-foreground shrink-0 font-mono font-medium">
-            {t('tools.background')}
+            {t('tools.command')}
           </span>
         )}
         {summary && (

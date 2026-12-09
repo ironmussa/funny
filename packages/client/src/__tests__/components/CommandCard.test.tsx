@@ -4,7 +4,7 @@ import type { JsonObject } from '@funny/shared/json';
 import { fireEvent, screen } from '@testing-library/react';
 import { err } from 'neverthrow';
 
-import { BackgroundCard } from '@/components/tool-cards/BackgroundCard';
+import { CommandCard } from '@/components/tool-cards/CommandCard';
 import { jobOutput } from '@/components/tool-cards/job-output';
 
 import { renderWithProviders } from '../helpers/render';
@@ -38,8 +38,8 @@ const job = (label: string, command: string): JsonObject => ({
 });
 
 const renderCard = (parsed: JsonObject, output: string) => {
-  renderWithProviders(<BackgroundCard parsed={parsed} output={output} displayTime={null} />);
-  fireEvent.click(screen.getByTestId('background-card-toggle'));
+  renderWithProviders(<CommandCard parsed={parsed} output={output} displayTime={null} />);
+  fireEvent.click(screen.getByTestId('command-card-toggle'));
 };
 
 beforeEach(() => {
@@ -58,7 +58,7 @@ describe('jobOutput', () => {
   });
 });
 
-describe('BackgroundCard', () => {
+describe('CommandCard', () => {
   test('a job shows its own output, not the message written for the agent', () => {
     renderCard(job('deploy', 'bun deploy.ts'), completionMessage('deployed 3 services'));
     const card = document.body.textContent ?? '';

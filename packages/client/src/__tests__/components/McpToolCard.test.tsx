@@ -48,8 +48,8 @@ describe('mcp-tool helpers', () => {
 
   test('titles are friendly: known actions, humanized ids, server prefix dropped', () => {
     const t = (key: string) => key;
-    expect(mcpToolTitle({ server: 'funny', tool: 'funny_spawn' }, t)).toBe(
-      'funny · tools.mcp.backgroundJob',
+    expect(mcpToolTitle({ server: 'funny', tool: 'funny_run_command' }, t)).toBe(
+      'funny · tools.mcp.commandLaunched',
     );
     expect(mcpToolTitle({ server: 'linear', tool: 'get_issue' }, t)).toBe('Linear · Get issue');
     expect(mcpToolTitle({ server: 'codegraph', tool: 'codegraph_search' }, t)).toBe(

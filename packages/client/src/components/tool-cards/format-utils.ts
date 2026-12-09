@@ -161,7 +161,7 @@ function taskUpdateSummary(parsed: JsonObject): string | null {
   return `#${String(parsed.taskId)}${status}`;
 }
 
-function backgroundSummary(parsed: JsonObject): string | null {
+function commandSummary(parsed: JsonObject): string | null {
   // SAFETY: Background tool inputs declare label and command as strings.
   return (
     (parsed.label as string) ??
@@ -216,7 +216,8 @@ const SUMMARIES = new Map<string, SummaryFn>(
       parsed.server && parsed.tool
         ? `${String(parsed.server)} · ${String(parsed.tool)}`
         : ((parsed.description as string) ?? null),
-    Background: backgroundSummary,
+    Command: commandSummary,
+    Background: commandSummary,
   } satisfies Record<string, SummaryFn>),
 );
 
@@ -303,7 +304,8 @@ export function getToolLabel(name: string, t: (key: string) => string): string {
       AskUserQuestion: t('tools.question'),
       Think: t('tools.thinking'),
       ProviderError: t('tools.providerError'),
-      Background: t('tools.background'),
+      Command: t('tools.command'),
+      Background: t('tools.command'),
       Tool: t('tools.tool'),
       ToolSearch: t('tools.loadTools'),
       Skill: t('tools.skill'),

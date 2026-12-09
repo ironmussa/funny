@@ -22,7 +22,11 @@ const t = (key: string) => key;
 describe('friendly labels for agent and MCP tools', () => {
   test('MCP tool names become "Server · Action" titles, also for groups', () => {
     expect(getToolLabel('mcp__linear__save_issue', t)).toBe('Linear · Save issue');
-    expect(getToolLabel('mcp__funny__funny_spawn', t)).toBe('funny · tools.mcp.backgroundJob');
+    expect(getToolLabel('mcp__funny__funny_run_command', t)).toBe(
+      'funny · tools.mcp.commandLaunched',
+    );
+    // The tool's name in threads from before it was renamed.
+    expect(getToolLabel('mcp__funny__funny_spawn', t)).toBe('funny · tools.mcp.commandLaunched');
     expect(getToolLabel('mcp__chrome-devtools__take_snapshot', t)).toBe(
       'Chrome DevTools · Take snapshot',
     );
@@ -308,7 +312,9 @@ describe('getToolLabel', () => {
     expect(getToolLabel('Read', t)).toBe('tools.readFile');
     expect(getToolLabel('Bash', t)).toBe('tools.runCommand');
     expect(getToolLabel('TodoWrite', t)).toBe('tools.todos');
-    expect(getToolLabel('Background', t)).toBe('tools.background');
+    expect(getToolLabel('Command', t)).toBe('tools.command');
+    // The card's name in threads from before it was renamed.
+    expect(getToolLabel('Background', t)).toBe('tools.command');
   });
 
   test('returns tool name for unknown tools', () => {

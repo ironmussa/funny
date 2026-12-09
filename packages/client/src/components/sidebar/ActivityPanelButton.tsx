@@ -454,7 +454,7 @@ function ActivityTab({ now, onClose }: { now: number; onClose: () => void }) {
  * The global sidebar's background panel, one item of its view menu (track-background-activities): the
  * Activity tab lists the operations the user started (clone, worktree setup,
  * git workflow) from the server's activity rows; the Jobs and Watchers tabs
- * list the agents' `funny_spawn` processes and `funny_watch` snoozes as
+ * list the agents' `funny_run_command` processes and `funny_watch` snoozes as
  * before. The button counts what is running and what failed.
  */
 export function ActivityPanelButton() {

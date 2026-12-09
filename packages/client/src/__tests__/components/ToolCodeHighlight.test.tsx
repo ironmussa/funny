@@ -2,8 +2,8 @@ import { describe, expect, test, mock } from 'bun:test';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { BackgroundCard } from '@/components/tool-cards/BackgroundCard';
 import { codeFieldLanguage } from '@/components/tool-cards/code-input';
+import { CommandCard } from '@/components/tool-cards/CommandCard';
 import { GenericToolCard } from '@/components/tool-cards/GenericToolCard';
 
 mock.module('react-i18next', () => ({
@@ -57,7 +57,7 @@ describe('GenericToolCard code fields', () => {
   });
 });
 
-describe('BackgroundCard', () => {
+describe('CommandCard', () => {
   const parsed = {
     jobId: 'job-1',
     label: 'check test',
@@ -68,17 +68,17 @@ describe('BackgroundCard', () => {
   };
 
   test('shows the label, status and exit code in the header', () => {
-    render(<BackgroundCard parsed={parsed} output="Tests: 1 failed" />);
+    render(<CommandCard parsed={parsed} output="Tests: 1 failed" />);
 
     expect(screen.getByText('check test')).toBeInTheDocument();
-    expect(screen.getByTestId('background-card-status')).toHaveTextContent('failed');
-    expect(screen.getByTestId('background-card-status')).toHaveTextContent('1');
+    expect(screen.getByTestId('command-card-status')).toHaveTextContent('failed');
+    expect(screen.getByTestId('command-card-status')).toHaveTextContent('1');
   });
 
   test('highlights the command as bash and shows the output when expanded', async () => {
-    const { container } = render(<BackgroundCard parsed={parsed} output="Tests: 1 failed" />);
+    const { container } = render(<CommandCard parsed={parsed} output="Tests: 1 failed" />);
 
-    fireEvent.click(screen.getByTestId('background-card-toggle'));
+    fireEvent.click(screen.getByTestId('command-card-toggle'));
 
     await waitFor(() => expect(container.querySelector('code.language-bash')).not.toBeNull());
     expect(container.querySelector('code.language-bash')?.textContent).toBe(parsed.command);

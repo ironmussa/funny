@@ -125,7 +125,7 @@ export function ThreadItemTitleRow({
         className="text-thread-title text-sm leading-tight"
         badgeTestId={`thread-item-attachments-${thread.id}`}
       />
-      {/* Background jobs (funny_spawn) / watchers (funny_watch), right of the title */}
+      {/* Background jobs (funny_run_command) / watchers (funny_watch), right of the title */}
       <ThreadWatcherIndicator threadId={thread.id} />
       {titleBadge}
       {/* The thread's PR and pending git work, grouped in one chip */}

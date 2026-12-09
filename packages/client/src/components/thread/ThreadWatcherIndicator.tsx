@@ -23,7 +23,7 @@ import { SCRATCH_TERMINAL_SCOPE_ID } from '@/stores/terminal-store';
  * Background activity funny is tracking for a thread, shown to the RIGHT of the
  * thread's title (sidebar, kanban cards, virtual thread list):
  *
- * - a terminal chip while a background job is RUNNING (funny_spawn), `×n` when
+ * - a terminal chip while a background job is RUNNING (funny_run_command), `×n` when
  *   several run; a click opens the list of jobs, and a click on a job opens its
  *   output in the terminal panel;
  * - an alarm clock while a watcher is PENDING (funny_watch snooze), with the
@@ -68,7 +68,7 @@ export function ThreadWatcherIndicator({
 }
 
 /** The terminal scope of a job's thread: its project, or the scratch scope. */
-function jobThreadScope(threadId: string | null | undefined): string | null {
+export function jobThreadScope(threadId: string | null | undefined): string | null {
   const thread = threadId ? findThreadById(threadId) : undefined;
   if (!thread) return null;
   return isScratch(thread) ? SCRATCH_TERMINAL_SCOPE_ID : thread.projectId || null;

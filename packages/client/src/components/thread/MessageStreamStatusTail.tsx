@@ -13,6 +13,7 @@ import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
 import { AgentWorkingIndicator } from './AgentWorkingIndicator';
+import { CommandWaiting, useRunningThreadJobs } from './CommandWaiting';
 import {
   CodexSdkApprovalUnavailableCard,
   PermissionContinuationLostCard,
@@ -74,6 +75,10 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   const sendContinue = () => onSend('Continue', { model, mode: permissionMode, effort });
   // The runner dropped mid-turn: it resumes the turn on its own once it is back.
   const runnerOffline = useRunnerStatusStore((s) => s.status === 'offline');
+  // A turn that ended with a background job running is not the end of the run:
+  // the thread waits for the command, so it shows that instead of the result.
+  const waitingJobs = useRunningThreadJobs(copyThreadId);
+  const waitsForJob = !isRunning && waitingJobs.length > 0;
 
   return (
     <>
@@ -98,21 +103,27 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
 
       {status === 'waiting' && <WaitingStatus {...props} />}
 
-      {resultInfo && !isRunning && status !== 'stopped' && status !== 'interrupted' && (
-        <StatusBlock sectionId={turnId}>
-          <AgentResultCard
-            status={resultInfo.status}
-            revealForSection={turnId}
-            startedAt={turnStartedAt}
-            completedAt={completedAt}
-            copyThreadId={copyThreadId}
-            cost={resultInfo.cost}
-            duration={resultInfo.duration}
-            error={resultInfo.error}
-            onContinue={resultInfo.status === 'failed' ? sendContinue : undefined}
-          />
-        </StatusBlock>
-      )}
+      {waitsForJob && <CommandWaiting jobs={waitingJobs} compact={compact} />}
+
+      {resultInfo &&
+        !isRunning &&
+        !waitsForJob &&
+        status !== 'stopped' &&
+        status !== 'interrupted' && (
+          <StatusBlock sectionId={turnId}>
+            <AgentResultCard
+              status={resultInfo.status}
+              revealForSection={turnId}
+              startedAt={turnStartedAt}
+              completedAt={completedAt}
+              copyThreadId={copyThreadId}
+              cost={resultInfo.cost}
+              duration={resultInfo.duration}
+              error={resultInfo.error}
+              onContinue={resultInfo.status === 'failed' ? sendContinue : undefined}
+            />
+          </StatusBlock>
+        )}
 
       {status === 'interrupted' && (
         <StatusBlock>

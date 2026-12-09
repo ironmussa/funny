@@ -4,8 +4,9 @@ import { useLiveQuery } from '@tanstack/react-db';
 import { useMemo } from 'react';
 
 import type { EntityStore } from '../entities';
-import { useDataLayer } from '../hooks';
+import { useDataLayer, useDataQuery } from '../hooks';
 import { liveQueryKey } from '../live-query-key';
+import { jobLastLineQuery } from './job-log';
 import { getJobsData, getWatchersData } from './store';
 
 /**
@@ -51,6 +52,14 @@ export function useWatchersById(): Record<string, Watcher> {
 /** One thread's jobs, keyed by id. */
 export function useThreadJobsById(threadId: string): Record<string, Job> {
   return useByIdForThread(getJobsData(useDataLayer()), threadId);
+}
+
+/**
+ * The last line a job printed, refetched while the reader is mounted; null
+ * until the first read, and for a job that printed nothing.
+ */
+export function useJobLastLine(jobId: string): string | null {
+  return useDataQuery(jobLastLineQuery(jobId)).data?.line ?? null;
 }
 
 /** One thread's watchers, keyed by id. */

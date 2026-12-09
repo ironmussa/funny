@@ -48,7 +48,11 @@ const SERVER_NAMES = new Map<string, string>(
  */
 const KNOWN_ACTIONS = new Map<string, string>(
   Object.entries({
-    'funny/funny_spawn': 'backgroundJob',
+    'funny/funny_run_command': 'commandLaunched',
+    'funny/funny_stop_command': 'stopCommand',
+    // The same tools under the names threads from before the rename stored.
+    'funny/funny_spawn': 'commandLaunched',
+    'funny/funny_stop_job': 'stopCommand',
     'funny/funny_watch': 'scheduledCheck',
     'funny/funny_spawn_thread': 'newThread',
     'funny/funny_search_threads': 'searchThreads',

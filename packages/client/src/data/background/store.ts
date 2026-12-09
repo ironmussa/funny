@@ -5,7 +5,7 @@ import { ownEntityStore, type EntityStore } from '../entities';
 import { getDataLayer } from '../runtime';
 
 /**
- * Background activity the user owns across threads: jobs (`funny_spawn`
+ * Background activity the user owns across threads: jobs (`funny_run_command`
  * processes) and watchers (`funny_watch` snoozes). Each is a collection fed by
  * its list endpoint and by the `job:*` / `watcher:*` realtime events.
  */

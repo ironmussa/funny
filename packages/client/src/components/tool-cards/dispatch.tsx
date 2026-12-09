@@ -4,9 +4,9 @@ import type { ReactNode } from 'react';
 import { ToolCallGroup, type ToolCallItem } from '@/components/ToolCallGroup';
 
 import { AskQuestionCard } from './AskQuestionCard';
-import { BackgroundCard } from './BackgroundCard';
 import { BashCard } from './BashCard';
 import { CheckRunCard } from './check-cards';
+import { CommandCard } from './CommandCard';
 import { EditFileCard } from './EditFileCard';
 import { ExitPlanModeCard } from './ExitPlanModeCard';
 import { parseMcpToolName } from './mcp-tool';
@@ -40,6 +40,16 @@ interface Args {
 }
 
 type CardRenderer = (args: Args) => ReactNode;
+
+const renderCommand: CardRenderer = ({ parsed, output, running, hideLabel, displayTime }) => (
+  <CommandCard
+    parsed={parsed}
+    output={output}
+    running={running}
+    hideLabel={hideLabel}
+    displayTime={displayTime}
+  />
+);
 
 const renderTask: CardRenderer = ({
   parsed,
@@ -85,15 +95,9 @@ const CARD_RENDERERS = new Map<string, CardRenderer>(
         displayTime={displayTime}
       />
     ),
-    Background: ({ parsed, output, running, hideLabel, displayTime }) => (
-      <BackgroundCard
-        parsed={parsed}
-        output={output}
-        running={running}
-        hideLabel={hideLabel}
-        displayTime={displayTime}
-      />
-    ),
+    Command: renderCommand,
+    // The card's name in threads from before it was renamed.
+    Background: renderCommand,
     Read: ({ parsed, output, hideLabel, displayTime }) => (
       <ReadFileCard
         parsed={parsed}

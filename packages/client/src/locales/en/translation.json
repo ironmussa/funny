@@ -263,6 +263,8 @@
     "autoResumed": "Resumed after the runner restarted",
     "autoResumedTooltip": "The runner restarted mid-turn, so funny resumed the session automatically.",
     "waitingForResponse": "Waiting for your response...",
+    "waitingForCommand": "Waiting for the command {{name}}...",
+    "viewCommandOutput": "View output",
     "providerAuthExpired": "Your provider session expired or authentication failed. Reconnect, then retry your message.",
     "reconnectProvider": "Reconnect",
     "providerErrorWaiting": "The provider returned an error. Retry when ready.",
@@ -1123,8 +1125,8 @@
     "question": "Question",
     "thinking": "Thinking",
     "providerError": "Provider Error",
-    "background": "Background",
-    "backgroundExitCode": "exit",
+    "command": "Command",
+    "commandExitCode": "exit",
     "jobStatus": {
       "running": "running",
       "exited": "done",
@@ -1188,7 +1190,8 @@
       "left": "Still changed in the project checkout:"
     },
     "mcp": {
-      "backgroundJob": "Background job",
+      "commandLaunched": "Command launched",
+      "stopCommand": "Stop command",
       "scheduledCheck": "Scheduled check",
       "newThread": "New thread",
       "searchThreads": "Search threads",

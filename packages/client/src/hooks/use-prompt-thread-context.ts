@@ -9,7 +9,6 @@ import {
 import { useMemo } from 'react';
 
 import { useContextUsage } from '@/data/context-usage/hooks';
-import { useOpenThreadGitStatus } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectThreadMode } from '@/data/runner/hooks';
 import type { ContextUsage } from '@/lib/context-usage-types';
@@ -193,13 +192,12 @@ export function usePromptActiveThread(
   const o = threadOverride ?? EMPTY_OVERRIDE;
   const identity = useActiveThreadIdentity(o);
   const branches = useActiveThreadBranches(o);
-  // Full active thread + its working-tree status, for the prompt powerline bar.
+  // The full active thread (submit, the context ring, the factory run in the footer).
   const activeThread = useThreadSelector((t) => t);
   // SDK-reported slash commands for this thread — merged into the editor's
   // slash autocomplete alongside skills.
   const sdkSlashCommands =
     useThreadSelector((t) => t?.initInfo?.slashCommands) ?? EMPTY_SLASH_COMMANDS;
-  const activeThreadGitStatus = useOpenThreadGitStatus(threadId);
   const contextUsage = useContextUsage(threadId);
   const activeThreadContextTokens =
     o.contextUsage?.cumulativeInputTokens ?? contextUsage?.cumulativeInputTokens ?? 0;
@@ -222,7 +220,6 @@ export function usePromptActiveThread(
     ...branches,
     activeThread,
     sdkSlashCommands,
-    activeThreadGitStatus,
     activeThreadContextTokens,
     activeThreadContextBreakdown,
     activeThreadLastEffort,

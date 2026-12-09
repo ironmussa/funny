@@ -164,7 +164,6 @@ export function usePromptInputState(args: UsePromptInputStateArgs) {
     // Effective cwd: the thread's worktree, else the project directory.
     threadCwd: active.activeThreadWorktreePath || project.projectPath,
     activeThread: active.activeThread,
-    activeThreadGitStatus: active.activeThreadGitStatus,
     effectiveProject: project.effectiveProject,
     effectiveProjectId: project.resolvedProjectId,
     effectiveThreadId,

@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, mock } from 'bun:test';
+import { describe, test, expect, mock } from 'bun:test';
 
 import type { GitStatusInfo, Thread } from '@funny/shared';
 import { fireEvent, screen } from '@testing-library/react';
@@ -15,7 +15,7 @@ mock.module('react-i18next', () => ({
         'powerline.tooltipLocalBranch': 'Local branch: {{branch}}',
         'powerline.tooltipBaseBranch': 'Base branch: {{branch}}',
         'powerline.tooltipWorktree': 'Worktree branch: {{branch}}',
-        'powerline.tooltipWorktreeWithPath': 'Worktree branch: {{branch}} — {{path}}',
+        'powerline.tooltipFromBase': '(from {{branch}})',
         'powerline.tooltipSandbox': '{{project}} — running in a cloud sandbox',
       };
       return Object.entries(values ?? {}).reduce(
@@ -42,7 +42,7 @@ function mockThread(overrides: Partial<Thread> = {}): Thread {
 }
 
 describe('ThreadPowerline', () => {
-  test('worktree thread shows distinct base-branch and worktree segments', () => {
+  test('a worktree thread shows only its own branch; the base branch is not a segment', () => {
     renderWithProviders(
       <ThreadPowerline
         thread={mockThread({ mode: 'worktree', baseBranch: 'master', branch: 'funny/feat-x' })}
@@ -51,10 +51,22 @@ describe('ThreadPowerline', () => {
     );
 
     expect(screen.getByTestId('powerline-segment-project')).toBeInTheDocument();
-    expect(screen.getByTestId('powerline-segment-branch')).toHaveTextContent('master');
+    expect(screen.queryByTestId('powerline-segment-branch')).not.toBeInTheDocument();
     expect(screen.getByTestId('powerline-segment-worktree-branch')).toHaveTextContent(
       'funny/feat-x',
     );
+  });
+
+  test('a worktree with no branch yet shows its base branch', () => {
+    renderWithProviders(
+      <ThreadPowerline
+        thread={mockThread({ mode: 'worktree', baseBranch: 'master', branch: undefined })}
+        projectName="funny"
+      />,
+    );
+
+    expect(screen.getByTestId('powerline-segment-branch')).toHaveTextContent('master');
+    expect(screen.queryByTestId('powerline-segment-worktree-branch')).not.toBeInTheDocument();
   });
 
   test('collapses the base-branch segment when it equals the worktree branch', () => {
@@ -72,33 +84,6 @@ describe('ThreadPowerline', () => {
     expect(screen.queryByTestId('powerline-segment-branch')).not.toBeInTheDocument();
     expect(screen.getByTestId('powerline-segment-worktree-branch')).toHaveTextContent(dup);
     expect(screen.getByTestId('powerline-segment-project')).toHaveTextContent('backend-v2');
-  });
-
-  test('DiffStats chip fires onDiffStatsClick (opens review pane)', () => {
-    const gitStatus: GitStatusInfo = {
-      threadId: 'thread-1',
-      branchKey: 'thread-1:master',
-      state: 'dirty',
-      dirtyFileCount: 21,
-      unpushedCommitCount: 0,
-      unpulledCommitCount: 0,
-      hasRemoteBranch: false,
-      isMergedIntoBase: false,
-      linesAdded: 704,
-      linesDeleted: 115,
-    };
-    const onDiffStatsClick = vi.fn();
-    renderWithProviders(
-      <ThreadPowerline
-        thread={mockThread({ mode: 'local', baseBranch: 'master' })}
-        projectName="funny"
-        gitStatus={gitStatus}
-        onDiffStatsClick={onDiffStatsClick}
-      />,
-    );
-
-    fireEvent.click(screen.getByTestId('prompt-powerline-diffstats'));
-    expect(onDiffStatsClick).toHaveBeenCalledTimes(1);
   });
 
   test('renders the PR badge when gitStatus carries PR metadata', () => {
@@ -238,7 +223,7 @@ describe('ThreadPowerline', () => {
     expect(await screen.findAllByText(`Local branch: ${branch}`)).not.toHaveLength(0);
   });
 
-  test('worktree branch tooltip includes the full branch name', async () => {
+  test('worktree tooltip names the full branch, its base branch and its directory', async () => {
     const branch = 'goliiive-v2/argenisleon/gol-782-seclow-d4-s3-key-injection-via-typ';
     renderWithProviders(
       <ThreadPowerline
@@ -258,7 +243,7 @@ describe('ThreadPowerline', () => {
     fireEvent.mouseMove(wtBranch);
 
     expect(
-      await screen.findAllByText(`Worktree branch: ${branch} — goliiive-v2-worktree`),
+      await screen.findAllByText(`Worktree branch: ${branch} (from main) — goliiive-v2-worktree`),
     ).not.toHaveLength(0);
   });
 

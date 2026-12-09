@@ -1,5 +1,5 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
-import { Cloud, Folder, GitBranch } from 'lucide-react';
+import { Cloud, Folder, FolderGit2, GitBranch } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -26,41 +26,27 @@ export interface ThreadPowerlineProps {
   gitStatus?: GitStatusInfo;
   /** Render the DiffStats chip (default true). The sidebar shows a git-state icon instead. */
   showDiffStats?: boolean;
-  /**
-   * Segment size, forwarded to PowerlineBar (default `sm`). The prompt footer
-   * uses `md`, the height and font of the context widget beside it, so the row
-   * does not grow when that widget appears.
-   */
-  size?: PowerlineBarProps['size'];
   /** Render the PR badge (default true). The sidebar shows it on the title row instead. */
   showPRBadge?: boolean;
   /** data-testid for the PR badge (kept explicit so callers can preserve stable selectors) */
   prBadgeTestId?: string;
   /** Powerline visual style — forwarded to PowerlineBar */
   variant?: PowerlineBarProps['variant'];
-  /**
-   * When true, each segment is click-to-copy: hovering swaps its icon for a copy
-   * glyph and clicking copies the segment's value (project → full path, branch →
-   * branch name, worktree → worktree path). Off by default so segments stay
-   * passive inside clickable rows (sidebar, kanban).
-   */
-  copyable?: boolean;
   /** Show hover tooltips on the segments (default true). Off in the sidebar. */
   showTooltips?: boolean;
   /** Additional className for the outer wrapper */
   className?: string;
-  /**
-   * When set, the DiffStats chip becomes a button that fires this on click
-   * (e.g. open the review pane from the prompt footer). Omit to keep it passive.
-   */
-  onDiffStatsClick?: () => void;
   /** A list filter's query: the matching part of each segment is marked. */
   query?: string;
   'data-testid'?: string;
 }
 
 /**
- * Unified powerline bar for a thread: project → baseBranch → worktree branch + DiffStats.
+ * Unified powerline bar for a thread: project → branch + DiffStats. A local
+ * thread shows its branch with a branch icon; a worktree thread shows its own
+ * branch with a worktree icon, and names the base branch and the worktree's
+ * directory only in the tooltip (the branch is what a PR, a push and the
+ * boards name; the directory is a local detail).
  *
  * Replaces inline powerline segment construction across Sidebar, KanbanView,
  * LiveColumnsView, AllThreadsView, and ThreadPickerDialog.
@@ -72,18 +58,15 @@ export function ThreadPowerline({
   projectTooltip,
   gitStatus,
   showDiffStats = true,
-  size,
   prBadgeTestId,
   variant,
-  copyable = false,
   showTooltips = true,
   className,
-  onDiffStatsClick,
   query,
   ...props
 }: ThreadPowerlineProps) {
   const { t } = useTranslation();
-  const { isWorktree, branchName, worktreeBranchLabel, worktreePath, worktreePathShort } =
+  const { isWorktree, branchName, worktreeBranchLabel, worktreePathShort } =
     resolveBranchLabels(thread);
 
   const rawColor = projectColor || (projectName ? colorFromName(projectName) : '#52525b');
@@ -91,10 +74,9 @@ export function ThreadPowerline({
   const branchColor = darkenHex(rawColor, 0.2);
   const worktreeColor = darkenHex(rawColor, 0.3);
 
-  // For a worktree thread the base-branch segment is redundant when it holds the
-  // same value as the worktree branch (e.g. ingested threads default baseBranch to
-  // branch). Drop it so we don't render two identical segments.
-  const showBaseBranch = !isWorktree || branchName !== worktreeBranchLabel;
+  // A worktree thread shows its own branch; the base branch goes in that
+  // segment's tooltip. Only a worktree with no branch yet shows the base.
+  const showBaseBranch = !isWorktree || !worktreeBranchLabel;
   const inSandbox = runsInSandbox(thread);
 
   const segments = useMemo<PowerlineSegmentData[]>(() => {
@@ -107,7 +89,6 @@ export function ThreadPowerline({
           inSandbox,
           color: baseColor,
           iconColor: rawColor,
-          copyable,
           t,
         }),
       );
@@ -122,24 +103,21 @@ export function ThreadPowerline({
         label: branchName,
         color: projectName ? branchColor : baseColor,
         tooltip: branchTooltip,
-        copyValue: copyable ? branchName : undefined,
       });
     }
     if (isWorktree && worktreeBranchLabel) {
-      const worktreeTooltip = worktreePathShort
-        ? t('powerline.tooltipWorktreeWithPath', {
-            branch: worktreeBranchLabel,
-            path: worktreePathShort,
-          })
-        : t('powerline.tooltipWorktree', { branch: worktreeBranchLabel });
+      const worktreeTooltip = worktreeSegmentTooltip({
+        branch: worktreeBranchLabel,
+        base: branchName && branchName !== worktreeBranchLabel ? branchName : '',
+        path: worktreePathShort,
+        t,
+      });
       segs.push({
         key: 'worktree-branch',
-        icon: Folder,
+        icon: FolderGit2,
         label: worktreeBranchLabel,
         color: projectName ? worktreeColor : branchColor,
         tooltip: worktreeTooltip,
-        // Copy the full worktree path when available, else the branch label.
-        copyValue: copyable ? worktreePath || worktreeBranchLabel : undefined,
       });
     }
     return segs;
@@ -155,9 +133,7 @@ export function ThreadPowerline({
     showBaseBranch,
     worktreeBranchLabel,
     worktreeColor,
-    worktreePath,
     worktreePathShort,
-    copyable,
     t,
   ]);
 
@@ -171,17 +147,16 @@ export function ThreadPowerline({
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
       <ThreadSegments
         segments={segments}
-        size={size}
         variant={variant}
         tooltips={showTooltips}
         query={query}
         data-testid={props['data-testid']}
       />
       {diffStatus && (
-        <PowerlineDiffStats
-          gitStatus={diffStatus}
-          onClick={onDiffStatsClick}
-          label={t('review.title')}
+        <DiffStats
+          linesAdded={diffStatus.linesAdded}
+          linesDeleted={diffStatus.linesDeleted}
+          dirtyFileCount={diffStatus.dirtyFileCount}
         />
       )}
       {prStatus && (
@@ -207,7 +182,6 @@ function projectSegment(p: {
   inSandbox: boolean;
   color: string;
   iconColor: string;
-  copyable: boolean;
   t: (key: string, values?: Record<string, string>) => string;
 }): PowerlineSegmentData {
   const localLabel = p.projectTooltip || p.projectName;
@@ -218,9 +192,22 @@ function projectSegment(p: {
     color: p.color,
     iconColor: p.iconColor,
     tooltip: p.inSandbox ? p.t('powerline.tooltipSandbox', { project: p.projectName }) : localLabel,
-    // Copy the full local project path when available, else the name.
-    copyValue: p.copyable ? localLabel : undefined,
   };
+}
+
+/**
+ * The worktree segment's tooltip: its branch, the base branch it came from and
+ * the worktree's directory, each when known.
+ */
+function worktreeSegmentTooltip(p: {
+  branch: string;
+  base: string;
+  path: string;
+  t: (key: string, values?: Record<string, string>) => string;
+}): string {
+  const head = p.t('powerline.tooltipWorktree', { branch: p.branch });
+  const from = p.base ? ` ${p.t('powerline.tooltipFromBase', { branch: p.base })}` : '';
+  return p.path ? `${head}${from} — ${p.path}` : `${head}${from}`;
 }
 
 /** The git status to badge a PR for: only when the badge is wanted and the status carries a PR. */
@@ -231,7 +218,7 @@ function prBadgeStatus(
   return show && gitStatus?.prNumber ? gitStatus : undefined;
 }
 
-/** Branch, worktree-branch and worktree-path labels shown in the powerline. */
+/** Branch, worktree-branch and worktree-directory labels shown in the powerline. */
 function resolveBranchLabels(thread: Thread) {
   const isWorktree = thread.mode === 'worktree';
   const effectiveBranch = resolveThreadBranch(thread);
@@ -242,7 +229,6 @@ function resolveBranchLabels(thread: Thread) {
     isWorktree,
     branchName,
     worktreeBranchLabel: isWorktree ? (effectiveBranch ?? '') : '',
-    worktreePath,
     worktreePathShort: worktreePath
       ? worktreePath.split('/').filter(Boolean).pop() || worktreePath
       : '',
@@ -254,45 +240,13 @@ function hasVisibleDiffStats(gitStatus: GitStatusInfo | undefined): gitStatus is
   return gitStatus.linesAdded > 0 || gitStatus.linesDeleted > 0 || gitStatus.dirtyFileCount > 0;
 }
 
-/** The DiffStats chip, as a button when the powerline has a click target. */
-function PowerlineDiffStats({
-  gitStatus,
-  onClick,
-  label,
-}: {
-  gitStatus: GitStatusInfo;
-  onClick?: ThreadPowerlineProps['onDiffStatsClick'];
-  label: string;
-}) {
-  const stats = (
-    <DiffStats
-      linesAdded={gitStatus.linesAdded}
-      linesDeleted={gitStatus.linesDeleted}
-      dirtyFileCount={gitStatus.dirtyFileCount}
-    />
-  );
-  if (!onClick) return stats;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="focus-visible:ring-ring shrink-0 rounded-full transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:outline-none"
-      aria-label={label}
-      data-testid="prompt-powerline-diffstats"
-    >
-      {stats}
-    </button>
-  );
-}
-
-/** The thread's segments (project, branches), `sm` unless the caller asks otherwise. */
+/** The thread's segments (project, branch), at the size of the chips beside them. */
 function ThreadSegments({
   segments,
-  size = 'sm',
   ...rest
-}: Pick<PowerlineBarProps, 'segments' | 'size' | 'variant' | 'tooltips' | 'query'> & {
+}: Pick<PowerlineBarProps, 'segments' | 'variant' | 'tooltips' | 'query'> & {
   'data-testid'?: string;
 }) {
   if (segments.length === 0) return null;
-  return <PowerlineBar segments={segments} size={size} className="min-w-0 shrink" {...rest} />;
+  return <PowerlineBar segments={segments} size="sm" className="min-w-0 shrink" {...rest} />;
 }

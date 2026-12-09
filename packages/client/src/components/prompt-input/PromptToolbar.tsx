@@ -1,5 +1,6 @@
 import type { AgentTemplate } from '@funny/shared';
 import { Paperclip } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -33,6 +34,8 @@ export interface PromptToolbarProps {
   showBacklog: boolean;
   sendToBacklog: boolean;
   onSendToBacklogChange?: (v: boolean) => void;
+  /** The context usage ring, shown before the attach button (follow-up only). */
+  contextRing?: ReactNode;
   // Attach / dictation / send
   onAttach: () => void;
   hasDictation: boolean;
@@ -86,8 +89,9 @@ export function PromptToolbar(props: PromptToolbarProps) {
             />
           )}
         </div>
-        {/* Attachment + dictation + send — always visible, pushed right */}
+        {/* Context + attachment + dictation + send — always visible, pushed right */}
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {props.contextRing}
           <Button
             data-testid="prompt-attach"
             onClick={props.onAttach}

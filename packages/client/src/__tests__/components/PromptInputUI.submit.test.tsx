@@ -495,7 +495,7 @@ describe('PromptInputUI submit', () => {
     );
     const { onSubmit, editor } = renderUI({
       projectId: 'p1',
-      powerlineThread: buildThread({ id: 't1', runtime: 'sandbox' }),
+      activeThread: buildThread({ id: 't1', runtime: 'sandbox' }),
     });
     type(editor, 'next step');
     submit(editor);

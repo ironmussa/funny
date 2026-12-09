@@ -2793,5 +2793,10 @@
     "secretHelp": "Nunca aparece en el chat. El agente lo recibe como variable de entorno, y puede ver lo que imprimen sus comandos.",
     "decline": "Rechazar",
     "save": "Guardar de forma segura"
+  },
+  "dock": {
+    "float": "Flotar sobre el diseño",
+    "popout": "Abrir en una ventana nueva",
+    "popoutReturn": "Volver al diseño"
   }
 }

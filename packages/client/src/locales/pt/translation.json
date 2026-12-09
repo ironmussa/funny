@@ -2759,5 +2759,10 @@
     "secretHelp": "Nunca aparece no chat. O agente recebe como variável de ambiente, e pode ver o que seus comandos imprimem.",
     "decline": "Recusar",
     "save": "Salvar com segurança"
+  },
+  "dock": {
+    "float": "Flutuar sobre o layout",
+    "popout": "Abrir em uma nova janela",
+    "popoutReturn": "Voltar ao layout"
   }
 }

@@ -9,6 +9,7 @@ import {
   isBottomPanelId,
 } from './layout-ids';
 import { readStoredSize } from './layout-storage';
+import { POPOUT_URL } from './popout-dock';
 import type { BottomTabSpec } from './types';
 import type { LayoutPanelOps } from './use-layout-panel-ops';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
@@ -126,6 +127,7 @@ function togglePopoutBottomPanel(api: DockviewApi, tabId: string, initialBottomH
     // keeps the panel mounted in the parent tree so stores / WS / xterm
     // state survives unchanged.
     void api.addPopoutGroup(panel, {
+      popoutUrl: POPOUT_URL,
       position: {
         width: 720,
         height: Math.max(readStoredSize(STORAGE_KEY_BOTTOM_HEIGHT) ?? initialBottomHeight, 360),

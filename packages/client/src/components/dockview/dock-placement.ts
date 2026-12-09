@@ -53,16 +53,25 @@ export function rememberedDockPosition(
   api: PanelLookup,
   panelId: string,
 ): AddPanelPositionOptions | undefined {
+  const mate = rememberedDockMate(api, panelId);
+  return mate && { direction: 'within', referencePanel: mate.mateId, index: mate.index };
+}
+
+/**
+ * The first former group mate of `panelId` still open (passing `isUsable`),
+ * and the tab index `panelId` had there. `undefined` when there is none.
+ */
+export function rememberedDockMate(
+  api: PanelLookup,
+  panelId: string,
+  isUsable: (mateId: string) => boolean = () => true,
+): { mateId: string; index: number } | undefined {
   const placement = placements.get(api)?.get(panelId);
   if (!placement) return undefined;
   for (const mateId of placement.mates) {
     const mate = api.getPanel(mateId);
-    if (!mate) continue;
-    return {
-      direction: 'within',
-      referencePanel: mateId,
-      index: Math.min(placement.index, mate.group?.panels.length ?? 0),
-    };
+    if (!mate || !isUsable(mateId)) continue;
+    return { mateId, index: Math.min(placement.index, mate.group?.panels.length ?? 0) };
   }
   return undefined;
 }

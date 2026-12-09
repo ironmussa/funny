@@ -1,6 +1,8 @@
 import type { DockviewGroupPanel, IDockviewHeaderActionsProps } from 'dockview-react';
 import { type ReactNode, createContext, useContext, useLayoutEffect } from 'react';
 
+import { DockPopoutButton } from './DockPopoutButton';
+
 type HeaderActionsRef = { current: ReactNode };
 
 type BottomHeaderActionsContextValue = {
@@ -65,9 +67,10 @@ export function LeftHeaderActions({ group }: IDockviewHeaderActionsProps) {
   return <>{actions.left.current ?? null}</>;
 }
 
-export function RightHeaderActions({ group }: IDockviewHeaderActionsProps) {
+export function RightHeaderActions(props: IDockviewHeaderActionsProps) {
+  const { group } = props;
   const actions = useBottomHeaderActions();
-  if (!isBottomGroup(group)) return null;
+  if (!isBottomGroup(group)) return <DockPopoutButton {...props} />;
   return <>{actions.right.current ?? null}</>;
 }
 

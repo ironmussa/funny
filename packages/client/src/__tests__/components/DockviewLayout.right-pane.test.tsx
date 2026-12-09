@@ -63,6 +63,8 @@ type MockDockviewGroup = {
     /** Whether the group is shown in the grid (a hidden group keeps its place). */
     isVisible: boolean;
     setVisible: (visible: boolean) => void;
+    /** Where the group lives: always the main grid here. */
+    location: { type: 'grid' };
   };
 };
 
@@ -80,6 +82,7 @@ function createMockGroup(api: { panels: MockDockviewPanel[] }, width = 400): Moc
       setVisible: (visible) => {
         group.api.isVisible = visible;
       },
+      location: { type: 'grid' },
     },
   };
   return group;

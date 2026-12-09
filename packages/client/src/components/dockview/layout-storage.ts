@@ -57,6 +57,20 @@ export function withLeftCollapsingFully(layout: SerializedDockview): SerializedD
   return { ...layout, edgeGroups: { ...layout.edgeGroups, left: { ...left, collapsedSize: 0 } } };
 }
 
+/**
+ * A saved layout without its popout groups. A popout window can only open from
+ * a user gesture: reopened on load the browser blocks it, and the restore
+ * fails. The docks in it come back in the main window, by their open flags.
+ */
+export function withoutPopouts(layout: SerializedDockview): SerializedDockview {
+  if (!layout.popoutGroups?.length) return layout;
+  const { popoutGroups: _dropped, ...rest } = layout;
+  return rest;
+}
+
+/** Edge group positions dockview may hold; `clear()` and panel closes keep them. */
+const EDGE_POSITIONS = ['left', 'right', 'top', 'bottom'] as const;
+
 export function writeStoredLayout(key: string, layout: SerializedDockview) {
   try {
     localStorage.setItem(key, JSON.stringify(layout));
@@ -88,7 +102,7 @@ export function restoreStoredLayout(
   const storedLayout = readStoredLayout(storageKey);
   if (!storedLayout) return false;
   try {
-    api.fromJSON(withLeftCollapsingFully(storedLayout));
+    api.fromJSON(withLeftCollapsingFully(withoutPopouts(storedLayout)));
     if (reconcile(api)) return true;
   } catch {
     /* fromJSON may have left the dockview in a partial state — wiped below */
@@ -97,6 +111,11 @@ export function restoreStoredLayout(
   for (const p of [...api.panels]) {
     beforeClose?.(p.id);
     p.api.close();
+  }
+  // The caller builds the default layout next, which adds the edge groups
+  // again: one a partial restore left behind would make dockview throw.
+  for (const position of EDGE_POSITIONS) {
+    if (api.getEdgeGroup(position)) api.removeEdgeGroup(position);
   }
   return false;
 }

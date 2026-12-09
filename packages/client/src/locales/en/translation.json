@@ -2800,5 +2800,10 @@
     "secretHelp": "It never appears in the chat. The agent gets it as an environment variable, and can see what its commands print.",
     "decline": "Decline",
     "save": "Save securely"
+  },
+  "dock": {
+    "float": "Float above the layout",
+    "popout": "Open in a new window",
+    "popoutReturn": "Back to the layout"
   }
 }

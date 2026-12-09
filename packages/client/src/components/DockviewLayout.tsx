@@ -251,6 +251,8 @@ export function DockviewLayout({
           onReady={onReady}
           theme={theme}
           singleTabMode="default"
+          // A floating dock (`popout-dock.ts`) cannot be dragged off the layout.
+          floatingGroupBounds="boundedWithinViewport"
           className="h-full w-full"
         />
       </BottomHeaderActionsProvider>

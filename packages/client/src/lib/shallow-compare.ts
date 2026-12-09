@@ -4,7 +4,7 @@ import type { Thread } from '@funny/shared';
  * Thread fields that affect sidebar/list rendering.
  *
  * When comparing thread objects to decide whether to re-render, only these
- * fields matter. Fields like `cost`, `sessionId`, `stage`, `initTools`,
+ * fields matter. Fields like `cost`, `sessionId`, `initTools`,
  * `contextUsage`, etc. change frequently via WebSocket but don't affect the
  * sidebar display.
  */
@@ -20,6 +20,8 @@ const THREAD_VISUAL_KEYS: readonly (keyof Thread)[] = [
   'createdAt',
   'completedAt',
   'archived',
+  // The backlog badge and the ⋮ menu's "Move to Done" read it.
+  'stage',
   'provider',
   'lastAssistantMessage',
   'agentTemplateId',

@@ -147,7 +147,9 @@ export function PanelRow({
       ) : (
         <div className="min-w-0 flex-1">{body}</div>
       )}
-      <div className="flex shrink-0 items-center gap-0.5">{actions}</div>
+      {/* The buttons (24px) overhang the title line (20px), so a row with
+          buttons is as tall as one without. */}
+      <div className="-my-0.5 flex shrink-0 items-center gap-0.5">{actions}</div>
     </div>
   );
 }

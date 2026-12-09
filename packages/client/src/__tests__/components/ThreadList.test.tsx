@@ -177,6 +177,51 @@ describe('ThreadList', () => {
     expect(screen.queryByTestId('thread-item-idle-1')).not.toBeInTheDocument();
   });
 
+  test('the done list shows only done threads, most recently moved first', () => {
+    useThreadStore.setState(
+      withThreadIndex({
+        ...seedThreads({
+          p1: [
+            makeThread('active-1', { status: 'completed' }),
+            makeThread('done-old', {
+              status: 'completed',
+              stage: 'done',
+              updatedAt: '2026-01-03T00:00:00.000Z',
+            }),
+            makeThread('done-new', {
+              status: 'completed',
+              stage: 'done',
+              updatedAt: '2026-01-05T00:00:00.000Z',
+            }),
+            makeThread('done-archived', { status: 'completed', stage: 'done', archived: true }),
+          ],
+        }),
+        scratchThreadIds: [],
+      }),
+    );
+
+    renderWithProviders(<ThreadList {...noopHandlers} variant="done" />);
+
+    expect(screen.getByTestId('sidebar-recent-done-toggle')).toHaveTextContent('Recently done');
+    expect(getVisibleThreadRows().map((el) => el.dataset.testid)).toEqual([
+      'thread-item-done-new',
+      'thread-item-done-old',
+    ]);
+  });
+
+  test('the done list renders nothing without done threads', () => {
+    useThreadStore.setState(
+      withThreadIndex({
+        ...seedThreads({ p1: [makeThread('active-1', { status: 'completed' })] }),
+        scratchThreadIds: [],
+      }),
+    );
+
+    const { container } = renderWithProviders(<ThreadList {...noopHandlers} variant="done" />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+
   test('prioritizes running threads and caps the list at ten items', () => {
     const completed = Array.from({ length: 11 }, (_, i) =>
       makeThread(`done-${i}`, {

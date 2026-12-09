@@ -36,6 +36,8 @@
     "noThreads": "No hay hilos aún",
     "viewAll": "Ver todos",
     "archive": "Archivar",
+    "moveToDone": "Mover a Listo",
+    "recentlyDone": "Terminados recientemente",
     "pin": "Fijar",
     "unpin": "Desfijar",
     "threadPinned": "Hilo fijado",

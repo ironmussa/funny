@@ -1,7 +1,8 @@
-import { describe, expect, test, vi, mock } from 'bun:test';
+import { describe, expect, test, vi, mock, spyOn } from 'bun:test';
 
 import type { GitStatusInfo, Thread } from '@funny/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { okAsync } from 'neverthrow';
 
 import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
@@ -10,6 +11,7 @@ import { activeFactoryRunsQuery } from '@/data/factory/queries';
 import { buildFactoryRun } from '@/data/factory/testing';
 import { getDataLayer } from '@/data/runtime';
 import { buildThread } from '@/data/threads/testing';
+import { api } from '@/lib/api';
 import type { FactoryRun } from '@/lib/api/factory';
 import { useBrowserLiveThreadsStore } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
@@ -151,6 +153,43 @@ describe('ThreadItem', () => {
 
     expect(threadButton).not.toContainElement(pinButton);
     expect(container.querySelector('button button')).not.toBeInTheDocument();
+  });
+
+  test('the menu offers Move to Done, which moves the thread to the done stage', async () => {
+    const updateStage = spyOn(api, 'updateThreadStage').mockReturnValue(
+      okAsync(makeThread({ status: 'completed', stage: 'done' })),
+    );
+    try {
+      renderWithProviders(
+        <ThreadItem
+          thread={makeThread({ status: 'completed', stage: 'in_progress' })}
+          projectPath=""
+          isSelected={false}
+          onSelect={vi.fn()}
+          onArchive={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByTestId('thread-item-more-scratch-1'));
+      fireEvent.click(await screen.findByTestId('thread-move-to-done-scratch-1'));
+      await waitFor(() => expect(updateStage).toHaveBeenCalledWith('scratch-1', 'done'));
+    } finally {
+      updateStage.mockRestore();
+    }
+  });
+
+  test('a thread already done is not offered Move to Done', async () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ status: 'completed', stage: 'done' })}
+        projectPath=""
+        isSelected={false}
+        onSelect={vi.fn()}
+        onArchive={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('thread-item-more-scratch-1'));
+    expect(await screen.findByText('sidebar.archive')).toBeInTheDocument();
+    expect(screen.queryByTestId('thread-move-to-done-scratch-1')).not.toBeInTheDocument();
   });
 
   test('the more-actions menu is reachable by keyboard and labelled', () => {

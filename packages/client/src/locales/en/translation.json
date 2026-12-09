@@ -36,6 +36,8 @@
     "noThreads": "No threads yet",
     "viewAll": "View all",
     "archive": "Archive",
+    "moveToDone": "Move to Done",
+    "recentlyDone": "Recently done",
     "pin": "Pin",
     "unpin": "Unpin",
     "threadPinned": "Thread pinned",

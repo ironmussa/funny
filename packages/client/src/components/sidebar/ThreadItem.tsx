@@ -1,5 +1,14 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
-import { Archive, Trash2, MoreVertical, Pencil, GitFork, GitBranch, Factory } from 'lucide-react';
+import {
+  Archive,
+  CircleCheck,
+  Trash2,
+  MoreVertical,
+  Pencil,
+  GitFork,
+  GitBranch,
+  Factory,
+} from 'lucide-react';
 import { useState, memo, useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,6 +26,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { controlFactoryRun } from '@/data/factory/actions';
+import { moveThreadStage } from '@/data/threads/actions';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import {
   threadActivityShortLabel,
@@ -189,6 +199,22 @@ function ThreadItemActions({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="bottom">
+          {/* Same gate as Archive: the lister offers it only to who may change the thread. */}
+          {onArchive && !isBusy && thread.stage !== 'done' && (
+            <>
+              <DropdownMenuItem
+                data-testid={`thread-move-to-done-${thread.id}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void moveThreadStage(thread.id, 'done');
+                }}
+              >
+                <CircleCheck className="icon-sm" />
+                {t('sidebar.moveToDone', 'Move to Done')}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <ThreadOpenMenuItems thread={thread} />
           {canConvertToWorktree(thread) && !isBusy && (
             <>

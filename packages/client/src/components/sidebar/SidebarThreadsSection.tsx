@@ -22,7 +22,8 @@ interface Props {
 
 /**
  * The "Activity" pane of the thread list: the most recent threads of the
- * projects in scope, in its own scroll area filling the sidebar.
+ * projects in scope, then the ones recently moved to done, in its own scroll
+ * area filling the sidebar.
  */
 export function SidebarThreadsSection({
   scrollRef,
@@ -61,6 +62,12 @@ export function SidebarThreadsSection({
           viewportProps={{ className: 'px-2 pb-2' }}
         >
           <ThreadList
+            onRenameThread={onRenameThread}
+            onArchiveThread={onArchiveThread}
+            onDeleteThread={onDeleteThread}
+          />
+          <ThreadList
+            variant="done"
             onRenameThread={onRenameThread}
             onArchiveThread={onArchiveThread}
             onDeleteThread={onDeleteThread}

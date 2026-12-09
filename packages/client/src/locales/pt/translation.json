@@ -36,6 +36,8 @@
     "noThreads": "Nenhuma thread ainda",
     "viewAll": "Ver todos",
     "archive": "Arquivar",
+    "moveToDone": "Mover para Concluído",
+    "recentlyDone": "Concluídos recentemente",
     "pin": "Fixar",
     "unpin": "Desafixar",
     "threadPinned": "Thread fixada",

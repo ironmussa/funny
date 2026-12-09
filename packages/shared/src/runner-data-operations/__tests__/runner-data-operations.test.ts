@@ -17,11 +17,11 @@ import { DATA_OPERATION_SAMPLES, SAMPLE_PRINCIPAL_USER_ID } from './samples.js';
  * request passes the entry's own input check.
  */
 describe('runner data operation catalog', () => {
-  test('declares the 83 operations of the samples, each once', () => {
+  test('declares the 84 operations of the samples, each once', () => {
     const names: string[] = DATA_OPERATIONS.map((operation) => operation.name);
-    expect(names).toHaveLength(83);
-    expect(new Set(names).size).toBe(83);
-    expect(new Set(DATA_OPERATIONS.map((operation) => operation.kind)).size).toBe(83);
+    expect(names).toHaveLength(84);
+    expect(new Set(names).size).toBe(84);
+    expect(new Set(DATA_OPERATIONS.map((operation) => operation.kind)).size).toBe(84);
     expect([...names].sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
   });
 

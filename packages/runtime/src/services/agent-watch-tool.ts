@@ -41,6 +41,8 @@ import { THREAD_TOOL_INSTRUCTIONS, threadToolDefinitions } from './agent-thread-
 import { createOrReschedule } from './agent-watcher-manager.js';
 import { WORKTREE_TOOL_INSTRUCTIONS, worktreeToolDefinition } from './agent-worktree-tool.js';
 import { CHECK_INSTRUCTIONS, checkToolDefinition } from './checks/check-tool.js';
+import { sendRemoteData } from './remote-data-channel.js';
+import type { RemoteDataRequest } from './remote-thread-data-client.js';
 import { isScratchThread } from './thread-context.js';
 import { getThread } from './thread-manager.js';
 import { createAndStartThread } from './thread-service/create.js';
@@ -91,6 +93,70 @@ export interface SpawnThreadArgs {
   prompt: string;
   mode?: 'local' | 'worktree';
   model?: 'haiku' | 'sonnet' | 'opus';
+  /** Another project of the owner (id or name); absent: the parent's project. */
+  project?: string;
+}
+
+/** The server's answer to `data:spawn_thread`. */
+const spawnThreadAnswer = z.union([
+  z.object({ error: z.string(), message: z.string() }),
+  z.object({
+    threadId: z.string().min(1),
+    projectId: z.string(),
+    projectName: z.string(),
+    mode: z.enum(['local', 'worktree']),
+  }),
+]);
+
+type SpawnThreadResult =
+  | { ok: true; childId: string; mode: 'local' | 'worktree'; projectName?: string }
+  | { ok: false; error: string };
+
+/**
+ * `funny_spawn_thread` with `project`: the server decides everything from the
+ * stored rows (owner, the owner's role on the project, which runner serves it)
+ * and starts the thread there (`server/services/agent-spawn-thread.ts`). The
+ * parent is this thread, from the grant; the model only names the project.
+ */
+export async function spawnThreadInOtherProject(
+  parentThreadId: string,
+  args: SpawnThreadArgs & { project: string },
+  request: RemoteDataRequest = sendRemoteData,
+): Promise<SpawnThreadResult> {
+  let raw: unknown;
+  try {
+    raw = await request('data:spawn_thread', {
+      threadId: parentThreadId,
+      project: args.project,
+      title: args.title,
+      prompt: args.prompt,
+      mode: args.mode ?? 'local',
+      model: args.model ?? '',
+    });
+  } catch (error) {
+    log.warn('funny_spawn_thread (other project) failed', {
+      namespace: 'agent',
+      parentThreadId,
+      error: String(error),
+    });
+    return { ok: false, error: 'the server could not be reached' };
+  }
+  const answer = spawnThreadAnswer.safeParse(raw);
+  if (!answer.success) return { ok: false, error: 'the server sent an unexpected answer' };
+  const response = answer.data;
+  if ('error' in response) return { ok: false, error: response.message };
+  log.info('funny_spawn_thread created a thread in another project', {
+    namespace: 'agent',
+    parentThreadId,
+    childThreadId: response.threadId,
+    projectId: response.projectId,
+  });
+  return {
+    ok: true,
+    childId: response.threadId,
+    mode: response.mode,
+    projectName: response.projectName,
+  };
 }
 
 /**
@@ -156,6 +222,77 @@ export async function spawnThreadForAgent(
     mode,
   });
   return { ok: true, childId: result.value.id, mode };
+}
+
+/** `funny_spawn_thread`, bound to one spawn's thread/user (from the grant, never the model). */
+function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolDefinition {
+  return {
+    name: 'funny_spawn_thread',
+    description:
+      'Create and START a new, independent thread to handle a subtask. The ' +
+      'new thread runs in parallel with its own agent, conversation, and ' +
+      '(in worktree mode) its own git branch — use it to fan a big task out ' +
+      'into separate threads instead of doing everything in this one. The ' +
+      'child starts in the SAME project as you unless you pass `project` ' +
+      "(another of your owner's projects, by id or name), and begins working " +
+      'on `prompt` immediately. Returns the new thread id.',
+    schema: {
+      title: z
+        .string()
+        .describe('Short, descriptive title for the new thread (shown in the sidebar).'),
+      prompt: z
+        .string()
+        .describe('The initial prompt / full instructions the new thread should work on.'),
+      mode: z
+        .enum(['local', 'worktree'])
+        .optional()
+        .describe(
+          "local (default) runs the child on the parent's CURRENT branch — " +
+            'do not create a new branch unless the user explicitly asks. ' +
+            'worktree gives the child its own isolated git branch; only use ' +
+            'it when the user requests isolation. Forced to local for scratch threads.',
+        ),
+      model: z
+        .enum(['haiku', 'sonnet', 'opus'])
+        .optional()
+        .describe('Model for the new thread (defaults to the project default).'),
+      project: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "Start the thread in another of your owner's projects: its id or exact " +
+            'name. Omit it to stay in this project. A wrong name answers with the ' +
+            'list of projects.',
+        ),
+    },
+    run: async (args) => {
+      // parentThreadId + userId come from the closure, never the model.
+      const result =
+        args.project !== undefined
+          ? await spawnThreadInOtherProject(threadId, { ...args, project: args.project })
+          : await spawnThreadForAgent(threadId, userId, args);
+      if (!result.ok) {
+        return {
+          content: [{ type: 'text' as const, text: `Could not spawn a thread: ${result.error}` }],
+          isError: true,
+        };
+      }
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text:
+              `Spawned thread "${args.title}" (id ${result.childId}) in ${result.mode} mode` +
+              ('projectName' in result && result.projectName
+                ? ` in project "${result.projectName}". `
+                : '. ') +
+              `It's running independently now — you don't need to wait for it.`,
+          },
+        ],
+      };
+    },
+  };
 }
 
 /**
@@ -341,57 +478,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
         };
       },
     },
-    {
-      name: 'funny_spawn_thread',
-      description:
-        'Create and START a new, independent thread to handle a subtask. The ' +
-        'new thread runs in parallel with its own agent, conversation, and ' +
-        '(in worktree mode) its own git branch — use it to fan a big task out ' +
-        'into separate threads instead of doing everything in this one. The ' +
-        'child starts in the SAME project as you and begins working on ' +
-        '`prompt` immediately. Returns the new thread id.',
-      schema: {
-        title: z
-          .string()
-          .describe('Short, descriptive title for the new thread (shown in the sidebar).'),
-        prompt: z
-          .string()
-          .describe('The initial prompt / full instructions the new thread should work on.'),
-        mode: z
-          .enum(['local', 'worktree'])
-          .optional()
-          .describe(
-            "local (default) runs the child on the parent's CURRENT branch — " +
-              'do not create a new branch unless the user explicitly asks. ' +
-              'worktree gives the child its own isolated git branch; only use ' +
-              'it when the user requests isolation. Forced to local for scratch threads.',
-          ),
-        model: z
-          .enum(['haiku', 'sonnet', 'opus'])
-          .optional()
-          .describe('Model for the new thread (defaults to the project default).'),
-      },
-      run: async (args) => {
-        // parentThreadId + userId come from the closure, never the model.
-        const result = await spawnThreadForAgent(threadId, userId, args);
-        if (!result.ok) {
-          return {
-            content: [{ type: 'text' as const, text: `Could not spawn a thread: ${result.error}` }],
-            isError: true,
-          };
-        }
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text:
-                `Spawned thread "${args.title}" (id ${result.childId}) in ${result.mode} mode. ` +
-                `It's running independently now — you don't need to wait for it.`,
-            },
-          ],
-        };
-      },
-    },
+    spawnThreadToolDefinition(threadId, userId),
     ...threadToolDefinitions(ctx),
     ...(ctx.secretRequests === false ? [] : [secretToolDefinition(ctx)]),
     worktreeToolDefinition(ctx),

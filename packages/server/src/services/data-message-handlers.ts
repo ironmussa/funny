@@ -34,6 +34,7 @@ import type { DataOperationHandler, DataOperationHandlers } from './data-message
 import { ARTIFACT_DATA_HANDLERS } from './data-message-handlers-artifacts.js';
 import { AUTOMATION_DATA_HANDLERS } from './data-message-handlers-automations.js';
 import { SECRET_REQUEST_DATA_HANDLERS } from './data-message-handlers-secret-requests.js';
+import { SPAWN_THREAD_DATA_HANDLERS } from './data-message-handlers-spawn-thread.js';
 import { WATCHER_JOB_DATA_HANDLERS } from './data-message-handlers-watchers-jobs.js';
 import { forgetThreadOwnership } from './data-ownership.js';
 import {
@@ -790,6 +791,7 @@ const DATA_MESSAGE_HANDLERS = {
       ? { type, id: sent.value.id, state: sent.value.state, toThreadId: sent.value.toThreadId }
       : { type, error: sent.error.kind, message: sent.error.message };
   },
+  ...SPAWN_THREAD_DATA_HANDLERS,
   ...AUTOMATION_DATA_HANDLERS,
   ...SECRET_REQUEST_DATA_HANDLERS,
   ...ARTIFACT_DATA_HANDLERS,

@@ -14,7 +14,7 @@ mock.module('../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
 
-import { spawnThreadForAgent } from '../../services/agent-watch-tool.js';
+import { spawnThreadForAgent, spawnThreadInOtherProject } from '../../services/agent-watch-tool.js';
 
 beforeEach(() => {
   getThread.mockReset();
@@ -110,5 +110,75 @@ describe('spawnThreadForAgent — failure paths', () => {
     const result = await spawnThreadForAgent('thread-1', 'user-1', { title: 'T', prompt: 'p' });
 
     expect(result).toEqual({ ok: false, error: 'boom' });
+  });
+});
+
+describe('spawnThreadInOtherProject', () => {
+  test('asks the server with the parent from the grant and never creates on the runner', async () => {
+    const calls: Array<[string, unknown]> = [];
+    const request = async (type: string, payload: unknown) => {
+      calls.push([type, payload]);
+      return {
+        type: 'data:spawn_thread_response',
+        threadId: 'child-9',
+        projectId: 'p2',
+        projectName: 'goliiive',
+        mode: 'worktree',
+      };
+    };
+
+    const result = await spawnThreadInOtherProject(
+      'thread-1',
+      { title: 'T', prompt: 'p', project: 'goliiive', mode: 'worktree' },
+      request as never,
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      childId: 'child-9',
+      mode: 'worktree',
+      projectName: 'goliiive',
+    });
+    expect(calls).toEqual([
+      [
+        'data:spawn_thread',
+        {
+          threadId: 'thread-1',
+          project: 'goliiive',
+          title: 'T',
+          prompt: 'p',
+          mode: 'worktree',
+          model: '',
+        },
+      ],
+    ]);
+    expect(createAndStartThread).not.toHaveBeenCalled();
+    expect(getThread).not.toHaveBeenCalled();
+  });
+
+  test("returns the server's refusal as the error", async () => {
+    const request = async () => ({
+      type: 'data:spawn_thread_response',
+      error: 'not-found',
+      message: 'No project "x".',
+    });
+    const result = await spawnThreadInOtherProject(
+      'thread-1',
+      { title: 'T', prompt: 'p', project: 'x' },
+      request as never,
+    );
+    expect(result).toEqual({ ok: false, error: 'No project "x".' });
+  });
+
+  test('a channel failure is an error, not a throw', async () => {
+    const request = async () => {
+      throw new Error('down');
+    };
+    const result = await spawnThreadInOtherProject(
+      'thread-1',
+      { title: 'T', prompt: 'p', project: 'x' },
+      request as never,
+    );
+    expect(result.ok).toBe(false);
   });
 });

@@ -230,6 +230,11 @@ message CreateFormArtifact { string thread_id = 1; string markdown = 2; optional
 // The answers of an artifact of the thread's owner: the questionnaire's
 // Markdown per link, answers quoted.
 message GetArtifactAnswers { string thread_id = 1; string artifact_id = 2; }
+// agent-spawn-thread: an agent starts a thread in ANOTHER project of its
+// thread's owner. The owner and the parent come from the thread's row; `project`
+// is a project id or name, resolved on the server, which starts the thread on
+// the runner that serves that project. `mode` is `local` or `worktree`.
+message SpawnThread { string thread_id = 1; string project = 2; string title = 3; string prompt = 4; string mode = 5; string model = 6; }
 // fork: the server copies the messages and tool calls of `source_thread_id`
 // into `thread_id` (the fork), through the turn of the user message
 // `message_id`, or through that message alone with `exclude_response`. Both
@@ -347,6 +352,7 @@ message OperationsRequest {
     SecretFilesTake secret_files_take = 103;
     CreateFormArtifact create_form_artifact = 104;
     GetArtifactAnswers get_artifact_answers = 105;
+    SpawnThread spawn_thread = 106;
   }
 }
 

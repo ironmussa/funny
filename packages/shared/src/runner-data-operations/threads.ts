@@ -263,6 +263,49 @@ export const THREAD_OPERATIONS = [
       chainDepth: value.chainDepth,
     }),
   }),
+  // An agent starts a thread in ANOTHER project of its owner
+  // (agent-spawn-thread). The service takes the owner from the thread's row,
+  // resolves `project` (id or name) among the owner's projects and starts the
+  // thread on the runner that serves it; a refusal is an answer the agent reads.
+  // Never from a sandbox: what runs there is readable and steerable by others.
+  defineDataOperation({
+    name: 'data:spawn_thread',
+    kind: 'spawnThread',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    input: z.object({
+      threadId: id,
+      project: text,
+      title: text,
+      prompt: text,
+      mode: text,
+      model: text,
+    }),
+    output:
+      returns<
+        AgentToolAnswer<
+          'data:spawn_thread_response',
+          { threadId: string; projectId: string; projectName: string; mode: string }
+        >
+      >(),
+    toWire: (input) => ({
+      threadId: input.threadId,
+      project: input.project,
+      title: input.title,
+      prompt: input.prompt,
+      mode: input.mode,
+      model: input.model,
+    }),
+    fromWire: (value) => ({
+      threadId: value.threadId,
+      project: value.project,
+      title: value.title,
+      prompt: value.prompt,
+      mode: value.mode,
+      model: value.model,
+    }),
+  }),
   // fork: the server copies the source thread's messages into the fork
   // (`threadId`) itself, instead of the runner reading them and writing them
   // back one row at a time. The service checks that the source has the fork's

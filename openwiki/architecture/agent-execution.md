@@ -82,6 +82,16 @@ openspec `thread-to-thread-messages`. An agent asks another thread of the same o
 - **On the runner.** `sendMessage` saves it with `author = thread:<id>` (read by `threadOfAuthor`, the client's chip), prefixes what the agent reads with a line saying it is another agent's request (`threadMessagePreamble`), queues it while the agent runs (the queue row's `thread_message` keeps the sender), never runs it as a shell escape or slash command and never lets it answer a pending question. The turn it starts carries its chain depth (`thread-message-chain.ts`, in memory).
 - **Activity.** One `thread.message` server activity per message, kept running across a server restart while it waits on the owner (`survivesRestart`), ended when it is delivered, discarded or fails.
 
+## Threads in another project (`funny_spawn_thread` with `project`)
+
+`funny_spawn_thread` starts a child thread in the parent's project on the runner itself (`spawnThreadForAgent`, `runtime/services/agent-watch-tool.ts`). With `project` (an id or a name) it asks the server instead, over `data:spawn_thread` (`sandbox: 'never'`), and `server/services/agent-spawn-thread.ts` decides everything from the stored rows:
+
+- The actor is the parent thread's owner as stored, and the asking runner must be that owner's.
+- Refused from a sandbox, a read-only thread, a thread shared for steering (a sharee must not reach the owner's other projects), or a thread the factory, an automation or another agent spawn started (no fan-out chains).
+- At most `SPAWN_THREAD_MAX_PER_HOUR` (20) such threads per owner in an hour, counted from the stored `agent-spawn` threads whose parent is in another project.
+- The project is looked up among the owner's own and member projects (by id, else by exact name, case-insensitive; an unknown or ambiguous name answers with the candidates). The owner needs `steer` on it, and the asking runner must be in its scope (`canRunnerAccessProject`): a dedicated runner does not start work in a project it does not serve.
+- The thread is created through `startThreadOnRunner` (`source: 'agent-spawn'`, `parentThreadId`) on the owner's runner for that project, and audited as `agent.thread_spawned`.
+
 ## Secrets the agent asks for (`funny_request_secret`)
 
 Openspec `agent-secret-requests` (change `agent-secret-access`). Two additions to project secrets:

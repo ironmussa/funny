@@ -302,9 +302,13 @@ export function LiveColumnsView() {
           <GridColumnInsertDropTarget insertIndex={0} isDragging={isDragging} />
           <GridScopeEmpty visibleColumnCount={visibleColumns.length} />
           {visibleColumns.flatMap(({ colId, c }) => [
+            // A column scrolled out of view skips style, layout and paint
+            // (content-visibility) but stays mounted, so its scroll position,
+            // composer and terminal state survive. The grid measured ~20k
+            // elements with several columns open, most of them off screen.
             <div
               key={colId}
-              className="divide-border flex h-full min-w-[min(650px,100%)] flex-1 flex-col divide-y"
+              className="divide-border flex h-full min-w-[min(650px,100%)] flex-1 flex-col divide-y [contain-intrinsic-size:auto_650px] [content-visibility:auto]"
               data-testid={`grid-col-${c}`}
             >
               {Array.from({ length: gridRows }, (_, r) => {

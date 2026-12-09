@@ -23,6 +23,7 @@ import { TestDetailTabs } from '@/components/test-runner/TestDetailTabs';
 import { LoadingState } from '@/components/ui/loading-state';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
+import { createFrameDecoder, decodeJpegBase64 } from '@/lib/browser-frame-decoder';
 import { cn } from '@/lib/utils';
 import { useTestStore } from '@/stores/test-store';
 
@@ -102,6 +103,12 @@ function drawFrameOnCanvas(
   img.src = `data:image/jpeg;base64,${frameData}`;
 }
 
+function viewingHistoricalAction(): boolean {
+  const store = useTestStore.getState();
+  const idx = store.hoveredActionIndex >= 0 ? store.hoveredActionIndex : store.selectedActionIndex;
+  return idx >= 0;
+}
+
 /** Draws live frames on the canvas, or the frame of the hovered/selected action. */
 function useBrowserCanvasFrames(
   activeIndex: number,
@@ -118,27 +125,29 @@ function useBrowserCanvasFrames(
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    // One frame decodes at a time and only the newest waits (see the module).
+    const decoder = createFrameDecoder({
+      decode: decodeJpegBase64,
+      draw: (bitmap) => {
+        // A hover may have started while the frame decoded: the historical frame wins.
+        if (viewingHistoricalAction()) return;
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        ctx.drawImage(bitmap, 0, 0);
+        useTestStore.getState().setStreaming(true);
+      },
+    });
     const handleFrame = () => {
       // Skip live frame rendering when viewing a historical action
-      const store = useTestStore.getState();
-      const idx =
-        store.hoveredActionIndex >= 0 ? store.hoveredActionIndex : store.selectedActionIndex;
-      if (idx >= 0) return;
-
-      if (!latestFrameData) return;
-
-      const img = new Image();
-      img.onload = () => {
-        canvas.width = img.width;
-        canvas.height = img.height;
-        ctx.drawImage(img, 0, 0);
-        store.setStreaming(true);
-      };
-      img.src = `data:image/jpeg;base64,${latestFrameData}`;
+      if (viewingHistoricalAction() || !latestFrameData) return;
+      decoder.push(latestFrameData);
     };
 
     window.addEventListener('test:frame', handleFrame);
-    return () => window.removeEventListener('test:frame', handleFrame);
+    return () => {
+      window.removeEventListener('test:frame', handleFrame);
+      decoder.dispose();
+    };
   }, []);
 
   // When hovering/selecting an action, show the historical frame + highlight

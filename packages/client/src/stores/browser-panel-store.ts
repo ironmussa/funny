@@ -10,6 +10,7 @@
  *     last sent something; project is now derived from the project header
  *     where the panel was opened, so no defaultProjectId here)
  *   - `sentHistory` — last N sent threads (id / title / project / sentAt)
+ *   - `streamQuality` — how the runner sizes the panel's frames (auto / high / saver)
  *
  * Runtime log level override (DevTools console):
  *   __funnyLog.setNamespaceLevel('browser-panel', 'debug')
@@ -20,6 +21,7 @@
 import {
   threadBrowserSessionId,
   type BrowserSessionController,
+  type BrowserStreamQuality,
   type WSBrowserSessionDialogData,
 } from '@funny/shared';
 import type { AnnotationDomInfo } from '@funny/shared/dom/extract';
@@ -124,6 +126,8 @@ interface BrowserPanelState {
   defaultModel: string;
   /** Persisted ring buffer of recent sends. */
   sentHistory: SentHistoryEntry[];
+  /** How the runner sizes the panel's frames. Persisted to localStorage. */
+  streamQuality: BrowserStreamQuality;
 
   /**
    * Runner-managed browser session (CDP-streamed Chromium). Replaces the V1
@@ -210,6 +214,8 @@ interface BrowserPanelState {
   setAudioMuted: (muted: boolean) => Promise<void>;
   /** Resize the session's page viewport (e.g. to a phone size and back). */
   resizeViewport: (width: number, height: number) => Promise<void>;
+  /** Choose the frame quality; the canvas sends it to the runner with the panel's size. */
+  setStreamQuality: (quality: BrowserStreamQuality) => void;
   /** Take the session over from the agent (or hand it back with `false`). */
   setUserControl: (userControls: boolean) => Promise<void>;
   /** Answer the pending dialog from the panel. */
@@ -225,6 +231,7 @@ interface BrowserPanelState {
 const WIDTH_KEY = 'browser_panel_width';
 const DEFAULTS_KEY = 'browser_panel_defaults';
 const HISTORY_KEY = 'browser_panel_history';
+const STREAM_QUALITY_KEY = 'browser_panel_stream_quality';
 const DEFAULT_WIDTH = 480;
 const MIN_WIDTH = 320;
 const HISTORY_MAX = 20;
@@ -240,6 +247,19 @@ function readInitialWidth(): number {
     /* localStorage unavailable */
   }
   return DEFAULT_WIDTH;
+}
+
+const STREAM_QUALITIES: readonly BrowserStreamQuality[] = ['auto', 'high', 'saver'];
+
+function readStreamQuality(): BrowserStreamQuality {
+  try {
+    const raw = localStorage.getItem(STREAM_QUALITY_KEY);
+    const known = STREAM_QUALITIES.find((q) => q === raw);
+    if (known) return known;
+  } catch {
+    /* localStorage unavailable */
+  }
+  return 'auto';
 }
 
 /** True for a string value. */
@@ -800,6 +820,19 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       });
     },
 
+    setStreamQuality: (quality) => {
+      try {
+        localStorage.setItem(STREAM_QUALITY_KEY, quality);
+      } catch {
+        /* localStorage unavailable */
+      }
+      set({ streamQuality: quality });
+      metric('browser_panel.stream_quality_changed', 1, {
+        type: 'sum',
+        attributes: { quality },
+      });
+    },
+
     resizeViewport: async (width, height) => {
       const { sessionId } = get();
       if (!sessionId) return;
@@ -884,6 +917,7 @@ export const useBrowserPanelStore = create<BrowserPanelState>((set, get) => ({
   browserPanelWidth: readInitialWidth(),
   defaultModel: initialDefaults.defaultModel,
   sentHistory: readHistory(),
+  streamQuality: readStreamQuality(),
 
   ...panelActions(set, get),
   ...sessionLifecycleActions(set, get),

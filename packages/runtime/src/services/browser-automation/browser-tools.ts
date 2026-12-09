@@ -26,6 +26,7 @@ import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
 import { USER_CONTROL_GRACE_MS } from '../browser-session/control.js';
+import { applyScreencast } from '../browser-session/stream-settings.js';
 import type { ViewportRecorder } from './recorder.js';
 import type { RefCheck } from './snapshot-refs.js';
 
@@ -903,6 +904,8 @@ export function browserRecordingStart(ctx: BrowserToolContext): ToolResult {
         'Recording needs ffmpeg (with libx264) on the runner and an assets directory.',
       );
     }
+    // Frames of one sharp size from the first one: switch before the recorder takes any.
+    await applyScreencast(s, true);
     s.recorder = await ViewportRecorder.start();
     // Static pages do not repaint: seed the recording with the current view.
     const first = await browserSessionManager.captureFrame(s);
@@ -919,6 +922,8 @@ export function browserRecordingStop(ctx: BrowserToolContext): ToolResult {
     const last = await browserSessionManager.captureFrame(s);
     if (last) recorder.addFrame(last.data, last.timestamp);
     s.recorder = null;
+    // Back to the frames the panel chose.
+    await applyScreencast(s);
     const out = joinPath(
       ctx.assetsDir ?? '',
       `browser-recording-${ctx.threadId.slice(0, 8)}-${Date.now()}.mp4`,

@@ -118,6 +118,8 @@ export function buildBrowserSession(overrides: Partial<BrowserSession> = {}): Br
     refs: new RefGenerations(),
     pendingDialog: null,
     recorder: null,
+    stream: { quality: 'auto', display: null },
+    screencastPlan: null,
     signals: new EventEmitter(),
     consoleErrors: [],
     queue: Promise.resolve(),

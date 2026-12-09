@@ -7,6 +7,7 @@ import {
   recordBrowserSessionDecodeCompleted,
   recordBrowserSessionDecodeFailed,
   recordBrowserSessionDecodeStarted,
+  recordBrowserSessionDecodeSuperseded,
   recordBrowserSessionFrame,
   resetBrowserSessionDiagnosticsForTests,
 } from './browser-session-diagnostics';
@@ -23,8 +24,9 @@ describe('browser session diagnostics', () => {
 
   it('records cumulative frame and decode lifecycle counters', () => {
     recordBrowserSessionFrame('session-a', 120, 1_000);
-    recordBrowserSessionDecodeStarted('session-a', false);
-    recordBrowserSessionDecodeStarted('session-a', true);
+    recordBrowserSessionDecodeStarted('session-a');
+    recordBrowserSessionDecodeStarted('session-a');
+    recordBrowserSessionDecodeSuperseded('session-a');
     recordBrowserSessionDecodeCompleted('session-a');
     recordBrowserSessionDecodeFailed('session-a');
 

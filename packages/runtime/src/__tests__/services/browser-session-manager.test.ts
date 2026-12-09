@@ -12,6 +12,8 @@ mock.module('../../lib/logger.js', () => ({
 }));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: mocks.emitToUser } }));
 
+import { errAsync, okAsync } from 'neverthrow';
+
 import {
   browserSessionManager,
   panelViewportSize,
@@ -64,6 +66,56 @@ describe('BrowserSessionManager lifecycle', () => {
       y: 1,
     });
     expect(dispatchMouseEvent).not.toHaveBeenCalled();
+  });
+
+  test('the panel stream settings restart the screencast only when the plan changes', async () => {
+    const s = addSession({ sessionId: 'panel-1', userId: 'u1' });
+    const setScreencast = vi.fn(() => okAsync(undefined));
+    s.chromeSession = stubChromeSession({ setScreencast, setViewport: vi.fn(async () => {}) });
+    const stream = (displayWidth: number) =>
+      browserSessionManager.dispatchInput('u1', 'panel-1', {
+        sessionId: 'panel-1',
+        kind: 'stream',
+        streamQuality: 'auto',
+        displayWidth,
+        displayHeight: 600,
+      });
+
+    await stream(900);
+    expect(setScreencast).toHaveBeenLastCalledWith({
+      maxWidth: 960,
+      maxHeight: 540,
+      quality: 60,
+      everyNthFrame: 1,
+    });
+    // A resize within the same width step changes nothing.
+    await stream(910);
+    expect(setScreencast).toHaveBeenCalledTimes(1);
+
+    // A phone viewport is smaller than the panel: its own size caps the frames.
+    await browserSessionManager.setViewport(s, 390, 844);
+    expect(setScreencast).toHaveBeenLastCalledWith(
+      expect.objectContaining({ maxWidth: 320, maxHeight: 693 }),
+    );
+  });
+
+  test('a failed restart keeps the previous plan so the next change retries', async () => {
+    const s = addSession({ sessionId: 'panel-1', userId: 'u1' });
+    const setScreencast = vi
+      .fn()
+      .mockReturnValueOnce(errAsync(new Error('cdp closed')))
+      .mockReturnValue(okAsync(undefined));
+    s.chromeSession = stubChromeSession({ setScreencast });
+    const input = {
+      sessionId: 'panel-1',
+      kind: 'stream' as const,
+      streamQuality: 'high' as const,
+    };
+    await browserSessionManager.dispatchInput('u1', 'panel-1', input);
+    expect(s.screencastPlan).toBeNull();
+    await browserSessionManager.dispatchInput('u1', 'panel-1', input);
+    expect(setScreencast).toHaveBeenCalledTimes(2);
+    expect(s.screencastPlan).toMatchObject({ maxWidth: 1920, quality: 80 });
   });
 
   test('panel-owned session closes when the heartbeat is lost', () => {

@@ -1,3 +1,4 @@
+import type { BrowserStreamQuality } from '@funny/shared';
 import {
   Bot,
   Check,
@@ -236,9 +237,45 @@ function ViewportMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuLabel size="xs">Tablets</DropdownMenuLabel>
         {BROWSER_SESSION_TABLET_PRESETS.map(item)}
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel size="xs">Image quality</DropdownMenuLabel>
+        <StreamQualityItems />
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+const STREAM_QUALITY_OPTIONS: { quality: BrowserStreamQuality; name: string; hint: string }[] = [
+  { quality: 'auto', name: 'Auto', hint: 'Panel size' },
+  { quality: 'high', name: 'High', hint: 'Full viewport' },
+  { quality: 'saver', name: 'Data saver', hint: 'Half size' },
+];
+
+/**
+ * How sharp the frames are, apart from the page size above: Auto sends them at
+ * the panel's size on screen, High at the full viewport, Data saver at half the
+ * panel size. A recording by the agent always streams at High.
+ */
+function StreamQualityItems() {
+  const streamQuality = useBrowserPanelStore((s) => s.streamQuality);
+  const setStreamQuality = useBrowserPanelStore((s) => s.setStreamQuality);
+  return STREAM_QUALITY_OPTIONS.map(({ quality, name, hint }) => {
+    const selected = quality === streamQuality;
+    return (
+      <DropdownMenuItem
+        key={quality}
+        size="xs"
+        onClick={() => setStreamQuality(quality)}
+        aria-checked={selected}
+        role="menuitemradio"
+        data-testid={`browser-panel-stream-quality-${quality}`}
+      >
+        <Check className={cn(!selected && 'invisible')} />
+        <span className="flex-1">{name}</span>
+        <span className="text-muted-foreground ml-4">{hint}</span>
+      </DropdownMenuItem>
+    );
+  });
 }
 
 function BrowserDialogPrompt({

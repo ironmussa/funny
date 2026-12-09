@@ -150,4 +150,30 @@ describe('BrowserControlBar', () => {
     fireEvent.click(screen.getByTestId('browser-panel-viewport-ipad-air'));
     expect(resizeViewport).toHaveBeenLastCalledWith(820, 1180);
   });
+
+  test('the same menu picks the image quality, Auto by default, and remembers it', async () => {
+    localStorage.removeItem('browser_panel_stream_quality');
+    useBrowserPanelStore.setState({ sessionId: 'thread:t1', sessionThreadId: 't1' });
+    render(<BrowserControlBar />);
+    const openMenu = () =>
+      act(async () => {
+        fireEvent.click(screen.getByTestId('browser-panel-viewport-menu'));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    await openMenu();
+    expect(screen.getByTestId('browser-panel-stream-quality-auto')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    fireEvent.click(screen.getByTestId('browser-panel-stream-quality-saver'));
+    expect(useBrowserPanelStore.getState().streamQuality).toBe('saver');
+    expect(localStorage.getItem('browser_panel_stream_quality')).toBe('saver');
+
+    await openMenu();
+    expect(screen.getByTestId('browser-panel-stream-quality-saver')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
 });

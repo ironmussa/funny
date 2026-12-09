@@ -268,6 +268,34 @@ describe('a thread whose background command is still running', () => {
     }
   });
 
+  test('counts the time from the command, not from the latest message', () => {
+    setSystemTime(new Date('2026-12-09T18:30:00.000Z'));
+    const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
+      okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),
+    );
+    seedBackgroundActivity({
+      jobs: [{ ...runningJob, startedAt: '2026-12-09T17:40:00.000Z' }],
+    });
+    try {
+      render(
+        <MemoryRouter>
+          <MessageStreamStatusTail
+            {...baseProps}
+            status="completed"
+            copyThreadId="thread-1"
+            turnStartedAt="2026-12-09T18:27:30.000Z"
+          />
+        </MemoryRouter>,
+      );
+      // The first timer is the agent's line; a command's own line may follow it.
+      expect(screen.getAllByTestId('agent-working-elapsed')[0]).toHaveTextContent('(50m 0s)');
+    } finally {
+      reads.mockRestore();
+      seedBackgroundActivity({});
+      setSystemTime();
+    }
+  });
+
   test('a service (an emulator) does not keep the thread working', () => {
     const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
       okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),

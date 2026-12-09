@@ -1,4 +1,5 @@
 import type {
+  Job,
   PendingPermissionRequest,
   PermissionApprovalCapability,
   PermissionDecision,
@@ -55,6 +56,11 @@ interface MessageStreamStatusTailProps {
   onPermissionDecision?: (requestId: string, decision: PermissionDecision) => Promise<void> | void;
 }
 
+/** When the oldest of these jobs started (ISO strings sort by time). */
+function oldestStart(jobs: readonly Job[]): string | undefined {
+  return jobs.map((job) => job.startedAt).sort()[0];
+}
+
 export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   const {
     status,
@@ -82,13 +88,16 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   const waitsForJob = !isRunning && waitingJobs.length > 0;
   // Not while the agent waits on the user: that is the user's turn, not the agent's.
   const showsWorking = isRunning || (waitsForJob && status !== 'waiting');
+  // Waiting on commands, the work started with the oldest of them, not with the
+  // latest user message (which may be long before, or after, the command).
+  const workingSince = waitsForJob ? oldestStart(waitingJobs) : turnStartedAt;
 
   return (
     <>
       {showsWorking && !isExternal && (
         <AgentWorkingIndicator
           label={runnerOffline ? t('thread.reconnectingRunner') : t('thread.agentWorking')}
-          startedAt={turnStartedAt}
+          startedAt={workingSince}
           compact={compact}
         />
       )}

@@ -115,7 +115,7 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
 
       {status === 'waiting' && <WaitingStatus {...props} />}
 
-      {waitsForJob && <CommandWaiting jobs={waitingJobs} compact={compact} />}
+      {waitsForJob && <CommandWaiting jobs={waitingJobs} />}
 
       {resultInfo &&
         !isRunning &&

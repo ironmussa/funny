@@ -1,9 +1,10 @@
 import type { JsonObject } from '@funny/shared/json';
 import { ChevronRight, Timer } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
+import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
 import { CheckSummaryBody } from './check-cards';
@@ -76,13 +77,22 @@ export function CommandCard({
   running = false,
   hideLabel,
   displayTime,
+  preview,
+  actions,
+  testId = 'command-card',
 }: {
   parsed: JsonObject;
   output?: string;
   /** The call is still in progress (`pendingToolCallIds`). */
   running?: boolean;
   hideLabel?: boolean;
-  displayTime?: string | null;
+  /** Right of the header: the call's time, or a live elapsed time. */
+  displayTime?: ReactNode;
+  /** One line under the header while collapsed (a running job's last output). */
+  preview?: string | null;
+  /** Buttons right of the header, outside the toggle. */
+  actions?: ReactNode;
+  testId?: string;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -96,35 +106,55 @@ export function CommandCard({
     <div
       data-expanded={expanded}
       className="tool-card-frame max-w-full overflow-hidden rounded-lg text-sm"
+      data-testid={testId}
     >
-      <button
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-        data-testid="command-card-toggle"
-        className="hover:bg-accent/30 flex w-full items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
-      >
-        <ChevronRight
-          className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
-        />
-        {!hideLabel && <Timer className="icon-xs text-muted-foreground shrink-0" />}
-        {!hideLabel && (
-          <span className="text-foreground shrink-0 font-mono font-medium">
-            {t('tools.command')}
-          </span>
-        )}
-        {summary && (
-          <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
-            {summary}
-          </span>
-        )}
-        {status && <JobStatusBadge status={status} exitCode={exitCode} />}
-        {displayTime && (
-          <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
-            {displayTime}
-          </span>
-        )}
-      </button>
+      <div className="flex min-w-0 items-center">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          data-testid="command-card-toggle"
+          className="hover:bg-accent/30 flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-3 py-1.5 text-left text-xs"
+        >
+          <ChevronRight
+            className={cn('icon-xs shrink-0 text-muted-foreground', expanded && 'rotate-90')}
+          />
+          {!hideLabel && <Timer className="icon-xs text-muted-foreground shrink-0" />}
+          {!hideLabel && (
+            <span className="text-foreground shrink-0 font-mono font-medium">
+              {t('tools.command')}
+            </span>
+          )}
+          {summary && (
+            <span
+              className="text-muted-foreground min-w-0 truncate font-mono text-xs"
+              title={summary}
+            >
+              {summary}
+            </span>
+          )}
+          {/* A running job spins, like the other cards; a badge says how it ended. */}
+          {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
+          {displayTime && (
+            <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
+              {displayTime}
+            </span>
+          )}
+          {status === 'running' && (
+            <Spinner size="xs" tone="muted" data-testid="command-card-running" />
+          )}
+        </button>
+        {actions && <div className="flex shrink-0 items-center gap-1 pr-2">{actions}</div>}
+      </div>
+      {!expanded && preview && (
+        <code
+          className="text-muted-foreground block truncate px-3 pb-1.5 pl-8 font-mono text-xs"
+          title={preview}
+          data-testid={`${testId}-preview`}
+        >
+          {preview}
+        </code>
+      )}
       {expanded && checkSummary && (
         <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
           <CheckSummaryBody text={checkSummary} />

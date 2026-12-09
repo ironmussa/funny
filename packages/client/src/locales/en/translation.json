@@ -263,7 +263,6 @@
     "autoResumed": "Resumed after the runner restarted",
     "autoResumedTooltip": "The runner restarted mid-turn, so funny resumed the session automatically.",
     "waitingForResponse": "Waiting for your response...",
-    "waitingForCommand": "Waiting for the command {{name}}...",
     "viewCommandOutput": "View output",
     "providerAuthExpired": "Your provider session expired or authentication failed. Reconnect, then retry your message.",
     "reconnectProvider": "Reconnect",

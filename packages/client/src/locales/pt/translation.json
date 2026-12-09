@@ -261,7 +261,6 @@
     "autoResumed": "Retomado após reiniciar o runner",
     "autoResumedTooltip": "O runner reiniciou no meio do turno, então o funny retomou a sessão automaticamente.",
     "waitingForResponse": "Aguardando sua resposta...",
-    "waitingForCommand": "Aguardando o comando {{name}}...",
     "viewCommandOutput": "Ver saída",
     "providerAuthExpired": "Sua sessão com o provedor expirou ou a autenticação falhou. Reconecte e tente enviar sua mensagem novamente.",
     "reconnectProvider": "Reconectar",

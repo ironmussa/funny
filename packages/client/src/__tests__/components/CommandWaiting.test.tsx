@@ -81,17 +81,22 @@ describe('a thread whose turn ended with a background job running', () => {
       seedBackgroundActivity({ jobs: [job()] });
       const { container } = render(tail());
 
-      expect(screen.getByTestId('command-waiting-job-1')).toHaveTextContent(
-        'Waiting for the command activate...',
-      );
+      // The same card as the job's report: its label, and a spinner (not a badge) while it runs.
+      const card = screen.getByTestId('command-waiting-job-1');
+      expect(card).toHaveTextContent('activate');
+      expect(card.querySelector('[data-testid="command-card-running"]')).not.toBeNull();
+      expect(card.querySelector('[data-testid="command-card-status"]')).toBeNull();
       // The result card (its completion time) would say the run is over.
       expect(container.querySelector('time')).toBeNull();
       await waitFor(() =>
-        expect(screen.getByTestId('command-waiting-last-line-job-1')).toHaveTextContent(
+        expect(screen.getByTestId('command-waiting-job-1-preview')).toHaveTextContent(
           'restore pod: BackOff (attempt 3)',
         ),
       );
-      expect(screen.getByTestId('command-waiting-open-job-1')).toBeEnabled();
+      // The whole output is one icon away, named for screen readers.
+      expect(
+        screen.getByTestId('command-waiting-open-job-1').getAttribute('aria-label'),
+      ).toBeTruthy();
     } finally {
       reads.mockRestore();
     }

@@ -1,14 +1,17 @@
 import type { Job } from '@funny/shared';
+import { SquareTerminal } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button } from '@/components/ui/button';
+import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { useJobLastLine, useThreadJobsById } from '@/data/background/hooks';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
 import { openJobLogTerminal } from '@/lib/open-terminal-tab';
 import { selectHoldingJobsForThread } from '@/lib/watcher-utils';
 
-import { AgentWorkingIndicator } from './AgentWorkingIndicator';
+import { CommandCard } from '../tool-cards/CommandCard';
+import { useElapsedMs } from './AgentWorkingIndicator';
+import { formatDuration } from './format-duration';
 import { jobThreadScope } from './ThreadWatcherIndicator';
 
 /**
@@ -25,24 +28,26 @@ export function useRunningThreadJobs(threadId: string | undefined): Job[] {
 
 /**
  * The end of a thread whose agent ended its turn with a background job still
- * running: the thread is not done, it waits for the command. One line per job,
- * like the "agent is working" line (what it waits for and for how long), with
- * the last line the command printed and a way to its whole output. The agent
- * is asleep meanwhile, so this line is all the user sees of the command.
+ * running: the thread is not done, it waits for the command. One command card
+ * per job, the same card that shows the job's report and end: its label, a
+ * running badge and the time it has run, the last line it printed, and the
+ * command with that output when expanded, plus a way to its whole output. The
+ * agent is asleep meanwhile, so this card is all the user sees of the command.
  */
-export function CommandWaiting({ jobs, compact }: { jobs: Job[]; compact: boolean }) {
+export function CommandWaiting({ jobs }: { jobs: Job[] }) {
   return (
     <div className="flex flex-col gap-1" data-testid="command-waiting">
       {jobs.map((job) => (
-        <JobWaitingLine key={job.id} job={job} compact={compact} />
+        <JobWaitingCard key={job.id} job={job} />
       ))}
     </div>
   );
 }
 
-function JobWaitingLine({ job, compact }: { job: Job; compact: boolean }) {
+function JobWaitingCard({ job }: { job: Job }) {
   const { t } = useTranslation();
   const lastLine = useJobLastLine(job.id);
+  const elapsed = useElapsedMs(job.startedAt);
   const { scopeId } = useTerminalScope();
 
   // In the current terminal scope so the tab shows at once; else the thread's own.
@@ -52,33 +57,23 @@ function JobWaitingLine({ job, compact }: { job: Job; compact: boolean }) {
   };
 
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="flex min-w-0 items-center gap-2">
-        <AgentWorkingIndicator
-          label={t('thread.waitingForCommand', { name: job.label || job.command })}
-          startedAt={job.startedAt}
-          compact={compact}
-          className="min-w-0"
-          data-testid={`command-waiting-${job.id}`}
-        />
-        <Button
-          variant="muted"
-          size="2xs"
+    <CommandCard
+      testId={`command-waiting-${job.id}`}
+      parsed={{ command: job.command, cwd: job.cwd, label: job.label, status: job.status }}
+      output={lastLine ?? undefined}
+      running
+      preview={lastLine}
+      displayTime={<span className="tabular-nums">{formatDuration(elapsed, t)}</span>}
+      actions={
+        <TooltipIconButton
+          tooltip={t('thread.viewCommandOutput')}
+          aria-label={t('thread.viewCommandOutput')}
           onClick={openLog}
           data-testid={`command-waiting-open-${job.id}`}
         >
-          {t('thread.viewCommandOutput')}
-        </Button>
-      </div>
-      {lastLine && (
-        <code
-          className="text-muted-foreground truncate pl-1 font-mono text-xs"
-          title={lastLine}
-          data-testid={`command-waiting-last-line-${job.id}`}
-        >
-          {lastLine}
-        </code>
-      )}
-    </div>
+          <SquareTerminal className="icon-xs" />
+        </TooltipIconButton>
+      }
+    />
   );
 }

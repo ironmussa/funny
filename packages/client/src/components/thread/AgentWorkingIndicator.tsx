@@ -12,15 +12,20 @@ function runStart(startedAt: string | null | undefined, fallback: number) {
   return Number.isFinite(parsed) && parsed <= Date.now() ? parsed : fallback;
 }
 
-function WorkingElapsed({ startedAt }: { startedAt?: string | null }) {
-  const { t } = useTranslation();
+/** Milliseconds since `startedAt` (else since mount), updated every second. */
+export function useElapsedMs(startedAt?: string | null): number {
   const [mountedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  const elapsed = Math.max(0, now - runStart(startedAt, mountedAt));
+  return Math.max(0, now - runStart(startedAt, mountedAt));
+}
+
+function WorkingElapsed({ startedAt }: { startedAt?: string | null }) {
+  const { t } = useTranslation();
+  const elapsed = useElapsedMs(startedAt);
   return (
     <span className="text-xs tabular-nums" data-testid="agent-working-elapsed">
       ({formatDuration(elapsed, t)})

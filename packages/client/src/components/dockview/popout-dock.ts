@@ -48,7 +48,7 @@ export function copyRootAppearance(from: Document, to: Document): void {
 }
 
 /** Whether a dock panel is outside the main grid (in its own window or floating). */
-export function isPoppedOut(panel: IDockviewPanel): boolean {
+function isPoppedOut(panel: IDockviewPanel): boolean {
   return panel.group.api.location.type !== 'grid';
 }
 

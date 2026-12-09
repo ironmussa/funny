@@ -184,7 +184,7 @@ export function selectActivityThreads(
 }
 
 /** How many threads the sidebar "Recently done" list shows. */
-export const RECENT_DONE_LIMIT = 5;
+const RECENT_DONE_LIMIT = 5;
 
 /** When a done thread last changed: its move to done updates `updatedAt`. */
 function doneTime(thread: Thread): number {

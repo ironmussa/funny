@@ -2,6 +2,7 @@ import { EventEmitter } from 'events';
 
 import { sleep as effectSleep } from '@funny/shared/async';
 import CDP from 'chrome-remote-interface';
+import { okAsync, ResultAsync } from 'neverthrow';
 
 /**
  * A page value returned by value (`Runtime.evaluate` with `returnByValue`):
@@ -124,6 +125,28 @@ export class ChromeSession extends EventEmitter {
     await this.enableDebugDomains();
 
     this.emit('connected');
+  }
+
+  /**
+   * Change the screencast's frame size, JPEG quality or frame rate. CDP takes
+   * these only at `startScreencast`, so a change restarts the screencast; the
+   * frame listener registered at `connect` keeps receiving. Before `connect`,
+   * the new settings only replace the ones `connect` starts with.
+   */
+  setScreencast(
+    settings: Pick<ChromeSessionOptions, 'quality' | 'maxWidth' | 'maxHeight' | 'everyNthFrame'>,
+  ): ResultAsync<void, Error> {
+    this.options = { ...this.options, ...settings };
+    const client = this.client;
+    if (!client || !this.connected) return okAsync(undefined);
+    const { format, quality, maxWidth, maxHeight, everyNthFrame } = this.options;
+    return ResultAsync.fromPromise(
+      (async () => {
+        await client.Page.stopScreencast();
+        await client.Page.startScreencast({ format, quality, maxWidth, maxHeight, everyNthFrame });
+      })(),
+      (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+    );
   }
 
   async navigate(url: string): Promise<void> {

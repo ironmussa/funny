@@ -21,6 +21,11 @@ import type {
 } from '../browser-automation/browser-host.js';
 import type { ViewportRecorder } from '../browser-automation/recorder.js';
 import { RefGenerations } from '../browser-automation/snapshot-refs.js';
+import {
+  DEFAULT_STREAM_SETTINGS,
+  type ScreencastPlan,
+  type StreamSettings,
+} from './stream-settings.js';
 
 export const NS = 'browser-session';
 export const BASE_PORT = 9300; // test-runner uses 9223; keep us out of that range
@@ -96,6 +101,10 @@ export interface BrowserSession {
   pendingDialog: PendingDialog | null;
   /** Active viewport recording, if any. */
   recorder: ViewportRecorder | null;
+  /** The frame quality the panel chose and the size it shows frames at. */
+  stream: StreamSettings;
+  /** The screencast settings in effect, so an unchanged plan does not restart it. */
+  screencastPlan: ScreencastPlan | null;
   /** Session-local signals (`dialog`) that in-flight agent actions wait on. */
   signals: EventEmitter;
   consoleErrors: string[];
@@ -150,6 +159,8 @@ export function newSessionRecord(init: {
     refs: new RefGenerations(),
     pendingDialog: null,
     recorder: null,
+    stream: DEFAULT_STREAM_SETTINGS,
+    screencastPlan: null,
     signals: new EventEmitter(),
     consoleErrors: [],
     queue: Promise.resolve(),

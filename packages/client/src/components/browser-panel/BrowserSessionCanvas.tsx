@@ -10,10 +10,12 @@ import {
 import { subscribeToFrames } from '@/lib/browser-session-frames';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
+import { useStreamSettings } from './use-stream-settings';
+
 /**
- * Renders the runner's JPEG frame stream onto a `<canvas>` sized to the CDP
- * viewport (1920×1080). The canvas is CSS-scaled to fit its container while
- * preserving 16:9 aspect ratio (letterboxed if the panel is taller than 16:9).
+ * Renders the runner's JPEG frame stream onto a `<canvas>` sized to the frames,
+ * which the runner sizes to this canvas on screen (see `useStreamSettings`). The
+ * canvas is CSS-scaled to fill the box the parent sizes to the page viewport.
  *
  * The parent (`BrowserViewport`) positions the input overlay to match the
  * canvas's display bounds — see `BrowserViewport.tsx` for the click-handling
@@ -26,14 +28,12 @@ interface BrowserSessionCanvasProps {
 export function BrowserSessionCanvas({ canvasRef }: BrowserSessionCanvasProps) {
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
   const sessionStatus = useBrowserPanelStore((s) => s.sessionStatus);
-  const viewport = useBrowserPanelStore((s) => s.viewport);
+  useStreamSettings(canvasRef);
 
   useEffect(() => {
     if (!sessionId) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -42,7 +42,15 @@ export function BrowserSessionCanvas({ canvasRef }: BrowserSessionCanvasProps) {
     // the newest, so a slow decode never queues up stale frames (see the module).
     const decoder = createFrameDecoder({
       decode: decodeJpegBase64,
-      draw: (bitmap) => ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height),
+      draw: (bitmap) => {
+        // The canvas holds the frame at its own size, which follows the panel
+        // (`useStreamSettings`), not the page viewport: CSS scales it to fit,
+        // and clicks map through the viewport size, not the canvas pixels.
+        // Resizing clears the canvas, so only a new frame size does it.
+        if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
+        if (canvas.height !== bitmap.height) canvas.height = bitmap.height;
+        ctx.drawImage(bitmap, 0, 0);
+      },
       onStarted: () => recordBrowserSessionDecodeStarted(sessionId),
       onCompleted: () => recordBrowserSessionDecodeCompleted(sessionId),
       onFailed: () => recordBrowserSessionDecodeFailed(sessionId),
@@ -54,7 +62,7 @@ export function BrowserSessionCanvas({ canvasRef }: BrowserSessionCanvasProps) {
       unsub();
       decoder.dispose();
     };
-  }, [sessionId, canvasRef, viewport.width, viewport.height]);
+  }, [sessionId, canvasRef]);
 
   // The canvas fills its wrapper exactly (no own aspect-ratio / max-* sizing) so
   // its display rect matches the overlay's rect pixel-for-pixel — clicks scale

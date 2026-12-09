@@ -38,7 +38,21 @@ export type BrowserSessionInputKind =
   /** Turn the page's audio on or off (`muted`). Sessions start muted. */
   | 'audio'
   /** Resize the page viewport from the panel (`width`, `height`), e.g. to a phone size. */
-  | 'viewport';
+  | 'viewport'
+  /**
+   * The frame stream's quality and the size the panel shows it at
+   * (`streamQuality`, `displayWidth`, `displayHeight`), so the runner sends
+   * frames no larger than they are shown.
+   */
+  | 'stream';
+
+/**
+ * How the panel's frames are sized. `auto`: the panel's size on screen (in
+ * device pixels), at most the viewport. `high`: the viewport's own size, sharper
+ * and heavier. `saver`: half of `auto`, lower JPEG quality, every other frame.
+ * A recording always streams at `high`.
+ */
+export type BrowserStreamQuality = 'auto' | 'high' | 'saver';
 
 export interface WSBrowserSessionInputData {
   sessionId: string;
@@ -73,6 +87,11 @@ export interface WSBrowserSessionInputData {
   /** For `viewport`: the new page viewport size in CSS pixels. */
   width?: number;
   height?: number;
+  /** For `stream`: the chosen quality. */
+  streamQuality?: BrowserStreamQuality;
+  /** For `stream`: the panel's canvas size on screen, in device pixels. */
+  displayWidth?: number;
+  displayHeight?: number;
 }
 
 export interface WSBrowserSessionInspectAtData {

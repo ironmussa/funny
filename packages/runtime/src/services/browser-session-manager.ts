@@ -61,13 +61,16 @@ import {
   MAX_SESSIONS,
   newSessionRecord,
   NS,
-  VIEWPORT_HEIGHT,
-  VIEWPORT_WIDTH,
   type BrowserController,
   type BrowserSession,
   type OpenSessionOptions,
   type PageValue,
 } from './browser-session/session-record.js';
+import {
+  applyPanelStream,
+  applyScreencast,
+  startingScreencast,
+} from './browser-session/stream-settings.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
 import { wsBroker } from './ws-broker.js';
 
@@ -452,10 +455,7 @@ class BrowserSessionManager {
       port: s.host.port,
       targetId,
       format: 'jpeg',
-      quality: 60,
-      maxWidth: VIEWPORT_WIDTH,
-      maxHeight: VIEWPORT_HEIGHT,
-      everyNthFrame: 1,
+      ...startingScreencast(s),
     });
 
     // Wire events BEFORE connect so we don't miss the early frames.
@@ -732,6 +732,7 @@ class BrowserSessionManager {
       await this.runExclusive(s, () => this.setViewport(s, size.width, size.height));
       return;
     }
+    if (input.kind === 'stream') return applyPanelStream(s, input);
     const cs = chromeOf(s);
     const handler = PANEL_INPUT[input.kind];
     await this.runExclusive(s, () => handler(cs, input));
@@ -833,6 +834,7 @@ class BrowserSessionManager {
     await chromeOf(s).setViewport(width, height);
     s.viewport = { width, height };
     this.emit(s, 'browser-session:viewport', { sessionId: s.sessionId, width, height });
+    await applyScreencast(s); // the viewport bounds every frame size
   }
 
   /**

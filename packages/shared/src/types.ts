@@ -132,6 +132,7 @@ export type {
 
 export type {
   BrowserSessionInputKind,
+  BrowserStreamQuality,
   BrowserSessionClosedReason,
   BrowserSessionNavAction,
   WSBrowserSessionOpenData,

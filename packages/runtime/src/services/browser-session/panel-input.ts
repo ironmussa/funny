@@ -74,7 +74,7 @@ function key(type: 'keyDown' | 'keyUp'): PanelInputHandler {
 /** Panel input event → CDP dispatch on the session's tab. */
 type PointerOrKeyKind = Exclude<
   WSBrowserSessionInputData['kind'],
-  'takeControl' | 'releaseControl' | 'dialog' | 'audio' | 'viewport'
+  'takeControl' | 'releaseControl' | 'dialog' | 'audio' | 'viewport' | 'stream'
 >;
 
 /** Viewport bounds a panel resize may ask for (the same as `browser_resize`). */

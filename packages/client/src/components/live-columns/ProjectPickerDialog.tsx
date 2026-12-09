@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/command';
 import { colorFromName } from '@/components/ui/project-chip';
 import { useProjects } from '@/data/projects/hooks';
+import { useThreadById } from '@/lib/thread-selectors';
 
 interface Props {
   open: boolean;
@@ -20,8 +21,11 @@ interface Props {
   onSelect: (projectId: string) => void;
   placeholder?: string;
   title?: string;
-  /** The project highlighted when the dialog opens (Enter picks it). */
-  preselectedProjectId?: string | null;
+  /**
+   * The thread whose project is highlighted when the dialog opens (Enter picks
+   * it): the grid's selected thread. A scratch thread has no project.
+   */
+  preselectedThreadId?: string | null;
 }
 
 /** An item's cmdk value: what the search matches. cmdk trims item values. */
@@ -40,10 +44,11 @@ export function ProjectPickerDialog({
   onSelect,
   placeholder,
   title,
-  preselectedProjectId,
+  preselectedThreadId,
 }: Props) {
   const { t } = useTranslation();
   const projects = useProjects();
+  const preselectedProjectId = useThreadById(preselectedThreadId)?.projectId;
   const preselected = preselectedProjectId
     ? projects.find((p) => p.id === preselectedProjectId)
     : undefined;

@@ -92,10 +92,7 @@ export function ThreadList({
     );
     // Factory and automation threads have their own views (queue, inbox).
     const userThreads = loadedThreads.filter((th) => !isAutomatedThread(th));
-    const activity =
-      variant === 'done'
-        ? selectRecentDoneThreads(userThreads)
-        : selectActivityThreads(userThreads, sort);
+    const activity = selectListThreads(userThreads, variant, sort);
     const enriched: EnrichedThread[] = activity.threads.map((thread) => {
       if (isScratch(thread)) {
         return {
@@ -181,15 +178,6 @@ export function ThreadList({
     [onDeleteThread],
   );
 
-  if (threads.length === 0) {
-    if (variant === 'done') return null;
-    return (
-      <p data-testid="activity-no-threads" className="text-muted-foreground px-2 py-2 text-xs">
-        {_t('sidebar.noThreads')}
-      </p>
-    );
-  }
-
   const rows = threads.map((thread) => (
     <ThreadListItem
       key={thread.id}
@@ -205,18 +193,43 @@ export function ThreadList({
     />
   ));
 
-  if (variant === 'done') return <RecentDoneList>{rows}</RecentDoneList>;
+  return (
+    <ThreadListBody
+      variant={variant}
+      rows={rows}
+      totalCount={totalCount}
+      onViewAll={() =>
+        navigate(buildPath(scopedViewPath('/list?sort=updated&origin=user', pickedProjectIds)))
+      }
+    />
+  );
+}
 
+/**
+ * The list's rows: the Activity list (or its empty note, and a link to every
+ * thread past the limit), or the "Recently done" section (nothing when empty).
+ */
+function ThreadListBody(props: {
+  variant: NonNullable<ThreadListProps['variant']>;
+  rows: ReactNode[];
+  totalCount: number;
+  onViewAll: () => void;
+}) {
+  const { t } = useTranslation();
+  if (props.variant === 'done') {
+    return props.rows.length > 0 ? <RecentDoneList>{props.rows}</RecentDoneList> : null;
+  }
+  if (props.rows.length === 0) {
+    return (
+      <p data-testid="activity-no-threads" className="text-muted-foreground px-2 py-2 text-xs">
+        {t('sidebar.noThreads')}
+      </p>
+    );
+  }
   return (
     <div className="min-w-0 space-y-0.5">
-      {rows}
-      {totalCount > ACTIVITY_LIMIT && (
-        <ViewAllButton
-          onClick={() =>
-            navigate(buildPath(scopedViewPath('/list?sort=updated&origin=user', pickedProjectIds)))
-          }
-        />
-      )}
+      {props.rows}
+      {props.totalCount > ACTIVITY_LIMIT && <ViewAllButton onClick={props.onViewAll} />}
     </div>
   );
 }
@@ -244,6 +257,17 @@ function RecentDoneList({ children }: { children: ReactNode }) {
       </CollapsibleContent>
     </Collapsible>
   );
+}
+
+/** The threads a list variant shows. */
+function selectListThreads(
+  threads: Thread[],
+  variant: NonNullable<ThreadListProps['variant']>,
+  sort: Parameters<typeof selectActivityThreads>[1],
+) {
+  return variant === 'done'
+    ? selectRecentDoneThreads(threads)
+    : selectActivityThreads(threads, sort);
 }
 
 // Wrapper that converts stable (threadId, projectId) callbacks into the

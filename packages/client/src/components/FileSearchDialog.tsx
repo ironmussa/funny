@@ -35,15 +35,21 @@ export function FileSearchDialog({ open, onOpenChange }: FileSearchDialogProps) 
   return <FileSearchDialogContent open={open} onOpenChange={onOpenChange} />;
 }
 
-function FileSearchDialogContent({ open, onOpenChange }: FileSearchDialogProps) {
-  const { t } = useTranslation();
+/**
+ * The project file search looks in. The open thread's project wins: inside a
+ * thread the sidebar selection may be empty, since the project scope is a
+ * filter, not a selection.
+ */
+function useFileSearchProject() {
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const projects = useProjects();
-  // The open thread's project wins: inside a thread the sidebar selection may be
-  // empty, since the project scope is a filter, not a selection.
-  const threadProjectId = useThreadProjectId();
-  const projectId = threadProjectId || selectedProjectId;
-  const project = projects.find((p) => p.id === projectId);
+  const projectId = useThreadProjectId() || selectedProjectId;
+  return projects.find((p) => p.id === projectId);
+}
+
+function FileSearchDialogContent({ open, onOpenChange }: FileSearchDialogProps) {
+  const { t } = useTranslation();
+  const project = useFileSearchProject();
   const worktreePath = useThreadWorktreePath();
   const threadCore = useThreadCore();
   const scratch = isScratch(threadCore);

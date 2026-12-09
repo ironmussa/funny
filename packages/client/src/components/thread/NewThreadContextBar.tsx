@@ -1,24 +1,19 @@
-import type { Project } from '@funny/shared';
-import { FolderOpen, GitBranch, GitFork, Globe } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
-import { useCallback, useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { ChevronDown, GitBranch, GitFork } from 'lucide-react';
+import type { ComponentProps } from 'react';
+import { useCallback } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 
-import { PowerlineBar, type PowerlineSegmentData } from '@/components/ui/powerline-bar';
-import { colorFromName, darkenHex } from '@/components/ui/project-chip';
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { useProjects } from '@/data/projects/hooks';
+import { useProjectById } from '@/data/projects/hooks';
 import { useBranchSwitch } from '@/hooks/use-branch-switch';
-import { api } from '@/lib/api';
-import { SiGithub } from '@/lib/brand-icons';
-import { formatRemoteUrl, remoteUrlToBrowseUrl } from '@/lib/git-remote-url';
 import { useBranchPickerStore } from '@/stores/branch-picker-store';
 
 import { useComposerWorktreeMode } from '../prompt-input/PromptChrome';
 import { BranchPicker } from '../SearchablePicker';
 
 interface NewThreadContextBarProps {
-  /** Project the new thread targets. When omitted, only the branch picker (if any) renders. */
+  /** Project the new thread targets (its name is shown by `NewThreadGreeting`). */
   projectId?: string;
   /**
    * Name the new worktree branch will get (preview, e.g. `proj/title-xxxxxx`).
@@ -28,17 +23,17 @@ interface NewThreadContextBarProps {
 }
 
 /**
- * The new-thread context bar (project / repo / branch picker) rendered at the
- * top of the prompt input, next to the worktree switch. Self-contained: it
- * looks up the project, fetches the remote URL, and reads branch data from the
- * shared branch-picker store (populated by the prompt input's own effect).
+ * The new-thread context bar (branch dropdown, plus the new worktree's branch in
+ * worktree mode) rendered at the top of the prompt input, next to the worktree
+ * switch. It reads branch data from the shared branch-picker store (populated
+ * by the prompt input's own effect). The project is named by
+ * `NewThreadGreeting` above the prompt, not in the bar.
  *
  * Used by both the main compose screen (`NewThreadInput`) and the kanban
  * "Add thread" dialog (`SlideUpPrompt`) so the bar stays consistent.
  */
 export function NewThreadContextBar({ projectId, worktreeBranch }: NewThreadContextBarProps) {
-  const projects = useProjects();
-  const project = projectId ? projects.find((p) => p.id === projectId) : undefined;
+  const { t } = useTranslation();
 
   // ── Branch picker (shared store) ──
   const branches = useBranchPickerStore((s) => s.branches);
@@ -69,22 +64,17 @@ export function NewThreadContextBar({ projectId, worktreeBranch }: NewThreadCont
     [setSelectedBranch, projectId, currentBranch, ensureBranch, worktreeMode],
   );
 
-  // ── Remote URL ──
-  const remoteUrl = useProjectRemoteUrl(projectId);
-
   return (
     <>
-      <NewThreadPowerline
-        project={project}
-        projectId={projectId}
-        remoteUrl={remoteUrl}
-        loading={loading}
-        branchCount={branches.length}
-        selectedBranch={selectedBranch}
-        worktreeBranch={worktreeBranch}
-        renderBranchTrigger={(trigger) => (
+      <div className="flex min-w-0 items-center gap-1" data-testid="new-thread-context">
+        {loading ? (
+          <span className="text-muted-foreground flex items-center gap-1.5 px-2 text-xs">
+            <Spinner size="none" className="icon-xs" />
+            {t('common.loading')}
+          </span>
+        ) : branches.length > 0 ? (
           <BranchPicker
-            trigger={trigger}
+            trigger={<BranchTrigger label={selectedBranch || t('newThread.selectBranch')} />}
             mobilePresentation="drawer"
             branches={branches}
             remoteBranches={remoteBranches}
@@ -94,131 +84,61 @@ export function NewThreadContextBar({ projectId, worktreeBranch }: NewThreadCont
             showCreateNew
             testId="new-thread-branch-picker"
           />
+        ) : null}
+        {worktreeBranch && (
+          <span
+            className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs"
+            data-testid="worktree-preview"
+          >
+            <GitFork className="icon-xs shrink-0" />
+            <span className="truncate font-mono">{worktreeBranch}</span>
+          </span>
         )}
-      />
+      </div>
       {branchSwitchDialog}
     </>
   );
 }
 
-function NewThreadPowerline({
-  project,
-  projectId,
-  remoteUrl,
-  loading,
-  branchCount,
-  selectedBranch,
-  worktreeBranch,
-  renderBranchTrigger,
-}: {
-  project?: Pick<Project, 'name' | 'color' | 'path'>;
-  projectId?: string;
-  remoteUrl: string | null;
-  loading: boolean;
-  branchCount: number;
-  selectedBranch: string;
-  worktreeBranch?: string | null;
-  renderBranchTrigger: (trigger: ReactElement) => ReactNode;
-}) {
-  const { t } = useTranslation();
-  const baseColor = contextColor(project, projectId);
-  const segments: PowerlineSegmentData[] = [];
-  if (project) {
-    segments.push({
-      key: 'project',
-      icon: FolderOpen,
-      label: project.name,
-      color: baseColor,
-      tooltip: project.path,
-    });
-  }
-  if (project && remoteUrl) {
-    segments.push(repositorySegment(remoteUrl, baseColor));
-  }
-  if (branchCount > 0 || loading) {
-    segments.push(
-      loading
-        ? branchSegment(t('common.loading'), LoadingBranchIcon, baseColor)
-        : branchSegment(
-            selectedBranch || t('newThread.selectBranch'),
-            GitBranch,
-            baseColor,
-            renderBranchTrigger,
-          ),
-    );
-  }
-  if (worktreeBranch) {
-    segments.push({
-      key: 'worktree-branch',
-      icon: GitFork,
-      label: worktreeBranch,
-      color: darkenHex(baseColor, 0.25),
-      testId: 'worktree-preview',
-    });
-  }
-
+/** The branch dropdown's trigger. Props (incl. `ref`) come from the popover's `asChild`. */
+function BranchTrigger({ label, ...rest }: { label: string } & ComponentProps<typeof Button>) {
   return (
-    <PowerlineBar
-      segments={segments}
-      size="md"
-      className="max-w-full"
-      data-testid="new-thread-powerline"
-    />
+    <Button
+      {...rest}
+      type="button"
+      variant="muted-strong"
+      size="sm"
+      className="max-w-[300px] min-w-0"
+      data-testid="new-thread-branch-picker"
+    >
+      <GitBranch className="icon-xs shrink-0" />
+      <span className="truncate font-mono">{label}</span>
+      <ChevronDown className="icon-xs shrink-0 opacity-60" />
+    </Button>
   );
 }
 
-function contextColor(project?: Pick<Project, 'name' | 'color'>, projectId?: string) {
-  return project?.color || colorFromName(project?.name || projectId || 'project');
-}
-
-/** The branch picker segment; without `renderTrigger` it is display-only (loading). */
-function branchSegment(
-  label: string,
-  icon: PowerlineSegmentData['icon'],
-  baseColor: string,
-  renderTrigger?: PowerlineSegmentData['renderTrigger'],
-): PowerlineSegmentData {
-  return {
-    key: 'branch',
-    icon,
-    label,
-    color: darkenHex(baseColor, 0.15),
-    testId: 'new-thread-branch-picker',
-    renderTrigger,
-  };
-}
-
-function repositorySegment(remoteUrl: string, baseColor: string): PowerlineSegmentData {
-  const browseUrl = remoteUrlToBrowseUrl(remoteUrl);
-  const label = formatRemoteUrl(remoteUrl);
-  return {
-    key: 'repository',
-    icon: remoteUrl.includes('github.com') ? SiGithub : Globe,
-    label,
-    color: darkenHex(baseColor, 0.08),
-    href: browseUrl ?? undefined,
-    tooltip: browseUrl || label,
-    testId: 'new-thread-repo-link',
-  };
-}
-
-function LoadingBranchIcon({ className }: { className?: string }) {
-  // oxlint-disable-next-line shadcn/require-static-classes -- the segment sizes its icon
-  return <Spinner size="none" className={className} />;
-}
-
-function useProjectRemoteUrl(projectId?: string) {
-  const [remote, setRemote] = useState<{ projectId: string; url: string | null } | null>(null);
-  const remoteUrl = remote && remote.projectId === projectId ? remote.url : null;
-  useEffect(() => {
-    if (!projectId) return;
-    const controller = new AbortController();
-    void (async () => {
-      const result = await api.projectGetRemoteUrl(projectId, controller.signal);
-      if (controller.signal.aborted) return;
-      setRemote({ projectId, url: result.isOk() ? result.value.remoteUrl : null });
-    })();
-    return () => controller.abort();
-  }, [projectId]);
-  return remoteUrl;
+/**
+ * "What do you want to do today in" with the project's name on its own line,
+ * above the new-thread prompt.
+ */
+export function NewThreadGreeting({ projectId }: { projectId?: string }) {
+  const project = useProjectById(projectId);
+  if (!project) return null;
+  return (
+    <h2
+      className="text-muted-foreground mb-10 text-center text-3xl leading-snug font-normal text-balance"
+      data-testid="new-thread-greeting"
+    >
+      <Trans
+        i18nKey="newThread.greeting"
+        values={{ project: project.name }}
+        components={{
+          project: (
+            <span className="text-foreground block" data-testid="new-thread-greeting-project" />
+          ),
+        }}
+      />
+    </h2>
+  );
 }

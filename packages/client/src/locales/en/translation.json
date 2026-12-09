@@ -597,6 +597,7 @@
     "noThread": "Open a thread to see its changes and history"
   },
   "newThread": {
+    "greeting": "What do you want to do today in <project>{{project}}?</project>",
     "title": "New Thread",
     "availableMcp": "Available MCP",
     "configureMcp": "Configure MCP servers",

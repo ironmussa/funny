@@ -1,16 +1,12 @@
 import { beforeEach, expect, test, vi, mock } from 'bun:test';
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { okAsync, ResultAsync } from 'neverthrow';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { PromptContextBar } from '@/components/prompt-input/PromptChrome';
-import { NewThreadContextBar } from '@/components/thread/NewThreadContextBar';
+import { NewThreadContextBar, NewThreadGreeting } from '@/components/thread/NewThreadContextBar';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { buildProject, seedProjects } from '@/data/projects/testing';
 
-import { expectInstance } from '../helpers/builders-components';
-
-const remote = (() => vi.fn())();
 const branchState = (() => ({
   branches: ['main', 'develop'],
   remoteBranches: [],
@@ -29,7 +25,6 @@ mock.module('@tanstack/react-virtual', () => ({
     getVirtualItems: () => [],
   }),
 }));
-mock.module('@/lib/api', () => ({ api: { projectGetRemoteUrl: remote } }));
 mock.module('@/hooks/use-branch-switch', () => ({
   useBranchSwitch: () => ({ ensureBranch, branchSwitchDialog: null }),
 }));
@@ -56,55 +51,9 @@ beforeEach(() => {
   seedProjects(
     ['one', 'two'].map((id) => buildProject({ id, name: id, path: '/mnt/windows/repo' })),
   );
-  remote.mockReset();
-  remote.mockReturnValue(okAsync({ remoteUrl: null }));
   ensureBranch.mockReset().mockResolvedValue(true);
   branchState.setSelectedBranch.mockReset();
   branchState.selectedBranch = 'main';
-});
-
-test('loads a remote by project ID even outside HOME and cancels on unmount', async () => {
-  remote.mockReturnValue(okAsync({ remoteUrl: 'https://github.com/acme/repo.git' }));
-  const view = render(bar('one'));
-  expect(await screen.findByTestId('new-thread-repo-link')).toHaveAttribute(
-    'href',
-    'https://github.com/acme/repo',
-  );
-  expect(remote).toHaveBeenCalledWith('one', expect.any(AbortSignal));
-  const signal = expectInstance(remote.mock.calls[0][1], AbortSignal);
-  view.unmount();
-  expect(signal.aborted).toBe(true);
-});
-
-test('ignores a late response after changing project, including projects sharing a path', async () => {
-  let resolve!: (value: { remoteUrl: string }) => void;
-  remote.mockReturnValueOnce(
-    ResultAsync.fromPromise(
-      new Promise<{ remoteUrl: string }>((done) => {
-        resolve = done;
-      }),
-      () => ({ message: 'failed' }),
-    ),
-  );
-  const view = render(bar('one'));
-  const signal = expectInstance(remote.mock.calls[0][1], AbortSignal);
-  remote.mockReturnValue(okAsync({ remoteUrl: 'https://github.com/acme/two.git' }));
-  view.rerender(bar('two'));
-  expect(signal.aborted).toBe(true);
-  expect(await screen.findByTestId('new-thread-repo-link')).toHaveAttribute(
-    'href',
-    'https://github.com/acme/two',
-  );
-  await act(async () => resolve({ remoteUrl: 'https://github.com/acme/one.git' }));
-  expect(screen.getByTestId('new-thread-repo-link')).toHaveAttribute(
-    'href',
-    'https://github.com/acme/two',
-  );
-});
-
-test('does not request a remote without a project', () => {
-  render(bar());
-  expect(remote).not.toHaveBeenCalled();
 });
 
 test('powerline branch trigger opens the picker and checks out before updating selection', async () => {
@@ -151,9 +100,21 @@ test('in worktree mode picks the base branch without checking it out', async () 
   expect(ensureBranch).not.toHaveBeenCalled();
 });
 
-test('omits the remote segment for a local-only project', async () => {
-  render(bar('one'));
-  await waitFor(() => expect(remote).toHaveBeenCalled());
+test('the bar holds only the branch dropdown, and the greeting names the project on its own line', () => {
+  render(
+    <TooltipProvider>
+      <NewThreadGreeting projectId="one" />
+      <NewThreadContextBar projectId="one" />
+    </TooltipProvider>,
+  );
+  expect(screen.queryByTestId('powerline-segment-project')).not.toBeInTheDocument();
   expect(screen.queryByTestId('new-thread-repo-link')).not.toBeInTheDocument();
-  expect(screen.getByTestId('powerline-segment-project')).toHaveTextContent('one');
+  expect(screen.getByTestId('new-thread-branch-picker')).toHaveTextContent('main');
+  expect(screen.queryByTestId('new-thread-powerline')).not.toBeInTheDocument();
+  expect(screen.getByTestId('new-thread-greeting-project')).toHaveTextContent('one');
+});
+
+test('shows no greeting without a project', () => {
+  render(<NewThreadGreeting />);
+  expect(screen.queryByTestId('new-thread-greeting')).not.toBeInTheDocument();
 });

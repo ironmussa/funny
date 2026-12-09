@@ -32,7 +32,7 @@ import {
   NewThreadCreatingView,
   ScratchComposeView,
 } from './NewThreadComposeViews';
-import { NewThreadContextBar } from './NewThreadContextBar';
+import { NewThreadContextBar, NewThreadGreeting } from './NewThreadContextBar';
 import { SaveBacklogDialog } from './SaveBacklogDialog';
 import { type PreparationMessageMetadata } from './ThreadPreparationView';
 
@@ -360,7 +360,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
     );
   }
 
-  // Context bar content (project / repo / branch, plus the new worktree's
+  // Context bar content (branch picker, plus the new worktree's
   // branch name in worktree mode) — rendered by the prompt input at the top,
   // next to the worktree switch. Shared with the kanban "Add thread" dialog
   // (SlideUpPrompt) via NewThreadContextBar.
@@ -374,6 +374,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
   return (
     <div className="text-muted-foreground flex flex-1 items-center justify-center px-4">
       <div className="w-full max-w-3xl min-w-0">
+        <NewThreadGreeting projectId={effectiveProjectId || undefined} />
         {issueContext && (
           <IssueContextBanner title={issueContext.title} onDismiss={clearIssueContext} />
         )}

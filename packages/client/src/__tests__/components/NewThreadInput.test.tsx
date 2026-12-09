@@ -485,7 +485,7 @@ describe('NewThreadInput', () => {
     fireEvent.click(screen.getByTestId('mock-worktree-toggle'));
 
     const preview = screen.getByTestId('worktree-preview');
-    expect(screen.getByTestId('new-thread-powerline')).toContainElement(preview);
+    expect(screen.getByTestId('new-thread-context')).toContainElement(preview);
     expect(preview).toHaveTextContent('my-project/build-feature-x-xxxxxx');
   });
 

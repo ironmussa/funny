@@ -595,6 +595,7 @@
     "noThread": "Abre un hilo para ver sus cambios y su historial"
   },
   "newThread": {
+    "greeting": "¿Qué quieres hacer hoy en <project>{{project}}?</project>",
     "title": "Nuevo Hilo",
     "availableMcp": "MCP disponibles",
     "configureMcp": "Configurar servidores MCP",

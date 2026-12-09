@@ -3,6 +3,8 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
+import { usePortalContainer } from './portal-container';
+
 const TooltipHoverableContext = React.createContext<boolean | undefined>(undefined);
 
 type TooltipProviderProps = Omit<
@@ -122,8 +124,9 @@ function TooltipContent({
   ref,
   ...props
 }: TooltipContentProps) {
+  const portalContainer = usePortalContainer();
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={portalContainer}>
       <TooltipPrimitive.Positioner
         side={side}
         align={align}

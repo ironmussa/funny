@@ -5,6 +5,8 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
+import { usePortalContainer } from './portal-container';
+
 const DropdownMenu = MenuPrimitive.Root;
 const DropdownMenuGroup = MenuPrimitive.Group;
 const DropdownMenuPortal = MenuPrimitive.Portal;
@@ -93,8 +95,9 @@ function DropdownMenuContent({
   ref,
   ...props
 }: DropdownMenuContentProps) {
+  const portalContainer = usePortalContainer();
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal container={portalContainer}>
       <MenuPrimitive.Positioner
         side={side}
         align={align}
@@ -365,8 +368,9 @@ function DropdownMenuSubContent({
   VariantProps<typeof dropdownMenuContentVariants> & {
     ref?: React.Ref<HTMLDivElement>;
   }) {
+  const portalContainer = usePortalContainer();
   return (
-    <MenuPrimitive.Portal>
+    <MenuPrimitive.Portal container={portalContainer}>
       <MenuPrimitive.Positioner
         sideOffset={sideOffset}
         alignOffset={alignOffset}

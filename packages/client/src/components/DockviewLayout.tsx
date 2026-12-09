@@ -3,6 +3,7 @@ import { useTheme } from 'next-themes';
 import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
+import { PortalContainerScope } from '@/components/ui/portal-container';
 import { PANEL_RIGHT } from '@/lib/dockview-right-panels';
 import 'dockview-react/dist/styles/dockview.css';
 
@@ -295,10 +296,22 @@ export function DockviewLayout({
         const host = hosts[bottomPanelId(tab.id)];
         return host ? createPortal(tab.content, host, `bottom:${tab.id}`) : null;
       })}
-      {browser !== undefined && hosts[PANEL_BROWSER] && createPortal(browser, hosts[PANEL_BROWSER])}
+      {/* The browser and the side docks can move to their own window (popout-dock.ts). */}
+      {browser !== undefined &&
+        hosts[PANEL_BROWSER] &&
+        createPortal(
+          <PortalContainerScope host={hosts[PANEL_BROWSER]}>{browser}</PortalContainerScope>,
+          hosts[PANEL_BROWSER],
+        )}
       {sideDocks?.map((dock) => {
         const host = hosts[dock.id];
-        return host ? createPortal(dock.content, host, `side:${dock.id}`) : null;
+        return host
+          ? createPortal(
+              <PortalContainerScope host={host}>{dock.content}</PortalContainerScope>,
+              host,
+              `side:${dock.id}`,
+            )
+          : null;
       })}
     </>
   );

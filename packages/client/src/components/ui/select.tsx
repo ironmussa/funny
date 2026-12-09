@@ -6,6 +6,8 @@ import * as React from 'react';
 import { FIELD_SIZE } from '@/components/ui/control-size';
 import { cn } from '@/lib/utils';
 
+import { usePortalContainer } from './portal-container';
+
 function collectSelectItems(node: React.ReactNode, acc: Record<string, React.ReactNode>): void {
   React.Children.forEach(node, (child) => {
     if (!React.isValidElement<{ value?: string; children?: React.ReactNode }>(child)) {
@@ -182,8 +184,9 @@ function SelectContent({
   ref,
   ...props
 }: SelectContentProps) {
+  const portalContainer = usePortalContainer();
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={portalContainer}>
       <SelectPrimitive.Positioner
         side={side}
         align={align}

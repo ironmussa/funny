@@ -3,6 +3,8 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
+import { usePortalContainer } from './portal-container';
+
 const ContextMenu = ContextMenuPrimitive.Root;
 
 type ContextMenuTriggerProps = React.ComponentPropsWithoutRef<
@@ -43,8 +45,9 @@ function ContextMenuContent({
   ref,
   ...props
 }: ContextMenuContentProps) {
+  const portalContainer = usePortalContainer();
   return (
-    <ContextMenuPrimitive.Portal>
+    <ContextMenuPrimitive.Portal container={portalContainer}>
       <ContextMenuPrimitive.Positioner
         side={side}
         align={align}

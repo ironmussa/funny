@@ -3,6 +3,8 @@ import * as React from 'react';
 
 import { cn } from '@/lib/utils';
 
+import { usePortalContainer } from './portal-container';
+
 function Popover({
   onOpenChange,
   ...props
@@ -101,8 +103,9 @@ function PopoverContent({
   ref,
   ...props
 }: PopoverContentProps) {
+  const portalContainer = usePortalContainer();
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={portalContainer}>
       <PopoverPrimitive.Positioner
         side={side}
         align={align}

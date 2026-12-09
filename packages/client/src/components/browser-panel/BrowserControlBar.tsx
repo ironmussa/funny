@@ -141,13 +141,13 @@ function SessionActions() {
         <TooltipTrigger asChild>
           <Button
             variant="muted"
-            size="icon-xs"
+            size="icon-sm"
             aria-label={audioMuted ? 'Turn audio on' : 'Turn audio off'}
             aria-pressed={!audioMuted}
             onClick={() => void setAudioMuted(!audioMuted)}
             data-testid="browser-panel-audio-toggle"
           >
-            {audioMuted ? <VolumeX className="icon-xs" /> : <Volume2 className="icon-xs" />}
+            {audioMuted ? <VolumeX className="icon-base" /> : <Volume2 className="icon-base" />}
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">
@@ -158,12 +158,12 @@ function SessionActions() {
         <TooltipTrigger asChild>
           <Button
             variant="muted-destructive"
-            size="icon-xs"
+            size="icon-sm"
             aria-label="Stop browser"
             onClick={() => void endBrowserSession()}
             data-testid="browser-panel-stop"
           >
-            <Square className="icon-xs" />
+            <Square className="icon-base" />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom">Stop browser (closes the page)</TooltipContent>
@@ -212,11 +212,11 @@ function ViewportMenu() {
           <DropdownMenuTrigger asChild>
             <Button
               variant="muted"
-              size="icon-xs"
+              size="icon-sm"
               aria-label="Viewport size"
               data-testid="browser-panel-viewport-menu"
             >
-              <Icon className="icon-xs" />
+              <Icon className="icon-base" />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

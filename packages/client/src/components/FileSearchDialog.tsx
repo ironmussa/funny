@@ -16,7 +16,7 @@ import { isScratch } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useInternalEditorStore } from '@/stores/internal-editor-store';
 import { useProjectStore } from '@/stores/project-store';
-import { useThreadCore, useThreadWorktreePath } from '@/stores/thread-context';
+import { useThreadCore, useThreadProjectId, useThreadWorktreePath } from '@/stores/thread-context';
 
 interface FileSearchDialogProps {
   open: boolean;
@@ -39,7 +39,11 @@ function FileSearchDialogContent({ open, onOpenChange }: FileSearchDialogProps) 
   const { t } = useTranslation();
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const projects = useProjects();
-  const project = projects.find((p) => p.id === selectedProjectId);
+  // The open thread's project wins: inside a thread the sidebar selection may be
+  // empty, since the project scope is a filter, not a selection.
+  const threadProjectId = useThreadProjectId();
+  const projectId = threadProjectId || selectedProjectId;
+  const project = projects.find((p) => p.id === projectId);
   const worktreePath = useThreadWorktreePath();
   const threadCore = useThreadCore();
   const scratch = isScratch(threadCore);

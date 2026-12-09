@@ -20,16 +20,33 @@ interface Props {
   onSelect: (projectId: string) => void;
   placeholder?: string;
   title?: string;
+  /** The project highlighted when the dialog opens (Enter picks it). */
+  preselectedProjectId?: string | null;
+}
+
+/** An item's cmdk value: what the search matches. cmdk trims item values. */
+function projectItemValue(p: { name: string; path?: string | null }): string {
+  return `${p.name} ${p.path ?? ''}`.trim();
 }
 
 /**
  * Modal project picker for the grid (Live) view. Shared by the header "+"
- * button, the per-cell "New thread" button, and the Ctrl+N shortcut so the
+ * button, the per-cell "New thread" button, and the Alt+Shift+N shortcut so the
  * user always sees the same dialog.
  */
-export function ProjectPickerDialog({ open, onOpenChange, onSelect, placeholder, title }: Props) {
+export function ProjectPickerDialog({
+  open,
+  onOpenChange,
+  onSelect,
+  placeholder,
+  title,
+  preselectedProjectId,
+}: Props) {
   const { t } = useTranslation();
   const projects = useProjects();
+  const preselected = preselectedProjectId
+    ? projects.find((p) => p.id === preselectedProjectId)
+    : undefined;
 
   const commit = (projectId: string) => {
     onSelect(projectId);
@@ -37,7 +54,12 @@ export function ProjectPickerDialog({ open, onOpenChange, onSelect, placeholder,
   };
 
   return (
-    <CommandDialog open={open} onOpenChange={onOpenChange}>
+    <CommandDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      // The dialog's content unmounts when it closes, so this applies on every open.
+      defaultValue={preselected ? projectItemValue(preselected) : undefined}
+    >
       <CommandInput
         data-testid="grid-project-picker-search"
         placeholder={placeholder ?? t('kanban.searchProject', 'Search project...')}
@@ -49,7 +71,7 @@ export function ProjectPickerDialog({ open, onOpenChange, onSelect, placeholder,
             <CommandItem
               key={p.id}
               data-testid={`grid-project-pick-${p.id}`}
-              value={`${p.name} ${p.path ?? ''}`}
+              value={projectItemValue(p)}
               onSelect={() => commit(p.id)}
             >
               <span

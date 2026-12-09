@@ -67,17 +67,15 @@ export function recordBrowserSessionFrame(
   totals.lastFrameAt = timestamp;
 }
 
-export function recordBrowserSessionDecodeStarted(
-  sessionId: string,
-  supersededPendingDecode: boolean,
-): void {
-  const session = getSession(sessionId);
-  session.decodesStarted++;
+export function recordBrowserSessionDecodeStarted(sessionId: string): void {
+  getSession(sessionId).decodesStarted++;
   totals.decodesStarted++;
-  if (supersededPendingDecode) {
-    session.decodesSuperseded++;
-    totals.decodesSuperseded++;
-  }
+}
+
+/** A frame waiting for the decoder was replaced by a newer one, never decoded. */
+export function recordBrowserSessionDecodeSuperseded(sessionId: string): void {
+  getSession(sessionId).decodesSuperseded++;
+  totals.decodesSuperseded++;
 }
 
 export function recordBrowserSessionDecodeCompleted(sessionId: string): void {

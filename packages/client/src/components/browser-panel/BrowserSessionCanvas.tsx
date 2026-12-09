@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 
+import { createFrameDecoder, decodeJpegBase64 } from '@/lib/browser-frame-decoder';
 import {
   recordBrowserSessionDecodeCompleted,
   recordBrowserSessionDecodeFailed,
   recordBrowserSessionDecodeStarted,
+  recordBrowserSessionDecodeSuperseded,
 } from '@/lib/browser-session-diagnostics';
 import { subscribeToFrames } from '@/lib/browser-session-frames';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
@@ -25,16 +27,6 @@ export function BrowserSessionCanvas({ canvasRef }: BrowserSessionCanvasProps) {
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
   const sessionStatus = useBrowserPanelStore((s) => s.sessionStatus);
   const viewport = useBrowserPanelStore((s) => s.viewport);
-  const imgRef = useRef<HTMLImageElement | null>(null);
-
-  // Lazily create an Image() instance we reuse for every frame to avoid GC
-  // churn at 30 fps.
-  useEffect(() => {
-    imgRef.current = new Image();
-    return () => {
-      imgRef.current = null;
-    };
-  }, []);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -46,26 +38,21 @@ export function BrowserSessionCanvas({ canvasRef }: BrowserSessionCanvasProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let decodePending = false;
-    const unsub = subscribeToFrames(sessionId, (base64) => {
-      const img = imgRef.current;
-      if (!img) return;
-      recordBrowserSessionDecodeStarted(sessionId, decodePending);
-      decodePending = true;
-      img.onload = () => {
-        decodePending = false;
-        recordBrowserSessionDecodeCompleted(sessionId);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      };
-      img.onerror = () => {
-        decodePending = false;
-        recordBrowserSessionDecodeFailed(sessionId);
-      };
-      img.src = `data:image/jpeg;base64,${base64}`;
+    // One frame decodes at a time; frames that arrive meanwhile are replaced by
+    // the newest, so a slow decode never queues up stale frames (see the module).
+    const decoder = createFrameDecoder({
+      decode: decodeJpegBase64,
+      draw: (bitmap) => ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height),
+      onStarted: () => recordBrowserSessionDecodeStarted(sessionId),
+      onCompleted: () => recordBrowserSessionDecodeCompleted(sessionId),
+      onFailed: () => recordBrowserSessionDecodeFailed(sessionId),
+      onSkipped: () => recordBrowserSessionDecodeSuperseded(sessionId),
     });
+    const unsub = subscribeToFrames(sessionId, (base64) => decoder.push(base64));
 
     return () => {
       unsub();
+      decoder.dispose();
     };
   }, [sessionId, canvasRef, viewport.width, viewport.height]);
 

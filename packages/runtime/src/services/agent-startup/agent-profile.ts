@@ -50,7 +50,6 @@ export async function withWatchMcpServer(
   threadId: string,
   userId: string | undefined,
   mcpServers: AgentMcpServers | undefined,
-  provider?: AgentProvider,
   thread?: {
     isScratch?: boolean | null;
     projectId?: string | null;
@@ -73,9 +72,6 @@ export async function withWatchMcpServer(
     [FUNNY_MCP_SERVER.name]: grantAgentMcpHttp(FUNNY_MCP_SERVER, {
       threadId,
       userId,
-      // Claude tracks native tasks through completion after the main turn.
-      // Keep the fallback for adapters without verified lifecycle support.
-      nativeBackgroundJobs: provider === 'claude',
       scheduledWakes: canScheduleWakes(thread),
       factoryTools,
       automationTools: canUseAutomationTools(thread),

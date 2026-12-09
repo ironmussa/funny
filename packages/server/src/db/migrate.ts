@@ -1272,7 +1272,7 @@ const migrations: Migration[] = [
     },
   },
   {
-    // Agent jobs: funny-owned detached background processes (funny_spawn).
+    // Agent jobs: funny-owned detached background processes (funny_run_command).
     // The process is reparented to init; status is re-derived from the
     // exitfile + pid liveness, so nothing here depends on a process handle.
     name: '059_jobs',

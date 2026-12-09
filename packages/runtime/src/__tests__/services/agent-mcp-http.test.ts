@@ -69,76 +69,23 @@ async function listTools(entry: { url: string; headers: Record<string, string> }
 }
 
 describe('funny MCP servers over HTTP', () => {
-  test('Claude uses native jobs while retaining scheduled wakes and other tools', async () => {
-    const watch = expectDefined(
-      await withWatchMcpServer('native-jobs', 'u1', undefined, 'claude', OWN),
-    );
-    const all = expectDefined(await withBrowserMcpServer('native-jobs', 'u1', watch));
-    expect((await listTools(expectHttpMcpEntry(all.funny))).sort()).toEqual([
-      'funny_automation_create',
-      'funny_automation_delete',
-      'funny_automation_list',
-      'funny_automation_trigger',
-      'funny_automation_update',
-      'funny_factory_control',
-      'funny_factory_request_approval',
-      'funny_factory_run',
-      'funny_factory_runs',
-      'funny_move_to_worktree',
-      'funny_read_thread',
-      'funny_request_secret',
-      'funny_run_checks',
-      'funny_search_threads',
-      'funny_send_to_thread',
-      'funny_spawn_thread',
-      'funny_thread_changes',
-      'funny_watch',
-    ]);
-    const client = new Client({ name: 'test', version: '1.0.0' });
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(expectHttpMcpEntry(all.funny).url), {
-        requestInit: { headers: expectHttpMcpEntry(all.funny).headers },
-      }),
-    );
-    try {
-      const result = await client.callTool({
-        name: 'funny_spawn',
-        arguments: { command: 'echo test' },
-      });
-      expect(result.isError).toBe(true);
-    } finally {
-      await client.close();
-    }
-  });
-
-  test('changing provider on a thread refreshes background job availability', async () => {
-    for (const provider of ['claude', 'codex', 'claude'] as const) {
-      const servers = expectDefined(
-        await withWatchMcpServer('provider-switch', 'u1', undefined, provider),
-      );
-      const names = await listTools(expectHttpMcpEntry(servers.funny));
-      expect(names.includes('funny_spawn')).toBe(provider !== 'claude');
-      expect(names).toContain('funny_watch');
-    }
-  });
-
   test('an issue factory thread is not offered funny_watch', async () => {
     // A pending watcher keeps a factory step from ending: #490 waited an hour on one.
     const servers = expectDefined(
-      await withWatchMcpServer('factory-thread', 'u1', undefined, 'claude', { source: 'factory' }),
+      await withWatchMcpServer('factory-thread', 'u1', undefined, { source: 'factory' }),
     );
     const tools = await listTools(expectHttpMcpEntry(servers.funny));
     expect(tools).not.toContain('funny_watch');
     expect(tools).toContain('funny_run_checks');
 
     const own = expectDefined(
-      await withWatchMcpServer('own-thread', 'u1', undefined, 'claude', { source: 'web' }),
+      await withWatchMcpServer('own-thread', 'u1', undefined, { source: 'web' }),
     );
     expect(await listTools(expectHttpMcpEntry(own.funny))).toContain('funny_watch');
   });
 
   test('the funny server is an always-loaded HTTP entry with its tools', async () => {
-    const servers = expectDefined(await withWatchMcpServer('t1', 'u1', undefined, undefined, OWN));
+    const servers = expectDefined(await withWatchMcpServer('t1', 'u1', undefined, OWN));
     // A copy: bun's toMatchObject writes the asymmetric matchers into the object
     // it checks, which would replace `url` before listTools reads it.
     expect({ ...servers.funny }).toMatchObject({
@@ -160,10 +107,11 @@ describe('funny MCP servers over HTTP', () => {
       'funny_read_thread',
       'funny_request_secret',
       'funny_run_checks',
+      'funny_run_command',
       'funny_search_threads',
       'funny_send_to_thread',
-      'funny_spawn',
       'funny_spawn_thread',
+      'funny_stop_command',
       'funny_thread_changes',
       'funny_watch',
     ]);
@@ -177,7 +125,7 @@ describe('funny MCP servers over HTTP', () => {
     ['a factory thread', { ...OWN, source: 'factory' }],
   ])('%s is listed no factory or automation tool', async (name, thread) => {
     const servers = expectDefined(
-      await withWatchMcpServer(`hidden ${name}`, 'u1', undefined, 'claude', thread),
+      await withWatchMcpServer(`hidden ${name}`, 'u1', undefined, thread),
     );
     const tools = await listTools(expectHttpMcpEntry(servers.funny));
     expect(tools.filter((tool) => /^funny_(factory|automation)_/.test(tool))).toEqual([]);
@@ -186,9 +134,7 @@ describe('funny MCP servers over HTTP', () => {
 
   test('a project whose owner has no factory is listed no factory tool', async () => {
     sendRemoteData.mockResolvedValueOnce({ factory: false });
-    const servers = expectDefined(
-      await withWatchMcpServer('no-factory', 'u1', undefined, 'claude', OWN),
-    );
+    const servers = expectDefined(await withWatchMcpServer('no-factory', 'u1', undefined, OWN));
     expect(sendRemoteData).toHaveBeenLastCalledWith('data:factory_status', {
       threadId: 'no-factory',
     });
@@ -198,15 +144,13 @@ describe('funny MCP servers over HTTP', () => {
     expect(await instructionsOf(expectHttpMcpEntry(servers.funny))).not.toContain('factory');
 
     // The factory is turned on: the next start lists the tools again.
-    const next = expectDefined(
-      await withWatchMcpServer('no-factory', 'u1', undefined, 'claude', OWN),
-    );
+    const next = expectDefined(await withWatchMcpServer('no-factory', 'u1', undefined, OWN));
     expect(await listTools(expectHttpMcpEntry(next.funny))).toContain('funny_factory_runs');
   });
 
   test('a thread the server would refuse is not asked about', async () => {
     sendRemoteData.mockClear();
-    await withWatchMcpServer('scratch-no-ask', 'u1', undefined, 'claude', {
+    await withWatchMcpServer('scratch-no-ask', 'u1', undefined, {
       isScratch: true,
       projectId: '',
     });
@@ -215,7 +159,7 @@ describe('funny MCP servers over HTTP', () => {
 
   test('a thread an automation started keeps the factory tools, not the automation ones', async () => {
     const servers = expectDefined(
-      await withWatchMcpServer('automation-thread', 'u1', undefined, 'claude', {
+      await withWatchMcpServer('automation-thread', 'u1', undefined, {
         ...OWN,
         source: 'automation',
       }),
@@ -226,13 +170,11 @@ describe('funny MCP servers over HTTP', () => {
   });
 
   test('the instructions a thread gets name only the tools it is listed', async () => {
-    const own = expectDefined(
-      await withWatchMcpServer('instr-own', 'u1', undefined, 'claude', OWN),
-    );
+    const own = expectDefined(await withWatchMcpServer('instr-own', 'u1', undefined, OWN));
     expect(await instructionsOf(expectHttpMcpEntry(own.funny))).toContain('funny_factory_control');
 
     const scratch = expectDefined(
-      await withWatchMcpServer('instr-scratch', 'u1', undefined, 'claude', {
+      await withWatchMcpServer('instr-scratch', 'u1', undefined, {
         isScratch: true,
         projectId: '',
       }),

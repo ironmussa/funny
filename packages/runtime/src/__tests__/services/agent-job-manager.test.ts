@@ -61,6 +61,7 @@ import {
   jobWrapper,
   startAgentJobs,
   stopAgentJobs,
+  stopThreadJob,
 } from '../../services/agent-job-manager.js';
 
 let dir: string;
@@ -257,6 +258,192 @@ describe('job completion during an open turn', () => {
     const wake = JSON.stringify(startAgentMock.mock.calls[0]);
     expect(wake).toContain('Last output:');
     expect(wake).toContain('Re-check and continue, or conclude.');
+  });
+});
+
+describe('a running job reports to its agent', () => {
+  /** A job whose process is alive (this one), with its log and no exit file. */
+  function runningJob(name: string, record?: Record<string, unknown>) {
+    const jobDir = join(dir, name);
+    mkdirSync(jobDir, { recursive: true });
+    const logPath = join(jobDir, 'log');
+    writeFileSync(logPath, '');
+    if (record) writeFileSync(join(jobDir, 'check-in.json'), JSON.stringify(record));
+    return {
+      id: name,
+      threadId: 'thread-1',
+      userId: 'u1',
+      command: 'sd apply b.yaml',
+      cwd: null,
+      label: 'activate',
+      pid: process.pid,
+      logPath,
+      exitPath: join(jobDir, 'exit'),
+      status: 'running',
+      exitCode: null,
+      startedAt: new Date().toISOString(),
+    };
+  }
+  const wakes = () => startAgentMock.mock.calls.map((call) => String(call[1]));
+  const MINUTE = 60_000;
+
+  test('a job that prints nothing wakes the agent once for that silence, and no more by default', async () => {
+    vi.useFakeTimers();
+    const job = runningJob('silent');
+    fakeJobs.listRunningJobs.mockResolvedValue([job]);
+
+    startAgentJobs();
+    await advanceTimersByTimeAsync(4 * MINUTE);
+    expect(startAgentMock).not.toHaveBeenCalled();
+
+    await advanceTimersByTimeAsync(MINUTE + 10_000);
+    expect(wakes()).toHaveLength(1);
+    expect(wakes()[0]).toContain('is still running');
+    expect(wakes()[0]).toContain('It has printed nothing for 5 min.');
+    expect(wakes()[0]).toContain(`funny_stop_command (commandId ${job.id})`);
+    // The job is still running: nothing marks it as ended.
+    expect(fakeJobs.updateJob).not.toHaveBeenCalled();
+
+    // The same silence is not reported twice, and nothing is scheduled unless asked for.
+    await advanceTimersByTimeAsync(60 * MINUTE);
+    expect(wakes()).toHaveLength(1);
+  });
+
+  test('a job that keeps printing wakes nobody: the thread shows its output', async () => {
+    vi.useFakeTimers();
+    const job = runningJob('chatty');
+    fakeJobs.listRunningJobs.mockResolvedValue([job]);
+
+    startAgentJobs();
+    for (let step = 1; step <= 20; step++) {
+      writeFileSync(job.logPath, 'step\n'.repeat(step));
+      await advanceTimersByTimeAsync(3 * MINUTE);
+    }
+    expect(startAgentMock).not.toHaveBeenCalled();
+  });
+
+  test('a schedule the agent asked for reports at its delay, then twice as long', async () => {
+    vi.useFakeTimers();
+    const job = runningJob('scheduled', {
+      policy: { firstMinutes: 5, quietMinutes: 0 },
+      reports: 0,
+      reportedBytes: 0,
+    });
+    fakeJobs.listRunningJobs.mockResolvedValue([job]);
+
+    startAgentJobs();
+    await advanceTimersByTimeAsync(5 * MINUTE + 10_000);
+    expect(wakes()).toHaveLength(1);
+    expect(wakes()[0]).toContain('This is a scheduled report.');
+
+    await advanceTimersByTimeAsync(9 * MINUTE);
+    expect(wakes()).toHaveLength(1);
+    await advanceTimersByTimeAsync(MINUTE + 10_000);
+    expect(wakes()).toHaveLength(2);
+  });
+
+  test("output that matches the agent's expression wakes it at once, with only the new output", async () => {
+    vi.useFakeTimers();
+    const job = runningJob('pattern', {
+      policy: { firstMinutes: 30, quietMinutes: 0, pattern: 'backoff|error' },
+      reports: 0,
+      reportedBytes: 0,
+    });
+    fakeJobs.listRunningJobs.mockResolvedValue([job]);
+    fakeThreads.updateToolCallOutput.mockClear();
+
+    startAgentJobs();
+    writeFileSync(job.logPath, 'creating cluster\n');
+    await advanceTimersByTimeAsync(2 * MINUTE);
+    expect(startAgentMock).not.toHaveBeenCalled();
+
+    writeFileSync(job.logPath, 'creating cluster\nrestore pod: BackOff (attempt 3)\n');
+    await advanceTimersByTimeAsync(10_000);
+    expect(wakes()).toHaveLength(1);
+    expect(wakes()[0]).toContain('matches /backoff|error/');
+    expect(wakes()[0]).toContain('restore pod: BackOff (attempt 3)');
+    // The thread shows the same output on a card of the running job.
+    expect(fakeThreads.updateToolCallOutput).toHaveBeenCalledWith(
+      'tc-1',
+      'creating cluster\nrestore pod: BackOff (attempt 3)',
+    );
+
+    // What was reported is not reported again.
+    writeFileSync(
+      job.logPath,
+      'creating cluster\nrestore pod: BackOff (attempt 3)\nrestore pod: running\n',
+    );
+    await advanceTimersByTimeAsync(5 * MINUTE);
+    expect(wakes()).toHaveLength(1);
+  });
+
+  test('never during a turn, and the wait counts from the end of that turn', async () => {
+    vi.useFakeTimers();
+    const job = runningJob('busy');
+    fakeJobs.listRunningJobs.mockResolvedValue([job]);
+    agentState.running = true;
+
+    startAgentJobs();
+    await advanceTimersByTimeAsync(20 * MINUTE);
+    expect(startAgentMock).not.toHaveBeenCalled();
+
+    agentState.running = false;
+    await advanceTimersByTimeAsync(4 * MINUTE);
+    expect(startAgentMock).not.toHaveBeenCalled();
+    await advanceTimersByTimeAsync(MINUTE + 10_000);
+    expect(wakes()).toHaveLength(1);
+  });
+
+  test('a job that reports only its end (a background check) is silent while it runs', async () => {
+    vi.useFakeTimers();
+    const job = runningJob('end-only', { policy: null, reports: 0, reportedBytes: 0 });
+    fakeJobs.listRunningJobs.mockResolvedValue([job]);
+
+    startAgentJobs();
+    await advanceTimersByTimeAsync(60 * MINUTE);
+    expect(startAgentMock).not.toHaveBeenCalled();
+  });
+
+  test('a restarted runner does not repeat the reports a job already sent', async () => {
+    vi.useFakeTimers();
+    const job = runningJob('restarted', {
+      policy: { firstMinutes: 5, quietMinutes: 0 },
+      reports: 12,
+      reportedBytes: 0,
+    });
+    fakeJobs.listRunningJobs.mockResolvedValue([job]);
+
+    startAgentJobs();
+    await advanceTimersByTimeAsync(60 * MINUTE);
+    expect(startAgentMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('stopThreadJob', () => {
+  test("refuses a job of another thread, even the same user's", async () => {
+    fakeJobs.getJob.mockResolvedValue({
+      id: 'j1',
+      userId: 'u1',
+      threadId: 'other-thread',
+      pid: null,
+      status: 'running',
+    });
+
+    expect(await stopThreadJob('j1', 't1', 'u1')).toBeNull();
+    expect(fakeJobs.updateJob).not.toHaveBeenCalled();
+  });
+
+  test('stops a job the thread started', async () => {
+    fakeJobs.getJob.mockResolvedValue({
+      id: 'j1',
+      userId: 'u1',
+      threadId: 't1',
+      pid: null,
+      status: 'running',
+    });
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    expect(await stopThreadJob('j1', 't1', 'u1')).toBe('cancelled');
   });
 });
 

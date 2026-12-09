@@ -136,7 +136,7 @@ export interface WSResultData {
   /**
    * funny starts the agent again on its own after this turn: a queued
    * follow-up is next, or a background job of the thread (`funny_run_checks` /
-   * `funny_spawn` with `background: true`) is still running and wakes the agent
+   * `funny_run_command` with `background: true`) is still running and wakes the agent
    * when it ends. The run is not over, so the client and Web Push do not
    * announce this result as finished.
    */

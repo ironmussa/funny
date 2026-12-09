@@ -5,7 +5,7 @@
  * @domain layer: application
  * @domain depends: AgentWatcherManager
  *
- * The `funny` MCP server (`funny_watch`, `funny_spawn`, `funny_spawn_thread`,
+ * The `funny` MCP server (`funny_watch`, `funny_run_command`, `funny_stop_command`, `funny_spawn_thread`,
  * `funny_search_threads`, `funny_read_thread` / `funny_thread_changes`
  * (`agent-thread-tools.ts`), `funny_run_checks`, the `funny_factory_*` tools of
  * `agent-factory-tools.ts`, and the `funny_automation_*` tools of
@@ -30,7 +30,7 @@ import {
   automationToolDefinitions,
 } from './agent-automation-tools.js';
 import { FACTORY_TOOL_INSTRUCTIONS, factoryToolDefinitions } from './agent-factory-tools.js';
-import { spawnJob } from './agent-job-manager.js';
+import { spawnJob, stopThreadJob } from './agent-job-manager.js';
 import type {
   AgentMcpServerSpec,
   AgentToolContext,
@@ -41,19 +41,22 @@ import { THREAD_TOOL_INSTRUCTIONS, threadToolDefinitions } from './agent-thread-
 import { createOrReschedule } from './agent-watcher-manager.js';
 import { WORKTREE_TOOL_INSTRUCTIONS, worktreeToolDefinition } from './agent-worktree-tool.js';
 import { CHECK_INSTRUCTIONS, checkToolDefinition } from './checks/check-tool.js';
+import { compilePattern } from './job-check-in.js';
 import { sendRemoteData } from './remote-data-channel.js';
 import type { RemoteDataRequest } from './remote-thread-data-client.js';
 import { isScratchThread } from './thread-context.js';
 import { getThread } from './thread-manager.js';
 import { createAndStartThread } from './thread-service/create.js';
 
-const NATIVE_JOBS_INSTRUCTIONS =
-  'Run a long command with your native background execution and wait for its ' +
-  'own notification; never launch it a second time.';
-
+/**
+ * The same rule for every provider. A provider's own background execution
+ * tells the agent only that a command ended, and loses it when the agent's
+ * process is replaced (a follow-up, a restart): a 30-minute command whose work
+ * failed in a loop left its agent waiting with nothing to decide on.
+ */
 const SPAWN_INSTRUCTIONS =
-  'Run a long command in the background natively when you can, else with ' +
-  'funny_spawn; never launch the same command twice.';
+  'Run a command that may take minutes with funny_run_command, not your own ' +
+  'background execution: it reports while running. Never launch one twice.';
 
 const WAKE_INSTRUCTIONS =
   'Use funny_watch only to check external state later (for example whether a ' +
@@ -73,7 +76,7 @@ const MERMAID_INSTRUCTIONS =
  */
 export function funnyInstructions(ctx: AgentToolContext): string {
   return [
-    ctx.nativeBackgroundJobs ? NATIVE_JOBS_INSTRUCTIONS : SPAWN_INSTRUCTIONS,
+    SPAWN_INSTRUCTIONS,
     ctx.scheduledWakes !== false && WAKE_INSTRUCTIONS,
     CHECK_INSTRUCTIONS,
     THREAD_TOOL_INSTRUCTIONS,
@@ -295,6 +298,121 @@ function spawnThreadToolDefinition(threadId: string, userId: string): AgentToolD
   };
 }
 
+/** `funny_run_command` and `funny_stop_command`, bound to one spawn's thread/user. */
+function jobToolDefinitions(threadId: string, userId: string): AgentToolDefinition[] {
+  return [
+    {
+      name: 'funny_run_command',
+      description:
+        'Run a long shell command on THIS thread, outside your turn. The ' +
+        'process runs detached (its own session, reparented to init), so it ' +
+        'survives your turn ending, the harness reaping background processes, ' +
+        'and a runner restart — unlike a plain `cmd &`. funny captures ' +
+        'stdout/stderr to a logfile and wakes you when the command finishes, ' +
+        'with the exit code and the log tail. While it runs the ' +
+        'user sees its output in the thread, and funny wakes you with the new ' +
+        'output only when there is something to decide: it prints nothing for ' +
+        '`quietMinutes`, or its output matches `wakeOnOutput`; you then let it ' +
+        'run or stop it with funny_stop_command. Make the command print its progress ' +
+        'and its failures: you are told only what it prints. Never relaunch a ' +
+        'command that is still running.',
+      schema: {
+        command: z.string().describe('The shell command to run (executed via bash -c).'),
+        cwd: z
+          .string()
+          .optional()
+          .describe('Working directory to run in (defaults to the runner cwd).'),
+        label: z.string().optional().describe('Short human-readable label shown in the UI.'),
+        checkInMinutes: z
+          .number()
+          .positive()
+          .optional()
+          .describe(
+            'Also wake you on a schedule while the job runs: first after this many ' +
+              'minutes, then twice as long each time, up to 30. Off unless given.',
+          ),
+        quietMinutes: z
+          .number()
+          .nonnegative()
+          .optional()
+          .describe(
+            'Wake you when the job prints nothing for this many minutes (default 5; 0 for a ' +
+              'command that is silent by design).',
+          ),
+        wakeOnOutput: z
+          .string()
+          .optional()
+          .describe(
+            'Case-insensitive regular expression; wake you at once when new output matches ' +
+              'it, e.g. `error|retry|backoff`.',
+          ),
+      },
+      run: async (args) => {
+        if (args.wakeOnOutput && !compilePattern(args.wakeOnOutput)) {
+          return {
+            content: [
+              {
+                type: 'text' as const,
+                text: `wakeOnOutput is not a valid regular expression: ${args.wakeOnOutput}. Nothing was launched.`,
+              },
+            ],
+            isError: true,
+          };
+        }
+        const job = await spawnJob({
+          threadId,
+          userId,
+          command: args.command,
+          cwd: args.cwd,
+          label: args.label,
+          checkIn: {
+            ...(args.checkInMinutes != null && { firstMinutes: args.checkInMinutes }),
+            ...(args.quietMinutes != null && { quietMinutes: args.quietMinutes }),
+            ...(args.wakeOnOutput && { pattern: args.wakeOnOutput }),
+          },
+        });
+        return {
+          content: [
+            {
+              type: 'text' as const,
+              text:
+                `Launched command ${job.label ? `"${job.label}" ` : ''}(id ${job.id}, ` +
+                `pid ${job.pid}). Output → ${job.logPath}. It runs detached, and the user ` +
+                `sees its output in the thread. I'll wake you when it finishes, or sooner ` +
+                `if it needs a decision. You can end your turn now.`,
+            },
+          ],
+        };
+      },
+    },
+    {
+      name: 'funny_stop_command',
+      description:
+        'Stop a command THIS thread started with funny_run_command or a background ' +
+        'funny_run_checks, by the id its launch and its reports give. Use it when a ' +
+        'report shows the command stuck or failing, before you try another approach.',
+      schema: {
+        commandId: z.string().describe('The id of the command.'),
+      },
+      run: async (args) => {
+        const id = args.commandId;
+        const status = await stopThreadJob(id, threadId, userId);
+        if (status === null) {
+          return {
+            content: [{ type: 'text' as const, text: `This thread has no command ${id}.` }],
+            isError: true,
+          };
+        }
+        const text =
+          status === 'cancelled'
+            ? `Stopped command ${id}.`
+            : `Command ${id} had already ended (${status}); nothing to stop.`;
+        return { content: [{ type: 'text' as const, text }] };
+      },
+    },
+  ];
+}
+
 /**
  * The tools of the `funny` server, bound to one spawn's thread/user (from the
  * grant, never from the model).
@@ -356,52 +474,7 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
         };
       },
     },
-    {
-      name: 'funny_spawn',
-      description:
-        'Launch a long-running shell command as a durable background job on ' +
-        'THIS thread. The process runs detached (its own session, reparented ' +
-        'to init), so it survives your turn ending, the harness reaping ' +
-        'background jobs, and a runner restart — unlike a plain `cmd &`. funny ' +
-        'captures stdout/stderr to a logfile and wakes you when the job ' +
-        'finishes, with the exit code and the log tail. Use only when native ' +
-        'background execution is unavailable. Never relaunch a command ' +
-        'already running as a native task.',
-      schema: {
-        command: z.string().describe('The shell command to run (executed via bash -c).'),
-        cwd: z
-          .string()
-          .optional()
-          .describe('Working directory to run in (defaults to the runner cwd).'),
-        label: z.string().optional().describe('Short human-readable label shown in the UI.'),
-        wakeInMinutes: z
-          .number()
-          .positive()
-          .optional()
-          .describe('Also wake you mid-run after this many minutes (in addition to on finish).'),
-      },
-      run: async (args) => {
-        const job = await spawnJob({
-          threadId,
-          userId,
-          command: args.command,
-          cwd: args.cwd,
-          label: args.label,
-          wakeInMinutes: args.wakeInMinutes,
-        });
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text:
-                `Launched background job ${job.label ? `"${job.label}" ` : ''}(id ${job.id}, ` +
-                `pid ${job.pid}). Output → ${job.logPath}. It runs detached; ` +
-                `I'll wake you when it finishes. You can end your turn now.`,
-            },
-          ],
-        };
-      },
-    },
+    ...jobToolDefinitions(threadId, userId),
     {
       name: 'funny_search_threads',
       description:
@@ -490,7 +563,6 @@ export function watchToolDefinitions(ctx: AgentToolContext): AgentToolDefinition
     ...(ctx.automationTools === false ? [] : automationToolDefinitions(ctx)),
   ];
   const hidden = new Set<string>();
-  if (ctx.nativeBackgroundJobs) hidden.add('funny_spawn');
   // Not listed rather than refused: the agent plans around the tools it sees.
   if (ctx.scheduledWakes === false) hidden.add('funny_watch');
   return tools.filter((tool) => !hidden.has(tool.name));

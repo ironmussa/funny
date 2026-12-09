@@ -9,7 +9,7 @@
  * `funny_run_checks` on the `funny` MCP server: the agent names a kind of
  * check, funny picks the project's command, runs it with live progress for
  * the thread's widget and answers with a summary instead of the log. With
- * `background: true` the run is a durable job (`funny_spawn`'s guarantees)
+ * `background: true` the run is a durable job (`funny_run_command`'s guarantees)
  * that wakes the agent with the summary.
  */
 
@@ -138,6 +138,8 @@ async function startInBackground(
     command: `'${process.execPath}' '${cliPath()}' '${spec}'`,
     cwd: plan.cwd,
     label: `check ${plan.kind}`,
+    // `run-cli` prints only the summary, at the end: there is no output to report meanwhile.
+    checkIn: false,
   });
   return text(
     `Started ${plan.kind} in the background (job ${job.id}): ` +

@@ -3,10 +3,10 @@
  * @domain subdomain-type: supporting
  * @domain type: app-service
  * @domain layer: application
- * @domain depends: RuntimeServiceProvider, ThreadMessaging, WSBroker, AgentWatcherManager
+ * @domain depends: RuntimeServiceProvider, ThreadMessaging, WSBroker
  *
  * Agent jobs — funny-owned detached background processes launched via the
- * `funny_spawn` tool.
+ * `funny_run_command` tool.
  *
  * The process is launched with Node's `detached: true` (the session-leader /
  * setsid equivalent) + `unref()` + stdio closed, so it leaves the agent/runner
@@ -16,17 +16,28 @@
  *
  * Status is re-derived (NOT held as a child handle) from the exitfile + pid
  * liveness, so it survives a runner restart. The same heartbeat cadence as the
- * watcher scanner polls running jobs and wakes the agent on completion.
+ * watcher scanner polls running jobs and wakes the agent on completion, and
+ * while a job runs when it has something to report (`job-check-in.ts`).
  */
 
 import { spawn } from 'child_process';
-import { existsSync, mkdirSync, readFileSync } from 'fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+  writeFileSync,
+} from 'fs';
 import { open, stat } from 'fs/promises';
-import { join } from 'path';
+import { dirname, join } from 'path';
 
 import { SHELL } from '@funny/core/git';
 import type { AgentModel, Job, JobLogChunk, JobStatus, PermissionMode } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
+import { parseStoredJson } from '@funny/shared/json-validation';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE, DEFAULT_PROVIDER } from '@funny/shared/models';
 import { nanoid } from 'nanoid';
@@ -34,7 +45,17 @@ import { nanoid } from 'nanoid';
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { isAgentRunning, startAgent } from './agent-runner-control.js';
-import { createOrReschedule } from './agent-watcher-manager.js';
+import {
+  type CheckInPolicy,
+  type CheckInRecord,
+  type CheckInWatch,
+  DEFAULT_CHECK_IN_POLICY,
+  checkInRecordSchema,
+  dueCheckIn,
+  newWatch,
+  observe,
+  renderCheckIn,
+} from './job-check-in.js';
 import { buildLogTail } from './job-log-tail.js';
 import { getServices } from './service-registry.js';
 import { shutdownManager, ShutdownPhase } from './shutdown-manager.js';
@@ -43,6 +64,9 @@ import { wsBroker } from './ws-broker.js';
 
 const HEARTBEAT_MS = 5_000;
 const MAX_LOG_READ_BYTES = 128 * 1024;
+/** The most output one report reads, and the lines of it the agent is shown. */
+const CHECK_IN_READ_BYTES = 64 * 1024;
+const CHECK_IN_LINES = 40;
 const NS = 'agent-job';
 
 let scanner: ReturnType<typeof setTimeout> | null = null;
@@ -70,8 +94,12 @@ export interface SpawnArgs {
   command: string;
   cwd?: string;
   label?: string;
-  /** If set, also schedule a watcher to wake the agent mid-run after N minutes. */
-  wakeInMinutes?: number;
+  /**
+   * When the job reports to its agent while it runs (`job-check-in.ts`): the
+   * defaults, with the fields given here replaced. False for a job that
+   * reports only its end.
+   */
+  checkIn?: Partial<CheckInPolicy> | false;
 }
 
 /**
@@ -147,20 +175,15 @@ export async function spawnJob(args: SpawnArgs): Promise<Job> {
     startedAt: now,
     updatedAt: now,
   };
+  writeCheckInRecord(job, {
+    policy: args.checkIn === false ? null : { ...DEFAULT_CHECK_IN_POLICY, ...args.checkIn },
+    reports: 0,
+    reportedBytes: 0,
+  });
   await getServices().jobs.insertJob(job);
   armScanner();
   emit(args.userId, 'job:created', job);
   log.info('Job spawned', { namespace: NS, jobId: id, pid, label: args.label });
-
-  if (args.wakeInMinutes && args.wakeInMinutes > 0) {
-    await createOrReschedule({
-      threadId: args.threadId,
-      userId: args.userId,
-      key: `job:${id}`,
-      label: args.label ? `job ${args.label}` : `job ${id}`,
-      delayMs: Math.round(args.wakeInMinutes * 60_000),
-    });
-  }
 
   return job;
 }
@@ -204,9 +227,21 @@ async function scanOnce(): Promise<void> {
   let hasRunningJobs = false;
   try {
     const running = await getServices().jobs.listRunningJobs();
+    forgetWatchesExcept(running);
     for (const job of running) {
       const { status, exitCode } = deriveStatus(job);
-      if (status === 'running' || completionWaitsForTurn(job)) {
+      if (status === 'running') {
+        hasRunningJobs = true;
+        await checkIn(job).catch((err) =>
+          log.error('Job check-in failed', {
+            namespace: NS,
+            jobId: job.id,
+            error: errorMessage(err),
+          }),
+        );
+        continue;
+      }
+      if (completionWaitsForTurn(job)) {
         hasRunningJobs = true;
         continue;
       }
@@ -258,7 +293,120 @@ function armScanner(): void {
   }, HEARTBEAT_MS);
 }
 
+// ── Check-ins (a running job reports to its agent) ───────────────
+
+/** Running jobs' watches, by job id. Rebuilt from the first scan after a restart. */
+const watches = new Map<string, CheckInWatch>();
+
+function forgetWatchesExcept(running: Array<Pick<Job, 'id'>>): void {
+  if (watches.size === 0) return;
+  const ids = new Set(running.map((job) => job.id));
+  for (const id of watches.keys()) if (!ids.has(id)) watches.delete(id);
+}
+
+function checkInRecordPath(job: Pick<Job, 'logPath'>): string {
+  return join(dirname(job.logPath), 'check-in.json');
+}
+
+function writeCheckInRecord(job: Pick<Job, 'logPath'>, record: CheckInRecord): void {
+  writeFileSync(checkInRecordPath(job), JSON.stringify(record));
+}
+
+/** A job's record; one without a readable record (started before check-ins) gets the defaults. */
+function readCheckInRecord(job: Pick<Job, 'logPath'>): CheckInRecord {
+  try {
+    const parsed = parseStoredJson(
+      checkInRecordSchema,
+      readFileSync(checkInRecordPath(job), 'utf8'),
+      'job check-in record',
+    );
+    if (parsed.ok) return parsed.value;
+  } catch {
+    // No record file: the defaults below.
+  }
+  return { policy: DEFAULT_CHECK_IN_POLICY, reports: 0, reportedBytes: 0 };
+}
+
+function logBytes(logPath: string): number {
+  try {
+    return statSync(logPath).size;
+  } catch {
+    return 0;
+  }
+}
+
+/** The log between two sizes, its last `CHECK_IN_READ_BYTES` when it is longer. */
+function readLogSpan(logPath: string, from: number, to: number): string {
+  // A log shorter than what was reported was replaced: all of it is new.
+  const start = Math.max(from > to ? 0 : from, to - CHECK_IN_READ_BYTES);
+  if (to <= start) return '';
+  let fd: number | null = null;
+  try {
+    fd = openSync(logPath, 'r');
+    const buffer = Buffer.alloc(to - start);
+    const read = readSync(fd, buffer, 0, buffer.length, start);
+    return buffer.subarray(0, read).toString('utf8');
+  } catch {
+    return '';
+  } finally {
+    if (fd != null) closeSync(fd);
+  }
+}
+
+/**
+ * One scan of a running job: note whether its log grew, and report to its
+ * agent when `dueCheckIn` says so. Never during a turn: the report starts one.
+ */
+async function checkIn(job: Job): Promise<void> {
+  const record = readCheckInRecord(job);
+  const { policy } = record;
+  if (!policy) return;
+
+  const now = Date.now();
+  const size = logBytes(job.logPath);
+  const agentRunning = isAgentRunning(job.threadId);
+  const watch = observe(watches.get(job.id) ?? newWatch(now, size), {
+    now,
+    logBytes: size,
+    agentRunning,
+  });
+  watches.set(job.id, watch);
+  if (agentRunning) return;
+
+  // Only a pattern needs the output to decide; the others read it to report.
+  const unreported = () => readLogSpan(job.logPath, record.reportedBytes, size);
+  const reason = dueCheckIn(
+    { reports: record.reports, policy },
+    watch,
+    now,
+    policy.pattern ? unreported() : '',
+  );
+  if (!reason) return;
+
+  // Recorded before the wake: a wake that fails is not repeated every scan.
+  const reports = record.reports + 1;
+  writeCheckInRecord(job, { policy, reports, reportedBytes: size });
+  watches.set(job.id, { ...watch, heardAt: now, quietReported: true });
+
+  const text = unreported();
+  const output = text.trim() ? buildLogTail(text, CHECK_IN_LINES) : '';
+  log.info('Job check-in', { namespace: NS, jobId: job.id, reason, reports });
+  await persistToolCard(job, output || '(no new output)');
+  await wakeAgent(
+    job,
+    renderCheckIn({
+      job,
+      reason,
+      policy,
+      elapsedMs: now - Date.parse(job.startedAt),
+      output,
+      reports,
+    }),
+  );
+}
+
 async function onTerminal(job: Job, status: JobStatus, exitCode: number | null): Promise<void> {
+  watches.delete(job.id);
   const applied = await getServices().jobs.updateJob(job.id, { status, exitCode });
   if (!applied) {
     // Cancelled since the scan read it: the cancel stands and the agent is not woken.
@@ -273,14 +421,14 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
   const completion = renderCompletion(finished, tail);
   // The card shows the job's own output; its status, exit code and command are
   // in its input. The agent gets the whole completion message.
-  await persistCompletionToolCard(finished, tail);
+  await persistToolCard(finished, tail);
 
   // Wake the idle agent with the verdict + log tail without persisting a user
   // message (the scan waited for its turn to end: `completionWaitsForTurn`).
   // A turn that started since keeps the tool card only: do not enqueue a
   // synthetic "user" follow-up that would later render as user text.
   if (isAgentRunning(job.threadId)) return;
-  await wakeAgentWithCompletion(finished, completion).catch((err) => {
+  await wakeAgent(finished, completion).catch((err) => {
     log.error('Job wake failed to start agent', {
       namespace: NS,
       jobId: job.id,
@@ -289,7 +437,8 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
   });
 }
 
-async function persistCompletionToolCard(job: Job, output: string): Promise<void> {
+/** The `Command` card of a job's report or end: its state in the input, its output below. */
+async function persistToolCard(job: Job, output: string): Promise<void> {
   const messageId = await getServices().threads.insertMessage({
     threadId: job.threadId,
     role: 'assistant',
@@ -299,7 +448,7 @@ async function persistCompletionToolCard(job: Job, output: string): Promise<void
   const input = renderCompletionToolInput(job);
   const toolCallId = await getServices().threads.insertToolCall({
     messageId,
-    name: 'Background',
+    name: 'Command',
     input: JSON.stringify(input),
     author: 'background',
   });
@@ -307,7 +456,7 @@ async function persistCompletionToolCard(job: Job, output: string): Promise<void
 
   emitTool(job.userId, job.threadId, {
     type: 'agent:tool_call',
-    data: { toolCallId, messageId, name: 'Background', input, author: 'background' },
+    data: { toolCallId, messageId, name: 'Command', input, author: 'background' },
   });
   emitTool(job.userId, job.threadId, {
     type: 'agent:tool_output',
@@ -334,7 +483,8 @@ function emitTool(
   wsBroker.emitToUser(userId, { ...event, threadId });
 }
 
-async function wakeAgentWithCompletion(job: Job, prompt: string): Promise<void> {
+/** Starts the idle agent with `prompt`, without a user message in the thread. */
+async function wakeAgent(job: Job, prompt: string): Promise<void> {
   const thread = await getServices().threads.getThread(job.threadId);
   if (!thread) throw new Error('Thread not found');
 
@@ -372,7 +522,7 @@ function tailLog(logPath: string, maxLines = 50): string {
 
 /** What wakes the agent: the verdict, the command and the log tail. */
 function renderCompletion(job: Job, tail: string): string {
-  const name = job.label ? `"${job.label}"` : `job ${job.id}`;
+  const name = job.label ? `"${job.label}"` : job.id;
   const verdict =
     // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
     job.status === 'exited'
@@ -381,14 +531,14 @@ function renderCompletion(job: Job, tail: string): string {
         ? `exited with code ${job.exitCode}`
         : 'was killed before it could record an exit (likely terminated externally)';
   return (
-    `⚙️ Background ${name} ${verdict}.\n\n` +
+    `⚙️ Command ${name} ${verdict}.\n\n` +
     `Command: ${job.command}\n\n` +
     `Last output:\n${tail}\n\n` +
     `Re-check and continue, or conclude.`
   );
 }
 
-/** The input shown on a finished job's `Background` tool card. */
+/** The input shown on a job's `Command` tool card. */
 type CompletionToolInput = Pick<Job, 'label' | 'command' | 'cwd' | 'status' | 'exitCode'> & {
   jobId: Job['id'];
 };
@@ -416,14 +566,8 @@ export async function cancelJob(jobId: string, userId: string): Promise<JobStatu
   if (!job || job.userId !== userId) return null;
   // A finished job keeps its outcome, and its pid may belong to another process by now.
   if (job.status !== 'running') return job.status;
-  if (job.pid != null) {
-    // Negative pid → the whole process group (the detached session).
-    try {
-      process.kill(-job.pid, 'SIGTERM');
-    } catch {
-      // already gone
-    }
-  }
+  if (job.pid != null) signalJob(job.pid);
+  watches.delete(jobId);
   const applied = await getServices().jobs.updateJob(jobId, { status: 'cancelled' });
   if (!applied) {
     // It ended while being cancelled: report how.
@@ -433,6 +577,45 @@ export async function cancelJob(jobId: string, userId: string): Promise<JobStatu
   emit(userId, 'job:cancelled', { ...job, status: 'cancelled' });
   log.info('Job cancelled', { namespace: NS, jobId });
   return 'cancelled';
+}
+
+/**
+ * Asks a job's processes to end. POSIX: SIGTERM to the process group (the
+ * detached session). Windows has no process groups and refuses a negative
+ * pid, so `taskkill /T` ends the shell and everything it started; without it a
+ * cancelled job kept running there.
+ */
+function signalJob(pid: number, platform: NodeJS.Platform = process.platform): void {
+  if (platform === 'win32') {
+    const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    killer.on('error', (err) =>
+      log.warn('taskkill failed to start', { namespace: NS, pid, error: errorMessage(err) }),
+    );
+    killer.unref();
+    return;
+  }
+  try {
+    process.kill(-pid, 'SIGTERM');
+  } catch {
+    // already gone
+  }
+}
+
+/**
+ * `cancelJob` for the agent of one thread (`funny_stop_command`): only a job that
+ * thread started. Null when the thread has no such job.
+ */
+export async function stopThreadJob(
+  jobId: string,
+  threadId: string,
+  userId: string,
+): Promise<JobStatus | null> {
+  const job = await getServices().jobs.getJob(jobId);
+  if (!job || job.threadId !== threadId) return null;
+  return cancelJob(jobId, userId);
 }
 
 export async function readJobLog(

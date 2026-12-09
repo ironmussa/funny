@@ -2,10 +2,12 @@ import { describe, test, expect, beforeEach, vi, mock } from 'bun:test';
 
 import { okAsync, errAsync } from 'neverthrow';
 
-const { getThread, createAndStartThread, remoteSearchThreads } = (() => ({
+const { getThread, createAndStartThread, remoteSearchThreads, spawnJob, stopThreadJob } = (() => ({
   getThread: vi.fn(),
   createAndStartThread: vi.fn(),
   remoteSearchThreads: vi.fn(),
+  spawnJob: vi.fn(),
+  stopThreadJob: vi.fn(),
 }))();
 
 mock.module('../../services/thread-manager.js', () => ({ getThread }));
@@ -16,7 +18,7 @@ mock.module('../../lib/logger.js', () => ({
 }));
 // These are imported at module load but only used by the other tools; stub them
 // so the import graph stays light and isolated.
-mock.module('../../services/agent-job-manager.js', () => ({ spawnJob: vi.fn() }));
+mock.module('../../services/agent-job-manager.js', () => ({ spawnJob, stopThreadJob }));
 mock.module('../../services/agent-watcher-manager.js', () => ({ createOrReschedule: vi.fn() }));
 
 import { funnyInstructions, watchToolDefinitions } from '../../services/agent-watch-tool.js';
@@ -48,6 +50,8 @@ beforeEach(() => {
   getThread.mockReset();
   createAndStartThread.mockReset();
   remoteSearchThreads.mockReset();
+  spawnJob.mockReset();
+  stopThreadJob.mockReset();
   createAndStartThread.mockReturnValue(okAsync({ id: 'child-1' }));
 });
 
@@ -177,17 +181,86 @@ describe('funny_search_threads', () => {
   });
 });
 
+describe('funny_run_command', () => {
+  const launched = { id: 'job-1', label: 'deploy', pid: 42, logPath: '/jobs/job-1/log' };
+
+  test('is listed whatever the provider: the context carries none', () => {
+    const names = watchToolDefinitions({ threadId: PARENT_THREAD, userId: USER }).map(
+      (tool) => tool.name,
+    );
+    expect(names).toContain('funny_run_command');
+    expect(names).toContain('funny_stop_command');
+  });
+
+  test('passes only the report settings the agent gave, so the rest keep their defaults', async () => {
+    spawnJob.mockResolvedValue(launched);
+
+    const res = await toolNamed('funny_run_command').handler({
+      command: 'sd apply b.yaml',
+      label: 'deploy',
+      wakeOnOutput: 'error|retry',
+    });
+
+    expect(res.isError).toBeFalsy();
+    expect(res.content[0].text).toContain('sooner if it needs a decision');
+    expect(spawnJob).toHaveBeenCalledWith(
+      expect.objectContaining({
+        threadId: PARENT_THREAD,
+        userId: USER,
+        command: 'sd apply b.yaml',
+        checkIn: { pattern: 'error|retry' },
+      }),
+    );
+  });
+
+  test('refuses an expression that does not compile, and launches nothing', async () => {
+    const res = await toolNamed('funny_run_command').handler({
+      command: 'make',
+      wakeOnOutput: '(',
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain('not a valid regular expression');
+    expect(spawnJob).not.toHaveBeenCalled();
+  });
+});
+
+describe('funny_stop_command', () => {
+  test('stops a job of this thread, with the thread and user of the grant', async () => {
+    stopThreadJob.mockResolvedValue('cancelled');
+
+    const res = await toolNamed('funny_stop_command').handler({ commandId: 'job-1' });
+
+    expect(stopThreadJob).toHaveBeenCalledWith('job-1', PARENT_THREAD, USER);
+    expect(res.isError).toBeFalsy();
+    expect(res.content[0].text).toBe('Stopped command job-1.');
+  });
+
+  test('says how a job that had already ended did so', async () => {
+    stopThreadJob.mockResolvedValue('failed');
+
+    const res = await toolNamed('funny_stop_command').handler({ commandId: 'job-1' });
+
+    expect(res.isError).toBeFalsy();
+    expect(res.content[0].text).toContain('had already ended (failed)');
+  });
+
+  test('is an error for a job the thread does not have', async () => {
+    stopThreadJob.mockResolvedValue(null);
+
+    const res = await toolNamed('funny_stop_command').handler({ commandId: 'other' });
+
+    expect(res.isError).toBe(true);
+  });
+});
+
 describe('funny_run_checks registration', () => {
   test('is on the funny server for every provider, and its instructions point agents at it', async () => {
     const { FUNNY_MCP_SERVER } = await import('../../services/agent-watch-tool.js');
-    for (const nativeBackgroundJobs of [true, false]) {
-      const names = watchToolDefinitions({
-        threadId: PARENT_THREAD,
-        userId: USER,
-        nativeBackgroundJobs,
-      }).map((tool) => tool.name);
-      expect(names).toContain('funny_run_checks');
-    }
+    const names = watchToolDefinitions({ threadId: PARENT_THREAD, userId: USER }).map(
+      (tool) => tool.name,
+    );
+    expect(names).toContain('funny_run_checks');
     expect(FUNNY_MCP_SERVER.alwaysLoad).toBe(true);
     expect(FUNNY_MCP_SERVER.instructions).toBe(funnyInstructions);
     expect(funnyInstructions({ threadId: PARENT_THREAD, userId: USER })).toContain(
@@ -202,23 +275,25 @@ describe('the funny server instructions', () => {
   // Claude Code cuts a server's instructions near 2,000 characters: the longest
   // variants (every tool listed) must fit with room to spare.
   test('fit under 1,500 characters with every tool listed', () => {
-    for (const nativeBackgroundJobs of [true, false]) {
-      expect(funnyInstructions({ ...base, nativeBackgroundJobs }).length).toBeLessThan(1500);
-    }
+    expect(funnyInstructions(base).length).toBeLessThan(1500);
   });
 
   test('name only the tools the thread is listed', () => {
     const hidden = funnyInstructions({
       ...base,
-      nativeBackgroundJobs: true,
       scheduledWakes: false,
       factoryTools: false,
       automationTools: false,
     });
-    expect(hidden).not.toMatch(/factory|automation|funny_watch|funny_spawn\b/);
+    expect(hidden).not.toMatch(/factory|automation|funny_watch/);
 
     const listed = funnyInstructions(base);
-    for (const name of ['funny_watch', 'funny_spawn;', 'funny_factory_', 'funny_automation_']) {
+    for (const name of [
+      'funny_watch',
+      'funny_run_command,',
+      'funny_factory_',
+      'funny_automation_',
+    ]) {
       expect(listed).toContain(name);
     }
   });

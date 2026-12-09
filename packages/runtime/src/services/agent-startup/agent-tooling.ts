@@ -39,13 +39,7 @@ export async function resolveAgentTooling(input: {
     disallowedTools: input.disallowedTools,
     mcpServers,
   });
-  const withWatch = await withWatchMcpServer(
-    threadId,
-    thread?.userId,
-    template.mcpServers,
-    provider,
-    thread,
-  );
+  const withWatch = await withWatchMcpServer(threadId, thread?.userId, template.mcpServers, thread);
   const withBrowser = await withBrowserMcpServer(threadId, thread?.userId, withWatch, input.cwd);
   return {
     ...template,

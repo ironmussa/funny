@@ -1004,7 +1004,7 @@ export class AgentMessageHandler {
   /**
    * Whether funny starts the agent again on its own once this turn ends: a
    * queued follow-up (drained on `agent:completed`) or a background job still
-   * running (`funny_run_checks` / `funny_spawn` with `background: true`, whose
+   * running (`funny_run_checks` / `funny_run_command` with `background: true`, whose
    * end wakes the agent, `agent-job-manager.ts`). Then the turn that just
    * ended is not the end of the run. A failed lookup answers false: the result
    * is then announced as before.

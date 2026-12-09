@@ -6,7 +6,7 @@
  * @domain depends: Database
  *
  * DB-agnostic repository for agent jobs (funny-owned detached background
- * processes launched via funny_spawn). The runtime's `agent-job-manager`
+ * processes launched via funny_run_command). The runtime's `agent-job-manager`
  * derives status from the exitfile + pid liveness; this repository is the
  * durable record.
  *

@@ -129,6 +129,12 @@ export {
 } from './log.js';
 
 export {
+  getBranchPendingStats,
+  MAX_PENDING_STATS_BRANCHES,
+  type BranchPendingStats,
+} from './branch-pending-stats.js';
+
+export {
   isFocusBranchName,
   resolveGraphFocus,
   type GraphFocus,

@@ -12,7 +12,7 @@
     "tooltipLocalBranch": "Rama local: {{branch}}",
     "tooltipBaseBranch": "Rama base: {{branch}}",
     "tooltipWorktree": "Rama de worktree: {{branch}}",
-    "tooltipWorktreeWithPath": "Rama de worktree: {{branch}} — {{path}}",
+    "tooltipFromBase": "(desde {{branch}})",
     "tooltipSandbox": "{{project}} — se ejecuta en un sandbox en la nube, sobre un clon del repositorio"
   },
   "sidebar": {
@@ -36,6 +36,8 @@
     "noThreads": "No hay hilos aún",
     "viewAll": "Ver todos",
     "archive": "Archivar",
+    "moveToDone": "Mover a Listo",
+    "recentlyDone": "Terminados recientemente",
     "pin": "Fijar",
     "unpin": "Desfijar",
     "threadPinned": "Hilo fijado",
@@ -640,6 +642,8 @@
     "commitCount_one": "{{count}} commit",
     "commitCount_other": "{{count}} commits",
     "currentBranch": "{{ref}} (rama actual)",
+    "branchPendingStats_one": "Sin subir: {{count}} archivo, +{{added}} −{{deleted}} respecto a {{base}}",
+    "branchPendingStats_other": "Sin subir: {{count}} archivos, +{{added}} −{{deleted}} respecto a {{base}}",
     "threadBranchMarker": "Este hilo trabaja en {{branch}}",
     "pullRequest": "PR #{{number}} ({{state}})",
     "pullRequestMerged": "PR #{{number}} mergeado — su código ya está en la rama base",
@@ -1242,6 +1246,7 @@
     "threads": "hilos",
     "searchPlaceholder": "Buscar hilos y mensajes...",
     "noMatch": "Ningún hilo coincide con tu búsqueda",
+    "searchingContent": "Buscando en los mensajes…",
     "noThreads": "No hay hilos aún",
     "found": "encontrados",
     "threadCount": "{{count}} hilo",
@@ -2848,5 +2853,10 @@
       "opened": "Abierto",
       "notOpened": "Sin abrir"
     }
+  },
+  "dock": {
+    "float": "Flotar sobre el diseño",
+    "popout": "Abrir en una ventana nueva",
+    "popoutReturn": "Volver al diseño"
   }
 }

@@ -1,15 +1,11 @@
-import type {
-  ContextBreakdown,
-  GitStatusInfo,
-  ImageAttachment,
-  QueuedMessage,
-  Thread,
-} from '@funny/shared';
+import type { ContextBreakdown, ImageAttachment, QueuedMessage, Thread } from '@funny/shared';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ContextUsageRing } from '@/components/thread/ContextUsageRing';
 import { useCodexCommands } from '@/hooks/use-codex-commands';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
+import { useThreadById } from '@/lib/thread-selectors';
 
 import { ImageLightbox } from './ImageLightbox';
 import type { PromptEditorHandle, PromptSlashResource } from './prompt-editor/PromptEditor';
@@ -106,13 +102,9 @@ export interface PromptInputUIProps {
   activeThreadBranch?: string | null;
 
   // ── Git context display ──
-  /** Active thread for the powerline bar shown in the prompt footer (follow-up only). */
-  powerlineThread?: Thread;
-  powerlineProjectName?: string;
-  powerlineProjectColor?: string;
-  powerlineProjectPath?: string;
-  powerlineGitStatus?: GitStatusInfo;
-  /** Opens the review pane — wired to the DiffStats chip in the powerline (follow-up only). */
+  /** The open thread (follow-up only). */
+  activeThread?: Thread;
+  /** Opens the review pane (the Codex `/review` command). */
   onOpenReview?: () => void;
 
   // ── Backlog ──
@@ -177,6 +169,11 @@ export interface PromptInputUIProps {
   /** Per-category breakdown shown in the context ring's hover card. */
   contextBreakdown?: ContextBreakdown;
   onCompact?: () => void;
+}
+
+/** True for a number value. */
+function isNumber(value: number | undefined): value is number {
+  return typeof value === 'number';
 }
 
 // ── Component ────────────────────────────────────────────────────
@@ -253,6 +250,9 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
   const props = withDefaults(rawProps);
   const { isNewThread, loading, running, unifiedModel, mode, modes, onModeChange } = props;
   const { t } = useTranslation();
+  // The thread's row, live (its provider and profile change with the follow-ups);
+  // the passed thread is a load-time snapshot, kept for a row not in the collection.
+  const activeThreadRow = useThreadById(props.activeThread?.id) ?? props.activeThread;
 
   const { compactConfirmOpen, setCompactConfirmOpen, needsProviderSetup, setNeedsProviderSetup } =
     usePromptDialogs();
@@ -306,7 +306,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
 
   const handleSubmit = usePromptSubmit({
     ...props,
-    activeThread: props.powerlineThread,
+    activeThread: props.activeThread,
     t,
     editorRef,
     provider,
@@ -485,13 +485,25 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
           isQueueMode={props.isQueueMode}
           onStop={props.onStop}
           onSend={handleSubmit}
+          contextRing={
+            isNumber(props.contextPct) ? (
+              <ContextUsageRing
+                pct={props.contextPct}
+                usedTokens={props.contextUsedTokens}
+                maxTokens={props.contextMaxTokens}
+                breakdown={props.contextBreakdown}
+                onCompact={props.onCompact ? () => setCompactConfirmOpen(true) : undefined}
+                disabled={!props.onCompact}
+                threadId={activeThreadRow?.id}
+                agentProfileId={activeThreadRow?.agentProfileId}
+                agentProfileName={activeThreadRow?.agentProfileName}
+                provider={activeThreadRow?.provider}
+              />
+            ) : undefined
+          }
         />
       </PromptBox>
-      <PromptFooterBar
-        {...props}
-        onRuntimeChange={selectors.handleRuntimeChange}
-        onRequestCompact={() => setCompactConfirmOpen(true)}
-      />
+      <PromptFooterBar {...props} onRuntimeChange={selectors.handleRuntimeChange} />
     </PromptInputFrame>
   );
 });

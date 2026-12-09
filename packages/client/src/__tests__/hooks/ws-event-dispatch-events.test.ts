@@ -238,6 +238,33 @@ describe('ws-event-dispatch — thread/git/terminal events', () => {
     expect(useThreadStore.getState().activeThread?.permissionMode).toBe('plan');
   });
 
+  // Regression: a local thread's agent checked out another branch; the thread
+  // showed it, but the review pane kept the project's old branch (it reads the
+  // project's branch listing, which nothing refetched).
+  test("thread:updated with a new branch refetches the thread's project branches", () => {
+    useThreadStore.setState(
+      withThreadIndex({
+        threadsById: { t1: buildThread({ projectId: 'p1' }) },
+        refreshAllLoadedThreads: vi.fn(),
+        refreshActiveThread: vi.fn(),
+      }),
+    );
+
+    captureHandlers()['thread:updated']({ threadId: 't1', data: { branch: 'produccion' } });
+
+    expect(mockFetchProjectBranches).toHaveBeenCalledWith('p1', { force: true });
+  });
+
+  test('thread:updated without a branch leaves the project branches alone', () => {
+    useThreadStore.setState(
+      withThreadIndex({ threadsById: { t1: buildThread({ projectId: 'p1' }) } }),
+    );
+
+    captureHandlers()['thread:updated']({ threadId: 't1', data: { permissionMode: 'plan' } });
+
+    expect(mockFetchProjectBranches).not.toHaveBeenCalled();
+  });
+
   test('thread:updated archived flag triggers refreshAllLoadedThreads', async () => {
     const refreshAll = vi.fn();
     useThreadStore.setState({

@@ -858,64 +858,6 @@ describe('PromptInput', () => {
     expect(screen.queryByText('Loading queued messages...')).toBeNull();
   });
 
-  test("regression: powerline uses the thread's own project, not the global selection", async () => {
-    // In the live-columns grid each column renders its own PromptInput for a
-    // different thread while the sidebar's global selectedProjectId points
-    // elsewhere. The powerline must show the THREAD's project — otherwise
-    // effectiveProject resolves to the (wrong/missing) global selection and the
-    // bar collapses to a gray branch-only segment with no project name.
-    useAppStore.setState(
-      withProjects({
-        projects: [
-          {
-            id: 'p1',
-            name: 'Alpha',
-            path: '/tmp/alpha',
-            color: '#ff0000',
-            userId: 'user-1',
-            createdAt: '',
-            sortOrder: 0,
-          },
-          {
-            id: 'p2',
-            name: 'Beta',
-            path: '/tmp/beta',
-            color: '#00ff00',
-            userId: 'user-1',
-            createdAt: '',
-            sortOrder: 1,
-          },
-        ],
-        // Global selection points at Beta…
-        selectedProjectId: 'p2',
-        selectedThreadId: null,
-        activeThread: null,
-      }),
-    );
-
-    // …but the column's thread belongs to Alpha.
-    useThreadStore.setState({
-      threadDataById: {
-        'thread-alpha': buildThreadWithMessages({
-          id: 'thread-alpha',
-          projectId: 'p1',
-          mode: 'local',
-          branch: 'master',
-          status: 'idle',
-          messages: [],
-        }),
-      },
-    });
-
-    await renderPrompt(<PromptInput onSubmit={vi.fn()} />, { threadId: 'thread-alpha' });
-
-    // Powerline shows Alpha (thread's project), never Beta (global selection).
-    await waitFor(() => {
-      expect(screen.getByText('Alpha')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('Beta')).toBeNull();
-  });
-
   test('does not render a context percentage from Codex turn-aggregate usage', async () => {
     // Codex reports all input tokens consumed by a turn, including several
     // model requests made for tool calls. Old thread payloads can retain that

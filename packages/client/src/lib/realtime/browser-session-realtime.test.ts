@@ -30,9 +30,12 @@ describe('browser session realtime transport', () => {
     setBrowserSessionTransport({ connected: () => true, sendInteractive: second });
     sendBrowserSessionRealtime('input-a', { case: 'input', action: { kind: 'click' } });
     sendBrowserSessionRealtime('input-b', { case: 'input', action: { kind: 'click' } });
-    expect(first.mock.calls[0][0].payload.value.payload.value.inputOrdinal).toBe(1n);
-    expect(second.mock.calls[0][0].payload.value.payload.value.inputOrdinal).toBe(2n);
-    expect(second.mock.calls[1][0].payload.value.payload.value.inputOrdinal).toBe(1n);
+    const ordinalOf = (call: any): bigint => call[0].payload.value.payload.value.inputOrdinal;
+    const a1 = ordinalOf(first.mock.calls[0]);
+    // A replaced connection keeps counting up for the same session.
+    expect(ordinalOf(second.mock.calls[0])).toBeGreaterThan(a1);
+    // Another session has its own counter, which starts from the clock, not 1.
+    expect(ordinalOf(second.mock.calls[1])).toBeGreaterThan(1n);
     expect(second.mock.calls[0][0].delivery.deliveryClass).toBe(DeliveryClass.AT_MOST_ONCE);
   });
 

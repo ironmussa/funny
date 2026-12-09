@@ -23,11 +23,12 @@ import {
   THREAD_BRANCH_MARKER_WIDTH_PX,
   isThreadBranchRef,
 } from '@/components/commit-graph/GraphRefChips';
+import { DiffStats } from '@/components/DiffStats';
 import { PRBadge } from '@/components/PRBadge';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
+import type { BranchPendingStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { useCachedAvatar } from '@/lib/avatar-cache';
 import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
 import type { GraphRow } from '@/lib/git-graph-lanes';
@@ -66,6 +67,8 @@ export interface GraphCommitRowProps {
   /** Focuses the graph on a branch (it becomes the trunk on the first lane). */
   onFocusBranch?: (branch: string) => void;
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
+  /** Line stats of each local branch's unpushed commits, shown beside its chip. */
+  branchPendingStats?: ReadonlyMap<string, BranchPendingStatsDTO>;
   branchActionInProgress: string | null;
   onPushBranch: (branch: string) => void;
   onPullCurrentBranch: (branch: string) => void;
@@ -285,6 +288,7 @@ export function GraphCommitRow({
     onCreateThreadFromBranch,
     onFocusBranch,
     branchSummaryByName,
+    branchPendingStats,
     branchActionInProgress,
     onPushBranch,
     onPullCurrentBranch,
@@ -439,6 +443,7 @@ export function GraphCommitRow({
               prOwner={prOwner}
               prProjectId={prProjectId}
               branchSummaryByName={branchSummaryByName}
+              branchPendingStats={branchPendingStats}
               githubBrowseBaseUrl={githubBrowseBaseUrl}
               branchActionInProgress={branchActionInProgress}
               color={lanePastel}
@@ -677,6 +682,7 @@ type CommitRowRefs = ReturnType<typeof useCommitRowRefs>;
 interface GraphCommitRefsLineProps extends Pick<
   GraphCommitRowProps,
   | 'branchSummaryByName'
+  | 'branchPendingStats'
   | 'githubBrowseBaseUrl'
   | 'branchActionInProgress'
   | 'searchQuery'
@@ -696,6 +702,32 @@ interface GraphCommitRefsLineProps extends Pick<
   syncMarkers: ReactNode;
 }
 
+/** The lines a branch's unpushed commits add and delete, beside its chip. */
+function BranchPendingDiffStats({ stats }: { stats: BranchPendingStatsDTO }) {
+  const { t } = useTranslation();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className="inline-flex shrink-0 items-center"
+          data-testid={`graph-branch-pending-stats-${stats.branch}`}
+        >
+          <DiffStats linesAdded={stats.linesAdded} linesDeleted={stats.linesDeleted} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {t('graph.branchPendingStats', {
+          count: stats.filesChanged,
+          added: stats.linesAdded,
+          deleted: stats.linesDeleted,
+          base: stats.base,
+          defaultValue: `Not pushed: {{count}} files, +{{added}} −{{deleted}} against {{base}}`,
+        })}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** What follows a chip on the refs line: the sync widget on the first chip, the branch's PR once. */
 function refLineTrailing(
   gitRef: CommitRowRefs['foldedRefs'][number],
@@ -704,9 +736,21 @@ function refLineTrailing(
     prOwner,
     prProjectId,
     syncMarkers,
-  }: Pick<GraphCommitRefsLineProps, 'foldedRefs' | 'prOwner' | 'prProjectId' | 'syncMarkers'>,
+    branchPendingStats,
+  }: Pick<
+    GraphCommitRefsLineProps,
+    'foldedRefs' | 'prOwner' | 'prProjectId' | 'syncMarkers' | 'branchPendingStats'
+  >,
 ): ReactNode {
-  const markers = gitRef === foldedRefs[0] ? syncMarkers : null;
+  const pending = gitRef.kind === 'local' ? branchPendingStats?.get(gitRef.name) : undefined;
+  const sync = gitRef === foldedRefs[0] ? syncMarkers : null;
+  const markers =
+    pending || sync ? (
+      <>
+        {pending ? <BranchPendingDiffStats stats={pending} /> : null}
+        {sync}
+      </>
+    ) : null;
   // Each pull request sits on the line of its branch, once: a folded
   // pair or two refs of one PR show it on the first.
   const pr = gitRef.pullRequest;
@@ -734,6 +778,7 @@ function GraphCommitRefsLine({
   prOwner,
   prProjectId,
   branchSummaryByName,
+  branchPendingStats,
   githubBrowseBaseUrl,
   branchActionInProgress,
   color,
@@ -772,7 +817,13 @@ function GraphCommitRefsLine({
         searchCaseSensitive={searchCaseSensitive}
         threadBranch={threadBranch}
         trailing={(gitRef) =>
-          refLineTrailing(gitRef, { foldedRefs, prOwner, prProjectId, syncMarkers })
+          refLineTrailing(gitRef, {
+            foldedRefs,
+            prOwner,
+            prProjectId,
+            syncMarkers,
+            branchPendingStats,
+          })
         }
         onFocusBranch={onFocusBranch}
         onPushBranch={onPushBranch}

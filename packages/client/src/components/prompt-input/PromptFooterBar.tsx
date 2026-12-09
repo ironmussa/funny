@@ -1,10 +1,8 @@
-import type { ContextBreakdown, GitStatusInfo, Thread } from '@funny/shared';
+import type { Thread } from '@funny/shared';
 import { Boxes } from 'lucide-react';
 
 import { ModeSelect } from '@/components/PromptSelectors';
-import { ContextUsageRing } from '@/components/thread/ContextUsageRing';
 import { FactoryRunIndicator } from '@/components/thread/FactoryRunIndicator';
-import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
 import { isFactoryThread } from '@/lib/thread-variant';
@@ -22,35 +20,9 @@ export interface PromptFooterBarProps {
   onRuntimeChange: (v: string) => void;
   /** The project's sandbox on/off toggle; absent when the project has none. */
   sandboxToggle?: SandboxToggle | null;
-  powerlineThread?: Thread;
-  powerlineProjectName?: string;
-  powerlineProjectColor?: string;
-  powerlineProjectPath?: string;
-  powerlineGitStatus?: GitStatusInfo;
-  onOpenReview?: () => void;
-  contextPct?: number;
-  contextUsedTokens?: number;
-  contextMaxTokens?: number;
-  contextBreakdown?: ContextBreakdown;
-  /** When set, the context ring offers compaction (confirmed via {@link onRequestCompact}). */
-  onCompact?: () => void;
-  onRequestCompact: () => void;
+  /** The open thread (follow-up only): a factory thread shows its run here. */
+  activeThread?: Thread;
 }
-
-type FooterLeadingProps = Pick<
-  PromptFooterBarProps,
-  | 'isNewThread'
-  | 'runtimeModes'
-  | 'runtime'
-  | 'onRuntimeChange'
-  | 'sandboxToggle'
-  | 'powerlineThread'
-  | 'powerlineProjectName'
-  | 'powerlineProjectColor'
-  | 'powerlineProjectPath'
-  | 'powerlineGitStatus'
-  | 'onOpenReview'
->;
 
 const SANDBOX_VALUE = 'sandbox';
 
@@ -113,97 +85,42 @@ function RuntimeSwitch({
   );
 }
 
-function FooterLeading(props: FooterLeadingProps) {
+/**
+ * Bottom bar, OUTSIDE the bordered prompt box: a new thread's runtime choice,
+ * or a factory thread's run. The thread's project and branch are in its header
+ * and the context ring is in the toolbar, beside the attach button. Skipped
+ * entirely when it would be empty, so the box stays tight against whatever
+ * follows (MCP list).
+ */
+export function PromptFooterBar(props: PromptFooterBarProps) {
+  const { activeThread } = props;
   if (props.isNewThread) {
+    if (!props.sandboxToggle && props.runtimeModes.length <= 1) return null;
     return (
-      <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
-        {props.sandboxToggle ? (
-          <RuntimeSwitch
-            modes={props.runtimeModes}
-            runtime={props.runtime}
-            onRuntimeChange={props.onRuntimeChange}
-            toggle={props.sandboxToggle}
-          />
-        ) : (
-          props.runtimeModes.length > 1 && (
+      <div className="mt-1.5 flex min-h-6 items-center gap-2 px-2">
+        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          {props.sandboxToggle ? (
+            <RuntimeSwitch
+              modes={props.runtimeModes}
+              runtime={props.runtime}
+              onRuntimeChange={props.onRuntimeChange}
+              toggle={props.sandboxToggle}
+            />
+          ) : (
             <ModeSelect
               value={props.runtime}
               onChange={props.onRuntimeChange}
               modes={props.runtimeModes}
             />
-          )
-        )}
+          )}
+        </div>
       </div>
     );
   }
-  // The powerline has the context widget's height and font (`md`, h-6), so the
-  // row keeps its height whether or not that widget or the diff chip is shown.
-  return (
-    <div className="no-scrollbar flex min-h-6 items-center gap-2 overflow-x-auto">
-      {props.powerlineThread && (
-        <ThreadPowerline
-          thread={props.powerlineThread}
-          projectName={props.powerlineProjectName}
-          projectColor={props.powerlineProjectColor}
-          projectTooltip={props.powerlineProjectPath}
-          gitStatus={props.powerlineGitStatus}
-          size="md"
-          prBadgeTestId="prompt-powerline-pr"
-          copyable
-          onDiffStatsClick={props.onOpenReview}
-          data-testid="prompt-powerline"
-        />
-      )}
-      {props.powerlineThread?.projectId && isFactoryThread(props.powerlineThread) && (
-        <FactoryRunIndicator
-          projectId={props.powerlineThread.projectId}
-          threadId={props.powerlineThread.id}
-        />
-      )}
-    </div>
-  );
-}
-
-/** True for a number value. */
-function isNumber(value: number | undefined): value is number {
-  return typeof value === 'number';
-}
-
-/**
- * Bottom bar — powerline / new-thread controls + context usage. Sits visually
- * OUTSIDE the bordered prompt box. Skipped entirely when it would be empty
- * (e.g. a new thread with no launcher / context ring), so the box stays tight
- * against whatever follows (MCP list).
- */
-export function PromptFooterBar(props: PromptFooterBarProps) {
-  const { contextPct, isNewThread } = props;
-  const hasContext = isNumber(contextPct);
-  const hasLeading = isNewThread
-    ? props.runtimeModes.length > 1 || !!props.sandboxToggle
-    : !!props.powerlineThread;
-  if (!hasContext && !hasLeading) return null;
-
+  if (!activeThread?.projectId || !isFactoryThread(activeThread)) return null;
   return (
     <div className="mt-1.5 flex min-h-6 items-center gap-2 px-2">
-      <div className="min-w-0 flex-1">
-        <FooterLeading {...props} />
-      </div>
-      {hasContext && (
-        <div className="shrink-0">
-          <ContextUsageRing
-            pct={contextPct}
-            usedTokens={props.contextUsedTokens}
-            maxTokens={props.contextMaxTokens}
-            breakdown={props.contextBreakdown}
-            onCompact={props.onCompact ? props.onRequestCompact : undefined}
-            disabled={!props.onCompact}
-            threadId={props.powerlineThread?.id}
-            agentProfileId={props.powerlineThread?.agentProfileId}
-            agentProfileName={props.powerlineThread?.agentProfileName}
-            provider={props.powerlineThread?.provider}
-          />
-        </div>
-      )}
+      <FactoryRunIndicator projectId={activeThread.projectId} threadId={activeThread.id} />
     </div>
   );
 }

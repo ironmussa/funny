@@ -12,7 +12,7 @@
     "tooltipLocalBranch": "Branch local: {{branch}}",
     "tooltipBaseBranch": "Branch base: {{branch}}",
     "tooltipWorktree": "Branch do worktree: {{branch}}",
-    "tooltipWorktreeWithPath": "Branch do worktree: {{branch}} — {{path}}",
+    "tooltipFromBase": "(de {{branch}})",
     "tooltipSandbox": "{{project}} — executando em um sandbox na nuvem, sobre um clone do repositório"
   },
   "sidebar": {
@@ -36,6 +36,8 @@
     "noThreads": "Nenhuma thread ainda",
     "viewAll": "Ver todos",
     "archive": "Arquivar",
+    "moveToDone": "Mover para Concluído",
+    "recentlyDone": "Concluídos recentemente",
     "pin": "Fixar",
     "unpin": "Desafixar",
     "threadPinned": "Thread fixada",
@@ -634,6 +636,8 @@
     "commitCount_one": "{{count}} commit",
     "commitCount_other": "{{count}} commits",
     "currentBranch": "{{ref}} (ramificação atual)",
+    "branchPendingStats_one": "Não enviado: {{count}} arquivo, +{{added}} −{{deleted}} em relação a {{base}}",
+    "branchPendingStats_other": "Não enviado: {{count}} arquivos, +{{added}} −{{deleted}} em relação a {{base}}",
     "threadBranchMarker": "Esta conversa trabalha em {{branch}}",
     "pullRequest": "PR #{{number}} ({{state}})",
     "pullRequestMerged": "PR #{{number}} mesclado — seu código já está no branch base",
@@ -1232,6 +1236,7 @@
     "threads": "threads",
     "searchPlaceholder": "Buscar threads e mensagens...",
     "noMatch": "Nenhuma thread corresponde à sua busca",
+    "searchingContent": "Buscando nas mensagens…",
     "noThreads": "Nenhuma thread ainda",
     "found": "encontradas",
     "threadCount": "{{count}} thread",
@@ -2814,5 +2819,10 @@
       "opened": "Aberto",
       "notOpened": "Não aberto"
     }
+  },
+  "dock": {
+    "float": "Flutuar sobre o layout",
+    "popout": "Abrir em uma nova janela",
+    "popoutReturn": "Voltar ao layout"
   }
 }

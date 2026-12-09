@@ -173,6 +173,19 @@ export const messages = sqliteTable('messages', {
   timestamp: text('timestamp').notNull(),
 });
 
+/**
+ * A message's content folded for search (`normalizeSearchText`: no case, no
+ * diacritics), so a case-insensitive search is one `LIKE` on this column
+ * instead of a scan of every message with a non-ASCII character. Kept out of
+ * `messages` so thread reads (`select()`) do not load it.
+ */
+export const messageSearchText = sqliteTable('message_search_text', {
+  messageId: text('message_id')
+    .primaryKey()
+    .references(() => messages.id, { onDelete: 'cascade' }),
+  text: text('text').notNull(),
+});
+
 export const startupCommands = sqliteTable('startup_commands', {
   id: text('id').primaryKey(),
   projectId: text('project_id')

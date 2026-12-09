@@ -46,6 +46,7 @@ import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { createClientLogger } from '@/lib/client-logger';
 import { firstPlacedThreadId, resolveGridSelection } from '@/lib/grid-selection';
 import { GRID_CELLS_KEY, getGridCells, type GridCellAssignments } from '@/lib/grid-storage';
+import { useThreadById } from '@/lib/thread-selectors';
 import { ThreadProvider } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -248,6 +249,8 @@ export function LiveColumnsView() {
     [pickerTarget, addColumn, presetProjectInCell],
   );
   const openNewColumnPicker = useCallback(() => setPickerTarget({ kind: 'new-column' }), []);
+  // The picker opens on the selected thread's project (a scratch thread has none).
+  const selectedThreadProjectId = useThreadById(gridSelectedThreadId)?.projectId || null;
   useGridNewColumnShortcut({
     gridCells,
     setGridCells,
@@ -364,6 +367,7 @@ export function LiveColumnsView() {
           if (!v) setPickerTarget(null);
         }}
         onSelect={handlePickerSelect}
+        preselectedProjectId={selectedThreadProjectId}
       />
 
       <ThreadSearchDialog {...threadSearch} />

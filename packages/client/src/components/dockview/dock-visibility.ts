@@ -29,7 +29,11 @@ function dockGroups(api: DockviewApi, isDockPanel: IsDockPanel): DockviewGroupPa
 export function hideDock(api: DockviewApi, isDockPanel: IsDockPanel, suppressed: Set<string>) {
   const closing: string[] = [];
   for (const group of dockGroups(api, isDockPanel)) {
-    if (group.panels.every((p) => isDockPanel(p.id))) {
+    // A dock in its own window (or floating) has no place in the grid to keep:
+    // closing its panel closes that window, and the dock reopens in the grid.
+    if (group.api.location.type !== 'grid') {
+      closing.push(...group.panels.filter((p) => isDockPanel(p.id)).map((p) => p.id));
+    } else if (group.panels.every((p) => isDockPanel(p.id))) {
       if (group.api.isVisible) group.api.setVisible(false);
     } else {
       closing.push(...group.panels.filter((p) => isDockPanel(p.id)).map((p) => p.id));

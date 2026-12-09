@@ -47,6 +47,7 @@ import {
   type BrowserTab,
 } from './browser-automation/browser-host.js';
 import { applyPageAudio, installPageAudio } from './browser-automation/page-audio.js';
+import { controlAfter, controlEventOf, type ControlEvent } from './browser-session/control.js';
 import { BrowserHostPool } from './browser-session/host-pool.js';
 import { closesAsIdle, threadAgentRunning } from './browser-session/idle-rules.js';
 import { inspectAtExpression, inspectRectExpression } from './browser-session/inspect-scripts.js';
@@ -63,7 +64,6 @@ import {
   NS,
   VIEWPORT_HEIGHT,
   VIEWPORT_WIDTH,
-  type BrowserController,
   type BrowserSession,
   type OpenSessionOptions,
   type PageValue,
@@ -674,6 +674,7 @@ class BrowserSessionManager {
     const s = this.requireOwned(userId, sessionId);
     s.lastHeartbeat = Date.now();
     s.lastUserActivity = s.lastHeartbeat;
+    this.control(s, 'user-drove');
     if (action === 'back') return chromeOf(s).goHistory(-1);
     if (action === 'forward') return chromeOf(s).goHistory(1);
     if (action === 'reload') {
@@ -711,10 +712,9 @@ class BrowserSessionManager {
     s.lastUserActivity = s.lastHeartbeat;
     // Control and dialog answers bypass the queue: an action blocked behind a
     // dialog would otherwise wait for its own answer.
-    if (input.kind === 'takeControl' || input.kind === 'releaseControl') {
-      this.setController(s, input.kind === 'takeControl' ? 'user' : 'agent');
-      return;
-    }
+    const control = controlEventOf(input.kind);
+    if (control) this.control(s, control);
+    if (input.kind === 'takeControl' || input.kind === 'releaseControl') return;
     if (input.kind === 'dialog') {
       await this.answerDialog(s, input.accept === true, input.promptText);
       return;
@@ -737,9 +737,13 @@ class BrowserSessionManager {
     await this.runExclusive(s, () => handler(cs, input));
   }
 
-  /** Hand the session to the user or back to the agent; agent refs expire. */
-  setController(s: BrowserSession, controller: BrowserController): void {
-    if (s.controller === controller) return;
+  /**
+   * Apply a control event (`browser-session/control.ts`): hand the session to
+   * the user or the agent (agent refs expire). False when the agent must wait.
+   */
+  control(s: BrowserSession, event: ControlEvent, now = Date.now()): boolean {
+    const controller = controlAfter(s, event, now);
+    if (!controller || s.controller === controller) return controller !== null;
     s.controller = controller;
     s.refs.invalidate('control');
     log.info('Browser session controller changed', {
@@ -747,11 +751,9 @@ class BrowserSessionManager {
       sessionId: s.sessionId,
       controller,
     });
-    metric('browser_session.controller_changed', 1, {
-      type: 'sum',
-      attributes: { controller },
-    });
+    metric('browser_session.controller_changed', 1, { type: 'sum', attributes: { controller } });
     this.emit(s, 'browser-session:controller', { sessionId: s.sessionId, controller });
+    return true;
   }
 
   /** Tell the panel where the agent's mouse goes (it draws the cursor). */

@@ -182,3 +182,31 @@ export function selectActivityThreads(
   visible.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || compare(a, b));
   return { threads: visible.slice(0, limit), totalCount: visible.length };
 }
+
+/** How many threads the sidebar "Recently done" list shows. */
+export const RECENT_DONE_LIMIT = 5;
+
+/** When a done thread last changed: its move to done updates `updatedAt`. */
+function doneTime(thread: Thread): number {
+  const updated = Date.parse(thread.updatedAt);
+  return Number.isNaN(updated) ? threadActivityTime(thread) : updated;
+}
+
+/**
+ * Sidebar "Recently done": the threads moved to the done stage, not archived,
+ * most recently changed first. The Activity list leaves them out.
+ */
+export function selectRecentDoneThreads(
+  threads: readonly Thread[],
+  limit = RECENT_DONE_LIMIT,
+): ActivityThreads {
+  const seen = new Set<string>();
+  const done: Thread[] = [];
+  for (const thread of threads) {
+    if (seen.has(thread.id) || thread.archived || thread.stage !== 'done') continue;
+    seen.add(thread.id);
+    done.push(thread);
+  }
+  done.sort((a, b) => doneTime(b) - doneTime(a));
+  return { threads: done.slice(0, limit), totalCount: done.length };
+}

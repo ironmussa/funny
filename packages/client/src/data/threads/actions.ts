@@ -114,11 +114,17 @@ export function unarchiveThread(threadId: string, stage: ThreadStage, layer?: Da
   );
 }
 
+/**
+ * Move a thread to `stage`. `updatedAt` moves with it, as the server bumps it on
+ * every update: the sidebar's "Recently done" orders by it, so a thread just
+ * moved to done is listed first at once, not only after the next reload.
+ */
 export function moveThreadStage(threadId: string, stage: ThreadStage, layer?: DataLayer) {
+  const updatedAt = new Date().toISOString();
   return write(
     threadId,
     'stage',
-    [{ fields: { stage }, persist: () => api.updateThreadStage(threadId, stage) }],
+    [{ fields: { stage, updatedAt }, persist: () => api.updateThreadStage(threadId, stage) }],
     layer,
   );
 }

@@ -106,3 +106,18 @@ describe('PowerlineBar plain icon color', () => {
     expect(segment.querySelector('svg')).not.toHaveClass('fill-[color:var(--segment-icon-color)]');
   });
 });
+
+describe('PowerlineBar sm size', () => {
+  test('is as tall as the stat chips beside it (h-4.5, text-2xs)', () => {
+    render(
+      <PowerlineBar
+        variant="chips"
+        size="sm"
+        segments={[{ key: 'project', label: 'funny', color: '#7CB9E8', testId: 'seg' }]}
+      />,
+    );
+    const segment = screen.getByTestId('seg');
+    expect(segment).toHaveClass('h-4.5');
+    expect(segment.querySelector('span')).toHaveClass('text-2xs');
+  });
+});

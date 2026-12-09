@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from 'bun:tes
 
 import { advanceTimersByTimeAsync } from '@funny/test-kit';
 import { act, renderHook } from '@testing-library/react';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import {
   useThreadContentSearch,
@@ -73,6 +73,37 @@ describe('useThreadContentSearchState', () => {
 
     view.rerender({ q: '' });
     expect(view.result.current.searching).toBe(false);
+  });
+
+  test('a search the text moved past is cancelled, and its late answer is dropped', async () => {
+    let answerAlpha!: (value: { threadIds: string[]; snippets: Record<string, string> }) => void;
+    const signals: AbortSignal[] = [];
+    searchThreadContent.mockImplementation(
+      (q: string, _pid: unknown, _cs: unknown, signal: AbortSignal) => {
+        signals.push(signal);
+        if (q !== 'alpha') {
+          return okAsync({ threadIds: [`t-${q}`], snippets: { [`t-${q}`]: `about ${q}` } });
+        }
+        return ResultAsync.fromSafePromise(
+          new Promise<{ threadIds: string[]; snippets: Record<string, string> }>((resolve) => {
+            answerAlpha = resolve;
+          }),
+        );
+      },
+    );
+    const view = renderHook(({ q }) => useThreadContentSearchState(q, null, false), {
+      initialProps: { q: 'alpha' },
+    });
+    await act(async () => advanceTimersByTimeAsync(300));
+    view.rerender({ q: 'beta' });
+    expect(signals[0]!.aborted).toBe(true);
+
+    await act(async () => advanceTimersByTimeAsync(300));
+    expect([...view.result.current.contentMatches.keys()]).toEqual(['t-beta']);
+    await act(async () => {
+      answerAlpha({ threadIds: ['t-alpha'], snippets: {} });
+    });
+    expect([...view.result.current.contentMatches.keys()]).toEqual(['t-beta']);
   });
 
   test('a failed search stops searching', async () => {

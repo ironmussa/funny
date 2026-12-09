@@ -1,12 +1,26 @@
 import type { Thread, GitStatusInfo } from '@funny/shared';
-import { useMemo, useCallback, useRef, useLayoutEffect, memo } from 'react';
+import { ChevronRight } from 'lucide-react';
+import {
+  useMemo,
+  useCallback,
+  useRef,
+  useLayoutEffect,
+  useState,
+  memo,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { useGitStatuses } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
-import { ACTIVITY_LIMIT, selectActivityThreads } from '@/data/threads/views';
+import {
+  ACTIVITY_LIMIT,
+  selectActivityThreads,
+  selectRecentDoneThreads,
+} from '@/data/threads/views';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
@@ -41,9 +55,19 @@ interface ThreadListProps {
     isWorktree: boolean,
   ) => void;
   onDeleteThread: (threadId: string, projectId: string, title: string, isWorktree: boolean) => void;
+  /**
+   * `activity` (default): threads that ran or are running, not done.
+   * `done`: the threads recently moved to done; renders nothing when there are none.
+   */
+  variant?: 'activity' | 'done';
 }
 
-export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: ThreadListProps) {
+export function ThreadList({
+  onRenameThread,
+  onArchiveThread,
+  onDeleteThread,
+  variant = 'activity',
+}: ThreadListProps) {
   const { t: _t } = useTranslation();
   const navigate = useStableNavigate();
   // Every loaded project list plus scratch, from a live query on the threads collection.
@@ -67,10 +91,11 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
       projects.map((p) => [p.id, { name: p.name, path: p.path, color: p.color }]),
     );
     // Factory and automation threads have their own views (queue, inbox).
-    const activity = selectActivityThreads(
-      loadedThreads.filter((th) => !isAutomatedThread(th)),
-      sort,
-    );
+    const userThreads = loadedThreads.filter((th) => !isAutomatedThread(th));
+    const activity =
+      variant === 'done'
+        ? selectRecentDoneThreads(userThreads)
+        : selectActivityThreads(userThreads, sort);
     const enriched: EnrichedThread[] = activity.threads.map((thread) => {
       if (isScratch(thread)) {
         return {
@@ -88,7 +113,7 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
       };
     });
     return { threads: enriched, totalCount: activity.totalCount };
-  }, [loadedThreads, projects, sort, _t]);
+  }, [loadedThreads, projects, sort, variant, _t]);
 
   const gitStatusByThread = useGitStatuses(threads);
 
@@ -157,6 +182,7 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
   );
 
   if (threads.length === 0) {
+    if (variant === 'done') return null;
     return (
       <p data-testid="activity-no-threads" className="text-muted-foreground px-2 py-2 text-xs">
         {_t('sidebar.noThreads')}
@@ -164,34 +190,59 @@ export function ThreadList({ onRenameThread, onArchiveThread, onDeleteThread }: 
     );
   }
 
+  const rows = threads.map((thread) => (
+    <ThreadListItem
+      key={thread.id}
+      thread={thread}
+      isSelected={activeThreadId === thread.id}
+      isRunning={isThreadRunning(thread)}
+      gitStatus={gitStatusByThread[thread.id]}
+      onSelect={handleSelect}
+      onRename={handleRename}
+      onArchive={handleArchive}
+      onPin={handlePin}
+      onDelete={handleDelete}
+    />
+  ));
+
+  if (variant === 'done') return <RecentDoneList>{rows}</RecentDoneList>;
+
   return (
-    <>
-      <div className="min-w-0 space-y-0.5">
-        {threads.map((thread) => (
-          <ThreadListItem
-            key={thread.id}
-            thread={thread}
-            isSelected={activeThreadId === thread.id}
-            isRunning={isThreadRunning(thread)}
-            gitStatus={gitStatusByThread[thread.id]}
-            onSelect={handleSelect}
-            onRename={handleRename}
-            onArchive={handleArchive}
-            onPin={handlePin}
-            onDelete={handleDelete}
-          />
-        ))}
-        {totalCount > ACTIVITY_LIMIT && (
-          <ViewAllButton
-            onClick={() =>
-              navigate(
-                buildPath(scopedViewPath('/list?sort=updated&origin=user', pickedProjectIds)),
-              )
-            }
-          />
-        )}
-      </div>
-    </>
+    <div className="min-w-0 space-y-0.5">
+      {rows}
+      {totalCount > ACTIVITY_LIMIT && (
+        <ViewAllButton
+          onClick={() =>
+            navigate(buildPath(scopedViewPath('/list?sort=updated&origin=user', pickedProjectIds)))
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/** The "Recently done" header (collapsible, open by default) over its rows. */
+function RecentDoneList({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  const [isExpanded, setIsExpanded] = useState(true);
+  return (
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded} className="mt-3 min-w-0">
+      <CollapsibleTrigger asChild>
+        <button
+          type="button"
+          data-testid="sidebar-recent-done-toggle"
+          className="focus-visible:ring-sidebar-ring text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-2 text-left select-none focus:outline-hidden focus-visible:ring-1 focus-visible:ring-inset"
+        >
+          <ChevronRight className={cn('icon-sm', isExpanded && 'rotate-90')} />
+          <h2 className="text-xs font-semibold tracking-wider uppercase">
+            {t('sidebar.recentlyDone', 'Recently done')}
+          </h2>
+        </button>
+      </CollapsibleTrigger>
+      <CollapsibleContent data-testid="sidebar-recent-done-list">
+        <div className="space-y-0.5">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

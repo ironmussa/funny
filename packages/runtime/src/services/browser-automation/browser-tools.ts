@@ -25,6 +25,7 @@ import { z } from 'zod';
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
 import { browserSessionManager, type BrowserSession } from '../browser-session-manager.js';
+import { USER_CONTROL_GRACE_MS } from '../browser-session/control.js';
 import type { ViewportRecorder } from './recorder.js';
 import type { RefCheck } from './snapshot-refs.js';
 
@@ -164,14 +165,16 @@ function dialogNote(s: BrowserSession): string | null {
   return `A ${d.type} dialog is open: "${d.message.slice(0, 300)}". The page is frozen until you answer it with browser_dialog.`;
 }
 
-/** Page-changing tools wait while the user has taken the browser over. */
+/**
+ * Page-changing tools take control back from the user on their own, unless the
+ * user is driving the page right now (`browser-session/control.ts`).
+ */
 function requireAgentControl(s: BrowserSession): void {
-  if (s.controller === 'user') {
-    throw new ToolFailure(
-      'user-has-control',
-      'The user has taken control of the browser. Wait (browser_wait_for or browser_status) until they hand it back.',
-    );
-  }
+  if (browserSessionManager.control(s, 'agent-acts')) return;
+  throw new ToolFailure(
+    'user-has-control',
+    `The user is using the browser right now. Wait a few seconds (browser_wait_for with a short timeout, or browser_status) and try again; you take control back once they stop for ${USER_CONTROL_GRACE_MS / 1000} s.`,
+  );
 }
 
 /** Page tools cannot run while a JavaScript dialog freezes the page. */

@@ -88,6 +88,11 @@ export interface BrowserSession {
   lastAgentActivity: number;
   /** When the user last acted on the page from the panel (navigation, input). */
   lastUserActivity: number;
+  /**
+   * When the user last drove the page (click, key, scroll, navigation, Take
+   * over); a mouse move or a resize is not driving (`control.ts`).
+   */
+  lastUserAction: number;
   controller: BrowserController;
   /** Page audio is held muted until the user unmutes it (see `page-audio.ts`). */
   audioMuted: boolean;
@@ -143,8 +148,9 @@ export function newSessionRecord(init: {
     panelAttached: init.origin === 'panel',
     lastAgentActivity: init.origin === 'agent' ? now : 0,
     lastUserActivity: init.origin === 'panel' ? now : 0,
-    // Whoever opened the tab drives it: the agent only controls a session it
-    // started; one the user opened from the panel stays theirs until they hand it over.
+    lastUserAction: init.origin === 'panel' ? now : 0,
+    // Whoever opened the tab drives it first; after that, control follows
+    // whoever acts (`control.ts`).
     controller: init.origin === 'agent' ? 'agent' : 'user',
     audioMuted: true,
     refs: new RefGenerations(),

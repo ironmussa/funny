@@ -127,9 +127,9 @@ describe('threadsVisuallyEqual', () => {
     expect(threadsVisuallyEqual(a, b)).toBe(true);
   });
 
-  test('ignores stage changes', () => {
+  test('detects stage changes, which the row shows (backlog badge, Move to Done)', () => {
     const a = makeThread({ stage: 'backlog' });
-    const b = makeThread({ stage: 'in_progress' });
-    expect(threadsVisuallyEqual(a, b)).toBe(true);
+    const b = makeThread({ stage: 'done' });
+    expect(threadsVisuallyEqual(a, b)).toBe(false);
   });
 });

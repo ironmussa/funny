@@ -1,9 +1,7 @@
 import {
   BarChart3,
   ClipboardList,
-  ChevronRight,
   ChevronsUpDown,
-  Ellipsis,
   Columns3,
   Factory,
   Folder,
@@ -18,7 +16,6 @@ import {
   Workflow,
   type LucideIcon,
 } from 'lucide-react';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -26,7 +23,6 @@ import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
 import { KeyboardShortcutsDialog } from '@/components/sidebar/KeyboardShortcutsDialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,11 +42,7 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarRail,
-  useSidebar,
 } from '@/components/ui/sidebar';
 import { useAutomationInbox } from '@/data/automations/hooks';
 import { useProjects } from '@/data/projects/hooks';
@@ -71,8 +63,12 @@ interface ViewItem {
   needsProject?: boolean;
 }
 
-/** The composed views, in switcher order. */
-const COMPOSED_ITEMS: readonly ViewItem[] = [
+/**
+ * The views, in switcher order: the composed ones, then analytics and, with
+ * one project picked, its workflows. The test runner opens from the tool rail
+ * (`ToolRail`).
+ */
+const VIEW_ITEMS: readonly ViewItem[] = [
   {
     id: 'grid',
     icon: MessagesSquare,
@@ -87,10 +83,6 @@ const COMPOSED_ITEMS: readonly ViewItem[] = [
     labelKey: 'automationInbox.title',
     labelFallback: 'Automation Inbox',
   },
-];
-
-/** The single views under More. */
-const MORE_ITEMS: readonly ViewItem[] = [
   { id: 'analytics', icon: BarChart3, labelKey: 'sidebar.analytics', labelFallback: 'Analytics' },
   {
     id: 'artifacts',
@@ -203,6 +195,7 @@ function PickName({
   return t('sidebar.allProjects', 'All projects');
 }
 
+/** The views, then the activity panel's button, in one menu. */
 function ViewMenu({ items }: { items: readonly ViewItem[] }) {
   const { t } = useTranslation();
   const { active, open } = useViewSwitch();
@@ -234,121 +227,7 @@ function ViewMenu({ items }: { items: readonly ViewItem[] }) {
           </SidebarMenuItem>
         );
       })}
-    </SidebarMenu>
-  );
-}
-
-interface MoreEntry {
-  id: SwitchableView;
-  icon: LucideIcon;
-  label: string;
-}
-
-/**
- * The views under More: analytics and, with one project picked, its
- * workflows. The test runner opens from the tool rail (`ToolRail`).
- */
-function useMoreEntries(): MoreEntry[] {
-  const { t } = useTranslation();
-  const { projectId: scopeProjectId } = useProjectScope();
-  return MORE_ITEMS.flatMap((item) =>
-    item.needsProject && !scopeProjectId
-      ? []
-      : [{ id: item.id, icon: item.icon, label: t(item.labelKey, item.labelFallback) }],
-  );
-}
-
-/**
- * More: a sub menu of the less used views. Expanded, it unfolds in place (open
- * while one of its views is shown); folded to icons, it opens beside the
- * sidebar.
- */
-function MoreMenu() {
-  const { t } = useTranslation();
-  const { active, open } = useViewSwitch();
-  const { state, isMobile } = useSidebar();
-  const entries = useMoreEntries();
-  const [expanded, setExpanded] = useState(false);
-  const label = t('sidebar.more', 'More');
-  const anyActive = entries.some((entry) => entry.id === active);
-
-  if (state === 'collapsed' && !isMobile) {
-    return (
-      <SidebarMenu>
-        <SidebarMenuItem>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <SidebarMenuButton
-                isActive={anyActive}
-                tooltip={label}
-                data-testid="app-sidebar-more"
-              >
-                <Ellipsis />
-                <span>{label}</span>
-              </SidebarMenuButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="right" align="start" className="w-48">
-              {entries.map((entry) => {
-                const Icon = entry.icon;
-                return (
-                  <DropdownMenuItem
-                    key={entry.id}
-                    data-testid={`app-sidebar-view-${entry.id}`}
-                    onClick={() => open(entry.id)}
-                  >
-                    <Icon className="icon-sm" />
-                    {entry.label}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </SidebarMenuItem>
-      </SidebarMenu>
-    );
-  }
-
-  const isOpen = expanded || anyActive;
-  return (
-    <SidebarMenu>
-      <Collapsible open={isOpen} onOpenChange={setExpanded} className="group/more">
-        <SidebarMenuItem>
-          <CollapsibleTrigger asChild>
-            <SidebarMenuButton
-              tooltip={label}
-              aria-expanded={isOpen}
-              data-testid="app-sidebar-more"
-            >
-              <Ellipsis />
-              <span>{label}</span>
-              <ChevronRight className="ml-auto transition-transform group-data-[state=open]/more:rotate-90" />
-            </SidebarMenuButton>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <SidebarMenuSub>
-              {entries.map((entry) => {
-                const Icon = entry.icon;
-                const isActive = active === entry.id;
-                return (
-                  <SidebarMenuSubItem key={entry.id}>
-                    <SidebarMenuSubButton
-                      render={<button type="button" />}
-                      isActive={isActive}
-                      aria-current={isActive ? 'page' : undefined}
-                      data-testid={`app-sidebar-view-${entry.id}`}
-                      onClick={() => open(entry.id)}
-                      className="w-full"
-                    >
-                      <Icon />
-                      <span>{entry.label}</span>
-                    </SidebarMenuSubButton>
-                  </SidebarMenuSubItem>
-                );
-              })}
-            </SidebarMenuSub>
-          </CollapsibleContent>
-        </SidebarMenuItem>
-      </Collapsible>
+      <ActivityPanelButton />
     </SidebarMenu>
   );
 }
@@ -438,19 +317,7 @@ export function AppSidebar() {
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupContent>
-            <ViewMenu items={COMPOSED_ITEMS} />
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <MoreMenu />
-          </SidebarGroupContent>
-        </SidebarGroup>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <div className="group-data-[collapsible=icon]:hidden">
-              <ActivityPanelButton />
-            </div>
+            <ViewMenu items={VIEW_ITEMS} />
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>

@@ -4,6 +4,7 @@ import type { Job, Watcher } from '@funny/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
+import { SidebarMenu, SidebarProvider } from '@/components/ui/sidebar';
 import { applyActivitiesRemoved } from '@/data/activities/apply-event';
 import { buildActivity, seedActivities } from '@/data/activities/testing';
 import { seedBackgroundActivity } from '@/data/background/testing';
@@ -17,6 +18,16 @@ import { useUIStore } from '@/stores/ui-store';
 
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
+
+/** The trigger is an item of the sidebar's view menu, so it renders inside one. */
+const renderPanel = () =>
+  renderWithProviders(
+    <SidebarProvider>
+      <SidebarMenu>
+        <ActivityPanelButton />
+      </SidebarMenu>
+    </SidebarProvider>,
+  );
 
 const actions = (() => ({ cancelJob: vi.fn(), cancelWatcher: vi.fn() }))();
 mock.module('@/data/background/actions', () => actions);
@@ -106,7 +117,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
       watchers: [activeWatcher, historicalWatcher],
     });
 
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
 
     const trigger = screen.getByTestId('sidebar-activity');
     expect(within(trigger).getByText('2')).toBeInTheDocument();
@@ -135,7 +146,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
         makeWatcher('done-watcher'),
       ],
     });
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     fireEvent.click(screen.getByTestId('sidebar-activity'));
 
     const running = await screen.findByTestId('job-row-running-job');
@@ -170,7 +181,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
         makeWatcher('late-watcher', { status: 'expired' }),
       ],
     });
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     fireEvent.click(screen.getByTestId('sidebar-activity'));
 
     const icon = (testId: string) => screen.getByTestId(testId).querySelector('[role="img"]');
@@ -192,7 +203,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
       makeJob(`job-${i}`, { status: i === 34 ? 'running' : 'exited' }),
     );
     seedBackgroundActivity({ jobs });
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     fireEvent.click(screen.getByTestId('sidebar-activity'));
     const panel = await screen.findByTestId('watcher-panel');
     expect(within(panel).getAllByTestId(/^job-row-/)).toHaveLength(30);
@@ -207,7 +218,7 @@ describe('ActivityPanelButton: jobs and watchers', () => {
 
   test('requires confirmation before stopping a process', async () => {
     seedBackgroundActivity({ jobs: [makeJob('running', { status: 'running' })] });
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     fireEvent.click(screen.getByTestId('sidebar-activity'));
     fireEvent.click(await screen.findByRole('button', { name: 'Stop process' }));
     expect(actions.cancelJob).not.toHaveBeenCalled();
@@ -257,7 +268,7 @@ describe('ActivityPanelButton: activity tab', () => {
       }),
       buildActivity({ id: 'run', status: 'running', step: 'Cloning' }),
     ]);
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     const panel = await openPanel();
     const rows = within(panel).getAllByTestId(/^activity-item-(old|new|run)$/);
     expect(rows.map((r) => r.dataset.testid)).toEqual([
@@ -274,7 +285,7 @@ describe('ActivityPanelButton: activity tab', () => {
   test('shows "runner offline" on a running row whose runner is gone, and lets it be dismissed', async () => {
     useRunnerStatusStore.setState({ status: 'offline' });
     seedActivities([buildActivity({ id: 'run', status: 'running' })]);
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     await openPanel();
     expect(screen.getByTestId('activity-item-detail-run')).toHaveTextContent(
       'activity.runnerOffline',
@@ -288,7 +299,7 @@ describe('ActivityPanelButton: activity tab', () => {
       buildActivity({ id: 'run', status: 'running' }),
       buildActivity({ id: 'done', status: 'succeeded' }),
     ]);
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     await openPanel();
     expect(screen.queryByTestId('activity-item-dismiss-run')).toBeNull();
     expect(screen.getByTestId('activity-item-dismiss-done')).toBeInTheDocument();
@@ -302,7 +313,7 @@ describe('ActivityPanelButton: activity tab', () => {
       buildActivity({ id: 'b', status: 'running' }),
       buildActivity({ id: 'c', status: 'failed' }),
     ]);
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     const trigger = screen.getByTestId('sidebar-activity');
     expect(await within(trigger).findByText('2')).toBeInTheDocument();
     expect(screen.getByTestId('sidebar-activity-failed-count')).toHaveTextContent('1');
@@ -323,7 +334,7 @@ describe('ActivityPanelButton: activity tab', () => {
         },
       }),
     ]);
-    renderWithProviders(<ActivityPanelButton />);
+    renderPanel();
     await openPanel();
     fireEvent.click(screen.getByTestId('activity-item-retry-c1'));
     expect(useCloneRetryStore.getState().pending).toEqual({

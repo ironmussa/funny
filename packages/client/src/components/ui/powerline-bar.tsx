@@ -114,9 +114,11 @@ export interface PowerlineBarProps {
 }
 
 const sizeConfig = {
+  // The height and text of the chips beside it (Badge `stat-group`: h-4.5,
+  // text-2xs), so a row of powerline and chips lines up.
   sm: {
     arrow: 6,
-    height: 'h-4',
+    height: 'h-4.5',
     padding: 'px-1.5 py-0',
     text: 'text-2xs leading-4',
     icon: ICON_SIZE['2xs'],

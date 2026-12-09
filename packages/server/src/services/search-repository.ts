@@ -3,16 +3,19 @@
  * Supports FTS5 (SQLite), tsvector (PostgreSQL), and LIKE fallback.
  */
 
+import { errorMessage } from '@funny/shared/errors';
 import {
   findTextSearchMatches,
   includesSearchText,
   normalizeSearchText,
 } from '@funny/shared/lib/text-search';
 import { threadListColumns, type ThreadListRow } from '@funny/shared/repositories';
-import { eq, and, desc, inArray, notInArray } from 'drizzle-orm';
+import { eq, and, asc, desc, gt, inArray, isNull, notInArray, or } from 'drizzle-orm';
 import { sql, type SQL } from 'drizzle-orm';
+import { ResultAsync } from 'neverthrow';
 
-import { db, dbAll, dbDialect, schema } from '../db/index.js';
+import { db, dbAll, dbDialect, dbRun, schema } from '../db/index.js';
+import { log } from '../lib/logger.js';
 
 function escapeLike(value: string): string {
   // Escape the LIKE wildcards (`%`, `_`) and the escape char itself. Must be
@@ -76,8 +79,49 @@ function textFilter(column: TextColumn, query: string, caseSensitive: boolean): 
     : textPrefilter(column, query);
 }
 
+/**
+ * Whether every message had its folded search text when this process last
+ * checked: set when {@link backfillMessageSearchText} finishes. From then on
+ * every message write adds its row, so the content scan for messages without
+ * one is skipped (it reads the whole `messages` table).
+ */
+let searchTextComplete = false;
+
+/** Tests: search as if the backfill had not run in this process. */
+export function forgetSearchTextBackfill(): void {
+  searchTextComplete = false;
+}
+
+/**
+ * The messages whose folded text contains the folded query: exact for a
+ * case-insensitive search. Written as `id IN (…)` so the database reads the
+ * small `message_search_text` table first, never the whole `messages` table.
+ */
+function foldedMatch(query: string): SQL {
+  const searchText = schema.messageSearchText;
+  const pattern = `%${escapeLike(normalizeSearchText(query.trim()))}%`;
+  return sql`${schema.messages.id} in (select ${searchText.messageId} from ${searchText} where ${searchText.text} like ${pattern} escape '\\')`;
+}
+
+/** Messages without folded text yet that may match: left to the JS check. */
+function unfoldedCandidate(query: string): SQL {
+  return and(isNull(schema.messageSearchText.messageId), contentPrefilter(query))!;
+}
+
+/**
+ * Message filter for either search mode; a superset of the JS-checked matches.
+ * Case-insensitive: {@link foldedMatch}, plus, until the backfill has run,
+ * {@link unfoldedCandidate} (which needs the {@link withSearchText} join).
+ */
 function contentFilter(query: string, caseSensitive: boolean): SQL {
-  return textFilter(schema.messages.content, query, caseSensitive);
+  if (caseSensitive) return textFilter(schema.messages.content, query, true);
+  if (searchTextComplete) return foldedMatch(query);
+  return or(foldedMatch(query), unfoldedCandidate(query))!;
+}
+
+/** Joins each message's folded search text, which {@link unfoldedCandidate} reads. */
+function withSearchText(): SQL {
+  return eq(schema.messageSearchText.messageId, schema.messages.id);
 }
 
 /** Rows fetched per round trip by the JS-filtered scans below. */
@@ -324,6 +368,7 @@ export async function searchThreadMessages(opts: {
           })
           .from(schema.messages)
           .innerJoin(schema.threads, eq(schema.messages.threadId, schema.threads.id))
+          .leftJoin(schema.messageSearchText, withSearchText())
           .where(and(...filters, after))
           .orderBy(desc(schema.messages.timestamp), desc(schema.messages.id))
           .limit(SCAN_PAGE_SIZE),
@@ -336,12 +381,7 @@ export async function searchThreadMessages(opts: {
     let snippet: string;
     if (query) {
       if (!includesSearchText(row.content, query, caseSensitive)) continue;
-      const match = findTextSearchMatches(row.content, query, caseSensitive)[0]!;
-      const start = Math.max(0, match.start - 30);
-      const end = Math.min(row.content.length, match.end + 50);
-      snippet = row.content.slice(start, end).replace(/\n/g, ' ');
-      if (start > 0) snippet = '…' + snippet;
-      if (end < row.content.length) snippet = snippet + '…';
+      snippet = snippetAround(row.content, query, caseSensitive);
     } else {
       snippet = row.content.slice(0, 80).replace(/\n/g, ' ');
       if (row.content.length > 80) snippet += '…';
@@ -446,11 +486,22 @@ async function searchViaLike(
   caseSensitive: boolean,
 ): Promise<Map<string, string>> {
   const trimmed = query.trim();
+  const scope = threadScope(userId, projectId);
+  const result = new Map<string, string>();
 
-  const filters: SQL[] = [contentFilter(trimmed, caseSensitive), eq(schema.threads.userId, userId)];
-  if (projectId) {
-    filters.push(eq(schema.threads.projectId, projectId));
+  // Case-insensitive: the folded text decides exactly, so SQL picks each
+  // thread's first match and only those are read. The scan below is left with
+  // the messages that have no folded text yet, until the backfill has run.
+  if (!caseSensitive) {
+    for (const row of await firstFoldedMatches(trimmed, scope)) {
+      result.set(row.threadId, snippetAround(row.content, trimmed, false));
+    }
+    if (searchTextComplete) return result;
   }
+  const filters: SQL[] = [
+    ...scope,
+    caseSensitive ? textFilter(schema.messages.content, trimmed, true) : unfoldedCandidate(trimmed),
+  ];
 
   // Oldest first, so each thread's snippet comes from its earliest match.
   const rows = scanMessages(
@@ -465,6 +516,7 @@ async function searchViaLike(
           })
           .from(schema.messages)
           .innerJoin(schema.threads, eq(schema.messages.threadId, schema.threads.id))
+          .leftJoin(schema.messageSearchText, withSearchText())
           .where(and(...filters, after))
           .orderBy(schema.messages.timestamp, schema.messages.id)
           .limit(SCAN_PAGE_SIZE),
@@ -472,18 +524,125 @@ async function searchViaLike(
     'asc',
   );
 
-  const result = new Map<string, string>();
   for await (const row of rows) {
     if (result.has(row.threadId)) continue;
     if (!includesSearchText(row.content, trimmed, caseSensitive)) continue;
-    const match = findTextSearchMatches(row.content, trimmed, caseSensitive)[0]!;
-    const start = Math.max(0, match.start - 30);
-    const end = Math.min(row.content.length, match.end + 50);
-    let snippet = row.content.slice(start, end).replace(/\n/g, ' ');
-    if (start > 0) snippet = '…' + snippet;
-    if (end < row.content.length) snippet = snippet + '…';
-    result.set(row.threadId, snippet);
+    result.set(row.threadId, snippetAround(row.content, trimmed, caseSensitive));
   }
 
   return result;
+}
+
+/**
+ * Each scoped thread's first message (by time) whose folded text contains the
+ * folded query, with its content. Ranked by id in SQL, so a query that matches
+ * most messages still reads one content per thread.
+ */
+async function firstFoldedMatches(
+  query: string,
+  scope: SQL[],
+): Promise<Array<{ threadId: string; content: string }>> {
+  const { messages } = schema;
+  const ranked = db
+    .select({
+      id: messages.id,
+      rank: sql<number>`row_number() over (partition by ${messages.threadId} order by ${messages.timestamp}, ${messages.id})`.as(
+        'rank',
+      ),
+    })
+    .from(messages)
+    .innerJoin(schema.threads, eq(messages.threadId, schema.threads.id))
+    .where(and(...scope, foldedMatch(query)))
+    .as('ranked');
+  return dbAll(
+    db
+      .select({ threadId: messages.threadId, content: messages.content })
+      .from(messages)
+      .innerJoin(ranked, eq(messages.id, ranked.id))
+      .where(eq(ranked.rank, 1)),
+  );
+}
+
+/** The text around the first match of `query` in `content`, on one line. */
+function snippetAround(content: string, query: string, caseSensitive: boolean): string {
+  const match = findTextSearchMatches(content, query, caseSensitive)[0];
+  if (!match) return content.slice(0, 80).replace(/\n/g, ' ');
+  const start = Math.max(0, match.start - 30);
+  const end = Math.min(content.length, match.end + 50);
+  let snippet = content.slice(start, end).replace(/\n/g, ' ');
+  if (start > 0) snippet = '…' + snippet;
+  if (end < content.length) snippet = snippet + '…';
+  return snippet;
+}
+
+// ── Backfill of the folded search text ───────────────────────────
+
+/** Messages folded per batch of the backfill. */
+const BACKFILL_BATCH = 500;
+
+/**
+ * Write the folded search text of every message that has none (the messages
+ * from before `message_search_text`, or a write whose search row failed), in
+ * keyset batches by id, yielding to the event loop between them. Idempotent
+ * and safe on several instances (a row another one wrote is left alone).
+ * Returns how many rows it wrote.
+ */
+export async function backfillMessageSearchText(
+  opts: { batch?: number; pause?: () => Promise<void> } = {},
+): Promise<number> {
+  const batch = opts.batch ?? BACKFILL_BATCH;
+  const pause = opts.pause ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  const { messages, messageSearchText } = schema;
+  let written = 0;
+  let after = '';
+  while (true) {
+    const rows = await dbAll<{ id: string; content: string }>(
+      db
+        .select({ id: messages.id, content: messages.content })
+        .from(messages)
+        .leftJoin(messageSearchText, withSearchText())
+        .where(and(gt(messages.id, after), isNull(messageSearchText.messageId)))
+        .orderBy(asc(messages.id))
+        .limit(batch),
+    );
+    if (rows.length > 0) {
+      await dbRun(
+        db
+          .insert(messageSearchText)
+          .values(
+            rows.map((row) => ({ messageId: row.id, text: normalizeSearchText(row.content) })),
+          )
+          .onConflictDoNothing(),
+      );
+      written += rows.length;
+    }
+    if (rows.length < batch) break;
+    after = rows[rows.length - 1]!.id;
+    await pause();
+  }
+  searchTextComplete = true;
+  return written;
+}
+
+/**
+ * Run {@link backfillMessageSearchText} in the background and log its outcome.
+ * Until it finishes, search also scans the messages without folded text.
+ */
+export function startMessageSearchTextBackfill(): void {
+  const started = performance.now();
+  void ResultAsync.fromPromise(backfillMessageSearchText(), errorMessage).match(
+    (written) => {
+      if (written === 0) return;
+      log.info('Message search text backfilled', {
+        namespace: 'search',
+        written,
+        durationMs: Math.round(performance.now() - started),
+      });
+    },
+    (error) =>
+      log.warn('Message search text backfill failed; search scans those messages', {
+        namespace: 'search',
+        error,
+      }),
+  );
 }

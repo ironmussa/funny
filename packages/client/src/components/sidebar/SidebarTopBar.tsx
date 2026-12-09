@@ -13,11 +13,8 @@ import {
 import { SidebarHeader } from '@/components/ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { ActivitySort } from '@/data/threads/views';
-import { useStableNavigate } from '@/hooks/use-stable-navigate';
-import { scopedViewPath } from '@/lib/project-scope';
-import { buildPath } from '@/lib/url';
 import { useActivitySortStore } from '@/stores/activity-sort-store';
-import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
+import { useUIStore } from '@/stores/ui-store';
 
 const SORT_OPTIONS: ReadonlyArray<{ value: ActivitySort; labelKey: string; fallback: string }> = [
   { value: 'activity', labelKey: 'sidebar.sortByActivity', fallback: 'Last activity' },
@@ -27,13 +24,14 @@ const SORT_OPTIONS: ReadonlyArray<{ value: ActivitySort; labelKey: string; fallb
 
 /**
  * Top of the thread list: the grid view's controls (in the grid view), the
- * search shortcut and the sort of the Activity section. The project, the
+ * thread search popup and the sort of the Activity section. The project, the
  * organization, the views, the preferences and the user are in the global
  * sidebar (openspec `composed-views`), and nothing collapses the thread list.
  */
 export function SidebarTopBar() {
   const { t } = useTranslation();
-  const navigate = useStableNavigate();
+  // Same popup as the Ctrl+Shift+L shortcut (`ThreadSearchDialog`).
+  const openThreadSearch = () => useUIStore.getState().setThreadSearchOpen(true);
   const sort = useActivitySortStore((s) => s.sort);
   const setSort = useActivitySortStore((s) => s.setSort);
   const setGridToolbarSlot = useGridToolbarSlot((s) => s.setElement);
@@ -52,11 +50,7 @@ export function SidebarTopBar() {
               size="icon-sm"
               data-testid="sidebar-search"
               aria-label={t('sidebar.search', 'Search')}
-              onClick={() =>
-                navigate(
-                  buildPath(scopedViewPath('/list', useSidebarProjectStore.getState().projectIds)),
-                )
-              }
+              onClick={openThreadSearch}
             >
               <Search className="icon-base" />
             </Button>

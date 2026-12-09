@@ -1,6 +1,6 @@
 import type { Activity, Job, Watcher, WatcherStatus } from '@funny/shared';
 import type { TFunction } from 'i18next';
-import { Activity as ActivityIcon, CircleStop } from 'lucide-react';
+import { Activity as ActivityIcon, Square } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -9,9 +9,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { LoadMoreSentinel } from '@/components/LoadMoreSentinel';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
-import { NavItem } from '@/components/ui/nav-item';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
 import {
@@ -119,7 +119,7 @@ function WatcherRow({ watcher, now }: { watcher: Watcher; now: number }) {
           <RowAction
             label="Stop watcher"
             testId={`watcher-cancel-${watcher.id}`}
-            icon={CircleStop}
+            icon={Square}
             onClick={() => void cancelWatcher(watcher.id)}
           />
         ) : null
@@ -175,7 +175,7 @@ function JobRow({
             <RowAction
               label="Stop process"
               testId={`job-cancel-${job.id}`}
-              icon={CircleStop}
+              icon={Square}
               onClick={() => setConfirmKill(true)}
             />
           ) : null
@@ -346,17 +346,47 @@ function PanelTabs() {
   );
 }
 
-function FailedBadge({ count, alone }: { count: number; alone: boolean }) {
-  if (count === 0) return null;
+/**
+ * What the trigger counts: running work and failures. Expanded, two badges
+ * after the label; folded to icons, a dot on the icon (red when something failed).
+ */
+function TriggerCounts({ running, failed }: { running: number; failed: number }) {
   return (
-    <Badge
-      variant="destructive"
-      size="xs"
-      className={cn('shrink-0', alone && 'ml-auto')}
-      data-testid="sidebar-activity-failed-count"
-    >
-      {count}
-    </Badge>
+    <>
+      {running > 0 && (
+        <Badge
+          variant="secondary"
+          size="xs"
+          className="ml-auto shrink-0 group-data-[collapsible=icon]:hidden"
+          data-testid="sidebar-activity-running-count"
+        >
+          {running}
+        </Badge>
+      )}
+      {failed > 0 && (
+        <Badge
+          variant="destructive"
+          size="xs"
+          className={cn(
+            'shrink-0 group-data-[collapsible=icon]:hidden',
+            running === 0 && 'ml-auto',
+          )}
+          data-testid="sidebar-activity-failed-count"
+        >
+          {failed}
+        </Badge>
+      )}
+      {(running > 0 || failed > 0) && (
+        <span
+          aria-hidden
+          data-testid="sidebar-activity-dot"
+          className={cn(
+            'absolute top-1 right-1 hidden size-1.5 rounded-full group-data-[collapsible=icon]:block',
+            failed > 0 ? 'bg-destructive' : 'bg-primary',
+          )}
+        />
+      )}
+    </>
   );
 }
 
@@ -421,7 +451,7 @@ function ActivityTab({ now, onClose }: { now: number; onClose: () => void }) {
 }
 
 /**
- * The global sidebar's background panel (track-background-activities): the
+ * The global sidebar's background panel, one item of its view menu (track-background-activities): the
  * Activity tab lists the operations the user started (clone, worktree setup,
  * git workflow) from the server's activity rows; the Jobs and Watchers tabs
  * list the agents' `funny_spawn` processes and `funny_watch` snoozes as
@@ -444,55 +474,61 @@ export function ActivityPanelButton() {
     [jobsById, watchersById],
   );
   const runningCount = counts.running + entries.filter((entry) => entry.active).length;
+  const label = t('activity.title');
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <NavItem
-          icon={ActivityIcon}
-          label={t('activity.title')}
-          count={runningCount}
-          isActive={open}
-          data-testid="sidebar-activity"
-          trailing={<FailedBadge count={counts.failed} alone={runningCount === 0} />}
-        />
-      </PopoverTrigger>
-      <PopoverContent
-        side="right"
-        align="start"
-        padding="xs"
-        className="w-96"
-        data-testid="activity-panel"
-      >
-        <Tabs
-          value={tab}
-          // SAFETY: value comes from the triggers in PanelTabs, whose values are only ActivityPanelTab entries.
-          onValueChange={(value) => setTab(value as ActivityPanelTab)}
+    <SidebarMenuItem>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <SidebarMenuButton
+            isActive={open}
+            tooltip={label}
+            aria-label={label}
+            className="relative"
+            data-testid="sidebar-activity"
+          >
+            <ActivityIcon />
+            <span>{label}</span>
+            <TriggerCounts running={runningCount} failed={counts.failed} />
+          </SidebarMenuButton>
+        </PopoverTrigger>
+        <PopoverContent
+          side="right"
+          align="start"
+          padding="xs"
+          className="w-96"
+          data-testid="activity-panel"
         >
-          <PanelTabs />
-          <TabsContent value="activity" className="mt-1">
-            <ActivityTab now={now} onClose={() => setOpen(false)} />
-          </TabsContent>
-          <TabsContent value="jobs" className="mt-1" data-testid="watcher-panel">
-            <BackgroundEntriesTab
-              kind="job"
-              entries={entries}
-              scopeId={scopeId}
-              now={now}
-              onOpened={() => setOpen(false)}
-            />
-          </TabsContent>
-          <TabsContent value="watchers" className="mt-1" data-testid="watchers-tab">
-            <BackgroundEntriesTab
-              kind="watcher"
-              entries={entries}
-              scopeId={scopeId}
-              now={now}
-              onOpened={() => setOpen(false)}
-            />
-          </TabsContent>
-        </Tabs>
-      </PopoverContent>
-    </Popover>
+          <Tabs
+            value={tab}
+            // SAFETY: value comes from the triggers in PanelTabs, whose values are only ActivityPanelTab entries.
+            onValueChange={(value) => setTab(value as ActivityPanelTab)}
+          >
+            <PanelTabs />
+            <TabsContent value="activity" className="mt-1">
+              <ActivityTab now={now} onClose={() => setOpen(false)} />
+            </TabsContent>
+            <TabsContent value="jobs" className="mt-1" data-testid="watcher-panel">
+              <BackgroundEntriesTab
+                kind="job"
+                entries={entries}
+                scopeId={scopeId}
+                now={now}
+                onOpened={() => setOpen(false)}
+              />
+            </TabsContent>
+            <TabsContent value="watchers" className="mt-1" data-testid="watchers-tab">
+              <BackgroundEntriesTab
+                kind="watcher"
+                entries={entries}
+                scopeId={scopeId}
+                now={now}
+                onOpened={() => setOpen(false)}
+              />
+            </TabsContent>
+          </Tabs>
+        </PopoverContent>
+      </Popover>
+    </SidebarMenuItem>
   );
 }

@@ -57,15 +57,7 @@ function renderSidebar(route: string) {
   );
 }
 
-const MORE_VIEWS = ['analytics', 'workflows'];
-/** A view's entry; one under More opens that sub menu first. */
-const view = (id: string) => {
-  const testId = `app-sidebar-view-${id}`;
-  if (MORE_VIEWS.includes(id) && !screen.queryByTestId(testId)) {
-    fireEvent.click(screen.getByTestId('app-sidebar-more'));
-  }
-  return screen.getByTestId(testId);
-};
+const view = (id: string) => screen.getByTestId(`app-sidebar-view-${id}`);
 const isActive = (id: string) => view(id).getAttribute('data-active') === 'true';
 
 // cmdk scrolls the highlighted choice into view, which the test DOM does not implement.
@@ -141,25 +133,22 @@ describe('AppSidebar', () => {
     expect(screen.getByTestId('nav-state')).toHaveTextContent('{"viewSwitch":true}');
   });
 
-  test('analytics and workflows are a sub menu under More; the tests are in the tool rail', async () => {
+  test('analytics and workflows are listed with the other views; the tests are in the tool rail', () => {
     useSidebarProjectStore.getState().setProjectId('p1');
     renderSidebar('/');
-    expect(screen.queryByTestId('app-sidebar-view-analytics')).toBeNull();
-    fireEvent.click(screen.getByTestId('app-sidebar-more'));
-    await flushAsyncUpdates();
+    expect(screen.queryByTestId('app-sidebar-more')).toBeNull();
     expect(screen.queryByTestId('app-sidebar-view-tests')).toBeNull();
     expect(screen.getByTestId('app-sidebar-view-workflows')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('app-sidebar-view-analytics'));
     expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
-    // Open while one of its views is shown.
-    expect(screen.getByTestId('app-sidebar-more')).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('folded to icons, More opens its views beside the sidebar', async () => {
+  test('folded to icons, the views and the activity panel stay reachable', async () => {
     document.cookie = 'sidebar_state=false; path=/';
     renderSidebar('/');
-    fireEvent.click(screen.getByTestId('app-sidebar-more'));
+    fireEvent.click(screen.getByTestId('sidebar-activity'));
     await flushAsyncUpdates();
+    expect(screen.getByTestId('activity-panel')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('app-sidebar-view-analytics'));
     expect(screen.getByTestId('location')).toHaveTextContent('/analytics');
   });

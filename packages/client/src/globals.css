@@ -1022,8 +1022,8 @@ mark.md-search-match[data-active='true'] {
 
   /* ── Minimal (Dark) ───────────────────────────────────────────
      The near-black surfaces of Monochrome Dark (shared above) with less
-     chrome: tool cards without borders, colored status and tool icons, and a
-     powerline that is plain text separated by slashes. */
+     chrome: tool cards without borders and colored status and tool icons. Its
+     powerline is the default arrow one, as in the other themes. */
   .theme-minimal {
     --destructive: 0 72% 60%;
     --destructive-foreground: 0 0% 98%;
@@ -1069,8 +1069,6 @@ mark.md-search-match[data-active='true'] {
     --thread-dot-completed: hsl(var(--status-success));
     --thread-dot-failed: hsl(var(--status-error));
     --thread-dot-interrupted: hsl(var(--status-interrupted));
-
-    --powerline-variant: plain;
 
     /* The right side (review pane and the tool rail) sits a step ABOVE the
        window's surface, so it reads apart from the thread grid. */

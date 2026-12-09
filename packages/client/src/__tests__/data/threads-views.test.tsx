@@ -27,6 +27,7 @@ import {
   deriveOrderedThreads,
   groupThreadsByStage,
   selectActivityThreads,
+  selectRecentDoneThreads,
 } from '@/data/threads/views';
 
 import { deferred, installTestDataLayer, resetTestDataLayer } from '../helpers/data-layer-harness';
@@ -269,6 +270,25 @@ describe('selector hooks over live queries', () => {
     });
     expect(result.current?.archived).toBe(true);
     expect(Object.keys(result.current!).some((k) => k.startsWith('$'))).toBe(false);
+  });
+});
+
+describe('selectRecentDoneThreads', () => {
+  test('only done, not archived, most recently updated first, capped', () => {
+    const rows = [
+      thread('active', { status: 'completed' }),
+      thread('arch', { status: 'completed', stage: 'done', archived: true }),
+      ...Array.from({ length: 6 }, (_, i) =>
+        thread(`d${i}`, {
+          status: 'completed',
+          stage: 'done',
+          updatedAt: `2026-03-0${i + 1}T00:00:00.000Z`,
+        }),
+      ),
+    ];
+    const { threads, totalCount } = selectRecentDoneThreads(rows);
+    expect(totalCount).toBe(6);
+    expect(threads.map((t) => t.id)).toEqual(['d5', 'd4', 'd3', 'd2', 'd1']);
   });
 });
 

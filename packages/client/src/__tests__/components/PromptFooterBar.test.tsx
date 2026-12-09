@@ -13,33 +13,21 @@ mock.module('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
 
-const thread = buildThread({ id: 't1', projectId: 'p1', title: 'T', status: 'idle' });
-
-function renderFooter() {
-  renderWithProviders(
-    <PromptFooterBar
-      isNewThread={false}
-      runtimeModes={[]}
-      runtime="local"
-      onRuntimeChange={() => {}}
-      powerlineThread={thread}
-      powerlineProjectName="funny"
-      onRequestCompact={() => {}}
-    />,
-  );
-}
-
 describe('PromptFooterBar', () => {
-  // The context widget is a 24px (h-6) button in `text-compact`. When it shows
-  // up beside a smaller powerline, the row grew and pushed the prompt box up.
-  test("the powerline has the context widget's height and font, before the widget shows", () => {
-    renderFooter();
-    expect(screen.queryByTestId('prompt-context-pct')).toBeNull();
-
-    const powerline = screen.getByTestId('prompt-powerline');
-    const html = powerline.outerHTML;
-    expect(html).toContain('text-compact');
-    expect(html).not.toContain('text-2xs');
-    expect(powerline.closest('.min-h-6')).not.toBeNull();
+  // The thread's project and branch are in its header, and the context ring is
+  // in the toolbar beside the attach button: an ordinary thread has no footer.
+  test('a follow-up on an ordinary thread shows no footer and no powerline', () => {
+    const thread = buildThread({ id: 't1', projectId: 'p1', title: 'T', status: 'idle' });
+    const { container } = renderWithProviders(
+      <PromptFooterBar
+        isNewThread={false}
+        runtimeModes={[]}
+        runtime="local"
+        onRuntimeChange={() => {}}
+        activeThread={thread}
+      />,
+    );
+    expect(screen.queryByTestId('prompt-powerline')).toBeNull();
+    expect(container.innerHTML).toBe('');
   });
 });

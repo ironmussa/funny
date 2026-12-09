@@ -17,7 +17,8 @@ test.describe('A. Accessibility', () => {
       'sidebar-search',
       'app-sidebar-view-kanban',
       'app-sidebar-view-grid',
-      'app-sidebar-more',
+      'app-sidebar-view-analytics',
+      'sidebar-activity',
       'app-sidebar-project-switcher',
       'app-sidebar-user-menu',
     ];

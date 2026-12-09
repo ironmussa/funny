@@ -124,6 +124,7 @@ export function ThreadSearchPanel({ model, highlightThreadId, onThreadSelect }: 
           search={filters.search}
           caseSensitive={filters.caseSensitive}
           contentMatches={model.contentMatches}
+          searching={model.searching}
           highlightThreadId={highlightThreadId}
           projectFilter={projectFilter}
           projectInfoById={model.projectInfoById}

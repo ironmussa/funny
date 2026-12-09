@@ -7,17 +7,27 @@ import {
 } from '@funny/shared/browser-v1/common';
 import { InteractiveEnvelopeSchema } from '@funny/shared/browser-v1/interactive';
 
+import { createInputOrdinals } from './input-ordinals';
+
 interface BrowserSessionTransport extends Pick<ClientRealtimePort, 'sendInteractive'> {
   connected(): boolean;
 }
 
-let transport: BrowserSessionTransport | null = null;
-const browserInputOrdinals = new Map<string, bigint>();
+// Kept across Vite HMR: an edit re-evaluates this module, but the socket that
+// installed the transport lives on in use-ws.ts, which does not install it again.
+// Without this every browser panel failed with "Browser connection unavailable"
+// until the page was reloaded.
+// SAFETY: `browserSessionTransport` is written only by setBrowserSessionTransport below.
+let transport: BrowserSessionTransport | null =
+  (import.meta.hot?.data?.browserSessionTransport as BrowserSessionTransport | null | undefined) ??
+  null;
+const browserInputOrdinals = createInputOrdinals();
 const browserHeartbeatOrdinals = new Map<string, bigint>();
 
 /** The connection owner installs and clears the transport during its lifecycle. */
 export function setBrowserSessionTransport(next: BrowserSessionTransport | null): void {
   transport = next;
+  if (import.meta.hot?.data) import.meta.hot.data.browserSessionTransport = next;
 }
 
 type BrowserSessionRealtimeCommand =
@@ -54,8 +64,7 @@ export function sendBrowserSessionRealtime(
       break;
     case 'input': {
       deliveryClass = DeliveryClass.AT_MOST_ONCE;
-      const ordinal = (browserInputOrdinals.get(browserSessionId) ?? 0n) + 1n;
-      browserInputOrdinals.set(browserSessionId, ordinal);
+      const ordinal = browserInputOrdinals.next(browserSessionId);
       payload = { case: 'input', value: { inputOrdinal: ordinal, action: command.action } };
       break;
     }

@@ -82,21 +82,19 @@ export const Default: Story = {
   },
 };
 
-/** Follow-up prompt on an existing thread — shows the powerline bar in the footer. */
+/** Follow-up prompt on an existing thread. */
 export const FollowUp: Story = {
   args: {
     isNewThread: false,
     followUpSelectedBranch: 'main',
     onFollowUpSelectedBranchChange: fn(),
-    powerlineThread: buildThread({
+    activeThread: buildThread({
       id: 'thread-1',
       mode: 'worktree',
       branch: 'feature/dark-mode',
       baseBranch: 'main',
       worktreePath: '/home/user/projects/my-app-worktrees/feature-dark-mode',
     }),
-    powerlineProjectName: 'my-app',
-    powerlineProjectPath: '/home/user/projects/my-app',
   },
 };
 

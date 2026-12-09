@@ -323,7 +323,6 @@ test.describe('16. Analytics View', () => {
     await page.goto('/');
     await waitForSidebar(page);
 
-    await page.getByTestId('app-sidebar-more').click();
     await page.getByTestId('app-sidebar-view-analytics').click();
     await page.waitForLoadState('networkidle');
 

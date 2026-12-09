@@ -11,6 +11,8 @@ interface Props {
   search: string;
   caseSensitive: boolean;
   contentMatches: Map<string, string>;
+  /** The server search of message content has not answered the current text yet. */
+  searching?: boolean;
   highlightThreadId?: string;
   projectFilter: string | null;
   projectInfoById: Record<string, { name: string; path: string; color?: string }>;
@@ -33,6 +35,7 @@ export function AllThreadsContent({
   search,
   caseSensitive,
   contentMatches,
+  searching = false,
   highlightThreadId,
   projectFilter,
   projectInfoById,
@@ -67,7 +70,7 @@ export function AllThreadsContent({
         caseSensitive={caseSensitive}
         contentSnippets={contentMatches}
         emptyMessage={t('allThreads.noThreads')}
-        searchEmptyMessage={t('allThreads.noMatch')}
+        searchEmptyMessage={t(searching ? 'allThreads.searchingContent' : 'allThreads.noMatch')}
         projectFilter={projectFilter}
         projectInfoById={projectInfoById}
         hasMore={hasMoreServerThreads}

@@ -121,6 +121,20 @@ export interface GitRebaseReflogEventDTO {
   commitPairs: GitRebaseCommitPairDTO[];
 }
 
+/** Line stats of a branch's unpushed commits (`/branch-pending-stats` endpoints). */
+export interface BranchPendingStatsDTO {
+  branch: string;
+  /** What the stats are measured from: `origin/<branch>`, or the default branch. */
+  base: string;
+  filesChanged: number;
+  linesAdded: number;
+  linesDeleted: number;
+}
+
+function branchesQuery(branches: readonly string[]): string {
+  return branches.map((branch) => `branch=${encodeURIComponent(branch)}`).join('&');
+}
+
 /** Shared envelope for every (flat or graph) log endpoint. */
 interface LogResponse<E extends GitLogEntryDTO> {
   entries: E[];
@@ -285,6 +299,12 @@ export const gitApi = {
   ) =>
     request<{ authors: GraphAuthorDTO[] }>(
       `/git/${threadId}/graph-authors?${graphScopeQuery(scope, focus).slice(1)}`,
+      { signal },
+    ),
+  /** Line stats of the unpushed commits of each named local branch. */
+  getBranchPendingStats: (threadId: string, branches: readonly string[], signal?: AbortSignal) =>
+    request<{ stats: BranchPendingStatsDTO[] }>(
+      `/git/${threadId}/branch-pending-stats?${branchesQuery(branches)}`,
       { signal },
     ),
   getReflogEvents: (threadId: string, signal?: AbortSignal) =>
@@ -620,6 +640,15 @@ export const gitApi = {
   ) =>
     request<{ authors: GraphAuthorDTO[] }>(
       `/git/project/${projectId}/graph-authors?${graphScopeQuery(scope, focus).slice(1)}`,
+      { signal },
+    ),
+  projectBranchPendingStats: (
+    projectId: string,
+    branches: readonly string[],
+    signal?: AbortSignal,
+  ) =>
+    request<{ stats: BranchPendingStatsDTO[] }>(
+      `/git/project/${projectId}/branch-pending-stats?${branchesQuery(branches)}`,
       { signal },
     ),
   projectReflogEvents: (projectId: string, signal?: AbortSignal) =>

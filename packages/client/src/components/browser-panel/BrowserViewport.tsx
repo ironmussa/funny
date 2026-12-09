@@ -44,7 +44,8 @@ export function BrowserViewport() {
   }, [loadedUrl, setLoadError]);
 
   return (
-    <div className="bg-background relative flex h-full w-full items-center justify-center p-2">
+    // A size container: the viewport below fits itself in it with `cqw` / `cqh`.
+    <div className="bg-background [container-type:size] relative flex h-full w-full items-center justify-center p-2">
       {sessionId ? (
         <ActiveBrowserViewport />
       ) : (
@@ -73,13 +74,26 @@ function ActiveBrowserViewport() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const showAnnotations = userControls && overlaysVisible;
-  const canForwardInput = acceptsBrowserInput(userControls, tool, inspectActive, sessionId);
-  const inputHandlers = useBrowserInputHandlers(canvasRef, viewport, sessionId, canForwardInput);
+  const canForwardInput = acceptsBrowserInput(tool, inspectActive, sessionId);
+  const inputHandlers = useBrowserInputHandlers(
+    canvasRef,
+    viewport,
+    sessionId,
+    canForwardInput,
+    userControls,
+  );
 
   return (
+    // Fits the container at the page's own aspect ratio, whatever the panel's
+    // shape: the width is the smaller of the full width and the width the full
+    // height allows. (`w-full` + `max-h-full` stretched the page once the panel
+    // was wider than the page: the height was capped, the width was not.)
     <div
-      className="relative aspect-[var(--browser-viewport-aspect)] max-h-full w-full max-w-[calc((100%_-_1rem)_*_1)]"
-      style={{ '--browser-viewport-aspect': `${viewport.width} / ${viewport.height}` }}
+      className="relative aspect-[var(--browser-viewport-aspect)] w-[min(100cqw,calc(100cqh*var(--browser-viewport-ratio)))]"
+      style={{
+        '--browser-viewport-aspect': `${viewport.width} / ${viewport.height}`,
+        '--browser-viewport-ratio': viewport.width / viewport.height,
+      }}
     >
       <div className="absolute inset-0">
         <BrowserSessionCanvas canvasRef={canvasRef} />
@@ -93,9 +107,10 @@ function ActiveBrowserViewport() {
         // Capture-phase shortcuts (Ctrl+F) skip targets inside this.
         data-keyboard-passthrough
         tabIndex={userControls ? 0 : -1}
+        // While the agent drives, a click still lands here: it takes control.
         className={cn(
           'absolute inset-0 select-none focus:outline-hidden',
-          userControls ? 'pointer-events-auto' : 'pointer-events-none',
+          canForwardInput ? 'pointer-events-auto' : 'pointer-events-none',
         )}
         onMouseDown={inputHandlers.onBrowseMouseDownWithFocus}
         onMouseUp={inputHandlers.onBrowseMouseUp}
@@ -193,7 +208,18 @@ function useBrowserInputHandlers(
   viewport: { width: number; height: number },
   sessionId: string | null,
   canForwardInput: boolean,
+  userControls: boolean,
 ) {
+  // A click while the agent drives takes control (the runner hands it to the
+  // user on the same input); show it at once instead of waiting for the echo.
+  // Moves, scrolls and keys go through only once the user has control, so
+  // hovering or scrolling over the panel while watching the agent changes nothing.
+  const claimControl = () => {
+    if (!userControls && sessionId) {
+      useBrowserPanelStore.getState().setSessionController(sessionId, 'user');
+    }
+  };
+
   // Translate canvas-relative CSS coords → CDP viewport coords (the session's
   // page viewport — 1920×1080 unless the agent resized it).
   // We measure against the CANVAS (not the overlay) because the canvas is the
@@ -216,6 +242,7 @@ function useBrowserInputHandlers(
   const onBrowseMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!canForwardInput) return;
     e.preventDefault();
+    claimControl();
     const { x, y } = toViewportCoords(e);
     browserSessionClient.input(sessionId!, {
       kind: 'mouseDown',
@@ -242,7 +269,7 @@ function useBrowserInputHandlers(
     });
   };
   const onBrowseMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!canForwardInput) return;
+    if (!canForwardInput || !userControls) return;
     const { x, y } = toViewportCoords(e);
     browserSessionClient.input(sessionId!, {
       kind: 'mouseMove',
@@ -253,7 +280,7 @@ function useBrowserInputHandlers(
     });
   };
   const onBrowseWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!canForwardInput) return;
+    if (!canForwardInput || !userControls) return;
     e.preventDefault();
     const { x, y } = toViewportCoords(e);
     browserSessionClient.input(sessionId!, {
@@ -272,7 +299,7 @@ function useBrowserInputHandlers(
   // overlay is focused. The overlay is `tabIndex=0`; mouseDown focuses it
   // automatically so typing-after-clicking works as users expect.
   const onBrowseKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!canForwardInput) return;
+    if (!canForwardInput || !userControls) return;
     e.preventDefault(); // don't let the browser handle (e.g. Tab navigation in funny)
     // Keys typed into the remote page are the page's: funny's own shortcuts
     // (`?`, Ctrl+P, Alt+←…) listen on `window` and must not see them.
@@ -290,7 +317,7 @@ function useBrowserInputHandlers(
   };
 
   const onBrowseKeyUp = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!canForwardInput) return;
+    if (!canForwardInput || !userControls) return;
     e.preventDefault();
     e.stopPropagation();
     browserSessionClient.input(sessionId!, {
@@ -322,13 +349,8 @@ function useBrowserInputHandlers(
   };
 }
 
-function acceptsBrowserInput(
-  userControls: boolean,
-  tool: string,
-  inspectActive: boolean,
-  sessionId: string | null,
-) {
-  return userControls && tool === 'browse' && !inspectActive && !!sessionId;
+function acceptsBrowserInput(tool: string, inspectActive: boolean, sessionId: string | null) {
+  return tool === 'browse' && !inspectActive && !!sessionId;
 }
 
 function BrowserSessionStatus() {

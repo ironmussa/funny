@@ -283,6 +283,16 @@ describe('optimistic writes', () => {
     call.release(undefined);
   });
 
+  test('a stage move bumps updatedAt at once, so Recently done lists it first', () => {
+    const call = gatedCall<unknown>();
+    mockApi.updateThreadStage.mockReturnValue(call.result);
+    const before = visible('t1')?.updatedAt ?? '';
+    void moveThreadStage('t1', 'done');
+    const after = visible('t1')?.updatedAt ?? '';
+    expect(Date.parse(after)).toBeGreaterThan(Date.parse(before));
+    call.release(undefined);
+  });
+
   test('spec: stale list response during an archive', async () => {
     // A list request starts BEFORE the archive…
     const list = gatedCall<{ threads: Thread[]; total: number }>();

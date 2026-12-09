@@ -12,7 +12,7 @@
     "tooltipLocalBranch": "Local branch: {{branch}}",
     "tooltipBaseBranch": "Base branch: {{branch}}",
     "tooltipWorktree": "Worktree branch: {{branch}}",
-    "tooltipWorktreeWithPath": "Worktree branch: {{branch}} — {{path}}",
+    "tooltipFromBase": "(from {{branch}})",
     "tooltipSandbox": "{{project}} — running in a cloud sandbox, on a clone of the repository"
   },
   "sidebar": {
@@ -36,6 +36,8 @@
     "noThreads": "No threads yet",
     "viewAll": "View all",
     "archive": "Archive",
+    "moveToDone": "Move to Done",
+    "recentlyDone": "Recently done",
     "pin": "Pin",
     "unpin": "Unpin",
     "threadPinned": "Thread pinned",
@@ -642,6 +644,8 @@
     "commitCount_one": "{{count}} commit",
     "commitCount_other": "{{count}} commits",
     "currentBranch": "{{ref}} (current branch)",
+    "branchPendingStats_one": "Not pushed: {{count}} file, +{{added}} −{{deleted}} against {{base}}",
+    "branchPendingStats_other": "Not pushed: {{count}} files, +{{added}} −{{deleted}} against {{base}}",
     "threadBranchMarker": "This thread works on {{branch}}",
     "pullRequest": "PR #{{number}} ({{state}})",
     "pullRequestMerged": "PR #{{number}} merged — its code is already in the base branch",
@@ -1244,6 +1248,7 @@
     "threads": "threads",
     "searchPlaceholder": "Search threads and messages...",
     "noMatch": "No threads match your search",
+    "searchingContent": "Searching messages…",
     "noThreads": "No threads yet",
     "found": "found",
     "threadCount": "{{count}} thread",
@@ -2855,5 +2860,10 @@
       "opened": "Opened",
       "notOpened": "Not opened"
     }
+  },
+  "dock": {
+    "float": "Float above the layout",
+    "popout": "Open in a new window",
+    "popoutReturn": "Back to the layout"
   }
 }

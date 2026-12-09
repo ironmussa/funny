@@ -208,6 +208,10 @@ export async function startBunServer(opts: BunHostOptions) {
     namespace: 'server',
   });
 
+  // Thread search: loading its module here makes a broken import fail at
+  // startup, not on the first search.
+  (await import('../../services/search-repository.js')).startMessageSearchTextBackfill();
+
   // Automations: the server owns the cron and dispatches each run to the
   // automation owner's runner (services/automation-scheduler.ts). Started only
   // after the exclusive bind above, so this process is the port's only owner.

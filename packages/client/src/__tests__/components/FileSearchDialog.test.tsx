@@ -157,6 +157,30 @@ describe('FileSearchDialog', () => {
     );
   });
 
+  test("searches the open thread's project when no project is selected", () => {
+    useProjectStore.setState(
+      withProjects({
+        selectedProjectId: null,
+        projects: [buildProject({ id: 'project-2', path: '/other-repo' })],
+      }),
+    );
+    const thread = {
+      ...buildThreadWithMessages({ id: 'thread-2', projectId: 'project-2' }),
+      threadEvents: [],
+      compactionEvents: [],
+    };
+    useThreadStore.setState({ activeThread: thread, threadDataById: { 'thread-2': thread } });
+
+    renderWithProviders(<FileSearchDialog open onOpenChange={vi.fn()} />, {
+      threadId: 'thread-2',
+    });
+
+    expect(screen.queryByText('Select a project first')).not.toBeInTheDocument();
+    expect(mocks.rankedSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ target: { path: '/other-repo' } }),
+    );
+  });
+
   test('renders a controlled server error without file results', () => {
     mocks.rankedSearch.mockReturnValue({
       response: null,

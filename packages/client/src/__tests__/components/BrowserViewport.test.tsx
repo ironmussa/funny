@@ -44,13 +44,26 @@ describe('browser viewport control and annotations', () => {
   });
   afterEach(cleanup);
 
-  test('blocks manual input under agent control, but hiding annotations allows browsing', () => {
+  test('under agent control, hovering and scrolling change nothing; a click takes control', () => {
     render(<BrowserViewport />);
     const viewport = screen.getByTestId('browser-panel-overlay');
-    fireEvent.mouseDown(viewport);
+    fireEvent.mouseMove(viewport);
+    fireEvent.wheel(viewport, { deltaY: 100 });
     fireEvent.keyDown(viewport, { key: 'a' });
     expect(mocks.input).not.toHaveBeenCalled();
+    expect(useBrowserPanelStore.getState().controller).toBe('agent');
 
+    fireEvent.mouseDown(viewport);
+    expect(useBrowserPanelStore.getState().controller).toBe('user');
+    expect(mocks.input).toHaveBeenCalledWith(
+      'thread:t1',
+      expect.objectContaining({ kind: 'mouseDown' }),
+    );
+  });
+
+  test('hiding annotations allows browsing under user control', () => {
+    render(<BrowserViewport />);
+    const viewport = screen.getByTestId('browser-panel-overlay');
     act(() => {
       useBrowserPanelStore.getState().setSessionController('thread:t1', 'user');
       useBrowserPanelStore.setState({ overlaysVisible: false });

@@ -209,6 +209,7 @@ describe('split shared entry points keep their exports', () => {
       'mcpOauthTokens',
       'member',
       'messageQueue',
+      'messageSearchText',
       'messages',
       'organization',
       'pendingPermissionRequests',

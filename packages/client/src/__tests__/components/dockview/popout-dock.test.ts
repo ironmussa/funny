@@ -9,6 +9,7 @@ import {
   floatDockPanel,
   isPopoutDockId,
   popOutDockPanel,
+  syncPopoutHeaders,
 } from '@/components/dockview/popout-dock';
 
 let cleanup: (() => void) | undefined;
@@ -109,5 +110,29 @@ describe('dock popout', () => {
 
     expect(to.documentElement.className).toBe('dark font-size-lg');
     expect(to.documentElement.getAttribute('style')).toBe('--code-font-size: 14px');
+  });
+});
+
+describe('syncPopoutHeaders', () => {
+  /** A stub group: its panels' ids, where it is, and whether its tab strip is hidden. */
+  const group = (ids: string[], location: 'grid' | 'popout' | 'floating', hidden = false) => ({
+    panels: ids.map((id) => ({ id })),
+    api: { location: { type: location } },
+    header: { hidden },
+  });
+
+  test('a dock in its own window hides its tab strip; in the layout or floating it shows it', () => {
+    const popout = group(['browser'], 'popout');
+    const back = group(['files'], 'grid', true);
+    const floating = group(['lanes'], 'floating', true);
+    const mixed = group(['browser', 'right:changes'], 'popout');
+    const center = group(['center'], 'grid', true);
+    syncPopoutHeaders({ groups: [popout, back, floating, mixed, center] });
+    expect(popout.header.hidden).toBe(true);
+    expect(back.header.hidden).toBe(false);
+    expect(floating.header.hidden).toBe(false);
+    // Groups that hold more than docks keep what the layout decided.
+    expect(mixed.header.hidden).toBe(false);
+    expect(center.header.hidden).toBe(true);
   });
 });

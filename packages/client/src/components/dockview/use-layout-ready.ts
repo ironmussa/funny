@@ -27,6 +27,7 @@ import {
   sideDockWidthKey,
 } from './layout-ids';
 import { dropRetiredLayouts, restoreStoredLayout, writeStoredSize } from './layout-storage';
+import { syncPopoutHeaders } from './popout-dock';
 import { persistRightWidth } from './right-pane';
 import { useDebouncedLayoutPersist } from './use-debounced-layout-persist';
 import type { LayoutPanelOps } from './use-layout-panel-ops';
@@ -417,6 +418,9 @@ function subscribeLayoutEvents(
     // Persist the FULL layout (positions + sizes + active panels) — this
     // is what lets the user's custom arrangement survive a reload.
     schedulePersistLayout(api);
+
+    // A dock in its own window has no tab strip; back in the layout it has one.
+    syncPopoutHeaders(api);
 
     // Detect bottom-tab reorder.
     const order = readBottomOrder(api);

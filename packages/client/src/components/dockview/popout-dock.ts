@@ -47,6 +47,27 @@ export function copyRootAppearance(from: Document, to: Document): void {
   else to.documentElement.removeAttribute('style');
 }
 
+/** What {@link syncPopoutHeaders} reads and writes of a dockview group. */
+interface PopoutHeaderGroup {
+  readonly panels: readonly { readonly id: string }[];
+  readonly api: { readonly location: { readonly type: string } };
+  readonly header: { hidden: boolean };
+}
+
+/**
+ * A dock in its own window shows no tab strip: the window is the dock, and
+ * closing it brings the dock back to the layout (dockview moves the panels
+ * back). Back in the layout, or floating, its group shows the strip again.
+ * Only groups of docks alone are touched; run on every layout change.
+ */
+export function syncPopoutHeaders(api: { readonly groups: readonly PopoutHeaderGroup[] }): void {
+  for (const group of api.groups) {
+    if (group.panels.length === 0 || !group.panels.every((p) => isPopoutDockId(p.id))) continue;
+    const hidden = group.api.location.type === 'popout';
+    if (group.header.hidden !== hidden) group.header.hidden = hidden;
+  }
+}
+
 /** Whether a dock panel is outside the main grid (in its own window or floating). */
 function isPoppedOut(panel: IDockviewPanel): boolean {
   return panel.group.api.location.type !== 'grid';
@@ -73,7 +94,12 @@ export async function popOutDockPanel(api: DockviewApi, panelId: string): Promis
       popout = event.window;
     },
   });
-  if (opened && popout) copyRootAppearance(document, popout.document);
+  if (opened && popout) {
+    copyRootAppearance(document, popout.document);
+    // The window's title names the dock, since its tab strip is hidden.
+    popout.document.title = panel.title ?? panelId;
+    syncPopoutHeaders(api);
+  }
   // Dockview leaves the panel in the main window when the browser blocks the window.
   if (!opened) log.warn('dock popout window did not open', { panelId });
   return opened;

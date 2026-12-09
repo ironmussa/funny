@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 /**
@@ -102,26 +102,25 @@ export function PanelRow({
   const body = (
     <>
       <div className="flex items-center gap-1.5">
-        <span
-          className="truncate text-sm font-medium"
-          title={hover ?? title}
-          data-testid={titleTestId}
-        >
-          {title}
-        </span>
+        <WithTooltip label={hover ?? title}>
+          <span className="truncate text-sm font-medium" data-testid={titleTestId}>
+            {title}
+          </span>
+        </WithTooltip>
         <span className="text-muted-foreground text-2xs ml-auto shrink-0">{when}</span>
       </div>
       {detail ? (
-        <p
-          className={cn(
-            'truncate text-xs',
-            status === 'failed' ? 'text-destructive' : 'text-muted-foreground',
-          )}
-          title={detail}
-          data-testid={detailTestId}
-        >
-          {detail}
-        </p>
+        <WithTooltip label={detail}>
+          <p
+            className={cn(
+              'truncate text-xs',
+              status === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+            )}
+            data-testid={detailTestId}
+          >
+            {detail}
+          </p>
+        </WithTooltip>
       ) : null}
     </>
   );

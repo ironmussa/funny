@@ -24,7 +24,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
 import { rerunFailedJobs } from '@/data/github-actions/actions';
 import { useActionJobLog, useActionJobs, useActionRuns } from '@/data/github-actions/hooks';
 import { refreshActionRuns } from '@/data/github-actions/queries';
@@ -412,17 +412,18 @@ function RunRow({
             </button>
           </CollapsibleTrigger>
           <span className="flex min-w-0 flex-1 flex-col">
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className={cn(listRowTitleClassName, 'truncate text-left')}
-                title={run.display_title}
-                tabIndex={-1}
-                data-testid={`actions-run-title-${run.id}`}
-              >
-                {run.display_title}
-              </button>
-            </CollapsibleTrigger>
+            <WithTooltip label={run.display_title}>
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(listRowTitleClassName, 'truncate text-left')}
+                  tabIndex={-1}
+                  data-testid={`actions-run-title-${run.id}`}
+                >
+                  {run.display_title}
+                </button>
+              </CollapsibleTrigger>
+            </WithTooltip>
             <RunMeta run={run} meta={meta} durationLabel={durationLabel} />
           </span>
         </div>

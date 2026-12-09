@@ -4,7 +4,7 @@ import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { HighlightText } from '@/components/ui/highlight-text';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
 import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import { triageRun } from '@/data/automations/actions';
@@ -143,14 +143,15 @@ export function InboxRunRow({
         {/* A running run has nothing to review yet. */}
         {run.status !== 'running' && <RowActions runId={run.id} status={run.triageStatus} />}
         {when && (
-          <span
-            className="text-muted-foreground text-2xs text-right leading-5 whitespace-nowrap tabular-nums"
-            title={new Date(when).toLocaleString(i18n.language)}
-            data-testid={`inbox-row-time-${run.id}`}
-          >
-            {formatArrival(when, i18n.language)}
-            <span> · {timeAgo(when, t, now)}</span>
-          </span>
+          <WithTooltip label={new Date(when).toLocaleString(i18n.language)}>
+            <span
+              className="text-muted-foreground text-2xs text-right leading-5 whitespace-nowrap tabular-nums"
+              data-testid={`inbox-row-time-${run.id}`}
+            >
+              {formatArrival(when, i18n.language)}
+              <span> · {timeAgo(when, t, now)}</span>
+            </span>
+          </WithTooltip>
         )}
       </div>
     </div>

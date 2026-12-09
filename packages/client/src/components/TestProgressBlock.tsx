@@ -16,6 +16,7 @@ import { TestFileList } from '@/components/progress/TestFileList';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { useNearViewport } from '@/hooks/use-near-viewport';
 import { useTestProgress } from '@/hooks/use-test-progress';
 import { summarizeTestProgress, type SlowItem } from '@/lib/test-progress-summary';
@@ -67,13 +68,14 @@ function SuiteActivity({ suite, now, t }: { suite: TestProgressSuite; now: numbe
         <span className="text-muted-foreground">{t('testProgress.more', { count: hidden })}</span>
       )}
       {suite.running.length === 0 && suite.current && (
-        <span
-          className="text-muted-foreground truncate font-mono"
-          title={suite.current}
-          data-testid={`test-progress-current-${suite.name}`}
-        >
-          {suite.current}
-        </span>
+        <WithTooltip label={suite.current} variant="mono">
+          <span
+            className="text-muted-foreground truncate font-mono"
+            data-testid={`test-progress-current-${suite.name}`}
+          >
+            {suite.current}
+          </span>
+        </WithTooltip>
       )}
     </div>
   );
@@ -127,9 +129,9 @@ function SlowList({ items, t }: { items: SlowItem[]; t: T }) {
                 {item.kind === 'file' ? '▤' : '·'}
               </span>
             )}
-            <span className="truncate font-mono" title={`${item.suite} — ${item.name}`}>
-              {item.name}
-            </span>
+            <WithTooltip label={`${item.suite} — ${item.name}`} variant="mono">
+              <span className="truncate font-mono">{item.name}</span>
+            </WithTooltip>
             <span className="text-muted-foreground shrink-0">{item.suite}</span>
             <span className={cn('ml-auto shrink-0 tabular-nums', TONE.skipped)}>
               {formatDuration(item.durationMs, t)}
@@ -147,15 +149,16 @@ function SlowList({ items, t }: { items: SlowItem[]; t: T }) {
  */
 function StartTruncatedPath({ path, className }: { path: string; className?: string }) {
   return (
-    <span
-      className={cn(
-        'min-w-0 overflow-hidden text-left text-ellipsis whitespace-nowrap [direction:rtl]',
-        className,
-      )}
-      title={path}
-    >
-      <bdi dir="ltr">{path}</bdi>
-    </span>
+    <WithTooltip label={path} variant="mono">
+      <span
+        className={cn(
+          'min-w-0 overflow-hidden text-left text-ellipsis whitespace-nowrap [direction:rtl]',
+          className,
+        )}
+      >
+        <bdi dir="ltr">{path}</bdi>
+      </span>
+    </WithTooltip>
   );
 }
 
@@ -186,9 +189,9 @@ function FailureList({ suites, total, t }: { suites: TestProgressSuite[]; total:
               <X className={cn('mt-0.5 size-3.5 shrink-0', TONE.failed)} aria-hidden />
               <div className="flex min-w-0 flex-1 flex-col">
                 <div className="flex min-w-0 items-baseline gap-2">
-                  <span className="truncate font-mono" title={failure.name}>
-                    {failure.name}
-                  </span>
+                  <WithTooltip label={failure.name} variant="mono">
+                    <span className="truncate font-mono">{failure.name}</span>
+                  </WithTooltip>
                   {showSuite && <span className="text-muted-foreground shrink-0">{suite}</span>}
                   {location && (
                     <StartTruncatedPath
@@ -198,12 +201,11 @@ function FailureList({ suites, total, t }: { suites: TestProgressSuite[]; total:
                   )}
                 </div>
                 {failure.message && (
-                  <span
-                    className="text-muted-foreground line-clamp-3 font-mono break-words whitespace-pre-wrap"
-                    title={failure.message}
-                  >
-                    {failure.message}
-                  </span>
+                  <WithTooltip label={failure.message} variant="mono">
+                    <span className="text-muted-foreground line-clamp-3 font-mono break-words whitespace-pre-wrap">
+                      {failure.message}
+                    </span>
+                  </WithTooltip>
                 )}
               </div>
             </li>

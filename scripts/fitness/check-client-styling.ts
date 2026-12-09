@@ -13,6 +13,10 @@
  *   or variable (`text-foreground`, `var(--terminal-green)`, …).
  * - `defineTheme(` outside `lib/monaco-theme.ts`: Monaco themes are global, so
  *   a second definition of a name changes every editor that uses it.
+ * - A native `title=` on an HTML element: the browser's tooltip ignores the
+ *   theme and the font size and does not animate like the app's. Use
+ *   `WithTooltip` (or `Tooltip`) from `components/ui/tooltip`. An `<iframe>`
+ *   (its accessible name) and an `<img>` (a Markdown image's own title) keep theirs.
  *
  * A deliberate exception carries `ui-rules-allow: <reason>` in a comment on
  * the same line or the line above. Exits non-zero on violation;
@@ -59,6 +63,12 @@ const RULES: Rule[] = [
     message: 'hardcoded inline color; use a theme variable (hsl(var(--…)) / var(--…))',
   },
   {
+    // Only the attribute is matched (lookbehind), so its own line carries the allow comment.
+    pattern: /(?<=<(?!iframe\b|img\b)[a-z][a-z0-9]*\b[^<>{}]*(?:\{[^{}]*\}[^<>{}]*)*)\btitle=/g,
+    message:
+      'native title tooltip; use WithTooltip / Tooltip from components/ui/tooltip (themed, scaled, animated)',
+  },
+  {
     pattern: /\bdefineTheme\s*\(/g,
     message: `Monaco theme defined outside ${MONACO_THEME_OWNER}; use defineFunnyDarkTheme / monacoThemeFor`,
     appliesTo: (file) => file !== MONACO_THEME_OWNER,
@@ -96,6 +106,11 @@ function runSelfTest(): void {
     [file, "mobile && 'text-[16px]', // ui-rules-allow: iOS zoom"],
     [MONACO_THEME_OWNER, "monaco.editor.defineTheme('funny-dark', data);"],
     [file, 'const project = { color: project.color };'],
+    [file, '<iframe src={url} title={label} />'],
+    [file, '<img src={src} alt="" title={title} />'],
+    [file, '<EmptyState title="Nothing here" />'],
+    [file, '<SettingRow\n  title={t("a")}\n/>'],
+    [file, '<span title="x" /> // ui-rules-allow: native tooltip needed'],
   ];
   const forbidden: Array<[string, string, string]> = [
     [file, '<span className="text-[10px]" />', 'text-[10px]'],
@@ -107,6 +122,8 @@ function runSelfTest(): void {
     [file, '<div className="border-l-[rgb(1,2,3)]" />', 'border-l-[rgb('],
     [file, "style={{ backgroundColor: '#FFE500', color: 'black' }}", "backgroundColor: '#"],
     [file, "monaco.editor.defineTheme('funny-dark', {", 'defineTheme'],
+    [file, '<span className="truncate" title={name}>', 'title='],
+    [file, '<button\n  type="button"\n  onClick={() => go(a)}\n  title={label}\n>', 'title='],
   ];
   for (const [f, source] of allowed) {
     const v = classify(f, source);

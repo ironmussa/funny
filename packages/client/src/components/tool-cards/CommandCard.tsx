@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { CheckSummaryBody } from './check-cards';
@@ -120,13 +121,14 @@ export function CommandCard({
         {actions && <div className="flex shrink-0 items-center gap-1 pr-2">{actions}</div>}
       </div>
       {!expanded && preview && (
-        <code
-          className="text-muted-foreground block truncate px-3 pb-1.5 pl-8 font-mono text-xs"
-          title={preview}
-          data-testid={`${testId}-preview`}
-        >
-          {preview}
-        </code>
+        <WithTooltip label={preview} variant="mono">
+          <code
+            className="text-muted-foreground block truncate px-3 pb-1.5 pl-8 font-mono text-xs"
+            data-testid={`${testId}-preview`}
+          >
+            {preview}
+          </code>
+        </WithTooltip>
       )}
       {expanded && (
         <CommandCardBody
@@ -182,9 +184,11 @@ function CommandCardHeader({
         </>
       )}
       {summary && (
-        <span className="text-muted-foreground min-w-0 truncate font-mono text-xs" title={summary}>
-          {summary}
-        </span>
+        <WithTooltip label={summary} variant="mono">
+          <span className="text-muted-foreground min-w-0 truncate font-mono text-xs">
+            {summary}
+          </span>
+        </WithTooltip>
       )}
       {/* A running job spins, like the other cards; a badge says how it ended. */}
       {status && status !== 'running' && <JobStatusBadge status={status} exitCode={exitCode} />}
@@ -225,9 +229,9 @@ function CommandCardBody({
   return (
     <ToolContentArea viewportProps={{ className: 'max-h-[50vh] scroll-fade-none' }}>
       {cwd && (
-        <div className="text-muted-foreground truncate px-3 pt-2 font-mono text-xs" title={cwd}>
-          {cwd}
-        </div>
+        <WithTooltip label={cwd} variant="mono">
+          <div className="text-muted-foreground truncate px-3 pt-2 font-mono text-xs">{cwd}</div>
+        </WithTooltip>
       )}
       <CommandOutput command={command} output={output} running={running} />
     </ToolContentArea>

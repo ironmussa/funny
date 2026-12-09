@@ -11,6 +11,7 @@ import {
 } from '@/components/progress/progress-parts';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 const MARK: Record<TestResult['state'], { mark: string; tone: string }> = {
@@ -70,9 +71,9 @@ function TestRow({ test, t }: { test: TestResult; t: TFunction }) {
   return (
     <li className="flex min-w-0 items-center gap-2" data-state={test.state}>
       <span className={cn('w-3 shrink-0 text-center', tone)}>{mark}</span>
-      <span className="truncate font-mono" title={test.name}>
-        {test.name}
-      </span>
+      <WithTooltip label={test.name} variant="mono">
+        <span className="truncate font-mono">{test.name}</span>
+      </WithTooltip>
       {duration && (
         <span className="text-muted-foreground ml-auto shrink-0 tabular-nums">{duration}</span>
       )}
@@ -106,9 +107,9 @@ function FileRow({ file, label, t }: { file: TestFileResult; label: string; t: T
               aria-hidden
             />
             <StatusIcon status={fileStatus(file)} />
-            <span className="truncate font-mono" title={label}>
-              {label}
-            </span>
+            <WithTooltip label={label} variant="mono">
+              <span className="truncate font-mono">{label}</span>
+            </WithTooltip>
             <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-2 tabular-nums">
               {file.passed > 0 && <span className={TONE.passed}>✓ {file.passed}</span>}
               {file.failed > 0 && <span className={TONE.failed}>✗ {file.failed}</span>}

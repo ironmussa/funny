@@ -28,7 +28,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
@@ -284,6 +284,16 @@ function worktreeLabel(worktree: WorktreeInfo | null): string | undefined {
   return worktree.branch ?? worktree.commit.slice(0, 7);
 }
 
+/** A worktree label's tooltip: its branch (or commit) and where it is on disk. */
+function WorktreeLabelTip({ name, path }: { name: string; path: string }) {
+  return (
+    <span className="flex flex-col">
+      <span>{name}</span>
+      <span className="text-muted-foreground">{path}</span>
+    </span>
+  );
+}
+
 /**
  * The name of a worktree no thread works in: its branch, or "detached at
  * <commit>" when it has none. A worktree with threads is named by their rows.
@@ -293,24 +303,29 @@ function WorktreeBranchLabel({ worktree, query }: { worktree: WorktreeInfo; quer
   const className = 'text-foreground min-w-0 truncate font-mono text-xs leading-5';
   if (worktree.branch) {
     return (
-      <span
-        className={className}
-        title={worktree.branch}
-        data-testid={`worktree-branch-${worktree.branch}`}
+      <WithTooltip
+        variant="mono"
+        label={<WorktreeLabelTip name={worktree.branch} path={worktree.path} />}
       >
-        <HighlightText text={worktree.branch} query={query} />
-      </span>
+        <span className={className} data-testid={`worktree-branch-${worktree.branch}`}>
+          <HighlightText text={worktree.branch} query={query} />
+        </span>
+      </WithTooltip>
     );
   }
   const shortCommit = worktreeLabel(worktree);
   return (
-    <span
-      className={className}
-      title={worktree.commit}
-      data-testid={`worktree-detached-${shortCommit}`}
+    <WithTooltip
+      variant="mono"
+      label={<WorktreeLabelTip name={worktree.commit} path={worktree.path} />}
     >
-      <HighlightText text={t('worktreeSettings.detached', { commit: shortCommit })} query={query} />
-    </span>
+      <span className={className} data-testid={`worktree-detached-${shortCommit}`}>
+        <HighlightText
+          text={t('worktreeSettings.detached', { commit: shortCommit })}
+          query={query}
+        />
+      </span>
+    </WithTooltip>
   );
 }
 
@@ -334,11 +349,7 @@ function WorktreeRowName({
   const { t } = useTranslation();
   return threads.length > 0 ? (
     // The thread is what a worktree is for: its sidebar row, branch included, names it.
-    <div
-      className="flex min-w-0 flex-1 flex-col"
-      data-testid="worktree-threads"
-      title={worktree.path}
-    >
+    <div className="flex min-w-0 flex-1 flex-col" data-testid="worktree-threads">
       {threads.map((thread) => (
         <WorktreeThreadItem
           key={thread.id}
@@ -350,7 +361,7 @@ function WorktreeRowName({
       ))}
     </div>
   ) : (
-    <div className="flex min-w-0 flex-1 items-center gap-1.5" title={worktree.path}>
+    <div className="flex min-w-0 flex-1 items-center gap-1.5">
       <WorktreeRowGlyph isMain={worktree.isMain} />
       <WorktreeBranchLabel worktree={worktree} query={query} />
       {!worktree.isMain && (

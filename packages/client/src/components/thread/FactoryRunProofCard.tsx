@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { useFactoryRunForThread, useLaterRunOfIssue } from '@/data/factory/hooks';
 import type { FactoryRegressionProof, FactoryRun } from '@/lib/api/factory';
 import { factoryRunStateLabel } from '@/lib/factory-run-labels';
@@ -76,9 +77,11 @@ export function RegressionProofDetails({
         <Badge size="xs" variant={style.badge} data-testid="factory-run-proof-verdict">
           {verdict}
         </Badge>
-        <span className="text-muted-foreground ml-auto font-mono" title={proof.headSha}>
-          {proof.headSha.slice(0, 7)}
-        </span>
+        <WithTooltip label={proof.headSha} variant="mono">
+          <span className="text-muted-foreground ml-auto font-mono">
+            {proof.headSha.slice(0, 7)}
+          </span>
+        </WithTooltip>
       </div>
 
       {proof.verdict === 'pass' && (
@@ -149,9 +152,9 @@ function ProofFiles({ files }: { files: string[] }) {
       <span className="text-muted-foreground">{t('factory.proof.files', 'Tests')}</span>
       <ul className="space-y-0.5" data-testid="factory-run-proof-files">
         {files.map((file) => (
-          <li key={file} className="truncate font-mono" title={file}>
-            {file}
-          </li>
+          <WithTooltip key={file} label={file} variant="mono">
+            <li className="truncate font-mono">{file}</li>
+          </WithTooltip>
         ))}
       </ul>
     </div>

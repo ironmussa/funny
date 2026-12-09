@@ -221,13 +221,15 @@ function SegmentWrapper({
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
   );
   if (segment.renderTrigger) {
-    return segment.renderTrigger(
-      <button
-        {...children.props}
-        type="button"
-        className={interactiveClass}
-        title={tooltip ? segment.tooltip || segment.label : undefined}
-      />,
+    const button = <button {...children.props} type="button" className={interactiveClass} />;
+    if (!tooltip) return segment.renderTrigger(button);
+    // The picker (`renderTrigger`) may be a whole component, so the tooltip's root goes around
+    // it and the button itself is the tooltip trigger the picker's own trigger renders.
+    return (
+      <Tooltip>
+        {segment.renderTrigger(<TooltipTrigger asChild>{button}</TooltipTrigger>)}
+        <TooltipContent>{segment.tooltip || segment.label}</TooltipContent>
+      </Tooltip>
     );
   }
   const content = segment.href ? (

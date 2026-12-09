@@ -25,6 +25,7 @@ import { MarkdownBody } from '@/components/MarkdownBody';
 import { Badge } from '@/components/ui/badge';
 import { LabelBadge } from '@/components/ui/label-badge';
 import { LoadingState } from '@/components/ui/loading-state';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { PR_STATE_ICON, PR_STATE_TEXT_CLASS, type PRState } from '@/lib/git-icons';
 import { timeAgo } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
@@ -122,15 +123,16 @@ function TimeLink({ at, url, now, t }: { at: string; url?: string; now: number; 
   const text = timeAgo(at, t, now);
   if (!url) return <span className="text-muted-foreground">{text}</span>;
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={new Date(at).toLocaleString()}
-      className="text-muted-foreground hover:text-foreground hover:underline"
-    >
-      {text}
-    </a>
+    <WithTooltip label={new Date(at).toLocaleString()}>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-muted-foreground hover:text-foreground hover:underline"
+      >
+        {text}
+      </a>
+    </WithTooltip>
   );
 }
 

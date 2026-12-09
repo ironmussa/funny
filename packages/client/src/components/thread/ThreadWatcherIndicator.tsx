@@ -143,12 +143,12 @@ function JobsList({ jobs, onOpenLog }: { jobs: Job[]; onOpenLog: (job: Job) => v
       <span className="font-medium">
         {jobs.length} background job{jobs.length === 1 ? '' : 's'} running
       </span>
+      <span className="text-2xs opacity-70">Click a job to open its output in the terminal</span>
       {jobs.map((job) => (
         <button
           type="button"
           key={job.id}
           onClick={() => onOpenLog(job)}
-          title="Open output in the terminal"
           className="hover:bg-accent focus-visible:bg-accent -mx-1.5 flex flex-col gap-0.5 rounded px-1.5 py-1 text-left outline-none"
           data-testid={`thread-job-tooltip-${job.id}`}
         >

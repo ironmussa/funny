@@ -16,6 +16,7 @@ import { ProgressLoading } from '@/components/progress/progress-parts';
 import { TaskProgressBlock } from '@/components/TaskProgressBlock';
 import { TestProgressBlock } from '@/components/TestProgressBlock';
 import { Badge } from '@/components/ui/badge';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { useCheckRun } from '@/stores/check-runs-store';
 import { useThreadId } from '@/stores/thread-context';
@@ -66,16 +67,17 @@ function CheckRunDetails({
   if (shown) {
     return (
       <div className="px-3 pb-2">
-        <div
-          className="border-border/40 bg-background/80 flex overflow-x-auto rounded border px-2.5 py-1.5 font-mono text-xs leading-relaxed"
-          title={cwd ? t('checks.cwd', { cwd }) : undefined}
-          data-testid="check-run-command"
-        >
-          <span className="text-muted-foreground/60 shrink-0 whitespace-pre select-none">
-            {'$ '}
-          </span>
-          <HighlightedCode code={shown} language="bash" className="min-w-0 flex-1" />
-        </div>
+        <WithTooltip label={cwd ? t('checks.cwd', { cwd }) : undefined} variant="mono">
+          <div
+            className="border-border/40 bg-background/80 flex overflow-x-auto rounded border px-2.5 py-1.5 font-mono text-xs leading-relaxed"
+            data-testid="check-run-command"
+          >
+            <span className="text-muted-foreground/60 shrink-0 whitespace-pre select-none">
+              {'$ '}
+            </span>
+            <HighlightedCode code={shown} language="bash" className="min-w-0 flex-1" />
+          </div>
+        </WithTooltip>
       </div>
     );
   }

@@ -2,6 +2,7 @@ import type { ContextBreakdown } from '@funny/shared';
 import { ChevronRight } from 'lucide-react';
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 type Category = ContextBreakdown['categories'][number];
@@ -63,10 +64,12 @@ function DetailList({ testId, label, count, rows }: DetailListProps) {
       <CollapsibleContent>
         <ul className="max-h-32 overflow-y-auto pl-4">
           {rows.map((r) => (
-            <li key={r.key} className="flex gap-2 py-0.5" title={r.title}>
-              <span className="min-w-0 flex-1 truncate">{r.label}</span>
-              <span className="tabular-nums">{formatTokens(r.tokens)}</span>
-            </li>
+            <WithTooltip key={r.key} label={r.title} variant="mono">
+              <li className="flex gap-2 py-0.5">
+                <span className="min-w-0 flex-1 truncate">{r.label}</span>
+                <span className="tabular-nums">{formatTokens(r.tokens)}</span>
+              </li>
+            </WithTooltip>
           ))}
         </ul>
       </CollapsibleContent>

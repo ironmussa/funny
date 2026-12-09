@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
 import { useProjectById } from '@/data/projects/hooks';
 import { useAgentTemplate } from '@/data/templates/hooks';
 import { useResettableState } from '@/hooks/use-resettable-state';
@@ -258,9 +258,9 @@ function ThreadProjectBreadcrumb() {
         <>
           <BreadcrumbItem className="max-w-[120px] sm:max-w-[180px]">
             <FolderIcon aria-hidden="true" className="icon-sm text-muted-foreground shrink-0" />
-            <span className="truncate" title={projectName}>
-              {projectName}
-            </span>
+            <WithTooltip label={projectName}>
+              <span className="truncate">{projectName}</span>
+            </WithTooltip>
           </BreadcrumbItem>
           <BreadcrumbSeparator className="shrink-0">/</BreadcrumbSeparator>
         </>

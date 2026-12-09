@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi, mock } from 'bun:tes
 
 import { checkInputKey } from '@funny/shared/checks';
 import type { JsonObject } from '@funny/shared/json';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { ok, err } from 'neverthrow';
 
 import { CheckRunCard } from '@/components/tool-cards/check-cards';
@@ -107,7 +107,11 @@ describe('CheckRunCard', () => {
     );
     const command = screen.getByTestId('check-run-command');
     expect(command.textContent).toBe('$ bun test src/a.test.ts');
-    expect(command.getAttribute('title')).toContain('/repo');
+    // The working directory is in the app's tooltip, not a native title.
+    expect(command).not.toHaveAttribute('title');
+    fireEvent.pointerEnter(command, { pointerType: 'mouse' });
+    fireEvent.mouseEnter(command);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('/repo');
     expect(screen.queryByTestId('check-run-scope')).toBeNull();
     await flushAsyncUpdates();
   });

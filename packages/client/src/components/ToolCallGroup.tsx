@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { usePendingToolCalls } from '@/components/thread/pending-tool-calls-context';
 import { Spinner } from '@/components/ui/spinner';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { useToolCallTime, useToolGroupTotalTime } from './tool-cards/use-tool-call-time';
@@ -123,22 +124,24 @@ export const ToolCallGroup = memo(function ToolCallGroup({
             ×{calls.length}
           </span>
           {!expanded && lastSummary && (
-            <span
-              data-testid="tool-call-group-last-summary"
-              className="text-muted-foreground min-w-0 flex-1 truncate font-mono"
-              title={lastSummary}
-            >
-              {lastSummary}
-            </span>
+            <WithTooltip label={lastSummary} variant="mono">
+              <span
+                data-testid="tool-call-group-last-summary"
+                className="text-muted-foreground min-w-0 flex-1 truncate font-mono"
+              >
+                {lastSummary}
+              </span>
+            </WithTooltip>
           )}
           {displayTime && (
-            <span
-              data-testid="tool-call-group-time"
-              title={expanded ? t('tools.groupTotalTime') : undefined}
-              className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums"
-            >
-              {displayTime}
-            </span>
+            <WithTooltip label={expanded ? t('tools.groupTotalTime') : undefined}>
+              <span
+                data-testid="tool-call-group-time"
+                className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums"
+              >
+                {displayTime}
+              </span>
+            </WithTooltip>
           )}
           {running && <Spinner data-testid="tool-call-group-running" size="xs" tone="muted" />}
         </div>

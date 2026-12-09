@@ -13,6 +13,7 @@ import {
   type TFunction,
 } from '@/components/progress/progress-parts';
 import { Progress } from '@/components/ui/progress';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { useNearViewport } from '@/hooks/use-near-viewport';
 import { useTaskProgress } from '@/hooks/use-task-progress';
 import { createAnsiConverter, stripAnsi } from '@/lib/ansi-to-html';
@@ -86,9 +87,9 @@ function StepDetail({ step, t }: { step: TaskStep; t: TFunction }) {
   if (step.status === 'running' && step.current) {
     const current = stripAnsi(step.current);
     return (
-      <span className="text-muted-foreground truncate pl-5 font-mono" title={current}>
-        {current}
-      </span>
+      <WithTooltip label={current} variant="mono">
+        <span className="text-muted-foreground truncate pl-5 font-mono">{current}</span>
+      </WithTooltip>
     );
   }
   // The tail is for a step that failed without reporting issues; reported ones show in the issue list.
@@ -110,9 +111,9 @@ function StepRow({ step, now, t }: { step: TaskStep; now: number; t: TFunction }
     >
       <div className="flex min-w-0 items-center gap-2">
         <StatusIcon status={step.status} />
-        <span className="truncate font-medium" title={step.id}>
-          {step.name}
-        </span>
+        <WithTooltip label={step.id} variant="mono">
+          <span className="truncate font-medium">{step.name}</span>
+        </WithTooltip>
         <StepStats step={step} t={t} />
         <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-2 tabular-nums">
           {showUnits && (

@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { BranchBadge } from '@/components/BranchBadge';
 import type { GitProgressStep } from '@/components/GitProgressModal';
 import { Spinner } from '@/components/ui/spinner';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { stripAnsi } from '@/lib/ansi-to-html';
 import { cn } from '@/lib/utils';
 import { useThreadId } from '@/stores/thread-context';
@@ -151,9 +152,9 @@ function CarriedChanges({ result }: { result: WorktreeMoveResult }) {
             {result.carried.map((file) => (
               <li key={file} className="flex min-w-0 items-center gap-1.5">
                 <Check className="icon-xs text-status-success shrink-0" />
-                <span className="text-compact truncate font-mono" title={file}>
-                  {file}
-                </span>
+                <WithTooltip label={file} variant="mono">
+                  <span className="text-compact truncate font-mono">{file}</span>
+                </WithTooltip>
               </li>
             ))}
           </ul>
@@ -167,9 +168,9 @@ function CarriedChanges({ result }: { result: WorktreeMoveResult }) {
           <ul className="space-y-0.5">
             {result.left.map((file) => (
               <li key={file.path} className="min-w-0">
-                <span className="text-compact block truncate font-mono" title={file.path}>
-                  {file.path}
-                </span>
+                <WithTooltip label={file.path} variant="mono">
+                  <span className="text-compact block truncate font-mono">{file.path}</span>
+                </WithTooltip>
                 <span className="text-muted-foreground text-2xs block wrap-break-word">
                   {file.reason}
                 </span>
@@ -293,13 +294,14 @@ export function WorktreeMoveCard({
           testId="worktree-move-create"
         >
           {result?.ok && (
-            <span
-              className="text-muted-foreground block truncate font-mono text-xs"
-              title={result.worktreePath!}
-              data-testid="worktree-move-path"
-            >
-              {result.worktreePath}
-            </span>
+            <WithTooltip label={result.worktreePath} variant="mono">
+              <span
+                className="text-muted-foreground block truncate font-mono text-xs"
+                data-testid="worktree-move-path"
+              >
+                {result.worktreePath}
+              </span>
+            </WithTooltip>
           )}
           <SetupSteps steps={steps} />
           {result && !result.ok && (

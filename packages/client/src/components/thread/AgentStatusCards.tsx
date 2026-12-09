@@ -1,6 +1,7 @@
 import { Check, Hand, Clock, AlertTriangle, Play } from 'lucide-react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { WithTooltip } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { CopyThreadButton } from './CopyThreadButton';
@@ -34,9 +35,11 @@ function CompletionTime({ completedAt }: { completedAt?: string | null }) {
   const finished = parseTime(completedAt);
   if (!finished) return null;
   return (
-    <time dateTime={finished.toISOString()} title={finished.toLocaleString()}>
-      {finished.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-    </time>
+    <WithTooltip label={finished.toLocaleString()}>
+      <time dateTime={finished.toISOString()}>
+        {finished.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+      </time>
+    </WithTooltip>
   );
 }
 

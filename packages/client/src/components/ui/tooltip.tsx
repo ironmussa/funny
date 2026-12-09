@@ -140,7 +140,8 @@ function TooltipContent({
           role="tooltip"
           data-slot="tooltip-content"
           className={cn(
-            'z-50 rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md animate-in fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+            // The animation is shadcn's stock one (base-nova): fade, zoom from the trigger, slide from its side.
+            'z-50 origin-(--transform-origin) rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
             TOOLTIP_VARIANT_CLASSES[variant],
             className,
           )}
@@ -151,4 +152,31 @@ function TooltipContent({
   );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+/**
+ * A hover label for one element: the app's tooltip (themed, animated, scaled with the font size
+ * setting) instead of the native `title` attribute. Renders the child alone when there is no label.
+ * The child must be one element that accepts a ref and props (a DOM element or a trigger with `asChild`).
+ */
+function WithTooltip({
+  label,
+  variant,
+  side,
+  children,
+}: {
+  label: React.ReactNode;
+  variant?: keyof typeof TOOLTIP_VARIANT_CLASSES;
+  side?: TooltipPositionerProps['side'];
+  children: React.ReactElement;
+}) {
+  if (label === null || label === undefined || label === false || label === '') return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent variant={variant} side={side}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, WithTooltip };

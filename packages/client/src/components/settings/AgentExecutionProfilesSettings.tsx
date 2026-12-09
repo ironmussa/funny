@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select';
 import { toast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { refreshProjectAgentProfiles } from '@/data/agent-profiles/queries';
 import { useProjectById, useProjects } from '@/data/projects/hooks';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
@@ -709,13 +710,14 @@ function ClaudeAuthCommand({
         {t('agentProfiles.authCommand', 'Subscription login command')}
       </span>
       <div className="flex min-w-0 items-center gap-2">
-        <code
-          className="bg-muted text-foreground min-w-0 flex-1 truncate rounded px-3 py-2 font-mono text-xs"
-          title={command}
-          data-testid="agent-profile-auth-command"
-        >
-          {command}
-        </code>
+        <WithTooltip label={command} variant="mono">
+          <code
+            className="bg-muted text-foreground min-w-0 flex-1 truncate rounded px-3 py-2 font-mono text-xs"
+            data-testid="agent-profile-auth-command"
+          >
+            {command}
+          </code>
+        </WithTooltip>
         <Button
           type="button"
           variant="outline"

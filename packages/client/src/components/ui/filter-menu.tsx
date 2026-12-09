@@ -23,6 +23,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
+import { WithTooltip } from './tooltip';
+
 /** One value of a multi-value filter. */
 export interface MultiSelectOption {
   /** The value sent to the API (label name or user login). */
@@ -335,12 +337,14 @@ export function SortMenu({
   const current = choices.find((c) => c.value === value)?.label;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" title={current} data-testid={testId} className={triggerClass(false)}>
-          <ArrowUpDown className="icon-xs opacity-70" />
-          <span>{t('filters.sort', 'Sort')}</span>
-        </button>
-      </DropdownMenuTrigger>
+      <WithTooltip label={current}>
+        <DropdownMenuTrigger asChild>
+          <button type="button" data-testid={testId} className={triggerClass(false)}>
+            <ArrowUpDown className="icon-xs opacity-70" />
+            <span>{t('filters.sort', 'Sort')}</span>
+          </button>
+        </DropdownMenuTrigger>
+      </WithTooltip>
       <DropdownMenuContent align="start" className="w-52">
         <ChoiceItems choices={choices} value={value} onPick={onChange} />
       </DropdownMenuContent>

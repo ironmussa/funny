@@ -15,6 +15,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { WithTooltip } from '@/components/ui/tooltip';
 import { retryFactoryRun } from '@/data/factory/actions';
 import { metric } from '@/lib/telemetry';
 import { toastError } from '@/lib/toast-error';
@@ -84,8 +85,10 @@ function BlockedRunList({ blocked }: { blocked: readonly BlockedRetry[] }) {
           </div>
           <ul className="text-muted-foreground">
             {worktrees.map((worktree) => (
-              <li key={worktree.worktreePath} title={worktree.worktreePath}>
-                <span className="font-mono">{worktreeName(worktree.worktreePath)}</span>
+              <li key={worktree.worktreePath}>
+                <WithTooltip label={worktree.worktreePath} variant="mono">
+                  <span className="font-mono">{worktreeName(worktree.worktreePath)}</span>
+                </WithTooltip>
                 {': '}
                 {t(
                   'factory.discardRetryCounts',

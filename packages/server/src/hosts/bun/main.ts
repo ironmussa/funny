@@ -217,8 +217,7 @@ export async function startBunServer(opts: BunHostOptions) {
   if (runnerTransport) {
     const ports = { requests: runnerTransport.requests, presence: runnerTransport.presence };
     await automationScheduler.startAutomationScheduler({ ports });
-    const { configureThreadMessages } = await import('../../services/thread-messages/index.js');
-    configureThreadMessages({ ports, browserEvents });
+    await configureAgentRequests(ports, browserEvents);
     const { startSecretRequests } = await import('../../services/secret-requests/index.js');
     secretRequestExpiry = startSecretRequests({ ports });
     await startIssueFactory(ports, browserEvents);
@@ -380,6 +379,21 @@ export async function startBunServer(opts: BunHostOptions) {
   });
 
   return { app, server };
+}
+
+/**
+ * What an agent asks the server to start on a runner: messages to another
+ * thread (thread-to-thread-messages) and threads in another project
+ * (agent-spawn-thread).
+ */
+async function configureAgentRequests(
+  ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
+  browserEvents: { toUser(userId: string, event: BrowserEvent): void },
+): Promise<void> {
+  const { configureThreadMessages } = await import('../../services/thread-messages/index.js');
+  configureThreadMessages({ ports, browserEvents });
+  const { configureAgentSpawnThread } = await import('../../services/agent-spawn-thread.js');
+  configureAgentSpawnThread({ ports });
 }
 
 /**

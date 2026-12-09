@@ -1814,6 +1814,46 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:spawn_thread': {
+    kind: 'spawnThread',
+    cases: [
+      {
+        body: {
+          threadId: 't1',
+          project: 'goliiive',
+          title: 'Add endpoint',
+          prompt: 'Check the endpoint',
+          mode: 'local',
+          model: 'sonnet',
+        },
+        value: {
+          threadId: 't1',
+          project: 'goliiive',
+          title: 'Add endpoint',
+          prompt: 'Check the endpoint',
+          mode: 'local',
+          model: 'sonnet',
+        },
+        received: {
+          threadId: 't1',
+          project: 'goliiive',
+          title: 'Add endpoint',
+          prompt: 'Check the endpoint',
+          mode: 'local',
+          model: 'sonnet',
+        },
+        request: {
+          type: 'data:spawn_thread',
+          threadId: 't1',
+          project: 'goliiive',
+          title: 'Add endpoint',
+          prompt: 'Check the endpoint',
+          mode: 'local',
+          model: 'sonnet',
+        },
+      },
+    ],
+  },
   'data:secret_request_create': {
     kind: 'secretRequestCreate',
     cases: [

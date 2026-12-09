@@ -21,6 +21,8 @@ type AuditAction =
   | 'pat.rejected'
   /** A personal API token started a thread (`POST /api/v1/threads`). */
   | 'pat.thread_created'
+  /** An agent started a thread in another project of its owner (`data:spawn_thread`). */
+  | 'agent.thread_spawned'
   | 'runner.register'
   | 'runner.register_sandbox'
   | 'infra.connection_added'

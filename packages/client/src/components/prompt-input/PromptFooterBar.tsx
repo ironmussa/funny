@@ -96,26 +96,31 @@ function RuntimeSwitch({
  */
 function FollowUpFooter({ thread: snapshot }: { thread: Thread }) {
   const thread = useThreadById(snapshot.id) ?? snapshot;
-  const project = useProjectById(thread.projectId || undefined);
-  const gitStatus = useOpenThreadGitStatus(thread.id);
   const showPowerline = canShowPowerline(thread);
   const showFactoryRun = !!thread.projectId && isFactoryThread(thread);
   if (!showPowerline && !showFactoryRun) return null;
   return (
     <div className="no-scrollbar mt-1.5 flex min-h-6 items-center gap-2 overflow-x-auto px-2">
-      {showPowerline && (
-        <ThreadPowerline
-          thread={thread}
-          projectName={project?.name}
-          projectColor={project?.color}
-          projectTooltip={project?.path}
-          gitStatus={gitStatus}
-          prBadgeTestId="prompt-powerline-pr"
-          data-testid="prompt-powerline"
-        />
-      )}
+      {showPowerline && <FooterPowerline thread={thread} />}
       {showFactoryRun && <FactoryRunIndicator projectId={thread.projectId} threadId={thread.id} />}
     </div>
+  );
+}
+
+/** The thread's powerline in the footer, with its project and live git status. */
+function FooterPowerline({ thread }: { thread: Thread }) {
+  const project = useProjectById(thread.projectId || undefined);
+  const gitStatus = useOpenThreadGitStatus(thread.id);
+  return (
+    <ThreadPowerline
+      thread={thread}
+      projectName={project?.name}
+      projectColor={project?.color}
+      projectTooltip={project?.path}
+      gitStatus={gitStatus}
+      prBadgeTestId="prompt-powerline-pr"
+      data-testid="prompt-powerline"
+    />
   );
 }
 

@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { FileIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -42,65 +43,65 @@ export function DiffStats({
   bare = false,
 }: DiffStatsProps) {
   const { t } = useTranslation();
-
   const hasDirty = dirtyFileCount != null && dirtyFileCount > 0;
-
   if (linesAdded === 0 && linesDeleted === 0 && !hasDirty) return null;
 
-  const addedTooltip =
-    variant === 'pr'
-      ? t('gitStats.prLinesAdded', {
-          count: linesAdded,
-          defaultValue: '{{count}} lines added in PR',
-        })
-      : t('gitStats.linesAdded', { count: linesAdded });
-
-  const deletedTooltip =
-    variant === 'pr'
-      ? t('gitStats.prLinesDeleted', {
-          count: linesDeleted,
-          defaultValue: '{{count}} lines deleted in PR',
-        })
-      : t('gitStats.linesDeleted', { count: linesDeleted });
-
-  const fileTooltip =
-    variant === 'pr'
-      ? t('gitStats.prChangedFiles', {
-          count: dirtyFileCount,
-          defaultValue: '{{count}} changed files in PR',
-        })
-      : t('gitStats.dirtyFiles', { count: dirtyFileCount });
-
+  const tips = tooltips
+    ? diffTooltips(t, variant, { linesAdded, linesDeleted, dirtyFileCount })
+    : undefined;
   // Monospace on the numbers, as the PR chip does: the badge owns its own typography.
   const body = (
     <span className="inline-flex items-center gap-1 font-mono">
       {hasDirty && (
         <>
           <FileIcon className={cn(GIT_STAT_ICON_CLASS, 'text-muted-foreground')} />
-          <Stat
-            value={dirtyFileCount}
-            colorClass="text-muted-foreground"
-            tooltip={tooltips ? fileTooltip : undefined}
-          />
+          <Stat value={dirtyFileCount} colorClass="text-muted-foreground" tooltip={tips?.files} />
         </>
       )}
       {hasDirty && (linesAdded > 0 || linesDeleted > 0) && (
         <span className="text-muted-foreground">·</span>
       )}
-      <Stat
-        value={`+${linesAdded}`}
-        colorClass="text-diff-added"
-        tooltip={tooltips ? addedTooltip : undefined}
-      />
-      <Stat
-        value={`-${linesDeleted}`}
-        colorClass="text-diff-removed"
-        tooltip={tooltips ? deletedTooltip : undefined}
-      />
+      <Stat value={`+${linesAdded}`} colorClass="text-diff-added" tooltip={tips?.added} />
+      <Stat value={`-${linesDeleted}`} colorClass="text-diff-removed" tooltip={tips?.deleted} />
     </span>
   );
   if (bare) return body;
   return <GitStatBadge>{body}</GitStatBadge>;
+}
+
+interface DiffTooltips {
+  added: string;
+  deleted: string;
+  files: string;
+}
+
+/** The tooltips of the three stats: a PR's changes, or the workspace's. */
+function diffTooltips(
+  t: TFunction,
+  variant: 'local' | 'pr',
+  c: { linesAdded: number; linesDeleted: number; dirtyFileCount?: number },
+): DiffTooltips {
+  if (variant === 'pr') {
+    return {
+      added: t('gitStats.prLinesAdded', {
+        count: c.linesAdded,
+        defaultValue: '{{count}} lines added in PR',
+      }),
+      deleted: t('gitStats.prLinesDeleted', {
+        count: c.linesDeleted,
+        defaultValue: '{{count}} lines deleted in PR',
+      }),
+      files: t('gitStats.prChangedFiles', {
+        count: c.dirtyFileCount,
+        defaultValue: '{{count}} changed files in PR',
+      }),
+    };
+  }
+  return {
+    added: t('gitStats.linesAdded', { count: c.linesAdded }),
+    deleted: t('gitStats.linesDeleted', { count: c.linesDeleted }),
+    files: t('gitStats.dirtyFiles', { count: c.dirtyFileCount }),
+  };
 }
 
 function Stat({

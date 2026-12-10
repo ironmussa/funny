@@ -78,87 +78,49 @@ export function ThreadPowerline({
     resolveBranchLabels(thread);
 
   const rawColor = projectColor || (projectName ? colorFromName(projectName) : '#52525b');
-  const baseColor = darkenHex(rawColor, 0.1);
-  const branchColor = darkenHex(rawColor, 0.2);
-  const worktreeColor = darkenHex(rawColor, 0.3);
 
   // A worktree thread shows its own branch; the base branch goes in that
   // segment's tooltip. Only a worktree with no branch yet shows the base.
   const showBaseBranch = !isWorktree || !worktreeBranchLabel;
   const inSandbox = runsInSandbox(thread);
 
-  const segments = useMemo<PowerlineSegmentData[]>(() => {
-    const segs: PowerlineSegmentData[] = [];
-    if (compact) {
-      if (!projectName) return segs;
-      segs.push(
-        checkoutChipSegment({
-          projectName,
-          inSandbox,
-          isWorktree,
-          branch: (isWorktree && worktreeBranchLabel) || branchName || '',
-          color: rawColor,
-          t,
-        }),
-      );
-      return segs;
-    }
-    if (projectName) {
-      segs.push(
-        projectSegment({
-          projectName,
-          projectTooltip,
-          inSandbox,
-          color: baseColor,
-          iconColor: rawColor,
-          t,
-        }),
-      );
-    }
-    if (branchName && showBaseBranch) {
-      const branchTooltip = isWorktree
-        ? t('powerline.tooltipBaseBranch', { branch: branchName })
-        : t('powerline.tooltipLocalBranch', { branch: branchName });
-      segs.push({
-        key: 'branch',
-        icon: GitBranch,
-        label: branchName,
-        color: projectName ? branchColor : baseColor,
-        tooltip: branchTooltip,
-      });
-    }
-    if (isWorktree && worktreeBranchLabel) {
-      const worktreeTooltip = worktreeSegmentTooltip({
-        branch: worktreeBranchLabel,
-        base: branchName && branchName !== worktreeBranchLabel ? branchName : '',
-        path: worktreePathShort,
-        t,
-      });
-      segs.push({
-        key: 'worktree-branch',
-        icon: FolderGit2,
-        label: worktreeBranchLabel,
-        color: projectName ? worktreeColor : branchColor,
-        tooltip: worktreeTooltip,
-      });
-    }
-    return segs;
-  }, [
-    compact,
-    projectName,
-    inSandbox,
-    baseColor,
-    rawColor,
-    projectTooltip,
-    branchName,
-    branchColor,
-    isWorktree,
-    showBaseBranch,
-    worktreeBranchLabel,
-    worktreeColor,
-    worktreePathShort,
-    t,
-  ]);
+  const segments = useMemo<PowerlineSegmentData[]>(
+    () =>
+      compact
+        ? compactSegments({
+            projectName,
+            inSandbox,
+            isWorktree,
+            branch: (isWorktree && worktreeBranchLabel) || branchName || '',
+            color: rawColor,
+            t,
+          })
+        : fullSegments({
+            projectName,
+            projectTooltip,
+            inSandbox,
+            branchName,
+            showBaseBranch,
+            isWorktree,
+            worktreeBranchLabel,
+            worktreePathShort,
+            rawColor,
+            t,
+          }),
+    [
+      compact,
+      projectName,
+      inSandbox,
+      rawColor,
+      projectTooltip,
+      branchName,
+      isWorktree,
+      showBaseBranch,
+      worktreeBranchLabel,
+      worktreePathShort,
+      t,
+    ],
+  );
 
   const diffStatus = showDiffStats && hasVisibleDiffStats(gitStatus) ? gitStatus : undefined;
 
@@ -193,6 +155,100 @@ export function ThreadPowerline({
       )}
     </div>
   );
+}
+
+type Translate = (key: string, values?: Record<string, string>) => string;
+
+/** The compact powerline: one chip with the project, when there is one. */
+function compactSegments(
+  p: Omit<Parameters<typeof checkoutChipSegment>[0], 'projectName'> & { projectName?: string },
+): PowerlineSegmentData[] {
+  return p.projectName ? [checkoutChipSegment({ ...p, projectName: p.projectName })] : [];
+}
+
+/** The full powerline: project → branch → worktree branch, each when it applies. */
+function fullSegments(p: {
+  projectName?: string;
+  projectTooltip?: string;
+  inSandbox: boolean;
+  branchName?: string;
+  showBaseBranch: boolean;
+  isWorktree: boolean;
+  worktreeBranchLabel?: string;
+  worktreePathShort: string;
+  rawColor: string;
+  t: Translate;
+}): PowerlineSegmentData[] {
+  const baseColor = darkenHex(p.rawColor, 0.1);
+  const branchColor = darkenHex(p.rawColor, 0.2);
+  const worktreeColor = darkenHex(p.rawColor, 0.3);
+  const segs: PowerlineSegmentData[] = [];
+  if (p.projectName) {
+    segs.push(
+      projectSegment({
+        projectName: p.projectName,
+        projectTooltip: p.projectTooltip,
+        inSandbox: p.inSandbox,
+        color: baseColor,
+        iconColor: p.rawColor,
+        t: p.t,
+      }),
+    );
+  }
+  if (p.branchName && p.showBaseBranch) {
+    segs.push(
+      branchSegment(p.branchName, p.isWorktree, p.projectName ? branchColor : baseColor, p.t),
+    );
+  }
+  if (p.isWorktree && p.worktreeBranchLabel) {
+    segs.push(
+      worktreeSegment({
+        branch: p.worktreeBranchLabel,
+        branchName: p.branchName,
+        path: p.worktreePathShort,
+        color: p.projectName ? worktreeColor : branchColor,
+        t: p.t,
+      }),
+    );
+  }
+  return segs;
+}
+
+function branchSegment(
+  branchName: string,
+  isWorktree: boolean,
+  color: string,
+  t: Translate,
+): PowerlineSegmentData {
+  const key = isWorktree ? 'powerline.tooltipBaseBranch' : 'powerline.tooltipLocalBranch';
+  return {
+    key: 'branch',
+    icon: GitBranch,
+    label: branchName,
+    color,
+    tooltip: t(key, { branch: branchName }),
+  };
+}
+
+function worktreeSegment(p: {
+  branch: string;
+  branchName?: string;
+  path: string;
+  color: string;
+  t: Translate;
+}): PowerlineSegmentData {
+  return {
+    key: 'worktree-branch',
+    icon: FolderGit2,
+    label: p.branch,
+    color: p.color,
+    tooltip: worktreeSegmentTooltip({
+      branch: p.branch,
+      base: p.branchName && p.branchName !== p.branch ? p.branchName : '',
+      path: p.path,
+      t: p.t,
+    }),
+  };
 }
 
 /**

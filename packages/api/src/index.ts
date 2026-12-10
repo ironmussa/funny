@@ -27,6 +27,7 @@ import { projectsRouter } from './routers/projects.js';
 import { projectRunnersRouter, runnersRouter } from './routers/runners.js';
 import { secretRequestsRouter } from './routers/secret-requests.js';
 import { settingsRouter } from './routers/settings.js';
+import { storageCleanupRouter } from './routers/storage-cleanup.js';
 import { threadMessagesRouter } from './routers/thread-messages.js';
 import { threadsRouter } from './routers/threads.js';
 import { router } from './trpc.js';
@@ -54,6 +55,7 @@ export const appRouter = router({
   projectSecrets: projectSecretsRouter,
   secretRequests: secretRequestsRouter,
   artifacts: artifactsRouter,
+  storageCleanup: storageCleanupRouter,
 });
 
 export type AppRouter = typeof appRouter;
@@ -95,6 +97,7 @@ export type {
   RunnerCaller,
   RunnersPort,
   SettingsPort,
+  StorageCleanupPort,
   ThreadAccessLevel,
   ThreadAccessPort,
   ThreadsPort,

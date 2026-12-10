@@ -12,6 +12,7 @@ import { resolve } from 'path';
 
 import { AbbacchioWinstonTransport } from '@abbacchio/transport';
 import 'winston-daily-rotate-file';
+import { logMaxFiles } from '@funny/shared/lib/retention';
 import {
   getTelemetryIdentity,
   isTelemetryExportEnabled,
@@ -73,7 +74,7 @@ export const log = winston.createLogger({
 let fileTransportAttached = false;
 
 /**
- * Also write logs to `<data dir>/logs/server-YYYY-MM-DD.log` (7 days kept).
+ * Also write logs to `<data dir>/logs/server-YYYY-MM-DD.log` (FUNNY_LOG_RETENTION_DAYS kept, 7 by default).
  * Called by the Bun host at boot; a no-op in test processes and when already
  * attached. Returns the log directory, or null when not attached.
  */
@@ -86,7 +87,8 @@ export function attachFileLogTransport(): string | null {
       dirname: dir,
       filename: 'server-%DATE%.log',
       datePattern: 'YYYY-MM-DD',
-      maxFiles: '7d',
+      // FUNNY_LOG_RETENTION_DAYS, per machine (storage-cleanup); 0 keeps every file.
+      maxFiles: logMaxFiles() ?? undefined,
       format: winston.format.combine(
         winston.format.timestamp(),
         winston.format.printf(({ level, message, timestamp, namespace, ...meta }) => {

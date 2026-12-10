@@ -224,7 +224,7 @@ export async function startBunServer(opts: BunHostOptions) {
     await configureAgentRequests(ports, browserEvents);
     const { startSecretRequests } = await import('../../services/secret-requests/index.js');
     secretRequestExpiry = startSecretRequests({ ports });
-    await startIssueFactory(ports, browserEvents);
+    await startServerJobs(ports, browserEvents);
   }
 
   // Sandboxes that cannot reach this server get dialed into (reverse runner
@@ -334,8 +334,7 @@ export async function startBunServer(opts: BunHostOptions) {
 
     // Stop firing automations and factory polls before the runner transport goes away
     automationScheduler.stopAutomationScheduler();
-    const { stopFactoryWatcher } = await import('../../services/factory/engine/index.js');
-    stopFactoryWatcher();
+    await stopServerJobs();
     // Cancelled sandbox setups destroy their machines (bounded wait, under forceExit).
     await sandboxLifecycle.stopSandboxLifecycle();
 
@@ -398,6 +397,26 @@ async function configureAgentRequests(
   configureThreadMessages({ ports, browserEvents });
   const { configureAgentSpawnThread } = await import('../../services/agent-spawn-thread.js');
   configureAgentSpawnThread({ ports });
+}
+
+/**
+ * The server's own background jobs that need runners: the issue factory and the
+ * storage cleanup (startup, hourly and on policy change; storage-cleanup).
+ */
+async function startServerJobs(
+  ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
+  browserEvents: { toUser(userId: string, event: BrowserEvent): void },
+): Promise<void> {
+  await startIssueFactory(ports, browserEvents);
+  const { startStorageCleanup } = await import('../../services/storage-cleanup/index.js');
+  startStorageCleanup(ports, browserEvents);
+}
+
+/** Stops the jobs `startServerJobs` started, before the runner transport goes away. */
+async function stopServerJobs(): Promise<void> {
+  (await import('../../services/storage-cleanup/index.js')).stopStorageCleanup();
+  const { stopFactoryWatcher } = await import('../../services/factory/engine/index.js');
+  stopFactoryWatcher();
 }
 
 /**

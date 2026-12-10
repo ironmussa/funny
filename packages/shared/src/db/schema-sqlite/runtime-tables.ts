@@ -46,6 +46,8 @@ export const projects = sqliteTable('projects', {
   organizationId: text('organization_id'),
   sortOrder: integer('sort_order').notNull().default(0),
   closed: integer('closed').notNull().default(0),
+  /** JSON `ProjectWorktreeCleanup` (storage-cleanup); null = inherit the user's policy. */
+  worktreeCleanup: text('worktree_cleanup'),
   createdAt: text('created_at').notNull(),
 });
 

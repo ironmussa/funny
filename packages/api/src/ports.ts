@@ -126,6 +126,12 @@ import type {
 } from '@funny/shared/contracts/runners';
 import type { SecretRequestView } from '@funny/shared/contracts/secret-requests';
 import type { SmtpSettingsRequest, SmtpSettingsResponse } from '@funny/shared/contracts/settings';
+import type {
+  CleanupReport,
+  ProjectWorktreeCleanup,
+  StorageCleanupState,
+  WorktreeCleanupPolicy,
+} from '@funny/shared/contracts/storage-cleanup';
 import type { ThreadMessage } from '@funny/shared/contracts/thread-messages';
 import type {
   ArchivedThreadsResponse,
@@ -808,6 +814,21 @@ export interface SecretRequestsPort {
   decline(userId: string, threadId: string, requestId: string): PortResult<SecretRequestView>;
 }
 
+/** Storage cleanup (openspec storage-cleanup): the caller's policy, runs, a project's override. */
+export interface StorageCleanupPort {
+  get(userId: string): PortResult<StorageCleanupState>;
+  /** Saves the policy; a change runs the cleanup at once when it is on. */
+  save(userId: string, policy: WorktreeCleanupPolicy): PortResult<StorageCleanupState>;
+  /** "Delete now": runs the rules whatever the automatic switch; 502 without a server runner transport. */
+  runNow(userId: string): PortResult<CleanupReport>;
+  getProject(projectId: string): PortResult<ProjectWorktreeCleanup>;
+  saveProject(
+    userId: string,
+    projectId: string,
+    cleanup: ProjectWorktreeCleanup,
+  ): PortResult<ProjectWorktreeCleanup>;
+}
+
 export interface ApiPorts {
   automations: AutomationsPort;
   pipelines: PipelinesPort;
@@ -831,6 +852,7 @@ export interface ApiPorts {
   factory: FactoryPort;
   projectSecrets: ProjectSecretsPort;
   secretRequests: SecretRequestsPort;
+  storageCleanup: StorageCleanupPort;
   threadAccess: ThreadAccessPort;
   authz: AuthzPort;
 }

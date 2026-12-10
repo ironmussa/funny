@@ -52,6 +52,7 @@ import { forgetThreadOwnership } from '../services/data-ownership.js';
 import { noteOwnerFollowUp } from '../services/factory/engine/index.js';
 import * as messageQueueRepo from '../services/message-queue-repository.js';
 import * as runnerResolver from '../services/runner-resolver.js';
+import { liveDeletedThreadCleanup } from '../services/storage-cleanup/deleted-thread.js';
 import * as threadEventRepo from '../services/thread-event-repository.js';
 import * as threadRegistry from '../services/thread-registry.js';
 import { destroyThreadSandbox } from '../services/thread-sandboxes/sandbox-lifecycle.js';
@@ -60,7 +61,6 @@ import { retrySandboxThreadSchema } from '../services/thread-sandboxes/sandbox-t
 import {
   requestScratchCleanup,
   removesScratchOnDelete,
-  requestThreadWorkspaceCleanup,
   workspaceToRemoveOnDelete,
 } from '../services/thread-workspace-cleanup.js';
 import { parseJsonBody } from '../validation/request.js';
@@ -730,12 +730,9 @@ threadRoutes.delete('/:id', requireThreadOwner, async (c) => {
     const ports = { requests, presence: c.env?.runnerPresence };
     const ownerId = thread.userId;
     if (workspace) {
-      void requestThreadWorkspaceCleanup(ports, {
-        userId: ownerId,
-        thread: workspace,
-        deleteBranch,
-        reason: 'thread-deleted',
-      });
+      // Only a safe worktree no other thread uses, unless the member asked
+      // for the branch to go too (storage-cleanup).
+      void liveDeletedThreadCleanup(ports)({ userId: ownerId, workspace, deleteBranch });
     } else if (removesScratchOnDelete(thread)) {
       void requestScratchCleanup(ports, { userId: ownerId, threadId });
     }

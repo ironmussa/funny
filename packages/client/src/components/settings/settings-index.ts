@@ -21,6 +21,7 @@
 import { PROVIDER_KEY_REGISTRY } from '@funny/shared/models';
 
 import { APPEARANCE_ENTRIES } from './settings-index-appearance';
+import { WORKTREE_ENTRIES } from './settings-index-worktrees';
 
 export type SettingsScope = 'preferences' | 'project';
 
@@ -758,6 +759,7 @@ const ENTRIES = [
     description: 'settings.projectFactoryLanesDesc',
     keywords: ['lane', 'lanes', 'feature', 'parallel', 'sync', 'finish'],
   },
+  ...WORKTREE_ENTRIES,
 ] as const satisfies readonly SettingsIndexEntry[];
 
 export type SettingId = (typeof ENTRIES)[number]['id'];

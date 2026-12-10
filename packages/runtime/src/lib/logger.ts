@@ -9,6 +9,7 @@ import { resolve } from 'path';
 
 import { AbbacchioWinstonTransport } from '@abbacchio/transport';
 import 'winston-daily-rotate-file';
+import { logMaxFiles } from '@funny/shared/lib/retention';
 import { getTelemetryIdentity, isTestProcess } from '@funny/shared/lib/telemetry-identity';
 import winston from 'winston';
 
@@ -39,7 +40,7 @@ export const log = winston.createLogger({
   defaultMeta: { service: cfg.serverServiceName },
   transports: [
     telemetryTransport,
-    // Persist logs to ~/.funny/logs/server-YYYY-MM-DD.log (rotated daily, 7 days max)
+    // Persist logs to ~/.funny/logs/server-YYYY-MM-DD.log (rotated daily, FUNNY_LOG_RETENTION_DAYS kept, 7 by default)
     ...(isTestProcess()
       ? []
       : [
@@ -47,7 +48,8 @@ export const log = winston.createLogger({
             dirname: logDir,
             filename: 'server-%DATE%.log',
             datePattern: 'YYYY-MM-DD',
-            maxFiles: '7d',
+            // FUNNY_LOG_RETENTION_DAYS, per machine (storage-cleanup); 0 keeps every file.
+            maxFiles: logMaxFiles() ?? undefined,
             format: winston.format.combine(
               winston.format.timestamp(),
               winston.format.printf(({ level, message, timestamp, namespace, ...meta }) => {

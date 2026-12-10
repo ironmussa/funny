@@ -31,6 +31,7 @@ export const INDEX_FILE = `${CLIENT_SRC}/components/settings/settings-index.ts`;
 export const INDEX_FILES = [
   INDEX_FILE,
   `${CLIENT_SRC}/components/settings/settings-index-appearance.ts`,
+  `${CLIENT_SRC}/components/settings/settings-index-worktrees.ts`,
 ] as const;
 export const PRIMITIVES_FILE = `${CLIENT_SRC}/components/settings/SettingRow.tsx`;
 

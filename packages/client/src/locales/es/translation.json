@@ -2874,5 +2874,78 @@
     "float": "Flotar sobre el diseño",
     "popout": "Abrir en una ventana nueva",
     "popoutReturn": "Volver al diseño"
+  },
+  "cleanup": {
+    "title": "Limpieza",
+    "days": "Días",
+    "enabled": "Limpieza automática",
+    "enabledDesc": "Elimina worktrees según las reglas de abajo: al iniciar, cuando las cambias y cada hora. Las sesiones activas y los worktrees compartidos nunca se eliminan.",
+    "inactive": "Worktrees inactivos",
+    "inactiveDesc": "Elimina un worktree tras estos días sin actividad.",
+    "settled": "Días tras finalizar",
+    "settledDesc": "Elimina un worktree estos días después de que su hilo terminara o se archivara (0 = la próxima limpieza).",
+    "merged": "Pull requests fusionados",
+    "mergedDesc": "Elimina un worktree cuyo pull request se fusionó, incluidos los squash y rebase de GitHub en la rama por defecto. Su rama se borra.",
+    "noCommits": "Hilos finalizados sin commits",
+    "noCommitsDesc": "Elimina el worktree de un hilo finalizado o archivado que no tiene commits más allá de la rama por defecto. Su rama se borra.",
+    "keepChanges": "Conservar worktrees con cambios locales",
+    "keepChangesDesc": "Qué cambios locales impiden eliminar un worktree.",
+    "keep": {
+      "uncommitted": "Cambios sin commit",
+      "uncommittedDesc": "Protege ediciones de archivos rastreados y archivos sin rastrear. Los ignorados (.env, salida de build) se eliminan.",
+      "any-local-files": "Cualquier archivo local",
+      "any-local-filesDesc": "También protege los archivos ignorados, salvo lo que esté en node_modules.",
+      "edited-tracked": "Archivos rastreados editados",
+      "edited-trackedDesc": "Solo protege ediciones de archivos rastreados. Los sin rastrear e ignorados se eliminan."
+    },
+    "deleteWithThreads": "Eliminar worktrees con los hilos borrados",
+    "deleteWithThreadsDesc": "Cuando se borra el último hilo que usa un worktree, elimina el worktree si es seguro.",
+    "scratch": "Carpetas scratch",
+    "scratchDesc": "Aplica también las reglas de inactividad y finalización a las carpetas scratch sin proyecto. Se conserva una carpeta con un repositorio Git o una tarea programada activa. Los archivos scratch no están en Git: lo borrado no se puede recuperar.",
+    "runNow": "Ejecutar la limpieza ahora",
+    "runNowDesc": "Aplica las reglas al momento, aunque la limpieza automática esté apagada, y muestra qué se eliminó, conservó o quedó huérfano. Las carpetas sin rastrear se listan, nunca se borran.",
+    "runNowButton": "Eliminar ahora",
+    "runDone_one": "Limpieza terminada: {{count}} eliminado",
+    "runDone_other": "Limpieza terminada: {{count}} eliminados",
+    "runFailed": "No se pudo ejecutar la limpieza: {{error}}",
+    "saveFailed": "No se pudo guardar la configuración de limpieza",
+    "neverRun": "Todavía no se ha ejecutado ninguna limpieza",
+    "lastRun": "Última ejecución {{when}} ({{trigger}})",
+    "trigger": {
+      "startup": "al iniciar",
+      "hourly": "cada hora",
+      "settings-changed": "tras un cambio de configuración",
+      "manual": "Eliminar ahora"
+    },
+    "removed": "Eliminados ({{count}})",
+    "kept": "Conservados ({{count}})",
+    "orphaned": "Huérfanos ({{count}})",
+    "orphanedDesc": "Carpetas del directorio de worktrees que Git no registra. Nunca se borran automáticamente.",
+    "errors": "Sin revisar ({{count}})",
+    "reason": {
+      "inactive": "inactivo",
+      "settled": "finalizado",
+      "merged-pr": "pull request fusionado",
+      "no-commits": "sin commits",
+      "thread-deleted": "hilo borrado"
+    },
+    "keptReason": {
+      "active-session": "sesión activa",
+      "shared": "compartido con otro hilo",
+      "managed": "gestionado por la fábrica",
+      "local-changes": "cambios locales",
+      "not-merged": "sin fusionar",
+      "has-commits": "tiene commits",
+      "contains-git-repo": "contiene un repositorio Git",
+      "not-a-worktree": "no es un worktree",
+      "failed": "falló"
+    },
+    "project": "Limpieza automática de worktrees",
+    "projectDesc": "Hereda tu configuración de limpieza, apágala para este proyecto o define sus propias reglas.",
+    "projectMode": {
+      "inherit": "Heredar",
+      "off": "Apagada",
+      "custom": "Personalizada"
+    }
   }
 }

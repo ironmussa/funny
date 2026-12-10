@@ -2881,5 +2881,78 @@
     "float": "Float above the layout",
     "popout": "Open in a new window",
     "popoutReturn": "Back to the layout"
+  },
+  "cleanup": {
+    "title": "Cleanup",
+    "days": "Days",
+    "enabled": "Automatic cleanup",
+    "enabledDesc": "Remove worktrees by the rules below: on startup, when you change them, and every hour. Active sessions and shared worktrees are never removed.",
+    "inactive": "Inactive worktrees",
+    "inactiveDesc": "Remove a worktree after this many days without activity.",
+    "settled": "Days after settlement",
+    "settledDesc": "Remove a worktree this many days after its thread finished or was archived (0 = the next cleanup).",
+    "merged": "Merged pull requests",
+    "mergedDesc": "Remove a worktree whose pull request was merged, including GitHub squash and rebase merges into the default branch. Its branch is deleted.",
+    "noCommits": "Settled threads with no commits",
+    "noCommitsDesc": "Remove a settled or archived thread's worktree that has no commits beyond the default branch. Its branch is deleted.",
+    "keepChanges": "Keep worktrees with local changes",
+    "keepChangesDesc": "Which local changes keep a worktree from being removed.",
+    "keep": {
+      "uncommitted": "Uncommitted changes",
+      "uncommittedDesc": "Protects tracked edits and untracked files. Ignored files (.env, build output) are removed.",
+      "any-local-files": "Any local files",
+      "any-local-filesDesc": "Also protects ignored files, except anything in node_modules.",
+      "edited-tracked": "Edited tracked files",
+      "edited-trackedDesc": "Protects tracked edits only. Untracked and ignored files are removed."
+    },
+    "deleteWithThreads": "Delete worktrees with deleted threads",
+    "deleteWithThreadsDesc": "When the last thread using a worktree is deleted, remove the worktree if it is safe.",
+    "scratch": "Scratch folders",
+    "scratchDesc": "Apply the inactive and settled rules to no-project scratch folders too. A folder holding a Git repository or an enabled scheduled task is kept. Scratch files are not in Git: deleted files cannot be recovered.",
+    "runNow": "Run cleanup now",
+    "runNowDesc": "Apply the rules at once, even with automatic cleanup off, and see what was removed, kept or orphaned. Untracked folders are listed, never deleted.",
+    "runNowButton": "Delete now",
+    "runDone_one": "Cleanup finished: {{count}} removed",
+    "runDone_other": "Cleanup finished: {{count}} removed",
+    "runFailed": "The cleanup could not run: {{error}}",
+    "saveFailed": "The cleanup settings could not be saved",
+    "neverRun": "No cleanup has run yet",
+    "lastRun": "Last run {{when}} ({{trigger}})",
+    "trigger": {
+      "startup": "on startup",
+      "hourly": "hourly",
+      "settings-changed": "after a settings change",
+      "manual": "Delete now"
+    },
+    "removed": "Removed ({{count}})",
+    "kept": "Kept ({{count}})",
+    "orphaned": "Orphaned ({{count}})",
+    "orphanedDesc": "Folders in the worktree directory that Git does not register. They are never deleted automatically.",
+    "errors": "Not checked ({{count}})",
+    "reason": {
+      "inactive": "inactive",
+      "settled": "settled",
+      "merged-pr": "pull request merged",
+      "no-commits": "no commits",
+      "thread-deleted": "thread deleted"
+    },
+    "keptReason": {
+      "active-session": "active session",
+      "shared": "shared with another thread",
+      "managed": "managed by the factory",
+      "local-changes": "local changes",
+      "not-merged": "not merged",
+      "has-commits": "has commits",
+      "contains-git-repo": "contains a Git repository",
+      "not-a-worktree": "not a worktree",
+      "failed": "failed"
+    },
+    "project": "Automatic worktree cleanup",
+    "projectDesc": "Inherit your cleanup settings, turn cleanup off for this project, or set its own rules.",
+    "projectMode": {
+      "inherit": "Inherit",
+      "off": "Off",
+      "custom": "Custom"
+    }
   }
 }

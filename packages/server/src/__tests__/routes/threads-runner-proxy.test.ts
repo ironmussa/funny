@@ -782,11 +782,51 @@ describe('Thread routes — runner proxy', () => {
       expect(cleanupCalls().some(([, r]) => r.path === '/api/threads/t1')).toBe(false);
     });
 
-    test('keeps the branch by default', async () => {
+    test('otherwise asks the runner to remove the worktree only if safe, keeping the branch (storage-cleanup)', async () => {
       seedWorktreeThread();
       await t.requestAs('user-1').delete('/api/threads/t1');
       await settle(1);
-      expect(JSON.parse(String(cleanupCalls()[0]![1].body)).deleteBranch).toBe(false);
+      const [, request] = cleanupCalls()[0]!;
+      expect(request).toMatchObject({ method: 'POST', path: '/api/worktrees/auto-cleanup' });
+      const body = JSON.parse(String(request.body));
+      expect(body.candidates).toEqual([
+        {
+          threadId: 't1',
+          worktreePath: '/wt/t1',
+          branch: 'feature-t1',
+          triggers: ['thread-deleted'],
+          conditional: [],
+          keepLocalChanges: 'uncommitted',
+        },
+      ]);
+    });
+
+    test('keeps a worktree another thread still uses', async () => {
+      seedWorktreeThread();
+      seedThread(t.db, {
+        id: 't2',
+        projectId: 'p1',
+        userId: 'user-1',
+        mode: 'worktree',
+        status: 'completed',
+        worktreePath: '/wt/t1',
+        branch: 'feature-t1',
+      });
+      await t.requestAs('user-1').delete('/api/threads/t1?deleteBranch=true');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(cleanupCalls()).toHaveLength(0);
+    });
+
+    test('keeps the worktree when "Delete worktrees with deleted threads" is off', async () => {
+      seedWorktreeThread();
+      await t.db.insert(t.schema.worktreeCleanupSettings).values({
+        userId: 'user-1',
+        policy: JSON.stringify({ deleteWithThreads: false }),
+        updatedAt: new Date().toISOString(),
+      });
+      await t.requestAs('user-1').delete('/api/threads/t1');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(cleanupCalls()).toHaveLength(0);
     });
 
     test('a scratch thread asks the runner to remove its scratch directory', async () => {

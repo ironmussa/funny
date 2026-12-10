@@ -11,10 +11,14 @@
  * thread row is usually gone by then; if it still exists it must be the
  * caller's own scratch thread.
  */
+import { existsSync } from 'fs';
+
 import { badRequest, notFound } from '@funny/shared/errors';
+import { scratchCleanupRequest } from '@funny/shared/worktree-cleanup';
 import { Hono } from 'hono';
 import { err } from 'neverthrow';
 
+import { containsGitRepo, createScratchCleanup } from '../services/auto-cleanup.js';
 import { isScratchThread, scratchPathFor } from '../services/thread-context.js';
 import * as tm from '../services/thread-manager.js';
 import { removeScratchWorkspace } from '../services/workspace-cleanup.js';
@@ -46,4 +50,26 @@ threadWorkspaceRoutes.delete('/:id/scratch', async (c) => {
   });
   if (removed.isErr()) return recordedFailureResponse(c, removed.error);
   return c.json({ ok: true });
+});
+
+const runScratchCleanup = createScratchCleanup({
+  getThread: async (id) => tm.getThread(id),
+  isScratchThread,
+  scratchPathFor,
+  pathExists: existsSync,
+  containsGitRepo: (path) => containsGitRepo(path),
+  removeScratchWorkspace,
+});
+
+// POST /api/threads/scratch-cleanup (openspec `storage-cleanup`): the storage
+// cleanup's scratch candidates, planned by the server from its rows. Each
+// folder comes from the caller's signed identity; one holding a Git
+// repository is kept. Scratch files are not in Git: a removal is final.
+threadWorkspaceRoutes.post('/scratch-cleanup', async (c) => {
+  const userId = c.get('userId');
+  if (!userId || !ID_RE.test(userId)) return resultToResponse(c, err(badRequest('Invalid user')));
+  const parsed = scratchCleanupRequest.safeParse(await c.req.json());
+  if (!parsed.success) return resultToResponse(c, err(badRequest(parsed.error.message)));
+  const candidates = parsed.data.candidates.filter((candidate) => ID_RE.test(candidate.threadId));
+  return c.json(await runScratchCleanup({ userId, candidates }));
 });

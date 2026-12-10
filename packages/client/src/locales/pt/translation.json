@@ -2840,5 +2840,78 @@
     "float": "Flutuar sobre o layout",
     "popout": "Abrir em uma nova janela",
     "popoutReturn": "Voltar ao layout"
+  },
+  "cleanup": {
+    "title": "Limpeza",
+    "days": "Dias",
+    "enabled": "Limpeza automática",
+    "enabledDesc": "Remove worktrees pelas regras abaixo: ao iniciar, quando você as altera e a cada hora. Sessões ativas e worktrees compartilhados nunca são removidos.",
+    "inactive": "Worktrees inativos",
+    "inactiveDesc": "Remove um worktree após estes dias sem atividade.",
+    "settled": "Dias após finalizar",
+    "settledDesc": "Remove um worktree estes dias depois que sua thread terminou ou foi arquivada (0 = a próxima limpeza).",
+    "merged": "Pull requests mesclados",
+    "mergedDesc": "Remove um worktree cujo pull request foi mesclado, incluindo squash e rebase do GitHub na branch padrão. Sua branch é apagada.",
+    "noCommits": "Threads finalizadas sem commits",
+    "noCommitsDesc": "Remove o worktree de uma thread finalizada ou arquivada sem commits além da branch padrão. Sua branch é apagada.",
+    "keepChanges": "Manter worktrees com alterações locais",
+    "keepChangesDesc": "Quais alterações locais impedem a remoção de um worktree.",
+    "keep": {
+      "uncommitted": "Alterações sem commit",
+      "uncommittedDesc": "Protege edições em arquivos rastreados e arquivos não rastreados. Ignorados (.env, saída de build) são removidos.",
+      "any-local-files": "Qualquer arquivo local",
+      "any-local-filesDesc": "Também protege arquivos ignorados, exceto o que estiver em node_modules.",
+      "edited-tracked": "Arquivos rastreados editados",
+      "edited-trackedDesc": "Protege apenas edições em arquivos rastreados. Não rastreados e ignorados são removidos."
+    },
+    "deleteWithThreads": "Apagar worktrees com as threads apagadas",
+    "deleteWithThreadsDesc": "Quando a última thread que usa um worktree é apagada, remove o worktree se for seguro.",
+    "scratch": "Pastas scratch",
+    "scratchDesc": "Aplica também as regras de inatividade e finalização às pastas scratch sem projeto. Uma pasta com um repositório Git ou uma tarefa agendada ativa é mantida. Arquivos scratch não estão no Git: o que for apagado não pode ser recuperado.",
+    "runNow": "Executar a limpeza agora",
+    "runNowDesc": "Aplica as regras na hora, mesmo com a limpeza automática desligada, e mostra o que foi removido, mantido ou ficou órfão. Pastas não rastreadas são listadas, nunca apagadas.",
+    "runNowButton": "Apagar agora",
+    "runDone_one": "Limpeza concluída: {{count}} removido",
+    "runDone_other": "Limpeza concluída: {{count}} removidos",
+    "runFailed": "Não foi possível executar a limpeza: {{error}}",
+    "saveFailed": "Não foi possível salvar as configurações de limpeza",
+    "neverRun": "Nenhuma limpeza foi executada ainda",
+    "lastRun": "Última execução {{when}} ({{trigger}})",
+    "trigger": {
+      "startup": "ao iniciar",
+      "hourly": "a cada hora",
+      "settings-changed": "após uma alteração",
+      "manual": "Apagar agora"
+    },
+    "removed": "Removidos ({{count}})",
+    "kept": "Mantidos ({{count}})",
+    "orphaned": "Órfãos ({{count}})",
+    "orphanedDesc": "Pastas no diretório de worktrees que o Git não registra. Nunca são apagadas automaticamente.",
+    "errors": "Não verificados ({{count}})",
+    "reason": {
+      "inactive": "inativo",
+      "settled": "finalizado",
+      "merged-pr": "pull request mesclado",
+      "no-commits": "sem commits",
+      "thread-deleted": "thread apagada"
+    },
+    "keptReason": {
+      "active-session": "sessão ativa",
+      "shared": "compartilhado com outra thread",
+      "managed": "gerenciado pela fábrica",
+      "local-changes": "alterações locais",
+      "not-merged": "não mesclado",
+      "has-commits": "tem commits",
+      "contains-git-repo": "contém um repositório Git",
+      "not-a-worktree": "não é um worktree",
+      "failed": "falhou"
+    },
+    "project": "Limpeza automática de worktrees",
+    "projectDesc": "Herda suas configurações de limpeza, desliga a limpeza neste projeto ou define regras próprias.",
+    "projectMode": {
+      "inherit": "Herdar",
+      "off": "Desligada",
+      "custom": "Personalizada"
+    }
   }
 }

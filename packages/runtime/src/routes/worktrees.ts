@@ -16,10 +16,13 @@ import {
   worktreeUnsavedWork,
 } from '@funny/core/git';
 import { badRequest } from '@funny/shared/errors';
+import { autoCleanupRequest } from '@funny/shared/worktree-cleanup';
 import { Hono } from 'hono';
 import { err, ok } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
+import { runAutoCleanup } from '../services/auto-cleanup.js';
+import { resolveIdentity } from '../services/git-service.js';
 import { cleanupWorkspace, pruneOrphans } from '../services/workspace-cleanup.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { recordedFailureResponse, resultToResponse } from '../utils/result-response.js';
@@ -208,4 +211,34 @@ worktreeRoutes.post('/remove-unchanged', async (c) => {
   });
   if (cleanup.isErr()) return recordedFailureResponse(c, cleanup.error);
   return c.json({ removed: true });
+});
+
+// POST /api/worktrees/auto-cleanup
+//
+// The storage cleanup's candidates for one project (openspec `storage-cleanup`).
+// The server planned them from its rows; each is checked on the checkout here
+// (local changes, merged pull request, commits beyond the default branch) and
+// removed in the same request. Answers what was removed, kept and orphaned.
+worktreeRoutes.post('/auto-cleanup', async (c) => {
+  const parsed = autoCleanupRequest.safeParse(await c.req.json());
+  if (!parsed.success) return resultToResponse(c, err(badRequest(parsed.error.message)));
+  const { projectId, candidates, listOrphans } = parsed.data;
+
+  const projectResult = await requireProject(
+    projectId,
+    c.get('userId'),
+    c.get('organizationId') ?? undefined,
+  );
+  if (projectResult.isErr()) return resultToResponse(c, projectResult);
+
+  const identity = await resolveIdentity(c.get('userId'), projectId);
+  const result = await runAutoCleanup({
+    userId: c.get('userId'),
+    projectId,
+    projectPath: projectResult.value.path,
+    candidates,
+    listOrphans,
+    ghEnv: identity?.githubToken ? { GH_TOKEN: identity.githubToken } : undefined,
+  });
+  return c.json(result);
 });

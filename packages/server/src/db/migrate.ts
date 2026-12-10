@@ -3032,6 +3032,23 @@ const migrations: Migration[] = [
       await ctx().addColumn('jobs', 'kind', 'TEXT NOT NULL', "'command'");
     },
   },
+  {
+    // storage-cleanup: a user's cleanup policy, next hourly run and last report,
+    // and a project's "Automatic worktree cleanup" override (null = inherit).
+    name: '164_worktree_cleanup',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS worktree_cleanup_settings (
+          user_id TEXT PRIMARY KEY,
+          policy TEXT NOT NULL,
+          next_run_at TEXT,
+          last_report TEXT,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      await ctx().addColumn('projects', 'worktree_cleanup', 'TEXT');
+    },
+  },
 ];
 
 /**

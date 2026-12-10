@@ -58,6 +58,8 @@ export const WORKSPACE_CLEANUP_REASONS = [
   'review-finished',
   'manual',
   'setup-undone',
+  // The storage cleanup's rules (openspec `storage-cleanup`).
+  'auto-cleanup',
 ] as const;
 
 export type WorkspaceCleanupReason = (typeof WORKSPACE_CLEANUP_REASONS)[number];

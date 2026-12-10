@@ -167,6 +167,7 @@ export {
   getLastGitActivity,
   previewWorktree,
   pruneOrphanWorktrees,
+  listOrphanWorktrees,
   pruneStaleWorktreeSafeDirectories,
   checkWorktreePathInProject,
   worktreeUnsavedWork,
@@ -175,6 +176,13 @@ export {
   type WorktreeUnsavedWork,
   type WorktreePreview,
 } from './worktree.js';
+
+export {
+  compareBranchWithDefault,
+  protectedLocalChanges,
+  protectedStatusLines,
+  type BranchVsDefault,
+} from './cleanup-checks.js';
 
 export { getWeaveStatus, ensureWeaveConfigured, factoryGitConfigEnv } from './weave.js';
 

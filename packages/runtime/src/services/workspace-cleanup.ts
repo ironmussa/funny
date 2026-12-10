@@ -311,6 +311,8 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
     userId: string;
     threadId: string;
     scratchPath: string;
+    /** Why it is removed; a deleted thread unless the storage cleanup says otherwise. */
+    reason?: Extract<WorkspaceCleanupReason, 'thread-deleted' | 'auto-cleanup'>;
   }): ResultAsync<CleanupOutcome, DomainError> {
     const run = deps.trackActivity(
       {
@@ -318,7 +320,7 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
         userId: request.userId,
         threadId: request.threadId,
         title: 'Remove scratch directory',
-        input: { reason: 'thread-deleted', deleteBranch: false },
+        input: { reason: request.reason ?? 'thread-deleted', deleteBranch: false },
         origin: 'implicit',
       },
       async (activity): Promise<Result<CleanupOutcome, DomainError>> => {

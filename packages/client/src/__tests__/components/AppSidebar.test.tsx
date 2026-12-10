@@ -65,7 +65,7 @@ Element.prototype.scrollIntoView ??= () => {};
 
 describe('AppSidebar', () => {
   beforeEach(() => {
-    document.cookie = 'sidebar_state=true; path=/';
+    localStorage.setItem('sidebar_state', 'true');
     useUIStore.setState({
       openPanels: {},
       analyticsOpen: false,
@@ -144,7 +144,7 @@ describe('AppSidebar', () => {
   });
 
   test('folded to icons, the views and the activity panel stay reachable', async () => {
-    document.cookie = 'sidebar_state=false; path=/';
+    localStorage.setItem('sidebar_state', 'false');
     renderSidebar('/');
     fireEvent.click(screen.getByTestId('sidebar-activity'));
     await flushAsyncUpdates();
@@ -169,7 +169,7 @@ describe('AppSidebar', () => {
     expect(sidebar()?.getAttribute('data-state')).toBe('expanded');
     fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
     expect(sidebar()?.getAttribute('data-state')).toBe('collapsed');
-    expect(document.cookie).toContain('sidebar_state=false');
+    expect(localStorage.getItem('sidebar_state')).toBe('false');
     fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
     expect(sidebar()?.getAttribute('data-state')).toBe('expanded');
   });

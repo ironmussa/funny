@@ -26,14 +26,29 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { useIsMobile } from '@/hooks/use-mobile';
 import { cn } from '@/lib/utils';
 
-const SIDEBAR_COOKIE_NAME = 'sidebar_state';
-const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
+/** Where the open state is kept; synced between browsers (`stores/ui-state-sync.ts`). */
+const SIDEBAR_STATE_STORAGE_KEY = 'sidebar_state';
+/** Older builds kept the open state in a cookie of the same name. */
+const LEGACY_SIDEBAR_COOKIE_NAME = 'sidebar_state';
 const SIDEBAR_WIDTH_MOBILE = '18rem';
 const SIDEBAR_WIDTH_ICON = '3rem';
 const SIDEBAR_KEYBOARD_SHORTCUT = 'b';
 const SIDEBAR_WIDTH_STORAGE_KEY = 'sidebar_width';
 const SIDEBAR_MIN_WIDTH = 240;
 const SIDEBAR_MAX_WIDTH = 600;
+
+/** The stored open state, or null when none was stored. */
+function readStoredOpen(): boolean | null {
+  try {
+    const stored = localStorage.getItem(SIDEBAR_STATE_STORAGE_KEY);
+    if (stored !== null) return stored === 'true';
+  } catch {}
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie
+    .split('; ')
+    .find((row) => row.startsWith(`${LEGACY_SIDEBAR_COOKIE_NAME}=`));
+  return match ? match.split('=')[1] === 'true' : null;
+}
 
 type SidebarContextProps = {
   state: 'expanded' | 'collapsed';
@@ -104,14 +119,7 @@ function SidebarProvider({
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
-  const [_open, _setOpen] = React.useState(() => {
-    if (typeof document === 'undefined') return defaultOpen;
-    const match = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith(`${SIDEBAR_COOKIE_NAME}=`));
-    if (!match) return defaultOpen;
-    return match.split('=')[1] === 'true';
-  });
+  const [_open, _setOpen] = React.useState(() => readStoredOpen() ?? defaultOpen);
   const open = openProp ?? _open;
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
@@ -122,13 +130,9 @@ function SidebarProvider({
         _setOpen(openState);
       }
 
-      // This sets the cookie to keep the sidebar state.
-      // Security M2: use SameSite=Lax to block cross-site reads and set
-      // Secure on https:// origins so the cookie can't leak over plain
-      // http. We can't HttpOnly here — the client needs to read it.
-      const isSecureOrigin = typeof window !== 'undefined' && window.location.protocol === 'https:';
-      const secureAttr = isSecureOrigin ? '; Secure' : '';
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax${secureAttr}`;
+      try {
+        localStorage.setItem(SIDEBAR_STATE_STORAGE_KEY, String(openState));
+      } catch {}
     },
     [setOpenProp, open],
   );

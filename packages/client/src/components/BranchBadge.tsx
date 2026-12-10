@@ -1,4 +1,4 @@
-import { GitBranch } from 'lucide-react';
+import { FolderGit2, GitBranch } from 'lucide-react';
 
 import { badgeVariants } from '@/components/ui/badge';
 import { HighlightText } from '@/components/ui/highlight-text';
@@ -23,6 +23,11 @@ interface BranchBadgeProps {
    */
   highlighted?: boolean;
   highlightLabel?: string;
+  /**
+   * The branch is checked out in a linked worktree: a worktree icon instead of
+   * the branch icon, as the History graph's chip shows it.
+   */
+  inWorktree?: boolean;
   /**
    * Show the full name in a tooltip (default). Off when the chip is the
    * trigger of a card that shows the name itself.
@@ -107,6 +112,15 @@ function branchChipVars(isXs: boolean, bg: string | undefined, outlined: boolean
   };
 }
 
+/** A worktree icon for a branch checked out in a linked worktree, as the History graph's chip. */
+function BranchIcon({ inWorktree, sizeClass }: { inWorktree: boolean; sizeClass: string }) {
+  return inWorktree ? (
+    <FolderGit2 className={cn(sizeClass, 'shrink-0')} aria-hidden="true" />
+  ) : (
+    <GitBranch className={cn(sizeClass, 'shrink-0')} aria-hidden="true" />
+  );
+}
+
 /**
  * The one way a git branch name is shown in the UI: branch icon, monospace
  * name truncated to the available width, full name in a tooltip.
@@ -117,6 +131,7 @@ export function BranchBadge({
   variant = 'badge',
   highlighted = false,
   highlightLabel,
+  inWorktree = false,
   tooltip = true,
   className,
   query,
@@ -150,7 +165,7 @@ export function BranchBadge({
       data-testid={testId}
       data-highlighted={highlighted || undefined}
     >
-      <GitBranch className={cn(s.icon, 'shrink-0')} aria-hidden="true" />
+      <BranchIcon inWorktree={inWorktree} sizeClass={s.icon} />
       <HighlightText
         text={branch}
         query={query}

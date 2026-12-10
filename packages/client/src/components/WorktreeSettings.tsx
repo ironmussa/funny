@@ -1,16 +1,6 @@
 import type { Project, Thread, ThreadStatus } from '@funny/shared';
 import { includesSearchText } from '@funny/shared/lib/text-search';
-import {
-  Trash2,
-  Plus,
-  AlertCircle,
-  GitBranch,
-  GitFork,
-  House,
-  ExternalLink,
-  ChevronUp,
-  RefreshCw,
-} from 'lucide-react';
+import { Plus, AlertCircle, GitFork, ChevronUp, RefreshCw } from 'lucide-react';
 import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,15 +10,13 @@ import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { TabSearchRow, tabCountLabel } from '@/components/review-pane/TabToolbar';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
-import { HighlightText } from '@/components/ui/highlight-text';
 import { Input } from '@/components/ui/input';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useGitStatusForThread } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
@@ -38,7 +26,6 @@ import { api } from '@/lib/api';
 import { listRowClassName } from '@/lib/list-row-styles';
 import { useThreadsForProject } from '@/lib/thread-selectors';
 import { threadListTime, timeAgo } from '@/lib/thread-utils';
-import { toastError } from '@/lib/toast-error';
 import { cn } from '@/lib/utils';
 import { withCleanup } from '@/lib/while-pending';
 import { goToThread } from '@/navigation/go-to-thread';
@@ -47,16 +34,13 @@ import { useProjectStore } from '@/stores/project-store';
 import { useThreadStore } from '@/stores/thread-store';
 
 import { BranchPicker } from './SearchablePicker';
-
-interface WorktreeInfo {
-  path: string;
-  /** Absent for a worktree with a detached HEAD. */
-  branch?: string;
-  commit: string;
-  isMain: boolean;
-  /** When a linked worktree was created; absent for the main checkout. */
-  createdAtMs?: number;
-}
+import {
+  WorktreeBranchLabel,
+  WorktreeMenuItems,
+  MainCheckoutGlyph,
+  worktreeLabel,
+  type WorktreeInfo,
+} from './worktree-settings/WorktreeRowParts';
 
 function normalizePath(path: string): string {
   return path.replace(/\\/g, '/').replace(/\/+$/, '');
@@ -162,49 +146,6 @@ function worktreeMatchesSearch(
 /** What a thread row shows of its project: its path, and its name and color in the powerline. */
 type WorktreeProject = Pick<Project, 'path' | 'name' | 'color'>;
 
-/** A worktree's own actions: open its directory and, for a linked one, delete it. */
-function WorktreeMenuItems({
-  worktree,
-  removing,
-  onRemove,
-}: {
-  worktree: WorktreeInfo;
-  removing: boolean;
-  onRemove: () => void;
-}) {
-  const { t } = useTranslation();
-  const rowKey = worktreeLabel(worktree);
-  return (
-    <>
-      <DropdownMenuItem
-        onClick={async (e) => {
-          e.stopPropagation();
-          const result = await api.openDirectory({ path: worktree.path });
-          if (result.isErr()) toastError(result.error);
-        }}
-        data-testid={`worktree-open-directory-${rowKey}`}
-      >
-        <ExternalLink />
-        {t('sidebar.openDirectory')}
-      </DropdownMenuItem>
-      {!worktree.isMain && (
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={removing}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove();
-          }}
-          data-testid={`worktree-delete-${rowKey}`}
-        >
-          <Trash2 />
-          {t('dialog.deleteWorktree')}
-        </DropdownMenuItem>
-      )}
-    </>
-  );
-}
-
 /**
  * One thread working in a worktree, drawn as the left sidebar draws it
  * (`ThreadItem`: status, title, PR and git-state chips, branch powerline,
@@ -250,88 +191,16 @@ function WorktreeThreadItem({
         search={query.trim() || undefined}
         hideActions={!menuItems}
         extraMenuItems={menuItems}
+        // The worktree is named above the row: its project chip shows the plain folder.
+        worktreeIcon={false}
       />
     </div>
   );
 }
 
 /**
- * The glyph a row without a thread shows in the column where a thread row
- * shows its status, so every row's text starts at the same place: a house for
- * the repository's original checkout, a branch for a worktree no thread works
- * in (one made outside funny, or whose thread was deleted).
- */
-function WorktreeRowGlyph({ isMain }: { isMain: boolean }) {
-  const { t } = useTranslation();
-  const GlyphIcon = isMain ? House : GitBranch;
-  return (
-    <span className="flex size-3.5 shrink-0 items-center justify-center">
-      <GlyphIcon
-        className="icon-xs text-muted-foreground"
-        role="img"
-        aria-label={isMain ? t('worktreeSettings.main') : t('worktreeSettings.noThread')}
-        data-testid={isMain ? 'worktree-main-icon' : 'worktree-no-thread-icon'}
-      />
-    </span>
-  );
-}
-
-/** What names a worktree: its branch, or its short commit when HEAD is detached. */
-function worktreeLabel(worktree: WorktreeInfo): string;
-function worktreeLabel(worktree: WorktreeInfo | null): string | undefined;
-function worktreeLabel(worktree: WorktreeInfo | null): string | undefined {
-  if (!worktree) return undefined;
-  return worktree.branch ?? worktree.commit.slice(0, 7);
-}
-
-/** A worktree label's tooltip: its branch (or commit) and where it is on disk. */
-function WorktreeLabelTip({ name, path }: { name: string; path: string }) {
-  return (
-    <span className="flex flex-col">
-      <span>{name}</span>
-      <span className="text-muted-foreground">{path}</span>
-    </span>
-  );
-}
-
-/**
- * The name of a worktree no thread works in: its branch, or "detached at
- * <commit>" when it has none. A worktree with threads is named by their rows.
- */
-function WorktreeBranchLabel({ worktree, query }: { worktree: WorktreeInfo; query: string }) {
-  const { t } = useTranslation();
-  const className = 'text-foreground min-w-0 truncate font-mono text-xs leading-5';
-  if (worktree.branch) {
-    return (
-      <WithTooltip
-        variant="mono"
-        label={<WorktreeLabelTip name={worktree.branch} path={worktree.path} />}
-      >
-        <span className={className} data-testid={`worktree-branch-${worktree.branch}`}>
-          <HighlightText text={worktree.branch} query={query} />
-        </span>
-      </WithTooltip>
-    );
-  }
-  const shortCommit = worktreeLabel(worktree);
-  return (
-    <WithTooltip
-      variant="mono"
-      label={<WorktreeLabelTip name={worktree.commit} path={worktree.path} />}
-    >
-      <span className={className} data-testid={`worktree-detached-${shortCommit}`}>
-        <HighlightText
-          text={t('worktreeSettings.detached', { commit: shortCommit })}
-          query={query}
-        />
-      </span>
-    </WithTooltip>
-  );
-}
-
-/**
  * What names a worktree's row: the rows of the threads working in it, or its
- * glyph and branch when no thread does.
+ * branch (the house first for the original checkout) when no thread does.
  */
 function WorktreeRowName({
   worktree,
@@ -348,8 +217,14 @@ function WorktreeRowName({
 }) {
   const { t } = useTranslation();
   return threads.length > 0 ? (
-    // The thread is what a worktree is for: its sidebar row, branch included, names it.
+    // The worktree's branch heads its threads' sidebar rows: the rows' chips name only the project.
     <div className="flex min-w-0 flex-1 flex-col" data-testid="worktree-threads">
+      <div
+        className="flex min-w-0 items-center gap-1.5 px-2 pt-1"
+        data-testid={`worktree-threads-header-${worktreeLabel(worktree)}`}
+      >
+        <WorktreeBranchLabel worktree={worktree} query={query} />
+      </div>
       {threads.map((thread) => (
         <WorktreeThreadItem
           key={thread.id}
@@ -362,7 +237,7 @@ function WorktreeRowName({
     </div>
   ) : (
     <div className="flex min-w-0 flex-1 items-center gap-1.5">
-      <WorktreeRowGlyph isMain={worktree.isMain} />
+      {worktree.isMain && <MainCheckoutGlyph />}
       <WorktreeBranchLabel worktree={worktree} query={query} />
       {!worktree.isMain && (
         <span className="text-muted-foreground text-2xs shrink-0">
@@ -401,7 +276,12 @@ function WorktreeCard({
   const createdAgo =
     !hasThreads && worktree.createdAtMs ? timeAgo(worktree.createdAtMs, t, now) : undefined;
   const menuItems = readOnly ? undefined : (
-    <WorktreeMenuItems worktree={worktree} removing={removing} onRemove={onRemove} />
+    <WorktreeMenuItems
+      worktree={worktree}
+      removing={removing}
+      onRemove={onRemove}
+      withOpenDirectory={!hasThreads}
+    />
   );
   return (
     <div

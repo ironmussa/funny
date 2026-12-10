@@ -45,6 +45,12 @@ export interface ThreadPowerlineProps {
    * whether it is pushed.
    */
   compact?: boolean;
+  /**
+   * The compact chip's icon says the thread works in a worktree (default true).
+   * Off where the worktree is named beside the row (the worktrees list): the
+   * chip then shows the plain project folder.
+   */
+  worktreeIcon?: boolean;
   'data-testid'?: string;
 }
 
@@ -71,6 +77,7 @@ export function ThreadPowerline({
   className,
   query,
   compact = false,
+  worktreeIcon,
   ...props
 }: ThreadPowerlineProps) {
   const { t } = useTranslation();
@@ -91,6 +98,7 @@ export function ThreadPowerline({
             projectName,
             inSandbox,
             isWorktree,
+            worktreeIcon,
             branch: (isWorktree && worktreeBranchLabel) || branchName || '',
             color: rawColor,
             t,
@@ -109,6 +117,7 @@ export function ThreadPowerline({
           }),
     [
       compact,
+      worktreeIcon,
       projectName,
       inSandbox,
       rawColor,
@@ -282,6 +291,8 @@ function checkoutChipSegment(p: {
   projectName: string;
   inSandbox: boolean;
   isWorktree: boolean;
+  /** The icon marks a worktree; off where the worktree is named apart. */
+  worktreeIcon?: boolean;
   branch: string;
   color: string;
   t: (key: string, values?: Record<string, string>) => string;
@@ -295,9 +306,9 @@ function checkoutChipSegment(p: {
   };
 }
 
-function checkoutIcon(p: { inSandbox: boolean; isWorktree: boolean }) {
+function checkoutIcon(p: { inSandbox: boolean; isWorktree: boolean; worktreeIcon?: boolean }) {
   if (p.inSandbox) return Cloud;
-  return p.isWorktree ? FolderGit2 : Folder;
+  return p.isWorktree && p.worktreeIcon !== false ? FolderGit2 : Folder;
 }
 
 function checkoutTooltip(p: {

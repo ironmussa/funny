@@ -73,6 +73,11 @@ export interface ThreadItemProps {
    * (e.g. a worktree's "Open directory" and "Delete worktree" in the worktrees list).
    */
   extraMenuItems?: ReactNode;
+  /**
+   * The project chip's icon marks a worktree thread (default). Off where the
+   * lister names the worktree itself (the worktrees list): a plain folder then.
+   */
+  worktreeIcon?: boolean;
   onRename?: (newTitle: string) => void;
   onArchive?: () => void;
   onPin?: () => void;
@@ -101,6 +106,7 @@ const THREAD_ITEM_COMPARED_PROPS = [
   'metadataBadge',
   'hideActions',
   'extraMenuItems',
+  'worktreeIcon',
   'projectPath',
   'gitStatus',
   'href',
@@ -473,6 +479,7 @@ export const ThreadItem = memo(function ThreadItem({
   titleBadge,
   metadataBadge,
   hideActions = false,
+  worktreeIcon,
   onRename,
   onPin,
   gitStatus,
@@ -533,6 +540,7 @@ export const ThreadItem = memo(function ThreadItem({
           contentSnippet={contentSnippet}
           showLastMessage={showLastMessage}
           search={search}
+          worktreeIcon={worktreeIcon}
         />
       </div>
       <ThreadItemTrailing

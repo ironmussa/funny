@@ -212,6 +212,7 @@ describe('Worktrees sidebar', () => {
           projectId: 'p2',
           title: 'mover comment y share',
           status: 'stopped',
+          mode: 'worktree',
           branch: 'feature/test',
           worktreePath: '/second/feature',
         }),
@@ -222,14 +223,28 @@ describe('Worktrees sidebar', () => {
     const item = await screen.findByTestId('thread-item-t-wt');
     expect(screen.getByTestId('worktree-row-feature/test')).toContainElement(item);
     expect(within(item).getByText('mover comment y share')).toBeInTheDocument();
-    // The branch is the sidebar's powerline, not a second label of the worktree's.
-    expect(within(item).getByTestId('thread-powerline-t-wt')).toBeInTheDocument();
-    expect(screen.queryByTestId('worktree-branch-feature/test')).not.toBeInTheDocument();
+    // The worktree's branch heads the thread's row, above its title, as History's
+    // chip draws a branch checked out in a worktree (a worktree icon).
+    const header = screen.getByTestId('worktree-threads-header-feature/test');
+    const chip = screen.getByTestId('worktree-branch-feature/test');
+    expect(header).toContainElement(chip);
+    expect(chip.querySelector('.lucide-folder-git-2')).not.toBeNull();
+    // So the project chip shows the plain folder, not the worktree icon again.
+    const powerline = within(item).getByTestId('thread-powerline-t-wt');
+    expect(powerline.querySelector('.lucide-folder-git-2')).toBeNull();
+    expect(powerline.querySelector('.lucide-folder')).not.toBeNull();
+    expect(header.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The worktree's actions are in the thread's own ⋮ (which swaps with its time), not a second menu.
     expect(screen.queryByTestId('worktree-menu-feature/test')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('thread-item-more-t-wt'));
-    expect(await screen.findByTestId('worktree-open-directory-feature/test')).toBeInTheDocument();
-    expect(screen.getByTestId('worktree-delete-feature/test')).toBeInTheDocument();
+    expect(await screen.findByTestId('worktree-delete-feature/test')).toBeInTheDocument();
+    // The thread's own "Open directory" opens that folder: the worktree's is not repeated.
+    expect(
+      screen
+        .getAllByRole('menuitem')
+        .filter((el) => /open.?directory|openDirectory/i.test(el.textContent ?? '')),
+    ).toHaveLength(1);
+    expect(screen.queryByTestId('worktree-open-directory-feature/test')).not.toBeInTheDocument();
     // The row drags into a grid column, like a sidebar row.
     expect(item.closest('[draggable="true"]')).not.toBeNull();
   });
@@ -327,13 +342,12 @@ describe('Worktrees sidebar', () => {
       'worktree-row-orphan-new',
       'worktree-row-orphan',
     ]);
-    // A worktree no thread works in says so, its name in the same column as the titles.
+    // A worktree no thread works in says so in words: its chip's worktree icon
+    // already says what it is, so no glyph is drawn before it.
     const orphan = screen.getByTestId('worktree-row-orphan');
-    expect(within(orphan).getByTestId('worktree-no-thread-icon')).toBeInTheDocument();
     expect(orphan).toHaveTextContent('no thread');
-    expect(
-      within(screen.getByTestId('worktree-row-busy')).queryByTestId('worktree-no-thread-icon'),
-    ).toBeNull();
+    expect(within(orphan).queryByRole('img')).toBeNull();
+    expect(screen.getByTestId('worktree-row-busy')).not.toHaveTextContent('no thread');
   });
 
   test('removes worktrees from project settings', () => {

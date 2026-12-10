@@ -285,6 +285,8 @@ interface ThreadItemMetaRowProps {
   /** Show the agent's last message when nothing else fills the snippet slot. */
   showLastMessage?: boolean;
   search?: string;
+  /** The project chip's icon marks a worktree thread (default); off where the worktree is named apart. */
+  worktreeIcon?: boolean;
 }
 
 /**
@@ -354,6 +356,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
               showPRBadge={false}
               showTooltips={false}
               compact
+              worktreeIcon={props.worktreeIcon}
               query={search}
               data-testid={`thread-powerline-${thread.id}`}
             />

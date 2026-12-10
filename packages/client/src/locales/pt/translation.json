@@ -1150,6 +1150,7 @@
     "outputOmitted": "… {{size}} omitidos …",
     "outputTruncatedNotice": "Saída truncada: {{size}} não exibidos.",
     "loadFullOutput": "Ver saída completa",
+    "showAllLines": "Ver mais {{count}} linhas",
     "loadingFullOutput": "Carregando saída completa…",
     "loadFullOutputFailed": "Não foi possível carregar a saída completa. Tentar novamente",
     "diffUnavailableNoTracking": "A diferença não pode ser exibida porque este arquivo não é rastreado pelo Git.",

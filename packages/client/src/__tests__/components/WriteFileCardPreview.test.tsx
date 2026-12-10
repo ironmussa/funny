@@ -1,0 +1,56 @@
+import { describe, expect, test } from 'bun:test';
+
+import { fireEvent, screen } from '@testing-library/react';
+
+import {
+  WRITE_FILE_PREVIEW_LINES,
+  WriteFileCard,
+  writeFilePreview,
+} from '@/components/tool-cards/WriteFileCard';
+
+import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
+
+const fileOf = (lines: number) =>
+  Array.from({ length: lines }, (_, i) => `const line${i + 1} = ${i + 1};`).join('\n');
+
+describe('writeFilePreview', () => {
+  test('keeps a short file whole', () => {
+    expect(writeFilePreview('a\nb', 3)).toEqual({ text: 'a\nb', hiddenLines: 0 });
+  });
+
+  test('cuts a long file to its first lines and counts the rest', () => {
+    expect(writeFilePreview('a\nb\nc\nd', 2)).toEqual({ text: 'a\nb', hiddenLines: 2 });
+  });
+});
+
+describe('WriteFileCard', () => {
+  test('renders only the first lines of a long file until "show all"', async () => {
+    const total = WRITE_FILE_PREVIEW_LINES + 120;
+    const { container } = renderWithProviders(
+      <WriteFileCard parsed={{ file_path: 'src/big.ts', content: fileOf(total) }} />,
+    );
+    await flushAsyncUpdates();
+
+    const code = () => container.querySelector('pre')!.textContent ?? '';
+    expect(code()).toContain(`line${WRITE_FILE_PREVIEW_LINES} `);
+    expect(code()).not.toContain(`line${WRITE_FILE_PREVIEW_LINES + 1} `);
+
+    const showAll = screen.getByTestId('write-file-show-all');
+    expect(showAll).toHaveTextContent('120');
+    fireEvent.click(showAll);
+    await flushAsyncUpdates();
+
+    expect(code()).toContain(`line${total} `);
+    expect(screen.queryByTestId('write-file-show-all')).not.toBeInTheDocument();
+  });
+
+  test('shows a short file whole, with no "show all"', async () => {
+    const { container } = renderWithProviders(
+      <WriteFileCard parsed={{ file_path: 'src/small.ts', content: fileOf(5) }} />,
+    );
+    await flushAsyncUpdates();
+
+    expect(container.querySelector('pre')!.textContent).toContain('line5 ');
+    expect(screen.queryByTestId('write-file-show-all')).not.toBeInTheDocument();
+  });
+});

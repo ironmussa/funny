@@ -1162,6 +1162,7 @@
     "outputOmitted": "… {{size}} omitted …",
     "outputTruncatedNotice": "Output truncated: {{size}} not shown.",
     "loadFullOutput": "Show full output",
+    "showAllLines": "Show {{count}} more lines",
     "loadingFullOutput": "Loading full output…",
     "loadFullOutputFailed": "Could not load the full output. Try again",
     "diffUnavailableNoTracking": "The diff cannot be shown because this file is not tracked by Git.",

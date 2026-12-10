@@ -1,10 +1,11 @@
 import type { JsonObject } from '@funny/shared/json';
 import { ChevronRight, FileText } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PreviewModeToggle } from '@/components/PreviewModeToggle';
 import { MessageContent } from '@/components/thread/MessageContent';
+import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAsyncHighlight } from '@/hooks/use-async-highlight';
 import { extToHljsLang } from '@/hooks/use-highlight';
@@ -26,6 +27,26 @@ import {
   // oxlint-disable-next-line anti-slop-effect/no-service-constructor-imports -- plain utility function, not an Effect service constructor
   makeRelativePath,
 } from './utils';
+
+/**
+ * Lines of a written file the card shows before "show all". The card starts
+ * expanded, and highlight.js wraps every token in a span: a 160-line file was
+ * ~1,100 elements, most of a thread's DOM, kept mounted for every Write.
+ */
+export const WRITE_FILE_PREVIEW_LINES = 40;
+
+/** What a Write card shows of a file: its first lines, and how many it left out. */
+export interface WriteFilePreview {
+  text: string;
+  hiddenLines: number;
+}
+
+/** The first `maxLines` lines of `content`, and how many lines were left out. */
+export function writeFilePreview(content: string, maxLines: number): WriteFilePreview {
+  const lines = content.split('\n');
+  if (lines.length <= maxLines) return { text: content, hiddenLines: 0 };
+  return { text: lines.slice(0, maxLines).join('\n'), hiddenLines: lines.length - maxLines };
+}
 
 export function WriteFileCard({
   parsed,
@@ -53,8 +74,16 @@ export function WriteFileCard({
     isMarkdown,
   ]);
 
+  const [showAll, setShowAll] = useResettableState(false, [content]);
+  const preview = useMemo(
+    () => (content == null ? null : writeFilePreview(content, WRITE_FILE_PREVIEW_LINES)),
+    [content],
+  );
+  const hiddenLines = showAll || !preview ? 0 : preview.hiddenLines;
+  const shownContent = hiddenLines > 0 ? preview!.text : content;
+
   const hljsLang = ext ? extToHljsLang(ext) : 'plaintext';
-  const highlighted = useAsyncHighlight(content, hljsLang);
+  const highlighted = useAsyncHighlight(shownContent, hljsLang);
 
   return (
     <div
@@ -152,8 +181,20 @@ export function WriteFileCard({
               </pre>
             ) : (
               <pre className="text-foreground/80 px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
-                {content}
+                {shownContent}
               </pre>
+            )}
+            {hiddenLines > 0 && !(isMarkdown && renderMarkdown) && (
+              <div className="px-3 pb-2">
+                <Button
+                  variant="outline"
+                  size="2xs"
+                  onClick={() => setShowAll(true)}
+                  data-testid="write-file-show-all"
+                >
+                  {t('tools.showAllLines', { count: hiddenLines })}
+                </Button>
+              </div>
             )}
           </div>
         </ToolContentArea>

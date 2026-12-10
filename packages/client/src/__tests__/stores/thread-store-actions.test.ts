@@ -24,6 +24,7 @@ const {
   mockListSharedWithMe,
   mockLoadThreadData,
   mockIsThreadDataLoaded,
+  mockIsThreadDataPrefetched,
   mockArchiveThread,
   mockRenameThread,
   mockPinThread,
@@ -44,6 +45,7 @@ const {
   mockListSharedWithMe: vi.fn(),
   mockLoadThreadData: vi.fn(),
   mockIsThreadDataLoaded: vi.fn(),
+  mockIsThreadDataPrefetched: vi.fn(() => false),
   mockArchiveThread: vi.fn(),
   mockRenameThread: vi.fn(),
   mockPinThread: vi.fn(),
@@ -87,7 +89,7 @@ mock.module('@/stores/thread-machine-bridge', () => ({
   cleanupThreadActor: mockCleanupThreadActor,
   loadThreadData: mockLoadThreadData,
   isThreadDataLoaded: mockIsThreadDataLoaded,
-  isThreadDataPrefetched: vi.fn().mockReturnValue(false),
+  isThreadDataPrefetched: mockIsThreadDataPrefetched,
   prefetchThreadData: vi.fn(),
   invalidateThreadData: vi.fn(),
   releaseThreadData: vi.fn(),
@@ -1519,6 +1521,41 @@ describe('thread store actions', () => {
       expect(getGridCells()).toEqual({ '1': 't2' });
       useThreadStore.getState().unregisterLiveThread('t1');
       localStorage.removeItem(GRID_CELLS_KEY);
+    });
+
+    test('a thread prefetched on hover lands from its prefetch without fetching again', async () => {
+      const prefetched = { ...baseThread, title: 'From hover' };
+      const turnOutcomeEvent = {
+        id: 'ev-1',
+        threadId: 't1',
+        type: 'turn_outcome' as const,
+        data: JSON.stringify({ userMessageId: 'u1', status: 'failed' }),
+        createdAt: '2026-01-01T00:00:00.000Z',
+      };
+      mockIsThreadDataPrefetched.mockReturnValueOnce(true);
+      mockLoadThreadData.mockResolvedValueOnce({ thread: prefetched, events: [turnOutcomeEvent] });
+
+      await useThreadStore.getState().registerLiveThread('t1');
+
+      expect(mockGetThread).not.toHaveBeenCalled();
+      expect(mockGetThreadEvents).not.toHaveBeenCalled();
+      const hydrated = useThreadStore.getState().threadDataById.t1;
+      expect(hydrated.title).toBe('From hover');
+      expect(hydrated.threadEvents).toEqual([turnOutcomeEvent]);
+      useThreadStore.getState().unregisterLiveThread('t1');
+    });
+
+    test('a failed prefetch falls back to fetching the thread', async () => {
+      mockIsThreadDataPrefetched.mockReturnValueOnce(true);
+      mockLoadThreadData.mockRejectedValueOnce(new Error('boom'));
+      mockGetThread.mockReturnValue(okAsync({ ...baseThread, title: 'Fetched' }));
+      mockGetThreadEvents.mockReturnValue(okAsync({ events: [] }));
+
+      await useThreadStore.getState().registerLiveThread('t1');
+
+      expect(mockGetThread).toHaveBeenCalledTimes(1);
+      expect(useThreadStore.getState().threadDataById.t1.title).toBe('Fetched');
+      useThreadStore.getState().unregisterLiveThread('t1');
     });
 
     test('a thread deleted while the grid is shown leaves the grid through its remover', () => {

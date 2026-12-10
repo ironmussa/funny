@@ -25,7 +25,13 @@ import { settlePreSendStateFromFetch } from './optimistic-run-state';
 import { optimisticThreadPayload, optimisticThreadRow } from './optimistic-thread';
 import { flushWSBuffer, hydrateThreadSnapshot } from './thread-hydrate';
 import { clearSkippedLiveMessages } from './thread-live-skips';
-import { cleanupThreadActor, releaseThreadData } from './thread-machine-bridge';
+import {
+  cleanupThreadActor,
+  isThreadDataPrefetched,
+  loadThreadData,
+  releaseThreadData,
+  type ThreadDataSnapshot,
+} from './thread-machine-bridge';
 import * as mutations from './thread-mutations';
 import type { ThreadState } from './thread-state';
 import type { Get, Set } from './thread-ws-handlers/shared';
@@ -74,6 +80,10 @@ type LiveThreadDetail =
   Awaited<ReturnType<typeof api.getThread>> extends Result<infer T, unknown> ? T : never;
 type LiveThreadEvents = Awaited<ReturnType<typeof api.getThreadEvents>>;
 
+function eventsOf(eventsResult: LiveThreadEvents): ThreadDataSnapshot['events'] {
+  return eventsResult.isOk() ? eventsResult.value.events : [];
+}
+
 /**
  * Hydrate a fetched live thread with the same pipeline as `selectThread`, so
  * grid columns render `threadEvents` (failed turn outcomes, sandbox/git cards),
@@ -84,13 +94,12 @@ function landLiveThread(
   get: Get,
   threadId: string,
   detail: LiveThreadDetail,
-  eventsResult: LiveThreadEvents | undefined,
+  threadEvents: ThreadDataSnapshot['events'],
 ): void {
   // Refcount may have dropped while fetching (unmount, race) — only land
   // the data if someone still wants it.
   if ((liveThreadRefCounts.get(threadId) ?? 0) <= 0) return;
   const { queuedCount, queuedNextMessage, ...thread } = detail;
-  const threadEvents = eventsResult?.isOk() ? eventsResult.value.events : [];
   const hydrated = hydrateThreadSnapshot(get, threadId, thread, threadEvents);
   seedQueueSummary(threadId, queuedCount ?? 0, queuedNextMessage);
   settlePreSendStateFromFetch(thread.id, thread.status);
@@ -138,6 +147,18 @@ export function createLiveThreadActions(
       if (get().threadDataById[threadId]) return;
       if (prev > 0) return; // a sibling registration is racing the same fetch
 
+      // The thread list prefetches a row on hover, so a thread clicked into
+      // the grid is usually already loading (or loaded) in its data actor:
+      // land that snapshot instead of fetching the thread and its events again.
+      if (isThreadDataPrefetched(threadId)) {
+        const snapshot = await loadThreadData(threadId).catch(() => null);
+        if (snapshot) {
+          landLiveThread(set, get, threadId, snapshot.thread, snapshot.events);
+          return;
+        }
+        // The prefetch failed: fetch it here, which also tells a missing thread.
+      }
+
       const [result, eventsResult] = await Promise.all([
         api.getThread(
           threadId,
@@ -153,7 +174,7 @@ export function createLiveThreadActions(
         if (result.error.type === 'NOT_FOUND') removeThreadFromGrid(threadId);
         return;
       }
-      landLiveThread(set, get, threadId, result.value, eventsResult);
+      landLiveThread(set, get, threadId, result.value, eventsOf(eventsResult));
     },
 
     unregisterLiveThread: release,
@@ -178,7 +199,7 @@ export function createLiveThreadActions(
       ]);
       // A failed fetch leaves the optimistic payload in place (still readable,
       // still inert); the next refresh or reopen loads it.
-      if (result.isOk()) landLiveThread(set, get, threadId, result.value, eventsResult);
+      if (result.isOk()) landLiveThread(set, get, threadId, result.value, eventsOf(eventsResult));
       release(threadId);
     },
 

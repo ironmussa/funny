@@ -187,11 +187,22 @@ function useCheckRunSource(
   const announced = latest && isRunOfCall(latest.startedAt, timestamp) ? latest : undefined;
   const text = useMemo(() => resultText(output), [output]);
   const result = useMemo(() => readCheckResult(text), [text]);
-  const requested = isString(parsed.kind) ? parsed.kind : 'test';
   return {
     text,
     command: result.command,
     cwd: result.cwd,
+    ...runLocation(result, announced, parsed),
+  };
+}
+
+/** The run's progress file and kind: from its result, else its announcement, else the request. */
+function runLocation(
+  result: { path?: string | null; kind?: string | null },
+  announced: { path?: string | null; kind?: string | null } | undefined,
+  parsed: JsonObject,
+) {
+  const requested = isString(parsed.kind) ? parsed.kind : 'test';
+  return {
     path: result.path ?? announced?.path ?? null,
     kind: result.kind ?? announced?.kind ?? requested,
   };

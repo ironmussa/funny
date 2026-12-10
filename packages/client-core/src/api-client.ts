@@ -147,14 +147,22 @@ const HTTP_STATUS_TYPES: HttpStatusTypes = {
 
 /** The error thrown for a non-OK HTTP response. */
 function httpError(body: JsonObject, status: number, message: string): ApiClientError {
-  if (body.stderr || body.exitCode != null) {
-    return {
-      type: 'PROCESS_ERROR',
-      message,
-      exitCode: isNumber(body.exitCode) ? body.exitCode : undefined,
-      stderr: isString(body.stderr) ? body.stderr : undefined,
-    };
-  }
+  if (body.stderr || body.exitCode != null) return processError(body, message);
+  return statusError(body, status, message);
+}
+
+/** A failed process the server ran: its exit code and stderr. */
+function processError(body: JsonObject, message: string): ApiClientError {
+  return {
+    type: 'PROCESS_ERROR',
+    message,
+    exitCode: isNumber(body.exitCode) ? body.exitCode : undefined,
+    stderr: isString(body.stderr) ? body.stderr : undefined,
+  };
+}
+
+/** Any other failure, typed by its HTTP status. */
+function statusError(body: JsonObject, status: number, message: string): ApiClientError {
   const type = HTTP_STATUS_TYPES[status] ?? (status >= 500 ? 'INTERNAL' : 'BAD_REQUEST');
   const error: ApiClientError = { type, message };
   // A server message written for the user replaces the generic per-type text.

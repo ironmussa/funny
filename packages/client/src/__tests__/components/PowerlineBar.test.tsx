@@ -120,4 +120,19 @@ describe('PowerlineBar sm size', () => {
     expect(segment).toHaveClass('h-4.5');
     expect(segment.querySelector('span')).toHaveClass('text-2xs');
   });
+
+  // Regression: the project chip drew 10px icons beside the PR and diff chips'
+  // 12px ones (shadcn Badge's size-3), so it looked smaller at the same height.
+  test('draws its icon at the stat chips size (icon-xs)', () => {
+    render(
+      <PowerlineBar
+        variant="chips"
+        size="sm"
+        segments={[
+          { key: 'project', label: 'funny', color: '#7CB9E8', icon: Folder, testId: 'seg' },
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('seg').querySelector('svg')).toHaveClass('icon-xs');
+  });
 });

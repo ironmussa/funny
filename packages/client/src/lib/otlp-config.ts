@@ -14,12 +14,18 @@ function normalizeFlag(value: string | undefined): string | undefined {
  * only ever be observed in production.
  *
  * `VITE_OTLP_ENABLED=false` remains the escape hatch to silence a noisy tab.
+ *
+ * A test run never exports, like the server and runtime (`isTelemetryExportEnabled`
+ * in `@funny/shared`): `bun test` loads the developer's `.env` into
+ * `import.meta.env`, so without this guard fixture logs land in the live
+ * Abbacchio channels, indistinguishable from the running app's.
  */
 export function isOtlpEnabled(
   endpoint: string | undefined,
   enabledFlag: string | undefined,
+  testRun = false,
 ): boolean {
-  if (!endpoint?.trim()) return false;
+  if (testRun || !endpoint?.trim()) return false;
 
   const flag = normalizeFlag(enabledFlag);
   if (flag && FALSE_FLAGS.has(flag)) return false;
@@ -32,4 +38,7 @@ const rawOtlpEnabled: string | undefined = import.meta.env.VITE_OTLP_ENABLED;
 
 export const otlpEndpoint = rawOtlpEndpoint?.trim() || undefined;
 
-export const otlpEnabled = isOtlpEnabled(otlpEndpoint, rawOtlpEnabled);
+// `bun test` exposes process.env (NODE_ENV=test) as import.meta.env; vitest sets MODE=test.
+const isTestRun = import.meta.env.MODE === 'test' || import.meta.env.NODE_ENV === 'test';
+
+export const otlpEnabled = isOtlpEnabled(otlpEndpoint, rawOtlpEnabled, isTestRun);

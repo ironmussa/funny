@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
-import { isOtlpEnabled } from '@/lib/otlp-config';
+import { isOtlpEnabled, otlpEnabled } from '@/lib/otlp-config';
+
+test('a test run never exports, even with an endpoint from the .env', () => {
+  expect(isOtlpEnabled('http://localhost:4000', 'true', true)).toBe(false);
+  // This file runs under bun test, so the module-level flag must be off too.
+  expect(otlpEnabled).toBe(false);
+});
 
 describe('isOtlpEnabled', () => {
   test('stays disabled without an endpoint', () => {

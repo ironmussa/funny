@@ -8,6 +8,7 @@ const mocks = (() => ({
   getStatusSummary: vi.fn(),
   getCommittedBranchSummary: vi.fn(),
   getCurrentBranch: vi.fn(),
+  requireProject: vi.fn(),
 }))();
 
 const actualFunnyCoreGit = { ...(await import('@funny/core/git')) };
@@ -29,7 +30,8 @@ mock.module('../../middleware/tracing.js', () => ({
   requestSpan: vi.fn(() => ({ end: vi.fn(), traceId: 't', spanId: 's' })),
 }));
 mock.module('../../utils/route-helpers.js', () => ({
-  requireProject: vi.fn(async () => ok({ id: 'p1', path: '/repo' })),
+  requireProject: mocks.requireProject,
+  requireCallerProject: (_c: unknown, projectId: string) => mocks.requireProject(projectId),
   requireThread: vi.fn(),
   steerFromContext: vi.fn(),
   isSteerGrantFor: vi.fn(),
@@ -48,6 +50,9 @@ mock.module('../../routes/git/helpers.js', () => {
 import { statusRoutes } from '../../routes/git/status.js';
 import { gitStatusCache } from '../../services/git-runtime-service.js';
 import type { HonoEnv } from '../../types/hono-env.js';
+
+/** An existing folder: a project whose folder is missing gets no git work. */
+const REPO = process.cwd();
 
 const SUMMARY = {
   dirtyFileCount: 0,
@@ -81,6 +86,7 @@ describe('GET /status bulk thread scope', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     gitStatusCache.clear();
+    mocks.requireProject.mockResolvedValue(ok({ id: 'p1', path: REPO }));
     mocks.listThreads.mockResolvedValue({
       threads: [
         thread('a'),
@@ -104,7 +110,7 @@ describe('GET /status bulk thread scope', () => {
     expect(await statusIds('/status?projectId=p1&threadIds=a,b')).toEqual(['a', 'b']);
     // The worktree and the off-branch thread were not requested: no git work for them.
     expect(mocks.getStatusSummary).toHaveBeenCalledTimes(1);
-    expect(mocks.getStatusSummary).toHaveBeenCalledWith('/repo', 'master', '/repo', {
+    expect(mocks.getStatusSummary).toHaveBeenCalledWith(REPO, 'master', REPO, {
       onChanged: expect.any(Function),
     });
     expect(mocks.getCommittedBranchSummary).not.toHaveBeenCalled();
@@ -123,6 +129,19 @@ describe('GET /status bulk thread scope', () => {
     });
     expect(await statusIds('/status?projectId=p1')).toEqual([]);
     expect(mocks.getStatusSummary).not.toHaveBeenCalled();
+  });
+
+  test('a project folder removed from disk answers no statuses without running git or gh', async () => {
+    const helpers = await import('../../routes/git/helpers.js');
+    mocks.requireProject.mockResolvedValue(
+      ok({ id: 'p1', path: `${process.cwd()}/funny-missing-project` }),
+    );
+    expect(await statusIds('/status?projectId=p1')).toEqual([]);
+    expect(mocks.listThreads).not.toHaveBeenCalled();
+    expect(mocks.getCurrentBranch).not.toHaveBeenCalled();
+    expect(mocks.getCommittedBranchSummary).not.toHaveBeenCalled();
+    expect(helpers.scheduleBackgroundFetch).not.toHaveBeenCalled();
+    expect(helpers.schedulePRLookup).not.toHaveBeenCalled();
   });
 
   test("a sandbox thread is left out: the project checkout is not the sandbox's", async () => {

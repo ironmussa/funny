@@ -434,6 +434,15 @@ async function computeBulkStatus(
   c: Context<HonoEnv>,
   { project, projectId, userId, threadScope, scopeKey }: BulkStatusInput,
 ): Promise<{ statuses: any[] }> {
+  // A project folder removed from disk has no status: every git and gh call
+  // (current branch, branch summaries, background fetch, PR lookups) can only
+  // fail, and the client polls this route. Answer empty without spawning any.
+  if (!existsSync(project.path)) {
+    const response = { statuses: [] };
+    gitStatusCache.set(projectId, { data: response, ts: Date.now(), scope: scopeKey });
+    return response;
+  }
+
   const { threads: projectThreads } = await tm.listThreads({
     projectId,
     userId,

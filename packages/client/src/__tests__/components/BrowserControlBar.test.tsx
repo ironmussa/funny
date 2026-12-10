@@ -151,13 +151,13 @@ describe('BrowserControlBar', () => {
     expect(resizeViewport).toHaveBeenLastCalledWith(820, 1180);
   });
 
-  test('the same menu picks the image quality, Auto by default, and remembers it', async () => {
+  test('its own menu picks the image quality, Auto by default, and remembers it', async () => {
     localStorage.removeItem('browser_panel_stream_quality');
     useBrowserPanelStore.setState({ sessionId: 'thread:t1', sessionThreadId: 't1' });
     render(<BrowserControlBar />);
     const openMenu = () =>
       act(async () => {
-        fireEvent.click(screen.getByTestId('browser-panel-viewport-menu'));
+        fireEvent.click(screen.getByTestId('browser-panel-stream-quality-menu'));
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
 

@@ -1,4 +1,4 @@
-import { MoreHorizontal, Trash2, XCircle } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -10,58 +10,35 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 /**
- * Session actions for the browser panel: end a thread-bound session for good
- * (closing the panel only detaches it) and wipe the persistent profile.
+ * Wipes the persistent browser profile (cookies, logins, site data) after a
+ * confirmation. Ending one session is the Stop button of the control bar.
  */
-export function BrowserSessionMenu() {
-  const sessionId = useBrowserPanelStore((s) => s.sessionId);
-  const endBrowserSession = useBrowserPanelStore((s) => s.endBrowserSession);
+export function BrowserClearProfileButton() {
   const clearBrowserProfile = useBrowserPanelStore((s) => s.clearBrowserProfile);
   const [confirmClear, setConfirmClear] = useState(false);
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+      <Tooltip>
+        <TooltipTrigger asChild>
           <Button
             type="button"
-            variant="muted"
+            variant="muted-destructive"
             size="icon-sm"
             tabIndex={-1}
-            aria-label="Browser session actions"
-            data-testid="browser-panel-session-menu"
-          >
-            <MoreHorizontal className="icon-base" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={!sessionId}
-            onSelect={() => void endBrowserSession()}
-            data-testid="browser-panel-close-session"
-          >
-            <XCircle className="icon-base" />
-            Close browser session
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() => setConfirmClear(true)}
+            aria-label="Clear browser profile"
+            onClick={() => setConfirmClear(true)}
             data-testid="browser-panel-clear-profile"
           >
             <Trash2 className="icon-base" />
-            Clear browser profile…
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Clear browser profile (cookies and logins)</TooltipContent>
+      </Tooltip>
 
       <Dialog open={confirmClear} onOpenChange={setConfirmClear}>
         <DialogContent data-testid="browser-panel-clear-profile-dialog">

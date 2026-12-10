@@ -2,6 +2,7 @@ import type { BrowserStreamQuality } from '@funny/shared';
 import {
   Bot,
   Check,
+  Gauge,
   Hand,
   MessageSquareWarning,
   Monitor,
@@ -129,7 +130,7 @@ function presetTestId(preset: BrowserViewportPreset): string {
   return `browser-panel-viewport-${preset.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 }
 
-/** Page audio on/off, the viewport size menu and Stop, for any open session. */
+/** The viewport size and image quality menus, page audio on/off and Stop, for any open session. */
 function SessionActions() {
   const audioMuted = useBrowserPanelStore((s) => s.audioMuted);
   const setAudioMuted = useBrowserPanelStore((s) => s.setAudioMuted);
@@ -137,6 +138,7 @@ function SessionActions() {
   return (
     <div className="flex items-center">
       <ViewportMenu />
+      <StreamQualityMenu />
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -237,7 +239,36 @@ function ViewportMenu() {
         <DropdownMenuSeparator />
         <DropdownMenuLabel size="xs">Tablets</DropdownMenuLabel>
         {BROWSER_SESSION_TABLET_PRESETS.map(item)}
-        <DropdownMenuSeparator />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Image quality menu: how sharp the streamed frames are, apart from the page size. */
+function StreamQualityMenu() {
+  const streamQuality = useBrowserPanelStore((s) => s.streamQuality);
+  const menu = useTooltipMenu();
+  const current = STREAM_QUALITY_OPTIONS.find((o) => o.quality === streamQuality);
+  return (
+    <DropdownMenu {...menu.menuProps}>
+      <Tooltip {...menu.tooltipProps}>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="muted"
+              size="icon-sm"
+              aria-label="Image quality"
+              data-testid="browser-panel-stream-quality-menu"
+            >
+              <Gauge className="icon-base" />
+            </Button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">
+          Image quality{current ? `: ${current.name}` : ''}
+        </TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent align="start" size="xs" {...menu.contentProps}>
         <DropdownMenuLabel size="xs">Image quality</DropdownMenuLabel>
         <StreamQualityItems />
       </DropdownMenuContent>

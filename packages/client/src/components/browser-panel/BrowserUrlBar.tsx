@@ -9,8 +9,8 @@ import { isTauriAnnotatorAvailable, openAnnotator } from '@/lib/tauri-annotator'
 import { metric } from '@/lib/telemetry';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
+import { BrowserClearProfileButton } from './BrowserClearProfileButton';
 import { BrowserControlBar } from './BrowserControlBar';
-import { BrowserSessionMenu } from './BrowserSessionMenu';
 
 // Only http(s) are recognised as user-supplied schemes. Anything else —
 // including hostnames with ports (`localhost:5173`), the user typing
@@ -187,7 +187,7 @@ export function BrowserUrlBar() {
             <TooltipContent side="bottom">Open in annotator window (any origin)</TooltipContent>
           </Tooltip>
         )}
-        <BrowserSessionMenu />
+        <BrowserClearProfileButton />
       </form>
       <BrowserControlBar />
     </div>

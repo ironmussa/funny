@@ -142,6 +142,7 @@ import type {
   ThreadQuery,
   ToolCallOutputResponse,
 } from '@funny/shared/contracts/threads';
+import type { UiStatePatchBody, UiStateResponse } from '@funny/shared/contracts/ui-state';
 import type {
   EnrollmentInfo,
   ProjectRunnerSettingsResponse,
@@ -415,6 +416,16 @@ export interface PersonalTokensPort {
   create(userId: string, data: CreatePersonalTokenBody): PortResult<CreatedPersonalToken>;
   /** 404 when the token is not the caller's or is already revoked. */
   revoke(userId: string, id: string): PortResult<Ok>;
+}
+
+/**
+ * The caller's interface state that follows them between browsers (grid,
+ * sidebar, appearance, panel sizes). Every method acts on the caller's own rows.
+ */
+export interface UiStatePort {
+  get(userId: string): PortResult<UiStateResponse>;
+  /** 400 when the patch would leave more keys stored than the limit. */
+  patch(userId: string, data: UiStatePatchBody): PortResult<Ok>;
 }
 
 /**
@@ -853,6 +864,7 @@ export interface ApiPorts {
   runners: RunnersPort;
   githubApp: GithubAppPort;
   personalTokens: PersonalTokensPort;
+  uiState: UiStatePort;
   artifacts: ArtifactsPort;
   projectRunners: ProjectRunnersPort;
   factory: FactoryPort;

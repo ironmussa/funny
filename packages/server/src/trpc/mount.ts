@@ -34,6 +34,7 @@ import { storageCleanupPort } from './ports/storage-cleanup.js';
 import { threadAccessPort } from './ports/thread-access.js';
 import { threadMessagesPort } from './ports/thread-messages.js';
 import { createThreadsPort } from './ports/threads.js';
+import { uiStatePort } from './ports/ui-state.js';
 
 /**
  * The server's ports for one request: writes broadcast through the request's
@@ -62,6 +63,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     runners: runnersPort,
     githubApp: createGithubAppPort(defaultGithubAppDeps(), c.req.header('origin')),
     personalTokens: personalTokensPort,
+    uiState: uiStatePort,
     artifacts: artifactsPort,
     projectRunners: createProjectRunnersPort({
       requests: c.env?.runnerRequests,

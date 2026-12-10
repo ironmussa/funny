@@ -3049,6 +3049,22 @@ const migrations: Migration[] = [
       await ctx().addColumn('projects', 'worktree_cleanup', 'TEXT');
     },
   },
+  {
+    // The interface state that follows a user between browsers (grid, sidebar,
+    // appearance, panel sizes): one row per synced localStorage key.
+    name: '165_user_ui_state',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS user_ui_state (
+          user_id TEXT NOT NULL,
+          key TEXT NOT NULL,
+          value TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, key)
+        )
+      `);
+    },
+  },
 ];
 
 /**

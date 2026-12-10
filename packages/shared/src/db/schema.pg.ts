@@ -1768,3 +1768,21 @@ export const worktreeCleanupSettings = pgTable('worktree_cleanup_settings', {
   lastReport: text('last_report'),
   updatedAt: text('updated_at').notNull(),
 });
+
+/**
+ * A user's interface state that follows them between browsers (grid, sidebar,
+ * appearance, panel sizes): one row per `localStorage` key listed in
+ * `@funny/shared/contracts/ui-state`, holding the exact string the browser stores.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const userUiState = pgTable(
+  'user_ui_state',
+  {
+    userId: text('user_id').notNull(),
+    key: text('key').notNull(),
+    value: text('value').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] })],
+);

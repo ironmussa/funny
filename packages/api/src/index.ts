@@ -30,6 +30,7 @@ import { settingsRouter } from './routers/settings.js';
 import { storageCleanupRouter } from './routers/storage-cleanup.js';
 import { threadMessagesRouter } from './routers/thread-messages.js';
 import { threadsRouter } from './routers/threads.js';
+import { uiStateRouter } from './routers/ui-state.js';
 import { router } from './trpc.js';
 
 export const appRouter = router({
@@ -51,6 +52,7 @@ export const appRouter = router({
   projectRunners: projectRunnersRouter,
   githubApp: githubAppRouter,
   personalTokens: personalTokensRouter,
+  uiState: uiStateRouter,
   factory: factoryRouter,
   projectSecrets: projectSecretsRouter,
   secretRequests: secretRequestsRouter,
@@ -83,6 +85,7 @@ export type {
   GithubAppPort,
   JobsPort,
   PersonalTokensPort,
+  UiStatePort,
   ArtifactsPort,
   PipelinesPort,
   ProfilePort,

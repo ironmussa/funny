@@ -238,11 +238,17 @@ function registerModelDiscoveryRoutes(app: Hono<HonoEnv>): void {
         };
     modelsCache.set(provider, { at: Date.now(), payload });
     if (!result.ok) {
-      log.warn('model discovery failed', {
+      // A provider that is not installed (or not signed in) is how most
+      // runners are, asked on every page load: a state, not a fault. Any other
+      // failure is worth a warning.
+      const steady = result.reason === 'spawn_failed' || result.reason === 'auth_required';
+      const fields = {
         namespace: `${provider}-discover`,
         reason: result.reason,
         message: result.message,
-      });
+      };
+      if (steady) log.info('model discovery unavailable', fields);
+      else log.warn('model discovery failed', fields);
     } else {
       log.info('model discovery ok', {
         namespace: `${provider}-discover`,

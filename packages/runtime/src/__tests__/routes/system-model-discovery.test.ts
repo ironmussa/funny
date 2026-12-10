@@ -9,6 +9,7 @@ const mocks = (() => ({
   installed: vi.fn(),
   discoverAcp: vi.fn(),
   discoverPi: vi.fn(),
+  log: { info: vi.fn(), warn: vi.fn() },
 }))();
 
 mock.module('@funny/core/git', () => ({ getNativeGit: vi.fn() }));
@@ -17,7 +18,7 @@ mock.module('@funny/core/agents', () => ({
   discoverPiModels: mocks.discoverPi,
 }));
 mock.module('../../lib/data-dir.js', () => ({ DATA_DIR: '/tmp/model-discovery-test' }));
-mock.module('../../lib/logger.js', () => ({ log: { info: vi.fn(), warn: vi.fn() } }));
+mock.module('../../lib/logger.js', () => ({ log: mocks.log }));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: {} }));
 mock.module('../../utils/claude-binary.js', () => ({ resetBinaryCache: vi.fn() }));
 mock.module('../../utils/provider-detection.js', () => ({
@@ -60,6 +61,23 @@ describe('GET /api/system/:provider/models', () => {
     expect(mocks.discoverAcp).not.toHaveBeenCalled();
     expect(body).toMatchObject({ ok: false, reason: 'spawn_failed' });
     expect(body.message).toContain('not installed');
+  });
+
+  it('a missing or unconfigured provider is not a warning; another failure is', async () => {
+    mocks.installed.mockReturnValue(false);
+    await createApp().request('/api/system/cursor/models');
+    mocks.discoverPi.mockResolvedValue({ ok: false, reason: 'auth_required', message: 'no keys' });
+    await createApp().request('/api/system/pi/models');
+    expect(mocks.log.warn).not.toHaveBeenCalled();
+    expect(mocks.log.info).toHaveBeenCalledTimes(2);
+
+    mocks.installed.mockReturnValue(true);
+    mocks.discoverAcp.mockResolvedValue({ ok: false, reason: 'agent_error', message: 'crashed' });
+    await createApp().request('/api/system/opencode/models');
+    expect(mocks.log.warn).toHaveBeenCalledWith(
+      'model discovery failed',
+      expect.objectContaining({ reason: 'agent_error' }),
+    );
   });
 
   it('probes a provider whose CLI is installed', async () => {

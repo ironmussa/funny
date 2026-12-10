@@ -271,4 +271,71 @@ describe('RunnerEnrollmentClient', () => {
     expect(registerCalls).toBe(4);
     expect(mocked(deps.sleep).mock.calls.map(([ms]) => ms)).toEqual([2000, 4000, 6000]);
   });
+
+  test('a stored key from another root secret is replaced by registering again', async () => {
+    // The heartbeat accepts the bearer token whatever the key, so resuming
+    // would keep a key the server no longer signs with.
+    const fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/register')
+        ? Response.json({ runnerId: 'runner-1', token: 'token-2' })
+        : Response.json({ ok: true }),
+    );
+    const deps = dependencies(fetch);
+    deps.loadCredentials = vi.fn(() => ({
+      serverUrl: 'http://server.test',
+      runnerId: 'runner-1',
+      token: 'token-1',
+      forwardingKey: deriveRunnerForwardingKey('previous-secret', 'runner-1'),
+    }));
+    const client = new RunnerEnrollmentClient('http://server.test', advertisement, deps);
+
+    const session = await client.bootstrap();
+    expect(session.forwardingKey).toBe(deriveRunnerForwardingKey('shared-secret', 'runner-1'));
+    expect(session.token).toBe('token-2');
+  });
+
+  test('a stored key from the current root secret resumes without registering', async () => {
+    const fetch = vi.fn(async (_input: RequestInfo | URL) => Response.json({ ok: true }));
+    const deps = dependencies(fetch);
+    deps.loadCredentials = vi.fn(() => ({
+      serverUrl: 'http://server.test',
+      runnerId: 'runner-1',
+      token: 'token-1',
+      forwardingKey: deriveRunnerForwardingKey('shared-secret', 'runner-1'),
+    }));
+    const client = new RunnerEnrollmentClient('http://server.test', advertisement, deps);
+
+    const session = await client.bootstrap();
+    expect(session.token).toBe('token-1');
+    expect(fetch.mock.calls.some(([input]) => String(input).endsWith('/register'))).toBe(false);
+  });
+
+  test('an enrolled runner with a stale root secret keeps its stored key', async () => {
+    let stored: RunnerCredentials | null = {
+      serverUrl: 'http://server.test',
+      runnerId: 'runner-1',
+      token: 'token-1',
+      forwardingKey: 'server-delivered-key',
+    };
+    const fetch = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith('/register')
+        ? new Response('bad secret', { status: 401 })
+        : Response.json({ ok: true }),
+    );
+    const deps = dependencies(fetch);
+    deps.loadCredentials = vi.fn(() => stored);
+    deps.saveCredentials = (value) => {
+      stored = value;
+    };
+    deps.clearCredentials = vi.fn(() => {
+      stored = null;
+    });
+    const client = new RunnerEnrollmentClient('http://server.test', advertisement, deps);
+
+    const session = await client.bootstrap();
+    // Registration with the stale secret is refused; no new device link.
+    expect(session.forwardingKey).toBe('server-delivered-key');
+    expect(deps.enroll).not.toHaveBeenCalled();
+    expect(deps.clearCredentials).not.toHaveBeenCalled();
+  });
 });

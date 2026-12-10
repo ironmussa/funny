@@ -102,6 +102,14 @@ export async function authMiddleware(c: Context, next: Next) {
   if (forwardingKey && runnerAuthMatches(c.req.header('X-Runner-Auth'), forwardingKey)) {
     return forwardedAuth(c, next, forwardingKey);
   }
+  if (c.req.header('X-Runner-Auth')) {
+    // A proxied request signed with a key this runner does not hold: the
+    // server and runner disagree on K_r (e.g. a changed root secret).
+    log.warn('Rejected X-Runner-Auth that does not match this runner key', {
+      namespace: 'auth',
+      hasForwardingKey: !!forwardingKey,
+    });
+  }
 
   // ── Server session validation (when connected to a central server) ──
   // Skip in WS-only mode — all requests arrive via tunnel with X-Runner-Auth already set

@@ -83,6 +83,10 @@ export class RunnerEnrollmentClient {
   private session: RunnerEnrollmentSession | null = null;
   /** When the server first rejected the stored credentials, in this run of rejections. */
   private rejectedSince: number | null = null;
+  /** Whether this client already tried to register: then a stored key is resumed as is. */
+  private registeredThisBootstrap = false;
+  /** Stored credentials were set aside to register with the root secret instead. */
+  private skippedStoredKey = false;
 
   constructor(
     readonly serverUrl: string,
@@ -115,9 +119,19 @@ export class RunnerEnrollmentClient {
     const resumed = await this.resumeSession();
     if (resumed) return resumed;
 
+    this.registeredThisBootstrap = true;
     const registered = await this.register();
     if (registered.session) return registered.session;
 
+    if (registered.authFailed && this.skippedStoredKey) {
+      // The root secret is the stale one, not the stored key: keep the stored
+      // credentials (resumed on the next attempt) rather than enroll again.
+      this.skippedStoredKey = false;
+      log.warn('Server rejected the root secret — resuming the stored runner credentials', {
+        namespace: 'runner',
+      });
+      throw new RegistrationRetry(true);
+    }
     if (registered.authFailed) {
       log.warn(
         'Server rejected runner credentials (401/403) — falling back to device-link enrollment',
@@ -212,6 +226,7 @@ export class RunnerEnrollmentClient {
     const loaded = this.dependencies.loadCredentials(this.serverUrl);
     if (!loaded) return null;
     const credentials = this.migrateLegacyCredentials(loaded);
+    if (this.storedKeyIsFromAnotherRootSecret(credentials)) return null;
     this.session = this.makeSession(credentials);
     try {
       const result = await this.verifyHeartbeat();
@@ -234,6 +249,30 @@ export class RunnerEnrollmentClient {
     }
     this.session = null;
     return null;
+  }
+
+  /**
+   * An operator-provisioned runner whose stored key was not derived from its
+   * current root secret (the local all-in-one `funny` used to mint a new
+   * secret per start). Resuming would keep that key, the heartbeat would still
+   * pass on the bearer token, and every proxied request would get a silent 401.
+   * Register instead, unless this bootstrap already tried. If the server
+   * refuses the root secret, the secret is the stale one (an enrolled runner
+   * with an old secret in its environment): the stored credentials are then
+   * resumed as they are, never dropped for a new device link.
+   */
+  private storedKeyIsFromAnotherRootSecret(credentials: RunnerCredentials): boolean {
+    const rootSecret = this.dependencies.env.RUNNER_AUTH_SECRET;
+    if (!rootSecret || !credentials.forwardingKey || this.registeredThisBootstrap) return false;
+    if (credentials.forwardingKey === deriveRunnerForwardingKey(rootSecret, credentials.runnerId)) {
+      return false;
+    }
+    this.skippedStoredKey = true;
+    log.warn('Stored runner key does not match the root secret — registering again', {
+      namespace: 'runner',
+      runnerId: credentials.runnerId,
+    });
+    return true;
   }
 
   /**

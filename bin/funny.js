@@ -57,6 +57,30 @@ function loadSavedEnv() {
   }
 }
 
+/**
+ * The all-in-one mode's root RUNNER_AUTH_SECRET, kept in ~/.funny so it is the
+ * same on every start. The local runner stores a key derived from it; a new
+ * secret per start left that key stale and every proxied request got a 401.
+ */
+async function loadOrCreateLocalRunnerSecret() {
+  const { chmodSync, mkdirSync, writeFileSync } = await import('fs');
+  const secretFile = join(FUNNY_DIR, 'runner-auth-secret');
+  if (existsSync(secretFile)) {
+    const saved = readFileSync(secretFile, 'utf-8').trim();
+    if (saved) return saved;
+  }
+  const crypto = await import('crypto');
+  const secret = crypto.randomBytes(32).toString('hex');
+  mkdirSync(FUNNY_DIR, { recursive: true });
+  writeFileSync(secretFile, secret, { mode: 0o600 });
+  try {
+    chmodSync(secretFile, 0o600);
+  } catch {
+    // Windows ignores POSIX modes.
+  }
+  return secret;
+}
+
 // ── `funny ext` — manage visualizer extensions (runs without the server) ──
 // Dispatched BEFORE the strict parseArgs below, because `ext` subcommands carry
 // their own flags (--ref, --subdir) that the top-level parser doesn't know.
@@ -244,8 +268,7 @@ if (!process.env.RUNNER_AUTH_SECRET) {
         '        A code will be printed below; approve it in Settings ▸ Runners.',
     );
   } else {
-    const crypto = await import('crypto');
-    process.env.RUNNER_AUTH_SECRET = crypto.randomUUID();
+    process.env.RUNNER_AUTH_SECRET = await loadOrCreateLocalRunnerSecret();
   }
 }
 

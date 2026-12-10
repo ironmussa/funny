@@ -32,15 +32,15 @@ import { useGridColumnFocus } from './grid-thread-opener';
 
 const log = createClientLogger('ThreadColumn');
 
-/** How long the column's flash lasts (`grid-column-flash` in globals.css). */
-const GRID_COLUMN_FLASH_MS = 600;
+/** How long a focus request from the thread list is kept before it is consumed. */
+const GRID_COLUMN_FOCUS_MS = 600;
 
 type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) => void;
 
 interface Props {
   threadId: string;
   cellIndex: number;
-  /** The only thread in the grid: opening it needs no flash to show where it went. */
+  /** The only thread in the grid: it needs no border to show that it is the selected one. */
   alone?: boolean;
   onRemove?: (cellIndex: number) => void;
   onOpenLightbox?: OpenLightboxFn;
@@ -112,23 +112,22 @@ function useColumnSearchShortcut(
 }
 
 /**
- * Opened from the thread list: put the cursor in this column's prompt and
- * flash its border. The prompt mounts with the conversation, a few frames
- * after the payload loads, so look for it for a short while. The request is
- * cleared when the flash is over (nonce-guarded, so a newer one survives).
- * Returns the nonce of the flash to show (null: none).
+ * Opened from the thread list: put the cursor in this column's prompt. The
+ * prompt mounts with the conversation, a few frames after the payload loads,
+ * so look for it for a short while. The request is cleared afterwards
+ * (nonce-guarded, so a newer one survives).
  */
-function useColumnFocusFlash(
+function useColumnFocusRequest(
   columnRef: RefObject<HTMLDivElement | null>,
   threadId: string,
   loading: boolean,
-): number | null {
+): void {
   const focusRequest = useGridColumnFocus((s) =>
     s.request?.threadId === threadId ? s.request : null,
   );
-  const flashNonce = focusRequest && !loading ? focusRequest.nonce : null;
+  const requestNonce = focusRequest && !loading ? focusRequest.nonce : null;
   useEffect(() => {
-    if (flashNonce === null) return;
+    if (requestNonce === null) return;
     log.info({ threadId }, 'grid.focus_column');
     const deadline = performance.now() + 1000;
     let frame = 0;
@@ -139,15 +138,14 @@ function useColumnFocusFlash(
     };
     frame = requestAnimationFrame(focusPrompt);
     const timer = setTimeout(
-      () => useGridColumnFocus.getState().consume(flashNonce),
-      GRID_COLUMN_FLASH_MS,
+      () => useGridColumnFocus.getState().consume(requestNonce),
+      GRID_COLUMN_FOCUS_MS,
     );
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
     };
-  }, [columnRef, flashNonce, threadId]);
-  return flashNonce;
+  }, [columnRef, requestNonce, threadId]);
 }
 
 /**
@@ -232,15 +230,17 @@ function ColumnNotFound() {
   );
 }
 
-/** The flash of the column's border, replayed for each `nonce` (null: none). */
-function ColumnFlash({ threadId, nonce }: { threadId: string; nonce: number | null }) {
-  if (nonce === null) return null;
+/**
+ * The border of the selected column: the right pane, the terminal and the
+ * share dialog act on it. An overlay, so the header and the prompt (which
+ * paint their own backgrounds) cannot cover it.
+ */
+function ColumnSelectedBorder({ threadId }: { threadId: string }) {
   return (
     <div
-      key={nonce}
       aria-hidden
-      className="grid-column-flash pointer-events-none absolute inset-0 z-40 rounded-sm"
-      data-testid={`grid-column-flash-${threadId}`}
+      className="ring-primary/70 pointer-events-none absolute inset-0 z-40 rounded-sm ring-2 ring-inset"
+      data-testid={`grid-column-selected-${threadId}`}
     />
   );
 }
@@ -329,7 +329,7 @@ export const ThreadColumn = memo(function ThreadColumn({
   const isDragging = useColumnDrag(columnRef, dragHandleRef, threadId, loading);
 
   const search = useColumnSearch(columnRef, streamRef, threadId);
-  const flashNonce = useColumnFocusFlash(columnRef, threadId, loading);
+  useColumnFocusRequest(columnRef, threadId, loading);
 
   if (loading) {
     return (
@@ -356,7 +356,7 @@ export const ThreadColumn = memo(function ThreadColumn({
         onPointerEnter={search.markHovered}
         onPointerLeave={search.markNotHovered}
       >
-        <ColumnFlash threadId={threadId} nonce={alone ? null : flashNonce} />
+        {isSelected && !alone && <ColumnSelectedBorder threadId={threadId} />}
 
         <div ref={dragHandleRef} className="shrink-0 cursor-grab active:cursor-grabbing">
           <ColumnHeader

@@ -20,6 +20,13 @@ const PR_INFO_CACHE_TTL_MS = 60_000; // 1 minute
 // How long an expired answer may still be shown while a fresh lookup runs, so a
 // PR badge does not blink out every minute when its entry expires.
 const PR_INFO_STALE_MAX_MS = 10 * 60_000;
+// A merged or closed PR rarely changes, and a PR funny creates for the branch
+// invalidates the entry, so a terminal answer stays fresh as long as it is kept.
+const PR_INFO_TERMINAL_TTL_MS = PR_INFO_STALE_MAX_MS;
+// After a failed lookup (timeout on a busy runner, rate limit) the branch is not
+// looked up again for this long: retrying at once only adds load to the process
+// pool that made it time out. Callers get the last known answer meanwhile.
+const PR_FAILURE_BACKOFF_MS = 30_000;
 
 const prInfoCache = new Map<string, { data: BranchPRInfo | null; ts: number }>();
 const prFetchInflight = new Map<string, Promise<BranchPRInfo | null>>();
@@ -27,6 +34,8 @@ const prFetchInflight = new Map<string, Promise<BranchPRInfo | null>>();
 // invalidation must not write its (possibly stale) answer back afterwards.
 // A lookup leaves the set when it settles, so nothing is kept per branch.
 const detachedLookups = new Set<Promise<BranchPRInfo | null>>();
+// When the last lookup of a branch failed, until a lookup succeeds.
+const failedAt = new Map<string, number>();
 
 function prCacheKey(projectPath: string, branch: string): string {
   return `${projectPath}::${branch}`;
@@ -35,8 +44,21 @@ function prCacheKey(projectPath: string, branch: string): string {
 /** Read cached PR info. Returns `undefined` on miss, `null` for known-no-PR, otherwise the cached value. */
 export function getCachedPR(projectPath: string, branch: string): BranchPRInfo | null | undefined {
   const cached = cachedEntry(projectPath, branch);
-  if (!cached || Date.now() - cached.ts >= PR_INFO_CACHE_TTL_MS) return undefined;
+  if (!cached || Date.now() - cached.ts >= freshFor(cached.data)) return undefined;
   return cached.data;
+}
+
+function freshFor(data: BranchPRInfo | null): number {
+  return data && data.prState !== 'OPEN' ? PR_INFO_TERMINAL_TTL_MS : PR_INFO_CACHE_TTL_MS;
+}
+
+/** Whether the branch's last lookup failed recently enough not to retry yet. */
+function inFailureBackoff(key: string): boolean {
+  const at = failedAt.get(key);
+  if (at === undefined) return false;
+  if (Date.now() - at < PR_FAILURE_BACKOFF_MS) return true;
+  failedAt.delete(key);
+  return false;
 }
 
 /**
@@ -67,6 +89,9 @@ function storePR(key: string, data: BranchPRInfo | null): void {
   for (const [other, entry] of prInfoCache) {
     if (now - entry.ts >= PR_INFO_STALE_MAX_MS) prInfoCache.delete(other);
   }
+  for (const [other, at] of failedAt) {
+    if (now - at >= PR_FAILURE_BACKOFF_MS) failedAt.delete(other);
+  }
   prInfoCache.set(key, { data, ts: now });
 }
 
@@ -94,10 +119,21 @@ function fetchPR(
     const result = await lookupPRForBranch(projectPath, branch, ghEnv);
     if (result.isErr()) {
       span.end('error', result.error.message);
+      // Logged here, once per lookup, not by each caller that joined it.
+      log.warn('PR lookup failed', {
+        namespace: 'git-service',
+        branch,
+        background,
+        error: result.error.message,
+      });
+      if (!detachedLookups.has(promise)) failedAt.set(key, Date.now());
       throw new Error(result.error.message);
     }
     span.end('ok');
-    if (!detachedLookups.has(promise)) storePR(key, result.value);
+    if (!detachedLookups.has(promise)) {
+      failedAt.delete(key);
+      storePR(key, result.value);
+    }
     return result.value;
   })();
   prFetchInflight.set(key, promise);
@@ -111,8 +147,9 @@ function fetchPR(
 
 /**
  * PR info for a branch: the cached value when fresh, otherwise one lookup
- * shared by every concurrent caller. A failed lookup resolves to `null`
- * (no PR badge) and is not cached, so the next call retries.
+ * shared by every concurrent caller. A failed lookup is not cached: it
+ * resolves to the last known answer (or `null`), and the branch is retried
+ * once {@link PR_FAILURE_BACKOFF_MS} has passed.
  */
 export async function getPRInfoCached(
   projectPath: string,
@@ -121,11 +158,12 @@ export async function getPRInfoCached(
 ): Promise<BranchPRInfo | null> {
   const cached = getCachedPR(projectPath, branch);
   if (cached !== undefined) return cached;
+  const lastKnown = () => getLastKnownPR(projectPath, branch) ?? null;
+  if (inFailureBackoff(prCacheKey(projectPath, branch))) return lastKnown();
   try {
     return await fetchPR(projectPath, branch, ghEnv, false);
-  } catch (error) {
-    log.warn('PR lookup failed', { namespace: 'git-service', branch, error: String(error) });
-    return null;
+  } catch {
+    return lastKnown(); // logged once by fetchPR
   }
 }
 
@@ -148,15 +186,10 @@ export function schedulePRLookup(opts: {
     onUpdate?.(cached);
     return;
   }
+  if (inFailureBackoff(prCacheKey(projectPath, branch))) return;
   fetchPR(projectPath, branch, ghEnv, true).then(
     (pr) => onUpdate?.(pr),
-    (error) => {
-      log.warn('Background PR lookup failed', {
-        namespace: 'git-service',
-        branch,
-        error: String(error),
-      });
-    },
+    () => {}, // logged once by fetchPR
   );
 }
 
@@ -171,6 +204,7 @@ export function invalidatePRInfo(branch: string): void {
   for (const key of keys) {
     if (!key.endsWith(suffix)) continue;
     prInfoCache.delete(key);
+    failedAt.delete(key);
     // Detach a lookup already in flight: callers start a fresh one, and its
     // completion can no longer overwrite the cache.
     const inflight = prFetchInflight.get(key);
@@ -184,4 +218,5 @@ export function resetPRInfoCacheForTests(): void {
   prInfoCache.clear();
   prFetchInflight.clear();
   detachedLookups.clear();
+  failedAt.clear();
 }

@@ -70,13 +70,59 @@ describe('pr-info-cache', () => {
   });
 
   test('a failed gh lookup (rate limit, auth, timeout) is not cached as "no PR"', async () => {
-    core.lookupPRForBranch
-      .mockReturnValueOnce(errAsync(processError('gh pr list failed', 1, 'API rate limit')))
-      .mockImplementation(() => okAsync(PR));
+    vi.useFakeTimers();
+    try {
+      core.lookupPRForBranch
+        .mockReturnValueOnce(errAsync(processError('gh pr list failed', 1, 'API rate limit')))
+        .mockImplementation(() => okAsync(PR));
 
-    expect(await getPRInfoCached('/repo', 'feat')).toBeNull();
-    expect(getCachedPR('/repo', 'feat')).toBeUndefined();
-    expect(await getPRInfoCached('/repo', 'feat')).toEqual(PR);
+      expect(await getPRInfoCached('/repo', 'feat')).toBeNull();
+      expect(getCachedPR('/repo', 'feat')).toBeUndefined();
+      vi.advanceTimersByTime(30_001);
+      expect(await getPRInfoCached('/repo', 'feat')).toEqual(PR);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('after a failed lookup the branch is not retried until the backoff passes', async () => {
+    vi.useFakeTimers();
+    try {
+      core.lookupPRForBranch
+        .mockReturnValueOnce(okAsync(PR))
+        .mockReturnValueOnce(errAsync(processError('gh pr list failed', 1, 'timed out')))
+        .mockImplementation(() => okAsync(PR));
+
+      await getPRInfoCached('/repo', 'feat');
+      vi.advanceTimersByTime(60_001); // expired: the next call revalidates
+      expect(await getPRInfoCached('/repo', 'feat')).toEqual(PR); // fails, last known shown
+
+      const onUpdate = vi.fn();
+      schedulePRLookup({ projectPath: '/repo', branch: 'feat', onUpdate });
+      expect(await getPRInfoCached('/repo', 'feat')).toEqual(PR);
+      expect(core.lookupPRForBranch).toHaveBeenCalledTimes(2); // no retry while backing off
+      expect(onUpdate).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(30_001);
+      await getPRInfoCached('/repo', 'feat');
+      expect(core.lookupPRForBranch).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a merged PR stays fresh longer than an open one', async () => {
+    vi.useFakeTimers();
+    try {
+      const merged = { ...PR, prState: 'MERGED' as const };
+      core.lookupPRForBranch.mockImplementation(() => okAsync(merged));
+      await getPRInfoCached('/repo', 'done');
+      vi.advanceTimersByTime(5 * 60_000);
+      expect(getCachedPR('/repo', 'done')).toEqual(merged);
+      expect(core.lookupPRForBranch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('invalidatePRInfo drops the branch so a newly created PR shows at once', async () => {

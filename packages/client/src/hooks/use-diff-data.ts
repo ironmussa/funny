@@ -2,6 +2,7 @@ import type { DiffSummaryResponse, FileDiffSummary } from '@funny/shared';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type Dispatch,
@@ -14,6 +15,7 @@ import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { gitApi } from '@/lib/api/git';
 import { parseDiffOld, parseDiffNew } from '@/lib/diff-parse';
+import { createDiffSummaryCache, gitStatusSnapshot } from '@/lib/diff-summary-cache';
 import { metric } from '@/lib/telemetry';
 import { withCleanup } from '@/lib/while-pending';
 
@@ -61,6 +63,12 @@ export interface UseDiffDataResult {
 
   // Operations
   refresh: () => Promise<void>;
+  /**
+   * Refresh after a switch of git context: a summary this pane loaded for the
+   * context moments ago, against the same git status, is shown again instead
+   * of being asked for again.
+   */
+  refreshForContextChange: () => Promise<void>;
   loadDiffForFile: (filePath: string) => Promise<void>;
   requestFullDiff: (
     path: string,
@@ -71,6 +79,11 @@ export interface UseDiffDataResult {
  * The id dirty signals for this review are keyed on. Project mode has no
  * thread: project-scoped dirty signals use the project id.
  */
+/** The git context a summary belongs to: a thread, or a project in project mode. */
+function diffContextKey(threadId: string | undefined, projectModeId: string | null): string {
+  return threadId ? `thread:${threadId}` : `project:${projectModeId ?? ''}`;
+}
+
 function dirtySignalScope(
   threadId: string | undefined,
   projectModeId: string | null,
@@ -212,6 +225,142 @@ function fetchEntryDiff(
     : gitApi.projectFileDiff(projectModeId!, filePath, entry.staged, signal, context);
 }
 
+interface EnsureSummaryLoadedArgs {
+  ensureLoadedKeyRef: React.MutableRefObject<string | null>;
+  appliedContextRef: React.MutableRefObject<string | null>;
+  contextKey: string;
+  reviewPaneOpen: boolean;
+  hasGitContext: boolean;
+  effectiveThreadId: string | undefined;
+  projectModeId: string | null;
+  currentBranch: string | undefined;
+  dirtyFileCount: number | undefined;
+  linesAdded: number | undefined;
+  linesDeleted: number | undefined;
+  summaryCount: number;
+  loading: boolean;
+  loadError: boolean;
+  refresh: () => Promise<void>;
+}
+
+function useEnsureSummaryLoaded({
+  ensureLoadedKeyRef,
+  appliedContextRef,
+  contextKey,
+  reviewPaneOpen,
+  hasGitContext,
+  effectiveThreadId,
+  projectModeId,
+  currentBranch,
+  dirtyFileCount,
+  linesAdded,
+  linesDeleted,
+  summaryCount,
+  loading,
+  loadError,
+  refresh,
+}: EnsureSummaryLoadedArgs): void {
+  // Ensure the visible Changes tab loads its summary, once per (context +
+  // git-status snapshot). This single effect covers two cases that used to be
+  // separate (and raced each other):
+  //   1. Initial mount while already open — status may not be hydrated yet
+  //      (snapshot 0:0:0); we still fire one load.
+  //   2. Recovery — git status later reports a dirty worktree while the summary
+  //      is still empty (an earlier refresh was missed/aborted during thread or
+  //      right-pane hydration); the changed snapshot re-fires the load once.
+  // The parent reset effect (use-review-state) is still the primary refresh on
+  // context change; this is the local "if visible and empty, load once" guard.
+  // Keying on the status snapshot caps it at one refresh per snapshot, so a
+  // genuinely empty worktree can't loop.
+  useEffect(() => {
+    // NOTE: `loadError` is intentionally NOT a bail condition. A failed initial
+    // refresh (e.g. the runner was still reconnecting on app entry) must not
+    // permanently block recovery — when fresh git-status info later arrives the
+    // key below changes and we retry. The per-snapshot key still caps retries to
+    // one per status change, so a genuinely failing context can't tight-loop.
+    if (!reviewPaneOpen || !hasGitContext || summaryCount > 0 || loading) {
+      if (!hasGitContext || summaryCount > 0) {
+        ensureLoadedKeyRef.current = null;
+      }
+      return;
+    }
+
+    const key = [
+      effectiveThreadId ?? projectModeId ?? 'unknown',
+      currentBranch ?? 'unknown-branch',
+      dirtyFileCount ?? 0,
+      linesAdded ?? 0,
+      linesDeleted ?? 0,
+    ].join(':');
+    if (ensureLoadedKeyRef.current === key) return;
+    ensureLoadedKeyRef.current = key;
+    // The refresh that just ran for this context found no changes and git
+    // status agrees: asking again would only repeat its answer.
+    if (appliedContextRef.current === contextKey && dirtyFileCount === 0) return;
+    refresh();
+  }, [
+    reviewPaneOpen,
+    hasGitContext,
+    effectiveThreadId,
+    projectModeId,
+    currentBranch,
+    dirtyFileCount,
+    linesAdded,
+    linesDeleted,
+    summaryCount,
+    loading,
+    loadError,
+    refresh,
+    contextKey,
+    ensureLoadedKeyRef,
+    appliedContextRef,
+  ]);
+}
+
+/**
+ * What a refresh needs to reuse a summary: the context it is for, the git
+ * status it is shown against (read by the context-change refresh, which runs
+ * after this render's effects), the summaries loaded per context, and the
+ * context whose summary the last refresh applied (null while one runs or after
+ * one was discarded; with a clean git status the ensure-loaded effect does not
+ * ask for that summary a second time).
+ */
+function useSummaryReuse(
+  effectiveThreadId: string | undefined,
+  projectModeId: string | null,
+  statusSnapshot: string | null,
+) {
+  const appliedContextRef = useRef<string | null>(null);
+  const [summaryCache] = useState(createDiffSummaryCache);
+  const statusSnapshotRef = useRef(statusSnapshot);
+  useLayoutEffect(() => {
+    statusSnapshotRef.current = statusSnapshot;
+  }, [statusSnapshot]);
+  const contextKey = diffContextKey(effectiveThreadId, projectModeId);
+  return { appliedContextRef, summaryCache, contextKey, statusSnapshotRef };
+}
+
+/**
+ * Fire the deferred refresh when the review pane becomes visible. Uses the
+ * needsRefreshRef flag set by the parent's gitContextKey reset effect when the
+ * pane is hidden.
+ */
+function useDeferredRefresh(
+  reviewPaneOpen: boolean,
+  needsRefreshRef: React.MutableRefObject<boolean>,
+  refresh: () => Promise<void>,
+): void {
+  const runDeferredRefresh = useStableCallback(() => {
+    if (needsRefreshRef.current) {
+      needsRefreshRef.current = false;
+      refresh();
+    }
+  });
+  useEffect(() => {
+    if (reviewPaneOpen) runDeferredRefresh();
+  }, [reviewPaneOpen, runDeferredRefresh]);
+}
+
 export function useDiffData({
   hasGitContext,
   effectiveThreadId,
@@ -282,123 +431,152 @@ export function useDiffData({
   // truly returns no files for that snapshot.
   const ensureLoadedKeyRef = useRef<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    if (!hasGitContext) return;
-    refreshingRef.current = true;
-    const epoch = ++refreshEpochRef.current;
-
-    abortRef.current?.abort();
-    const ac = new AbortController();
-    abortRef.current = ac;
-    const { signal } = ac;
-
-    setLoading(true);
-    setLoadError(false);
-    setLoadErrorMessage(null);
-
-    // Fire git status refresh in parallel (don't await — it updates its own store).
-    if (effectiveThreadId) fetchForThread(effectiveThreadId);
-    else if (projectModeId) fetchProjectStatus(projectModeId);
-
-    const target = effectiveThreadId ?? projectModeId ?? 'unknown';
-    const isStale = () => refreshEpochRef.current !== epoch || signal.aborted;
-
-    const fetchSummary = () =>
-      effectiveThreadId
-        ? gitApi.getDiffSummary(effectiveThreadId, undefined, undefined, signal)
-        : gitApi.projectDiffSummary(projectModeId!, undefined, undefined, signal);
-
-    const fetchFreshDiff = async (filePath: string, staged: boolean) => {
-      setLoadingDiff(filePath);
-      const diffResult = effectiveThreadId
-        ? await gitApi.getFileDiff(effectiveThreadId, filePath, staged, signal)
-        : await gitApi.projectFileDiff(projectModeId!, filePath, staged, signal);
-      if (refreshEpochRef.current === epoch && diffResult.isOk() && !signal.aborted) {
-        setDiffCache((prev) => new Map(prev).set(filePath, diffResult.value.diff));
-      }
-      setLoadingDiff((prev) => (prev === filePath ? null : prev));
-    };
-
-    // Superseded by a newer refresh, or this request was aborted (context
-    // reset / thread switch): no state is written; the cleanup below still
-    // clears `loading` when this is the live epoch.
-    const discardRefresh = () => {
-      // Permanent diagnostic: a discarded refresh is the prime suspect when
-      // the Changes tab shows "No changes" on a dirty tree (result arrived
-      // but was thrown away by the epoch/abort guard). See instrumentation
-      // notes in packages/client/CLAUDE.md.
-      metric('review.refresh_outcome', 1, {
-        attributes: { outcome: signal.aborted ? 'aborted' : 'superseded', threadId: target },
-      });
-      // This refresh's result was thrown away, so `summaries` may still be the
-      // empty array the reset effect left behind. Release the ensure-loaded
-      // latch so its backstop effect re-fires and reloads the *settled*
-      // context — otherwise a summary discarded during a thread switch leaves
-      // the Changes tab stuck on "No changes" even though the tree is dirty.
-      ensureLoadedKeyRef.current = null;
-    };
-
-    const reportLoadError = (error: { message: string }) => {
-      console.error('Failed to load diff summary:', error);
-      metric('review.refresh_outcome', 1, {
-        attributes: { outcome: 'error', error: error.message, threadId: target },
-      });
-      setLoadError(true);
-      setLoadErrorMessage(error.message);
-    };
-
-    const applySummary = async (data: DiffSummaryResponse) => {
-      metric('review.refresh_outcome', 1, {
-        attributes: { outcome: 'applied', files: String(data.files.length), threadId: target },
-      });
-      // Decide which visible files to reload before the state updates, so their
-      // diff requests run in parallel with React batching.
-      const plan = planDiffReload(data.files, selectedFile, expandedFile);
-      setSummaries(data.files);
-      setTruncatedInfo({ total: data.total, truncated: data.truncated });
-      // A refresh means git state may have changed even if the same file paths
-      // are still present. Clear stale per-path diffs before any fresh visible
-      // diff responses can populate the cache again.
-      setDiffCache(new Map());
-      // Start visible diff fetches after publishing the summary, so the file
-      // list does not depend on single-file diff timing.
-      const diffLoads = signal.aborted
-        ? []
-        : plan.loads.map((load) => fetchFreshDiff(load.path, load.staged));
-      setCheckedFiles((prev) => nextCheckedFiles(prev, data.files));
-      if (plan.fileToLoad !== selectedFile) setSelectedFile(plan.fileToLoad);
-      await Promise.all(diffLoads);
-    };
-
-    await withCleanup(
-      async () => {
-        const result = await fetchSummary();
-        if (isStale()) return discardRefresh();
-        if (result.isErr()) return reportLoadError(result.error);
-        await applySummary(result.value);
-      },
-      () => {
-        // Only the live refresh owns `loading`. A superseded refresh leaves the
-        // flag to its successor; the live one always clears it — even if its
-        // fetch was aborted — so the Changes tab never gets stuck on the spinner.
-        if (refreshEpochRef.current === epoch) {
-          // The epoch check gives the latest refresh exclusive ownership of loading.
-          // react-doctor-disable-next-line no-loading-flag-reset-outside-finally
-          setLoading(false);
-          refreshingRef.current = false;
-        }
-      },
-    );
-  }, [
-    hasGitContext,
+  const { appliedContextRef, summaryCache, contextKey, statusSnapshotRef } = useSummaryReuse(
     effectiveThreadId,
     projectModeId,
-    selectedFile,
-    expandedFile,
-    setSelectedFile,
-    setSummaries,
-    setCheckedFiles,
-  ]);
+    gitStatusSnapshot(currentBranch, dirtyFileCount, linesAdded, linesDeleted),
+  );
+
+  const runRefresh = useCallback(
+    async (reuseRecent: boolean) => {
+      if (!hasGitContext) return;
+      refreshingRef.current = true;
+      const epoch = ++refreshEpochRef.current;
+      appliedContextRef.current = null;
+      const snapshot = statusSnapshotRef.current;
+      const reused = reuseRecent ? summaryCache.take(contextKey, snapshot) : null;
+
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
+      const { signal } = ac;
+
+      setLoading(true);
+      setLoadError(false);
+      setLoadErrorMessage(null);
+
+      // Fire git status refresh in parallel (don't await — it updates its own store).
+      // A reused summary matched the status already in the store.
+      if (!reused) {
+        if (effectiveThreadId) fetchForThread(effectiveThreadId);
+        else if (projectModeId) fetchProjectStatus(projectModeId);
+      }
+
+      const target = effectiveThreadId ?? projectModeId ?? 'unknown';
+      const isStale = () => refreshEpochRef.current !== epoch || signal.aborted;
+
+      const fetchSummary = () =>
+        effectiveThreadId
+          ? gitApi.getDiffSummary(effectiveThreadId, undefined, undefined, signal)
+          : gitApi.projectDiffSummary(projectModeId!, undefined, undefined, signal);
+
+      const fetchFreshDiff = async (filePath: string, staged: boolean) => {
+        setLoadingDiff(filePath);
+        const diffResult = effectiveThreadId
+          ? await gitApi.getFileDiff(effectiveThreadId, filePath, staged, signal)
+          : await gitApi.projectFileDiff(projectModeId!, filePath, staged, signal);
+        if (refreshEpochRef.current === epoch && diffResult.isOk() && !signal.aborted) {
+          setDiffCache((prev) => new Map(prev).set(filePath, diffResult.value.diff));
+        }
+        setLoadingDiff((prev) => (prev === filePath ? null : prev));
+      };
+
+      // Superseded by a newer refresh, or this request was aborted (context
+      // reset / thread switch): no state is written; the cleanup below still
+      // clears `loading` when this is the live epoch.
+      const discardRefresh = () => {
+        // Permanent diagnostic: a discarded refresh is the prime suspect when
+        // the Changes tab shows "No changes" on a dirty tree (result arrived
+        // but was thrown away by the epoch/abort guard). See instrumentation
+        // notes in packages/client/CLAUDE.md.
+        metric('review.refresh_outcome', 1, {
+          attributes: { outcome: signal.aborted ? 'aborted' : 'superseded', threadId: target },
+        });
+        // This refresh's result was thrown away, so `summaries` may still be the
+        // empty array the reset effect left behind. Release the ensure-loaded
+        // latch so its backstop effect re-fires and reloads the *settled*
+        // context — otherwise a summary discarded during a thread switch leaves
+        // the Changes tab stuck on "No changes" even though the tree is dirty.
+        ensureLoadedKeyRef.current = null;
+      };
+
+      const reportLoadError = (error: { message: string }) => {
+        console.error('Failed to load diff summary:', error);
+        metric('review.refresh_outcome', 1, {
+          attributes: { outcome: 'error', error: error.message, threadId: target },
+        });
+        setLoadError(true);
+        setLoadErrorMessage(error.message);
+      };
+
+      const applySummary = async (data: DiffSummaryResponse) => {
+        metric('review.refresh_outcome', 1, {
+          attributes: {
+            outcome: 'applied',
+            files: String(data.files.length),
+            threadId: target,
+            source: reused ? 'reused' : 'fetched',
+          },
+        });
+        appliedContextRef.current = contextKey;
+        if (!reused) summaryCache.put(contextKey, snapshot, data);
+        // Decide which visible files to reload before the state updates, so their
+        // diff requests run in parallel with React batching.
+        const plan = planDiffReload(data.files, selectedFile, expandedFile);
+        setSummaries(data.files);
+        setTruncatedInfo({ total: data.total, truncated: data.truncated });
+        // A refresh means git state may have changed even if the same file paths
+        // are still present. Clear stale per-path diffs before any fresh visible
+        // diff responses can populate the cache again.
+        setDiffCache(new Map());
+        // Start visible diff fetches after publishing the summary, so the file
+        // list does not depend on single-file diff timing.
+        const diffLoads = signal.aborted
+          ? []
+          : plan.loads.map((load) => fetchFreshDiff(load.path, load.staged));
+        setCheckedFiles((prev) => nextCheckedFiles(prev, data.files));
+        if (plan.fileToLoad !== selectedFile) setSelectedFile(plan.fileToLoad);
+        await Promise.all(diffLoads);
+      };
+
+      await withCleanup(
+        async () => {
+          if (reused) return applySummary(reused);
+          const result = await fetchSummary();
+          if (isStale()) return discardRefresh();
+          if (result.isErr()) return reportLoadError(result.error);
+          await applySummary(result.value);
+        },
+        () => {
+          // Only the live refresh owns `loading`. A superseded refresh leaves the
+          // flag to its successor; the live one always clears it — even if its
+          // fetch was aborted — so the Changes tab never gets stuck on the spinner.
+          if (refreshEpochRef.current === epoch) {
+            // The epoch check gives the latest refresh exclusive ownership of loading.
+            // react-doctor-disable-next-line no-loading-flag-reset-outside-finally
+            setLoading(false);
+            refreshingRef.current = false;
+          }
+        },
+      );
+    },
+    [
+      hasGitContext,
+      effectiveThreadId,
+      projectModeId,
+      contextKey,
+      summaryCache,
+      statusSnapshotRef,
+      appliedContextRef,
+      selectedFile,
+      expandedFile,
+      setSelectedFile,
+      setSummaries,
+      setCheckedFiles,
+    ],
+  );
+  const refresh = useCallback(() => runRefresh(false), [runRefresh]);
+  const refreshForContextChange = useCallback(() => runRefresh(true), [runRefresh]);
 
   // Lazy load diff content for a specific file.
   const loadDiffForFile = useCallback(
@@ -463,55 +641,12 @@ export function useDiffData({
   // Load diff when expanded file changes.
   useLoadDiffWhenMissing(expandedFile, diffCache, loadDiffForFile);
 
-  // Fire deferred refresh when the review pane becomes visible. Uses the
-  // needsRefreshRef flag set by the parent's gitContextKey reset effect when
-  // the pane is hidden.
-  const runDeferredRefresh = useStableCallback(() => {
-    if (needsRefreshRef.current) {
-      needsRefreshRef.current = false;
-      refresh();
-    }
-  });
-  useEffect(() => {
-    if (reviewPaneOpen) runDeferredRefresh();
-  }, [reviewPaneOpen, runDeferredRefresh]);
+  useDeferredRefresh(reviewPaneOpen, needsRefreshRef, refresh);
 
-  // Ensure the visible Changes tab loads its summary, once per (context +
-  // git-status snapshot). This single effect covers two cases that used to be
-  // separate (and raced each other):
-  //   1. Initial mount while already open — status may not be hydrated yet
-  //      (snapshot 0:0:0); we still fire one load.
-  //   2. Recovery — git status later reports a dirty worktree while the summary
-  //      is still empty (an earlier refresh was missed/aborted during thread or
-  //      right-pane hydration); the changed snapshot re-fires the load once.
-  // The parent reset effect (use-review-state) is still the primary refresh on
-  // context change; this is the local "if visible and empty, load once" guard.
-  // Keying on the status snapshot caps it at one refresh per snapshot, so a
-  // genuinely empty worktree can't loop.
-  useEffect(() => {
-    // NOTE: `loadError` is intentionally NOT a bail condition. A failed initial
-    // refresh (e.g. the runner was still reconnecting on app entry) must not
-    // permanently block recovery — when fresh git-status info later arrives the
-    // key below changes and we retry. The per-snapshot key still caps retries to
-    // one per status change, so a genuinely failing context can't tight-loop.
-    if (!reviewPaneOpen || !hasGitContext || summaries.length > 0 || loading) {
-      if (!hasGitContext || summaries.length > 0) {
-        ensureLoadedKeyRef.current = null;
-      }
-      return;
-    }
-
-    const key = [
-      effectiveThreadId ?? projectModeId ?? 'unknown',
-      currentBranch ?? 'unknown-branch',
-      dirtyFileCount ?? 0,
-      linesAdded ?? 0,
-      linesDeleted ?? 0,
-    ].join(':');
-    if (ensureLoadedKeyRef.current === key) return;
-    ensureLoadedKeyRef.current = key;
-    refresh();
-  }, [
+  useEnsureSummaryLoaded({
+    ensureLoadedKeyRef,
+    appliedContextRef,
+    contextKey,
     reviewPaneOpen,
     hasGitContext,
     effectiveThreadId,
@@ -520,11 +655,11 @@ export function useDiffData({
     dirtyFileCount,
     linesAdded,
     linesDeleted,
-    summaries.length,
+    summaryCount: summaries.length,
     loading,
     loadError,
     refresh,
-  ]);
+  });
 
   // Auto-refresh diffs when agent modifies files (debounced 2s).
   useAutoRefreshDiff(
@@ -547,6 +682,7 @@ export function useDiffData({
     abortRef,
     needsRefreshRef,
     refresh,
+    refreshForContextChange,
     loadDiffForFile,
     requestFullDiff,
   };

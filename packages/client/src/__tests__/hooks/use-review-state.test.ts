@@ -25,6 +25,7 @@ mock.module('@/hooks/use-diff-data', () => ({
     abortRef: { current: { abort: abortSpy } },
     needsRefreshRef: { current: false },
     refresh: refreshSpy,
+    refreshForContextChange: refreshSpy,
     loadDiffForFile: vi.fn(),
     requestFullDiff: vi.fn(),
   }),

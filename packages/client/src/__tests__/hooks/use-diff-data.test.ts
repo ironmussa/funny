@@ -35,7 +35,9 @@ function useDiffHarness({
   linesAdded,
   linesDeleted,
   currentBranch,
+  threadId = 't1',
 }: {
+  threadId?: string;
   initialSummaries?: FileDiffSummary[];
   initialSelectedFile?: string | null;
   dirtyFileCount?: number;
@@ -49,7 +51,7 @@ function useDiffHarness({
 
   const diffData = useDiffData({
     hasGitContext: true,
-    effectiveThreadId: 't1',
+    effectiveThreadId: threadId,
     projectModeId: null,
     selectedFile,
     expandedFile: null,
@@ -262,6 +264,99 @@ describe('useDiffData', () => {
       expect(result.current.summaries).toEqual([
         { path: 'Dockerfile.dev', status: 'modified', staged: false },
       ]);
+    });
+  });
+
+  test('a refresh that finds a clean tree is not repeated by the ensure-loaded effect', async () => {
+    gitApiMock.getDiffSummary.mockReturnValue(okAsync({ files: [], total: 0, truncated: false }));
+    const { result } = renderHook(() => useDiffHarness({ dirtyFileCount: 0 }));
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(result.current.summaries).toEqual([]);
+    expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(1);
+  });
+
+  describe('switching back to a context seen moments ago', () => {
+    const t1Files = [{ path: 'a.ts', status: 'modified' as const, staged: false }];
+    const t2Files = [{ path: 'b.ts', status: 'modified' as const, staged: false }];
+
+    function summaryFor(threadId: string) {
+      const files = threadId === 't1' ? t1Files : t2Files;
+      return okAsync({ files, total: files.length, truncated: false });
+    }
+
+    interface SwitchProps {
+      threadId: string;
+      dirtyFileCount: number;
+    }
+
+    async function switchTo(
+      hook: {
+        result: { current: ReturnType<typeof useDiffHarness> };
+        rerender: (p: SwitchProps) => void;
+      },
+      props: SwitchProps,
+    ) {
+      hook.rerender(props);
+      await act(async () => {
+        await hook.result.current.refreshForContextChange();
+      });
+    }
+
+    function renderSwitching() {
+      gitApiMock.getDiffSummary.mockImplementation((threadId: string) => summaryFor(threadId));
+      return renderHook(
+        (props: SwitchProps) =>
+          useDiffHarness({ threadId: props.threadId, dirtyFileCount: props.dirtyFileCount }),
+        { initialProps: { threadId: 't1', dirtyFileCount: 1 } },
+      );
+    }
+
+    test('reuses its summary while its git status is unchanged', async () => {
+      const hook = renderSwitching();
+      await act(async () => {
+        await hook.result.current.refreshForContextChange();
+      });
+      await switchTo(hook, { threadId: 't2', dirtyFileCount: 1 });
+      expect(hook.result.current.summaries).toEqual(t2Files);
+      expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(2);
+
+      await switchTo(hook, { threadId: 't1', dirtyFileCount: 1 });
+
+      expect(hook.result.current.summaries).toEqual(t1Files);
+      expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(2);
+    });
+
+    test('asks again when its git status changed meanwhile', async () => {
+      const hook = renderSwitching();
+      await act(async () => {
+        await hook.result.current.refreshForContextChange();
+      });
+      await switchTo(hook, { threadId: 't2', dirtyFileCount: 1 });
+
+      await switchTo(hook, { threadId: 't1', dirtyFileCount: 2 });
+
+      expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(3);
+    });
+
+    test('an explicit refresh always asks', async () => {
+      const hook = renderSwitching();
+      await act(async () => {
+        await hook.result.current.refreshForContextChange();
+      });
+
+      await act(async () => {
+        await hook.result.current.refresh();
+      });
+
+      expect(gitApiMock.getDiffSummary).toHaveBeenCalledTimes(2);
     });
   });
 });

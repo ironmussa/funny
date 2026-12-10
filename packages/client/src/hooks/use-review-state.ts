@@ -185,8 +185,14 @@ function useResetOnContextChange({
   setSelectedAction,
 }: ResetOnContextChangeArgs) {
   const { setSummaries, setSelectedFile, setCheckedFiles, setFileSearch } = selection;
-  const { abortRef, setDiffCache, setLoadError, setLoadErrorMessage, refresh, needsRefreshRef } =
-    diffData;
+  const {
+    abortRef,
+    setDiffCache,
+    setLoadError,
+    setLoadErrorMessage,
+    refreshForContextChange,
+    needsRefreshRef,
+  } = diffData;
 
   // Track the last-seen context + branch so the reset effect can tell a real
   // branch SWITCH (checkout) apart from the initial async hydration of the
@@ -244,7 +250,7 @@ function useResetOnContextChange({
     abortGenerate();
 
     if (sameCheckout) {
-      if (reviewPaneOpen) refresh();
+      if (reviewPaneOpen) refreshForContextChange();
       else needsRefreshRef.current = true;
       return;
     }
@@ -260,7 +266,7 @@ function useResetOnContextChange({
     setSelectedAction('commit');
 
     if (reviewPaneOpen) {
-      refresh();
+      refreshForContextChange();
     } else {
       needsRefreshRef.current = true;
     }

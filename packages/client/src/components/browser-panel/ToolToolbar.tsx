@@ -9,7 +9,7 @@ import {
   Pencil,
   Play,
   ScanEye,
-  Square,
+  SquareDashed,
   Tags,
   Trash2,
 } from 'lucide-react';
@@ -34,7 +34,7 @@ interface ToolEntry {
 const TOOLS: ToolEntry[] = [
   { id: 'browse', label: 'Browse', Icon: MousePointer2 },
   { id: 'pin', label: 'Pin', Icon: MapPin },
-  { id: 'region', label: 'Region', Icon: Square },
+  { id: 'region', label: 'Region', Icon: SquareDashed },
   { id: 'draw', label: 'Draw', Icon: Pencil },
 ];
 

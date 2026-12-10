@@ -1,4 +1,4 @@
-import { MapPin, Pencil, Square, Trash2 } from 'lucide-react';
+import { MapPin, Pencil, SquareDashed, Trash2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -28,7 +28,7 @@ function kindIcon(kind: Annotation['kind']) {
     case 'pin':
       return MapPin;
     case 'region':
-      return Square;
+      return SquareDashed;
     case 'draw':
       return Pencil;
   }

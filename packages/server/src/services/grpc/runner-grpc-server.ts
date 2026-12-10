@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 
 import { runAsync } from '@funny/shared/async';
 import * as grpc from '@grpc/grpc-js';
@@ -294,7 +294,8 @@ type RunnerGrpcObservationStream = 'control' | 'operations' | 'events' | 'tunnel
 function locateProtocol(): string {
   const sourcePath = resolve(import.meta.dir, '..', '..', '..', '..', '..', 'protocol');
   const bundledPath = resolve(import.meta.dir, 'protocol');
-  return import.meta.dir.endsWith('/dist') ? bundledPath : sourcePath;
+  // basename, not endsWith('/dist'): on Windows the directory ends in `\dist`.
+  return basename(import.meta.dir) === 'dist' ? bundledPath : sourcePath;
 }
 
 function loadRunnerService(): grpc.ServiceDefinition {

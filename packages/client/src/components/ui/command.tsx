@@ -151,21 +151,6 @@ function CommandGroup({
     />
   );
 }
-function CommandSeparator({
-  className,
-  ref,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof CommandPrimitive.Separator> & {
-  ref?: React.Ref<React.ComponentRef<typeof CommandPrimitive.Separator>>;
-}) {
-  return (
-    <CommandPrimitive.Separator
-      ref={ref}
-      className={cn('-mx-1 h-px bg-border', className)}
-      {...props}
-    />
-  );
-}
 function CommandItem({
   className,
   textSize = 'default',
@@ -195,6 +180,5 @@ export {
   CommandList,
   CommandEmpty,
   CommandGroup,
-  CommandSeparator,
   CommandItem,
 };

@@ -31,8 +31,6 @@ const baseSettingsItems = [
   { id: 'archived-threads', label: 'Archived Threads', icon: Archive },
 ] as const;
 
-export const settingsItems = baseSettingsItems;
-
 /**
  * Every routable project-settings page id — the base items plus the ones
  * `buildSettingsItems` adds conditionally. Route sync uses this to decide

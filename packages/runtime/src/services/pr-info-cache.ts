@@ -11,7 +11,12 @@
  * value meaning "no PR exists for this branch".
  */
 
-import { lookupPRForBranch, type BranchPRInfo } from '@funny/core/git';
+import {
+  listRepoPRs,
+  lookupPRForBranch,
+  type BranchPRInfo,
+  type RepoPRListing,
+} from '@funny/core/git';
 
 import { log } from '../lib/logger.js';
 import { startSpan } from '../lib/telemetry.js';
@@ -27,6 +32,12 @@ const PR_INFO_TERMINAL_TTL_MS = PR_INFO_STALE_MAX_MS;
 // looked up again for this long: retrying at once only adds load to the process
 // pool that made it time out. Callers get the last known answer meanwhile.
 const PR_FAILURE_BACKOFF_MS = 30_000;
+// From this many branches without an answer in one request, the repository's
+// PRs are read in one listing instead of one `gh pr list --head` per branch. A
+// commit graph of a repository with ~1000 branches started 1043 lookups in one
+// second; the last one waited 205 s in the process pool, holding up every other
+// gh and git call of the runner.
+const BULK_LOOKUP_MIN_BRANCHES = 8;
 
 const prInfoCache = new Map<string, { data: BranchPRInfo | null; ts: number }>();
 const prFetchInflight = new Map<string, Promise<BranchPRInfo | null>>();
@@ -36,6 +47,12 @@ const prFetchInflight = new Map<string, Promise<BranchPRInfo | null>>();
 const detachedLookups = new Set<Promise<BranchPRInfo | null>>();
 // When the last lookup of a branch failed, until a lookup succeeds.
 const failedAt = new Map<string, number>();
+// One repository listing at a time per project path, and when the last one failed.
+const listingInflight = new Map<string, Promise<RepoPRListing>>();
+const listingFailedAt = new Map<string, number>();
+// Bumped by invalidatePRInfo: a listing that started before an invalidation
+// stores nothing, since it may predate the PR that caused it.
+let invalidations = 0;
 
 function prCacheKey(projectPath: string, branch: string): string {
   return `${projectPath}::${branch}`;
@@ -85,6 +102,11 @@ function cachedEntry(projectPath: string, branch: string) {
 
 /** Cache an answer, dropping answers too old to be shown at all. */
 function storePR(key: string, data: BranchPRInfo | null): void {
+  dropExpired();
+  prInfoCache.set(key, { data, ts: Date.now() });
+}
+
+function dropExpired(): void {
   const now = Date.now();
   for (const [other, entry] of prInfoCache) {
     if (now - entry.ts >= PR_INFO_STALE_MAX_MS) prInfoCache.delete(other);
@@ -92,7 +114,6 @@ function storePR(key: string, data: BranchPRInfo | null): void {
   for (const [other, at] of failedAt) {
     if (now - at >= PR_FAILURE_BACKOFF_MS) failedAt.delete(other);
   }
-  prInfoCache.set(key, { data, ts: now });
 }
 
 /** Number of cached answers (for tests and diagnostics). */
@@ -194,11 +215,103 @@ export function schedulePRLookup(opts: {
 }
 
 /**
+ * Fire-and-forget PR lookups for many branches of one project, e.g. every
+ * branch of a commit graph. Below {@link BULK_LOOKUP_MIN_BRANCHES} misses each
+ * branch goes through {@link schedulePRLookup}; above, one listing of the
+ * repository's PRs answers them all. `onUpdate` runs per branch with its answer
+ * (cached answers included), like {@link schedulePRLookup}'s.
+ */
+export function schedulePRLookups(opts: {
+  projectPath: string;
+  branches: Iterable<string>;
+  ghEnv?: Record<string, string>;
+  onUpdate?: (branch: string, pr: BranchPRInfo | null) => void;
+}): void {
+  const { projectPath, ghEnv, onUpdate } = opts;
+  const lookUp = (branch: string) =>
+    schedulePRLookup({
+      projectPath,
+      branch,
+      ghEnv,
+      onUpdate: onUpdate && ((pr) => onUpdate(branch, pr)),
+    });
+  // Cached answers and lookups already in flight go through the per-branch path.
+  const misses: string[] = [];
+  for (const branch of new Set(opts.branches)) {
+    const key = prCacheKey(projectPath, branch);
+    if (getCachedPR(projectPath, branch) !== undefined || prFetchInflight.has(key)) lookUp(branch);
+    else if (!inFailureBackoff(key)) misses.push(branch);
+  }
+  if (misses.length < BULK_LOOKUP_MIN_BRANCHES) {
+    for (const branch of misses) lookUp(branch);
+    return;
+  }
+  const startedAt = invalidations;
+  fetchRepoListing(projectPath, ghEnv, misses.length)?.then(
+    (listing) => {
+      if (invalidations !== startedAt) return;
+      dropExpired();
+      const now = Date.now();
+      for (const branch of misses) {
+        const pr = listing.prFor(branch);
+        // Past the listing's limit a branch may still have an older PR: leave it unknown.
+        if (!pr && !listing.complete) continue;
+        const key = prCacheKey(projectPath, branch);
+        failedAt.delete(key);
+        prInfoCache.set(key, { data: pr, ts: now });
+        onUpdate?.(branch, pr);
+      }
+    },
+    () => {}, // logged once by fetchRepoListing
+  );
+}
+
+/** Start (or join) the listing of a project's PRs; undefined while a failed one backs off. */
+function fetchRepoListing(
+  projectPath: string,
+  ghEnv: Record<string, string> | undefined,
+  branchCount: number,
+): Promise<RepoPRListing> | undefined {
+  const inflight = listingInflight.get(projectPath);
+  if (inflight) return inflight;
+  const failed = listingFailedAt.get(projectPath);
+  if (failed !== undefined && Date.now() - failed < PR_FAILURE_BACKOFF_MS) return undefined;
+  const span = startSpan('github.pr_list_repo', { attributes: { branchCount } });
+  const promise = (async () => {
+    const result = await listRepoPRs(projectPath, ghEnv);
+    if (result.isErr()) {
+      span.end('error', result.error.message);
+      listingFailedAt.set(projectPath, Date.now());
+      log.warn('PR listing failed', {
+        namespace: 'git-service',
+        branchCount,
+        error: result.error.message,
+      });
+      throw new Error(result.error.message);
+    }
+    span.attributes.complete = result.value.complete;
+    span.end('ok');
+    listingFailedAt.delete(projectPath);
+    return result.value;
+  })();
+  listingInflight.set(projectPath, promise);
+  const clear = () => {
+    if (listingInflight.get(projectPath) === promise) listingInflight.delete(projectPath);
+  };
+  promise.then(clear, clear);
+  return promise;
+}
+
+/**
  * Drop cached PR info for a branch in every project, e.g. right after a PR
  * was created for it, so the next status refresh shows it without waiting
  * for the TTL.
  */
 export function invalidatePRInfo(branch: string): void {
+  invalidations++;
+  // Detach listings in flight too: their callers drop the answer (generation
+  // changed), and the next caller starts a fresh listing instead of joining one.
+  listingInflight.clear();
   const suffix = `::${branch}`;
   const keys = new Set([...prInfoCache.keys(), ...prFetchInflight.keys()]);
   for (const key of keys) {
@@ -219,4 +332,6 @@ export function resetPRInfoCacheForTests(): void {
   prFetchInflight.clear();
   detachedLookups.clear();
   failedAt.clear();
+  listingInflight.clear();
+  listingFailedAt.clear();
 }

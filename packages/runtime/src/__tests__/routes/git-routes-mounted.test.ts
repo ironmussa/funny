@@ -169,6 +169,22 @@ mock.module('../../routes/git/helpers.js', () => {
     getLastKnownPR: mocks.getLastKnownPR,
     scheduleBackgroundFetch: vi.fn(),
     schedulePRLookup: mocks.schedulePRLookup,
+    // Per branch, as the real one does below its bulk threshold (pr-info-cache.test.ts covers the listing).
+    schedulePRLookups: (opts: {
+      projectPath: string;
+      branches: Iterable<string>;
+      ghEnv?: Record<string, string>;
+      onUpdate?: (branch: string, pr: unknown) => void;
+    }) => {
+      for (const branch of opts.branches) {
+        mocks.schedulePRLookup({
+          projectPath: opts.projectPath,
+          branch,
+          ghEnv: opts.ghEnv,
+          onUpdate: (pr: unknown) => opts.onUpdate?.(branch, pr),
+        });
+      }
+    },
     emitPRUpdateForThread: mocks.emitPRUpdateForThread,
   };
 });
@@ -1712,6 +1728,9 @@ describe('gitRoutes (mounted)', () => {
         threadId: '',
         data: { projectId: 'p1', changed: ['history'] },
       });
+      // A second change in the same request does not reload the graph again.
+      lookupFor('feat/done').onUpdate(pr(7, 'OPEN'));
+      expect(emit).toHaveBeenCalledTimes(1);
       emit.mockRestore();
     });
 

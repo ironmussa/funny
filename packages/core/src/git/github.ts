@@ -271,13 +271,75 @@ export function lookupPRForBranch(
     if (!parsed.ok) return errAsync(internal(parsed.error));
     const expectedHeadRef = branchHeadRefName(branch);
     const pr = parsed.value.find((candidate) => candidate.headRefName === expectedHeadRef);
-    if (!pr) return okAsync(null);
+    return okAsync(pr ? toBranchPRInfo(pr) : null);
+  });
+}
+
+function toBranchPRInfo(pr: z.infer<typeof GH_PR_LIST_SCHEMA>[number]): BranchPRInfo {
+  return {
+    prNumber: pr.number,
+    prUrl: pr.url,
+    // SAFETY: `gh pr list --json state` reports a PR's state as OPEN, CLOSED
+    // or MERGED, the prState values; the schema only checks it is a string.
+    prState: (pr.state ?? 'OPEN') as BranchPRInfo['prState'],
+  };
+}
+
+/** The repository's PRs read by {@link listRepoPRs}. */
+export interface RepoPRListing {
+  /** The PR {@link lookupPRForBranch} would answer for `branch`, `null` when none is listed. */
+  prFor(branch: string): BranchPRInfo | null;
+  /**
+   * Whether every PR of the repository was listed. When false (the listing hit
+   * its limit), a branch without a listed PR may still have an older one.
+   */
+  complete: boolean;
+}
+
+/**
+ * Every PR of the repository (newest first, up to `limit`) in one `gh pr list`,
+ * instead of one `--head` query per branch. Answers each branch the way
+ * {@link lookupPRForBranch} does: the newest PR whose head is that branch.
+ */
+export function listRepoPRs(
+  cwd: string,
+  env?: Record<string, string>,
+  limit = 1000,
+): ResultAsync<RepoPRListing, DomainError> {
+  return ResultAsync.fromPromise(
+    execute(
+      'gh',
+      [
+        'pr',
+        'list',
+        '--state',
+        'all',
+        '--json',
+        'number,url,state,headRefName',
+        '--limit',
+        String(limit),
+      ],
+      // Pages of 100 through the GraphQL API: far slower than one branch's query.
+      { cwd, timeout: 60_000, reject: false, env },
+    ),
+    (error) => internal(`gh pr list failed: ${String(error)}`),
+  ).andThen((result) => {
+    if (result.exitCode !== 0) {
+      return errAsync(processError('gh pr list failed', result.exitCode, result.stderr));
+    }
+    if (!result.stdout.trim()) return errAsync(internal('gh pr list returned no output'));
+    const parsed = parseStoredJson(GH_PR_LIST_SCHEMA, result.stdout, 'gh pr list');
+    if (!parsed.ok) return errAsync(internal(parsed.error));
+    const byHeadRef = new Map<string, BranchPRInfo>();
+    for (const pr of parsed.value) {
+      // Newest first: the first PR of a head ref is the one a `--head` query finds.
+      if (pr.headRefName && !byHeadRef.has(pr.headRefName)) {
+        byHeadRef.set(pr.headRefName, toBranchPRInfo(pr));
+      }
+    }
     return okAsync({
-      prNumber: pr.number,
-      prUrl: pr.url,
-      // SAFETY: `gh pr list --json state` reports a PR's state as OPEN, CLOSED
-      // or MERGED, the prState values; the schema only checks it is a string.
-      prState: (pr.state ?? 'OPEN') as BranchPRInfo['prState'],
+      prFor: (branch: string) => byHeadRef.get(branchHeadRefName(branch)) ?? null,
+      complete: parsed.value.length < limit,
     });
   });
 }

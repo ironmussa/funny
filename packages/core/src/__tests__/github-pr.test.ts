@@ -7,7 +7,7 @@ mock.module('../git/process.js', () => ({
   ProcessExecutionError: class ProcessExecutionError extends Error {},
 }));
 
-import { getPRForBranch, lookupPRForBranch } from '../git/github.js';
+import { getPRForBranch, listRepoPRs, lookupPRForBranch } from '../git/github.js';
 import { execute } from '../git/process.js';
 
 const mockExecute = mocked(execute);
@@ -157,5 +157,65 @@ describe('lookupPRForBranch', () => {
   test('getPRForBranch keeps reporting failures as no PR', async () => {
     mockExecute.mockResolvedValueOnce({ exitCode: 1, stdout: '', stderr: 'auth required' });
     expect(await getPRForBranch('/repo', 'feature/x')).toBeNull();
+  });
+});
+
+describe('listRepoPRs', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const pr = (number: number, headRefName: string, state = 'OPEN') => ({
+    number,
+    url: `https://github.com/o/r/pull/${number}`,
+    state,
+    headRefName,
+  });
+
+  test('lists every PR state in one call and answers each branch like a --head lookup', async () => {
+    mockExecute.mockResolvedValueOnce({
+      exitCode: 0,
+      // Newest first: the newest PR of a head ref wins, as in lookupPRForBranch.
+      stdout: JSON.stringify([
+        pr(9, 'feat/a', 'OPEN'),
+        pr(4, 'feat/a', 'CLOSED'),
+        pr(3, 'fix/b', 'MERGED'),
+      ]),
+      stderr: '',
+    });
+
+    const result = await listRepoPRs('/repo', undefined, 10);
+
+    expect(mockExecute.mock.calls[0][1]).toEqual([
+      'pr',
+      'list',
+      '--state',
+      'all',
+      '--json',
+      'number,url,state,headRefName',
+      '--limit',
+      '10',
+    ]);
+    const listing = result._unsafeUnwrap();
+    expect(listing.prFor('feat/a')).toEqual({ prNumber: 9, prUrl: pr(9, '').url, prState: 'OPEN' });
+    expect(listing.prFor('owner:fix/b')?.prState).toBe('MERGED');
+    expect(listing.prFor('feat/none')).toBeNull();
+    expect(listing.complete).toBe(true);
+  });
+
+  test('a listing that reaches its limit is not complete', async () => {
+    mockExecute.mockResolvedValueOnce({
+      exitCode: 0,
+      stdout: JSON.stringify([pr(2, 'a'), pr(1, 'b')]),
+      stderr: '',
+    });
+    expect((await listRepoPRs('/repo', undefined, 2))._unsafeUnwrap().complete).toBe(false);
+  });
+
+  test('a failed or empty gh call is an error, not an empty listing', async () => {
+    mockExecute.mockResolvedValueOnce({ exitCode: 1, stdout: '', stderr: 'rate limit' });
+    expect((await listRepoPRs('/repo')).isErr()).toBe(true);
+    mockExecute.mockResolvedValueOnce({ exitCode: 0, stdout: ' ', stderr: '' });
+    expect((await listRepoPRs('/repo')).isErr()).toBe(true);
   });
 });

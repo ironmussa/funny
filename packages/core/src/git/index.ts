@@ -192,6 +192,8 @@ export {
   postPRReview,
   getPRForBranch,
   lookupPRForBranch,
+  listRepoPRs,
+  type RepoPRListing,
   createPullRequest,
   type CreatePullRequestOptions,
   type CreatedPullRequest,

@@ -4,7 +4,7 @@ import { processError } from '@funny/shared/errors';
 import { waitFor } from '@funny/test-kit';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
-const core = (() => ({ lookupPRForBranch: vi.fn() }))();
+const core = (() => ({ lookupPRForBranch: vi.fn(), listRepoPRs: vi.fn() }))();
 mock.module('@funny/core/git', () => core);
 
 import {
@@ -15,6 +15,7 @@ import {
   invalidatePRInfo,
   prInfoCacheSize,
   schedulePRLookup,
+  schedulePRLookups,
 } from '../../services/pr-info-cache.js';
 
 const PR = { prNumber: 7, prUrl: 'https://github.com/o/r/pull/7', prState: 'OPEN' as const };
@@ -30,6 +31,7 @@ describe('pr-info-cache', () => {
   beforeEach(() => {
     resetPRInfoCacheForTests();
     core.lookupPRForBranch.mockReset();
+    core.listRepoPRs.mockReset();
   });
 
   test('repeated status refreshes reuse one gh lookup', async () => {
@@ -185,5 +187,96 @@ describe('pr-info-cache', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('schedulePRLookups', () => {
+  beforeEach(() => {
+    resetPRInfoCacheForTests();
+    core.lookupPRForBranch.mockReset();
+    core.listRepoPRs.mockReset();
+  });
+
+  const branches = (n: number) => Array.from({ length: n }, (_, i) => `b${i}`);
+  /** A listing where only `b0` has a PR. */
+  const listing = (complete = true) => ({
+    prFor: (branch: string) => (branch === 'b0' ? PR : null),
+    complete,
+  });
+
+  test('many uncached branches are answered by one listing, not one gh call each', async () => {
+    core.listRepoPRs.mockReturnValue(okAsync(listing()));
+    const onUpdate = vi.fn();
+
+    schedulePRLookups({ projectPath: '/repo', branches: branches(1000), onUpdate });
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(1000));
+    expect(core.listRepoPRs).toHaveBeenCalledTimes(1);
+    expect(core.lookupPRForBranch).not.toHaveBeenCalled();
+    expect(onUpdate).toHaveBeenCalledWith('b0', PR);
+    expect(getCachedPR('/repo', 'b0')).toEqual(PR);
+    expect(getCachedPR('/repo', 'b1')).toBeNull(); // a complete listing confirms "no PR"
+  });
+
+  test('a few branches keep the per-branch lookup', async () => {
+    core.lookupPRForBranch.mockImplementation(() => okAsync(null));
+    const onUpdate = vi.fn();
+
+    schedulePRLookups({ projectPath: '/repo', branches: branches(3), onUpdate });
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(3));
+    expect(core.lookupPRForBranch).toHaveBeenCalledTimes(3);
+    expect(core.listRepoPRs).not.toHaveBeenCalled();
+  });
+
+  test('concurrent requests for one project share one listing', async () => {
+    core.listRepoPRs.mockReturnValue(okAsync(listing()));
+
+    schedulePRLookups({ projectPath: '/repo', branches: branches(20) });
+    schedulePRLookups({ projectPath: '/repo', branches: branches(20) });
+
+    await waitFor(() => expect(getCachedPR('/repo', 'b19')).toBeNull());
+    expect(core.listRepoPRs).toHaveBeenCalledTimes(1);
+  });
+
+  test('a listing cut at its limit leaves branches without a listed PR unknown', async () => {
+    core.listRepoPRs.mockReturnValue(okAsync(listing(false)));
+    const onUpdate = vi.fn();
+
+    schedulePRLookups({ projectPath: '/repo', branches: branches(10), onUpdate });
+
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith('b0', PR));
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(getCachedPR('/repo', 'b1')).toBeUndefined(); // may have an older PR
+  });
+
+  test('a failed listing is not cached and backs off instead of retrying at once', async () => {
+    core.listRepoPRs.mockReturnValue(errAsync(processError('gh pr list failed', 1, 'rate limit')));
+
+    schedulePRLookups({ projectPath: '/repo', branches: branches(10) });
+    await waitFor(() => expect(core.listRepoPRs).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    schedulePRLookups({ projectPath: '/repo', branches: branches(10) });
+
+    expect(core.listRepoPRs).toHaveBeenCalledTimes(1);
+    expect(core.lookupPRForBranch).not.toHaveBeenCalled();
+    expect(getCachedPR('/repo', 'b0')).toBeUndefined();
+  });
+
+  test('a listing that started before an invalidation stores nothing', async () => {
+    let resolve!: (value: ReturnType<typeof listing>) => void;
+    core.listRepoPRs.mockReturnValue(
+      ResultAsync.fromSafePromise(new Promise<ReturnType<typeof listing>>((r) => (resolve = r))),
+    );
+    const onUpdate = vi.fn();
+
+    schedulePRLookups({ projectPath: '/repo', branches: branches(10), onUpdate });
+    invalidatePRInfo('b0'); // e.g. funny just created a PR for b0
+    resolve(listing());
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(getCachedPR('/repo', 'b0')).toBeUndefined();
   });
 });

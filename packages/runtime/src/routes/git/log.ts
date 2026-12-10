@@ -50,7 +50,12 @@ import {
   withProjectCheckout,
   withThreadCheckout,
 } from './checkout-route.js';
-import { getCachedPR, getLastKnownPR, requireGitWorkingTree, schedulePRLookup } from './helpers.js';
+import {
+  getCachedPR,
+  getLastKnownPR,
+  requireGitWorkingTree,
+  schedulePRLookups,
+} from './helpers.js';
 
 export const logRoutes = new Hono<HonoEnv>();
 
@@ -236,26 +241,49 @@ function graphBranches(entries: GitGraphLogEntry[]): Set<string> {
 }
 
 /**
- * The PR to show for a branch right now. A fresh cache entry is used as is; an
- * expired one is shown while a background lookup revalidates it, and a branch
- * never looked up shows none yet. When that lookup answers differently from
+ * Tells the client to reload the graph at most once for one request's lookups:
+ * a listing answers hundreds of branches in the same tick, and each reload
+ * re-reads every answer from the cache anyway.
+ */
+function graphPRChangeNotifier(audience: GraphPRAudience): () => void {
+  let notified = false;
+  return () => {
+    if (notified) return;
+    notified = true;
+    emitGraphPRChanged(audience);
+  };
+}
+
+/**
+ * The PR to show for each branch right now. A fresh cache entry is used as is;
+ * an expired one is shown while a background lookup revalidates it, and a
+ * branch never looked up shows none yet. When a lookup answers differently from
  * what was served, the client is told to reload the graph.
  */
-function servedPRForBranch(
+function servedPRsForBranches(
   cwd: string,
-  branch: string,
+  branches: Set<string>,
   ghEnv: Record<string, string> | undefined,
   audience: GraphPRAudience,
-): BranchPRInfo | null {
-  const fresh = getCachedPR(cwd, branch);
-  if (fresh !== undefined) return fresh;
-  const served = getLastKnownPR(cwd, branch) ?? null;
-  schedulePRLookup({
+): Map<string, BranchPRInfo | null> {
+  const served = new Map<string, BranchPRInfo | null>();
+  const stale: string[] = [];
+  for (const branch of branches) {
+    const fresh = getCachedPR(cwd, branch);
+    if (fresh !== undefined) {
+      served.set(branch, fresh);
+      continue;
+    }
+    served.set(branch, getLastKnownPR(cwd, branch) ?? null);
+    stale.push(branch);
+  }
+  const notify = graphPRChangeNotifier(audience);
+  schedulePRLookups({
     projectPath: cwd,
-    branch,
+    branches: stale,
     ghEnv,
-    onUpdate: (next) => {
-      if (!samePR(served, next)) emitGraphPRChanged(audience);
+    onUpdate: (branch, next) => {
+      if (!samePR(served.get(branch) ?? null, next)) notify();
     },
   });
   return served;
@@ -294,8 +322,7 @@ async function enrichGraphRefsWithPullRequests(
 
   try {
     const prByBranch = new Map<string, GraphRefPullRequest>();
-    for (const branch of branches) {
-      const pr = servedPRForBranch(cwd, branch, ghEnv, audience);
+    for (const [branch, pr] of servedPRsForBranches(cwd, branches, ghEnv, audience)) {
       if (pr) prByBranch.set(branch, toGraphRefPullRequest(pr));
     }
     span.end('ok');
@@ -405,21 +432,22 @@ async function mergedBranchRefs(
   const [refs, baseBranch] = await Promise.all([listBranchRefs(cwd), getDefaultBranch(cwd)]);
   if (refs.isErr()) return [];
   const served = new Map<string, BranchPRInfo | null | undefined>();
+  const stale: string[] = [];
   for (const { ref } of refs.value) {
     const branch = branchOfFullRef(ref);
     if (branch === null || served.has(branch)) continue;
-    const known = getLastKnownPR(cwd, branch);
-    served.set(branch, known);
-    if (getCachedPR(cwd, branch) !== undefined) continue;
-    schedulePRLookup({
-      projectPath: cwd,
-      branch,
-      ghEnv,
-      onUpdate: (next) => {
-        if (isMergedPR(next) !== isMergedPR(known)) emitGraphPRChanged(audience);
-      },
-    });
+    served.set(branch, getLastKnownPR(cwd, branch));
+    if (getCachedPR(cwd, branch) === undefined) stale.push(branch);
   }
+  const notify = graphPRChangeNotifier(audience);
+  schedulePRLookups({
+    projectPath: cwd,
+    branches: stale,
+    ghEnv,
+    onUpdate: (branch, next) => {
+      if (isMergedPR(next) !== isMergedPR(served.get(branch))) notify();
+    },
+  });
   return refsToHide(
     refs.value,
     (branch) => served.get(branch),

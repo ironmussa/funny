@@ -40,6 +40,7 @@ export function createTestDb() {
       memory_enabled INTEGER NOT NULL DEFAULT 0,
       default_agent_template_id TEXT,
       closed INTEGER NOT NULL DEFAULT 0,
+      worktree_cleanup TEXT,
       created_at TEXT NOT NULL
     )
   `);

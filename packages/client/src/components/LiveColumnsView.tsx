@@ -28,6 +28,7 @@ import {
 import { useGridColumnsInScope } from '@/components/live-columns/use-grid-columns-in-scope';
 import { useGridDragMonitor } from '@/components/live-columns/use-grid-drag-monitor';
 import { useGridNewColumnShortcut } from '@/components/live-columns/use-grid-new-column-shortcut';
+import { useGridOffscreenColumns } from '@/components/live-columns/use-grid-offscreen-columns';
 import { useGridRevealColumn } from '@/components/live-columns/use-grid-reveal-column';
 import { useGridScopeFirstThread } from '@/components/live-columns/use-grid-scope-first-thread';
 import {
@@ -282,6 +283,7 @@ export function LiveColumnsView() {
   useGridScopeFirstThread(visibleColumns.length, threadSearch.onSelect);
 
   const gridContainerRef = useGridRevealColumn(columnIds, gridCells, gridSelectedThreadId);
+  useGridOffscreenColumns(gridContainerRef, visibleColumns.map(({ colId }) => colId).join(','));
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden" data-testid="grid-view">
@@ -306,10 +308,13 @@ export function LiveColumnsView() {
             // (content-visibility) but stays mounted, so its scroll position,
             // composer and terminal state survive. The grid measured ~20k
             // elements with several columns open, most of them off screen.
+            // `auto` alone still renders a viewport past each edge, so a column
+            // more than one column away is hidden (useGridOffscreenColumns).
             <div
               key={colId}
-              className="divide-border flex h-full min-w-[min(650px,100%)] flex-1 flex-col divide-y [contain-intrinsic-size:auto_650px] [content-visibility:auto]"
+              className="divide-border flex h-full min-w-[min(650px,100%)] flex-1 flex-col divide-y [contain-intrinsic-size:auto_650px] [content-visibility:auto] data-[offscreen]:[content-visibility:hidden]"
               data-testid={`grid-col-${c}`}
+              data-grid-column
             >
               {Array.from({ length: gridRows }, (_, r) => {
                 const cellIndex = r * gridCols + c;

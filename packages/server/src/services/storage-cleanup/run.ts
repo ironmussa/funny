@@ -56,17 +56,158 @@ export interface CleanupRunDeps {
   now: () => number;
 }
 
-function emptyResult(): AutoCleanupResult {
-  return { removed: [], kept: [], orphaned: [] };
-}
-
 function parseResult(body: string | null): AutoCleanupResult | null {
   if (!body) return null;
   const parsed = parseStoredJson(autoCleanupResult, body, 'runner cleanup answer');
   return parsed.ok ? parsed.value : null;
 }
 
+type PostResult = Awaited<ReturnType<CleanupRunDeps['post']>>;
+
+/** The runner's answer, or the error to report when it cannot be read. */
+function readAnswer(sent: PostResult): { result: AutoCleanupResult } | { error: string } {
+  if (!sent.ok) return { error: sent.error };
+  const result = parseResult(sent.body);
+  return result ? { result } : { error: 'The runner sent an unreadable answer' };
+}
+
+/** The user's own projects that have a worktree thread. */
+function ownWorktreeProjects(threads: CleanupThreadRow[]): string[] {
+  return [
+    ...new Set(
+      threads.flatMap((t) =>
+        !t.foreign && !t.isScratch && t.projectId && t.worktreePath ? [t.projectId] : [],
+      ),
+    ),
+  ];
+}
+
+function newReport(
+  startedAt: string,
+  trigger: CleanupRunTrigger,
+  plan: CleanupPlan,
+): CleanupReport {
+  return {
+    startedAt,
+    finishedAt: startedAt,
+    trigger,
+    removed: [],
+    kept: plan.skipped.map((skip) => ({
+      kind: 'worktree' as const,
+      projectId: skip.projectId,
+      path: skip.path,
+      threadIds: skip.threadIds,
+      reason: skip.reason,
+    })),
+    orphaned: [],
+    errors: [],
+  };
+}
+
+function projectRequest(
+  projectId: string,
+  manual: boolean,
+  candidates: CleanupPlan['worktrees'],
+): AutoCleanupRequest {
+  return {
+    projectId,
+    listOrphans: manual,
+    candidates: candidates.map((c) => ({
+      threadId: c.threadIds[0] ?? null,
+      worktreePath: c.worktreePath,
+      branch: c.branch,
+      triggers: c.triggers,
+      conditional: c.conditional,
+      keepLocalChanges: c.keepLocalChanges,
+    })),
+  };
+}
+
 export function createCleanupRun(deps: CleanupRunDeps) {
+  /** Asks the project's runner to clean its candidates and records its answer. */
+  async function cleanProject(
+    userId: string,
+    projectId: string,
+    plan: CleanupPlan,
+    manual: boolean,
+    report: CleanupReport,
+  ): Promise<void> {
+    const candidates = plan.worktrees.filter((c) => c.projectId === projectId);
+    const threadsOf = new Map(candidates.map((c) => [c.worktreePath, c.threadIds]));
+    const body = projectRequest(projectId, manual, candidates);
+    const sent = await deps.post(userId, '/api/worktrees/auto-cleanup', { projectId }, body);
+    const answer = readAnswer(sent);
+    if ('error' in answer) {
+      report.errors.push({ projectId, message: answer.error });
+      return;
+    }
+    const { result } = answer;
+    for (const removed of result.removed) {
+      for (const threadId of threadsOf.get(removed.path) ?? []) {
+        await deps.forgetWorktree(threadId, removed.branchDeleted);
+      }
+      report.removed.push({
+        kind: 'worktree',
+        projectId,
+        path: removed.path,
+        threadId: removed.threadId,
+        triggers: removed.triggers,
+      });
+    }
+    for (const kept of result.kept) {
+      report.kept.push({
+        kind: 'worktree',
+        projectId,
+        path: kept.path,
+        threadIds: threadsOf.get(kept.path) ?? (kept.threadId ? [kept.threadId] : []),
+        reason: kept.reason,
+        detail: kept.detail,
+      });
+    }
+    for (const path of result.orphaned) report.orphaned.push({ projectId, path });
+  }
+
+  /** Asks the general runner to clean the scratch candidates and records its answer. */
+  async function cleanScratch(
+    userId: string,
+    plan: CleanupPlan,
+    report: CleanupReport,
+  ): Promise<void> {
+    if (plan.scratch.length === 0) return;
+    const sent = await deps.post(
+      userId,
+      '/api/threads/scratch-cleanup',
+      {},
+      {
+        candidates: plan.scratch,
+      },
+    );
+    const answer = readAnswer(sent);
+    if ('error' in answer) {
+      report.errors.push({ projectId: null, message: answer.error });
+      return;
+    }
+    for (const removed of answer.result.removed) {
+      report.removed.push({
+        kind: 'scratch',
+        projectId: null,
+        path: removed.path,
+        threadId: removed.threadId,
+        triggers: removed.triggers,
+      });
+    }
+    for (const kept of answer.result.kept) {
+      report.kept.push({
+        kind: 'scratch',
+        projectId: null,
+        path: kept.path,
+        threadIds: kept.threadId ? [kept.threadId] : [],
+        reason: kept.reason,
+        detail: kept.detail,
+      });
+    }
+  }
+
   return async function runCleanup(
     userId: string,
     trigger: CleanupRunTrigger,
@@ -75,134 +216,28 @@ export function createCleanupRun(deps: CleanupRunDeps) {
     const manual = trigger === 'manual';
     const policy = await deps.getPolicy(userId);
     const threads = await deps.loadThreads(userId);
-    const ownProjects = [
-      ...new Set(
-        threads
-          .filter((t) => !t.foreign && !t.isScratch && t.projectId && t.worktreePath)
-          .map((t) => t.projectId!),
-      ),
-    ];
+    const ownProjects = ownWorktreeProjects(threads);
     const overrides = await deps.getProjectOverrides(ownProjects);
+    const rulesFor = (projectId: string) =>
+      effectiveProjectRules(policy, overrides.get(projectId), { manual });
     const scratchOn = (policy.enabled || manual) && policy.includeScratch;
     const plan: CleanupPlan = planWorktreeCleanup({
       threads,
-      rulesFor: (projectId) => effectiveProjectRules(policy, overrides.get(projectId), { manual }),
+      rulesFor,
       scratchRules: scratchOn ? policy : null,
       now: deps.now(),
     });
-
-    const report: CleanupReport = {
-      startedAt,
-      finishedAt: startedAt,
-      trigger,
-      removed: [],
-      kept: plan.skipped.map((skip) => ({
-        kind: 'worktree' as const,
-        projectId: skip.projectId,
-        path: skip.path,
-        threadIds: skip.threadIds,
-        reason: skip.reason,
-      })),
-      orphaned: [],
-      errors: [],
-    };
+    const report = newReport(startedAt, trigger, plan);
 
     // A manual run also lists each project's orphan folders (never removed).
     const projects = new Set(plan.worktrees.map((c) => c.projectId));
     if (manual) {
-      for (const projectId of ownProjects) {
-        if (effectiveProjectRules(policy, overrides.get(projectId), { manual })) {
-          projects.add(projectId);
-        }
-      }
+      for (const projectId of ownProjects) if (rulesFor(projectId)) projects.add(projectId);
     }
-
     for (const projectId of projects) {
-      const candidates = plan.worktrees.filter((c) => c.projectId === projectId);
-      const threadsOf = new Map(candidates.map((c) => [c.worktreePath, c.threadIds]));
-      const body: AutoCleanupRequest = {
-        projectId,
-        listOrphans: manual,
-        candidates: candidates.map((c) => ({
-          threadId: c.threadIds[0] ?? null,
-          worktreePath: c.worktreePath,
-          branch: c.branch,
-          triggers: c.triggers,
-          conditional: c.conditional,
-          keepLocalChanges: c.keepLocalChanges,
-        })),
-      };
-      const sent = await deps.post(userId, '/api/worktrees/auto-cleanup', { projectId }, body);
-      const result = sent.ok ? parseResult(sent.body) : null;
-      if (!result) {
-        report.errors.push({
-          projectId,
-          message: sent.ok ? 'The runner sent an unreadable answer' : sent.error,
-        });
-        continue;
-      }
-      for (const removed of result.removed) {
-        for (const threadId of threadsOf.get(removed.path) ?? []) {
-          await deps.forgetWorktree(threadId, removed.branchDeleted);
-        }
-        report.removed.push({
-          kind: 'worktree',
-          projectId,
-          path: removed.path,
-          threadId: removed.threadId,
-          triggers: removed.triggers,
-        });
-      }
-      for (const kept of result.kept) {
-        report.kept.push({
-          kind: 'worktree',
-          projectId,
-          path: kept.path,
-          threadIds: threadsOf.get(kept.path) ?? (kept.threadId ? [kept.threadId] : []),
-          reason: kept.reason,
-          detail: kept.detail,
-        });
-      }
-      for (const path of result.orphaned) report.orphaned.push({ projectId, path });
+      await cleanProject(userId, projectId, plan, manual, report);
     }
-
-    if (plan.scratch.length > 0) {
-      const sent = await deps.post(
-        userId,
-        '/api/threads/scratch-cleanup',
-        {},
-        {
-          candidates: plan.scratch,
-        },
-      );
-      const result = sent.ok ? parseResult(sent.body) : emptyResult();
-      if (!sent.ok || !result) {
-        report.errors.push({
-          projectId: null,
-          message: sent.ok ? 'The runner sent an unreadable answer' : sent.error,
-        });
-      } else {
-        for (const removed of result.removed) {
-          report.removed.push({
-            kind: 'scratch',
-            projectId: null,
-            path: removed.path,
-            threadId: removed.threadId,
-            triggers: removed.triggers,
-          });
-        }
-        for (const kept of result.kept) {
-          report.kept.push({
-            kind: 'scratch',
-            projectId: null,
-            path: kept.path,
-            threadIds: kept.threadId ? [kept.threadId] : [],
-            reason: kept.reason,
-            detail: kept.detail,
-          });
-        }
-      }
-    }
+    await cleanScratch(userId, plan, report);
 
     report.finishedAt = new Date(deps.now()).toISOString();
     await deps.saveReport(userId, report);

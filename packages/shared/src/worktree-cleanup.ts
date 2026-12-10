@@ -242,6 +242,90 @@ function timeTriggers(
   return triggers;
 }
 
+type ScratchRules = Pick<WorktreeCleanupRules, 'inactiveDays' | 'settledDays'>;
+
+/**
+ * Every thread naming a worktree, whatever its project's rules: a worktree
+ * shared with a thread of a project that does not clean up is still shared.
+ */
+function groupByWorktree(threads: CleanupThreadRow[]): Map<string, CleanupThreadRow[]> {
+  const byPath = new Map<string, CleanupThreadRow[]>();
+  for (const thread of threads) {
+    if (!thread.worktreePath || thread.isScratch) continue;
+    const key = normalizePath(thread.worktreePath);
+    const list = byPath.get(key) ?? [];
+    list.push(thread);
+    byPath.set(key, list);
+  }
+  return byPath;
+}
+
+/** Why a worktree's threads keep it whatever the triggers, or null. */
+function groupSkipReason(group: CleanupThreadRow[]): PlanSkipReason | null {
+  if (group.some((t) => ACTIVE_THREAD_STATUSES.has(t.status) || t.hasEnabledSchedule)) {
+    return 'active-session';
+  }
+  if (group.length > 1) return 'shared';
+  if (group.some((t) => t.managed)) return 'managed';
+  return null;
+}
+
+/** The triggers the runner checks on the checkout before it removes. */
+function conditionalTriggers(
+  group: CleanupThreadRow[],
+  first: CleanupThreadRow,
+  rules: WorktreeCleanupRules,
+): CleanupTrigger[] {
+  const conditional: CleanupTrigger[] = [];
+  if (rules.mergedPrs && first.branch) conditional.push('merged-pr');
+  if (rules.settledWithoutCommits && first.branch && group.every(isSettled)) {
+    conditional.push('no-commits');
+  }
+  return conditional;
+}
+
+/** Plans one worktree: a candidate, a skip, or nothing. */
+function planWorktreeGroup(
+  plan: CleanupPlan,
+  group: CleanupThreadRow[],
+  rulesFor: (projectId: string) => WorktreeCleanupRules | null,
+  now: number,
+): void {
+  const owned = group.filter((t) => !t.foreign).filter(hasOwnWorktree);
+  if (owned.length === 0) return;
+  const first = owned[0];
+  const rules = rulesFor(first.projectId);
+  if (!rules) return;
+  const threadIds = group.map((t) => t.id);
+  const reason = groupSkipReason(group);
+  if (reason) {
+    plan.skipped.push({ projectId: first.projectId, path: first.worktreePath, threadIds, reason });
+    return;
+  }
+  const triggers = timeTriggers(group, rules, now);
+  const conditional = conditionalTriggers(group, first, rules);
+  if (triggers.length === 0 && conditional.length === 0) return;
+  plan.worktrees.push({
+    projectId: first.projectId,
+    worktreePath: first.worktreePath,
+    branch: first.branch,
+    threadIds,
+    triggers,
+    conditional,
+    keepLocalChanges: rules.keepLocalChanges,
+  });
+}
+
+/** A scratch thread that may be judged by time: idle, not foreign, no schedule. */
+function isIdleScratch(thread: CleanupThreadRow): boolean {
+  return (
+    !!thread.isScratch &&
+    !thread.foreign &&
+    !ACTIVE_THREAD_STATUSES.has(thread.status) &&
+    !thread.hasEnabledSchedule
+  );
+}
+
 /**
  * Plans one cleanup run. `rulesFor` answers the rules of a project (null: no
  * cleanup there); `scratchRules` those of scratch folders (null: skip them).
@@ -249,78 +333,20 @@ function timeTriggers(
 export function planWorktreeCleanup(input: {
   threads: CleanupThreadRow[];
   rulesFor: (projectId: string) => WorktreeCleanupRules | null;
-  scratchRules: Pick<WorktreeCleanupRules, 'inactiveDays' | 'settledDays'> | null;
+  scratchRules: ScratchRules | null;
   now: number;
 }): CleanupPlan {
   const plan: CleanupPlan = { worktrees: [], scratch: [], skipped: [] };
-
-  // Every thread naming a worktree, whatever its project's rules: a worktree
-  // shared with a thread of a project that does not clean up is still shared.
-  const byPath = new Map<string, CleanupThreadRow[]>();
-  for (const thread of input.threads) {
-    if (!thread.worktreePath || thread.isScratch) continue;
-    const key = normalizePath(thread.worktreePath);
-    const list = byPath.get(key) ?? [];
-    list.push(thread);
-    byPath.set(key, list);
+  for (const group of groupByWorktree(input.threads).values()) {
+    planWorktreeGroup(plan, group, input.rulesFor, input.now);
   }
-
-  for (const group of byPath.values()) {
-    const owned = group.filter((t) => !t.foreign).filter(hasOwnWorktree);
-    if (owned.length === 0) continue;
-    const first = owned[0];
-    const rules = input.rulesFor(first.projectId);
-    if (!rules) continue;
-    const threadIds = group.map((t) => t.id);
-    const skip = (reason: PlanSkipReason) =>
-      plan.skipped.push({
-        projectId: first.projectId,
-        path: first.worktreePath,
-        threadIds,
-        reason,
-      });
-
-    if (group.some((t) => ACTIVE_THREAD_STATUSES.has(t.status) || t.hasEnabledSchedule)) {
-      skip('active-session');
-      continue;
-    }
-    if (group.length > 1) {
-      skip('shared');
-      continue;
-    }
-    if (group.some((t) => t.managed)) {
-      skip('managed');
-      continue;
-    }
-
-    const triggers = timeTriggers(group, rules, input.now);
-    const conditional: CleanupTrigger[] = [];
-    if (rules.mergedPrs && first.branch) conditional.push('merged-pr');
-    if (rules.settledWithoutCommits && first.branch && group.every(isSettled)) {
-      conditional.push('no-commits');
-    }
-    if (triggers.length === 0 && conditional.length === 0) continue;
-    plan.worktrees.push({
-      projectId: first.projectId,
-      worktreePath: first.worktreePath,
-      branch: first.branch,
-      threadIds,
-      triggers,
-      conditional,
-      keepLocalChanges: rules.keepLocalChanges,
-    });
-  }
-
-  if (input.scratchRules) {
-    for (const thread of input.threads) {
-      if (!thread.isScratch || thread.foreign || ACTIVE_THREAD_STATUSES.has(thread.status))
-        continue;
-      if (thread.hasEnabledSchedule) continue;
-      const triggers = timeTriggers([thread], input.scratchRules, input.now);
+  const scratchRules = input.scratchRules;
+  if (scratchRules) {
+    for (const thread of input.threads.filter(isIdleScratch)) {
+      const triggers = timeTriggers([thread], scratchRules, input.now);
       if (triggers.length > 0) plan.scratch.push({ threadId: thread.id, triggers });
     }
   }
-
   return plan;
 }
 

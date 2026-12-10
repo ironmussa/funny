@@ -95,6 +95,70 @@ type Verdict =
 export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
   const deps: AutoCleanupDeps = { ...defaultDeps, ...overrides };
 
+  /** Keeps a worktree with local changes the member wants kept; null lets it go on. */
+  async function localChangesVerdict(candidate: AutoCleanupCandidate): Promise<Verdict | null> {
+    if (!deps.pathExists(candidate.worktreePath)) return null;
+    const changes = await deps.protectedLocalChanges(
+      candidate.worktreePath,
+      candidate.keepLocalChanges,
+    );
+    if (changes.isErr()) return { remove: false, reason: 'failed', detail: changes.error.message };
+    if (changes.value === 0) return null;
+    return {
+      remove: false,
+      reason: 'local-changes',
+      detail: changes.value === 1 ? '1 local change' : `${changes.value} local changes`,
+    };
+  }
+
+  /** Whether the branch merged, by ancestry or, for a squash or rebase merge, by its pull request. */
+  async function isMerged(
+    input: AutoCleanupInput,
+    branch: string,
+    mergedByAncestry: boolean | undefined,
+  ): Promise<boolean> {
+    // A merge commit or fast-forward leaves the tip in the default
+    // branch; a squash or rebase merge only shows on the pull request.
+    if (mergedByAncestry === true) return true;
+    return (await deps.prState(input.projectPath, branch, input.ghEnv)) === 'MERGED';
+  }
+
+  /** The conditional triggers the comparison with the default branch confirms. */
+  async function conditionsHeld(
+    input: AutoCleanupInput,
+    candidate: AutoCleanupCandidate,
+    branch: string,
+    vs: { commitsAhead?: number; mergedByAncestry?: boolean } | null | undefined,
+  ): Promise<CleanupTrigger[]> {
+    const held: CleanupTrigger[] = [];
+    if (candidate.conditional.includes('no-commits') && vs?.commitsAhead === 0) {
+      held.push('no-commits');
+    }
+    if (
+      candidate.conditional.includes('merged-pr') &&
+      (await isMerged(input, branch, vs?.mergedByAncestry))
+    ) {
+      held.push('merged-pr');
+    }
+    return held;
+  }
+
+  /**
+   * The conditional triggers that hold on the checkout (each one deletes the
+   * branch too), or why they could not be checked.
+   */
+  async function heldConditions(
+    input: AutoCleanupInput,
+    candidate: AutoCleanupCandidate,
+    defaultBranch: string | null,
+  ): Promise<{ held: CleanupTrigger[] } | { error: string }> {
+    const branch = candidate.branch;
+    if (!branch || !defaultBranch || candidate.conditional.length === 0) return { held: [] };
+    const compared = await deps.compareBranchWithDefault(input.projectPath, branch, defaultBranch);
+    if (compared.isErr()) return { error: compared.error.message };
+    return { held: await conditionsHeld(input, candidate, branch, compared.value) };
+  }
+
   async function judge(
     input: AutoCleanupInput,
     candidate: AutoCleanupCandidate,
@@ -103,56 +167,20 @@ export function createAutoCleanup(overrides: Partial<AutoCleanupDeps> = {}) {
     if (deps.checkWorktreePathInProject(input.projectPath, candidate.worktreePath)) {
       return { remove: false, reason: 'not-a-worktree' };
     }
-
-    if (deps.pathExists(candidate.worktreePath)) {
-      const changes = await deps.protectedLocalChanges(
-        candidate.worktreePath,
-        candidate.keepLocalChanges,
-      );
-      if (changes.isErr())
-        return { remove: false, reason: 'failed', detail: changes.error.message };
-      if (changes.value > 0) {
-        return {
-          remove: false,
-          reason: 'local-changes',
-          detail: changes.value === 1 ? '1 local change' : `${changes.value} local changes`,
-        };
-      }
-    }
+    const kept = await localChangesVerdict(candidate);
+    if (kept) return kept;
 
     const triggers = [...candidate.triggers];
     // A branch goes only when its work is in the default branch, or when the
     // member asked for it while deleting the thread.
     let deleteBranch = candidate.triggers.includes('thread-deleted') && !!candidate.deleteBranch;
-    const branch = candidate.branch;
-    if (branch && defaultBranch && candidate.conditional.length > 0) {
-      const compared = await deps.compareBranchWithDefault(
-        input.projectPath,
-        branch,
-        defaultBranch,
-      );
-      if (compared.isErr()) {
-        if (triggers.length === 0) {
-          return { remove: false, reason: 'failed', detail: compared.error.message };
-        }
-      } else {
-        const vs = compared.value;
-        if (candidate.conditional.includes('no-commits') && vs?.commitsAhead === 0) {
-          triggers.push('no-commits');
-          deleteBranch = true;
-        }
-        if (candidate.conditional.includes('merged-pr')) {
-          // A merge commit or fast-forward leaves the tip in the default
-          // branch; a squash or rebase merge only shows on the pull request.
-          const merged =
-            vs?.mergedByAncestry === true ||
-            (await deps.prState(input.projectPath, branch, input.ghEnv)) === 'MERGED';
-          if (merged) {
-            triggers.push('merged-pr');
-            deleteBranch = true;
-          }
-        }
-      }
+    const conditions = await heldConditions(input, candidate, defaultBranch);
+    if ('error' in conditions) {
+      if (triggers.length === 0)
+        return { remove: false, reason: 'failed', detail: conditions.error };
+    } else if (conditions.held.length > 0) {
+      triggers.push(...conditions.held);
+      deleteBranch = true;
     }
 
     if (triggers.length === 0) {

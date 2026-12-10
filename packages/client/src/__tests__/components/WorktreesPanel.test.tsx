@@ -175,7 +175,7 @@ describe('Worktrees sidebar', () => {
     expect(screen.getByTestId('worktree-row-feature/test')).not.toHaveAttribute('data-active');
   });
 
-  test("the filter marks the match in a worktree thread's title and branch", async () => {
+  test("the filter marks the match in a worktree thread's title and project chip", async () => {
     seedProjectThreads({
       p2: [
         buildThread({
@@ -196,11 +196,12 @@ describe('Worktrees sidebar', () => {
     const titleMarks = within(item).getAllByText('comment');
     expect(titleMarks.some((el) => el.tagName === 'MARK')).toBe(true);
 
-    fireEvent.change(input, { target: { value: 'test' } });
+    // The row's chip names the project (the branch is in its tooltip).
+    fireEvent.change(input, { target: { value: 'second' } });
     const powerline = within(screen.getByTestId('thread-item-t-wt')).getByTestId(
       'thread-powerline-t-wt',
     );
-    expect(powerline.querySelector('mark')).toHaveTextContent('test');
+    expect(powerline.querySelector('mark')).toHaveTextContent('Second');
   });
 
   test("draws a worktree's thread with the sidebar's own row", async () => {

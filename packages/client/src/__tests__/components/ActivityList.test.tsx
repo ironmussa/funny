@@ -27,7 +27,7 @@ function renderList(
   } = {},
 ) {
   return render(
-    <TooltipProvider>
+    <TooltipProvider delay={0}>
       <ActivityList
         {...restore}
         activities={activities}
@@ -54,7 +54,7 @@ describe('ActivityList', () => {
     expect(screen.getByTestId('activity-panel-load-more')).toBeInTheDocument();
   });
 
-  test('an automatic destructive cleanup shows one icon and its title only; effects are on hover', () => {
+  test('an automatic destructive cleanup shows one icon and its title only; effects are on hover', async () => {
     renderList([
       buildActivity({
         id: 'c1',
@@ -75,7 +75,14 @@ describe('ActivityList', () => {
     expect(row.querySelector('.lucide-triangle-alert, .lucide-alert-triangle')).toBeNull();
     expect(row).not.toHaveTextContent(/Automatic|activity\.automatic/);
     expect(row).not.toHaveTextContent('/wt/feature');
-    const hover = screen.getByTestId('activity-item-title-c1').getAttribute('title') ?? '';
+    const trigger = screen.getByTestId('activity-item-title-c1');
+    fireEvent.pointerEnter(trigger, { pointerType: 'mouse' });
+    fireEvent.mouseEnter(trigger);
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
+    fireEvent.focus(trigger);
+    const hover =
+      (await screen.findByText(/Clean up worktree feature/, { ignore: '[data-testid]' }))
+        .textContent ?? '';
     expect(hover).toContain('Clean up worktree feature');
     expect(hover).toMatch(/(Worktree removed|activity\.effects\.worktree-removed): \/wt\/feature/);
     expect(hover).toMatch(/(Branch deleted|activity\.effects\.branch-deleted): feature/);

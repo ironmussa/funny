@@ -263,7 +263,7 @@ describe('ThreadItem', () => {
     expect(input).toBeInTheDocument();
   });
 
-  test('shows git state as an icon instead of the diff-stats chip', () => {
+  test('shows uncommitted work as the diff line: files · +added -deleted', () => {
     const gitStatus: GitStatusInfo = {
       threadId: 't-1',
       branchKey: 'p-1:feat/x',
@@ -293,7 +293,8 @@ describe('ThreadItem', () => {
     );
 
     expect(screen.getByTestId('thread-git-dirty-t-1')).toHaveTextContent('21');
-    expect(screen.queryByText('+1218')).not.toBeInTheDocument();
+    expect(screen.getByTestId('thread-git-dirty-t-1')).toHaveTextContent('+1218');
+    expect(screen.getByTestId('thread-git-dirty-t-1')).toHaveTextContent('-801');
   });
 
   test('shows no git state icon for a clean tree', () => {

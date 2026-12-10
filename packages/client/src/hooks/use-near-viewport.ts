@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState } from 'react';
 
 /** How far outside the visible area an element already counts as near. */
 const NEAR_MARGIN = '600px';
@@ -9,14 +9,19 @@ const NEAR_MARGIN = '600px';
  * request, a heavy render): a long transcript mounts every card at once, the
  * ones far above the fold included.
  *
+ * The ref is a callback ref, so the element is observed whenever it mounts, not
+ * only on the first render: a progress block first renders a cached finished
+ * run (no element) and the loading element only once its path changes to a new
+ * run, and an effect run once at mount never observed it (a spinner stuck on
+ * "Loading progress…" while on screen).
+ *
  * Where the browser cannot tell (no `IntersectionObserver`), it is true at once.
  */
-export function useNearViewport<T extends HTMLElement>(): [RefObject<T | null>, boolean] {
-  const ref = useRef<T | null>(null);
+export function useNearViewport<T extends HTMLElement>(): [(element: T | null) => void, boolean] {
+  const [element, setElement] = useState<T | null>(null);
   const [near, setNear] = useState(typeof IntersectionObserver === 'undefined');
 
   useEffect(() => {
-    const element = ref.current;
     if (near || !element) return;
     const observer = new IntersectionObserver(
       (entries) => {
@@ -28,7 +33,7 @@ export function useNearViewport<T extends HTMLElement>(): [RefObject<T | null>, 
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [near]);
+  }, [element, near]);
 
-  return [ref, near];
+  return [setElement, near];
 }

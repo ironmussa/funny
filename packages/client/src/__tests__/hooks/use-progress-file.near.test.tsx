@@ -82,4 +82,23 @@ describe('a progress card far from the visible area', () => {
     expect(result.current.kind).toBe('loading');
     expect(api.readFile).not.toHaveBeenCalled();
   });
+
+  // Regression: a second run of the same check first showed the previous run's
+  // cached result (no observed element), then its own loading block. The
+  // observer was only set up at mount, so the block never read its file and
+  // its spinner stayed still on screen.
+  test('observes an element that mounts after the first render', async () => {
+    Object.assign(globalThis, { IntersectionObserver: FakeObserver });
+    function Late({ show }: { show: boolean }) {
+      const [ref, near] = useNearViewport<HTMLDivElement>();
+      return show ? <div ref={ref}>{String(near)}</div> : <span>cached</span>;
+    }
+    const view = render(<Late show={false} />);
+    expect(observers).toHaveLength(0);
+
+    view.rerender(<Late show />);
+    expect(observers).toHaveLength(1);
+    act(() => observers[0].notify([{ isIntersecting: true }]));
+    expect(view.container.textContent).toBe('true');
+  });
 });

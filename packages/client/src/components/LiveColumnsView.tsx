@@ -394,7 +394,6 @@ export function LiveColumnsView() {
                           onLoadExisting={(existingId) => assignThreadToCell(cellIndex, existingId)}
                           initialProjectId={pendingProjectByCell[cellIndex]}
                           onRequestPickProject={() => setPickerTarget({ kind: 'cell', cellIndex })}
-                          gridThreadIds={gridThreadIds}
                           onClose={closeEmptyColumn(gridCells, c, gridCols, gridRows, () =>
                             handleRemoveFromGrid(cellIndex),
                           )}

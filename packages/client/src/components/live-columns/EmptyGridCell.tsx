@@ -3,8 +3,8 @@ import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { SCRATCH_PICK } from '@/components/live-columns/scratch-pick';
-import { ThreadPickerDialog } from '@/components/live-columns/ThreadPickerDialog';
 import { NewThreadInput } from '@/components/thread/NewThreadInput';
+import { ThreadSearchDialog } from '@/components/ThreadSearchDialog';
 import { Button } from '@/components/ui/button';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useProjectStore } from '@/stores/project-store';
@@ -18,8 +18,6 @@ interface Props {
   initialProjectId?: string;
   onConsumePreset?: () => void;
   onRequestPickProject: () => void;
-  /** Thread ids already placed in the grid (for the "in grid" hint). */
-  gridThreadIds?: Set<string>;
   /** Close this empty cell (its column goes when it has nothing else). Absent: not closable. */
   onClose?: () => void;
   /** The send placed its thread under the client-chosen id (openspec `optimistic-thread-create`). */
@@ -39,7 +37,6 @@ export const EmptyGridCell = memo(function EmptyGridCell({
   initialProjectId,
   onConsumePreset,
   onRequestPickProject,
-  gridThreadIds,
   onClose,
   onSeeded,
   onCreateFailed,
@@ -114,10 +111,10 @@ export const EmptyGridCell = memo(function EmptyGridCell({
           <Search className="icon-sm" />
           {t('live.searchThreadButton', 'Search thread')}
         </Button>
-        <ThreadPickerDialog
+        {/* The same popup as Ctrl+Shift+L; the chosen thread loads into this cell. */}
+        <ThreadSearchDialog
           open={threadPickerOpen}
           onOpenChange={setThreadPickerOpen}
-          gridThreadIds={gridThreadIds}
           onSelect={onLoadExisting}
         />
       </div>
@@ -151,11 +148,9 @@ export const EmptyGridCell = memo(function EmptyGridCell({
           {t('live.loadExisting', 'Load existing thread')}
         </Button>
       </div>
-      <ThreadPickerDialog
+      <ThreadSearchDialog
         open={threadPickerOpen}
         onOpenChange={setThreadPickerOpen}
-        projectId={selectedProject}
-        gridThreadIds={gridThreadIds}
         onSelect={onLoadExisting}
       />
     </div>

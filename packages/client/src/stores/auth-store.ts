@@ -12,6 +12,19 @@ import { dropWebPushSubscription } from '@/lib/web-push';
 
 const log = createClientLogger('auth-store');
 
+/** Work that needs the session and must finish before a sign-out clears storage. */
+const beforeSignOut = new Set<() => Promise<void>>();
+
+/**
+ * Run `hook` on every real sign-out, before the session ends and the browser's
+ * storage is cleared (e.g. saving the interface state, `ui-state-sync.ts`).
+ * Registered from the entry module, so this store imports none of its users.
+ */
+export function onBeforeSignOut(hook: () => Promise<void>): () => void {
+  beforeSignOut.add(hook);
+  return () => beforeSignOut.delete(hook);
+}
+
 /**
  * Bumped by every login and logout. A session check that started before one
  * of them is out of date when it resolves: it must not overwrite the identity
@@ -166,6 +179,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     identityGeneration++;
     // Before signing out: the server side of the unsubscribe needs the session.
     if (wasSignedIn) await dropWebPushSubscription().catch(() => {});
+    if (wasSignedIn) {
+      await Promise.all([...beforeSignOut].map((hook) => hook().catch(() => {})));
+    }
     try {
       await authClient.signOut();
     } catch {

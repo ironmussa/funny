@@ -38,9 +38,10 @@ import { resolveClientLogLevel } from './lib/client-logger';
 import { bindDataLayerToSession } from './lib/data-layer-session';
 import './lib/thread-context-source';
 import { otlpEnabled, otlpEndpoint } from './lib/otlp-config';
-import { useAuthStore } from './stores/auth-store';
+import { onBeforeSignOut, useAuthStore } from './stores/auth-store';
 import { useProjectStore } from './stores/project-store';
 import { useSettingsStore } from './stores/settings-store';
+import { finishUiStateSync, startUiStateSync, uiStateReady } from './stores/ui-state-sync';
 import '@fontsource/geist-sans/latin.css';
 import '@fontsource/geist-mono/latin.css';
 import '@fontsource/noto-sans/latin.css';
@@ -72,7 +73,10 @@ if (import.meta.env.DEV && import.meta.env.VITE_WDYR === 'true') {
 // its session request instead of starting it only after authentication.
 let appModulePromise: Promise<{ default: typeof import('./App').App }> | undefined;
 function preloadAppModule() {
-  appModulePromise ??= import('./App').then((m) => ({ default: m.App }));
+  // The App graph reads the synced interface state when it loads.
+  appModulePromise ??= uiStateReady()
+    .then(() => import('./App'))
+    .then((m) => ({ default: m.App }));
   return appModulePromise;
 }
 const App = lazy(preloadAppModule);
@@ -132,6 +136,21 @@ const formToken = getFormToken();
 // behind them on the browser's per-origin connections; the App graph follows
 // at once instead of after AuthGate's first commit.
 if (!isPreviewWindow && !formToken) {
+  // The interface state that follows the user between browsers: applied before
+  // the App module loads (`preloadAppModule`), saved before a sign-out clears
+  // the storage.
+  startUiStateSync({
+    whenAuthenticated: (callback) => {
+      const now = useAuthStore.getState();
+      if (!now.isLoading && now.isAuthenticated) return callback();
+      const unsubscribe = useAuthStore.subscribe((state) => {
+        if (state.isLoading || !state.isAuthenticated) return;
+        unsubscribe();
+        callback();
+      });
+    },
+  });
+  onBeforeSignOut(finishUiStateSync);
   startSessionDataPrefetch();
   if (!mobileQuery.matches) void preloadAppModule();
 }

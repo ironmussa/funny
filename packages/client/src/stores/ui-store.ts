@@ -280,7 +280,7 @@ type SetUIState = StoreApi<UIState>['setState'];
 type GetUIState = StoreApi<UIState>['getState'];
 
 /** Initial UI state, with the persisted panes read from localStorage. */
-function readInitialUIState() {
+export function readInitialUIState() {
   const storedReviewSubTab = readStoredReviewSubTab();
   return {
     openPanels: readOpenPanels(),

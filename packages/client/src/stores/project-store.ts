@@ -309,3 +309,11 @@ function forgetProjectUiState(projectId: string): void {
 
 // Register with the bridge so thread-store can access project state without a direct import
 registerProjectStore(useProjectStore);
+
+/**
+ * Read the expanded projects from storage again, after the state another
+ * browser left was written there (`stores/ui-state-sync.ts`).
+ */
+export function rereadExpandedProjects(): void {
+  useProjectStore.setState({ expandedProjects: loadExpandedProjects() });
+}

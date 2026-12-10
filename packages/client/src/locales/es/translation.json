@@ -327,7 +327,9 @@
       "dismiss": "Descartar resumen",
       "unavailableHint": "Los resúmenes de hilos necesitan un modelo utilitario con una credencial válida.",
       "openUtilityModelSetting": "Configurar el modelo utilitario"
-    }
+    },
+    "parentThread": "Hilo padre",
+    "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre"
   },
   "review": {
     "searchStashes": "Filtrar stashes…",

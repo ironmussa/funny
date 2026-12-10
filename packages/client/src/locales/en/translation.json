@@ -328,7 +328,9 @@
       "dismiss": "Dismiss recap",
       "unavailableHint": "Thread recaps need a utility model with a working credential.",
       "openUtilityModelSetting": "Set up the utility model"
-    }
+    },
+    "parentThread": "Parent thread",
+    "backToParentNamed": "Spawned from “{{title}}”: open the parent thread"
   },
   "review": {
     "searchStashes": "Filter stashes…",

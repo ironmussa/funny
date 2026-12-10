@@ -321,7 +321,9 @@
       "dismiss": "Dispensar resumo",
       "unavailableHint": "Os resumos de threads precisam de um modelo utilitário com uma credencial válida.",
       "openUtilityModelSetting": "Configurar o modelo utilitário"
-    }
+    },
+    "parentThread": "Thread pai",
+    "backToParentNamed": "Criada a partir de “{{title}}”: abrir a thread pai"
   },
   "review": {
     "searchStashes": "Filtrar stashes…",

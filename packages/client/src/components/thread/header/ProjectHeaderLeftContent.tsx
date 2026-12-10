@@ -12,18 +12,58 @@ import {
 } from '@/components/ui/breadcrumb';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjectById } from '@/data/projects/hooks';
 import { useAgentTemplate } from '@/data/templates/hooks';
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { scopedViewPath } from '@/lib/project-scope';
+import { useThreadById } from '@/lib/thread-selectors';
+import { getThreadRoute } from '@/lib/thread-variant';
 import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadId, useThreadProjectId, useThreadSelector } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
+
+/**
+ * The thread that spawned this one (`parentThreadId`): its title, so the child
+ * says who its parent is, and a click opens it.
+ */
+function ParentThreadLink({ threadId }: { threadId: string }) {
+  const { t } = useTranslation();
+  const navigate = useStableNavigate();
+  const parent = useThreadById(threadId);
+  const label = parent?.title || t('thread.parentThread', 'Parent thread');
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          data-testid="header-back-parent"
+          variant="muted"
+          size="sm"
+          onClick={() => {
+            if (parent) navigate(buildPath(getThreadRoute(parent)));
+            else showThreadInGrid(threadId, navigate);
+          }}
+          className="max-w-[200px] min-w-0 shrink"
+        >
+          <ArrowLeft className="icon-base shrink-0" />
+          <span className="truncate" data-testid="header-parent-title">
+            {label}
+          </span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {t('thread.backToParentNamed', {
+          title: label,
+          defaultValue: 'Spawned from “{{title}}”: open the parent thread',
+        })}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 interface ProjectHeaderLeftContentProps {
   leading?: ReactNode;
@@ -132,20 +172,7 @@ export function ProjectHeaderLeftContent({ leading }: ProjectHeaderLeftContentPr
         </Tooltip>
       )}
       {!kanbanContext && activeThreadParentId && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              data-testid="header-back-parent"
-              variant="muted"
-              size="icon-sm"
-              onClick={() => showThreadInGrid(activeThreadParentId, navigate)}
-              className="shrink-0"
-            >
-              <ArrowLeft className="icon-base" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t('thread.backToParent', 'Back to parent thread')}</TooltipContent>
-        </Tooltip>
+        <ParentThreadLink threadId={activeThreadParentId} />
       )}
       <Breadcrumb className="min-w-0">
         <BreadcrumbList>
@@ -253,11 +280,10 @@ function ThreadProjectBreadcrumb() {
     <>
       {activeThreadId && projectName && (
         <>
-          <BreadcrumbItem className="max-w-[120px] sm:max-w-[180px]">
+          {/* The project name is always shown whole: the thread title gives way instead. */}
+          <BreadcrumbItem className="shrink-0" data-testid="header-project-name">
             <FolderIcon aria-hidden="true" className="icon-sm text-muted-foreground shrink-0" />
-            <WithTooltip label={projectName}>
-              <span className="truncate">{projectName}</span>
-            </WithTooltip>
+            <span className="whitespace-nowrap">{projectName}</span>
           </BreadcrumbItem>
           <BreadcrumbSeparator className="shrink-0">/</BreadcrumbSeparator>
         </>

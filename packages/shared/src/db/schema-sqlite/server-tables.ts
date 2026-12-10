@@ -343,3 +343,18 @@ export const runnerEventReceipts = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.runnerId, t.executionId] })],
 );
+
+/**
+ * A user's storage cleanup (openspec `storage-cleanup`): the policy of
+ * Settings → Worktrees → Cleanup, when the next hourly run is due (claimed
+ * with a compare-and-set so one server process runs it), and the last run's report.
+ */
+export const worktreeCleanupSettings = sqliteTable('worktree_cleanup_settings', {
+  userId: text('user_id').primaryKey(),
+  /** JSON `WorktreeCleanupPolicy`. */
+  policy: text('policy').notNull(),
+  nextRunAt: text('next_run_at'),
+  /** JSON `CleanupReport` of the last run. */
+  lastReport: text('last_report'),
+  updatedAt: text('updated_at').notNull(),
+});

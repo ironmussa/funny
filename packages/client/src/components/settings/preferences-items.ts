@@ -3,6 +3,7 @@ import {
   Boxes,
   Building2,
   Cpu,
+  GitBranch,
   KeyRound,
   Mail,
   Mic,
@@ -33,6 +34,7 @@ export type GeneralPage =
   | 'team-members'
   | 'runners'
   | 'sandboxes'
+  | 'worktrees'
   | 'system'
   | 'extensions'
   | 'providers'
@@ -60,6 +62,7 @@ export const PREFERENCES_NAV_ITEMS: Array<{
   { id: 'team-members', label: 'Team Members', icon: UsersRound },
   { id: 'runners', label: 'settings.runners', icon: Server },
   { id: 'sandboxes', label: 'settings.sandboxes', icon: Boxes },
+  { id: 'worktrees', label: 'settings.worktrees', icon: GitBranch },
   { id: 'agent-templates', label: 'settings.agentTemplates', icon: Bot },
   { id: 'extensions', label: 'Extensions', icon: Puzzle },
   { id: 'system', label: 'settings.system', icon: Cpu },

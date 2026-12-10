@@ -78,6 +78,8 @@ const MIGRATED_GROUPS: Array<{
   { path: '/thread-messages' },
   // Never had a REST path (form-artifacts). A respondent's `/public/forms` is not this group.
   { path: '/artifacts' },
+  // Never had a REST path (storage-cleanup).
+  { path: '/storage-cleanup' },
   // `projects` (and the project runner settings under it) has no entry: its
   // server-answered routes moved, but creation and the runner's routes
   // (`/projects/:id/branches`, `/hooks`, `/config`, …) share the same paths and

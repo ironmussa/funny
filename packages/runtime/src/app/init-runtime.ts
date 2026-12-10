@@ -171,6 +171,9 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   // one re-reads it every second.
   const { startOrphanRunSweeper } = await import('../services/checks/orphan-sweeper.js');
   startOrphanRunSweeper();
+  // Machine-wide retention of agents' captures (storage-cleanup).
+  const { startCaptureRetention } = await import('../services/capture-retention.js');
+  startCaptureRetention();
 
   autoResumeStaleThreads().catch((err) => {
     log.error('Failed to auto-resume stale threads', {

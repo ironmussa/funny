@@ -30,6 +30,7 @@ import { createProjectsPort } from './ports/projects.js';
 import { runnersPort } from './ports/runners.js';
 import { secretRequestsPort } from './ports/secret-requests.js';
 import { settingsPort } from './ports/settings.js';
+import { storageCleanupPort } from './ports/storage-cleanup.js';
 import { threadAccessPort } from './ports/thread-access.js';
 import { threadMessagesPort } from './ports/thread-messages.js';
 import { createThreadsPort } from './ports/threads.js';
@@ -69,6 +70,7 @@ function serverPorts(c: Context<ServerEnv>): ApiPorts {
     factory: factoryPort,
     projectSecrets: projectSecretsPort,
     secretRequests: secretRequestsPort,
+    storageCleanup: storageCleanupPort,
     threadAccess: threadAccessPort,
     authz: authzPort,
   };

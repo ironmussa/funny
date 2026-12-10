@@ -18,6 +18,7 @@ import { SystemSettings } from '@/components/settings/SystemSettings';
 import { TeamMembers } from '@/components/settings/TeamMembers';
 import { useSettingFocusScroll } from '@/components/settings/use-settings-filter';
 import { UserManagement } from '@/components/settings/UserManagement';
+import { WorktreeCleanupSettings } from '@/components/settings/WorktreeCleanupSettings';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -51,6 +52,7 @@ const STANDALONE_PAGES: Partial<Record<GeneralPage, ComponentType>> = {
   'team-members': TeamMembers,
   runners: RunnersSettings,
   sandboxes: SandboxesSettings,
+  worktrees: WorktreeCleanupSettings,
   'agent-profiles': AgentExecutionProfilesSettings,
   'agent-templates': AgentTemplateSettings,
   extensions: ExtensionsSettings,

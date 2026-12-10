@@ -16,6 +16,7 @@ import { ProjectPathSetting } from '@/components/general-settings-project/Projec
 import { ProjectRedirectChecksSetting } from '@/components/general-settings-project/ProjectRedirectChecksSetting';
 import { ProjectSandboxSetting } from '@/components/general-settings-project/ProjectSandboxSetting';
 import { ProjectThreadModeSetting } from '@/components/general-settings-project/ProjectThreadModeSetting';
+import { ProjectWorktreeCleanupSetting } from '@/components/general-settings-project/ProjectWorktreeCleanupSetting';
 import {
   SegmentedControl,
   ProjectSettingRow,
@@ -131,6 +132,7 @@ export function GeneralSettings() {
             <ProjectRedirectChecksSetting project={selectedProject} onSave={saveProject} />
             <ProjectDefaultModelSetting project={selectedProject} onSave={saveProject} />
             <ProjectThreadModeSetting projectId={selectedProject.id} />
+            <ProjectWorktreeCleanupSetting projectId={selectedProject.id} />
             <ProjectSettingRow
               settingId="project-general.permission-mode"
               title={t('settings.projectDefaultPermission', 'Default Permission Mode')}

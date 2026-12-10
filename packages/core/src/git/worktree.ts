@@ -909,30 +909,45 @@ export async function getLastGitActivity(worktreePath: string): Promise<number |
  * Preview a worktree creation without actually creating it.
  * Returns the sanitized directory name, branch name, path, and whether it already exists.
  */
-/** Remove the folders of a worktree base that git no longer registers. */
-async function pruneUnregisteredDirs(
-  base: string,
-  registeredPaths: Set<string>,
-): Promise<string[]> {
-  const pruned: string[] = [];
+/** The folders of a worktree base that git no longer registers. */
+async function unregisteredDirs(base: string, registeredPaths: Set<string>): Promise<string[]> {
   try {
     const { readdir } = await import('fs/promises');
     const entries = await readdir(base, { withFileTypes: true });
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const dirPath = normalize(resolve(base, entry.name));
-      if (registeredPaths.has(dirPath)) continue;
-      try {
-        await rm(dirPath, { recursive: true, force: true });
-        pruned.push(dirPath);
-      } catch {
-        // Best-effort cleanup
-      }
-    }
+    return entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => normalize(resolve(base, entry.name)))
+      .filter((dirPath) => !registeredPaths.has(dirPath));
   } catch {
-    // Base directory unreadable — nothing to prune
+    // Base directory unreadable — nothing orphaned to report
+    return [];
   }
-  return pruned;
+}
+
+/**
+ * The folders of the project's worktree bases that git does not register, or
+ * `[]` when the registered list cannot be read (every folder would look
+ * orphaned otherwise, live worktrees included).
+ */
+async function orphanWorktreeDirs(projectPath: string): Promise<string[]> {
+  const bases = getWorktreeBasePaths(projectPath).filter((base) => existsSync(base));
+  if (bases.length === 0) return [];
+  const listResult = await readWorktreeEntries(projectPath);
+  if (listResult.isErr()) return [];
+  const registeredPaths = new Set<string>(listResult.value.map((w) => normalize(w.path)));
+  const orphans: string[] = [];
+  for (const base of bases) orphans.push(...(await unregisteredDirs(base, registeredPaths)));
+  return orphans;
+}
+
+/**
+ * Lists, without removing, the folders of the project's worktree bases that
+ * git does not register (storage cleanup reports them, never deletes them).
+ */
+export function listOrphanWorktrees(projectPath: string): ResultAsync<string[], DomainError> {
+  return ResultAsync.fromPromise(orphanWorktreeDirs(projectPath), (error) =>
+    internal(String(error)),
+  );
 }
 
 /**
@@ -946,20 +961,15 @@ export function pruneOrphanWorktrees(projectPath: string): ResultAsync<string[],
     (async () => {
       // Run git worktree prune to clean stale entries
       await gitWrite(['worktree', 'prune'], { cwd: projectPath, reject: false });
-
-      const bases = getWorktreeBasePaths(projectPath).filter((base) => existsSync(base));
-      if (bases.length === 0) return [];
-
-      // List registered worktrees
-      const listResult = await readWorktreeEntries(projectPath);
-      // Without the registered list every directory would look orphaned and
-      // be deleted, including live worktrees: skip the cleanup instead.
-      if (listResult.isErr()) return [];
-      const registeredPaths = new Set<string>(listResult.value.map((w) => normalize(w.path)));
-
       const pruned: string[] = [];
-      for (const base of bases)
-        pruned.push(...(await pruneUnregisteredDirs(base, registeredPaths)));
+      for (const dirPath of await orphanWorktreeDirs(projectPath)) {
+        try {
+          await rm(dirPath, { recursive: true, force: true });
+          pruned.push(dirPath);
+        } catch {
+          // Best-effort cleanup
+        }
+      }
       return pruned;
     })(),
     (error) => internal(String(error)),

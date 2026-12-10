@@ -72,29 +72,89 @@ function GridScopeEmpty({ visibleColumnCount }: { visibleColumnCount: number }) 
   );
 }
 
-export function LiveColumnsView() {
-  useMinuteTick();
-  const projects = useProjects();
-  const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
-  // Stable per-column IDs so removing or inserting a column doesn't shift React
-  // keys of surviving columns (which would unmount/remount their ThreadColumns
-  // and evict/refetch thread payloads).
-  const [columnIds, setColumnIds] = useState<string[]>(() => {
-    const saved = localStorage.getItem(GRID_COLS_KEY);
-    const initialCols = saved ? Math.max(Number(saved) || 1, 1) : 2;
-    return createColumnIds(initialCols, allocColumnId);
-  });
-  const gridCols = columnIds.length;
+/** `cells` with `threadId` in `cellIndex` only (moved there if it sat elsewhere). */
+function placeThreadInCell(
+  cells: GridCellAssignments,
+  cellIndex: number,
+  threadId: string,
+): GridCellAssignments {
+  const updated = Object.fromEntries(Object.entries(cells).filter(([, id]) => id !== threadId));
+  updated[String(cellIndex)] = threadId;
+  return updated;
+}
+
+/** A cell's key: its thread's, so the thread keeps its column when cells move. */
+function gridCellKey(threadId: string | undefined, row: number): string {
+  return threadId ? `col-${threadId}` : `empty-${row}`;
+}
+
+/** `remove` when column `col` holds no thread and is not the grid's only column. */
+function closeEmptyColumn(
+  cells: GridCellAssignments,
+  col: number,
+  cols: number,
+  rows: number,
+  remove: () => void,
+): (() => void) | undefined {
+  return cols > 1 && isColumnEmpty(cells, col, cols, rows) ? remove : undefined;
+}
+
+/** The column count the grid was left with (2 by default). */
+function savedGridCols(): number {
+  const saved = localStorage.getItem(GRID_COLS_KEY);
+  return saved ? Math.max(Number(saved) || 1, 1) : 2;
+}
+
+/** The row count the grid was left with (2 by default, at most `MAX_GRID_ROWS`). */
+function savedGridRows(): number {
+  const saved = localStorage.getItem(GRID_ROWS_KEY);
+  return saved ? Math.min(Math.max(Number(saved), 1), MAX_GRID_ROWS) : 2;
+}
+
+/**
+ * The grid's columns and rows, starting from the size it was left with. Each
+ * column has a stable id, so removing or inserting a column doesn't shift the
+ * React keys of the surviving ones (which would unmount/remount their
+ * ThreadColumns and evict/refetch thread payloads).
+ */
+function useGridSize() {
+  const [columnIds, setColumnIds] = useState<string[]>(() =>
+    createColumnIds(savedGridCols(), allocColumnId),
+  );
   const setGridCols = useCallback((nextCols: number) => {
     setColumnIds((prev) => resizeColumnIds(prev, nextCols, allocColumnId));
   }, []);
   const insertColumnAt = useCallback((insertIndex: number) => {
     setColumnIds((prev) => insertColumnId(prev, insertIndex, allocColumnId()));
   }, []);
-  const [gridRows, setGridRows] = useState(() => {
-    const saved = localStorage.getItem(GRID_ROWS_KEY);
-    return saved ? Math.min(Math.max(Number(saved), 1), MAX_GRID_ROWS) : 2;
-  });
+  const removeColumnAt = useCallback((col: number) => {
+    setColumnIds((prev) => removeColumnId(prev, col));
+  }, []);
+  const [gridRows, setGridRows] = useState(savedGridRows);
+  return {
+    columnIds,
+    gridCols: columnIds.length,
+    setGridCols,
+    insertColumnAt,
+    removeColumnAt,
+    gridRows,
+    setGridRows,
+  };
+}
+
+export function LiveColumnsView() {
+  useMinuteTick();
+  const projects = useProjects();
+  const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
+  const {
+    columnIds,
+    gridCols,
+    setGridCols,
+    insertColumnAt,
+    removeColumnAt,
+    gridRows,
+    setGridRows,
+  } = useGridSize();
 
   // Load threads once for any project that hasn't been loaded yet (no polling —
   // WS events keep the store in sync after the initial load).
@@ -163,14 +223,7 @@ export function LiveColumnsView() {
 
   const assignThreadToCell = useCallback(
     (cellIndex: number, threadId: string) => {
-      setGridCells((prev) => {
-        const updated = { ...prev };
-        for (const [key, val] of Object.entries(updated)) {
-          if (val === threadId) delete updated[key];
-        }
-        updated[String(cellIndex)] = threadId;
-        return updated;
-      });
+      setGridCells((prev) => placeThreadInCell(prev, cellIndex, threadId));
       // Focus the freshly placed thread (created or loaded) so its header
       // action icons surface — auto-select otherwise only fires on the
       // empty→non-empty transition, leaving new threads in a populated grid
@@ -208,11 +261,11 @@ export function LiveColumnsView() {
 
       const newCols = gridCols - 1;
       setGridCells(withoutColumn(updated, col, gridCols));
-      setColumnIds((prev) => removeColumnId(prev, col));
+      removeColumnAt(col);
       setPendingProjectByCell((prevPending) => withoutColumn(prevPending, col, gridCols));
       localStorage.setItem(GRID_COLS_KEY, String(newCols));
     },
-    [gridCells, gridCols, gridRows],
+    [gridCells, gridCols, gridRows, removeColumnAt],
   );
   useGridThreadRemoverRegistration(gridCells, handleRemoveFromGrid);
 
@@ -320,10 +373,7 @@ export function LiveColumnsView() {
                 const cellIndex = r * gridCols + c;
                 const threadId = gridCells[String(cellIndex)];
                 return (
-                  <GridCellDropTarget
-                    key={threadId ? `col-${threadId}` : `empty-${r}`}
-                    cellIndex={cellIndex}
-                  >
+                  <GridCellDropTarget key={gridCellKey(threadId, r)} cellIndex={cellIndex}>
                     {threadId ? (
                       <ThreadColumn
                         threadId={threadId}
@@ -345,11 +395,9 @@ export function LiveColumnsView() {
                           initialProjectId={pendingProjectByCell[cellIndex]}
                           onRequestPickProject={() => setPickerTarget({ kind: 'cell', cellIndex })}
                           gridThreadIds={gridThreadIds}
-                          onClose={
-                            gridCols > 1 && isColumnEmpty(gridCells, c, gridCols, gridRows)
-                              ? () => handleRemoveFromGrid(cellIndex)
-                              : undefined
-                          }
+                          onClose={closeEmptyColumn(gridCells, c, gridCols, gridRows, () =>
+                            handleRemoveFromGrid(cellIndex),
+                          )}
                         />
                       </ThreadProvider>
                     )}

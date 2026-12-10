@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { PreviewModeToggle } from '@/components/PreviewModeToggle';
 import { MessageContent } from '@/components/thread/MessageContent';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAsyncHighlight } from '@/hooks/use-async-highlight';
 import { extToHljsLang } from '@/hooks/use-highlight';
 import { useResettableState } from '@/hooks/use-resettable-state';
@@ -15,12 +14,10 @@ import { markdownFileBasePath } from '@/lib/markdown-file-links';
 import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings-store';
 
+import { EditFilePathLink } from './EditFileCardParts';
 import { FileCopyButton } from './FileCopyButton';
 import { ToolContentArea } from './MobileContentPreview';
 import {
-  toEditorUri,
-  openFileInEditor,
-  getEditorLabel,
   getFileExtension,
   getFileName,
   useCurrentProjectPath,
@@ -35,6 +32,8 @@ import {
  */
 export const WRITE_FILE_PREVIEW_LINES = 40;
 
+const noop = () => {};
+
 /** What a Write card shows of a file: its first lines, and how many it left out. */
 export interface WriteFilePreview {
   text: string;
@@ -46,6 +45,77 @@ export function writeFilePreview(content: string, maxLines: number): WriteFilePr
   const lines = content.split('\n');
   if (lines.length <= maxLines) return { text: content, hiddenLines: 0 };
   return { text: lines.slice(0, maxLines).join('\n'), hiddenLines: lines.length - maxLines };
+}
+
+/** The fields of a Write tool call the card reads. */
+function writeFileFields(parsed: JsonObject) {
+  // SAFETY: the Write tool declares file_path and content as strings in its input schema.
+  const filePath = parsed.file_path as string | undefined;
+  // SAFETY: see file_path above; content is a string in the Write input schema.
+  const content = parsed.content as string | undefined;
+  if (!filePath) return { filePath, content, ext: '', fileName: 'unknown', isMarkdown: false };
+  return {
+    filePath,
+    content,
+    ext: getFileExtension(filePath).toLowerCase(),
+    fileName: getFileName(filePath),
+    isMarkdown: isMarkdownFile(filePath),
+  };
+}
+
+/** The part of the file the card shows, until the user asks for all of it. */
+function useWriteFilePreview(content: string | undefined) {
+  const [showsAll, setShowsAll] = useResettableState(false, [content]);
+  const preview = useMemo(
+    () => (content == null ? null : writeFilePreview(content, WRITE_FILE_PREVIEW_LINES)),
+    [content],
+  );
+  const hiddenLines = showsAll || !preview ? 0 : preview.hiddenLines;
+  return {
+    hiddenLines,
+    shownContent: hiddenLines > 0 && preview ? preview.text : content,
+    showAll: () => setShowsAll(true),
+  };
+}
+
+/** The file's text: rendered Markdown, highlighted code, or plain text while it highlights. */
+function WriteFileText({
+  content,
+  shownContent,
+  filePath,
+  markdown,
+  highlighted,
+  hljsLang,
+}: {
+  content: string;
+  shownContent: string | undefined;
+  filePath: string | undefined;
+  markdown: boolean;
+  highlighted: string | null | undefined;
+  hljsLang: string;
+}) {
+  if (markdown) {
+    return (
+      <div className="px-3 py-2">
+        <MessageContent content={content} basePath={markdownFileBasePath(filePath)} />
+      </div>
+    );
+  }
+  if (highlighted) {
+    return (
+      <pre className="code-viewer text-foreground/80 px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
+        <code
+          className={`hljs language-${hljsLang}`}
+          dangerouslySetInnerHTML={{ __html: highlighted }}
+        />
+      </pre>
+    );
+  }
+  return (
+    <pre className="text-foreground/80 px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
+      {shownContent}
+    </pre>
+  );
 }
 
 export function WriteFileCard({
@@ -60,30 +130,18 @@ export function WriteFileCard({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(true);
   const defaultEditor = useSettingsStore((s) => s.defaultEditor);
-  // SAFETY: the Write tool declares file_path and content as strings in its input schema.
-  const filePath = parsed.file_path as string | undefined;
+  const { filePath, content, ext, fileName, isMarkdown } = writeFileFields(parsed);
   const projectPath = useCurrentProjectPath();
   const displayPath = filePath ? makeRelativePath(filePath, projectPath) : undefined;
-  // SAFETY: see file_path above; content is a string in the Write input schema.
-  const content = parsed.content as string | undefined;
-  const ext = filePath ? getFileExtension(filePath).toLowerCase() : '';
-  const fileName = filePath ? getFileName(filePath) : 'unknown';
-  const isMarkdown = filePath ? isMarkdownFile(filePath) : false;
   const [renderMarkdown, setRenderMarkdown] = useResettableState(isMarkdown, [
     filePath,
     isMarkdown,
   ]);
-
-  const [showAll, setShowAll] = useResettableState(false, [content]);
-  const preview = useMemo(
-    () => (content == null ? null : writeFilePreview(content, WRITE_FILE_PREVIEW_LINES)),
-    [content],
-  );
-  const hiddenLines = showAll || !preview ? 0 : preview.hiddenLines;
-  const shownContent = hiddenLines > 0 ? preview!.text : content;
+  const { hiddenLines, shownContent, showAll } = useWriteFilePreview(content);
 
   const hljsLang = ext ? extToHljsLang(ext) : 'plaintext';
   const highlighted = useAsyncHighlight(shownContent, hljsLang);
+  const showsMarkdown = isMarkdown && renderMarkdown;
 
   return (
     <div
@@ -107,38 +165,15 @@ export function WriteFileCard({
             </span>
           )}
         </button>
-        {filePath &&
-          (() => {
-            const editorUri = toEditorUri(filePath, defaultEditor);
-            const editorTitle = t('tools.openInEditor', {
-              editor: getEditorLabel(defaultEditor),
-              path: filePath,
-            });
-            return (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  {editorUri ? (
-                    <a
-                      href={editorUri}
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-muted-foreground hover:text-primary min-w-0 flex-1 truncate font-mono text-xs hover:underline"
-                    >
-                      {displayPath}
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => openFileInEditor(filePath, defaultEditor)}
-                      className="text-muted-foreground hover:text-primary min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-xs hover:underline"
-                    >
-                      {displayPath}
-                    </button>
-                  )}
-                </TooltipTrigger>
-                <TooltipContent>{editorTitle}</TooltipContent>
-              </Tooltip>
-            );
-          })()}
+        {filePath && (
+          <EditFilePathLink
+            filePath={filePath}
+            displayPath={displayPath}
+            hasDiff={false}
+            defaultEditor={defaultEditor}
+            onExpand={noop}
+          />
+        )}
         {displayTime && (
           <span className="text-muted-foreground text-2xs ml-auto shrink-0 tabular-nums">
             {displayTime}
@@ -168,28 +203,20 @@ export function WriteFileCard({
             </div>
           </div>
           <div>
-            {isMarkdown && renderMarkdown ? (
-              <div className="px-3 py-2">
-                <MessageContent content={content} basePath={markdownFileBasePath(filePath)} />
-              </div>
-            ) : highlighted ? (
-              <pre className="code-viewer text-foreground/80 px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
-                <code
-                  className={`hljs language-${hljsLang}`}
-                  dangerouslySetInnerHTML={{ __html: highlighted }}
-                />
-              </pre>
-            ) : (
-              <pre className="text-foreground/80 px-3 py-2 font-mono text-sm leading-relaxed break-all whitespace-pre-wrap">
-                {shownContent}
-              </pre>
-            )}
-            {hiddenLines > 0 && !(isMarkdown && renderMarkdown) && (
+            <WriteFileText
+              content={content}
+              shownContent={shownContent}
+              filePath={filePath}
+              markdown={showsMarkdown}
+              highlighted={highlighted}
+              hljsLang={hljsLang}
+            />
+            {hiddenLines > 0 && !showsMarkdown && (
               <div className="px-3 pb-2">
                 <Button
                   variant="outline"
                   size="2xs"
-                  onClick={() => setShowAll(true)}
+                  onClick={showAll}
                   data-testid="write-file-show-all"
                 >
                   {t('tools.showAllLines', { count: hiddenLines })}

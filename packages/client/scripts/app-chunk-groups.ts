@@ -79,6 +79,43 @@ function isLazySharedCandidate(graph: ModuleGraph, id: string): boolean {
   return (info.code?.length ?? Infinity) <= LAZY_SHARED_MAX_CODE;
 }
 
+/** The lazy modules each page may load, small and shared enough to group. */
+function lazySharedCandidates(
+  graph: ModuleGraph,
+  pages: Page[],
+  taken: (id: string) => boolean,
+): Map<string, Page[]> {
+  const lazy = new Map<string, Page[]>();
+  for (const id of graph.getModuleIds()) {
+    if (taken(id) || !isLazySharedCandidate(graph, id)) continue;
+    const ps = pages.filter((p) => p.reach.has(id));
+    if (ps.length > 0) lazy.set(id, ps);
+  }
+  return lazy;
+}
+
+/**
+ * Every import of a member must be loaded on each page that may load the
+ * member, or be a member itself. Drop members until none breaks that.
+ */
+function dropUnloadableMembers(
+  graph: ModuleGraph,
+  boot: Set<string>,
+  lazy: Map<string, Page[]>,
+): void {
+  const loadable = (dep: string, ps: Page[]) =>
+    boot.has(dep) || lazy.has(dep) || ps.every((p) => p.loaded.has(dep));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [id, ps] of lazy) {
+      const deps = graph.getModuleInfo(id)?.importedIds ?? [];
+      if (deps.every((dep) => loadable(dep, ps))) continue;
+      lazy.delete(id);
+      changed = true;
+    }
+  }
+}
+
 /**
  * The chunk name of every module the plan captures. `entry` is the module
  * that lazily imports App and its alternatives (`src/main.tsx`).
@@ -111,26 +148,8 @@ export function planChunkNames(
     names.set(id, shared ? `app-with-${shared}` : 'app');
   }
 
-  const lazy = new Map<string, Page[]>();
-  for (const id of graph.getModuleIds()) {
-    if (boot.has(id) || names.has(id) || !isLazySharedCandidate(graph, id)) continue;
-    const ps = pages.filter((p) => p.reach.has(id));
-    if (ps.length > 0) lazy.set(id, ps);
-  }
-  // Every import of a member must be loaded on each page that may load the
-  // member, or be a member itself. Drop members until none breaks that.
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const [id, ps] of lazy) {
-      const deps = graph.getModuleInfo(id)?.importedIds ?? [];
-      const ok = deps.every(
-        (dep) => boot.has(dep) || lazy.has(dep) || ps.every((p) => p.loaded.has(dep)),
-      );
-      if (ok) continue;
-      lazy.delete(id);
-      changed = true;
-    }
-  }
+  const lazy = lazySharedCandidates(graph, pages, (id) => boot.has(id) || names.has(id));
+  dropUnloadableMembers(graph, boot, lazy);
   for (const [id, ps] of lazy) {
     const parts = [ps.includes(appPage) ? 'app' : '', others(ps)].filter(Boolean).join('-');
     names.set(id, parts === 'app' ? 'lazy-shared' : `lazy-shared-${parts}`);

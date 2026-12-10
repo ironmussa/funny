@@ -13,7 +13,7 @@ export const OFFSCREEN_COLUMN_ATTR = 'data-offscreen';
 export const GRID_COLUMN_ATTR = 'data-grid-column';
 
 /** Marks a column off screen or back on screen, from one intersection entry. */
-export function applyColumnVisibility(
+function applyColumnVisibility(
   entry: Pick<IntersectionObserverEntry, 'isIntersecting' | 'target'>,
 ) {
   if (entry.isIntersecting) entry.target.removeAttribute(OFFSCREEN_COLUMN_ATTR);

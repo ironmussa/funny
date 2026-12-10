@@ -368,6 +368,22 @@ function agentStatusKey(data: any): string {
   return `${data.status}|${data.waitingReason ?? ''}|${data.permissionRequest?.toolName ?? ''}|${data.pendingPermissionRequest?.requestId ?? ''}|${permissionCapabilityKey(data)}|${data.stage ?? ''}|${data.permissionMode ?? ''}`;
 }
 
+/** A status that waits on the user: applied at once, never batched. */
+function asksTheUser(data: any): boolean {
+  return (
+    data.status === 'waiting' || Boolean(data.permissionRequest || data.pendingPermissionRequest)
+  );
+}
+
+function logAgentStatus(threadId: string, data: any): void {
+  wsLog.debug('agent:status', {
+    threadId,
+    status: data.status,
+    waitingReason: data.waitingReason ?? '',
+    permissionRequest: data.permissionRequest?.toolName ?? '',
+  });
+}
+
 function handleAgentStatus(threadId: string, data: any): void {
   if (data?.status !== 'running') clearAgentStartup(threadId);
   const statusKey = agentStatusKey(data);
@@ -375,14 +391,9 @@ function handleAgentStatus(threadId: string, data: any): void {
   if (prev === statusKey) return;
   lastStatusByThread.set(threadId, statusKey);
 
-  wsLog.debug('agent:status', {
-    threadId,
-    status: data.status,
-    waitingReason: data.waitingReason ?? '',
-    permissionRequest: data.permissionRequest?.toolName ?? '',
-  });
+  logAgentStatus(threadId, data);
 
-  if (data.status === 'waiting' || data.permissionRequest || data.pendingPermissionRequest) {
+  if (asksTheUser(data)) {
     // Apply what is still queued first, in order: applied afterwards, a queued
     // `running` would put the thread back to running and clear the waiting
     // card, and dropping it would lose the stage or mode it carried.

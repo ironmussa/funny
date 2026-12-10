@@ -46,20 +46,25 @@ function dependenciesWithoutSourceMaps(): Plugin {
   };
 }
 
-/** The vendor libraries that keep a chunk of their own (by module id). */
-function namedVendorChunk(id: string): string | null {
-  if (id.includes('react-markdown') || id.includes('remark-gfm')) return 'markdown';
-  if (id.includes('/motion/')) return 'motion';
+/**
+ * The vendor libraries that keep a chunk of their own: the first entry whose
+ * pattern matches the module id names its chunk.
+ */
+const NAMED_VENDOR_CHUNKS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/react-markdown|remark-gfm/, 'markdown'],
+  [/\/motion\//, 'motion'],
   // Only the highlight.js core: each language stays its own lazy chunk,
   // loaded by use-highlight.ts when a code block needs it. (The import
   // condition resolves `lib/languages/*` to `es/languages/*`.)
-  if (id.includes('/highlight.js/') && !/\/highlight\.js\/(?:es|lib)\/languages\//.test(id))
-    return 'syntax';
-  if (id.includes('@monaco-editor/react')) return 'monaco';
-  if (id.includes('/beautiful-mermaid/')) return 'mermaid';
-  if (id.includes('@tiptap/react') || id.includes('@tiptap/core')) return 'tiptap';
-  if (id.includes('lucide-react')) return 'icons';
-  return null;
+  [/\/highlight\.js\/(?!(?:es|lib)\/languages\/)/, 'syntax'],
+  [/@monaco-editor\/react/, 'monaco'],
+  [/\/beautiful-mermaid\//, 'mermaid'],
+  [/@tiptap\/(?:react|core)/, 'tiptap'],
+  [/lucide-react/, 'icons'],
+];
+
+function namedVendorChunk(id: string): string | null {
+  return NAMED_VENDOR_CHUNKS.find(([pattern]) => pattern.test(id))?.[1] ?? null;
 }
 
 type ViteEnv = Record<string, string>;

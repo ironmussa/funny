@@ -74,6 +74,6 @@ export function mountBunAssets(app: Hono<ServerEnv>, clientDistDir: string): voi
 }
 
 /** `Cache-Control` for a file of the client build, by its request path. */
-export function staticCacheControl(requestPath: string): string {
+function staticCacheControl(requestPath: string): string {
   return requestPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
 }

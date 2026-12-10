@@ -9,18 +9,31 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
+const COLUMN_BUTTON_CLASS =
+  'text-muted-foreground hover:bg-accent hover:text-foreground ml-auto rounded p-0.5 transition-colors';
+
 interface Props {
   projectId?: string;
   projects: Project[];
   onSelect: (projectId: string) => void;
+  /** The button's test id (the column's by default). */
+  testId?: string;
+  /** Replaces the column's button style (a view header uses its own icon size). */
+  className?: string;
 }
 
 /**
- * "+" button at the top of a kanban column. In single-project mode it goes
+ * "+" button at the top of a kanban column (and in the board's header). In single-project mode it goes
  * straight to a new thread; otherwise it opens a Popover with a project
  * search list so the user picks the target project first.
  */
-export function AddThreadButton({ projectId, projects, onSelect }: Props) {
+export function AddThreadButton({
+  projectId,
+  projects,
+  onSelect,
+  testId = 'kanban-add-thread',
+  className,
+}: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -31,8 +44,8 @@ export function AddThreadButton({ projectId, projects, onSelect }: Props) {
       <Tooltip>
         <TooltipTrigger asChild>
           <button
-            data-testid="kanban-add-thread"
-            className="text-muted-foreground hover:bg-accent hover:text-foreground ml-auto rounded p-0.5 transition-colors"
+            data-testid={testId}
+            className={className ?? COLUMN_BUTTON_CLASS}
             onClick={() => onSelect(projectId)}
             aria-label={t('kanban.addThread')}
           >
@@ -60,8 +73,8 @@ export function AddThreadButton({ projectId, projects, onSelect }: Props) {
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
             <button
-              data-testid="kanban-add-thread"
-              className="text-muted-foreground hover:bg-accent hover:text-foreground ml-auto rounded p-0.5 transition-colors"
+              data-testid={testId}
+              className={className ?? COLUMN_BUTTON_CLASS}
               aria-label={t('kanban.addThread')}
             >
               <SquarePen className="icon-base" />

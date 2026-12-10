@@ -1,9 +1,13 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
+import { AddThreadButton } from '@/components/kanban/AddThreadButton';
 import { useKanbanFilters } from '@/components/kanban/use-kanban-filters';
-import { KanbanView } from '@/components/KanbanView';
+import { KanbanView, type KanbanViewHandle } from '@/components/KanbanView';
+import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
+import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButton';
+import { buttonVariants } from '@/components/ui/button';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
@@ -29,6 +33,12 @@ export function KanbanSidebarView() {
   const threads = useLoadedThreadsIn(projectIds);
   const [searchParams] = useSearchParams();
   const highlightThreadId = searchParams.get('highlight') ?? undefined;
+  const boardRef = useRef<KanbanViewHandle>(null);
+  // A new thread from the header goes to one of the projects the board shows.
+  const newThreadProjects = useMemo(
+    () => (projectIds.length > 0 ? projects.filter((p) => projectIds.includes(p.id)) : projects),
+    [projectIds, projects],
+  );
   const { filtered, toolbar, search, caseSensitive, contentMatches } = useKanbanFilters({
     threads,
     projects,
@@ -46,12 +56,28 @@ export function KanbanSidebarView() {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="kanban-sidebar-view">
-      <div className="border-border flex h-12 shrink-0 items-center border-b px-4">
-        <h2 className="text-sm font-medium">{t('sidebar.kanbanView', 'Kanban')}</h2>
+      <div
+        className="border-border flex h-12 shrink-0 items-center gap-0.5 border-b px-4"
+        data-testid="kanban-header"
+      >
+        <h2 className="mr-auto text-sm font-medium">{t('sidebar.kanbanView', 'Kanban')}</h2>
+        {newThreadProjects.length > 0 && (
+          <AddThreadButton
+            testId="kanban-header-new-thread"
+            className={buttonVariants({ variant: 'muted', size: 'icon-sm' })}
+            projectId={newThreadProjects.length === 1 ? newThreadProjects[0]!.id : undefined}
+            projects={newThreadProjects}
+            onSelect={(id) => boardRef.current?.addThread(id)}
+          />
+        )}
+        <NewProjectButton testId="kanban-header-new-project" />
+        <div className="bg-border mx-1 h-4 w-px" />
+        <ProjectScopeButton testId="kanban-header-project-filter" />
       </div>
       {toolbar}
       <div className="min-h-0 flex-1">
         <KanbanView
+          ref={boardRef}
           threads={filtered}
           projectId={projectId ?? undefined}
           search={search}

@@ -1,7 +1,15 @@
 import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element';
 import { monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import type { Thread, ThreadStage } from '@funny/shared';
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import {
+  type Ref,
+  useState,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useMemo,
+  useCallback,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
@@ -28,6 +36,13 @@ interface KanbanViewProps {
   caseSensitive?: boolean;
   contentSnippets?: Map<string, string>;
   highlightThreadId?: string;
+  /** Lets the view's header start a thread on the board (in its backlog). */
+  ref?: Ref<KanbanViewHandle>;
+}
+
+export interface KanbanViewHandle {
+  /** Opens the new-thread prompt for `projectId`, in the backlog column. */
+  addThread: (projectId: string) => void;
 }
 
 const STAGES: ThreadStage[] = ['backlog', 'planning', 'in_progress', 'review', 'done', 'archived'];
@@ -39,6 +54,7 @@ export function KanbanView({
   caseSensitive,
   contentSnippets,
   highlightThreadId: initialHighlightId,
+  ref,
 }: KanbanViewProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -85,6 +101,11 @@ export function KanbanView({
     setSlideUpStage(stage);
     setSlideUpOpen(true);
   }, []);
+  useImperativeHandle(
+    ref,
+    () => ({ addThread: (threadProjectId) => handleAddThread(threadProjectId, 'backlog') }),
+    [handleAddThread],
+  );
 
   const handleDeleteRequest = useCallback((thread: Thread) => {
     setDeleteConfirm({

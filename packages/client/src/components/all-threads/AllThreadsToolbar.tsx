@@ -79,7 +79,7 @@ interface Props {
   setShowArchived: Dispatch<SetStateAction<boolean>>;
   hasActiveFilters: boolean;
   onResetFilters: () => void;
-  /** On the board, the order and the archived toggle do not apply (it has an Archived column). */
+  /** On the board, the project filter (in its header), the order and the archived toggle do not apply. */
   board?: boolean;
 }
 
@@ -172,14 +172,17 @@ export function AllThreadsToolbar(props: Props) {
 
       <div className="bg-border h-4 w-px" />
 
-      <ProjectFilterPopover
-        open={projectFilterOpen}
-        onOpenChange={setProjectFilterOpen}
-        projects={projects}
-        projectFilter={projectFilter}
-        filteredProjectName={filteredProjectName}
-        onChange={onProjectFilterChange}
-      />
+      {/* On the board, the projects are picked with the filter in its header. */}
+      {!board && (
+        <ProjectFilterPopover
+          open={projectFilterOpen}
+          onOpenChange={setProjectFilterOpen}
+          projects={projects}
+          projectFilter={projectFilter}
+          filteredProjectName={filteredProjectName}
+          onChange={onProjectFilterChange}
+        />
+      )}
 
       <FilterDropdown
         testId="all-threads-status-filter"

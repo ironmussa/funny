@@ -129,8 +129,3 @@ export function startCaptureRetention(): void {
   timer = setInterval(sweepAndLog, HOUR_MS);
   timer.unref?.();
 }
-
-export function stopCaptureRetention(): void {
-  if (timer) clearInterval(timer);
-  timer = null;
-}

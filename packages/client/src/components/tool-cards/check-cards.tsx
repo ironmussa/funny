@@ -170,7 +170,7 @@ const ANNOUNCE_SKEW_MS = 1_000;
  * matched by input, so two calls of the same check share their announcements:
  * a run announced before the call was made is an earlier call's run.
  */
-export function isRunOfCall(startedAt: number, timestamp: string | undefined): boolean {
+function isRunOfCall(startedAt: number, timestamp: string | undefined): boolean {
   const madeAt = timestamp ? Date.parse(timestamp) : Number.NaN;
   return Number.isNaN(madeAt) || startedAt >= madeAt - ANNOUNCE_SKEW_MS;
 }

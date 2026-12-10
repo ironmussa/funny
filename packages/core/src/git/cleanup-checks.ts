@@ -12,7 +12,7 @@ import { err, ok, type Result, ResultAsync } from 'neverthrow';
 import { gitRead } from './process.js';
 
 /** `git status --porcelain` arguments for a protection mode. */
-export function statusArgsFor(mode: KeepLocalChangesMode): string[] {
+function statusArgsFor(mode: KeepLocalChangesMode): string[] {
   switch (mode) {
     case 'edited-tracked':
       return ['status', '--porcelain', '--untracked-files=no'];

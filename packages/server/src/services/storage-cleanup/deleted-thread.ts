@@ -27,7 +27,7 @@ import {
 import { runnerPost } from './run.js';
 import * as store from './store.js';
 
-export type DeletedThreadWorktreeOutcome =
+type DeletedThreadWorktreeOutcome =
   | 'removed-on-request'
   | 'shared'
   | 'setting-off'
@@ -35,7 +35,7 @@ export type DeletedThreadWorktreeOutcome =
   | 'sent'
   | 'failed';
 
-export interface DeletedThreadDeps {
+interface DeletedThreadDeps {
   threadsUsingWorktree: (path: string) => Promise<string[]>;
   getPolicy: (userId: string) => Promise<WorktreeCleanupPolicy>;
   getProjectOverride: (projectId: string) => Promise<ProjectWorktreeCleanup>;
@@ -43,7 +43,7 @@ export interface DeletedThreadDeps {
   post: ReturnType<typeof runnerPost>;
 }
 
-export function createDeletedThreadCleanup(deps: DeletedThreadDeps) {
+function createDeletedThreadCleanup(deps: DeletedThreadDeps) {
   /** Call after the thread row is gone. */
   return async function cleanUpDeletedThreadWorktree(input: {
     userId: string;

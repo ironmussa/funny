@@ -29,7 +29,7 @@ export function linkedWorktreeBranches(
  * A sandbox thread's worktrees are on its sandbox, not the project's runner:
  * none are listed for it.
  */
-export function useWorktreeBranches({
+function useWorktreeBranches({
   visible,
   threadId,
   projectId: graphProjectId,

@@ -200,8 +200,6 @@ export function createResizeScheduler(fit: () => void, delayMs = 100) {
   };
 }
 
-if (!isTauri) getXtermModules();
-
 export function getCssVar(name: string): string {
   const raw = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return raw ? `hsl(${raw})` : '#1b1b1b';

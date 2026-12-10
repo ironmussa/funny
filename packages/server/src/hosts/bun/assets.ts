@@ -48,11 +48,32 @@ export function mountBunAssets(app: Hono<ServerEnv>, clientDistDir: string): voi
   // disable its `xContentTypeOptions` default, or browsers will MIME-sniff
   // bundled assets and could execute attacker-controlled content under the
   // server origin.
+  //
+  // Caching: `/assets/*` names carry a content hash, so they never change and
+  // are cached for a year. Everything else (index.html, the SPA fallback, the
+  // service worker, `/vendor/*`) must revalidate, or a new build would keep
+  // loading the old entry chunk. The build writes `.br` / `.gz` copies of the
+  // text files (`client/scripts/precompress-assets.ts`), served by Accept-Encoding.
   if (existsSync(clientDistDir)) {
-    app.use('/*', serveStatic({ root: clientDistDir }));
+    app.use(
+      '/*',
+      serveStatic({
+        root: clientDistDir,
+        precompressed: true,
+        onFound: (_path, c) => {
+          c.header('Cache-Control', staticCacheControl(c.req.path));
+        },
+      }),
+    );
     app.get('*', async (c) => {
+      c.header('Cache-Control', 'no-cache');
       return c.html(await Bun.file(join(clientDistDir, 'index.html')).text());
     });
     log.info('Serving static files', { namespace: 'server', dir: clientDistDir });
   }
+}
+
+/** `Cache-Control` for a file of the client build, by its request path. */
+export function staticCacheControl(requestPath: string): string {
+  return requestPath.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
 }

@@ -7,6 +7,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 
 import { getBuildInfo } from '../../scripts/build-info';
+import { appChunkGroups } from './scripts/app-chunk-groups';
+import { precompressAssets } from './scripts/precompress-assets';
 
 /**
  * Inject the visualizer import map into index.html so dynamically-loaded
@@ -42,6 +44,22 @@ function dependenciesWithoutSourceMaps(): Plugin {
       return { code, map: { mappings: '' } };
     },
   };
+}
+
+/** The vendor libraries that keep a chunk of their own (by module id). */
+function namedVendorChunk(id: string): string | null {
+  if (id.includes('react-markdown') || id.includes('remark-gfm')) return 'markdown';
+  if (id.includes('/motion/')) return 'motion';
+  // Only the highlight.js core: each language stays its own lazy chunk,
+  // loaded by use-highlight.ts when a code block needs it. (The import
+  // condition resolves `lib/languages/*` to `es/languages/*`.)
+  if (id.includes('/highlight.js/') && !/\/highlight\.js\/(?:es|lib)\/languages\//.test(id))
+    return 'syntax';
+  if (id.includes('@monaco-editor/react')) return 'monaco';
+  if (id.includes('/beautiful-mermaid/')) return 'mermaid';
+  if (id.includes('@tiptap/react') || id.includes('@tiptap/core')) return 'tiptap';
+  if (id.includes('lucide-react')) return 'icons';
+  return null;
 }
 
 type ViteEnv = Record<string, string>;
@@ -108,6 +126,7 @@ export default defineConfig(({ mode }) => {
           ? env.VITE_HOST
           : true;
 
+  const appChunks = appChunkGroups();
   const httpsEnabled = isHttpsEnabled(env);
   const httpsCert = resolveHttpsCert(env);
 
@@ -123,6 +142,8 @@ export default defineConfig(({ mode }) => {
       react({ compiler: true }),
       visualizerImportMap(),
       dependenciesWithoutSourceMaps(),
+      appChunks.plugin,
+      precompressAssets(),
       ...httpsPlugins(httpsEnabled, httpsCert),
     ],
     resolve: {
@@ -155,21 +176,17 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: benchmarkInput || undefined,
         output: {
-          manualChunks(id: string) {
-            if (id.includes('react-markdown') || id.includes('remark-gfm')) return 'markdown';
-            if (id.includes('/motion/')) return 'motion';
-            // Only the highlight.js core: each language stays its own lazy chunk,
-            // loaded by use-highlight.ts when a code block needs it. (The import
-            // condition resolves `lib/languages/*` to `es/languages/*`.)
-            if (
-              id.includes('/highlight.js/') &&
-              !/\/highlight\.js\/(?:es|lib)\/languages\//.test(id)
-            )
-              return 'syntax';
-            if (id.includes('@monaco-editor/react')) return 'monaco';
-            if (id.includes('/beautiful-mermaid/')) return 'mermaid';
-            if (id.includes('@tiptap/react') || id.includes('@tiptap/core')) return 'tiptap';
-            if (id.includes('lucide-react')) return 'icons';
+          codeSplitting: {
+            groups: [
+              // Named vendor chunks, as before.
+              { name: namedVendorChunk, priority: 20 },
+              // Everything the entry imports statically is loaded on every
+              // page anyway: one chunk instead of ~65.
+              { name: 'boot', tags: ['$initial'], priority: 10 },
+              // App's static graph and the small lazy modules shared around it,
+              // planned from the module graph (scripts/app-chunk-groups.ts).
+              { name: appChunks.chunkName, priority: 5, includeDependenciesRecursively: false },
+            ],
           },
         },
       },

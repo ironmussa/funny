@@ -239,7 +239,7 @@ function ColumnSelectedBorder({ threadId }: { threadId: string }) {
   return (
     <div
       aria-hidden
-      className="ring-primary/70 pointer-events-none absolute inset-0 z-40 rounded-sm ring-2 ring-inset"
+      className="ring-muted-foreground/60 pointer-events-none absolute inset-0 z-40 rounded-sm ring-2 ring-inset"
       data-testid={`grid-column-selected-${threadId}`}
     />
   );

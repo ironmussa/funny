@@ -86,6 +86,15 @@ async function becomesDead(pid: number, timeoutMs = 2_000): Promise<boolean> {
   return !alive();
 }
 
+/**
+ * The background-process tests are POSIX only, as `killProcessGroup` is
+ * (`@funny/core/git` process.ts): on Windows a test's background children
+ * outlive the proof step. There Git Bash's `$!` is also an MSYS pid, not a
+ * Windows one, so `process.kill` checked an unrelated process (or none) and
+ * the tests failed at random or proved nothing.
+ */
+const killsProcessGroups = process.platform !== 'win32';
+
 const ASSERTS_FIX = '[ "$(sh lib.sh)" = 2 ] || { echo "assertion failed: expected 2"; exit 1; }\n';
 
 function prove(
@@ -125,30 +134,36 @@ describe('regression proof run', () => {
     expect(result.commands).toEqual([]);
   });
 
-  test('a background process a test starts does not outlive the proof step', async () => {
-    const pidFile = join(tempDir('funny-proof-pids-'), 'pids');
-    // Like the PTY daemon a runtime test starts: backgrounded, output detached.
-    const leaves = `sleep 30 >/dev/null 2>&1 &\necho $! >> '${pidFile}'\n${ASSERTS_FIX}`;
-    const result = await prove(repoWithFix({ 'lib.test.sh': leaves }));
-    expect(result.verdict).toBe('pass');
-    const pids = readPids(pidFile);
-    // Head run (passes), then base run (fails), then the head again (flake check).
-    expect(pids.length).toBeGreaterThanOrEqual(2);
-    for (const pid of pids) expect(await becomesDead(pid)).toBe(true);
-  });
+  test.if(killsProcessGroups)(
+    'a background process a test starts does not outlive the proof step',
+    async () => {
+      const pidFile = join(tempDir('funny-proof-pids-'), 'pids');
+      // Like the PTY daemon a runtime test starts: backgrounded, output detached.
+      const leaves = `sleep 30 >/dev/null 2>&1 &\necho $! >> '${pidFile}'\n${ASSERTS_FIX}`;
+      const result = await prove(repoWithFix({ 'lib.test.sh': leaves }));
+      expect(result.verdict).toBe('pass');
+      const pids = readPids(pidFile);
+      // Head run (passes), then base run (fails), then the head again (flake check).
+      expect(pids.length).toBeGreaterThanOrEqual(2);
+      for (const pid of pids) expect(await becomesDead(pid)).toBe(true);
+    },
+  );
 
-  test('a background process a timed-out test starts dies with it', async () => {
-    const pidFile = join(tempDir('funny-proof-pids-'), 'pids');
-    const leaves = `sleep 30 >/dev/null 2>&1 &\necho $! >> '${pidFile}'\nsleep 30\n`;
-    // Long enough that the test starts its background process even on a
-    // loaded Windows, where Git Bash alone can take seconds to start.
-    const result = await prove(repoWithFix({ 'lib.test.sh': leaves }), { timeoutMs: 10_000 });
-    expect(result.verdict).toBe('fail');
-    expect(result.finding).toContain('ran out of time on the head commit');
-    const pids = readPids(pidFile);
-    expect(pids.length).toBeGreaterThanOrEqual(1);
-    for (const pid of pids) expect(await becomesDead(pid)).toBe(true);
-  });
+  test.if(killsProcessGroups)(
+    'a background process a timed-out test starts dies with it',
+    async () => {
+      const pidFile = join(tempDir('funny-proof-pids-'), 'pids');
+      const leaves = `sleep 30 >/dev/null 2>&1 &\necho $! >> '${pidFile}'\nsleep 30\n`;
+      // Long enough that the test starts its background process even on a
+      // loaded Windows, where Git Bash alone can take seconds to start.
+      const result = await prove(repoWithFix({ 'lib.test.sh': leaves }), { timeoutMs: 10_000 });
+      expect(result.verdict).toBe('fail');
+      expect(result.finding).toContain('ran out of time on the head commit');
+      const pids = readPids(pidFile);
+      expect(pids.length).toBeGreaterThanOrEqual(1);
+      for (const pid of pids) expect(await becomesDead(pid)).toBe(true);
+    },
+  );
 
   test('a test that also passes on the base does not catch the bug', async () => {
     const result = await prove(repoWithFix({ 'lib.test.sh': '[ -f lib.sh ]\n' }));

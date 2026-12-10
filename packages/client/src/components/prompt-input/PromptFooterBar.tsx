@@ -3,9 +3,13 @@ import { Boxes } from 'lucide-react';
 
 import { ModeSelect } from '@/components/PromptSelectors';
 import { FactoryRunIndicator } from '@/components/thread/FactoryRunIndicator';
+import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { useOpenThreadGitStatus } from '@/data/git-status/hooks';
+import { useProjectById } from '@/data/projects/hooks';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
-import { isFactoryThread } from '@/lib/thread-variant';
+import { useThreadById } from '@/lib/thread-selectors';
+import { canShowPowerline, isFactoryThread } from '@/lib/thread-variant';
 
 export interface RuntimeMode {
   value: string;
@@ -20,7 +24,7 @@ export interface PromptFooterBarProps {
   onRuntimeChange: (v: string) => void;
   /** The project's sandbox on/off toggle; absent when the project has none. */
   sandboxToggle?: SandboxToggle | null;
-  /** The open thread (follow-up only): a factory thread shows its run here. */
+  /** The open thread (follow-up only): its powerline, and a factory thread's run. */
   activeThread?: Thread;
 }
 
@@ -86,14 +90,43 @@ function RuntimeSwitch({
 }
 
 /**
+ * A follow-up's footer: the thread's powerline (project, branch or worktree,
+ * uncommitted changes, PR) and a factory thread's run. Read live, since the
+ * thread passed in is a load-time snapshot.
+ */
+function FollowUpFooter({ thread: snapshot }: { thread: Thread }) {
+  const thread = useThreadById(snapshot.id) ?? snapshot;
+  const project = useProjectById(thread.projectId || undefined);
+  const gitStatus = useOpenThreadGitStatus(thread.id);
+  const showPowerline = canShowPowerline(thread);
+  const showFactoryRun = !!thread.projectId && isFactoryThread(thread);
+  if (!showPowerline && !showFactoryRun) return null;
+  return (
+    <div className="no-scrollbar mt-1.5 flex min-h-6 items-center gap-2 overflow-x-auto px-2">
+      {showPowerline && (
+        <ThreadPowerline
+          thread={thread}
+          projectName={project?.name}
+          projectColor={project?.color}
+          projectTooltip={project?.path}
+          gitStatus={gitStatus}
+          prBadgeTestId="prompt-powerline-pr"
+          data-testid="prompt-powerline"
+        />
+      )}
+      {showFactoryRun && <FactoryRunIndicator projectId={thread.projectId} threadId={thread.id} />}
+    </div>
+  );
+}
+
+/**
  * Bottom bar, OUTSIDE the bordered prompt box: a new thread's runtime choice,
- * or a factory thread's run. The thread's project and branch are in its header
- * and the context ring is in the toolbar, beside the attach button. Skipped
- * entirely when it would be empty, so the box stays tight against whatever
- * follows (MCP list).
+ * or a follow-up's powerline (the thread's own project and branch, never the
+ * global selection's) and a factory thread's run. The context ring is in the
+ * toolbar, beside the attach button. Skipped entirely when it would be empty,
+ * so the box stays tight against whatever follows (MCP list).
  */
 export function PromptFooterBar(props: PromptFooterBarProps) {
-  const { activeThread } = props;
   if (props.isNewThread) {
     if (!props.sandboxToggle && props.runtimeModes.length <= 1) return null;
     return (
@@ -117,10 +150,6 @@ export function PromptFooterBar(props: PromptFooterBarProps) {
       </div>
     );
   }
-  if (!activeThread?.projectId || !isFactoryThread(activeThread)) return null;
-  return (
-    <div className="mt-1.5 flex min-h-6 items-center gap-2 px-2">
-      <FactoryRunIndicator projectId={activeThread.projectId} threadId={activeThread.id} />
-    </div>
-  );
+  if (!props.activeThread) return null;
+  return <FollowUpFooter thread={props.activeThread} />;
 }

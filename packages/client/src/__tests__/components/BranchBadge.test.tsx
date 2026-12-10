@@ -56,7 +56,7 @@ describe('BranchBadge color', () => {
 });
 
 describe('BranchBadge xs chip', () => {
-  test('is the shadcn badge at text-2xs, the same chip as the History graph', () => {
+  test('is the shadcn badge at the chip size, the same chip as the History graph', () => {
     expect(BRANCH_CHIP_HEIGHT_PX).toBe(GRAPH_REF_CHIP_HEIGHT_PX);
 
     renderWithProviders(<BranchBadge branch="feat/x" size="xs" highlighted data-testid="badge" />);
@@ -70,7 +70,7 @@ describe('BranchBadge xs chip', () => {
       'font-medium',
       'gap-1',
       'px-1.5',
-      'text-2xs',
+      'chip-text',
       'h-[var(--branch-chip-height)]',
       // a branch chip shrinks and truncates, unlike a plain badge
       'min-w-0',

@@ -40,8 +40,9 @@ const badgeVariants = cva(
         // Status chips in dense panels (the background-activity list).
         '3xs': 'rounded px-1 py-0 text-3xs leading-none',
         // Several icon + count stats grouped in one chip (a thread's git state):
-        // the shadcn badge proportions at the dense cards' text size, as LabelBadge.
-        'stat-group': 'h-4.5 gap-1 px-1.5 py-0 text-2xs leading-none',
+        // the chip size every chip shares (chip-text, icon-chip, h-chip), as LabelBadge.
+        'stat-group':
+          'h-chip gap-1 px-1.5 py-0 chip-text leading-none [&>svg]:size-(--chip-icon-size) [&_svg]:size-(--chip-icon-size)',
         // A count beside a label (unread items).
         count: 'px-1 py-0.5 text-base leading-none',
       },

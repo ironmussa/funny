@@ -108,7 +108,7 @@ describe('PowerlineBar plain icon color', () => {
 });
 
 describe('PowerlineBar sm size', () => {
-  test('is as tall as the stat chips beside it (h-4.5, text-2xs)', () => {
+  test('is as tall as the stat chips beside it (h-chip, chip-text)', () => {
     render(
       <PowerlineBar
         variant="chips"
@@ -117,13 +117,13 @@ describe('PowerlineBar sm size', () => {
       />,
     );
     const segment = screen.getByTestId('seg');
-    expect(segment).toHaveClass('h-4.5');
-    expect(segment.querySelector('span')).toHaveClass('text-2xs');
+    expect(segment).toHaveClass('h-chip');
+    expect(segment.querySelector('span')).toHaveClass('chip-text');
   });
 
   // Regression: the project chip drew 10px icons beside the PR and diff chips'
   // 12px ones (shadcn Badge's size-3), so it looked smaller at the same height.
-  test('draws its icon at the stat chips size (icon-xs)', () => {
+  test('draws its icon at the stat chips size (icon-chip)', () => {
     render(
       <PowerlineBar
         variant="chips"
@@ -133,6 +133,6 @@ describe('PowerlineBar sm size', () => {
         ]}
       />,
     );
-    expect(screen.getByTestId('seg').querySelector('svg')).toHaveClass('icon-xs');
+    expect(screen.getByTestId('seg').querySelector('svg')).toHaveClass('icon-chip');
   });
 });

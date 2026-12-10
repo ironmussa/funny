@@ -22,10 +22,10 @@ describe('AuthorBadge', () => {
     expect(chip).toHaveAttribute('data-variant', 'badge');
     // The GitStatBadge spec: the chip badge at `stat-group` size.
     expect(chip).toHaveClass(
-      'h-4.5',
+      'h-chip',
       'rounded-full',
       'font-medium',
-      'text-2xs',
+      'chip-text',
       'leading-none',
       'bg-chip',
       'text-muted-foreground',

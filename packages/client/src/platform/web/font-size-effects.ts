@@ -5,6 +5,8 @@ export interface FontSizeCssValues {
   diff: number;
   diffRow: number;
   code: number;
+  /** The chips' text, icon and height (px): `chip-text`, `icon-chip`, `h-chip`. */
+  chip: { font: number; icon: number; height: number };
 }
 
 export function applyWebFontSize(
@@ -16,4 +18,7 @@ export function applyWebFontSize(
   document.documentElement.style.setProperty('--diff-font-size', `${selected.diff}px`);
   document.documentElement.style.setProperty('--diff-row-height', `${selected.diffRow}px`);
   document.documentElement.style.setProperty('--code-font-size', `${selected.code}px`);
+  document.documentElement.style.setProperty('--chip-font-size', `${selected.chip.font}px`);
+  document.documentElement.style.setProperty('--chip-icon-size', `${selected.chip.icon}px`);
+  document.documentElement.style.setProperty('--chip-height', `${selected.chip.height}px`);
 }

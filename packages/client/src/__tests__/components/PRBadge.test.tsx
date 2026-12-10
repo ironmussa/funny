@@ -18,11 +18,11 @@ describe('PRBadge', () => {
       renderWithProviders(<PRBadge prNumber={9} prState={state} data-testid="pr" />);
 
       const inner = screen.getByTestId('pr');
-      expect(inner).toHaveClass(textClass, 'text-2xs');
+      expect(inner).toHaveClass(textClass, 'chip-text');
       expect(inner.querySelector('.font-mono')).toHaveTextContent('#9');
-      expect(screen.getByTestId(`pr-icon-${state}`)).toHaveClass('icon-xs');
+      expect(screen.getByTestId(`pr-icon-${state}`)).toHaveClass('icon-chip');
       const badge = inner.closest('[data-slot="badge"]');
-      expect(badge).toHaveClass('bg-chip', 'rounded-full', 'h-4.5', 'px-1.5', 'text-2xs');
+      expect(badge).toHaveClass('bg-chip', 'rounded-full', 'h-chip', 'px-1.5', 'chip-text');
     },
   );
 

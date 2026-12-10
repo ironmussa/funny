@@ -46,7 +46,7 @@ function AuthorAvatar({
 }) {
   const xs = size === 'xs';
   // In a chip the avatar fills the chip's height less a 2px rim.
-  const chipSize = xs ? 'h-3 w-3' : 'h-3.5 w-3.5';
+  const chipSize = xs ? 'size-[calc(var(--chip-height,16px)-4px)]' : 'h-3.5 w-3.5';
   const plainSize = xs ? 'h-3.5 w-3.5' : 'h-4 w-4';
   const avatarSize = badge ? chipSize : plainSize;
   const fallbackText = xs ? 'text-4xs' : 'text-3xs';

@@ -108,6 +108,18 @@ export const EDITOR_FONT_SIZE_PX: Record<FontSize, number> = {
   large: 15,
 };
 
+/**
+ * The chips (branch, label, PR, git stats, powerline chips, everywhere: sidebars,
+ * kanban, factory): text, icon and height in px. They grow much less than the
+ * root size, so a Large setting keeps them compact, and every chip shares them.
+ * 15px is the History graph's ref chip height (`BRANCH_CHIP_HEIGHT_PX`).
+ */
+export const CHIP_SIZE_PX: Record<FontSize, { font: number; icon: number; height: number }> = {
+  small: { font: 10, icon: 10, height: 15 },
+  default: { font: 11, icon: 11, height: 15 },
+  large: { font: 11, icon: 11, height: 15 },
+};
+
 /** Prose font size (px) — used for chat messages. */
 export const PROSE_FONT_SIZE_PX: Record<FontSize, number> = {
   small: 13,
@@ -189,6 +201,7 @@ function applyFontSize(size: FontSize) {
           diff: DIFF_FONT_SIZE_PX[value],
           diffRow: DIFF_ROW_HEIGHT_PX[value],
           code: CODE_FONT_SIZE_PX[value],
+          chip: CHIP_SIZE_PX[value],
         },
       ]),
     ) as Record<FontSize, import('@/platform/web/font-size-effects').FontSizeCssValues>,

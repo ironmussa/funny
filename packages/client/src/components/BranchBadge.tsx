@@ -40,10 +40,9 @@ interface BranchBadgeProps {
  * Height of the `xs` chip, in px (not rem). It is the History graph's ref chip
  * height too (`GRAPH_REF_CHIP_HEIGHT_PX`): the graph places each node at the
  * chip's center with px arithmetic, so it must be a whole number of pixels.
- * 16px is the shadcn badge's height at `text-2xs` (`LabelBadge`'s `h-4.5`,
- * rounded to a whole pixel).
+ * 15px is every chip's height (`h-chip`, `CHIP_SIZE_PX` in settings-store).
  */
-export const BRANCH_CHIP_HEIGHT_PX = 16;
+export const BRANCH_CHIP_HEIGHT_PX = 15;
 
 /**
  * The `xs` branch chip: the shadcn badge (rounded pill, `font-medium`, `gap-1`,
@@ -56,11 +55,11 @@ export const BRANCH_CHIP_CLASSES = cn(
   badgeVariants({ variant: 'outline', size: 'xs' }),
   // No border: the badge's transparent 1px border shows the fill around the
   // inset outline of the highlighted chip (a light rim outside the ring).
-  'h-[var(--branch-chip-height)] w-auto min-w-0 shrink justify-start border-0 text-2xs',
+  'h-[var(--branch-chip-height)] w-auto min-w-0 shrink justify-start border-0 chip-text',
 );
 
 const sizeStyles = {
-  xs: { icon: ICON_SIZE['2xs'], text: 'text-2xs', badge: BRANCH_CHIP_CLASSES },
+  xs: { icon: ICON_SIZE.chip, text: 'chip-text', badge: BRANCH_CHIP_CLASSES },
   sm: {
     icon: ICON_SIZE.xs,
     text: 'text-xs',

@@ -5,7 +5,11 @@ import { extendTailwindMerge } from 'tailwind-merge';
 // are font sizes; without this, tailwind-merge reads `text-2xs` as a color and drops the
 // real text color next to it.
 const twMerge = extendTailwindMerge({
-  extend: { theme: { text: ['3xs', '2xs', 'compact'] } },
+  extend: {
+    theme: { text: ['3xs', '2xs', 'compact'] },
+    // `h-chip` (globals.css): the chips' height, so it replaces another height.
+    classGroups: { h: [{ h: ['chip'] }] },
+  },
 });
 
 export function cn(...inputs: ClassValue[]) {
@@ -22,6 +26,7 @@ export const TOAST_DURATION = 5000;
  * (e.g. mapping a button size prop to an icon class).
  */
 export const ICON_SIZE = {
+  chip: 'icon-chip', // the chips' icon, per font size setting
   '2xs': 'icon-2xs', // 10px
   xs: 'icon-xs', // 12px
   sm: 'icon-sm', // 14px

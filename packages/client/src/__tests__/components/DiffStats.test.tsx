@@ -21,6 +21,6 @@ describe('DiffStats', () => {
       <DiffStats linesAdded={21} linesDeleted={7} dirtyFileCount={4} />,
     );
 
-    expect(container.querySelector('svg')).toHaveClass('icon-xs');
+    expect(container.querySelector('svg')).toHaveClass('icon-chip');
   });
 });

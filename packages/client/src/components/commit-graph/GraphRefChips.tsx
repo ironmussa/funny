@@ -187,7 +187,7 @@ function renderRefIcon(
   inWorktree: boolean,
 ) {
   const props = {
-    className: 'icon-2xs shrink-0',
+    className: 'icon-chip shrink-0',
     'aria-hidden': true,
     'data-testid': `graph-ref-icon-${ref.name}`,
   } as const;
@@ -322,11 +322,11 @@ function BranchChipStatus({
     <Tooltip>
       <TooltipTrigger asChild>
         <span
-          className="text-3xs inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1 py-px leading-none font-semibold"
+          className="chip-text inline-flex shrink-0 items-center gap-0.5 rounded-full bg-black/15 px-1 py-px leading-none font-semibold"
           data-testid={`graph-branch-status-${gitRef.name}`}
         >
           <StatusIcon
-            className="icon-2xs"
+            className="icon-chip"
             aria-hidden="true"
             data-testid={`graph-branch-status-icon-${gitRef.name}`}
           />
@@ -547,7 +547,7 @@ function RefChipName({
     <span
       className={cn(
         // A branch or tag name is a literal identifier: monospace, like `BranchBadge`.
-        'truncate font-mono text-2xs leading-tight font-medium whitespace-nowrap',
+        'truncate font-mono chip-text leading-tight font-medium whitespace-nowrap',
         gitRef.kind === 'local' && gitRef.isCurrent && 'font-bold',
       )}
     >
@@ -597,7 +597,7 @@ function GraphRefChip({
       // A merged PR is told by its badge and tooltip, not by fading the chip:
       // opacity would also fade the name and let the row show through.
       className={cn(
-        // `BranchBadge`'s chip (the shadcn badge at `text-2xs`); its padding is
+        // `BranchBadge`'s chip (the chip size every chip shares); its padding is
         // split with the button inside, which carries the focus ring.
         BRANCH_CHIP_CLASSES,
         'max-w-full gap-0.5 bg-[color:var(--graph-ref-chip-bg)] px-1 text-[color:var(--graph-ref-chip-fg)] transition-[filter] hover:brightness-90',
@@ -708,8 +708,8 @@ export function GraphRefChips({
         const after = trailing?.(gitRef);
         // One line per ref, exactly one chip tall: the commit row places its
         // node at the first chip's center with px arithmetic. The badges after
-        // the chip (diff, sync, PR) take the same px height: theirs (`h-4.5`)
-        // is in rem, taller than the line, which clips them.
+        // the chip (diff, sync, PR) take the same px height, so a font size
+        // setting whose chip height differs cannot clip them.
         return (
           <div
             key={`${gitRef.kind}:${gitRef.name}`}

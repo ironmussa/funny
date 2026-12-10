@@ -40,7 +40,7 @@ export type LabelBadgeProps = HTMLAttributes<HTMLSpanElement> & {
 /**
  * Filled tag — the standard look for labels (worktree Main/Active, GitHub
  * issue labels, factory states) in the shadcn badge shape (rounded pill)
- * at the dense cards' size (h-4.5, px-1.5, text-2xs). The fill is the pastelized color (or the tone's
+ * at the chip size every chip shares (h-chip, px-1.5, chip-text). The fill is the pastelized color (or the tone's
  * pastel) and the text picks black or white for contrast.
  */
 export function LabelBadge({
@@ -66,7 +66,7 @@ export function LabelBadge({
         // proportions (height ≈ 1.67× and padding ≈ 0.67× the text) at the
         // dense cards' text size; the fill and text color are ours.
         badgeVariants({ variant: 'outline' }),
-        'h-4.5 border-transparent px-1.5 py-0 text-2xs',
+        'h-chip border-transparent px-1.5 py-0 chip-text leading-none',
         interactive && 'hover:ring-ring/60 cursor-pointer transition-shadow hover:ring-1',
         active && 'ring-ring ring-1',
         className,

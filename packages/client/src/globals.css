@@ -388,6 +388,25 @@ mark.md-search-match[data-active='true'] {
   height: 0.625rem;
 }
 
+/* Chips (branch, label, PR, git stats, powerline chips): one size for all of
+   them, set per font size setting in px (CHIP_SIZE_PX in settings-store), so a
+   larger setting does not make them bulky. Use chip-text, icon-chip, h-chip.
+   Not a --text-* theme token: `text-chip` would collide with the --color-chip
+   fill, and Tailwind would emit a color instead of a size. */
+@utility chip-text {
+  font-size: var(--chip-font-size, 11px);
+}
+
+@utility icon-chip {
+  /* The chips' icon (see chip-text) */
+  width: var(--chip-icon-size, 11px);
+  height: var(--chip-icon-size, 11px);
+}
+
+@utility h-chip {
+  height: var(--chip-height, 15px);
+}
+
 @utility icon-xs {
   /* 10px — pairs with text-2xs */
   width: 0.75rem;

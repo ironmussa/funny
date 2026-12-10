@@ -36,6 +36,7 @@ import { factoryRunDependencies } from '@/components/factory-board/run-dependenc
 import { FactoryRunDetail } from '@/components/factory-board/run-detail/FactoryRunDetail';
 import { useSelectedFactoryRun } from '@/components/factory-board/use-selected-factory-run';
 import { RunFactoryFlowDialog } from '@/components/factory-flows/RunFactoryFlowDialog';
+import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButton';
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
 import { Badge } from '@/components/ui/badge';
@@ -231,20 +232,20 @@ function FactoryQueueHeader({
   const { t } = useTranslation();
   const [running, setRunning] = useState(false);
   return (
-    <div className="border-border flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-3">
-      <div className="min-w-0">
-        <h2 className="flex items-center gap-2 text-sm font-medium">
-          <Factory className="icon-sm text-muted-foreground" />
-          {t('factoryView.title', 'Factory')}
-        </h2>
-      </div>
+    <div
+      className="border-border flex h-12 shrink-0 items-center gap-1 border-b px-4"
+      data-testid="factory-view-header"
+    >
+      <h2 className="mr-auto flex min-w-0 items-center gap-2 text-sm font-medium">
+        <Factory className="icon-sm text-muted-foreground" />
+        {t('factoryView.title', 'Factory')}
+      </h2>
       {projects.length > 0 && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="outline"
               size="xs"
-              className="ml-auto"
               onClick={() => setRunning(true)}
               data-testid="factory-view-run-flow"
             >
@@ -257,6 +258,8 @@ function FactoryQueueHeader({
           </TooltipContent>
         </Tooltip>
       )}
+      <div className="bg-border mx-1 h-4 w-px" />
+      <ProjectScopeButton testId="factory-view-project-scope" />
       {running && <RunFactoryFlowDialog open onOpenChange={setRunning} projects={projects} />}
     </div>
   );
@@ -286,7 +289,7 @@ function ClearFilters({ shown, onClear }: { shown: boolean; onClear: () => void 
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        {t('factoryView.clearFiltersTooltip', 'Remove the project and state filters')}
+        {t('factoryView.clearFiltersTooltip', 'Remove the state and lane filters')}
       </TooltipContent>
     </Tooltip>
   );
@@ -384,12 +387,8 @@ function FactoryQueueSearch({
 function FactoryQueueFilters({
   stateFilter,
   onStateFilterChange,
-  projectFilter,
-  onProjectFilterChange,
   laneFilter,
   onLaneFilterChange,
-  projectOptions,
-  projectCounts,
   laneOptions,
   laneCounts,
   stateCounts,
@@ -397,12 +396,8 @@ function FactoryQueueFilters({
   ToolbarProps,
   | 'stateFilter'
   | 'onStateFilterChange'
-  | 'projectFilter'
-  | 'onProjectFilterChange'
   | 'laneFilter'
   | 'onLaneFilterChange'
-  | 'projectOptions'
-  | 'projectCounts'
   | 'laneOptions'
   | 'laneCounts'
   | 'stateCounts'
@@ -410,14 +405,6 @@ function FactoryQueueFilters({
   const { t } = useTranslation();
   return (
     <>
-      <FilterDropdown
-        testId="factory-view-project-filter"
-        label={t('allThreads.filterProject')}
-        options={projectOptions}
-        selected={projectFilter}
-        onToggle={(projectId) => onProjectFilterChange(toggled(projectFilter, projectId))}
-        counts={projectCounts}
-      />
       <FilterDropdown
         testId="factory-view-status-filter"
         label={t('allThreads.filterStatus')}

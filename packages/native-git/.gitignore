@@ -1,2 +1,4 @@
 target/
 *.node
+# A native binary renamed aside while Windows held it open (rebuild of a loaded .node).
+*.node.old-*

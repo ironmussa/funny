@@ -44,7 +44,7 @@
 
 ### Command Palette
 
-`command-palette-search`, `command-palette-project-{id}`, `command-palette-settings-{id}`
+`command-palette-search`, `command-palette-project-{id}`, `command-palette-clear`
 
 ### All Threads View
 
@@ -101,7 +101,7 @@
 - [x] 2.5 Navigate to /kanban — Click `sidebar-kanban` navega a `/kanban`
 - [x] 2.6 Navigate to /threads — Click `app-sidebar-view-grid` navega a `/threads`
 - [x] 2.7 Navigate to /analytics — Click `app-sidebar-view-analytics` navega a `/analytics`
-- [x] 2.8 Add project navigates to /new — Click `app-sidebar-project-switcher` → `command-palette-project-add` (en la paleta de comandos) navega a `/new`
+- [x] 2.8 Add project navigates to /new — Click `sidebar-new-project` (cabecera de la lista de hilos) navega a `/new`
 - [x] 2.9 Project accordion expand/collapse — Click `project-item-{id}` expande/colapsa threads
 - [x] 2.10 Project context menu - rename — `project-menu-rename` + `rename-project-input` + confirm/cancel
 - [x] 2.11 Project context menu - delete — `project-menu-delete` + confirm/cancel
@@ -290,7 +290,7 @@
 - [x] 12.1 Ctrl+K opens palette — Shortcut abre dialog con `command-palette-search`
 - [x] 12.2 Search filters results — Escribir en `command-palette-search` filtra
 - [x] 12.3 Click project — `command-palette-project-{id}` inicia nuevo thread
-- [x] 12.4 Click settings — `command-palette-settings-{id}` navega a pagina
+- [x] 12.4 La paleta solo filtra — sin `command-palette-settings-{id}` ni `command-palette-project-add`; los settings del proyecto se abren con `app-sidebar-project-settings`
 - [x] 12.5 Escape closes palette — Esc cierra el dialog
 
 ## 13. Project Header Actions — `project-header.spec.ts`

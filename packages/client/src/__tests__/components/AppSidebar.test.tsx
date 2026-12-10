@@ -174,7 +174,7 @@ describe('AppSidebar', () => {
     expect(sidebar()?.getAttribute('data-state')).toBe('expanded');
   });
 
-  describe('project selector', () => {
+  describe('project settings', () => {
     beforeEach(() => {
       seedProjects([
         buildProject({ id: 'p1', name: 'Alpha' }),
@@ -184,36 +184,16 @@ describe('AppSidebar', () => {
       useSidebarProjectStore.getState().setScratchPicked(false);
     });
 
-    // The pick itself is made in the command palette (CommandPalette.pick.test.tsx).
-    test('a click opens the command palette, the same window as Ctrl+K', () => {
-      useUIStore.setState({ commandPaletteOpen: false });
-      renderSidebar('/kanban');
-      fireEvent.click(screen.getByTestId('app-sidebar-project-switcher'));
-      expect(useUIStore.getState().commandPaletteOpen).toBe(true);
-    });
-
-    test('names all projects, the one picked project, a count, or the quick chats', () => {
-      const switcher = () => screen.getByTestId('app-sidebar-project-switcher');
-      const { unmount } = renderSidebar('/kanban');
-      expect(switcher()).toHaveTextContent('All projects');
-      unmount();
-
-      useSidebarProjectStore.getState().setProjectIds(['p2']);
-      const second = renderSidebar('/kanban?projects=p2');
-      expect(switcher()).toHaveTextContent('Beta');
-      second.unmount();
-
-      useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
-      const third = renderSidebar('/kanban?projects=p1,p2');
-      // The test i18n does not fill the number in.
-      expect(switcher()).toHaveTextContent('projects');
-      expect(switcher()).not.toHaveTextContent('Alpha');
-      third.unmount();
-
-      useSidebarProjectStore.getState().setProjectIds([]);
-      useSidebarProjectStore.getState().setScratchPicked(true);
-      renderSidebar('/kanban');
-      expect(switcher()).toHaveTextContent('Quick Chats');
+    test("picks no project: it lists the projects and opens the chosen one's settings", async () => {
+      useSidebarProjectStore.getState().setProjectIds(['p1']);
+      renderSidebar('/kanban?projects=p1');
+      expect(screen.queryByTestId('app-sidebar-project-switcher')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('app-sidebar-project-settings'));
+      await flushAsyncUpdates();
+      fireEvent.click(screen.getByTestId('app-sidebar-project-settings-p2'));
+      expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/settings/general');
+      // Opening settings never changes what the views show.
+      expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
     });
 
     test('workflows need exactly one picked project', () => {

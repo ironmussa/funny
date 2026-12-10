@@ -4,13 +4,10 @@ import {
   ChevronsUpDown,
   Columns3,
   Factory,
-  Folder,
   Inbox,
   Keyboard,
-  Layers,
   LogOut,
   MessagesSquare,
-  NotebookPen,
   Settings,
   User,
   Workflow,
@@ -19,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
+import { ProjectSettingsLauncher } from '@/components/app-sidebar/ProjectSettingsLauncher';
 import { OrgSwitcher } from '@/components/OrgSwitcher';
 import { ActivityPanelButton } from '@/components/sidebar/ActivityPanelButton';
 import { KeyboardShortcutsDialog } from '@/components/sidebar/KeyboardShortcutsDialog';
@@ -30,7 +28,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { colorFromName, contrastText } from '@/components/ui/project-chip';
 import {
   Sidebar,
   SidebarContent,
@@ -45,13 +42,10 @@ import {
   SidebarRail,
 } from '@/components/ui/sidebar';
 import { useAutomationInbox } from '@/data/automations/hooks';
-import { useProjects } from '@/data/projects/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { type SwitchableView, useViewSwitch } from '@/hooks/use-view-switch';
 import { buildPath } from '@/lib/url';
-import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
-import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useUIStore } from '@/stores/ui-store';
 
 interface ViewItem {
@@ -106,94 +100,6 @@ const initials = (name: string | undefined) =>
     .join('')
     .slice(0, 2)
     .toUpperCase();
-
-/**
- * The project selector at the top of the global sidebar: names the projects
- * every view shows (none picked: all of them). A click opens the command
- * palette (the same window as Ctrl+K), where the pick is made, each project's
- * settings open and a project is added.
- */
-function ProjectSwitcher() {
-  const { t } = useTranslation();
-  const projects = useProjects();
-  const { projectIds } = useProjectScope();
-  const scratchPicked = useSidebarProjectStore((s) => s.scratchPicked);
-  const picked = projects.filter((p) => projectIds.includes(p.id));
-  const single = picked.length === 1 ? picked[0]! : null;
-  const activeOrgName = useAuthStore((s) => s.activeOrgName);
-  const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
-  const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
-  const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
-
-  const scratchOnly = picked.length === 0 && scratchPicked;
-  // One project picked: its icon takes the project's color, so projects tell apart at a glance.
-  const singleColor = single ? single.color || colorFromName(single.name) : null;
-
-  return (
-    <SidebarMenuButton
-      size="lg"
-      data-testid="app-sidebar-project-switcher"
-      aria-label={t('sidebar.projectPicker', 'Project')}
-      aria-haspopup="dialog"
-      aria-expanded={commandPaletteOpen}
-      onClick={() => setCommandPaletteOpen(true)}
-    >
-      <div
-        data-testid="app-sidebar-project-switcher-icon"
-        className={cn(
-          'flex aspect-square size-8 items-center justify-center rounded-md',
-          singleColor
-            ? 'bg-[color:var(--project-icon-bg)] text-[color:var(--project-icon-fg)]'
-            : 'bg-sidebar-primary text-sidebar-primary-foreground',
-        )}
-        style={
-          singleColor
-            ? {
-                '--project-icon-bg': singleColor,
-                '--project-icon-fg': contrastText(singleColor),
-              }
-            : undefined
-        }
-      >
-        <PickIcon single={single !== null} scratchOnly={scratchOnly} />
-      </div>
-      <div className="grid flex-1 text-left leading-tight">
-        <span className="truncate text-sm font-medium">
-          <PickName picked={picked} scratchLabel={scratchOnly ? scratchLabel : null} />
-        </span>
-        {activeOrgName && (
-          <span className="text-muted-foreground truncate text-xs">{activeOrgName}</span>
-        )}
-      </div>
-      <ChevronsUpDown className="icon-sm ml-auto" />
-    </SidebarMenuButton>
-  );
-}
-
-/** The icon of the project selector's button: one project, the quick chats alone, or several. */
-function PickIcon({ single, scratchOnly }: { single: boolean; scratchOnly: boolean }) {
-  if (single) return <Folder className="icon-base" />;
-  if (scratchOnly) return <NotebookPen className="icon-base" />;
-  return <Layers className="icon-base" />;
-}
-
-/**
- * What the project selector's button names: the quick chats when they alone
- * are picked (`scratchLabel`, null otherwise), the one project, or how many.
- */
-function PickName({
-  picked,
-  scratchLabel,
-}: {
-  picked: readonly { name: string }[];
-  scratchLabel: string | null;
-}) {
-  const { t } = useTranslation();
-  if (scratchLabel !== null) return scratchLabel;
-  if (picked.length === 1) return picked[0]!.name;
-  if (picked.length > 1) return t('sidebar.projectsPicked', '{{n}} projects', { n: picked.length });
-  return t('sidebar.allProjects', 'All projects');
-}
 
 /** The views, then the activity panel's button, in one menu. */
 function ViewMenu({ items }: { items: readonly ViewItem[] }) {
@@ -294,8 +200,9 @@ function UserMenu() {
 
 /**
  * The global sidebar (openspec `composed-views`): at the window's left edge in
- * every view, it holds the project selector, the views and the user (whose
- * menu opens the preferences). It collapses to a column of icons (Ctrl+B / Cmd+B)
+ * every view, it holds the organization, the views, the way to a project's
+ * settings and the user (whose menu opens the preferences). It picks no
+ * projects: the project filter is in each view's header (and Ctrl+K). It collapses to a column of icons (Ctrl+B / Cmd+B)
  * and never hides completely.
  */
 export function AppSidebar() {
@@ -305,11 +212,6 @@ export function AppSidebar() {
     // separator overhangs their left edge and must stay reachable.
     <Sidebar collapsible="icon" data-testid="app-sidebar" className="z-40">
       <SidebarHeader>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <ProjectSwitcher />
-          </SidebarMenuItem>
-        </SidebarMenu>
         <div className="group-data-[collapsible=icon]:hidden">
           <OrgSwitcher />
         </div>
@@ -323,6 +225,9 @@ export function AppSidebar() {
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
+          <SidebarMenuItem>
+            <ProjectSettingsLauncher />
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <UserMenu />
           </SidebarMenuItem>

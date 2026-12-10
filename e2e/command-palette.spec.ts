@@ -46,19 +46,11 @@ test.describe('12. Command Palette', () => {
     }
   });
 
-  test('12.4 Click settings navigates', async ({ authedPage: page }) => {
+  test('12.4 The palette only filters: no settings items', async ({ authedPage: page }) => {
     await page.keyboard.press('Control+k');
-    await page.waitForTimeout(500);
-
-    const search = page.getByTestId('command-palette-search');
-    await search.fill('general');
-    await page.waitForTimeout(300);
-
-    const settingsItem = page.getByTestId('command-palette-settings-general');
-    if (await settingsItem.isVisible()) {
-      await settingsItem.click();
-      await expect(page).toHaveURL(/settings\/general/);
-    }
+    await expect(page.getByTestId('command-palette-search')).toBeVisible();
+    await expect(page.getByTestId('command-palette-settings-general')).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-project-add')).toHaveCount(0);
   });
 
   test('12.5 Escape closes palette', async ({ authedPage: page }) => {

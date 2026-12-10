@@ -1,18 +1,15 @@
 import type { Project } from '@funny/shared';
 import { findTextSearchMatches, normalizeSearchText } from '@funny/shared/lib/text-search';
-import { Check, FolderOpen, Layers, NotebookPen, Plus, Settings } from 'lucide-react';
+import { Check, FolderOpen, Layers, NotebookPen } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
 
-import { settingsItems, settingsLabelKeys } from '@/components/settings/items';
 import { Button } from '@/components/ui/button';
 import {
   CommandDialog,
   CommandInput,
   CommandList,
   CommandGroup,
-  CommandSeparator,
   CommandItem,
 } from '@/components/ui/command';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -22,13 +19,10 @@ import { useProjectPick } from '@/hooks/use-project-pick';
 import { useProjectSearch } from '@/hooks/use-project-search';
 import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
-import { buildPath } from '@/lib/url';
+import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
-import { useProjectStore } from '@/stores/project-store';
 
 const log = createClientLogger('command-palette');
-
-const PROMPT_EDITOR_SELECTOR = '[data-testid="prompt-editor"]';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -45,16 +39,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
 type ProjectEntry = Project;
 
-/** Manual filter for projects + settings. cmdk would mount one DOM node per
- * project (thousands for some users) just to hide most of them; this keeps
- * the rendered set capped and ranked. Settings are filtered against both
- * the english label and the translated string for es/pt searchability. */
-function useFilteredCommandItems(
-  projects: ProjectEntry[],
-  search: string,
-  t: (key: string) => string,
-  hasActiveProject: boolean,
-) {
+/** Manual filter for the projects. cmdk would mount one DOM node per project
+ * (thousands for some users) just to hide most of them; this keeps the
+ * rendered set capped and ranked. */
+function useFilteredProjects(projects: ProjectEntry[], search: string) {
   const searchLower = normalizeSearchText(search.trim());
   const displayProjects = useMemo(() => {
     if (!searchLower) return projects.slice(0, 50);
@@ -71,23 +59,11 @@ function useFilteredCommandItems(
     return scored.slice(0, 50).map((s) => s.p);
   }, [projects, searchLower]);
 
-  const displaySettings = useMemo(() => {
-    // Settings items are per-project; they navigate to the active project's
-    // settings. With no active project there's nothing to configure, so hide
-    // them. (Instance-wide settings live in Preferences, opened via the gear.)
-    if (!hasActiveProject) return [];
-    if (!searchLower) return settingsItems;
-    return settingsItems.filter((item) => {
-      const label = normalizeSearchText(item.label);
-      const translated = normalizeSearchText(t(settingsLabelKeys[item.id] ?? item.label));
-      return label.includes(searchLower) || translated.includes(searchLower);
-    });
-  }, [searchLower, t, hasActiveProject]);
-
-  const hasNoResults =
-    !!searchLower && displayProjects.length === 0 && displaySettings.length === 0;
-
-  return { displayProjects, displaySettings, hasNoResults, searchLower };
+  return {
+    displayProjects,
+    hasNoResults: !!searchLower && displayProjects.length === 0,
+    searchLower,
+  };
 }
 
 /** Records commit→paint latency relative to `window.__paletteOpenTs`, the
@@ -108,7 +84,6 @@ function usePaletteOpenTiming(open: boolean, projectCount: number) {
         commit_ms: Math.round(commitMs),
         paint_ms: Math.round(paintMs),
         project_count: projectCount,
-        settings_count: settingsItems.length,
       });
       metric('palette.open.commit_ms', Math.round(commitMs), { type: 'gauge' });
       metric('palette.open.paint_ms', Math.round(paintMs), { type: 'gauge' });
@@ -119,19 +94,15 @@ function usePaletteOpenTiming(open: boolean, projectCount: number) {
 
 function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const activeOrgId = useAuthStore((s) => s.activeOrgId);
-  const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
-  const navigatedRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState('');
   const { projects, loading, error } = useProjectSearch(open, search, activeOrgId);
   const {
     displayProjects,
-    displaySettings,
     hasNoResults: noFiltered,
     searchLower,
-  } = useFilteredCommandItems(projects, search, t, !!selectedProjectId);
+  } = useFilteredProjects(projects, search);
 
   // cmdk uses scrollIntoView({block:"nearest"}), which leaves the first
   // matched item partially clipped under the input when filtering. Reset
@@ -143,62 +114,13 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
   usePaletteOpenTiming(open, projects.length);
 
   const palettePick = usePalettePick(projects, onOpenChange);
-  const go = (path: string) => {
-    onOpenChange(false);
-    navigate(buildPath(path));
-  };
-  const { shown, showProjects, selection } = usePaletteChoices(
-    t,
-    searchLower,
-    displayProjects,
-    displaySettings,
-  );
+  const { shown, showProjects, selection } = usePaletteChoices(t, searchLower, displayProjects);
+  const pickedCount = palettePick.pick.projectIds.length + (palettePick.pick.scratchPicked ? 1 : 0);
 
-  // Prevent Radix from restoring focus to the previously-focused element
-  // after a navigation action (project/settings select). Instead, manually
-  // focus the prompt editor once it has been mounted by React + TipTap.
-  //
-  // Radix Dialog has two focus-restoration paths:
-  //   1. onCloseAutoFocus — we prevent the default here
-  //   2. FocusScope cleanup on unmount — runs after onCloseAutoFocus
-  // A single rAF isn't enough because the FocusScope cleanup steals
-  // focus back after our initial focus call. We schedule multiple
-  // attempts so the last one wins after all Radix teardown is complete.
-  const handleCloseAutoFocus = useCallback((e: Event) => {
-    // The dialog stays mounted between opens now, so clear the query here
-    // (fires after the close animation, so no unfiltered flash) to start
-    // each open fresh.
-    setSearch('');
-
-    if (navigatedRef.current) {
-      e.preventDefault();
-      navigatedRef.current = false;
-
-      const focusEditor = () => {
-        const editor = document.querySelector<HTMLElement>(PROMPT_EDITOR_SELECTOR);
-        editor?.focus();
-      };
-
-      // Immediate attempt (for fast renders)
-      requestAnimationFrame(focusEditor);
-      // Delayed attempt to beat FocusScope cleanup + animation teardown
-      setTimeout(focusEditor, 50);
-      setTimeout(focusEditor, 150);
-    }
-  }, []);
-
-  const handleSettingsSelect = (itemId: string) => {
-    // Settings are per-project. The group is hidden when no project is active,
-    // so selectedProjectId is set here; route-sync opens the settings panel
-    // from the URL (mirrors the project kebab → Settings entry point).
-    if (!selectedProjectId) return;
-    navigatedRef.current = true;
-    onOpenChange(false);
-
-    setTimeout(() => {
-      navigate(buildPath(`/projects/${selectedProjectId}/settings/${itemId}`));
-    }, 150);
-  };
+  // The dialog stays mounted between opens, so clear the query once it has
+  // closed (after the close animation, so no unfiltered flash): each open
+  // starts fresh.
+  const handleCloseAutoFocus = useCallback(() => setSearch(''), []);
 
   return (
     <CommandDialog
@@ -208,12 +130,10 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
       shouldFilter={false}
       value={selection.value}
       onValueChange={selection.onValueChange}
-      onClickCapture={palettePick.rememberShift}
-      onKeyDownCapture={palettePick.rememberShift}
     >
       <CommandInput
         data-testid="command-palette-search"
-        placeholder={t('commandPalette.searchPlaceholder')}
+        placeholder={t('commandPalette.filterPlaceholder', 'Filter projects…')}
         value={search}
         onValueChange={setSearch}
       />
@@ -228,37 +148,28 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
           shown={shown}
           showProjects={showProjects}
           palettePick={palettePick}
-          go={go}
         />
         {!loading && !error && !searchLower && displayProjects.length === 0 && (
           <EmptyState padding="md" fill={false} inset="sm" title={t('commandPalette.noProjects')} />
         )}
-        {showProjects && displaySettings.length > 0 && <CommandSeparator />}
-        {displaySettings.length > 0 && (
-          <CommandGroup heading={t('commandPalette.settings')}>
-            {displaySettings.map((item) => {
-              const Icon = item.icon;
-              return (
-                <CommandItem
-                  key={item.id}
-                  data-testid={`command-palette-settings-${item.id}`}
-                  value={item.label}
-                  onSelect={() => handleSettingsSelect(item.id)}
-                >
-                  <Icon className="icon-base" />
-                  <span>{t(settingsLabelKeys[item.id] ?? item.label)}</span>
-                </CommandItem>
-              );
-            })}
-          </CommandGroup>
-        )}
       </CommandList>
-      <p
-        className="text-muted-foreground text-2xs border-t px-3 py-1.5"
-        data-testid="command-palette-multi-hint"
-      >
-        {t('sidebar.projectMultiPickHint', 'Shift+click to pick several projects')}
-      </p>
+      <div className="text-muted-foreground text-2xs flex items-center gap-2 border-t px-3 py-1.5">
+        <span data-testid="command-palette-picked-count">
+          {pickedCount > 0
+            ? t('commandPalette.pickedCount', '{{n}} selected', { n: pickedCount })
+            : t('sidebar.allProjects', 'All projects')}
+        </span>
+        {pickedCount > 0 && (
+          <Button
+            variant="link"
+            size="inline"
+            data-testid="command-palette-clear"
+            onClick={palettePick.selectAll}
+          >
+            {t('commandPalette.clearPick', 'Clear')}
+          </Button>
+        )}
+      </div>
     </CommandDialog>
   );
 }
@@ -268,13 +179,10 @@ function usePaletteChoices(
   t: (key: string, fallback: string) => string,
   searchLower: string,
   projects: ProjectEntry[],
-  settings: ReadonlyArray<{ label: string }>,
 ) {
   const shown = projectChoicesShown(t, searchLower);
   const showProjects = shown.showAll || projects.length > 0 || shown.showScratch;
-  const selection = useFirstItemSelection(
-    paletteItemValues(shown, showProjects, projects, settings),
-  );
+  const selection = useFirstItemSelection(paletteItemValues(shown, showProjects, projects));
   return { shown, showProjects, selection };
 }
 
@@ -283,7 +191,6 @@ function paletteItemValues(
   shown: ShownChoices,
   showProjects: boolean,
   projects: ProjectEntry[],
-  settings: ReadonlyArray<{ label: string }>,
 ): string[] {
   const values: string[] = [];
   if (showProjects) {
@@ -291,8 +198,6 @@ function paletteItemValues(
     for (const p of projects) values.push(projectItemValue(p));
     if (shown.showScratch) values.push(shown.scratchLabel);
   }
-  if (shown.showAdd) values.push(shown.addLabel);
-  for (const item of settings) values.push(item.label);
   // cmdk trims item values before comparing them with the selected value.
   return values.map((v) => v.trim());
 }
@@ -326,48 +231,34 @@ function useFirstItemSelection(values: string[]) {
 /** The labels of the palette's fixed project choices, and which of them match the search. */
 function projectChoicesShown(t: (key: string, fallback: string) => string, searchLower: string) {
   const allLabel = t('sidebar.allProjects', 'All projects');
-  const addLabel = t('sidebar.addProject', 'Add project');
   const scratchLabel = t('sidebar.scratchTitle', 'Quick Chats');
   const matches = (label: string) =>
     !searchLower || normalizeSearchText(label).includes(searchLower);
   return {
     allLabel,
-    addLabel,
     scratchLabel,
     showAll: matches(allLabel),
     showScratch: matches(scratchLabel),
-    showAdd: matches(addLabel),
   };
 }
 
 type ShownChoices = ReturnType<typeof projectChoicesShown>;
 
 /**
- * Ctrl+K is another presentation of the global sidebar's project selector:
- * the same pick (useProjectPick) over the same project scope, so a pick here
- * shows there at once. A pick of one closes the palette; Shift adds to the
- * pick and keeps it open, as in the selector.
+ * Ctrl+K is the project filter: the same pick (useProjectPick) as the filter
+ * button in each view's header, over the same project scope. A choice adds or
+ * removes one project and keeps the palette open, so several are picked in
+ * one go; "All projects" clears the pick and closes it.
  */
 function usePalettePick(projects: ProjectEntry[], onOpenChange: (open: boolean) => void) {
   const pick = useProjectPick();
-  const shiftRef = useRef(false);
-  const closeUnlessSeveral = () => {
-    if (!shiftRef.current) onOpenChange(false);
-  };
   return {
     pick,
-    rememberShift: (e: { shiftKey: boolean }) => {
-      shiftRef.current = e.shiftKey;
-    },
     selectProject: (projectId: string) => {
       rememberSelectedProject(projects, projectId);
-      pick.pickProject(projectId, shiftRef.current);
-      closeUnlessSeveral();
+      pick.pickProject(projectId, true);
     },
-    selectScratch: () => {
-      pick.pickScratch(shiftRef.current);
-      closeUnlessSeveral();
-    },
+    selectScratch: () => pick.pickScratch(true),
     selectAll: () => {
       pick.pickAll();
       onOpenChange(false);
@@ -375,106 +266,69 @@ function usePalettePick(projects: ProjectEntry[], onOpenChange: (open: boolean) 
   };
 }
 
-/** The palette's project choices: all projects, each project, the quick chats, and add project. */
+/** The palette's project choices: all projects, each project and the quick chats. */
 function PaletteProjectGroups({
   projects,
   shown,
   showProjects,
   palettePick,
-  go,
 }: {
   projects: ProjectEntry[];
   shown: ShownChoices;
   showProjects: boolean;
   palettePick: ReturnType<typeof usePalettePick>;
-  go: (path: string) => void;
 }) {
   const { t } = useTranslation();
   const { pick } = palettePick;
   const allPicked = pick.projectIds.length === 0 && !pick.scratchPicked;
+  if (!showProjects) return null;
   return (
-    <>
-      {showProjects && (
-        <CommandGroup heading={t('commandPalette.projects')}>
-          {shown.showAll && (
-            <CommandItem
-              data-testid="command-palette-project-all"
-              value={shown.allLabel}
-              onSelect={palettePick.selectAll}
-              aria-checked={allPicked}
-            >
-              <PickMark picked={allPicked} />
-              <Layers className="icon-base shrink-0" />
-              <span className="truncate">{shown.allLabel}</span>
-            </CommandItem>
-          )}
-          {projects.map((project) => (
-            <CommandItem
-              key={project.id}
-              data-testid={`command-palette-project-${project.id}`}
-              value={projectItemValue(project)}
-              onSelect={() => palettePick.selectProject(project.id)}
-              aria-checked={pick.projectIds.includes(project.id)}
-              className="group/project"
-            >
-              <PickMark picked={pick.projectIds.includes(project.id)} />
-              <FolderOpen
-                className="icon-base shrink-0 text-[color:var(--project-icon-color)]"
-                style={{ '--project-icon-color': project.color || colorFromName(project.name) }}
-              />
-              {/* The name, then the rest of the project's info on the same line. */}
-              <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                <span className="max-w-[60%] shrink-0 truncate">{project.name}</span>
-                <span className="text-muted-foreground min-w-0 truncate text-xs">
-                  {project.path}
-                </span>
-              </div>
-              <Button
-                variant="muted"
-                size="icon-xs"
-                className="invisible shrink-0 group-hover/project:visible group-data-[selected=true]/project:visible focus-visible:visible"
-                aria-label={t('sidebar.projectSettingsOf', 'Settings of {{name}}', {
-                  name: project.name,
-                })}
-                title={t('sidebar.projectSettings', 'Project settings')}
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  go(`/projects/${project.id}/settings/general`);
-                }}
-                data-testid={`command-palette-project-settings-${project.id}`}
-              >
-                <Settings className="icon-sm" />
-              </Button>
-            </CommandItem>
-          ))}
-          {shown.showScratch && (
-            <CommandItem
-              data-testid="command-palette-project-scratch"
-              value={shown.scratchLabel}
-              onSelect={palettePick.selectScratch}
-              aria-checked={pick.scratchPicked}
-            >
-              <PickMark picked={pick.scratchPicked} />
-              <NotebookPen className="icon-base shrink-0" />
-              <span className="truncate">{shown.scratchLabel}</span>
-            </CommandItem>
-          )}
-        </CommandGroup>
+    <CommandGroup heading={t('commandPalette.projects')}>
+      {shown.showAll && (
+        <CommandItem
+          data-testid="command-palette-project-all"
+          value={shown.allLabel}
+          onSelect={palettePick.selectAll}
+          aria-checked={allPicked}
+        >
+          <PickMark picked={allPicked} />
+          <Layers className="icon-base shrink-0" />
+          <span className="truncate">{shown.allLabel}</span>
+        </CommandItem>
       )}
-      {shown.showAdd && (
-        <CommandGroup>
-          <CommandItem
-            data-testid="command-palette-project-add"
-            value={shown.addLabel}
-            onSelect={() => go('/new')}
-          >
-            <Plus className="icon-base shrink-0" />
-            <span className="truncate">{shown.addLabel}</span>
-          </CommandItem>
-        </CommandGroup>
+      {projects.map((project) => (
+        <CommandItem
+          key={project.id}
+          data-testid={`command-palette-project-${project.id}`}
+          value={projectItemValue(project)}
+          onSelect={() => palettePick.selectProject(project.id)}
+          aria-checked={pick.projectIds.includes(project.id)}
+        >
+          <PickMark picked={pick.projectIds.includes(project.id)} />
+          <FolderOpen
+            className="icon-base shrink-0 text-[color:var(--project-icon-color)]"
+            style={{ '--project-icon-color': project.color || colorFromName(project.name) }}
+          />
+          {/* The name, then the rest of the project's info on the same line. */}
+          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="max-w-[60%] shrink-0 truncate">{project.name}</span>
+            <span className="text-muted-foreground min-w-0 truncate text-xs">{project.path}</span>
+          </div>
+        </CommandItem>
+      ))}
+      {shown.showScratch && (
+        <CommandItem
+          data-testid="command-palette-project-scratch"
+          value={shown.scratchLabel}
+          onSelect={palettePick.selectScratch}
+          aria-checked={pick.scratchPicked}
+        >
+          <PickMark picked={pick.scratchPicked} />
+          <NotebookPen className="icon-base shrink-0" />
+          <span className="truncate">{shown.scratchLabel}</span>
+        </CommandItem>
       )}
-    </>
+    </CommandGroup>
   );
 }
 
@@ -503,7 +357,12 @@ function PaletteSearchStatus({
 /** The box before a project choice, checked when it is picked. */
 function PickMark({ picked }: { picked: boolean }) {
   return (
-    <span className="bg-primary border-primary text-primary-foreground flex size-3.5 shrink-0 items-center justify-center rounded-sm border">
+    <span
+      className={cn(
+        'flex size-3.5 shrink-0 items-center justify-center rounded-sm border',
+        picked ? 'bg-primary border-primary text-primary-foreground' : 'border-muted-foreground',
+      )}
+    >
       {picked && <Check className="icon-2xs" />}
     </span>
   );

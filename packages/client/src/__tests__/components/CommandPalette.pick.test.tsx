@@ -1,7 +1,8 @@
 /**
- * Ctrl+K and the global sidebar's project selector are two presentations of
- * one pick (`useProjectPick`) over one project scope: a pick in the palette is
- * the selector's pick, and the palette marks what the selector has picked.
+ * Ctrl+K is the project filter, the same window the filter button of each
+ * view's header opens: one pick (`useProjectPick`) over one project scope. A
+ * click adds or removes a project and keeps it open, so several are picked in
+ * one go. It only filters: no settings, no "add project".
  */
 
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
@@ -71,20 +72,24 @@ describe('CommandPalette project pick', () => {
     listSpy.mockRestore();
   });
 
-  test('picking a project is the sidebar pick: the scope narrows to it and the palette closes', async () => {
+  test('a click adds a project to the pick and keeps the palette open', async () => {
     const onOpenChange = await renderPalette('/kanban');
     fireEvent.click(screen.getByTestId('command-palette-project-p2'));
     expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
     expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p2');
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    fireEvent.click(screen.getByTestId('command-palette-project-p1'));
+    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2', 'p1']);
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
-  test('Shift adds to the pick and keeps the palette open', async () => {
-    useSidebarProjectStore.getState().setProjectIds(['p1']);
-    const onOpenChange = await renderPalette('/kanban?projects=p1');
-    fireEvent.click(screen.getByTestId('command-palette-project-p2'), { shiftKey: true });
-    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1', 'p2']);
-    expect(onOpenChange).not.toHaveBeenCalled();
+  test('a click on a picked project removes it, and Clear picks every project', async () => {
+    useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
+    const onOpenChange = await renderPalette('/kanban?projects=p1,p2');
+    fireEvent.click(screen.getByTestId('command-palette-project-p1'));
+    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
+    fireEvent.click(screen.getByTestId('command-palette-clear'));
+    expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   test('marks the sidebar pick, and all projects clears it', async () => {
@@ -104,20 +109,20 @@ describe('CommandPalette project pick', () => {
   });
 
   test('a pick that leaves out the open thread closes it, back to the board', async () => {
-    useSidebarProjectStore.getState().setProjectId('p1');
+    useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
     await renderPalette('/projects/p1/threads/t1?left=factory&panel=review');
-    fireEvent.click(screen.getByTestId('command-palette-project-p2'));
+    fireEvent.click(screen.getByTestId('command-palette-project-p1'));
     expect(screen.getByTestId('location').textContent).toBe('/factory?projects=p2');
   });
 
-  test('the quick chats come after every project, and Shift adds them', async () => {
+  test('the quick chats come after every project, and a click adds them', async () => {
     await renderPalette('/kanban');
     const items = screen.getAllByRole('option');
     const scratch = screen.getByTestId('command-palette-project-scratch');
     expect(items.indexOf(scratch)).toBe(
       items.indexOf(screen.getByTestId('command-palette-project-p2')) + 1,
     );
-    fireEvent.click(scratch, { shiftKey: true });
+    fireEvent.click(scratch);
     expect(useSidebarProjectStore.getState().scratchPicked).toBe(true);
     expect(scratch).toHaveAttribute('aria-checked', 'true');
   });
@@ -132,13 +137,10 @@ describe('CommandPalette project pick', () => {
     expect(row).toContainElement(name);
   });
 
-  test("each project's settings open from its icon, without picking it", async () => {
-    useSidebarProjectStore.getState().setProjectIds(['p1']);
-    const onOpenChange = await renderPalette('/');
-    fireEvent.click(screen.getByTestId('command-palette-project-settings-p2'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/projects/p2/settings/general');
-    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+  test('only filters: no project settings and no add project', async () => {
+    await renderPalette('/');
+    expect(screen.queryByTestId('command-palette-project-settings-p1')).toBeNull();
+    expect(screen.queryByTestId('command-palette-project-add')).toBeNull();
   });
 
   test('filtering highlights the first matching project once the search answers', async () => {
@@ -154,11 +156,5 @@ describe('CommandPalette project pick', () => {
       'data-selected',
       'true',
     );
-  });
-
-  test('adds a project', async () => {
-    await renderPalette('/');
-    fireEvent.click(screen.getByTestId('command-palette-project-add'));
-    expect(screen.getByTestId('location')).toHaveTextContent('/new');
   });
 });

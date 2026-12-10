@@ -129,10 +129,9 @@ export {
 } from './log.js';
 
 export {
-  getBranchPendingStats,
-  MAX_PENDING_STATS_BRANCHES,
-  type BranchPendingStats,
-} from './branch-pending-stats.js';
+  getBranchUncommittedStats,
+  type BranchUncommittedStats,
+} from './branch-uncommitted-stats.js';
 
 export {
   isFocusBranchName,

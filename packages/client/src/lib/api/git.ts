@@ -121,18 +121,16 @@ export interface GitRebaseReflogEventDTO {
   commitPairs: GitRebaseCommitPairDTO[];
 }
 
-/** Line stats of a branch's unpushed commits (`/branch-pending-stats` endpoints). */
-export interface BranchPendingStatsDTO {
+/** What is not committed yet in the checkout where a branch is checked out. */
+export interface BranchUncommittedStatsDTO {
   branch: string;
-  /** What the stats are measured from: `origin/<branch>`, or the default branch. */
-  base: string;
+  /** The checkout's folder on the runner (the main checkout or a linked worktree). */
+  worktreePath: string;
+  /** The checkout the graph is showing. */
+  isCurrent: boolean;
   filesChanged: number;
   linesAdded: number;
   linesDeleted: number;
-}
-
-function branchesQuery(branches: readonly string[]): string {
-  return branches.map((branch) => `branch=${encodeURIComponent(branch)}`).join('&');
 }
 
 /** Shared envelope for every (flat or graph) log endpoint. */
@@ -302,11 +300,10 @@ export const gitApi = {
       { signal },
     ),
   /** Line stats of the unpushed commits of each named local branch. */
-  getBranchPendingStats: (threadId: string, branches: readonly string[], signal?: AbortSignal) =>
-    request<{ stats: BranchPendingStatsDTO[] }>(
-      `/git/${threadId}/branch-pending-stats?${branchesQuery(branches)}`,
-      { signal },
-    ),
+  getBranchUncommittedStats: (threadId: string, signal?: AbortSignal) =>
+    request<{ stats: BranchUncommittedStatsDTO[] }>(`/git/${threadId}/branch-uncommitted-stats`, {
+      signal,
+    }),
   getReflogEvents: (threadId: string, signal?: AbortSignal) =>
     request<{ events: GitRebaseReflogEventDTO[] }>(`/git/${threadId}/reflog-events`, { signal }),
   getCommitFiles: (threadId: string, hash: string) =>
@@ -642,13 +639,9 @@ export const gitApi = {
       `/git/project/${projectId}/graph-authors?${graphScopeQuery(scope, focus).slice(1)}`,
       { signal },
     ),
-  projectBranchPendingStats: (
-    projectId: string,
-    branches: readonly string[],
-    signal?: AbortSignal,
-  ) =>
-    request<{ stats: BranchPendingStatsDTO[] }>(
-      `/git/project/${projectId}/branch-pending-stats?${branchesQuery(branches)}`,
+  projectBranchUncommittedStats: (projectId: string, signal?: AbortSignal) =>
+    request<{ stats: BranchUncommittedStatsDTO[] }>(
+      `/git/project/${projectId}/branch-uncommitted-stats`,
       { signal },
     ),
   projectReflogEvents: (projectId: string, signal?: AbortSignal) =>

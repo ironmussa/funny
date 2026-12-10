@@ -45,7 +45,7 @@ const mocks = (() => ({
   getLog: vi.fn(),
   getGraphLog: vi.fn(),
   getGraphAuthors: vi.fn(),
-  getBranchPendingStats: vi.fn(),
+  getBranchUncommittedStats: vi.fn(),
   resolveGraphFocus: vi.fn(),
   listBranchRefs: vi.fn(),
   getDefaultBranch: vi.fn(),
@@ -115,7 +115,7 @@ mock.module('@funny/core/git', () => {
     getLog: mocks.getLog,
     getGraphLog: mocks.getGraphLog,
     getGraphAuthors: mocks.getGraphAuthors,
-    getBranchPendingStats: mocks.getBranchPendingStats,
+    getBranchUncommittedStats: mocks.getBranchUncommittedStats,
     resolveGraphFocus: mocks.resolveGraphFocus,
     listBranchRefs: mocks.listBranchRefs,
     getDefaultBranch: mocks.getDefaultBranch,
@@ -1363,19 +1363,36 @@ describe('gitRoutes (mounted)', () => {
     });
   });
 
-  test('GET /api/git/project/:projectId/branch-pending-stats passes the listed branches', async () => {
+  test('GET /api/git/project/:projectId/branch-uncommitted-stats passes the listed branches', async () => {
     const stats = [
-      { branch: 'feat/x', base: 'origin/feat/x', filesChanged: 2, linesAdded: 10, linesDeleted: 3 },
+      {
+        branch: 'feat/x',
+        worktreePath: '/tmp/wt/feat-x',
+        isCurrent: false,
+        filesChanged: 2,
+        linesAdded: 10,
+        linesDeleted: 3,
+      },
     ];
-    mocks.getBranchPendingStats.mockReturnValueOnce(okAsync(stats));
+    mocks.getBranchUncommittedStats.mockReturnValueOnce(okAsync(stats));
     const app = makeApp();
 
     const res = await app.request(
-      '/api/git/project/p1/branch-pending-stats?branch=feat%2Fx&branch=&branch=a%2Cb',
+      '/api/git/project/p1/branch-uncommitted-stats?branch=feat%2Fx&branch=&branch=a%2Cb',
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ stats });
-    expect(mocks.getBranchPendingStats).toHaveBeenCalledWith('/tmp/repo', ['feat/x', 'a,b']);
+    expect(mocks.getBranchUncommittedStats).toHaveBeenCalledWith('/tmp/repo', ['feat/x', 'a,b']);
+  });
+
+  test('GET /api/git/project/:projectId/branch-uncommitted-stats answers every checked-out branch without a list', async () => {
+    mocks.getBranchUncommittedStats.mockReturnValueOnce(okAsync([]));
+    const app = makeApp();
+
+    const res = await app.request('/api/git/project/p1/branch-uncommitted-stats');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ stats: [] });
+    expect(mocks.getBranchUncommittedStats).toHaveBeenLastCalledWith('/tmp/repo', []);
   });
 
   test('GET /api/git/project/:projectId/graph-log returns work-tree errors', async () => {

@@ -14,7 +14,7 @@ import { GraphToolbar } from '@/components/commit-graph/GraphToolbar';
 import { GraphWipRow } from '@/components/commit-graph/GraphWipRow';
 import { RebaseEventDialog } from '@/components/commit-graph/RebaseEventDialog';
 import { useBranchActions } from '@/components/commit-graph/use-branch-actions';
-import { useBranchPendingStats } from '@/components/commit-graph/use-branch-pending-stats';
+import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import { useCommitGraphLog } from '@/components/commit-graph/use-commit-graph-log';
 import { useEmailAvatars } from '@/components/commit-graph/use-email-avatars';
 import { type GraphFilters, useGraphFilters } from '@/components/commit-graph/use-graph-filters';
@@ -211,11 +211,12 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     () => new Map(branchSummaries.map((branch) => [branch.branch, branch])),
     [branchSummaries],
   );
-  const branchPendingStats = useBranchPendingStats({
+  const branchUncommittedStats = useBranchUncommittedStats({
     visible,
     hasGitContext,
     effectiveThreadId,
     projectModeId,
+    status: wipRawStatus,
     summaries: branchSummaries,
   });
 
@@ -257,7 +258,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     onCreateThreadFromBranch: createThreadFromBranch,
     onFocusBranch: focus.focusBranch,
     branchSummaryByName,
-    branchPendingStats,
+    branchUncommittedStats,
     branchActionInProgress,
     onPushBranch: pushBranch,
     onPullCurrentBranch: pullCurrentBranch,

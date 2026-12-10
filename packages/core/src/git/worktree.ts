@@ -411,6 +411,11 @@ function addWorktree(
 }
 
 /** A path in a form two spellings of one folder share (symlinks resolved when it exists). */
+/** Whether two paths name the same folder (symlinks and `..` resolved). */
+export function isSameCheckoutPath(a: string, b: string): boolean {
+  return normalizeForCompare(a) === normalizeForCompare(b);
+}
+
 function normalizeForCompare(path: string): string {
   try {
     return normalize(realpathSync(path));
@@ -501,7 +506,9 @@ export function parseWorktreeListPorcelain(output: string): WorktreeEntry[] {
  * It is a read: it must not take a write slot or bump the write generation,
  * which would invalidate every repository's cached git status.
  */
-function readWorktreeEntries(projectPath: string): ResultAsync<WorktreeEntry[], DomainError> {
+export function readWorktreeEntries(
+  projectPath: string,
+): ResultAsync<WorktreeEntry[], DomainError> {
   return validatePath(projectPath)
     .andThen((cwd) => readRawWorktreeEntries(cwd))
     .map((entries) => entries.map((w) => ({ ...w, path: toPlatformPath(w.path) })));

@@ -28,7 +28,7 @@ import { PRBadge } from '@/components/PRBadge';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import type { BranchPendingStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
+import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { useCachedAvatar } from '@/lib/avatar-cache';
 import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
 import type { GraphRow } from '@/lib/git-graph-lanes';
@@ -68,7 +68,7 @@ export interface GraphCommitRowProps {
   onFocusBranch?: (branch: string) => void;
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
   /** Line stats of each local branch's unpushed commits, shown beside its chip. */
-  branchPendingStats?: ReadonlyMap<string, BranchPendingStatsDTO>;
+  branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
   branchActionInProgress: string | null;
   onPushBranch: (branch: string) => void;
   onPullCurrentBranch: (branch: string) => void;
@@ -288,7 +288,7 @@ export function GraphCommitRow({
     onCreateThreadFromBranch,
     onFocusBranch,
     branchSummaryByName,
-    branchPendingStats,
+    branchUncommittedStats,
     branchActionInProgress,
     onPushBranch,
     onPullCurrentBranch,
@@ -443,7 +443,7 @@ export function GraphCommitRow({
               prOwner={prOwner}
               prProjectId={prProjectId}
               branchSummaryByName={branchSummaryByName}
-              branchPendingStats={branchPendingStats}
+              branchUncommittedStats={branchUncommittedStats}
               githubBrowseBaseUrl={githubBrowseBaseUrl}
               branchActionInProgress={branchActionInProgress}
               color={lanePastel}
@@ -682,7 +682,7 @@ type CommitRowRefs = ReturnType<typeof useCommitRowRefs>;
 interface GraphCommitRefsLineProps extends Pick<
   GraphCommitRowProps,
   | 'branchSummaryByName'
-  | 'branchPendingStats'
+  | 'branchUncommittedStats'
   | 'githubBrowseBaseUrl'
   | 'branchActionInProgress'
   | 'searchQuery'
@@ -702,26 +702,34 @@ interface GraphCommitRefsLineProps extends Pick<
   syncMarkers: ReactNode;
 }
 
-/** The lines a branch's unpushed commits add and delete, beside its chip. */
-function BranchPendingDiffStats({ stats }: { stats: BranchPendingStatsDTO }) {
+/** The last folder of a path, either separator. */
+function folderName(path: string): string {
+  return path.split(/[\\/]/).findLast(Boolean) ?? path;
+}
+
+/** The lines not committed yet where a branch is checked out, beside its chip. */
+function BranchUncommittedDiffStats({ stats }: { stats: BranchUncommittedStatsDTO }) {
   const { t } = useTranslation();
+  const where = stats.isCurrent
+    ? t('graph.thisCheckout', 'this checkout')
+    : folderName(stats.worktreePath);
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
           className="inline-flex shrink-0 items-center"
-          data-testid={`graph-branch-pending-stats-${stats.branch}`}
+          data-testid={`graph-branch-uncommitted-stats-${stats.branch}`}
         >
           <DiffStats linesAdded={stats.linesAdded} linesDeleted={stats.linesDeleted} />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
-        {t('graph.branchPendingStats', {
+        {t('graph.branchUncommittedStats', {
           count: stats.filesChanged,
           added: stats.linesAdded,
           deleted: stats.linesDeleted,
-          base: stats.base,
-          defaultValue: `Not pushed: {{count}} files, +{{added}} −{{deleted}} against {{base}}`,
+          where,
+          defaultValue: `Uncommitted: {{count}} files, +{{added}} −{{deleted}} in {{where}}`,
         })}
       </TooltipContent>
     </Tooltip>
@@ -736,18 +744,19 @@ function refLineTrailing(
     prOwner,
     prProjectId,
     syncMarkers,
-    branchPendingStats,
+    branchUncommittedStats,
   }: Pick<
     GraphCommitRefsLineProps,
-    'foldedRefs' | 'prOwner' | 'prProjectId' | 'syncMarkers' | 'branchPendingStats'
+    'foldedRefs' | 'prOwner' | 'prProjectId' | 'syncMarkers' | 'branchUncommittedStats'
   >,
 ): ReactNode {
-  const pending = gitRef.kind === 'local' ? branchPendingStats?.get(gitRef.name) : undefined;
+  const uncommitted =
+    gitRef.kind === 'local' ? branchUncommittedStats?.get(gitRef.name) : undefined;
   const sync = gitRef === foldedRefs[0] ? syncMarkers : null;
   const markers =
-    pending || sync ? (
+    uncommitted || sync ? (
       <>
-        {pending ? <BranchPendingDiffStats stats={pending} /> : null}
+        {uncommitted ? <BranchUncommittedDiffStats stats={uncommitted} /> : null}
         {sync}
       </>
     ) : null;
@@ -778,7 +787,7 @@ function GraphCommitRefsLine({
   prOwner,
   prProjectId,
   branchSummaryByName,
-  branchPendingStats,
+  branchUncommittedStats,
   githubBrowseBaseUrl,
   branchActionInProgress,
   color,
@@ -822,7 +831,7 @@ function GraphCommitRefsLine({
             prOwner,
             prProjectId,
             syncMarkers,
-            branchPendingStats,
+            branchUncommittedStats,
           })
         }
         onFocusBranch={onFocusBranch}

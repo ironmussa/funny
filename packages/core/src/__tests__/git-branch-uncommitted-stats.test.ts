@@ -1,0 +1,117 @@
+process.env.FUNNY_DISABLE_NATIVE_GIT = '1';
+
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { mkdirSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { basename, resolve } from 'path';
+
+import { checkedOutBranches } from '../git/branch-uncommitted-stats.js';
+import { getBranchUncommittedStats, getStatusSummary } from '../git/index.js';
+import { executeSync } from '../git/process.js';
+
+const TMP = resolve(tmpdir(), 'core-branch-uncommitted-stats-' + Date.now());
+const repo = resolve(TMP, 'repo');
+const featTree = resolve(TMP, 'feat-tree');
+const cleanTree = resolve(TMP, 'clean-tree');
+const detachedTree = resolve(TMP, 'detached-tree');
+
+function git(args: string[], cwd = repo) {
+  return executeSync('git', args, { cwd }).stdout.trim();
+}
+
+function writeLines(dir: string, file: string, lines: number) {
+  writeFileSync(
+    resolve(dir, file),
+    Array.from({ length: lines }, (_, i) => `line ${i}`).join('\n') + '\n',
+  );
+}
+
+beforeAll(() => {
+  mkdirSync(repo, { recursive: true });
+  git(['init']);
+  git(['config', 'user.email', 'test@test.com']);
+  git(['config', 'user.name', 'Test']);
+  git(['branch', '-M', 'main']);
+  writeLines(repo, 'base.txt', 4);
+  git(['add', '.']);
+  git(['commit', '-m', 'base']);
+  git(['branch', 'not-checked-out']);
+
+  // The main checkout: one tracked line changed, one untracked file of 2 lines.
+  writeFileSync(resolve(repo, 'base.txt'), 'line 0\nchanged\nline 2\nline 3\n');
+  writeLines(repo, 'new.txt', 2);
+
+  // A linked worktree with a staged file and an unstaged deletion.
+  git(['worktree', 'add', '-b', 'feat', featTree]);
+  writeLines(featTree, 'staged.txt', 3);
+  git(['add', 'staged.txt'], featTree);
+  writeFileSync(resolve(featTree, 'base.txt'), 'line 0\n');
+
+  // A clean linked worktree, and a detached one with changes (no branch).
+  git(['worktree', 'add', '-b', 'clean', cleanTree]);
+  git(['worktree', 'add', '--detach', detachedTree]);
+  writeLines(detachedTree, 'loose.txt', 5);
+});
+
+afterAll(() => rmSync(TMP, { recursive: true, force: true }));
+
+describe('getBranchUncommittedStats', () => {
+  it('reports each checked-out branch with the uncommitted lines of its worktree', async () => {
+    const stats = (await getBranchUncommittedStats(repo))._unsafeUnwrap();
+    const byBranch = new Map(stats.map((entry) => [entry.branch, entry]));
+    expect([...byBranch.keys()].sort()).toEqual(['feat', 'main']);
+    expect(byBranch.get('main')).toMatchObject({
+      isCurrent: true,
+      filesChanged: 2,
+      linesAdded: 3,
+      linesDeleted: 1,
+    });
+    expect(byBranch.get('feat')).toMatchObject({
+      isCurrent: false,
+      filesChanged: 2,
+      linesAdded: 3,
+      linesDeleted: 3,
+    });
+    expect(basename(byBranch.get('feat')!.worktreePath)).toBe('feat-tree');
+  });
+
+  it('agrees with the git status the WIP row shows for the same checkout', async () => {
+    for (const dir of [repo, featTree]) {
+      const status = (await getStatusSummary(dir))._unsafeUnwrap();
+      const stats = (await getBranchUncommittedStats(dir))._unsafeUnwrap();
+      const current = stats.find((entry) => entry.isCurrent);
+      expect(current).toMatchObject({
+        filesChanged: status.dirtyFileCount,
+        linesAdded: status.linesAdded,
+        linesDeleted: status.linesDeleted,
+      });
+    }
+  });
+
+  it('asked from a linked worktree, marks that worktree as the current checkout', async () => {
+    const stats = (await getBranchUncommittedStats(featTree))._unsafeUnwrap();
+    expect(stats.find((entry) => entry.isCurrent)?.branch).toBe('feat');
+    expect(stats.find((entry) => entry.branch === 'main')?.isCurrent).toBe(false);
+  });
+
+  it('keeps only the listed branches when a list is given', async () => {
+    const stats = (
+      await getBranchUncommittedStats(repo, ['feat', 'not-checked-out', '--evil'])
+    )._unsafeUnwrap();
+    expect(stats.map((entry) => entry.branch)).toEqual(['feat']);
+  });
+});
+
+describe('checkedOutBranches', () => {
+  it('skips detached and bare entries and keeps a branch once', () => {
+    const entries = [
+      { path: '/a', commit: '1', branch: 'main' },
+      { path: '/b', commit: '2' },
+      { path: '/c', commit: '3', branch: 'feat' },
+      { path: '/d', commit: '4', branch: 'feat' },
+    ];
+    expect(checkedOutBranches(entries).map((entry) => entry.path)).toEqual(['/a', '/c']);
+    expect(checkedOutBranches(entries, ['feat']).map((entry) => entry.path)).toEqual(['/c']);
+    expect(checkedOutBranches(entries, []).map((entry) => entry.path)).toEqual(['/a', '/c']);
+  });
+});

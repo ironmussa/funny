@@ -10,7 +10,7 @@ import {
   getDefaultBranch,
   getGraphLog,
   getGraphAuthors,
-  getBranchPendingStats,
+  getBranchUncommittedStats,
   listBranchRefs,
   resolveGraphFocus,
   getRebaseReflogEvents,
@@ -622,16 +622,18 @@ onBothCheckouts(
   { steerable: true },
 );
 
-// GET /api/git/(project/:projectId | :threadId)/branch-pending-stats?branch=a&branch=b
-// — line stats of each branch's unpushed commits, for the graph's branch chips.
+// GET /api/git/(project/:projectId | :threadId)/branch-uncommitted-stats[?branch=a&branch=b]
+// — for each branch checked out in a worktree of the repository (from `git
+// worktree list`), the uncommitted lines of that worktree, for the graph's
+// branch chips. `branch` optionally limits the answer to those branches.
 // Not on the server's steer allow-list: a sharee's graph shows no stats.
-onBothCheckouts(logRoutes, 'GET', '/branch-pending-stats', async (c, { cwd, ids }) => {
+onBothCheckouts(logRoutes, 'GET', '/branch-uncommitted-stats', async (c, { cwd, ids }) => {
   const branches = (c.req.queries('branch') ?? []).filter(Boolean);
   const result = await traced(
     c,
-    'git.branch_pending_stats',
+    'git.branch_uncommitted_stats',
     { ...ids, branches: branches.length },
-    () => getBranchPendingStats(cwd, branches),
+    () => getBranchUncommittedStats(cwd, branches),
   );
   if (result.isErr()) return resultToResponse(c, result);
   return c.json({ stats: result.value });

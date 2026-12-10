@@ -1,0 +1,99 @@
+import { useEffect, useMemo, useState } from 'react';
+
+import { api } from '@/lib/api';
+import type { BranchUncommittedStatsDTO } from '@/lib/api/git';
+import { createClientLogger } from '@/lib/client-logger';
+import type { GraphBranchSummary } from '@/lib/graph-refs';
+
+const log = createClientLogger('commit-graph');
+
+/** Joins the parts of the request keys: git branch names never contain a newline. */
+const KEY_SEP = '\n';
+
+const EMPTY: ReadonlyMap<string, BranchUncommittedStatsDTO> = new Map();
+
+/** The working-tree fields of the graph's git status (the WIP row's). */
+interface WorkingTreeFields {
+  state: string;
+  dirtyFileCount?: number;
+  linesAdded: number;
+  linesDeleted: number;
+}
+
+/**
+ * A key that changes when the stats may have: the graph's git status of this
+ * checkout refreshed with other working-tree numbers, or a local branch's tip
+ * moved (a commit in any worktree changes what is left uncommitted there).
+ */
+export function uncommittedStatsRefreshKey(
+  status: WorkingTreeFields | undefined,
+  summaries: readonly GraphBranchSummary[],
+): string {
+  const statusKey = status
+    ? `${status.state}:${status.dirtyFileCount ?? 0}:${status.linesAdded}:${status.linesDeleted}`
+    : '';
+  const tips = summaries
+    .flatMap((summary) => (summary.localRef ? [`${summary.branch}:${summary.localHash}`] : []))
+    .sort();
+  return [statusKey, ...tips].join(KEY_SEP);
+}
+
+/**
+ * The uncommitted lines (+added −deleted) of each branch checked out in a
+ * worktree of the project (the main checkout included), for its chip in the
+ * graph. A branch not checked out anywhere has none. Reloads when the graph's
+ * git status refreshes or a local tip moves.
+ */
+export function useBranchUncommittedStats({
+  visible,
+  hasGitContext,
+  effectiveThreadId,
+  projectModeId,
+  status,
+  summaries,
+}: {
+  visible: boolean | undefined;
+  hasGitContext: boolean;
+  effectiveThreadId: string | undefined;
+  projectModeId: string | null;
+  /** The graph's git status of this checkout (the WIP row's). */
+  status: WorkingTreeFields | undefined;
+  summaries: readonly GraphBranchSummary[];
+}): ReadonlyMap<string, BranchUncommittedStatsDTO> {
+  // A string, so loading another page of the graph without moving a tip does
+  // not reload.
+  const refreshKey = useMemo(
+    () => uncommittedStatsRefreshKey(status, summaries),
+    [status, summaries],
+  );
+  const target = effectiveThreadId ? `thread:${effectiveThreadId}` : `project:${projectModeId}`;
+  const requestKey = [target, refreshKey].join(KEY_SEP);
+  const enabled = !!visible && hasGitContext && (!!effectiveThreadId || !!projectModeId);
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    stats: ReadonlyMap<string, BranchUncommittedStatsDTO>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    const request = effectiveThreadId
+      ? api.getBranchUncommittedStats(effectiveThreadId, controller.signal)
+      : api.projectBranchUncommittedStats(projectModeId ?? '', controller.signal);
+    request.then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.isOk()) {
+        const stats = new Map(result.value.stats.map((entry) => [entry.branch, entry]));
+        setLoaded({ key: requestKey, stats });
+      } else if (result.error.message !== 'Request aborted') {
+        log.warn('branch-uncommitted-stats load failed', { error: result.error.message });
+        setLoaded({ key: requestKey, stats: EMPTY });
+      }
+    });
+    return () => controller.abort();
+  }, [enabled, effectiveThreadId, projectModeId, requestKey]);
+
+  // While a refresh reloads, the last stats of this checkout stay; another
+  // checkout's never show.
+  return enabled && loaded?.key.startsWith(target + KEY_SEP) ? loaded.stats : EMPTY;
+}

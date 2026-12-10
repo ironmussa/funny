@@ -102,7 +102,7 @@ describe('API client', () => {
     });
   });
 
-  test('passes a server-provided friendly message through to the error', async () => {
+  test('passes a server-provided friendly message and code through to the error', async () => {
     const fixture = createDependencies(async () =>
       response(409, {
         error: 'Sandboxes need the server build commit',
@@ -114,6 +114,7 @@ describe('API client', () => {
       type: 'CONFLICT',
       message: 'Sandboxes need the server build commit',
       friendlyMessage: 'Sandboxes need the server build commit',
+      code: 'missing-build-commit',
     });
   });
 

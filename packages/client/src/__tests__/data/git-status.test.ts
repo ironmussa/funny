@@ -58,6 +58,17 @@ function makeStatus(
 
 afterEach(() => resetTestDataLayer());
 
+/** The row of worktree thread `t1` of project `p1`. */
+function seedThreadRow(overrides: { worktreePath: string }) {
+  useThreadStore.setState(
+    withThreadIndex({
+      threadsById: {
+        t1: buildThread({ id: 't1', projectId: 'p1', mode: 'worktree', ...overrides }),
+      },
+    }),
+  );
+}
+
 describe('git status data', () => {
   beforeEach(() => {
     installTestDataLayer();
@@ -202,6 +213,30 @@ describe('git status data', () => {
       await fetchForThread('t1');
 
       expect(readGitStatusMaps().statusByBranch).toEqual({});
+    });
+
+    test('a thread whose worktree was removed is not asked again until its checkout changes', async () => {
+      const gone = { type: 'CONFLICT', message: 'worktree gone', code: 'worktree-missing' };
+      mockApi.getGitStatus.mockReturnValue(errAsync(gone as DomainError));
+      seedThreadRow({ worktreePath: '/wt/old' });
+
+      await fetchForThread('t1', true);
+      await fetchForThread('t1', true); // forced, as git events and the review pane ask
+      expect(mockApi.getGitStatus).toHaveBeenCalledTimes(1);
+
+      // Another checkout for the thread: its status is asked again.
+      seedThreadRow({ worktreePath: '/wt/new' });
+      await fetchForThread('t1', true);
+      expect(mockApi.getGitStatus).toHaveBeenCalledTimes(2);
+    });
+
+    test('other failures are asked again once forced', async () => {
+      const error: DomainError = { type: 'CONFLICT', message: 'busy' };
+      mockApi.getGitStatus.mockReturnValue(errAsync(error));
+
+      await fetchForThread('t1', true);
+      await fetchForThread('t1', true);
+      expect(mockApi.getGitStatus).toHaveBeenCalledTimes(2);
     });
 
     test('deduplicates concurrent calls for the same thread', async () => {

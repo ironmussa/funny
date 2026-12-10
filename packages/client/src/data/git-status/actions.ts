@@ -1,10 +1,11 @@
 import type { GitStatusInfo } from '@funny/shared';
+import type { DomainError } from '@funny/shared/errors';
 
 import { gitApi } from '@/lib/api/git';
 import { isScratch, runsInSandbox, sandboxSetupFailed } from '@/lib/thread-variant';
 
 import type { DataLayer } from '../data-layer';
-import { unwrapResult } from '../query-client';
+import { DataRequestError, unwrapResult } from '../query-client';
 import { getDataLayer } from '../runtime';
 import { readThreadRow } from '../threads/read';
 import { branchKey } from './keys';
@@ -120,6 +121,30 @@ export function refreshScopedProjects(layer: DataLayer = getDataLayer()): void {
   for (const projectId of scopedProjectIds()) void fetchForProject(projectId, false, layer);
 }
 
+/**
+ * Threads whose worktree the runner reported removed (`409 worktree-missing`),
+ * with the worktree path the thread had then. Their status is not asked again
+ * until that path changes: the answer can only be the same refusal, and the
+ * review pane, the grid and every git event re-asked it (28 refusals in 90
+ * minutes for one thread while other threads were open).
+ */
+const missingWorktrees = new WeakMap<DataLayer, Map<string, string | null>>();
+
+function missingWorktreesOf(layer: DataLayer): Map<string, string | null> {
+  let missing = missingWorktrees.get(layer);
+  if (!missing) {
+    missing = new Map();
+    missingWorktrees.set(layer, missing);
+  }
+  return missing;
+}
+
+/** The runner's refusal for a thread whose worktree was removed outside funny. */
+function isWorktreeMissing(error: DomainError): boolean {
+  // The API client keeps the server's `code` on the error object it rejects with.
+  return 'code' in error && error.code === 'worktree-missing';
+}
+
 /** Status of one thread; threads sharing a branch share the request and its freshness. */
 export function fetchForThread(
   threadId: string,
@@ -130,10 +155,21 @@ export function fetchForThread(
   // and a sandbox whose setup failed has no runner to answer.
   const thread = readThreadRow(threadId, layer);
   if (isScratch(thread) || sandboxSetupFailed(thread)) return Promise.resolve();
+  const missing = missingWorktreesOf(layer);
+  const worktreePath = thread?.worktreePath ?? null;
+  if (missing.has(threadId)) {
+    if (missing.get(threadId) === worktreePath) return Promise.resolve();
+    missing.delete(threadId); // the thread got another checkout: ask again
+  }
   const data = getGitStatusData(layer);
   const key = resolveBranchKey(threadId, layer) ?? `pending:${threadId}`;
   return request(layer, threadKey(key), force, async (signal, seq) => {
-    const status = await unwrapResult(gitApi.getGitStatus(threadId, signal));
+    const result = await gitApi.getGitStatus(threadId, signal);
+    if (result.isErr()) {
+      if (isWorktreeMissing(result.error)) missing.set(threadId, worktreePath);
+      throw new DataRequestError(result.error);
+    }
+    const status = result.value;
     writeStatuses(data, [status], seq);
     // Requested before the branch key was known: the answer is fresh for the
     // real key too, so a sibling on the same branch reuses it.

@@ -17,6 +17,8 @@ export interface ApiClientError {
   friendlyMessage?: string;
   exitCode?: number;
   stderr?: string;
+  /** The server's machine-readable reason (`{ error, code }`), e.g. `worktree-missing`. */
+  code?: string;
 }
 
 export interface ApiRequestInit {
@@ -154,10 +156,13 @@ function httpError(body: JsonObject, status: number, message: string): ApiClient
     };
   }
   const type = HTTP_STATUS_TYPES[status] ?? (status >= 500 ? 'INTERNAL' : 'BAD_REQUEST');
+  const error: ApiClientError = { type, message };
   // A server message written for the user replaces the generic per-type text.
-  return isString(body.friendlyMessage) && body.friendlyMessage.length > 0
-    ? { type, message, friendlyMessage: body.friendlyMessage }
-    : { type, message };
+  if (isString(body.friendlyMessage) && body.friendlyMessage.length > 0) {
+    error.friendlyMessage = body.friendlyMessage;
+  }
+  if (isString(body.code) && body.code.length > 0) error.code = body.code;
+  return error;
 }
 
 function asApiError(cause: unknown): ApiClientError {

@@ -1,32 +1,32 @@
-import type { GitStatusInfo, Thread } from "@funny/shared";
-import { Bot, Factory, Globe, Monitor, NotebookPen } from "lucide-react";
-import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import type { GitStatusInfo, Thread } from '@funny/shared';
+import { Bot, Factory, Globe, Monitor, NotebookPen } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import { GitStatsChip } from "@/components/git/GitStatsChip";
-import { ThreadTitle } from "@/components/thread/ThreadAttachmentsBadge";
-import { ThreadWatcherIndicator } from "@/components/thread/ThreadWatcherIndicator";
-import { ThreadPowerline } from "@/components/ThreadPowerline";
-import { HighlightText } from "@/components/ui/highlight-text";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useAgentTemplate } from "@/data/templates/hooks";
-import { canShowPowerline, isFactoryThread, isScratch } from "@/lib/thread-variant";
-import { cn } from "@/lib/utils";
-import { useThreadHasLiveBrowser } from "@/stores/browser-live-threads-store";
-import { useBrowserPanelStore } from "@/stores/browser-panel-store";
-import { useDesktopPanelStore, useThreadUsesDesktop } from "@/stores/desktop-panel-store";
+import { GitStatsChip } from '@/components/git/GitStatsChip';
+import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
+import { ThreadWatcherIndicator } from '@/components/thread/ThreadWatcherIndicator';
+import { ThreadPowerline } from '@/components/ThreadPowerline';
+import { HighlightText } from '@/components/ui/highlight-text';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useAgentTemplate } from '@/data/templates/hooks';
+import { canShowPowerline, isFactoryThread, isScratch } from '@/lib/thread-variant';
+import { cn } from '@/lib/utils';
+import { useThreadHasLiveBrowser } from '@/stores/browser-live-threads-store';
+import { useBrowserPanelStore } from '@/stores/browser-panel-store';
+import { useDesktopPanelStore, useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
 
 function CreatedByIcon({ createdBy }: { createdBy?: string | null }) {
   const { t } = useTranslation();
-  if (!createdBy || createdBy === "user") return null;
+  if (!createdBy || createdBy === 'user') return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Bot className="icon-xs text-muted-foreground shrink-0" />
       </TooltipTrigger>
-      <TooltipContent side="top">{t("thread.createdBy", { creator: createdBy })}</TooltipContent>
+      <TooltipContent side="top">{t('thread.createdBy', { creator: createdBy })}</TooltipContent>
     </Tooltip>
   );
 }
@@ -44,14 +44,14 @@ function FactoryThreadIcon({ thread }: { thread: Thread }) {
         />
       </TooltipTrigger>
       <TooltipContent side="top">
-        {t("thread.factoryTooltip", { defaultValue: "Started by the issue factory" })}
+        {t('thread.factoryTooltip', { defaultValue: 'Started by the issue factory' })}
       </TooltipContent>
     </Tooltip>
   );
 }
 
 function RuntimeBadge({ thread }: { thread: Thread }) {
-  if (thread.runtime === "remote") {
+  if (thread.runtime === 'remote') {
     return (
       <span className="bg-status-violet/15 text-status-violet text-2xs shrink-0 rounded px-1 py-0.5 leading-none font-medium">
         Remote
@@ -59,7 +59,7 @@ function RuntimeBadge({ thread }: { thread: Thread }) {
     );
   }
   // Sandbox runtime badge (thread-sandboxes)
-  if (thread.runtime === "sandbox") {
+  if (thread.runtime === 'sandbox') {
     return (
       <span
         data-testid={`thread-item-sandbox-badge-${thread.id}`}
@@ -81,14 +81,14 @@ function AgentTemplateBadge({ thread }: { thread: Thread }) {
       <TooltipTrigger asChild>
         <span
           className={cn(
-            "text-2xs flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 leading-none font-medium",
+            'text-2xs flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 leading-none font-medium',
             color
-              ? "bg-[color:var(--thread-template-tint)] text-[color:var(--thread-template-color)]"
-              : "bg-muted text-muted-foreground",
+              ? 'bg-[color:var(--thread-template-tint)] text-[color:var(--thread-template-color)]'
+              : 'bg-muted text-muted-foreground',
           )}
           style={
             color
-              ? { "--thread-template-tint": `${color}22`, "--thread-template-color": color }
+              ? { '--thread-template-tint': `${color}22`, '--thread-template-color': color }
               : undefined
           }
           data-testid={`thread-template-badge-${thread.id}`}
@@ -150,30 +150,35 @@ export function ThreadItemTitleRow({
   );
 }
 
-const ACTIVE_STATUSES: ReadonlySet<Thread["status"]> = new Set([
-  "running",
-  "setting_up",
-  "pending",
+const ACTIVE_STATUSES: ReadonlySet<Thread['status']> = new Set([
+  'running',
+  'setting_up',
+  'pending',
 ]);
 
-type SnippetKind = "highlight" | "backlog" | null;
+type SnippetKind = 'highlight' | 'text' | 'backlog' | null;
 
 /**
- * What the snippet slot shows: a search match in the thread's content, or
+ * What the snippet slot shows: a search match in the thread's content, the
+ * agent's last message where the row asks for it (`showLastMessage`), or
  * "Ready to Launch" for an idle backlog thread the agent has not answered in.
- * Neither the agent's last message nor the tool it runs is shown. A thread
+ * The tool the agent runs is never shown. A thread
  * that is starting or running shows no text (its blinking status dot says so);
  * a newly-created thread is returned as `pending` before the runner emits its
  * first `running` status, so it never briefly looks like a backlog item.
  */
-function resolveSnippetKind(thread: Thread, highlight: boolean): SnippetKind {
-  if (highlight) return "highlight";
-  if (thread.lastAssistantMessage) return null;
+function resolveSnippetKind(
+  thread: Thread,
+  highlight: boolean,
+  showLastMessage: boolean,
+): SnippetKind {
+  if (highlight) return 'highlight';
+  if (thread.lastAssistantMessage) return showLastMessage ? 'text' : null;
   if (ACTIVE_STATUSES.has(thread.status)) return null;
-  return (thread.stage ?? "backlog") === "backlog" ? "backlog" : null;
+  return (thread.stage ?? 'backlog') === 'backlog' ? 'backlog' : null;
 }
 
-const SNIPPET_CLASS = "text-muted-foreground/50 min-w-0 flex-1 truncate text-xs";
+const SNIPPET_CLASS = 'text-muted-foreground/50 min-w-0 flex-1 truncate text-xs';
 
 function ThreadSnippet({
   kind,
@@ -186,12 +191,14 @@ function ThreadSnippet({
 }) {
   const { t } = useTranslation();
   switch (kind) {
-    case "highlight":
+    case 'highlight':
       return <HighlightText text={text} query={search!} className={SNIPPET_CLASS} />;
-    case "backlog":
+    case 'text':
+      return <span className={SNIPPET_CLASS}>{text}</span>;
+    case 'backlog':
       return (
-        <span className={cn(SNIPPET_CLASS, "italic")}>
-          {t("thread.readyToLaunch", "Ready to Launch")}
+        <span className={cn(SNIPPET_CLASS, 'italic')}>
+          {t('thread.readyToLaunch', 'Ready to Launch')}
         </span>
       );
     default:
@@ -212,8 +219,8 @@ function ScratchBadge({ threadId }: { threadId: string }) {
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
-        {t("thread.scratchTooltip", {
-          defaultValue: "Scratch thread — no project, no git",
+        {t('thread.scratchTooltip', {
+          defaultValue: 'Scratch thread — no project, no git',
         })}
       </TooltipContent>
     </Tooltip>
@@ -243,7 +250,7 @@ function LiveBrowserIcon({ threadId }: { threadId: string }) {
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
-        {t("thread.browserOpenTooltip", { defaultValue: "Browser open — click to show it" })}
+        {t('thread.browserOpenTooltip', { defaultValue: 'Browser open — click to show it' })}
       </TooltipContent>
     </Tooltip>
   );
@@ -271,8 +278,8 @@ function DesktopInUseIcon({ threadId }: { threadId: string }) {
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
-        {t("thread.desktopInUseTooltip", {
-          defaultValue: "Using your desktop — click to show it",
+        {t('thread.desktopInUseTooltip', {
+          defaultValue: 'Using your desktop — click to show it',
         })}
       </TooltipContent>
     </Tooltip>
@@ -287,6 +294,8 @@ interface ThreadItemMetaRowProps {
   gitStatus?: GitStatusInfo;
   metadataBadge?: ReactNode;
   contentSnippet?: string;
+  /** Show the agent's last message when nothing else fills the snippet slot. */
+  showLastMessage?: boolean;
   search?: string;
 }
 
@@ -315,9 +324,10 @@ function resolveMetaRow(
   /** The thread shows a live browser or desktop icon. */
   liveSurface: boolean,
 ) {
-  const { thread, subtitle, contentSnippet, search } = props;
-  const snippetText = contentSnippet;
-  const snippetKind = resolveSnippetKind(thread, !!(contentSnippet && search));
+  const { thread, subtitle, contentSnippet, search, showLastMessage = false } = props;
+  const highlight = !!(contentSnippet && search);
+  const snippetText = highlight ? contentSnippet : thread.lastAssistantMessage;
+  const snippetKind = resolveSnippetKind(thread, highlight, showLastMessage);
   const scratch = isScratch(thread);
   const showPowerline = hasPowerlineInfo(thread, subtitle);
   return {
@@ -357,7 +367,7 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
       {usesDesktop && <DesktopInUseIcon threadId={thread.id} />}
       {row.scratch && <ScratchBadge threadId={thread.id} />}
       {metadataBadge}
-      <ThreadSnippet kind={row.snippetKind} text={row.snippetText ?? ""} search={search} />
+      <ThreadSnippet kind={row.snippetKind} text={row.snippetText ?? ''} search={search} />
     </div>
   );
 }

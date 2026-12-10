@@ -11,12 +11,13 @@ import type { TFunction } from 'i18next';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { useAgentStartup } from '@/stores/agent-startup-store';
+import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
-import { AgentWorkingIndicator } from './AgentWorkingIndicator';
+import { AgentWorkingIndicator, useElapsedMs } from './AgentWorkingIndicator';
 import { CommandWaiting, useRunningThreadJobs } from './CommandWaiting';
+import { formatDuration } from './format-duration';
 import {
   CodexSdkApprovalUnavailableCard,
   PermissionContinuationLostCard,
@@ -58,24 +59,37 @@ interface MessageStreamStatusTailProps {
   onPermissionDecision?: (requestId: string, decision: PermissionDecision) => Promise<void> | void;
 }
 
-/** What the agent's start is doing, worded for the working indicator. */
-export function startupLabel(step: WSStartupData, t: TFunction): string {
-  switch (step.phase) {
-    case 'preparing':
-      return t('thread.startup.preparing');
-    case 'tooling':
-      return t('thread.startup.tooling');
-    case 'launching':
-      return t('thread.startup.launching');
-    case 'hooks':
-      return t('thread.startup.hooks', {
-        event: step.hookEvent ?? '',
-        done: step.hooksDone ?? 0,
-        total: step.hooksTotal ?? 0,
-      });
-    case 'requesting':
-      return t('thread.startup.requesting');
+/** A hook has to run this long before the label says how long it has run. */
+const HOOK_WAIT_SHOWN_MS = 1000;
+
+/**
+ * What the agent's start is doing, worded for the working indicator. With
+ * `hookWaitMs`, how long the oldest hook still running has run: the SDK names
+ * no hook, so the label says how long, never which one.
+ */
+function startupLabel(step: WSStartupData, t: TFunction, hookWaitMs?: number): string {
+  if (step.phase !== 'hooks') return t(`thread.startup.${step.phase}`);
+  return hooksLabel(step, t, hookWaitMs);
+}
+
+/** The hooks step: how many ran, and how long the oldest still running has run. */
+function hooksLabel(step: WSStartupData, t: TFunction, hookWaitMs?: number): string {
+  const counts = {
+    event: step.hookEvent ?? '',
+    done: step.hooksDone ?? 0,
+    total: step.hooksTotal ?? 0,
+  };
+  if (hookWaitMs === undefined || hookWaitMs < HOOK_WAIT_SHOWN_MS) {
+    return t('thread.startup.hooks', counts);
   }
+  return t('thread.startup.hooksRunning', { ...counts, duration: formatDuration(hookWaitMs, t) });
+}
+
+/** The start step's label, counting the oldest running hook's time every second. */
+function StartupStepLabel({ step, t }: { step: AgentStartupStep; t: TFunction }) {
+  const since = step.hookRunningSince;
+  const elapsed = useElapsedMs(since === undefined ? null : new Date(since).toISOString());
+  return <>{startupLabel(step, t, since === undefined ? undefined : elapsed)}</>;
 }
 
 /** When the oldest of these jobs started (ISO strings sort by time). */
@@ -83,65 +97,55 @@ function oldestStart(jobs: readonly Job[]): string | undefined {
   return jobs.map((job) => job.startedAt).sort()[0];
 }
 
-export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
-  const {
-    status,
-    isRunning,
-    isExternal,
-    compact,
-    resultInfo,
-    completedAt,
-    turnStartedAt,
-    turnId,
-    copyThreadId,
-    model,
-    permissionMode,
-    effort,
-    t,
-    onSend,
-  } = props;
-  const sendContinue = () => onSend('Continue', { model, mode: permissionMode, effort });
+/** The working indicator's label: reconnecting, the start step, or working. */
+function useWorkingLabel(isRunning: boolean, copyThreadId: string | undefined, t: TFunction) {
   // The runner dropped mid-turn: it resumes the turn on its own once it is back.
   const runnerOffline = useRunnerStatusStore((s) => s.status === 'offline');
-  // A turn that ended with a background job running is not the end of the run:
-  // the thread is still working (it waits for the command, and a follow-up waits
-  // with it), so it shows the agent working and the command instead of the result.
-  const waitingJobs = useRunningThreadJobs(copyThreadId);
-  const waitsForJob = !isRunning && waitingJobs.length > 0;
-  // Not while the agent waits on the user: that is the user's turn, not the agent's.
-  const showsWorking = isRunning || (waitsForJob && status !== 'waiting');
-  // Waiting on commands, the work started with the oldest of them, not with the
-  // latest user message (which may be long before, or after, the command).
-  const workingSince = waitsForJob ? oldestStart(waitingJobs) : turnStartedAt;
   // Until the agent's first answer, the step its start is on (agent:startup).
   const startup = useAgentStartup(isRunning ? copyThreadId : undefined);
-  const workingLabel = runnerOffline
-    ? t('thread.reconnectingRunner')
-    : startup
-      ? startupLabel(startup, t)
-      : t('thread.agentWorking');
+  if (runnerOffline) return t('thread.reconnectingRunner');
+  if (startup) return <StartupStepLabel step={startup} t={t} />;
+  return t('thread.agentWorking');
+}
 
+function RunningExternally({ t }: { t: TFunction }) {
+  return (
+    <StatusBlock className="text-muted-foreground flex items-center gap-2.5 py-1 text-sm">
+      <div className="flex items-center gap-1">
+        <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
+        <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
+        <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
+      </div>
+      <span className="text-xs">{t('thread.runningExternally', 'Running externally...')}</span>
+    </StatusBlock>
+  );
+}
+
+type EndedStatusProps = Pick<
+  MessageStreamStatusTailProps,
+  | 'status'
+  | 'isRunning'
+  | 'resultInfo'
+  | 'completedAt'
+  | 'turnStartedAt'
+  | 'turnId'
+  | 'copyThreadId'
+> & { waitsForJob: boolean; sendContinue: () => void };
+
+/** How the last turn ended: its result, or the interrupted / stopped card. */
+function EndedStatus({
+  status,
+  isRunning,
+  resultInfo,
+  completedAt,
+  turnStartedAt,
+  turnId,
+  copyThreadId,
+  waitsForJob,
+  sendContinue,
+}: EndedStatusProps) {
   return (
     <>
-      {showsWorking && !isExternal && (
-        <AgentWorkingIndicator label={workingLabel} startedAt={workingSince} compact={compact} />
-      )}
-
-      {isRunning && isExternal && (
-        <StatusBlock className="text-muted-foreground flex items-center gap-2.5 py-1 text-sm">
-          <div className="flex items-center gap-1">
-            <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
-            <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
-            <span className="bg-muted-foreground/60 inline-block size-1.5 rounded-full" />
-          </div>
-          <span className="text-xs">{t('thread.runningExternally', 'Running externally...')}</span>
-        </StatusBlock>
-      )}
-
-      {status === 'waiting' && <WaitingStatus {...props} />}
-
-      {waitsForJob && <CommandWaiting jobs={waitingJobs} />}
-
       {resultInfo &&
         !isRunning &&
         !waitsForJob &&
@@ -183,6 +187,50 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
           />
         </StatusBlock>
       )}
+    </>
+  );
+}
+
+export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
+  const {
+    status,
+    isRunning,
+    isExternal,
+    compact,
+    turnStartedAt,
+    copyThreadId,
+    model,
+    permissionMode,
+    effort,
+    t,
+    onSend,
+  } = props;
+  const sendContinue = () => onSend('Continue', { model, mode: permissionMode, effort });
+  // A turn that ended with a background job running is not the end of the run:
+  // the thread is still working (it waits for the command, and a follow-up waits
+  // with it), so it shows the agent working and the command instead of the result.
+  const waitingJobs = useRunningThreadJobs(copyThreadId);
+  const waitsForJob = !isRunning && waitingJobs.length > 0;
+  // Not while the agent waits on the user: that is the user's turn, not the agent's.
+  const showsWorking = isRunning || (waitsForJob && status !== 'waiting');
+  // Waiting on commands, the work started with the oldest of them, not with the
+  // latest user message (which may be long before, or after, the command).
+  const workingSince = waitsForJob ? oldestStart(waitingJobs) : turnStartedAt;
+  const workingLabel = useWorkingLabel(isRunning, copyThreadId, t);
+
+  return (
+    <>
+      {showsWorking && !isExternal && (
+        <AgentWorkingIndicator label={workingLabel} startedAt={workingSince} compact={compact} />
+      )}
+
+      {isRunning && isExternal && <RunningExternally t={t} />}
+
+      {status === 'waiting' && <WaitingStatus {...props} />}
+
+      {waitsForJob && <CommandWaiting jobs={waitingJobs} />}
+
+      <EndedStatus {...props} waitsForJob={waitsForJob} sendContinue={sendContinue} />
     </>
   );
 }

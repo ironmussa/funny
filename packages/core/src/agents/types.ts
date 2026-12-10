@@ -137,6 +137,8 @@ export interface CLIStartupMessage {
   /** With `hooks`: hooks of that event finished and started so far. */
   hooksDone?: number;
   hooksTotal?: number;
+  /** With `hooks`: how long the oldest hook still running has run, in ms (absent when none runs). */
+  hookWaitMs?: number;
 }
 
 /** End-of-turn per-category context window breakdown (Claude SDK `getContextUsage`). */

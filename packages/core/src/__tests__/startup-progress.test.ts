@@ -27,14 +27,38 @@ describe('createStartupTracker', () => {
     });
   });
 
+  test('says how long the oldest hook still running has run', () => {
+    let now = 1_000;
+    const tracker = createStartupTracker(undefined, () => now);
+    tracker.next(hook('hook_started', 'a'));
+    now = 2_000;
+    tracker.next(hook('hook_started', 'b'));
+    now = 9_000;
+    expect(tracker.next(hook('hook_response', 'b'))).toMatchObject({ hookWaitMs: 8_000 });
+    now = 30_000;
+    const last = tracker.next(hook('hook_response', 'a'));
+    expect(last).toMatchObject({ hooksDone: 2, hooksTotal: 2 });
+    expect(last).not.toHaveProperty('hookWaitMs');
+  });
+
   test('reports the launch on creation and every step to the emitter', () => {
     const emitted: unknown[] = [];
-    const tracker = createStartupTracker((msg) => emitted.push(msg));
+    const tracker = createStartupTracker(
+      (msg) => emitted.push(msg),
+      () => 0,
+    );
     tracker.next(hook('hook_started', 'a'));
     tracker.next({ type: 'system', subtype: 'status' });
     expect(emitted).toEqual([
       { type: 'startup', phase: 'launching' },
-      { type: 'startup', phase: 'hooks', hookEvent: 'SessionStart', hooksDone: 0, hooksTotal: 1 },
+      {
+        type: 'startup',
+        phase: 'hooks',
+        hookEvent: 'SessionStart',
+        hooksDone: 0,
+        hooksTotal: 1,
+        hookWaitMs: 0,
+      },
     ]);
   });
 

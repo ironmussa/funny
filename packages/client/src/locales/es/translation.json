@@ -269,6 +269,7 @@
       "tooling": "Cargando herramientas y servidores MCP…",
       "launching": "Arrancando el agente…",
       "hooks": "Ejecutando hooks de {{event}} ({{done}}/{{total}})…",
+      "hooksRunning": "Ejecutando hooks de {{event}} ({{done}}/{{total}}) · uno lleva {{duration}}…",
       "requesting": "Esperando la primera respuesta del modelo…"
     },
     "reconnectingRunner": "Reconectando con el runner...",

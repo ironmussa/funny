@@ -161,6 +161,8 @@ export interface WSStartupData {
   hookEvent?: string;
   hooksDone?: number;
   hooksTotal?: number;
+  /** With `hooks`: how long the oldest hook still running had run when sent, in ms. */
+  hookWaitMs?: number;
 }
 
 export interface WSCompactBoundaryData {

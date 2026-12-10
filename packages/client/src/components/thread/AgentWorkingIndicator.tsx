@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
@@ -46,7 +46,7 @@ export function AgentWorkingIndicator({
   className,
   'data-testid': testId = 'agent-working-indicator',
 }: {
-  label: string;
+  label: ReactNode;
   /** ISO timestamp of the user message that started the turn. */
   startedAt?: string | null;
   compact?: boolean;

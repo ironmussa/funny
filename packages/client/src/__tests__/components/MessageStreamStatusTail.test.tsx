@@ -97,6 +97,33 @@ describe('MessageStreamStatusTail', () => {
     }
   });
 
+  test('says how long the oldest running hook has run, never which hook', () => {
+    useRunnerStatusStore.getState().setStatus('online');
+    useAgentStartupStore.getState().record('thread-1', {
+      phase: 'hooks',
+      hookEvent: 'SessionStart',
+      hooksDone: 3,
+      hooksTotal: 4,
+      hookWaitMs: 25_000,
+    });
+    try {
+      render(
+        <MessageStreamStatusTail
+          {...baseProps}
+          status="running"
+          isRunning
+          copyThreadId="thread-1"
+        />,
+      );
+      expect(screen.getByText('thread.startup.hooksRunning')).toBeInTheDocument();
+    } finally {
+      act(() => {
+        useAgentStartupStore.getState().clear('thread-1');
+        useRunnerStatusStore.getState().reset();
+      });
+    }
+  });
+
   test('does not show a start step of another thread', () => {
     useRunnerStatusStore.getState().setStatus('online');
     useAgentStartupStore.getState().record('thread-2', { phase: 'launching' });

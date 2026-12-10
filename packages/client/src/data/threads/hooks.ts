@@ -1,21 +1,19 @@
 import type { Thread } from '@funny/shared';
-import { eq, inArray } from '@tanstack/db';
-import { useLiveQuery } from '@tanstack/react-db';
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 
 import { useDataLayer } from '../hooks';
-import { liveQueryKey } from '../live-query-key';
 import { projectSource, type ThreadListMetaState, type ThreadSourceKey } from './list-meta';
+import { selectRowsById, threadRowIndex } from './row-index';
 import { getThreadsData, type ThreadsData } from './store';
 import { boardThreadIds, deriveOrderedThreads, unionIds } from './views';
 
 /**
- * React read API for thread rows. Every hook is a live query over the
- * session's threads collection, so optimistic writes, confirmations and
- * realtime changes reach every view without a re-fetch. Returned rows are
- * plain `Thread`s (no virtual props); unchanged rows and unchanged lists
- * keep their references across renders.
+ * React read API for thread rows. Every hook reads the session's row index
+ * (`row-index.ts`), one subscription to the threads collection, so optimistic
+ * writes, confirmations and realtime changes reach every view without a
+ * re-fetch. Returned rows are plain `Thread`s (no virtual props); unchanged
+ * rows and unchanged lists keep their references across renders.
  */
 
 const EMPTY_IDS: string[] = [];
@@ -36,21 +34,10 @@ function useMembers(data: ThreadsData): ThreadListMetaState['members'] {
   return useStore(data.meta, (state) => state.members);
 }
 
-/** Live rows for `ids`, keyed by id. */
-function useRowsById(data: ThreadsData, ids: string[]): Record<string, Thread> {
-  const { data: rows } = useLiveQuery({
-    queryKey: liveQueryKey('threads:by-ids', data.collection, ids),
-    query: (q) =>
-      q.from({ thread: data.collection }).where(({ thread }) => inArray(thread.id, ids)),
-  });
-  return useMemo(() => {
-    const byId: Record<string, Thread> = {};
-    for (const row of rows ?? []) {
-      const thread = data.fromRow(row);
-      byId[thread.id] = thread;
-    }
-    return byId;
-  }, [rows, data]);
+/** The rows of `ids` (a stable array), keyed by id, from the session's row index. */
+function useRowsById(data: ThreadsData, ids: string[]): Readonly<Record<string, Thread>> {
+  const index = threadRowIndex(data);
+  return useSyncExternalStore(index.subscribe, () => selectRowsById(index, ids));
 }
 
 function useSourceThreads(source: ThreadSourceKey): Thread[] {
@@ -63,16 +50,10 @@ function useSourceThreads(source: ThreadSourceKey): Thread[] {
 
 /** Reactive lookup for a single thread. */
 export function useThreadById(threadId: string | null | undefined): Thread | undefined {
-  const data = useThreadsData();
-  const { data: rows } = useLiveQuery({
-    queryKey: liveQueryKey('threads:by-id', data.collection, threadId ?? null),
-    query: (q) =>
-      threadId
-        ? q.from({ thread: data.collection }).where(({ thread }) => eq(thread.id, threadId))
-        : null,
-  });
-  const row = rows?.[0];
-  return row ? data.fromRow(row) : undefined;
+  const index = threadRowIndex(useThreadsData());
+  return useSyncExternalStore(index.subscribe, () =>
+    threadId ? index.getRows().get(threadId) : undefined,
+  );
 }
 
 /** Ordered rows of a project's list (server order). */

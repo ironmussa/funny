@@ -25,8 +25,12 @@ import type {
   ThreadRuntime,
   ThreadSource,
 } from './primitives.js';
-import type { Thread, PaginatedThreadsResponse } from './types/thread.js';
-export type { Thread, PaginatedThreadsResponse };
+import type {
+  Thread,
+  PaginatedThreadsResponse,
+  ProjectThreadListsResponse,
+} from './types/thread.js';
+export type { Thread, PaginatedThreadsResponse, ProjectThreadListsResponse };
 
 export type {
   PermissionDecision,
@@ -594,6 +598,8 @@ export type {
   WSResultData,
   WSErrorData,
   WSCompactBoundaryData,
+  WSStartupData,
+  AgentStartupPhase,
   ContextBreakdownKind,
   ContextBreakdown,
   WSContextUsageData,

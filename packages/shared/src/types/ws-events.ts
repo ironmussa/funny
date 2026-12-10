@@ -147,6 +147,22 @@ export interface WSErrorData {
   error: string;
 }
 
+/**
+ * Where an agent start is, before the agent's first answer: the runner
+ * prepares the thread (`preparing`) and loads its tools (`tooling`), the
+ * provider process starts (`launching`) and runs its start hooks (`hooks`),
+ * then the model has the request (`requesting`).
+ */
+export type AgentStartupPhase = 'preparing' | 'tooling' | 'launching' | 'hooks' | 'requesting';
+
+export interface WSStartupData {
+  phase: AgentStartupPhase;
+  /** With `hooks`: the hook event running (e.g. `SessionStart`). */
+  hookEvent?: string;
+  hooksDone?: number;
+  hooksTotal?: number;
+}
+
 export interface WSCompactBoundaryData {
   trigger: 'manual' | 'auto';
   preTokens: number;
@@ -394,6 +410,7 @@ export type WSEvent =
   | { type: 'agent:status'; threadId: string; data: WSStatusData }
   | { type: 'agent:result'; threadId: string; data: WSResultData }
   | { type: 'agent:error'; threadId: string; data: WSErrorData }
+  | { type: 'agent:startup'; threadId: string; data: WSStartupData }
   | { type: 'agent:compact_boundary'; threadId: string; data: WSCompactBoundaryData }
   | { type: 'agent:context_usage'; threadId: string; data: WSContextUsageData }
   | { type: 'agent:rate_limit'; threadId: string; data: WSRateLimitData }

@@ -93,3 +93,8 @@ export interface PaginatedThreadsResponse {
   total: number;
   hasMore: boolean;
 }
+
+/** `threads.projectLists`: the first page of each asked project's list. */
+export interface ProjectThreadListsResponse {
+  lists: Array<PaginatedThreadsResponse & { projectId: string }>;
+}

@@ -2,14 +2,17 @@ import type { GitStatusInfo } from '@funny/shared';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { GitStatBadge, GitStatChip } from '@/components/git/GitStatChip';
+import { DiffStats } from '@/components/DiffStats';
+import { GIT_STAT_CHIP_CLASS, GitStatBadge, GitStatChip } from '@/components/git/GitStatChip';
 import { PRBadge } from '@/components/PRBadge';
 import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { gitSyncStateConfig } from '@/lib/thread-utils';
+import { cn } from '@/lib/utils';
 
 /**
- * A thread's PR and the pending work it cannot show — uncommitted files (with
- * the +/- line counts in the tooltip) and commits not yet pushed — grouped in
+ * A thread's PR and the pending work it cannot show — uncommitted changes (the
+ * `DiffStats` line: files · +added -deleted) and commits not yet pushed — grouped in
  * one chip on the theme's muted fill, split by separators. Each stat keeps its
  * state color (icon and count) and tooltip. Nothing renders when none applies.
  * Used by the sidebar's thread rows and the kanban cards.
@@ -53,28 +56,32 @@ export function GitStatsChip({
     });
   }
   if (dirty) {
+    // The diff line the prompt's powerline and the review pane show (`DiffStats`):
+    // files · +added -deleted.
     stats.push({
       key: 'dirty',
       node: (
-        <GitStatChip
-          testId={`${testIdPrefix}-dirty-${id}`}
-          className={dirtyCfg.className}
-          icon={dirtyCfg.icon}
-          count={gitStatus.dirtyFileCount}
-          tooltip={
-            <>
-              <div>{t(dirtyCfg.labelKey)}</div>
-              <div className="font-mono">
-                <span className="text-muted-foreground">
-                  {t('gitStats.dirtyFiles', { count: gitStatus.dirtyFileCount })}
-                  {' · '}
-                </span>
-                <span className="text-diff-added">+{gitStatus.linesAdded}</span>{' '}
-                <span className="text-diff-removed">-{gitStatus.linesDeleted}</span>
-              </div>
-            </>
-          }
-        />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              className={cn(GIT_STAT_CHIP_CLASS, 'cursor-default')}
+              data-testid={`${testIdPrefix}-dirty-${id}`}
+            >
+              <DiffStats
+                bare
+                linesAdded={gitStatus.linesAdded}
+                linesDeleted={gitStatus.linesDeleted}
+                dirtyFileCount={gitStatus.dirtyFileCount}
+              />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top">
+            <div>{t(dirtyCfg.labelKey)}</div>
+            <div className="text-muted-foreground font-mono">
+              {t('gitStats.dirtyFiles', { count: gitStatus.dirtyFileCount })}
+            </div>
+          </TooltipContent>
+        </Tooltip>
       ),
     });
   }

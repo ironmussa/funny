@@ -17,6 +17,11 @@ interface DiffStatsProps {
   variant?: 'local' | 'pr';
   /** Show tooltips on hover (default: false; rows and powerlines stay quiet). */
   tooltips?: boolean;
+  /**
+   * Without its own badge, for a chip group that draws it (`GitStatsChip`, the
+   * thread rows and kanban cards), so every diff line is this one.
+   */
+  bare?: boolean;
 }
 
 /**
@@ -34,6 +39,7 @@ export function DiffStats({
   dirtyFileCount,
   variant = 'local',
   tooltips = false,
+  bare = false,
 }: DiffStatsProps) {
   const { t } = useTranslation();
 
@@ -66,35 +72,35 @@ export function DiffStats({
       : t('gitStats.dirtyFiles', { count: dirtyFileCount });
 
   // Monospace on the numbers, as the PR chip does: the badge owns its own typography.
-  return (
-    <GitStatBadge>
-      <span className="inline-flex items-center gap-1 font-mono">
-        {hasDirty && (
-          <>
-            <FileIcon className={cn(GIT_STAT_ICON_CLASS, 'text-muted-foreground')} />
-            <Stat
-              value={dirtyFileCount}
-              colorClass="text-muted-foreground"
-              tooltip={tooltips ? fileTooltip : undefined}
-            />
-          </>
-        )}
-        {hasDirty && (linesAdded > 0 || linesDeleted > 0) && (
-          <span className="text-muted-foreground">·</span>
-        )}
-        <Stat
-          value={`+${linesAdded}`}
-          colorClass="text-diff-added"
-          tooltip={tooltips ? addedTooltip : undefined}
-        />
-        <Stat
-          value={`-${linesDeleted}`}
-          colorClass="text-diff-removed"
-          tooltip={tooltips ? deletedTooltip : undefined}
-        />
-      </span>
-    </GitStatBadge>
+  const body = (
+    <span className="inline-flex items-center gap-1 font-mono">
+      {hasDirty && (
+        <>
+          <FileIcon className={cn(GIT_STAT_ICON_CLASS, 'text-muted-foreground')} />
+          <Stat
+            value={dirtyFileCount}
+            colorClass="text-muted-foreground"
+            tooltip={tooltips ? fileTooltip : undefined}
+          />
+        </>
+      )}
+      {hasDirty && (linesAdded > 0 || linesDeleted > 0) && (
+        <span className="text-muted-foreground">·</span>
+      )}
+      <Stat
+        value={`+${linesAdded}`}
+        colorClass="text-diff-added"
+        tooltip={tooltips ? addedTooltip : undefined}
+      />
+      <Stat
+        value={`-${linesDeleted}`}
+        colorClass="text-diff-removed"
+        tooltip={tooltips ? deletedTooltip : undefined}
+      />
+    </span>
   );
+  if (bare) return body;
+  return <GitStatBadge>{body}</GitStatBadge>;
 }
 
 function Stat({

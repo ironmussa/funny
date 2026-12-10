@@ -53,7 +53,7 @@ function FactoryThreadIcon({ thread }: { thread: Thread }) {
 function RuntimeBadge({ thread }: { thread: Thread }) {
   if (thread.runtime === 'remote') {
     return (
-      <span className="bg-status-violet/15 text-status-violet text-2xs shrink-0 rounded px-1 py-0.5 leading-none font-medium">
+      <span className="bg-status-violet/15 text-status-violet chip-text h-chip flex shrink-0 items-center rounded px-1 leading-none font-medium">
         Remote
       </span>
     );
@@ -63,7 +63,7 @@ function RuntimeBadge({ thread }: { thread: Thread }) {
     return (
       <span
         data-testid={`thread-item-sandbox-badge-${thread.id}`}
-        className="bg-primary/15 text-primary text-2xs shrink-0 rounded px-1 py-0.5 leading-none font-medium"
+        className="bg-primary/15 text-primary chip-text h-chip flex shrink-0 items-center rounded px-1 leading-none font-medium"
       >
         Sandbox
       </span>
@@ -81,7 +81,7 @@ function AgentTemplateBadge({ thread }: { thread: Thread }) {
       <TooltipTrigger asChild>
         <span
           className={cn(
-            'text-2xs flex shrink-0 items-center gap-0.5 rounded px-1 py-0.5 leading-none font-medium',
+            'chip-text h-chip flex shrink-0 items-center gap-0.5 rounded px-1 leading-none font-medium',
             color
               ? 'bg-[color:var(--thread-template-tint)] text-[color:var(--thread-template-color)]'
               : 'bg-muted text-muted-foreground',
@@ -108,12 +108,10 @@ export function ThreadItemTitleRow({
   thread,
   search,
   titleBadge,
-  gitStatus,
 }: {
   thread: Thread;
   search?: string;
   titleBadge?: ReactNode;
-  gitStatus?: GitStatusInfo;
 }) {
   return (
     <div className="flex min-w-0 items-center gap-1.5">
@@ -128,16 +126,6 @@ export function ThreadItemTitleRow({
       {/* Background jobs (funny_run_command) / watchers (funny_watch), right of the title */}
       <ThreadWatcherIndicator threadId={thread.id} />
       {titleBadge}
-      {/* The thread's PR and pending git work, grouped in one chip */}
-      {gitStatus && (
-        <GitStatsChip
-          gitStatus={gitStatus}
-          id={thread.id}
-          testIdPrefix="thread-git"
-          prTestId={`thread-pr-badge-${thread.id}`}
-          projectId={thread.projectId || undefined}
-        />
-      )}
       {/* External creator icon */}
       <CreatedByIcon createdBy={thread.createdBy} />
       {/* Issue factory thread */}
@@ -213,9 +201,9 @@ function ScratchBadge({ threadId }: { threadId: string }) {
       <TooltipTrigger asChild>
         <span
           data-testid={`thread-scratch-badge-${threadId}`}
-          className="bg-muted/60 text-muted-foreground flex shrink-0 items-center rounded p-1 leading-none"
+          className="bg-muted/60 text-muted-foreground h-chip flex shrink-0 items-center rounded px-1 leading-none"
         >
-          <NotebookPen className="icon-xs" />
+          <NotebookPen className="icon-chip" />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
@@ -314,9 +302,9 @@ function hasMetaContent(
   showPowerline: boolean,
   scratch: boolean,
   liveSurface: boolean,
-  { metadataBadge }: ThreadItemMetaRowProps,
+  { metadataBadge, gitStatus }: ThreadItemMetaRowProps,
 ): boolean {
-  return showPowerline || scratch || liveSurface || !!metadataBadge;
+  return showPowerline || scratch || liveSurface || !!metadataBadge || !!gitStatus;
 }
 
 function resolveMetaRow(
@@ -339,7 +327,11 @@ function resolveMetaRow(
   };
 }
 
-/** Row 2: Powerline (project → branch) + Snippet. */
+/**
+ * Row 2: the project chip (its icon: folder, worktree or sandbox), the thread's
+ * PR and pending git work (one chip), then the snippet. Below the title, so the
+ * title row keeps its width for the title.
+ */
 export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
   const { thread, subtitle, projectColor, projectPath, gitStatus, metadataBadge, search } = props;
   const liveBrowser = useThreadHasLiveBrowser(thread.id);
@@ -349,19 +341,33 @@ export function ThreadItemMetaRow(props: ThreadItemMetaRowProps) {
 
   return (
     <div className="flex min-h-[22px] min-w-0 flex-col items-stretch gap-1.5 sm:flex-row sm:items-center">
-      {row.showPowerline && (
-        <ThreadPowerline
-          thread={thread}
-          projectName={subtitle}
-          projectColor={projectColor}
-          projectTooltip={projectPath}
-          gitStatus={gitStatus}
-          showDiffStats={false}
-          showPRBadge={false}
-          showTooltips={false}
-          query={search}
-          data-testid={`thread-powerline-${thread.id}`}
-        />
+      {(row.showPowerline || gitStatus) && (
+        <div className="flex min-w-0 items-center gap-1.5">
+          {row.showPowerline && (
+            <ThreadPowerline
+              thread={thread}
+              projectName={subtitle}
+              projectColor={projectColor}
+              projectTooltip={projectPath}
+              gitStatus={gitStatus}
+              showDiffStats={false}
+              showPRBadge={false}
+              showTooltips={false}
+              compact
+              query={search}
+              data-testid={`thread-powerline-${thread.id}`}
+            />
+          )}
+          {gitStatus && (
+            <GitStatsChip
+              gitStatus={gitStatus}
+              id={thread.id}
+              testIdPrefix="thread-git"
+              prTestId={`thread-pr-badge-${thread.id}`}
+              projectId={thread.projectId || undefined}
+            />
+          )}
+        </div>
       )}
       {liveBrowser && <LiveBrowserIcon threadId={thread.id} />}
       {usesDesktop && <DesktopInUseIcon threadId={thread.id} />}

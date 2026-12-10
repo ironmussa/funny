@@ -42,6 +42,33 @@ function mockThread(overrides: Partial<Thread> = {}): Thread {
 }
 
 describe('ThreadPowerline', () => {
+  describe('compact', () => {
+    function renderCompact(thread: Thread) {
+      renderWithProviders(<ThreadPowerline thread={thread} projectName="funny" compact />);
+      return screen.getByTestId('powerline-segment-project');
+    }
+
+    test('is one chip with the project name and no branch', () => {
+      const chip = renderCompact(mockThread({ mode: 'worktree', branch: 'funny/feat-x' }));
+      expect(chip).toHaveTextContent('funny');
+      expect(screen.queryByText('funny/feat-x')).toBeNull();
+      expect(screen.queryByTestId('powerline-segment-worktree-branch')).toBeNull();
+      expect(screen.queryByTestId('powerline-segment-branch')).toBeNull();
+    });
+
+    test('a worktree thread gets the worktree icon', () => {
+      const chip = renderCompact(mockThread({ mode: 'worktree', branch: 'funny/feat-x' }));
+      expect(chip.querySelector('.lucide-folder-git-2')).not.toBeNull();
+      expect(chip.querySelector('.lucide-git-branch')).toBeNull();
+    });
+
+    test('a local thread gets the folder icon', () => {
+      const chip = renderCompact(mockThread({ mode: 'local', branch: 'master' }));
+      expect(chip.querySelector('.lucide-folder')).not.toBeNull();
+      expect(chip.querySelector('.lucide-folder-git-2')).toBeNull();
+    });
+  });
+
   test('a worktree thread shows only its own branch; the base branch is not a segment', () => {
     renderWithProviders(
       <ThreadPowerline
@@ -150,7 +177,7 @@ describe('ThreadPowerline', () => {
     const prChip = screen.getByTestId('pr').closest('[data-slot="badge"]');
     expect(diffChip).not.toBeNull();
     expect(prChip).not.toBeNull();
-    for (const cls of ['h-4.5', 'bg-chip', 'rounded-full', 'text-2xs']) {
+    for (const cls of ['h-chip', 'bg-chip', 'rounded-full', 'chip-text']) {
       expect(diffChip!.className).toContain(cls);
       expect(prChip!.className).toContain(cls);
     }

@@ -90,7 +90,8 @@ test('shows desktop metadata on mobile and updates the git state when git status
     />,
   );
 
-  expect(screen.getByTestId('thread-powerline-thread-1')).toHaveTextContent('main');
+  // The row shows its project as one chip; the branch is in the chip's tooltip.
+  expect(screen.getByTestId('thread-powerline-thread-1')).toHaveTextContent('goliiive-cashless');
   // The row no longer shows the agent's last message.
   expect(screen.queryByText('Resumen del trabajo realizado')).toBeNull();
   const row = screen.getByTestId('thread-item-thread-1').parentElement!;

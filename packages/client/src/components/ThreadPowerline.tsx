@@ -38,6 +38,13 @@ export interface ThreadPowerlineProps {
   className?: string;
   /** A list filter's query: the matching part of each segment is marked. */
   query?: string;
+  /**
+   * One chip with the project's name, whose icon says where the thread works:
+   * the project folder (local), a worktree, or the cloud (sandbox). The branch is not
+   * named: the list rows show it nowhere else, and the git chip's arrows say
+   * whether it is pushed.
+   */
+  compact?: boolean;
   'data-testid'?: string;
 }
 
@@ -63,6 +70,7 @@ export function ThreadPowerline({
   showTooltips = true,
   className,
   query,
+  compact = false,
   ...props
 }: ThreadPowerlineProps) {
   const { t } = useTranslation();
@@ -81,6 +89,20 @@ export function ThreadPowerline({
 
   const segments = useMemo<PowerlineSegmentData[]>(() => {
     const segs: PowerlineSegmentData[] = [];
+    if (compact) {
+      if (!projectName) return segs;
+      segs.push(
+        checkoutChipSegment({
+          projectName,
+          inSandbox,
+          isWorktree,
+          branch: (isWorktree && worktreeBranchLabel) || branchName || '',
+          color: rawColor,
+          t,
+        }),
+      );
+      return segs;
+    }
     if (projectName) {
       segs.push(
         projectSegment({
@@ -122,6 +144,7 @@ export function ThreadPowerline({
     }
     return segs;
   }, [
+    compact,
     projectName,
     inSandbox,
     baseColor,
@@ -147,7 +170,7 @@ export function ThreadPowerline({
     <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
       <ThreadSegments
         segments={segments}
-        variant={variant}
+        variant={compact ? 'chips' : variant}
         tooltips={showTooltips}
         query={query}
         data-testid={props['data-testid']}
@@ -193,6 +216,45 @@ function projectSegment(p: {
     iconColor: p.iconColor,
     tooltip: p.inSandbox ? p.t('powerline.tooltipSandbox', { project: p.projectName }) : localLabel,
   };
+}
+
+/**
+ * The compact chip: the project's name, with an icon for where the thread
+ * works (cloud sandbox, worktree or the local project folder). Its tooltip names the branch.
+ */
+function checkoutChipSegment(p: {
+  projectName: string;
+  inSandbox: boolean;
+  isWorktree: boolean;
+  branch: string;
+  color: string;
+  t: (key: string, values?: Record<string, string>) => string;
+}): PowerlineSegmentData {
+  return {
+    key: 'project',
+    icon: checkoutIcon(p),
+    label: p.projectName,
+    color: p.color,
+    tooltip: checkoutTooltip(p),
+  };
+}
+
+function checkoutIcon(p: { inSandbox: boolean; isWorktree: boolean }) {
+  if (p.inSandbox) return Cloud;
+  return p.isWorktree ? FolderGit2 : Folder;
+}
+
+function checkoutTooltip(p: {
+  projectName: string;
+  inSandbox: boolean;
+  isWorktree: boolean;
+  branch: string;
+  t: (key: string, values?: Record<string, string>) => string;
+}): string {
+  if (p.inSandbox) return p.t('powerline.tooltipSandbox', { project: p.projectName });
+  if (!p.branch) return p.projectName;
+  const key = p.isWorktree ? 'powerline.tooltipWorktree' : 'powerline.tooltipLocalBranch';
+  return p.t(key, { branch: p.branch });
 }
 
 /**

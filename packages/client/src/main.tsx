@@ -4,6 +4,7 @@ import { getTelemetryIdentity } from '@funny/shared/lib/telemetry-identity';
 import { THEME_CLASSES, THEMES } from './lib/theme';
 import { clientComposition } from './platform/client-composition';
 import { prefetchInitialThread } from './platform/prefetch-initial-thread';
+import { startSessionDataPrefetch } from './platform/prefetch-session-data';
 import { preloadThreadView } from './platform/thread-view-loader';
 
 // Swallow benign "ResizeObserver loop completed with undelivered notifications"
@@ -126,10 +127,18 @@ function getFormToken(): string | null {
 }
 const formToken = getFormToken();
 
+// AuthGate is mounted everywhere but the preview window and form links. Its
+// session request leaves first, before any lazy chunk, so it does not queue
+// behind them on the browser's per-origin connections; the App graph follows
+// at once instead of after AuthGate's first commit.
+if (!isPreviewWindow && !formToken) {
+  startSessionDataPrefetch();
+  if (!mobileQuery.matches) void preloadAppModule();
+}
+
 function AuthGate() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isLoading = useAuthStore((s) => s.isLoading);
-  const initialize = useAuthStore((s) => s.initialize);
   const initializeFromProfile = useSettingsStore((s) => s.initializeFromProfile);
   const { setTheme } = useTheme();
   const [inviteToken] = useState<string | null>(getInviteToken);
@@ -137,11 +146,6 @@ function AuthGate() {
     // Use cached value so a backend restart doesn't flash the setup wizard
     return localStorage.getItem('funny:setupCompleted') === 'true' ? true : null;
   });
-
-  useEffect(() => {
-    initialize();
-    if (!mobileQuery.matches) void preloadAppModule();
-  }, [initialize]);
 
   // Start the project-name request as soon as auth and the cached setup gate
   // allow it. Waiting for the lazy App chunk to evaluate and commit delayed

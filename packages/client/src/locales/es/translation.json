@@ -1225,7 +1225,8 @@
       "desktopSnapshot": "Leer ventana",
       "desktopAct": "Actuar en elemento",
       "desktopWait": "Esperar",
-      "desktopScreenshot": "Capturar pantalla"
+      "desktopScreenshot": "Capturar pantalla",
+      "openSpawnedThread": "Abrir hilo"
     }
   },
   "plan": {

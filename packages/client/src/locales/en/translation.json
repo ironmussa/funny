@@ -1227,7 +1227,8 @@
       "desktopSnapshot": "Read window",
       "desktopAct": "Act on element",
       "desktopWait": "Wait",
-      "desktopScreenshot": "Capture screen"
+      "desktopScreenshot": "Capture screen",
+      "openSpawnedThread": "Open thread"
     }
   },
   "plan": {

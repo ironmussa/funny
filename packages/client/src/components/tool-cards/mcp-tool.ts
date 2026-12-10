@@ -185,6 +185,21 @@ export function browserRecordingPath(mcp: McpToolName, resultText: string): stri
   return /^Recording saved: (.+\.mp4)$/m.exec(resultText)?.[1].trim() ?? null;
 }
 
+/**
+ * The thread a `funny_spawn_thread` call started, from its result text
+ * (`Spawned thread "<title>" (id <id>) in <mode> mode…`); null for any other
+ * tool or a failed spawn.
+ */
+export function spawnedThreadId(mcp: McpToolName, resultText: string): string | null {
+  if (mcp.server !== 'funny' || mcp.tool !== 'funny_spawn_thread') return null;
+  return /^Spawned thread .*\(id ([A-Za-z0-9_-]+)\)/m.exec(resultText)?.[1] ?? null;
+}
+
+/** Whether a `funny_spawn_thread` call named another project (`project`). */
+export function spawnsInOtherProject(parsed: JsonObject): boolean {
+  return str(parsed, 'project') !== null;
+}
+
 /** "Get issue" from `get_issue`, `getIssue` or `codegraph_search` (server prefix dropped). */
 function humanizeAction(server: string, tool: string): string {
   let id = tool;

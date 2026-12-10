@@ -10,6 +10,7 @@ import {
   mcpToolTitle,
   parseMcpResult,
   parseMcpToolName,
+  spawnedThreadId,
 } from '@/components/tool-cards/mcp-tool';
 import { McpToolCard } from '@/components/tool-cards/McpToolCard';
 
@@ -139,6 +140,14 @@ describe('mcp-tool helpers', () => {
       ),
     ).toBeNull();
   });
+  test('the spawned thread id is read from a funny_spawn_thread result only', () => {
+    const spawn = { server: 'funny', tool: 'funny_spawn_thread' };
+    const text =
+      'Spawned thread "Commit pending" (id k82YprbZ5dVJga1h3MeWQ) in local mode. Running.';
+    expect(spawnedThreadId(spawn, text)).toBe('k82YprbZ5dVJga1h3MeWQ');
+    expect(spawnedThreadId(spawn, 'Could not spawn a thread: no project')).toBeNull();
+    expect(spawnedThreadId({ server: 'funny', tool: 'funny_read_thread' }, text)).toBeNull();
+  });
 });
 
 describe('McpToolCard', () => {
@@ -198,6 +207,24 @@ describe('McpToolCard', () => {
     expect(preview.querySelector('video')?.getAttribute('src')).toBe(
       '/api/files/raw?path=%2Ftmp%2Fassets%2Frec.mp4',
     );
+    await flushAsyncUpdates();
+  });
+
+  test('a spawned thread offers an Open thread link while collapsed', async () => {
+    const output = JSON.stringify({
+      content: [
+        { type: 'text', text: 'Spawned thread "Commit" (id child_1) in local mode. Running.' },
+      ],
+    });
+    renderWithProviders(
+      <McpToolCard
+        mcp={{ server: 'funny', tool: 'funny_spawn_thread' }}
+        parsed={{ title: 'Commit', prompt: 'commit it' }}
+        output={output}
+        displayTime={null}
+      />,
+    );
+    expect(screen.getByTestId('mcp-tool-card-open-spawned-thread-child_1')).toBeInTheDocument();
     await flushAsyncUpdates();
   });
 });

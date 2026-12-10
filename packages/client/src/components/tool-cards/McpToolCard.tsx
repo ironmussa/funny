@@ -22,11 +22,14 @@ import {
   mcpResultPreview,
   mcpToolTitle,
   parseMcpResult,
+  spawnedThreadId,
+  spawnsInOtherProject,
   type McpResult,
   type McpToolName,
 } from './mcp-tool';
 import { FormattedMcpResult } from './McpResultParts';
 import { ToolContentArea } from './MobileContentPreview';
+import { SpawnedThreadLink } from './SpawnedThreadLink';
 import { ToolValue } from './ToolValue';
 import { TruncatedOutputNotice } from './truncated-output';
 
@@ -84,6 +87,7 @@ export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Pro
 
   const isError = result?.isError ?? false;
   const label = mcpToolTitle(mcp, t);
+  const childThreadId = isError ? null : spawnedThreadId(mcp, resultText);
 
   return (
     <div
@@ -104,6 +108,14 @@ export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Pro
         isError={isError}
         durationMs={result?.durationMs ?? null}
         displayTime={displayTime}
+        action={
+          childThreadId ? (
+            <SpawnedThreadLink
+              threadId={childThreadId}
+              otherProject={spawnsInOtherProject(parsed)}
+            />
+          ) : null
+        }
       />
 
       {expanded && (
@@ -249,6 +261,7 @@ function McpToolCardHeader({
   isError,
   durationMs,
   displayTime,
+  action,
 }: {
   label: string;
   summaryText: string | null;
@@ -259,6 +272,8 @@ function McpToolCardHeader({
   isError: boolean;
   durationMs: number | null;
   displayTime: string | null;
+  /** A control beside the title, clickable while the card is collapsed. */
+  action?: ReactNode;
 }) {
   return (
     <div className="hover:bg-accent/30 relative w-full rounded-md text-left">
@@ -283,6 +298,7 @@ function McpToolCardHeader({
         {summaryText && (
           <span className="text-muted-foreground min-w-0 truncate">{summaryText}</span>
         )}
+        {action}
         <McpToolCardMeta isError={isError} durationMs={durationMs} displayTime={displayTime} />
       </div>
       {preview && <McpToolCardPreview preview={preview} isError={isError} />}

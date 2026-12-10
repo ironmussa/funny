@@ -87,12 +87,18 @@
     "projectSettingsOf": "Configuración de {{name}}",
     "allProjects": "Todos los proyectos",
     "projectsPicked": "{{n}} proyectos",
-    "projectMultiPickHint": "Shift+clic para elegir varios proyectos",
     "sort": "Ordenar",
     "sortBy": "Ordenar por",
     "sortByActivity": "Última actividad",
     "sortByCreated": "Creación",
-    "sortByTitle": "Título"
+    "sortByTitle": "Título",
+    "projectFilterOf": "Proyectos: {{names}}",
+    "projectFilterAll": "Filtrar proyectos (se muestran todos)",
+    "searchProjects": "Buscar proyectos…",
+    "configureProject": "Configurar proyecto",
+    "createToolbar": "Crear",
+    "viewToolbar": "Vista",
+    "gridSize": "Tamaño de la grilla: {{size}}"
   },
   "externalClaude": {
     "title": "Claude Code",
@@ -1297,7 +1303,10 @@
     "noResults": "No se encontraron resultados.",
     "projects": "Proyectos",
     "settings": "Configuración",
-    "noProjects": "No se han agregado proyectos aún."
+    "noProjects": "No se han agregado proyectos aún.",
+    "filterPlaceholder": "Filtrar proyectos…",
+    "pickedCount": "{{n}} seleccionados",
+    "clearPick": "Limpiar"
   },
   "folderPicker": {
     "title": "Seleccionar Carpeta",

@@ -10,8 +10,7 @@ test.describe('M. Notifications & Toasts', () => {
     authedPage: page,
     tempRepo,
   }) => {
-    await page.getByTestId('app-sidebar-project-switcher').click();
-    await page.getByTestId('command-palette-project-add').click();
+    await page.getByTestId('sidebar-new-project').click();
     await page.getByTestId('add-project-tab-local').click();
     await page.getByTestId('add-project-path').fill(tempRepo);
     await page.getByTestId('add-project-submit').click();
@@ -24,8 +23,7 @@ test.describe('M. Notifications & Toasts', () => {
   test('M.2 Error toast on API failure - Displays clear backend error', async ({
     authedPage: page,
   }) => {
-    await page.getByTestId('app-sidebar-project-switcher').click();
-    await page.getByTestId('command-palette-project-add').click();
+    await page.getByTestId('sidebar-new-project').click();
     await page.getByTestId('add-project-tab-local').click();
     // Fill out invalid path
     await page.getByTestId('add-project-path').fill('/invalid/path/that/does/not/exist/123');
@@ -42,8 +40,7 @@ test.describe('M. Notifications & Toasts', () => {
     authedPage: page,
     tempRepo,
   }) => {
-    await page.getByTestId('app-sidebar-project-switcher').click();
-    await page.getByTestId('command-palette-project-add').click();
+    await page.getByTestId('sidebar-new-project').click();
     await page.getByTestId('add-project-tab-local').click();
     await page.getByTestId('add-project-path').fill(tempRepo);
     await page.getByTestId('add-project-submit').click();
@@ -58,8 +55,7 @@ test.describe('M. Notifications & Toasts', () => {
     authedPage: page,
     tempRepo,
   }) => {
-    await page.getByTestId('app-sidebar-project-switcher').click();
-    await page.getByTestId('command-palette-project-add').click();
+    await page.getByTestId('sidebar-new-project').click();
     await page.getByTestId('add-project-tab-local').click();
     await page.getByTestId('add-project-path').fill(tempRepo);
     await page.getByTestId('add-project-submit').click();
@@ -78,8 +74,7 @@ test.describe('M. Notifications & Toasts', () => {
     authedPage: page,
     tempRepo,
   }) => {
-    await page.getByTestId('app-sidebar-project-switcher').click();
-    await page.getByTestId('command-palette-project-add').click();
+    await page.getByTestId('sidebar-new-project').click();
     await page.getByTestId('add-project-tab-local').click();
     await page.getByTestId('add-project-path').fill(tempRepo);
     await page.getByTestId('add-project-submit').click();
@@ -98,8 +93,7 @@ test.describe('M. Notifications & Toasts', () => {
     authedPage: page,
   }) => {
     for (let i = 0; i < 3; i++) {
-      await page.getByTestId('app-sidebar-project-switcher').click();
-      await page.getByTestId('command-palette-project-add').click();
+      await page.getByTestId('sidebar-new-project').click();
       await page.getByTestId('add-project-tab-local').click();
       await page.getByTestId('add-project-path').fill(`/invalid/path/${i}`);
       await page.getByTestId('add-project-submit').click();

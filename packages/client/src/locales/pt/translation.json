@@ -87,12 +87,18 @@
     "projectSettingsOf": "Configurações de {{name}}",
     "allProjects": "Todos os projetos",
     "projectsPicked": "{{n}} projetos",
-    "projectMultiPickHint": "Shift+clique para escolher vários projetos",
     "sort": "Ordenar",
     "sortBy": "Ordenar por",
     "sortByActivity": "Última atividade",
     "sortByCreated": "Criação",
-    "sortByTitle": "Título"
+    "sortByTitle": "Título",
+    "projectFilterOf": "Projetos: {{names}}",
+    "projectFilterAll": "Filtrar projetos (todos exibidos)",
+    "searchProjects": "Buscar projetos…",
+    "configureProject": "Configurar projeto",
+    "createToolbar": "Criar",
+    "viewToolbar": "Visualização",
+    "gridSize": "Tamanho da grade: {{size}}"
   },
   "externalClaude": {
     "title": "Claude Code",
@@ -1287,7 +1293,10 @@
     "noResults": "Nenhum resultado encontrado.",
     "projects": "Projetos",
     "settings": "Configurações",
-    "noProjects": "Nenhum projeto adicionado ainda."
+    "noProjects": "Nenhum projeto adicionado ainda.",
+    "filterPlaceholder": "Filtrar projetos…",
+    "pickedCount": "{{n}} selecionados",
+    "clearPick": "Limpar"
   },
   "folderPicker": {
     "title": "Selecionar Pasta",

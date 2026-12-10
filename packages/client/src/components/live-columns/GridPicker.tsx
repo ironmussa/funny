@@ -1,8 +1,10 @@
 import { Grid2x2 } from 'lucide-react';
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
 import { MAX_GRID_COLS, MAX_GRID_ROWS } from './grid-constants';
@@ -14,27 +16,39 @@ interface Props {
 }
 
 /**
- * Compact "2×2" badge in the grid header that opens a hover-grid picker for
- * choosing the number of grid columns/rows. Extracted so LiveColumnsView
+ * The grid icon in the thread list's view toolbar that opens a hover-grid
+ * picker for choosing the number of grid columns/rows. The current size shows
+ * in its tooltip and inside the picker, not on the button. Extracted so LiveColumnsView
  * doesn't need the Popover or Grid2x2 icon.
  */
 export function GridPicker({ cols, rows, onChange }: Props) {
   const [hoverCol, setHoverCol] = useState(0);
   const [hoverRow, setHoverRow] = useState(0);
   const [open, setOpen] = useState(false);
+  const { t } = useTranslation();
+  const label = t('sidebar.gridSize', 'Grid size: {{size}}', { size: `${cols}×${rows}` });
 
   const displayCol = open && hoverCol > 0 ? hoverCol : cols;
   const displayRow = open && hoverRow > 0 ? hoverRow : rows;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="muted" size="chip" gap="snug" className="min-w-0">
-          <Grid2x2 className="icon-sm" />
-          {cols}×{rows}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-auto" padding="md" align="start" sideOffset={4}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button
+              variant="muted"
+              size="icon-sm"
+              data-testid="grid-size-picker"
+              aria-label={label}
+            >
+              <Grid2x2 className="icon-base" />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{label}</TooltipContent>
+      </Tooltip>
+      <PopoverContent className="w-auto" padding="md" align="end" sideOffset={4}>
         <div
           className="grid grid-cols-[repeat(var(--grid-picker-columns),1fr)] gap-1"
           style={{ '--grid-picker-columns': MAX_GRID_COLS }}

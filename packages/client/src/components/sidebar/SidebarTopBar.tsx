@@ -1,7 +1,9 @@
-import { ListFilter, Search } from 'lucide-react';
+import { ArrowUpDown, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { useGridToolbarSlot } from '@/components/live-columns/grid-toolbar-slot';
+import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
+import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButton';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -23,10 +25,12 @@ const SORT_OPTIONS: ReadonlyArray<{ value: ActivitySort; labelKey: string; fallb
 ];
 
 /**
- * Top of the thread list: the grid view's controls (in the grid view), the
- * thread search popup and the sort of the Activity section. The project, the
- * organization, the views, the preferences and the user are in the global
- * sidebar (openspec `composed-views`), and nothing collapses the thread list.
+ * Top of the thread list, as two toolbars: create (add project and, in the
+ * grid view, the new column) on the left, and view (the thread search popup,
+ * the project filter (the same window as Ctrl+K), the sort of the Activity
+ * section and, in the grid view, the grid size) on the right. The organization, the views, the project
+ * settings and the user are in the global sidebar (openspec `composed-views`),
+ * and nothing collapses the thread list.
  */
 export function SidebarTopBar() {
   const { t } = useTranslation();
@@ -35,58 +39,78 @@ export function SidebarTopBar() {
   const sort = useActivitySortStore((s) => s.sort);
   const setSort = useActivitySortStore((s) => s.setSort);
   const setGridToolbarSlot = useGridToolbarSlot((s) => s.setElement);
+  const setGridSizeSlot = useGridToolbarSlot((s) => s.setSizeElement);
 
   return (
     <SidebarHeader>
-      <div className="flex items-center gap-0.5">
-        {/* The grid view's controls (new column, grid size) are rendered here
-            by `LiveColumnsView`; empty in every other view. */}
-        <div ref={setGridToolbarSlot} className="mr-auto flex min-w-0 items-center" />
+      <div className="flex items-center justify-between gap-2">
+        {/* Create: add project, then the grid view's new column (rendered into
+            the slot by `LiveColumnsView`; empty in every other view). */}
+        <div
+          role="toolbar"
+          aria-label={t('sidebar.createToolbar', 'Create')}
+          data-testid="sidebar-create-toolbar"
+          className="flex min-w-0 items-center gap-0.5"
+        >
+          <NewProjectButton testId="sidebar-new-project" />
+          <div ref={setGridToolbarSlot} className="contents" />
+        </div>
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="muted"
-              size="icon-sm"
-              data-testid="sidebar-search"
-              aria-label={t('sidebar.search', 'Search')}
-              onClick={openThreadSearch}
-            >
-              <Search className="icon-base" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{t('sidebar.search', 'Search')}</TooltipContent>
-        </Tooltip>
-        <DropdownMenu>
+        {/* View: search, the project filter, the sort and, in the grid view,
+            the grid size (rendered into the last slot by `LiveColumnsView`). */}
+        <div
+          role="toolbar"
+          aria-label={t('sidebar.viewToolbar', 'View')}
+          data-testid="sidebar-view-toolbar"
+          className="flex items-center gap-0.5"
+        >
           <Tooltip>
             <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="muted"
-                  size="icon-sm"
-                  data-testid="sidebar-sort"
-                  aria-label={t('sidebar.sort', 'Sort')}
-                >
-                  <ListFilter className="icon-base" />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">{t('sidebar.sort', 'Sort')}</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>{t('sidebar.sortBy', 'Sort by')}</DropdownMenuLabel>
-            {SORT_OPTIONS.map((option) => (
-              <DropdownMenuCheckboxItem
-                key={option.value}
-                checked={sort === option.value}
-                onCheckedChange={() => setSort(option.value)}
-                data-testid={`sidebar-sort-${option.value}`}
+              <Button
+                variant="muted"
+                size="icon-sm"
+                data-testid="sidebar-search"
+                aria-label={t('sidebar.search', 'Search')}
+                onClick={openThreadSearch}
               >
-                {t(option.labelKey, option.fallback)}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+                <Search className="icon-base" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t('sidebar.search', 'Search')}</TooltipContent>
+          </Tooltip>
+          <ProjectScopeButton testId="sidebar-project-filter" />
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="muted"
+                    size="icon-sm"
+                    data-testid="sidebar-sort"
+                    aria-label={t('sidebar.sort', 'Sort')}
+                  >
+                    <ArrowUpDown className="icon-base" />
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t('sidebar.sort', 'Sort')}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>{t('sidebar.sortBy', 'Sort by')}</DropdownMenuLabel>
+              {SORT_OPTIONS.map((option) => (
+                <DropdownMenuCheckboxItem
+                  key={option.value}
+                  checked={sort === option.value}
+                  onCheckedChange={() => setSort(option.value)}
+                  data-testid={`sidebar-sort-${option.value}`}
+                >
+                  {t(option.labelKey, option.fallback)}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div ref={setGridSizeSlot} className="contents" />
+        </div>
       </div>
     </SidebarHeader>
   );

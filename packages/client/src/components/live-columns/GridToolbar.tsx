@@ -1,9 +1,11 @@
 import { SquarePen } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
 
 import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-constants';
 import { GridPicker } from '@/components/live-columns/GridPicker';
 import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 import { useGridToolbarSlot } from './grid-toolbar-slot';
 
@@ -17,8 +19,9 @@ interface GridToolbarProps {
 
 /**
  * The grid's controls: a new column and the grid size. Shown at the top of the
- * thread list (the slot `SidebarTopBar` registers), or as a bar above the grid
- * while the thread list is not mounted.
+ * thread list (the new column in its left slot, the size in its right slot,
+ * both registered by `SidebarTopBar`), or as a bar above the grid while the
+ * thread list is not mounted.
  */
 export function GridToolbar({
   gridCols,
@@ -27,12 +30,30 @@ export function GridToolbar({
   setGridRows,
   onNewColumn,
 }: GridToolbarProps) {
+  const { t } = useTranslation();
+  const newThreadLabel = t('sidebar.newThread', 'New thread');
   const slot = useGridToolbarSlot((s) => s.element);
-  const controls = (
-    <div className="flex items-center gap-1" data-testid="grid-toolbar">
-      <Button variant="muted" size="icon-sm" data-testid="grid-new-thread" onClick={onNewColumn}>
-        <SquarePen className="icon-base" />
-      </Button>
+  const sizeSlot = useGridToolbarSlot((s) => s.sizeElement);
+  const newColumn = (
+    <div className="contents" data-testid="grid-toolbar">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="muted"
+            size="icon-sm"
+            data-testid="grid-new-thread"
+            aria-label={newThreadLabel}
+            onClick={onNewColumn}
+          >
+            <SquarePen className="icon-base" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{newThreadLabel}</TooltipContent>
+      </Tooltip>
+    </div>
+  );
+  const size = (
+    <div className="contents" data-testid="grid-toolbar-size">
       <GridPicker
         cols={gridCols}
         rows={gridRows}
@@ -46,8 +67,18 @@ export function GridToolbar({
     </div>
   );
 
-  if (slot) return createPortal(controls, slot);
+  if (slot && sizeSlot) {
+    return (
+      <>
+        {createPortal(newColumn, slot)}
+        {createPortal(size, sizeSlot)}
+      </>
+    );
+  }
   return (
-    <div className="border-border flex shrink-0 items-center border-b px-4 py-2">{controls}</div>
+    <div className="border-border flex shrink-0 items-center gap-1 border-b px-4 py-2">
+      {newColumn}
+      {size}
+    </div>
   );
 }

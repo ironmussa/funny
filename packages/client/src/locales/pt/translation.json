@@ -2044,6 +2044,7 @@
   "checks": {
     "run": "Executar checks: {{kind}}",
     "starting": "Iniciando…",
+    "interrupted": "Interrompido: a chamada terminou sem resultado.",
     "filter": "filtro: {{filter}}",
     "cwd": "Executado em {{cwd}}"
   },

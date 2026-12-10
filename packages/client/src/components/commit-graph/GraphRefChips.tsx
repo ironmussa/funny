@@ -1,12 +1,11 @@
 import {
   Check,
   Cloud,
-  CloudCheck,
   CloudDownload,
   Copy,
   Download,
-  Monitor,
-  MonitorUp,
+  FolderGit2,
+  GitBranch,
   RefreshCw,
   Tag,
   Upload,
@@ -177,11 +176,16 @@ function ThreadBranchMarker({ branch, color }: { branch: string; color: string }
 }
 
 /**
- * Where the ref lives: local only, remote only, both on this commit (folded), or
- * a tag. A branch that exists on one side only gets the "upload" / "download"
- * variant, so the chip needs no separate status badge to say it.
+ * What the ref is: a branch, a branch checked out in a linked worktree, a lone
+ * remote-tracking branch (only on origin, or on origin and behind here), or a
+ * tag. Whether a local branch is pushed is not the icon's: the row's sync
+ * widget (the ahead / behind arrows) says it.
  */
-function renderRefIcon(ref: FoldedRef, summary: GraphBranchSummary | undefined) {
+function renderRefIcon(
+  ref: FoldedRef,
+  summary: GraphBranchSummary | undefined,
+  inWorktree: boolean,
+) {
   const props = {
     className: 'icon-2xs shrink-0',
     'aria-hidden': true,
@@ -191,8 +195,7 @@ function renderRefIcon(ref: FoldedRef, summary: GraphBranchSummary | undefined) 
   if (ref.kind === 'remote') {
     return summary?.state === 'remote-only' ? <CloudDownload {...props} /> : <Cloud {...props} />;
   }
-  if (ref.syncedRemote) return <CloudCheck {...props} />;
-  return summary?.state === 'local-only' ? <MonitorUp {...props} /> : <Monitor {...props} />;
+  return inWorktree ? <FolderGit2 {...props} /> : <GitBranch {...props} />;
 }
 
 /**
@@ -264,10 +267,9 @@ function branchChipStatusMeta(
 
   // The badge only says what neither the ref icon nor the row's sync widget
   // says. How many commits are not pushed / not pulled is the row's widget
-  // (`GraphCommitSyncMarkers`, drawn beside the chip), so ahead and behind show
-  // nothing here and diverged shows only its icon. "Synced" (the folded chip's
-  // cloud-check icon) and "local / remote only" (the monitor-up / cloud-down
-  // icons) are in the icon.
+  // (`GraphCommitSyncMarkers`, drawn beside the chip), so ahead, behind, local
+  // only and a folded synced pair show nothing here and diverged shows only
+  // its icon. A lone remote's "remote only" is its cloud-down icon.
   switch (summary.state) {
     case 'synced':
       return ref.kind === 'local' && ref.syncedRemote
@@ -565,6 +567,8 @@ interface GraphRefChipProps extends BranchRefDetailProps {
   searchQuery: string;
   searchCaseSensitive?: boolean;
   isThreadBranch: boolean;
+  /** The branch is checked out in a linked worktree. */
+  inWorktree: boolean;
   onFocusBranch?: (branch: string) => void;
 }
 
@@ -577,6 +581,7 @@ function GraphRefChip({
   searchQuery,
   searchCaseSensitive,
   isThreadBranch,
+  inWorktree,
   onFocusBranch,
   // The rest is what the hover card's branch detail needs.
   ...detail
@@ -627,7 +632,7 @@ function GraphRefChip({
             }}
             data-testid={`graph-branch-info-${gitRef.name}`}
           >
-            {renderRefIcon(gitRef, summary)}
+            {renderRefIcon(gitRef, summary, inWorktree)}
             <RefChipName
               gitRef={gitRef}
               hasSearchQuery={hasSearchQuery}
@@ -653,6 +658,7 @@ function GraphRefChip({
 export function GraphRefChips({
   refs,
   branchSummaryByName,
+  worktreeBranches,
   githubBrowseBaseUrl = null,
   actionInProgress,
   color,
@@ -666,6 +672,8 @@ export function GraphRefChips({
 }: {
   refs: FoldedRef[];
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
+  /** Branches checked out in a linked worktree: their chip shows a worktree icon. */
+  worktreeBranches?: ReadonlySet<string>;
   githubBrowseBaseUrl?: string | null;
   actionInProgress: string | null;
   color: string;
@@ -699,11 +707,13 @@ export function GraphRefChips({
 
         const after = trailing?.(gitRef);
         // One line per ref, exactly one chip tall: the commit row places its
-        // node at the first chip's center with px arithmetic.
+        // node at the first chip's center with px arithmetic. The badges after
+        // the chip (diff, sync, PR) take the same px height: theirs (`h-4.5`)
+        // is in rem, taller than the line, which clips them.
         return (
           <div
             key={`${gitRef.kind}:${gitRef.name}`}
-            className="relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1"
+            className="relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
             style={{ '--graph-ref-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px` }}
           >
             {/* The marker hangs in the gap LEFT of the chip (absolute), so
@@ -727,6 +737,7 @@ export function GraphRefChips({
               searchQuery={searchQuery}
               searchCaseSensitive={searchCaseSensitive}
               isThreadBranch={isThreadBranch}
+              inWorktree={gitRef.kind === 'local' && !!worktreeBranches?.has(gitRef.name)}
               onFocusBranch={onFocusBranch}
               onPushBranch={onPushBranch}
               onPullCurrentBranch={onPullCurrentBranch}

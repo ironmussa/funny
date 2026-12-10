@@ -46,10 +46,22 @@ const testRun = (status: 'running' | 'failed') =>
 /** The MCP envelope a finished call's output is stored as. */
 const envelope = (text: string) => JSON.stringify({ content: [{ type: 'text', text }] });
 
-const renderRun = (parsed: JsonObject, output?: string) =>
-  renderWithProviders(<CheckRunCard parsed={parsed} output={output} displayTime={null} />, {
-    threadId: THREAD,
-  });
+/** A call without its result is still running unless `running` says otherwise. */
+const renderRun = (
+  parsed: JsonObject,
+  output?: string,
+  { running = output === undefined, timestamp }: { running?: boolean; timestamp?: string } = {},
+) =>
+  renderWithProviders(
+    <CheckRunCard
+      parsed={parsed}
+      output={output}
+      running={running}
+      timestamp={timestamp}
+      displayTime={null}
+    />,
+    { threadId: THREAD },
+  );
 
 beforeEach(() => {
   apiMock.readFile.mockReset();
@@ -72,6 +84,28 @@ describe('CheckRunCard', () => {
     renderRun({ kind: 'test' });
     await waitFor(() => expect(apiMock.readFile).toHaveBeenCalledWith(PATH));
     expect(await screen.findByTestId('test-progress')).toBeTruthy();
+  });
+
+  // Regression: runs are matched by input, so a second call of the same check
+  // showed the first call's finished run until its own was announced.
+  test("a run announced before the call was made is an earlier call's", () => {
+    useCheckRunsStore.getState().record(THREAD, {
+      runId: 'run0',
+      kind: 'lint',
+      path: PATH,
+      inputKey: checkInputKey({ kind: 'lint' }),
+      startedAt: Date.parse('2026-12-10T10:00:00Z'),
+    });
+    renderRun({ kind: 'lint' }, undefined, { timestamp: '2026-12-10T10:00:30Z' });
+    expect(screen.getByTestId('check-run-starting')).toBeTruthy();
+    expect(apiMock.readFile).not.toHaveBeenCalled();
+  });
+
+  // Regression: a call whose session ended while it ran said "Starting…" forever.
+  test('a call that stopped without a run or a result shows that it was interrupted', () => {
+    renderRun({ kind: 'lint' }, undefined, { running: false });
+    expect(screen.getByTestId('check-run-interrupted')).toBeTruthy();
+    expect(screen.queryByTestId('check-run-starting')).toBeNull();
   });
 
   test('before the announcement it shows that the run is starting', () => {

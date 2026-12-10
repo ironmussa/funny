@@ -67,7 +67,8 @@ export function patchSidebarThread(threadId: string, updater: (thread: Thread) =
 }
 
 /**
- * The first `length` characters of `text` as a string of their own.
+ * The first `length` characters of `text` as a string of their own, ending in
+ * an ellipsis when `text` is longer (a cut snippet must not look whole).
  *
  * V8 may represent `text.slice()` as a "sliced string": a view that keeps the
  * whole parent alive. A snippet stored on a long-lived thread row would then
@@ -77,13 +78,15 @@ export function patchSidebarThread(threadId: string, updater: (thread: Thread) =
  */
 function detachedPrefix(text: string, length: number): string {
   if (text.length <= length) return text;
-  return Array.from({ length }, (_, i) => text[i]).join('');
+  return `${Array.from({ length }, (_, i) => text[i])
+    .join('')
+    .trimEnd()}…`;
 }
 
 /**
  * Convenience wrapper around `patchSidebarThread` for the common case of
- * patching `lastAssistantMessage`. Slices content to 120 chars to match the
- * existing sidebar snippet truncation.
+ * patching `lastAssistantMessage`. Cuts content to 120 chars plus an ellipsis,
+ * like the server's list snippet (`getLastAssistantSnippets`).
  */
 export function patchSidebarLastAssistant(threadId: string, content: string): void {
   const snippet = detachedPrefix(content, 120);

@@ -1,4 +1,4 @@
-import type { Thread, GitStatusInfo } from '@funny/shared';
+import type { Thread, GitStatusInfo } from "@funny/shared";
 import {
   Archive,
   CircleCheck,
@@ -8,47 +8,47 @@ import {
   GitFork,
   GitBranch,
   Factory,
-} from 'lucide-react';
-import { useState, memo, useCallback, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
+} from "lucide-react";
+import { useState, memo, useCallback, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
-import { openThreadInNewGridColumn } from '@/components/live-columns/grid-thread-opener';
-import { StopThreadMenuItem } from '@/components/thread/StopThreadMenuItem';
-import { ThreadOpenMenuItems } from '@/components/thread/ThreadOpenMenuItems';
-import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
-import { Button } from '@/components/ui/button';
+import { openThreadInNewGridColumn } from "@/components/live-columns/grid-thread-opener";
+import { StopThreadMenuItem } from "@/components/thread/StopThreadMenuItem";
+import { ThreadOpenMenuItems } from "@/components/thread/ThreadOpenMenuItems";
+import { ThreadStatusPin } from "@/components/thread/ThreadStatusPin";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu';
-import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
-import { controlFactoryRun } from '@/data/factory/actions';
-import { moveThreadStage } from '@/data/threads/actions';
-import { useMinuteTick } from '@/hooks/use-minute-tick';
+} from "@/components/ui/dropdown-menu";
+import { HoverTimeMenu } from "@/components/ui/hover-time-menu";
+import { controlFactoryRun } from "@/data/factory/actions";
+import { moveThreadStage } from "@/data/threads/actions";
+import { useMinuteTick } from "@/hooks/use-minute-tick";
 import {
   threadActivityShortLabel,
   useThreadActivity,
   type ThreadActivityView,
-} from '@/hooks/use-thread-activity';
-import { api } from '@/lib/api';
-import { threadsVisuallyEqual } from '@/lib/shallow-compare';
-import { timeAgo } from '@/lib/thread-utils';
-import { canConvertToWorktree } from '@/lib/thread-variant';
-import { toastError } from '@/lib/toast-error';
-import { cn } from '@/lib/utils';
-import { buildThreadPath } from '@/navigation/thread-paths';
-import { useThreadStore } from '@/stores/thread-store';
+} from "@/hooks/use-thread-activity";
+import { api } from "@/lib/api";
+import { threadsVisuallyEqual } from "@/lib/shallow-compare";
+import { timeAgo } from "@/lib/thread-utils";
+import { canConvertToWorktree } from "@/lib/thread-variant";
+import { toastError } from "@/lib/toast-error";
+import { cn } from "@/lib/utils";
+import { buildThreadPath } from "@/navigation/thread-paths";
+import { useThreadStore } from "@/stores/thread-store";
 
 import {
   CreateBranchDialog,
   RenameThreadDialog,
   useCreateBranchDialog,
   useRenameThreadDialog,
-} from './ThreadItemDialogs';
-import { ThreadItemMetaRow, ThreadItemTitleRow } from './ThreadItemRows';
+} from "./ThreadItemDialogs";
+import { ThreadItemMetaRow, ThreadItemTitleRow } from "./ThreadItemRows";
 
 export interface ThreadItemProps {
   thread: Thread;
@@ -80,24 +80,24 @@ export interface ThreadItemProps {
 // Uses shared `threadsVisuallyEqual` for the thread object comparison,
 // preventing re-renders from high-churn fields (cost, sessionId, etc.).
 const THREAD_ITEM_COMPARED_PROPS = [
-  'isSelected',
-  'onSelect',
-  'onRename',
-  'onArchive',
-  'onPin',
-  'onDelete',
-  'subtitle',
-  'projectColor',
-  'timeValue',
-  'search',
-  'contentSnippet',
-  'titleBadge',
-  'metadataBadge',
-  'hideActions',
-  'extraMenuItems',
-  'projectPath',
-  'gitStatus',
-  'href',
+  "isSelected",
+  "onSelect",
+  "onRename",
+  "onArchive",
+  "onPin",
+  "onDelete",
+  "subtitle",
+  "projectColor",
+  "timeValue",
+  "search",
+  "contentSnippet",
+  "titleBadge",
+  "metadataBadge",
+  "hideActions",
+  "extraMenuItems",
+  "projectPath",
+  "gitStatus",
+  "href",
 ] as const satisfies readonly (keyof ThreadItemProps)[];
 
 function threadItemAreEqual(prev: ThreadItemProps, next: ThreadItemProps): boolean {
@@ -106,12 +106,12 @@ function threadItemAreEqual(prev: ThreadItemProps, next: ThreadItemProps): boole
 }
 
 /** The tone of the label a row shows in place of its time while its factory run is active. */
-const ACTIVITY_TIME_TONE: Record<ThreadActivityView['activity'], string> = {
-  none: 'text-muted-foreground',
-  factory: 'text-status-info',
-  'factory-attention': 'text-status-warning',
-  'factory-failed': 'text-muted-foreground',
-  'factory-ended': 'text-muted-foreground',
+const ACTIVITY_TIME_TONE: Record<ThreadActivityView["activity"], string> = {
+  none: "text-muted-foreground",
+  factory: "text-status-info",
+  "factory-attention": "text-status-warning",
+  "factory-failed": "text-muted-foreground",
+  "factory-ended": "text-muted-foreground",
 };
 
 /**
@@ -126,7 +126,7 @@ function StopFactoryRunItem({
   activity: ThreadActivityView;
 }) {
   const { t } = useTranslation();
-  const runId = activity.activity === 'factory' ? activity.run?.id : undefined;
+  const runId = activity.activity === "factory" ? activity.run?.id : undefined;
   if (!runId) return null;
   return (
     <>
@@ -136,13 +136,13 @@ function StopFactoryRunItem({
         data-testid={`thread-stop-factory-run-${thread.id}`}
         onClick={(e) => {
           e.stopPropagation();
-          void controlFactoryRun('stop', thread.projectId, runId).orTee((error) =>
-            toastError(error, 'factory'),
+          void controlFactoryRun("stop", thread.projectId, runId).orTee((error) =>
+            toastError(error, "factory"),
           );
         }}
       >
         <Factory className="icon-sm" />
-        {t('factory.activity.stopRun', 'Stop factory run')}
+        {t("factory.activity.stopRun", "Stop factory run")}
       </DropdownMenuItem>
     </>
   );
@@ -165,18 +165,18 @@ interface ThreadItemActionsProps {
 function MoveToDoneMenuItem(props: { thread: Thread; canChange: boolean; isBusy: boolean }) {
   const { thread } = props;
   const { t } = useTranslation();
-  if (!props.canChange || props.isBusy || thread.stage === 'done') return null;
+  if (!props.canChange || props.isBusy || thread.stage === "done") return null;
   return (
     <>
       <DropdownMenuItem
         data-testid={`thread-move-to-done-${thread.id}`}
         onClick={(e) => {
           e.stopPropagation();
-          void moveThreadStage(thread.id, 'done');
+          void moveThreadStage(thread.id, "done");
         }}
       >
         <CircleCheck className="icon-sm" />
-        {t('sidebar.moveToDone', 'Move to Done')}
+        {t("sidebar.moveToDone", "Move to Done")}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
     </>
@@ -213,7 +213,7 @@ function ThreadItemActions({
           <Button
             variant="muted"
             size="icon-xs"
-            aria-label={t('sidebar.threadActions', 'Thread actions')}
+            aria-label={t("sidebar.threadActions", "Thread actions")}
             data-testid={`thread-item-more-${thread.id}`}
             onClick={(e) => e.stopPropagation()}
           >
@@ -238,7 +238,7 @@ function ThreadItemActions({
                 }}
               >
                 <GitFork className="icon-sm" />
-                {t('dialog.convertToWorktreeTitle')}
+                {t("dialog.convertToWorktreeTitle")}
               </DropdownMenuItem>
               <DropdownMenuItem
                 data-testid={`thread-create-branch-${thread.id}`}
@@ -248,7 +248,7 @@ function ThreadItemActions({
                 }}
               >
                 <GitBranch className="icon-sm" />
-                {t('dialog.createBranchTitle')}
+                {t("dialog.createBranchTitle")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
@@ -262,7 +262,7 @@ function ThreadItemActions({
               }}
             >
               <Pencil className="icon-sm" />
-              {t('sidebar.rename')}
+              {t("sidebar.rename")}
             </DropdownMenuItem>
           )}
           {isRunning && (
@@ -280,7 +280,7 @@ function ThreadItemActions({
               }}
             >
               <Archive className="icon-sm" />
-              {t('sidebar.archive')}
+              {t("sidebar.archive")}
             </DropdownMenuItem>
           )}
           {onDelete && (
@@ -295,7 +295,7 @@ function ThreadItemActions({
                 }}
               >
                 <Trash2 className="icon-sm" />
-                {t('common.delete')}
+                {t("common.delete")}
               </DropdownMenuItem>
             </>
           )}
@@ -311,12 +311,12 @@ function ThreadItemActions({
   );
 }
 
-const NEW_WINDOW_FEATURES = 'noopener,noreferrer,popup=yes,width=1280,height=900';
+const NEW_WINDOW_FEATURES = "noopener,noreferrer,popup=yes,width=1280,height=900";
 
 function openThreadInNewWindow(e: React.MouseEvent, href: string) {
   e.preventDefault();
   e.stopPropagation();
-  window.open(href, '_blank', NEW_WINDOW_FEATURES);
+  window.open(href, "_blank", NEW_WINDOW_FEATURES);
 }
 
 /** Pointer / keyboard handlers for the row's selection button. */
@@ -342,7 +342,7 @@ function useThreadRowHandlers(
       onSelect();
     },
     onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter' || e.key === ' ') {
+      if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         onSelect();
       }
@@ -384,15 +384,15 @@ function ThreadItemTrailing({
 }: ThreadItemTrailingProps) {
   // Thread status (used for busy checks + dropdown gating). A factory run
   // working outside the agent keeps the thread busy: no archive meanwhile.
-  const isRunning = thread.status === 'running';
+  const isRunning = thread.status === "running";
   const isBusy =
-    isRunning || thread.status === 'setting_up' || actions.activity.activity === 'factory';
+    isRunning || thread.status === "setting_up" || actions.activity.activity === "factory";
   return (
     <div className="flex shrink-0 items-center gap-1.5 py-1 pr-1.5 pl-2">
       {hideActions ? (
         <span
           className={cn(
-            'h-4 min-w-10 text-right text-xs leading-4',
+            "h-4 min-w-10 text-right text-xs leading-4",
             ACTIVITY_TIME_TONE[actions.activity.activity],
           )}
         >
@@ -423,7 +423,7 @@ function useThreadItemState({
   onPin,
 }: Pick<
   ThreadItemProps,
-  'thread' | 'isSelected' | 'onSelect' | 'timeValue' | 'gitStatus' | 'href' | 'onRename' | 'onPin'
+  "thread" | "isSelected" | "onSelect" | "timeValue" | "gitStatus" | "href" | "onRename" | "onPin"
 >) {
   const { t } = useTranslation();
   const now = useMinuteTick();
@@ -444,8 +444,8 @@ function useThreadItemState({
     effectiveGitStatus,
     rowHandlers,
     rowClassName: isSelected
-      ? 'bg-sidebar-selected text-foreground'
-      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+      ? "bg-sidebar-selected text-foreground"
+      : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
     handlePin: onPin ? () => onPin() : undefined,
     handleRename: onRename ? renameDialog.openDialog : undefined,
     renameDialog,
@@ -495,7 +495,7 @@ export const ThreadItem = memo(function ThreadItem({
   });
 
   return (
-    <div className={cn('group/thread w-full flex items-stretch rounded-md min-w-0', rowClassName)}>
+    <div className={cn("group/thread w-full flex items-stretch rounded-md min-w-0", rowClassName)}>
       {/* Keep the pin beside the selection button so interactive elements are never nested. */}
       {/* `status-glyph-dots`: themes that opt in (Minimal) show dots here instead of icons. */}
       <div className="status-glyph-dots shrink-0 py-2 pl-2">

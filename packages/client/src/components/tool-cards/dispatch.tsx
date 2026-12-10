@@ -35,6 +35,8 @@ interface Args {
   planText?: string;
   childToolCalls?: any[];
   displayTime: string | null;
+  /** ISO time the call was made, when known. */
+  timestamp?: string;
   /** Forwarded to TaskCard for nested rendering. */
   renderToolCall: (tc: ToolCallItem) => ReactNode;
 }
@@ -133,8 +135,14 @@ const CARD_RENDERERS = new Map<string, CardRenderer>(
 const FUNNY_TOOL_CARDS = new Map<string, CardRenderer>([
   [
     'funny_run_checks',
-    ({ parsed, output, displayTime }) => (
-      <CheckRunCard parsed={parsed} output={output} displayTime={displayTime} />
+    ({ parsed, output, running, timestamp, displayTime }) => (
+      <CheckRunCard
+        parsed={parsed}
+        output={output}
+        running={running}
+        timestamp={timestamp}
+        displayTime={displayTime}
+      />
     ),
   ],
   [

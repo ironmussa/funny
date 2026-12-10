@@ -76,6 +76,38 @@ describe('ThreadItem', () => {
     expect(screen.getByTestId('thread-item-scratch-1')).not.toHaveTextContent('Reading the logs');
   });
 
+  test('a row that asks for it shows the agent’s last message (the thread search)', () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ status: 'completed', lastAssistantMessage: 'Reading the logs' })}
+        projectPath=""
+        isSelected={false}
+        onSelect={vi.fn()}
+        showLastMessage
+      />,
+    );
+
+    expect(screen.getByTestId('thread-item-scratch-1')).toHaveTextContent('Reading the logs');
+  });
+
+  test('a search match wins over the last message', () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ status: 'completed', lastAssistantMessage: 'Reading the logs' })}
+        projectPath=""
+        isSelected={false}
+        onSelect={vi.fn()}
+        showLastMessage
+        search="token"
+        contentSnippet="refresh the token first"
+      />,
+    );
+
+    const row = screen.getByTestId('thread-item-scratch-1');
+    expect(row).toHaveTextContent('refresh the token first');
+    expect(row).not.toHaveTextContent('Reading the logs');
+  });
+
   test('a running thread the agent already answered in is not shown as launching', () => {
     renderWithProviders(
       <ThreadItem

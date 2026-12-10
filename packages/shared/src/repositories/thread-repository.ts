@@ -79,7 +79,7 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     // `"threads"."id"` is spelled out: inside a select Drizzle renders the
     // column unqualified, which the subquery would resolve to `m.id`.
     const snippet = sql<string | null>`(
-      SELECT substr(m.content, 1, ${sql.raw(String(SNIPPET_MAX_LENGTH))})
+      SELECT substr(m.content, 1, ${sql.raw(String(SNIPPET_MAX_LENGTH + 1))})
       FROM messages m
       WHERE m.thread_id = "threads"."id"
         AND m.role = 'assistant'
@@ -95,8 +95,15 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
     );
 
     const map = new Map<string, string>();
+    // One character more than the snippet is read, to know whether it was cut:
+    // a cut snippet ends in an ellipsis, or it looks like the whole message.
     for (const row of rows) {
-      if (row.content) map.set(row.threadId, row.content.slice(0, SNIPPET_MAX_LENGTH));
+      if (!row.content) continue;
+      const cut = row.content.length > SNIPPET_MAX_LENGTH;
+      map.set(
+        row.threadId,
+        cut ? `${row.content.slice(0, SNIPPET_MAX_LENGTH).trimEnd()}…` : row.content,
+      );
     }
     return map;
   }

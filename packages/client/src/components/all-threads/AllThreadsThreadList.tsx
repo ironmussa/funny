@@ -244,6 +244,7 @@ export function AllThreadsThreadList({
                   timeValue={timeAgo(thread.completedAt ?? thread.createdAt, t, now)}
                   search={search || undefined}
                   contentSnippet={contentSnippet}
+                  showLastMessage
                   metadataBadge={
                     thread.archived ? (
                       <span className="bg-muted text-status-warning/80 text-2xs inline-flex shrink-0 items-center gap-0.5 rounded px-1 py-px leading-tight font-medium">

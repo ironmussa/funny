@@ -175,16 +175,6 @@ describe('GraphWipRow', () => {
   test('does not draw a separator before the first commit row', () => {
     renderWithProviders(
       <GraphWipRow
-        status={{
-          state: 'dirty',
-          linesAdded: 2,
-          linesDeleted: 0,
-          dirtyFileCount: 1,
-          unpushedCommitCount: 0,
-          unpulledCommitCount: 0,
-          hasRemoteBranch: true,
-          isMergedIntoBase: false,
-        }}
         firstRow={{ commitLane: 0, nodeColor: 0, segments: [] }}
         laneCount={1}
         gutterWidth={16}
@@ -193,6 +183,21 @@ describe('GraphWipRow', () => {
     );
 
     expect(screen.getByTestId('graph-wip-row')).not.toHaveClass('border-b');
+  });
+
+  test('shows only its node: the name is the accessible label, the counts are on the branch chip', () => {
+    renderWithProviders(
+      <GraphWipRow
+        firstRow={{ commitLane: 0, nodeColor: 0, segments: [] }}
+        laneCount={1}
+        gutterWidth={16}
+        rowHeight={48}
+      />,
+    );
+
+    const row = screen.getByTestId('graph-wip-row');
+    expect(row).toHaveTextContent(/^$/);
+    expect(row).toHaveAccessibleName('Uncommitted changes');
   });
 });
 
@@ -447,7 +452,7 @@ describe('GraphRefChips', () => {
     expect(screen.getByTestId('graph-branch-info-worktree/second')).toBeVisible();
   });
 
-  test('says synced and local-only with the ref icon, without a status badge', () => {
+  test('a local branch shows a branch icon, or a worktree icon when checked out in a linked worktree, and no status badge', () => {
     const refs: FoldedRef[] = [
       { kind: 'local', name: 'main', isCurrent: true, syncedRemote: 'origin/main' },
       { kind: 'local', name: 'draft', isCurrent: false },
@@ -484,6 +489,7 @@ describe('GraphRefChips', () => {
             [localBranch.branch, localBranch],
           ])
         }
+        worktreeBranches={new Set(['draft'])}
         actionInProgress={null}
         color="#7cb9e8"
         searchQuery=""
@@ -494,9 +500,9 @@ describe('GraphRefChips', () => {
 
     expect(screen.getByTestId('graph-ref-chip-local:main')).toBeInTheDocument();
     expect(screen.getByTestId('graph-ref-chip-local:draft')).toBeInTheDocument();
-    expect(screen.getByTestId('graph-ref-icon-main')).toHaveClass('lucide-cloud-check');
+    expect(screen.getByTestId('graph-ref-icon-main')).toHaveClass('lucide-git-branch');
     expect(screen.queryByTestId('graph-branch-status-main')).not.toBeInTheDocument();
-    expect(screen.getByTestId('graph-ref-icon-draft')).toHaveClass('lucide-monitor-up');
+    expect(screen.getByTestId('graph-ref-icon-draft')).toHaveClass('lucide-folder-git-2');
     expect(screen.queryByTestId('graph-branch-status-draft')).not.toBeInTheDocument();
     expect(screen.queryByTestId('graph-branch-action-main')).not.toBeInTheDocument();
     expect(screen.queryByTestId('graph-branch-action-draft')).not.toBeInTheDocument();

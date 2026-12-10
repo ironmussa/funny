@@ -2078,6 +2078,7 @@
   "checks": {
     "run": "Ejecutar checks: {{kind}}",
     "starting": "Iniciando…",
+    "interrupted": "Interrumpido: la llamada terminó sin resultado.",
     "filter": "filtro: {{filter}}",
     "cwd": "Ejecutado en {{cwd}}"
   },

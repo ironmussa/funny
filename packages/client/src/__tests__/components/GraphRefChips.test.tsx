@@ -147,6 +147,26 @@ describe('GraphRefChips', () => {
     }
   });
 
+  // Regression: the diff, sync and PR badges beside a chip are `h-4.5` (rem),
+  // taller than the px line, which clipped their top and bottom.
+  test('sizes the badges beside a chip to the line, not their own rem height', () => {
+    renderWithProviders(
+      <GraphRefChips
+        refs={[{ kind: 'local', name: 'master', isCurrent: true }]}
+        branchSummaryByName={new Map()}
+        actionInProgress={null}
+        color="#a5b4fc"
+        searchQuery=""
+        trailing={() => <span data-slot="badge" data-testid="stat" />}
+        onPushBranch={vi.fn()}
+        onPullCurrentBranch={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('stat').parentElement).toHaveClass(
+      '[&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]',
+    );
+  });
+
   test('points an arrow at the branch the open thread works on', () => {
     renderWithProviders(
       <GraphRefChips

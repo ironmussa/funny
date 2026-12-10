@@ -2085,6 +2085,7 @@
   "checks": {
     "run": "Run checks: {{kind}}",
     "starting": "Starting…",
+    "interrupted": "Interrupted: the call ended without a result.",
     "filter": "filter: {{filter}}",
     "cwd": "Ran in {{cwd}}"
   },

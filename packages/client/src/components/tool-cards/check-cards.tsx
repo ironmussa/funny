@@ -158,11 +158,33 @@ function SummaryText({ text, testId }: { text: string; testId: string }) {
   );
 }
 
+/**
+ * How much earlier than the call's own time a run may be announced and still be
+ * its run: the call's time and the announcement are stamped by the same runner,
+ * but at different steps.
+ */
+const ANNOUNCE_SKEW_MS = 1_000;
+
+/**
+ * Whether an announced run belongs to the call made at `timestamp`. Runs are
+ * matched by input, so two calls of the same check share their announcements:
+ * a run announced before the call was made is an earlier call's run.
+ */
+export function isRunOfCall(startedAt: number, timestamp: string | undefined): boolean {
+  const madeAt = timestamp ? Date.parse(timestamp) : Number.NaN;
+  return Number.isNaN(madeAt) || startedAt >= madeAt - ANNOUNCE_SKEW_MS;
+}
+
 /** Where a call's progress is: its result once it returned, else the runner's announcement. */
-function useCheckRunSource(parsed: JsonObject, output: string | undefined) {
+function useCheckRunSource(
+  parsed: JsonObject,
+  output: string | undefined,
+  timestamp: string | undefined,
+) {
   const threadId = useThreadId();
   const inputKey = useMemo(() => checkInputKey(parsed), [parsed]);
-  const announced = useCheckRun(threadId, inputKey);
+  const latest = useCheckRun(threadId, inputKey);
+  const announced = latest && isRunOfCall(latest.startedAt, timestamp) ? latest : undefined;
   const text = useMemo(() => resultText(output), [output]);
   const result = useMemo(() => readCheckResult(text), [text]);
   const requested = isString(parsed.kind) ? parsed.kind : 'test';
@@ -175,13 +197,35 @@ function useCheckRunSource(parsed: JsonObject, output: string | undefined) {
   };
 }
 
-/** The widget for the run, its summary when the file is gone, or "starting". */
-function CheckRunBody({ path, kind, text }: { path: string | null; kind: string; text: string }) {
+/**
+ * The widget for the run, its summary when the file is gone, "starting", or
+ * "interrupted" for a call that stopped without a run or a result (its session
+ * ended while it ran).
+ */
+function CheckRunBody({
+  path,
+  kind,
+  text,
+  interrupted = false,
+}: {
+  path: string | null;
+  kind: string;
+  text: string;
+  interrupted?: boolean;
+}) {
   const { t } = useTranslation();
   const summary = text ? <SummaryText text={text} testId="check-run-summary" /> : null;
   if (path && kind === 'test') return <TestProgressBlock path={path} fallback={summary} />;
   if (path) return <TaskProgressBlock path={path} fallback={summary} />;
-  return summary ?? <ProgressLoading label={t('checks.starting')} testId="check-run-starting" />;
+  if (summary) return summary;
+  if (interrupted) {
+    return (
+      <p className="text-muted-foreground text-xs" data-testid="check-run-interrupted">
+        {t('checks.interrupted')}
+      </p>
+    );
+  }
+  return <ProgressLoading label={t('checks.starting')} testId="check-run-starting" />;
 }
 
 const NO_REQUEST: JsonObject = {};
@@ -206,15 +250,21 @@ export function CheckSummaryBody({ text }: { text: string }) {
 export function CheckRunCard({
   parsed,
   output,
+  running = false,
+  timestamp,
   displayTime,
 }: {
   parsed: JsonObject;
   output?: string;
+  /** The call is still in progress. */
+  running?: boolean;
+  /** ISO time the call was made: an earlier call of the same check is not this one. */
+  timestamp?: string;
   displayTime: string | null;
 }) {
   const { t } = useTranslation();
   const [showSummary, setShowSummary] = useState(false);
-  const { path, kind, text, command, cwd } = useCheckRunSource(parsed, output);
+  const { path, kind, text, command, cwd } = useCheckRunSource(parsed, output, timestamp);
   const canExpand = Boolean(path && text);
 
   return (
@@ -231,7 +281,7 @@ export function CheckRunCard({
       />
       <CheckRunDetails parsed={parsed} command={command} cwd={cwd} />
       <div className="border-border/40 border-t p-2">
-        <CheckRunBody path={path} kind={kind} text={text} />
+        <CheckRunBody path={path} kind={kind} text={text} interrupted={!running && !output} />
       </div>
       {canExpand && showSummary && <SummaryText text={text} testId="check-run-result-text" />}
     </div>

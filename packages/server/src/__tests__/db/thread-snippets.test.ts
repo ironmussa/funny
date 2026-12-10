@@ -51,10 +51,16 @@ describe('listThreads lastAssistantMessage', () => {
     thread('t-c');
     message('t-c', 'assistant', 'answer c');
 
+    // Exactly as long as a snippet: whole, no ellipsis.
+    thread('t-d');
+    message('t-d', 'assistant', 'y'.repeat(120));
+
     const { threads } = await listThreads({ userId: 'u-snip' });
     const byId = Object.fromEntries(threads.map((t) => [t.id, t.lastAssistantMessage]));
-    expect(byId['t-a']).toBe('x'.repeat(120));
+    // A cut snippet ends in an ellipsis, so it does not look like the whole message.
+    expect(byId['t-a']).toBe(`${'x'.repeat(120)}…`);
     expect(byId['t-b']).toBeUndefined();
     expect(byId['t-c']).toBe('answer c');
+    expect(byId['t-d']).toBe('y'.repeat(120));
   });
 });

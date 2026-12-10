@@ -191,7 +191,8 @@ describe('thread-ws-handlers — cache invalidation for the active thread', () =
       content: 'x'.repeat(200),
     });
 
-    expect(state.threadsById[otherId].lastAssistantMessage).toHaveLength(120);
+    // Cut to 120 characters plus an ellipsis, like the server's list snippet.
+    expect(state.threadsById[otherId].lastAssistantMessage).toBe(`${'x'.repeat(120)}…`);
   });
 
   test('handleWSInit patches initInfo into hydrated thread payload', () => {

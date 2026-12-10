@@ -14,7 +14,6 @@ import { GraphToolbar } from '@/components/commit-graph/GraphToolbar';
 import { GraphWipRow } from '@/components/commit-graph/GraphWipRow';
 import { RebaseEventDialog } from '@/components/commit-graph/RebaseEventDialog';
 import { useBranchActions } from '@/components/commit-graph/use-branch-actions';
-import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import { useCommitGraphLog } from '@/components/commit-graph/use-commit-graph-log';
 import { useEmailAvatars } from '@/components/commit-graph/use-email-avatars';
 import { type GraphFilters, useGraphFilters } from '@/components/commit-graph/use-graph-filters';
@@ -28,6 +27,7 @@ import {
 import { useGraphView } from '@/components/commit-graph/use-graph-view';
 import { useGraphVirtualizer } from '@/components/commit-graph/use-graph-virtualizer';
 import { useScrollToThreadBranch } from '@/components/commit-graph/use-scroll-to-thread-branch';
+import { useBranchCheckouts } from '@/components/commit-graph/use-worktree-branches';
 import { CommitDetailDialog } from '@/components/commit-history/CommitDetailDialog';
 import {
   TabSearchRow,
@@ -38,7 +38,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { useWorkingTreeStatus } from '@/hooks/use-working-tree-status';
-import { graphHeadHash, summarizeGraphBranches } from '@/lib/graph-refs';
+import { graphHeadHash } from '@/lib/graph-refs';
 
 // The graph's pieces live in `commit-graph/`; these are re-exported for the
 // callers and tests that import them from here.
@@ -206,19 +206,16 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   }, [updateSearchQuery]);
 
   const selectedCommit = entries.find((e) => e.hash === selectedHash);
-  const branchSummaries = useMemo(() => summarizeGraphBranches(entries), [entries]);
-  const branchSummaryByName = useMemo(
-    () => new Map(branchSummaries.map((branch) => [branch.branch, branch])),
-    [branchSummaries],
-  );
-  const branchUncommittedStats = useBranchUncommittedStats({
-    visible,
-    hasGitContext,
-    effectiveThreadId,
-    projectModeId,
-    status: wipRawStatus,
-    summaries: branchSummaries,
-  });
+  const { branchSummaries, branchSummaryByName, branchUncommittedStats, worktreeBranches } =
+    useBranchCheckouts({
+      visible,
+      hasGitContext,
+      effectiveThreadId,
+      projectModeId,
+      remoteProjectId,
+      status: wipRawStatus,
+      entries,
+    });
 
   // The branch the open thread works on: its own branch, or (a local thread
   // with no recorded branch) the branch checked out where it runs.
@@ -240,8 +237,6 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     invalidateHistory,
   });
 
-  // Shared by every commit row; its own memo so it keeps its identity while
-  // only the scroll position changes (the rows are memoized on it).
   // Shared by every commit row (the rows are memoized on it). Built on its own,
   // outside the list's JSX, so the compiler memoizes it on these values alone
   // and it keeps its identity while only the scroll position changes.
@@ -259,6 +254,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     onFocusBranch: focus.focusBranch,
     branchSummaryByName,
     branchUncommittedStats,
+    worktreeBranches,
     branchActionInProgress,
     onPushBranch: pushBranch,
     onPullCurrentBranch: pullCurrentBranch,
@@ -312,7 +308,6 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
 
       {!isFiltering && wipStatus && (
         <GraphWipRow
-          status={wipStatus}
           firstRow={layout.rows[Math.max(headIndex, 0)]}
           laneCount={laneCount}
           gutterWidth={gutterWidth}

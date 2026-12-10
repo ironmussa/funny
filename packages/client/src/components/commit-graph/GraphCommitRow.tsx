@@ -69,6 +69,8 @@ export interface GraphCommitRowProps {
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>;
   /** Line stats of each local branch's unpushed commits, shown beside its chip. */
   branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
+  /** Branches checked out in a linked worktree: their chip shows a worktree icon. */
+  worktreeBranches?: ReadonlySet<string>;
   branchActionInProgress: string | null;
   onPushBranch: (branch: string) => void;
   onPullCurrentBranch: (branch: string) => void;
@@ -289,6 +291,7 @@ export function GraphCommitRow({
     onFocusBranch,
     branchSummaryByName,
     branchUncommittedStats,
+    worktreeBranches,
     branchActionInProgress,
     onPushBranch,
     onPullCurrentBranch,
@@ -329,10 +332,10 @@ export function GraphCommitRow({
   // GitKraken-style ref folding: when a local branch and its remote-tracking
   // branch (`feat/x` + `origin/feat/x`) decorate the SAME commit, they're in
   // sync, so we collapse the pair into ONE chip. Each chip carries a SINGLE
-  // icon that encodes its state (no redundant branch+cloud pairing): a synced
-  // branch shows `CloudCheck` (tracked & up to date), a local-only branch shows
-  // `Monitor` (lives only on this machine), a lone remote-tracking branch shows
-  // `Cloud`, a tag shows `Tag`.
+  // icon that says what it is: a local branch shows `GitBranch`, or
+  // `FolderGit2` when it is checked out in a linked worktree; a lone
+  // remote-tracking branch shows `Cloud`, a tag shows `Tag`. Whether a branch is
+  // pushed is the row's sync widget (its ahead / behind arrows), not the icon.
   const lanePastel = graphLanePastel(graphRow?.nodeColor ?? 0);
   const rowRefs = useCommitRowRefs(entry, threadBranch, branchSummaryByName);
   const { foldedRefs, prOwner } = rowRefs;
@@ -444,6 +447,7 @@ export function GraphCommitRow({
               prProjectId={prProjectId}
               branchSummaryByName={branchSummaryByName}
               branchUncommittedStats={branchUncommittedStats}
+              worktreeBranches={worktreeBranches}
               githubBrowseBaseUrl={githubBrowseBaseUrl}
               branchActionInProgress={branchActionInProgress}
               color={lanePastel}
@@ -683,6 +687,7 @@ interface GraphCommitRefsLineProps extends Pick<
   GraphCommitRowProps,
   | 'branchSummaryByName'
   | 'branchUncommittedStats'
+  | 'worktreeBranches'
   | 'githubBrowseBaseUrl'
   | 'branchActionInProgress'
   | 'searchQuery'
@@ -707,7 +712,7 @@ function folderName(path: string): string {
   return path.split(/[\\/]/).findLast(Boolean) ?? path;
 }
 
-/** The lines not committed yet where a branch is checked out, beside its chip. */
+/** The files and lines not committed yet where a branch is checked out, beside its chip. */
 function BranchUncommittedDiffStats({ stats }: { stats: BranchUncommittedStatsDTO }) {
   const { t } = useTranslation();
   const where = stats.isCurrent
@@ -720,7 +725,11 @@ function BranchUncommittedDiffStats({ stats }: { stats: BranchUncommittedStatsDT
           className="inline-flex shrink-0 items-center"
           data-testid={`graph-branch-uncommitted-stats-${stats.branch}`}
         >
-          <DiffStats linesAdded={stats.linesAdded} linesDeleted={stats.linesDeleted} />
+          <DiffStats
+            linesAdded={stats.linesAdded}
+            linesDeleted={stats.linesDeleted}
+            dirtyFileCount={stats.filesChanged}
+          />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top">
@@ -788,6 +797,7 @@ function GraphCommitRefsLine({
   prProjectId,
   branchSummaryByName,
   branchUncommittedStats,
+  worktreeBranches,
   githubBrowseBaseUrl,
   branchActionInProgress,
   color,
@@ -819,6 +829,7 @@ function GraphCommitRefsLine({
       <GraphRefChips
         refs={foldedRefs}
         branchSummaryByName={branchSummaryByName}
+        worktreeBranches={worktreeBranches}
         githubBrowseBaseUrl={githubBrowseBaseUrl}
         actionInProgress={branchActionInProgress}
         color={color}

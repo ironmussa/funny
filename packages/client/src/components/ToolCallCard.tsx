@@ -168,6 +168,7 @@ function ToolCallCardBody({
     planText,
     childToolCalls,
     displayTime,
+    timestamp,
     renderToolCall: (childTc) => (
       <ToolCallCard
         key={childTc.id}

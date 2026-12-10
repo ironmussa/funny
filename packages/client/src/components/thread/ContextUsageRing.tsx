@@ -23,8 +23,8 @@ interface Props {
   provider?: AgentProvider;
 }
 
-const SIZE = 12;
-const STROKE = 1.25;
+const SIZE = 16;
+const STROKE = 2;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRC = 2 * Math.PI * RADIUS;
 
@@ -32,21 +32,21 @@ const CIRC = 2 * Math.PI * RADIUS;
 function ringColor(clamped: number): string {
   if (clamped > 80) return 'stroke-status-error';
   if (clamped > 60) return 'stroke-status-warning';
-  return 'stroke-muted-foreground';
+  return 'stroke-foreground';
 }
 
 /** The used fraction as a ring around an empty track. */
 function UsageRing({ clamped }: { clamped: number }) {
   const dash = (clamped / 100) * CIRC;
   return (
-    <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} className="shrink-0 -rotate-90">
+    <svg viewBox={`0 0 ${SIZE} ${SIZE}`} className="icon-base shrink-0 -rotate-90">
       <circle
         cx={SIZE / 2}
         cy={SIZE / 2}
         r={RADIUS}
         fill="none"
         strokeWidth={STROKE}
-        className="stroke-muted"
+        className="stroke-muted-foreground/40"
       />
       <circle
         cx={SIZE / 2}

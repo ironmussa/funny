@@ -41,58 +41,73 @@ export function ThreadPickerDialog({
   gridThreadIds,
 }: Props) {
   const { t } = useTranslation();
-  const { projectIds } = useProjectScope();
-  const projectThreads = useThreadsForProject(projectId ?? '');
-  const scopedThreads = useLoadedThreadsIn(projectIds);
-  const threads = projectId ? projectThreads : scopedThreads;
 
   const commit = (threadId: string) => {
     onSelect(threadId);
     onOpenChange(false);
   };
 
+  // The list lives inside the dialog content, which is only mounted while the
+  // dialog is open: every empty grid cell renders a closed picker, and each
+  // one subscribed to the thread lists of every project on load.
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput
         data-testid="grid-thread-picker-search"
         placeholder={t('live.searchThread', 'Search thread...')}
       />
-      <CommandList>
-        <CommandEmpty>{t('live.noThreads', 'No threads')}</CommandEmpty>
-        <CommandGroup heading={t('live.pickThreadTitle', 'Load an existing thread')}>
-          {threads.map((thread) => {
-            const inGrid = gridThreadIds?.has(thread.id);
-            return (
-              <CommandItem
-                key={thread.id}
-                data-testid={`grid-thread-pick-${thread.id}`}
-                value={`${thread.title} ${thread.id}`}
-                onSelect={() => commit(thread.id)}
-              >
-                {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here. */}
-                <span className="status-glyph-dots inline-flex shrink-0">
-                  <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
-                </span>
-                {thread.title ? (
-                  <ThreadTitle
-                    as="span"
-                    title={thread.title}
-                    className="text-sm"
-                    containerClassName="min-w-0 flex-1"
-                  />
-                ) : (
-                  <span className="truncate">{t('common.untitled', 'Untitled')}</span>
-                )}
-                {inGrid && (
-                  <span className="text-muted-foreground text-2xs ml-auto shrink-0">
-                    {t('live.inGrid', 'in grid')}
-                  </span>
-                )}
-              </CommandItem>
-            );
-          })}
-        </CommandGroup>
-      </CommandList>
+      <ThreadPickerList projectId={projectId} gridThreadIds={gridThreadIds} onPick={commit} />
     </CommandDialog>
+  );
+}
+
+function ThreadPickerList({
+  projectId,
+  gridThreadIds,
+  onPick,
+}: Pick<Props, 'projectId' | 'gridThreadIds'> & { onPick: (threadId: string) => void }) {
+  const { t } = useTranslation();
+  const { projectIds } = useProjectScope();
+  const projectThreads = useThreadsForProject(projectId ?? '');
+  const scopedThreads = useLoadedThreadsIn(projectIds);
+  const threads = projectId ? projectThreads : scopedThreads;
+
+  return (
+    <CommandList>
+      <CommandEmpty>{t('live.noThreads', 'No threads')}</CommandEmpty>
+      <CommandGroup heading={t('live.pickThreadTitle', 'Load an existing thread')}>
+        {threads.map((thread) => {
+          const inGrid = gridThreadIds?.has(thread.id);
+          return (
+            <CommandItem
+              key={thread.id}
+              data-testid={`grid-thread-pick-${thread.id}`}
+              value={`${thread.title} ${thread.id}`}
+              onSelect={() => onPick(thread.id)}
+            >
+              {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here. */}
+              <span className="status-glyph-dots inline-flex shrink-0">
+                <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
+              </span>
+              {thread.title ? (
+                <ThreadTitle
+                  as="span"
+                  title={thread.title}
+                  className="text-sm"
+                  containerClassName="min-w-0 flex-1"
+                />
+              ) : (
+                <span className="truncate">{t('common.untitled', 'Untitled')}</span>
+              )}
+              {inGrid && (
+                <span className="text-muted-foreground text-2xs ml-auto shrink-0">
+                  {t('live.inGrid', 'in grid')}
+                </span>
+              )}
+            </CommandItem>
+          );
+        })}
+      </CommandGroup>
+    </CommandList>
   );
 }

@@ -248,6 +248,23 @@ describe('ThreadList', () => {
     expect(screen.getByText('sidebar.viewAll')).toBeInTheDocument();
   });
 
+  test('View all opens the thread search popup instead of the full-screen list', () => {
+    const completed = Array.from({ length: 11 }, (_, i) =>
+      makeThread(`done-${i}`, { status: 'completed', title: `Done ${i}` }),
+    );
+    useThreadStore.setState(
+      withThreadIndex({ ...seedThreads({ p1: completed }), scratchThreadIds: [] }),
+    );
+    useUIStore.setState({ threadSearchOpen: false });
+    mockNavigate.mockClear();
+
+    renderWithProviders(<ThreadList {...noopHandlers} />);
+    fireEvent.click(screen.getByText('sidebar.viewAll'));
+
+    expect(useUIStore.getState().threadSearchOpen).toBe(true);
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   test('includes scratch threads in the activity list', () => {
     const scratch = makeThread('scratch-1', {
       isScratch: true,

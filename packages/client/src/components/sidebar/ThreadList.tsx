@@ -25,10 +25,8 @@ import { useGridThreadDrag } from '@/hooks/use-grid-thread-drag';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import { useSidebarActiveThreadId } from '@/hooks/use-sidebar-active-thread-id';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
-import { scopedViewPath } from '@/lib/project-scope';
 import { isThreadRunning, threadListTime } from '@/lib/thread-utils';
 import { isAutomatedThread, isScratch } from '@/lib/thread-variant';
-import { buildPath } from '@/lib/url';
 import { resolveThreadBranch } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { goToThread } from '@/navigation/go-to-thread';
@@ -36,9 +34,12 @@ import { buildThreadPath } from '@/navigation/thread-paths';
 import { useActivitySortStore } from '@/stores/activity-sort-store';
 import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadStore } from '@/stores/thread-store';
+import { useUIStore } from '@/stores/ui-store';
 
 import { ThreadItem } from './ThreadItem';
 import { ViewAllButton } from './ViewAllButton';
+
+const openThreadSearch = () => useUIStore.getState().setThreadSearchOpen(true);
 
 interface EnrichedThread extends Thread {
   projectName: string;
@@ -198,9 +199,9 @@ export function ThreadList({
       variant={variant}
       rows={rows}
       totalCount={totalCount}
-      onViewAll={() =>
-        navigate(buildPath(scopedViewPath('/list?sort=updated&origin=user', pickedProjectIds)))
-      }
+      // The same thread search popup as the top bar's search and Ctrl+Shift+L,
+      // not the full-screen `/list` page.
+      onViewAll={openThreadSearch}
     />
   );
 }

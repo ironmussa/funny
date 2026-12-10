@@ -47,6 +47,23 @@ export interface KanbanViewHandle {
 
 const STAGES: ThreadStage[] = ['backlog', 'planning', 'in_progress', 'review', 'done', 'archived'];
 
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+interface DeleteConfirmState {
+  threadId: string;
+  projectId: string;
+  title: string;
+  isWorktree?: boolean;
+}
+
+interface MergeWarningState {
+  threadId: string;
+  title: string;
+  sourceStage: ThreadStage;
+  newStage: ThreadStage;
+  gitState: string;
+}
+
 export function KanbanView({
   threads,
   projectId,
@@ -57,55 +74,138 @@ export function KanbanView({
   ref,
 }: KanbanViewProps) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const updateThreadStage = useThreadStore((s) => s.updateThreadStage);
   const archiveThread = useThreadStore((s) => s.archiveThread);
-  const unarchiveThread = useThreadStore((s) => s.unarchiveThread);
-  const deleteThread = useThreadStore((s) => s.deleteThread);
-  const selectedThreadId = useThreadStore((s) => s.selectedThreadId);
   const projects = useProjects();
-  const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
-  const toolPermissions = useSettingsStore((s) => s.toolPermissions);
 
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    threadId: string;
-    projectId: string;
-    title: string;
-    isWorktree?: boolean;
-  } | null>(null);
+  const highlightThreadId = useFadingHighlight(initialHighlightId);
+  const slideUp = useSlideUpThread(ref, t);
+  const deletion = useThreadDeletion(t);
+  const merge = useMergeWarning({ projectId, threads, t });
+  const boardRef = useKanbanDragAndDrop({
+    projectId,
+    threads,
+    t,
+    onMergeWarning: merge.setMergeWarning,
+  });
 
-  const [slideUpOpen, setSlideUpOpen] = useState(false);
-  const [slideUpProjectId, setSlideUpProjectId] = useState<string | undefined>(undefined);
-  const [slideUpStage, setSlideUpStage] = useState<ThreadStage>('backlog');
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [mergeWarning, setMergeWarning] = useState<{
-    threadId: string;
-    title: string;
-    sourceStage: ThreadStage;
-    newStage: ThreadStage;
-    gitState: string;
-  } | null>(null);
-
-  // Highlight the card the user came from, then fade it out
-  const [highlightThreadId, setHighlightThreadId] = useState<string | undefined>(
-    initialHighlightId,
+  const handleArchiveRequest = useCallback(
+    (thread: Thread) => {
+      archiveThread(thread.id, thread.projectId);
+      toast.success(t('toast.threadArchived', { title: thread.title }));
+    },
+    [archiveThread, t],
   );
+
+  const projectInfoById = useMemo(() => {
+    const map: Record<string, { name: string; color?: string; path?: string }> = {};
+    for (const p of projects) map[p.id] = { name: p.name, color: p.color, path: p.path };
+    return map;
+  }, [projects]);
+
+  const threadsByStage = useMemo(() => groupThreadsByStage(threads), [threads]);
+
+  return (
+    <>
+      <div ref={boardRef} className="flex h-full gap-3 overflow-x-auto px-4 py-2">
+        {STAGES.map((stage) => (
+          <KanbanColumn
+            key={stage}
+            stage={stage}
+            threads={threadsByStage[stage]}
+            projectInfoById={projectInfoById}
+            onDelete={deletion.handleDeleteRequest}
+            onArchive={handleArchiveRequest}
+            projectId={projectId}
+            projects={projects}
+            onAddThread={slideUp.handleAddThread}
+            search={search}
+            caseSensitive={caseSensitive}
+            contentSnippets={contentSnippets}
+            highlightThreadId={highlightThreadId}
+          />
+        ))}
+      </div>
+
+      <DeleteThreadDialog
+        deleteConfirm={deletion.deleteConfirm}
+        loading={deletion.deleteLoading}
+        onClose={deletion.closeDeleteConfirm}
+        onConfirm={deletion.handleDeleteConfirm}
+      />
+
+      <MergeWarningDialog
+        mergeWarning={merge.mergeWarning}
+        onClose={merge.closeMergeWarning}
+        onConfirm={merge.handleMergeWarningConfirm}
+      />
+
+      <SlideUpPrompt
+        open={slideUp.open}
+        onClose={slideUp.close}
+        onSubmit={slideUp.handlePromptSubmit}
+        loading={slideUp.creating}
+        projectId={slideUp.projectId}
+      />
+    </>
+  );
+}
+
+/** Highlights the card the user came from, then fades it out. */
+function useFadingHighlight(initialId: string | undefined) {
+  const [highlightThreadId, setHighlightThreadId] = useState<string | undefined>(initialId);
   useEffect(() => {
     if (!highlightThreadId) return;
     const timer = setTimeout(() => setHighlightThreadId(undefined), 3000);
     return () => clearTimeout(timer);
   }, [highlightThreadId]);
+  return highlightThreadId;
+}
 
-  const handleAddThread = useCallback((threadProjectId: string, stage: ThreadStage) => {
-    setSlideUpProjectId(threadProjectId);
-    setSlideUpStage(stage);
-    setSlideUpOpen(true);
+/** The new-thread prompt that slides up over the board, in a column's stage. */
+function useSlideUpThread(ref: Ref<KanbanViewHandle> | undefined, t: Translate) {
+  const loadThreadsForProject = useThreadStore((s) => s.loadThreadsForProject);
+  const toolPermissions = useSettingsStore((s) => s.toolPermissions);
+  const [open, setOpen] = useState(false);
+  const [projectId, setProjectId] = useState<string | undefined>(undefined);
+  const [stage, setStage] = useState<ThreadStage>('backlog');
+
+  const handleAddThread = useCallback((threadProjectId: string, threadStage: ThreadStage) => {
+    setProjectId(threadProjectId);
+    setStage(threadStage);
+    setOpen(true);
   }, []);
   useImperativeHandle(
     ref,
     () => ({ addThread: (threadProjectId) => handleAddThread(threadProjectId, 'backlog') }),
     [handleAddThread],
   );
+
+  // Kanban forces idle for backlog/planning columns; in_progress runs normally.
+  // Local/worktree comes from the caller's runtime row (project-runtime-settings).
+  const defaultThreadMode = useProjectThreadMode(projectId);
+  const { creating, createThread: handlePromptSubmit } = useThreadCreation({
+    projectId: projectId ?? null,
+    defaultThreadMode,
+    toolPermissions,
+    forceIdle: stage === 'backlog' || stage === 'planning',
+    stage: stage === 'planning' ? 'planning' : undefined,
+    onSuccess: async (_threadId, _kind, thread) => {
+      if (projectId) await loadThreadsForProject(projectId);
+      toast.success(t('toast.threadCreated', { title: thread?.title ?? '' }));
+    },
+  });
+
+  const close = useCallback(() => setOpen(false), []);
+  return { open, close, projectId, handleAddThread, handlePromptSubmit, creating };
+}
+
+/** Asks before deleting a thread, and leaves its page when it was open. */
+function useThreadDeletion(t: Translate) {
+  const navigate = useNavigate();
+  const deleteThread = useThreadStore((s) => s.deleteThread);
+  const selectedThreadId = useThreadStore((s) => s.selectedThreadId);
+  const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   const handleDeleteRequest = useCallback((thread: Thread) => {
     setDeleteConfirm({
@@ -115,14 +215,6 @@ export function KanbanView({
       isWorktree: thread.mode === 'worktree' && !!resolveThreadBranch(thread),
     });
   }, []);
-
-  const handleArchiveRequest = useCallback(
-    (thread: Thread) => {
-      archiveThread(thread.id, thread.projectId);
-      toast.success(t('toast.threadArchived', { title: thread.title }));
-    },
-    [archiveThread, t],
-  );
 
   const handleDeleteConfirm = useCallback(async () => {
     if (!deleteConfirm) return;
@@ -138,97 +230,132 @@ export function KanbanView({
     });
   }, [deleteConfirm, selectedThreadId, deleteThread, navigate, t]);
 
+  const closeDeleteConfirm = useCallback(() => setDeleteConfirm(null), []);
+  return {
+    deleteConfirm,
+    deleteLoading,
+    handleDeleteRequest,
+    handleDeleteConfirm,
+    closeDeleteConfirm,
+  };
+}
+
+/** A move to Done that would leave uncommitted changes behind, waiting for confirmation. */
+function useMergeWarning({
+  projectId,
+  threads,
+  t,
+}: {
+  projectId?: string;
+  threads: Thread[];
+  t: Translate;
+}) {
+  const updateThreadStage = useThreadStore((s) => s.updateThreadStage);
+  const [mergeWarning, setMergeWarning] = useState<MergeWarningState | null>(null);
+
   const handleMergeWarningConfirm = useCallback(() => {
     if (!mergeWarning) return;
     const { threadId, title, sourceStage, newStage } = mergeWarning;
     const targetProjectId = projectId || threads.find((th) => th.id === threadId)?.projectId;
     if (targetProjectId) {
       updateThreadStage(threadId, targetProjectId, newStage);
-      const fromLabel = t(stageConfig[sourceStage].labelKey);
-      const toLabel = t(stageConfig[newStage].labelKey);
-      toast.success(t('toast.threadMoved', { title, from: fromLabel, to: toLabel }));
+      toastThreadMoved(t, title, sourceStage, newStage);
     }
     setMergeWarning(null);
   }, [mergeWarning, projectId, threads, updateThreadStage, t]);
 
-  // Kanban forces idle for backlog/planning columns; in_progress runs normally.
-  // Local/worktree comes from the caller's runtime row (project-runtime-settings).
-  const slideUpDefaultThreadMode = useProjectThreadMode(slideUpProjectId);
-  const slideUpForceIdle = slideUpStage === 'backlog' || slideUpStage === 'planning';
+  const closeMergeWarning = useCallback(() => setMergeWarning(null), []);
+  return { mergeWarning, setMergeWarning, handleMergeWarningConfirm, closeMergeWarning };
+}
 
-  const { creating, createThread: handlePromptSubmit } = useThreadCreation({
-    projectId: slideUpProjectId ?? null,
-    defaultThreadMode: slideUpDefaultThreadMode,
-    toolPermissions,
-    forceIdle: slideUpForceIdle,
-    stage: slideUpStage === 'planning' ? 'planning' : undefined,
-    onSuccess: async (_threadId, _kind, thread) => {
-      if (slideUpProjectId) await loadThreadsForProject(slideUpProjectId);
-      toast.success(t('toast.threadCreated', { title: thread?.title ?? '' }));
-    },
-  });
+function toastThreadMoved(t: Translate, title: string, from: ThreadStage, to: ThreadStage) {
+  const fromLabel = t(stageConfig[from].labelKey);
+  const toLabel = t(stageConfig[to].labelKey);
+  toast.success(t('toast.threadMoved', { title, from: fromLabel, to: toLabel }));
+}
 
-  const projectInfoById = useMemo(() => {
-    const map: Record<string, { name: string; color?: string; path?: string }> = {};
-    for (const p of projects) map[p.id] = { name: p.name, color: p.color, path: p.path };
-    return map;
-  }, [projects]);
+interface KanbanCardDrop {
+  threadId: string;
+  threadProjectId: string;
+  sourceStage: ThreadStage;
+  newStage: ThreadStage;
+}
 
-  const threadsByStage = useMemo(() => groupThreadsByStage(threads), [threads]);
+/** A card dropped on another column, or null for any other drop. */
+function readCardDrop({ source, location }: { source: any; location: any }): KanbanCardDrop | null {
+  const targets = location.current.dropTargets;
+  if (!targets.length) return null;
+  if (source.data.type !== 'kanban-card') return null;
+  // The column target data is KanbanColumn's getData payload.
+  const columnTarget = targets.find((target: any) => target.data.type === 'kanban-column');
+  if (!columnTarget) return null;
+  const newStage: ThreadStage = columnTarget.data.stage;
+  // The drag data is KanbanCard's getInitialData payload.
+  const sourceStage: ThreadStage = source.data.sourceStage;
+  if (newStage === sourceStage) return null;
+  return {
+    threadId: source.data.threadId,
+    threadProjectId: source.data.projectId,
+    sourceStage,
+    newStage,
+  };
+}
+
+/**
+ * Moving to Done with uncommitted changes asks first. Only dirty (uncommitted)
+ * changes warn: unpushed commits are safe.
+ */
+function dirtyDoneWarning(drop: KanbanCardDrop, threads: Thread[]): MergeWarningState | null {
+  if (drop.newStage !== 'done') return null;
+  const thread = threads.find((th) => th.id === drop.threadId);
+  // The dragged card is on screen, so its column asked for its status.
+  const gitStatus = thread && readGitStatusOfThread(thread);
+  if (!thread?.branch || gitStatus?.state !== 'dirty') return null;
+  return {
+    threadId: drop.threadId,
+    title: thread.title,
+    sourceStage: drop.sourceStage,
+    newStage: drop.newStage,
+    gitState: gitStatus.state,
+  };
+}
+
+/** Moves a dropped card to its column, and lets the board scroll while dragging. */
+function useKanbanDragAndDrop({
+  projectId,
+  threads,
+  t,
+  onMergeWarning,
+}: {
+  projectId?: string;
+  threads: Thread[];
+  t: Translate;
+  onMergeWarning: (warning: MergeWarningState) => void;
+}) {
+  const updateThreadStage = useThreadStore((s) => s.updateThreadStage);
+  const archiveThread = useThreadStore((s) => s.archiveThread);
+  const unarchiveThread = useThreadStore((s) => s.unarchiveThread);
 
   const handleDrop = useCallback(
-    ({ source, location }: { source: any; location: any }) => {
-      const targets = location.current.dropTargets;
-      if (!targets.length) return;
-      if (source.data.type !== 'kanban-card') return;
-
-      // The drag data is KanbanCard's getInitialData payload.
-      const threadId: string = source.data.threadId;
-      const sourceStage: ThreadStage = source.data.sourceStage;
-      const threadProjectId: string = source.data.projectId;
-
-      // Find the column target
-      const columnTarget = targets.find((t: any) => t.data.type === 'kanban-column');
-      if (!columnTarget) return;
-
-      // The column target data is KanbanColumn's getData payload.
-      const newStage: ThreadStage = columnTarget.data.stage;
-      if (newStage === sourceStage) return;
-
-      const targetProjectId = projectId || threadProjectId;
-
-      // Check if moving to "Done" with uncommitted changes
-      if (newStage === 'done') {
-        const thread = threads.find((t) => t.id === threadId);
-        // The dragged card is on screen, so its column asked for its status.
-        const gitStatus = thread && readGitStatusOfThread(thread);
-
-        // Only warn for dirty (uncommitted) changes — unpushed commits are safe
-        if (thread?.branch && gitStatus && gitStatus.state === 'dirty') {
-          setMergeWarning({
-            threadId,
-            title: thread.title,
-            sourceStage,
-            newStage,
-            gitState: gitStatus.state,
-          });
-          return;
-        }
+    (args: { source: any; location: any }) => {
+      const drop = readCardDrop(args);
+      if (!drop) return;
+      const warning = dirtyDoneWarning(drop, threads);
+      if (warning) {
+        onMergeWarning(warning);
+        return;
       }
-
-      moveThreadToStage(threadId, targetProjectId, sourceStage, newStage, {
-        archiveThread,
-        unarchiveThread,
-        updateThreadStage,
-      });
-
-      const thread = threads.find((th) => th.id === threadId);
-      const title = thread?.title || threadId;
-      const fromLabel = t(stageConfig[sourceStage].labelKey);
-      const toLabel = t(stageConfig[newStage].labelKey);
-      toast.success(t('toast.threadMoved', { title, from: fromLabel, to: toLabel }));
+      moveThreadToStage(
+        drop.threadId,
+        projectId || drop.threadProjectId,
+        drop.sourceStage,
+        drop.newStage,
+        { archiveThread, unarchiveThread, updateThreadStage },
+      );
+      const title = threads.find((th) => th.id === drop.threadId)?.title || drop.threadId;
+      toastThreadMoved(t, title, drop.sourceStage, drop.newStage);
     },
-    [projectId, updateThreadStage, archiveThread, unarchiveThread, threads, t],
+    [projectId, updateThreadStage, archiveThread, unarchiveThread, threads, t, onMergeWarning],
   );
 
   useEffect(() => {
@@ -236,69 +363,43 @@ export function KanbanView({
   }, [handleDrop]);
 
   const boardRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     const el = boardRef.current;
     if (!el) return;
     return autoScrollForElements({ element: el });
   }, []);
+  return boardRef;
+}
 
+function DeleteThreadDialog({
+  deleteConfirm,
+  loading,
+  onClose,
+  onConfirm,
+}: {
+  deleteConfirm: DeleteConfirmState | null;
+  loading: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation();
   return (
-    <>
-      <div ref={boardRef} className="flex h-full gap-3 overflow-x-auto px-4 py-2">
-        {STAGES.map((stage) => (
-          <KanbanColumn
-            key={stage}
-            stage={stage}
-            threads={threadsByStage[stage]}
-            projectInfoById={projectInfoById}
-            onDelete={handleDeleteRequest}
-            onArchive={handleArchiveRequest}
-            projectId={projectId}
-            projects={projects}
-            onAddThread={handleAddThread}
-            search={search}
-            caseSensitive={caseSensitive}
-            contentSnippets={contentSnippets}
-            highlightThreadId={highlightThreadId}
-          />
-        ))}
-      </div>
-
-      <ConfirmDialog
-        open={!!deleteConfirm}
-        onOpenChange={(open) => {
-          if (!open) setDeleteConfirm(null);
-        }}
-        title={t('dialog.deleteThread')}
-        description={t('dialog.deleteThreadDesc', {
-          title:
-            deleteConfirm?.title && deleteConfirm.title.length > 80
-              ? deleteConfirm.title.slice(0, 80) + '…'
-              : deleteConfirm?.title,
-        })}
-        warning={deleteConfirm?.isWorktree ? t('dialog.worktreeWarning') : undefined}
-        cancelLabel={t('common.cancel')}
-        confirmLabel={t('common.delete')}
-        loading={deleteLoading}
-        onCancel={() => setDeleteConfirm(null)}
-        onConfirm={handleDeleteConfirm}
-      />
-
-      <MergeWarningDialog
-        mergeWarning={mergeWarning}
-        onClose={() => setMergeWarning(null)}
-        onConfirm={handleMergeWarningConfirm}
-      />
-
-      <SlideUpPrompt
-        open={slideUpOpen}
-        onClose={() => setSlideUpOpen(false)}
-        onSubmit={handlePromptSubmit}
-        loading={creating}
-        projectId={slideUpProjectId}
-      />
-    </>
+    <ConfirmDialog
+      open={!!deleteConfirm}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t('dialog.deleteThread')}
+      description={t('dialog.deleteThreadDesc', {
+        title: shortenWarningTitle(deleteConfirm?.title),
+      })}
+      warning={deleteConfirm?.isWorktree ? t('dialog.worktreeWarning') : undefined}
+      cancelLabel={t('common.cancel')}
+      confirmLabel={t('common.delete')}
+      loading={loading}
+      onCancel={() => onClose()}
+      onConfirm={onConfirm}
+    />
   );
 }
 

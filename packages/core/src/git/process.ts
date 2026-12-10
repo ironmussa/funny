@@ -415,8 +415,25 @@ async function executeRaw(
   options: ProcessOptions,
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
   options.signal?.throwIfAborted();
-  if (hasBun) return executeRawBun(command, args, options);
-  return executeRawNode(command, args, options);
+  try {
+    if (hasBun) return await executeRawBun(command, args, options);
+    return await executeRawNode(command, args, options);
+  } catch (error) {
+    // A spawn into a directory that no longer exists (a deleted worktree or
+    // project folder) fails with `ENOENT … uv_spawn '<command>'`, which reads
+    // as "the command is not installed". Only checked after a spawn fails.
+    const cwd = options.cwd;
+    if (
+      cwd &&
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'ENOENT' &&
+      !existsSync(cwd)
+    ) {
+      throw new Error(`Working directory does not exist (${command}): ${cwd}`, { cause: error });
+    }
+    throw error;
+  }
 }
 
 /**

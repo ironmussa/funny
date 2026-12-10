@@ -130,6 +130,9 @@ async function worktreeThreadStatus(
   statusSpan: StatusSpan,
   userId: string,
 ): Promise<any> {
+  // A worktree removed outside funny (or by a cleanup the row never heard of)
+  // has no status: skip it instead of spawning a git that can only fail.
+  if (!existsSync(thread.worktreePath!)) return null;
   const span = startSpan('git.status_summary', {
     traceId: statusSpan.traceId,
     parentSpanId: statusSpan.spanId,

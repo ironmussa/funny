@@ -4,6 +4,8 @@
  * throttling, in-flight dedupe, and cache invalidation.
  */
 
+import { existsSync } from 'fs';
+
 import {
   fetchRemote,
   gitRead,
@@ -61,6 +63,9 @@ class GitRuntimeService {
     if (Date.now() - lastFetch <= FETCH_THROTTLE_MS) return false;
     if (fetchInFlightByPath.has(projectPath)) return false;
     lastFetchTs.set(projectId, Date.now());
+    // A project whose folder was deleted or moved cannot be fetched; the
+    // throttle above still applies, so it is checked once per window.
+    if (!existsSync(projectPath)) return false;
     fetchInFlightByPath.add(projectPath);
 
     const span = startSpan('git.fetch_remote', {

@@ -103,6 +103,16 @@ describe('execute', () => {
     }
   });
 
+  test('a missing working directory is named, not reported as a missing command', async () => {
+    const cwd = join(tmpdir(), 'funny-missing-cwd-xyz');
+    rmSync(cwd, { recursive: true, force: true });
+    const error = await execute('git', ['status'], { cwd }).then(
+      () => undefined,
+      (e: Error) => e,
+    );
+    expect(error?.message).toBe(`Working directory does not exist (git): ${cwd}`);
+  });
+
   test('returns non-zero exit code when reject=false', async () => {
     const result = await execute('git', ['rev-parse', '--is-inside-work-tree'], {
       cwd: '/',

@@ -85,7 +85,8 @@ describe('GET /status bulk thread scope', () => {
       threads: [
         thread('a'),
         thread('b'),
-        thread('wt', { mode: 'worktree', worktreePath: '/wt', branch: 'feat' }),
+        // A worktree's status is only computed when its folder exists.
+        thread('wt', { mode: 'worktree', worktreePath: process.cwd(), branch: 'feat' }),
         thread('bg', { branch: 'other' }),
       ],
     });
@@ -113,6 +114,15 @@ describe('GET /status bulk thread scope', () => {
     await statusIds('/status?projectId=p1&threadIds=a');
     expect(await statusIds('/status?projectId=p1')).toEqual(['a', 'b', 'bg', 'wt']);
     expect(await statusIds('/status?projectId=p1&threadIds=a')).toEqual(['a']);
+  });
+
+  test('a worktree removed from disk is left out without running git', async () => {
+    const gone = `${process.cwd()}/funny-missing-worktree`;
+    mocks.listThreads.mockResolvedValue({
+      threads: [thread('gone', { mode: 'worktree', worktreePath: gone, branch: 'feat' })],
+    });
+    expect(await statusIds('/status?projectId=p1')).toEqual([]);
+    expect(mocks.getStatusSummary).not.toHaveBeenCalled();
   });
 
   test("a sandbox thread is left out: the project checkout is not the sandbox's", async () => {

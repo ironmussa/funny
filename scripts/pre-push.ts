@@ -23,7 +23,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 import { changedDependencies, type DependencySnapshot } from './lockfile-changes';
 import {
@@ -142,6 +142,59 @@ export interface TestCheckout {
   warning?: string;
 }
 
+/** The name every temporary worktree of the hook starts with, in the system temp directory. */
+const PREPUSH_WORKTREE_PREFIX = 'funny-prepush-';
+
+/**
+ * Remove one of the hook's worktrees: its folder, then git's record of it.
+ * Never throws. On Windows `git worktree remove` fails on the long paths of
+ * `node_modules` ("Filename too long"), so the folder is deleted directly and
+ * `prune` drops the record of a folder that is gone.
+ */
+function removePrepushWorktree(cwd: string, dir: string): void {
+  git(cwd, ['worktree', 'remove', '--force', dir]);
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch (error) {
+    console.log(
+      `pre-push: could not delete ${dir}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  git(cwd, ['worktree', 'prune']);
+}
+
+/**
+ * Remove the worktrees an earlier run of the hook left behind: a push stopped
+ * with Ctrl+C or a closed terminal never reached its cleanup. Only call it
+ * inside the test queue, where no other run of the hook can be using one.
+ */
+export function removeStalePrepushWorktrees(cwd = process.cwd()): string[] {
+  const list = git(cwd, ['worktree', 'list', '--porcelain']) ?? '';
+  const stale = list
+    .split('\n')
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length))
+    .filter((path) => basename(path).startsWith(PREPUSH_WORKTREE_PREFIX));
+  for (const path of stale) removePrepushWorktree(cwd, path);
+  return stale;
+}
+
+/**
+ * Run `dispose` when the hook is stopped (Ctrl+C, a closed terminal), where a
+ * `finally` never runs, then exit as the signal would. Returns the unhook.
+ */
+function disposeOnSignal(dispose: () => void): () => void {
+  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  const handler = (signal: NodeJS.Signals) => {
+    dispose();
+    process.exit(signal === 'SIGINT' ? 130 : 143);
+  };
+  for (const signal of signals) process.once(signal, handler);
+  return () => {
+    for (const signal of signals) process.off(signal, handler);
+  };
+}
+
 function installDependencies(root: string): boolean {
   // --ignore-scripts: the root `prepare` script installs git hooks.
   const result = spawnSync('bun', ['install', '--frozen-lockfile', '--ignore-scripts'], {
@@ -173,12 +226,8 @@ export function testCheckout(
   const clean = git(cwd, ['status', '--porcelain']) === '';
   if (clean && git(cwd, ['rev-parse', 'HEAD']) === head) return inPlace();
 
-  const dir = mkdtempSync(join(tmpdir(), 'funny-prepush-'));
-  const dispose = () => {
-    git(cwd, ['worktree', 'remove', '--force', dir]);
-    rmSync(dir, { recursive: true, force: true });
-    git(cwd, ['worktree', 'prune']);
-  };
+  const dir = mkdtempSync(join(tmpdir(), PREPUSH_WORKTREE_PREFIX));
+  const dispose = () => removePrepushWorktree(cwd, dir);
   if (git(cwd, ['worktree', 'add', '--detach', dir, head]) === null || !install(dir)) {
     dispose();
     return inPlace('could not prepare a worktree at the pushed commit; testing the checkout');
@@ -204,7 +253,13 @@ if (import.meta.main) {
   process.env.FUNNY_TEST_PROGRESS ??= PRE_PUSH_PROGRESS;
   console.log(`pre-push: live progress in ${process.env.FUNNY_TEST_PROGRESS}`);
   const code = await withTestQueue(async () => {
+    // Without the queue another push may be using its worktree right now.
+    const stale = process.env.FUNNY_TEST_QUEUE === 'off' ? [] : removeStalePrepushWorktrees();
+    for (const path of stale) {
+      console.log(`pre-push: removed the worktree an interrupted push left in ${path}`);
+    }
     const checkout = testCheckout(heads);
+    const unhook = disposeOnSignal(checkout.dispose);
     if (checkout.warning) console.log(`pre-push: ${checkout.warning}`);
     else if (checkout.root !== process.cwd()) {
       console.log(`pre-push: testing the pushed commit in ${checkout.root}`);
@@ -212,6 +267,7 @@ if (import.meta.main) {
     try {
       return await testPush(stdin, heads, checkout.root);
     } finally {
+      unhook();
       checkout.dispose();
     }
   });

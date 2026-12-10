@@ -2,9 +2,9 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
-import { changedFiles, testCheckout } from '../pre-push';
+import { changedFiles, removeStalePrepushWorktrees, testCheckout } from '../pre-push';
 import { testSuiteEnv } from '../test-env';
 
 const ZERO = '0'.repeat(40);
@@ -100,6 +100,26 @@ test('a pushed commit other than HEAD is tested at that commit', () => {
     expect(existsSync(join(checkout.root, 'packages/b/b.ts'))).toBe(false);
   } finally {
     checkout.dispose();
+  }
+});
+
+// A push stopped with Ctrl+C or a closed terminal never reached its cleanup:
+// its worktree stayed in the repository's list for good.
+test('the worktree an interrupted push left is removed by the next push', () => {
+  const head = commit('packages/a/a.ts');
+  writeFileSync(join(repo, 'packages/a/a.ts'), 'edit\n');
+  const leftover = testCheckout([head], repo, noInstall); // never disposed
+  const other = mkdtempSync(join(tmpdir(), 'other-worktree-'));
+  git('worktree', 'add', '-q', '--detach', other, head);
+  try {
+    expect(removeStalePrepushWorktrees(repo)).toHaveLength(1);
+    expect(existsSync(leftover.root)).toBe(false);
+    const list = git('worktree', 'list');
+    expect(list).not.toContain(basename(leftover.root));
+    // Only the hook's own worktrees: another one stays.
+    expect(list).toContain(basename(other));
+  } finally {
+    git('worktree', 'remove', '--force', other);
   }
 });
 

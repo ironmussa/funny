@@ -34,6 +34,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useTimeAgo } from '@/hooks/use-time-ago';
 import { claudeMessagePresentation } from '@/lib/claude-message-presentation';
+import { imageAttachmentKey, toLightboxImages } from '@/lib/image-attachment-url';
 import type { ReferencedItem } from '@/lib/parse-referenced-files';
 import { parseReferencedFiles } from '@/lib/parse-referenced-files';
 import { EFFORT_LEVELS } from '@/lib/providers';
@@ -381,10 +382,9 @@ export function UserMessageCard({
   const [copied, copyToClipboard] = useCopyToClipboard();
   const visibleContent = inlineContent.trim();
 
-  const allImages = images?.map((i, j) => ({
-    src: `data:${i.source.media_type};base64,${i.source.data}`,
-    alt: `Attachment ${j + 1}`,
-  }));
+  // One URL per attachment (cached), and a list that keeps its identity while
+  // the message streams, so each render does not copy the base64 payloads again.
+  const allImages = useMemo(() => (images ? toLightboxImages(images) : undefined), [images]);
 
   // Files attached via the paperclip don't necessarily appear as @path mentions
   // in the prompt text. Surface any referenced file that isn't already rendered
@@ -441,7 +441,7 @@ export function UserMessageCard({
             >
               {allImages.map((img, idx) => (
                 <button
-                  key={img.src}
+                  key={images ? imageAttachmentKey(images[idx], idx) : idx}
                   type="button"
                   aria-label={`Open ${img.alt}`}
                   className="border-border max-h-10 min-h-10 max-w-24 min-w-10 cursor-pointer overflow-hidden rounded border p-0 transition-opacity hover:opacity-80"

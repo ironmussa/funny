@@ -5,16 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { ContextUsageRing } from '@/components/thread/ContextUsageRing';
 import { useCodexCommands } from '@/hooks/use-codex-commands';
 import type { SandboxToggle } from '@/hooks/use-prompt-model-state';
+import { toLightboxImages } from '@/lib/image-attachment-url';
 import { useThreadById } from '@/lib/thread-selectors';
 
 import { ImageLightbox } from './ImageLightbox';
 import type { PromptEditorHandle, PromptSlashResource } from './prompt-editor/PromptEditor';
 import { PromptEditor } from './prompt-editor/PromptEditor';
-import {
-  ImagePreviews,
-  TextFilePreviews,
-  toLightboxImages,
-} from './prompt-input/AttachmentPreviews';
+import { ImagePreviews, TextFilePreviews } from './prompt-input/AttachmentPreviews';
 import {
   CompactConfirmDialog,
   PromptBox,
@@ -330,6 +327,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
     handleRef: props.attachmentsRef,
   });
   const { images, attachedTextFiles } = attachments;
+  const lightboxImages = useMemo(() => toLightboxImages(images), [images]);
 
   const handleSubmit = usePromptSubmit({
     ...props,
@@ -406,7 +404,7 @@ export const PromptInputUI = memo(function PromptInputUI(rawProps: PromptInputUI
       }
     >
       <ImageLightbox
-        images={toLightboxImages(images)}
+        images={lightboxImages}
         initialIndex={lightbox.index}
         open={lightbox.open}
         onClose={lightbox.close}

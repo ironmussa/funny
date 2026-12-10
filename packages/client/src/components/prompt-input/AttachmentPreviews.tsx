@@ -3,16 +3,9 @@ import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { AttachmentChip } from '@/components/ui/chip';
+import { imageAttachmentKey, imageAttachmentUrl } from '@/lib/image-attachment-url';
 
 import type { AttachedTextFile } from './prompt-submit';
-
-function imageDataUrl(img: ImageAttachment): string {
-  return `data:${img.source.media_type};base64,${img.source.data}`;
-}
-
-export function toLightboxImages(images: ImageAttachment[]) {
-  return images.map((img, idx) => ({ src: imageDataUrl(img), alt: `Attachment ${idx + 1}` }));
-}
 
 interface ImagePreviewsProps {
   images: ImageAttachment[];
@@ -27,14 +20,14 @@ export function ImagePreviews({ images, loading, onPreview, onRemove }: ImagePre
   return (
     <div className="flex flex-wrap gap-2 px-3 pt-2">
       {images.map((img, idx) => (
-        <div key={`${img.source.media_type}-${img.source.data}`} className="group relative">
+        <div key={imageAttachmentKey(img, idx)} className="group relative">
           <button
             type="button"
             aria-label={`Preview attachment ${idx + 1}`}
             onClick={() => onPreview(idx)}
           >
             <img
-              src={imageDataUrl(img)}
+              src={imageAttachmentUrl(img)}
               alt={`Attachment ${idx + 1}`}
               className="border-foreground max-h-10 min-h-10 max-w-24 min-w-10 cursor-pointer rounded border-2 object-cover transition-opacity hover:opacity-80"
             />

@@ -334,6 +334,7 @@ export class AgentLifecycleManager {
       provider,
     );
     const ownerId = currentThread?.userId;
+    this.emitStartup(threadId, ownerId, 'preparing');
 
     // Once the thread is `running`, ANY failure before the agent process is
     // handed off has to drive it back to `failed` and close the run span.
@@ -418,6 +419,7 @@ export class AgentLifecycleManager {
     const { newStatus, resumeReason, ownerId } = startState;
     const { thread, project } = ctx;
 
+    this.emitStartup(threadId, ownerId, 'tooling');
     const { profile, tooling } = await this.launchInputs.loadTooling({
       threadId,
       thread,
@@ -493,6 +495,16 @@ export class AgentLifecycleManager {
       },
       thread,
     );
+  }
+
+  /** Tells the thread's viewers which step of the start the runner is on. */
+  private emitStartup(
+    threadId: string,
+    ownerId: string | undefined,
+    phase: 'preparing' | 'tooling',
+  ): void {
+    if (!ownerId) return;
+    this.eventRouter.emitWSToUser(threadId, ownerId, 'agent:startup', { phase });
   }
 
   // ── Start phases ───────────────────────────────────────────────

@@ -265,6 +265,13 @@
     "addProjectFirst": "Add a project",
     "addProjectDescription": "Open a project from the sidebar to start running agents in parallel",
     "agentWorking": "Agent is working...",
+    "startup": {
+      "preparing": "Preparing the thread…",
+      "tooling": "Loading tools and MCP servers…",
+      "launching": "Starting the agent…",
+      "hooks": "Running {{event}} hooks ({{done}}/{{total}})…",
+      "requesting": "Waiting for the model's first answer…"
+    },
     "reconnectingRunner": "Reconnecting to the runner...",
     "autoResumed": "Resumed after the runner restarted",
     "autoResumedTooltip": "The runner restarted mid-turn, so funny resumed the session automatically.",

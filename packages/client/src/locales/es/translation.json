@@ -264,6 +264,13 @@
     "addProjectFirst": "Agrega un proyecto",
     "addProjectDescription": "Abre un proyecto desde la barra lateral para ejecutar agentes en paralelo",
     "agentWorking": "El agente está trabajando...",
+    "startup": {
+      "preparing": "Preparando el hilo…",
+      "tooling": "Cargando herramientas y servidores MCP…",
+      "launching": "Arrancando el agente…",
+      "hooks": "Ejecutando hooks de {{event}} ({{done}}/{{total}})…",
+      "requesting": "Esperando la primera respuesta del modelo…"
+    },
     "reconnectingRunner": "Reconectando con el runner...",
     "autoResumed": "Reanudado tras reiniciar el runner",
     "autoResumedTooltip": "El runner se reinició a mitad del turno, así que funny reanudó la sesión automáticamente.",

@@ -10,6 +10,7 @@ import { MessageStreamStatusTail } from '@/components/thread/MessageStreamStatus
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { seedBackgroundActivity } from '@/data/background/testing';
 import { jobsApi } from '@/lib/api/jobs';
+import { useAgentStartupStore } from '@/stores/agent-startup-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
 const render = (ui: ReactElement) => rtlRender(<TooltipProvider>{ui}</TooltipProvider>);
@@ -21,8 +22,9 @@ const baseProps = {
   compact: false,
   model: 'test-model',
   permissionMode: 'default',
-  // SAFETY: i18next's TFunction is branded; the component only calls t(key, fallback).
-  t: ((key: string, fallback?: string) => fallback ?? key) as any,
+  // SAFETY: i18next's TFunction is branded; the component calls t(key),
+  // t(key, fallback) or t(key, options), and only a string fallback is text.
+  t: ((key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key)) as any,
   onSend: vi.fn(),
   onPermissionApprove: vi.fn(),
   onPermissionAlwaysAllow: vi.fn(),
@@ -62,6 +64,57 @@ describe('MessageStreamStatusTail', () => {
       expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
     } finally {
       act(() => useRunnerStatusStore.getState().reset());
+    }
+  });
+
+  test('names the step of the agent start until its first answer', () => {
+    useRunnerStatusStore.getState().setStatus('online');
+    useAgentStartupStore.getState().record('thread-1', {
+      phase: 'hooks',
+      hookEvent: 'SessionStart',
+      hooksDone: 1,
+      hooksTotal: 4,
+    });
+    try {
+      render(
+        <MessageStreamStatusTail
+          {...baseProps}
+          status="running"
+          isRunning
+          copyThreadId="thread-1"
+        />,
+      );
+      expect(screen.getByText('thread.startup.hooks')).toBeInTheDocument();
+      expect(screen.queryByText('thread.agentWorking')).toBeNull();
+
+      act(() => useAgentStartupStore.getState().clear('thread-1'));
+      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+    } finally {
+      act(() => {
+        useAgentStartupStore.getState().clear('thread-1');
+        useRunnerStatusStore.getState().reset();
+      });
+    }
+  });
+
+  test('does not show a start step of another thread', () => {
+    useRunnerStatusStore.getState().setStatus('online');
+    useAgentStartupStore.getState().record('thread-2', { phase: 'launching' });
+    try {
+      render(
+        <MessageStreamStatusTail
+          {...baseProps}
+          status="running"
+          isRunning
+          copyThreadId="thread-1"
+        />,
+      );
+      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+    } finally {
+      act(() => {
+        useAgentStartupStore.getState().clear('thread-2');
+        useRunnerStatusStore.getState().reset();
+      });
     }
   });
 

@@ -49,6 +49,7 @@ import {
   unattendedPermissionDenial,
   type ResultMessage,
 } from './sdk-claude-helpers.js';
+import { createStartupTracker } from './startup-progress.js';
 import type { CLIMessage, ClaudeProcessOptions } from './types.js';
 
 /**
@@ -329,6 +330,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         : { type: 'preset' as const, preset: 'claude_code' as const },
       tools: { type: 'preset', preset: 'claude_code' },
       settingSources: ['user', 'project'],
+      includeHookEvents: true, // UserPromptSubmit start hooks too (createStartupTracker)
       hooks: {
         PreToolUse: [
           {
@@ -494,6 +496,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       permissionMode: sdkOptions.permissionMode,
       effort: sdkOptions.effort ?? 'default',
     });
+    const startup = createStartupTracker((msg) => this.emit('message', msg));
     const gen = query({ prompt: promptInput, options: sdkOptions });
     this.activeQuery = gen;
     // Show the account as soon as the session is up; `accountInfo()` waits for
@@ -522,6 +525,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
           this.trackInputLifetime(sdkMsg);
 
           if (this.handleSyntheticError(sdkMsg)) return;
+          startup.next(sdkMsg);
 
           const cliMsg = this.translateMessage(sdkMsg);
           if (cliMsg) {

@@ -1,5 +1,6 @@
 import type {
   Job,
+  WSStartupData,
   PendingPermissionRequest,
   PermissionApprovalCapability,
   PermissionDecision,
@@ -10,6 +11,7 @@ import type { TFunction } from 'i18next';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { useAgentStartup } from '@/stores/agent-startup-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
@@ -56,6 +58,26 @@ interface MessageStreamStatusTailProps {
   onPermissionDecision?: (requestId: string, decision: PermissionDecision) => Promise<void> | void;
 }
 
+/** What the agent's start is doing, worded for the working indicator. */
+export function startupLabel(step: WSStartupData, t: TFunction): string {
+  switch (step.phase) {
+    case 'preparing':
+      return t('thread.startup.preparing');
+    case 'tooling':
+      return t('thread.startup.tooling');
+    case 'launching':
+      return t('thread.startup.launching');
+    case 'hooks':
+      return t('thread.startup.hooks', {
+        event: step.hookEvent ?? '',
+        done: step.hooksDone ?? 0,
+        total: step.hooksTotal ?? 0,
+      });
+    case 'requesting':
+      return t('thread.startup.requesting');
+  }
+}
+
 /** When the oldest of these jobs started (ISO strings sort by time). */
 function oldestStart(jobs: readonly Job[]): string | undefined {
   return jobs.map((job) => job.startedAt).sort()[0];
@@ -91,15 +113,18 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   // Waiting on commands, the work started with the oldest of them, not with the
   // latest user message (which may be long before, or after, the command).
   const workingSince = waitsForJob ? oldestStart(waitingJobs) : turnStartedAt;
+  // Until the agent's first answer, the step its start is on (agent:startup).
+  const startup = useAgentStartup(isRunning ? copyThreadId : undefined);
+  const workingLabel = runnerOffline
+    ? t('thread.reconnectingRunner')
+    : startup
+      ? startupLabel(startup, t)
+      : t('thread.agentWorking');
 
   return (
     <>
       {showsWorking && !isExternal && (
-        <AgentWorkingIndicator
-          label={runnerOffline ? t('thread.reconnectingRunner') : t('thread.agentWorking')}
-          startedAt={workingSince}
-          compact={compact}
-        />
+        <AgentWorkingIndicator label={workingLabel} startedAt={workingSince} compact={compact} />
       )}
 
       {isRunning && isExternal && (

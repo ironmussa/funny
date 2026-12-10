@@ -906,7 +906,9 @@ export class AgentOrchestrator extends EventEmitter {
         });
         return;
       }
-      gotMessage = true;
+      // A start-progress message is not an answer from the resumed session:
+      // the stale-session detection below must still see "no message".
+      if (msg.type !== 'startup') gotMessage = true;
       this.lastActivityAt.set(threadId, Date.now());
       dlog.debug('wireResumeHandlers message', {
         threadId,

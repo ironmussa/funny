@@ -201,6 +201,11 @@ export class AgentMessageHandler {
       case 'user':
         await this.handleToolResults(threadId, msg);
         return;
+      case 'startup': {
+        const { type: _type, ...data } = msg;
+        await this.emitWS(threadId, 'agent:startup', data);
+        return;
+      }
       case 'compact_boundary':
         await this.handleCompactBoundary(threadId, msg);
         return;

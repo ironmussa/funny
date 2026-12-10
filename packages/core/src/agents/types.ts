@@ -123,6 +123,22 @@ export interface CLIAccountMessage {
   usage?: AgentPlanUsage;
 }
 
+/**
+ * Where the provider process is in its start, before its first answer: the
+ * process is starting, it runs its start hooks (SessionStart, then
+ * UserPromptSubmit), or the session is up and the model has the request.
+ * Emitted only until the first assistant message of the process.
+ */
+export interface CLIStartupMessage {
+  type: 'startup';
+  phase: 'launching' | 'hooks' | 'requesting';
+  /** With `hooks`: the hook event running (e.g. `SessionStart`). */
+  hookEvent?: string;
+  /** With `hooks`: hooks of that event finished and started so far. */
+  hooksDone?: number;
+  hooksTotal?: number;
+}
+
 /** End-of-turn per-category context window breakdown (Claude SDK `getContextUsage`). */
 export interface CLIContextBreakdownMessage {
   type: 'context_breakdown';
@@ -158,7 +174,8 @@ export type CLIMessage =
   | CLIRateLimitMessage
   | CLIAccountMessage
   | CLIContextBreakdownMessage
-  | CLIPermissionRequestMessage;
+  | CLIPermissionRequestMessage
+  | CLIStartupMessage;
 
 // ── Process Options ────────────────────────────────────────────────
 

@@ -238,6 +238,7 @@ function CleanupReportView({ report }: { report: CleanupReport }) {
         title={t('cleanup.removed', { count: report.removed.length })}
         testId="cleanup-report-removed"
         items={report.removed.map((item) => ({
+          id: item.path,
           path: item.path,
           detail: item.triggers.map((trigger) => t(`cleanup.reason.${trigger}`)).join(', '),
         }))}
@@ -246,6 +247,7 @@ function CleanupReportView({ report }: { report: CleanupReport }) {
         title={t('cleanup.kept', { count: report.kept.length })}
         testId="cleanup-report-kept"
         items={report.kept.map((item) => ({
+          id: item.path,
           path: item.path,
           detail: [t(`cleanup.keptReason.${item.reason}`), item.detail].filter(Boolean).join(': '),
         }))}
@@ -254,13 +256,16 @@ function CleanupReportView({ report }: { report: CleanupReport }) {
         title={t('cleanup.orphaned', { count: report.orphaned.length })}
         description={t('cleanup.orphanedDesc')}
         testId="cleanup-report-orphaned"
-        items={report.orphaned.map((item) => ({ path: item.path }))}
+        items={report.orphaned.map((item) => ({ id: item.path, path: item.path }))}
       />
       {report.errors.length > 0 && (
         <ReportList
           title={t('cleanup.errors', { count: report.errors.length })}
           testId="cleanup-report-errors"
-          items={report.errors.map((item) => ({ path: item.message }))}
+          items={report.errors.map((item) => ({
+            id: `${item.projectId ?? 'scratch'}:${item.message}`,
+            path: item.message,
+          }))}
         />
       )}
     </div>
@@ -275,7 +280,7 @@ function ReportList({
 }: {
   title: string;
   description?: string;
-  items: Array<{ path: string; detail?: string }>;
+  items: Array<{ id: string; path: string; detail?: string }>;
   testId: string;
 }) {
   return (
@@ -284,8 +289,8 @@ function ReportList({
       {description && <p className="text-muted-foreground text-xs">{description}</p>}
       {items.length > 0 && (
         <ul className="mt-1 space-y-0.5">
-          {items.map((item, index) => (
-            <li key={`${item.path}-${index}`} className="flex min-w-0 items-baseline gap-2 text-xs">
+          {items.map((item) => (
+            <li key={item.id} className="flex min-w-0 items-baseline gap-2 text-xs">
               <span className="truncate font-mono" title={item.path}>
                 {item.path}
               </span>

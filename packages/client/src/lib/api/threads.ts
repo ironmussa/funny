@@ -59,6 +59,11 @@ export const threadsApi = {
     trpcCall(() =>
       procedures.list.query({ projectId: projectId || undefined, includeArchived, limit, offset }),
     ),
+  /** The first page of several projects' lists, in one request. */
+  listProjectThreadLists: (
+    lists: ReadonlyArray<{ projectId: string; limit: number }>,
+    includeArchived = false,
+  ) => trpcCall(() => procedures.projectLists.query({ lists: [...lists], includeArchived })),
   /** Threads of every project (and scratch) changed in the last `withinMs`, archived included. */
   listRecentThreads: (limit: number) =>
     trpcCall(() => procedures.list.query({ sort: 'updated', includeArchived: true, limit })),

@@ -127,6 +127,56 @@ describe('Thread Routes (Integration)', () => {
     });
   });
 
+  // ── threads.projectLists ──────────────────────────────
+
+  describe('threads.projectLists', () => {
+    test("answers each project's first page in one call, with its own limit", async () => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+      seedProject(t.db, { id: 'p2', userId: 'user-1', path: '/b' });
+      for (const n of [1, 2, 3]) {
+        seedThread(t.db, { id: `a${n}`, projectId: 'p1', userId: 'user-1' });
+      }
+      seedThread(t.db, { id: 'b1', projectId: 'p2', userId: 'user-1' });
+
+      const res = await threads('user-1').query('projectLists', {
+        lists: [
+          { projectId: 'p1', limit: 2 },
+          { projectId: 'p2', limit: 50 },
+        ],
+      });
+      expect(res.status).toBe(200);
+      const { lists } = await res.json();
+      expect(lists.map((l: { projectId: string }) => l.projectId)).toEqual(['p1', 'p2']);
+      expect(lists[0].threads).toHaveLength(2);
+      expect(lists[0]).toMatchObject({ total: 3, hasMore: true });
+      expect(lists[1].threads.map((th: { id: string }) => th.id)).toEqual(['b1']);
+      expect(lists[1].hasMore).toBe(false);
+    });
+
+    test('applies the same visibility as threads.list to every project', async () => {
+      seedProject(t.db, { id: 'p1', userId: 'user-1', path: '/a' });
+      seedProject(t.db, { id: 'p-other', userId: 'user-2', path: '/c' });
+      seedThread(t.db, { id: 'mine', projectId: 'p1', userId: 'user-1' });
+      seedThread(t.db, { id: 'theirs', projectId: 'p1', userId: 'user-2' });
+      seedThread(t.db, { id: 'foreign', projectId: 'p-other', userId: 'user-2' });
+
+      const res = await threads('user-1').query('projectLists', {
+        lists: [
+          { projectId: 'p1', limit: 50 },
+          { projectId: 'p-other', limit: 50 },
+        ],
+      });
+      const { lists } = await res.json();
+      expect(lists[0].threads.map((th: { id: string }) => th.id)).toEqual(['mine']);
+      expect(lists[1]).toMatchObject({ threads: [], total: 0 });
+    });
+
+    test('refuses an empty request', async () => {
+      const res = await threads('user-1').query('projectLists', { lists: [] });
+      expect(res.status).toBe(400);
+    });
+  });
+
   // ── threads.get ──────────────────────────────
 
   describe('threads.get', () => {

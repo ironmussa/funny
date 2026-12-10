@@ -94,6 +94,22 @@ const listQuery = z.object({
   sort: z.enum(['list', 'updated']).optional(),
 });
 
+/** Most project lists one `projectLists` call reads. */
+export const PROJECT_LISTS_MAX = 100;
+
+/**
+ * The first page of several projects' lists in one call (each with its own
+ * `limit`), for a view that shows many projects at once: one request and one
+ * render instead of one per project.
+ */
+const projectListsQuery = z.object({
+  lists: z
+    .array(z.object({ projectId: z.string().min(1), limit: clampedInt(50, 1, 200) }))
+    .min(1)
+    .max(PROJECT_LISTS_MAX),
+  includeArchived: queryFlag,
+});
+
 const scratchQuery = z.object({
   limit: clampedInt(50, 1, 200),
   offset: clampedInt(0, 0, Number.MAX_SAFE_INTEGER),
@@ -239,6 +255,7 @@ export interface ArchivedThreadsResponse {
  */
 export const threadQueries = {
   list: listQuery,
+  projectLists: projectListsQuery,
   scratch: scratchQuery,
   archived: archivedQuery,
   get: detailQuery,

@@ -47,6 +47,14 @@ async function fetchOnce<T>(layer: DataLayer, queryKey: unknown[], run: () => Pr
   }
 }
 
+/** The query key of one project's list (shared by single and batched loads). */
+const projectListKey = (projectId: string, includeArchived: boolean) => [
+  'threads',
+  'project',
+  projectId,
+  { includeArchived },
+];
+
 /** Largest `limit` the server accepts for a project list (`contracts/threads`). */
 const PROJECT_REFRESH_MAX = 200;
 
@@ -106,13 +114,69 @@ export async function loadProjectThreads(
   // thread of the user. Scratch threads load through loadScratchThreads.
   if (!projectId) return;
   const data = getThreadsData(layer);
-  await fetchOnce(layer, ['threads', 'project', projectId, { includeArchived }], async () => {
+  await fetchOnce(layer, projectListKey(projectId, includeArchived), async () => {
     const seq = data.beginRequest();
     const limit = projectRefreshLimit(data, projectId);
     const page = await unwrapResult(api.listThreads(projectId, includeArchived, limit));
     applyProjectFirstPage(data, projectId, page, seq, limit);
     return null;
   }).catch(() => undefined);
+}
+
+/**
+ * Load the lists of several projects with one request (`threads.projectLists`)
+ * instead of one per project. Each list is still its own query under the key
+ * `loadProjectThreads` uses, so a list already loading is not asked again and
+ * a later single load of one of them shares this request while it runs.
+ */
+export async function loadProjectsThreads(
+  projectIds: readonly string[],
+  includeArchived = false,
+  layer: DataLayer = getDataLayer(),
+): Promise<void> {
+  const data = getThreadsData(layer);
+  const wanted = [...new Set(projectIds)].filter(
+    (id) =>
+      id &&
+      layer.queryClient.isFetching({
+        queryKey: projectListKey(id, includeArchived),
+        exact: true,
+      }) === 0,
+  );
+  if (wanted.length === 0) return;
+  if (wanted.length === 1) return loadProjectThreads(wanted[0], includeArchived, layer);
+
+  const seq = data.beginRequest();
+  const limits = new Map(wanted.map((id) => [id, projectRefreshLimit(data, id)]));
+  let request: Promise<Map<string, Page>> | null = null;
+  const pages = () =>
+    (request ??= unwrapResult(
+      api.listProjectThreadLists(
+        wanted.map((projectId) => ({
+          projectId,
+          limit: limits.get(projectId) ?? PROJECT_PAGE_SIZE,
+        })),
+        includeArchived,
+      ),
+    ).then((response) => new Map(response.lists.map((list) => [list.projectId, list]))));
+
+  await Promise.all(
+    wanted.map((projectId) =>
+      fetchOnce(layer, projectListKey(projectId, includeArchived), async () => {
+        const page = (await pages()).get(projectId);
+        if (page) {
+          applyProjectFirstPage(
+            data,
+            projectId,
+            page,
+            seq,
+            limits.get(projectId) ?? PROJECT_PAGE_SIZE,
+          );
+        }
+        return null;
+      }).catch(() => undefined),
+    ),
+  );
 }
 
 /** Append the next page of a project's list. Offset = rows already listed. */

@@ -46,6 +46,11 @@ export interface ThreadState {
   setupProgressByThread: Record<string, import('@/components/GitProgressModal').GitProgressStep[]>;
 
   loadThreadsForProject: (projectId: string, includeArchived?: boolean) => Promise<void>;
+  /** Several projects' lists with one request (`loadProjectsThreads`). */
+  loadThreadsForProjects: (
+    projectIds: readonly string[],
+    includeArchived?: boolean,
+  ) => Promise<void>;
   /** Load the current user's scratch threads. */
   loadScratchThreads: () => Promise<void>;
   /** Load the threads other users have shared with the current user. */

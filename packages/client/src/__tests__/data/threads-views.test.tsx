@@ -18,6 +18,7 @@ import {
   beginThreadRequest,
   clearThreadSearchResults,
   loadProjectThreads,
+  loadProjectsThreads,
   showThreadSearchResults,
 } from '@/data/threads/loaders';
 import { getThreadsData } from '@/data/threads/store';
@@ -34,6 +35,7 @@ import { deferred, installTestDataLayer, resetTestDataLayer } from '../helpers/d
 
 const mockApi = (() => ({
   listThreads: vi.fn(),
+  listProjectThreadLists: vi.fn(),
   archiveThread: vi.fn(),
   updateThreadStage: vi.fn(),
 }))();
@@ -427,5 +429,59 @@ describe('spec: scratch and project lists are disjoint', () => {
     expect(scratch.map((t) => t.id)).toEqual(['s-thread']);
     expect(Object.keys(byProject)).toEqual(['p1']);
     expect(mockApi.listThreads).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('loadProjectsThreads', () => {
+  test('loads every project list with one request', async () => {
+    mockApi.listProjectThreadLists.mockReturnValue(
+      okAsync({
+        lists: [
+          {
+            projectId: 'p1',
+            threads: [thread('a', { projectId: 'p1' })],
+            total: 1,
+            hasMore: false,
+          },
+          {
+            projectId: 'p2',
+            threads: [thread('b', { projectId: 'p2' })],
+            total: 1,
+            hasMore: false,
+          },
+        ],
+      }),
+    );
+
+    await loadProjectsThreads(['p1', 'p2', 'p1', '']);
+
+    expect(mockApi.listProjectThreadLists).toHaveBeenCalledTimes(1);
+    expect(mockApi.listProjectThreadLists.mock.calls[0][0]).toEqual([
+      { projectId: 'p1', limit: 50 },
+      { projectId: 'p2', limit: 50 },
+    ]);
+    expect(mockApi.listThreads).not.toHaveBeenCalled();
+    const p1 = renderHook(() => useThreadsForProject('p1'));
+    const p2 = renderHook(() => useThreadsForProject('p2'));
+    expect(p1.result.current.map((t) => t.id)).toEqual(['a']);
+    expect(p2.result.current.map((t) => t.id)).toEqual(['b']);
+  });
+
+  test('a list already loading is not asked again, and one project uses the single list', async () => {
+    const slow = deferred<{ threads: Thread[]; total: number; hasMore: boolean }>();
+    mockApi.listThreads.mockReturnValue(ResultAsync.fromSafePromise(slow.promise));
+    const inFlight = loadProjectThreads('p1');
+
+    mockApi.listThreads.mockClear();
+    mockApi.listThreads.mockReturnValue(okAsync({ threads: [], total: 0, hasMore: false }));
+    await loadProjectsThreads(['p1', 'p2']);
+
+    // p1 was loading: only p2 is left, so the single-list request is used.
+    expect(mockApi.listProjectThreadLists).not.toHaveBeenCalled();
+    expect(mockApi.listThreads).toHaveBeenCalledTimes(1);
+    expect(mockApi.listThreads.mock.calls[0][0]).toBe('p2');
+
+    slow.resolve({ threads: [], total: 0, hasMore: false });
+    await inFlight;
   });
 });

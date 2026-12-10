@@ -128,7 +128,7 @@ function useActivityThreadsLoaded(projects: readonly Project[], scope: readonly 
 
   useEffect(() => {
     if (!unloaded) return;
-    const { loadThreadsForProject } = useThreadStore.getState();
-    for (const projectId of unloaded.split(',')) void loadThreadsForProject(projectId);
+    // One request for every project's list, not one each.
+    void useThreadStore.getState().loadThreadsForProjects(unloaded.split(','));
   }, [unloaded]);
 }

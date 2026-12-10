@@ -23,6 +23,16 @@ export const threadsRouter = router({
         ),
       ),
     ),
+  projectLists: protectedProcedure
+    .input(threadQueries.projectLists)
+    .query(async ({ ctx, input }) =>
+      unwrap(
+        await ctx.ports.threads.projectLists(
+          { userId: ctx.userId, organizationId: ctx.organizationId },
+          input,
+        ),
+      ),
+    ),
   scratch: protectedProcedure
     .input(listInput(threadQueries.scratch))
     .query(async ({ ctx, input }) => unwrap(await ctx.ports.threads.scratch(ctx.userId, input))),

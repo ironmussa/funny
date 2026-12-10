@@ -145,6 +145,46 @@ function runInBackground(task: () => Promise<void>): void {
   );
 }
 
+/**
+ * `threads.projectLists`: one request for many sidebar lists. The per-project
+ * `list` calls queued behind each other on the browser's six connections and
+ * each one re-rendered the sidebar. Same repository query and visibility as
+ * `list`, per project.
+ */
+const listProjectThreadLists: ThreadsPort['projectLists'] = async (
+  { userId, organizationId },
+  { lists, includeArchived },
+) => {
+  const span = startSpan('GET /api/threads/project-lists', {
+    attributes: { 'thread.project_count': lists.length },
+  });
+  try {
+    const pages = [];
+    for (const { projectId, limit } of lists) {
+      const { threads, total } = await threadRepo.listThreads({
+        projectId,
+        userId,
+        includeArchived,
+        organizationId,
+        isScratch: scratchFilter(false, projectId),
+        limit,
+        offset: 0,
+      });
+      pages.push({
+        projectId,
+        threads: threads.map(toThread),
+        total,
+        hasMore: threads.length < total,
+      });
+    }
+    span.end('ok');
+    return ok({ lists: pages });
+  } catch (e) {
+    span.end('error', errorMessage(e));
+    throw e;
+  }
+};
+
 export function createThreadsPort(
   browserEvents: BrowserEventSink | undefined,
   options: ThreadsPortOptions = {},
@@ -192,6 +232,8 @@ export function createThreadsPort(
         throw e;
       }
     },
+
+    projectLists: listProjectThreadLists,
 
     async scratch(userId, { limit, offset }) {
       const { threads, total } = await threadRepo.listThreads({

@@ -21,6 +21,7 @@ import type {
   Pipeline,
   PaginatedMessages,
   PaginatedThreadsResponse,
+  ProjectThreadListsResponse,
   PermissionMode,
   PipelineRun,
   Project,
@@ -193,6 +194,11 @@ export interface ApiCaller {
  */
 export interface ThreadsPort {
   list(caller: ApiCaller, query: ThreadQuery<'list'>): PortResult<PaginatedThreadsResponse>;
+  /** The first page of each project's list, by the same rules as `list`. */
+  projectLists(
+    caller: ApiCaller,
+    query: ThreadQuery<'projectLists'>,
+  ): PortResult<ProjectThreadListsResponse>;
   scratch(userId: string, query: ThreadQuery<'scratch'>): PortResult<PaginatedThreadsResponse>;
   archived(userId: string, query: ThreadQuery<'archived'>): PortResult<ArchivedThreadsResponse>;
   /** Authorizes `view` itself, on the row it reads (hot path: one query). */

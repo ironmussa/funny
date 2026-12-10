@@ -36,6 +36,7 @@ import {
   adoptThreadDetail,
   loadMoreProjectThreads,
   loadProjectThreads,
+  loadProjectsThreads,
   loadScratchThreads as loadScratchThreadRows,
   loadSharedThreads as loadSharedThreadRows,
 } from '@/data/threads/loaders';
@@ -104,6 +105,8 @@ export const useThreadStore = create<ThreadState>((set, get) => ({
   loadSharedThreads: () => loadSharedThreadRows(),
   loadThreadsForProject: (projectId: string, includeArchived: boolean = false) =>
     loadProjectThreads(projectId, includeArchived),
+  loadThreadsForProjects: (projectIds: readonly string[], includeArchived: boolean = false) =>
+    loadProjectsThreads(projectIds, includeArchived),
   loadMoreThreads: (projectId: string, includeArchived: boolean = false) =>
     loadMoreProjectThreads(projectId, includeArchived),
 

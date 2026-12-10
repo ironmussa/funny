@@ -59,7 +59,7 @@ and Git; `.gitignore` already excludes `.env.*` except `.env.example`.
 ## Verification
 
 - Always run `bun run lint` and `bun run typecheck` before considering code changes complete.
-- The git hooks (`lefthook.yml`) run for every agent and every human: pre-commit formats with `bun fmt`, then runs secretlint, `bun lint` (through `scripts/bun-lint.ts`, reading `oxlint.config.ts` with the vendored anti-slop rules and `@shadcn/lint`; it needs Bun canary, `bun upgrade --canary`), React Doctor on the changed client lines, and the typecheck baseline diff; pre-push runs the affected test suites and the fallow audit. Do not skip them with `--no-verify`; fix what they report.
+- The git hooks (`lefthook.yml`) run for every agent and every human: pre-commit formats with `bun fmt`, then runs secretlint, `bun lint` (through `scripts/bun-lint.ts`, reading `oxlint.config.ts` with the vendored anti-slop rules and `@shadcn/lint`; it needs Bun canary, `bun upgrade --canary`), React Doctor on the changed client lines, the typecheck baseline diff and the fallow audit of the staged diff; pre-push runs the fallow audit of the pushed commits first and then the affected test suites, stopping at the first failure (`piped`). Do not skip them with `--no-verify`; fix what they report.
 - Format with `bun fmt` (`bun run format`, or `bun fmt <files>`), never prettier: there is no prettier config, so it silently rewrites files to its own defaults. `bun fmt` reads `.oxfmtrc.json`. The pre-commit hook (`lefthook.yml`) re-formats staged files with it.
 - Add or update a test when a change affects behavior, fixes a bug, or introduces enough risk that automated coverage is warranted.
 
@@ -76,7 +76,7 @@ Consult it when searching for context about how this codebase works.
 
 ## Fallow checks
 
-Use fallow for code-quality, cleanup, and setup tasks in this repository. Fallow checks the pushed code in the git `pre-push` hook (`.lefthook/pre-push/fallow-audit.sh`, run by lefthook), so every agent and every human push gets the same gate, whatever the harness or model. The push fails when the verdict is `fail`; fix the reported findings before you try again. A runtime error of fallow itself does not block. To check before committing, run `bunx fallow audit` yourself.
+Use fallow for code-quality, cleanup, and setup tasks in this repository. Fallow checks the code in the git hooks (`scripts/git-hooks/fallow-audit.sh`, run by lefthook): the staged diff on `pre-commit`, and the pushed commits on `pre-push` before the tests, so every agent and every human gets the same gate, whatever the harness or model. The commit or push fails when the verdict is `fail`; fix the reported findings before you try again. A runtime error of fallow itself does not block a hook. CI runs the same audit on every pull request (`ci.yml`, job `fallow`), where it cannot be skipped.
 
 Audit defaults to `gate=new-only`: only findings introduced by the current changeset affect the verdict. Inherited findings on touched files are reported under `attribution` and annotated with `introduced: false`, but do not block the commit. Set `[audit] gate = "all"` in `fallow.toml` to gate every finding in changed files.
 

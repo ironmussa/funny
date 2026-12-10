@@ -51,6 +51,43 @@ jobs:
       - name: Format check (bun fmt)
         run: bun run format:check
 
+  # The fallow audit the git hooks run (scripts/git-hooks/fallow-audit.sh), as the
+  # guarantee: the hooks can be skipped (--no-verify, LEFTHOOK=0) or find fallow
+  # missing, and then only this job sees the change. Fails only on findings the
+  # change introduces (gate=new-only); here a runtime error of fallow fails too.
+  fallow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The audit diffs against the base commit, so it needs the history.
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          bun-version: 1.4.4
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # A pull request is audited against its base, a push to master against the
+      # commit it replaced.
+      - name: Fallow audit (new findings only)
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: ./node_modules/.bin/fallow audit --quiet --explain --base "$BASE_SHA"
+
   # Split by package so the suites run in parallel instead of one after another.
   # Each shard installs its own dependencies (cached) and only the system
   # libraries and native builds it needs.

@@ -46,6 +46,13 @@ pre-commit:
           - name: conflict-markers
             run: sh scripts/git-hooks/conflict-markers.sh {staged_files}
 
+          # fallow audit of the staged diff: fails only on findings it adds, so
+          # they are fixed in the commit that introduces them, not at push time.
+          # ~10 s warm (more on a cold cache), in parallel with the typecheck.
+          - name: fallow-audit
+            glob: '**/*.{ts,tsx,js,jsx,mjs,cjs,json}'
+            run: sh scripts/git-hooks/fallow-audit.sh --staged
+
           # console.log / debugger outside tests, CLI tools, build scripts and loggers.
           - name: debug-statements
             glob: '**/*.{ts,tsx}'
@@ -85,7 +92,19 @@ pre-push:
   # Print each job's output as it runs (the jobs run one after another), so a
   # suite's result shows when it ends, not when the whole hook does.
   follow: true
+  # Stop at the first failing job: the fast fallow audit runs first, so a finding
+  # it reports (whose fix changes the code) does not cost a full test run first.
+  piped: true
   jobs:
+    # fallow audit of the pushed commits (.lefthook/pre-push/fallow-audit.sh, the
+    # logic in scripts/git-hooks/fallow-audit.sh): fails only on findings those
+    # commits introduce. Pre-commit already audits each commit; this catches
+    # commits made with the hook skipped. Seconds, so before the tests.
+    - name: fallow-audit
+      script: fallow-audit.sh
+      runner: sh
+      use_stdin: true
+
     # Runs only the test suites the pushed commits can affect; CI runs every
     # suite and builds Storybook. Git passes the pushed refs on stdin.
     # FUNNY_PREPUSH_ALL=1 runs every suite.
@@ -94,14 +113,6 @@ pre-push:
     # is being pushed.
     - name: affected-tests
       script: affected-tests.sh
-      runner: sh
-      use_stdin: true
-
-    # fallow audit of the pushed commits (.lefthook/pre-push/fallow-audit.sh):
-    # fails only on findings those commits introduce. Runs in the git hook so
-    # every agent and every human push gets it.
-    - name: fallow-audit
-      script: fallow-audit.sh
       runner: sh
       use_stdin: true
 

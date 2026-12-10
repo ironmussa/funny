@@ -9,6 +9,7 @@ import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
 import { api } from '@/lib/api';
 import { isGridRoute } from '@/lib/grid-route';
 import { scopedViewPath } from '@/lib/project-scope';
+import { stageConfig } from '@/lib/thread-utils';
 import * as variant from '@/lib/thread-variant';
 import { toastError } from '@/lib/toast-error';
 import { buildPath } from '@/lib/url';
@@ -177,10 +178,17 @@ export function useMoreActionsMenu() {
 
   const handleStageChange = useCallback(
     (stage: NonNullable<typeof threadStage>) => {
-      if (!threadId || !threadProjectId) return;
+      if (!threadId || !threadProjectId || !threadStage || stage === threadStage) return;
       updateThreadStage(threadId, threadProjectId, stage);
+      toast.success(
+        t('toast.threadMoved', {
+          title: threadTitle ?? '',
+          from: t(stageConfig[threadStage].labelKey),
+          to: t(stageConfig[stage].labelKey),
+        }),
+      );
     },
-    [threadId, threadProjectId, updateThreadStage],
+    [threadId, threadProjectId, threadStage, threadTitle, updateThreadStage, t],
   );
 
   return {

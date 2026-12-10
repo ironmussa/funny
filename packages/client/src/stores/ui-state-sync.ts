@@ -296,7 +296,7 @@ export async function finishUiStateSync(): Promise<void> {
 }
 
 /** Stop uploading: what the browser clears next stays on the server. */
-export function stopUiStateSync(): void {
+function stopUiStateSync(): void {
   stopped = true;
   confirmed = null;
   if (timer !== null) clearInterval(timer);

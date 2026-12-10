@@ -250,6 +250,7 @@ describe('split shared entry points keep their exports', () => {
       'toolCalls',
       'user',
       'userProfiles',
+      'userUiState',
       'verification',
       'watchers',
       'workflowConcurrencyLeases',

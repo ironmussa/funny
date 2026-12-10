@@ -1,3 +1,4 @@
+// fallow-ignore-file unused-file -- loaded by index.html from Vite's public dir, outside the module graph.
 // Asks for the interface state that follows the user between browsers (grid,
 // sidebar, appearance, panel sizes) while the page is still parsing, so the
 // answer is usually there before the app's modules have loaded.

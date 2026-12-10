@@ -205,45 +205,12 @@ function listClaudeMcpServers(
         }
 
         // Read config files to find disabled servers and annotate sources
-        const { mcpJson, disabledProjectNames, disabledUserNames, userServers } =
-          await readMcpConfigFiles(projectPath, options);
+        const files = await readMcpConfigFiles(projectPath, options);
         const activeNames = new Set(activeServers.map((s) => s.name));
-
-        // Annotate active servers with source, disabled state, and config fields
-        // (headers/env are not included in CLI text output, so merge from config)
-        for (const server of activeServers) {
-          server.provider = 'claude';
-          if (isExternallyManagedMcpServer(server.name)) {
-            server.toggleable = false;
-          }
-          if (server.name in mcpJson) {
-            server.source = 'project';
-            if (disabledProjectNames.has(server.name)) server.disabled = true;
-            const cfg = mcpJson[server.name];
-            if (cfg.headers) server.headers = cfg.headers;
-            if (cfg.env) server.env = cfg.env;
-          } else if (server.name in userServers) {
-            server.source = 'user';
-            if (disabledUserNames.has(server.name)) server.disabled = true;
-            const cfg = userServers[server.name];
-            if (cfg.headers) server.headers = cfg.headers;
-            if (cfg.env) server.env = cfg.env;
-          }
-        }
-
-        // Add disabled .mcp.json servers not in CLI output
-        for (const name of disabledProjectNames) {
-          if (activeNames.has(name)) continue;
-          const cfg = mcpJson[name];
-          if (cfg) activeServers.push(configuredServer(name, cfg, 'project', true));
-        }
-
-        // Add disabled user-scoped servers not in CLI output
-        for (const name of disabledUserNames) {
-          if (activeNames.has(name)) continue;
-          const cfg = userServers[name];
-          if (cfg) activeServers.push(configuredServer(name, cfg, 'user', true));
-        }
+        for (const server of activeServers) annotateActiveServer(server, files);
+        // Add disabled .mcp.json and user-scoped servers not in CLI output
+        appendDisabledServers(activeServers, activeNames, files, 'project');
+        appendDisabledServers(activeServers, activeNames, files, 'user');
 
         return activeServers;
       } catch (e) {
@@ -253,6 +220,53 @@ function listClaudeMcpServers(
     })(),
     (error) => internal(String(error)),
   );
+}
+
+type McpConfigFiles = Awaited<ReturnType<typeof readMcpConfigFiles>>;
+
+/**
+ * Annotates a server the CLI lists with its source, disabled state and config
+ * fields (headers/env are not in the CLI text output, so they come from config).
+ */
+function annotateActiveServer(server: McpServer, files: McpConfigFiles): void {
+  server.provider = 'claude';
+  if (isExternallyManagedMcpServer(server.name)) server.toggleable = false;
+  if (server.name in files.mcpJson) applyConfiguredFields(server, files, 'project');
+  else if (server.name in files.userServers) applyConfiguredFields(server, files, 'user');
+}
+
+/** One scope's configured servers and the names disabled in it. */
+function scopeConfig(files: McpConfigFiles, source: 'user' | 'project') {
+  if (source === 'project') return { configs: files.mcpJson, disabled: files.disabledProjectNames };
+  return { configs: files.userServers, disabled: files.disabledUserNames };
+}
+
+function applyConfiguredFields(
+  server: McpServer,
+  files: McpConfigFiles,
+  source: 'user' | 'project',
+): void {
+  const { configs, disabled } = scopeConfig(files, source);
+  const cfg = configs[server.name];
+  server.source = source;
+  if (disabled.has(server.name)) server.disabled = true;
+  if (cfg.headers) server.headers = cfg.headers;
+  if (cfg.env) server.env = cfg.env;
+}
+
+/** Adds the disabled servers of one scope that the CLI output does not list. */
+function appendDisabledServers(
+  servers: McpServer[],
+  activeNames: Set<string>,
+  files: McpConfigFiles,
+  source: 'user' | 'project',
+): void {
+  const { configs, disabled } = scopeConfig(files, source);
+  for (const name of disabled) {
+    if (activeNames.has(name)) continue;
+    const cfg = configs[name];
+    if (cfg) servers.push(configuredServer(name, cfg, source, true));
+  }
 }
 
 /** A server as written in `~/.claude.json` or `.mcp.json`. */

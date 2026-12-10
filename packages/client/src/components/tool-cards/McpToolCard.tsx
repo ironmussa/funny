@@ -63,15 +63,13 @@ function resultTextOf(result: McpResult | null, output: string | undefined): str
   );
 }
 
-/**
- * Card for MCP tool calls (`mcp__<server>__<tool>`): the server and tool in
- * the header with the call's title, code inputs highlighted, and the MCP
- * result envelope rendered as its content (markdown, images, resources)
- * rather than raw JSON — the raw output stays one click away.
- */
-export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Props) {
-  const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+/** What the card shows, derived from the call: its summary, inputs, result and preview. */
+function useMcpCardData(
+  mcp: McpToolName,
+  parsed: JsonObject,
+  output: string | undefined,
+  expanded: boolean,
+) {
   const summary = useMemo(() => getMcpSummary(parsed, mcp), [parsed, mcp]);
   const codeInput = useMemo(() => getCodeInput(parsed, mcp.tool), [parsed, mcp.tool]);
   const result = useMemo(() => parseMcpResult(output), [output]);
@@ -84,10 +82,23 @@ export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Pro
     return result ? mcpResultPreview(result) : plainOutputPreview(output);
   }, [expanded, output, result]);
   const resultText = useMemo(() => resultTextOf(result, output), [result, output]);
-
   const isError = result?.isError ?? false;
-  const label = mcpToolTitle(mcp, t);
   const childThreadId = isError ? null : spawnedThreadId(mcp, resultText);
+  return { summary, codeInput, result, otherInputs, preview, resultText, isError, childThreadId };
+}
+
+/**
+ * Card for MCP tool calls (`mcp__<server>__<tool>`): the server and tool in
+ * the header with the call's title, code inputs highlighted, and the MCP
+ * result envelope rendered as its content (markdown, images, resources)
+ * rather than raw JSON — the raw output stays one click away.
+ */
+export function McpToolCard({ mcp, parsed, output, hideLabel, displayTime }: Props) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const { summary, codeInput, result, otherInputs, preview, resultText, isError, childThreadId } =
+    useMcpCardData(mcp, parsed, output, expanded);
+  const label = mcpToolTitle(mcp, t);
 
   return (
     <div

@@ -19,6 +19,7 @@ import { ResultAsync } from 'neverthrow';
 import { log } from '../lib/logger.js';
 import { getClaudeBinaryPath } from '../utils/claude-binary.js';
 import { claudeConfigJsonPath, claudeProfileEnv } from '../utils/claude-profile-paths.js';
+import { runClaudeMcpList } from './claude-mcp-list.js';
 
 function getCodexBinaryPath(): string {
   return process.env.CODEX_BINARY_PATH || process.env.CODEX_BIN || 'codex';
@@ -193,15 +194,10 @@ function listClaudeMcpServers(
   return ResultAsync.fromPromise(
     (async () => {
       try {
-        // Get active servers from CLI
-        const result = await execute(binary, ['mcp', 'list'], {
-          cwd: projectPath,
-          env: claudeProfileEnv(options.claudeConfigDir),
-          reject: false,
-          timeout: 15_000,
-        });
-
-        const output = result.stdout.trim();
+        // Get active servers from CLI; without it, the config files still say
+        // which servers exist (plugin and claude.ai servers are then missing).
+        const output = await runClaudeMcpList(binary, projectPath, options.claudeConfigDir);
+        if (output === null) return await readConfiguredClaudeServers(projectPath, options);
         let activeServers: McpServer[] = [];
 
         if (output && !output.includes('No MCP servers configured')) {
@@ -298,23 +294,27 @@ export function listConfiguredClaudeMcpServers(
   projectPath: string,
   options: ClaudeProfileOptions = {},
 ): ResultAsync<McpServer[], DomainError> {
-  return ResultAsync.fromPromise(
-    (async () => {
-      const { mcpJson, disabledProjectNames, disabledUserNames, userServers } =
-        await readMcpConfigFiles(projectPath, options);
-
-      const servers = new Map<string, McpServer>();
-      for (const [name, cfg] of Object.entries(userServers)) {
-        servers.set(name, configuredServer(name, cfg, 'user', disabledUserNames.has(name)));
-      }
-      // `.mcp.json` wins on a name clash, as in `listMcpServers`.
-      for (const [name, cfg] of Object.entries(mcpJson)) {
-        servers.set(name, configuredServer(name, cfg, 'project', disabledProjectNames.has(name)));
-      }
-      return [...servers.values()];
-    })(),
-    (error) => internal(String(error)),
+  return ResultAsync.fromPromise(readConfiguredClaudeServers(projectPath, options), (error) =>
+    internal(String(error)),
   );
+}
+
+async function readConfiguredClaudeServers(
+  projectPath: string,
+  options: ClaudeProfileOptions,
+): Promise<McpServer[]> {
+  const { mcpJson, disabledProjectNames, disabledUserNames, userServers } =
+    await readMcpConfigFiles(projectPath, options);
+
+  const servers = new Map<string, McpServer>();
+  for (const [name, cfg] of Object.entries(userServers)) {
+    servers.set(name, configuredServer(name, cfg, 'user', disabledUserNames.has(name)));
+  }
+  // `.mcp.json` wins on a name clash, as in `listMcpServers`.
+  for (const [name, cfg] of Object.entries(mcpJson)) {
+    servers.set(name, configuredServer(name, cfg, 'project', disabledProjectNames.has(name)));
+  }
+  return [...servers.values()];
 }
 
 function listCodexMcpServers(projectPath: string): ResultAsync<McpServer[], DomainError> {

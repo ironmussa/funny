@@ -33,6 +33,7 @@ mock.module('../../utils/claude-binary.js', () => ({
 }));
 
 import { loadProjectMcpServers } from '../../services/agent-startup/load-mcp-servers.js';
+import { resetMcpListBackoffForTests } from '../../services/claude-mcp-list.js';
 import {
   listMcpServers,
   parseCodexMcpGetOutput,
@@ -83,7 +84,38 @@ describe('MCP list + toggle integration', () => {
     fsMocks.readFile.mockReset();
     fsMocks.writeFile.mockReset();
     executeMock.mockReset();
+    resetMcpListBackoffForTests();
     stubCliList('No MCP servers configured');
+  });
+
+  test('a timed-out `claude mcp list` lists the configured servers instead of none', async () => {
+    useClaudeConfigStore({
+      mcpServers: { neon: { type: 'http', url: 'https://mcp.neon.tech/mcp' } },
+      projects: { [PROJECT_KEY]: {} },
+    });
+    executeMock.mockRejectedValue(new Error('Command timed out after 15000ms: claude mcp list'));
+
+    const result = await listMcpServers(PROJECT);
+
+    expect(result._unsafeUnwrap()).toEqual([
+      {
+        name: 'neon',
+        provider: 'claude',
+        type: 'http',
+        source: 'user',
+        url: 'https://mcp.neon.tech/mcp',
+      },
+    ]);
+  });
+
+  test('after `claude mcp list` fails, the next list does not run it again', async () => {
+    useClaudeConfigStore({ projects: { [PROJECT_KEY]: {} } });
+    executeMock.mockResolvedValue({ stdout: '', stderr: 'boom', exitCode: 1 });
+
+    await listMcpServers(PROJECT);
+    await listMcpServers(PROJECT);
+
+    expect(executeMock).toHaveBeenCalledTimes(1);
   });
 
   test('listMcpServers surfaces user servers disabled only at root disabledMcpServers', async () => {

@@ -30,6 +30,11 @@ import {
 } from './agent-message-handler/changed-files-summary.js';
 import type { HandlerProject, MessageHandlerContext } from './agent-message-handler/context.js';
 import {
+  endHeldTurn,
+  heldByCommand,
+  queuedFollowUpIsNext,
+} from './agent-message-handler/held-turn.js';
+import {
   decodeUnicodeEscapes,
   knownStage,
   normalizeToolResultContent,
@@ -468,6 +473,13 @@ export class AgentMessageHandler {
     // explicit stops and permission waits as well.
     if (this.state.resultReceived.has(threadId) && !cliMap.has(cliMsgId)) {
       const thread = await this.threadManager.getThread(threadId);
+      // A held turn left the thread `running` (`endHeldTurn`): the new turn
+      // only needs its result to count again.
+      if (thread?.status === 'running') {
+        this.state.resultReceived.delete(threadId);
+        this.state.completedEmitted.delete(threadId);
+        return;
+      }
       if (thread?.status === 'completed' || thread?.status === 'failed') {
         const { status } = transitionStatus(threadId, { type: 'START' }, thread.status);
         await this.threadManager.updateThread(threadId, { status, completedAt: null });
@@ -917,10 +929,17 @@ export class AgentMessageHandler {
     this.state.pendingUserInput.delete(threadId);
     this.state.providerErrorPending.delete(threadId);
 
+    // A command of the thread still runs: the turn is over, the run is not.
+    if (finalStatus === 'completed' && (await heldByCommand(threadId))) {
+      await endHeldTurn(this.ctx, threadId, msg, preThread);
+      this.emitGitStatus(threadId).catch(() => {});
+      return;
+    }
+
     // Read before `agent:completed` below: its queue handler dequeues the
     // next follow-up, after which the queue no longer shows it.
     const continuesAutomatically =
-      finalStatus === 'completed' && (await this.continuesAutomatically(threadId));
+      finalStatus === 'completed' && (await queuedFollowUpIsNext(threadId));
 
     await this.threadManager.updateThread(threadId, {
       status: finalStatus,
@@ -1008,31 +1027,6 @@ export class AgentMessageHandler {
 
     // Emit git status for worktree threads (async, non-blocking)
     this.emitGitStatus(threadId).catch(() => {});
-  }
-
-  /**
-   * Whether funny starts the agent again on its own once this turn ends: a
-   * queued follow-up (drained on `agent:completed`) or a background job still
-   * running (`funny_run_checks` / `funny_run_command` with `background: true`, whose
-   * end wakes the agent, `agent-job-manager.ts`). Then the turn that just
-   * ended is not the end of the run. A failed lookup answers false: the result
-   * is then announced as before.
-   */
-  private async continuesAutomatically(threadId: string): Promise<boolean> {
-    try {
-      const services = getServices();
-      if ((await services.messageQueue.queueCount(threadId)) > 0) return true;
-      const running = await services.jobs.listRunningJobs();
-      // A service (an emulator, a dev server) runs until stopped: not a continuation.
-      return running.some((job) => job.threadId === threadId && job.kind !== 'service');
-    } catch (err) {
-      log.warn('Automatic continuation lookup failed', {
-        namespace: 'agent-message',
-        threadId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return false;
-    }
   }
 
   // ── Changed-files session summary ──────────────────────────────

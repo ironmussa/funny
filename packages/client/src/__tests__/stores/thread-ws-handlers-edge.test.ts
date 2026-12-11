@@ -386,6 +386,41 @@ describe('thread-ws-handlers — error, context, and refresh edge cases', () => 
     expect(state.threadsById['scratch-x'].status).toBe('completed');
   });
 
+  test('handleWSResult ends a turn a command holds without ending the run', () => {
+    vi.useFakeTimers();
+    const loadThreads = vi.fn();
+    const thread = buildThreadWithMessages({
+      id: THREAD_ID,
+      projectId: 'p1',
+      title: 'Watching CI',
+      status: 'running',
+      cost: 0,
+    });
+    const state = makeState({
+      threadsById: { [THREAD_ID]: thread },
+      threadDataById: { [THREAD_ID]: thread },
+      activeThread: thread,
+      loadThreadsForProject: loadThreads,
+    });
+    const { get, set } = makeGetSet(state);
+    mocked(toast.success).mockClear();
+    mockMarkRead.mockClear();
+
+    // What the runner sends when the turn ended while its command still runs.
+    handleWSResult(get, set, THREAD_ID, { status: 'running', held: true, cost: 0.04 });
+    vi.advanceTimersByTime(2000);
+
+    expect(state.threadsById[THREAD_ID].status).toBe('running');
+    expect(state.threadsById[THREAD_ID].cost).toBe(0.04);
+    expect(state.threadDataById[THREAD_ID].status).toBe('running');
+    expect(state.threadDataById[THREAD_ID].cost).toBe(0.04);
+    expect(state.threadDataById[THREAD_ID].resultInfo).toBeUndefined();
+    expect(mocked(toast.success)).not.toHaveBeenCalled();
+    expect(mockMarkRead).not.toHaveBeenCalled();
+    expect(loadThreads).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   test('handleWSResult shows completion toast with truncated title for project threads', () => {
     const longTitle = 'This is a very long thread title that should truncate';
     const thread = buildThreadWithMessages({

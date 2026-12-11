@@ -257,3 +257,95 @@ describe('AgentEventRouter — changed-files summary on runs that end without a 
     }
   });
 });
+
+describe('AgentEventRouter: a thread a command held (thread-running-while-command-holds)', () => {
+  function makeHeldRouter(status: string) {
+    const orchestrator = createOrchestrator();
+    const state = new AgentStateTracker();
+    const messageHandler = createMessageHandler(state);
+    const persistChangedFilesSummary = vi
+      .spyOn(messageHandler, 'persistChangedFilesSummary')
+      .mockResolvedValue(undefined);
+    const updateThread = vi.fn(async (_id: string, _updates: Record<string, unknown>) => undefined);
+    const threadManager = createThreadManagerFake({
+      getThread: vi.fn(async () =>
+        buildThreadRecord({
+          id: 't-1',
+          projectId: 'p-1',
+          userId: 'u-1',
+          status,
+          stage: 'in_progress',
+          cost: 0,
+        }),
+      ),
+      updateThread,
+      getThreadWithMessages: vi.fn(async () => null),
+    });
+    const wsBroker = createWsBrokerFake();
+    const router = new AgentEventRouter(
+      orchestrator,
+      state,
+      messageHandler,
+      threadManager,
+      wsBroker,
+    );
+    const completed: AgentCompletedEvent[] = [];
+    const onCompleted = (event: AgentCompletedEvent) => completed.push(event);
+    threadEventBus.on('agent:completed', onCompleted);
+    return {
+      router,
+      orchestrator,
+      wsBroker,
+      persistChangedFilesSummary,
+      completed,
+      written: () => Object.assign({}, ...updateThread.mock.calls.map(([, updates]) => updates)),
+      destroy: () => {
+        threadEventBus.off('agent:completed', onCompleted);
+        router.destroy();
+      },
+    };
+  }
+
+  test('ends as completed, with the effects of a finished run, once', async () => {
+    const held = makeHeldRouter('running');
+    try {
+      expect(await held.router.completeHeldRun('t-1')).toBe(true);
+
+      expect(held.written()).toMatchObject({ status: 'completed', stage: 'review' });
+      expect(held.written().completedAt).toEqual(expect.any(String));
+      expect(held.persistChangedFilesSummary).toHaveBeenCalledWith('t-1');
+      expect(held.completed.map((event) => event.status)).toEqual(['completed']);
+      // Told as a status change, never as a result: nothing announces "finished".
+      const types = held.wsBroker.emitToUser.mock.calls.map(([, event]) => event.type);
+      expect(types).toContain('agent:status');
+      expect(types).not.toContain('agent:result');
+    } finally {
+      held.destroy();
+    }
+  });
+
+  test('leaves a thread that is not running as it is', async () => {
+    const held = makeHeldRouter('stopped');
+    try {
+      expect(await held.router.completeHeldRun('t-1')).toBe(false);
+
+      expect(held.written()).toEqual({});
+      expect(held.completed).toEqual([]);
+    } finally {
+      held.destroy();
+    }
+  });
+
+  test('Stop with no agent process (only the command runs) ends it as stopped', async () => {
+    const held = makeHeldRouter('running');
+    try {
+      held.orchestrator.emit('agent:stopped', 't-1');
+
+      await waitFor(() => expect(held.completed.map((event) => event.status)).toEqual(['stopped']));
+      expect(held.written().status).toBe('stopped');
+      expect(held.written().completedAt).toEqual(expect.any(String));
+    } finally {
+      held.destroy();
+    }
+  });
+});

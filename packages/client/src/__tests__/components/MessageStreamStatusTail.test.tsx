@@ -379,6 +379,30 @@ describe('a thread whose background command is still running', () => {
     }
   });
 
+  test('stored as running by the runner, it shows the agent line and the command', () => {
+    const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
+      okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),
+    );
+    seedBackgroundActivity({ jobs: [runningJob] });
+    try {
+      render(
+        <MemoryRouter>
+          <MessageStreamStatusTail
+            {...baseProps}
+            status="running"
+            isRunning
+            copyThreadId="thread-1"
+          />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
+    } finally {
+      reads.mockRestore();
+      seedBackgroundActivity({});
+    }
+  });
+
   test('counts the time from the command, not from the latest message', () => {
     setSystemTime(new Date('2026-12-09T18:30:00.000Z'));
     const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>

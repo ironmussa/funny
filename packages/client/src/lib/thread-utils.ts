@@ -100,12 +100,22 @@ export const statusConfig: Record<DisplayThreadStatus, StatusGlyphConfig> = {
  * follow-up queues and Stop ends the commands (openspec `job-check-ins`). Not
  * while it waits on the user: that is the user's turn. The one rule the thread
  * view, its composer and every status icon follow.
+ *
+ * The runner stores a held thread as `running` (openspec
+ * `thread-running-while-command-holds`), so for it this only says that a
+ * command is part of the work. It still decides for a runner from before that
+ * change, which stores the thread as `completed` while its command runs; it
+ * goes once every runner is updated (that change's task 7.1).
  */
 export function isThreadHeldByJob(status: string, holdingJobCount: number): boolean {
   return holdingJobCount > 0 && status !== 'waiting';
 }
 
-/** Statuses of a turn that ended: a thread held by a command shows `running` instead. */
+/**
+ * Statuses of a turn that ended: a thread held by a command shows `running`
+ * instead. Only a runner from before `thread-running-while-command-holds`
+ * stores one of these for a held thread.
+ */
 const ENDED_STATUSES: ReadonlySet<ThreadStatus> = new Set([
   'idle',
   'completed',

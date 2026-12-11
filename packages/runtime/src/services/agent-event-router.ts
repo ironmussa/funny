@@ -22,7 +22,11 @@ import type { AgentStateTracker } from './agent-state.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
 import type { IThreadManager, IWSBroker } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
-import { threadEventBus, type AgentCompletedEvent } from './thread-event-bus.js';
+import {
+  threadEventBus,
+  type AgentCompletedEvent,
+  type AgentTurnEndedEvent,
+} from './thread-event-bus.js';
 import { transitionStatus } from './thread-status-machine.js';
 
 /** The `data` of the realtime event of type `T`. */
@@ -72,6 +76,11 @@ export class AgentEventRouter {
         error: String(err),
       });
     });
+  };
+
+  /** A held turn ended: its process's span ends, the run's outcome waits for the real end. */
+  private readonly agentTurnEndedListener = (event: AgentTurnEndedEvent): void => {
+    if (this.runSpans.has(event.threadId)) this.endRunSpanFn?.(event.threadId, 'ok');
   };
 
   /**
@@ -244,6 +253,7 @@ export class AgentEventRouter {
 
   private subscribeEventBus(): void {
     threadEventBus.on('agent:completed', this.agentCompletedListener);
+    threadEventBus.on('agent:turn-ended', this.agentTurnEndedListener);
   }
 
   // ── Helpers ────────────────────────────────────────────────────
@@ -302,6 +312,43 @@ export class AgentEventRouter {
       status,
       cost: thread.cost ?? 0,
     });
+  }
+
+  /**
+   * End a run whose last turn ended while a command held the thread, now that
+   * nothing holds it and no turn follows (`settleHeldThread`,
+   * `agent-job-manager.ts`): the stored `running` becomes `completed`, with
+   * what `handleResult` does at a run's end. The browser gets `agent:status`,
+   * not `agent:result`: a thread that ended because its command was cancelled
+   * is not announced as finished. False when the thread was not `running`.
+   */
+  async completeHeldRun(threadId: string): Promise<boolean> {
+    const thread = await this.threadManager.getThread(threadId);
+    if (!thread || thread.status !== 'running') return false;
+    const { status } = transitionStatus(threadId, { type: 'COMPLETE' }, 'running');
+    await this.threadManager.updateThread(threadId, {
+      status,
+      completedAt: new Date().toISOString(),
+    });
+    if (thread.stage === 'in_progress') {
+      await this.threadManager.updateThread(threadId, { stage: 'review' });
+      const project = thread.projectId
+        ? await getServices().projects.getProject(thread.projectId)
+        : undefined;
+      threadEventBus.emit('thread:stage-changed', {
+        threadId,
+        projectId: thread.projectId,
+        userId: thread.userId,
+        worktreePath: thread.worktreePath ?? null,
+        cwd: thread.worktreePath ?? project?.path ?? '',
+        fromStage: 'in_progress',
+        toStage: 'review',
+      });
+    }
+    this.emitWSToUser(threadId, thread.userId, 'agent:status', { status });
+    await this.persistChangedFilesSummary(threadId);
+    await this.emitAgentCompleted(threadId, thread, 'completed');
+    return true;
   }
 
   /** Stopped or failed runs still get their "files changed" card. Best-effort. */
@@ -389,5 +436,6 @@ export class AgentEventRouter {
   destroy(): void {
     this.messageQueues.clear();
     threadEventBus.off('agent:completed', this.agentCompletedListener);
+    threadEventBus.off('agent:turn-ended', this.agentTurnEndedListener);
   }
 }

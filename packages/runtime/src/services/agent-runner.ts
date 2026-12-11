@@ -127,6 +127,19 @@ export class AgentRunner {
     return this.lifecycle.isAgentRunning(threadId);
   }
 
+  /**
+   * Whether a turn of the thread's agent is open: a live process that has not
+   * delivered its result. A warm process idling after its result is not a turn.
+   */
+  isTurnOpen(threadId: string): boolean {
+    return this.lifecycle.isAgentRunning(threadId) && !this.state.resultReceived.has(threadId);
+  }
+
+  /** End a run a command held (`AgentEventRouter.completeHeldRun`). */
+  completeHeldRun(threadId: string): Promise<boolean> {
+    return this.eventRouter.completeHeldRun(threadId);
+  }
+
   cleanupThreadState(threadId: string): void {
     this.lifecycle.cleanupThreadState(threadId);
   }
@@ -172,6 +185,7 @@ export class AgentRunner {
 
 // ── Default singleton (backward-compatible exports) ─────────────
 
+import { registerHeldRunPort } from './agent-job-manager.js';
 import { createRemoteThreadManager } from './remote-thread-manager.js';
 import { wsBroker } from './ws-broker.js';
 
@@ -195,6 +209,11 @@ registerAgentRunnerControl({
   getSupportedSlashCommands: defaultRunner.getSupportedSlashCommands.bind(defaultRunner),
   respondToPermission: defaultRunner.respondToPermission.bind(defaultRunner),
   getPendingPermission: defaultRunner.getPendingPermission.bind(defaultRunner),
+});
+
+registerHeldRunPort({
+  isTurnOpen: defaultRunner.isTurnOpen.bind(defaultRunner),
+  complete: defaultRunner.completeHeldRun.bind(defaultRunner),
 });
 
 export { startAgent };

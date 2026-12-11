@@ -135,12 +135,19 @@ export interface WSResultData {
   errorReason?: string;
   /**
    * funny starts the agent again on its own after this turn: a queued
-   * follow-up is next, or a background job of the thread (`funny_run_checks` /
-   * `funny_run_command` with `background: true`) is still running and wakes the agent
-   * when it ends. The run is not over, so the client and Web Push do not
-   * announce this result as finished.
+   * follow-up is next. The run is not over, so the client and Web Push do not
+   * announce this result as finished. A runner from before
+   * `thread-running-while-command-holds` also sets it, with `status: 'completed'`,
+   * while a background command of the thread is still running.
    */
   continuesAutomatically?: boolean;
+  /**
+   * The turn ended while a command of the thread (`funny_run_command`, not a
+   * service) is still running: the run is not over and `status` is `running`.
+   * The client closes the streamed turn and announces nothing (openspec
+   * `thread-running-while-command-holds`).
+   */
+  held?: boolean;
 }
 
 export interface WSErrorData {

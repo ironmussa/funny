@@ -11,6 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { lastOutputLine } from '@/data/background/job-log';
 import { seedBackgroundActivity } from '@/data/background/testing';
 import { jobsApi } from '@/lib/api/jobs';
+import { markTurnEnded, markTurnOpen } from '@/stores/open-turn-store';
 
 // The waiting line opens the job's output in the terminal scope, which reads the route.
 const render = (ui: ReactElement) =>
@@ -136,10 +137,29 @@ describe('a thread whose turn ended with a background job running', () => {
     const reads = logReads('');
     try {
       seedBackgroundActivity({ jobs: [job()] });
+      // The tab saw the agent start (`agent:status` running) and no result yet.
+      markTurnOpen('thread-1');
       render(tail({ status: 'running', isRunning: true, resultInfo: undefined }));
 
       expect(screen.getByTestId('agent-working-indicator')).toBeInTheDocument();
       expect(screen.queryByTestId('command-waiting')).toBeNull();
+    } finally {
+      markTurnEnded('thread-1');
+      reads.mockRestore();
+    }
+  });
+
+  test('once that turn ended with the command running, the thread is still running and shows the command', () => {
+    const reads = logReads('');
+    try {
+      seedBackgroundActivity({ jobs: [job()] });
+      markTurnOpen('thread-1');
+      // The result of a held turn (`agent:result` with `held`).
+      markTurnEnded('thread-1');
+      render(tail({ status: 'running', isRunning: true, resultInfo: undefined }));
+
+      expect(screen.getByTestId('agent-working-indicator')).toBeInTheDocument();
+      expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
     } finally {
       reads.mockRestore();
     }

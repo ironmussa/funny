@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { isThreadHeldByJob } from '@/lib/thread-utils';
 import { useAgentActivity } from '@/stores/agent-activity-store';
 import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
+import { useTurnOpen } from '@/stores/open-turn-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
 import { agentActivityLabel } from './agent-activity-label';
@@ -215,8 +216,14 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   // A turn that ended with a background job running is not the end of the run:
   // the thread is still working (it waits for the command, and a follow-up waits
   // with it), so it shows the agent working and the command instead of the result.
+  // The runner stores such a thread as `running` (openspec
+  // `thread-running-while-command-holds`), like a thread whose turn is still
+  // open; while a turn is open the working line is the only one
+  // (`open-turn-store`). A runner from before that change stores the held
+  // thread as `completed`.
   const waitingJobs = useRunningThreadJobs(copyThreadId);
-  const waitsForJob = !isRunning && waitingJobs.length > 0;
+  const turnOpen = useTurnOpen(copyThreadId);
+  const waitsForJob = waitingJobs.length > 0 && !(isRunning && turnOpen);
   // Not while the agent waits on the user: that is the user's turn, not the agent's.
   const showsWorking = isRunning || (waitsForJob && isThreadHeldByJob(status, waitingJobs.length));
   // Waiting on commands, the work started with the oldest of them, not with the

@@ -475,3 +475,28 @@ describe('ws-event-dispatch — additional event types', () => {
     ]);
   });
 });
+
+describe('ws-event-dispatch: which threads have a turn open', () => {
+  test('a turn is open from the agent start to its result, a held one included', async () => {
+    const { readTurnOpen } = await import('@/stores/open-turn-store');
+    useThreadStore.setState({ handleWSStatus: () => {}, handleWSResult: () => {} });
+    const { registerSocketIOHandlers } = await import('@/hooks/ws-event-dispatch');
+    const { socket, handlers } = buildRecordingSocket();
+    registerSocketIOHandlers(socket);
+    const threadId = 't-open-turn';
+
+    expect(readTurnOpen(threadId)).toBe(false);
+    handlers['agent:status']({ threadId, data: { status: 'running' } });
+    expect(readTurnOpen(threadId)).toBe(true);
+
+    // The turn ended while its command still runs: the thread stays `running`.
+    handlers['agent:result']({ threadId, data: { status: 'running', held: true } });
+    expect(readTurnOpen(threadId)).toBe(false);
+
+    // The command ended and woke the agent.
+    handlers['agent:status']({ threadId, data: { status: 'running' } });
+    expect(readTurnOpen(threadId)).toBe(true);
+    handlers['agent:result']({ threadId, data: { status: 'completed' } });
+    expect(readTurnOpen(threadId)).toBe(false);
+  });
+});

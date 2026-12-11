@@ -100,6 +100,11 @@ function deriveEffects(event: RealtimeEvent): RealtimeEffect[] {
   const data: EventPayload = isRecord(event.data) ? event.data : {};
   if (event.type === 'agent:result') {
     const status = String(data.status ?? '');
+    // A queued follow-up starts the agent again (and, on a runner from before
+    // `thread-running-while-command-holds`, a running command): the turn ended,
+    // the run did not, so nothing announces it as finished. A turn a command
+    // holds arrives as `running` and announces nothing below.
+    if (data.continuesAutomatically === true) return [];
     if (status === 'completed' || status === 'failed' || status === 'error') {
       return [
         {

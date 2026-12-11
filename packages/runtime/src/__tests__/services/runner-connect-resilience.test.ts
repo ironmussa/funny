@@ -99,7 +99,7 @@ describe('runner connect resilience wiring', () => {
       /if \(values\['no-open'\] \|\| values\.open === false \|\| process\.env\.CI === 'true'\) return/,
     );
     expect(src).toMatch(/if \(isTeamMode\) \{\s*await startRuntimeInThisProcess\(\)/);
-    expect(src).toMatch(/await import\(entry\.path\);\s*\n\s*openBrowser\(resolveBrowserUrl\(\)\)/);
+    expect(src).toMatch(/await loadEntry\(entry\);\s*\n\s*openBrowser\(resolveBrowserUrl\(\)\)/);
     expect(src).not.toMatch(/startRuntimeInThisProcess\(\);\s*\n\s*openBrowser/);
   });
 });

@@ -13,6 +13,7 @@ import { createActor } from 'xstate';
 import {
   MAX_SPAWN_ATTEMPTS,
   RESTORE_TIMEOUT_MS,
+  SESSIONS_CHECK_TIMEOUT_MS,
   SPAWN_TIMEOUT_MS,
   renderPhaseFromState,
   terminalSpawnMachine,
@@ -98,6 +99,35 @@ describe('terminalSpawnMachine', () => {
       const { actor } = makeActor({ wasAliveOnMount: false });
       actor.send({ type: 'TERM_READY' });
       expect(actor.getSnapshot().value).toBe('awaitingSessionsCheck');
+      actor.stop();
+    });
+
+    test('a session list that never arrives does not park the tab forever', () => {
+      const { actor, emitSpawn } = makeActor({ wasAliveOnMount: false });
+      actor.send({ type: 'PANEL_VISIBLE', visible: true });
+      actor.send({ type: 'SOCKET_CONNECTED', connected: true });
+      actor.send({ type: 'TERM_READY' });
+      vi.advanceTimersByTime(SESSIONS_CHECK_TIMEOUT_MS - 1);
+      expect(actor.getSnapshot().value).toBe('awaitingSessionsCheck');
+      expect(emitSpawn).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(actor.getSnapshot().value).toBe('spawning');
+      expect(actor.getSnapshot().context.sessionsChecked).toBe(true);
+      expect(emitSpawn).toHaveBeenCalledTimes(1);
+      actor.stop();
+    });
+
+    test('a session list that arrives in time cancels the fallback spawn', () => {
+      const { actor, emitSpawn, emitRestore } = makeActor({ wasAliveOnMount: false });
+      actor.send({ type: 'SOCKET_CONNECTED', connected: true });
+      actor.send({ type: 'TERM_READY' });
+      actor.send({ type: 'SET_RESTORED' });
+      actor.send({ type: 'SESSIONS_CHECKED' });
+      expect(actor.getSnapshot().value).toBe('restoring');
+      vi.advanceTimersByTime(SESSIONS_CHECK_TIMEOUT_MS * 2);
+      expect(emitSpawn).not.toHaveBeenCalled();
+      expect(emitRestore).toHaveBeenCalledTimes(1);
       actor.stop();
     });
 
@@ -351,5 +381,45 @@ describe('renderPhaseFromState', () => {
   test('restore prerequisite + restoring both collapse to restoring', () => {
     expect(renderPhaseFromState('awaitingSocketRestore', 'online')).toBe('restoring');
     expect(renderPhaseFromState('restoring', 'online')).toBe('restoring');
+  });
+});
+
+/**
+ * Every state either leaves on its own (a timer, or an `always` with no guard)
+ * or is listed here with what ends the wait. A state that waits on a signal
+ * that may never come shows "Starting terminal…" forever: that is how a lost
+ * session list (`pty:list`) froze reloaded tabs. Add a timeout to a new
+ * waiting state; list it here only when the user or a self-healing signal
+ * ends the wait.
+ */
+const WAITS_WITHOUT_TIMEOUT: Record<string, string> = {
+  initializing: 'TERM_READY comes from mountWebXterm when the tab mounts',
+  awaitingPanelVisible: 'the user opens the terminal panel',
+  awaitingSocketSpawn: 'Socket.IO reconnects on its own; watchSocketConnection follows it',
+  awaitingSocketRestore: 'Socket.IO reconnects on its own; watchSocketConnection follows it',
+  connected: 'resting: the shell is running',
+  exited: 'resting: the user restarts the tab',
+  error: 'resting: the user restarts the tab',
+};
+
+describe('every terminal spawn state has a way out', () => {
+  const states = Object.entries(terminalSpawnMachine.root.states);
+  const leavesOnItsOwn = (node: (typeof states)[number][1]) =>
+    node.after.length > 0 || (node.always ?? []).some((t) => !t.guard);
+
+  test('a state that can wait forever is listed with what ends the wait', () => {
+    const unlisted = states
+      .filter(([name, node]) => !leavesOnItsOwn(node) && !(name in WAITS_WITHOUT_TIMEOUT))
+      .map(([name]) => name);
+    expect(unlisted).toEqual([]);
+  });
+
+  test('the list names only states that exist and still wait', () => {
+    const byName = new Map(states);
+    const stale = Object.keys(WAITS_WITHOUT_TIMEOUT).filter((name) => {
+      const node = byName.get(name);
+      return !node || leavesOnItsOwn(node);
+    });
+    expect(stale).toEqual([]);
   });
 });

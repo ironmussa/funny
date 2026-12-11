@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, test, expect, mock } from 'bun:test';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
+import { unmockedExport } from '../helpers/unmocked-export';
+
 // Regression: on mobile, opening a thread from the search results and then
 // pressing Back must return to the search screen (with the query intact), not
 // jump all the way back to the project's thread list. Previously ChatView's
@@ -19,6 +21,24 @@ mock.module('@/hooks/use-ws', () => ({
 
 mock.module('@/stores/thread-context', () => ({
   ThreadProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useThreadId: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadSelector: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useThreadProjectId: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadWorktreePath: unmockedExport,
+  useThreadWorkspacePath: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
 }));
 
 mock.module('@/components/ui/toast', () => ({ Toaster: () => null, toast: {} }));

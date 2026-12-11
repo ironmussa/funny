@@ -52,7 +52,27 @@ mock.module('@/lib/toast-error', () => ({ toastError: toastErrorFn }));
 mock.module('@/lib/api/git', () => ({ gitApi }));
 mock.module('@/lib/api/threads', () => ({ threadsApi }));
 mock.module('@/lib/api/browse', () => ({ browseApi }));
-mock.module('@/stores/thread-context', () => ({ getThreadById }));
+mock.module('@/stores/thread-context', () => ({
+  getThreadById,
+  ThreadProvider: unmockedExport,
+  useThreadId: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadSelector: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useThreadProjectId: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadWorktreePath: unmockedExport,
+  useThreadWorkspacePath: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+}));
 mock.module('@/hooks/use-git-remote-actions', () => ({
   useGitRemoteActions: (opts: unknown) => {
     remoteActions(opts);
@@ -70,6 +90,8 @@ mock.module('@/hooks/use-git-remote-actions', () => ({
 
 import { useReviewActions } from '@/hooks/use-review-actions';
 import { useSettingsStore } from '@/stores/settings-store';
+
+import { unmockedExport } from '../helpers/unmocked-export';
 
 type Args = Parameters<typeof useReviewActions>[0];
 

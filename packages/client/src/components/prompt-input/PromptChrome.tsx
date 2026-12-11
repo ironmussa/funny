@@ -149,15 +149,13 @@ export function PromptBox({
     // react-doctor-disable-next-line react-doctor/no-static-element-interactions
     <div
       ref={boxRef}
+      // The selected grid column's prompt glows (`globals.css`, `[data-prompt-box]`).
+      data-prompt-box
       className={cn(
         'relative cursor-text rounded-md border bg-input/80',
         isDragging
           ? 'border-primary border-2 ring-2 ring-primary/20'
           : 'border-border/80 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring/50',
-        // The selected column of a grid (`data-grid-active`) shows its prompt as
-        // focused: that is where a message typed next goes.
-        !isDragging &&
-          '[[data-grid-active]_&]:border-ring [[data-grid-active]_&]:ring-1 [[data-grid-active]_&]:ring-ring/50',
       )}
       onClick={onClick}
       onDragOver={onDragOver}

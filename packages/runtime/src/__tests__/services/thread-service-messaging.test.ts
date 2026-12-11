@@ -11,6 +11,8 @@ import { describe, test, expect, vi, beforeEach, afterEach, mock } from 'bun:tes
 
 import { mocked, waitFor } from '@funny/test-kit';
 
+import { unmockedExport } from '../helpers/unmocked-export.js';
+
 const mocks = (() => ({
   releaseStagedUploads: vi.fn(),
   resolveAgentResources: vi.fn(),
@@ -52,6 +54,15 @@ mock.module('../../services/agent-job-manager.js', () => ({
     (await mocks.jobs.listRunningJobs()).some(
       (job) => job.threadId === threadId && job.kind !== 'service',
     ),
+  jobWrapper: unmockedExport,
+  jobShell: unmockedExport,
+  spawnJob: unmockedExport,
+  deriveStatus: unmockedExport,
+  cancelJob: unmockedExport,
+  stopThreadJob: unmockedExport,
+  readJobLog: unmockedExport,
+  startAgentJobs: unmockedExport,
+  stopAgentJobs: unmockedExport,
 }));
 
 mock.module('../../services/agent-resources/resolver.js', () => ({

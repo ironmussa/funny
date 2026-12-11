@@ -14,6 +14,7 @@ import { accessSync, constants as fsConstants, existsSync } from 'fs';
 import { delimiter as pathDelimiter, extname, join as pathJoin } from 'path';
 
 import type { AgentProvider } from '@funny/shared';
+import { standaloneAssetsDir } from '@funny/shared/lib/standalone-assets';
 import { resolveSpawnCommand, type SpawnConfig } from '@funny/shared/provider-manifest';
 
 import { log } from '../lib/logger.js';
@@ -195,7 +196,9 @@ export interface ProviderSpawnRef {
  * - claude → existing SDK/CLI detection (no ACP manifest);
  * - each supplied ACP provider → its RESOLVED spawn command (env/npx precedence
  *   via resolveSpawnCommand) on PATH;
- * - pi / deepagent / llm-api → available in v1 (SDK/key/config-based, not gated here).
+ * - pi / deepagent / llm-api → available in v1 (SDK/key/config-based, not gated here),
+ *   except deepagent in a standalone executable, which ships neither its server
+ *   script nor the `deepagents` packages it runs under Bun.
  *
  * `deps` is injectable for tests (no real PATH probing / env).
  */
@@ -204,6 +207,7 @@ export async function resolveProviderAvailability(
   deps: {
     commandExists?: (cmd: string) => boolean;
     env?: Record<string, string | undefined>;
+    standalone?: boolean;
   } = {},
 ): Promise<string[]> {
   const commandExists = deps.commandExists ?? commandOnPath;
@@ -216,7 +220,9 @@ export async function resolveProviderAvailability(
   if (detected.get('codex')?.available) available.push('codex');
 
   // non-ACP bundled backends — available in v1 (not gated by a CLI on PATH)
-  available.push('pi', 'deepagent', 'llm-api');
+  available.push('pi');
+  if (!(deps.standalone ?? standaloneAssetsDir() !== null)) available.push('deepagent');
+  available.push('llm-api');
 
   // active ACP providers (built-in + external) — resolved spawn command on PATH
   for (const p of acpProviders) {

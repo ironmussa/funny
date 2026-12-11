@@ -2,6 +2,8 @@ import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { standaloneAssetsDir } from '@funny/shared/lib/standalone-assets';
+
 import { formatParseError, parseWorkflowYaml, type WorkflowIssue } from './parse.js';
 import type { ParsedWorkflow } from './schema.js';
 
@@ -47,6 +49,9 @@ export async function loadWorkflowCatalog(
 }
 
 export function builtInWorkflowsDir(): string {
+  // A standalone executable keeps the YAML assets beside itself.
+  const standalone = standaloneAssetsDir();
+  if (standalone) return path.join(standalone, 'defaults');
   const here = fileURLToPath(import.meta.url);
   // Runtime bundles ship the YAML assets beside index.js in dist/defaults.
   const bundledDefaults = path.join(path.dirname(here), 'defaults');

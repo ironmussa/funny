@@ -18,10 +18,23 @@ mock.module('../../lib/logger.js', () => ({
 }));
 // These are imported at module load but only used by the other tools; stub them
 // so the import graph stays light and isolated.
-mock.module('../../services/agent-job-manager.js', () => ({ spawnJob, stopThreadJob }));
+mock.module('../../services/agent-job-manager.js', () => ({
+  spawnJob,
+  stopThreadJob,
+  threadHasHoldingJob: unmockedExport,
+  jobWrapper: unmockedExport,
+  jobShell: unmockedExport,
+  deriveStatus: unmockedExport,
+  cancelJob: unmockedExport,
+  cancelThreadJobs: unmockedExport,
+  readJobLog: unmockedExport,
+  startAgentJobs: unmockedExport,
+  stopAgentJobs: unmockedExport,
+}));
 mock.module('../../services/agent-watcher-manager.js', () => ({ createOrReschedule: vi.fn() }));
 
 import { funnyInstructions, watchToolDefinitions } from '../../services/agent-watch-tool.js';
+import { unmockedExport } from '../helpers/unmocked-export.js';
 
 const PARENT_THREAD = 'parent-thread-1';
 const USER = 'user-abc';

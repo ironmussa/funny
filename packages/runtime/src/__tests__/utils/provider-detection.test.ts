@@ -117,6 +117,16 @@ describe('resolveProviderAvailability (model-picker-availability §1)', () => {
     expect(out).not.toContain('gemini');
   });
 
+  test('a standalone executable does not offer deepagent, which it does not ship', async () => {
+    const out = await resolveProviderAvailability([], {
+      commandExists: () => false,
+      env: {},
+      standalone: true,
+    });
+    expect(out).toEqual(expect.arrayContaining(['claude', 'codex', 'pi', 'llm-api']));
+    expect(out).not.toContain('deepagent');
+  });
+
   test('installing another binary makes that provider available too', async () => {
     const refs = [ref('gemini', 'gemini')];
     const out = await resolveProviderAvailability(refs, {

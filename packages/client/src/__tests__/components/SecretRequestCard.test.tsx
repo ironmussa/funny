@@ -22,7 +22,27 @@ mock.module('@/data/secret-requests/actions', () => ({
   answerSecretRequest: (...args: unknown[]) => mocks.answer(...args),
   declineSecretRequest: (...args: unknown[]) => mocks.decline(...args),
 }));
-mock.module('@/stores/thread-context', () => ({ useThreadId: () => 't1' }));
+mock.module('@/stores/thread-context', () => ({
+  useThreadId: () => 't1',
+  ThreadProvider: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadSelector: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useThreadProjectId: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadWorktreePath: unmockedExport,
+  useThreadWorkspacePath: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
+}));
 mock.module('@/lib/toast-error', () => ({ toastError: vi.fn() }));
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
@@ -39,6 +59,8 @@ mock.module('react-i18next', () => ({
 
 import { secretRequestIdOf } from '@/components/tool-cards/secret-request-output';
 import { SecretRequestCard } from '@/components/tool-cards/SecretRequestCard';
+
+import { unmockedExport } from '../helpers/unmocked-export';
 
 const OUTPUT = JSON.stringify({
   content: [{ type: 'text', text: 'secret_request: req-1\nAsked the user for STRIPE_KEY.' }],

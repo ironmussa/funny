@@ -7,6 +7,19 @@ import { terminalRegistry } from '@/components/terminal/xterm-utils';
 import { readProject } from '@/data/projects/read';
 import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
+import {
+  isCommandPaletteKey,
+  isFileSearchKey,
+  isNewScratchThreadKey,
+  isNewThreadKey,
+  isPanelToggleKey,
+  isProjectSettingsKey,
+  isShortcutsDialogKey,
+  isTerminalToggleKey,
+  isThreadHistoryKey,
+  isThreadNavKey,
+  isThreadSearchKey,
+} from '@/lib/app-shortcut-keys';
 import { createClientLogger } from '@/lib/client-logger';
 import { isGridRoute } from '@/lib/grid-route';
 import { TOOL_PANELS } from '@/lib/tool-panels/registry';
@@ -48,31 +61,6 @@ interface Shortcut {
   matches: (e: KeyboardEvent) => boolean;
   run: (e: KeyboardEvent, ctx: ShortcutContext) => void;
 }
-
-/** Required modifier state. Omitted modifiers are not checked. */
-interface ModifierSpec {
-  ctrl?: boolean;
-  shift?: boolean;
-  alt?: boolean;
-  meta?: boolean;
-}
-
-function hasModifiers(e: KeyboardEvent, spec: ModifierSpec): boolean {
-  if (spec.ctrl !== undefined && e.ctrlKey !== spec.ctrl) return false;
-  if (spec.shift !== undefined && e.shiftKey !== spec.shift) return false;
-  if (spec.alt !== undefined && e.altKey !== spec.alt) return false;
-  if (spec.meta !== undefined && e.metaKey !== spec.meta) return false;
-  return true;
-}
-
-/** Build a matcher: modifiers match AND `e.key` is one of `keys`. */
-function keyCombo(spec: ModifierSpec, ...keys: string[]): (e: KeyboardEvent) => boolean {
-  return (e) => hasModifiers(e, spec) && keys.includes(e.key);
-}
-
-const ALT_ONLY: ModifierSpec = { alt: true, ctrl: false, meta: false, shift: false };
-const isCtrlK = keyCombo({ ctrl: true, shift: false, alt: false }, 'k');
-const isCtrlShiftP = keyCombo({ ctrl: true, shift: true, alt: false }, 'P', 'p');
 
 function consume(e: KeyboardEvent): void {
   e.preventDefault();
@@ -241,10 +229,6 @@ const PANEL_TOGGLES = new Map<string, (ui: UIState) => void>([
   ],
 ]);
 
-function isPanelToggle(e: KeyboardEvent): boolean {
-  return hasModifiers(e, ALT_ONLY) && PANEL_TOGGLES.has(e.key.toLowerCase());
-}
-
 function togglePanel(e: KeyboardEvent): void {
   const ui = useUIStore.getState();
   consume(e);
@@ -338,49 +322,49 @@ const SHORTCUTS: readonly Shortcut[] = [
   {
     // Ctrl+K or Ctrl+Shift+P for command palette (toggle)
     name: 'command-palette',
-    matches: (e) => isCtrlK(e) || isCtrlShiftP(e),
+    matches: isCommandPaletteKey,
     run: openCommandPalette,
   },
   {
     // Ctrl+P for file search (toggle)
     name: 'file-search',
-    matches: keyCombo({ ctrl: true, shift: false, alt: false }, 'p'),
+    matches: isFileSearchKey,
     run: openFileSearch,
   },
   {
     // "?" to open keyboard shortcuts dialog (ignored when typing in inputs)
     name: 'shortcuts-dialog',
-    matches: keyCombo({ ctrl: false, meta: false, alt: false }, '?'),
+    matches: isShortcutsDialogKey,
     run: openShortcutsDialog,
   },
   {
     // Alt+ArrowLeft / Alt+ArrowRight to walk through visited threads (browser-style)
     name: 'thread-history',
-    matches: keyCombo(ALT_ONLY, 'ArrowLeft', 'ArrowRight'),
+    matches: isThreadHistoryKey,
     run: walkThreadHistory,
   },
   {
     // Alt+] / Alt+[ to navigate threads in active project (next / previous)
     name: 'thread-nav',
-    matches: keyCombo(ALT_ONLY, ']', '['),
+    matches: isThreadNavKey,
     run: cycleProjectThreads,
   },
   {
     // Ctrl+, to open project settings (general page)
     name: 'project-settings',
-    matches: keyCombo({ ctrl: true, shift: false, alt: false, meta: false }, ','),
+    matches: isProjectSettingsKey,
     run: openProjectSettings,
   },
   {
     // Alt+N to start a new thread for the active project
     name: 'new-thread',
-    matches: keyCombo(ALT_ONLY, 'n', 'N'),
+    matches: isNewThreadKey,
     run: startNewThread,
   },
   {
     // Alt+S to start a new scratch thread (projectless)
     name: 'new-scratch-thread',
-    matches: keyCombo(ALT_ONLY, 's', 'S'),
+    matches: isNewScratchThreadKey,
     run: startNewScratchThread,
   },
   {
@@ -390,7 +374,7 @@ const SHORTCUTS: readonly Shortcut[] = [
     // preventDefault() also suppresses the macOS Option+letter typographic
     // glyphs and Chrome's Alt+F app-menu when the key is handled here.
     name: 'toggle-panel',
-    matches: isPanelToggle,
+    matches: isPanelToggleKey,
     run: togglePanel,
   },
   {
@@ -398,13 +382,13 @@ const SHORTCUTS: readonly Shortcut[] = [
     // dialog), scoped to the current thread's project by default. (Was
     // Ctrl+Shift+F until text-in-files search took that slot, as in VSCode.)
     name: 'thread-search',
-    matches: keyCombo({ ctrl: true, shift: true, alt: false }, 'L', 'l'),
+    matches: isThreadSearchKey,
     run: openThreadSearch,
   },
   {
     // Ctrl+` to toggle terminal
     name: 'terminal-toggle',
-    matches: (e) => e.ctrlKey && (e.key === '`' || e.code === 'Backquote'),
+    matches: isTerminalToggleKey,
     run: toggleTerminal,
   },
 ];

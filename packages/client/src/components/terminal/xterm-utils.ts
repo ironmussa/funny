@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 
+import { isAppShortcutKey } from '@/lib/app-shortcut-keys';
 import { createClientLogger } from '@/lib/client-logger';
 import { terminalFontFamily } from '@/lib/font-families';
 import { metric } from '@/lib/telemetry';
@@ -357,6 +358,9 @@ export function createXterm(
       window.dispatchEvent(new CustomEvent('terminal:search-open', { detail: { id } }));
       return false;
     }
+    // xterm stops the propagation of every key it turns into input, so an app
+    // shortcut must skip the terminal to reach the window listener.
+    if (isAppShortcutKey(e)) return false;
     return true;
   });
   return { terminal, fitAddon };

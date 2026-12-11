@@ -2,13 +2,13 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { standaloneAssetPath } from '@funny/shared/lib/standalone-assets';
 import { z } from 'zod';
 
 // Not in `defaults/prompts/`: that directory holds the `prompt_file`s flow
 // steps reference (and repository flows mirror); this one the server renders.
-const DEFAULT_PROMPT_PATH = join(
-  dirname(fileURLToPath(import.meta.url)),
-  '..',
+const DEFAULT_PROMPT_PATH = standaloneAssetPath(
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'defaults', 'setup', 'factory-flow-setup.md'),
   'defaults',
   'setup',
   'factory-flow-setup.md',

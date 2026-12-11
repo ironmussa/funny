@@ -25,6 +25,14 @@ import { setup, assign } from 'xstate';
 
 export const SPAWN_TIMEOUT_MS = 5000;
 export const RESTORE_TIMEOUT_MS = 3000;
+/**
+ * How long a reloaded tab waits for the server's session list (`pty:list`)
+ * before spawning anyway. Without it, a list that never came (asked for only
+ * once the runner reports online) left the tab on "Starting terminal…"
+ * forever. Spawning an id whose session is still alive is safe: the runner
+ * answers it with a restore.
+ */
+export const SESSIONS_CHECK_TIMEOUT_MS = 8000;
 export const MAX_SPAWN_ATTEMPTS = 3;
 
 interface TerminalSpawnInput {
@@ -97,6 +105,7 @@ export const terminalSpawnMachine = setup({
   delays: {
     SPAWN_TIMEOUT: SPAWN_TIMEOUT_MS,
     RESTORE_TIMEOUT: RESTORE_TIMEOUT_MS,
+    SESSIONS_CHECK_TIMEOUT: SESSIONS_CHECK_TIMEOUT_MS,
   },
 }).createMachine({
   id: 'terminalSpawn',
@@ -146,6 +155,10 @@ export const terminalSpawnMachine = setup({
         { target: 'awaitingSocketRestore', guard: 'isRestored' },
         { target: 'awaitingPanelVisible', guard: 'canSpawnImmediately' },
       ],
+      // The session list never arrived: stop waiting and spawn.
+      after: {
+        SESSIONS_CHECK_TIMEOUT: { target: 'awaitingPanelVisible', actions: 'setSessionsChecked' },
+      },
     },
 
     awaitingPanelVisible: {

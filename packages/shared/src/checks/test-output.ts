@@ -382,8 +382,9 @@ const vitestLine = readWith([
  * ` 0 fail`, ` 2 skip`, ` 1 todo`, one per line, which replaces the sum.
  */
 const bunLine = readWith([
-  // The file whose tests follow (printed once passing tests are listed).
-  [/^(\S+[._-](?:test|spec)\.[cm]?[jt]sx?):$/, (c, m) => c.enterFile(m[1])],
+  // The file whose tests follow (printed once passing tests are listed). On GitHub
+  // Actions bun opens a log group for it: `::group::src/a.test.ts:`.
+  [/^(?:::group::)?(\S+[._-](?:test|spec)\.[cm]?[jt]sx?):$/, (c, m) => c.enterFile(m[1])],
   [
     /^\s*(\d+) (pass|fail|skip|todo)$/,
     (c, m) => {

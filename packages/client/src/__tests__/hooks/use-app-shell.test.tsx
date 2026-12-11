@@ -10,6 +10,8 @@ import { useAppShell } from '@/hooks/use-app-shell';
 import { useProjectStore } from '@/stores/project-store';
 import { getUrlThreadId, useThreadStore } from '@/stores/thread-store';
 
+import { unmockedExport } from '../helpers/unmocked-export';
+
 const ensureBranch = vi.fn().mockResolvedValue(false);
 
 mock.module('@/hooks/use-branch-switch', () => ({
@@ -17,6 +19,24 @@ mock.module('@/hooks/use-branch-switch', () => ({
 }));
 mock.module('@/stores/thread-context', () => ({
   useThreadCore: () => useThreadStore((s) => s.activeThread),
+  ThreadProvider: unmockedExport,
+  useThreadId: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadSelector: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useThreadProjectId: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadWorktreePath: unmockedExport,
+  useThreadWorkspacePath: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
 }));
 mock.module('@/hooks/use-ws', () => ({ useWS: vi.fn() }));
 mock.module('@/data/templates/loaders', () => ({ loadTemplates: vi.fn() }));

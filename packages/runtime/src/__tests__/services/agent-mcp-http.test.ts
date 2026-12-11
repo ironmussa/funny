@@ -14,7 +14,19 @@ mock.module('../../lib/logger.js', () => ({
 }));
 mock.module('../../services/service-registry.js', () => ({ getServices: vi.fn() }));
 mock.module('../../services/ws-broker.js', () => ({ wsBroker: { emitToUser: vi.fn() } }));
-mock.module('../../services/agent-job-manager.js', () => ({ spawnJob: vi.fn() }));
+mock.module('../../services/agent-job-manager.js', () => ({
+  spawnJob: vi.fn(),
+  threadHasHoldingJob: unmockedExport,
+  jobWrapper: unmockedExport,
+  jobShell: unmockedExport,
+  deriveStatus: unmockedExport,
+  cancelJob: unmockedExport,
+  cancelThreadJobs: unmockedExport,
+  stopThreadJob: unmockedExport,
+  readJobLog: unmockedExport,
+  startAgentJobs: unmockedExport,
+  stopAgentJobs: unmockedExport,
+}));
 mock.module('../../services/agent-watcher-manager.js', () => ({ createOrReschedule: vi.fn() }));
 // What the server answers the runner's data requests (`data:factory_status` at a start).
 const sendRemoteData = vi.fn(async (): Promise<unknown> => ({ factory: true }));
@@ -42,6 +54,7 @@ import {
   withWatchMcpServer,
 } from '../../services/agent-startup/agent-profile.js';
 import { expectDefined, expectHttpMcpEntry } from '../helpers/builders-agents.js';
+import { unmockedExport } from '../helpers/unmocked-export.js';
 
 afterAll(() => stopAgentMcpHttp());
 

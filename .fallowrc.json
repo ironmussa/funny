@@ -38,6 +38,8 @@
     "packages/client/src/__tests__/dom-environment.ts",
     "scripts/coverage-gate.ts",
     "scripts/factory-step-width.ts",
+    "scripts/standalone/entry.ts",
+    "scripts/standalone/smoke.ts",
     "packages/chrome-extension/src/content.ts",
     "oxlint.config.ts",
     "packages/server/src/__tests__/helpers/test-db-template.ts",

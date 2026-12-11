@@ -10,6 +10,8 @@ import type { FileDiffSummary, ThreadStage } from '@funny/shared';
 import { THREAD_STAGE_VALUES } from '@funny/shared/contracts/threads';
 
 import { isObject, isString } from '../../lib/value-guards.js';
+import type { AgentStateTracker } from '../agent-state.js';
+import type { IThreadManager } from '../server-interfaces.js';
 
 /**
  * Decode literal Unicode escape sequences (\uXXXX) that may appear
@@ -129,4 +131,20 @@ export function backfillStats(
     const s = f.additions == null ? stats.get(f.path) : undefined;
     return s ? { ...f, additions: s.additions, deletions: s.deletions } : f;
   });
+}
+
+/** The thread's owner, cached so an emission does not read the thread every time. */
+export async function resolveThreadUserId(
+  state: AgentStateTracker,
+  threadManager: IThreadManager,
+  threadId: string,
+): Promise<string | undefined> {
+  const cached = state.threadUserIds.get(threadId);
+  if (cached) return cached;
+  // WS may be temporarily disconnected: the caller goes on without a user.
+  const thread = await Promise.resolve()
+    .then(() => threadManager.getThread(threadId))
+    .catch(() => null);
+  if (thread?.userId) state.threadUserIds.set(threadId, thread.userId);
+  return thread?.userId;
 }

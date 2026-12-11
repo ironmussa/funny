@@ -19,6 +19,7 @@ import {
   desc,
   inArray,
   notExists,
+  notInArray,
   count as drizzleCount,
   sql,
   isNotNull,
@@ -544,7 +545,9 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
         and(
           eq(schema.jobs.threadId, schema.threads.id),
           eq(schema.jobs.status, 'running'),
-          ne(schema.jobs.kind, 'service'),
+          // Only a command holds (`jobHoldsThread`): not a service, nor an
+          // agent task, which ended with the agent's process.
+          notInArray(schema.jobs.kind, ['service', 'agent_task']),
         ),
       );
     const staleCondition = and(

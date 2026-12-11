@@ -44,6 +44,7 @@ import type {
   PermissionMode,
 } from '@funny/shared';
 import { errorMessage } from '@funny/shared/errors';
+import { isAgentTaskJob, jobHoldsThread } from '@funny/shared/job-kinds';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
 import { DEFAULT_MODEL, DEFAULT_PERMISSION_MODE, DEFAULT_PROVIDER } from '@funny/shared/models';
@@ -53,6 +54,7 @@ import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
 import { isAgentRunning, startAgent } from './agent-runner-control.js';
+import { endAgentTaskJob, stopAgentTask } from './agent-task-jobs.js';
 import {
   type CheckInPolicy,
   type CheckInRecord,
@@ -116,18 +118,10 @@ export interface SpawnArgs {
   kind?: JobKind;
 }
 
-/**
- * Whether a job keeps its thread working: a running `command` does (a follow-up
- * waits for it, Stop ends it); a `service` never does, it runs until stopped.
- */
-function holdsThread(job: Pick<Job, 'kind' | 'status'>): boolean {
-  return job.status === 'running' && job.kind !== 'service';
-}
-
-/** Whether one of the thread's running jobs keeps it working (`holdsThread`). */
+/** Whether one of the thread's running jobs keeps it working (`jobHoldsThread`). */
 export async function threadHasHoldingJob(threadId: string): Promise<boolean> {
   const running = await getServices().jobs.listRunningJobs();
-  return running.some((job) => job.threadId === threadId && holdsThread(job));
+  return running.some((job) => job.threadId === threadId && jobHoldsThread(job));
 }
 
 /**
@@ -265,6 +259,10 @@ async function scanOnce(): Promise<void> {
     const running = await getServices().jobs.listRunningJobs();
     forgetWatchesExcept(running);
     for (const job of running) {
+      if (isAgentTaskJob(job)) {
+        await settleAgentTaskJob(job);
+        continue;
+      }
       const { status, exitCode } = deriveStatus(job);
       if (status === 'running') {
         hasRunningJobs = true;
@@ -314,6 +312,22 @@ async function scanOnce(): Promise<void> {
  */
 function completionWaitsForTurn(job: Pick<Job, 'threadId'>): boolean {
   return isAgentRunning(job.threadId);
+}
+
+/**
+ * An agent task's job has no process of funny's to read (`agent-task-jobs.ts`):
+ * it ends with its agent. One still running while its agent is not (the runner
+ * restarted, or an end was missed) ended with that agent: killed, without a wake.
+ */
+async function settleAgentTaskJob(job: Job): Promise<void> {
+  if (isAgentRunning(job.threadId)) return;
+  await endAgentTaskJob(job, 'killed').catch((err) =>
+    log.error('Agent task job settle failed', {
+      namespace: NS,
+      jobId: job.id,
+      error: errorMessage(err),
+    }),
+  );
 }
 
 function armScanner(): void {
@@ -678,7 +692,8 @@ export async function cancelJob(
   if (!job || job.userId !== userId) return null;
   // A finished job keeps its outcome, and its pid may belong to another process by now.
   if (job.status !== 'running') return job.status;
-  if (job.pid != null) signalJob(job.pid);
+  if (isAgentTaskJob(job)) await stopAgentTask(job);
+  else if (job.pid != null) signalJob(job.pid);
   watches.delete(jobId);
   const applied = await getServices().jobs.updateJob(jobId, { status: 'cancelled' });
   if (!applied) {
@@ -722,7 +737,7 @@ async function settleAfter(threadId: string, cause: HeldSettleCause): Promise<vo
 export async function cancelThreadJobs(threadId: string, userId: string): Promise<number> {
   const running = await getServices().jobs.listRunningJobs();
   const own = running.filter(
-    (job) => job.threadId === threadId && job.userId === userId && holdsThread(job),
+    (job) => job.threadId === threadId && job.userId === userId && jobHoldsThread(job),
   );
   const results = await Promise.all(
     own.map((job) => cancelJob(job.id, userId, { threadStopped: true })),

@@ -51,7 +51,7 @@ import { AUTO_RESUME_MESSAGE_AUTHOR } from '@funny/shared';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { and, desc, eq, gt, gte, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, ne, or } from 'drizzle-orm';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
@@ -280,7 +280,15 @@ async function dbReadWakeSources(threadId: string): Promise<WakeSource[]> {
     db
       .select({ status: jobs.status, kind: jobs.kind, updatedAt: jobs.updatedAt })
       .from(jobs)
-      .where(and(eq(jobs.threadId, threadId), inArray(jobs.status, JOB_WAKES))),
+      // An agent task (the agent CLI's own background task) wakes nothing of
+      // funny's: the agent's process waits for it and ends with it.
+      .where(
+        and(
+          eq(jobs.threadId, threadId),
+          inArray(jobs.status, JOB_WAKES),
+          ne(jobs.kind, 'agent_task'),
+        ),
+      ),
     db
       .select({ status: watchers.status, updatedAt: watchers.updatedAt })
       .from(watchers)

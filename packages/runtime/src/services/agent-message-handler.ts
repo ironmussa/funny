@@ -38,6 +38,7 @@ import {
   decodeUnicodeEscapes,
   knownStage,
   normalizeToolResultContent,
+  resolveThreadUserId,
   resultErrorFields,
   resultEventType,
   serializeToolInput,
@@ -46,6 +47,7 @@ import {
 import { handleToolUseBlocks } from './agent-message-handler/tool-use.js';
 import { redactDeep } from './agent-startup/project-secrets.js';
 import type { AgentStateTracker } from './agent-state.js';
+import { recordAgentTaskEnded, recordAgentTaskStarted } from './agent-task-jobs.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
 import type { IThreadManager, IWSBroker } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
@@ -155,18 +157,7 @@ export class AgentMessageHandler {
     // so the object is that member; TypeScript cannot correlate the generic pair itself.
     const event = { type, threadId, data } as WSEvent;
 
-    // Fast path: use cached userId to avoid a DB read on every emission
-    let userId = this.state.threadUserIds.get(threadId);
-    if (!userId) {
-      try {
-        const thread = await this.threadManager.getThread(threadId);
-        userId = thread?.userId;
-        if (userId) this.state.threadUserIds.set(threadId, userId);
-      } catch {
-        // WS may be temporarily disconnected — emit without user filter
-      }
-    }
-
+    const userId = await resolveThreadUserId(this.state, this.threadManager, threadId);
     if (userId) {
       this.wsBroker.emitToUser(userId, event);
     } else {
@@ -194,6 +185,16 @@ export class AgentMessageHandler {
         if ('subtype' in msg && msg.subtype === 'init') {
           await this.handleSystemInit(threadId, msg);
         }
+        return;
+      case 'background_task_started':
+        await recordAgentTaskStarted(
+          threadId,
+          await resolveThreadUserId(this.state, this.threadManager, threadId),
+          msg,
+        );
+        return;
+      case 'background_task_ended':
+        await recordAgentTaskEnded(threadId, msg);
         return;
       case 'commands_changed':
         await this.handleCommandsChanged(threadId, msg);

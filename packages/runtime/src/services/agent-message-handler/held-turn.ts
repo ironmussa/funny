@@ -10,6 +10,7 @@
  */
 
 import type { CLIMessage } from '@funny/core/agents';
+import { jobHoldsThread } from '@funny/shared/job-kinds';
 
 import { log } from '../../lib/logger.js';
 import { metric } from '../../lib/telemetry.js';
@@ -28,9 +29,10 @@ const NS = 'agent-message';
  */
 export async function heldByCommand(threadId: string): Promise<boolean> {
   try {
-    // A service (an emulator, a dev server) runs until stopped: it never holds.
+    // A service (an emulator, a dev server) runs until stopped, and an agent
+    // task ended with this run: neither holds (`jobHoldsThread`).
     const running = await getServices().jobs.listRunningJobs();
-    return running.some((job) => job.threadId === threadId && job.kind !== 'service');
+    return running.some((job) => job.threadId === threadId && jobHoldsThread(job));
   } catch (err) {
     log.warn('Holding command lookup failed', {
       namespace: NS,

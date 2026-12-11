@@ -159,6 +159,29 @@ export interface CLIContextBreakdownMessage {
   breakdown: ContextBreakdown;
 }
 
+/**
+ * A task the provider CLI runs in the background (a Bash with
+ * `run_in_background`, a background subagent) started; `background-tasks.ts`.
+ */
+export interface CLIBackgroundTaskStartedMessage {
+  type: 'background_task_started';
+  taskId: string;
+  /** The CLI's task type: `local_bash`, `local_agent`, … */
+  taskType: string;
+  description: string;
+  /** The shell command for a Bash task; the description otherwise. */
+  command: string;
+  /** The file the CLI writes the task's output to, when its tool result named one. */
+  outputFile?: string;
+}
+
+/** A background task announced by `background_task_started` ended. */
+export interface CLIBackgroundTaskEndedMessage {
+  type: 'background_task_ended';
+  taskId: string;
+  status: 'completed' | 'failed' | 'stopped' | 'killed';
+}
+
 /** Exact decision supported by a live, structured provider permission request. */
 export type PermissionDecision = 'allow_once' | 'allow_always' | 'deny';
 
@@ -190,6 +213,8 @@ export type CLIMessage =
   | CLIContextBreakdownMessage
   | CLIPermissionRequestMessage
   | CLIStartupMessage
+  | CLIBackgroundTaskStartedMessage
+  | CLIBackgroundTaskEndedMessage
   | CLIActivityMessage;
 
 // ── Process Options ────────────────────────────────────────────────

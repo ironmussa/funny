@@ -56,17 +56,6 @@ const NONE: BranchCleanupTargets = {
   deleteRemote: [],
 };
 
-export function hasCleanupTargets(targets: BranchCleanupTargets | undefined): boolean {
-  if (!targets) return false;
-  return (
-    targets.removeWorktree.length +
-      targets.archiveThread.length +
-      targets.deleteLocal.length +
-      targets.deleteRemote.length >
-    0
-  );
-}
-
 /** The local branches at a commit checked out in a linked worktree, with their paths. */
 function linkedWorktreesAt(
   refs: readonly FoldedRef[],

@@ -51,6 +51,9 @@ describe('markAndListStaleThreads', () => {
     job('j-held', 't-held', 'running');
     thread('t-service', 'r-1');
     job('j-service', 't-service', 'running', 'service');
+    // The agent CLI's own background task died with the agent's process.
+    thread('t-agent-task', 'r-1');
+    job('j-agent-task', 't-agent-task', 'running', 'agent_task');
     thread('t-ended-job', 'r-1');
     job('j-ended', 't-ended-job', 'exited');
     thread('t-no-job', 'r-1');
@@ -58,9 +61,15 @@ describe('markAndListStaleThreads', () => {
 
     const stale = await repos.threads().markAndListStaleThreads('r-1');
 
-    expect(stale.map((row) => row.id).sort()).toEqual(['t-ended-job', 't-no-job', 't-service']);
+    expect(stale.map((row) => row.id).sort()).toEqual([
+      't-agent-task',
+      't-ended-job',
+      't-no-job',
+      't-service',
+    ]);
     expect(statusOf('t-held')).toBe('running');
     expect(statusOf('t-service')).toBe('interrupted');
+    expect(statusOf('t-agent-task')).toBe('interrupted');
     expect(statusOf('t-ended-job')).toBe('interrupted');
     expect(statusOf('t-no-job')).toBe('interrupted');
     expect(statusOf('t-other-runner')).toBe('running');

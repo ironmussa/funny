@@ -52,6 +52,7 @@ const { fakeJobs, fakeThreads, agentState, startAgentMock } = (() => ({
 mock.module('../../services/agent-runner-control.js', () => ({
   isAgentRunning: () => agentState.running,
   startAgent: startAgentMock,
+  stopAgentBackgroundTask: vi.fn(async () => false),
 }));
 mock.module('../../services/agent-watcher-manager.js', () => ({ createOrReschedule: vi.fn() }));
 mock.module('../../services/service-registry.js', () => ({
@@ -728,3 +729,58 @@ describe('cancelThreadJobs', () => {
 async function flushMicrotasks(): Promise<void> {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 }
+
+describe('agent task jobs in the scanner', () => {
+  const agentTask = {
+    id: 'at-1',
+    threadId: 'thread-1',
+    userId: 'u1',
+    command: 'bun test',
+    label: 'Run the suite',
+    pid: null,
+    logPath: '',
+    exitPath: '',
+    kind: 'agent_task',
+    status: 'running',
+  };
+
+  test('one whose agent no longer runs is killed, without a card or a wake', async () => {
+    fakeJobs.listRunningJobs.mockResolvedValue([agentTask] as never);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    agentState.running = false;
+    fakeThreads.insertToolCall.mockClear();
+
+    startAgentJobs();
+    await flushMicrotasks();
+
+    expect(fakeJobs.updateJob).toHaveBeenCalledWith('at-1', { status: 'killed' });
+    expect(fakeThreads.insertToolCall).not.toHaveBeenCalled();
+    expect(startAgentMock).not.toHaveBeenCalled();
+  });
+
+  test('one whose agent runs is left to the agent', async () => {
+    fakeJobs.listRunningJobs.mockResolvedValue([agentTask] as never);
+    agentState.running = true;
+
+    startAgentJobs();
+    await flushMicrotasks();
+
+    expect(fakeJobs.updateJob).not.toHaveBeenCalled();
+  });
+
+  test('neither holds its thread for the Stop button', async () => {
+    fakeJobs.listRunningJobs.mockResolvedValue([agentTask] as never);
+    expect(await cancelThreadJobs('thread-1', 'u1')).toBe(0);
+  });
+
+  test('cancelling one marks it cancelled without signalling a process', async () => {
+    fakeJobs.getJob.mockResolvedValue(agentTask);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    const kill = vi.spyOn(process, 'kill');
+
+    expect(await cancelJob('at-1', 'u1')).toBe('cancelled');
+    expect(fakeJobs.updateJob).toHaveBeenCalledWith('at-1', { status: 'cancelled' });
+    expect(kill).not.toHaveBeenCalled();
+    kill.mockRestore();
+  });
+});

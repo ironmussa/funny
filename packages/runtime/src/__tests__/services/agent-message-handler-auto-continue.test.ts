@@ -57,7 +57,7 @@ function makeHandler() {
   return { handler, state, result, written };
 }
 
-type RunningJob = { threadId: string; kind?: 'command' | 'service' };
+type RunningJob = { threadId: string; kind?: 'command' | 'service' | 'agent_task' };
 
 function withRunningJobs(
   jobs: RunningJob[] | (() => Promise<RunningJob[]>),
@@ -113,6 +113,19 @@ describe('AgentMessageHandler: a turn that ends while a command of the thread ru
     expect(written().status).toBe('completed');
     expect(written().completedAt).toEqual(expect.any(String));
     expect(written().stage).toBe('review');
+    expect(busEvents).toEqual(['agent:completed']);
+  });
+
+  // The agent CLI's own background task: its process waited for it before the
+  // result, so it ended with this run and nothing of funny's follows it.
+  test('an agent task does not hold the thread', async () => {
+    withRunningJobs([{ threadId: THREAD_ID, kind: 'agent_task' }]);
+    const { handler, result, written } = makeHandler();
+
+    await handler.handle(THREAD_ID, successResult);
+
+    expect(result()?.data.held).toBeUndefined();
+    expect(written().status).toBe('completed');
     expect(busEvents).toEqual(['agent:completed']);
   });
 

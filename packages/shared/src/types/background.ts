@@ -37,8 +37,12 @@ export type JobStatus = 'running' | 'exited' | 'failed' | 'killed' | 'cancelled'
  * A `command` is a task that ends (a build, a download): while it runs its
  * thread is working and follow-ups wait for it. A `service` keeps running until
  * stopped (an emulator, a dev server, a log tail): it never holds its thread.
+ * An `agent_task` is a task the agent's own CLI runs in the background (a Bash
+ * with `run_in_background`, a background subagent): the agent's process owns
+ * it and waits for it, so it holds nothing itself and ends with that process.
+ * Which kinds hold their thread is `jobHoldsThread` (`@funny/shared/job-kinds`).
  */
-export type JobKind = 'command' | 'service';
+export type JobKind = 'command' | 'service' | 'agent_task';
 
 export interface Job {
   id: string;
@@ -47,7 +51,7 @@ export interface Job {
   command: string;
   cwd: string | null;
   label: string | null;
-  /** OS pid of the detached session leader; null until known. */
+  /** OS pid of the detached session leader; null until known, and for an `agent_task`. */
   pid: number | null;
   logPath: string;
   exitPath: string;

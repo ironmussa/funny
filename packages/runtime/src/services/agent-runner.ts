@@ -181,6 +181,10 @@ export class AgentRunner {
   ): { toolName: string; toolInput?: string } | undefined {
     return this.lifecycle.getPendingPermission(threadId, requestId);
   }
+
+  stopBackgroundTask(threadId: string, taskId: string): Promise<boolean> {
+    return this.lifecycle.stopBackgroundTask(threadId, taskId);
+  }
 }
 
 // ── Default singleton (backward-compatible exports) ─────────────
@@ -209,6 +213,7 @@ registerAgentRunnerControl({
   getSupportedSlashCommands: defaultRunner.getSupportedSlashCommands.bind(defaultRunner),
   respondToPermission: defaultRunner.respondToPermission.bind(defaultRunner),
   getPendingPermission: defaultRunner.getPendingPermission.bind(defaultRunner),
+  stopBackgroundTask: defaultRunner.stopBackgroundTask.bind(defaultRunner),
 });
 
 registerHeldRunPort({

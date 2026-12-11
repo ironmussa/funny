@@ -101,8 +101,15 @@ export const CODE_LINE_HEIGHT_PX: Record<FontSize, number> = {
   large: 24,
 };
 
-/** Editor/terminal font size (px) — used for Monaco editors and xterm terminals. */
+/** Monaco editor font size (px) — also exposed as `--editor-font-size`. */
 export const EDITOR_FONT_SIZE_PX: Record<FontSize, number> = {
+  small: 11,
+  default: 12,
+  large: 13,
+};
+
+/** Terminal font size (px) — used for xterm terminals and exposed as `--terminal-font-size`. */
+export const TERMINAL_FONT_SIZE_PX: Record<FontSize, number> = {
   small: 12,
   default: 13,
   large: 15,
@@ -135,22 +142,26 @@ export const PROSE_LINE_HEIGHT_PX: Record<FontSize, number> = {
 };
 
 /**
- * Diff font size (px) — aligned with the Monaco editor (`EDITOR_FONT_SIZE_PX`)
- * so the diff and the code editor share one baseline. Previously the diff used
- * the denser `CODE_FONT_SIZE_PX`; it now matches the editor on purpose.
+ * Diff font size (px) — independent scale exposed as `--diff-font-size` so
+ * diffs, Monaco editors (`EDITOR_FONT_SIZE_PX`), and terminals
+ * (`TERMINAL_FONT_SIZE_PX`) can each be tuned separately.
  */
-export const DIFF_FONT_SIZE_PX = EDITOR_FONT_SIZE_PX;
+export const DIFF_FONT_SIZE_PX: Record<FontSize, number> = {
+  small: 11,
+  default: 12,
+  large: 13,
+};
 
 /**
  * Diff row/line height (px) — Monaco-style leading. Monaco derives its line
  * height as `round(GOLDEN_LINE_HEIGHT_RATIO × fontSize)`, where the ratio is 1.5
- * on Linux (the funny runner platform). These values mirror that for the editor
- * font sizes (12→18, 13→20, 15→23) so diff rows read the same as editor lines.
+ * on Linux (the funny runner platform). These values mirror that for the diff
+ * font sizes (11→17, 12→18, 13→20) so diff rows stay balanced and legible.
  */
 export const DIFF_ROW_HEIGHT_PX: Record<FontSize, number> = {
-  small: 18,
-  default: 20,
-  large: 23,
+  small: 17,
+  default: 18,
+  large: 20,
 };
 
 /**
@@ -198,8 +209,10 @@ function applyFontSize(size: FontSize) {
         value,
         {
           root: FONT_SIZE_VALUES[value],
+          editor: EDITOR_FONT_SIZE_PX[value],
           diff: DIFF_FONT_SIZE_PX[value],
           diffRow: DIFF_ROW_HEIGHT_PX[value],
+          terminal: TERMINAL_FONT_SIZE_PX[value],
           code: CODE_FONT_SIZE_PX[value],
           chip: CHIP_SIZE_PX[value],
         },

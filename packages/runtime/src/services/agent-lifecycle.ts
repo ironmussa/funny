@@ -198,6 +198,11 @@ export class AgentLifecycleManager {
     return this.orchestrator.getPendingPermission(threadId, requestId);
   }
 
+  /** Stop a background task of the thread's live agent (`agent-task-jobs.ts`). */
+  stopBackgroundTask(threadId: string, taskId: string): Promise<boolean> {
+    return this.orchestrator.stopBackgroundTask(threadId, taskId);
+  }
+
   // ── Start ──────────────────────────────────────────────────────
 
   /**

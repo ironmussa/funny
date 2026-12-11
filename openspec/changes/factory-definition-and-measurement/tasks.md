@@ -26,15 +26,15 @@ Each group ships on its own, in this order. Work in a worktree and push from it.
 
 ## 3. Stage environment
 
-- [ ] 3.1 Spike: run the implement prompt on a writable Claude start under the SDK sandbox with a host allow-list, in both sandbox modes of `detectReadOnlySandboxMode`, through install, test, commit, push and opening the pull request; deliver a short written result in the change folder, and stop the network tasks (3.5 to 3.8) if it fails
-- [ ] 3.2 Add `stages.<step>.secrets` and `stages.<step>.network.allow` to the definition schema, refusing them on read-only stages; verify with schema tests including `stages.review.secrets`
-- [ ] 3.3 Apply the secret allow-list in `resolveThreadSecrets` from the run's current step, after the personal override and the sandbox rule; verify with tests for a list, an empty list, no key, and a fix step on the same thread with a different list
-- [ ] 3.4 Warn in the settings screen about a listed name no secret has; verify with a component test
-- [ ] 3.5 Add a network policy to the agent start options in `@funny/core/agents` for a writable Claude thread (allowed domains, strict allow-list, checkout writable) and map an empty list to `network_access: false` for Codex; verify with unit tests of the generated sandbox settings
-- [ ] 3.6 Carry the policy from the run's step through the launch plan (`agent-startup/launch-plan.ts`) and have the runner report the capability; verify with the launch plan's table test and a test that the server sends no policy to a runner without the capability
-- [ ] 3.7 Refuse the step when the provider or runner cannot enforce the policy, with a reason in the run vocabulary; verify with tests for Codex with a non-empty list, another provider, and an old runner, each ending as waiting for a person and none starting an agent
+- [x] 3.1 Spike: run the implement prompt on a writable Claude start under the SDK sandbox with a host allow-list, in both sandbox modes of `detectReadOnlySandboxMode`, through install, test, commit, push and opening the pull request; deliver a short written result in the change folder, and stop the network tasks (3.5 to 3.8) if it fails
+- [x] 3.2 Add `stages.<step>.secrets` and `stages.<step>.network.allow` to the definition schema, refusing them on read-only stages; verify with schema tests including `stages.review.secrets`
+- [x] 3.3 Apply the secret allow-list in `resolveThreadSecrets` from the run's current step, after the personal override and the sandbox rule; verify with tests for a list, an empty list, no key, and a fix step on the same thread with a different list
+- [x] 3.4 Warn in the settings screen about a listed name no secret has; verify with a component test
+- [x] 3.5 Add a network policy to the agent start options in `@funny/core/agents` for a writable Claude thread (allowed domains, strict allow-list, checkout writable) and map an empty list to `network_access: false` for Codex; verify with unit tests of the generated sandbox settings
+- [x] 3.6 Carry the policy from the run's step through the launch plan (`agent-startup/launch-plan.ts`) and have the runner report the capability; verify with the launch plan's table test and a test that the server sends no policy to a runner without the capability
+- [x] 3.7 Refuse the step when the provider or runner cannot enforce the policy, with a reason in the run vocabulary; verify with tests for Codex with a non-empty list, another provider, and an old runner, each ending as waiting for a person and none starting an agent
 - [ ] 3.8 Show a refused connection on the run with the host's name; verify with a test of the sandbox denial path
-- [ ] 3.9 Document stage environment in the definition guide and the openwiki page, including which providers enforce what; verify the guide's examples pass the schema test
+- [x] 3.9 Document stage environment in the definition guide and the openwiki page, including which providers enforce what; verify the guide's examples pass the schema test
 
 ## 4. Declared gates
 

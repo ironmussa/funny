@@ -11,6 +11,7 @@ import { EventEmitter } from 'events';
 import type { AgentProvider, AgentModel, PermissionMode } from '@funny/shared';
 
 import { createDebugLogger } from '../debug.js';
+import type { AgentNetworkPolicy } from './network-policy.js';
 
 const dlog = createDebugLogger('orch');
 import {
@@ -119,6 +120,8 @@ export interface StartAgentOptions {
   readOnly?: boolean;
   readOnlyRoots?: string[];
   readOnlyHiddenPaths?: string[];
+  /** Outbound host allow-list for writable factory steps (openspec factory-definition-and-measurement, D3). */
+  networkPolicy?: AgentNetworkPolicy;
   /**
    * Run the Claude process in persistent streaming-input mode so later prompts
    * can steer the live turn instead of respawning. Set when followUpMode ===

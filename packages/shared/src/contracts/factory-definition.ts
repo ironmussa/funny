@@ -30,6 +30,19 @@ import {
 
 export const FACTORY_DEFINITION_PATH = '.funny/factory.yaml';
 
+/** Read-only stages whose environment is fixed (no project secrets, no network). */
+export const READ_ONLY_STAGE_NAMES = new Set([
+  'triage',
+  'review',
+  'sentinel',
+  'scorer',
+  'comment_triage',
+  'lane_sync',
+  'lane_finish',
+  'lane_analysis',
+  'flow_setup',
+]);
+
 /** Keys that may never be declared in `.funny/factory.yaml` (member-only switches). */
 export const FACTORY_MEMBER_ONLY_KEYS = new Set([
   'enabled',
@@ -82,7 +95,48 @@ export interface FactoryDefinitionStatus {
   present: boolean;
   /** Validation errors when the file exists and is invalid; empty otherwise. */
   errors: string[];
+  /** Secret names listed in `stages.<step>.secrets` that no project secret matches (warnings only). */
+  missingSecrets?: Array<{ stage: string; secret: string }>;
 }
+
+const stageNetworkPolicySchema = z
+  .object({
+    allow: z.array(z.string().trim().min(1).max(253)).max(100),
+  })
+  .strict();
+
+export type FactoryStageNetworkPolicy = z.infer<typeof stageNetworkPolicySchema>;
+
+const stageEnvironmentSchema = z
+  .object({
+    secrets: z.array(z.string().trim().min(1).max(128)).max(100).optional(),
+    network: stageNetworkPolicySchema.optional(),
+  })
+  .strict();
+
+export type FactoryStageEnvironment = z.infer<typeof stageEnvironmentSchema>;
+
+const stagesSchema = z
+  .record(z.string().min(1).max(64), stageEnvironmentSchema)
+  .superRefine((stages, ctx) => {
+    for (const [name, env] of Object.entries(stages)) {
+      if (!READ_ONLY_STAGE_NAMES.has(name)) continue;
+      if (env.secrets !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name, 'secrets'],
+          message: `Read-only stage "${name}" receives no project secrets and cannot declare stages.${name}.secrets`,
+        });
+      }
+      if (env.network !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name, 'network'],
+          message: `Read-only stage "${name}" has no network access and cannot declare stages.${name}.network`,
+        });
+      }
+    }
+  });
 
 const batchDefinitionSchema = z
   .object({
@@ -127,6 +181,7 @@ export const factoryDefinitionSchema = z
     lane_label_prefix: factoryLaneLabelPrefixSchema.optional(),
     lane_branch_prefix: factoryLaneBranchPrefixSchema.optional(),
     lane_finish_branch: factoryBaseBranchSchema.optional(),
+    stages: stagesSchema.optional(),
   })
   .strict();
 

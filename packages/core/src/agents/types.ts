@@ -14,6 +14,7 @@ import type {
 } from '@funny/shared';
 
 import type { McpServerMap } from './mcp-server-map.js';
+import type { AgentNetworkPolicy } from './network-policy.js';
 
 // ── CLI Message Types ──────────────────────────────────────────────
 
@@ -222,6 +223,8 @@ export interface ClaudeProcessOptions {
    * `read-only` sandbox. No MCP server is given.
    */
   readOnly?: boolean;
+  /** Outbound host allow-list for a writable thread (openspec factory-definition-and-measurement, D3). */
+  networkPolicy?: AgentNetworkPolicy;
   /** Read-only: folders besides the checkout its reading tools may read (the role's inputs). */
   readOnlyRoots?: string[];
   /** Read-only: more paths its commands never read (funny's data folder). */

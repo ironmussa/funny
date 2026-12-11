@@ -61,4 +61,24 @@ describe('ProjectFactoryDefinitionPanel', () => {
 
     expect(screen.getByTestId('factory-definition-errors')).toHaveTextContent('enabled');
   });
+
+  test('warns when stages.<step>.secrets lists a secret not present in project secrets', () => {
+    render(
+      <ProjectFactoryDefinitionPanel
+        definition={{
+          commit: 'abcdef1234567890',
+          present: true,
+          errors: [],
+          missingSecrets: [{ stage: 'implement', secret: 'NPM_TOKEN' }],
+        }}
+        settingSources={defaultSources()}
+        canSteer={true}
+        droppingField={null}
+        onDropOverride={() => {}}
+      />,
+    );
+
+    expect(screen.getByTestId('factory-definition-missing-secrets')).toHaveTextContent('NPM_TOKEN');
+    expect(screen.getByTestId('factory-definition-missing-secrets')).toHaveTextContent('implement');
+  });
 });

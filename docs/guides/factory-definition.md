@@ -61,8 +61,28 @@ step_overrides:
   implement:
     provider: claude
     model: sonnet
+stages:
+  implement:
+    secrets:
+      - NPM_TOKEN
+    network:
+      allow:
+        - github.com
+        - registry.npmjs.org
 x-owner: platform
 ```
+
+## Stage environment (`stages.<step>`)
+
+Each writable flow step may declare:
+
+- **`secrets`** — allow-list of project secret names delivered to that step's agent. Omitting `secrets` delivers all project secrets visible to the run; `[]` delivers none. Missing secret names surface as a warning in the factory settings screen.
+- **`network.allow`** — outbound host allow-list enforced by the runner's sandbox:
+  - **Claude:** enforces any host allow-list via the SDK OS sandbox (`strictAllowlist: true`) while keeping the checkout writable.
+  - **Codex:** enforces an empty list (`[]`) via `network_access=false`; non-empty host lists fail closed.
+  - **Other providers / older runners:** fail closed and refuse to start the step rather than running with open network access.
+
+Read-only stages (`triage`, `review`, `sentinel`, `scorer`, etc.) always run with no project secrets and no network; declaring `stages.<role>.secrets` or `stages.<role>.network` fails validation.
 
 ## Security
 

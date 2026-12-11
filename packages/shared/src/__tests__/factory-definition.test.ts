@@ -76,4 +76,48 @@ describe('validateFactoryDefinition', () => {
       }
     }
   });
+
+  test('accepts stages.<step>.secrets and stages.<step>.network.allow for writable steps', () => {
+    const result = validateFactoryDefinition({
+      stages: {
+        implement: {
+          secrets: ['NPM_TOKEN'],
+          network: { allow: ['github.com', 'registry.npmjs.org'] },
+        },
+        address: {
+          secrets: [],
+          network: { allow: [] },
+        },
+      },
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.stages?.implement?.secrets).toEqual(['NPM_TOKEN']);
+      expect(result.value.stages?.implement?.network?.allow).toEqual([
+        'github.com',
+        'registry.npmjs.org',
+      ]);
+      expect(result.value.stages?.address?.secrets).toEqual([]);
+    }
+  });
+
+  test('refuses stages.review.secrets and stages.triage.network on read-only stages', () => {
+    const rev = validateFactoryDefinition({
+      stages: { review: { secrets: ['NPM_TOKEN'] } },
+    });
+    expect(rev.ok).toBe(false);
+    if (!rev.ok) {
+      expect(rev.errors[0]).toContain('review');
+      expect(rev.errors[0]).toContain('secrets');
+    }
+
+    const tri = validateFactoryDefinition({
+      stages: { triage: { network: { allow: ['github.com'] } } },
+    });
+    expect(tri.ok).toBe(false);
+    if (!tri.ok) {
+      expect(tri.errors[0]).toContain('triage');
+      expect(tri.errors[0]).toContain('network');
+    }
+  });
 });

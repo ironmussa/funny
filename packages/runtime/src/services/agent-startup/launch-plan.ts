@@ -12,7 +12,7 @@
  * (`composeAgentEnv`), the factory's `GIT_CONFIG_*` entries are added after
  * the ones already there, and nothing undoes what a read-only start sets.
  */
-import type { StartAgentOptions } from '@funny/core/agents';
+import type { AgentNetworkPolicy, StartAgentOptions } from '@funny/core/agents';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
 import type { Result } from 'neverthrow';
@@ -80,6 +80,8 @@ export interface LaunchRequest {
   allowedTools?: string[];
   effort?: string;
   steer?: boolean;
+  /** Outbound host allow-list for writable factory steps (openspec factory-definition-and-measurement, D3). */
+  networkPolicy?: AgentNetworkPolicy;
 }
 
 /** The session the start resumes (or not), after context recovery. */
@@ -241,6 +243,7 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       effort: request.effort,
       ...projectRunFlags(inputs.project),
       ...inputs.readOnly?.options,
+      networkPolicy: inputs.readOnly ? undefined : request.networkPolicy,
       steer: !!request.steer,
       builtinSkillsDisabled: tooling.builtinSkillsDisabled,
       customSkillPaths: tooling.customSkillPaths,

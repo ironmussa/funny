@@ -66,6 +66,8 @@ export interface ProjectSecretsDeps {
   now: () => Date;
   crypto: Pick<typeof keyring, 'encrypt' | 'decrypt' | 'isEncryptedWithActiveKey'>;
   sandboxThreadOfRunner: (runnerId: string) => Promise<string | null>;
+  /** Optional per-step secret allow-list for a factory thread (openspec factory-definition-and-measurement, D3). */
+  secretAllowListForThread?: (threadId: string) => Promise<readonly string[] | null>;
 }
 
 type Row = typeof projectSecrets.$inferSelect;
@@ -377,6 +379,7 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
 
       let sandbox = false;
       let delivered: Row[] = [];
+      let allowList: readonly string[] | null = null;
       return ResultAsync.fromPromise(
         Promise.all([
           db
@@ -384,10 +387,14 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
             .from(threads)
             .where(eq(threads.id, threadId)),
           deps.sandboxThreadOfRunner(runnerId),
+          deps.secretAllowListForThread
+            ? deps.secretAllowListForThread(threadId)
+            : Promise.resolve(null),
         ]),
         storage,
       )
-        .andThen(([[thread], boundThread]) => {
+        .andThen(([[thread], boundThread, threadAllowList]) => {
+          allowList = threadAllowList;
           if (!thread) return refuse('thread not found');
           if (boundThread !== null) {
             if (boundThread !== threadId) return refuse('thread outside sandbox runner scope');
@@ -406,10 +413,12 @@ export function createProjectSecretsService(overrides: Partial<ProjectSecretsDep
           const chosen = new Map<string, Row>();
           for (const row of rows) if (row.scope !== 'user') chosen.set(row.name, row);
           for (const row of rows) if (row.scope === 'user') chosen.set(row.name, row);
+          const allowedSet = allowList !== null ? new Set(allowList) : null;
           delivered = [...chosen.values()]
             .filter((row) => !sandbox || row.allowInSandbox === 1)
             // A name that became reserved after it was saved is not delivered.
             .filter((row) => validateSecretName(row.name) === null)
+            .filter((row) => allowedSet === null || allowedSet.has(row.name))
             .sort(byName);
           return decryptAll(delivered);
         })

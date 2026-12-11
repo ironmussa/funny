@@ -100,6 +100,48 @@ function SettingSourceRow({
   );
 }
 
+function DefinitionAlerts({ definition }: { definition: FactoryDefinitionStatus | undefined }) {
+  const { t } = useTranslation();
+  if (!definition) return null;
+  return (
+    <>
+      {definition.errors.length > 0 ? (
+        <Alert variant="destructive" data-testid="factory-definition-errors">
+          <AlertDescription>
+            <p className="font-medium">
+              {t('factory.definition.invalidTitle', '.funny/factory.yaml is invalid')}
+            </p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+              {definition.errors.map((error) => (
+                <li key={error}>{error}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {definition.missingSecrets && definition.missingSecrets.length > 0 ? (
+        <Alert data-testid="factory-definition-missing-secrets">
+          <AlertDescription>
+            <p className="font-medium">
+              {t(
+                'factory.definition.missingSecretsTitle',
+                'Secrets listed in .funny/factory.yaml not found in project secrets',
+              )}
+            </p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
+              {definition.missingSecrets.map(({ stage, secret }) => (
+                <li key={`${stage}:${secret}`}>
+                  <span className="font-mono">{secret}</span> ({stage})
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </>
+  );
+}
+
 export function ProjectFactoryDefinitionPanel({
   definition,
   settingSources,
@@ -114,7 +156,9 @@ export function ProjectFactoryDefinitionPanel({
   onDropOverride: (field: FactoryDefinableField) => void;
 }) {
   const { t } = useTranslation();
-  const hasErrors = Boolean(definition && definition.errors.length > 0);
+  const hasAlerts =
+    Boolean(definition && definition.errors.length > 0) ||
+    Boolean(definition?.missingSecrets && definition.missingSecrets.length > 0);
   const interestingFields = settingSources
     ? FACTORY_DEFINABLE_FIELDS.filter(
         (field) =>
@@ -124,7 +168,7 @@ export function ProjectFactoryDefinitionPanel({
       )
     : [];
 
-  if (!hasErrors && !definition?.present && interestingFields.length === 0) {
+  if (!hasAlerts && !definition?.present && interestingFields.length === 0) {
     return null;
   }
 
@@ -144,20 +188,7 @@ export function ProjectFactoryDefinitionPanel({
       }
     >
       <div className="space-y-3" data-testid="factory-definition-panel">
-        {hasErrors && definition ? (
-          <Alert variant="destructive" data-testid="factory-definition-errors">
-            <AlertDescription>
-              <p className="font-medium">
-                {t('factory.definition.invalidTitle', '.funny/factory.yaml is invalid')}
-              </p>
-              <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs">
-                {definition.errors.map((error) => (
-                  <li key={error}>{error}</li>
-                ))}
-              </ul>
-            </AlertDescription>
-          </Alert>
-        ) : null}
+        <DefinitionAlerts definition={definition} />
 
         {interestingFields.length > 0 && settingSources ? (
           <div className="bg-card rounded-lg border p-3" data-testid="factory-definition-sources">

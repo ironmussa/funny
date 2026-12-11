@@ -26,6 +26,7 @@ import { checkRedirectReason } from './check-redirect.js';
 import { toContextBreakdown } from './context-breakdown.js';
 import type { IAgentProcess } from './interfaces.js';
 import { createActivityTracker } from './live-activity.js';
+import { resolveWritableNetworkSandbox } from './network-policy.js';
 import {
   detectReadOnlySandboxMode,
   readOnlyDenial,
@@ -406,6 +407,13 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         this.options.readOnlyHiddenPaths ?? [],
       );
       dlog.info('Read-only agent sandbox', { mode, cwd: this.options.cwd });
+    } else if (this.options.networkPolicy) {
+      const { mode, sandbox } = await resolveWritableNetworkSandbox(
+        this.options.cwd,
+        this.options.networkPolicy,
+      );
+      sdkOptions.sandbox = sandbox;
+      dlog.info('Writable agent network sandbox', { mode, cwd: this.options.cwd });
     }
 
     // Custom spawn wrapper to:

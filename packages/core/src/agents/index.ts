@@ -3,6 +3,13 @@ export * from './interfaces.js';
 export { BaseAgentProcess, killProcessTree, type ResultSubtype } from './base-process.js';
 export { SDKClaudeProcess } from './sdk-claude.js';
 export { detectReadOnlySandboxMode, type ReadOnlySandboxMode } from './read-only.js';
+export {
+  canEnforceNetworkPolicy,
+  codexNetworkPolicyOverrides,
+  writableNetworkSandboxSettings,
+  type AgentNetworkPolicy,
+  type NetworkPolicySupport,
+} from './network-policy.js';
 export { CHECK_TOOL, checkRedirectReason } from './check-redirect.js';
 export { CodexProcess } from './codex-process.js';
 export { GeminiACPProcess } from './gemini-acp.js';

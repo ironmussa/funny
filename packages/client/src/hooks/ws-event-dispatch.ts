@@ -29,6 +29,7 @@ import { metric, startSpan } from '@/lib/telemetry';
 import { openThreadId } from '@/lib/thread-context-source';
 import { clientComposition } from '@/platform/client-composition';
 import { notifyActivityFailed } from '@/stores/activity-notifications';
+import { clearAgentActivity, useAgentActivityStore } from '@/stores/agent-activity-store';
 import { clearAgentStartup, useAgentStartupStore } from '@/stores/agent-startup-store';
 import { useCheckRunsStore } from '@/stores/check-runs-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
@@ -339,8 +340,14 @@ function takePendingMessagesInOrder(): void {
   pendingMessages.clear();
 }
 
+/** The agent answered, ended or stopped: its start step and live activity are over. */
+function clearAgentProgress(threadId: string): void {
+  clearAgentStartup(threadId);
+  clearAgentActivity(threadId);
+}
+
 function handleAgentMessage(threadId: string, data: any): void {
-  if (data?.role === 'assistant') clearAgentStartup(threadId);
+  if (data?.role === 'assistant') clearAgentProgress(threadId);
   const key = pendingMessageKey(threadId, data);
   const collapsed = pendingMessages.has(key);
   wsLog.debug('agent:message received', {
@@ -385,7 +392,7 @@ function logAgentStatus(threadId: string, data: any): void {
 }
 
 function handleAgentStatus(threadId: string, data: any): void {
-  if (data?.status !== 'running') clearAgentStartup(threadId);
+  if (data?.status !== 'running') clearAgentProgress(threadId);
   const statusKey = agentStatusKey(data);
   const prev = lastStatusByThread.get(threadId);
   if (prev === statusKey) return;
@@ -427,7 +434,7 @@ function flushPendingBatchNow(): void {
 }
 
 function handleAgentResult(threadId: string, data: any): void {
-  clearAgentStartup(threadId);
+  clearAgentProgress(threadId);
   lastStatusByThread.delete(threadId);
 
   const resultStatus = String(data.status ?? '');
@@ -453,7 +460,7 @@ function handleAgentResult(threadId: string, data: any): void {
 }
 
 function handleAgentToolCall(threadId: string, data: any): void {
-  clearAgentStartup(threadId);
+  clearAgentProgress(threadId);
   if (data.name === 'AskUserQuestion' || data.name === 'ExitPlanMode') {
     wsLog.info('interactive tool_call received', {
       threadId,
@@ -481,7 +488,7 @@ function handleAgentToolCall(threadId: string, data: any): void {
 }
 
 function handleAgentError(threadId: string, data: any): void {
-  clearAgentStartup(threadId);
+  clearAgentProgress(threadId);
   wsLog.error('agent:error', { threadId, error: data.error ?? 'unknown' });
   // The error ends the run: what is still queued is older, so it applies first,
   // and the next run's first status must not be dropped as a duplicate of this
@@ -532,6 +539,9 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'agent:error': handleAgentError,
   'agent:startup': (threadId, data) => {
     useAgentStartupStore.getState().record(threadId, data);
+  },
+  'agent:activity': (threadId, data) => {
+    useAgentActivityStore.getState().record(threadId, data);
   },
   'agent:compact_boundary': inTransition((store, threadId, data) =>
     store.handleWSCompactBoundary(threadId, data),
@@ -691,6 +701,7 @@ const ALL_EVENT_TYPES = [
   'agent:tool_call',
   'agent:error',
   'agent:startup',
+  'agent:activity',
   'agent:compact_boundary',
   'agent:context_usage',
   'agent:account',

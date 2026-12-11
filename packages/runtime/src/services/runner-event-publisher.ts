@@ -20,6 +20,9 @@ export function runnerEventDurability(event: WSEvent): EventDurability {
   if (event.type === 'agent:result' || event.type === 'agent:error') {
     return EventDurability.TERMINAL;
   }
+  // What the agent is producing now is stale a second later: not worth a
+  // durable slot in the replay store.
+  if (event.type === 'agent:activity') return EventDurability.TRANSIENT;
   return event.type.startsWith('agent:') ? EventDurability.DURABLE : EventDurability.TRANSIENT;
 }
 

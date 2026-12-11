@@ -23,6 +23,16 @@ describe('RunnerEventPublisher', () => {
     );
   });
 
+  test('sends what the agent is producing now as transient, not durable', () => {
+    expect(
+      runnerEventDurability({
+        type: 'agent:activity',
+        threadId: 't',
+        data: { phase: 'tool_input', toolName: 'Write', chars: 8_400 },
+      }),
+    ).toBe(EventDurability.TRANSIENT);
+  });
+
   test('publishes stored events and acknowledges contiguous receipts', () => {
     const send = vi.fn(() => true);
     const store = new GrpcEventReplayStore(':memory:');

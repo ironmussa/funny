@@ -263,6 +263,13 @@
     "addProjectFirst": "Adicione um projeto",
     "addProjectDescription": "Abra um projeto na barra lateral para executar agentes em paralelo",
     "agentWorking": "O agente está trabalhando...",
+    "activity": {
+      "thinking": "Pensando…",
+      "text": "Escrevendo a resposta…",
+      "tool_input": "Preparando {{tool}}…",
+      "retrying": "A requisição à API falhou, tentando de novo ({{attempt}}/{{max}}) em {{delay}}…",
+      "retryingStatus": "A requisição à API falhou ({{status}}), tentando de novo ({{attempt}}/{{max}}) em {{delay}}…"
+    },
     "startup": {
       "preparing": "Preparando a thread…",
       "tooling": "Carregando ferramentas e servidores MCP…",

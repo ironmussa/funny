@@ -11,9 +11,11 @@ import type { TFunction } from 'i18next';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { useAgentActivity } from '@/stores/agent-activity-store';
 import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
+import { agentActivityLabel } from './agent-activity-label';
 import { AgentResultCard, AgentInterruptedCard, AgentStoppedCard } from './AgentStatusCards';
 import { AgentWorkingIndicator, useElapsedMs } from './AgentWorkingIndicator';
 import { CommandWaiting, useRunningThreadJobs } from './CommandWaiting';
@@ -97,13 +99,16 @@ function oldestStart(jobs: readonly Job[]): string | undefined {
   return jobs.map((job) => job.startedAt).sort()[0];
 }
 
-/** The working indicator's label: reconnecting, the start step, or working. */
+/** The working indicator's label: reconnecting, what the model produces, the start step, or working. */
 function useWorkingLabel(isRunning: boolean, copyThreadId: string | undefined, t: TFunction) {
   // The runner dropped mid-turn: it resumes the turn on its own once it is back.
   const runnerOffline = useRunnerStatusStore((s) => s.status === 'offline');
   // Until the agent's first answer, the step its start is on (agent:startup).
   const startup = useAgentStartup(isRunning ? copyThreadId : undefined);
+  // What the model is producing now (agent:activity), between its messages.
+  const activity = useAgentActivity(isRunning ? copyThreadId : undefined);
   if (runnerOffline) return t('thread.reconnectingRunner');
+  if (activity) return agentActivityLabel(activity, t);
   if (startup) return <StartupStepLabel step={startup} t={t} />;
   return t('thread.agentWorking');
 }

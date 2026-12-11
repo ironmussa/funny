@@ -56,6 +56,7 @@ export type ACPPlanUpdate = ACPUpdateOf<'plan'>;
 
 /** The ACP fields `buildACPToolInput` / `inferACPToolName` read from a tool call event. */
 export interface ACPToolCallFields {
+  name: string | undefined;
   kind: string | undefined;
   title: string;
   rawInput: unknown;
@@ -80,13 +81,14 @@ export interface PlanTextEntry {
   description?: string;
 }
 
-export function readToolCallFields(update: ACPToolCallUpdateLike): ACPToolCallFields {
+export function readToolCallFields(update: Readonly<{ title?: string | null }>): ACPToolCallFields {
   // SAFETY: both `tool_call` and `tool_call_update` carry optional `kind`, `rawInput`,
   // `locations` and `content`; they are read untyped here so an older or looser
   // provider payload passes through unchanged, and every consumer reads them optionally.
   const u = update as any;
   // SAFETY: same invariant as above; the casts only name the ACP field types.
   return {
+    name: isString(u.name) ? u.name : undefined,
     kind: u.kind as string | undefined,
     title: update.title || '',
     rawInput: u.rawInput,

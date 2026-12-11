@@ -126,10 +126,25 @@ export class GenericACPProcess extends BaseAgentProcess {
   /** True while loadSession is replaying historical events. */
   private replayingHistory = false;
 
+  /** Configured MCP server names, used to normalize `mcp_<server>_<tool>` calls. */
+  private readonly mcpServerNames: readonly string[];
+
   constructor(options: ClaudeProcessOptions, manifest: ProviderManifest) {
     super(options);
     this.manifest = manifest;
     this.dlog = createDebugLogger(`acp-${manifest.id}`);
+    this.mcpServerNames = Object.keys(options.mcpServers ?? {});
+  }
+
+  private inferToolName(
+    fields: Pick<ACPToolCallFields, 'name' | 'kind' | 'title' | 'rawInput'>,
+  ): string {
+    return inferACPToolName(
+      fields.kind,
+      fields.title,
+      { mcpServerNames: this.mcpServerNames },
+      fields,
+    );
   }
 
   /**
@@ -720,15 +735,9 @@ export class GenericACPProcess extends BaseAgentProcess {
       return { outcome: { outcome: 'selected', optionId: allowOnceOptionId } };
     }
 
-    const acpKind = toolCall.kind ?? undefined;
-    const title = toolCall.title ?? '';
-    const toolName = inferACPToolName(acpKind, title, undefined, toolCall);
-    const toolInput = buildACPToolInput(toolName, {
-      kind: acpKind,
-      title,
-      rawInput: toolCall.rawInput,
-      locations: toolCall.locations,
-    });
+    const fields = readToolCallFields(toolCall);
+    const toolName = this.inferToolName(fields);
+    const toolInput = buildACPToolInput(toolName, fields);
     const toolInputForRule = serializeToolInputForRule(toolName, toolInput);
 
     // 2. Consult persisted rules.
@@ -918,6 +927,19 @@ export class GenericACPProcess extends BaseAgentProcess {
     return true;
   }
 
+  private toolOutput(
+    toolCallId: string,
+    update: ACPToolCallUpdateLike,
+    fields: ACPToolCallFields,
+  ): string {
+    const allowEmpty = this.toolCallsSeen.get(toolCallId)?.startsWith('mcp__') ?? false;
+    return extractACPToolOutput(
+      { rawOutput: update.rawOutput, content: fields.content },
+      fields.title,
+      { allowEmpty },
+    );
+  }
+
   private handleToolCall(update: ACPToolCallUpdateLike): void {
     const toolCallId = update.toolCallId;
     const fields = readToolCallFields(update);
@@ -926,20 +948,14 @@ export class GenericACPProcess extends BaseAgentProcess {
     this.flushPendingThought();
     if (this.toolCallsSeen.has(toolCallId)) return;
 
-    const toolName = inferACPToolName(fields.kind, fields.title, undefined, fields);
+    const toolName = this.inferToolName(fields);
     const input = finalizeTodoInput(toolName, buildACPToolInput(toolName, fields), update);
     const isTerminal = isTerminalToolStatus(update.status);
 
     if (this.deferIfUnrenderable(toolCallId, toolName, input, isTerminal)) return;
 
     this.emitToolUse(toolCallId, toolName, input);
-    if (isTerminal) {
-      const tcOutput = extractACPToolOutput(
-        { rawOutput: update.rawOutput, content: fields.content },
-        fields.title,
-      );
-      this.emitToolResult(toolCallId, tcOutput);
-    }
+    if (isTerminal) this.emitToolResult(toolCallId, this.toolOutput(toolCallId, update, fields));
   }
 
   private handleToolCallUpdate(update: ACPToolCallUpdateLike): void {
@@ -956,13 +972,7 @@ export class GenericACPProcess extends BaseAgentProcess {
       if (done) return;
     }
 
-    if (isTerminal) {
-      const output = extractACPToolOutput(
-        { rawOutput: update.rawOutput, content: fields.content },
-        fields.title,
-      );
-      this.emitToolResult(toolCallId, output);
-    }
+    if (isTerminal) this.emitToolResult(toolCallId, this.toolOutput(toolCallId, update, fields));
   }
 
   /**
@@ -978,20 +988,13 @@ export class GenericACPProcess extends BaseAgentProcess {
   ): boolean {
     const toolCallId = update.toolCallId;
     if (!this.manifest.quirks.synthToolUseFromOrphanUpdate) {
-      if (isTerminal) {
-        const output = extractACPToolOutput(
-          { rawOutput: update.rawOutput, content: fields.content },
-          fields.title,
-        );
-        this.emitToolResult(toolCallId, output);
-      }
+      if (isTerminal) this.emitToolResult(toolCallId, this.toolOutput(toolCallId, update, fields));
       return true;
     }
     const buffered = this.deferredToolInputs.get(toolCallId);
     // Trust the original tool name from the deferred tool_call — an update
     // often omits kind/title, which would degrade to 'Tool'.
-    const toolName =
-      buffered?.name ?? inferACPToolName(fields.kind, fields.title, undefined, fields);
+    const toolName = buffered?.name ?? this.inferToolName(fields);
     const built = buildACPToolInput(toolName, fields);
     const merged = buffered ? mergeToolInput(buffered.input, built) : built;
     const input = finalizeTodoInput(toolName, merged, update);

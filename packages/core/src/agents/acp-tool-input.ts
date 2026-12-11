@@ -16,6 +16,7 @@ import { isJsonPayloadObject } from './json-payload.js';
 
 /** ACP tool call event data available when building the input. */
 export interface ACPToolCallData {
+  name?: string; // Raw provider tool name when ACP includes it (e.g. `mcp_funny_funny_run_checks`)
   kind?: string; // ACP ToolKind: "read" | "edit" | "search" | "execute" | etc.
   title: string; // Human-readable description from ACP
   rawInput?: unknown; // Opaque input from the provider (often empty)
@@ -51,15 +52,81 @@ function inferTodoToolFromRawInput(call: Pick<ACPToolCallData, 'rawInput'> | und
   return isString(rawName) && isTodoToolName(rawName);
 }
 
+function inferLazyMcpToolName(call: Pick<ACPToolCallData, 'rawInput'> | undefined): string | null {
+  const rawInput = call?.rawInput;
+  if (!isJsonPayloadObject(rawInput)) return null;
+  const server = rawInput.ServerName;
+  const tool = rawInput.ToolName;
+  if (!isString(server) || !server || !isString(tool) || !tool) return null;
+  return `mcp__${server}__${tool}`;
+}
+
+function isCanonicalMcpToolName(candidate: string): boolean {
+  if (!candidate.startsWith('mcp__')) return false;
+  const rest = candidate.slice('mcp__'.length);
+  const split = rest.indexOf('__');
+  return split > 0 && split + 2 < rest.length;
+}
+
+function matchMcpServerPrefix(rest: string, server: string): string | null {
+  const exactPrefix = `${server}_`;
+  if (rest.startsWith(exactPrefix)) return exactPrefix;
+  const normalizedPrefix = `${server.replace(/-/g, '_')}_`;
+  return rest.startsWith(normalizedPrefix) ? normalizedPrefix : null;
+}
+
+function matchEagerMcpToolName(
+  candidate: string,
+  mcpServerNames: readonly string[] | undefined,
+): string | null {
+  if (!candidate.startsWith('mcp_') || !mcpServerNames?.length) return null;
+  const rest = candidate.slice('mcp_'.length);
+  const sorted = [...mcpServerNames].sort((a, b) => b.length - a.length);
+  for (const server of sorted) {
+    const prefix = matchMcpServerPrefix(rest, server);
+    if (prefix && rest.length > prefix.length) {
+      return `mcp__${server}__${rest.slice(prefix.length)}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolve an ACP MCP tool call to funny's canonical `mcp__<server>__<tool>` name.
+ *
+ * Handles:
+ * - Lazy wrapper (`call_mcp_tool` with `{ ServerName, ToolName, Arguments }`)
+ * - Already canonical `mcp__<server>__<tool>` names
+ * - Eager `agy acp` names (`mcp_<server>_<tool>` in `name` or `"Run mcp_<server>_<tool>"`
+ *   in `title`), matched longest-first against the configured MCP server names so
+ *   `funny_browser` wins over `funny` and hyphenated servers match their sanitized form.
+ */
+function inferMcpToolName(
+  title: string,
+  call: Pick<ACPToolCallData, 'name' | 'rawInput'> | undefined,
+  mcpServerNames: readonly string[] | undefined,
+): string | null {
+  const lazy = inferLazyMcpToolName(call);
+  if (lazy) return lazy;
+
+  const candidate = call?.name || (title.startsWith('Run ') ? title.slice('Run '.length) : title);
+  if (!candidate) return null;
+  if (isCanonicalMcpToolName(candidate)) return candidate;
+  return matchEagerMcpToolName(candidate, mcpServerNames);
+}
+
 export function inferACPToolName(
   kind: string | undefined,
   title: string,
-  overrides?: { thinkToolName?: string },
-  call?: Pick<ACPToolCallData, 'rawInput'>,
+  overrides?: { thinkToolName?: string; mcpServerNames?: readonly string[] },
+  call?: Pick<ACPToolCallData, 'name' | 'rawInput'>,
 ): string {
   const thinkName = overrides?.thinkToolName ?? 'Task';
 
   if (inferTodoToolFromRawInput(call)) return 'TodoWrite';
+
+  const mcpName = inferMcpToolName(title, call, overrides?.mcpServerNames);
+  if (mcpName) return mcpName;
 
   switch (kind) {
     case 'read':
@@ -119,6 +186,13 @@ export function inferACPToolName(
  */
 export function buildACPToolInput(toolName: string, data: ACPToolCallData): JsonObject {
   const raw: JsonObject = isJsonPayloadObject(data.rawInput) ? { ...data.rawInput } : {};
+
+  if (toolName.startsWith('mcp__')) {
+    if (isString(raw.ServerName) && isString(raw.ToolName) && isJsonPayloadObject(raw.Arguments)) {
+      return { ...raw.Arguments };
+    }
+    return raw;
+  }
 
   const input: JsonObject = { ...raw };
 
@@ -423,7 +497,11 @@ export function enrichTodoWriteInputFromOutput(
  * Content with an image or a non-text resource wins over both, as an MCP result
  * envelope, so the client can show it instead of losing it.
  */
-export function extractACPToolOutput(result: ACPToolResultData, fallbackTitle: string): string {
+export function extractACPToolOutput(
+  result: ACPToolResultData,
+  fallbackTitle: string,
+  options?: { allowEmpty?: boolean },
+): string {
   const { rawOutput, content } = result;
   // Images and resources only reach the client as an MCP result envelope; as
   // plain text they would be dropped, whatever rawOutput says.
@@ -474,6 +552,7 @@ export function extractACPToolOutput(result: ACPToolResultData, fallbackTitle: s
     if (output) return output;
   }
 
+  if (options?.allowEmpty) return '';
   return fallbackTitle || 'Done';
 }
 

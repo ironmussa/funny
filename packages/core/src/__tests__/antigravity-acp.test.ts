@@ -311,6 +311,106 @@ describe('AntigravityACPProcess.translateUpdate', () => {
     expect(block.name).toBe('Edit');
     expect(block.input).toMatchObject({ file_path: '/repo/a.txt' });
   });
+
+  test('normalizes eager MCP tool calls to mcp__<server>__<tool> and omits fallback title on empty completion', () => {
+    const { proc, messages } = makeProcess({
+      mcpServers: {
+        funny: { type: 'http', url: 'http://127.0.0.1:9/mcp/funny' },
+        funny_browser: { type: 'http', url: 'http://127.0.0.1:9/mcp/funny_browser' },
+        'coplay-mcp': { type: 'http', url: 'http://127.0.0.1:9/mcp/coplay-mcp' },
+      },
+    });
+
+    translate(proc, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call-check',
+      name: 'mcp_funny_funny_run_checks',
+      kind: 'other',
+      title: 'Run mcp_funny_funny_run_checks',
+      status: 'in_progress',
+      rawInput: { kind: 'test', scope: ['src/a.test.ts'], toolSummary: 'Run tests' },
+    } as never);
+
+    translate(proc, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call-check',
+      name: 'mcp_funny_funny_run_checks',
+      kind: 'other',
+      title: 'Run mcp_funny_funny_run_checks',
+      status: 'completed',
+      rawInput: { kind: 'test', scope: ['src/a.test.ts'], toolSummary: 'Run tests' },
+    } as never);
+
+    const block = firstToolUse(messages);
+    expect(block.name).toBe('mcp__funny__funny_run_checks');
+    expect(block.input).toEqual({
+      kind: 'test',
+      scope: ['src/a.test.ts'],
+      toolSummary: 'Run tests',
+    });
+
+    const resultMsg = messages[1];
+    expect(resultMsg?.type).toBe('user');
+    if (resultMsg?.type === 'user') {
+      const res = resultMsg.message.content[0];
+      expect(res).toMatchObject({ type: 'tool_result', tool_use_id: 'call-check', content: '' });
+    }
+
+    // Longest-prefix server match (`funny_browser` wins over `funny`) and hyphenated server name.
+    translate(proc, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call-browser',
+      name: 'mcp_funny_browser_browser_open',
+      kind: 'other',
+      title: 'Run mcp_funny_browser_browser_open',
+      status: 'in_progress',
+      rawInput: { url: 'http://localhost:3000' },
+    } as never);
+    translate(proc, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call-coplay',
+      name: 'mcp_coplay_mcp_list_files',
+      kind: 'other',
+      title: 'Run mcp_coplay_mcp_list_files',
+      status: 'in_progress',
+      rawInput: {},
+    } as never);
+
+    const browserMsg = messages[2];
+    const coplayMsg = messages[3];
+    expect(browserMsg?.type === 'assistant' && browserMsg.message.content[0]).toMatchObject({
+      type: 'tool_use',
+      name: 'mcp__funny_browser__browser_open',
+      input: { url: 'http://localhost:3000' },
+    });
+    expect(coplayMsg?.type === 'assistant' && coplayMsg.message.content[0]).toMatchObject({
+      type: 'tool_use',
+      name: 'mcp__coplay-mcp__list_files',
+      input: {},
+    });
+  });
+
+  test('normalizes lazy call_mcp_tool wrapper and unwraps Arguments', () => {
+    const { proc, messages } = makeProcess();
+
+    translate(proc, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call-lazy',
+      name: 'call_mcp_tool',
+      kind: 'execute',
+      title: 'MCP Tool list-deployments',
+      status: 'in_progress',
+      rawInput: {
+        ServerName: 'railway',
+        ToolName: 'list-deployments',
+        Arguments: { serviceId: 'svc-1' },
+      },
+    } as never);
+
+    const block = firstToolUse(messages);
+    expect(block.name).toBe('mcp__railway__list-deployments');
+    expect(block.input).toEqual({ serviceId: 'svc-1' });
+  });
 });
 
 describe('extractACPAccountInfo', () => {

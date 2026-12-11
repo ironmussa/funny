@@ -27,8 +27,10 @@
  */
 
 import { errorMessage } from '@funny/shared/errors';
+import { parseStoredJson } from '@funny/shared/json-validation';
 import { and, asc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
+import { z } from 'zod';
 
 import { db } from '../../../db/index.js';
 import { factoryPrComments } from '../../../db/schema.js';
@@ -114,8 +116,10 @@ export interface PrCommentRecord {
   sentAt: string | null;
   sentFromSha: string | null;
   addressedSha: string | null;
-  /** The follow-up issue a lane's change was opened as. */
+  /** The (first) follow-up issue a lane's change was opened as. */
   issueNumber: number | null;
+  /** Every follow-up issue a lane's change was opened as, in order. */
+  followUpIssues: number[];
   failure: string | null;
 }
 
@@ -141,15 +145,26 @@ const storage = (cause: unknown): PrCommentsError => ({
   message: errorMessage(cause),
 });
 
+/** The follow-up issues stored as a JSON array; anything else reads as none. */
+const storedIssues = z.array(z.number().int().positive());
+
+function readIssues(text: string | null): number[] {
+  if (!text) return [];
+  const parsed = parseStoredJson(storedIssues, text, 'pull request comment follow-up issues');
+  return parsed.ok ? parsed.value : [];
+}
+
 const toRecord = ({
   githubId,
   kind,
   state,
   decision,
+  followUpIssues,
   updatedAt: _at,
   ...row
 }: Row): PrCommentRecord => ({
   ...row,
+  followUpIssues: readIssues(followUpIssues ?? null),
   kind: KINDS.find((one) => one === kind) ?? 'issue_comment',
   githubId: Number(githubId),
   // An unknown stored state is treated as finished: it holds nothing and is not acted on.
@@ -279,7 +294,10 @@ export function createPrCommentsRepository(
     issuesOpenedSince(laneId: string, since: string): ResultAsync<number, PrCommentsError> {
       return ResultAsync.fromPromise(
         db
-          .select({ count: sql<number>`count(*)` })
+          .select({
+            issueNumber: factoryPrComments.issueNumber,
+            followUpIssues: factoryPrComments.followUpIssues,
+          })
           .from(factoryPrComments)
           .where(
             and(
@@ -290,7 +308,13 @@ export function createPrCommentsRepository(
             ),
           ),
         storage,
-      ).map((rows) => Number(rows[0]?.count ?? 0));
+      ).map((rows) =>
+        rows.reduce((sum, row) => {
+          const issues = readIssues(row.followUpIssues ?? null);
+          // A claim not answered yet counts as one: it is about to open an issue.
+          return sum + Math.max(1, issues.length);
+        }, 0),
+      );
     },
 
     /** Whether the run has a comment it has not acted on (what holds its merge). */
@@ -357,12 +381,19 @@ export function createPrCommentsRepository(
     claimFollowUp: (id: string, fields: { change: string; reply: string | null; sentAt: string }) =>
       move([id], 'addressing', { decision: 'change', failure: null, ...fields }),
 
-    /** The follow-up issue a claimed change was opened as (only while it is addressing). */
-    setIssue(id: string, issueNumber: number): ResultAsync<number, PrCommentsError> {
+    /**
+     * The follow-up issues a claimed change was opened as so far, in order
+     * (only while it is addressing); the first is also `issueNumber`.
+     */
+    setIssues(id: string, issues: readonly number[]): ResultAsync<number, PrCommentsError> {
       return ResultAsync.fromPromise(
         db
           .update(factoryPrComments)
-          .set({ issueNumber, updatedAt: deps.now() })
+          .set({
+            issueNumber: issues[0] ?? null,
+            followUpIssues: JSON.stringify(issues),
+            updatedAt: deps.now(),
+          })
           .where(and(eq(factoryPrComments.id, id), eq(factoryPrComments.state, 'addressing')))
           .returning({ id: factoryPrComments.id }),
         storage,

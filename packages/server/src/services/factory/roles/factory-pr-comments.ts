@@ -79,13 +79,31 @@ const prCommentTriageResultSchema = z.object({
           issue: z.number().int().positive().optional(),
           /** On a lane's finish pull request: a short title for the follow-up issue. */
           title: z.string().max(200).optional(),
+          /**
+           * On a lane's finish pull request: the independent fixes one comment
+           * asks for, each its own follow-up issue (instead of `change`).
+           */
+          parts: z
+            .array(
+              z.object({
+                title: z.string().max(200).optional(),
+                change: z.string().min(1).max(4000),
+                issue: z.number().int().positive().optional(),
+              }),
+            )
+            .max(10)
+            .optional(),
         })
         .refine((item) => item.decision === 'no_action' || !!item.reply?.trim(), {
           message: 'every decision but no_action needs a reply',
         })
-        .refine((item) => item.decision !== 'change' || !!item.change?.trim(), {
-          message: 'a change decision needs the change',
-        }),
+        .refine(
+          (item) =>
+            item.decision !== 'change' || !!item.change?.trim() || (item.parts?.length ?? 0) > 0,
+          {
+            message: 'a change decision needs the change',
+          },
+        ),
     )
     .max(MAX_TRIAGE_BATCH),
 });

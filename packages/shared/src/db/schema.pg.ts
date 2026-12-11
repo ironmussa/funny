@@ -676,6 +676,8 @@ export const factoryPrComments = pgTable('factory_pr_comments', {
   addressedSha: text('addressed_sha'),
   /** The follow-up issue a lane's requested change was opened as. */
   issueNumber: integer('issue_number'),
+  /** Every follow-up issue a lane's requested change was opened as (a JSON array of numbers). */
+  followUpIssues: text('follow_up_issues'),
   failure: text('failure'),
   updatedAt: text('updated_at').notNull(),
 });

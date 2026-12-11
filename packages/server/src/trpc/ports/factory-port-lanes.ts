@@ -152,7 +152,13 @@ async function finishCommentsOf(
           (one) => one.state === 'pending' || one.state === 'triaging',
         ).length;
         const followUps = all.value.flatMap((one) =>
-          one.state === 'addressing' && one.issueNumber !== null ? [one.issueNumber] : [],
+          one.state !== 'addressing'
+            ? []
+            : one.followUpIssues.length > 0
+              ? one.followUpIssues
+              : one.issueNumber !== null
+                ? [one.issueNumber]
+                : [],
         );
         return [lane.id, { waiting, followUps }] as const;
       }),

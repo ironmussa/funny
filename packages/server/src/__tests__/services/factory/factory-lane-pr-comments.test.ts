@@ -259,6 +259,51 @@ describe("a lane's finish pull request", () => {
     expect(h.issues).toHaveLength(2);
   });
 
+  test('one review asking for several fixes opens one issue per fix, and the rebuild waits for all', async () => {
+    const h = harness();
+    await h.watch.watch(lane, 2183);
+    answer(h, {
+      comments: [
+        {
+          id: 'c1',
+          decision: 'change',
+          reply: 'Five fixes go to the lane.',
+          parts: [
+            { title: 'Map fallback in v2', change: 'Fix A '.repeat(600), issue: 2157 },
+            { title: 'Single toast', change: 'Fix B.', issue: 2159 },
+            { title: 'Banplus 4xx', change: 'Fix C.' },
+          ],
+        },
+      ],
+    });
+    await h.watch.watch(lane, 2183);
+    expect(h.issues.map((issue) => issue.title)).toEqual([
+      '[posthog] Map fallback in v2',
+      '[posthog] Single toast',
+      '[posthog] Banplus 4xx',
+    ]);
+    expect(h.queued).toEqual([3001, 3002, 3003]);
+    expect(h.replies.at(-1)).toContain('#3001, #3002, #3003');
+    const [stored] = (await h.comments.of({ laneId: lane.id }))._unsafeUnwrap();
+    expect(stored).toMatchObject({ state: 'addressing', followUpIssues: [3001, 3002, 3003] });
+
+    h.setLaneRuns([
+      { issueNumber: 3001, state: 'merged' },
+      { issueNumber: 3002, state: 'merged' },
+      { issueNumber: 3003, state: 'working' },
+    ]);
+    await h.watch.watch(lane, 2183);
+    expect(h.rebuilds()).toBe(0);
+    h.setLaneRuns([
+      { issueNumber: 3001, state: 'merged' },
+      { issueNumber: 3002, state: 'merged' },
+      { issueNumber: 3003, state: 'merged' },
+    ]);
+    await h.watch.watch(lane, 2183);
+    expect(h.rebuilds()).toBe(1);
+    expect(h.replies.at(-1)).toContain('#3001, #3002, #3003');
+  });
+
   test('over the daily limit, a change opens no issue and waits', async () => {
     const h = harness({
       list: Array.from({ length: MAX_LANE_FOLLOW_UPS_PER_DAY + 1 }, (_, i) =>

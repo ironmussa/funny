@@ -3098,6 +3098,15 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec factory-delivery (D5): one review comment on a lane's finish
+    // pull request may ask for several independent fixes, each its own
+    // follow-up issue.
+    name: '168_factory_pr_comment_follow_up_issues',
+    async up() {
+      await ctx().addColumn('factory_pr_comments', 'follow_up_issues', 'TEXT');
+    },
+  },
 ];
 
 /**

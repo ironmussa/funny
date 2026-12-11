@@ -13,6 +13,7 @@ import type {
   FactoryQueueLane,
   FactoryQueueRun,
 } from '@funny/shared/contracts/factory';
+import { laneDeliveryStage } from '@funny/shared/contracts/factory';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
@@ -26,6 +27,7 @@ import {
   type FactoryLanesRepository,
   type FactoryLaneView,
 } from '../../services/factory/lanes/index.js';
+import { createPrCommentsRepository } from '../../services/factory/runs/index.js';
 import {
   createLaneBranches,
   createLaneFinish,
@@ -56,10 +58,14 @@ const FINISH_STATES: readonly FactoryLaneFinishState[] = ['idle', 'resolving', '
 /** Where building the lane's finish pull request stands, as the contract says it. */
 const finishContract = (
   lane: FactoryLaneView,
-): Pick<FactoryLane, 'finishState' | 'finishThreadId' | 'finishError'> => ({
+): Pick<
+  FactoryLane,
+  'finishState' | 'finishThreadId' | 'finishError' | 'finishAnalysisThreadId'
+> => ({
   finishState: FINISH_STATES.find((state) => state === lane.finishState) ?? 'idle',
   finishThreadId: lane.finishThreadId,
   finishError: lane.finishError,
+  finishAnalysisThreadId: lane.finishAnalysisThreadId,
 });
 
 const toSyncState = (value: string): FactoryLaneSyncState =>
@@ -109,6 +115,61 @@ function toLaneContract(
   };
 }
 
+const NO_COMMENTS: FactoryQueueLane['finishComments'] = { waiting: 0, followUps: [] };
+
+/** Where the lane stands in delivering its runs, and its finish pull request's review and comments. */
+function deliveryOf(
+  lane: FactoryLaneView,
+  runs: LaneRunCounts,
+  commentsOf: ReadonlyMap<string, FactoryQueueLane['finishComments']>,
+): Pick<FactoryQueueLane, 'delivery' | 'finishReview' | 'finishComments'> {
+  return {
+    delivery: laneDeliveryStage({
+      state: lane.state,
+      finishPrNumber: lane.finishPrNumber,
+      finishState: finishContract(lane).finishState,
+      finishReview: lane.finishReview,
+      mergedRunCount: runs.merged,
+    }),
+    finishReview: lane.finishReview,
+    finishComments: commentsOf.get(lane.id) ?? NO_COMMENTS,
+  };
+}
+
+/**
+ * What each active lane's finish pull request comments stand at (openspec
+ * factory-delivery): comments not acted on yet, and the follow-up issues
+ * opened for changes not in the pull request yet. A lane whose comments
+ * cannot be read shows none.
+ */
+async function finishCommentsOf(
+  lanes: ReadonlyArray<{ id: string; state: string; finishPrNumber: number | null }>,
+): Promise<Map<string, FactoryQueueLane['finishComments']>> {
+  const repo = createPrCommentsRepository();
+  const entries = await Promise.all(
+    lanes
+      .flatMap((lane) => (lane.state === 'active' && lane.finishPrNumber !== null ? [lane] : []))
+      .map(async (lane) => {
+        const all = await repo.of({ laneId: lane.id });
+        if (all.isErr()) return [lane.id, NO_COMMENTS] as const;
+        const waiting = all.value.filter(
+          (one) => one.state === 'pending' || one.state === 'triaging',
+        ).length;
+        const followUps = all.value.flatMap((one) =>
+          one.state !== 'addressing'
+            ? []
+            : one.followUpIssues.length > 0
+              ? one.followUpIssues
+              : one.issueNumber !== null
+                ? [one.issueNumber]
+                : [],
+        );
+        return [lane.id, { waiting, followUps }] as const;
+      }),
+  );
+  return new Map(entries);
+}
+
 /**
  * Whether the lane's work is done and waits for "Finish lane": active, its
  * sync at rest, no final pull request yet, no run still open and one merged.
@@ -122,6 +183,15 @@ function readyToFinish(lane: FactoryLaneView, runs: LaneRunCounts): boolean {
     runs.open === 0 &&
     runs.merged > 0
   );
+}
+
+/**
+ * Whether the open finish pull request was built after the last run merged
+ * into the lane (a finish built before this was recorded counts as stale).
+ */
+function finishUpToDate(lane: FactoryLaneView, runs: LaneRunCounts): boolean {
+  if (lane.finishPrNumber === null || lane.finishBuiltAt === null) return false;
+  return runs.lastMergedAt === null || runs.lastMergedAt <= lane.finishBuiltAt;
 }
 
 /**
@@ -233,10 +303,15 @@ export function lanePortMethods(
               .map((lane) => lane.projectId),
           );
           return ResultAsync.fromSafePromise(
-            Promise.all(
-              projectIds.map((projectId) => repoOfProject(projectId, needsDefault.has(projectId))),
-            ),
-          ).andThen((resolved) => {
+            Promise.all([
+              Promise.all(
+                projectIds.map((projectId) =>
+                  repoOfProject(projectId, needsDefault.has(projectId)),
+                ),
+              ),
+              finishCommentsOf(rows),
+            ]),
+          ).andThen(([resolved, commentsOf]) => {
             const repoOf = new Map(resolved.map((entry) => [entry.projectId, entry.repo]));
             const defaultOf = new Map(
               resolved.map((entry) => [entry.projectId, entry.defaultBranch]),
@@ -281,6 +356,8 @@ export function lanePortMethods(
                       openRunCount: runs.open,
                       mergedRunCount: runs.merged,
                       readyToFinish: readyToFinish(lane, runs),
+                      finishUpToDate: finishUpToDate(lane, runs),
+                      ...deliveryOf(lane, runs, commentsOf),
                     };
                   }),
               ),

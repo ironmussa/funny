@@ -95,7 +95,9 @@ export async function pushAgentResult(userId: string, event: BrowserEvent) {
   // literals below, which accepts any value.
   const data = event.data as { status?: string; continuesAutomatically?: unknown } | undefined;
   if (!['completed', 'failed', 'error'].includes(data?.status ?? '')) return;
-  // A queued follow-up or a background job starts the agent again: not over yet.
+  // A queued follow-up starts the agent again: not over yet. (A turn a command
+  // holds arrives as `running` and was refused above; an older runner sends it
+  // as `completed` with this mark.)
   if (data?.continuesAutomatically === true) return;
   const thread = await dbGet<typeof threads.$inferSelect>(
     db

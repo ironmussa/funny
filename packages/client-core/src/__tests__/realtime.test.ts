@@ -74,6 +74,49 @@ describe('realtime core', () => {
     ]);
   });
 
+  test('does not announce a result whose run continues on its own', () => {
+    const effects: RealtimeEffect[] = [];
+    const ignore = () => {};
+    const dispatcher = createRealtimeDispatcher({
+      actions: {
+        agent: ignore,
+        terminal: ignore,
+        thread: ignore,
+        git: ignore,
+        automation: ignore,
+        pipeline: ignore,
+        workflow: ignore,
+        presence: ignore,
+        testing: ignore,
+        browserSession: ignore,
+        infrastructure: ignore,
+      },
+      effects: { emit: (effect) => effects.push(effect) },
+    });
+
+    // The turn ended while a command of the thread still runs: the thread
+    // stays `running` (openspec `thread-running-while-command-holds`).
+    dispatcher.dispatch({
+      type: 'agent:result',
+      threadId: 't1',
+      data: { status: 'running', held: true },
+    });
+    expect(effects).toEqual([]);
+
+    // The same from a runner before that change, or with a queued follow-up next.
+    dispatcher.dispatch({
+      type: 'agent:result',
+      threadId: 't1',
+      data: { status: 'completed', continuesAutomatically: true },
+    });
+    expect(effects).toEqual([]);
+
+    dispatcher.dispatch({ type: 'agent:result', threadId: 't1', data: { status: 'completed' } });
+    expect(effects).toEqual([
+      { type: 'agent-result', threadId: 't1', status: 'completed', errorReason: undefined },
+    ]);
+  });
+
   test('gates reconnect and focus resync using lifecycle, route, connection, and throttle', () => {
     const host = createInMemoryPlatform({
       location: { pathname: '/projects/p1/threads/t1' },

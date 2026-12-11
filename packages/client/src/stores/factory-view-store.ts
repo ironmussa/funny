@@ -6,7 +6,20 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type FactoryViewLayout = 'list' | 'board' | 'analytics';
+/** `phases` and `stepper` are experimental layouts, compared against `board`. */
+export type FactoryViewLayout = 'list' | 'board' | 'phases' | 'stepper' | 'analytics';
+
+const FACTORY_VIEW_LAYOUTS: readonly FactoryViewLayout[] = [
+  'list',
+  'board',
+  'phases',
+  'stepper',
+  'analytics',
+];
+
+export function isFactoryViewLayout(value: unknown): value is FactoryViewLayout {
+  return FACTORY_VIEW_LAYOUTS.some((layout) => layout === value);
+}
 
 interface FactoryViewState {
   layout: FactoryViewLayout;

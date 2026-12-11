@@ -176,6 +176,9 @@ export async function initRuntime(app: Hono<HonoEnv>): Promise<void> {
   // Machine-wide retention of agents' captures (storage-cleanup).
   const { startCaptureRetention } = await import('../services/capture-retention.js');
   startCaptureRetention();
+  // runner.memory.* gauges to Abbacchio; releases idle native git repositories.
+  const { startMemoryMonitor } = await import('../services/memory-monitor.js');
+  startMemoryMonitor();
 
   autoResumeStaleThreads().catch((err) => {
     log.error('Failed to auto-resume stale threads', {

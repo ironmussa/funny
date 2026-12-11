@@ -23,10 +23,15 @@ export {
   type LaneRunCounts,
   listWatchedFactories,
   openRunsOfLane,
-  projectAgentDefaults,
   requestLaneSync,
   setFactoryBlocked,
 } from './factory-settings.js';
+export {
+  factoryStageAgent,
+  memberStageAgent,
+  projectAgentDefaults,
+  withStageAgentViews,
+} from './factory-stage-agents.js';
 export {
   type FactoryTriggersRepository,
   MISSED_OCCURRENCE_MS,

@@ -96,6 +96,10 @@ mock.module('react-i18next', () => ({
 }));
 
 import { ProjectFactorySetting } from '@/components/general-settings-project/ProjectFactorySetting';
+import {
+  stageProviders,
+  withStageAgent,
+} from '@/components/general-settings-project/ProjectFactoryStageAgents';
 import { withStepOverride } from '@/components/general-settings-project/ProjectFactoryStepOptions';
 
 const configured = (over: Partial<FactorySettings> = {}): FactorySettings => ({
@@ -114,6 +118,7 @@ const configured = (over: Partial<FactorySettings> = {}): FactorySettings => ({
   sizeIgnoredPaths: [],
   stageLimits: {},
   stepOverrides: {},
+  stageAgents: {},
   batch: { size: 5, waitSeconds: 60 },
   dependencies: 'wait',
   tooBig: 'ask',
@@ -738,6 +743,66 @@ describe('agent step options', () => {
     expect(screen.getByTestId('settings-factory-flow-warning').textContent).toContain('haiku');
     await fireEvent.click(screen.getByTestId('settings-factory-unused-review-remove'));
     expect(mocks.save).toHaveBeenCalledWith({ projectId: 'p1', enabled: true, stepOverrides: {} });
+  });
+
+  // openspec factory-stage-agents
+  test('every own stage is listed without validating the flow, with what it resolves to', () => {
+    mocks.settings = configured({
+      stageAgents: { lane_sync: { provider: 'codex' } },
+      stageAgentViews: [
+        {
+          stage: 'comments',
+          readOnly: true,
+          provider: 'antigravity',
+          model: 'default',
+          effort: null,
+          source: 'project',
+          problem: 'Pull request comment triage runs read-only; "antigravity" cannot.',
+        },
+        {
+          stage: 'lane_sync',
+          readOnly: false,
+          provider: 'codex',
+          model: 'gpt-5.6-sol',
+          effort: null,
+          source: 'factory',
+          problem: null,
+        },
+      ],
+    });
+    render(<ProjectFactorySetting projectId="p1" />);
+    for (const stage of ['triage', 'review', 'comments', 'sentinel', 'lane_sync', 'flow_setup']) {
+      expect(screen.getByTestId(`settings-factory-stage-${stage}`)).toBeTruthy();
+    }
+    expect(screen.getByTestId('settings-factory-stage-comments-read-only')).toBeTruthy();
+    expect(screen.queryByTestId('settings-factory-stage-lane_sync-read-only')).toBeNull();
+    expect(screen.getByTestId('settings-factory-stage-comments-problem').textContent).toContain(
+      'antigravity',
+    );
+    expect(screen.getByTestId('settings-factory-stage-lane_sync-resolved').textContent).toBe(
+      'codex · gpt-5.6-sol (Chosen here)',
+    );
+  });
+
+  test('the stage list is shown while the factory is paused', () => {
+    mocks.settings = configured({ enabled: false });
+    render(<ProjectFactorySetting projectId="p1" />);
+    expect(screen.getByTestId('settings-factory-stage-agents')).toBeTruthy();
+  });
+
+  test('a read-only stage offers only the providers that can run read-only', () => {
+    expect(stageProviders(true).map((p) => p.value)).toEqual(['claude', 'codex']);
+    expect(stageProviders(false).map((p) => p.value)).toContain('antigravity');
+  });
+
+  test('withStageAgent sets, clears, and drops a model the new provider lacks', () => {
+    expect(withStageAgent({}, 'comments', 'provider', 'codex')).toEqual({
+      comments: { provider: 'codex' },
+    });
+    expect(withStageAgent({ sentinel: { model: 'haiku' } }, 'sentinel', 'model', null)).toEqual({});
+    expect(
+      withStageAgent({ review: { model: 'haiku', effort: 'low' } }, 'review', 'provider', 'codex'),
+    ).toEqual({ review: { provider: 'codex', effort: 'low' } });
   });
 
   test('withStepOverride sets, clears, and drops a model the new provider lacks', async () => {

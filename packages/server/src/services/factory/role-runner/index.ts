@@ -6,7 +6,7 @@
 export { roleOfThreadTitle, roleThreadPrefix, roleThreadTitle } from './role-identity.js';
 export type { RoleSubject } from './role-identity.js';
 export { REVIEWER_DISALLOWED_TOOLS, roleLaunchBody } from './role-launch.js';
-export type { RoleRequest } from './role-launch.js';
+export type { RoleAgent, RoleRequest } from './role-launch.js';
 export { parseRoleResult, READ_ONLY_SHELL_RULE } from './role-results.js';
 export { createRoleRunner } from './role-runner.js';
 export type {

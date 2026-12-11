@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test, vi } from 'bun:test';
 
 import type { Job } from '@funny/shared';
-import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -11,6 +11,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { lastOutputLine } from '@/data/background/job-log';
 import { seedBackgroundActivity } from '@/data/background/testing';
 import { jobsApi } from '@/lib/api/jobs';
+import { markTurnEnded, markTurnOpen } from '@/stores/open-turn-store';
 
 // The waiting line opens the job's output in the terminal scope, which reads the route.
 const render = (ui: ReactElement) =>
@@ -102,6 +103,26 @@ describe('a thread whose turn ended with a background job running', () => {
     }
   });
 
+  test('"don\'t wait" keeps the command running and stops waiting for it', async () => {
+    const reads = logReads('booting\n');
+    const release = spyOn(jobsApi, 'releaseJob').mockImplementation(() =>
+      okAsync({ ok: true, job: job({ kind: 'service' }) }),
+    );
+    try {
+      seedBackgroundActivity({ jobs: [job()] });
+      render(tail());
+
+      fireEvent.click(screen.getByTestId('command-waiting-release-job-1'));
+
+      expect(release).toHaveBeenCalledWith('job-1');
+      // A service never holds the thread: the waiting card goes at once.
+      await waitFor(() => expect(screen.queryByTestId('command-waiting')).toBeNull());
+    } finally {
+      release.mockRestore();
+      reads.mockRestore();
+    }
+  });
+
   test('shows the result once no job of the thread is running', () => {
     seedBackgroundActivity({
       jobs: [job({ status: 'exited', exitCode: 0 }), job({ id: 'job-2', threadId: 'other' })],
@@ -116,10 +137,29 @@ describe('a thread whose turn ended with a background job running', () => {
     const reads = logReads('');
     try {
       seedBackgroundActivity({ jobs: [job()] });
+      // The tab saw the agent start (`agent:status` running) and no result yet.
+      markTurnOpen('thread-1');
       render(tail({ status: 'running', isRunning: true, resultInfo: undefined }));
 
       expect(screen.getByTestId('agent-working-indicator')).toBeInTheDocument();
       expect(screen.queryByTestId('command-waiting')).toBeNull();
+    } finally {
+      markTurnEnded('thread-1');
+      reads.mockRestore();
+    }
+  });
+
+  test('once that turn ended with the command running, the thread is still running and shows the command', () => {
+    const reads = logReads('');
+    try {
+      seedBackgroundActivity({ jobs: [job()] });
+      markTurnOpen('thread-1');
+      // The result of a held turn (`agent:result` with `held`).
+      markTurnEnded('thread-1');
+      render(tail({ status: 'running', isRunning: true, resultInfo: undefined }));
+
+      expect(screen.getByTestId('agent-working-indicator')).toBeInTheDocument();
+      expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
     } finally {
       reads.mockRestore();
     }

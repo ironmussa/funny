@@ -5,7 +5,7 @@ import { Trans, useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { useProjectById } from '@/data/projects/hooks';
+import { useProjectById, useProjectWorktreeBranches } from '@/data/projects/hooks';
 import { useBranchSwitch } from '@/hooks/use-branch-switch';
 import { useBranchPickerStore } from '@/stores/branch-picker-store';
 
@@ -60,7 +60,7 @@ export function NewThreadContextBar({ projectId, worktreeBranch }: NewThreadCont
   return (
     <>
       <div className="flex min-w-0 items-center gap-1" data-testid="new-thread-context">
-        <BranchControl onChange={handleBranchChange} />
+        <BranchControl projectId={projectId} onChange={handleBranchChange} />
         {worktreeBranch && (
           <span
             className="text-muted-foreground flex min-w-0 items-center gap-1 text-xs"
@@ -77,8 +77,15 @@ export function NewThreadContextBar({ projectId, worktreeBranch }: NewThreadCont
 }
 
 /** The branch dropdown, a loading line while branches load, or nothing without branches. */
-function BranchControl({ onChange }: { onChange: (branch: string) => void }) {
+function BranchControl({
+  projectId,
+  onChange,
+}: {
+  projectId?: string;
+  onChange: (branch: string) => void;
+}) {
   const { t } = useTranslation();
+  const worktreeBranches = useProjectWorktreeBranches(projectId);
   const branches = useBranchPickerStore((s) => s.branches);
   const remoteBranches = useBranchPickerStore((s) => s.remoteBranches);
   const defaultBranch = useBranchPickerStore((s) => s.defaultBranch);
@@ -100,6 +107,7 @@ function BranchControl({ onChange }: { onChange: (branch: string) => void }) {
       mobilePresentation="drawer"
       branches={branches}
       remoteBranches={remoteBranches}
+      worktreeBranches={worktreeBranches}
       defaultBranch={defaultBranch}
       selected={selectedBranch}
       onChange={onChange}

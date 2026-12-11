@@ -35,6 +35,7 @@ import { registerSystemRoutes } from './app/system-routes.js';
 import { DEFAULT_RUNNER_PORT } from './kill-port-target.js';
 import { BUILD_INFO } from './lib/build-info.js';
 import { log } from './lib/logger.js';
+import { installHeapDiagnostics } from './services/heap-diagnostics.js';
 import { shutdownManager, ShutdownPhase } from './services/shutdown-manager.js';
 import type { HonoEnv } from './types/hono-env.js';
 
@@ -165,6 +166,8 @@ async function shutdown() {
 }
 process.on('SIGINT', () => void shutdown());
 process.on('SIGTERM', () => void shutdown());
+// `kill -USR2 <pid>` writes a heap dump (services/heap-diagnostics.ts).
+installHeapDiagnostics();
 
 // Catch unhandled errors
 process.on('uncaughtException', (err) => {

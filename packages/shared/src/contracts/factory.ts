@@ -19,9 +19,16 @@ import {
   type FactoryTriage,
   type FactoryRunSpec,
 } from './factory-spec.js';
+import {
+  factoryAgentChoiceSchema,
+  factoryEffortLevelSchema,
+  factoryStageAgentsSchema,
+} from './factory-stage-agents.js';
+import type { FactoryStageAgents, FactoryStageAgentView } from './factory-stage-agents.js';
 
 export * from './factory-spec.js';
 export * from './factory-run-vocabulary.js';
+export * from './factory-stage-agents.js';
 
 const projectId = z.string().min(1);
 
@@ -371,6 +378,8 @@ export const saveFactorySettingsInput = z
       .optional(),
     /** Provider / model / effort per agent step id; never a permission mode or tool list. */
     stepOverrides: z.lazy(() => factoryStepOverridesSchema).optional(),
+    /** Provider / model / effort per own stage of the factory (openspec factory-stage-agents). */
+    stageAgents: factoryStageAgentsSchema.optional(),
     batch: factoryBatchSchema.optional(),
     /** An issue whose blocker is in flight: start on its branch (the default), or wait for it (D10). */
     dependencies: z.enum(['wait', 'stack']).optional(),
@@ -422,6 +431,13 @@ export interface FactorySettings {
   stageLimits: Record<string, number>;
   /** Provider / model / effort per agent step id, over the flow's own (openspec factory-flow-step-options). */
   stepOverrides: FactoryStepOverrides;
+  /** Provider / model / effort per own stage, over the project's defaults (openspec factory-stage-agents). */
+  stageAgents: FactoryStageAgents;
+  /**
+   * Each own stage's agent as a launch would use it now, with its problem.
+   * Absent on answers that do not resolve it.
+   */
+  stageAgentViews?: FactoryStageAgentView[];
   /** The merge queue's batch size and wait. */
   batch: FactoryBatchSettings;
   /** An issue whose blocker is in flight waits for it, or starts on its branch (openspec factory-integration D10). */
@@ -526,6 +542,12 @@ export interface FactoryRun {
   reason: FactoryRunReason | null;
   /** The controls the run offers now, decided by the server from the stored run (`offeredFactoryRunControls`). */
   controls: FactoryRunControl[];
+  /**
+   * Whether it waits on its open pull request: a merge by a person or GitHub,
+   * or its comments acted on (`isFactoryRunInDelivery`, openspec
+   * factory-delivery). Decided by the server; the board places by it.
+   */
+  delivery: boolean;
   /** How integrating the run's pull request went; zeros before its CI was looked at. */
   metrics: FactoryRunMetrics;
   /** The last regression proof of the run's pull request, or null before one ran. */
@@ -583,7 +605,7 @@ export type FactoryStepTimingStatus = 'running' | 'succeeded' | 'failed' | 'skip
 /** Where a run's flow came from (openspec factory-flow-step-options). */
 export type FactoryFlowSource = 'repository' | 'built-in';
 
-const effortLevel = z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
+const effortLevel = factoryEffortLevelSchema;
 
 /** The options one agent step of a run ran with, as the run stores them. */
 export const factoryStepOptionsRecordSchema = z.object({
@@ -636,13 +658,7 @@ export function implementingThreadOf(
  * provider, model and effort, never the permission mode or tool lists (those
  * stay in the reviewed flow file). Strict, so a client cannot slip one in.
  */
-export const factoryStepOverrideSchema = z
-  .object({
-    provider: z.string().trim().min(1).max(64).optional(),
-    model: z.string().trim().min(1).max(200).optional(),
-    effort: effortLevel.optional(),
-  })
-  .strict();
+export const factoryStepOverrideSchema = factoryAgentChoiceSchema;
 
 /** Overrides by step id (`<node>`, `<node>.before_retry`). */
 export const factoryStepOverridesSchema = z

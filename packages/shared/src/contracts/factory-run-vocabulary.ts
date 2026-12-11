@@ -244,7 +244,13 @@ export type FactoryRunFixedReasonKind =
   /** Its pull request was closed without a merge. */
   | 'pr-closed'
   /** Its pull request has comments the factory has not acted on (openspec factory-pr-comments). */
-  | 'pr-comments';
+  | 'pr-comments'
+  /**
+   * Its step's thread was interrupted by its runner (a restart, the runner
+   * offline) and waits to be resumed. Not an outcome: the run keeps its state
+   * and step, and the reason is cleared when the thread runs again.
+   */
+  | 'runner-interrupted';
 
 /** The text each fixed kind is stored as. Pinned by a test: changing one strands stored rows. */
 export const FACTORY_RUN_REASON_TEXT = {
@@ -262,7 +268,65 @@ export const FACTORY_RUN_REASON_TEXT = {
   'no-verdict': 'review gave no verdict',
   'pr-closed': 'Its pull request was closed without a merge.',
   'pr-comments': 'pull request comments',
+  'runner-interrupted': 'waiting for the runner',
 } as const satisfies Record<FactoryRunFixedReasonKind, string>;
+
+/**
+ * Whether a run parked with each fixed reason waits on its pull request
+ * (openspec factory-delivery, D1): a merge by a person or by GitHub, or the
+ * comments on it being acted on. A reason that asks for a decision in funny
+ * (an approval, a failed review, a failure at a step) is not delivery. A
+ * fixed kind without an entry does not compile.
+ */
+export const FACTORY_RUN_REASON_DELIVERY = {
+  'no-review': false,
+  'review-failed': false,
+  'high-risk': false,
+  'history-rewritten': false,
+  'merge-rounds-spent': false,
+  stacked: false,
+  'merge-queue': false,
+  'base-moving': false,
+  'no-change': false,
+  'not-pushed': false,
+  'needs-info': false,
+  'no-verdict': false,
+  'pr-closed': false,
+  'pr-comments': true,
+  'runner-interrupted': false,
+} as const satisfies Record<FactoryRunFixedReasonKind, boolean>;
+
+/** What `isFactoryRunInDelivery` reads of a run. */
+export interface FactoryRunDeliveryInput {
+  state: FactoryRunState;
+  failureReason: string | null;
+  prUrl: string | null;
+  /**
+   * The last seen state of its pull request, when the server recorded one;
+   * absent or null reads as open (rows from before it was recorded).
+   */
+  prState?: 'open' | 'merged' | 'closed' | null;
+}
+
+/**
+ * Whether a run is in delivery: parked with its pull request open, and what it
+ * waits on is that pull request (merged by a person or by GitHub, or its
+ * comments acted on), not a decision in funny. Decided once, on the server.
+ */
+export function isFactoryRunInDelivery(run: FactoryRunDeliveryInput): boolean {
+  if (run.state !== 'waiting_human' || !run.prUrl) return false;
+  if (run.prState && run.prState !== 'open') return false;
+  const reason = decodeFactoryRunReason(run.failureReason);
+  if (reason === null) return true;
+  switch (reason.kind) {
+    case 'ci-blocked':
+    case 'proof-failed-on-head':
+    case 'message':
+      return false;
+    default:
+      return FACTORY_RUN_REASON_DELIVERY[reason.kind];
+  }
+}
 
 /**
  * The reason a run waits for a person because its change is high risk and the
@@ -270,6 +334,9 @@ export const FACTORY_RUN_REASON_TEXT = {
  * merge approval answers.
  */
 export const HIGH_RISK_HOLD = FACTORY_RUN_REASON_TEXT['high-risk'];
+
+/** The reason a run in flight shows while its step's thread waits for its runner to resume it. */
+export const RUNNER_INTERRUPTED_WAIT = FACTORY_RUN_REASON_TEXT['runner-interrupted'];
 
 /** The reason a run waits for a person because the review of its head did not pass. */
 export const REVIEW_FAILED_HOLD = FACTORY_RUN_REASON_TEXT['review-failed'];

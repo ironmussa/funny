@@ -5,11 +5,18 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
+import { AUTO_RESUME_MESSAGE_AUTHOR } from '@funny/shared';
+import { err, ok, type Result } from 'neverthrow';
+
 import {
   createThreadWaits,
+  FACTORY_RESUME_PROMPT,
   isWaitingOn,
+  RUNNER_CRASH_LOOP_REASON,
   signalThreadTerminal,
   WAKE_GRACE_MS,
+  type InterruptionHistory,
+  type InterruptionHooks,
   type ThreadActivity,
   type ThreadRecord,
   type WakeSource,
@@ -23,6 +30,7 @@ import {
 } from '../../helpers/test-db.js';
 
 const created = new Date(0).toISOString();
+const NO_RESUMES: InterruptionHistory = { resumesSinceProgress: 0, lastResumeAt: null };
 
 /** The thread row a wait reads, swapped by the test. */
 interface RecordSlot {
@@ -39,6 +47,7 @@ function waitsOver(
     readThread: async () => record.current,
     readWakeSources: async () => wakes.current,
     readPendingInput: async () => pendingInput.current,
+    readInterruptions: async () => NO_RESUMES,
     readOutput: async () => 'summary',
     // A poll that never elapses on its own: only a signal or a stop wakes it.
     sleep: (_ms, signal) =>
@@ -290,6 +299,7 @@ describe('factory thread waits', () => {
       return createThreadWaits({
         readThread: async () => ({ status: 'running', createdAt: created }),
         readWakeSources: async () => [],
+        readInterruptions: async () => NO_RESUMES,
         readOutput: async () => 'the verdict',
         readActivity: async () => activity.current,
         quietAnswerMs: QUIET_MS,
@@ -354,6 +364,227 @@ describe('factory thread waits', () => {
       controller.abort();
       expect((await wait).status).toBe('cancelled');
     });
+  });
+});
+
+describe('a runner interruption', () => {
+  const HOUR = 60 * 60 * 1000;
+  const interruptedAt = new Date(10 * 60_000).toISOString();
+
+  /** The run's side of the waits: the resumes it sent and what it said about the runner. */
+  function hooksOver(answers: Result<void, string>[] = []) {
+    const resumes: string[] = [];
+    const shown: boolean[] = [];
+    const stopped: string[] = [];
+    const hooks: InterruptionHooks = {
+      resume: async (threadId) => {
+        resumes.push(threadId);
+        return answers.shift() ?? ok(undefined);
+      },
+      waitingForRunner: async (waiting) => {
+        shown.push(waiting);
+      },
+      stop: async (threadId) => {
+        stopped.push(threadId);
+      },
+    };
+    return { hooks, resumes, shown, stopped };
+  }
+
+  function interruptionWaits(
+    record: RecordSlot,
+    history: { current: InterruptionHistory },
+    clock: { now: number },
+  ) {
+    return createThreadWaits({
+      readThread: async () => record.current,
+      readWakeSources: async () => [],
+      readPendingInput: async () => false,
+      readInterruptions: async () => history.current,
+      readOutput: async () => 'summary',
+      sleep: (_ms, signal) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener('abort', () => reject(new Error())),
+        ),
+      now: () => clock.now,
+    });
+  }
+
+  test('running, interrupted, running again and completed ends completed', async () => {
+    // Run 8727edaf: the runner restarted, marked the thread interrupted and
+    // resumed it 4 s later, but the step had already failed on `interrupted`.
+    const record: RecordSlot = { current: { status: 'running', createdAt: created } };
+    const clock = { now: Date.parse(interruptedAt) };
+    const { hooks, shown } = hooksOver();
+    const wait = interruptionWaits(record, { current: NO_RESUMES }, clock)(
+      't-int',
+      new AbortController().signal,
+      undefined,
+      hooks,
+    );
+    await Bun.sleep(1);
+
+    record.current = { status: 'interrupted', createdAt: created, completedAt: interruptedAt };
+    signalThreadTerminal('t-int');
+    await Bun.sleep(1);
+    expect(isWaitingOn('t-int')).toBe(true);
+    expect(shown).toEqual([false, true]);
+
+    record.current = { status: 'running', createdAt: created, completedAt: interruptedAt };
+    signalThreadTerminal('t-int');
+    await Bun.sleep(1);
+    expect(isWaitingOn('t-int')).toBe(true);
+
+    record.current = {
+      status: 'completed',
+      createdAt: created,
+      completedAt: new Date(20 * 60_000).toISOString(),
+    };
+    signalThreadTerminal('t-int');
+    expect(await wait).toEqual({ status: 'completed', output: 'summary' });
+    expect(shown).toEqual([false, true, false]);
+  });
+
+  test('a thread nobody resumed within the grace gets one resume from the factory', async () => {
+    const record: RecordSlot = {
+      current: { status: 'interrupted', createdAt: created, completedAt: interruptedAt },
+    };
+    const clock = { now: Date.parse(interruptedAt) + 1_000 };
+    const { hooks, resumes } = hooksOver();
+    const controller = new AbortController();
+    const wait = interruptionWaits(record, { current: NO_RESUMES }, clock)(
+      't-resume',
+      controller.signal,
+      undefined,
+      hooks,
+    );
+    await Bun.sleep(1);
+    // Within the grace the runner's own resume may still come.
+    expect(resumes).toEqual([]);
+
+    clock.now = Date.parse(interruptedAt) + WAKE_GRACE_MS + 1;
+    signalThreadTerminal('t-resume');
+    await Bun.sleep(1);
+    expect(resumes).toEqual(['t-resume']);
+
+    // The next look, before the resume ran: not sent twice.
+    clock.now += 30_000;
+    signalThreadTerminal('t-resume');
+    await Bun.sleep(1);
+    expect(resumes).toEqual(['t-resume']);
+    controller.abort();
+    expect((await wait).status).toBe('cancelled');
+  });
+
+  test('an offline runner fails nothing: the resume is tried again at a later look', async () => {
+    const record: RecordSlot = {
+      current: { status: 'interrupted', createdAt: created, completedAt: interruptedAt },
+    };
+    const clock = { now: Date.parse(interruptedAt) + WAKE_GRACE_MS + 1 };
+    const { hooks, resumes } = hooksOver([err('runner offline'), err('runner offline')]);
+    const controller = new AbortController();
+    const wait = interruptionWaits(record, { current: NO_RESUMES }, clock)(
+      't-offline',
+      controller.signal,
+      undefined,
+      hooks,
+    );
+    await Bun.sleep(1);
+    expect(resumes).toHaveLength(1);
+
+    // A month later the runner is still away: still waiting, never stale.
+    clock.now += 30 * 24 * HOUR;
+    signalThreadTerminal('t-offline');
+    await Bun.sleep(1);
+    expect(isWaitingOn('t-offline')).toBe(true);
+    expect(resumes).toHaveLength(2);
+
+    clock.now += 30_000;
+    signalThreadTerminal('t-offline');
+    await Bun.sleep(1);
+    expect(resumes).toHaveLength(3);
+    controller.abort();
+    expect((await wait).status).toBe('cancelled');
+  });
+
+  test('a third interruption without progress fails the step', async () => {
+    const record: RecordSlot = {
+      current: { status: 'interrupted', createdAt: created, completedAt: interruptedAt },
+    };
+    // Two resumes since the agent's last message, and the thread interrupted again.
+    const history = {
+      current: { resumesSinceProgress: 2, lastResumeAt: new Date(60_000).toISOString() },
+    };
+    const { hooks, resumes } = hooksOver();
+    const outcome = await interruptionWaits(record, history, {
+      now: Date.parse(interruptedAt) + WAKE_GRACE_MS + 1,
+    })('t-loop', new AbortController().signal, undefined, hooks);
+    expect(outcome).toEqual({ status: 'failed', reason: RUNNER_CRASH_LOOP_REASON });
+    expect(resumes).toEqual([]);
+  });
+
+  test('a crash loop the runner resumed again is failed and its thread stopped', async () => {
+    const record: RecordSlot = {
+      current: { status: 'running', createdAt: created, completedAt: interruptedAt },
+    };
+    const history = { current: { resumesSinceProgress: 3, lastResumeAt: interruptedAt } };
+    const { hooks, stopped } = hooksOver();
+    const outcome = await interruptionWaits(record, history, {
+      now: Date.parse(interruptedAt) + 1_000,
+    })('t-loop2', new AbortController().signal, undefined, hooks);
+    expect(outcome.reason).toBe(RUNNER_CRASH_LOOP_REASON);
+    expect(stopped).toEqual(['t-loop2']);
+  });
+
+  test('two interruptions without progress go on waiting', async () => {
+    const record: RecordSlot = {
+      current: { status: 'interrupted', createdAt: created, completedAt: interruptedAt },
+    };
+    const history = { current: { resumesSinceProgress: 1, lastResumeAt: created } };
+    const controller = new AbortController();
+    const wait = interruptionWaits(record, history, { now: Date.parse(interruptedAt) })(
+      't-two',
+      controller.signal,
+    );
+    await Bun.sleep(1);
+    expect(isWaitingOn('t-two')).toBe(true);
+    controller.abort();
+    expect((await wait).status).toBe('cancelled');
+  });
+
+  test('the stale limit does not count the time the thread spent interrupted', async () => {
+    // Started 30 h ago, interrupted for 29 h, resumed an hour ago.
+    const start = 0;
+    const resumedAt = new Date(start + 29 * HOUR).toISOString();
+    const record: RecordSlot = {
+      current: { status: 'running', createdAt: created, completedAt: interruptedAt },
+    };
+    const history = { current: { resumesSinceProgress: 1, lastResumeAt: resumedAt } };
+    const controller = new AbortController();
+    const wait = interruptionWaits(record, history, { now: start + 30 * HOUR })(
+      't-stale',
+      controller.signal,
+    );
+    await Bun.sleep(1);
+    expect(isWaitingOn('t-stale')).toBe(true);
+    controller.abort();
+    expect((await wait).status).toBe('cancelled');
+  });
+
+  test('an interrupted thread is never stale, however long its runner is away', async () => {
+    const record: RecordSlot = {
+      current: { status: 'interrupted', createdAt: created, completedAt: interruptedAt },
+    };
+    const controller = new AbortController();
+    const wait = interruptionWaits(
+      record,
+      { current: NO_RESUMES },
+      { now: 60 * 24 * HOUR },
+    )('t-away', controller.signal);
+    await Bun.sleep(1);
+    expect(isWaitingOn('t-away')).toBe(true);
+    controller.abort();
+    expect((await wait).status).toBe('cancelled');
   });
 });
 
@@ -433,5 +664,77 @@ describe('factory thread waits over the database', () => {
   test('a thread with every message answered is settled', async () => {
     seedMessage(testDb.db, { threadId: 't1', timestamp: '2026-11-24T07:01:32.782Z' });
     expect(await settles()).toBe('completed');
+  });
+
+  describe('the crash-loop count', () => {
+    const resumeAt = (minute: number) =>
+      new Date(Date.parse(finishedAt) + minute * 60_000).toISOString();
+
+    beforeEach(() => {
+      testDb.db
+        .update(testDb.schema.threads)
+        .set({ status: 'interrupted', completedAt: resumeAt(10) })
+        .run();
+      seedMessage(testDb.db, {
+        id: 'progress',
+        threadId: 't1',
+        role: 'assistant',
+        content: 'working on it',
+        timestamp: resumeAt(0),
+      });
+    });
+
+    /** One look at the interrupted thread: its outcome, or null while it waits. */
+    async function looks(): Promise<string | null> {
+      const controller = new AbortController();
+      const waits = createThreadWaits({
+        now: () => Date.parse(resumeAt(10)) + 1_000,
+        sleep: async () => controller.abort(),
+      });
+      const outcome = await waits('t1', controller.signal);
+      return outcome.status === 'cancelled' ? null : (outcome.reason ?? outcome.status);
+    }
+
+    test("the runner's and the factory's resumes since the last agent message are counted", async () => {
+      seedMessage(testDb.db, {
+        id: 'r1',
+        threadId: 't1',
+        content: 'continue',
+        author: AUTO_RESUME_MESSAGE_AUTHOR,
+        timestamp: resumeAt(1),
+      });
+      seedMessage(testDb.db, {
+        id: 'r2',
+        threadId: 't1',
+        content: FACTORY_RESUME_PROMPT,
+        timestamp: resumeAt(5),
+      });
+      expect(await looks()).toBe(RUNNER_CRASH_LOOP_REASON);
+    });
+
+    test('an agent message between the interruptions resets the count', async () => {
+      seedMessage(testDb.db, {
+        id: 'r1',
+        threadId: 't1',
+        content: 'continue',
+        author: AUTO_RESUME_MESSAGE_AUTHOR,
+        timestamp: resumeAt(1),
+      });
+      seedMessage(testDb.db, {
+        id: 'more',
+        threadId: 't1',
+        role: 'assistant',
+        content: 'progress after the resume',
+        timestamp: resumeAt(2),
+      });
+      seedMessage(testDb.db, {
+        id: 'r2',
+        threadId: 't1',
+        content: 'continue',
+        author: AUTO_RESUME_MESSAGE_AUTHOR,
+        timestamp: resumeAt(5),
+      });
+      expect(await looks()).toBeNull();
+    });
   });
 });

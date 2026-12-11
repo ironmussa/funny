@@ -760,6 +760,7 @@ describe('FactoryBoard', () => {
     pr: 'pr_open',
     review: 'reviewing',
     merge: 'merging',
+    delivery: 'waiting_human',
     needs_person: 'waiting_human',
     waiting_parts: 'done',
     on_hold: 'on_hold',
@@ -779,6 +780,7 @@ describe('FactoryBoard', () => {
         queueOrder: i,
         completedAt: column === 'done' ? new Date(Date.now() - i * 60_000).toISOString() : null,
         triage: column === 'waiting_parts' ? trackedTriage : null,
+        delivery: column === 'delivery',
       }),
     );
   const cardsIn = (column: FactoryBoardColumnId) =>
@@ -1151,12 +1153,17 @@ describe('FactoryQueueView lane filter', () => {
     finishPrUrl: null,
     finishState: 'idle',
     finishThreadId: null,
+    finishAnalysisThreadId: null,
     finishError: null,
     conflicts: null,
     conflictsNote: null,
     openRunCount: 0,
     mergedRunCount: 0,
     readyToFinish: false,
+    finishUpToDate: false,
+    delivery: null,
+    finishReview: null,
+    finishComments: { waiting: 0, followUps: [] },
   });
   const renderView = () =>
     renderSettled(
@@ -1257,12 +1264,17 @@ describe('FactoryLanesPane', () => {
     finishPrUrl: null,
     finishState: 'idle',
     finishThreadId: null,
+    finishAnalysisThreadId: null,
     finishError: null,
     conflicts: null,
     conflictsNote: null,
     openRunCount: 0,
     mergedRunCount: 0,
     readyToFinish: false,
+    finishUpToDate: false,
+    delivery: null,
+    finishReview: null,
+    finishComments: { waiting: 0, followUps: [] },
   });
   const renderPane = (entry = '/factory') =>
     renderSettled(
@@ -1613,5 +1625,164 @@ describe('FactoryLanesPane', () => {
     await renderPane('/factory?projects=p1');
     expect(screen.getByTestId('factory-view-lane-p1:auth')).toBeTruthy();
     expect(screen.queryByTestId('factory-view-lane-p2:posthog')).toBeNull();
+  });
+});
+
+// openspec factory-delivery: Delivery holds a lane card with its merged runs.
+describe('FactoryBoard Delivery', () => {
+  const posthog = (over: Partial<FactoryQueueLane> = {}): FactoryQueueLane => ({
+    projectId: 'p1',
+    name: 'posthog',
+    label: 'lane:posthog',
+    branch: 'lane/posthog',
+    branchUrl: null,
+    repoUrl: null,
+    resolvedBaseBranch: 'qa',
+    resolvedFinishBranch: 'qa',
+    baseBranch: null,
+    finishBranch: null,
+    state: 'active',
+    ciWarning: null,
+    syncState: 'idle',
+    syncPrNumber: null,
+    syncPrUrl: null,
+    syncThreadId: null,
+    syncAttempts: 0,
+    syncError: null,
+    lastSyncedAt: null,
+    finishPrNumber: 2183,
+    finishPrUrl: 'https://github.com/o/r/pull/2183',
+    finishState: 'idle',
+    finishThreadId: null,
+    finishAnalysisThreadId: null,
+    finishError: null,
+    conflicts: null,
+    conflictsNote: null,
+    openRunCount: 0,
+    mergedRunCount: 11,
+    readyToFinish: false,
+    finishUpToDate: false,
+    delivery: 'changes_requested',
+    finishReview: null,
+    finishComments: { waiting: 0, followUps: [] },
+    ...over,
+  });
+  const merged = Array.from({ length: 11 }, (_, i) =>
+    queueRun(`m${i}`, 'merged', { lane: 'posthog', issueNumber: 2100 + i, completedAt: recent() }),
+  );
+  const renderWithLanes = (runs: FactoryQueueRun[], lanes: FactoryQueueLane[]) =>
+    render(
+      <MemoryRouter>
+        <TooltipProvider delay={0}>
+          <FactoryBoard
+            runs={runs}
+            lanes={lanes}
+            projectNameById={new Map([['p1', 'funny']])}
+            now={Date.now()}
+            singleProjectId={null}
+            onSelect={mocks.navigate}
+          />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+
+  beforeEach(() => mocks.finishLane.mockClear());
+
+  test('a lane building its final PR links to the thread building it', () => {
+    mocks.navigate.mockClear();
+    renderWithLanes(merged, [
+      posthog({ delivery: 'building', finishState: 'resolving', finishThreadId: 'fin-1' }),
+    ]);
+    const card = screen.getByTestId('factory-lane-delivery-posthog');
+    fireEvent.click(within(card).getByTestId('factory-lane-delivery-posthog-finish-thread'));
+    expect(mocks.navigate).toHaveBeenCalledWith(expect.stringContaining('/threads/fin-1'));
+  });
+
+  test('a lane whose final PR is being analysed links to the analysis thread', () => {
+    mocks.navigate.mockClear();
+    renderWithLanes(merged, [
+      posthog({ delivery: 'open', finishPrNumber: 91, finishAnalysisThreadId: 'an-1' }),
+    ]);
+    const card = screen.getByTestId('factory-lane-delivery-posthog');
+    fireEvent.click(within(card).getByTestId('factory-lane-delivery-posthog-analysis-thread'));
+    expect(mocks.navigate).toHaveBeenCalledWith(expect.stringContaining('/threads/an-1'));
+  });
+
+  test('a lane with no agent at work shows no thread link', () => {
+    renderWithLanes(merged, [posthog()]);
+    const card = screen.getByTestId('factory-lane-delivery-posthog');
+    expect(within(card).queryByTestId('factory-lane-delivery-posthog-finish-thread')).toBeNull();
+    expect(within(card).queryByTestId('factory-lane-delivery-posthog-sync-thread')).toBeNull();
+    expect(within(card).queryByTestId('factory-lane-delivery-posthog-analysis-thread')).toBeNull();
+  });
+
+  test('the #2183 case: one lane card with 11 merged runs, none in Done, counted once', () => {
+    const ready = queueRun('ready', 'waiting_human', { prUrl: 'u', delivery: true });
+    renderWithLanes([...merged, ready], [posthog()]);
+    const column = screen.getByTestId('factory-board-column-delivery');
+    const card = within(column).getByTestId('factory-lane-delivery-posthog');
+    expect(within(card).getByTestId('factory-lane-delivery-posthog-stage')).toHaveTextContent(
+      'Changes requested',
+    );
+    expect(within(card).getByTestId('factory-lane-delivery-posthog-counts')).toHaveTextContent(
+      '11 merged · 0 open',
+    );
+    // Collapsed by default: the runs are in the fold, not drawn.
+    expect(within(column).queryByTestId('factory-board-card-m0')).toBeNull();
+    expect(within(column).getByTestId('factory-board-card-ready')).toBeTruthy();
+    expect(within(column).getByText('(2)')).toBeTruthy();
+    const done = screen.getByTestId('factory-board-column-done');
+    expect(within(done).queryByTestId(/^factory-board-card-m\d+$/)).toBeNull();
+
+    fireEvent.click(within(card).getByTestId('factory-lane-delivery-posthog-toggle'));
+    expect(within(card).getAllByTestId(/^factory-board-card-m\d+$/)).toHaveLength(11);
+  });
+
+  test('the card says how many comments wait and which follow-up issues fix them', () => {
+    renderWithLanes(merged, [posthog({ finishComments: { waiting: 1, followUps: [3001, 3002] } })]);
+    expect(screen.getByTestId('factory-lane-delivery-posthog-comments')).toHaveTextContent(
+      '1 comments waiting · Fixing in #3001, #3002',
+    );
+  });
+
+  test('with its finish pull request open the card offers to update it', () => {
+    renderWithLanes(merged, [posthog()]);
+    const button = screen.getByTestId('factory-lane-delivery-finish-posthog');
+    expect(button).toHaveTextContent('Update pull request');
+    fireEvent.click(button);
+    expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog');
+  });
+
+  test('a finish pull request already built after the last merged run offers no update', () => {
+    renderWithLanes(merged, [posthog({ finishUpToDate: true })]);
+    expect(screen.getByTestId('factory-lane-delivery-posthog')).toBeTruthy();
+    expect(screen.queryByTestId('factory-lane-delivery-finish-posthog')).toBeNull();
+  });
+
+  test('a lane collecting runs offers "Finish lane"', () => {
+    renderWithLanes(merged, [
+      posthog({
+        finishPrNumber: null,
+        finishPrUrl: null,
+        readyToFinish: true,
+        delivery: 'collecting',
+      }),
+    ]);
+    expect(screen.getByTestId('factory-lane-delivery-finish-posthog')).toHaveTextContent(
+      'Finish lane',
+    );
+  });
+
+  test('no finish while a run of the lane is open, as in the lanes dock', () => {
+    renderWithLanes(merged, [posthog({ openRunCount: 1 })]);
+    expect(screen.getByTestId('factory-lane-delivery-posthog')).toBeTruthy();
+    expect(screen.queryByTestId('factory-lane-delivery-finish-posthog')).toBeNull();
+  });
+
+  test('a finished lane has no card and its runs are Done', () => {
+    renderWithLanes(merged, [posthog({ state: 'finished', delivery: null })]);
+    expect(screen.queryByTestId('factory-lane-delivery-posthog')).toBeNull();
+    const done = screen.getByTestId('factory-board-column-done');
+    expect(within(done).getAllByTestId(/^factory-board-card-m\d+$/)).toHaveLength(11);
   });
 });

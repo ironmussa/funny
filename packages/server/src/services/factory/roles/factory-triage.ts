@@ -65,6 +65,7 @@ import { issueInputs, issueInstruction, type FactoryIssueText } from '../github/
 import {
   READ_ONLY_SHELL_RULE,
   type RoleAnswer,
+  type RoleAgent,
   type RoleRequest,
   type RoleRunner,
 } from '../role-runner/index.js';
@@ -407,6 +408,11 @@ export interface FactorySplitDeps {
 
 export interface FactoryTriageDeps {
   scope: IssueRunScope;
+  /**
+   * The triage thread's agent from the step's options (openspec
+   * factory-stage-agents); the error says why it must not start.
+   */
+  agent(opts: TriageOpts): Promise<Result<RoleAgent, string>>;
   issueUrl: string | null;
   /** What the run already stores of its triage (a resumed run, or one back from a hold). */
   stored: FactoryTriage | null;
@@ -648,6 +654,8 @@ async function triageRequest(
   },
 ): Promise<Result<RoleRequest, string>> {
   const { scope } = deps;
+  const agent = await deps.agent(opts);
+  if (agent.isErr()) return err(agent.error);
   const base = await deps.worktreeBase();
   if ('error' in base) return err(base.error);
   const issue = await input.issueText();
@@ -664,7 +672,7 @@ async function triageRequest(
     subject: { role: 'triage', issueNumber: scope.issueNumber, issueTitle: scope.issueTitle },
     scope,
     base,
-    agent: opts,
+    agent: agent.value,
     prompt,
     roleInputs: issueInputs(scope.issueNumber, issue).roleInputs,
   });

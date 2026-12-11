@@ -135,12 +135,19 @@ export interface WSResultData {
   errorReason?: string;
   /**
    * funny starts the agent again on its own after this turn: a queued
-   * follow-up is next, or a background job of the thread (`funny_run_checks` /
-   * `funny_run_command` with `background: true`) is still running and wakes the agent
-   * when it ends. The run is not over, so the client and Web Push do not
-   * announce this result as finished.
+   * follow-up is next. The run is not over, so the client and Web Push do not
+   * announce this result as finished. A runner from before
+   * `thread-running-while-command-holds` also sets it, with `status: 'completed'`,
+   * while a background command of the thread is still running.
    */
   continuesAutomatically?: boolean;
+  /**
+   * The turn ended while a command of the thread (`funny_run_command`, not a
+   * service) is still running: the run is not over and `status` is `running`.
+   * The client closes the streamed turn and announces nothing (openspec
+   * `thread-running-while-command-holds`).
+   */
+  held?: boolean;
 }
 
 export interface WSErrorData {
@@ -163,6 +170,31 @@ export interface WSStartupData {
   hooksTotal?: number;
   /** With `hooks`: how long the oldest hook still running had run when sent, in ms. */
   hookWaitMs?: number;
+}
+
+/**
+ * What the agent is producing right now, between its complete messages
+ * (`agent:activity`): the model is thinking, writing text or generating a
+ * tool's input (a `Write` carries the whole file, which can take many seconds
+ * before the tool call shows), or the provider retries a failed API request.
+ * Ephemeral: sent at most about once a second per block, never stored, and
+ * cleared by the agent's next message, tool call, result or error.
+ */
+export type AgentActivityPhase = 'thinking' | 'text' | 'tool_input' | 'retrying';
+
+export interface WSAgentActivityData {
+  phase: AgentActivityPhase;
+  /** With `tool_input`: the tool whose input the model is generating. */
+  toolName?: string;
+  /** With `thinking` / `text` / `tool_input`: characters generated so far in this block. */
+  chars?: number;
+  /** With `retrying`: the attempt that failed and the provider's retry budget. */
+  attempt?: number;
+  maxRetries?: number;
+  /** With `retrying`: how long the provider waits before the next attempt, in ms. */
+  retryDelayMs?: number;
+  /** With `retrying`: the HTTP status of the failure (absent for a connection error or timeout). */
+  errorStatus?: number;
 }
 
 export interface WSCompactBoundaryData {
@@ -413,6 +445,7 @@ export type WSEvent =
   | { type: 'agent:result'; threadId: string; data: WSResultData }
   | { type: 'agent:error'; threadId: string; data: WSErrorData }
   | { type: 'agent:startup'; threadId: string; data: WSStartupData }
+  | { type: 'agent:activity'; threadId: string; data: WSAgentActivityData }
   | { type: 'agent:compact_boundary'; threadId: string; data: WSCompactBoundaryData }
   | { type: 'agent:context_usage'; threadId: string; data: WSContextUsageData }
   | { type: 'agent:rate_limit'; threadId: string; data: WSRateLimitData }
@@ -431,6 +464,8 @@ export type WSEvent =
   | { type: 'job:exited'; threadId: string; data: WSJobData }
   | { type: 'job:killed'; threadId: string; data: WSJobData }
   | { type: 'job:cancelled'; threadId: string; data: WSJobData }
+  /** A running job changed without ending (a command became a service). */
+  | { type: 'job:updated'; threadId: string; data: WSJobData }
   | { type: 'git:status'; threadId: string; data: WSGitStatusData }
   | { type: 'git:refs-updated'; threadId: string; data: WSGitRefsUpdatedData }
   | { type: 'pty:data'; threadId: string; data: WSPtyDataData }

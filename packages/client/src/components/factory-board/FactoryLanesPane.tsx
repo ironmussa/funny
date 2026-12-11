@@ -22,13 +22,11 @@ import {
   ArrowRight,
   CircleDashed,
   GitMerge,
-  MessageSquare,
   RefreshCw,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
@@ -36,16 +34,12 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { finishFactoryLane, syncFactoryLane } from '@/data/factory/actions';
+import { syncFactoryLane } from '@/data/factory/actions';
 import { useFactoryQueueLanes } from '@/data/factory/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useProjectScope } from '@/hooks/use-project-scope';
-import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { timeAgo } from '@/lib/thread-utils';
-import { getThreadRoute } from '@/lib/thread-variant';
 import { toastError } from '@/lib/toast-error';
-import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 
 import {
@@ -53,130 +47,19 @@ import {
   laneSyncIsWaiting,
   laneSyncLabel,
   laneSyncTone,
-  toastLaneFinishResult,
-  toastLaneFinishStarted,
+  finishLaneWithToasts,
   toastLaneSyncResult,
 } from './lane-sync';
 import { LaneBranchChip } from './LaneBranchCard';
 import { LaneBranchesEditor } from './LaneBranchesEditor';
-import { LanePrBadge, laneSyncIsOffered } from './LanePrBadge';
-
-const laneKey = (lane: FactoryQueueLane) => `${lane.projectId}:${lane.name}`;
-
-/** An icon-only lane action; its name and any detail are in the tooltip. */
-function LaneActionButton({
-  label,
-  detail,
-  icon,
-  busy,
-  onClick,
-  testId,
-}: {
-  label: string;
-  detail?: string;
-  icon: ReactNode;
-  busy: boolean;
-  onClick: () => void;
-  testId: string;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon-xs"
-          disabled={busy}
-          onClick={onClick}
-          aria-label={detail ? `${label}. ${detail}` : label}
-          data-testid={testId}
-        >
-          {icon}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="top">
-        {label}
-        {detail && <span className="text-muted-foreground block">{detail}</span>}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** Open an agent's thread of the lane beside the factory. */
-function LaneThreadButton({
-  lane,
-  threadId,
-  label,
-  attempts,
-  testId,
-}: {
-  lane: FactoryQueueLane;
-  threadId: string;
-  label: string;
-  attempts: number;
-  testId: string;
-}) {
-  const { t } = useTranslation();
-  const navigate = useStableNavigate();
-  const besideQueue = useLeftViewPath();
-  const attempt =
-    attempts > 1
-      ? t('factoryView.laneSyncAttempt', 'Attempt {{count}}', { count: attempts })
-      : undefined;
-  return (
-    <LaneActionButton
-      label={label}
-      detail={attempt}
-      icon={<MessageSquare className="icon-xs" />}
-      busy={false}
-      onClick={() =>
-        navigate(
-          besideQueue(
-            buildPath(
-              getThreadRoute({ id: threadId, projectId: lane.projectId, isScratch: false }),
-            ),
-          ),
-        )
-      }
-      testId={testId}
-    />
-  );
-}
-
-/**
- * The thread of the agent syncing the lane (resolving its conflicts), opened
- * beside the factory: where a person goes when the sync needs one.
- */
-function LaneSyncThreadLink({ lane }: { lane: FactoryQueueLane }) {
-  const { t } = useTranslation();
-  if (!lane.syncThreadId || lane.syncState === 'idle') return null;
-  return (
-    <LaneThreadButton
-      lane={lane}
-      threadId={lane.syncThreadId}
-      label={t('factoryView.laneSyncThread', 'Open the sync thread')}
-      attempts={lane.syncAttempts}
-      testId={`factory-view-lane-sync-thread-${laneKey(lane)}`}
-    />
-  );
-}
-
-/**
- * The thread of the agent building the lane's final pull request (settling
- * the commits that conflict with the finish branch).
- */
-function LaneFinishThreadLink({ lane }: { lane: FactoryQueueLane }) {
-  const { t } = useTranslation();
-  if (!lane.finishThreadId || lane.finishState === 'idle') return null;
-  return (
-    <LaneThreadButton
-      lane={lane}
-      threadId={lane.finishThreadId}
-      label={t('factoryView.laneFinishThread', 'Open the thread building the final PR')}
-      attempts={0}
-      testId={`factory-view-lane-finish-thread-${laneKey(lane)}`}
-    />
-  );
-}
+import { LaneFinishCommentsNote, LanePrBadge, laneSyncIsOffered } from './LanePrBadge';
+import {
+  LaneActionButton,
+  LaneAnalysisThreadLink,
+  LaneFinishThreadLink,
+  LaneSyncThreadLink,
+  laneKey,
+} from './LaneThreadLinks';
 
 /**
  * When the lane was last found to contain its base's head: a sync that merged,
@@ -233,15 +116,7 @@ function LaneFinishAction({ lane }: { lane: FactoryQueueLane }) {
 
   const finish = () => {
     setBusy(true);
-    const done = toastLaneFinishStarted(lane.name, t);
-    const settled = () => {
-      done();
-      setBusy(false);
-    };
-    void finishFactoryLane(lane.projectId, lane.name)
-      .map((result) => toastLaneFinishResult(result, t, lane.branch))
-      .orTee((error) => toastError(error, 'factory'))
-      .match(settled, settled);
+    finishLaneWithToasts(lane.projectId, lane, t, () => setBusy(false));
   };
 
   return (
@@ -286,6 +161,12 @@ function laneStateBadge(lane: FactoryQueueLane, t: TFunction): LaneStateBadge {
   if (syncIsShown(lane)) return { tone: laneSyncTone(lane), label: laneSyncLabel(lane, t) };
   if (lane.readyToFinish) {
     return { tone: 'success', label: t('factoryView.laneReady', 'Ready to merge') };
+  }
+  if (lane.finishPrNumber !== null && lane.finishReview === 'changes_requested') {
+    return {
+      tone: 'danger',
+      label: t('factoryBoard.laneDelivery.changesRequested', 'Changes requested'),
+    };
   }
   if (lane.finishPrNumber !== null) {
     return { tone: 'info', label: t('factoryView.laneFinishOpen', 'Final PR open') };
@@ -463,6 +344,7 @@ function LaneRow({ lane, projectName }: { lane: FactoryQueueLane; projectName?: 
           )}
           <LaneSyncThreadLink lane={lane} />
           <LaneFinishThreadLink lane={lane} />
+          <LaneAnalysisThreadLink lane={lane} />
         </ButtonGroup>
         <span className="flex-1" />
         <LaneStateChip
@@ -504,6 +386,10 @@ function LaneRow({ lane, projectName }: { lane: FactoryQueueLane; projectName?: 
           {lane.syncError}
         </p>
       )}
+      <LaneFinishCommentsNote
+        comments={lane.finishComments}
+        testId={`factory-view-lane-finish-comments-${key}`}
+      />
       {lane.finishError && (
         <p className="text-destructive" data-testid={`factory-view-lane-finish-error-${key}`}>
           {lane.finishError}

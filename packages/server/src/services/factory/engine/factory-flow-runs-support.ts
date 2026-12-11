@@ -47,7 +47,7 @@ import type {
 } from './factory-action-provider.js';
 import { approvalMoveTitle, type ApprovalMove } from './factory-approval-carry.js';
 import type { KeptWorktree } from './factory-thread-requests.js';
-import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import type { WaitThread } from './factory-thread-waits.js';
 
 export interface FactoryRunJob {
   factory: WatchedFactory;
@@ -89,17 +89,13 @@ export interface FactoryFlowRunsDeps {
   runs: ReturnType<typeof createFactoryRunsRepository>;
   github: FactoryGithubPort;
   launch(input: StartThreadInput): Promise<Result<StartedThread, StartThreadError>>;
-  waitThread?: (threadId: string, signal: AbortSignal, after?: WaitAfter) => Promise<ThreadOutcome>;
+  waitThread?: WaitThread;
   /**
    * The wait of a read-only role (triage, review), which also reports an answer
    * left in a turn that never ended as `idle`. Defaults to `waitThread` when a
    * test gives one, else to the stored threads with `ROLE_QUIET_ANSWER_MS`.
    */
-  waitRoleThread?: (
-    threadId: string,
-    signal: AbortSignal,
-    after?: WaitAfter,
-  ) => Promise<ThreadOutcome>;
+  waitRoleThread?: WaitThread;
   /** A thread's last assistant message (tests); defaults to the stored one. */
   lastThreadMessage?: (threadId: string) => Promise<string | null>;
   /**

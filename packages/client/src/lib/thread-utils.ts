@@ -95,19 +95,54 @@ export const statusConfig: Record<DisplayThreadStatus, StatusGlyphConfig> = {
 };
 
 /**
+ * Whether a thread is held by its running commands (funny_run_command jobs,
+ * services left out): it is still working though its agent ended the turn, a
+ * follow-up queues and Stop ends the commands (openspec `job-check-ins`). Not
+ * while it waits on the user: that is the user's turn. The one rule the thread
+ * view, its composer and every status icon follow.
+ *
+ * The runner stores a held thread as `running` (openspec
+ * `thread-running-while-command-holds`), so for it this only says that a
+ * command is part of the work. It still decides for a runner from before that
+ * change, which stores the thread as `completed` while its command runs; it
+ * goes once every runner is updated (that change's task 7.1).
+ */
+export function isThreadHeldByJob(status: string, holdingJobCount: number): boolean {
+  return holdingJobCount > 0 && status !== 'waiting';
+}
+
+/**
+ * Statuses of a turn that ended: a thread held by a command shows `running`
+ * instead. Only a runner from before `thread-running-while-command-holds`
+ * stores one of these for a held thread.
+ */
+const ENDED_STATUSES: ReadonlySet<ThreadStatus> = new Set([
+  'idle',
+  'completed',
+  'failed',
+  'stopped',
+  'interrupted',
+]);
+
+/**
  * Compute the displayed status given the DB status + current runner liveness.
  * A `running`/`setting_up` thread on a disconnected runner shows as
  * `runner_offline` so the UI doesn't show a permanent spinner for a process
  * that isn't actually executing anymore.
+ *
+ * `heldByJob` ({@link isThreadHeldByJob}): a thread whose turn ended while its
+ * command runs shows as `running`, as its view does.
  */
 export function getDisplayThreadStatus(
   status: ThreadStatus,
   runnerStatus: RunnerStatus,
+  heldByJob = false,
 ): DisplayThreadStatus {
-  if (runnerStatus === 'offline' && (status === 'running' || status === 'setting_up')) {
+  const effective = heldByJob && ENDED_STATUSES.has(status) ? 'running' : status;
+  if (runnerStatus === 'offline' && (effective === 'running' || effective === 'setting_up')) {
     return 'runner_offline';
   }
-  return status;
+  return effective;
 }
 
 export const stageConfig: Record<

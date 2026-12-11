@@ -23,39 +23,54 @@ function makeFakeGithub(
     own?: Array<{ sha: string; title: string }>;
     /** The commit whose pick conflicts. */
     conflictOn?: string;
-    /** The commits `factory/finish/<lane>` already carries (`pickedCommits`). */
-    carried?: string[];
+    /** The commits a factory branch already carries (`pickedCommits`), by branch. */
+    carried?: Record<string, string[]>;
   } = {},
 ) {
   const opened: Array<{ head: string; base: string; title: string; body: string }> = [];
-  /** What was done to branches: `reset <branch> <sha>`, `pick <sha> onto <branch>`. */
+  /** Descriptions written on an open pull request (`setPullRequestBody`). */
+  const rewritten: Array<{ number: number; body: string }> = [];
+  /** What was done to branches: `reset <branch> <sha>`, `pick <sha> onto <branch>`, `delete <branch>`. */
   const calls: string[] = [];
+  /** The factory's branches that exist, and their heads; any other branch is at `sha-1`. */
+  const factoryRefs = new Map<string, string>(
+    Object.keys(opts.carried ?? {}).map((branch) => [branch, `${branch}-head`]),
+  );
+  const headOf = (branch: string) =>
+    branch.startsWith('factory/') ? (factoryRefs.get(branch) ?? null) : 'sha-1';
   let nextPr = opts.existingPr ?? 50;
   let openForHead: number | null = opts.existingPr ?? null;
 
   const github: Pick<
     FactoryGithubPort,
-    'resolveRepo' | 'defaultBranch' | 'laneBranches' | 'pullRequests'
+    'resolveRepo' | 'defaultBranch' | 'laneBranches' | 'pullRequests' | 'laneReports'
   > = {
     resolveRepo: async () => 'acme/app',
     defaultBranch: () => okAsync('develop'),
     laneBranches: () => ({
-      branchHead: () =>
+      branchHead: (branch) =>
         opts.unreadable
           ? errAsync({ kind: 'github', message: 'rate limited' } as never)
-          : okAsync('sha-1'),
+          : okAsync(headOf(branch)),
       branchContains: () => okAsync(opts.contains ?? true),
       resetBranch: (branch, sha) => {
         calls.push(`reset ${branch} ${sha}`);
+        factoryRefs.set(branch, sha);
         return okAsync(undefined);
       },
       mergeInto: () => okAsync('merged' as const),
-      deleteBranch: () => okAsync(undefined),
+      deleteBranch: (branch) => {
+        calls.push(`delete ${branch}`);
+        factoryRefs.delete(branch);
+        return okAsync(undefined);
+      },
       ownCommits: () => okAsync(opts.own ?? []),
-      pickedCommits: () => okAsync(new Set<string>(opts.carried ?? [])),
+      pickedCommits: (_base, branch) => okAsync(new Set<string>(opts.carried?.[branch] ?? [])),
       cherryPick: (branch, sha) => {
         calls.push(`pick ${sha} onto ${branch}`);
-        return okAsync(sha === opts.conflictOn ? ('conflict' as const) : ('picked' as const));
+        if (sha === opts.conflictOn) return okAsync('conflict' as const);
+        factoryRefs.set(branch, `${sha}-picked`);
+        return okAsync('picked' as const);
       },
       openPullRequest: (input) => {
         opened.push(input);
@@ -67,9 +82,21 @@ function makeFakeGithub(
     }),
     // SAFETY: finishing a lane reads only the pull request's state.
     pullRequests: { prState: () => okAsync('open') } as never,
+    // Only the rewrite is read here; the description's sources are unreadable.
+    laneReports: () => ({
+      pullRequest: () => errAsync({ message: 'not read here' }),
+      setPullRequestBody: (number, body) => {
+        rewritten.push({ number, body });
+        return okAsync(undefined);
+      },
+      changedFiles: () => errAsync({ message: 'not read here' }),
+      pickPairs: () => errAsync({ message: 'not read here' }),
+      commitPatch: () => errAsync({ message: 'not read here' }),
+      checkRuns: () => errAsync({ message: 'not read here' }),
+    }),
   };
 
-  return { github: github as FactoryGithubPort, opened, calls };
+  return { github: github as FactoryGithubPort, opened, calls, rewritten };
 }
 
 function makePort(github: FactoryGithubPort, woken: string[]) {
@@ -195,8 +222,13 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
       finishPrUrl: null,
       finishState: 'idle' as const,
       finishThreadId: null,
+      finishAnalysisThreadId: null,
       finishError: null,
       readyToFinish: false,
+      finishUpToDate: false,
+      delivery: null,
+      finishReview: null,
+      finishComments: { waiting: 0, followUps: [] },
     };
     const listed = (await port.queueLanes('alice'))._unsafeUnwrap();
     expect(listed).toEqual([
@@ -217,8 +249,10 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         finishPrUrl: null,
         finishState: 'idle',
         finishThreadId: null,
+        finishAnalysisThreadId: null,
         finishError: null,
         readyToFinish: false,
+        finishUpToDate: false,
         baseBranch: null,
         finishBranch: null,
         resolvedBaseBranch: 'develop',
@@ -230,6 +264,9 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         conflictsNote: null,
         openRunCount: 0,
         mergedRunCount: 0,
+        delivery: null,
+        finishReview: null,
+        finishComments: { waiting: 0, followUps: [] },
       },
       {
         projectId: 'p2',
@@ -306,6 +343,8 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
 
     testDb.sqlite.query("UPDATE factory_runs SET state = 'merged' WHERE id = ?").run(open.id);
     expect(await ready()).toBe(true);
+    // openspec factory-delivery, D2: merged runs and no finish pull request yet.
+    expect((await port.queueLanes('alice'))._unsafeUnwrap()[0]?.delivery).toBe('collecting');
 
     // A sync under way: the lane is not at rest.
     testDb.sqlite
@@ -319,10 +358,12 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     const listed = (await port.queueLanes('alice'))._unsafeUnwrap()[0];
     expect(listed).toMatchObject({
       readyToFinish: false,
+      finishUpToDate: false,
       openRunCount: 0,
       mergedRunCount: 2,
       finishPrNumber: 90,
       finishPrUrl: 'https://github.com/acme/app/pull/90',
+      delivery: 'open',
     });
   });
 
@@ -566,10 +607,13 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
 
     const finished = (await port.finishLane('alice', 'p1', 'posthog'))._unsafeUnwrap();
     expect(finished.base).toBe('qa');
+    // Picked on the build branch, then published in one move.
     expect(calls).toEqual([
-      'reset factory/finish/posthog sha-1',
-      'pick aaa111 onto factory/finish/posthog',
-      'pick bbb222 onto factory/finish/posthog',
+      'reset factory/finish-build/posthog sha-1',
+      'pick aaa111 onto factory/finish-build/posthog',
+      'pick bbb222 onto factory/finish-build/posthog',
+      'reset factory/finish/posthog bbb222-picked',
+      'delete factory/finish-build/posthog',
     ]);
     // The pull request comes from the picked branch, and says why.
     expect(opened[0]).toMatchObject({ head: 'factory/finish/posthog', base: 'qa' });
@@ -591,7 +635,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     const result = (await port.finishLane('alice', 'p1', 'posthog'))._unsafeUnwrap();
     expect(result).toEqual({
       lane: 'posthog',
-      branch: 'factory/finish/posthog',
+      branch: 'factory/finish-build/posthog',
       base: 'qa',
       prNumber: null,
       prUrl: null,
@@ -625,7 +669,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     const { github, opened, calls } = makeFakeGithub({
       contains: false,
       own,
-      carried: ['aaa111', 'bbb222'],
+      carried: { 'factory/finish/posthog': ['aaa111', 'bbb222'] },
     });
     const { settings, lanes, port } = makePort(github, []);
     (await settings.save('alice', 'p1', { enabled: true, laneFinishBranch: 'qa' }))._unsafeUnwrap();
@@ -636,5 +680,95 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     expect(result.resolving).toBe(false);
     expect(calls).toEqual([]);
     expect(opened[0]).toMatchObject({ head: 'factory/finish/posthog', base: 'qa' });
+  });
+
+  test("a person's picks on the build branch are published, then the pull request opens", async () => {
+    const own = [
+      { sha: 'aaa111', title: 'fix: one' },
+      { sha: 'bbb222', title: 'fix: two' },
+    ];
+    const { github, opened, calls } = makeFakeGithub({
+      contains: false,
+      own,
+      carried: { 'factory/finish-build/posthog': ['aaa111', 'bbb222'] },
+    });
+    const { settings, lanes, port } = makePort(github, []);
+    (await settings.save('alice', 'p1', { enabled: true, laneFinishBranch: 'qa' }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'posthog', branch: 'lane/posthog' }))._unsafeUnwrap();
+
+    (await port.finishLane('alice', 'p1', 'posthog'))._unsafeUnwrap();
+    expect(calls).toEqual([
+      'reset factory/finish/posthog factory/finish-build/posthog-head',
+      'delete factory/finish-build/posthog',
+    ]);
+    expect(opened[0]).toMatchObject({ head: 'factory/finish/posthog', base: 'qa' });
+  });
+
+  // goliiive #2183: rebuilding after review fixes cut factory/finish/posthog
+  // again at qa's head; the pull request was left without commits, GitHub
+  // closed it, and the factory opened #2410 in its place.
+  test('a rebuild never cuts the published branch, and keeps its open pull request', async () => {
+    const own = [
+      { sha: 'aaa111', title: 'fix: one' },
+      { sha: 'ccc333', title: 'fix: asked in review' },
+    ];
+    const { github, opened, calls, rewritten } = makeFakeGithub({
+      contains: false,
+      own,
+      existingPr: 2183,
+      // The open pull request carries the lane's first fix, not the review fix.
+      carried: { 'factory/finish/posthog': ['aaa111'] },
+    });
+    const { settings, lanes, port } = makePort(github, []);
+    (await settings.save('alice', 'p1', { enabled: true, laneFinishBranch: 'qa' }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    const lane = (
+      await lanes.ensure(factoryId, { name: 'posthog', branch: 'lane/posthog' })
+    )._unsafeUnwrap();
+    (await lanes.setFinishPullRequest(lane.id, 2183))._unsafeUnwrap();
+
+    const result = (await port.finishLane('alice', 'p1', 'posthog'))._unsafeUnwrap();
+
+    expect(calls.filter((call) => call.startsWith('reset factory/finish/'))).toEqual([
+      'reset factory/finish/posthog ccc333-picked',
+    ]);
+    expect(calls[0]).toBe('reset factory/finish-build/posthog sha-1');
+    expect(result.prNumber).toBe(2183);
+    expect((await lanes.find(factoryId, 'posthog'))._unsafeUnwrap()?.finishPrNumber).toBe(2183);
+    // Its description is written again for the new commits.
+    expect(rewritten).toEqual([{ number: 2183, body: opened[0]!.body }]);
+  });
+
+  // The posthog lane in Delivery kept "Update pull request" after it was pressed.
+  test('queueLanes says the finish pull request is up to date until a run merges into the lane after it was built', async () => {
+    const { github } = makeFakeGithub();
+    const { settings, lanes, runs, port } = makePort(github, []);
+    (await settings.save('alice', 'p1', { enabled: true }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'auth', branch: 'lane/auth' }))._unsafeUnwrap();
+    const merge = async (issueNumber: number, at: string) => {
+      const run = (
+        await runs.start({
+          factoryId,
+          issueNumber,
+          state: 'merged',
+          baseBranch: 'lane/auth',
+          lane: 'auth',
+        })
+      )._unsafeUnwrap();
+      testDb.sqlite.query('UPDATE factory_runs SET completed_at = ? WHERE id = ?').run(at, run.id);
+    };
+    const upToDate = async () =>
+      (await port.queueLanes('alice'))._unsafeUnwrap()[0]?.finishUpToDate;
+
+    await merge(7, '2000-01-01T00:00:00.000Z');
+    expect(await upToDate()).toBe(false); // no finish pull request yet
+
+    (await port.finishLane('alice', 'p1', 'auth'))._unsafeUnwrap();
+    expect(await upToDate()).toBe(true);
+
+    await merge(8, '2999-01-01T00:00:00.000Z');
+    expect(await upToDate()).toBe(false);
   });
 });

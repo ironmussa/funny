@@ -14,6 +14,20 @@
  * A thread that no longer exists, or that has run for longer than `staleMs`
  * without finishing, fails its step instead of holding the run forever.
  *
+ * A runner interruption is not an outcome (`interrupted`: the runner, or the
+ * server, restarted under a running agent). The waiter keeps waiting, however
+ * long the runner is away, and reads the turn that the resume runs. The runner
+ * resumes its interrupted threads when it starts (`funny:auto-resume`); when
+ * it did not within `WAKE_GRACE_MS`, the wait's `resume` hook sends the
+ * thread a follow-up on its owner's runner, retried at every look while that
+ * runner cannot take it. The stale limit counts from the thread's latest
+ * (re)start, never across a time it spent interrupted. The one way out is a
+ * crash loop: `MAX_RUNNER_INTERRUPTIONS` interruptions in a row with no agent
+ * message between them fail the step (`RUNNER_CRASH_LOOP_REASON`), since
+ * resuming again would likely take the runner down again. The count is read
+ * from the thread's stored messages (the resume prompts since the agent's last
+ * message), so it survives a server restart.
+ *
  * A finished turn is not always a finished agent: an agent that started a
  * background job or scheduled a watcher ends its turn and is woken later. A
  * `completed` thread with such a wake outstanding still counts as running
@@ -33,9 +47,12 @@
  * that nothing followed for that long; the caller decides what to do with it.
  */
 
+import { AUTO_RESUME_MESSAGE_AUTHOR } from '@funny/shared';
 import { sleep as interruptibleSleep } from '@funny/shared/async';
+import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { and, desc, eq, gt, gte, inArray, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, ne, or } from 'drizzle-orm';
+import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
 import { db } from '../../../db/index.js';
@@ -56,6 +73,7 @@ export type ThreadOutcome = {
     | 'completed'
     | 'failed'
     | 'stopped'
+    /** Never from `createThreadWaits`: a runner interruption is waited through. */
     | 'interrupted'
     | 'missing'
     | 'stale'
@@ -68,7 +86,25 @@ export type ThreadOutcome = {
   reason?: string;
 };
 
-const TERMINAL = new Set(['completed', 'failed', 'stopped', 'interrupted']);
+/** The statuses that end a step's turn. `interrupted` is not one: the thread is resumed. */
+const TERMINAL = new Set(['completed', 'failed', 'stopped']);
+
+/** Interruptions in a row, with no agent message between them, that fail the step. */
+const MAX_RUNNER_INTERRUPTIONS = 3;
+
+/** Why a step whose agent keeps taking its runner down fails. */
+export const RUNNER_CRASH_LOOP_REASON = `The runner was interrupted ${MAX_RUNNER_INTERRUPTIONS} times in a row without progress from the agent; resuming again would likely repeat it.`;
+
+/**
+ * The follow-up the factory sends to resume a thread its runner interrupted
+ * and did not resume. Fixed text: the waiter counts it, like the runner's own
+ * `funny:auto-resume` prompt, as one resume (`dbReadInterruptions`).
+ */
+export const FACTORY_RESUME_PROMPT =
+  'The runner was interrupted while you were working on this step. Continue where you left off.';
+
+/** How far the runner's clock may be behind the server's when a resume is matched to its interruption. */
+const RESUME_CLOCK_SLACK_MS = 60 * 1000;
 
 /** How often a waiter re-reads the thread without a signal. */
 const POLL_MS = 30 * 1000;
@@ -166,12 +202,34 @@ export interface ThreadWaitsDeps {
   readOutput?: (threadId: string) => Promise<string>;
   /** The thread's newest message; read only when `quietAnswerMs` is set. */
   readActivity?: (threadId: string) => Promise<ThreadActivity | null>;
+  /** The thread's resumes since its agent's last message (the crash-loop count). */
+  readInterruptions?: (threadId: string) => Promise<InterruptionHistory>;
   /** Report a running thread whose answer went quiet for this long as `idle`; off when unset. */
   quietAnswerMs?: number;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   now?: () => number;
   pollMs?: number;
   staleMs?: number;
+  /** How long an interrupted thread waits for its runner's resume before the factory resumes it. */
+  resumeGraceMs?: number;
+}
+
+/** The runner interruptions of a thread since its agent's last message. */
+export interface InterruptionHistory {
+  /** Resume prompts (the runner's and the factory's) written after the agent's last message. */
+  resumesSinceProgress: number;
+  /** When the newest of those was written; null: none. */
+  lastResumeAt: string | null;
+}
+
+/** What a wait does about its thread's runner interruptions; without it, it only waits. */
+export interface InterruptionHooks {
+  /** Resume the thread with a follow-up on its owner's runner (never another runner). */
+  resume(threadId: string): Promise<Result<void, string>>;
+  /** The run says (true) or stops saying (false) that it waits for the runner. */
+  waitingForRunner?(waiting: boolean): Promise<void>;
+  /** Stop the thread whose interruptions failed the step (a crash loop the runner resumed). */
+  stop?(threadId: string): Promise<void>;
 }
 
 /** One wait's memory across its looks. */
@@ -179,6 +237,13 @@ interface WaitState {
   after?: WaitAfter;
   /** The newest message at the first look of a follow-up wait (`undefined`: not looked yet). */
   before?: string | null;
+  hooks?: InterruptionHooks;
+  /** What the run last said about the runner: unset until the wait first said it. */
+  shownWaiting?: boolean;
+  /** When this wait last sent a resume (ms): a resume the runner has not stored yet. */
+  resumedAt?: number;
+  /** Resume failures logged: a runner away for days logs its first one only. */
+  resumeFailures?: number;
 }
 
 const waiters = new Map<string, Set<() => void>>();
@@ -283,6 +348,30 @@ async function dbReadActivity(threadId: string): Promise<ThreadActivity | null> 
 }
 
 /**
+ * The thread's resume prompts written after its agent's last message: the
+ * runner's (`funny:auto-resume`) and the factory's (`FACTORY_RESUME_PROMPT`).
+ */
+async function dbReadInterruptions(threadId: string): Promise<InterruptionHistory> {
+  const progress = await newestAssistantMessage(threadId);
+  const resumes = await db
+    .select({ at: messages.timestamp })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.threadId, threadId),
+        eq(messages.role, 'user'),
+        or(
+          eq(messages.author, AUTO_RESUME_MESSAGE_AUTHOR),
+          eq(messages.content, FACTORY_RESUME_PROMPT),
+        ),
+        progress ? gt(messages.timestamp, progress.timestamp) : undefined,
+      ),
+    )
+    .orderBy(desc(messages.timestamp));
+  return { resumesSinceProgress: resumes.length, lastResumeAt: resumes[0]?.at ?? null };
+}
+
+/**
  * Whether a commit pushed to the run's branch by someone else may be fetched
  * and run for this thread: only where it runs isolated in a sandbox. On a host
  * runner that commit's setup and tests would run as the enabler.
@@ -295,15 +384,22 @@ export async function runsPushedCommits(threadId: string): Promise<boolean> {
   return row?.runtime === 'sandbox';
 }
 
-/** The thread's last assistant message, or null when it has none. */
-export async function lastThreadMessage(threadId: string): Promise<string | null> {
+/** The thread's newest assistant message: its text and when it was written. */
+async function newestAssistantMessage(
+  threadId: string,
+): Promise<{ content: string; timestamp: string } | undefined> {
   const [row] = await db
-    .select({ content: messages.content })
+    .select({ content: messages.content, timestamp: messages.timestamp })
     .from(messages)
     .where(and(eq(messages.threadId, threadId), eq(messages.role, 'assistant')))
     .orderBy(desc(messages.timestamp))
     .limit(1);
-  return row?.content ?? null;
+  return row;
+}
+
+/** The thread's last assistant message, or null when it has none. */
+export async function lastThreadMessage(threadId: string): Promise<string | null> {
+  return (await newestAssistantMessage(threadId))?.content ?? null;
 }
 
 const AGENT_ERROR_SCHEMA = z.object({ error: z.string() });
@@ -333,17 +429,37 @@ export async function lastAgentError(threadId: string, since: string): Promise<s
 const dbReadOutput = async (threadId: string): Promise<string> =>
   (await lastThreadMessage(threadId)) ?? '';
 
+/**
+ * The interruptions in a row without an agent message: each resume since the
+ * agent's last message followed one, and an interruption not resumed yet
+ * counts too. `resumedAt` is the wait's own resume, not stored yet.
+ */
+function interruptionCount(
+  thread: ThreadRecord,
+  history: InterruptionHistory,
+  resumedAt: number | undefined,
+): number {
+  if (thread.status !== 'interrupted') return history.resumesSinceProgress;
+  const interruptedAt = Date.parse(thread.completedAt ?? thread.createdAt);
+  const lastResume = history.lastResumeAt ? Date.parse(history.lastResumeAt) : 0;
+  const resumed =
+    lastResume >= interruptedAt - RESUME_CLOCK_SLACK_MS || (resumedAt ?? 0) >= interruptedAt;
+  return history.resumesSinceProgress + (resumed ? 0 : 1);
+}
+
 export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   const readThread = deps.readThread ?? dbReadThread;
   const readOutput = deps.readOutput ?? dbReadOutput;
   const readWakeSources = deps.readWakeSources ?? dbReadWakeSources;
   const readPendingInput = deps.readPendingInput ?? dbReadPendingInput;
   const readActivity = deps.readActivity ?? dbReadActivity;
+  const readInterruptions = deps.readInterruptions ?? dbReadInterruptions;
   const quietAnswerMs = deps.quietAnswerMs;
   const sleep = deps.sleep ?? interruptibleSleep;
   const now = deps.now ?? Date.now;
   const pollMs = deps.pollMs ?? POLL_MS;
   const staleMs = deps.staleMs ?? THREAD_STALE_MS;
+  const resumeGraceMs = deps.resumeGraceMs ?? WAKE_GRACE_MS;
 
   /** The outcome once the thread is settled, or null while it still runs. */
   /** Whether the thread's last finish is a run after the one `after` names. */
@@ -357,9 +473,20 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
     return status === 'completed' ? { status, output: await readOutput(threadId) } : { status };
   }
 
-  /** Running for longer than `staleMs` since it started (or was followed up). */
-  function staleOutcome(threadId: string, startedAt: string): ThreadOutcome | null {
-    if (now() - Date.parse(startedAt) <= staleMs) return null;
+  /**
+   * Running for longer than `staleMs` since it started (or was followed up, or
+   * resumed after an interruption). An interrupted thread is never stale: the
+   * time it spends waiting for its runner does not count.
+   */
+  function staleOutcome(
+    threadId: string,
+    thread: ThreadRecord,
+    startedAt: string,
+    resumedAt: string | null,
+  ): ThreadOutcome | null {
+    if (thread.status === 'interrupted') return null;
+    const since = Math.max(Date.parse(startedAt), resumedAt ? Date.parse(resumedAt) : 0);
+    if (now() - since <= staleMs) return null;
     return {
       status: 'stale',
       reason: `The agent thread ${threadId} did not finish within ${Math.round(staleMs / 3_600_000)} h.`,
@@ -395,17 +522,114 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
     };
   }
 
+  /** Tell the run whether it waits for the runner, when that changed (best effort). */
+  async function showWaiting(wait: WaitState, waiting: boolean): Promise<void> {
+    // Cleared once at the first look too: a wait before a server restart may have said it.
+    if (!wait.hooks?.waitingForRunner || wait.shownWaiting === waiting) return;
+    wait.shownWaiting = waiting;
+    await wait.hooks.waitingForRunner(waiting).catch((cause: unknown) =>
+      log.warn('Issue factory could not record that a run waits for its runner', {
+        namespace: 'factory',
+        error: errorMessage(cause),
+      }),
+    );
+  }
+
+  /** Send the factory's resume, once its grace passed; a refusal is retried at the next look. */
+  async function resumeInterrupted(
+    threadId: string,
+    thread: ThreadRecord,
+    history: InterruptionHistory,
+    wait: WaitState,
+  ): Promise<void> {
+    const hooks = wait.hooks;
+    if (!hooks) return;
+    // The interruption, the newest resume prompt, and this wait's own resume: the latest is what the grace counts from.
+    const quietSince = Math.max(
+      Date.parse(thread.completedAt ?? thread.createdAt),
+      history.lastResumeAt ? Date.parse(history.lastResumeAt) : 0,
+      wait.resumedAt ?? 0,
+    );
+    if (now() - quietSince < resumeGraceMs) return;
+    const sent = await hooks.resume(threadId);
+    if (sent.isOk()) {
+      wait.resumedAt = now();
+      wait.resumeFailures = 0;
+      log.info('Issue factory resumed a thread its runner interrupted', {
+        namespace: 'factory',
+        threadId,
+      });
+      metric('factory.integration_event', 1, {
+        type: 'sum',
+        attributes: { event: 'runner_interruption_resumed' },
+      });
+      return;
+    }
+    wait.resumeFailures = (wait.resumeFailures ?? 0) + 1;
+    const details = { namespace: 'factory', threadId, error: sent.error };
+    // An offline runner refuses every look: the first refusal is the news.
+    if (wait.resumeFailures === 1) {
+      log.warn('Issue factory could not resume an interrupted thread yet; it retries', details);
+    } else log.debug('Issue factory still cannot resume an interrupted thread', details);
+  }
+
+  /**
+   * A runner interruption is waited through: the step fails only on a crash
+   * loop. Null while the wait goes on; the runner's resumes, and the
+   * factory's after the grace, run the thread again.
+   */
+  async function interruption(
+    threadId: string,
+    thread: ThreadRecord,
+    wait: WaitState,
+  ): Promise<{ outcome: ThreadOutcome | null; history: InterruptionHistory }> {
+    const history = await readInterruptions(threadId);
+    const interrupted = thread.status === 'interrupted';
+    const count = interruptionCount(thread, history, wait.resumedAt);
+    await showWaiting(wait, interrupted);
+    if (count >= MAX_RUNNER_INTERRUPTIONS) {
+      return { outcome: await crashLoop(threadId, interrupted, count, wait), history };
+    }
+    if (interrupted) await resumeInterrupted(threadId, thread, history, wait);
+    return { outcome: null, history };
+  }
+
+  /** Fail the step of an agent that keeps taking its runner down. */
+  async function crashLoop(
+    threadId: string,
+    interrupted: boolean,
+    count: number,
+    wait: WaitState,
+  ): Promise<ThreadOutcome> {
+    log.warn('Issue factory failed a step whose agent keeps interrupting its runner', {
+      namespace: 'factory',
+      threadId,
+      interruptions: count,
+    });
+    metric('factory.integration_event', 1, {
+      type: 'sum',
+      attributes: { event: 'runner_crash_loop' },
+    });
+    // The runner resumed it again: stop it, or it takes the runner down once more.
+    if (!interrupted) await wait.hooks?.stop?.(threadId);
+    await showWaiting(wait, false);
+    return { status: 'failed', reason: RUNNER_CRASH_LOOP_REASON };
+  }
+
   async function look(threadId: string, wait: WaitState): Promise<ThreadOutcome | null> {
     const thread = await readThread(threadId);
     if (!thread) {
       return { status: 'missing', reason: `The agent thread ${threadId} no longer exists.` };
     }
     if (finishedAfter(thread, wait.after) && !(await wakeDue(threadId, thread))) {
+      await showWaiting(wait, false);
       return finished(threadId, thread);
     }
+    const { outcome, history } = await interruption(threadId, thread, wait);
+    if (outcome) return outcome;
     return (
       (await quietAnswer(threadId, thread, wait)) ??
-      staleOutcome(threadId, wait.after?.sentAt ?? thread.createdAt)
+      staleOutcome(threadId, thread, wait.after?.sentAt ?? thread.createdAt, history.lastResumeAt)
     );
   }
 
@@ -430,8 +654,9 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
     threadId: string,
     signal: AbortSignal,
     after?: WaitAfter,
+    hooks?: InterruptionHooks,
   ): Promise<ThreadOutcome> {
-    const wait: WaitState = { after };
+    const wait: WaitState = { after, hooks };
     for (;;) {
       if (signal.aborted) return { status: 'cancelled', reason: 'The run was stopped.' };
       const outcome = await look(threadId, wait);
@@ -441,10 +666,11 @@ export function createThreadWaits(deps: ThreadWaitsDeps = {}) {
   };
 }
 
-type WaitThread = (
+export type WaitThread = (
   threadId: string,
   signal: AbortSignal,
   after?: WaitAfter,
+  hooks?: InterruptionHooks,
 ) => Promise<ThreadOutcome>;
 
 /**
@@ -457,8 +683,8 @@ export function roleThreadWait(
   stop: ((threadId: string) => Promise<void>) | undefined,
   run: { runId: string; repo: string },
 ): WaitThread {
-  return async (threadId, signal, after) => {
-    const outcome = await wait(threadId, signal, after);
+  return async (threadId, signal, after, hooks) => {
+    const outcome = await wait(threadId, signal, after, hooks);
     if (outcome.status !== 'idle') return outcome;
     log.warn('Issue factory took the answer of a role thread whose turn did not end', {
       namespace: 'factory',

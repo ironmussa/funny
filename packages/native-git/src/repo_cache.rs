@@ -1,92 +1,126 @@
-use std::cell::RefCell;
-use std::num::NonZeroUsize;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use lru::LruCache;
+/// Maximum number of repositories kept open at once (process-wide).
+const CACHE_CAPACITY: usize = 16;
 
-/// Maximum number of cached repository handles per libuv worker thread.
-const CACHE_CAPACITY: usize = 8;
-
-/// Time-to-live for cached handles. After this duration, `Repository::reload()`
-/// is called to pick up external changes (e.g. refs modified by CLI git).
+/// After this long a handle is re-opened, to pick up external changes (refs
+/// moved by CLI git, new packs after a gc).
 const CACHE_TTL: Duration = Duration::from_secs(10);
 
-/// Per-handle object cache. Bounded by `CACHE_CAPACITY` handles per thread.
+/// A repository unused for this long is dropped by `release_idle_repositories`
+/// (and by every later `with_repo`), which unmaps its pack files. The packs of
+/// a large repository are gigabytes of mapped pages that stayed resident while
+/// the handle lived.
+const DEFAULT_IDLE: Duration = Duration::from_secs(30);
+
+/// Per-call object cache. Without one every `lookup_entry_by_path` re-reads
+/// (open + mmap + inflate) the same tree objects from disk — status on a
+/// ~3k-file repo opened ~11k loose objects and took >1s.
 const OBJECT_CACHE_BYTES: usize = 8 * 1024 * 1024;
 
 struct CachedRepo {
-    repo: gix::Repository,
+    repo: gix::ThreadSafeRepository,
     opened_at: Instant,
+    used_at: Instant,
 }
 
-thread_local! {
-    static REPO_CACHE: RefCell<LruCache<String, CachedRepo>> =
-        RefCell::new(LruCache::new(NonZeroUsize::new(CACHE_CAPACITY).unwrap()));
+/// One cache for the whole process, not one per libuv worker thread: a
+/// per-thread cache kept up to 8 repositories (and their mapped packs) open in
+/// every worker, never released by a worker that got no further calls, and
+/// `evict_repo` only reached the calling thread's copy.
+static REPO_CACHE: LazyLock<Mutex<HashMap<String, CachedRepo>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn lock_cache() -> MutexGuard<'static, HashMap<String, CachedRepo>> {
+    // A panic inside a lock holder leaves the map consistent (every write is
+    // a single insert or remove), so a poisoned lock is still usable.
+    REPO_CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Without an object cache every `lookup_entry_by_path` re-reads (open + mmap +
-/// inflate) the same tree objects from disk — status on a ~3k-file repo opened
-/// ~11k loose objects and took >1s.
-fn enable_object_cache(repo: &mut gix::Repository) {
-    repo.object_cache_size(OBJECT_CACHE_BYTES);
+fn drop_idle(map: &mut HashMap<String, CachedRepo>, max_idle: Duration) -> u32 {
+    let before = map.len();
+    map.retain(|_, entry| entry.used_at.elapsed() < max_idle);
+    (before - map.len()) as u32
 }
 
-/// Execute a closure with a cached `gix::Repository` handle.
+fn open_shared(cwd: &str) -> napi::Result<gix::ThreadSafeRepository> {
+    gix::open(cwd)
+        .map(gix::Repository::into_sync)
+        .map_err(|e| napi::Error::from_reason(format!("Failed to open repo: {e}")))
+}
+
+/// The shared handle for `cwd`: cached, re-opened after `CACHE_TTL`.
+fn shared_repo(cwd: &str) -> napi::Result<gix::ThreadSafeRepository> {
+    let mut map = lock_cache();
+    drop_idle(&mut map, DEFAULT_IDLE);
+    let now = Instant::now();
+    if let Some(entry) = map.get_mut(cwd) {
+        if entry.opened_at.elapsed() >= CACHE_TTL {
+            entry.repo = open_shared(cwd)?;
+            entry.opened_at = now;
+        }
+        entry.used_at = now;
+        return Ok(entry.repo.clone());
+    }
+    if map.len() >= CACHE_CAPACITY {
+        let oldest = map
+            .iter()
+            .min_by_key(|(_, entry)| entry.used_at)
+            .map(|(key, _)| key.clone());
+        if let Some(key) = oldest {
+            map.remove(&key);
+        }
+    }
+    let repo = open_shared(cwd)?;
+    map.insert(
+        cwd.to_string(),
+        CachedRepo {
+            repo: repo.clone(),
+            opened_at: now,
+            used_at: now,
+        },
+    );
+    Ok(repo)
+}
+
+/// Execute a closure with a `gix::Repository` handle for `cwd`.
 ///
-/// If a handle for `cwd` exists in this thread's cache and its TTL has not
-/// expired, it is reused. When expired, `Repository::reload()` refreshes config
-/// and drops caches without a full re-open. Otherwise, `gix::open(cwd)` is
-/// called and the result is stored in the LRU cache.
-///
-/// The closure receives a shared `&gix::Repository` reference. Because the
-/// entire call happens inside `REPO_CACHE.with()`, the borrow is scoped
-/// and safe — no reference escapes the closure.
-///
-/// **Warning**: Do NOT nest `with_repo` calls — the inner call will panic
-/// on `borrow_mut()` re-entrancy. Use sequential calls instead.
+/// The shared handle (config, refs, the object store and its mapped packs) is
+/// cached process-wide; each call gets its own thread-local view with an
+/// object cache. The cache lock is not held while `f` runs, so calls may nest.
 pub(crate) fn with_repo<T>(
     cwd: &str,
     f: impl FnOnce(&gix::Repository) -> napi::Result<T>,
 ) -> napi::Result<T> {
-    REPO_CACHE.with(|cache| {
-        let mut map = cache.borrow_mut();
-
-        if let Some(entry) = map.get_mut(cwd) {
-            if entry.opened_at.elapsed() >= CACHE_TTL {
-                entry
-                    .repo
-                    .reload()
-                    .map_err(|e| napi::Error::from_reason(format!("Failed to reload repo: {e}")))?;
-                // `reload()` re-applies config and resets the object cache to
-                // its (disabled) default — re-enable it or every later call is
-                // uncached again.
-                enable_object_cache(&mut entry.repo);
-                entry.opened_at = Instant::now();
-            }
-        } else {
-            let mut repo = gix::open(cwd)
-                .map_err(|e| napi::Error::from_reason(format!("Failed to open repo: {e}")))?;
-            enable_object_cache(&mut repo);
-            map.put(
-                cwd.to_string(),
-                CachedRepo {
-                    repo,
-                    opened_at: Instant::now(),
-                },
-            );
-        }
-
-        let cached = map.get(cwd).unwrap();
-        f(&cached.repo)
-    })
+    let mut repo = shared_repo(cwd)?.to_thread_local();
+    repo.object_cache_size(OBJECT_CACHE_BYTES);
+    f(&repo)
 }
 
-/// Evict a repository handle from this thread's cache.
+/// Drop the cached handle of `cwd`.
 ///
-/// Call after write operations (e.g. `reset_soft`) to ensure the next
-/// read gets a fresh handle that sees the updated refs.
+/// Call after write operations (e.g. `reset_soft`) so the next read opens a
+/// fresh handle that sees the updated refs.
 pub(crate) fn evict_repo(cwd: &str) {
-    REPO_CACHE.with(|cache| {
-        cache.borrow_mut().pop(cwd);
-    });
+    lock_cache().remove(cwd);
+}
+
+/// Drop every cached repository unused for `max_idle_ms` (default 30 s), so
+/// its pack files are unmapped once no call is using it. Returns how many were
+/// dropped. The runner calls it on a timer: a repository nobody asks about
+/// again would otherwise stay mapped until the next call reached the cache.
+#[napi]
+pub fn release_idle_repositories(max_idle_ms: Option<u32>) -> u32 {
+    let max_idle = max_idle_ms
+        .map(|ms| Duration::from_millis(u64::from(ms)))
+        .unwrap_or(DEFAULT_IDLE);
+    drop_idle(&mut lock_cache(), max_idle)
+}
+
+/// Number of repositories the cache holds open.
+#[napi]
+pub fn cached_repository_count() -> u32 {
+    lock_cache().len() as u32
 }

@@ -18,6 +18,8 @@ import {
   like,
   desc,
   inArray,
+  notExists,
+  notInArray,
   count as drizzleCount,
   sql,
   isNotNull,
@@ -529,12 +531,30 @@ export function createThreadRepository(deps: ThreadRepositoryDeps) {
    * Mark stale running threads for a specific runner as interrupted and return them.
    * Called by the runner on startup so it can auto-resume interrupted work.
    * Only targets threads that were actively `running` (not `waiting` — those need user input).
+   *
+   * A thread one of its commands holds (a running `funny_run_command` job that
+   * is not a service) is not stale: its command survives the runner, and the
+   * job scanner wakes its agent when the command ends or turns out to be gone
+   * (openspec `thread-running-while-command-holds`).
    */
   async function markAndListStaleThreads(runnerId: string): Promise<any[]> {
+    const heldByCommand = db
+      .select({ id: schema.jobs.id })
+      .from(schema.jobs)
+      .where(
+        and(
+          eq(schema.jobs.threadId, schema.threads.id),
+          eq(schema.jobs.status, 'running'),
+          // Only a command holds (`jobHoldsThread`): not a service, nor an
+          // agent task, which ended with the agent's process.
+          notInArray(schema.jobs.kind, ['service', 'agent_task']),
+        ),
+      );
     const staleCondition = and(
       eq(schema.threads.status, 'running'),
       eq(schema.threads.runnerId, runnerId),
       ne(schema.threads.provider, 'external'),
+      notExists(heldByCommand),
     );
 
     const stale = await dbAll(db.select().from(schema.threads).where(staleCondition));

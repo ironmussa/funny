@@ -258,8 +258,20 @@ describe('FrozenMessageList', () => {
     const userRows = container.querySelectorAll('[data-section-msg-id]');
     expect(userRows.length).toBeGreaterThan(0);
     userRows.forEach((row) => {
-      expect(row).toHaveClass('sticky', 'top-0', 'bg-background');
+      expect(row).toHaveClass('sticky', 'top-3');
       expect(row.className).not.toContain('translateZ');
+    });
+  });
+
+  test('a sticky user row is opaque only while its hover footer shows', () => {
+    // An always-opaque row painted the footer's reserved strip under the stuck
+    // card as a dark band over the rows scrolling beneath it.
+    const { container } = render(<Harness handleRef={createRef()} />);
+    const userRows = container.querySelectorAll('[data-section-msg-id]');
+    expect(userRows.length).toBeGreaterThan(0);
+    userRows.forEach((row) => {
+      expect(row).not.toHaveClass('bg-background');
+      expect(row).toHaveClass('hover:bg-background', 'focus-within:bg-background');
     });
   });
 
@@ -296,7 +308,7 @@ describe('FrozenMessageList', () => {
     expect(userRows.length).toBeGreaterThan(0);
     // Native sticky section headers: no per-frame JS, no content-visibility.
     userRows.forEach((row) => {
-      expect(row).toHaveClass('sticky', 'top-0');
+      expect(row).toHaveClass('sticky', 'top-3');
       expect(row).not.toHaveClass('[content-visibility:auto]');
       // Opaque bg + own paint layer so the stuck header does not ghost/bleed
       // as content scrolls under it.
@@ -346,7 +358,7 @@ describe('FrozenMessageList', () => {
 
     const context = getByTestId('frozen-last-user-context');
     expect(context).toHaveTextContent('latest question outside the loaded page');
-    expect(context).toHaveClass('sticky', 'top-0');
+    expect(context).toHaveClass('sticky', 'top-3');
   });
 
   test('keeps the latest question when it is the leading context of a newer page', () => {

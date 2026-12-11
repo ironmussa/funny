@@ -21,7 +21,7 @@ import {
 } from '../../services/factory/engine/index.js';
 import { publicIncident } from '../../services/factory/roles/index.js';
 import { factoryRunLabel, type FactoryRunView } from '../../services/factory/runs/index.js';
-import { setFactoryBlocked } from '../../services/factory/settings/index.js';
+import { setFactoryBlocked, withStageAgentViews } from '../../services/factory/settings/index.js';
 import { withLaneConflicts } from './factory-port-lanes.js';
 import {
   controlFailure,
@@ -422,7 +422,7 @@ export function runPortMethods(
           ? await incidents.activeForFactory(factoryId.value)
           : null;
       const paused = incident?.isOk() && incident.value ? publicIncident(incident.value) : null;
-      return saved.map((view) => ({ ...view, incident: paused }));
+      return saved.asyncMap((view) => withStageAgentViews({ ...view, incident: paused }));
     },
 
     async stopRun(userId, projectId, runId) {

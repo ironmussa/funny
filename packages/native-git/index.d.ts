@@ -95,6 +95,9 @@ export interface BranchSummaryResult {
   isMergedIntoBase: boolean;
 }
 
+/** Number of repositories the cache holds open. */
+export declare function cachedRepositoryCount(): number;
+
 /**
  * For each path in `paths`, return the subset that is ignored by .gitignore /
  * info/exclude / core.excludesFile. Mirrors `git check-ignore --stdin`.
@@ -236,7 +239,8 @@ export declare function listBranchesDetailed(cwd: string): Promise<Array<BranchD
  * (optionally) `.gitignore`-ignored files from a worktree walk. Heavy build
  * directories (`node_modules`, `dist`, `.next`, …) are pruned regardless.
  *
- * Returns repository-relative paths with unix separators, deduplicated.
+ * Returns repository-relative paths with unix separators, deduplicated, in
+ * three groups: tracked, untracked, then ignored.
  */
 export declare function listFiles(
   cwd: string,
@@ -264,6 +268,14 @@ export declare function listWorktrees(cwd: string): Promise<Array<WorktreeEntry>
 
 /** Simple ping function to verify the native module loads correctly. */
 export declare function ping(): string;
+
+/**
+ * Drop every cached repository unused for `max_idle_ms` (default 30 s), so
+ * its pack files are unmapped once no call is using it. Returns how many were
+ * dropped. The runner calls it on a timer: a repository nobody asks about
+ * again would otherwise stay mapped until the next call reached the cache.
+ */
+export declare function releaseIdleRepositories(maxIdleMs?: number | undefined | null): number;
 
 /**
  * Remove the linked worktree at `worktree_path` and its registration, like

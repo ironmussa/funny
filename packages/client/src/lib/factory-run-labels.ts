@@ -8,6 +8,7 @@ import {
   FACTORY_RUN_IN_FLIGHT_STATES,
   FACTORY_RUN_STATE_LIST,
   factoryRunRunsNothing,
+  isFactoryRunInFlight,
   isFactoryRunSettled,
   type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
@@ -271,8 +272,26 @@ export function factoryRunSteps(
   });
 }
 
+/** The name the "delivered" marker carries after a run's flow steps (openspec factory-delivery). */
+export const FACTORY_DELIVERED_MARKER = 'delivered';
+
+/**
+ * The "delivered" marker that ends the flow of a run with a pull request
+ * (openspec factory-delivery): done once the run merged and its lane, when it
+ * has one, delivered too; current while the run or its lane is in delivery;
+ * otherwise not reached. Null for a run without a pull request.
+ */
+export function factoryRunDeliveryStatus(
+  run: Pick<FactoryRun, 'state' | 'prUrl'> & { delivery?: boolean },
+  laneInDelivery = false,
+): FactoryStepStatus | null {
+  if (!run.prUrl) return null;
+  if (run.state === 'merged') return laneInDelivery ? 'current' : 'done';
+  return run.delivery ? 'current' : 'pending';
+}
+
 /** The factory view's groups (`/factory`), in the order it shows them. */
-export type FactoryQueueSection = 'waiting' | 'active' | 'queue' | 'failed' | 'ended';
+export type FactoryQueueSection = 'waiting' | 'active' | 'delivery' | 'queue' | 'failed' | 'ended';
 
 const SECTION_OF: Record<FactoryRun['state'], FactoryQueueSection> = {
   waiting_human: 'waiting',
@@ -301,23 +320,30 @@ const SECTION_OF: Record<FactoryRun['state'], FactoryQueueSection> = {
 const FACTORY_QUEUE_SECTIONS: readonly FactoryQueueSection[] = [
   'waiting',
   'active',
+  'delivery',
   'queue',
   'failed',
   'ended',
 ];
 
-/** Runs per section; the queue in its order, the others newest first (the server's order). */
+/**
+ * Runs per section: a run in delivery in its own section (it waits on its
+ * pull request, not on a person in funny), the queue in its order, the others
+ * newest first (the server's order).
+ */
 export function groupFactoryRuns<R extends FactoryRun>(
   runs: R[],
 ): Record<FactoryQueueSection, R[]> {
   const groups: Record<FactoryQueueSection, R[]> = {
     waiting: [],
     active: [],
+    delivery: [],
     queue: [],
     failed: [],
     ended: [],
   };
-  for (const run of runs) groups[SECTION_OF[run.state]].push(run);
+  // The server says which parked runs wait on their pull request (openspec factory-delivery).
+  for (const run of runs) groups[run.delivery ? 'delivery' : SECTION_OF[run.state]].push(run);
   groups.queue.sort((a, b) => (a.queueOrder ?? 0) - (b.queueOrder ?? 0));
   return groups;
 }
@@ -436,6 +462,14 @@ export function filterFactoryRuns<R extends FactoryRun & { projectId: string }>(
 }
 
 /**
+ * A run in flight whose step's thread waits for its runner to resume it: not a
+ * failure, its state and step are unchanged (the server's `runner-interrupted`).
+ */
+export function isFactoryRunWaitingForRunner(run: Pick<FactoryRun, 'state' | 'reason'>): boolean {
+  return isFactoryRunInFlight(run.state) && run.reason?.kind === 'runner-interrupted';
+}
+
+/**
  * Why a parked or failed run stopped, in a few words. Every kind the server
  * sends is worded here: a new kind without a case does not compile. A kind
  * with no wording of its own (the server's own text, a blocked CI verdict) is
@@ -462,6 +496,8 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
       return t('factory.reason.notPushed', 'Committed, but never pushed: no pull request');
     case 'pr-comments':
       return t('factory.reason.prComments', 'Not merged: its pull request has comments to act on');
+    case 'runner-interrupted':
+      return t('factory.reason.runnerInterrupted', 'Waiting for the runner to resume its agent');
     case 'merge-rounds-spent':
     case 'stacked':
     case 'merge-queue':
@@ -542,6 +578,11 @@ const REASON_DETAIL = {
     t(
       'factory.reasonDetail.prComments',
       'Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again.',
+    ),
+  'runner-interrupted': (t) =>
+    t(
+      'factory.reasonDetail.runnerInterrupted',
+      'The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes.',
     ),
   stacked: storedText,
   'merge-queue': storedText,

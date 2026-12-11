@@ -53,6 +53,7 @@ const run = (over: Partial<FactoryRun>): FactoryRun => ({
   hold: null,
   reason: null,
   controls: [],
+  delivery: false,
   ...over,
 });
 
@@ -71,6 +72,7 @@ const settings = (over: Partial<FactorySettings> = {}): FactorySettings => ({
   sizeIgnoredPaths: [],
   stageLimits: {},
   stepOverrides: {},
+  stageAgents: {},
   batch: { size: 5, waitSeconds: 60 },
   dependencies: 'wait',
   tooBig: 'ask',

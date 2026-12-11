@@ -42,3 +42,8 @@ export {
 } from './factory-triage.js';
 export { type PrCommentDeps } from './factory-pr-comments.js';
 export { createPrCommentWatch } from './factory-pr-comment-watch.js';
+export {
+  createLaneCommentWatch,
+  type LaneCommentDeps,
+  type LaneFollowUpActivity,
+} from './factory-lane-pr-comments.js';

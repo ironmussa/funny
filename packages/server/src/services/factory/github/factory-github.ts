@@ -177,7 +177,7 @@ export interface FactoryGithubPort {
    */
   createIssue?(
     reader: FactoryRepoReader,
-    issue: { title: string; body: string },
+    issue: { title: string; body: string; labels?: string[] },
   ): ResultAsync<{ number: number; url: string }, GithubCallError>;
   /**
    * Close an issue as completed (or as `reason`), as the App with the token

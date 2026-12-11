@@ -1,6 +1,6 @@
 import { findTextSearchMatches, normalizeSearchText } from '@funny/shared/lib/text-search';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { GitBranch, Check, Plus, ChevronDown } from 'lucide-react';
+import { GitBranch, Check, Plus, ChevronDown, FolderGit2 } from 'lucide-react';
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -329,6 +329,16 @@ function SearchablePickerContent({
 
 const CREATE_NEW_BRANCH_KEY = '__create_new_branch__';
 const EMPTY_REMOTE_BRANCHES: string[] = [];
+const EMPTY_WORKTREE_BRANCHES: ReadonlySet<string> = new Set();
+
+/** A branch row's icon: a worktree's folder when it is checked out in a linked worktree. */
+function BranchKindIcon({ inWorktree }: { inWorktree: boolean }) {
+  return inWorktree ? (
+    <FolderGit2 className="icon-xs text-muted-foreground" aria-hidden />
+  ) : (
+    <GitBranch className="icon-xs text-muted-foreground" aria-hidden />
+  );
+}
 
 function suffixTestId(testId: string | undefined, suffix: string): string | undefined {
   return testId ? `${testId}${suffix}` : undefined;
@@ -337,6 +347,7 @@ function suffixTestId(testId: string | undefined, suffix: string): string | unde
 export function BranchPicker({
   branches,
   remoteBranches = EMPTY_REMOTE_BRANCHES,
+  worktreeBranches = EMPTY_WORKTREE_BRANCHES,
   defaultBranch,
   selected,
   onChange,
@@ -355,6 +366,8 @@ export function BranchPicker({
 }: {
   branches: string[];
   remoteBranches?: string[];
+  /** Branches checked out in a linked worktree: shown with a worktree icon. */
+  worktreeBranches?: ReadonlySet<string>;
   defaultBranch?: string | null;
   selected: string;
   onChange: (branch: string) => void;
@@ -392,11 +405,13 @@ export function BranchPicker({
         const badges: string[] = [];
         if (b === defaultBranch) badges.push('default');
         if (remoteSet.has(b)) badges.push('origin');
+        const inWorktree = worktreeBranches.has(b);
         return {
           key: b,
           label: b,
           isSelected: b === selected,
           badge: badges.length > 0 ? badges.join(' · ') : undefined,
+          icon: <BranchKindIcon inWorktree={inWorktree} />,
         };
       })
       .sort((a, b) => {
@@ -409,7 +424,16 @@ export function BranchPicker({
       return [...extraItems, ...branchItems];
     }
     return branchItems;
-  }, [branches, remoteBranches, selected, extraItems, defaultBranch, remoteSet, localSet]);
+  }, [
+    branches,
+    remoteBranches,
+    worktreeBranches,
+    selected,
+    extraItems,
+    defaultBranch,
+    remoteSet,
+    localSet,
+  ]);
 
   const handleSelect = useCallback(
     (key: string) => {

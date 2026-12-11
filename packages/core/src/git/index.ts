@@ -37,7 +37,13 @@ export {
   type BranchConflictReport,
 } from './branch-conflicts.js';
 
-export { getNativeGit, getNativeGitStatus, type NativeGitStatus } from './native.js';
+export {
+  cachedNativeRepositoryCount,
+  getNativeGit,
+  getNativeGitStatus,
+  releaseIdleNativeRepositories,
+  type NativeGitStatus,
+} from './native.js';
 export { baseBranchRefs, getRefFingerprint } from './ref-fingerprint.js';
 
 export { toDomainError } from './errors.js';
@@ -80,6 +86,12 @@ export {
 export { commit, runHookCommand } from './commit.js';
 
 export { push, pushBranch, pull, createPR, mergeBranch, setOrigin } from './remote.js';
+export {
+  branchRemovalFacts,
+  checkoutOfBranch,
+  deleteRemoteBranch,
+  type BranchRemovalFacts,
+} from './branch-removal.js';
 export type { PullStrategy } from './remote.js';
 
 export {

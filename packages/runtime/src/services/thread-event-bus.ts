@@ -2,7 +2,7 @@
  * @domain subdomain: Shared Kernel
  * @domain type: event-bus
  * @domain layer: infrastructure
- * @domain emits: thread:created, thread:stage-changed, thread:deleted, agent:started, agent:completed, git:changed, git:committed, git:pushed, git:merged, git:staged, git:unstaged, git:reverted, git:pulled, git:stashed, git:stash-popped, git:reset-soft
+ * @domain emits: thread:created, thread:stage-changed, thread:deleted, agent:started, agent:completed, agent:turn-ended, git:changed, git:committed, git:pushed, git:merged, git:staged, git:unstaged, git:reverted, git:pulled, git:stashed, git:stash-popped, git:reset-soft
  *
  * Server-side lifecycle event bus for thread/agent/git events.
  */
@@ -54,9 +54,20 @@ export interface AgentCompletedEvent extends ThreadLifecycleContext {
 }
 
 /**
- * A thread's background command (`funny_run_command`) ended without starting
- * its agent: it was cancelled, or the wake that reports its end failed. The
- * follow-ups queued while it ran are then sent (openspec `job-check-ins`).
+ * An agent's turn ended while a command of its thread still runs: the turn is
+ * over, the run is not (openspec `thread-running-while-command-holds`). The
+ * thread stays `running`, and `agent:completed` follows at the run's real end.
+ * For listeners of the turn (git status, the run's span); the ones of the run
+ * (the queue, pipelines, comments, the git watcher) listen to `agent:completed`.
+ */
+export type AgentTurnEndedEvent = ThreadLifecycleContext;
+
+/**
+ * A thread's background command (`funny_run_command`) stopped holding a thread
+ * that had already ended (the user's Stop ends the thread and cancels its
+ * commands): the follow-ups queued while it ran are then sent (openspec
+ * `job-check-ins`). A held thread that ends with its command emits
+ * `agent:completed` instead.
  */
 export interface JobsSettledEvent {
   threadId: string;
@@ -193,6 +204,7 @@ export interface ThreadEventMap {
   'thread:deleted': (event: ThreadDeletedEvent) => void;
   'agent:started': (event: AgentStartedEvent) => void;
   'agent:completed': (event: AgentCompletedEvent) => void;
+  'agent:turn-ended': (event: AgentTurnEndedEvent) => void;
   'thread:jobs-settled': (event: JobsSettledEvent) => void;
   'git:changed': (event: GitChangedEvent) => void;
   'git:committed': (event: GitCommittedEvent) => void;

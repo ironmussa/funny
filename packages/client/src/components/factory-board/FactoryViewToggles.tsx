@@ -2,7 +2,17 @@
  * The factory view's Active filter, list / board / analytics switch and the
  * board's column picker (openspec factory-pipeline-board).
  */
-import { BarChart3, Check, ChevronDown, KanbanSquare, List, SlidersHorizontal } from 'lucide-react';
+import {
+  BarChart3,
+  Check,
+  ChevronDown,
+  FlaskConical,
+  KanbanSquare,
+  LayoutGrid,
+  List,
+  ListChecks,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,7 +33,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTooltipMenu } from '@/hooks/use-tooltip-menu';
 import { FACTORY_NO_LANE, type FactoryLaneOption } from '@/lib/factory-run-labels';
 import { cn } from '@/lib/utils';
-import { type FactoryViewLayout, useFactoryViewStore } from '@/stores/factory-view-store';
+import {
+  type FactoryViewLayout,
+  isFactoryViewLayout,
+  useFactoryViewStore,
+} from '@/stores/factory-view-store';
 
 import { FACTORY_BOARD_COLUMNS } from './board-columns';
 import { useFactoryBoardColumnTitles } from './FactoryBoard';
@@ -219,13 +233,15 @@ export function FactoryLayoutToggle({
   const list = t('factoryView.layoutList', 'List');
   const board = t('factoryView.layoutBoard', 'Board');
   const analytics = t('factoryView.layoutAnalytics', 'Analytics');
+  const phases = t('factoryView.layoutPhases', 'Phases board (experiment)');
+  const stepper = t('factoryView.layoutStepper', 'Stepper list (experiment)');
   return (
     <ToggleGroup
       size="sm"
       variant="outline"
       value={[layout]}
       onValueChange={([value]) => {
-        if (value === 'list' || value === 'board' || value === 'analytics') onChange(value);
+        if (isFactoryViewLayout(value)) onChange(value);
       }}
     >
       <Tooltip>
@@ -243,6 +259,32 @@ export function FactoryLayoutToggle({
           </ToggleGroupItem>
         </TooltipTrigger>
         <TooltipContent>{board}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <ToggleGroupItem
+            value="phases"
+            aria-label={phases}
+            data-testid="factory-view-layout-phases"
+          >
+            <LayoutGrid className="icon-sm" />
+            <FlaskConical className="icon-xs text-muted-foreground -ml-1" />
+          </ToggleGroupItem>
+        </TooltipTrigger>
+        <TooltipContent>{phases}</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <ToggleGroupItem
+            value="stepper"
+            aria-label={stepper}
+            data-testid="factory-view-layout-stepper"
+          >
+            <ListChecks className="icon-sm" />
+            <FlaskConical className="icon-xs text-muted-foreground -ml-1" />
+          </ToggleGroupItem>
+        </TooltipTrigger>
+        <TooltipContent>{stepper}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>

@@ -22,6 +22,7 @@
 
 - [x] 3.4 The thread is working while a job runs: a follow-up is queued (`decideFollowUpDelivery`, not an answer to a question nor funny's own wakes, `deliverWhileJobRuns`), the queue does not drain while a job runs and drains on `thread:jobs-settled` (cancel, failed wake), Stop cancels the thread's jobs (`cancelThreadJobs`); the client shows "agent is working" above the command and keeps the composer running and in queue mode
 - [x] 3.5 Services: `jobs.kind` (migration `163_jobs_kind`), `funny_run_command` `service: true`; a service never holds the thread (`holdsThread`, `threadHasHoldingJob`, client `selectHoldingJobsForThread`), is not stopped by Stop, reports silence only when asked, and is not a live wake for the factory's wait
+- [x] 3.6 The agent kept launching an emulator as a command: the `funny` instructions now name `service: true` (and the tool description leads with it); a waiting command's card has "Don't wait for this" (`releaseJob`, `POST /api/jobs/:id/release`, `job:updated`), which turns it into a service without ending it and sends the queued follow-ups
 
 ## 4. Follow-up, not in this change
 

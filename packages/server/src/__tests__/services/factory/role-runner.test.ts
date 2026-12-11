@@ -31,6 +31,7 @@ const request = (subject: RoleSubject = TRIAGE): RoleRequest => ({
   subject,
   scope: { projectId: 'p1', mode: 'worktree' },
   base: { baseBranch: 'main', baseFromRemote: true },
+  agent: { provider: 'claude', model: 'sonnet', effort: null },
   prompt: 'Look.',
 });
 
@@ -110,6 +111,7 @@ describe('the launch body', () => {
       subject: { role: 'sentinel', baseBranch: 'main', redSha: 'red-sha-0123456789' },
       scope: { projectId: 'p1', mode: 'local' },
       base: { baseBranch: 'main', baseFromRemote: false },
+      agent: { provider: 'claude', model: 'sonnet', effort: null },
       prompt: 'Investigate.',
     });
     expect(now).toEqual({
@@ -129,6 +131,9 @@ describe('the launch body', () => {
         'ExitPlanMode',
         'AskUserQuestion',
       ],
+      provider: 'claude',
+      model: 'sonnet',
+      effort: undefined,
       prompt: 'Investigate.',
     });
   });

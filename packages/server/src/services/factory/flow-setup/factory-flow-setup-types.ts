@@ -98,6 +98,15 @@ export interface FactoryFlowSetupServiceDeps {
   configuredFlowName?: (userId: string, projectId: string) => Promise<string>;
   /** Resolve the GitHub reader for a project's repository. */
   repoReader: (userId: string, projectId: string) => Promise<FlowSetupRepoReader | null>;
+  /**
+   * The setup agent's provider, model and effort (openspec factory-stage-agents:
+   * the member's choice for `flow_setup`, else the project's). Absent: none is
+   * named and the runner decides (tests only).
+   */
+  setupAgent?: (
+    userId: string,
+    projectId: string,
+  ) => Promise<Result<{ provider: string; model: string; effort: string | null }, string>>;
   /** Launch a thread on the member's runner (defaults to `startThreadOnRunner`). */
   launchThread?: (input: StartThreadInput) => Promise<Result<StartedThread, StartThreadError>>;
   /** Read the last assistant message of a thread (for canary manifest extraction). */

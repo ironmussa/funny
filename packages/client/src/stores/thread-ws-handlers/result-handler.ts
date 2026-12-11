@@ -183,6 +183,21 @@ function refreshProjectAfterResult(
   }
 }
 
+/**
+ * The end of a turn whose thread a command still holds (openspec
+ * `thread-running-while-command-holds`): the turn is over, the run is not. The
+ * status stays `running`; only the turn's cost and a message dequeued for it
+ * are applied. No refresh, no read mark and no toast: nothing finished.
+ */
+function applyHeldTurnEnd(get: Get, set: Set, threadId: string, data: any): void {
+  wsLog.info('result of a held turn', { threadId, cost: String(data.cost ?? '') });
+  const withCost = <T extends Thread>(t: T): T =>
+    data.cost === undefined || data.cost === t.cost ? t : { ...t, cost: data.cost };
+  patchSidebarThread(threadId, withCost);
+  set(mutations.applyThreadDataPatch(get(), threadId, withCost));
+  flushOrphanedDequeuedMessage(get, set, threadId);
+}
+
 export function handleWSResult(get: Get, set: Set, threadId: string, data: any): void {
   // The server has spoken about this thread's status: an optimistic
   // `running` from a send is no longer something to undo.
@@ -195,6 +210,11 @@ export function handleWSResult(get: Get, set: Set, threadId: string, data: any):
   const loadThreadsForProject = state.loadThreadsForProject;
   if (!isHydrated(state, threadId)) {
     maybeBuffer(state, threadId, 'result', data);
+  }
+
+  if (data.held) {
+    applyHeldTurnEnd(get, set, threadId, data);
+    return;
   }
 
   const machineEvent = wsEventToMachineEvent('agent:result', data);

@@ -1,3 +1,4 @@
+import type { FactoryQueueLane } from '@funny/shared/contracts/factory';
 /**
  * The factory view's board layout (openspec factory-pipeline-board): one
  * column per pipeline stage, each run placed by its state. Read-only: a run
@@ -18,13 +19,20 @@ import { useFactoryViewStore } from '@/stores/factory-view-store';
 import {
   FACTORY_BOARD_COLUMNS,
   type FactoryBoardColumnId,
+  factoryLaneDeliveryCards,
+  type FactoryLaneDeliveryCard,
   factoryRunReplacements,
   layoutFactoryBoard,
 } from './board-columns';
 import { FactoryRunCard } from './FactoryRunCard';
+import { LaneDeliveryCard } from './LaneDeliveryCard';
 import type { FactoryRunDependencyLookup } from './run-dependencies';
 import { stageMedians } from './step-timings';
 import { StageMedian } from './StepTimeBadges';
+
+/** No lane, and no lane card: stable defaults. */
+const NO_LANES: FactoryQueueLane[] = [];
+const NO_LANE_CARDS: FactoryLaneDeliveryCard<FactoryQueueRun, FactoryQueueLane>[] = [];
 
 /** Cards a column adds each time its end scrolls into view. */
 const PAGE = 50;
@@ -130,6 +138,8 @@ interface ColumnProps {
   selectedIds?: ReadonlySet<string>;
   /** Picks or unpicks a run; absent, the cards have no checkbox. */
   onToggleSelected?: (runId: string) => void;
+  /** Delivery only: one card per lane in delivery, before the runs. */
+  laneCards?: FactoryLaneDeliveryCard<FactoryQueueRun, FactoryQueueLane>[];
 }
 
 /** What a column header shows after its count: the stage's median and its limit. */
@@ -164,6 +174,7 @@ function FactoryBoardStage({
   replacements,
   selectedIds,
   onToggleSelected,
+  laneCards = NO_LANE_CARDS,
 }: ColumnProps) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(PAGE);
@@ -171,6 +182,22 @@ function FactoryBoardStage({
   const isDone = id === 'done';
   const collapsed = isDone && doneCollapsed;
   const visible = cards.slice(0, limit);
+  const card = (run: FactoryQueueRun) => (
+    <FactoryRunCard
+      key={run.id}
+      run={run}
+      projectName={projectNameById.get(run.projectId)}
+      now={now}
+      onSelect={onSelect}
+      dependencies={dependencies}
+      replacedBy={replacements.get(run.id)}
+      selected={selectedIds?.has(run.id) ?? false}
+      selecting={(selectedIds?.size ?? 0) > 0}
+      onToggleSelected={onToggleSelected}
+    />
+  );
+  // A lane card counts once, whatever runs it holds (openspec factory-delivery).
+  const count = cards.length + laneCards.length;
   const doneTitle = (
     <DoneTitle
       title={title}
@@ -182,33 +209,29 @@ function FactoryBoardStage({
     <BoardColumn
       testId={`factory-board-column-${id}`}
       title={isDone ? doneTitle : title}
-      count={cards.length}
+      count={count}
       collapsed={collapsed}
       className={collapsed ? 'w-auto min-w-0 self-start' : undefined}
       emptyTitle={t('factoryBoard.emptyColumn', 'No runs here')}
       headerExtra={
         <StageHeaderExtra
           id={id}
-          count={cards.length}
+          count={count}
           medianMs={medianMs}
           singleProjectId={singleProjectId}
         />
       }
     >
-      {visible.map((run) => (
-        <FactoryRunCard
-          key={run.id}
-          run={run}
-          projectName={projectNameById.get(run.projectId)}
-          now={now}
-          onSelect={onSelect}
-          dependencies={dependencies}
-          replacedBy={replacements.get(run.id)}
-          selected={selectedIds?.has(run.id) ?? false}
-          selecting={(selectedIds?.size ?? 0) > 0}
-          onToggleSelected={onToggleSelected}
+      {laneCards.map(({ lane, runs }) => (
+        <LaneDeliveryCard
+          key={`${lane.projectId}:${lane.name}`}
+          lane={lane}
+          runs={runs}
+          projectName={projectNameById.get(lane.projectId)}
+          renderRun={card}
         />
       ))}
+      {visible.map(card)}
       <LoadMoreSentinel
         hasMore={cards.length > limit}
         itemCount={visible.length}
@@ -222,6 +245,11 @@ function FactoryBoardStage({
 
 interface Props {
   runs: FactoryQueueRun[];
+  /**
+   * The caller's lanes: a lane the server marks as in delivery gets a card in
+   * Delivery holding its merged runs (openspec factory-delivery).
+   */
+  lanes?: FactoryQueueLane[];
   projectNameById: ReadonlyMap<string, string>;
   now: number;
   /** The one project the view is filtered to: its limits show in the headers. */
@@ -243,7 +271,8 @@ export function useFactoryBoardColumnTitles(): Record<FactoryBoardColumnId, stri
     implementing: t('factoryBoard.column.implementing', 'Implementing'),
     pr: t('factoryBoard.column.pr', 'PR · Proof · CI'),
     review: t('factoryBoard.column.review', 'Review'),
-    merge: t('factoryBoard.column.merge', 'Merge'),
+    merge: t('factoryBoard.column.merge', 'Merging'),
+    delivery: t('factoryBoard.column.delivery', 'Delivery'),
     needs_person: t('factoryBoard.column.needsPerson', 'Needs a person'),
     waiting_parts: t('factoryBoard.column.waitingParts', 'Waiting on parts'),
     on_hold: t('factoryBoard.column.onHold', 'On hold'),
@@ -251,8 +280,9 @@ export function useFactoryBoardColumnTitles(): Record<FactoryBoardColumnId, stri
   };
 }
 
-export function FactoryBoard({ runs, now, ...rest }: Props) {
-  const columns = layoutFactoryBoard(runs);
+export function FactoryBoard({ runs, lanes = NO_LANES, now, ...rest }: Props) {
+  const columns = layoutFactoryBoard(runs, lanes);
+  const laneCards = factoryLaneDeliveryCards(runs, lanes);
   const medians = stageMedians(runs, now);
   const replacements = factoryRunReplacements(runs);
   const titles = useFactoryBoardColumnTitles();
@@ -268,6 +298,7 @@ export function FactoryBoard({ runs, now, ...rest }: Props) {
           now={now}
           medianMs={medians[id]}
           replacements={replacements}
+          laneCards={id === 'delivery' ? laneCards : undefined}
           {...rest}
         />
       ))}

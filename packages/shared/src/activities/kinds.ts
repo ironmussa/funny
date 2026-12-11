@@ -120,6 +120,19 @@ export const ACTIVITY_KINDS = {
     record: 'always',
     input: z.object({}),
   },
+  // A branch deleted from the commit graph's menu, locally or on origin. A
+  // worktree removed with its branch is a `workspace.cleanup` instead.
+  'branch.delete': {
+    scope: 'project',
+    destructive: true,
+    record: 'always',
+    input: z.object({
+      branch: branchName,
+      where: z.enum(['local', 'origin']),
+      /** Commits only that branch had (local deletion of an unmerged branch). */
+      unmergedCommits: z.number().int().min(0).optional(),
+    }),
+  },
   'checkout.switch': {
     scope: 'project',
     destructive: false,
@@ -357,6 +370,22 @@ export const ACTIVITY_KINDS = {
       base: z.string().max(256).optional(),
       prNumber: z.number().int().optional(),
       stage: z.enum(['opened', 'finished', 'resolving', 'needs_human']),
+    }),
+  },
+  // factory-delivery (D5, D6): a review comment on a lane's finish pull request opened a
+  // follow-up issue (`opened`), or the finish pull request was rebuilt once those issues'
+  // runs merged into the lane (`rebuilt`).
+  'factory.lane_review_follow_up': {
+    scope: 'project',
+    destructive: false,
+    record: 'always',
+    input: z.object({
+      lane: z.string().max(128),
+      prNumber: z.number().int(),
+      stage: z.enum(['opened', 'rebuilt']),
+      issue: z.number().int().optional(),
+      issues: z.array(z.number().int()).max(50).optional(),
+      sourceIssue: z.number().int().nullable().optional(),
     }),
   },
   // factory-flow-bootstrap (D4): direct commit & push of generated flow config to the default branch.

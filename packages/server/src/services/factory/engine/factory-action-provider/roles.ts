@@ -9,10 +9,14 @@
  * publishing.
  */
 
-import { contractOf, type FactoryReviewVerdict } from '@funny/shared/contracts/factory';
-import { err, ok } from 'neverthrow';
+import {
+  contractOf,
+  type FactoryOwnStage,
+  type FactoryReviewVerdict,
+} from '@funny/shared/contracts/factory';
+import { err, ok, type Result } from 'neverthrow';
 
-import { resolveStepOptions } from '../../flow/index.js';
+import { resolveStageAgent, type AgentChoiceLevel, type ResolvedAgent } from '../../flow/index.js';
 import {
   createFactoryReviewer,
   createFactorySpecStep,
@@ -53,6 +57,23 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
   // (`validateFlowForSubject`), and the step entries below refuse again. The
   // roles are still built, on a scope whose issue number is never used.
   const roleScope: IssueRunScope = { ...scope, issueNumber: scope.issueNumber ?? 0 };
+
+  /**
+   * A role's agent (openspec factory-stage-agents): the factory's choice for
+   * the stage now, the flow step's own options, then the project's defaults.
+   * An error (a read-only role on a provider that cannot run read-only) starts nothing.
+   */
+  const stageAgent = async (
+    stage: FactoryOwnStage,
+    flow: AgentChoiceLevel,
+  ): Promise<Result<ResolvedAgent, string>> =>
+    resolveStageAgent(stage, {
+      stageAgents: await threads.agentOptions.stageAgents(),
+      flow,
+      project: threads.agentOptions.project,
+    })
+      .map(({ provider, model, effort }) => ({ provider, model, effort }))
+      .mapErr((problem) => problem.message);
   const since = record.stored.admittedAt ?? new Date(0).toISOString();
 
   const triager = createFactoryTriage({
@@ -63,6 +84,7 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     since,
     signal: core.signal,
     roles: threads.role('triage'),
+    agent: (opts) => stageAgent('triage', opts),
     worktreeBase,
     comment: (body) => issue.comment(body),
     closeIssue: issue.close ?? undefined,
@@ -98,6 +120,7 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     },
     classify: classifyHead,
     roles: threads.role('review'),
+    agent: (opts) => stageAgent('review', opts),
     contract: () => contractOf({ triage: triager.current() }),
     validation: () => record.stored.specValidation,
     worktreeBase,
@@ -116,15 +139,7 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     triage: () => triager.current(),
     // An approved spec is stored as triage's contract and as the reviewer's checklist.
     approved: () => triager.current()?.fromSpec === true || record.stored.specValidation.length > 0,
-    agent: async (opts) => {
-      const resolved = resolveStepOptions({
-        stepId: 'spec',
-        step: opts,
-        overrides: await threads.agentOptions.overrides(),
-        project: threads.agentOptions.project ?? undefined,
-      });
-      return { provider: resolved.provider, model: resolved.model, effort: resolved.effort };
-    },
+    agent: (opts) => stageAgent('spec', opts),
     park: () => record.write({ state: 'needs_spec', failureReason: null }),
     start: (agent) => coordination.spec.start(agent),
   });

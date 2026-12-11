@@ -74,6 +74,7 @@ import {
 import { integrateEarly, integrateStacked } from './factory-early-watch.js';
 import { createFactoryFlowRuns } from './factory-flow-runs.js';
 import { laneAgent, laneFinishAnalyst } from './factory-lane-agent.js';
+import { sweepLaneCommentsOf } from './factory-lane-comment-sweep.js';
 import { closeFinishedParents } from './factory-parent-close.js';
 import { sweepPrCommentsOf } from './factory-pr-comment-sweep.js';
 import { sentinelRoleThreads } from './factory-role-threads.js';
@@ -104,6 +105,7 @@ import {
   type FactoryWatcherContext,
   type FactoryWatcherDeps,
   type LaunchMode,
+  stageAgentOf,
 } from './factory-watcher-state.js';
 
 export { MAX_ATTEMPTS } from '../admission/index.js';
@@ -385,6 +387,8 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
   await reportBlocked(w, factory.id, ownIncident);
   await reconcileParked(w, factory, target.repo);
   await sweepPrCommentsOf(w, factory, target.repo, target.mode);
+  // A lane's finish pull request: its review decision, and its comments as follow-up issues.
+  await sweepLaneCommentsOf(w, factory, target.repo, target.mode, laneRows);
   await retriageAnswered(w, factory, target.repo);
   await closeParentsOf(w, factory, target.repo);
   await resumeRuns(w, factory, target.repo, target.mode);
@@ -416,12 +420,10 @@ async function syncLanes(
 ): Promise<void> {
   const laneBranches = w.deps.github.laneBranches;
   if (!laneBranches) return;
-  const d = w.deps;
   const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
   const github = w.deps.github;
   const branches = laneBranches(reader);
   const activities = w.deps.activities ?? serverActivities;
-  const agent = laneAgent(d, factory, mode);
   await createLaneSync(
     {
       lanes: laneRows,
@@ -439,14 +441,15 @@ async function syncLanes(
         take: (group, holder, until) => putLease(group, holder, Date.now(), until),
         release: (group, holder) => deleteLease(group, holder),
       },
-      agent,
+      agent: laneAgent(w.deps, factory, mode, 'lane_sync'),
     },
     { factoryId: factory.id, reader },
   ).tick();
   // A finish whose picks conflicted: its agent, then its pull request (D8).
   const reports = github.laneReports?.(reader);
+  const finishAgent = laneAgent(w.deps, factory, mode, 'lane_finish');
   await createLaneFinishing(
-    { lanes: laneRows, branches, reports, agent, activities },
+    { lanes: laneRows, branches, reports, agent: finishAgent, activities },
     { reader },
   ).tick(factory.id);
   // An open finish pull request's description: its CI and its analysis, as they come.
@@ -454,7 +457,7 @@ async function syncLanes(
     await createLaneFinishReport({
       lanes: laneRows,
       reports,
-      analyst: laneFinishAnalyst(d, factory, mode),
+      analyst: laneFinishAnalyst(w.deps, factory, mode),
     }).tick(factory.id);
   }
 }
@@ -668,6 +671,7 @@ async function superviseBases(
   const sentinel = createFactorySentinel(
     {
       incidents: d.incidents ?? createFactoryIncidentsRepository(),
+      agent: () => stageAgentOf(d, factory, 'sentinel'),
       recentMerges: async (ofRepo, since) => {
         const merged = await repository.mergedSince(ofRepo, since);
         if (merged.isErr()) return [];

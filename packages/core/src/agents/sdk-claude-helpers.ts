@@ -5,7 +5,7 @@
  * holds only the query lifecycle.
  */
 
-import type { EffortLevel } from '@anthropic-ai/claude-agent-sdk';
+import type { EffortLevel, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 
 import type { CLIMessage } from './types.js';
 
@@ -136,5 +136,33 @@ export function unattendedPermissionDenial(
     message:
       `Claude requested permissions to use ${toolName}, but you haven't granted it yet.` +
       (reason ? ` ${reason}` : ''),
+  };
+}
+
+/** An SDK `user` message (tool results), with every tool result's content as a string. */
+export function toUserMessage(sdkMsg: SDKMessage): CLIMessage | null {
+  // SAFETY: an SDK `user` message; its `content` is a string or an array of blocks. The array
+  // case is checked by `.map` below (a string has no `.map` and the SDK sends user tool
+  // results as arrays), and each block is read by `type`, other blocks pass unchanged.
+  const raw = sdkMsg as any;
+  if (!raw.message?.content) return null;
+  // Ensure tool_result content is always a string
+  const content = raw.message.content.map((block: any) => {
+    if (block.type === 'tool_result' && !isString(block.content)) {
+      // Content from Task/subagent tools comes as an array of content blocks
+      if (Array.isArray(block.content)) {
+        const text = block.content
+          .filter((b: any) => b.type === 'text' && b.text)
+          .map((b: any) => b.text)
+          .join('\n\n');
+        return { ...block, content: text };
+      }
+      return { ...block, content: JSON.stringify(block.content) };
+    }
+    return block;
+  });
+  return {
+    type: 'user',
+    message: { ...raw.message, content },
   };
 }

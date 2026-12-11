@@ -11,8 +11,10 @@ mockCoreGitRepoChecks();
 
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
+import { eq } from 'drizzle-orm';
 import { errAsync, okAsync } from 'neverthrow';
 
+import { projects } from '../../db/schema.js';
 import {
   startFactoryWatcher,
   stopFactoryWatcher,
@@ -273,6 +275,33 @@ describe('factory over tRPC', () => {
       status: 200,
       body: { state: 'stopped', reason: { kind: 'high-risk' }, controls: ['mark-done', 'hold'] },
     });
+  });
+
+  // openspec factory-delivery, D1: whether a run waits on its pull request is the server's.
+  test('a parked run with an open pull request is sent as in delivery; a high-risk hold is not', async () => {
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
+    const ready = await seededRun('waiting_human');
+    await createFactoryRunsRepository().update(ready.id, {
+      prUrl: 'https://github.com/o/r/pull/41',
+    });
+    const listed = (await query('alice', 'runs', { projectId: 'p1' })).body as Array<{
+      id: string;
+      delivery: boolean;
+    }>;
+    expect(listed.find((run) => run.id === ready.id)?.delivery).toBe(true);
+    await mutate('alice', 'stopRun', { projectId: 'p1', runId: ready.id });
+
+    const held = await heldRun();
+    await createFactoryRunsRepository().update(held.id, {
+      prUrl: 'https://github.com/o/r/pull/42',
+    });
+    const again = (await query('alice', 'runs', { projectId: 'p1' })).body as Array<{
+      id: string;
+      delivery: boolean;
+    }>;
+    expect(again.find((run) => run.id === held.id)?.delivery).toBe(false);
+    await mutate('alice', 'stopRun', { projectId: 'p1', runId: held.id });
   });
 
   test('a control the run does not offer is refused before anything changes', async () => {
@@ -898,6 +927,77 @@ describe('factory over tRPC', () => {
     const notChecked = await mutate('alice', 'save', { projectId: 'p1', enabled: true });
     expect(notChecked.status).toBe(503);
     expect(notChecked.message).toContain('could not be checked');
+  });
+
+  // openspec factory-stage-agents
+  test('stage agents are saved, read back with what each stage resolves to, and checked', async () => {
+    const stageAgents = { comments: { provider: 'codex', model: 'gpt-5.6-sol' } };
+    const saved = await save('alice', { projectId: 'p1', enabled: true, stageAgents });
+    expect(saved.body).toMatchObject({ stageAgents });
+    const read = (await query('alice', 'settings', { projectId: 'p1' })).body as {
+      stageAgentViews: Array<{ stage: string; provider: string; source: string }>;
+    };
+    expect(read.stageAgentViews.find((view) => view.stage === 'comments')).toMatchObject({
+      provider: 'codex',
+      source: 'factory',
+    });
+    // A read-only stage only runs on a provider held to reading.
+    const readOnly = await mutate('alice', 'save', {
+      projectId: 'p1',
+      enabled: true,
+      stageAgents: { comments: { provider: 'antigravity' } },
+    });
+    expect(readOnly.status).toBe(400);
+    expect(readOnly.message).toContain('read-only');
+    // A writing stage may use it.
+    const writing = await save('alice', {
+      projectId: 'p1',
+      enabled: true,
+      stageAgents: { lane_sync: { provider: 'antigravity' } },
+    });
+    expect(writing.status).toBe(200);
+    const unknownStage = await save('alice', {
+      projectId: 'p1',
+      enabled: true,
+      stageAgents: { deploy: { provider: 'claude' } },
+    });
+    expect(unknownStage.status).toBe(400);
+  });
+
+  test("enabling is refused while a read-only stage would run on the project's Antigravity", async () => {
+    await t.db
+      .update(projects)
+      .set({ defaultProvider: 'antigravity' })
+      .where(eq(projects.id, 'p1'));
+    const refused = await mutate('alice', 'save', { projectId: 'p1', enabled: true });
+    expect(refused.status).toBe(409);
+    expect(refused.message).toContain('read-only');
+    // Choosing Claude for the read-only stages lets it on.
+    const claude = { provider: 'claude' };
+    await save('alice', {
+      projectId: 'p1',
+      enabled: false,
+      stageAgents: {
+        triage: claude,
+        spec: claude,
+        review: claude,
+        comments: claude,
+        sentinel: claude,
+        lane_finish_analysis: claude,
+      },
+    });
+    const enabled = await mutate('alice', 'save', { projectId: 'p1', enabled: true });
+    expect(enabled.status).toBe(200);
+  });
+
+  test('a viewer cannot change stage agents', async () => {
+    seedProjectMember(t.db, { projectId: 'p1', userId: 'vic', role: 'viewer' });
+    const refused = await save('vic', {
+      projectId: 'p1',
+      enabled: true,
+      stageAgents: { comments: { provider: 'claude' } },
+    });
+    expect(refused.status).toBe(403);
   });
 
   test('a viewer cannot change step overrides', async () => {

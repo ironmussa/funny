@@ -3065,7 +3065,155 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // The server stored every durable runner agent event (tool calls, tool
+    // output, context usage, ...) in thread_events and read none of them back
+    // but agent:error: ~15 MB a day. It now stores only terminal ones
+    // (storesAgentEvent in services/grpc/events-handler.ts); drop the rest.
+    name: '166_drop_unread_agent_events',
+    async up() {
+      await ctx().exec(sql`
+        DELETE FROM thread_events
+        WHERE event_type LIKE 'agent:%'
+          AND event_type NOT IN ('agent:result', 'agent:error')
+      `);
+    },
+  },
+  {
+    // Openspec factory-delivery (D4, D5): the review decision on a lane's
+    // finish pull request, and its comments, owned by the lane instead of a
+    // run. A comment row has exactly one owner, and a lane's requested change
+    // keeps the follow-up issue it was opened as.
+    name: '167_factory_lane_pr_comments',
+    async up() {
+      await ctx().addColumn('factory_lanes', 'finish_review', 'TEXT');
+      await makePrCommentsOwnedByRunOrLane();
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS factory_pr_comments_one_lane
+        ON factory_pr_comments (lane_id, kind, github_id)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_pr_comments_lane_state
+        ON factory_pr_comments (lane_id, state)
+      `);
+    },
+  },
+  {
+    // Openspec factory-delivery (D5): one review comment on a lane's finish
+    // pull request may ask for several independent fixes, each its own
+    // follow-up issue.
+    name: '168_factory_pr_comment_follow_up_issues',
+    async up() {
+      await ctx().addColumn('factory_pr_comments', 'follow_up_issues', 'TEXT');
+    },
+  },
+  {
+    // The thread of the agent analysing a lane's finish pull request, while it
+    // runs, so the board can open it (it was named only in the description).
+    name: '169_factory_lane_finish_analysis_thread',
+    async up() {
+      await ctx().addColumn('factory_lanes', 'finish_analysis_thread_id', 'TEXT');
+    },
+  },
+  {
+    // Openspec factory-stage-agents (D5): the agent a member chose per stage of
+    // their factory (triage, spec, review, comment triage, sentinel, lane sync /
+    // finish / analysis, flow setup). Nullable: a stage without a choice uses
+    // the project's defaults.
+    name: '170_factory_stage_agents',
+    async up() {
+      await ctx().addColumn('factory_settings', 'stage_agents', 'TEXT');
+    },
+  },
+  {
+    // When the lane's finish pull request was last built, so "Update pull
+    // request" is offered only once a run merged into the lane after it.
+    name: '171_factory_lane_finish_built_at',
+    async up() {
+      await ctx().addColumn('factory_lanes', 'finish_built_at', 'TEXT');
+    },
+  },
 ];
+
+/**
+ * Let a `factory_pr_comments` row belong to a lane: `run_id` becomes nullable,
+ * `lane_id` and `issue_number` are added, and a check requires exactly one
+ * owner. SQLite cannot drop a NOT NULL nor add a check in place, so its table
+ * is rebuilt (nothing references it); PostgreSQL alters it. Idempotent.
+ */
+async function makePrCommentsOwnedByRunOrLane(): Promise<void> {
+  if (ctx().dialect === 'pg') {
+    await ctx().exec(sql`ALTER TABLE factory_pr_comments ALTER COLUMN run_id DROP NOT NULL`);
+    await ctx().addColumn('factory_pr_comments', 'lane_id', 'TEXT');
+    await ctx().addColumn('factory_pr_comments', 'issue_number', 'INTEGER');
+    await ctx().exec(sql`
+      ALTER TABLE factory_pr_comments DROP CONSTRAINT IF EXISTS factory_pr_comments_one_owner
+    `);
+    await ctx().exec(sql`
+      ALTER TABLE factory_pr_comments ADD CONSTRAINT factory_pr_comments_one_owner
+      CHECK ((run_id IS NULL) <> (lane_id IS NULL))
+    `);
+    return;
+  }
+  const done = await ctx().queryOne<{ name: string }>(
+    sql`SELECT name FROM pragma_table_info('factory_pr_comments') WHERE name = 'lane_id'`,
+  );
+  if (done) return;
+  await ctx().exec(sql`
+    CREATE TABLE factory_pr_comments_owned (
+      id TEXT PRIMARY KEY,
+      run_id TEXT,
+      lane_id TEXT,
+      factory_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      github_id TEXT NOT NULL,
+      author TEXT NOT NULL,
+      body TEXT NOT NULL,
+      url TEXT NOT NULL,
+      path TEXT,
+      line INTEGER,
+      review_state TEXT,
+      created_at TEXT NOT NULL,
+      state TEXT NOT NULL DEFAULT 'pending',
+      decision TEXT,
+      reply TEXT,
+      change TEXT,
+      triage_thread_id TEXT,
+      triage_started_at TEXT,
+      triage_attempts INTEGER NOT NULL DEFAULT 0,
+      round INTEGER,
+      sent_at TEXT,
+      sent_from_sha TEXT,
+      addressed_sha TEXT,
+      issue_number INTEGER,
+      failure TEXT,
+      updated_at TEXT NOT NULL,
+      CHECK ((run_id IS NULL) <> (lane_id IS NULL))
+    )
+  `);
+  await ctx().exec(sql`
+    INSERT INTO factory_pr_comments_owned (
+      id, run_id, factory_id, kind, github_id, author, body, url, path, line, review_state,
+      created_at, state, decision, reply, change, triage_thread_id, triage_started_at,
+      triage_attempts, round, sent_at, sent_from_sha, addressed_sha, failure, updated_at
+    )
+    SELECT
+      id, run_id, factory_id, kind, github_id, author, body, url, path, line, review_state,
+      created_at, state, decision, reply, change, triage_thread_id, triage_started_at,
+      triage_attempts, round, sent_at, sent_from_sha, addressed_sha, failure, updated_at
+    FROM factory_pr_comments
+  `);
+  await ctx().exec(sql`DROP TABLE factory_pr_comments`);
+  await ctx().exec(sql`ALTER TABLE factory_pr_comments_owned RENAME TO factory_pr_comments`);
+  await ctx().exec(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS factory_pr_comments_one
+    ON factory_pr_comments (run_id, kind, github_id)
+  `);
+  await ctx().exec(sql`
+    CREATE INDEX IF NOT EXISTS factory_pr_comments_run_state
+    ON factory_pr_comments (run_id, state)
+  `);
+}
 
 /**
  * Replace a NOT NULL `threads.project_id` with a nullable copy. Only SQLite

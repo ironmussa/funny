@@ -12,9 +12,10 @@
  * working directory (project, worktree or scratch directory).
  *
  * While one of the thread's background commands (`funny_run_command`) runs, the
- * queue waits: the thread counts as working until the command ends and its
- * agent has read the result (openspec `job-check-ins`). The command's end wakes
- * the agent, and that turn's completion drains the queue.
+ * queue waits: the thread stays `running` until the command ends and its agent
+ * has read the result (openspec `job-check-ins`,
+ * `thread-running-while-command-holds`). The command's end wakes the agent, and
+ * that turn's completion drains the queue.
  */
 
 import { threadAuthor } from '@funny/shared/contracts/thread-messages';
@@ -200,8 +201,10 @@ export const agentCompletedQueueHandler: EventHandler<'agent:completed'> = {
 };
 
 /**
- * A command ended without waking its agent (cancelled, or the wake failed): no
- * turn will end to drain the queue, so drain it now.
+ * A command stopped holding a thread that had already ended (the user's Stop
+ * cancels the thread's commands): no turn will end to drain the queue, so
+ * drain it now. A held thread that ends with its command drains through
+ * `agent:completed` (`settleHeldThread`).
  */
 export const jobsSettledQueueHandler: EventHandler<'thread:jobs-settled'> = {
   name: 'drain-message-queue-on-jobs-settled',

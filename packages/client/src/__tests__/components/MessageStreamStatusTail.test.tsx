@@ -10,6 +10,7 @@ import { MessageStreamStatusTail } from '@/components/thread/MessageStreamStatus
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { seedBackgroundActivity } from '@/data/background/testing';
 import { jobsApi } from '@/lib/api/jobs';
+import { useAgentActivityStore } from '@/stores/agent-activity-store';
 import { useAgentStartupStore } from '@/stores/agent-startup-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
 
@@ -118,6 +119,36 @@ describe('MessageStreamStatusTail', () => {
       expect(screen.getByText('thread.startup.hooksRunning')).toBeInTheDocument();
     } finally {
       act(() => {
+        useAgentStartupStore.getState().clear('thread-1');
+        useRunnerStatusStore.getState().reset();
+      });
+    }
+  });
+
+  test('says what the model is producing, over the start step, until it is cleared', () => {
+    useRunnerStatusStore.getState().setStatus('online');
+    useAgentStartupStore.getState().record('thread-1', { phase: 'requesting' });
+    useAgentActivityStore.getState().record('thread-1', {
+      phase: 'tool_input',
+      toolName: 'Write',
+      chars: 0,
+    });
+    try {
+      render(
+        <MessageStreamStatusTail
+          {...baseProps}
+          status="running"
+          isRunning
+          copyThreadId="thread-1"
+        />,
+      );
+      expect(screen.getByText('thread.activity.tool_input')).toBeInTheDocument();
+
+      act(() => useAgentActivityStore.getState().clear('thread-1'));
+      expect(screen.getByText('thread.startup.requesting')).toBeInTheDocument();
+    } finally {
+      act(() => {
+        useAgentActivityStore.getState().clear('thread-1');
         useAgentStartupStore.getState().clear('thread-1');
         useRunnerStatusStore.getState().reset();
       });
@@ -345,6 +376,30 @@ describe('a thread whose background command is still running', () => {
       expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
     } finally {
       cleanup();
+    }
+  });
+
+  test('stored as running by the runner, it shows the agent line and the command', () => {
+    const reads = spyOn(jobsApi, 'readLog').mockImplementation(() =>
+      okAsync({ output: '', offset: 0, size: 0, status: 'running', exitCode: null }),
+    );
+    seedBackgroundActivity({ jobs: [runningJob] });
+    try {
+      render(
+        <MemoryRouter>
+          <MessageStreamStatusTail
+            {...baseProps}
+            status="running"
+            isRunning
+            copyThreadId="thread-1"
+          />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText('thread.agentWorking')).toBeInTheDocument();
+      expect(screen.getByTestId('command-waiting')).toBeInTheDocument();
+    } finally {
+      reads.mockRestore();
+      seedBackgroundActivity({});
     }
   });
 

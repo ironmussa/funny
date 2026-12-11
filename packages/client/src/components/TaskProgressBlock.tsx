@@ -7,6 +7,7 @@ import {
   formatDuration,
   ProgressFileFallback,
   runElapsed,
+  BAR_TONE,
   StatusIcon,
   TONE,
   useNow,
@@ -205,7 +206,12 @@ function TaskProgressView({ progress }: { progress: TaskProgress }) {
         </span>
       </div>
 
-      <Progress value={summary.percent} className="h-1.5" data-testid="task-progress-bar" />
+      <Progress
+        value={summary.percent}
+        tone={BAR_TONE[progress.status]}
+        className="h-1.5"
+        data-testid="task-progress-bar"
+      />
 
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
         <span data-testid="task-progress-steps">

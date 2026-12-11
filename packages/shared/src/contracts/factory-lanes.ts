@@ -47,6 +47,11 @@ export interface FactoryLane {
   finishThreadId: string | null;
   finishError: string | null;
   /**
+   * The thread of the agent analysing the open finish pull request (it writes
+   * the Summary and the Merge Danger), while it runs; null otherwise.
+   */
+  finishAnalysisThreadId: string | null;
+  /**
    * The other lanes whose branch conflicts with this one's, and the paths
    * (openspec factory-lanes D7); null until the daily check has run.
    */
@@ -81,6 +86,7 @@ export type FactoryQueueLane = Pick<
   | 'finishState'
   | 'finishThreadId'
   | 'finishError'
+  | 'finishAnalysisThreadId'
   | 'conflicts'
   | 'conflictsNote'
 > & {
@@ -113,7 +119,70 @@ export type FactoryQueueLane = Pick<
    * one merged into it. "Finish lane" opens the pull request a person merges.
    */
   readyToFinish: boolean;
+  /**
+   * Its open finish pull request was built after the last run merged into the
+   * lane: "Update pull request" would change nothing, so it is not offered.
+   */
+  finishUpToDate: boolean;
+  /**
+   * Where the lane stands in delivering its runs to "Finish into"
+   * (`laneDeliveryStage`, openspec factory-delivery D2), or null when it has
+   * nothing to deliver. Decided by the server; the board places by it.
+   */
+  delivery: FactoryLaneDeliveryStage | null;
+  /** The review decision on its open finish pull request, as the watcher last read it; null before. */
+  finishReview: FactoryPrReviewState | null;
+  /**
+   * Comments on its finish pull request the factory has not acted on yet
+   * (recorded, or being triaged), and the follow-up issues opened for the
+   * changes they asked for that are not in the pull request yet.
+   */
+  finishComments: { waiting: number; followUps: number[] };
 };
+
+/**
+ * Where a lane stands in delivering its merged runs (openspec factory-delivery):
+ * - `collecting`: runs merged into it, no finish pull request yet;
+ * - `building`: the finish pull request is being built (an agent settles picks);
+ * - `needs_person`: building it failed and waits for a person;
+ * - `open`: its finish pull request is open;
+ * - `changes_requested`: a review of that pull request asks for changes.
+ */
+export type FactoryLaneDeliveryStage =
+  | 'collecting'
+  | 'building'
+  | 'needs_person'
+  | 'open'
+  | 'changes_requested';
+
+/** The review decision of a pull request, as the factory reads it. */
+export type FactoryPrReviewState = 'none' | 'approved' | 'changes_requested';
+
+/** What `laneDeliveryStage` reads of a lane. */
+export interface FactoryLaneDeliveryInput {
+  state: FactoryLaneState;
+  finishPrNumber: number | null;
+  finishState: FactoryLaneFinishState;
+  /** The review decision of its open finish pull request, when the server read one. */
+  finishReview?: FactoryPrReviewState | null;
+  /** Runs of the lane that merged into its branch. */
+  mergedRunCount: number;
+}
+
+/**
+ * Where a lane stands in delivering its runs, from its stored columns, or
+ * null: a finished lane delivered them, and an active lane with no merged run
+ * and no finish pull request has nothing to deliver. Pure.
+ */
+export function laneDeliveryStage(lane: FactoryLaneDeliveryInput): FactoryLaneDeliveryStage | null {
+  if (lane.state !== 'active') return null;
+  if (lane.finishState === 'resolving') return 'building';
+  if (lane.finishState === 'needs_human') return 'needs_person';
+  if (lane.finishPrNumber !== null) {
+    return lane.finishReview === 'changes_requested' ? 'changes_requested' : 'open';
+  }
+  return lane.mergedRunCount > 0 ? 'collecting' : null;
+}
 
 /** Another lane this one's merge conflicts with, and where. */
 export interface FactoryLaneConflict {

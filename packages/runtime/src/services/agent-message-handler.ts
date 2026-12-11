@@ -15,13 +15,13 @@ import type {
   WSContextUsageData,
   WSEvent,
 } from '@funny/shared';
-import { jobHoldsThread } from '@funny/shared/job-kinds';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { z } from 'zod';
 
 import { log } from '../lib/logger.js';
 import { isObject } from '../lib/value-guards.js';
 import type { WSEventData } from './agent-event-router.js';
+import { handleActivity } from './agent-message-handler/activity.js';
 import {
   emitGitStatus as emitThreadGitStatus,
   LATEST_TURN_WINDOW,
@@ -30,9 +30,15 @@ import {
 } from './agent-message-handler/changed-files-summary.js';
 import type { HandlerProject, MessageHandlerContext } from './agent-message-handler/context.js';
 import {
+  endHeldTurn,
+  heldByCommand,
+  queuedFollowUpIsNext,
+} from './agent-message-handler/held-turn.js';
+import {
   decodeUnicodeEscapes,
   knownStage,
   normalizeToolResultContent,
+  resolveThreadUserId,
   resultErrorFields,
   resultEventType,
   serializeToolInput,
@@ -151,24 +157,12 @@ export class AgentMessageHandler {
     // so the object is that member; TypeScript cannot correlate the generic pair itself.
     const event = { type, threadId, data } as WSEvent;
 
-    const userId = await this.threadUserId(threadId);
+    const userId = await resolveThreadUserId(this.state, this.threadManager, threadId);
     if (userId) {
       this.wsBroker.emitToUser(userId, event);
     } else {
       this.wsBroker.emit(event);
     }
-  }
-
-  /** The thread's owner, cached so an emission does not read the thread every time. */
-  private async threadUserId(threadId: string): Promise<string | undefined> {
-    const cached = this.state.threadUserIds.get(threadId);
-    if (cached) return cached;
-    // WS may be temporarily disconnected: the caller goes on without a user.
-    const thread = await Promise.resolve()
-      .then(() => this.threadManager.getThread(threadId))
-      .catch(() => null);
-    if (thread?.userId) this.state.threadUserIds.set(threadId, thread.userId);
-    return thread?.userId;
   }
 
   async handle(threadId: string, rawMsg: CLIMessage): Promise<void> {
@@ -193,7 +187,11 @@ export class AgentMessageHandler {
         }
         return;
       case 'background_task_started':
-        await recordAgentTaskStarted(threadId, await this.threadUserId(threadId), msg);
+        await recordAgentTaskStarted(
+          threadId,
+          await resolveThreadUserId(this.state, this.threadManager, threadId),
+          msg,
+        );
         return;
       case 'background_task_ended':
         await recordAgentTaskEnded(threadId, msg);
@@ -215,6 +213,9 @@ export class AgentMessageHandler {
         await this.emitWS(threadId, 'agent:startup', data);
         return;
       }
+      case 'activity':
+        await handleActivity(this.ctx, threadId, msg);
+        return;
       case 'compact_boundary':
         await this.handleCompactBoundary(threadId, msg);
         return;
@@ -473,6 +474,13 @@ export class AgentMessageHandler {
     // explicit stops and permission waits as well.
     if (this.state.resultReceived.has(threadId) && !cliMap.has(cliMsgId)) {
       const thread = await this.threadManager.getThread(threadId);
+      // A held turn left the thread `running` (`endHeldTurn`): the new turn
+      // only needs its result to count again.
+      if (thread?.status === 'running') {
+        this.state.resultReceived.delete(threadId);
+        this.state.completedEmitted.delete(threadId);
+        return;
+      }
       if (thread?.status === 'completed' || thread?.status === 'failed') {
         const { status } = transitionStatus(threadId, { type: 'START' }, thread.status);
         await this.threadManager.updateThread(threadId, { status, completedAt: null });
@@ -922,10 +930,17 @@ export class AgentMessageHandler {
     this.state.pendingUserInput.delete(threadId);
     this.state.providerErrorPending.delete(threadId);
 
+    // A command of the thread still runs: the turn is over, the run is not.
+    if (finalStatus === 'completed' && (await heldByCommand(threadId))) {
+      await endHeldTurn(this.ctx, threadId, msg, preThread);
+      this.emitGitStatus(threadId).catch(() => {});
+      return;
+    }
+
     // Read before `agent:completed` below: its queue handler dequeues the
     // next follow-up, after which the queue no longer shows it.
     const continuesAutomatically =
-      finalStatus === 'completed' && (await this.continuesAutomatically(threadId));
+      finalStatus === 'completed' && (await queuedFollowUpIsNext(threadId));
 
     await this.threadManager.updateThread(threadId, {
       status: finalStatus,
@@ -1013,32 +1028,6 @@ export class AgentMessageHandler {
 
     // Emit git status for worktree threads (async, non-blocking)
     this.emitGitStatus(threadId).catch(() => {});
-  }
-
-  /**
-   * Whether funny starts the agent again on its own once this turn ends: a
-   * queued follow-up (drained on `agent:completed`) or a background job still
-   * running (`funny_run_checks` / `funny_run_command` with `background: true`, whose
-   * end wakes the agent, `agent-job-manager.ts`). Then the turn that just
-   * ended is not the end of the run. A failed lookup answers false: the result
-   * is then announced as before.
-   */
-  private async continuesAutomatically(threadId: string): Promise<boolean> {
-    try {
-      const services = getServices();
-      if ((await services.messageQueue.queueCount(threadId)) > 0) return true;
-      const running = await services.jobs.listRunningJobs();
-      // A service (an emulator, a dev server) runs until stopped, and an agent
-      // task ended with this run: neither is a continuation.
-      return running.some((job) => job.threadId === threadId && jobHoldsThread(job));
-    } catch (err) {
-      log.warn('Automatic continuation lookup failed', {
-        namespace: 'agent-message',
-        threadId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      return false;
-    }
   }
 
   // ── Changed-files session summary ──────────────────────────────

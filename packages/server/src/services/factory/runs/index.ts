@@ -28,6 +28,7 @@ export {
   createPrCommentsRepository,
   MAX_PR_COMMENT_TRIAGES,
   type NewPrComment,
+  type PrCommentOwner,
   type PrCommentRecord,
   type PrCommentsRepository,
 } from './factory-pr-comments.js';

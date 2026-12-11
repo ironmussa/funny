@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 
 const TONE_CLASS = {
   default: 'bg-primary',
+  info: 'bg-status-info',
+  success: 'bg-status-success',
   warning: 'bg-status-warning',
   error: 'bg-status-error',
 } as const;
@@ -16,7 +18,10 @@ const SIZE_CLASS = {
 
 interface ProgressProps extends Omit<React.ComponentProps<typeof ProgressPrimitive.Root>, 'value'> {
   value?: number | null;
-  /** Indicator color: `warning` / `error` for a value nearing or at a limit. */
+  /**
+   * Indicator color: `warning` / `error` for a value nearing or at a limit;
+   * `info` / `success` / `error` for a run in progress, passed or failed.
+   */
   tone?: keyof typeof TONE_CLASS;
   size?: keyof typeof SIZE_CLASS;
 }

@@ -162,6 +162,9 @@ interface NativeGitModule {
     branch: string,
   ): Promise<NativeBranchSummaryResult>;
   blameFile(filePath: string): Promise<NativeBlameResult>;
+  /** Absent in builds before the process-wide repository cache. */
+  releaseIdleRepositories?(maxIdleMs?: number): number;
+  cachedRepositoryCount?(): number;
 }
 
 // Heavy I/O ops (status scan, diff scan) — limit concurrent disk reads
@@ -297,4 +300,20 @@ export function getNativeGitStatus(): NativeGitStatus {
   if (process.env.FUNNY_DISABLE_NATIVE_GIT === '1') return { state: 'disabled' };
   if (getNativeGit()) return { state: 'loaded' };
   return { state: 'unavailable', error: nativeLoadError ?? 'unknown error' };
+}
+
+/**
+ * Drop the repositories native git has not used for `maxIdleMs` (its default:
+ * 30 s), unmapping their pack files: a large repository's packs are gigabytes
+ * of resident pages while its handle stays cached. Returns how many were
+ * dropped (0 without the native module).
+ */
+export function releaseIdleNativeRepositories(maxIdleMs?: number): number {
+  getNativeGit();
+  return nativeModule?.releaseIdleRepositories?.(maxIdleMs) ?? 0;
+}
+
+/** How many repositories native git holds open (0 without the native module). */
+export function cachedNativeRepositoryCount(): number {
+  return nativeModule?.cachedRepositoryCount?.() ?? 0;
 }

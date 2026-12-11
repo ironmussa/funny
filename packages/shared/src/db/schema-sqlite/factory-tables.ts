@@ -64,6 +64,8 @@ export const factorySettings = sqliteTable(
     laneFinishBranch: text('lane_finish_branch'),
     /** JSON object of the factory's per-step overrides (`FactoryStepOverrides`), or null. */
     stepOverrides: text('step_overrides'),
+    /** JSON object of the factory's per-own-stage agents (`FactoryStageAgents`), or null. */
+    stageAgents: text('stage_agents'),
     /**
      * When the member turned pull request comments on (openspec factory-pr-comments, D1): only
      * comments written since are read. Null: off.
@@ -233,6 +235,15 @@ export const factoryLanes = sqliteTable(
     finishAttempts: integer('finish_attempts').notNull().default(0),
     finishStartedAt: text('finish_started_at'),
     finishError: text('finish_error'),
+    /**
+     * The review decision on the open finish pull request (`none` | `approved` |
+     * `changes_requested`), as the watcher last read it (openspec factory-delivery, D4).
+     */
+    finishReview: text('finish_review'),
+    /** The thread of the agent analysing the open finish pull request, while it runs. */
+    finishAnalysisThreadId: text('finish_analysis_thread_id'),
+    /** When the finish pull request was last built (opened, or rebuilt), ISO. */
+    finishBuiltAt: text('finish_built_at'),
     /** JSON `{ lane, paths }[]`: the other lanes whose merge with this one conflicts (D7). */
     conflicts: text('conflicts'),
     /** When the cross-lane conflict check last ran for this lane. */
@@ -317,9 +328,12 @@ export const factoryIncidents = sqliteTable('factory_incidents', {
  */
 export const factoryPrComments = sqliteTable('factory_pr_comments', {
   id: text('id').primaryKey(),
-  runId: text('run_id').notNull(),
+  /** The run whose pull request it is on; null for a lane's finish pull request (`laneId`). */
+  runId: text('run_id'),
+  /** The lane whose finish pull request it is on (openspec factory-delivery, D5); null for a run's. */
+  laneId: text('lane_id'),
   factoryId: text('factory_id').notNull(),
-  /** `review` | `review_comment` | `issue_comment`: with `githubId`, unique per run. */
+  /** `review` | `review_comment` | `issue_comment`: with `githubId`, unique per owner. */
   kind: text('kind').notNull(),
   githubId: text('github_id').notNull(),
   author: text('author').notNull(),
@@ -346,6 +360,10 @@ export const factoryPrComments = sqliteTable('factory_pr_comments', {
   sentFromSha: text('sent_from_sha'),
   /** The commit that addressed it. */
   addressedSha: text('addressed_sha'),
+  /** The follow-up issue a lane's requested change was opened as. */
+  issueNumber: integer('issue_number'),
+  /** Every follow-up issue a lane's requested change was opened as (a JSON array of numbers). */
+  followUpIssues: text('follow_up_issues'),
   failure: text('failure'),
   updatedAt: text('updated_at').notNull(),
 });

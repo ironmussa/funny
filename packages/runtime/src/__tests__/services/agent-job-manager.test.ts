@@ -1,4 +1,14 @@
-import { describe, test, expect, beforeAll, afterAll, afterEach, vi, mock } from 'bun:test';
+import {
+  describe,
+  test,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterAll,
+  afterEach,
+  vi,
+  mock,
+} from 'bun:test';
 import {
   existsSync,
   mkdirSync,
@@ -13,7 +23,7 @@ import { join } from 'path';
 
 import { internal, type DomainError } from '@funny/shared/errors';
 import { advanceTimersByTimeAsync } from '@funny/test-kit';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 const { fakeJobs, fakeThreads, agentState, startAgentMock } = (() => ({
   agentState: { running: false },
@@ -61,6 +71,9 @@ import {
   deriveStatus,
   jobShell,
   jobWrapper,
+  registerHeldRunPort,
+  releaseJob,
+  settleHeldThread,
   startAgentJobs,
   stopAgentJobs,
   stopThreadJob,
@@ -261,6 +274,38 @@ describe('job completion during an open turn', () => {
     const wake = JSON.stringify(startAgentMock.mock.calls[0]);
     expect(wake).toContain('Last output:');
     expect(wake).toContain('Re-check and continue, or conclude.');
+  });
+});
+
+describe('a runner restart while a command holds its thread', () => {
+  test("a command whose process is gone wakes the thread's agent as killed", async () => {
+    vi.useFakeTimers();
+    // No exit marker and no such process: it died with the runner.
+    const lost = {
+      id: 'job-lost',
+      threadId: 'thread-held',
+      userId: 'u1',
+      command: 'bun test',
+      label: 'tests',
+      pid: 2 ** 22 + 12345,
+      logPath: join(dir, 'no-log-lost'),
+      exitPath: join(dir, 'no-exit-lost'),
+      status: 'running',
+    };
+    fakeJobs.listRunningJobs.mockResolvedValueOnce([lost]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    // The first scan of a started runner.
+    startAgentJobs();
+    await flushMicrotasks();
+
+    expect(fakeJobs.updateJob).toHaveBeenCalledWith('job-lost', {
+      status: 'killed',
+      exitCode: null,
+    });
+    expect(startAgentMock).toHaveBeenCalledTimes(1);
+    expect(startAgentMock.mock.calls[0]?.[0]).toBe('thread-held');
+    expect(String(startAgentMock.mock.calls[0]?.[1])).toContain('was killed');
   });
 });
 
@@ -481,91 +526,202 @@ describe('cancelJob', () => {
   });
 });
 
-describe('a job that ends without waking its agent releases the queued follow-ups', () => {
-  const settled: string[] = [];
-  const onSettled = ({ threadId }: { threadId: string }) => settled.push(threadId);
+describe('a command that stops holding its thread', () => {
+  const drained: string[] = [];
+  const onSettled = ({ threadId }: { threadId: string }) => drained.push(threadId);
+  /** The runner's side: whether a turn is open, and the end of the held run. */
+  const port = {
+    turnOpen: false,
+    /** False: the thread had already ended (it was not `running`). */
+    wasRunning: true,
+    complete: vi.fn(async (_threadId: string) => port.wasRunning),
+  };
   beforeAll(() => threadEventBus.on('thread:jobs-settled', onSettled));
   afterAll(() => threadEventBus.off('thread:jobs-settled', onSettled));
+  beforeEach(() => {
+    registerHeldRunPort({ isTurnOpen: () => port.turnOpen, complete: port.complete });
+  });
   afterEach(() => {
-    settled.length = 0;
+    registerHeldRunPort(null);
+    drained.length = 0;
+    port.turnOpen = false;
+    port.wasRunning = true;
+    port.complete.mockClear();
   });
   const job = { id: 'j1', userId: 'u1', threadId: 't1', pid: null, status: 'running' };
-
-  test('a cancelled job, with the agent idle', async () => {
-    fakeJobs.getJob.mockResolvedValue(job);
-    fakeJobs.updateJob.mockResolvedValue(true);
-
-    await cancelJob('j1', 'u1');
-    expect(settled).toEqual(['t1']);
-  });
-
-  test('not while the agent runs: its turn drains the queue when it ends', async () => {
-    fakeJobs.getJob.mockResolvedValue(job);
-    fakeJobs.updateJob.mockResolvedValue(true);
-    agentState.running = true;
-
-    await cancelJob('j1', 'u1');
-    expect(settled).toEqual([]);
-  });
-
-  test('a job whose wake failed', async () => {
-    vi.useFakeTimers();
-    const exitPath = join(dir, 'exit-wake-fails');
+  const endedJob = (name: string) => {
+    const exitPath = join(dir, name);
     writeFileSync(exitPath, 'EXIT=0\n');
-    const ended = {
-      ...job,
-      command: 'sleep 1',
-      label: 'x',
-      pid: 1,
-      logPath: join(dir, 'none'),
-      exitPath,
-    };
-    fakeJobs.listRunningJobs.mockResolvedValue([ended]);
+    return { ...job, command: 'sleep 1', label: 'x', pid: 1, logPath: join(dir, 'none'), exitPath };
+  };
+
+  test('the only command cancelled, with no turn open: the held thread ends', async () => {
+    fakeJobs.getJob.mockResolvedValue(job);
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    await cancelJob('j1', 'u1');
+
+    expect(port.complete).toHaveBeenCalledWith('t1');
+    // Its end (`agent:completed`) drains the queue: no second drain.
+    expect(drained).toEqual([]);
+  });
+
+  test('one of two commands cancelled: the other still holds the thread', async () => {
+    fakeJobs.getJob.mockResolvedValue(job);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    fakeJobs.listRunningJobs.mockResolvedValue([{ ...job, id: 'j2' }] as never);
+
+    await cancelJob('j1', 'u1');
+
+    expect(port.complete).not.toHaveBeenCalled();
+    expect(drained).toEqual([]);
+  });
+
+  test('cancelled while a turn is open: that turn decides how the thread ends', async () => {
+    fakeJobs.getJob.mockResolvedValue(job);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    port.turnOpen = true;
+
+    await cancelJob('j1', 'u1');
+
+    expect(port.complete).not.toHaveBeenCalled();
+    expect(drained).toEqual([]);
+  });
+
+  test('a warm agent process that already delivered its result is not an open turn', async () => {
+    fakeJobs.getJob.mockResolvedValue(job);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    agentState.running = true; // the process idles after its turn
+
+    await cancelJob('j1', 'u1');
+
+    expect(port.complete).toHaveBeenCalledWith('t1');
+  });
+
+  test('a thread that had already ended only has its queue drained', async () => {
+    fakeJobs.getJob.mockResolvedValue(job);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    port.wasRunning = false;
+
+    await cancelJob('j1', 'u1');
+
+    expect(drained).toEqual(['t1']);
+  });
+
+  test('released to a service: the thread ends and the command keeps running', async () => {
+    fakeJobs.getJob.mockResolvedValue({ ...job, pid: 1 });
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    expect((await releaseJob('j1', 'u1'))?.kind).toBe('service');
+
+    expect(fakeJobs.updateJob.mock.calls).toEqual([['j1', { kind: 'service' }]]);
+    expect(port.complete).toHaveBeenCalledWith('t1');
+  });
+
+  test("refuses to release another user's job and a job that has ended", async () => {
+    fakeJobs.getJob.mockResolvedValue({ ...job, userId: 'u2' });
+    expect(await releaseJob('j1', 'u1')).toBeNull();
+    fakeJobs.getJob.mockResolvedValue({ ...job, status: 'exited' });
+    expect(await releaseJob('j1', 'u1')).toBeNull();
+    expect(fakeJobs.updateJob).not.toHaveBeenCalled();
+    expect(port.complete).not.toHaveBeenCalled();
+  });
+
+  test('a command whose end could not start the agent: the thread ends', async () => {
+    vi.useFakeTimers();
+    fakeJobs.listRunningJobs.mockResolvedValueOnce([endedJob('exit-wake-fails')]);
     fakeJobs.updateJob.mockResolvedValue(true);
     startAgentMock.mockImplementationOnce(() => errAsync(internal('no runner')));
 
     startAgentJobs();
     await flushMicrotasks();
+    await flushMicrotasks();
+
     expect(startAgentMock).toHaveBeenCalledTimes(1);
-    expect(settled).toEqual(['t1']);
+    expect(port.complete).toHaveBeenCalledWith('t1');
   });
 
-  test('a job that woke its agent leaves the queue to that turn', async () => {
+  test('a command that woke its agent leaves the thread to that turn', async () => {
     vi.useFakeTimers();
-    const exitPath = join(dir, 'exit-wake-ok');
-    writeFileSync(exitPath, 'EXIT=0\n');
-    const ended = {
-      ...job,
-      command: 'sleep 1',
-      label: 'x',
-      pid: 1,
-      logPath: join(dir, 'none'),
-      exitPath,
-    };
-    fakeJobs.listRunningJobs.mockResolvedValue([ended]);
+    fakeJobs.listRunningJobs.mockResolvedValueOnce([endedJob('exit-wake-ok')]);
     fakeJobs.updateJob.mockResolvedValue(true);
 
     startAgentJobs();
     await flushMicrotasks();
+
     expect(startAgentMock).toHaveBeenCalledTimes(1);
-    expect(settled).toEqual([]);
+    expect(port.complete).not.toHaveBeenCalled();
+    expect(drained).toEqual([]);
+  });
+
+  test('from the end of the command to the start of its agent, nothing ends the thread', async () => {
+    vi.useFakeTimers();
+    fakeJobs.listRunningJobs.mockResolvedValueOnce([endedJob('exit-wake-slow')]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    let started!: () => void;
+    startAgentMock.mockImplementationOnce(() =>
+      ResultAsync.fromSafePromise(new Promise<void>((resolve) => (started = resolve))),
+    );
+
+    startAgentJobs();
+    await flushMicrotasks();
+    expect(startAgentMock).toHaveBeenCalledTimes(1);
+
+    // Another command of the thread is cancelled while the agent is starting.
+    await settleHeldThread('t1', 'command-gone');
+    expect(port.complete).not.toHaveBeenCalled();
+
+    started();
+    await flushMicrotasks();
+    expect(port.complete).not.toHaveBeenCalled();
+  });
+
+  test('two commands cancelled at once end the thread once', async () => {
+    await Promise.all([
+      settleHeldThread('t1', 'command-gone'),
+      settleHeldThread('t1', 'command-gone'),
+    ]);
+
+    expect(port.complete).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('cancelThreadJobs', () => {
+  const running = [
+    { id: 'a', userId: 'u1', threadId: 't1', pid: null, status: 'running' },
+    { id: 's', userId: 'u1', threadId: 't1', pid: null, status: 'running', kind: 'service' },
+    { id: 'b', userId: 'u1', threadId: 'other', pid: null, status: 'running' },
+    { id: 'c', userId: 'u2', threadId: 't1', pid: null, status: 'running' },
+  ];
+
   test("cancels the thread's own running commands, no one else's and not its services", async () => {
-    const running = [
-      { id: 'a', userId: 'u1', threadId: 't1', pid: null, status: 'running' },
-      { id: 's', userId: 'u1', threadId: 't1', pid: null, status: 'running', kind: 'service' },
-      { id: 'b', userId: 'u1', threadId: 'other', pid: null, status: 'running' },
-      { id: 'c', userId: 'u2', threadId: 't1', pid: null, status: 'running' },
-    ];
     fakeJobs.listRunningJobs.mockResolvedValue(running as never);
     fakeJobs.getJob.mockImplementation(async (id) => running.find((j) => j.id === id));
     fakeJobs.updateJob.mockResolvedValue(true);
 
     expect(await cancelThreadJobs('t1', 'u1')).toBe(1);
     expect(fakeJobs.updateJob.mock.calls).toEqual([['a', { status: 'cancelled' }]]);
+  });
+
+  test("the thread's Stop ends it as stopped: the cancel only drains the queue", async () => {
+    const drained: string[] = [];
+    const onSettled = ({ threadId }: { threadId: string }) => drained.push(threadId);
+    threadEventBus.on('thread:jobs-settled', onSettled);
+    const complete = vi.fn(async () => true);
+    registerHeldRunPort({ isTurnOpen: () => false, complete });
+    try {
+      fakeJobs.listRunningJobs.mockResolvedValue(running as never);
+      fakeJobs.getJob.mockImplementation(async (id) => running.find((j) => j.id === id));
+      fakeJobs.updateJob.mockResolvedValue(true);
+
+      await cancelThreadJobs('t1', 'u1');
+
+      expect(complete).not.toHaveBeenCalled();
+      expect(drained).toEqual(['t1']);
+    } finally {
+      registerHeldRunPort(null);
+      threadEventBus.off('thread:jobs-settled', onSettled);
+    }
   });
 });
 

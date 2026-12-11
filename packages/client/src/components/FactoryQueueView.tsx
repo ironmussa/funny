@@ -13,7 +13,7 @@ import { encodeFactoryRunReason } from '@funny/shared/contracts/factory';
 import { type FactoryQueueLane, implementingThreadOf } from '@funny/shared/contracts/factory';
 import type { TFunction } from 'i18next';
 import { Clock, Factory, PanelRight, Play } from 'lucide-react';
-import { memo, useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FilterDropdown } from '@/components/all-threads/FilterDropdown';
@@ -25,7 +25,9 @@ import {
   useFactoryRunSelection,
 } from '@/components/factory-board/FactoryBulkActions';
 import { FactoryIncidentBanners } from '@/components/factory-board/FactoryHealthHeader';
+import { FactoryPhasesBoard } from '@/components/factory-board/FactoryPhasesBoard';
 import { FactoryQueueActions } from '@/components/factory-board/FactoryQueueActions';
+import { FactoryStepperList } from '@/components/factory-board/FactoryStepperList';
 import {
   FactoryActiveToggle,
   FactoryBoardColumnsMenu,
@@ -59,7 +61,9 @@ import {
   factoryLaneOptions,
   factoryRunStateLabel,
   factoryRunStateVariant,
+  factoryRunReasonText,
   factoryWaitReasonText,
+  isFactoryRunWaitingForRunner,
   filterFactoryRuns,
   factoryRunTitle,
   factoryRunRef,
@@ -82,6 +86,7 @@ interface RowProps {
 /** The row's second line: why it waits, why it failed, or the step it is on. */
 function runDetail(t: TFunction, run: FactoryQueueRun): string | null {
   if (run.state === 'requested' && run.waitReason) return factoryWaitReasonText(t, run.waitReason);
+  if (isFactoryRunWaitingForRunner(run) && run.reason) return factoryRunReasonText(t, run.reason);
   return run.state === 'failed'
     ? run.reason && encodeFactoryRunReason(run.reason)
     : run.currentStep;
@@ -480,6 +485,13 @@ function useFactoryQueueFilters(
     [scopedRuns, search, caseSensitive, states, projectIds, lanes, projectNameById, activeOnly],
   );
   const shownProjects = projectIds.size > 0 ? projectIds : scopeProjectIds;
+  // The lanes whose cards the board shows: the same scope, project and lane filters as the runs.
+  const keepLane = useCallback(
+    (lane: FactoryQueueLane) =>
+      (shownProjects.size === 0 || shownProjects.has(lane.projectId)) &&
+      (lanes.size === 0 || lanes.has(factoryLaneKey(lane.projectId, lane.name))),
+    [shownProjects, lanes],
+  );
   const toolbar = useMemo(
     () => ({
       search,
@@ -502,6 +514,7 @@ function useFactoryQueueFilters(
   );
   return {
     filtered,
+    keepLane,
     toolbar,
     layout,
     scopedRuns,
@@ -511,9 +524,50 @@ function useFactoryQueueFilters(
   };
 }
 
+/** The layouts that show runs on a board-like surface, with bulk selection. */
+const BOARD_LAYOUTS: ReadonlySet<FactoryViewLayout> = new Set(['board', 'phases', 'stepper']);
+
+type BoardAreaProps = {
+  layout: FactoryViewLayout;
+  runs: FactoryQueueRun[];
+  projectNameById: ReadonlyMap<string, string>;
+  now: number;
+  singleProjectId: string | null;
+  onSelect: (run: FactoryQueueRun) => void;
+  dependencies: ReturnType<typeof factoryRunDependencies>;
+  picked: ReturnType<typeof useFactoryRunSelection>;
+  /** The lanes the board shows a card for when they are in delivery (openspec factory-delivery). */
+  lanes: FactoryQueueLane[];
+};
+
+/** The board, or one of the experimental layouts compared against it (phases, stepper). */
+function FactoryBoardArea({ layout, picked, singleProjectId, lanes, ...shared }: BoardAreaProps) {
+  const selection = { selectedIds: picked.selectedIds, onToggleSelected: picked.toggle };
+  let surface;
+  switch (layout) {
+    case 'stepper':
+      surface = <FactoryStepperList {...shared} />;
+      break;
+    case 'phases':
+      surface = <FactoryPhasesBoard {...shared} {...selection} />;
+      break;
+    default:
+      surface = (
+        <FactoryBoard {...shared} {...selection} lanes={lanes} singleProjectId={singleProjectId} />
+      );
+  }
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {surface}
+      <FactoryBulkActions runs={picked.selectedRuns} onClear={picked.clear} />
+    </div>
+  );
+}
+
 /** What the view shows under its toolbar: the board or the list, and the open run's panel. */
 function FactoryQueueContent({
   runs,
+  lanes,
   filtered,
   layout,
   projectNameById,
@@ -521,6 +575,8 @@ function FactoryQueueContent({
   singleProjectId,
 }: {
   runs: FactoryQueueRun[] | undefined;
+  /** The lanes the board shows a card for when they are in delivery. */
+  lanes: FactoryQueueLane[];
   filtered: FactoryQueueRun[] | undefined;
   layout: FactoryViewLayout;
   projectNameById: ReadonlyMap<string, string>;
@@ -529,7 +585,7 @@ function FactoryQueueContent({
 }) {
   const selection = useSelectedFactoryRun(runs);
   const dependencies = useMemo(() => factoryRunDependencies(runs ?? []), [runs]);
-  const boardRuns = layout === 'board' && (runs?.length ?? 0) > 0 ? filtered : undefined;
+  const boardRuns = BOARD_LAYOUTS.has(layout) && (runs?.length ?? 0) > 0 ? filtered : undefined;
   const selectedProject = selection.run ? projectNameById.get(selection.run.projectId) : undefined;
   const picked = useFactoryRunSelection(boardRuns);
   return (
@@ -537,19 +593,17 @@ function FactoryQueueContent({
       {layout === 'analytics' ? (
         <FactoryAnalytics runs={runs} filtered={filtered} now={now} />
       ) : boardRuns ? (
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <FactoryBoard
-            runs={boardRuns}
-            projectNameById={projectNameById}
-            now={now}
-            singleProjectId={singleProjectId}
-            onSelect={selection.select}
-            dependencies={dependencies}
-            selectedIds={picked.selectedIds}
-            onToggleSelected={picked.toggle}
-          />
-          <FactoryBulkActions runs={picked.selectedRuns} onClear={picked.clear} />
-        </div>
+        <FactoryBoardArea
+          layout={layout}
+          runs={boardRuns}
+          lanes={lanes}
+          projectNameById={projectNameById}
+          now={now}
+          singleProjectId={singleProjectId}
+          onSelect={selection.select}
+          dependencies={dependencies}
+          picked={picked}
+        />
       ) : (
         <FactoryQueueBody
           runs={filtered}
@@ -579,8 +633,9 @@ export function FactoryQueueView() {
     () => new Map(projects.map((project) => [project.id, project.name])),
     [projects],
   );
-  const { filtered, toolbar, layout, scopedRuns, projectIds, singleProjectId, shown } =
+  const { filtered, keepLane, toolbar, layout, scopedRuns, projectIds, singleProjectId, shown } =
     useFactoryQueueFilters(runs, projectNameById);
+  const boardLanes = useMemo(() => (lanes ?? []).filter(keepLane), [lanes, keepLane]);
   const counts = useFactoryQueueCounts(scopedRuns, lanes, projectNameById, projectIds);
   // The incident banners and the queue controls follow the project scope like
   // the runs do: no project picked is every project.
@@ -593,6 +648,7 @@ export function FactoryQueueView() {
       <FactoryQueueToolbar {...toolbar} {...counts} runs={all} shown={shown} total={all.length} />
       <FactoryQueueContent
         runs={runs}
+        lanes={boardLanes}
         filtered={filtered}
         layout={layout}
         projectNameById={projectNameById}

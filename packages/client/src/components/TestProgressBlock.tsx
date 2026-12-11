@@ -7,6 +7,7 @@ import {
   formatDuration,
   ProgressFileFallback,
   runElapsed,
+  BAR_TONE,
   StatusIcon,
   TONE,
   useNow,
@@ -49,6 +50,7 @@ function SuiteActivity({ suite, now, t }: { suite: TestProgressSuite; now: numbe
         <div className="text-muted-foreground flex items-center gap-2 tabular-nums">
           <Progress
             value={((suite.filesDone ?? 0) / Math.max(suite.filesTotal, 1)) * 100}
+            tone={BAR_TONE[suite.status]}
             className="h-1 max-w-40"
           />
           <span data-testid={`test-progress-files-${suite.name}`}>
@@ -258,7 +260,12 @@ function TestProgressView({ progress }: { progress: TestProgress }) {
       className="bg-card text-card-foreground flex flex-col gap-2 rounded-md border p-3 text-xs"
     >
       <RunHeader progress={progress} now={now} t={t} />
-      <Progress value={summary.percent} className="h-1.5" data-testid="test-progress-bar" />
+      <Progress
+        value={summary.percent}
+        tone={BAR_TONE[progress.status]}
+        className="h-1.5"
+        data-testid="test-progress-bar"
+      />
 
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
         <span data-testid="test-progress-suites">

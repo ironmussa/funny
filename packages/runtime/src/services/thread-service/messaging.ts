@@ -897,9 +897,10 @@ async function stopThreadImpl(threadId: string): Promise<void> {
   }
   const stopped = await stopAgent(threadId);
   if (stopped.isErr()) throw new ThreadServiceError(stopped.error.message, 500);
-  // While one of its background commands runs the thread counts as working
-  // (openspec `job-check-ins`), so Stop ends those commands too. After the
-  // agent, so the follow-ups their end releases are not cut by this stop.
+  // While one of its background commands runs the thread is `running` with no
+  // agent process (openspec `thread-running-while-command-holds`): the stop
+  // above records `stopped` either way, and Stop ends those commands too. After
+  // the agent, so the follow-ups their end releases are not cut by this stop.
   if (thread.userId) {
     const { cancelThreadJobs } = await import('../agent-job-manager.js');
     await cancelThreadJobs(threadId, thread.userId);

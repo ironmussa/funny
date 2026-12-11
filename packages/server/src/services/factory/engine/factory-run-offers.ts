@@ -1,12 +1,14 @@
 /**
  * A run as the server shows it to a reader (the board, the agent's tools):
- * its stored reason decoded, and the controls it offers now, decided from the
+ * its stored reason decoded, the controls it offers now and whether it is in
+ * delivery, decided from the
  * stored run (openspec factory-run-vocabulary). Readers word them; they do
  * not decide them again.
  */
 
 import {
   decodeFactoryRunReason,
+  isFactoryRunInDelivery,
   offeredFactoryRunControls,
   type FactoryRunControl,
   type FactoryRunReason,
@@ -19,6 +21,8 @@ import { replacementOf } from './factory-replaced-pr.js';
 export interface FactoryRunOffers {
   reason: FactoryRunReason | null;
   controls: FactoryRunControl[];
+  /** Whether it waits on its open pull request (`isFactoryRunInDelivery`, openspec factory-delivery). */
+  delivery: boolean;
 }
 
 /**
@@ -36,6 +40,7 @@ export function withRunOffers<R extends FactoryRunView>(
     controls: offeredFactoryRunControls(run, {
       replacement: replacement ? { prUrl: replacement.prUrl } : null,
     }),
+    delivery: isFactoryRunInDelivery(run),
   };
 }
 

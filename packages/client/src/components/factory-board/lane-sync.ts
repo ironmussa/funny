@@ -13,6 +13,8 @@ import type { TFunction } from 'i18next';
 
 import type { LabelBadgeTone } from '@/components/ui/label-badge';
 import { toast } from '@/components/ui/toast';
+import { finishFactoryLane } from '@/data/factory/actions';
+import { toastError } from '@/lib/toast-error';
 
 const SYNC_TONE: Record<FactoryLaneSyncState, LabelBadgeTone> = {
   idle: 'neutral',
@@ -206,4 +208,25 @@ export function toastLaneFinishResult(
       duration: 10000,
     },
   );
+}
+
+/**
+ * Finish a lane (or build its finish pull request again), saying so while it
+ * runs and what came of it; `settled` runs once it answered either way.
+ */
+export function finishLaneWithToasts(
+  projectId: string,
+  lane: { name: string; branch: string },
+  t: TFunction,
+  settled: () => void,
+): void {
+  const done = toastLaneFinishStarted(lane.name, t);
+  const end = () => {
+    done();
+    settled();
+  };
+  void finishFactoryLane(projectId, lane.name)
+    .map((result) => toastLaneFinishResult(result, t, lane.branch))
+    .orTee((error) => toastError(error, 'factory'))
+    .match(end, end);
 }

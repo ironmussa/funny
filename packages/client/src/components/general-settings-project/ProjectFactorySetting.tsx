@@ -25,6 +25,7 @@ import { ProjectFactoryIncident } from './ProjectFactoryIncident';
 import { ProjectFactoryLanes } from './ProjectFactoryLanes';
 import { ProjectFactoryMergeRows } from './ProjectFactoryMergeRows';
 import { ProjectFactorySpecRows } from './ProjectFactorySpecRows';
+import { ProjectFactoryStageAgents } from './ProjectFactoryStageAgents';
 import { ProjectFactoryStepOptions } from './ProjectFactoryStepOptions';
 import { ProjectFactoryTriggers } from './ProjectFactoryTriggers';
 import { SegmentedControl, ProjectSettingRow } from './setting-primitives';
@@ -47,6 +48,7 @@ type FactoryForm = Pick<
   | 'sizeIgnoredPaths'
   | 'stageLimits'
   | 'stepOverrides'
+  | 'stageAgents'
   | 'batch'
   | 'dependencies'
   | 'tooBig'
@@ -75,6 +77,7 @@ const DEFAULT_FORM: FactoryForm = {
   sizeIgnoredPaths: [],
   stageLimits: {},
   stepOverrides: {},
+  stageAgents: {},
   batch: { size: 5, waitSeconds: 60 },
   dependencies: 'stack',
   tooBig: 'ask',
@@ -96,7 +99,7 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
   const { maxLowRiskLines, sizeIgnoredPaths, tooBig, approvalAdjustMaxLines } = settings;
   const { holdPathsAwaitingApproval, baseBranch, sizeGateEnabled } = settings;
   const { laneLabelPrefix, laneBranchPrefix, commitSpecPath } = settings;
-  const { laneFinishBranch, prComments, prCommentBots } = settings;
+  const { laneFinishBranch, prComments, prCommentBots, stageAgents } = settings;
   return {
     enabled,
     mode,
@@ -111,6 +114,7 @@ function formValues(settings: FactorySettings | null | undefined): FactoryForm {
     sizeIgnoredPaths,
     stageLimits,
     stepOverrides,
+    stageAgents,
     batch,
     dependencies,
     tooBig,
@@ -504,6 +508,13 @@ function ProjectFactorySettingRows({ projectId }: { projectId: string }) {
         labelKey={`label-${rowKey}`}
         onMode={(value) => save({ enabled, mode: value })}
         onLabel={setLabel}
+      />
+
+      {/* Shown paused too: enabling is refused while a read-only stage has no agent that can run it. */}
+      <ProjectFactoryStageAgents
+        agents={form.stageAgents}
+        views={settings?.stageAgentViews}
+        onSave={(stageAgents) => save({ enabled, stageAgents })}
       />
 
       {enabled && (

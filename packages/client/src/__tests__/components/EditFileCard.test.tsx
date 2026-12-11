@@ -87,7 +87,7 @@ mock.module('@/stores/project-store', () => ({
 }));
 
 mock.module('@/stores/settings-store', () => ({
-  DIFF_ROW_HEIGHT_PX: { small: 18, default: 20, large: 23 },
+  DIFF_ROW_HEIGHT_PX: { small: 17, default: 18, large: 20 },
   editorLabels: { cursor: 'Cursor' },
   useSettingsStore: Object.assign(
     (selector: (state: { defaultEditor: string; fontSize: string }) => unknown) =>
@@ -206,8 +206,8 @@ describe('EditFileCard', () => {
       HTMLElement,
     );
 
-    // 1 hunk + (3 context + 1 fold + 3 context) on each side + 1 changed row.
-    expect(slot.style.getPropertyValue('--edit-file-diff-slot-height')).toBe('320px');
+    // 1 hunk + (3 context + 1 fold + 3 context) on each side + 1 changed row = 16 rows × 18px.
+    expect(slot.style.getPropertyValue('--edit-file-diff-slot-height')).toBe('288px');
   });
 
   test('mounts a visible diff when IntersectionObserver does not notify', async () => {

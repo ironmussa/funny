@@ -1,9 +1,9 @@
 /**
  * The agent half of "Finish lane" (openspec factory-lanes, D8): a lane whose
  * picks onto a "Finish into" that lacks its base conflicted is `resolving`;
- * the watcher starts the agent on `factory/finish/<lane>`, waits for its turn,
- * asks again while commits are missing, opens the pull request once the
- * branch carries every commit, and hands it to a person after three turns.
+ * the watcher starts the agent on `factory/finish-build/<lane>`, waits for its
+ * turn, asks again while commits are missing, publishes the branch and opens
+ * the pull request once it carries every commit, and hands it to a person after three turns.
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
@@ -47,25 +47,33 @@ beforeEach(async () => {
 
 const target = { reader: { repo: 'acme/app', ownerId: 'alice', projectId: 'p1' } };
 
-/** Branches whose `factory/finish/posthog` carries `carried.value`. */
+/** Branches whose `factory/finish-build/posthog` carries `carried.value`. */
 function fakeBranches(carried: { value: string[] }) {
   const opened: Array<{ head: string; base: string; body: string }> = [];
+  const calls: string[] = [];
   const unused = () => errAsync({ message: 'not used by the finishing step' });
   const branches: FactoryLaneBranches = {
     ownCommits: () => okAsync(OWN),
-    pickedCommits: () => okAsync(new Set(carried.value)),
+    pickedCommits: (_base, branch) =>
+      okAsync(new Set(branch === 'factory/finish-build/posthog' ? carried.value : [])),
     openPullRequest: (input) => {
       opened.push(input);
       return okAsync(91);
     },
-    branchHead: unused,
+    branchHead: (branch) => okAsync(`${branch}-head`),
+    resetBranch: (branch, sha) => {
+      calls.push(`reset ${branch} ${sha}`);
+      return okAsync(undefined);
+    },
+    deleteBranch: (branch) => {
+      calls.push(`delete ${branch}`);
+      return okAsync(undefined);
+    },
     branchContains: unused,
-    resetBranch: unused,
     mergeInto: unused,
-    deleteBranch: unused,
     cherryPick: unused,
   };
-  return { branches, opened };
+  return { branches, opened, calls };
 }
 
 /** An agent whose thread's turn is `turn.value` (null: the thread is gone). */
@@ -98,7 +106,7 @@ async function resolvingLane() {
 }
 
 describe('lane finishing (D8)', () => {
-  test('starts the agent on the finish branch with the commits it does not carry yet', async () => {
+  test('starts the agent on the build branch with the commits it does not carry yet', async () => {
     await resolvingLane();
     const { branches } = fakeBranches({ value: [OWN[0]!.sha] });
     const { agent, started } = fakeAgent({ value: { status: 'running', completedAt: null } });
@@ -106,12 +114,12 @@ describe('lane finishing (D8)', () => {
     await createLaneFinishing({ lanes, branches, agent }, target).tick(factoryId);
 
     expect(started).toHaveLength(1);
-    // From the finish branch itself, not `qa`: it already holds the factory's picks.
+    // From the build branch itself, not `qa`: it already holds the factory's picks.
     expect(started[0]).toMatchObject({
-      branch: 'factory/finish/posthog',
-      baseBranch: 'factory/finish/posthog',
+      branch: 'factory/finish-build/posthog',
+      baseBranch: 'factory/finish-build/posthog',
     });
-    expect(started[0]!.prompt).toContain('git fetch origin factory/finish/posthog');
+    expect(started[0]!.prompt).toContain('git fetch origin factory/finish-build/posthog');
     expect(started[0]!.prompt).toContain(`git cherry-pick -x`);
     expect(started[0]!.prompt).toContain(OWN[1]!.sha);
     expect(started[0]!.prompt).not.toContain(OWN[0]!.sha);
@@ -122,11 +130,11 @@ describe('lane finishing (D8)', () => {
     });
   });
 
-  test('waits while the turn runs, then opens the pull request once the branch carries every commit', async () => {
+  test('waits while the turn runs, then publishes the build branch and opens the pull request', async () => {
     await resolvingLane();
     const carried = { value: [OWN[0]!.sha] };
     const turn = { value: { status: 'running', completedAt: null as string | null } };
-    const { branches, opened } = fakeBranches(carried);
+    const { branches, opened, calls } = fakeBranches(carried);
     const { agent } = fakeAgent(turn);
     const finishing = createLaneFinishing({ lanes, branches, agent }, target);
 
@@ -138,6 +146,10 @@ describe('lane finishing (D8)', () => {
     turn.value = { status: 'completed', completedAt: '2026-11-30T18:00:00.000Z' };
     await finishing.tick(factoryId);
 
+    expect(calls).toEqual([
+      'reset factory/finish/posthog factory/finish-build/posthog-head',
+      'delete factory/finish-build/posthog',
+    ]);
     expect(opened).toHaveLength(1);
     expect(opened[0]).toMatchObject({ head: 'factory/finish/posthog', base: 'qa' });
     expect(opened[0]!.body).toContain("the factory's agent settled them");

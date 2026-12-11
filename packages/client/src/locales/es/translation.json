@@ -264,6 +264,13 @@
     "addProjectFirst": "Agrega un proyecto",
     "addProjectDescription": "Abre un proyecto desde la barra lateral para ejecutar agentes en paralelo",
     "agentWorking": "El agente está trabajando...",
+    "activity": {
+      "thinking": "Pensando…",
+      "text": "Escribiendo la respuesta…",
+      "tool_input": "Preparando {{tool}}…",
+      "retrying": "Falló la petición a la API, reintentando ({{attempt}}/{{max}}) en {{delay}}…",
+      "retryingStatus": "Falló la petición a la API ({{status}}), reintentando ({{attempt}}/{{max}}) en {{delay}}…"
+    },
     "startup": {
       "preparing": "Preparando el hilo…",
       "tooling": "Cargando herramientas y servidores MCP…",
@@ -277,6 +284,7 @@
     "autoResumedTooltip": "El runner se reinició a mitad del turno, así que funny reanudó la sesión automáticamente.",
     "waitingForResponse": "Esperando tu respuesta...",
     "viewCommandOutput": "Ver salida",
+    "stopWaitingForCommand": "No esperar a este comando (sigue corriendo)",
     "providerAuthExpired": "Tu sesión con el proveedor expiró o falló la autenticación. Vuelve a conectar y reintenta tu mensaje.",
     "reconnectProvider": "Reconectar",
     "providerErrorWaiting": "El proveedor devolvió un error. Reintenta cuando esté listo.",
@@ -343,7 +351,11 @@
       "openUtilityModelSetting": "Configurar el modelo utilitario"
     },
     "parentThread": "Hilo padre",
-    "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre"
+    "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre",
+    "worktreeSetup": {
+      "creating": "Creando el worktree…",
+      "failed": "No se pudo crear el worktree"
+    }
   },
   "review": {
     "searchStashes": "Filtrar stashes…",
@@ -691,7 +703,50 @@
     "focusOnBranch": "Enfocar {{branch}}",
     "pullBranchFromOrigin": "Pull de {{branch}} desde origin",
     "branches": "Ramas",
-    "syncStatus": "Estado"
+    "syncStatus": "Estado",
+    "focusOn": "Enfocar",
+    "pullFromOrigin": "Pull desde origin",
+    "pushToOrigin": "Push a origin",
+    "newThreadFrom": "Nuevo hilo desde",
+    "mergeCurrentInto": "Fusionar la rama actual en",
+    "rebaseCurrentOnto": "Rebase de la rama actual sobre",
+    "cleanup": {
+      "removeWorktree": "Quitar worktree",
+      "removeWorktreeOf": "Quitar worktree de {{branch}}…",
+      "archiveThread": "Archivar hilo y quitar worktree",
+      "archiveThreadOf": "Archivar hilo y quitar worktree de {{branch}}…",
+      "deleteBranch": "Borrar rama",
+      "deleteBranchNamed": "Borrar rama {{branch}}…",
+      "deleteOnOrigin": "Borrar en origin",
+      "deleteOnOriginNamed": "Borrar {{branch}} en origin…",
+      "removeWorktreeTitle": "Quitar worktree",
+      "removeWorktreeDesc": "Quita el worktree de {{branch}} en {{path}}. Se detienen los comandos y terminales que corren en él.",
+      "archiveThreadTitle": "Archivar hilo y quitar worktree",
+      "archiveThreadDesc": "El worktree de {{branch}} es del hilo \"{{title}}\". Archivarlo quita su worktree y su rama.",
+      "archiveThreadWarning": "Los commits sin subir ni fusionar se pierden con la rama.",
+      "deleteBranchTitle": "Borrar rama {{branch}}",
+      "deleteBranchDesc": "Borra la rama local {{branch}}. Su copia en origin, si existe, se queda.",
+      "deleteBranchMerged": "Todos los commits de {{branch}} están en {{base}}: no se pierde nada.",
+      "deleteBranchUnmerged_one": "{{count}} commit de {{branch}} no está en {{base}} y se perderá.",
+      "deleteBranchUnmerged_other": "{{count}} commits de {{branch}} no están en {{base}} y se perderán.",
+      "deleteBranchConfirmUnmerged_one": "Borrar y perder {{count}} commit",
+      "deleteBranchConfirmUnmerged_other": "Borrar y perder {{count}} commits",
+      "deleteBranchCheckedOut": "{{branch}} está en uso en {{path}}. Quita ese worktree en su lugar.",
+      "deleteBranchGone": "{{branch}} ya no existe.",
+      "deleteRemoteTitle": "Borrar {{branch}} en origin",
+      "deleteRemoteDesc": "Borra origin/{{branch}} para todos los que usan el repositorio. Los pull requests abiertos desde ella se cierran. Tu rama local se queda.",
+      "checking": "Revisando la rama…",
+      "deleted": "Rama {{branch}} borrada",
+      "deletedOnOrigin": "{{branch}} borrada en origin",
+      "worktreeRemoved": "Worktree de {{branch}} quitado",
+      "threadArchived": "Hilo archivado; se está quitando su worktree"
+    },
+    "copyBranchName": "Copiar nombre de la rama",
+    "copyBranchNameOf": "Copiar nombre de {{branch}}",
+    "copyWorktreePath": "Copiar ruta del worktree",
+    "copyWorktreePathOf": "Copiar ruta del worktree de {{branch}}",
+    "copied": "Copiado {{value}}",
+    "copyFailed": "No se pudo copiar"
   },
   "settings": {
     "title": "Configuración",
@@ -2046,6 +2101,7 @@
     "templateUpdateFailed": "No se pudo actualizar la plantilla de agente. Se deshizo tu cambio.",
     "templateCreateFailed": "No se pudo crear la plantilla de agente.",
     "backgroundCancelFailed": "No se pudo cancelar. Sigue en ejecución.",
+    "backgroundReleaseFailed": "No se pudo dejar de esperar el comando",
     "automationUpdateFailed": "No se pudo actualizar la automatización. Se deshizo tu cambio.",
     "automationCreateFailed": "No se pudo crear la automatización.",
     "automationTriggerFailed": "No se pudo iniciar la ejecución de la automatización.",
@@ -2154,7 +2210,8 @@
       "alreadyDone": "Ya hecho",
       "notActionable": "Nada que cambiar",
       "onHold": "En pausa",
-      "needsSpec": "Necesita una especificación"
+      "needsSpec": "Necesita una especificación",
+      "awaitingMerge": "En entrega"
     },
     "wait": {
       "pathsAwaitingApproval": "Esperando a {{blockers}}: reserva los mismos archivos mientras espera una aprobación",
@@ -2250,7 +2307,8 @@
       "highRisk": "Sin merge: riesgo alto, te necesita",
       "rewritten": "Sin merge: la rama fue reescrita",
       "notPushed": "Hizo commit, pero nunca hizo push: sin pull request",
-      "prComments": "Sin merge: su pull request tiene comentarios por atender"
+      "prComments": "Sin merge: su pull request tiene comentarios por atender",
+      "runnerInterrupted": "Esperando a que el runner reanude su agente"
     },
     "reasonDetail": {
       "highRisk": "Este factory solo hace merge por sí mismo de cambios de riesgo bajo, y este es de riesgo alto: {{reasons}}. Revisa el pull request y haz el merge tú, o cambia \"Merge automático\" a \"Todos\" en los ajustes del factory.",
@@ -2260,7 +2318,8 @@
       "rewritten": "La rama ya no contiene el commit que se revisó (un rebase o un force push), así que lo que se fusionaría no se revisó. Mira el nuevo head en el pull request antes de hacer el merge tú.",
       "mergeRounds": "Las rondas de arreglos del agente no lograron que el cambio se fusione con su rama base. Revisa el pull request y resuélvelo tú.",
       "baseMoving": "GitHub rechazó el merge varias veces porque la rama base o el pull request no dejaban de cambiar. Reintenta la ejecución cuando la rama esté quieta.",
-      "prComments": "Los revisores comentaron en el pull request después de la última vez que el factory lo miró. El factory está leyendo los comentarios: responde las preguntas y manda los cambios que piden al implementador, que sube un commit nuevo que se vuelve a verificar y revisar."
+      "prComments": "Los revisores comentaron en el pull request después de la última vez que el factory lo miró. El factory está leyendo los comentarios: responde las preguntas y manda los cambios que piden al implementador, que sube un commit nuevo que se vuelve a verificar y revisar.",
+      "runnerInterrupted": "El runner se reinició o se desconectó mientras el agente trabajaba en este paso. La ejecución conserva su paso: el factory reanuda el agente cuando el runner vuelve, tarde lo que tarde."
     },
     "approveMerge": "Aprobar y hacer merge",
     "markDone": "Marcar como hecho",
@@ -2458,6 +2517,7 @@
     "laneOpenBranchOnGithub": "Abrir {{branch}} en GitHub",
     "laneSyncThread": "Abrir el hilo del sync",
     "laneFinishThread": "Abrir el hilo que arma el PR final",
+    "laneAnalysisThread": "Abrir el hilo que analiza el PR final",
     "laneFinishRetry": "Terminar el carril de nuevo",
     "laneFinishResolving": "Armando el PR final",
     "laneFinishNeedsHuman": "El PR final necesita atención",
@@ -2514,7 +2574,9 @@
     "laneBranchFinishPr": "PR final",
     "laneBranchRole": "Rol",
     "laneBranchBaseHint": "El carril se creó desde esta rama y se sincroniza con ella.",
-    "laneBranchFinishHint": "Terminar carril abre un pull request del carril hacia esta rama."
+    "laneBranchFinishHint": "Terminar carril abre un pull request del carril hacia esta rama.",
+    "layoutPhases": "Tablero por fases (experimento)",
+    "layoutStepper": "Lista con progreso (experimento)"
   },
   "factoryBoard": {
     "laneConflicts": "Choca con {{lanes}}",
@@ -2525,11 +2587,12 @@
       "implementing": "Implementación",
       "pr": "PR · Prueba · CI",
       "review": "Review",
-      "merge": "Merge",
+      "merge": "Haciendo merge",
       "needsPerson": "Necesita una persona",
       "waitingParts": "Esperando sus partes",
       "done": "Hecho",
-      "onHold": "En pausa"
+      "onHold": "En pausa",
+      "delivery": "En entrega"
     },
     "emptyColumn": "Ningún run aquí",
     "limit": {
@@ -2542,7 +2605,8 @@
       "current": "en curso",
       "failed": "falló",
       "pending": "sin empezar",
-      "round": "ronda {{round}}"
+      "round": "ronda {{round}}",
+      "delivered": "entregado"
     },
     "gate": {
       "stale": "De un commit anterior"
@@ -2636,7 +2700,22 @@
     "doneExpand": "Expandir la columna Done",
     "doneCollapse": "Contraer la columna Done",
     "openThread": "Abrir el thread",
-    "info": "Detalles del run"
+    "info": "Detalles del run",
+    "laneDelivery": {
+      "collecting": "Acumulando",
+      "building": "Construyendo PR final",
+      "needsPerson": "Necesita una persona",
+      "open": "PR abierto",
+      "changesRequested": "Cambios pedidos",
+      "update": "Actualizar pull request",
+      "counts": "{{merged}} mergeadas · {{open}} abiertas",
+      "openLanes": "Abrir el panel de lanes",
+      "runs_one": "{{count}} run mergeada",
+      "runs_other": "{{count}} runs mergeadas",
+      "commentsWaiting_one": "{{count}} comentario en espera",
+      "commentsWaiting_other": "{{count}} comentarios en espera",
+      "followUps": "Arreglando en {{issues}}"
+    }
   },
   "factoryRunDetail": {
     "triageTab": "Triage",
@@ -2956,6 +3035,46 @@
       "inherit": "Heredar",
       "off": "Apagada",
       "custom": "Personalizada"
+    }
+  },
+  "factoryPhases": {
+    "phase": {
+      "queue": "Cola",
+      "build": "Construcción",
+      "verify": "Verificación",
+      "land": "Aterrizaje",
+      "done": "Hecho"
+    },
+    "phaseDetail": {
+      "queue": "Aún no empieza",
+      "build": "Triage e implementación",
+      "verify": "Pull request, prueba, CI y revisión",
+      "land": "Merge",
+      "done": "Fusionado o terminado"
+    },
+    "stage": {
+      "queue": "Cola",
+      "triage": "Triage",
+      "implementing": "Implementar",
+      "pr": "PR · CI",
+      "review": "Revisión",
+      "merge": "Merge",
+      "done": "Hecho"
+    },
+    "attention": {
+      "needsYou": "Te necesita",
+      "moving": "En marcha",
+      "waiting": "En espera"
+    },
+    "attentionDetail": {
+      "needsYou": "Una persona tiene que actuar",
+      "moving": "El factory está trabajando en él",
+      "waiting": "En pausa o esperando otros issues"
+    },
+    "showMore": "Mostrar {{count}} más",
+    "funnel": {
+      "blocked": "{{count}} bloqueados",
+      "tooltip": "{{total}} en {{stage}}: {{needsYou}} te necesitan, {{blocked}} bloqueados. Haz clic para filtrar."
     }
   }
 }

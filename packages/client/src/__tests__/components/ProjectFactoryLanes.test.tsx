@@ -102,6 +102,7 @@ const lane = (over: Partial<FactoryLane> = {}): FactoryLane => ({
   finishPrUrl: null,
   finishState: 'idle',
   finishThreadId: null,
+  finishAnalysisThreadId: null,
   finishError: null,
   conflicts: null,
   conflictsCheckedAt: null,

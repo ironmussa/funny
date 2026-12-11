@@ -52,6 +52,7 @@ import { nanoid } from 'nanoid';
 
 import { DATA_DIR } from '../lib/data-dir.js';
 import { log } from '../lib/logger.js';
+import { metric } from '../lib/telemetry.js';
 import { isAgentRunning, startAgent } from './agent-runner-control.js';
 import { endAgentTaskJob, stopAgentTask } from './agent-task-jobs.js';
 import {
@@ -90,7 +91,7 @@ function jobDir(id: string): string {
 
 function emit(
   userId: string,
-  type: 'job:created' | 'job:exited' | 'job:killed' | 'job:cancelled',
+  type: 'job:created' | 'job:exited' | 'job:killed' | 'job:cancelled' | 'job:updated',
   job: Job,
 ): void {
   wsBroker.emitToUser(userId, { type, threadId: job.threadId, data: { job } });
@@ -477,25 +478,84 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
   // A turn that started since keeps the tool card only: do not enqueue a
   // synthetic "user" follow-up that would later render as user text.
   if (isAgentRunning(job.threadId)) return;
-  await wakeAgent(finished, completion).catch((err) => {
+  // The thread is `running` and stays so until the woken turn runs: a settle
+  // in between (another command cancelled) must not end it under that start.
+  waking.add(job.threadId);
+  let wakeFailed = false;
+  try {
+    await wakeAgent(finished, completion);
+  } catch (err) {
+    wakeFailed = true;
     log.error('Job wake failed to start agent', {
       namespace: NS,
       jobId: job.id,
       error: errorMessage(err),
     });
-    settleJobs(job.threadId);
-  });
+  } finally {
+    waking.delete(job.threadId);
+  }
+  if (wakeFailed) await settleHeldThread(job.threadId, 'wake-failed');
 }
 
+// ── Ending a held thread ─────────────────────────────────────────
+
 /**
- * A job ended and no turn of its agent will follow (cancelled, or its wake
- * failed): the follow-ups queued while it ran are sent now, unless another of
- * the thread's jobs still runs (the queue handler checks). A running agent
- * drains them itself when its turn ends.
+ * What the job manager needs from the agent runner to end a held thread
+ * (`agent-runner.ts` registers it): whether a turn of the thread's agent is
+ * open (a live process that has not delivered its result: an idle warm process
+ * is not a turn), and the run's end (`AgentEventRouter.completeHeldRun`).
  */
-function settleJobs(threadId: string): void {
-  if (isAgentRunning(threadId)) return;
-  threadEventBus.emit('thread:jobs-settled', { threadId });
+export interface HeldRunPort {
+  isTurnOpen(threadId: string): boolean;
+  /** Ends a `running` thread as `completed` with the run's end effects; false when it was not `running`. */
+  complete(threadId: string): Promise<boolean>;
+}
+
+let heldRuns: HeldRunPort | null = null;
+
+export function registerHeldRunPort(port: HeldRunPort | null): void {
+  heldRuns = port;
+}
+
+/** Why a held thread is being settled (the `thread.held_settled` metric). */
+export type HeldSettleCause = 'command-gone' | 'wake-failed' | 'turn-ended';
+
+/** Threads whose agent a job's end is starting. */
+const waking = new Set<string>();
+/** Threads being settled: two commands cancelled at once end the thread once. */
+const settling = new Set<string>();
+
+/**
+ * A command stopped holding its thread (cancelled, released to a service, its
+ * wake failed, or it went away as its agent's turn ended): when no turn is
+ * open or starting and no other command holds, the thread, kept `running`
+ * since that turn ended (openspec `thread-running-while-command-holds`), ends
+ * as `completed`, and `agent:completed` sends the follow-ups queued behind the
+ * command. A thread that had already ended (the user's Stop) only has its
+ * queue drained.
+ *
+ * The check and the write are serialized per thread in this process, the only
+ * writer of this transition; the data channel has no compare-and-set.
+ */
+export async function settleHeldThread(threadId: string, cause: HeldSettleCause): Promise<void> {
+  if (waking.has(threadId) || settling.has(threadId)) return;
+  const port = heldRuns;
+  // A turn that is open decides the thread's status when it ends.
+  if (port ? port.isTurnOpen(threadId) : isAgentRunning(threadId)) return;
+  settling.add(threadId);
+  try {
+    if (await threadHasHoldingJob(threadId)) return;
+    const ended = port ? await port.complete(threadId) : false;
+    if (ended) {
+      metric('thread.held_settled', 1, { type: 'sum', attributes: { cause } });
+      log.info('Held thread ended', { namespace: NS, threadId, cause });
+      return;
+    }
+    // Already ended: no turn will end to drain the queue, so drain it now.
+    threadEventBus.emit('thread:jobs-settled', { threadId });
+  } finally {
+    settling.delete(threadId);
+  }
 }
 
 /** The `Command` card of a job's report or end: its state in the input, its output below. */
@@ -622,7 +682,12 @@ function renderCompletionToolInput(job: Job): CompletionToolInput {
  * the job's status afterwards (`cancelled`, or how it had already ended), or
  * null when the caller has no such job.
  */
-export async function cancelJob(jobId: string, userId: string): Promise<JobStatus | null> {
+export async function cancelJob(
+  jobId: string,
+  userId: string,
+  /** The thread's own Stop is ending it: only the queue is drained here. */
+  opts: { threadStopped?: boolean } = {},
+): Promise<JobStatus | null> {
   const job = await getServices().jobs.getJob(jobId);
   if (!job || job.userId !== userId) return null;
   // A finished job keeps its outcome, and its pid may belong to another process by now.
@@ -638,22 +703,66 @@ export async function cancelJob(jobId: string, userId: string): Promise<JobStatu
   }
   emit(userId, 'job:cancelled', { ...job, status: 'cancelled' });
   log.info('Job cancelled', { namespace: NS, jobId });
-  settleJobs(job.threadId);
+  if (opts.threadStopped) {
+    if (!isAgentRunning(job.threadId)) {
+      threadEventBus.emit('thread:jobs-settled', { threadId: job.threadId });
+    }
+  } else {
+    await settleAfter(job.threadId, 'command-gone');
+  }
   return 'cancelled';
+}
+
+/** `settleHeldThread` for a caller whose own result must not depend on it. */
+async function settleAfter(threadId: string, cause: HeldSettleCause): Promise<void> {
+  await settleHeldThread(threadId, cause).catch((err) =>
+    log.error('Settling a held thread failed', {
+      namespace: NS,
+      threadId,
+      cause,
+      error: errorMessage(err),
+    }),
+  );
 }
 
 /**
  * Cancel the running commands of one thread (the thread's Stop button: while a
  * command runs the thread counts as working, so Stop ends it too). Its services
  * keep running: they have their own stop. Answers how many were cancelled.
+ *
+ * The caller's stop ends the thread as `stopped`, a held one included (the
+ * agent's stop is recorded with or without a process), so these cancels do not
+ * end it as `completed`; they only send what was queued behind the commands.
  */
 export async function cancelThreadJobs(threadId: string, userId: string): Promise<number> {
   const running = await getServices().jobs.listRunningJobs();
   const own = running.filter(
     (job) => job.threadId === threadId && job.userId === userId && jobHoldsThread(job),
   );
-  const results = await Promise.all(own.map((job) => cancelJob(job.id, userId)));
+  const results = await Promise.all(
+    own.map((job) => cancelJob(job.id, userId, { threadStopped: true })),
+  );
   return results.filter((status) => status === 'cancelled').length;
+}
+
+/**
+ * Stop waiting for a running command without ending it: it becomes a service
+ * (the user's "Don't wait for this" when an agent started an emulator or a
+ * server as a command). The thread is no longer working because of it, and the
+ * follow-ups queued behind it are sent. Answers the job, or null when the
+ * caller has no such running job.
+ */
+export async function releaseJob(jobId: string, userId: string): Promise<Job | null> {
+  const job = await getServices().jobs.getJob(jobId);
+  if (!job || job.userId !== userId || job.status !== 'running') return null;
+  if (job.kind === 'service') return job;
+  const applied = await getServices().jobs.updateJob(jobId, { kind: 'service' });
+  if (!applied) return null;
+  const released: Job = { ...job, kind: 'service' };
+  emit(userId, 'job:updated', released);
+  log.info('Job released to a service', { namespace: NS, jobId });
+  await settleAfter(job.threadId, 'command-gone');
+  return released;
 }
 
 /**

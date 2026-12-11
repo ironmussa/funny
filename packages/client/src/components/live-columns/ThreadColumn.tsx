@@ -151,15 +151,16 @@ function useColumnFocusRequest(
 /**
  * Grid selection: the global right pane (and the share dialog) act on the
  * selected thread. Any pointer-down inside the column selects it (capture
- * phase, so inner handlers can't swallow it).
+ * phase, so inner handlers can't swallow it). `marked`: the selection is
+ * shown, which it is not for the only column of the grid.
  */
-function useColumnSelection(threadId: string) {
+function useColumnSelection(threadId: string, alone: boolean) {
   const isSelected = useUIStore((s) => s.gridSelectedThreadId === threadId);
   const setGridSelectedThreadId = useUIStore((s) => s.setGridSelectedThreadId);
   const selectThisColumn = useCallback(() => {
     setGridSelectedThreadId(threadId);
   }, [setGridSelectedThreadId, threadId]);
-  return { isSelected, selectThisColumn };
+  return { isSelected, marked: isSelected && !alone, selectThisColumn };
 }
 
 /**
@@ -231,15 +232,15 @@ function ColumnNotFound() {
 }
 
 /**
- * The border of the selected column: the right pane, the terminal and the
- * share dialog act on it. An overlay, so the header and the prompt (which
- * paint their own backgrounds) cannot cover it.
+ * The line under the header of the selected column: the right pane, the
+ * terminal and the share dialog act on it. Drawn over the header's own bottom
+ * border.
  */
-function ColumnSelectedBorder({ threadId }: { threadId: string }) {
+function ColumnSelectedBar({ threadId }: { threadId: string }) {
   return (
     <div
       aria-hidden
-      className="ring-muted-foreground/60 pointer-events-none absolute inset-0 z-40 rounded-sm ring-2 ring-inset"
+      className="bg-muted-foreground pointer-events-none absolute inset-x-0 bottom-0 z-40 h-0.5"
       data-testid={`grid-column-selected-${threadId}`}
     />
   );
@@ -253,11 +254,14 @@ function ColumnSelectedBorder({ threadId }: { threadId: string }) {
 function ColumnHeader({
   thread,
   isSelected,
+  marked,
   cellIndex,
   onRemove,
 }: {
   thread: ComponentProps<typeof ThreadStatusPin>['thread'] & { id: string };
   isSelected: boolean;
+  /** Draw the selected column's line under the header. */
+  marked: boolean;
   cellIndex: number;
   onRemove?: (cellIndex: number) => void;
 }) {
@@ -265,25 +269,28 @@ function ColumnHeader({
     onRemove?.(cellIndex);
   }, [cellIndex, onRemove]);
   return (
-    <ProjectHeader
-      hideTimeline
-      shareDialog={isSelected}
-      moreActionsReveal="col-hover-fade"
-      leading={
-        <>
-          <GripVertical className="icon-xs text-muted-foreground shrink-0" />
-          {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here. */}
-          <span className="status-glyph-dots inline-flex shrink-0">
-            <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
-          </span>
-        </>
-      }
-      trailing={
-        onRemove ? (
-          <RemoveColumnButton threadId={thread.id} onClick={removeThisColumn} />
-        ) : undefined
-      }
-    />
+    <>
+      <ProjectHeader
+        hideTimeline
+        shareDialog={isSelected}
+        moreActionsReveal="col-hover-fade"
+        leading={
+          <>
+            <GripVertical className="icon-xs text-muted-foreground shrink-0" />
+            {/* `status-glyph-dots`: like a sidebar thread row, a dot theme (Minimal) shows dots here. */}
+            <span className="status-glyph-dots inline-flex shrink-0">
+              <ThreadStatusPin thread={thread} hoverGroup="row" showStatusTooltip />
+            </span>
+          </>
+        }
+        trailing={
+          onRemove ? (
+            <RemoveColumnButton threadId={thread.id} onClick={removeThisColumn} />
+          ) : undefined
+        }
+      />
+      {marked && <ColumnSelectedBar threadId={thread.id} />}
+    </>
   );
 }
 
@@ -321,7 +328,7 @@ export const ThreadColumn = memo(function ThreadColumn({
   const columnRef = useRef<HTMLDivElement>(null);
   const dragHandleRef = useRef<HTMLDivElement>(null);
 
-  const { isSelected, selectThisColumn } = useColumnSelection(threadId);
+  const { isSelected, marked, selectThisColumn } = useColumnSelection(threadId, alone);
 
   const thread = useLiveThread(threadId);
   const loading = thread === null;
@@ -352,16 +359,16 @@ export const ThreadColumn = memo(function ThreadColumn({
         data-testid={`grid-column-${threadId}`}
         data-grid-cell
         data-selected={isSelected ? 'true' : undefined}
+        data-grid-active={marked || undefined}
         onPointerDownCapture={selectThisColumn}
         onPointerEnter={search.markHovered}
         onPointerLeave={search.markNotHovered}
       >
-        {isSelected && !alone && <ColumnSelectedBorder threadId={threadId} />}
-
-        <div ref={dragHandleRef} className="shrink-0 cursor-grab active:cursor-grabbing">
+        <div ref={dragHandleRef} className="relative shrink-0 cursor-grab active:cursor-grabbing">
           <ColumnHeader
             thread={thread}
             isSelected={isSelected}
+            marked={marked}
             cellIndex={cellIndex}
             onRemove={onRemove}
           />

@@ -143,6 +143,7 @@ export class AgentLifecycleManager {
       void this.restartWithRecoveredContext(threadId);
     });
     threadEventBus.on('agent:completed', this.forgetFinishedStart);
+    threadEventBus.on('agent:turn-ended', this.forgetFinishedStart);
     // Adopt agents preserved across an in-process hot-reload (globalThis snapshot)...
     this.adoptSurvivingProcesses();
     // ...then reap agents leaked by a FULL restart, where the snapshot was lost
@@ -815,6 +816,7 @@ export class AgentLifecycleManager {
   async stopAllAgents(): Promise<void> {
     this.eventRouter.destroy();
     threadEventBus.off('agent:completed', this.forgetFinishedStart);
+    threadEventBus.off('agent:turn-ended', this.forgetFinishedStart);
     await this.orchestrator.stopAll();
   }
 

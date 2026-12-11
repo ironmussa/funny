@@ -97,7 +97,12 @@ export interface RunRoleOptions<Schema extends z.ZodType, T> {
   settle(value: z.output<Schema>, threadId: string): Promise<T>;
 }
 
-const TERMINAL = new Set(['completed', 'failed', 'stopped', 'interrupted']);
+/**
+ * The statuses that end a role thread's turn. A runner interruption is not one
+ * (the runner resumes the thread): a polled role reads it as still running, and
+ * its caller's own time limit bounds it.
+ */
+const TERMINAL = new Set(['completed', 'failed', 'stopped']);
 
 /** Threads whose agent the runner is asking to emit its result again: those turns are its own. */
 const askingAgain = new Set<string>();

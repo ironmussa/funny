@@ -44,7 +44,12 @@ import type { Result } from 'neverthrow';
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
 import { prNumberOf } from '../github/index.js';
-import { READ_ONLY_SHELL_RULE, type RoleRead, type RoleRunner } from '../role-runner/index.js';
+import {
+  READ_ONLY_SHELL_RULE,
+  type RoleAgent,
+  type RoleRead,
+  type RoleRunner,
+} from '../role-runner/index.js';
 import type { FactoryIncidentRecord, FactoryIncidentsRepository } from './factory-incidents.js';
 
 /** A red base branch is the factory's to explain for this long after one of its merges. */
@@ -104,6 +109,11 @@ export interface SentinelDeps {
   cleared?: Set<string>;
   /** The sentinel's threads, started as this factory's enabler (`role-runner`). */
   roles: RoleRunner;
+  /**
+   * The sentinel's agent (openspec factory-stage-agents): the factory's choice
+   * for `sentinel`, else the project's; the error says why it must not start.
+   */
+  agent(): Promise<Result<RoleAgent, string>>;
   /** Open a pull request that reverts a merged one. */
   revert(
     prNumber: number,
@@ -324,10 +334,14 @@ export function createFactorySentinel(deps: SentinelDeps, factory: SentinelFacto
 
   /** Start the sentinel's thread for an incident this factory opened. */
   async function investigate(incident: FactoryIncidentRecord, ci: CiState): Promise<void> {
+    const agent = await deps.agent();
+    // No thread on a provider that would refuse it, and no other provider: a person decides.
+    if (agent.isErr()) return escalate(incident, `The sentinel could not start: ${agent.error}`);
     const launched = await deps.roles.start({
       subject: { role: 'sentinel', baseBranch: incident.baseBranch, redSha: incident.redSha },
       scope: { projectId: factory.projectId, mode: deps.mode },
       base: { baseBranch: incident.baseBranch, baseFromRemote: deps.mode === 'worktree' },
+      agent: agent.value,
       prompt: sentinelPrompt({
         repo: incident.repo,
         baseBranch: incident.baseBranch,

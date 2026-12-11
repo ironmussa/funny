@@ -133,3 +133,20 @@ test('completed scratch threads send without connected browsers; other users and
     body: 'Agent finished',
   });
 });
+
+test('a turn that ended while a command holds the thread is not announced', async () => {
+  const send = spyOn(webpush, 'sendNotification').mockResolvedValue({
+    statusCode: 201,
+    body: '',
+    headers: {},
+  });
+  seedThread(db, { id: 'scratch-held', projectId: null, isScratch: 1, userId: 'alice' });
+  await saveSubscription('alice', input);
+  // What the runner sends for a held turn (openspec `thread-running-while-command-holds`).
+  await pushAgentResult('alice', {
+    type: 'agent:result',
+    threadId: 'scratch-held',
+    data: { status: 'running', held: true },
+  });
+  expect(send).not.toHaveBeenCalled();
+});

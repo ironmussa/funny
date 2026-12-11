@@ -30,7 +30,12 @@ import type { FactoryContract } from '@funny/shared/contracts/factory';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
-import { READ_ONLY_SHELL_RULE, type RoleRead, type RoleRunner } from '../role-runner/index.js';
+import {
+  READ_ONLY_SHELL_RULE,
+  type RoleAgent,
+  type RoleRead,
+  type RoleRunner,
+} from '../role-runner/index.js';
 import {
   type FactoryRunView,
   type NewPrComment,
@@ -72,13 +77,38 @@ const prCommentTriageResultSchema = z.object({
           decision: z.enum(DECISIONS),
           reply: z.string().max(4000).optional(),
           change: z.string().max(4000).optional(),
+          /**
+           * On a lane's finish pull request: the issue of the run the change
+           * comes from, when the comment names one (openspec factory-delivery).
+           */
+          issue: z.number().int().positive().optional(),
+          /** On a lane's finish pull request: a short title for the follow-up issue. */
+          title: z.string().max(200).optional(),
+          /**
+           * On a lane's finish pull request: the independent fixes one comment
+           * asks for, each its own follow-up issue (instead of `change`).
+           */
+          parts: z
+            .array(
+              z.object({
+                title: z.string().max(200).optional(),
+                change: z.string().min(1).max(4000),
+                issue: z.number().int().positive().optional(),
+              }),
+            )
+            .max(10)
+            .optional(),
         })
         .refine((item) => item.decision === 'no_action' || !!item.reply?.trim(), {
           message: 'every decision but no_action needs a reply',
         })
-        .refine((item) => item.decision !== 'change' || !!item.change?.trim(), {
-          message: 'a change decision needs the change',
-        }),
+        .refine(
+          (item) =>
+            item.decision !== 'change' || !!item.change?.trim() || (item.parts?.length ?? 0) > 0,
+          {
+            message: 'a change decision needs the change',
+          },
+        ),
     )
     .max(MAX_TRIAGE_BATCH),
 });
@@ -140,6 +170,11 @@ export interface PrCommentDeps {
   reopen(run: FactoryRunView): Promise<boolean>;
   /** Resolves what the push sent (unused here). */
   notify(userId: string, notice: PrCommentNotice): Promise<number | void>;
+  /**
+   * The comment triage's agent (openspec factory-stage-agents): the factory's
+   * choice for `comments`, else the project's; the error says why it must not start.
+   */
+  agent(): Promise<Result<RoleAgent, string>>;
   /** Where the triage's worktree starts, or why it is unknown. */
   worktreeBase(): Promise<{ baseBranch?: string; baseFromRemote?: boolean } | { error: string }>;
   mode: 'local' | 'worktree' | 'sandbox';

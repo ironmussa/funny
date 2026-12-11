@@ -20,7 +20,8 @@ import {
   FACTORY_RUN_MARK_DONE_STATES,
   type FactoryRiskWaiver,
 } from '@funny/shared/contracts/factory';
-import { and, eq, inArray } from 'drizzle-orm';
+import { RUNNER_INTERRUPTED_WAIT } from '@funny/shared/contracts/factory-run-vocabulary';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
@@ -30,6 +31,7 @@ import {
   changesFor,
   newRunRow,
   NO_ISSUE,
+  IN_FLIGHT_STATES,
   STAGE_TRANSITIONS,
   storage,
   toView,
@@ -185,6 +187,30 @@ export function createFactoryRunsRepository(
       return writeAlongFlow(runId, to, changes).andThen((moved) =>
         moved ? afterStateWrite(runId, input, true) : refusedFlowWrite(runId, to),
       );
+    },
+
+    /**
+     * Say (or stop saying) that a run in flight waits for its runner to resume
+     * its step's thread (`runner-interrupted`). Its state and step do not
+     * change. A compare-and-set: said only on a run in flight with no other
+     * reason, cleared only while it is this reason. Resolves whether it wrote.
+     */
+    noteRunnerWait(runId: string, waiting: boolean): ResultAsync<boolean, FactoryRunsError> {
+      const where = waiting
+        ? and(
+            eq(factoryRuns.id, runId),
+            inArray(factoryRuns.state, [...IN_FLIGHT_STATES]),
+            isNull(factoryRuns.failureReason),
+          )
+        : and(eq(factoryRuns.id, runId), eq(factoryRuns.failureReason, RUNNER_INTERRUPTED_WAIT));
+      return ResultAsync.fromPromise(
+        db
+          .update(factoryRuns)
+          .set({ failureReason: waiting ? RUNNER_INTERRUPTED_WAIT : null })
+          .where(where)
+          .returning({ id: factoryRuns.id }),
+        storage,
+      ).map((rows) => rows.length > 0);
     },
 
     ...parkedOperations(),

@@ -24,6 +24,7 @@ export {
   createFactoryGithub,
 } from './factory-github.js';
 export { type FactoryIssueText, issueInputs, issueInstruction } from './factory-issue-text.js';
+export { type ReviewOfState, reviewStateOf } from './factory-review-state.js';
 export {
   type FactoryCloseOutcome,
   type FactoryProofCheck,

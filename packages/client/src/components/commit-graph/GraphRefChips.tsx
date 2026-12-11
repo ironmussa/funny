@@ -696,7 +696,8 @@ export function GraphRefChips({
 
   return (
     <div
-      className="inline-flex max-w-full min-w-0 shrink-0 flex-col items-start gap-[var(--graph-ref-chips-gap)]"
+      // Full width, each line stretched: a line's trailing ⋮ menu can sit at its right end.
+      className="flex w-full max-w-full min-w-0 shrink-0 flex-col items-stretch gap-[var(--graph-ref-chips-gap)]"
       style={{ '--graph-ref-chips-gap': `${GRAPH_REF_CHIP_GAP_PX}px` }}
       data-testid="graph-ref-chips"
     >
@@ -713,7 +714,8 @@ export function GraphRefChips({
         return (
           <div
             key={`${gitRef.kind}:${gitRef.name}`}
-            className="relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
+            // group/ref-line: its branch ⋮ menu shows on hover of this line only.
+            className="group/ref-line relative flex h-[var(--graph-ref-chip-height)] max-w-full min-w-0 items-center gap-1 [&_[data-slot=badge]]:h-[var(--graph-ref-chip-height)]"
             style={{ '--graph-ref-chip-height': `${GRAPH_REF_CHIP_HEIGHT_PX}px` }}
           >
             {/* The marker hangs in the gap LEFT of the chip (absolute), so

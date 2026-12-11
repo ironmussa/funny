@@ -9,7 +9,10 @@
 
 import { log } from '../../lib/logger.js';
 import { threadEventBus } from '../thread-event-bus.js';
-import { agentCompletedGitStatusHandler } from './agent-completed-git-status-handler.js';
+import {
+  agentCompletedGitStatusHandler,
+  agentTurnEndedGitStatusHandler,
+} from './agent-completed-git-status-handler.js';
 import {
   agentCompletedQueueHandler,
   jobsSettledQueueHandler,
@@ -73,6 +76,7 @@ const allHandlers: EventHandler<any>[] = [
   gitStashPopPersistenceHandler,
   gitResetSoftPersistenceHandler,
   agentCompletedGitStatusHandler,
+  agentTurnEndedGitStatusHandler,
   agentCompletedQueueHandler,
   jobsSettledQueueHandler,
   stageTransitionOnAgentStartHandler,

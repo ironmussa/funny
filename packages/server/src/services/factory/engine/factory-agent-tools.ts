@@ -134,6 +134,8 @@ export interface AgentRunSummary {
   reasonKind: FactoryRunReasonKind | null;
   /** The controls the run offers now, the ones an agent has (`funny_factory_control`). */
   controls: AgentRunControl[];
+  /** Whether it waits on its open pull request to be merged or its comments acted on. */
+  delivery: boolean;
   /** Why a member put it on hold, while it is `on_hold`; one line. */
   holdReason: string | null;
   risk: { level: string; headSha: string; reasons: string[]; changedLines: number | null } | null;
@@ -347,6 +349,7 @@ function summarize(
     failureReason: oneLine(run.failureReason),
     reasonKind: offers.reason?.kind ?? null,
     controls: agentControlsOf(offers.controls),
+    delivery: offers.delivery,
     holdReason: run.state === 'on_hold' ? oneLine(run.hold?.reason ?? null) : null,
     risk: riskSummary(run.risk),
     approvedSha: run.mergeApproval?.sha ?? null,

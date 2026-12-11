@@ -15,6 +15,7 @@ import {
   FACTORY_RUN_STATE_LIST,
   FACTORY_RUN_WAITING_STATES,
   HIGH_RISK_HOLD,
+  isFactoryRunInDelivery,
   offeredFactoryRunControls,
   type FactoryRunControl,
   type FactoryRunOfferContext,
@@ -95,6 +96,7 @@ describe('the reason codec', () => {
       'no-verdict': 'review gave no verdict',
       'pr-closed': 'Its pull request was closed without a merge.',
       'pr-comments': 'pull request comments',
+      'runner-interrupted': 'waiting for the runner',
     });
   });
 
@@ -195,5 +197,49 @@ describe('the controls a run offers', () => {
     expect(
       offered({ state: 'waiting_human', prUrl: 'https://github.com/o/r/pull/7' }, replaced),
     ).not.toContain('close-replaced-pr');
+  });
+});
+
+describe('isFactoryRunInDelivery', () => {
+  const pr = 'https://github.com/o/r/pull/7';
+  const parked = (failureReason: string | null, prUrl: string | null = pr) =>
+    isFactoryRunInDelivery({ state: 'waiting_human', failureReason, prUrl });
+
+  test('a parked run ready with an open pull request is in delivery', () => {
+    expect(parked(null)).toBe(true);
+  });
+
+  test('a run waiting on its pull request comments is in delivery', () => {
+    expect(parked(FACTORY_RUN_REASON_TEXT['pr-comments'])).toBe(true);
+  });
+
+  test('a high-risk approval asks a decision in funny', () => {
+    expect(parked(HIGH_RISK_HOLD)).toBe(false);
+  });
+
+  test('a failed proof on the new head is not delivery', () => {
+    expect(parked('Regression proof failed on the new head abc123: no regression test')).toBe(
+      false,
+    );
+  });
+
+  test('a failure at a step is not delivery', () => {
+    expect(parked('step implement failed')).toBe(false);
+  });
+
+  test('a run without a pull request is not in delivery', () => {
+    expect(parked(null, null)).toBe(false);
+  });
+
+  test('a pull request last seen merged or closed is not in delivery', () => {
+    const run = { state: 'waiting_human' as const, failureReason: null, prUrl: pr };
+    expect(isFactoryRunInDelivery({ ...run, prState: 'closed' })).toBe(false);
+    expect(isFactoryRunInDelivery({ ...run, prState: 'open' })).toBe(true);
+  });
+
+  test('only a parked run is in delivery', () => {
+    for (const state of FACTORY_RUN_STATE_LIST.filter((one) => one !== 'waiting_human')) {
+      expect(isFactoryRunInDelivery({ state, failureReason: null, prUrl: pr })).toBe(false);
+    }
   });
 });

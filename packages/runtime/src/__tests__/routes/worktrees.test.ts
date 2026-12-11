@@ -14,7 +14,9 @@ const {
   mockCheckWorktreePathInProject,
   mockInvalidateSearch,
   mockWorktreeUnsavedWork,
+  mockBranchRemovalFacts,
 } = (() => ({
+  mockBranchRemovalFacts: vi.fn(),
   mockWorktreeUnsavedWork: vi.fn(),
   mockListWorktrees: vi.fn(),
   mockCreateWorktree: vi.fn(),
@@ -34,6 +36,7 @@ mock.module('@funny/core/git', () => ({
   previewWorktree: vi.fn(),
   removeBranch: vi.fn().mockReturnValue(okAsync(undefined)),
   worktreeUnsavedWork: mockWorktreeUnsavedWork,
+  branchRemovalFacts: mockBranchRemovalFacts,
 }));
 
 const { mockRequireProject } = (() => ({
@@ -50,13 +53,15 @@ mock.module('../../services/project-search-registry.js', () => ({
 
 // Removal goes through the workspace module (track-funny-actions, design D3);
 // its own steps are covered by workspace-cleanup.test.ts.
-const { mockCleanupWorkspace, mockPruneOrphans } = (() => ({
+const { mockCleanupWorkspace, mockPruneOrphans, mockDeleteBranch } = (() => ({
   mockCleanupWorkspace: vi.fn(),
   mockPruneOrphans: vi.fn(),
+  mockDeleteBranch: vi.fn(),
 }))();
 
 mock.module('../../services/workspace-cleanup.js', () => ({
   cleanupWorkspace: mockCleanupWorkspace,
+  deleteBranch: mockDeleteBranch,
   pruneOrphans: mockPruneOrphans,
 }));
 
@@ -77,6 +82,8 @@ describe('Worktree Routes', () => {
     mockRequireProject.mockReset();
     mockCleanupWorkspace.mockReset();
     mockPruneOrphans.mockReset();
+    mockDeleteBranch.mockReset();
+    mockBranchRemovalFacts.mockReset();
     mockCleanupWorkspace.mockReturnValue(okAsync({ effects: [] }));
     mockPruneOrphans.mockReturnValue(okAsync(0));
 
@@ -331,5 +338,62 @@ describe('Worktree Routes', () => {
     );
     expect(res.status).toBe(200);
     expect(mockGetStatusSummary).toHaveBeenCalled();
+  });
+
+  test('GET /worktrees/branch answers what deleting the branch would do', async () => {
+    const facts = {
+      branch: 'feature',
+      exists: true,
+      defaultBranch: 'main',
+      unmergedCommits: 2,
+      checkedOutAt: null,
+      hasRemote: true,
+    };
+    mockBranchRemovalFacts.mockReturnValue(okAsync(facts));
+    const res = await app.request('/worktrees/branch?projectId=p1&branch=feature');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(facts);
+    expect(mockBranchRemovalFacts).toHaveBeenCalledWith('/tmp/project', 'feature');
+  });
+
+  test('GET /worktrees/branch refuses a branch git would read as an option', async () => {
+    const res = await app.request('/worktrees/branch?projectId=p1&branch=--all');
+    expect(res.status).toBe(400);
+    expect(mockBranchRemovalFacts).not.toHaveBeenCalled();
+  });
+
+  test('POST /worktrees/delete-branch deletes through the workspace module', async () => {
+    mockDeleteBranch.mockReturnValue(okAsync({ effects: [] }));
+    const res = await app.request('/worktrees/delete-branch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectId: 'p1',
+        branch: 'feature',
+        where: 'local',
+        confirmedUnmergedCommits: 2,
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(mockDeleteBranch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        projectPath: '/tmp/project',
+        branch: 'feature',
+        where: 'local',
+        confirmedUnmergedCommits: 2,
+      }),
+    );
+  });
+
+  test('POST /worktrees/delete-branch answers a refused deletion with its status', async () => {
+    mockDeleteBranch.mockReturnValue(
+      errAsync({ type: 'CONFLICT', message: 'feature has 2 commit(s) not in main' }),
+    );
+    const res = await app.request('/worktrees/delete-branch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId: 'p1', branch: 'feature', where: 'local' }),
+    });
+    expect(res.status).toBe(409);
   });
 });

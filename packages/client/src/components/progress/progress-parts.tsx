@@ -18,6 +18,14 @@ export const TONE = {
   skipped: 'text-status-warning',
 } as const;
 
+/** The color of a progress bar for its run: running blue, passed green, failed red. */
+export const BAR_TONE = {
+  queued: 'info',
+  running: 'info',
+  passed: 'success',
+  failed: 'error',
+} as const satisfies Record<ProgressStatus, 'info' | 'success' | 'error'>;
+
 const STATUS_ICON: Record<ProgressStatus, typeof CircleIcon> = {
   queued: CircleIcon,
   running: Loader2,

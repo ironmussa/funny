@@ -22,13 +22,11 @@ import {
   ArrowRight,
   CircleDashed,
   GitMerge,
-  MessageSquare,
   RefreshCw,
 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
@@ -39,13 +37,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { syncFactoryLane } from '@/data/factory/actions';
 import { useFactoryQueueLanes } from '@/data/factory/hooks';
 import { useProjects } from '@/data/projects/hooks';
-import { useLeftViewPath } from '@/hooks/use-left-view';
 import { useProjectScope } from '@/hooks/use-project-scope';
-import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { timeAgo } from '@/lib/thread-utils';
-import { getThreadRoute } from '@/lib/thread-variant';
 import { toastError } from '@/lib/toast-error';
-import { buildPath } from '@/lib/url';
 import { cn } from '@/lib/utils';
 
 import {
@@ -59,123 +53,12 @@ import {
 import { LaneBranchChip } from './LaneBranchCard';
 import { LaneBranchesEditor } from './LaneBranchesEditor';
 import { LaneFinishCommentsNote, LanePrBadge, laneSyncIsOffered } from './LanePrBadge';
-
-const laneKey = (lane: FactoryQueueLane) => `${lane.projectId}:${lane.name}`;
-
-/** An icon-only lane action; its name and any detail are in the tooltip. */
-function LaneActionButton({
-  label,
-  detail,
-  icon,
-  busy,
-  onClick,
-  testId,
-}: {
-  label: string;
-  detail?: string;
-  icon: ReactNode;
-  busy: boolean;
-  onClick: () => void;
-  testId: string;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="outline"
-          size="icon-xs"
-          disabled={busy}
-          onClick={onClick}
-          aria-label={detail ? `${label}. ${detail}` : label}
-          data-testid={testId}
-        >
-          {icon}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="top">
-        {label}
-        {detail && <span className="text-muted-foreground block">{detail}</span>}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** Open an agent's thread of the lane beside the factory. */
-function LaneThreadButton({
-  lane,
-  threadId,
-  label,
-  attempts,
-  testId,
-}: {
-  lane: FactoryQueueLane;
-  threadId: string;
-  label: string;
-  attempts: number;
-  testId: string;
-}) {
-  const { t } = useTranslation();
-  const navigate = useStableNavigate();
-  const besideQueue = useLeftViewPath();
-  const attempt =
-    attempts > 1
-      ? t('factoryView.laneSyncAttempt', 'Attempt {{count}}', { count: attempts })
-      : undefined;
-  return (
-    <LaneActionButton
-      label={label}
-      detail={attempt}
-      icon={<MessageSquare className="icon-xs" />}
-      busy={false}
-      onClick={() =>
-        navigate(
-          besideQueue(
-            buildPath(
-              getThreadRoute({ id: threadId, projectId: lane.projectId, isScratch: false }),
-            ),
-          ),
-        )
-      }
-      testId={testId}
-    />
-  );
-}
-
-/**
- * The thread of the agent syncing the lane (resolving its conflicts), opened
- * beside the factory: where a person goes when the sync needs one.
- */
-function LaneSyncThreadLink({ lane }: { lane: FactoryQueueLane }) {
-  const { t } = useTranslation();
-  if (!lane.syncThreadId || lane.syncState === 'idle') return null;
-  return (
-    <LaneThreadButton
-      lane={lane}
-      threadId={lane.syncThreadId}
-      label={t('factoryView.laneSyncThread', 'Open the sync thread')}
-      attempts={lane.syncAttempts}
-      testId={`factory-view-lane-sync-thread-${laneKey(lane)}`}
-    />
-  );
-}
-
-/**
- * The thread of the agent building the lane's final pull request (settling
- * the commits that conflict with the finish branch).
- */
-function LaneFinishThreadLink({ lane }: { lane: FactoryQueueLane }) {
-  const { t } = useTranslation();
-  if (!lane.finishThreadId || lane.finishState === 'idle') return null;
-  return (
-    <LaneThreadButton
-      lane={lane}
-      threadId={lane.finishThreadId}
-      label={t('factoryView.laneFinishThread', 'Open the thread building the final PR')}
-      attempts={0}
-      testId={`factory-view-lane-finish-thread-${laneKey(lane)}`}
-    />
-  );
-}
+import {
+  LaneActionButton,
+  LaneFinishThreadLink,
+  LaneSyncThreadLink,
+  laneKey,
+} from './LaneThreadLinks';
 
 /**
  * When the lane was last found to contain its base's head: a sync that merged,

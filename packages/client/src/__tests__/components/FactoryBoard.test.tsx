@@ -1682,6 +1682,23 @@ describe('FactoryBoard Delivery', () => {
 
   beforeEach(() => mocks.finishLane.mockClear());
 
+  test('a lane building its final PR links to the thread building it', () => {
+    mocks.navigate.mockClear();
+    renderWithLanes(merged, [
+      posthog({ delivery: 'building', finishState: 'resolving', finishThreadId: 'fin-1' }),
+    ]);
+    const card = screen.getByTestId('factory-lane-delivery-posthog');
+    fireEvent.click(within(card).getByTestId('factory-lane-delivery-posthog-finish-thread'));
+    expect(mocks.navigate).toHaveBeenCalledWith(expect.stringContaining('/threads/fin-1'));
+  });
+
+  test('a lane with no agent at work shows no thread link', () => {
+    renderWithLanes(merged, [posthog()]);
+    const card = screen.getByTestId('factory-lane-delivery-posthog');
+    expect(within(card).queryByTestId('factory-lane-delivery-posthog-finish-thread')).toBeNull();
+    expect(within(card).queryByTestId('factory-lane-delivery-posthog-sync-thread')).toBeNull();
+  });
+
   test('the #2183 case: one lane card with 11 merged runs, none in Done, counted once', () => {
     const ready = queueRun('ready', 'waiting_human', { prUrl: 'u', delivery: true });
     renderWithLanes([...merged, ready], [posthog()]);

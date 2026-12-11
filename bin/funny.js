@@ -4,6 +4,13 @@ import { homedir } from 'os';
 import { resolve, join } from 'path';
 import { parseArgs } from 'util';
 
+// ── Standalone executable hooks ───────────────────────────
+// A standalone `funny` executable (`bun build --compile`, see
+// scripts/standalone/entry.ts) has no files on disk to import: its entry hands
+// over loaders for the embedded server, runtime and extensions lib, and the
+// command that starts the embedded runtime as a child process.
+const standalone = globalThis.funnyStandaloneHooks ?? null;
+
 // ── Persistent config in ~/.funny/.env ────────────────────
 
 const FUNNY_DIR = join(homedir(), '.funny');
@@ -280,12 +287,20 @@ const runtimeEntry = resolve(import.meta.dir, '../packages/runtime/dist/index.js
 const runtimeSrc = resolve(import.meta.dir, '../packages/runtime/src/index.ts');
 
 function resolveServerEntry() {
+  if (standalone) return { load: standalone.loadServer, label: 'embedded server' };
   if (existsSync(serverEntry)) return { path: serverEntry, label: 'built server' };
   if (existsSync(serverSrc)) return { path: serverSrc, label: 'server source' };
   return null;
 }
 
 function resolveRuntimeEntry() {
+  if (standalone) {
+    return {
+      load: standalone.loadRuntime,
+      label: 'embedded runtime',
+      command: standalone.runtimeCommand(),
+    };
+  }
   if (existsSync(runtimeEntry)) return { path: runtimeEntry, label: 'built runtime' };
   if (existsSync(runtimeSrc)) return { path: runtimeSrc, label: 'runtime source' };
   return null;
@@ -299,7 +314,22 @@ async function startRuntimeInThisProcess() {
     process.exit(1);
   }
   console.log(`[funny] Starting from ${entry.label}...`);
-  await import(entry.path);
+  await loadEntry(entry);
+}
+
+/** The runner child's command: the standalone executable itself, or Bun on the entry file. */
+function runtimeCommandLine(entry) {
+  return entry.command ? entry.command.cmd : [process.execPath, entry.path];
+}
+
+/** Extra environment the runner child needs (the standalone role switch). */
+function runtimeCommandEnv(entry) {
+  return entry.command ? entry.command.env : {};
+}
+
+/** Imports a resolved entry: the embedded module, or the file on disk. */
+function loadEntry(entry) {
+  return entry.load ? entry.load() : import(entry.path);
 }
 
 function ensureLoopbackRunnerOptIn() {
@@ -317,6 +347,7 @@ function startLocalRuntime(serverUrl) {
   const loopbackRunnerUsername = ensureLoopbackRunnerOptIn();
   const env = {
     ...process.env,
+    ...runtimeCommandEnv(entry),
     TEAM_SERVER_URL: serverUrl,
     RUNNER_AUTH_SECRET: process.env.RUNNER_AUTH_SECRET,
     WS_TUNNEL_ONLY: process.env.WS_TUNNEL_ONLY || 'true',
@@ -325,7 +356,7 @@ function startLocalRuntime(serverUrl) {
 
   console.log(`[funny] Starting local runner from ${entry.label} -> ${serverUrl}`);
   const child = Bun.spawn({
-    cmd: [process.execPath, entry.path],
+    cmd: runtimeCommandLine(entry),
     env,
     stdout: 'inherit',
     stderr: 'inherit',
@@ -404,22 +435,28 @@ if (isTeamMode) {
   const localServerUrl = `http://127.0.0.1:${values.port}`;
   ensureLoopbackRunnerOptIn();
   console.log(`[funny] Starting from ${entry.label}...`);
-  await import(entry.path);
+  await loadEntry(entry);
   openBrowser(resolveBrowserUrl());
   startLocalRuntime(localServerUrl);
 }
 
 // ── `funny ext` implementation ────────────────────────────
+
+/** The server's extensions lib: embedded, built dist, else source. */
+function loadExtensionsLib() {
+  if (standalone) return standalone.loadExtensionsLib();
+  const libDist = resolve(import.meta.dir, '../packages/server/dist/lib/extensions.js');
+  const libSrc = resolve(import.meta.dir, '../packages/server/src/lib/extensions.ts');
+  return import(existsSync(libDist) ? libDist : libSrc);
+}
+
 // Reuses the server's extensions lib (built dist, else source) so the on-disk
 // layout + validation stay identical to the running server. Returns an exit code.
 async function runExtCommand(args) {
   const sub = args[0];
-  const libDist = resolve(import.meta.dir, '../packages/server/dist/lib/extensions.js');
-  const libSrc = resolve(import.meta.dir, '../packages/server/src/lib/extensions.ts');
-  const libPath = existsSync(libDist) ? libDist : libSrc;
   let lib;
   try {
-    lib = await import(libPath);
+    lib = await loadExtensionsLib();
   } catch (err) {
     console.error('[funny] Could not load the extensions module:', err.message);
     return 1;

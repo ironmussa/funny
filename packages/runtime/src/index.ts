@@ -25,6 +25,7 @@ if (process.platform === 'win32') {
 import { existsSync } from 'fs';
 import { join, resolve } from 'path';
 
+import { standaloneAssetPath } from '@funny/shared/lib/standalone-assets';
 import { Hono } from 'hono';
 import { serveStatic } from 'hono/bun';
 
@@ -72,8 +73,12 @@ const host = process.env.RUNNER_HOST || (wsTunnelOnly ? '127.0.0.1' : '0.0.0.0')
 const clientPort = Number(process.env.CLIENT_PORT) || 5173;
 const corsOrigin = process.env.CORS_ORIGIN;
 
-// Resolve client dist directory (works both in dev and when installed via npm)
-const clientDistDir = resolve(import.meta.dir, '..', '..', 'client', 'dist');
+// Resolve client dist directory (works in dev, when installed via npm, and
+// beside a standalone executable)
+const clientDistDir = standaloneAssetPath(
+  resolve(import.meta.dir, '..', '..', 'client', 'dist'),
+  'client',
+);
 
 // Build the Hono app with all routes and middleware.
 const app = new Hono<HonoEnv>();

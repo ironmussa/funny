@@ -100,6 +100,7 @@ describe('parseActivityInput for the new kinds', () => {
     'workspace.cleanup': { reason: 'thread-archived', branch: 'b', deleteBranch: true },
     'workspace.prune': {},
     'checkout.switch': { fromBranch: 'a', toBranch: 'b', stashed: false, reason: 'merged' },
+    'branch.delete': { branch: 'feature', where: 'local', unmergedCommits: 2 },
     'sandbox.provision': { connectionId: 'conn-1' },
     'sandbox.stop': { reason: 'idle' },
     'sandbox.wake': {},

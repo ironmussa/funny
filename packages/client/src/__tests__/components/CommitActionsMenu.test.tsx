@@ -253,4 +253,84 @@ describe('CommitActionsMenu', () => {
     await openMenu();
     expect(screen.queryByTestId('graph-commit-menu-pull-main')).not.toBeInTheDocument();
   });
+
+  test('offers removing worktrees and deleting branches, and confirms before acting', async () => {
+    renderWithProviders(
+      <CommitActionsMenu
+        hash="1111111111111111111111111111111111111111"
+        shortHash="1111111"
+        githubUrl={null}
+        projectModeId="project-1"
+        cleanupTargets={{
+          projectId: 'project-1',
+          worktrees: [],
+          removeWorktree: [{ branch: 'wt', worktreePath: '/wt/wt' }],
+          archiveThread: [
+            {
+              branch: 'th',
+              worktreePath: '/wt/th',
+              thread: { id: 't1', title: 'Fix', active: false },
+            },
+          ],
+          deleteLocal: ['feat'],
+          deleteRemote: ['feat'],
+        }}
+        onAfterAction={vi.fn()}
+      />,
+    );
+    await openMenu();
+    expect(screen.getByTestId('graph-commit-menu-remove-worktree-wt')).toBeInTheDocument();
+    expect(screen.getByTestId('graph-commit-menu-archive-thread-th')).toBeInTheDocument();
+    expect(screen.getByTestId('graph-commit-menu-delete-branch-feat')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('graph-commit-menu-delete-remote-branch-feat'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByTestId('confirm-dialog-confirm')).toBeInTheDocument();
+  });
+
+  test('has no clean-up items without targets', async () => {
+    renderWithProviders(
+      <CommitActionsMenu
+        hash="1111111111111111111111111111111111111111"
+        shortHash="1111111"
+        githubUrl={null}
+        projectModeId="project-1"
+        onAfterAction={vi.fn()}
+      />,
+    );
+    await openMenu();
+    expect(screen.queryByTestId('graph-commit-menu-delete-branch-feat')).not.toBeInTheDocument();
+  });
+
+  test('copies a branch name and a worktree path', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderWithProviders(
+      <CommitActionsMenu
+        hash="1111111111111111111111111111111111111111"
+        shortHash="1111111"
+        githubUrl={null}
+        projectModeId="project-1"
+        threadBranches={['feat/x']}
+        cleanupTargets={{
+          projectId: 'project-1',
+          worktrees: [{ branch: 'feat/x', worktreePath: '/wt/feat-x' }],
+          removeWorktree: [],
+          archiveThread: [],
+          deleteLocal: [],
+          deleteRemote: [],
+        }}
+        onAfterAction={vi.fn()}
+      />,
+    );
+    await openMenu();
+    fireEvent.click(screen.getByTestId('graph-commit-menu-copy-branch-feat/x'));
+    expect(writeText).toHaveBeenLastCalledWith('feat/x');
+
+    await openMenu();
+    fireEvent.click(screen.getByTestId('graph-commit-menu-copy-worktree-path-feat/x'));
+    expect(writeText).toHaveBeenLastCalledWith('/wt/feat-x');
+  });
 });

@@ -53,6 +53,18 @@ export function useProjectCurrentBranch(projectId: string | null | undefined): s
   return projectId ? (data?.currentBranch ?? undefined) : undefined;
 }
 
+/** The project's default branch from the shared listing, fetched while `enabled`. */
+export function useProjectDefaultBranch(
+  projectId: string | null | undefined,
+  enabled: boolean,
+): string | null {
+  const { data } = useDataQuery({
+    ...projectBranchesQuery(projectId ?? ''),
+    enabled: enabled && !!projectId,
+  });
+  return projectId ? (data?.defaultBranch ?? null) : null;
+}
+
 const NO_BRANCHES: string[] = [];
 
 /**

@@ -30,6 +30,7 @@ import { HoverTimeMenu } from '@/components/ui/hover-time-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { BranchUncommittedStatsDTO, GitRebaseReflogEventDTO } from '@/lib/api/git';
 import { useCachedAvatar } from '@/lib/avatar-cache';
+import { type BranchCleanupContext, branchCleanupTargets } from '@/lib/branch-cleanup';
 import { graphRefLeaderLineXRange } from '@/lib/commit-graph-layout';
 import type { GraphRow } from '@/lib/git-graph-lanes';
 import { githubCommitUrlForRemoteCommit } from '@/lib/github-url';
@@ -71,6 +72,10 @@ export interface GraphCommitRowProps {
   branchUncommittedStats?: ReadonlyMap<string, BranchUncommittedStatsDTO>;
   /** Branches checked out in a linked worktree: their chip shows a worktree icon. */
   worktreeBranches?: ReadonlySet<string>;
+  /** What the ⋮ menu needs to offer removing worktrees and deleting branches. */
+  branchCleanupContext?: BranchCleanupContext | null;
+  /** Reloads the graph and its checkouts after a worktree or branch is removed. */
+  onAfterBranchCleanup?: () => void;
   branchActionInProgress: string | null;
   onPushBranch: (branch: string) => void;
   onPullCurrentBranch: (branch: string) => void;
@@ -163,6 +168,7 @@ function useCommitRowRefs(
   entry: GraphEntry,
   threadBranch: string | null,
   branchSummaryByName: ReadonlyMap<string, GraphBranchSummary>,
+  branchCleanupContext: BranchCleanupContext | null = null,
 ) {
   const foldedRefs = useMemo(
     // The open thread's branch goes first so its arrow runs straight along the
@@ -200,7 +206,12 @@ function useCommitRowRefs(
   );
   const threadBranches = useMemo(() => threadBaseBranchesAt(foldedRefs), [foldedRefs]);
   const isStashTip = useMemo(() => foldedRefs.some((ref) => isStashRef(ref.name)), [foldedRefs]);
+  const cleanupTargets = useMemo(
+    () => branchCleanupTargets(foldedRefs, branchSummaryByName, branchCleanupContext),
+    [foldedRefs, branchSummaryByName, branchCleanupContext],
+  );
   return {
+    cleanupTargets,
     foldedRefs,
     prOwner,
     syncActions,
@@ -292,6 +303,8 @@ export function GraphCommitRow({
     branchSummaryByName,
     branchUncommittedStats,
     worktreeBranches,
+    branchCleanupContext,
+    onAfterBranchCleanup,
     branchActionInProgress,
     onPushBranch,
     onPullCurrentBranch,
@@ -337,7 +350,7 @@ export function GraphCommitRow({
   // remote-tracking branch shows `Cloud`, a tag shows `Tag`. Whether a branch is
   // pushed is the row's sync widget (its ahead / behind arrows), not the icon.
   const lanePastel = graphLanePastel(graphRow?.nodeColor ?? 0);
-  const rowRefs = useCommitRowRefs(entry, threadBranch, branchSummaryByName);
+  const rowRefs = useCommitRowRefs(entry, threadBranch, branchSummaryByName, branchCleanupContext);
   const { foldedRefs, prOwner } = rowRefs;
   // The commit's not pushed / not pulled widget. In a row with branch/tag
   // chips it sits beside the first chip, which is where the branch's own count
@@ -488,6 +501,7 @@ export function GraphCommitRow({
           rebaseEvents={rebaseEvents}
           onSelectRebaseEvent={onSelectRebaseEvent}
           onAfterAction={onAfterAction}
+          onAfterBranchCleanup={onAfterBranchCleanup}
         />
       </div>
     </div>
@@ -507,6 +521,7 @@ interface GraphCommitRowActionsProps extends Pick<
   | 'rebaseEvents'
   | 'onSelectRebaseEvent'
   | 'onAfterAction'
+  | 'onAfterBranchCleanup'
 > {
   /** The commit's page on GitHub, or null when it has none. */
   githubUrl: string | null;
@@ -533,6 +548,7 @@ function GraphCommitRowActions({
   rebaseEvents,
   onSelectRebaseEvent,
   onAfterAction,
+  onAfterBranchCleanup,
 }: GraphCommitRowActionsProps) {
   // Keep the kebab pinned (and the time hidden) while its dropdown is open.
   const [menuOpen, setMenuOpen] = useState(false);
@@ -570,6 +586,8 @@ function GraphCommitRowActions({
           rebaseEvents={rebaseEvents}
           onSelectRebaseEvent={onSelectRebaseEvent}
           onAfterAction={onAfterAction}
+          cleanupTargets={refs.cleanupTargets}
+          onAfterBranchCleanup={onAfterBranchCleanup ?? onAfterAction}
           onOpenChange={setMenuOpen}
           triggerClassName="shrink-0"
           triggerVariant="muted-strong"

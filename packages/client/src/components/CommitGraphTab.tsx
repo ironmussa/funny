@@ -206,16 +206,16 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
   }, [updateSearchQuery]);
 
   const selectedCommit = entries.find((e) => e.hash === selectedHash);
-  const { branchSummaries, branchSummaryByName, branchUncommittedStats, worktreeBranches } =
-    useBranchCheckouts({
-      visible,
-      hasGitContext,
-      effectiveThreadId,
-      projectModeId,
-      remoteProjectId,
-      status: wipRawStatus,
-      entries,
-    });
+  const { branchSummaries, ...checkoutRowProps } = useBranchCheckouts({
+    visible,
+    hasGitContext,
+    effectiveThreadId,
+    projectModeId,
+    remoteProjectId,
+    status: wipRawStatus,
+    entries,
+    refreshLog,
+  });
 
   // The branch the open thread works on: its own branch, or (a local thread
   // with no recorded branch) the branch checked out where it runs.
@@ -252,9 +252,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     onAfterAction: refreshLog,
     onCreateThreadFromBranch: createThreadFromBranch,
     onFocusBranch: focus.focusBranch,
-    branchSummaryByName,
-    branchUncommittedStats,
-    worktreeBranches,
+    ...checkoutRowProps,
     branchActionInProgress,
     onPushBranch: pushBranch,
     onPullCurrentBranch: pullCurrentBranch,

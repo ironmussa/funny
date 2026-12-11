@@ -429,6 +429,32 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     expect(native.value.linesAdded).toBe(2);
   });
 
+  test('getCommittedBranchSummary: a new commit on the branch is counted (line counts are cached per commit pair)', async () => {
+    const repo = initRepo();
+    writeFileSync(resolve(repo, 'a.txt'), '1\n');
+    commitAll(repo, 'base');
+    executeSync('git', ['checkout', '-b', 'feature'], { cwd: repo });
+    writeFileSync(resolve(repo, 'a.txt'), '1\n2\n'); // +1
+    commitAll(repo, 'first');
+
+    const first = await runNative(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    const again = await runNative(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    expect(first.isOk() && again.isOk()).toBe(true);
+    if (!first.isOk() || !again.isOk()) return;
+    expect(first.value.linesAdded).toBe(1);
+    expect(again.value).toEqual(first.value);
+
+    writeFileSync(resolve(repo, 'a.txt'), '1\n2\n3\n4\n'); // +2 more
+    commitAll(repo, 'second');
+    const after = await runNative(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    const cli = await runCli(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    expect(after.isOk() && cli.isOk()).toBe(true);
+    if (!after.isOk() || !cli.isOk()) return;
+    expect(after.value.linesAdded).toBe(3);
+    expect(after.value.linesAdded).toBe(cli.value.linesAdded);
+    expect(after.value.unpushedCommitCount).toBe(2);
+  });
+
   test('releaseIdleRepositories drops cached repositories', async () => {
     const repo = initRepo();
     writeFileSync(resolve(repo, 'a.txt'), 'x\n');

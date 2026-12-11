@@ -34,9 +34,58 @@ describe('ModelSelect', () => {
     );
 
     const trigger = screen.getByTestId('prompt-model-select');
-    expect(trigger).toHaveTextContent(/Codex\s*·\s*GPT-5\.5\s*·\s*High/);
+    expect(trigger).toHaveTextContent(/Codex\s*·\s*GPT-5\.5/);
     expect(trigger).toHaveClass('shrink-0', 'whitespace-nowrap');
+    // The effort is its own trigger beside the model.
+    const effortTrigger = screen.getByTestId('prompt-effort-select');
+    expect(trigger).not.toContainElement(effortTrigger);
+    expect(effortTrigger).toHaveTextContent('· High');
     expect(screen.getByText('· High')).toHaveClass('shrink-0');
+  });
+
+  test('the effort trigger opens only the effort levels of the selected model', async () => {
+    const onChange = vi.fn();
+    const onEffortChange = vi.fn();
+    renderWithProviders(
+      <ModelSelect
+        value="codex:gpt-5.5"
+        effort="high"
+        onChange={onChange}
+        onEffortChange={onEffortChange}
+        groups={[
+          {
+            provider: 'codex',
+            providerLabel: 'Codex',
+            models: [{ value: 'codex:gpt-5.5', label: 'GPT-5.5' }],
+          },
+        ]}
+      />,
+    );
+
+    fireEvent.keyDown(screen.getByTestId('prompt-effort-select'), { key: 'ArrowDown' });
+    await screen.findByRole('menu');
+    expect(screen.queryByTestId('prompt-provider-option-codex')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId('prompt-effort-select-option-low'));
+    expect(onEffortChange).toHaveBeenCalledWith('low');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('a model without effort levels shows no effort trigger', () => {
+    renderWithProviders(
+      <ModelSelect
+        value="claude:haiku"
+        onChange={vi.fn()}
+        onEffortChange={vi.fn()}
+        groups={[
+          {
+            provider: 'claude',
+            providerLabel: 'Claude',
+            models: [{ value: 'claude:haiku', label: 'Haiku' }],
+          },
+        ]}
+      />,
+    );
+    expect(screen.queryByTestId('prompt-effort-select')).not.toBeInTheDocument();
   });
 
   test('keeps toolbar selectors scrollable independently of the pinned action buttons', () => {

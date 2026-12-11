@@ -28,6 +28,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { getEffortLevels, parseUnifiedModel } from '@/lib/providers';
+import { cn } from '@/lib/utils';
 
 import { MobileModeSelect, MobileModelSelect, MobileTemplateSelect } from './MobilePromptSelectors';
 
@@ -241,7 +242,13 @@ function ModelGroupSection({
   );
 }
 
+const TRIGGER_CLASS =
+  'text-foreground hover:bg-accent/50 focus-visible:ring-ring/50 flex h-7 w-auto shrink-0 cursor-pointer items-center gap-1 rounded-md py-1 text-xs whitespace-nowrap focus-visible:ring-1 focus-visible:outline-hidden';
+
 /**
+ * The trigger is split in two: provider · model opens the cascading picker below,
+ * and the effort label opens a menu of the selected model's effort levels only.
+ *
  * Cascading provider → model → thinking-effort picker. Selecting a model that supports
  * reasoning effort opens a submenu of thinking modes; picking a mode sets the
  * model AND the effort in one action, and both are reflected in the trigger
@@ -269,29 +276,29 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
     groups.find((g) => g.provider === parseUnifiedModel(value).provider);
   const selected = selectedGroup?.models.find((m) => m.value === value);
   const { provider: selProvider, model: selModel } = parseUnifiedModel(value);
-  const selEffortLabel = getEffortLevels(selModel, selProvider).find(
-    (e) => e.value === effort,
-  )?.label;
+  const selEfforts = getEffortLevels(selModel, selProvider);
+  const selEffortLabel = selEfforts.find((e) => e.value === effort)?.label;
+  const showEffortSelect = Boolean(selEffortLabel && onEffortChange);
 
   return (
-    <>
+    <div className="flex shrink-0 items-center whitespace-nowrap">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             data-testid="prompt-model-select"
             aria-label={t('prompt.mobileSelectors.model', 'Model')}
-            className="text-foreground hover:bg-accent/50 focus-visible:ring-ring/50 flex h-7 w-auto shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs whitespace-nowrap focus-visible:ring-1 focus-visible:outline-hidden"
+            className={cn(TRIGGER_CLASS, 'px-2', showEffortSelect && 'rounded-r-none pr-1')}
           >
             <span className="text-muted-foreground shrink-0">
               {selectedGroup?.providerLabel ?? selProvider}
             </span>
             <span className="text-muted-foreground shrink-0">·</span>
             <span className="max-w-48 truncate">{selected?.label ?? selModel}</span>
-            {selEffortLabel && (
+            {selEffortLabel && !showEffortSelect && (
               <span className="text-muted-foreground shrink-0">· {selEffortLabel}</span>
             )}
-            <ChevronDown className="icon-xs shrink-0 opacity-50" />
+            {!showEffortSelect && <ChevronDown className="icon-xs shrink-0 opacity-50" />}
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -314,6 +321,39 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      {showEffortSelect && onEffortChange && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              data-testid="prompt-effort-select"
+              aria-label={t('prompt.mobileSelectors.effort', 'Thinking effort')}
+              className={cn(TRIGGER_CLASS, 'rounded-l-none pr-2 pl-0')}
+            >
+              <span className="text-muted-foreground shrink-0">· {selEffortLabel}</span>
+              <ChevronDown className="icon-xs shrink-0 opacity-50" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" collisionPadding={8} size="sm">
+            {selEfforts.map((e) => (
+              <DropdownMenuItem
+                key={e.value}
+                size="sm"
+                data-testid={`prompt-effort-select-option-${e.value}`}
+                onSelect={() => onEffortChange(e.value)}
+              >
+                <SelectLead active={effort === e.value} />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span>{e.label}</span>
+                  </TooltipTrigger>
+                  <TooltipContent>{e.description}</TooltipContent>
+                </Tooltip>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {setupProvider && (
         <ProviderSetupDialog
           key={`${setupProvider.provider}:${projectId}`}
@@ -323,7 +363,7 @@ const DesktopModelSelect = memo(function DesktopModelSelect({
           onClose={() => setSetupProvider(null)}
         />
       )}
-    </>
+    </div>
   );
 });
 

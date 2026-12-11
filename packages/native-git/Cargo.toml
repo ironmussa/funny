@@ -19,9 +19,10 @@ gix = { version = "0.90", default-features = false, features = [
   "attributes",
   "sha1",
   "worktree-mutation",
+  # Send + Sync handles: repo_cache.rs shares one cache across worker threads.
+  "parallel",
 ] }
 gix-status = "0.37"
-lru = "0.18"
 
 [build-dependencies]
 napi-build = "2.3"

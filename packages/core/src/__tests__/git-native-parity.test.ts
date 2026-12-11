@@ -29,7 +29,11 @@ import {
   stashList,
   stashShow,
 } from '../git/index.js';
-import { getNativeGit } from '../git/native.js';
+import {
+  cachedNativeRepositoryCount,
+  getNativeGit,
+  releaseIdleNativeRepositories,
+} from '../git/native.js';
 import { executeSync, gitRead } from '../git/process.js';
 
 const TMP = resolve(tmpdir(), 'core-git-native-parity-' + Date.now());
@@ -400,6 +404,70 @@ describe.skipIf(!nativeAvailable)('native vs CLI parity', () => {
     expect(native.value.linesAdded).toBe(6);
     expect(native.value.isMergedIntoBase).toBe(false);
     expect(native.value.unpushedCommitCount).toBe(1);
+  });
+
+  test('getCommittedBranchSummary: binary files count no lines, text files still do', async () => {
+    const repo = initRepo();
+    writeFileSync(resolve(repo, 'a.txt'), '1\n');
+    commitAll(repo, 'base');
+
+    executeSync('git', ['checkout', '-b', 'feature'], { cwd: repo });
+    writeFileSync(resolve(repo, 'a.txt'), '1\n2\n3\n'); // +2
+    // Native skips these by extension without reading them; git sees binary
+    // content (a NUL byte) and reports no lines either.
+    writeFileSync(resolve(repo, 'sprite.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 10, 2]));
+    writeFileSync(resolve(repo, 'theme.ogg'), Buffer.from([0x4f, 0x67, 0, 10, 10, 10]));
+    commitAll(repo, 'feature with assets');
+
+    const cli = await runCli(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    const native = await runNative(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+
+    expect(cli.isOk() && native.isOk()).toBe(true);
+    if (!cli.isOk() || !native.isOk()) return;
+    expect(native.value.linesAdded).toBe(cli.value.linesAdded);
+    expect(native.value.linesDeleted).toBe(cli.value.linesDeleted);
+    expect(native.value.linesAdded).toBe(2);
+  });
+
+  test('getCommittedBranchSummary: a new commit on the branch is counted (line counts are cached per commit pair)', async () => {
+    const repo = initRepo();
+    writeFileSync(resolve(repo, 'a.txt'), '1\n');
+    commitAll(repo, 'base');
+    executeSync('git', ['checkout', '-b', 'feature'], { cwd: repo });
+    writeFileSync(resolve(repo, 'a.txt'), '1\n2\n'); // +1
+    commitAll(repo, 'first');
+
+    const first = await runNative(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    const again = await runNative(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    expect(first.isOk() && again.isOk()).toBe(true);
+    if (!first.isOk() || !again.isOk()) return;
+    expect(first.value.linesAdded).toBe(1);
+    expect(again.value).toEqual(first.value);
+
+    writeFileSync(resolve(repo, 'a.txt'), '1\n2\n3\n4\n'); // +2 more
+    commitAll(repo, 'second');
+    const after = await runNative(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    const cli = await runCli(() => getCommittedBranchSummary(repo, 'master', 'feature'));
+    expect(after.isOk() && cli.isOk()).toBe(true);
+    if (!after.isOk() || !cli.isOk()) return;
+    expect(after.value.linesAdded).toBe(3);
+    expect(after.value.linesAdded).toBe(cli.value.linesAdded);
+    expect(after.value.unpushedCommitCount).toBe(2);
+  });
+
+  test('releaseIdleRepositories drops cached repositories', async () => {
+    const repo = initRepo();
+    writeFileSync(resolve(repo, 'a.txt'), 'x\n');
+    commitAll(repo, 'base');
+    const native = getNativeGit();
+    if (!native) return;
+
+    await native.getLog(repo, 1);
+    expect(cachedNativeRepositoryCount()).toBeGreaterThan(0);
+    expect(releaseIdleNativeRepositories(0)).toBeGreaterThan(0);
+    expect(cachedNativeRepositoryCount()).toBe(0);
+    // A released repository opens again on the next call.
+    expect((await native.getLog(repo, 1)).length).toBe(1);
   });
 
   test('getCommittedBranchSummary: fully-merged branch reports isMergedIntoBase=true', async () => {

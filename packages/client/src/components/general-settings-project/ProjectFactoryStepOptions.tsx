@@ -122,29 +122,32 @@ export function OverrideSelect({
 }) {
   const { t } = useTranslation();
   return (
-    <Select
-      value={value ?? FLOW_DEFAULT}
-      onValueChange={(next) => onChange(next === FLOW_DEFAULT ? null : next)}
-    >
-      <SelectTrigger
-        textSize="xs"
-        className="h-7 w-[132px]"
-        aria-label={label}
-        data-testid={testId}
+    <div className="flex flex-col gap-1">
+      <span className="text-muted-foreground text-3xs leading-none">{label}</span>
+      <Select
+        value={value ?? FLOW_DEFAULT}
+        onValueChange={(next) => onChange(next === FLOW_DEFAULT ? null : next)}
       >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value={FLOW_DEFAULT}>
-          {defaultLabel ?? t('settings.projectFactoryFlowDefault', 'From the flow')}
-        </SelectItem>
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
+        <SelectTrigger
+          textSize="xs"
+          className="h-7 w-[132px]"
+          aria-label={label}
+          data-testid={testId}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={FLOW_DEFAULT}>
+            {defaultLabel ?? t('settings.projectFactoryFlowDefault', 'From the flow')}
           </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 

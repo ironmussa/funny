@@ -782,6 +782,10 @@ describe('agent step options', () => {
     expect(screen.getByTestId('settings-factory-stage-lane_sync-resolved').textContent).toBe(
       'codex · gpt-5.6-sol (Chosen here)',
     );
+    const triageRow = screen.getByTestId('settings-factory-stage-triage');
+    expect(triageRow.textContent).toContain('Provider');
+    expect(triageRow.textContent).toContain('Model');
+    expect(triageRow.textContent).toContain('Effort');
   });
 
   test('the stage list is shown while the factory is paused', () => {

@@ -69,7 +69,8 @@ export function sanitizeMermaidSvg(svg: string): string {
     ...MERMAID_SANITIZE_CONFIG,
     RETURN_DOM_FRAGMENT: true,
   });
-  const svgEl = fragment.querySelector('svg');
+  // DOMPurify returns null when it cannot build a fragment: nothing safe to show.
+  const svgEl = fragment?.querySelector('svg');
   return svgEl ? svgEl.outerHTML : '';
 }
 

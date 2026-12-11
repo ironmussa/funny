@@ -19,6 +19,11 @@ import {
   saveFactoryTriggerInput,
   submitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
+import {
+  benchmarkResultsInput,
+  cancelBenchmarkRunInput,
+  startBenchmarkSuiteInput,
+} from '@funny/shared/contracts/factory-benchmarks';
 import { dropFactoryOverrideInput } from '@funny/shared/contracts/factory-definition';
 import { answerFactoryGateInput } from '@funny/shared/contracts/factory-gates';
 import { setFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
@@ -72,6 +77,26 @@ export const factoryRouter = router({
     .input(answerFactoryGateInput)
     .mutation(async ({ ctx, input }) =>
       unwrap(await ctx.ports.factory.answerGate(ctx.userId, input)),
+    ),
+  listBenchmarkRuns: projectProcedure('view')
+    .input(factoryProjectInput)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.listBenchmarkRuns(ctx.userId, input.projectId)),
+    ),
+  startBenchmark: projectProcedure('manage', CONTROL_FORBIDDEN)
+    .input(startBenchmarkSuiteInput)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.startBenchmark(ctx.userId, input)),
+    ),
+  cancelBenchmark: projectProcedure('manage', CONTROL_FORBIDDEN)
+    .input(cancelBenchmarkRunInput)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.cancelBenchmark(ctx.userId, input)),
+    ),
+  benchmarkResults: projectProcedure('view')
+    .input(benchmarkResultsInput)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.benchmarkResults(ctx.userId, input)),
     ),
   // The caller's own runs across projects (thread lists show their threads as
   // busy). Scoped by factory owner, so it needs no project capability.

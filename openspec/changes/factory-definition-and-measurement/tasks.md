@@ -72,19 +72,19 @@ Each group ships on its own, in this order. Work in a worktree and push from it.
 
 ## 7. Benchmarks
 
-- [ ] 7.1 Add the `factory-benchmarks` contract (suite schema, trial states, results) and parser; verify with tests for a valid suite, a short SHA and a duplicate configuration name
-- [ ] 7.2 Add `factory_benchmark_runs` and `factory_benchmark_trials` (both dialects) and the `benchmarks` module with the trial state machine (`queued → running → proved | failed | cancelled`) by compare-and-set; add it to `MODULES` and to the state machines doc; verify with store tests
-- [ ] 7.3 Add `factory.benchmarks` procedures: list suites, start (`manage`, trial count shown, limit enforced), cancel, results; verify with port tests for the limit, a steer-only member and a cancel
-- [ ] 7.4 Build a trial's workspace as a fresh clone limited to the base commit and its ancestors, and its issue text as the body plus comments from before the original run started; verify with a git test that no later commit is reachable and a test that a later comment is dropped
+- [x] 7.1 Add the `factory-benchmarks` contract (suite schema, trial states, results) and parser; verify with tests for a valid suite, a short SHA and a duplicate configuration name
+- [x] 7.2 Add `factory_benchmark_runs` and `factory_benchmark_trials` (both dialects) and the `benchmarks` module with the trial state machine (`queued → running → proved | failed | cancelled`) by compare-and-set; add it to `MODULES` and to the state machines doc; verify with store tests
+- [x] 7.3 Add `factory.benchmarks` procedures: list suites, start (`manage`, trial count shown, limit enforced), cancel, results; verify with port tests for the limit, a steer-only member and a cancel
+- [x] 7.4 Build a trial's workspace as a fresh clone limited to the base commit and its ancestors, and its issue text as the body plus comments from before the original run started; verify with a git test that no later commit is reachable and a test that a later comment is dropped
 - [ ] 7.5 Run a trial: reuse the original run's triage contract when it exists, run the implementing steps with the configuration's agents, push the trial branch, run the regression proof, delete the branch on every ending; verify with a flow test that no pull request call is made and the branch delete runs on success, failure and cancel
-- [ ] 7.6 Count trials toward the factory's concurrency limit and admit queued issues first (`admission` module); verify with admission tests
-- [ ] 7.7 Score every finished trial with the active scorers, ignoring sampling, and mark a trial that ran without an enforced network policy; verify with a test over a suite with and without scorers
-- [ ] 7.8 Add the suites list, start dialog, progress and results screens to the factory view (counts beside every share, a note under five trials), and confirm the board and run list show no trial; verify with component tests and stories
-- [ ] 7.9 Write `docs/guides/factory-benchmarks.md` with a sample suite and update the openwiki page; verify the sample passes the parser test
+- [x] 7.6 Count trials toward the factory's concurrency limit and admit queued issues first (`admission` module); verify with admission tests
+- [x] 7.7 Score every finished trial with the active scorers, ignoring sampling, and mark a trial that ran without an enforced network policy; verify with a test over a suite with and without scorers
+- [x] 7.8 Add the suites list, start dialog, progress and results screens to the factory view (counts beside every share, a note under five trials), and confirm the board and run list show no trial; verify with component tests and stories
+- [x] 7.9 Write `docs/guides/factory-benchmarks.md` with a sample suite and update the openwiki page; verify the sample passes the parser test
 
 ## 8. Integration checks
 
-- [ ] 8.1 Run `bun run lint` and `bun run typecheck` on the finished branch; verify both pass
+- [x] 8.1 Run `bun run lint` and `bun run typecheck` on the finished branch; verify both pass
 - [ ] 8.2 On the test repository, add a `factory.yaml`, a gate and a scorer, send one issue through the factory, and confirm the breakdown shows the run with its score and the gate's answer in the run history
 - [ ] 8.3 Deliver a signed test webhook to a deployed server and confirm the factory's read happens within seconds and a replay is ignored
 - [ ] 8.4 Run a two-task, two-configuration suite on the test repository and confirm no pull request was opened and no trial branch remains

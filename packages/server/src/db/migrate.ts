@@ -3231,6 +3231,51 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec factory-definition-and-measurement (D7): benchmark suite runs
+    // and trials, kept separate from live factory_runs.
+    name: '177_factory_benchmarks',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_benchmark_runs (
+          id TEXT PRIMARY KEY,
+          factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
+          suite_name TEXT NOT NULL,
+          suite_commit TEXT,
+          state TEXT NOT NULL DEFAULT 'running',
+          started_by_user_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          ended_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_benchmark_trials (
+          id TEXT PRIMARY KEY,
+          benchmark_run_id TEXT NOT NULL REFERENCES factory_benchmark_runs(id) ON DELETE CASCADE,
+          factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
+          task_id TEXT NOT NULL,
+          issue_number INTEGER NOT NULL,
+          base_sha TEXT NOT NULL,
+          configuration_name TEXT NOT NULL,
+          stage_agents_json TEXT NOT NULL,
+          state TEXT NOT NULL DEFAULT 'queued',
+          branch_name TEXT,
+          duration_ms INTEGER,
+          agent_fixes INTEGER NOT NULL DEFAULT 0,
+          network_policy_enforced INTEGER NOT NULL DEFAULT 0,
+          scorer_labels_json TEXT,
+          error TEXT,
+          created_at TEXT NOT NULL,
+          started_at TEXT,
+          ended_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_benchmark_trials_run
+        ON factory_benchmark_trials (benchmark_run_id)
+      `);
+    },
+  },
 ];
 
 /**

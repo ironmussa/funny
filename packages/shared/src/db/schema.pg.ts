@@ -868,6 +868,61 @@ export const factoryWebhookDeliveries = pgTable('factory_webhook_deliveries', {
 });
 
 /**
+ * Benchmark suite runs (openspec factory-definition-and-measurement, D7):
+ * never mixed with `factory_runs` so the live board and run list stay clean.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryBenchmarkRuns = pgTable('factory_benchmark_runs', {
+  id: text('id').primaryKey(),
+  factoryId: text('factory_id')
+    .notNull()
+    .references(() => factorySettings.id, { onDelete: 'cascade' }),
+  suiteName: text('suite_name').notNull(),
+  suiteCommit: text('suite_commit'),
+  /** State machine: running → completed | cancelled. */
+  state: text('state').notNull().default('running'),
+  startedByUserId: text('started_by_user_id').notNull(),
+  createdAt: text('created_at').notNull(),
+  endedAt: text('ended_at'),
+});
+
+/**
+ * Individual benchmark trials (one task × one configuration).
+ * State machine: queued → running → proved | failed | cancelled (CAS).
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryBenchmarkTrials = pgTable('factory_benchmark_trials', {
+  id: text('id').primaryKey(),
+  benchmarkRunId: text('benchmark_run_id')
+    .notNull()
+    .references(() => factoryBenchmarkRuns.id, { onDelete: 'cascade' }),
+  factoryId: text('factory_id')
+    .notNull()
+    .references(() => factorySettings.id, { onDelete: 'cascade' }),
+  taskId: text('task_id').notNull(),
+  issueNumber: integer('issue_number').notNull(),
+  baseSha: text('base_sha').notNull(),
+  configurationName: text('configuration_name').notNull(),
+  /** JSON-encoded `FactoryStageAgents` for this trial's configuration. */
+  stageAgentsJson: text('stage_agents_json').notNull(),
+  /** State machine: queued → running → proved | failed | cancelled. */
+  state: text('state').notNull().default('queued'),
+  branchName: text('branch_name'),
+  durationMs: integer('duration_ms'),
+  agentFixes: integer('agent_fixes').notNull().default(0),
+  /** 1 when an OS network policy was enforced; 0 when network was open. */
+  networkPolicyEnforced: integer('network_policy_enforced').notNull().default(0),
+  /** JSON map of scorerName -> label. */
+  scorerLabelsJson: text('scorer_labels_json'),
+  error: text('error'),
+  createdAt: text('created_at').notNull(),
+  startedAt: text('started_at'),
+  endedAt: text('ended_at'),
+});
+
+/**
  * Concurrency-group slots shared across server instances (D5): a lease per
  * holder (`<runId>/<nodeId>/<visit>`), renewed while the node runs and
  * expired when its server stops renewing it.

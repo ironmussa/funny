@@ -87,6 +87,12 @@ import type {
   FactoryTrigger,
   SaveFactorySettingsInput,
 } from '@funny/shared/contracts/factory';
+import type {
+  BenchmarkResultsInput,
+  CancelBenchmarkRunInput,
+  FactoryBenchmarkRunResults,
+  StartBenchmarkSuiteInput,
+} from '@funny/shared/contracts/factory-benchmarks';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type {
   AnswerFactoryGateInput,
@@ -545,6 +551,23 @@ export interface FactoryPort {
   gates(userId: string, projectId: string, runId: string): PortResult<FactoryGateAnswer[]>;
   /** Answer an open declared gate (`approval` step) from the member's browser session. */
   answerGate(userId: string, input: AnswerFactoryGateInput): PortResult<FactoryGateAnswer>;
+  /** List benchmark suite runs for the caller's factory. */
+  listBenchmarkRuns(userId: string, projectId: string): PortResult<FactoryBenchmarkRunResults[]>;
+  /** Start a benchmark suite run (`manage` access; enforces per-suite trial limit). */
+  startBenchmark(
+    userId: string,
+    input: StartBenchmarkSuiteInput,
+  ): PortResult<FactoryBenchmarkRunResults>;
+  /** Cancel a running benchmark suite (`manage` access). */
+  cancelBenchmark(
+    userId: string,
+    input: CancelBenchmarkRunInput,
+  ): PortResult<{ cancelledTrials: number; branchesToDelete: string[] }>;
+  /** Read aggregated results for one benchmark run. */
+  benchmarkResults(
+    userId: string,
+    input: BenchmarkResultsInput,
+  ): PortResult<FactoryBenchmarkRunResults>;
   /**
    * The runs of all the caller's factories, across projects, that have threads
    * and have not ended (in flight, or waiting for the caller).

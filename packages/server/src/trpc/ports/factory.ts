@@ -21,6 +21,7 @@ import {
   type FactoryRunView,
 } from '../../services/factory/runs/index.js';
 import { createFactorySettingsService } from '../../services/factory/settings/index.js';
+import { benchmarkPortMethods } from './factory-port-benchmarks.js';
 import { gatePortMethods } from './factory-port-gates.js';
 import { lanePortMethods } from './factory-port-lanes.js';
 import { queuePortMethods } from './factory-port-queue.js';
@@ -51,6 +52,7 @@ function createFactoryParts(
   const port: FactoryPort = {
     ...runPortMethods(deps, scope, controlled),
     ...gatePortMethods(deps, scope),
+    ...benchmarkPortMethods(scope),
     ...queuePortMethods(deps, scope),
     ...lanePortMethods(deps),
     ...setupPortMethods(),

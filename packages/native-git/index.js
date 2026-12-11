@@ -780,6 +780,7 @@ if (!nativeBinding) {
 module.exports = nativeBinding;
 module.exports.addWorktree = nativeBinding.addWorktree;
 module.exports.blameFile = nativeBinding.blameFile;
+module.exports.cachedRepositoryCount = nativeBinding.cachedRepositoryCount;
 module.exports.checkIgnore = nativeBinding.checkIgnore;
 module.exports.getBranchSummary = nativeBinding.getBranchSummary;
 module.exports.getCommitBody = nativeBinding.getCommitBody;
@@ -804,5 +805,6 @@ module.exports.listFiles = nativeBinding.listFiles;
 module.exports.listUnmergedFiles = nativeBinding.listUnmergedFiles;
 module.exports.listWorktrees = nativeBinding.listWorktrees;
 module.exports.ping = nativeBinding.ping;
+module.exports.releaseIdleRepositories = nativeBinding.releaseIdleRepositories;
 module.exports.removeWorktree = nativeBinding.removeWorktree;
 module.exports.resetSoft = nativeBinding.resetSoft;

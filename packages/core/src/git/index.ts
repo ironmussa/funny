@@ -37,7 +37,13 @@ export {
   type BranchConflictReport,
 } from './branch-conflicts.js';
 
-export { getNativeGit, getNativeGitStatus, type NativeGitStatus } from './native.js';
+export {
+  cachedNativeRepositoryCount,
+  getNativeGit,
+  getNativeGitStatus,
+  releaseIdleNativeRepositories,
+  type NativeGitStatus,
+} from './native.js';
 export { baseBranchRefs, getRefFingerprint } from './ref-fingerprint.js';
 
 export { toDomainError } from './errors.js';

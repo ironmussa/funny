@@ -238,6 +238,8 @@ export const factoryLanes = sqliteTable(
      * `changes_requested`), as the watcher last read it (openspec factory-delivery, D4).
      */
     finishReview: text('finish_review'),
+    /** The thread of the agent analysing the open finish pull request, while it runs. */
+    finishAnalysisThreadId: text('finish_analysis_thread_id'),
     /** JSON `{ lane, paths }[]`: the other lanes whose merge with this one conflicts (D7). */
     conflicts: text('conflicts'),
     /** When the cross-lane conflict check last ran for this lane. */

@@ -2485,6 +2485,7 @@
     "laneOpenBranchOnGithub": "Open {{branch}} on GitHub",
     "laneSyncThread": "Open the sync thread",
     "laneFinishThread": "Open the thread building the final PR",
+    "laneAnalysisThread": "Open the thread analysing the final PR",
     "laneFinishRetry": "Finish lane again",
     "laneFinishResolving": "Building final PR",
     "laneFinishNeedsHuman": "Final PR needs attention",

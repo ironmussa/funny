@@ -137,3 +137,27 @@ export function LaneFinishThreadLink({
     />
   );
 }
+
+/**
+ * The thread of the agent analysing the lane's final pull request (it writes
+ * the Summary and the Merge Danger of its description), while it runs.
+ */
+export function LaneAnalysisThreadLink({
+  lane,
+  testId,
+}: {
+  lane: FactoryQueueLane;
+  testId?: string;
+}) {
+  const { t } = useTranslation();
+  if (!lane.finishAnalysisThreadId || lane.finishPrNumber === null) return null;
+  return (
+    <LaneThreadButton
+      lane={lane}
+      threadId={lane.finishAnalysisThreadId}
+      label={t('factoryView.laneAnalysisThread', 'Open the thread analysing the final PR')}
+      attempts={0}
+      testId={testId ?? `factory-view-lane-analysis-thread-${laneKey(lane)}`}
+    />
+  );
+}

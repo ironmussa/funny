@@ -123,6 +123,8 @@ export interface FactoryLaneView {
    * read it (openspec factory-delivery, D4); null before it was read.
    */
   finishReview: FactoryPrReviewState | null;
+  /** The thread of the agent analysing the open finish pull request, while it runs. */
+  finishAnalysisThreadId: string | null;
   /** The other lanes this one conflicts with (D7); null until the daily check has run. */
   conflicts: FactoryLaneConflict[] | null;
   conflictsCheckedAt: string | null;
@@ -197,6 +199,7 @@ const finishView = (
   | 'finishStartedAt'
   | 'finishError'
   | 'finishReview'
+  | 'finishAnalysisThreadId'
 > => ({
   finishState: row.finishState,
   finishInto: row.finishInto ?? null,
@@ -207,6 +210,7 @@ const finishView = (
   finishStartedAt: row.finishStartedAt ?? null,
   finishError: row.finishError ?? null,
   finishReview: REVIEW_STATES.find((state) => state === row.finishReview) ?? null,
+  finishAnalysisThreadId: row.finishAnalysisThreadId ?? null,
 });
 
 const REVIEW_STATES: readonly FactoryPrReviewState[] = ['none', 'approved', 'changes_requested'];
@@ -234,6 +238,38 @@ function setLaneFinishReview(
       .returning({ id: factoryLanes.id }),
     storage,
   ).map((rows) => rows.length > 0);
+}
+
+/**
+ * Record (or clear) the pull request that merges the lane into the factory's
+ * branch; clearing it clears its analysis thread too.
+ */
+function setLaneFinishPullRequest(
+  laneId: string,
+  number: number | null,
+): ResultAsync<void, FactoryLanesError> {
+  const changes =
+    number === null
+      ? { finishPrNumber: null, finishAnalysisThreadId: null }
+      : { finishPrNumber: number };
+  return ResultAsync.fromPromise(
+    db.update(factoryLanes).set(changes).where(eq(factoryLanes.id, laneId)),
+    storage,
+  ).map(() => undefined);
+}
+
+/** Record (or clear) the thread of the agent analysing the lane's finish pull request. */
+function setLaneFinishAnalysisThread(
+  laneId: string,
+  threadId: string | null,
+): ResultAsync<void, FactoryLanesError> {
+  return ResultAsync.fromPromise(
+    db
+      .update(factoryLanes)
+      .set({ finishAnalysisThreadId: threadId })
+      .where(eq(factoryLanes.id, laneId)),
+    storage,
+  ).map(() => undefined);
 }
 
 /** What the cross-lane conflict check last stored on the lane. */
@@ -531,17 +567,8 @@ export function createFactoryLanesRepository(
       ).map((rows) => rows.length > 0);
     },
 
-    /** Record (or clear) the pull request that merges the lane into the factory's branch. */
-    setFinishPullRequest(
-      laneId: string,
-      number: number | null,
-    ): ResultAsync<void, FactoryLanesError> {
-      return ResultAsync.fromPromise(
-        db.update(factoryLanes).set({ finishPrNumber: number }).where(eq(factoryLanes.id, laneId)),
-        storage,
-      ).map(() => undefined);
-    },
-
+    setFinishPullRequest: setLaneFinishPullRequest,
+    setFinishAnalysisThread: setLaneFinishAnalysisThread,
     setFinishReview: setLaneFinishReview,
 
     /**
@@ -596,6 +623,7 @@ const EMPTY_LANE = {
   finishStartedAt: null,
   finishError: null,
   finishReview: null,
+  finishAnalysisThreadId: null,
   conflicts: null,
   conflictsCheckedAt: null,
   conflictsNote: null,

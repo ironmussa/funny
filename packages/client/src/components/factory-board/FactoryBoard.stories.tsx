@@ -179,6 +179,7 @@ const POSTHOG: FactoryQueueLane = {
   finishPrUrl: PR(2183),
   finishState: 'idle',
   finishThreadId: null,
+  finishAnalysisThreadId: null,
   finishError: null,
   conflicts: null,
   conflictsNote: null,

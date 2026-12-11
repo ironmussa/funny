@@ -55,6 +55,7 @@ import { LaneBranchesEditor } from './LaneBranchesEditor';
 import { LaneFinishCommentsNote, LanePrBadge, laneSyncIsOffered } from './LanePrBadge';
 import {
   LaneActionButton,
+  LaneAnalysisThreadLink,
   LaneFinishThreadLink,
   LaneSyncThreadLink,
   laneKey,
@@ -343,6 +344,7 @@ function LaneRow({ lane, projectName }: { lane: FactoryQueueLane; projectName?: 
           )}
           <LaneSyncThreadLink lane={lane} />
           <LaneFinishThreadLink lane={lane} />
+          <LaneAnalysisThreadLink lane={lane} />
         </ButtonGroup>
         <span className="flex-1" />
         <LaneStateChip

@@ -3107,6 +3107,14 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_pr_comments', 'follow_up_issues', 'TEXT');
     },
   },
+  {
+    // The thread of the agent analysing a lane's finish pull request, while it
+    // runs, so the board can open it (it was named only in the description).
+    name: '169_factory_lane_finish_analysis_thread',
+    async up() {
+      await ctx().addColumn('factory_lanes', 'finish_analysis_thread_id', 'TEXT');
+    },
+  },
 ];
 
 /**

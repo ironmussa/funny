@@ -23,7 +23,11 @@ import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 
 import { finishLaneWithToasts } from './lane-sync';
 import { LaneFinishCommentsNote, LanePrBadge, laneFinishIsOffered } from './LanePrBadge';
-import { LaneFinishThreadLink, LaneSyncThreadLink } from './LaneThreadLinks';
+import {
+  LaneAnalysisThreadLink,
+  LaneFinishThreadLink,
+  LaneSyncThreadLink,
+} from './LaneThreadLinks';
 
 /** A lane's delivery stage as its chip says it. */
 interface LaneDeliveryStageBadge {
@@ -151,6 +155,7 @@ export function LaneDeliveryCard<R extends FactoryQueueRun>({
         <div className="ml-auto flex items-center gap-1">
           <LaneSyncThreadLink lane={lane} testId={`${testId}-sync-thread`} />
           <LaneFinishThreadLink lane={lane} testId={`${testId}-finish-thread`} />
+          <LaneAnalysisThreadLink lane={lane} testId={`${testId}-analysis-thread`} />
           <LaneDeliveryFinish lane={lane} />
           <Tooltip>
             <TooltipTrigger asChild>

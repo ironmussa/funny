@@ -512,7 +512,7 @@ function dangerText(analysis: LaneFinishAnalysis): string {
 // ── The watcher's half ─────────────────────────────────────────
 
 export interface LaneFinishReportDeps {
-  lanes: Pick<FactoryLanesRepository, 'list'>;
+  lanes: Pick<FactoryLanesRepository, 'list' | 'setFinishAnalysisThread'>;
   reports: FactoryLaneReportReads;
   analyst?: LaneFinishAnalyst;
   now?: () => number;
@@ -613,6 +613,24 @@ export function createLaneFinishReport(deps: LaneFinishReportDeps) {
     });
   }
 
+  /**
+   * Keep the lane's analysis thread as the description names it: the running
+   * agent's thread, cleared once it concluded or failed (the board opens it).
+   */
+  async function recordAnalysisThread(lane: FactoryLaneView, body: string): Promise<void> {
+    const marker = readBlock(body, 'analysis')?.attrs;
+    const thread = marker?.state === 'running' ? (marker.thread ?? null) : null;
+    if (thread === lane.finishAnalysisThreadId) return;
+    const saved = await deps.lanes.setFinishAnalysisThread(lane.id, thread);
+    if (saved.isErr()) {
+      log.warn('Issue factory could not record a finish analysis thread', {
+        namespace: 'factory',
+        lane: lane.name,
+        error: saved.error.message,
+      });
+    }
+  }
+
   async function complete(lane: FactoryLaneView): Promise<void> {
     const prNumber = lane.finishPrNumber;
     if (prNumber === null) return;
@@ -624,6 +642,7 @@ export function createLaneFinishReport(deps: LaneFinishReportDeps) {
     const runs = needsCi ? await deps.reports.checkRuns(headSha) : null;
     const withCi = ci(body, headSha, runs?.isOk() ? runs.value : null);
     const next = await analysis(withCi, prNumber, lane.name);
+    await recordAnalysisThread(lane, next);
     if (next === body) return;
     const saved = await deps.reports.setPullRequestBody(prNumber, next);
     if (saved.isErr()) {

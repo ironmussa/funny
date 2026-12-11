@@ -2478,6 +2478,7 @@
     "laneOpenBranchOnGithub": "Abrir {{branch}} en GitHub",
     "laneSyncThread": "Abrir el hilo del sync",
     "laneFinishThread": "Abrir el hilo que arma el PR final",
+    "laneAnalysisThread": "Abrir el hilo que analiza el PR final",
     "laneFinishRetry": "Terminar el carril de nuevo",
     "laneFinishResolving": "Armando el PR final",
     "laneFinishNeedsHuman": "El PR final necesita atención",

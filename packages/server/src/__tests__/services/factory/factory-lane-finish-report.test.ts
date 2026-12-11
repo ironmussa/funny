@@ -315,9 +315,14 @@ describe('completing an open finish pull request', () => {
       state: 'running',
       thread: 'an-1',
     });
+    // The lane names the running thread, so the board can open it.
+    const analysisThread = async () =>
+      (await lanes.list(factoryId))._unsafeUnwrap()[0]!.finishAnalysisThreadId;
+    expect(await analysisThread()).toBe('an-1');
 
     await report.tick(factoryId); // its turn runs
     expect(retired).toEqual([]);
+    expect(await analysisThread()).toBe('an-1');
 
     turn.value = { status: 'completed', completedAt: '2026-11-30T18:00:00.000Z' };
     await report.tick(factoryId);
@@ -336,6 +341,7 @@ describe('completing an open finish pull request', () => {
     expect(review).toContain('- **low**: Duplicated isChunkLoadError guard (smell)');
     expect(readBlock(finish.body, 'analysis')?.attrs).toEqual({ state: 'done' });
     expect(retired).toEqual(['an-1']);
+    expect(await analysisThread()).toBeNull();
     // The per-fix evidence stays as the server wrote it.
     expect(finish.body).toContain('Proved in #20:');
   });
@@ -352,6 +358,7 @@ describe('completing an open finish pull request', () => {
 
     expect(started).toHaveLength(1);
     expect(readBlock(finish.body, 'analysis')?.attrs).toEqual({ state: 'failed' });
+    expect((await lanes.list(factoryId))._unsafeUnwrap()[0]!.finishAnalysisThreadId).toBeNull();
     expect(readBlock(finish.body, 'danger')?.content).toContain('**Door:** not assessed yet.');
   });
 

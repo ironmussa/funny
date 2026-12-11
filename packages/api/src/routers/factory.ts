@@ -20,6 +20,7 @@ import {
   submitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
 import { setFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
+import { factoryOutcomesInputSchema } from '@funny/shared/contracts/factory-outcomes';
 
 import { unwrap } from '../failure.js';
 import { projectProcedure, protectedProcedure, router } from '../trpc.js';
@@ -48,6 +49,11 @@ export const factoryRouter = router({
     .input(factoryProjectInput)
     .query(async ({ ctx, input }) =>
       unwrap(await ctx.ports.factory.runs(ctx.userId, input.projectId)),
+    ),
+  outcomes: projectProcedure('view')
+    .input(factoryOutcomesInputSchema)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.outcomes(ctx.userId, input.projectId, input.windowDays)),
     ),
   // The caller's own runs across projects (thread lists show their threads as
   // busy). Scoped by factory owner, so it needs no project capability.

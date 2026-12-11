@@ -60,4 +60,46 @@ describe('role threads of a factory run', () => {
     expect(read?.triage).toBeNull();
     expect(threadsOf(read!)).toEqual(['tri-1']);
   });
+
+  test('records provider, model and effort on role threads; older rows without them read as unrecorded', async () => {
+    const runs = createFactoryRunsRepository();
+    const run = (
+      await runs.start({ factoryId: 'f1', issueNumber: 2, threadIds: [], state: 'reviewing' })
+    )._unsafeUnwrap();
+    const roleThreads = [
+      // Legacy shape: no provider/model/effort.
+      { role: 'triage' as const, threadId: 'tri-old', startedAt: '2026-11-25T10:00:00.000Z' },
+      // Recorded shape: provider, model, effort.
+      {
+        role: 'review' as const,
+        threadId: 'rev-1',
+        startedAt: '2026-11-25T10:05:00.000Z',
+        provider: 'claude',
+        model: 'sonnet',
+        effort: 'high' as const,
+      },
+    ];
+    (
+      await runs.update(run.id, {
+        roleThreads,
+        flowSource: 'built-in',
+        flowCommit: null,
+        flowBuildVersion: '0.1.0-abc1234',
+      })
+    )._unsafeUnwrap();
+
+    const read = (await runs.get(run.id))._unsafeUnwrap();
+    expect(read?.roleThreads).toEqual(roleThreads);
+    expect(read?.roleThreads[0]?.provider).toBeUndefined();
+    expect(read?.roleThreads[0]?.model).toBeUndefined();
+    expect(read?.roleThreads[1]).toMatchObject({
+      role: 'review',
+      provider: 'claude',
+      model: 'sonnet',
+      effort: 'high',
+    });
+    expect(read?.flowSource).toBe('built-in');
+    expect(read?.flowCommit).toBeNull();
+    expect(read?.flowBuildVersion).toBe('0.1.0-abc1234');
+  });
 });

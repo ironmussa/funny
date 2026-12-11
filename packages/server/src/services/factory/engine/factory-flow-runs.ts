@@ -220,7 +220,7 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     // Where the flow came from: written when the run first starts and on a
     // retry (it runs the flow as read now); a resumed run keeps what it had.
     if (job.run.flowSource === null || wasReopened(job)) {
-      await record({ flowSource: flow.value.source, flowCommit: flow.value.commit });
+      await record(flowOriginFields(flow.value));
     }
     // What each agent step ran with, after the steps an earlier attempt recorded.
     const stepOptions = [...job.run.stepOptions];
@@ -361,5 +361,32 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
       // Leases this server held expire unrenewed; another server takes over.
       stopGate();
     },
+  };
+}
+
+/**
+ * The server build version recorded on runs using a built-in flow (openspec
+ * factory-definition-and-measurement, D1), so outcome breakdowns can group
+ * built-in runs by version the way repository flows group by `flowCommit`.
+ */
+function serverBuildVersion(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const configured = (
+    env.FUNNY_BUILD_COMMIT ||
+    env.RAILWAY_GIT_COMMIT_SHA ||
+    env.FUNNY_BUILD_VERSION ||
+    env.APP_VERSION ||
+    env.npm_package_version ||
+    ''
+  ).trim();
+  return configured || 'dev';
+}
+
+function flowOriginFields(flow: { source: 'repository' | 'built-in'; commit: string | null }) {
+  return {
+    flowSource: flow.source,
+    flowCommit: flow.commit,
+    flowBuildVersion: flow.source === 'built-in' ? serverBuildVersion() : null,
   };
 }

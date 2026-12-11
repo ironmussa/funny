@@ -1093,6 +1093,26 @@ is not proof-ready, the factory settings offer **Generate configuration** (`fact
    a pull request from the setup branch (`pr_open`); the factory stays off until the file lands on
    the default branch.
 
+## Outcome breakdown
+
+The `outcomes` module (`services/factory/outcomes/`, openspec `factory-definition-and-measurement`, D1)
+computes rolling-window outcome figures (`7`, `30`, or `90` days) over all runs stored for one
+factory, independent of run-list filters or pagination, exposed through the `factory.outcomes`
+tRPC procedure (`projectProcedure('view')`, scoped to the caller's own factory) and rendered in
+the factory view's analytics layout (`FactoryOutcomeBreakdown.tsx`):
+
+- **Group key:** `(step, provider, model, flow version)`, where `flow version` is `flowCommit` for
+  repository flows and `flowBuildVersion` (the server's build version recorded when the run starts)
+  for built-in flows.
+- **Attribution rule:** step-level figures (median completed step duration from
+  `workflow_node_executions`) belong to that step's group. Run-level figures (runs merged, median
+  time to merge, first review pass rate, mean `agentFixes`, red CI rounds) are attributed to the
+  run's implementing step (the first `implement` or `continue` step in `stepOptions`).
+- **Read-only roles:** `triage` and `review` record their resolved `provider`, `model` and `effort`
+  on `roleThreads` when launched, getting their own groups with durations and verdict counts. Older
+  runs without recorded role agents appear under `"Not recorded"` (`provider = null`, `model = null`)
+  and are never mixed into per-agent rows.
+
 ## Security boundaries
 
 - Every thread, follow-up and stop is the enabler's, on their own runner or sandbox

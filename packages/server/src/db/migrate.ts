@@ -3133,6 +3133,15 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_lanes', 'finish_built_at', 'TEXT');
     },
   },
+  {
+    // Openspec factory-definition-and-measurement (D1): the server build
+    // version a built-in flow ran with, so outcome breakdowns group built-in
+    // runs by version the way repository flows group by `flow_commit`.
+    name: '172_factory_flow_build_version',
+    async up() {
+      await ctx().addColumn('factory_runs', 'flow_build_version', 'TEXT');
+    },
+  },
 ];
 
 /**

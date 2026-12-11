@@ -15,6 +15,7 @@ import type {
   FactoryStepOverrides,
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
+import type { FactoryOutcomesWindow } from '@funny/shared/contracts/factory-outcomes';
 
 import { hasLaterRunOfIssue, latestLaterRunOfIssue } from '@/lib/thread-activity';
 
@@ -23,6 +24,7 @@ import {
   activeFactoryRunsQuery,
   factoryApprovalRequestsQuery,
   NO_FACTORY_APPROVAL_REQUESTS,
+  NO_FACTORY_OUTCOMES,
   NO_FACTORY_SETTINGS,
   NO_ACTIVE_FACTORY_RUNS,
   NO_PROJECT_FACTORY_RUNS,
@@ -33,6 +35,7 @@ import {
   factoryFlowsQuery,
   factoryIssuelessFlowQuery,
   factoryLanesQuery,
+  factoryOutcomesQuery,
   factoryTriggersQuery,
   factoryQueueLanesQuery,
   factoryQueueRunsQuery,
@@ -59,6 +62,21 @@ export function useFactorySettingsFailed(projectId: string): boolean {
 /** The caller's factory runs for a project, newest first; `undefined` while loading. */
 export function useFactoryRuns(projectId: string): FactoryRun[] | undefined {
   return useDataQuery(factoryRunsQuery(projectId)).data;
+}
+
+/** Outcome breakdown for one project's factory over a rolling window. */
+export function useFactoryOutcomes(
+  projectId: string | undefined,
+  windowDays: FactoryOutcomesWindow,
+) {
+  const query = useDataQuery(
+    projectId ? factoryOutcomesQuery(projectId, windowDays) : NO_FACTORY_OUTCOMES,
+  );
+  return {
+    data: projectId ? query.data : undefined,
+    isLoading: Boolean(projectId) && query.isLoading,
+    isError: Boolean(projectId) && query.isError,
+  };
 }
 
 /**

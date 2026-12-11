@@ -455,6 +455,8 @@ export const factoryRuns = pgTable('factory_runs', {
   flowSource: text('flow_source'),
   /** The default-branch commit a repository flow (and its prompt files) was read at. */
   flowCommit: text('flow_commit'),
+  /** The server build version a built-in flow ran with; null for a repository flow or older runs. */
+  flowBuildVersion: text('flow_build_version'),
   /** JSON array of the options each agent step ran with (`FactoryStepOptionsRecord[]`). */
   stepOptions: text('step_options'),
   /** The node its `merge` regenerates the change with (`merge.regenerate`), or null: merged alone. */

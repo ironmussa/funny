@@ -45,6 +45,7 @@ const run = (over: Partial<FactoryRun>): FactoryRun => ({
   triage: null,
   flowSource: null,
   flowCommit: null,
+  flowBuildVersion: null,
   stepOptions: [],
   roleThreads: [],
   spec: null,

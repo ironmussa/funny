@@ -12,6 +12,8 @@
 
 import type { Result } from 'neverthrow';
 
+import type { RoleAgent } from './role-launch.js';
+
 /** How a role thread ended, as far as the role runner reads it. */
 export interface RoleThreadEnd {
   status:
@@ -87,6 +89,6 @@ export interface RoleThreads {
   abandon?(threadId: string): Promise<void>;
   /** Free the checkout of a role whose answer is stored (the thread and its messages stay). */
   release?(threadId: string): Promise<void>;
-  /** Note the thread on the run as soon as it runs, before its answer. */
-  noted?(threadId: string): Promise<void>;
+  /** Note the thread on the run as soon as it runs, before its answer, with its resolved agent when launched here. */
+  noted?(threadId: string, agent?: RoleAgent): Promise<void>;
 }

@@ -20,7 +20,8 @@ export {
   threadsOf,
   withReviewVerdict,
 } from './factory-runs.js';
-export { RETRYABLE_STATES, TERMINAL_STATES } from './factory-runs-model.js';
+export { RETRYABLE_STATES, TERMINAL_STATES, toView } from './factory-runs-model.js';
+export { stepTimingsFor } from './factory-step-timings.js';
 export { finishRoleThreadStage } from './factory-thread-stage.js';
 export type { FactoryRunScope, FactoryThreadMode, IssueRunScope } from './factory-run-scope.js';
 export type { FactoryRunControlError, KeptWorktree } from './factory-run-control-error.js';

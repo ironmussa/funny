@@ -82,6 +82,7 @@ const EVERY_SECTION: FactoryQueueRun = {
     ],
     flowSource: 'repository',
     flowCommit: '9f8e7d6c5b4a',
+    flowBuildVersion: null,
     threadIds: ['t-impl'],
     triage: {
       decision: 'ready',

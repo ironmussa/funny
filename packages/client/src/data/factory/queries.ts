@@ -15,6 +15,10 @@ import type {
   FactoryStepOverrides,
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
+import type {
+  FactoryOutcomesResponse,
+  FactoryOutcomesWindow,
+} from '@funny/shared/contracts/factory-outcomes';
 
 import { factoryApi } from '@/lib/api/factory';
 import { createClientLogger } from '@/lib/client-logger';
@@ -90,6 +94,25 @@ export function factoryRunsQuery(projectId: string) {
     refetchInterval: 15_000,
   };
 }
+
+const factoryOutcomesKey = (projectId: string, windowDays: FactoryOutcomesWindow) =>
+  ['factory', 'outcomes', projectId, windowDays] as const;
+
+export function factoryOutcomesQuery(projectId: string, windowDays: FactoryOutcomesWindow) {
+  return {
+    queryKey: factoryOutcomesKey(projectId, windowDays),
+    queryFn: (): Promise<FactoryOutcomesResponse> =>
+      unwrapResult(factoryApi.getOutcomes(projectId, windowDays)),
+    staleTime: 30_000,
+  };
+}
+
+export const NO_FACTORY_OUTCOMES = {
+  queryKey: ['factory', 'outcomes', 'none'] as const,
+  queryFn: (): Promise<FactoryOutcomesResponse> =>
+    Promise.resolve({ windowDays: 30, totalRuns: 0, groups: [] }),
+  enabled: false,
+};
 
 const activeFactoryRunsKey = ['factory', 'active-runs'] as const;
 

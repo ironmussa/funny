@@ -18,6 +18,7 @@ import type {
   FactoryTriage,
 } from '@funny/shared/contracts/factory';
 
+import type { RoleAgent } from '../../role-runner/index.js';
 import type {
   FactoryRunScope,
   FactoryRunStage,
@@ -80,6 +81,10 @@ export interface RunRecord {
   /** Record the options a step ran with, once it has its thread. */
   noteStepOptions(entry: StepOptionsEntry): Promise<void>;
   /** Record a role thread as soon as it starts or is adopted; a thread already recorded is not added twice. */
-  noteRoleThread(role: FactoryRoleThread['role'], threadId: string): Promise<void>;
+  noteRoleThread(
+    role: FactoryRoleThread['role'],
+    threadId: string,
+    agent?: RoleAgent,
+  ): Promise<void>;
   approval: RunApprovals;
 }

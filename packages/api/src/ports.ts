@@ -92,6 +92,10 @@ import type {
   SetFactoryLaneBranchesInput,
 } from '@funny/shared/contracts/factory-lane-branches';
 import type {
+  FactoryOutcomesResponse,
+  FactoryOutcomesWindow,
+} from '@funny/shared/contracts/factory-outcomes';
+import type {
   ConnectExistingGithubAppBody,
   GithubAppAccounts,
   GithubAppManifestStart,
@@ -520,6 +524,12 @@ export interface FactoryPort {
   ): PortResult<FactorySettings>;
   /** Newest first; empty when there is no factory. */
   runs(userId: string, projectId: string): PortResult<FactoryRun[]>;
+  /** Outcome breakdown grouped by step, agent and flow version over a rolling window. */
+  outcomes(
+    userId: string,
+    projectId: string,
+    windowDays: FactoryOutcomesWindow,
+  ): PortResult<FactoryOutcomesResponse>;
   /**
    * The runs of all the caller's factories, across projects, that have threads
    * and have not ended (in flight, or waiting for the caller).

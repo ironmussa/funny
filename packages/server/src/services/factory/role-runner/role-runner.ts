@@ -25,7 +25,7 @@ import type { z } from 'zod';
 
 import { log } from '../../../lib/logger.js';
 import { roleThreadPrefix } from './role-identity.js';
-import { roleLaunchBody, type RoleRequest } from './role-launch.js';
+import { roleLaunchBody, type RoleAgent, type RoleRequest } from './role-launch.js';
 import {
   parseRoleResult,
   readRoleResult,
@@ -219,9 +219,10 @@ export function createRoleRunner(threads: RoleThreads, context: { runId?: string
   async function follow<Schema extends z.ZodType, T>(
     threadId: string,
     options: RunRoleOptions<Schema, T>,
+    agent?: RoleAgent,
   ): Promise<RoleAnswer<T>> {
     await options.started?.(threadId);
-    await threads.noted?.(threadId);
+    await threads.noted?.(threadId, agent);
     const end = await threads.wait(threadId, options.signal);
     const stopped = await stopAt(threadId, options, 'ended');
     if (stopped) return stopped;
@@ -260,7 +261,7 @@ export function createRoleRunner(threads: RoleThreads, context: { runId?: string
     if (launched.isErr()) return { kind: 'not-started', error: launched.error };
     // Stopped, or no longer current, while the launch was in flight.
     const stopped = await stopAt(launched.value, options, 'launched');
-    return stopped ?? follow(launched.value, options);
+    return stopped ?? follow(launched.value, options, request.value.agent);
   }
 
   return {

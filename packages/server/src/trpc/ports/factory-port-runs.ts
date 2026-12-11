@@ -19,6 +19,7 @@ import {
   withRunsOffers,
   type FactoryRunOffers,
 } from '../../services/factory/engine/index.js';
+import { readFactoryOutcomes } from '../../services/factory/outcomes/index.js';
 import { publicIncident } from '../../services/factory/roles/index.js';
 import { factoryRunLabel, type FactoryRunView } from '../../services/factory/runs/index.js';
 import { setFactoryBlocked, withStageAgentViews } from '../../services/factory/settings/index.js';
@@ -354,6 +355,7 @@ export function runPortMethods(
   | 'activeRuns'
   | 'queueRuns'
   | 'runs'
+  | 'outcomes'
 > {
   return {
     async settings(userId, projectId) {
@@ -507,6 +509,15 @@ export function runPortMethods(
           }),
         )
         .andThen((run) => offered(runs, run));
+    },
+
+    async outcomes(userId, projectId, windowDays) {
+      const factoryId = await settings.factoryId(userId, projectId).mapErr(settingsFailure);
+      if (factoryId.isErr()) return errAsync(factoryId.error);
+      if (!factoryId.value) {
+        return okAsync({ windowDays, totalRuns: 0, groups: [] });
+      }
+      return readFactoryOutcomes(factoryId.value, windowDays).mapErr(storageFailure);
     },
 
     async approvalRequests(userId, projectId) {

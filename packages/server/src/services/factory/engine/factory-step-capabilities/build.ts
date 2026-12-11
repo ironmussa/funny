@@ -10,10 +10,10 @@
  * enabler (`scope.userId`): runner isolation holds here, once per attempt.
  */
 
-import { lintCleanupSource } from '@funny/shared/contracts/factory';
+import { factoryEffortLevelSchema, lintCleanupSource } from '@funny/shared/contracts/factory';
 
 import { log } from '../../../../lib/logger.js';
-import { createRoleRunner, type RoleRunner } from '../../role-runner/index.js';
+import { createRoleRunner, type RoleAgent, type RoleRunner } from '../../role-runner/index.js';
 import { createPrCommentsRepository } from '../../runs/index.js';
 import { getWatchedFactory } from '../../settings/index.js';
 import type { FactoryContinuation } from '../factory-action-provider/shared.js';
@@ -84,9 +84,19 @@ function runRecordOf(ctx: FlowRunsContext, attempt: RunAttempt): RunRecord {
       attempt.stepOptions.push(entry);
       await attempt.record({ stepOptions: [...attempt.stepOptions] });
     },
-    noteRoleThread: async (role, threadId) => {
+    noteRoleThread: async (role, threadId, agent?: RoleAgent) => {
       if (attempt.roleThreads.some((entry) => entry.threadId === threadId)) return;
-      attempt.roleThreads.push({ role, threadId, startedAt: new Date().toISOString() });
+      const entry: (typeof attempt.roleThreads)[number] = {
+        role,
+        threadId,
+        startedAt: new Date().toISOString(),
+      };
+      if (agent) {
+        entry.provider = agent.provider;
+        entry.model = agent.model;
+        entry.effort = factoryEffortLevelSchema.nullable().catch(null).parse(agent.effort);
+      }
+      attempt.roleThreads.push(entry);
       await attempt.record({ roleThreads: [...attempt.roleThreads] });
     },
     // A member approves while the run waits: read from its row each time.
@@ -207,7 +217,7 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
         release: async (threadId) => {
           await deps.cleanupRoleThread?.(userId, threadId);
         },
-        noted: async (threadId) => record.noteRoleThread(name, threadId),
+        noted: async (threadId, agent) => record.noteRoleThread(name, threadId, agent),
       },
       { runId: scope.runId },
     );

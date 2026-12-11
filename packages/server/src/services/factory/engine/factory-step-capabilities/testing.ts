@@ -35,7 +35,12 @@ import type { StartedThread, StartThreadError } from '../../../runner-thread-lau
 import type { ProjectAgentDefaults, StepOverrides } from '../../flow/index.js';
 import { prNumberOf, type FactoryGithubPort, type FactoryIssueText } from '../../github/index.js';
 import type { FactoryProofDeps } from '../../proof/index.js';
-import { createRoleRunner, type RoleRunner, type RoleThreads } from '../../role-runner/index.js';
+import {
+  createRoleRunner,
+  type RoleAgent,
+  type RoleRunner,
+  type RoleThreads,
+} from '../../role-runner/index.js';
 import type { BusyPaths, FactorySplitDeps, SpecAgent } from '../../roles/index.js';
 import type { FactoryStepDeps } from '../../runner-jobs/index.js';
 import type {
@@ -149,7 +154,7 @@ function threadsOfHost(deps: StepTestHost): RunThreads {
       followUp,
       abandon: deps.abandon,
       release: deps.releaseRoleWorkspace,
-      noted: async (threadId) => deps.recordRoleThread?.(role, threadId),
+      noted: async (threadId, agent) => deps.recordRoleThread?.(role, threadId, agent),
     };
     const runner = createRoleRunner(threads, { runId: scope.runId });
     runners.set(role, runner);
@@ -460,7 +465,11 @@ export interface StepTestHost {
    * Record a role thread (triage, review) as soon as it starts or is adopted,
    * before it answers; a thread already recorded is not added twice.
    */
-  recordRoleThread?: (role: FactoryRoleThread['role'], threadId: string) => Promise<void>;
+  recordRoleThread?: (
+    role: FactoryRoleThread['role'],
+    threadId: string,
+    agent?: RoleAgent,
+  ) => Promise<void>;
   /** Take only the factory's label off the run's issue, so it is not admitted again. */
   dropLabel?: () => Promise<void>;
   github: Pick<

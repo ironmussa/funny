@@ -562,6 +562,8 @@ export interface FactoryRun {
   flowSource: FactoryFlowSource | null;
   /** The default-branch commit a repository flow was read at; null for a built-in. */
   flowCommit: string | null;
+  /** The server build version a built-in flow ran with; null for a repository flow or older runs. */
+  flowBuildVersion: string | null;
   /** The options each agent step ran with, in the order the steps started. */
   stepOptions: FactoryStepOptionsRecord[];
   /**
@@ -631,6 +633,10 @@ export const factoryRoleThreadSchema = z.object({
   threadId: z.string(),
   /** When the run started (or adopted) the thread. */
   startedAt: z.string(),
+  /** Resolved provider, model and effort when the role started; omitted on runs from before this was recorded. */
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  effort: effortLevel.nullable().optional(),
 });
 
 export type FactoryRoleThread = z.infer<typeof factoryRoleThreadSchema>;

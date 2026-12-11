@@ -591,7 +591,13 @@ function FactoryQueueContent({
   return (
     <>
       {layout === 'analytics' ? (
-        <FactoryAnalytics runs={runs} filtered={filtered} now={now} />
+        <FactoryAnalytics
+          runs={runs}
+          filtered={filtered}
+          now={now}
+          singleProjectId={singleProjectId}
+          projectNameById={projectNameById}
+        />
       ) : boardRuns ? (
         <FactoryBoardArea
           layout={layout}

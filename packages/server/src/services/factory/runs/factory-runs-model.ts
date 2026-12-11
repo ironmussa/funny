@@ -390,6 +390,8 @@ export interface FactoryRunView {
   flowSource: FactoryFlowSource | null;
   /** The default-branch commit a repository flow was read at; null for a built-in. */
   flowCommit: string | null;
+  /** The server build version a built-in flow ran with; null for a repository flow or older runs. */
+  flowBuildVersion: string | null;
   /** The node its `merge` regenerates the change with (D9): such a run is merged alone. */
   regenerateNode: string | null;
   /** The run this one is stacked on (D10), or null. */
@@ -481,6 +483,7 @@ const queueAndFlowOf = (row: Row) => ({
   waitReason: parseWaitReason(row.waitReason ?? null),
   flowSource: flowSourceOf(row.flowSource ?? null),
   flowCommit: row.flowCommit ?? null,
+  flowBuildVersion: row.flowBuildVersion ?? null,
   regenerateNode: row.regenerateNode ?? null,
   stackedOn: parseStackedOn(row.stackedOn ?? null),
   mergeApproval: parseMergeApproval(row.mergeApproval ?? null),
@@ -688,6 +691,7 @@ export interface UpdateRunInput {
   triage?: FactoryTriage;
   flowSource?: FactoryFlowSource;
   flowCommit?: string | null;
+  flowBuildVersion?: string | null;
   /** Every step's options so far (the run appends and writes the whole list). */
   stepOptions?: FactoryStepOptionsRecord[];
   /** Every role thread so far (the run appends and writes the whole list). */
@@ -713,6 +717,7 @@ const PLAIN_FIELDS = [
   'failureReason',
   'flowSource',
   'flowCommit',
+  'flowBuildVersion',
   'regenerateNode',
   'integrationPendingAt',
   'mergeSha',
@@ -773,6 +778,7 @@ export function newRunRow(
     triage: null,
     flowSource: null,
     flowCommit: null,
+    flowBuildVersion: null,
     stepOptions: null,
     regenerateNode: null,
     integrationPendingAt: null,

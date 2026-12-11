@@ -14,7 +14,7 @@ import {
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { markMemoryPhase } from '@/lib/memory-phase';
 import { cn } from '@/lib/utils';
-import { useSettingsStore, EDITOR_FONT_SIZE_PX } from '@/stores/settings-store';
+import { useSettingsStore, TERMINAL_FONT_SIZE_PX } from '@/stores/settings-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 
 // Module-level loaders: React Compiler cannot compile `import()` inside a component.
@@ -43,7 +43,7 @@ export function TauriTerminalTabContent({
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<{ terminal: any; fitAddon: any } | null>(null);
-  const codeFontSizePx = EDITOR_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
+  const codeFontSizePx = TERMINAL_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
   useThemeSync(termRef);
   useTerminalFontFamily(termRef);
 

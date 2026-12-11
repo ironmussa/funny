@@ -20,7 +20,11 @@ import {
   type TerminalRenderPhase,
 } from '@/machines/terminal-spawn-machine';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
-import { type TerminalShell, useSettingsStore, EDITOR_FONT_SIZE_PX } from '@/stores/settings-store';
+import {
+  type TerminalShell,
+  useSettingsStore,
+  TERMINAL_FONT_SIZE_PX,
+} from '@/stores/settings-store';
 import { onPtySessionLost, tabSandboxThreadId, useTerminalStore } from '@/stores/terminal-store';
 
 const log = createClientLogger('terminal');
@@ -95,7 +99,7 @@ export function WebTerminalTabContent({
   const initialCommandSentRef = useRef(false);
   const prevActiveRef = useRef(active);
   const prevPanelVisibleRef = useRef(panelVisible);
-  const codeFontSizePx = EDITOR_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
+  const codeFontSizePx = TERMINAL_FONT_SIZE_PX[useSettingsStore((s) => s.fontSize)];
   useThemeSync(termRef);
   useTerminalFontFamily(termRef);
 

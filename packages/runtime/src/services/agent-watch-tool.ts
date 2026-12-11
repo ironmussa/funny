@@ -56,16 +56,16 @@ import { createAndStartThread } from './thread-service/create.js';
  */
 const SPAWN_INSTRUCTIONS =
   'Run a command that may take minutes with funny_run_command, not your own ' +
-  'background execution: it reports while running. Never launch one twice.';
+  'background execution; never launch one twice. Pass service: true for one that ' +
+  'runs until stopped (emulator, dev server), or the thread waits for it.';
 
 const WAKE_INSTRUCTIONS =
-  'Use funny_watch only to check external state later (for example whether a ' +
-  'PR was approved), never to wait for a command. Promising to check later ' +
-  'schedules nothing: call it before ending your turn.';
+  "Use funny_watch only to check external state later (e.g. a PR's approval), " +
+  'never to wait for a command; promising to check later schedules nothing.';
 
 const MERMAID_INSTRUCTIONS =
-  "funny's chat renders fenced ```mermaid blocks as diagrams; use one when a " +
-  'diagram explains better than prose.';
+  "funny's chat renders ```mermaid blocks as diagrams; use one when a diagram " +
+  'explains better than prose.';
 
 /**
  * The `funny` server's instructions for one spawn: only the rules about tools
@@ -304,7 +304,10 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
     {
       name: 'funny_run_command',
       description:
-        'Run a long shell command on THIS thread, outside your turn. The ' +
+        'Run a long shell command on THIS thread, outside your turn. For a process ' +
+        'that runs until stopped (an emulator, a dev server, a log tail) pass ' +
+        '`service: true`: otherwise the thread counts as working, and the ' +
+        "user's messages wait, until it ends. The " +
         'process runs detached (its own session, reparented to init), so it ' +
         'survives your turn ending, the harness reaping background processes, ' +
         'and a runner restart — unlike a plain `cmd &`. funny captures ' +
@@ -315,9 +318,7 @@ function jobToolDefinitions(threadId: string, userId: string): AgentToolDefiniti
         '`quietMinutes`, or its output matches `wakeOnOutput`; you then let it ' +
         'run or stop it with funny_stop_command. Make the command print its progress ' +
         'and its failures: you are told only what it prints. Never relaunch a ' +
-        'command that is still running. While a command runs the thread is ' +
-        "working and the user's messages wait for it; a `service` does not hold " +
-        'the thread.',
+        'command that is still running.',
       schema: {
         command: z.string().describe('The shell command to run (executed via bash -c).'),
         cwd: z

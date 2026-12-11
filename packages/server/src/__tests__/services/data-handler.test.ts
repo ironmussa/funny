@@ -2023,6 +2023,24 @@ describe('data-handler handleDataMessageWithAck', () => {
       expect(row?.exitCode).toBe(0);
     });
 
+    test('job_update turns a command into a service, never back', async () => {
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:job_insert',
+        payload: { threadId: 't1', row: jobRow() },
+      });
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:job_update',
+        payload: { id: 'j-1', patch: { kind: 'service' } },
+      });
+      expect(allJobs()[0]?.kind).toBe('service');
+
+      await handleDataMessageWithAck('runner-1', 'user-1', {
+        type: 'data:job_update',
+        payload: { id: 'j-1', patch: { kind: 'command' } },
+      });
+      expect(allJobs()[0]?.kind).toBe('service');
+    });
+
     test('watcher_update cannot reassign owner or thread', async () => {
       await handleDataMessageWithAck('runner-1', 'user-1', {
         type: 'data:watcher_insert',

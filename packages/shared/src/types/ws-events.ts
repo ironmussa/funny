@@ -431,6 +431,8 @@ export type WSEvent =
   | { type: 'job:exited'; threadId: string; data: WSJobData }
   | { type: 'job:killed'; threadId: string; data: WSJobData }
   | { type: 'job:cancelled'; threadId: string; data: WSJobData }
+  /** A running job changed without ending (a command became a service). */
+  | { type: 'job:updated'; threadId: string; data: WSJobData }
   | { type: 'git:status'; threadId: string; data: WSGitStatusData }
   | { type: 'git:refs-updated'; threadId: string; data: WSGitRefsUpdatedData }
   | { type: 'pty:data'; threadId: string; data: WSPtyDataData }

@@ -9,7 +9,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 
-import { cancelJob, readJobLog } from '../services/agent-job-manager.js';
+import { cancelJob, readJobLog, releaseJob } from '../services/agent-job-manager.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { resultToResponse } from '../utils/result-response.js';
 import { parseQuery } from '../validation/request.js';
@@ -43,4 +43,15 @@ jobRoutes.post('/:id/cancel', async (c) => {
   if (!status) return c.json({ error: 'Not found' }, 404);
   // `status` is not `cancelled` when the job had already ended: nothing to stop.
   return c.json({ ok: true, status });
+});
+
+// POST /api/jobs/:id/release — stop waiting for a running command: it keeps
+// running as a service, and the thread's queued follow-ups are sent.
+jobRoutes.post('/:id/release', async (c) => {
+  const userId = c.get('userId');
+  if (!userId) return c.json({ error: 'Unauthorized' }, 401);
+
+  const job = await releaseJob(c.req.param('id'), userId);
+  if (!job) return c.json({ error: 'Not found' }, 404);
+  return c.json({ ok: true, job });
 });

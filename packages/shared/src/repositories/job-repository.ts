@@ -17,7 +17,7 @@
 import { and, eq } from 'drizzle-orm';
 
 import { JOB_STATUS_WRITTEN_FROM } from '../job-machine.js';
-import type { Job, JobStatus } from '../types.js';
+import type { Job, JobKind, JobStatus } from '../types.js';
 import type { RepoDeps } from './deps.js';
 import { updateWithStatusGuard } from './guarded-status-update.js';
 
@@ -30,6 +30,8 @@ export interface JobPatch {
   pid?: number | null;
   status?: JobStatus;
   exitCode?: number | null;
+  /** Only ever to `service`: a command the user stopped waiting for. */
+  kind?: JobKind;
   updatedAt?: string;
 }
 

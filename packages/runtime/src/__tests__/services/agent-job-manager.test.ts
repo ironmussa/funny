@@ -60,6 +60,7 @@ import {
   deriveStatus,
   jobShell,
   jobWrapper,
+  releaseJob,
   startAgentJobs,
   stopAgentJobs,
   stopThreadJob,
@@ -547,6 +548,35 @@ describe('a job that ends without waking its agent releases the queued follow-up
     startAgentJobs();
     await flushMicrotasks();
     expect(startAgentMock).toHaveBeenCalledTimes(1);
+    expect(settled).toEqual([]);
+  });
+});
+
+describe('releaseJob', () => {
+  const settled: string[] = [];
+  const onSettled = ({ threadId }: { threadId: string }) => settled.push(threadId);
+  beforeAll(() => threadEventBus.on('thread:jobs-settled', onSettled));
+  afterAll(() => threadEventBus.off('thread:jobs-settled', onSettled));
+  afterEach(() => {
+    settled.length = 0;
+  });
+  const job = { id: 'j1', userId: 'u1', threadId: 't1', pid: 1, status: 'running' };
+
+  test('a running command becomes a service and releases the queued follow-ups', async () => {
+    fakeJobs.getJob.mockResolvedValue(job);
+    fakeJobs.updateJob.mockResolvedValue(true);
+
+    expect((await releaseJob('j1', 'u1'))?.kind).toBe('service');
+    expect(fakeJobs.updateJob).toHaveBeenCalledWith('j1', { kind: 'service' });
+    expect(settled).toEqual(['t1']);
+  });
+
+  test("refuses another user's job and a job that has ended", async () => {
+    fakeJobs.getJob.mockResolvedValue({ ...job, userId: 'u2' });
+    expect(await releaseJob('j1', 'u1')).toBeNull();
+    fakeJobs.getJob.mockResolvedValue({ ...job, status: 'exited' });
+    expect(await releaseJob('j1', 'u1')).toBeNull();
+    expect(fakeJobs.updateJob).not.toHaveBeenCalled();
     expect(settled).toEqual([]);
   });
 });

@@ -37,6 +37,8 @@ function copyIf<K extends string, T>(
 const isNum = (v: unknown): v is number => isNumber(v) && Number.isFinite(v);
 const isNumOrNull = (v: unknown): v is number | null => v === null || isNum(v);
 const isStr = (v: unknown): v is string => isString(v);
+/** A job's kind changes one way only: a command becomes a service (the user stopped waiting). */
+const isServiceKind = (v: unknown): v is 'service' => v === 'service';
 /** A runner's watcher / job patch: an object of fields; any other value patches nothing. */
 const runnerPatchSchema = z
   .record(z.string(), z.unknown())
@@ -71,6 +73,7 @@ function pickJobPatch(patch: RunnerPatch): JobPatch {
   copyIf(out, patch, 'pid', isNumOrNull);
   copyIf(out, patch, 'status', isStr);
   copyIf(out, patch, 'exitCode', isNumOrNull);
+  copyIf(out, patch, 'kind', isServiceKind);
   copyIf(out, patch, 'updatedAt', isStr);
   // SAFETY: `pid` / `exitCode` passed `isNumOrNull`; `status` is any string the
   // runner sent, stored unchecked as it always was.

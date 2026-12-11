@@ -305,5 +305,7 @@ describe('the funny server instructions', () => {
     expect(text).toContain('instead of running `git worktree add`');
     expect(text).toContain('mermaid');
     expect(text).toContain('schedules nothing');
+    // An emulator launched as a command held its thread's follow-ups for an hour.
+    expect(text).toContain('service: true');
   });
 });

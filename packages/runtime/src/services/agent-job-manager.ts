@@ -88,7 +88,7 @@ function jobDir(id: string): string {
 
 function emit(
   userId: string,
-  type: 'job:created' | 'job:exited' | 'job:killed' | 'job:cancelled',
+  type: 'job:created' | 'job:exited' | 'job:killed' | 'job:cancelled' | 'job:updated',
   job: Job,
 ): void {
   wsBroker.emitToUser(userId, { type, threadId: job.threadId, data: { job } });
@@ -639,6 +639,26 @@ export async function cancelThreadJobs(threadId: string, userId: string): Promis
   );
   const results = await Promise.all(own.map((job) => cancelJob(job.id, userId)));
   return results.filter((status) => status === 'cancelled').length;
+}
+
+/**
+ * Stop waiting for a running command without ending it: it becomes a service
+ * (the user's "Don't wait for this" when an agent started an emulator or a
+ * server as a command). The thread is no longer working because of it, and the
+ * follow-ups queued behind it are sent. Answers the job, or null when the
+ * caller has no such running job.
+ */
+export async function releaseJob(jobId: string, userId: string): Promise<Job | null> {
+  const job = await getServices().jobs.getJob(jobId);
+  if (!job || job.userId !== userId || job.status !== 'running') return null;
+  if (job.kind === 'service') return job;
+  const applied = await getServices().jobs.updateJob(jobId, { kind: 'service' });
+  if (!applied) return null;
+  const released: Job = { ...job, kind: 'service' };
+  emit(userId, 'job:updated', released);
+  log.info('Job released to a service', { namespace: NS, jobId });
+  settleJobs(job.threadId);
+  return released;
 }
 
 /**

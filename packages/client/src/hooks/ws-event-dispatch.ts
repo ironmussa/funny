@@ -567,6 +567,7 @@ const WEB_EVENT_HANDLERS: Record<WebEventType, WebEventHandler> = {
   'job:exited': upsertJob,
   'job:killed': upsertJob,
   'job:cancelled': upsertJob,
+  'job:updated': upsertJob,
   'pipeline:run_started': (_threadId, data) => {
     withPipelineStore((store) => store.handlePipelineStarted(data));
   },
@@ -708,6 +709,7 @@ const ALL_EVENT_TYPES = [
   'job:exited',
   'job:killed',
   'job:cancelled',
+  'job:updated',
   'pipeline:run_started',
   'pipeline:stage_update',
   'pipeline:run_completed',

@@ -1,9 +1,10 @@
 import type { Job } from '@funny/shared';
-import { SquareTerminal } from 'lucide-react';
+import { SkipForward, SquareTerminal } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
+import { releaseJob } from '@/data/background/actions';
 import { useJobLastLine, useThreadJobsById } from '@/data/background/hooks';
 import { useTerminalScope } from '@/hooks/use-terminal-scope';
 import { openJobLogTerminal } from '@/lib/open-terminal-tab';
@@ -65,14 +66,26 @@ function JobWaitingCard({ job }: { job: Job }) {
       preview={lastLine}
       displayTime={<span className="tabular-nums">{formatDuration(elapsed, t)}</span>}
       actions={
-        <TooltipIconButton
-          tooltip={t('thread.viewCommandOutput')}
-          aria-label={t('thread.viewCommandOutput')}
-          onClick={openLog}
-          data-testid={`command-waiting-open-${job.id}`}
-        >
-          <SquareTerminal className="icon-xs" />
-        </TooltipIconButton>
+        <>
+          <TooltipIconButton
+            tooltip={t('thread.viewCommandOutput')}
+            aria-label={t('thread.viewCommandOutput')}
+            onClick={openLog}
+            data-testid={`command-waiting-open-${job.id}`}
+          >
+            <SquareTerminal className="icon-xs" />
+          </TooltipIconButton>
+          {/* An agent may start an emulator or a server as a command: the thread
+              would wait for it until it is closed. It keeps running. */}
+          <TooltipIconButton
+            tooltip={t('thread.stopWaitingForCommand')}
+            aria-label={t('thread.stopWaitingForCommand')}
+            onClick={() => void releaseJob(job.id)}
+            data-testid={`command-waiting-release-${job.id}`}
+          >
+            <SkipForward className="icon-xs" />
+          </TooltipIconButton>
+        </>
       }
     />
   );

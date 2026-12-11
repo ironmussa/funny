@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test, vi } from 'bun:test';
 
 import type { Job } from '@funny/shared';
-import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -98,6 +98,26 @@ describe('a thread whose turn ended with a background job running', () => {
         screen.getByTestId('command-waiting-open-job-1').getAttribute('aria-label'),
       ).toBeTruthy();
     } finally {
+      reads.mockRestore();
+    }
+  });
+
+  test('"don\'t wait" keeps the command running and stops waiting for it', async () => {
+    const reads = logReads('booting\n');
+    const release = spyOn(jobsApi, 'releaseJob').mockImplementation(() =>
+      okAsync({ ok: true, job: job({ kind: 'service' }) }),
+    );
+    try {
+      seedBackgroundActivity({ jobs: [job()] });
+      render(tail());
+
+      fireEvent.click(screen.getByTestId('command-waiting-release-job-1'));
+
+      expect(release).toHaveBeenCalledWith('job-1');
+      // A service never holds the thread: the waiting card goes at once.
+      await waitFor(() => expect(screen.queryByTestId('command-waiting')).toBeNull());
+    } finally {
+      release.mockRestore();
       reads.mockRestore();
     }
   });

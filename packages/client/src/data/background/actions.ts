@@ -40,6 +40,30 @@ export function cancelJob(
   });
 }
 
+/**
+ * Stop waiting for a running command without ending it ("Don't wait for this"):
+ * it shows as a service at once, so the thread stops working because of it.
+ */
+export function releaseJob(
+  jobId: string,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<unknown, DomainError> {
+  const data = getJobsData(layer);
+  if (!data.collection.has(jobId)) return missing('Job', jobId);
+  return optimisticWrite({
+    entity: 'jobs',
+    operation: 'release',
+    apply: () =>
+      data.collection.update(jobId, (draft) => {
+        draft.kind = 'service';
+      }),
+    persist: () => jobsApi.releaseJob(jobId),
+    // The runner follows with job:updated carrying the same row.
+    confirm: (result) => data.patch(jobId, (row) => ({ ...row, ...result.job })),
+    failureMessageKey: 'errors.backgroundReleaseFailed',
+  });
+}
+
 export function cancelWatcher(
   watcherId: string,
   layer: DataLayer = getDataLayer(),

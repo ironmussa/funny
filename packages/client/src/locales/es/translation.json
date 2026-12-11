@@ -264,6 +264,13 @@
     "addProjectFirst": "Agrega un proyecto",
     "addProjectDescription": "Abre un proyecto desde la barra lateral para ejecutar agentes en paralelo",
     "agentWorking": "El agente está trabajando...",
+    "activity": {
+      "thinking": "Pensando…",
+      "text": "Escribiendo la respuesta…",
+      "tool_input": "Preparando {{tool}}…",
+      "retrying": "Falló la petición a la API, reintentando ({{attempt}}/{{max}}) en {{delay}}…",
+      "retryingStatus": "Falló la petición a la API ({{status}}), reintentando ({{attempt}}/{{max}}) en {{delay}}…"
+    },
     "startup": {
       "preparing": "Preparando el hilo…",
       "tooling": "Cargando herramientas y servidores MCP…",
@@ -692,7 +699,13 @@
     "focusOnBranch": "Enfocar {{branch}}",
     "pullBranchFromOrigin": "Pull de {{branch}} desde origin",
     "branches": "Ramas",
-    "syncStatus": "Estado"
+    "syncStatus": "Estado",
+    "focusOn": "Enfocar",
+    "pullFromOrigin": "Pull desde origin",
+    "pushToOrigin": "Push a origin",
+    "newThreadFrom": "Nuevo hilo desde",
+    "mergeCurrentInto": "Fusionar la rama actual en",
+    "rebaseCurrentOnto": "Rebase de la rama actual sobre"
   },
   "settings": {
     "title": "Configuración",
@@ -2517,7 +2530,9 @@
     "laneBranchFinishPr": "PR final",
     "laneBranchRole": "Rol",
     "laneBranchBaseHint": "El carril se creó desde esta rama y se sincroniza con ella.",
-    "laneBranchFinishHint": "Terminar carril abre un pull request del carril hacia esta rama."
+    "laneBranchFinishHint": "Terminar carril abre un pull request del carril hacia esta rama.",
+    "layoutPhases": "Tablero por fases (experimento)",
+    "layoutStepper": "Lista con progreso (experimento)"
   },
   "factoryBoard": {
     "laneConflicts": "Choca con {{lanes}}",
@@ -2973,6 +2988,46 @@
       "inherit": "Heredar",
       "off": "Apagada",
       "custom": "Personalizada"
+    }
+  },
+  "factoryPhases": {
+    "phase": {
+      "queue": "Cola",
+      "build": "Construcción",
+      "verify": "Verificación",
+      "land": "Aterrizaje",
+      "done": "Hecho"
+    },
+    "phaseDetail": {
+      "queue": "Aún no empieza",
+      "build": "Triage e implementación",
+      "verify": "Pull request, prueba, CI y revisión",
+      "land": "Merge",
+      "done": "Fusionado o terminado"
+    },
+    "stage": {
+      "queue": "Cola",
+      "triage": "Triage",
+      "implementing": "Implementar",
+      "pr": "PR · CI",
+      "review": "Revisión",
+      "merge": "Merge",
+      "done": "Hecho"
+    },
+    "attention": {
+      "needsYou": "Te necesita",
+      "moving": "En marcha",
+      "waiting": "En espera"
+    },
+    "attentionDetail": {
+      "needsYou": "Una persona tiene que actuar",
+      "moving": "El factory está trabajando en él",
+      "waiting": "En pausa o esperando otros issues"
+    },
+    "showMore": "Mostrar {{count}} más",
+    "funnel": {
+      "blocked": "{{count}} bloqueados",
+      "tooltip": "{{total}} en {{stage}}: {{needsYou}} te necesitan, {{blocked}} bloqueados. Haz clic para filtrar."
     }
   }
 }

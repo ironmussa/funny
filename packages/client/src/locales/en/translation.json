@@ -265,6 +265,13 @@
     "addProjectFirst": "Add a project",
     "addProjectDescription": "Open a project from the sidebar to start running agents in parallel",
     "agentWorking": "Agent is working...",
+    "activity": {
+      "thinking": "Thinking…",
+      "text": "Writing the answer…",
+      "tool_input": "Preparing {{tool}}…",
+      "retrying": "API request failed, retrying ({{attempt}}/{{max}}) in {{delay}}…",
+      "retryingStatus": "API request failed ({{status}}), retrying ({{attempt}}/{{max}}) in {{delay}}…"
+    },
     "startup": {
       "preparing": "Preparing the thread…",
       "tooling": "Loading tools and MCP servers…",
@@ -694,7 +701,13 @@
     "focusOnBranch": "Focus on {{branch}}",
     "pullBranchFromOrigin": "Pull {{branch}} from origin",
     "branches": "Branches",
-    "syncStatus": "Status"
+    "syncStatus": "Status",
+    "focusOn": "Focus on",
+    "pullFromOrigin": "Pull from origin",
+    "pushToOrigin": "Push to origin",
+    "newThreadFrom": "New thread from",
+    "mergeCurrentInto": "Merge current branch into",
+    "rebaseCurrentOnto": "Rebase current branch onto"
   },
   "settings": {
     "title": "Settings",
@@ -2524,7 +2537,9 @@
     "laneBranchFinishPr": "Final PR",
     "laneBranchRole": "Role",
     "laneBranchBaseHint": "The lane was cut from this branch and syncs with it.",
-    "laneBranchFinishHint": "Finish lane opens a pull request from the lane into this branch."
+    "laneBranchFinishHint": "Finish lane opens a pull request from the lane into this branch.",
+    "layoutPhases": "Phases board (experiment)",
+    "layoutStepper": "Stepper list (experiment)"
   },
   "factoryBoard": {
     "laneConflicts": "Conflicts with {{lanes}}",
@@ -2980,6 +2995,46 @@
       "inherit": "Inherit",
       "off": "Off",
       "custom": "Custom"
+    }
+  },
+  "factoryPhases": {
+    "phase": {
+      "queue": "Queue",
+      "build": "Build",
+      "verify": "Verify",
+      "land": "Land",
+      "done": "Done"
+    },
+    "phaseDetail": {
+      "queue": "Not started yet",
+      "build": "Triage and implementation",
+      "verify": "Pull request, proof, CI and review",
+      "land": "Merge",
+      "done": "Merged or ended"
+    },
+    "stage": {
+      "queue": "Queue",
+      "triage": "Triage",
+      "implementing": "Implement",
+      "pr": "PR · CI",
+      "review": "Review",
+      "merge": "Merge",
+      "done": "Done"
+    },
+    "attention": {
+      "needsYou": "Needs you",
+      "moving": "Moving",
+      "waiting": "Waiting"
+    },
+    "attentionDetail": {
+      "needsYou": "A person has to act",
+      "moving": "The factory is working on it",
+      "waiting": "On hold or waiting on other issues"
+    },
+    "showMore": "Show {{count}} more",
+    "funnel": {
+      "blocked": "{{count}} blocked",
+      "tooltip": "{{total}} in {{stage}}: {{needsYou}} need you, {{blocked}} blocked. Click to filter."
     }
   }
 }

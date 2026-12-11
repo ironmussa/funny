@@ -165,6 +165,31 @@ export interface WSStartupData {
   hookWaitMs?: number;
 }
 
+/**
+ * What the agent is producing right now, between its complete messages
+ * (`agent:activity`): the model is thinking, writing text or generating a
+ * tool's input (a `Write` carries the whole file, which can take many seconds
+ * before the tool call shows), or the provider retries a failed API request.
+ * Ephemeral: sent at most about once a second per block, never stored, and
+ * cleared by the agent's next message, tool call, result or error.
+ */
+export type AgentActivityPhase = 'thinking' | 'text' | 'tool_input' | 'retrying';
+
+export interface WSAgentActivityData {
+  phase: AgentActivityPhase;
+  /** With `tool_input`: the tool whose input the model is generating. */
+  toolName?: string;
+  /** With `thinking` / `text` / `tool_input`: characters generated so far in this block. */
+  chars?: number;
+  /** With `retrying`: the attempt that failed and the provider's retry budget. */
+  attempt?: number;
+  maxRetries?: number;
+  /** With `retrying`: how long the provider waits before the next attempt, in ms. */
+  retryDelayMs?: number;
+  /** With `retrying`: the HTTP status of the failure (absent for a connection error or timeout). */
+  errorStatus?: number;
+}
+
 export interface WSCompactBoundaryData {
   trigger: 'manual' | 'auto';
   preTokens: number;
@@ -413,6 +438,7 @@ export type WSEvent =
   | { type: 'agent:result'; threadId: string; data: WSResultData }
   | { type: 'agent:error'; threadId: string; data: WSErrorData }
   | { type: 'agent:startup'; threadId: string; data: WSStartupData }
+  | { type: 'agent:activity'; threadId: string; data: WSAgentActivityData }
   | { type: 'agent:compact_boundary'; threadId: string; data: WSCompactBoundaryData }
   | { type: 'agent:context_usage'; threadId: string; data: WSContextUsageData }
   | { type: 'agent:rate_limit'; threadId: string; data: WSRateLimitData }

@@ -23,6 +23,7 @@ import { useImageLightbox } from '@/hooks/use-image-lightbox';
 import { useKnownMessageIds } from '@/hooks/use-known-message-ids';
 import { useTodoSnapshotIndex } from '@/hooks/use-todo-panel';
 import { sessionChangesFromEvents } from '@/lib/session-changes-from-events';
+import { isThreadHeldByJob } from '@/lib/thread-utils';
 import {
   canDoGitOps,
   canForkAndRewindCode,
@@ -164,7 +165,7 @@ export function ThreadConversation({
   // runtime queues a follow-up until the command ends and the agent has read its
   // result, and Stop ends the command too. An answer to a question the agent is
   // waiting on is still delivered (openspec `job-check-ins`).
-  const holdsForJob = activeThread.status !== 'waiting' && runningJobs.length > 0;
+  const holdsForJob = isThreadHeldByJob(activeThread.status, runningJobs.length);
   const isRunning = activeThread.status === 'running' || uiQueuedCount > 0 || holdsForJob;
   // Until the server confirms a thread being created, the prompt stays in place but inert.
   const unconfirmed = isUnconfirmedThread(activeThread);

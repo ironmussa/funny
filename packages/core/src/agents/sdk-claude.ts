@@ -25,6 +25,7 @@ import { BaseAgentProcess } from './base-process.js';
 import { checkRedirectReason } from './check-redirect.js';
 import { toContextBreakdown } from './context-breakdown.js';
 import type { IAgentProcess } from './interfaces.js';
+import { createActivityTracker } from './live-activity.js';
 import {
   detectReadOnlySandboxMode,
   readOnlyDenial,
@@ -45,6 +46,7 @@ import {
   isToolInput,
   nullAfter,
   toResultMessage,
+  toUserMessage,
   touchesSensitivePath,
   unattendedPermissionDenial,
   type ResultMessage,
@@ -165,6 +167,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   private inputClosed = false;
   private backgroundTaskIds = new Set<string>();
   private deferredResult: ResultMessage | null = null;
+  private activity = createActivityTracker(); // agent:activity
 
   // ── Empty resume result (see screenResumeResult) ───────────────
   private modelOutputSeen = false;
@@ -331,6 +334,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
       tools: { type: 'preset', preset: 'claude_code' },
       settingSources: ['user', 'project'],
       includeHookEvents: true, // UserPromptSubmit start hooks too (createStartupTracker)
+      includePartialMessages: true, // reduced to agent:activity by createActivityTracker
       hooks: {
         PreToolUse: [
           {
@@ -513,6 +517,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
             return false;
           }
 
+          if (this.reportActivity(sdkMsg)) return;
+
           msgCount++;
           dlog.debug(`SDK message #${msgCount}`, {
             type: sdkMsg.type,
@@ -574,6 +580,16 @@ export class SDKClaudeProcess extends BaseAgentProcess {
    * ProviderError tool card instead of an opaque text bubble. Returns true
    * when `sdkMsg` was one.
    */
+  /**
+   * Send what the model is producing now (agent:activity). True for a partial
+   * message: they come per token and need none of the per-message work.
+   */
+  private reportActivity(sdkMsg: SDKMessage): boolean {
+    const activity = this.activity.next(sdkMsg);
+    if (activity) this.emit('message', activity);
+    return sdkMsg.type === 'stream_event';
+  }
+
   private handleSyntheticError(sdkMsg: SDKMessage): boolean {
     if (sdkMsg.type !== 'assistant') return false;
     const rawMsg = sdkMsg.message;
@@ -1109,32 +1125,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         };
       }
 
-      case 'user': {
-        // SAFETY: an SDK `user` message; its `content` is a string or an array of blocks. The array
-        // case is checked by `.map` below (a string has no `.map` and the SDK sends user tool
-        // results as arrays), and each block is read by `type`, other blocks pass unchanged.
-        const raw = sdkMsg as any;
-        if (!raw.message?.content) return null;
-        // Ensure tool_result content is always a string
-        const content = raw.message.content.map((block: any) => {
-          if (block.type === 'tool_result' && !isString(block.content)) {
-            // Content from Task/subagent tools comes as an array of content blocks
-            if (Array.isArray(block.content)) {
-              const text = block.content
-                .filter((b: any) => b.type === 'text' && b.text)
-                .map((b: any) => b.text)
-                .join('\n\n');
-              return { ...block, content: text };
-            }
-            return { ...block, content: JSON.stringify(block.content) };
-          }
-          return block;
-        });
-        return {
-          type: 'user',
-          message: { ...raw.message, content },
-        };
-      }
+      case 'user':
+        return toUserMessage(sdkMsg);
 
       case 'rate_limit_event': {
         // SAFETY: `rate_limit_info` is passed through unchanged; the SDK's `rateLimitType` also has

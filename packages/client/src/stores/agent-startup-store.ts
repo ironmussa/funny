@@ -1,17 +1,11 @@
 import type { WSStartupData } from '@funny/shared';
-import { create } from 'zustand';
+
+import { createThreadKeyedStore } from './thread-keyed-store';
 
 /** A start step as received, with when its oldest running hook started on this clock. */
 export interface AgentStartupStep extends WSStartupData {
   /** Epoch ms (browser clock) when the oldest hook still running started. */
   hookRunningSince?: number;
-}
-
-interface AgentStartupState {
-  /** threadId → the step its agent start is on, until the agent's first answer. */
-  byThread: Record<string, AgentStartupStep>;
-  record: (threadId: string, step: WSStartupData) => void;
-  clear: (threadId: string) => void;
 }
 
 /**
@@ -31,17 +25,7 @@ function withRunningSince(step: WSStartupData): AgentStartupStep {
  * or error, and when the thread stops running, so the working indicator falls
  * back to its plain label.
  */
-export const useAgentStartupStore = create<AgentStartupState>((set) => ({
-  byThread: {},
-  record: (threadId, step) =>
-    set((state) => ({ byThread: { ...state.byThread, [threadId]: withRunningSince(step) } })),
-  clear: (threadId) =>
-    set((state) => {
-      if (!(threadId in state.byThread)) return state;
-      const { [threadId]: _cleared, ...rest } = state.byThread;
-      return { byThread: rest };
-    }),
-}));
+export const useAgentStartupStore = createThreadKeyedStore(withRunningSince);
 
 export function clearAgentStartup(threadId: string): void {
   useAgentStartupStore.getState().clear(threadId);

@@ -289,7 +289,7 @@ async function forkThreadImpl(params: ForkThreadParams) {
     model: source.model,
     source: 'fork',
     status: 'idle',
-    stage: 'backlog',
+    stage: 'review',
     branch: source.branch,
     baseBranch: source.baseBranch,
     worktreePath: source.worktreePath,
@@ -351,7 +351,7 @@ async function forkThreadImpl(params: ForkThreadParams) {
     userId: source.userId,
     cwd,
     worktreePath: source.worktreePath ?? null,
-    stage: 'backlog' as const,
+    stage: 'review' as const,
     status: 'idle',
   });
 

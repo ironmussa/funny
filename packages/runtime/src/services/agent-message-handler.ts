@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { log } from '../lib/logger.js';
 import { isObject } from '../lib/value-guards.js';
 import type { WSEventData } from './agent-event-router.js';
+import { handleActivity } from './agent-message-handler/activity.js';
 import {
   emitGitStatus as emitThreadGitStatus,
   LATEST_TURN_WINDOW,
@@ -206,6 +207,9 @@ export class AgentMessageHandler {
         await this.emitWS(threadId, 'agent:startup', data);
         return;
       }
+      case 'activity':
+        await handleActivity(this.ctx, threadId, msg);
+        return;
       case 'compact_boundary':
         await this.handleCompactBoundary(threadId, msg);
         return;

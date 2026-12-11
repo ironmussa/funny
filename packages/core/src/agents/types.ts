@@ -10,6 +10,7 @@ import type {
   AgentPlanUsage,
   AgentProvider,
   ContextBreakdown,
+  WSAgentActivityData,
 } from '@funny/shared';
 
 import type { McpServerMap } from './mcp-server-map.js';
@@ -141,6 +142,16 @@ export interface CLIStartupMessage {
   hookWaitMs?: number;
 }
 
+/**
+ * What the agent is producing between its complete messages (see
+ * `WSAgentActivityData`); Claude SDK only, from its partial messages and API
+ * retries. Ephemeral: sent to the browser, never stored.
+ */
+export interface CLIActivityMessage {
+  type: 'activity';
+  activity: WSAgentActivityData;
+}
+
 /** End-of-turn per-category context window breakdown (Claude SDK `getContextUsage`). */
 export interface CLIContextBreakdownMessage {
   type: 'context_breakdown';
@@ -177,7 +188,8 @@ export type CLIMessage =
   | CLIAccountMessage
   | CLIContextBreakdownMessage
   | CLIPermissionRequestMessage
-  | CLIStartupMessage;
+  | CLIStartupMessage
+  | CLIActivityMessage;
 
 // ── Process Options ────────────────────────────────────────────────
 

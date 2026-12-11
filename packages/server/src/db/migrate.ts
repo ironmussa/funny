@@ -3276,6 +3276,24 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Every foreign key column is indexed (`foreign-key-indexes.test.ts`):
+    // deleting a factory cascades to these tables by `factory_id`.
+    name: '178_factory_measurement_factory_indexes',
+    async up() {
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_scores_factory ON factory_scores (factory_id)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_benchmark_runs_factory
+        ON factory_benchmark_runs (factory_id)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_benchmark_trials_factory
+        ON factory_benchmark_trials (factory_id)
+      `);
+    },
+  },
 ];
 
 /**

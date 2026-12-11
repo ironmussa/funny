@@ -113,6 +113,7 @@ describe('every stage at once', () => {
       'spec',
       'review',
       'comments',
+      'scorer',
       'lane_finish_analysis',
     ]);
   });

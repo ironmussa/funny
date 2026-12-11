@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, test, vi, type Mock, mock } from 'bun:tes
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
 
+import { unmockedExport } from '../../helpers/unmocked-export';
+
 interface StarterMocks {
   promptProps: null | Record<string, any>;
   sendMessage: Mock<(...args: any[]) => any>;
@@ -23,7 +25,27 @@ mock.module('@/components/PromptInput', () => ({
 }));
 mock.module('@/components/AvailableMcpServers', () => ({ AvailableMcpServers: () => null }));
 mock.module('@/lib/api', () => ({ api: { sendMessage: mocks.sendMessage } }));
-mock.module('@/stores/thread-context', () => ({ useThreadMessages: () => [] }));
+mock.module('@/stores/thread-context', () => ({
+  useThreadMessages: () => [],
+  ThreadProvider: unmockedExport,
+  useThreadId: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadSelector: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useThreadProjectId: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadWorktreePath: unmockedExport,
+  useThreadWorkspacePath: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
+}));
 mock.module('@/stores/thread-store', () => ({
   useThreadStore: {
     getState: () => ({

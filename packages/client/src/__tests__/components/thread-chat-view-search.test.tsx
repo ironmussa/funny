@@ -2,6 +2,8 @@ import { describe, expect, test, mock } from 'bun:test';
 
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { unmockedExport } from '../helpers/unmocked-export';
+
 mock.module('@/components/PipelineProgressBanner', () => ({
   PipelineProgressBanner: () => null,
 }));
@@ -26,6 +28,24 @@ mock.module('@/components/thread/ThreadSearchBar', () => ({
 
 mock.module('@/stores/thread-context', () => ({
   useThreadMessages: () => [],
+  ThreadProvider: unmockedExport,
+  useThreadId: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadSelector: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useThreadProjectId: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadWorktreePath: unmockedExport,
+  useThreadWorkspacePath: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
 }));
 
 mock.module('@/stores/ui-store', () => ({

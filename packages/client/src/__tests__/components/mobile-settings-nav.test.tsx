@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, test, expect, mock } from 'bun:test';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
+import { unmockedExport } from '../helpers/unmocked-export';
+
 // On mobile, the project thread list must expose a way into the project's
 // settings, and Back from settings must return to the thread list. This locks
 // in the gear button → settings screen → back wiring in MobilePage.
@@ -13,6 +15,24 @@ mock.module('@/hooks/use-ws', () => ({ useWS: () => {} }));
 
 mock.module('@/stores/thread-context', () => ({
   ThreadProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useThreadId: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadSelector: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useThreadProjectId: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadWorktreePath: unmockedExport,
+  useThreadWorkspacePath: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
 }));
 
 mock.module('@/components/ui/toast', () => ({ Toaster: () => null, toast: {} }));

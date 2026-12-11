@@ -3,6 +3,7 @@ import { describe, expect, test, mock } from 'bun:test';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { flushAsyncUpdates } from '../helpers/render';
+import { unmockedExport } from '../helpers/unmocked-export';
 
 mock.module('react-i18next', () => ({
   useTranslation: () => ({
@@ -17,6 +18,21 @@ mock.module('@/stores/thread-context', () => ({
   useThreadWorktreePath: () => undefined,
   useThreadWorkspacePath: () => undefined,
   useThreadSelector: () => undefined,
+  ThreadProvider: unmockedExport,
+  useThreadId: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
 }));
 
 mock.module('@/stores/project-store', () => {

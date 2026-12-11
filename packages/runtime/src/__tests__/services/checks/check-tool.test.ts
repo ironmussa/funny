@@ -18,7 +18,19 @@ mock.module('../../../services/service-registry.js', () => ({
   getServices: () => ({ threads: { getThread }, projects: { getProject } }),
 }));
 mock.module('../../../services/ws-broker.js', () => ({ wsBroker: { emitToUser } }));
-mock.module('../../../services/agent-job-manager.js', () => ({ spawnJob }));
+mock.module('../../../services/agent-job-manager.js', () => ({
+  spawnJob,
+  threadHasHoldingJob: unmockedExport,
+  jobWrapper: unmockedExport,
+  jobShell: unmockedExport,
+  deriveStatus: unmockedExport,
+  cancelJob: unmockedExport,
+  cancelThreadJobs: unmockedExport,
+  stopThreadJob: unmockedExport,
+  readJobLog: unmockedExport,
+  startAgentJobs: unmockedExport,
+  stopAgentJobs: unmockedExport,
+}));
 mock.module('../../../lib/logger.js', () => ({
   log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
 }));
@@ -30,6 +42,7 @@ mock.module('../../../services/thread-context.js', () => ({
 
 import type { AgentToolResult } from '../../../services/agent-mcp-http.js';
 import { checkToolDefinition } from '../../../services/checks/check-tool.js';
+import { unmockedExport } from '../../helpers/unmocked-export.js';
 
 const THREAD = 'thread-1';
 const USER = 'user-1';

@@ -60,6 +60,24 @@ describe('resolveThreadCwd', () => {
     expect(result._unsafeUnwrap()).toBe('/repo/foo-bar/t-3');
   });
 
+  test('returns worktreePath for a local thread placed in an existing worktree', () => {
+    // "New thread from <branch>" on a branch another worktree has checked out
+    // stores that worktree on a local thread; the agent must run there, not
+    // in the project's main checkout.
+    const result = resolveThreadCwd(
+      {
+        id: 't-6',
+        isScratch: false,
+        userId: 'u-1',
+        mode: 'local',
+        worktreePath: '/repo/foo-worktrees/feature',
+      },
+      { path: '/repo/foo' },
+    );
+    expect(result.isOk()).toBe(true);
+    expect(result._unsafeUnwrap()).toBe('/repo/foo-worktrees/feature');
+  });
+
   test('returns project-required error when a non-scratch thread has no project', () => {
     const result = resolveThreadCwd(
       {

@@ -23,7 +23,9 @@ import { err, ok, okAsync, type Result } from 'neverthrow';
 
 import {
   FACTORY_FLOW_INPUTS,
+  flowStageOptions,
   formatFactoryFlowProblems,
+  stageAgentProblems,
   summarizeFactoryFlow,
   validateFlowForIssuelessRun,
   BUILT_IN_FACTORY_FLOWS,
@@ -253,6 +255,19 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
         { step: 'flow', field: 'flow', message: flow.error.message },
       ];
       return ok({ ok: false, message: flow.error.message, problems });
+    }
+    // A read-only own stage that would not start makes the flow not ready (openspec factory-stage-agents, D4).
+    const stageProblems = stageAgentProblems({
+      stageAgents: factory?.stageAgents,
+      flowSteps: flowStageOptions(flow.value.workflow),
+      project: context.project,
+    });
+    if (stageProblems.length > 0) {
+      return ok({
+        ok: false,
+        message: formatFactoryFlowProblems(`Flow "${flowName}"`, stageProblems),
+        problems: stageProblems,
+      });
     }
     const summary = summarizeFactoryFlow(flow.value.workflow, context);
     return ok({

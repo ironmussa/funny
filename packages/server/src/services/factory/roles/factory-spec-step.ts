@@ -22,6 +22,7 @@
 
 import type { FactoryRunSpec, FactoryTriage } from '@funny/shared/contracts/factory';
 import type { ActionResult, SpecOpts } from '@funny/workflows/compiler';
+import type { Result } from 'neverthrow';
 
 /** The agent the spec writer runs with, as the step resolved it. */
 export type SpecAgent = NonNullable<FactoryRunSpec['agent']>;
@@ -31,8 +32,11 @@ export interface FactorySpecStepDeps {
   triage(): FactoryTriage | null;
   /** Whether a member approved the run's spec. */
   approved(): boolean;
-  /** Resolve the step's agent (its options, the flow's defaults, the factory's and the project's). */
-  agent(opts: SpecOpts): Promise<SpecAgent>;
+  /**
+   * Resolve the spec writer's agent (the factory's choice, the step's options,
+   * the project's); the error says why it must not start (openspec factory-stage-agents).
+   */
+  agent(opts: SpecOpts): Promise<Result<SpecAgent, string>>;
   /** Park the run in `needs_spec` (a compare-and-set on the stored state, ignored once stopped). */
   park(): Promise<void>;
   /** Start the spec writer with `agent` (best effort; logged by the host). */
@@ -62,8 +66,9 @@ export function createFactorySpecStep(deps: FactorySpecStepDeps) {
       }
       const open = triage?.decisions?.length ?? 0;
       const agent = await deps.agent(opts);
+      if (agent.isErr()) return { ok: false, error: agent.error };
       await deps.park();
-      await deps.start(agent);
+      await deps.start(agent.value);
       return {
         ok: false,
         error: `The issue leaves ${open} product decision${open === 1 ? '' : 's'} open: a spec is being written.`,

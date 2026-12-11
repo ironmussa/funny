@@ -129,3 +129,20 @@ export async function commentsByState(
     inState: (state) => all.value.filter((record) => record.state === state),
   };
 }
+
+/**
+ * A triage that must not start (its stage's agent cannot run read-only,
+ * openspec factory-stage-agents): the comments stay pending with the reason.
+ * Whether any had another reason before, so the owner is told once per reason.
+ */
+export async function holdPendingForAgent(
+  comments: PrCommentsRepository,
+  batch: readonly PrCommentRecord[],
+  reason: string,
+): Promise<boolean> {
+  const noted = await comments.notePendingFailure(
+    batch.map((record) => record.id),
+    reason,
+  );
+  return noted.isOk() && noted.value > 0;
+}

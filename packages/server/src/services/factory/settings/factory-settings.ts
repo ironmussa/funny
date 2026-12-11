@@ -45,10 +45,9 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 import { db } from '../../../db/index.js';
-import { factoryLanes, factoryRuns, factorySettings, projects } from '../../../db/schema.js';
+import { factoryLanes, factoryRuns, factorySettings } from '../../../db/schema.js';
 import { serverActivities, type ServerActivities } from '../../activities/server-activities.js';
 import { requireProjectAccess } from '../../project-access.js';
-import type { ProjectAgentDefaults } from '../flow/index.js';
 import {
   LANE_SYNC_TRANSITIONS,
   syncActivityInput,
@@ -56,9 +55,10 @@ import {
   type FactoryLaneView,
 } from '../lanes/index.js';
 import { TERMINAL_STATES, awaitsPullRequest } from '../runs/index.js';
+import { parseStageAgents, stageAgentsProblem } from './factory-stage-agent-rules.js';
 
 /** A factory's settings as the server reads them: the contract, without the incident it looks up apart. */
-export type FactorySettingsView = Omit<FactorySettings, 'incident'>;
+export type FactorySettingsView = Omit<FactorySettings, 'incident' | 'stageAgentViews'>;
 
 export type FactorySettingsError =
   | { kind: 'not-found'; message: string }
@@ -92,8 +92,8 @@ export interface FactorySettingsDeps {
 
 /** The settings a member configures (the contract's), without the toggle and the bookkeeping. */
 type FactoryConfig = Omit<
-  FactorySettings,
-  'projectId' | 'enabled' | 'blockedReason' | 'incident' | 'updatedAt' | 'prCommentsSince'
+  FactorySettingsView,
+  'projectId' | 'enabled' | 'blockedReason' | 'updatedAt' | 'prCommentsSince'
 >;
 
 /** A save: the toggle, and any configured field it changes (an omitted one keeps its value). */
@@ -196,6 +196,7 @@ const configOf = (row: Row): FactoryConfig => ({
   sizeIgnoredPaths: sizeIgnoredPathsOf(row),
   stageLimits: stageLimitsOf(row),
   stepOverrides: stepOverridesOf(row),
+  stageAgents: parseStageAgents(row.stageAgents),
   batch: batchOf(row),
   dependencies: dependenciesOf(row),
   tooBig: tooBigOf(row),
@@ -289,7 +290,9 @@ function validate(input: SaveFactorySettingsInput): FactorySettingsError | null 
     const message = rule(input);
     if (message) return { kind: 'invalid', message };
   }
-  return validateStageLimits(input.stageLimits) ?? validateStepOverrides(input.stepOverrides);
+  const invalid =
+    validateStageLimits(input.stageLimits) ?? validateStepOverrides(input.stepOverrides);
+  return invalid ?? stageAgentsProblem(input.stageAgents);
 }
 
 /** Each override's provider is known and its model runs on it (the runtime's rule). */
@@ -340,6 +343,7 @@ const DEFAULTS: FactoryConfig = {
   sizeIgnoredPaths: [],
   stageLimits: {},
   stepOverrides: {},
+  stageAgents: {},
   batch: DEFAULT_FACTORY_BATCH,
   dependencies: 'stack',
   tooBig: 'ask',
@@ -370,6 +374,7 @@ function mergeConfig(input: SaveFactorySettingsInput, base: FactoryConfig): Fact
     sizeIgnoredPaths: pick('sizeIgnoredPaths'),
     stageLimits: pick('stageLimits'),
     stepOverrides: pick('stepOverrides'),
+    stageAgents: pick('stageAgents'),
     batch: pick('batch'),
     dependencies: pick('dependencies'),
     tooBig: pick('tooBig'),
@@ -425,6 +430,7 @@ function buildRow(
     sizeIgnoredPaths: JSON.stringify(config.sizeIgnoredPaths),
     stageLimits: JSON.stringify(config.stageLimits),
     stepOverrides: JSON.stringify(config.stepOverrides),
+    stageAgents: JSON.stringify(config.stageAgents),
     batchSize: config.batch.size,
     batchWaitMs: config.batch.waitSeconds * 1000,
     dependencies: config.dependencies,
@@ -545,6 +551,7 @@ const COLUMNS_OF: Record<keyof FactoryConfig, readonly (keyof Row)[]> = {
   sizeIgnoredPaths: ['sizeIgnoredPaths'],
   stageLimits: ['stageLimits'],
   stepOverrides: ['stepOverrides'],
+  stageAgents: ['stageAgents'],
   batch: ['batchSize', 'batchWaitMs'],
   dependencies: ['dependencies'],
   tooBig: ['tooBig'],
@@ -979,20 +986,4 @@ export async function factoryLaneFinishBranchOf(
     .from(factorySettings)
     .where(byOwner(userId, projectId));
   return row?.laneFinishBranch || null;
-}
-
-/**
- * The project's agent defaults, under a flow's own (`resolveStepOptions`): what
- * a thread the factory starts without options would get from the runtime.
- */
-export async function projectAgentDefaults(projectId: string): Promise<ProjectAgentDefaults> {
-  const [row] = await db
-    .select({
-      provider: projects.defaultProvider,
-      model: projects.defaultModel,
-      effort: projects.defaultEffort,
-    })
-    .from(projects)
-    .where(eq(projects.id, projectId));
-  return row ?? {};
 }

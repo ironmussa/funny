@@ -363,8 +363,28 @@ describe('the review step', () => {
 
   test("the flow's provider, model and effort reach the reviewer", async () => {
     const { provider, bodies } = reviewing({ says: [[passOf(SHA_A)]] });
-    await provider.review!({ provider: 'codex', model: 'gpt-5', effort: 'high' });
-    expect(bodies[0]).toMatchObject({ provider: 'codex', model: 'gpt-5', effort: 'high' });
+    await provider.review!({ provider: 'codex', model: 'gpt-5.6-sol', effort: 'high' });
+    expect(bodies[0]).toMatchObject({ provider: 'codex', model: 'gpt-5.6-sol', effort: 'high' });
+  });
+
+  test("the factory's review choice comes before the flow's", async () => {
+    const { provider, bodies } = reviewing({
+      says: [[passOf(SHA_A)]],
+      extra: { stageAgents: async () => ({ review: { provider: 'claude', model: 'opus' } }) },
+    });
+    await provider.review!({ provider: 'codex' });
+    expect(bodies[0]).toMatchObject({ provider: 'claude', model: 'opus' });
+  });
+
+  test("a review on the project's Antigravity starts no thread and says why", async () => {
+    const { provider, bodies } = reviewing({
+      says: [[passOf(SHA_A)]],
+      extra: { projectDefaults: { provider: 'antigravity' } },
+    });
+    const result = await provider.review!({});
+    expect(bodies).toEqual([]);
+    expect(result).toMatchObject({ ok: false });
+    expect(JSON.stringify(result)).toContain('antigravity');
   });
 
   test('a pass is stored for its commit and lets the change go on', async () => {
@@ -654,6 +674,8 @@ describe('the review starts with the checks', () => {
   test('wait_ci starts the review of the commit; the review step does not start another', async () => {
     const { provider, bodies, stored } = reviewing({ says: [[passOf(SHA_A)]] });
     await provider.waitCi({ earlyReview: {} });
+    // The early review starts in the background: let it launch.
+    await settle();
     expect(bodies).toHaveLength(1);
     expect(bodies[0]).toMatchObject({ title: `[Factory review] #7 ${SHA_A.slice(0, 8)} Fix it` });
     // The review finished while the checks ran: its verdict is waiting for the step.
@@ -684,8 +706,10 @@ describe('the review starts with the checks', () => {
       gate,
     });
     await provider.waitCi({ earlyReview: {} });
+    await settle();
     head = SHA_B;
     await provider.waitCi({ earlyReview: {} });
+    await settle();
     expect(abandoned).toEqual(['rev-1']);
     expect(bodies).toHaveLength(2);
     // The stopped reviewer ends; nothing of commit A is kept.

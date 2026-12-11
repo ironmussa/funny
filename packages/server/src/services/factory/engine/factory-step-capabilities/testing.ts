@@ -24,6 +24,7 @@ import {
   type FactoryRoleThread,
   type FactoryRunMetrics,
   type FactoryStackedOn,
+  type FactoryStageAgents,
   type FactoryTriage,
 } from '@funny/shared/contracts/factory';
 import { EMPTY_INTEGRATE_CONFIG, type IntegrateConfig } from '@funny/workflows';
@@ -166,6 +167,7 @@ function threadsOfHost(deps: StepTestHost): RunThreads {
     agentOptions: {
       overrides: orElse(deps.stepOverrides, {}),
       project: deps.projectDefaults ?? null,
+      stageAgents: orElse(deps.stageAgents, {}),
     },
     removeUnchanged: orElse(deps.removeUnchangedWorktrees, []),
     role: roleRunner,
@@ -448,6 +450,8 @@ export interface StepTestHost {
    * saved mid-run reaches the steps that have not started yet.
    */
   stepOverrides?: () => Promise<StepOverrides>;
+  /** The factory's own-stage agent choices now (openspec factory-stage-agents). */
+  stageAgents?: () => Promise<FactoryStageAgents>;
   /** The project's agent defaults (provider, model, effort), under the flow's. */
   projectDefaults?: ProjectAgentDefaults;
   /** Record the options a step ran with, once it has its thread. */

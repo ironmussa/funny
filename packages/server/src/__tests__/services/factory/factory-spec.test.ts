@@ -68,6 +68,8 @@ interface Fake {
   found?: string;
   /** Following up on the spec thread fails (its worktree is gone). */
   followUpFails?: boolean;
+  /** The spec writer's agent cannot start (openspec factory-stage-agents). */
+  agentError?: string;
 }
 
 function host(fake: Fake, initial: FactoryRunSpec | null = null) {
@@ -77,6 +79,10 @@ function host(fake: Fake, initial: FactoryRunSpec | null = null) {
   const followUps: string[] = [];
   const notices: string[] = [];
   const h: FactorySpecHost = {
+    specAgent: async () =>
+      fake.agentError
+        ? err(fake.agentError)
+        : ok({ provider: 'claude', model: 'opus', effort: null }),
     runs: {
       get: () => okAsync(runWaiting(spec)),
       updateSpec: (_runId, update) => {
@@ -188,10 +194,17 @@ describe('starting the spec writer', () => {
     expect(fake.launched[0]).toMatchObject({ provider: 'claude', model: 'opus', effort: 'high' });
   });
 
-  test('without a kept agent, the writer runs on the enabler defaults', async () => {
+  test("without a kept agent, the writer runs on the spec stage's agent", async () => {
     const fake = host({ says: [] });
     await startSpecWriter(runWaiting());
-    expect(fake.launched[0]?.model).toBeUndefined();
+    expect(fake.launched[0]).toMatchObject({ provider: 'claude', model: 'opus' });
+  });
+
+  test('a spec stage that cannot run read-only starts no writer and says why', async () => {
+    const fake = host({ says: [], agentError: 'Spec runs read-only; "antigravity" cannot.' });
+    const started = await startSpecWriter(runWaiting());
+    expect(started.isErr() && started.error).toContain('antigravity');
+    expect(fake.launched).toEqual([]);
   });
 });
 

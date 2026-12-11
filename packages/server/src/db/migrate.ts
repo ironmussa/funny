@@ -3116,9 +3116,19 @@ const migrations: Migration[] = [
     },
   },
   {
+    // Openspec factory-stage-agents (D5): the agent a member chose per stage of
+    // their factory (triage, spec, review, comment triage, sentinel, lane sync /
+    // finish / analysis, flow setup). Nullable: a stage without a choice uses
+    // the project's defaults.
+    name: '170_factory_stage_agents',
+    async up() {
+      await ctx().addColumn('factory_settings', 'stage_agents', 'TEXT');
+    },
+  },
+  {
     // When the lane's finish pull request was last built, so "Update pull
     // request" is offered only once a run merged into the lane after it.
-    name: '170_factory_lane_finish_built_at',
+    name: '171_factory_lane_finish_built_at',
     async up() {
       await ctx().addColumn('factory_lanes', 'finish_built_at', 'TEXT');
     },

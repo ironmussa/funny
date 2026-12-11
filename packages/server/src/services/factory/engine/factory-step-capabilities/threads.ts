@@ -9,6 +9,7 @@
  * runs in a checkout (factory steps, the regression proof).
  */
 
+import type { FactoryStageAgents } from '@funny/shared/contracts/factory';
 import type { Result } from 'neverthrow';
 
 import type { StartedThread, StartThreadError } from '../../../runner-thread-launcher.js';
@@ -29,6 +30,8 @@ export interface AgentOptionSources {
   overrides(): Promise<StepOverrides>;
   /** The project's agent defaults (provider, model, effort); null: none. */
   project: ProjectAgentDefaults | null;
+  /** The factory's agent choices per own stage now (openspec factory-stage-agents). */
+  stageAgents(): Promise<FactoryStageAgents>;
 }
 
 /** The run's threads, as the enabler's. */

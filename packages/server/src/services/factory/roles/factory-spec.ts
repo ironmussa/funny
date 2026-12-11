@@ -33,6 +33,7 @@ import {
   userStoryLine,
   type FactorySpec,
   type FactorySpecResult,
+  type FactoryRunSpec,
   type FactoryTriage,
 } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
@@ -79,6 +80,11 @@ export interface FactorySpecHost {
    */
   roles(owner: { userId: string; projectId: string } | null, runId: string): RoleRunner;
   issueText(target: SpecTarget): Promise<FactoryIssueText | null>;
+  /**
+   * The spec writer's agent for a run that stored none (openspec
+   * factory-stage-agents); the error says why it must not start.
+   */
+  specAgent(run: FactoryRunView): Promise<Result<NonNullable<FactoryRunSpec['agent']>, string>>;
   /** Resolves what the push sent (unused here). */
   notify(
     userId: string,
@@ -254,8 +260,9 @@ export async function startSpecWriter(
   if (!target) return err('the spec writer cannot start now');
   const since = run.completedAt ?? run.startedAt;
   const request = await specRequest(h, run, target, options.previous ?? null);
+  if (request.isErr()) return err(request.error);
   // A thread titled for this run since it parked (or was reopened) is its own: a resumed server.
-  const threadId = await h.roles(target, run.id).start(request, since);
+  const threadId = await h.roles(target, run.id).start(request.value, since);
   if (threadId.isErr()) return threadId;
   const written = await h.runs.updateSpec(run.id, (current) => ({
     revision: current?.revision ?? 0,
@@ -278,7 +285,10 @@ async function specRequest(
   run: FactoryRunView,
   target: SpecTarget,
   previous: FactorySpec | null,
-): Promise<RoleRequest> {
+): Promise<Result<RoleRequest, string>> {
+  // The agent the flow's `spec` step resolved, kept on the run; a run without one resolves it now.
+  const agent = run.spec?.agent ? ok(run.spec.agent) : await h.specAgent(run);
+  if (agent.isErr()) return err(agent.error);
   const issue = await h.issueText(target);
   const prompt = specWriterPrompt({
     repo: target.repo,
@@ -290,15 +300,14 @@ async function specRequest(
     target.mode === 'worktree' && target.baseBranch
       ? { baseBranch: target.baseBranch, baseFromRemote: true }
       : {};
-  return {
+  return ok({
     subject: { role: 'spec', issueNumber: target.issueNumber, issueTitle: target.issueTitle },
     scope: { projectId: target.projectId, mode: target.mode },
     base,
-    // The agent the flow's `spec` step resolved, kept on the run; undefined: the enabler's defaults.
-    agent: run.spec?.agent,
+    agent: agent.value,
     prompt,
     roleInputs: specRoleInputs(target, issue, needsSpecTriageOf(run), previous),
-  };
+  });
 }
 
 /** Whether `threadId` is the spec writer of a run waiting on its spec. */

@@ -383,6 +383,8 @@ export const factorySettings = pgTable(
     laneFinishBranch: text('lane_finish_branch'),
     /** JSON object of the factory's per-step overrides (`FactoryStepOverrides`), or null. */
     stepOverrides: text('step_overrides'),
+    /** JSON object of the factory's per-own-stage agents (`FactoryStageAgents`), or null. */
+    stageAgents: text('stage_agents'),
     /**
      * When the member turned pull request comments on (openspec factory-pr-comments, D1): only
      * comments written since are read. Null: off.

@@ -28,7 +28,7 @@
 
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { and, asc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -362,6 +362,31 @@ export function createPrCommentsRepository(
      * stays named, so the next attempt counts as a new round and never adopts it.
      */
     retryTriage: (ids: readonly string[], failure: string) => move(ids, 'pending', { failure }),
+
+    /**
+     * Why a triage of these pending comments could not start (a read-only
+     * stage on a provider that cannot run read-only, openspec
+     * factory-stage-agents). No transition: they stay pending, holding the
+     * merge, and are triaged once the setting is fixed. Answers how many rows
+     * had another reason before, so the owner is told once per new reason.
+     */
+    notePendingFailure: (ids: readonly string[], failure: string) =>
+      ids.length === 0
+        ? ResultAsync.fromSafePromise(Promise.resolve(0))
+        : ResultAsync.fromPromise(
+            db
+              .update(factoryPrComments)
+              .set({ failure, updatedAt: deps.now() })
+              .where(
+                and(
+                  inArray(factoryPrComments.id, [...ids]),
+                  eq(factoryPrComments.state, 'pending'),
+                  or(isNull(factoryPrComments.failure), ne(factoryPrComments.failure, failure)),
+                ),
+              )
+              .returning({ id: factoryPrComments.id }),
+            storage,
+          ).map((rows) => rows.length),
 
     /** Triage answered: nothing for the implementer (a reply was posted, or none was needed). */
     answered: (id: string, decision: PrCommentDecision, reply: string | null) =>

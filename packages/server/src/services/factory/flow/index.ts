@@ -16,13 +16,21 @@ export {
 } from './factory-flow.js';
 export {
   FACTORY_FLOW_INPUTS,
+  flowStageOptions,
   formatFactoryFlowProblems,
   summarizeFactoryFlow,
   validateFlowForIssuelessRun,
 } from './factory-flow-validation.js';
 export {
   type ProjectAgentDefaults,
+  type ResolvedAgent,
+  type ResolvedStageAgent,
   type ResolvedStepOptions,
+  type StageAgentProblem,
+  type AgentChoiceLevel,
   type StepOverrides,
+  resolveStageAgent,
   resolveStepOptions,
+  stageAgentProblems,
+  stageAgentViews,
 } from './factory-step-options.js';

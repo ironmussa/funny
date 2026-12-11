@@ -37,6 +37,7 @@ import {
   commentsByState,
   dropUnhandled,
   pollTriage,
+  holdPendingForAgent,
   retryOrFailTriage,
 } from './factory-pr-comment-steps.js';
 import {
@@ -94,6 +95,8 @@ export interface LaneRunOfIssue {
 export interface LaneCommentDeps {
   comments: PrCommentsRepository;
   roles: RoleRunner;
+  /** The comment triage's agent, as `PrCommentDeps.agent`. */
+  agent: PrCommentDeps['agent'];
   github: Pick<PrCommentDeps['github'], 'list' | 'canWrite' | 'replyInline' | 'comment'> & {
     /** Open an issue with labels, as the App capped by the enabler. */
     createIssue(issue: {
@@ -337,10 +340,20 @@ async function startTriage(
 ): Promise<void> {
   const { deps, factory, lane } = ctx;
   const batch = triageOrder(pending).slice(0, MAX_TRIAGE_BATCH);
+  const agent = await deps.agent();
+  if (agent.isErr()) {
+    // No thread on a provider that would refuse it, and no other provider: the comments wait.
+    ctx.warn('Issue factory could not start a lane comment triage', { error: agent.error });
+    if (await holdPendingForAgent(deps.comments, batch, agent.error)) {
+      await tell(ctx, `The factory cannot triage comments: ${agent.error}`);
+    }
+    return;
+  }
   const started = await deps.roles.start(
     {
       subject: { role: 'comments', lane: lane.name, prNumber: ctx.prNumber, round },
       scope: { projectId: factory.projectId, mode: deps.mode },
+      agent: agent.value,
       base: deps.mode === 'worktree' ? { baseBranch: lane.branch, baseFromRemote: true } : {},
       prompt: laneTriagePrompt({
         repo: ctx.repo,

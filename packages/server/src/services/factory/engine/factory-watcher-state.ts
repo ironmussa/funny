@@ -9,6 +9,7 @@
  */
 
 import type { ConcurrencyGate } from '@funny/pipelines';
+import type { FactoryOwnStage } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import { and, eq } from 'drizzle-orm';
 import { type Result } from 'neverthrow';
@@ -26,11 +27,12 @@ import {
   type StartThreadInput,
 } from '../../runner-thread-launcher.js';
 import type { ThreadRuntimeMode } from '../../thread-sandboxes/project-sandbox-settings.js';
-import { type FactoryFlow, type FactoryFlowError } from '../flow/index.js';
+import { type FactoryFlow, type FactoryFlowError, type ResolvedAgent } from '../flow/index.js';
 import { type FactoryGithubPort } from '../github/index.js';
 import type { FactoryIncidentsRepository } from '../roles/index.js';
 import { createFactoryRunsRepository, type FactoryRunView } from '../runs/index.js';
 import {
+  factoryStageAgent,
   setFactoryBlocked,
   type WatchedFactory,
   type FactoryTriggersRepository,
@@ -102,6 +104,15 @@ export interface FactoryWatcherDeps {
   lastThreadMessage?: (threadId: string) => Promise<string | null>;
   /** Incidents repository override for tests; defaults to the database's. */
   incidents?: FactoryIncidentsRepository;
+  /**
+   * The agent of one of the factory's own stages (openspec factory-stage-agents);
+   * defaults to `factoryStageAgent` (the factory's choice, then the project's
+   * defaults). Tests replace it.
+   */
+  stageAgent?: (
+    factory: WatchedFactory,
+    stage: FactoryOwnStage,
+  ) => Promise<Result<ResolvedAgent, string>>;
   /** Follow-up override for tests; defaults to a message on the thread's runner, as the enabler. */
   followUp?: (
     userId: string,
@@ -348,4 +359,13 @@ export async function defaultResolveRuntime(
     );
   // SAFETY: project_sandbox_settings.mode is written only by project-sandbox-settings.ts, from ThreadRuntimeMode values.
   return (row?.mode as ThreadRuntimeMode) ?? 'local';
+}
+
+/** The agent `stage` of `factory` starts with now, or why it must not start. */
+export function stageAgentOf(
+  d: FactoryWatcherDeps,
+  factory: WatchedFactory,
+  stage: FactoryOwnStage,
+): Promise<Result<ResolvedAgent, string>> {
+  return (d.stageAgent ?? factoryStageAgent)(factory, stage);
 }

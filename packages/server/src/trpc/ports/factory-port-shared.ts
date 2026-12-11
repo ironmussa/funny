@@ -6,7 +6,7 @@
 
 import { failure, type ApiFailure } from '@funny/api';
 import { errorMessage } from '@funny/shared/errors';
-import { errAsync, okAsync } from 'neverthrow';
+import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../lib/logger.js';
 import {
@@ -26,6 +26,7 @@ import { createFactoryRunsRepository } from '../../services/factory/runs/index.j
 import {
   createFactorySettingsService,
   type FactorySettingsError,
+  withStageAgentViews,
 } from '../../services/factory/settings/index.js';
 
 const STATUS: Record<'not-found' | 'forbidden' | 'invalid' | 'storage', 400 | 403 | 404 | 500> = {
@@ -147,7 +148,8 @@ export function factoryScope({ settings, incidents }: FactoryPortDeps) {
               ? incidents.activeForFactory(factoryId).mapErr(storageFailure)
               : okAsync(null),
           )
-          .map((incident) => ({ ...view, incident: incident ? publicIncident(incident) : null }));
+          .map((incident) => ({ ...view, incident: incident ? publicIncident(incident) : null }))
+          .andThen((answer) => ResultAsync.fromSafePromise(withStageAgentViews(answer)));
       });
 
   return { factoryOf, ownFactory, ownFactoryOr, configured, settingsWithIncident };

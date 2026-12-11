@@ -26,6 +26,7 @@ import {
 
 import {
   resolveStepOptions,
+  type AgentChoiceLevel,
   type ProjectAgentDefaults,
   type ResolvedStepOptions,
   type StepOverrides,
@@ -444,6 +445,26 @@ function defaultsInput(parsed: ParsedWorkflow) {
     allowedTools: d?.allowed_tools,
     disallowedTools: d?.denied_tools,
   };
+}
+
+/**
+ * The options of the flow's `triage`, `spec` and `review` steps, which resolve
+ * as the factory's stages of those names (openspec factory-stage-agents): the
+ * first step of each kind.
+ */
+export function flowStageOptions(
+  parsed: ParsedWorkflow,
+): Partial<Record<'triage' | 'spec' | 'review', AgentChoiceLevel>> {
+  const options: Partial<Record<'triage' | 'spec' | 'review', AgentChoiceLevel>> = {};
+  for (const node of parsed.nodes) {
+    for (const kind of ['triage', 'spec', 'review'] as const) {
+      const step = node[kind];
+      if (step && !options[kind]) {
+        options[kind] = { provider: step.provider, model: step.model, effort: step.effort };
+      }
+    }
+  }
+  return options;
 }
 
 /** What Validate flow shows of a flow that loads: its steps and what each agent step runs with. */

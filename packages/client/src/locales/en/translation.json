@@ -352,7 +352,11 @@
       "openUtilityModelSetting": "Set up the utility model"
     },
     "parentThread": "Parent thread",
-    "backToParentNamed": "Spawned from “{{title}}”: open the parent thread"
+    "backToParentNamed": "Spawned from “{{title}}”: open the parent thread",
+    "worktreeSetup": {
+      "creating": "Creating the worktree…",
+      "failed": "Could not create the worktree"
+    }
   },
   "review": {
     "searchStashes": "Filter stashes…",

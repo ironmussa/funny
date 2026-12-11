@@ -17,6 +17,7 @@ import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constant
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
+import { WorktreeSetupStatus } from '@/components/worktree/WorktreeSetupStatus';
 import { readProject } from '@/data/projects/read';
 import { useQueuedCount } from '@/data/queue/hooks';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
@@ -228,6 +229,7 @@ export function ThreadConversation({
         className="min-h-0 flex-1"
         footer={
           <>
+            <WorktreeSetupStatus threadId={activeThread.id} status={activeThread.status} />
             {aboveInput}
             {/* Messages from the owner's other threads: the owner alone decides them. */}
             {activeThread.userId === selfUserId && (

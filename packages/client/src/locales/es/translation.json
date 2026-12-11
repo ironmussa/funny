@@ -699,7 +699,13 @@
     "focusOnBranch": "Enfocar {{branch}}",
     "pullBranchFromOrigin": "Pull de {{branch}} desde origin",
     "branches": "Ramas",
-    "syncStatus": "Estado"
+    "syncStatus": "Estado",
+    "focusOn": "Enfocar",
+    "pullFromOrigin": "Pull desde origin",
+    "pushToOrigin": "Push a origin",
+    "newThreadFrom": "Nuevo hilo desde",
+    "mergeCurrentInto": "Fusionar la rama actual en",
+    "rebaseCurrentOnto": "Rebase de la rama actual sobre"
   },
   "settings": {
     "title": "Configuración",

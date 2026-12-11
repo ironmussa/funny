@@ -691,7 +691,13 @@
     "focusOnBranch": "Focar {{branch}}",
     "pullBranchFromOrigin": "Pull de {{branch}} a partir de origin",
     "branches": "Branches",
-    "syncStatus": "Status"
+    "syncStatus": "Status",
+    "focusOn": "Focar",
+    "pullFromOrigin": "Pull a partir de origin",
+    "pushToOrigin": "Push para origin",
+    "newThreadFrom": "Nova thread a partir de",
+    "mergeCurrentInto": "Mesclar a branch atual em",
+    "rebaseCurrentOnto": "Rebase da branch atual sobre"
   },
   "settings": {
     "title": "Configurações",

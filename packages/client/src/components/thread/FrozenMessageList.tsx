@@ -13,6 +13,7 @@ import {
 
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { isUserCardMessage, type RenderItem } from '@/lib/render-items';
+import { cn } from '@/lib/utils';
 
 import {
   createNearObserver,
@@ -54,6 +55,16 @@ import { useVirtualWindow, type VirtualWindow } from './use-virtual-window';
 const UNMEASURED_ROW_HEIGHT_PX = 96;
 /** How long a jump waits for the list to mount the window around its row. */
 const PENDING_JUMP_MS = 2000;
+
+/**
+ * A stuck user row. Transparent until its hover footer shows (hover, focus, an
+ * open menu): the footer's reserved strip under the card would otherwise be an
+ * opaque band over the rows scrolling beneath. It sticks a little below the
+ * viewport's top, so the card does not touch the header above it; the
+ * `before:` band covers the rows scrolling through that gap.
+ */
+const STUCK_USER_ROW =
+  "sticky top-3 [overflow-anchor:auto] hover:bg-background focus-within:bg-background has-[[data-state=open]]:bg-background before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-3 before:bg-background before:content-['']";
 
 /** A sticky user row: the header of its section, stuck to the viewport's top. */
 const STICKY_ROW_SELECTOR = '[data-section-msg-id]';
@@ -194,13 +205,14 @@ function FrozenRow({ estimate, index, measureRef, ...content }: FrozenRowProps) 
       data-virtual-row-key={row.key}
       data-turn-section={getRowSectionId(row)}
       {...(userRow ? { 'data-section-msg-id': userMessageId } : {})}
-      // Opaque bg so content scrolling under the stuck header cannot bleed
-      // through the transparent padding around the card.
+      // The card itself is opaque. The strip under it holds the hover footer
+      // (model · time · actions): it turns opaque only while that footer shows,
+      // so a stuck header does not cut the rows below with an empty band.
       className={
         userRow
           ? offscreenSkipping
-            ? 'bg-background sticky top-0 z-20 [transform:translateZ(0)] [overflow-anchor:auto]'
-            : 'bg-background sticky top-0 z-20 [overflow-anchor:auto]'
+            ? cn(STUCK_USER_ROW, 'z-20 [transform:translateZ(0)]')
+            : cn(STUCK_USER_ROW, 'z-20')
           : skipsOffscreenPaint
             ? '[contain-intrinsic-size:auto_var(--frozen-row-estimate)] [content-visibility:auto] [overflow-anchor:auto]'
             : '[overflow-anchor:auto]'
@@ -629,8 +641,8 @@ function DetachedLastUserCard({ item, usesEstimates, ...renderer }: DetachedLast
       data-section-msg-id={item.msg.id}
       className={
         usesEstimates
-          ? 'bg-background sticky top-0 z-30 [transform:translateZ(0)] [overflow-anchor:auto]'
-          : 'bg-background sticky top-0 z-30 [overflow-anchor:auto]'
+          ? cn(STUCK_USER_ROW, 'z-30 [transform:translateZ(0)]')
+          : cn(STUCK_USER_ROW, 'z-30')
       }
     >
       <UserMessageRenderer item={item} {...renderer} />

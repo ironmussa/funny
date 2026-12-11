@@ -49,7 +49,7 @@ export const laneSyncIsOffered = (lane: {
   lane.syncState !== 'idle' || (lane.finishPrNumber === null && lane.finishState !== 'resolving');
 
 /**
- * Whether a lane's card in Awaiting merge offers "Finish lane" (openspec
+ * Whether a lane's card in Delivery offers "Finish lane" (openspec
  * factory-delivery): where the lanes dock offers it (`readyToFinish`, decided
  * by the server), and, with its finish pull request already open, when the
  * lane is at rest with no run open: pressing it rebuilds that same pull request.

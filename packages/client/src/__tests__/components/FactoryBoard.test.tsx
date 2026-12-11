@@ -1624,8 +1624,8 @@ describe('FactoryLanesPane', () => {
   });
 });
 
-// openspec factory-delivery: Awaiting merge holds a lane card with its merged runs.
-describe('FactoryBoard Awaiting merge', () => {
+// openspec factory-delivery: Delivery holds a lane card with its merged runs.
+describe('FactoryBoard Delivery', () => {
   const posthog = (over: Partial<FactoryQueueLane> = {}): FactoryQueueLane => ({
     projectId: 'p1',
     name: 'posthog',

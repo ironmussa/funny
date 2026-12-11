@@ -75,7 +75,7 @@ describe('factoryBoardColumn', () => {
 });
 
 // openspec factory-delivery: Done means the code reached its destination branch.
-describe('Awaiting merge', () => {
+describe('Delivery', () => {
   const lane = (name: string, delivery: FactoryQueueLane['delivery']) => ({
     projectId: 'p1',
     name,
@@ -86,7 +86,7 @@ describe('Awaiting merge', () => {
     projectId: 'p1',
   });
 
-  test('a run the server marks as in delivery is Awaiting merge, not Needs a person', () => {
+  test('a run the server marks as in delivery is Delivery, not Needs a person', () => {
     const columns = layoutFactoryBoard([
       buildFactoryRun({ id: 'ready', state: 'waiting_human', prUrl: 'u', delivery: true }),
       buildFactoryRun({ id: 'held', state: 'waiting_human', failureReason: 'high risk' }),

@@ -2174,7 +2174,7 @@
       "notActionable": "Nada que cambiar",
       "onHold": "En pausa",
       "needsSpec": "Necesita una especificación",
-      "awaitingMerge": "Esperando merge"
+      "awaitingMerge": "En entrega"
     },
     "wait": {
       "pathsAwaitingApproval": "Esperando a {{blockers}}: reserva los mismos archivos mientras espera una aprobación",
@@ -2547,12 +2547,12 @@
       "implementing": "Implementación",
       "pr": "PR · Prueba · CI",
       "review": "Review",
-      "merge": "Merge",
+      "merge": "Haciendo merge",
       "needsPerson": "Necesita una persona",
       "waitingParts": "Esperando sus partes",
       "done": "Hecho",
       "onHold": "En pausa",
-      "delivery": "Esperando merge"
+      "delivery": "En entrega"
     },
     "emptyColumn": "Ningún run aquí",
     "limit": {

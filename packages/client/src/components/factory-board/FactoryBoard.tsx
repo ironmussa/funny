@@ -138,7 +138,7 @@ interface ColumnProps {
   selectedIds?: ReadonlySet<string>;
   /** Picks or unpicks a run; absent, the cards have no checkbox. */
   onToggleSelected?: (runId: string) => void;
-  /** Awaiting merge only: one card per lane in delivery, before the runs. */
+  /** Delivery only: one card per lane in delivery, before the runs. */
   laneCards?: FactoryLaneDeliveryCard<FactoryQueueRun, FactoryQueueLane>[];
 }
 
@@ -247,7 +247,7 @@ interface Props {
   runs: FactoryQueueRun[];
   /**
    * The caller's lanes: a lane the server marks as in delivery gets a card in
-   * Awaiting merge holding its merged runs (openspec factory-delivery).
+   * Delivery holding its merged runs (openspec factory-delivery).
    */
   lanes?: FactoryQueueLane[];
   projectNameById: ReadonlyMap<string, string>;
@@ -271,8 +271,8 @@ export function useFactoryBoardColumnTitles(): Record<FactoryBoardColumnId, stri
     implementing: t('factoryBoard.column.implementing', 'Implementing'),
     pr: t('factoryBoard.column.pr', 'PR · Proof · CI'),
     review: t('factoryBoard.column.review', 'Review'),
-    merge: t('factoryBoard.column.merge', 'Merge'),
-    delivery: t('factoryBoard.column.delivery', 'Awaiting merge'),
+    merge: t('factoryBoard.column.merge', 'Merging'),
+    delivery: t('factoryBoard.column.delivery', 'Delivery'),
     needs_person: t('factoryBoard.column.needsPerson', 'Needs a person'),
     waiting_parts: t('factoryBoard.column.waitingParts', 'Waiting on parts'),
     on_hold: t('factoryBoard.column.onHold', 'On hold'),

@@ -1,5 +1,5 @@
 /**
- * A lane in the board's Awaiting merge column (openspec factory-delivery, D8):
+ * A lane in the board's Delivery column (openspec factory-delivery, D8):
  * the branch it finishes into, its finish pull request, where its delivery
  * stands, and the runs that merged into it, folded. Its runs are not Done
  * until the lane's own pull request lands.

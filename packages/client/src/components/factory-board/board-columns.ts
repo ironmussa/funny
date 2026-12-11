@@ -18,7 +18,7 @@ export type FactoryBoardColumnId =
   | 'pr'
   | 'review'
   | 'merge'
-  /** Awaiting merge: a pull request open toward its destination (openspec factory-delivery). */
+  /** Delivery: a pull request open toward its destination (openspec factory-delivery). */
   | 'delivery'
   | 'needs_person'
   | 'waiting_parts'
@@ -182,7 +182,7 @@ export function factoryRunReplacements<R extends ReplaceableRun>(
  * ended one goes to Done. A run that handed its issue's work to other issues
  * (split, or tracked by existing ones) waits for them until each is finished.
  * A run the server marks as in delivery, and a merged run of a lane in
- * delivery, are Awaiting merge (`delivery`): their code has not reached its
+ * delivery, are Delivery (`delivery`): their code has not reached its
  * destination yet.
  */
 export function placeFactoryRuns<R extends PlacedRun>(
@@ -222,7 +222,7 @@ export function factoryRunActivityAt(
 /**
  * The runs of each column, in the column's order: the queue's own, newest
  * activity elsewhere. Done holds every finished run; the column pages them in
- * as it scrolls. Awaiting merge lists the runs in delivery on their own; the
+ * as it scrolls. Delivery lists the runs in delivery on their own; the
  * merged runs of a lane in delivery are on its card (`factoryLaneDeliveryCards`).
  */
 export function layoutFactoryBoard<R extends FactoryRun & { projectId?: string }>(
@@ -261,14 +261,14 @@ export function layoutFactoryBoard<R extends FactoryRun & { projectId?: string }
   return columns;
 }
 
-/** One lane card of Awaiting merge: the lane and its merged runs, newest first. */
+/** One lane card of Delivery: the lane and its merged runs, newest first. */
 export interface FactoryLaneDeliveryCard<R, L> {
   lane: L;
   runs: R[];
 }
 
 /**
- * The lane cards of Awaiting merge (openspec factory-delivery, D8): one per
+ * The lane cards of Delivery (openspec factory-delivery, D8): one per
  * lane the server marks as in delivery, with the listed runs that merged into
  * it. Lanes whose runs moved most recently come first.
  */

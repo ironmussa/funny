@@ -191,7 +191,7 @@ const POSTHOG: FactoryQueueLane = {
 };
 
 /**
- * Awaiting merge (openspec factory-delivery): a run whose own pull request
+ * Delivery (openspec factory-delivery): a run whose own pull request
  * waits to be merged, and a lane card holding the runs that merged into the
  * lane while its finish pull request has changes requested. None is in Done.
  */

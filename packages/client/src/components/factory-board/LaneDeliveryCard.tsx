@@ -22,7 +22,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 
 import { finishLaneWithToasts } from './lane-sync';
-import { LanePrBadge, laneFinishIsOffered } from './LanePrBadge';
+import { LaneFinishCommentsNote, LanePrBadge, laneFinishIsOffered } from './LanePrBadge';
 
 /** A lane's delivery stage as its chip says it. */
 interface LaneDeliveryStageBadge {
@@ -139,6 +139,7 @@ export function LaneDeliveryCard<R extends FactoryQueueRun>({
           />
         )}
       </div>
+      <LaneFinishCommentsNote comments={lane.finishComments} testId={`${testId}-comments`} />
       <div className="text-muted-foreground flex items-center gap-2 text-xs">
         <span data-testid={`${testId}-counts`}>
           {t('factoryBoard.laneDelivery.counts', '{{merged}} merged · {{open}} open', {

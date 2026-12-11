@@ -151,6 +151,13 @@ describe('parseActivityInput for the new kinds', () => {
       prNumber: 90,
       stage: 'opened',
     },
+    'factory.lane_review_follow_up': {
+      lane: 'payments',
+      prNumber: 90,
+      stage: 'opened',
+      issue: 91,
+      sourceIssue: 12,
+    },
     'factory.setup_push': {
       setupId: 'setup-1',
       flowName: 'issue-to-merge',

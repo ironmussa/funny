@@ -198,6 +198,8 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
       finishError: null,
       readyToFinish: false,
       delivery: null,
+      finishReview: null,
+      finishComments: { waiting: 0, followUps: [] },
     };
     const listed = (await port.queueLanes('alice'))._unsafeUnwrap();
     expect(listed).toEqual([
@@ -232,6 +234,8 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         openRunCount: 0,
         mergedRunCount: 0,
         delivery: null,
+        finishReview: null,
+        finishComments: { waiting: 0, followUps: [] },
       },
       {
         projectId: 'p2',

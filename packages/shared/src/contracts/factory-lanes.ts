@@ -119,6 +119,14 @@ export type FactoryQueueLane = Pick<
    * nothing to deliver. Decided by the server; the board places by it.
    */
   delivery: FactoryLaneDeliveryStage | null;
+  /** The review decision on its open finish pull request, as the watcher last read it; null before. */
+  finishReview: FactoryPrReviewState | null;
+  /**
+   * Comments on its finish pull request the factory has not acted on yet
+   * (recorded, or being triaged), and the follow-up issues opened for the
+   * changes they asked for that are not in the pull request yet.
+   */
+  finishComments: { waiting: number; followUps: number[] };
 };
 
 /**

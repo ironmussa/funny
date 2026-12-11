@@ -625,6 +625,33 @@ as one follow-up from the enabler. When that turn completes:
 
 A run gets at most three rounds of changes.
 
+**A lane's finish pull request** (openspec `factory-delivery`, D4 to D6;
+`roles/factory-lane-pr-comments.ts`, driven by `engine/factory-lane-comment-sweep.ts` on every
+tick). The finish pull request is not a run, so its comments belong to the lane
+(`factory_pr_comments.lane_id`).
+
+- **Review state.** With comments on or off, the watcher reads the reviews of each active lane's
+  open finish pull request and stores the decision in `factory_lanes.finish_review`
+  (`reviewStateOf` in the `github` module: each writer's latest approval or request for changes;
+  a dismissal drops it, the factory's own and non-writers' never count). The lane card then shows
+  "Changes requested".
+- **Comments** are recorded and triaged as a run's, by a read-only thread titled
+  `[Factory comments] lane:<name> PR#<n> r<round>` on the lane's branch.
+- **A requested change opens a follow-up issue**, never reopens a merged run: the change is
+  claimed first (`addressing`, so a crash never opens a second issue), then the App opens the
+  issue with the factory's and the lane's labels, from a template around the triage's
+  restatement (never the comment's text), and queues it in the factory. Its lane label sends it to
+  the lane, where the factory implements, reviews and merges it like any run. The comment is
+  answered with the issue number. At most 10 follow-up issues a day per lane; over that, the
+  change waits in `pending` and no new triage starts that day.
+- **Rebuild.** When every follow-up issue's run merged into the lane (or the issue was closed)
+  and no run of the lane is open, the watcher moves those comments to `addressed` (the
+  compare-and-set that makes one watcher win) and runs the same use case as "Finish lane", as the
+  enabler: the same pull request is updated. It then comments that it was rebuilt; changes made
+  by hand on the finish branch are gone.
+- Recording a `factory.lane_review_follow_up` activity for each issue opened and each rebuild.
+- A merged run is never reopened by a finish comment.
+
 ## Restarts and races
 
 - A run's flow lives in memory while its threads run. After a restart the next tick **resumes**

@@ -27,6 +27,7 @@ import {
   type FactoryLanesRepository,
   type FactoryLaneView,
 } from '../../services/factory/lanes/index.js';
+import { createPrCommentsRepository } from '../../services/factory/runs/index.js';
 import {
   createLaneBranches,
   createLaneFinish,
@@ -108,6 +109,55 @@ function toLaneContract(
     conflictsCheckedAt: lane.conflictsCheckedAt,
     conflictsNote: lane.conflictsNote,
   };
+}
+
+const NO_COMMENTS: FactoryQueueLane['finishComments'] = { waiting: 0, followUps: [] };
+
+/** Where the lane stands in delivering its runs, and its finish pull request's review and comments. */
+function deliveryOf(
+  lane: FactoryLaneView,
+  runs: LaneRunCounts,
+  commentsOf: ReadonlyMap<string, FactoryQueueLane['finishComments']>,
+): Pick<FactoryQueueLane, 'delivery' | 'finishReview' | 'finishComments'> {
+  return {
+    delivery: laneDeliveryStage({
+      state: lane.state,
+      finishPrNumber: lane.finishPrNumber,
+      finishState: finishContract(lane).finishState,
+      finishReview: lane.finishReview,
+      mergedRunCount: runs.merged,
+    }),
+    finishReview: lane.finishReview,
+    finishComments: commentsOf.get(lane.id) ?? NO_COMMENTS,
+  };
+}
+
+/**
+ * What each active lane's finish pull request comments stand at (openspec
+ * factory-delivery): comments not acted on yet, and the follow-up issues
+ * opened for changes not in the pull request yet. A lane whose comments
+ * cannot be read shows none.
+ */
+async function finishCommentsOf(
+  lanes: ReadonlyArray<{ id: string; state: string; finishPrNumber: number | null }>,
+): Promise<Map<string, FactoryQueueLane['finishComments']>> {
+  const repo = createPrCommentsRepository();
+  const entries = await Promise.all(
+    lanes
+      .flatMap((lane) => (lane.state === 'active' && lane.finishPrNumber !== null ? [lane] : []))
+      .map(async (lane) => {
+        const all = await repo.of({ laneId: lane.id });
+        if (all.isErr()) return [lane.id, NO_COMMENTS] as const;
+        const waiting = all.value.filter(
+          (one) => one.state === 'pending' || one.state === 'triaging',
+        ).length;
+        const followUps = all.value.flatMap((one) =>
+          one.state === 'addressing' && one.issueNumber !== null ? [one.issueNumber] : [],
+        );
+        return [lane.id, { waiting, followUps }] as const;
+      }),
+  );
+  return new Map(entries);
 }
 
 /**
@@ -234,10 +284,15 @@ export function lanePortMethods(
               .map((lane) => lane.projectId),
           );
           return ResultAsync.fromSafePromise(
-            Promise.all(
-              projectIds.map((projectId) => repoOfProject(projectId, needsDefault.has(projectId))),
-            ),
-          ).andThen((resolved) => {
+            Promise.all([
+              Promise.all(
+                projectIds.map((projectId) =>
+                  repoOfProject(projectId, needsDefault.has(projectId)),
+                ),
+              ),
+              finishCommentsOf(rows),
+            ]),
+          ).andThen(([resolved, commentsOf]) => {
             const repoOf = new Map(resolved.map((entry) => [entry.projectId, entry.repo]));
             const defaultOf = new Map(
               resolved.map((entry) => [entry.projectId, entry.defaultBranch]),
@@ -282,12 +337,7 @@ export function lanePortMethods(
                       openRunCount: runs.open,
                       mergedRunCount: runs.merged,
                       readyToFinish: readyToFinish(lane, runs),
-                      delivery: laneDeliveryStage({
-                        state: lane.state,
-                        finishPrNumber: lane.finishPrNumber,
-                        finishState: finishContract(lane).finishState,
-                        mergedRunCount: runs.merged,
-                      }),
+                      ...deliveryOf(lane, runs, commentsOf),
                     };
                   }),
               ),

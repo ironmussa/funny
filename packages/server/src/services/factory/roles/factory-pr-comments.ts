@@ -72,6 +72,13 @@ const prCommentTriageResultSchema = z.object({
           decision: z.enum(DECISIONS),
           reply: z.string().max(4000).optional(),
           change: z.string().max(4000).optional(),
+          /**
+           * On a lane's finish pull request: the issue of the run the change
+           * comes from, when the comment names one (openspec factory-delivery).
+           */
+          issue: z.number().int().positive().optional(),
+          /** On a lane's finish pull request: a short title for the follow-up issue. */
+          title: z.string().max(200).optional(),
         })
         .refine((item) => item.decision === 'no_action' || !!item.reply?.trim(), {
           message: 'every decision but no_action needs a reply',

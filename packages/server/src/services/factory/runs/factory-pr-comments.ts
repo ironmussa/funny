@@ -5,8 +5,10 @@
  * @domain layer: application
  *
  * What people and listed bots wrote on a factory run's pull request (openspec
- * factory-pr-comments, D2): one row per GitHub comment, recorded once (the
- * unique index on run, kind and GitHub id), and a state machine:
+ * factory-pr-comments, D2), or on a lane's finish pull request (openspec
+ * factory-delivery, D5): one row per GitHub comment, owned by exactly one run
+ * or lane, recorded once (the unique indexes on owner, kind and GitHub id), and
+ * a state machine:
  *
  *   pending ──▶ triaging ──▶ addressing ──▶ addressed
  *      ▲           │              └───────▶ failed
@@ -15,13 +17,17 @@
  *                  └──▶ failed
  *   pending ──▶ dropped   (the run ended before it was handled)
  *
+ * For a lane, `addressing` means a follow-up issue was opened for the change
+ * (`issueNumber`), and `addressed` that its run merged into the lane and the
+ * finish pull request was rebuilt.
+ *
  * Every write is a compare-and-set on the stored state (`TRANSITIONS`), with
  * its row count checked. `body` is untrusted text: only the read-only comment
  * triage reads it, as a role input.
  */
 
 import { errorMessage } from '@funny/shared/errors';
-import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
@@ -78,9 +84,15 @@ const DECISIONS: readonly PrCommentDecision[] = [
   'no_action',
 ];
 
+/** Who a comment belongs to: a run's pull request, or a lane's finish pull request. */
+export type PrCommentOwner = { runId: string } | { laneId: string };
+
 export interface PrCommentRecord {
   id: string;
-  runId: string;
+  /** The run whose pull request it is on; null for a lane's. */
+  runId: string | null;
+  /** The lane whose finish pull request it is on; null for a run's. */
+  laneId: string | null;
   factoryId: string;
   kind: PrCommentKind;
   githubId: number;
@@ -102,6 +114,8 @@ export interface PrCommentRecord {
   sentAt: string | null;
   sentFromSha: string | null;
   addressedSha: string | null;
+  /** The follow-up issue a lane's change was opened as. */
+  issueNumber: number | null;
   failure: string | null;
 }
 
@@ -157,9 +171,16 @@ type MoveFields = Partial<
     | 'sentAt'
     | 'sentFromSha'
     | 'addressedSha'
+    | 'issueNumber'
     | 'failure'
   >
 >;
+
+/** The rows of `owner`. */
+const ownedBy = (owner: PrCommentOwner) =>
+  'runId' in owner
+    ? eq(factoryPrComments.runId, owner.runId)
+    : eq(factoryPrComments.laneId, owner.laneId);
 
 export function createPrCommentsRepository(
   deps: { newId: () => string; now: () => string } = {
@@ -190,12 +211,31 @@ export function createPrCommentsRepository(
     ).map((rows) => rows.length);
   }
 
+  function of(owner: PrCommentOwner): ResultAsync<PrCommentRecord[], PrCommentsError> {
+    return ResultAsync.fromPromise(
+      db
+        .select()
+        .from(factoryPrComments)
+        .where(ownedBy(owner))
+        .orderBy(asc(factoryPrComments.createdAt)),
+      storage,
+    ).map((rows) => rows.map(toRecord));
+  }
+
   return {
-    /** Record the comments not recorded yet on `run`; answers how many were new. */
+    /**
+     * Record the comments not recorded yet on a run's pull request (`run`) or
+     * a lane's finish pull request (`{ laneId, factoryId }`); answers how many
+     * were new.
+     */
     record(
-      run: { id: string; factoryId: string },
+      owner: { id: string; factoryId: string } | { laneId: string; factoryId: string },
       comments: readonly NewPrComment[],
     ): ResultAsync<number, PrCommentsError> {
+      const ownerColumns =
+        'laneId' in owner
+          ? { runId: null, laneId: owner.laneId }
+          : { runId: owner.id, laneId: null };
       if (comments.length === 0) return ResultAsync.fromSafePromise(Promise.resolve(0));
       const now = deps.now();
       return ResultAsync.fromPromise(
@@ -204,8 +244,8 @@ export function createPrCommentsRepository(
           .values(
             comments.map((comment) => ({
               id: deps.newId(),
-              runId: run.id,
-              factoryId: run.factoryId,
+              ...ownerColumns,
+              factoryId: owner.factoryId,
               kind: comment.kind,
               githubId: String(comment.githubId),
               author: comment.author,
@@ -227,15 +267,30 @@ export function createPrCommentsRepository(
     },
 
     /** The comments of a run, oldest first. */
-    ofRun(runId: string): ResultAsync<PrCommentRecord[], PrCommentsError> {
+    ofRun: (runId: string) => of({ runId }),
+
+    /** The comments of a run's or a lane's pull request, oldest first. */
+    of,
+
+    /**
+     * How many follow-up issues a lane's comments opened since `since` (ISO):
+     * what its daily limit counts (openspec factory-delivery, D5).
+     */
+    issuesOpenedSince(laneId: string, since: string): ResultAsync<number, PrCommentsError> {
       return ResultAsync.fromPromise(
         db
-          .select()
+          .select({ count: sql<number>`count(*)` })
           .from(factoryPrComments)
-          .where(eq(factoryPrComments.runId, runId))
-          .orderBy(asc(factoryPrComments.createdAt)),
+          .where(
+            and(
+              eq(factoryPrComments.laneId, laneId),
+              eq(factoryPrComments.decision, 'change'),
+              isNotNull(factoryPrComments.sentAt),
+              gte(factoryPrComments.sentAt, since),
+            ),
+          ),
         storage,
-      ).map((rows) => rows.map(toRecord));
+      ).map((rows) => Number(rows[0]?.count ?? 0));
     },
 
     /** Whether the run has a comment it has not acted on (what holds its merge). */
@@ -245,10 +300,7 @@ export function createPrCommentsRepository(
           .select({ id: factoryPrComments.id })
           .from(factoryPrComments)
           .where(
-            and(
-              eq(factoryPrComments.runId, runId),
-              inArray(factoryPrComments.state, [...PR_COMMENT_UNHANDLED]),
-            ),
+            and(ownedBy({ runId }), inArray(factoryPrComments.state, [...PR_COMMENT_UNHANDLED])),
           )
           .limit(1),
         storage,
@@ -297,7 +349,27 @@ export function createPrCommentsRepository(
       fields: { change: string; round: number; sentAt: string; sentFromSha: string | null },
     ) => move([id], 'addressing', { decision: 'change', failure: null, ...fields }),
 
-    addressed: (ids: readonly string[], sha: string) =>
+    /**
+     * A lane's requested change is claimed for a follow-up issue before the
+     * issue is opened (at most one issue per comment, even across a crash);
+     * `issueNumber` is set once GitHub answered.
+     */
+    claimFollowUp: (id: string, fields: { change: string; reply: string | null; sentAt: string }) =>
+      move([id], 'addressing', { decision: 'change', failure: null, ...fields }),
+
+    /** The follow-up issue a claimed change was opened as (only while it is addressing). */
+    setIssue(id: string, issueNumber: number): ResultAsync<number, PrCommentsError> {
+      return ResultAsync.fromPromise(
+        db
+          .update(factoryPrComments)
+          .set({ issueNumber, updatedAt: deps.now() })
+          .where(and(eq(factoryPrComments.id, id), eq(factoryPrComments.state, 'addressing')))
+          .returning({ id: factoryPrComments.id }),
+        storage,
+      ).map((rows) => rows.length);
+    },
+
+    addressed: (ids: readonly string[], sha: string | null) =>
       move(ids, 'addressed', { addressedSha: sha }),
 
     failed: (ids: readonly string[], failure: string) => move(ids, 'failed', { failure }),

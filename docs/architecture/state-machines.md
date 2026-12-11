@@ -73,6 +73,14 @@ Known gaps in the guarded writers:
   so two concurrent writers can report a `from` that never happened. Expect a
   little noise in `thread.status_write_unmodelled`.
 
+Pull request comments (`server/src/services/factory/runs/factory-pr-comments.ts`)
+are an explicit table (`PR_COMMENT_TRANSITIONS`) written with compare-and-set.
+Since openspec `factory-delivery` a row belongs to a run or to a lane
+(`run_id` / `lane_id`, a check requires exactly one). For a lane, `addressing`
+means a follow-up issue was claimed for the change (`issue_number` once GitHub
+answered) and `addressing → addressed` is the compare-and-set that decides
+which watcher rebuilds the finish pull request.
+
 Small and already guarded (no action): MCP OAuth state, git workflow mutex, test
 and command runners (keyed by run id), gRPC control negotiation, session
 presence epochs.

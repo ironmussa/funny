@@ -2,6 +2,8 @@
  * A lane's pull request (its sync's, or its final one): what it is for, then
  * the one PR chip of the app, so it opens in funny's PR view like any other.
  */
+import { useTranslation } from 'react-i18next';
+
 import { PRBadge } from '@/components/PRBadge';
 import type { PRState } from '@/lib/git-icons';
 
@@ -66,3 +68,36 @@ export const laneFinishIsOffered = (lane: {
     lane.syncState === 'idle' &&
     lane.finishState !== 'resolving' &&
     lane.openRunCount === 0);
+
+/**
+ * What the factory does with the comments on a lane's finish pull request
+ * (openspec factory-delivery): how many wait for it, and the follow-up issues
+ * it opened for the changes they asked for. Nothing when there is neither.
+ */
+export function LaneFinishCommentsNote({
+  comments,
+  testId,
+}: {
+  comments: { waiting: number; followUps: number[] };
+  testId: string;
+}) {
+  const { t } = useTranslation();
+  if (comments.waiting === 0 && comments.followUps.length === 0) return null;
+  const parts = [
+    comments.waiting > 0
+      ? t('factoryBoard.laneDelivery.commentsWaiting', '{{count}} comments waiting', {
+          count: comments.waiting,
+        })
+      : null,
+    comments.followUps.length > 0
+      ? t('factoryBoard.laneDelivery.followUps', 'Fixing in {{issues}}', {
+          issues: comments.followUps.map((issue) => `#${issue}`).join(', '),
+        })
+      : null,
+  ].filter(Boolean);
+  return (
+    <span className="text-muted-foreground text-xs" data-testid={testId}>
+      {parts.join(' · ')}
+    </span>
+  );
+}

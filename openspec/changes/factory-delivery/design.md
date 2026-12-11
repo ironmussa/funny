@@ -242,6 +242,21 @@ switch.
   recuts the finish branch from its target, as the button does today; the templated comment says
   so. A person who wants to keep hand edits turns comments off or finishes the lane themselves.
 
+## Implementation notes
+
+- **Group 3 before group 2.** `reviewStateOf` (2.4) was built with group 3, reading the reviews
+  from the comment list the watcher already fetches (no new GitHub call). The rest of group 2
+  (`pr_state` on runs) is still to do.
+- **At most one issue per comment by claiming, not by searching.** A requested change moves to
+  `addressing` before the issue is opened, and `issue_number` is set when GitHub answers. A claim
+  left without an issue for 10 minutes fails and the member is told. Searching issue bodies for
+  a marker (D5) was dropped: GitHub's search index lags, so it cannot prevent a second issue.
+- **Follow-up issues are queued directly** (`runs.enqueue`) besides carrying the factory's
+  label, so a factory in manual mode works them too; the lane label still routes them.
+- **Over the daily limit** a change goes back to `pending` and no new triage starts that day.
+- **Comments recorded only since `pr_comments_since`.** Turning comments on does not read
+  reviews written before (the review state is read regardless).
+
 ## Migration Plan
 
 1. Group 1 (contracts and client) deploys with a server that sends `delivery` computed from

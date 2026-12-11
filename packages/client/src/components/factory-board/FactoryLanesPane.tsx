@@ -58,7 +58,7 @@ import {
 } from './lane-sync';
 import { LaneBranchChip } from './LaneBranchCard';
 import { LaneBranchesEditor } from './LaneBranchesEditor';
-import { LanePrBadge, laneSyncIsOffered } from './LanePrBadge';
+import { LaneFinishCommentsNote, LanePrBadge, laneSyncIsOffered } from './LanePrBadge';
 
 const laneKey = (lane: FactoryQueueLane) => `${lane.projectId}:${lane.name}`;
 
@@ -278,6 +278,12 @@ function laneStateBadge(lane: FactoryQueueLane, t: TFunction): LaneStateBadge {
   if (lane.readyToFinish) {
     return { tone: 'success', label: t('factoryView.laneReady', 'Ready to merge') };
   }
+  if (lane.finishPrNumber !== null && lane.finishReview === 'changes_requested') {
+    return {
+      tone: 'danger',
+      label: t('factoryBoard.laneDelivery.changesRequested', 'Changes requested'),
+    };
+  }
   if (lane.finishPrNumber !== null) {
     return { tone: 'info', label: t('factoryView.laneFinishOpen', 'Final PR open') };
   }
@@ -495,6 +501,10 @@ function LaneRow({ lane, projectName }: { lane: FactoryQueueLane; projectName?: 
           {lane.syncError}
         </p>
       )}
+      <LaneFinishCommentsNote
+        comments={lane.finishComments}
+        testId={`factory-view-lane-finish-comments-${key}`}
+      />
       {lane.finishError && (
         <p className="text-destructive" data-testid={`factory-view-lane-finish-error-${key}`}>
           {lane.finishError}

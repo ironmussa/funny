@@ -249,10 +249,11 @@ export function createFactoryRepoReads(
         .map(() => undefined);
     },
 
-    /** Open an issue, as the App. */
+    /** Open an issue, as the App, with `labels` when given. */
     createIssue(issue: {
       title: string;
       body: string;
+      labels?: string[];
     }): ResultAsync<{ number: number; url: string }, GithubCallError> {
       return github
         .json<{ number: number; html_url: string }>(repo, 'POST', `/repos/${repo}/issues`, issue)

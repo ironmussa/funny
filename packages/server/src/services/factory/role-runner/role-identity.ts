@@ -19,7 +19,9 @@ export type RoleSubject =
   | { role: 'spec'; issueNumber: number; issueTitle: string }
   | { role: 'sentinel'; baseBranch: string; redSha: string }
   /** The comments on a run's pull request, in one triage round (openspec factory-pr-comments). */
-  | { role: 'comments'; issueNumber: number; issueTitle: string; prNumber: number; round: number };
+  | { role: 'comments'; issueNumber: number; issueTitle: string; prNumber: number; round: number }
+  /** The comments on a lane's finish pull request, in one triage round (openspec factory-delivery). */
+  | { role: 'comments'; lane: string; prNumber: number; round: number };
 
 const MAX_TITLE = 200;
 
@@ -44,13 +46,15 @@ export function roleThreadPrefix(subject: RoleSubject): string {
     case 'sentinel':
       return `${TAG.sentinel} ${subject.baseBranch} ${subject.redSha.slice(0, 8)}`;
     case 'comments':
-      return `${TAG.comments} #${subject.issueNumber} PR#${subject.prNumber} r${subject.round} `;
+      return 'lane' in subject
+        ? `${TAG.comments} lane:${subject.lane} PR#${subject.prNumber} r${subject.round} `
+        : `${TAG.comments} #${subject.issueNumber} PR#${subject.prNumber} r${subject.round} `;
   }
 }
 
 /** The subject's thread title: its prefix and the issue's title, cut to 200 characters. */
 export function roleThreadTitle(subject: RoleSubject): string {
-  const tail = subject.role === 'sentinel' ? '' : subject.issueTitle;
+  const tail = subject.role === 'sentinel' || 'lane' in subject ? '' : subject.issueTitle;
   return `${roleThreadPrefix(subject)}${tail}`.slice(0, MAX_TITLE);
 }
 

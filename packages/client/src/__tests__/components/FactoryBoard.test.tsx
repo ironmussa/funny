@@ -1160,6 +1160,8 @@ describe('FactoryQueueView lane filter', () => {
     mergedRunCount: 0,
     readyToFinish: false,
     delivery: null,
+    finishReview: null,
+    finishComments: { waiting: 0, followUps: [] },
   });
   const renderView = () =>
     renderSettled(
@@ -1267,6 +1269,8 @@ describe('FactoryLanesPane', () => {
     mergedRunCount: 0,
     readyToFinish: false,
     delivery: null,
+    finishReview: null,
+    finishComments: { waiting: 0, followUps: [] },
   });
   const renderPane = (entry = '/factory') =>
     renderSettled(
@@ -1653,6 +1657,8 @@ describe('FactoryBoard Awaiting merge', () => {
     mergedRunCount: 11,
     readyToFinish: false,
     delivery: 'changes_requested',
+    finishReview: null,
+    finishComments: { waiting: 0, followUps: [] },
     ...over,
   });
   const merged = Array.from({ length: 11 }, (_, i) =>
@@ -1696,6 +1702,13 @@ describe('FactoryBoard Awaiting merge', () => {
 
     fireEvent.click(within(card).getByTestId('factory-lane-delivery-posthog-toggle'));
     expect(within(card).getAllByTestId(/^factory-board-card-m\d+$/)).toHaveLength(11);
+  });
+
+  test('the card says how many comments wait and which follow-up issues fix them', () => {
+    renderWithLanes(merged, [posthog({ finishComments: { waiting: 1, followUps: [3001, 3002] } })]);
+    expect(screen.getByTestId('factory-lane-delivery-posthog-comments')).toHaveTextContent(
+      '1 comments waiting · Fixing in #3001, #3002',
+    );
   });
 
   test('with its finish pull request open the card offers to update it', () => {

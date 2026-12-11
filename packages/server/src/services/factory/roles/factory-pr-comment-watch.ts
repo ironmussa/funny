@@ -28,12 +28,13 @@ import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../../../lib/logger.js';
 import { metric } from '../../../lib/telemetry.js';
+import { factoryRunBranch, type FactoryRunView, type PrCommentRecord } from '../runs/index.js';
 import {
-  factoryRunBranch,
-  MAX_PR_COMMENT_TRIAGES,
-  type FactoryRunView,
-  type PrCommentRecord,
-} from '../runs/index.js';
+  commentsByState,
+  dropUnhandled,
+  pollTriage,
+  retryOrFailTriage,
+} from './factory-pr-comment-steps.js';
 import {
   changedReply,
   changesFollowUp,
@@ -45,9 +46,7 @@ import {
   MAX_TRIAGE_BATCH,
   planAnswer,
   PR_COMMENT_CHANGE_TIMEOUT_MS,
-  PR_COMMENT_TRIAGE_TIMEOUT_MS,
   replyBody,
-  TRIAGE_READ,
   triageOrder,
   triagePrompt,
   type PrCommentDeps,
@@ -209,23 +208,13 @@ async function failAttempt(
   triaging: PrCommentRecord[],
   reason: string,
 ): Promise<void> {
-  const { comments } = ctx.deps;
-  const spent = triaging.filter((record) => record.triageAttempts >= MAX_PR_COMMENT_TRIAGES);
-  const again = triaging.filter((record) => record.triageAttempts < MAX_PR_COMMENT_TRIAGES);
-  await comments.retryTriage(
-    again.map((record) => record.id),
-    reason,
-  );
-  if (spent.length === 0) return;
-  await comments.failed(
-    spent.map((record) => record.id),
-    reason,
-  );
+  const spent = await retryOrFailTriage(ctx.deps.comments, triaging, reason);
+  if (spent === 0) return;
   ctx.count('triage_failed');
   await tell(
     ctx,
     run,
-    `The factory could not triage ${spent.length} comment(s) on its pull request: ${reason}`,
+    `The factory could not triage ${spent} comment(s) on its pull request: ${reason}`,
   );
 }
 
@@ -340,23 +329,6 @@ async function sendChanges(
   });
 }
 
-/** Why a triage thread that ended gave nothing to act on. */
-function unansweredWhy(
-  poll:
-    | { kind: 'missing' }
-    | { kind: 'ended'; status: string }
-    | { kind: 'no-answer'; reason: string },
-): string {
-  switch (poll.kind) {
-    case 'missing':
-      return "the comment triage's thread is missing";
-    case 'ended':
-      return `the comment triage's thread ended ${poll.status}`;
-    case 'no-answer':
-      return `the comment triage gave no result: ${poll.reason}`;
-  }
-}
-
 /** Look at the triage the run started: act on its answer, or count a failed attempt. */
 async function collectTriage(
   ctx: WatchContext,
@@ -364,22 +336,12 @@ async function collectTriage(
   prNumber: number,
   triaging: PrCommentRecord[],
 ): Promise<void> {
-  const { roles } = ctx.deps;
-  const threadId = triaging[0]?.triageThreadId;
-  if (!threadId) return failAttempt(ctx, run, triaging, 'the comment triage has no thread');
-  const poll = await roles.poll(threadId, TRIAGE_READ);
-  if (poll.kind === 'running') {
-    const started = Date.parse(triaging[0]?.triageStartedAt ?? '');
-    if (Number.isFinite(started) && ctx.now() - started > PR_COMMENT_TRIAGE_TIMEOUT_MS) {
-      await roles.abandon(threadId);
-      await failAttempt(ctx, run, triaging, 'the comment triage did not answer in time');
-    }
-    return;
-  }
+  const poll = await pollTriage(ctx.deps.roles, triaging, ctx.now());
+  if (poll.kind === 'wait') return;
   if (poll.kind === 'answer') await conclude(ctx, run, prNumber, triaging, poll.value);
-  else await failAttempt(ctx, run, triaging, unansweredWhy(poll));
+  else await failAttempt(ctx, run, triaging, poll.reason);
   // Its answer is read (or given up on): its checkout is freed.
-  await roles.release(threadId);
+  if (poll.threadId) await ctx.deps.roles.release(poll.threadId);
 }
 
 /** Why the changes sent cannot be waited on any more, or null while the implementer works. */
@@ -480,10 +442,9 @@ async function reopenOnNewHead(
 
 /** One tick of a run waiting for a person: move its comments one step on. */
 async function advance(ctx: WatchContext, run: FactoryRunView, prNumber: number): Promise<void> {
-  const all = await ctx.deps.comments.ofRun(run.id);
-  if (all.isErr()) return;
-  const inState = (state: PrCommentRecord['state']) =>
-    all.value.filter((record) => record.state === state);
+  const grouped = await commentsByState(ctx.deps.comments, { runId: run.id });
+  if (!grouped) return;
+  const { all, inState } = grouped;
   const addressing = inState('addressing');
   if (addressing.length > 0) return collectChanges(ctx, run, prNumber, addressing);
   const triaging = inState('triaging');
@@ -491,7 +452,7 @@ async function advance(ctx: WatchContext, run: FactoryRunView, prNumber: number)
   const pending = inState('pending');
   if (pending.length === 0) return;
   // Each triage thread is a round: a new one is never titled like one before it.
-  const rounds = new Set(all.value.flatMap((record) => record.triageThreadId ?? []));
+  const rounds = new Set(all.flatMap((record) => record.triageThreadId ?? []));
   await startTriage(ctx, run, prNumber, pending, rounds.size + 1);
 }
 
@@ -519,12 +480,7 @@ export function createPrCommentWatch(deps: PrCommentDeps, factory: PrCommentFact
 
     /** The run's pull request was merged or closed: its comments not acted on are dropped. */
     async drop(run: Pick<FactoryRunView, 'id'>): Promise<void> {
-      const all = await deps.comments.ofRun(run.id);
-      if (all.isErr()) return;
-      const open = all.value.filter(
-        (record) => record.state === 'pending' || record.state === 'triaging',
-      );
-      if (open.length > 0) await deps.comments.dropped(open.map((record) => record.id));
+      await dropUnhandled(deps.comments, { runId: run.id });
     },
   };
 }

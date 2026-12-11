@@ -2674,7 +2674,10 @@
       "counts": "{{merged}} merged · {{open}} open",
       "openLanes": "Open the lanes panel",
       "runs_one": "{{count}} merged run",
-      "runs_other": "{{count}} merged runs"
+      "runs_other": "{{count}} merged runs",
+      "commentsWaiting_one": "{{count}} comment waiting",
+      "commentsWaiting_other": "{{count}} comments waiting",
+      "followUps": "Fixing in {{issues}}"
     }
   },
   "factoryRunDetail": {

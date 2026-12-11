@@ -17,10 +17,11 @@ import {
   DEFAULT_LANE_LABEL_PREFIX,
   factoryBaseBranchSchema,
   type FactoryLaneConflict,
+  type FactoryPrReviewState,
 } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
@@ -117,6 +118,11 @@ export interface FactoryLaneView {
   finishAttempts: number;
   finishStartedAt: string | null;
   finishError: string | null;
+  /**
+   * The review decision on its open finish pull request, as the watcher last
+   * read it (openspec factory-delivery, D4); null before it was read.
+   */
+  finishReview: FactoryPrReviewState | null;
   /** The other lanes this one conflicts with (D7); null until the daily check has run. */
   conflicts: FactoryLaneConflict[] | null;
   conflictsCheckedAt: string | null;
@@ -190,6 +196,7 @@ const finishView = (
   | 'finishAttempts'
   | 'finishStartedAt'
   | 'finishError'
+  | 'finishReview'
 > => ({
   finishState: row.finishState,
   finishInto: row.finishInto ?? null,
@@ -199,7 +206,35 @@ const finishView = (
   finishAttempts: row.finishAttempts,
   finishStartedAt: row.finishStartedAt ?? null,
   finishError: row.finishError ?? null,
+  finishReview: REVIEW_STATES.find((state) => state === row.finishReview) ?? null,
 });
+
+const REVIEW_STATES: readonly FactoryPrReviewState[] = ['none', 'approved', 'changes_requested'];
+
+/**
+ * Record the review decision on a lane's finish pull request, only when it
+ * changed (openspec factory-delivery, D4). Resolves whether it was written.
+ */
+function setLaneFinishReview(
+  laneId: string,
+  review: FactoryPrReviewState | null,
+): ResultAsync<boolean, FactoryLanesError> {
+  return ResultAsync.fromPromise(
+    db
+      .update(factoryLanes)
+      .set({ finishReview: review })
+      .where(
+        and(
+          eq(factoryLanes.id, laneId),
+          review === null
+            ? isNotNull(factoryLanes.finishReview)
+            : or(isNull(factoryLanes.finishReview), ne(factoryLanes.finishReview, review)),
+        ),
+      )
+      .returning({ id: factoryLanes.id }),
+    storage,
+  ).map((rows) => rows.length > 0);
+}
 
 /** What the cross-lane conflict check last stored on the lane. */
 const conflictsView = (
@@ -507,6 +542,8 @@ export function createFactoryLanesRepository(
       ).map(() => undefined);
     },
 
+    setFinishReview: setLaneFinishReview,
+
     /**
      * `active → finished`, as a compare-and-set: the lane's final pull request
      * merged. Resolves whether this call made the move.
@@ -558,6 +595,7 @@ const EMPTY_LANE = {
   finishAttempts: 0,
   finishStartedAt: null,
   finishError: null,
+  finishReview: null,
   conflicts: null,
   conflictsCheckedAt: null,
   conflictsNote: null,

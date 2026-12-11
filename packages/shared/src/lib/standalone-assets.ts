@@ -6,13 +6,13 @@
  * Inside a compiled executable `import.meta.dir` is Bun's virtual filesystem
  * (`/$bunfs/root`, `B:\~BUN\root`), so the paths the packages derive from it
  * point nowhere. The executable's entry (`scripts/standalone/entry.ts`) sets
- * `FUNNY_ASSETS_DIR` to the folder beside the executable that holds those
+ * `FUNNY_STANDALONE_ASSETS_DIR` to the folder beside the executable that holds those
  * files; every other build leaves it unset and keeps its own paths.
  */
 
 import { join } from 'node:path';
 
-export const STANDALONE_ASSETS_ENV = 'FUNNY_ASSETS_DIR';
+export const STANDALONE_ASSETS_ENV = 'FUNNY_STANDALONE_ASSETS_DIR';
 
 /** The assets folder of a standalone executable, or `null` in any other build. */
 export function standaloneAssetsDir(): string | null {

@@ -23,7 +23,7 @@ describe('standalone assets', () => {
     );
   });
 
-  test('resolves beside the executable when FUNNY_ASSETS_DIR is set', () => {
+  test('resolves beside the executable when FUNNY_STANDALONE_ASSETS_DIR is set', () => {
     process.env[STANDALONE_ASSETS_ENV] = '/opt/funny/funny-assets';
     expect(standaloneAssetsDir()).toBe('/opt/funny/funny-assets');
     expect(standaloneAssetPath('/unused', 'defaults', 'setup', 'x.md')).toBe(
@@ -31,7 +31,7 @@ describe('standalone assets', () => {
     );
   });
 
-  test('treats an empty FUNNY_ASSETS_DIR as unset', () => {
+  test('treats an empty FUNNY_STANDALONE_ASSETS_DIR as unset', () => {
     process.env[STANDALONE_ASSETS_ENV] = '';
     expect(standaloneAssetsDir()).toBeNull();
   });

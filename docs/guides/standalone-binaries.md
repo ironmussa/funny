@@ -64,4 +64,7 @@ signatures, and packed Windows executables trip antivirus heuristics).
 - **Native git (gitoxide)**: falls back to the git CLI.
 - **Background checks** (`funny_run_checks` as a job): need `run-cli.js` on disk, so they are
   not available yet.
-- **PTY daemon**: terminals use the in-process backend, so they do not survive a restart.
+- **DeepAgent**: its server runs under Bun from node_modules, so the provider is not offered.
+- **Terminals**: on Linux and macOS they use the in-process backend (no PTY daemon), so they
+  do not survive a restart. On Windows they need node-pty under Node, which is not shipped,
+  so the standalone executable has no terminals there.

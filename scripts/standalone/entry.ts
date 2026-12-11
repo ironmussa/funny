@@ -13,14 +13,16 @@
 //
 // The files a compiled executable cannot embed (client bundle, proto
 // descriptors, built-in flows) sit in `funny-assets/` beside it; the packages
-// find them through FUNNY_ASSETS_DIR (`@funny/shared/lib/standalone-assets`).
+// find them through FUNNY_STANDALONE_ASSETS_DIR (`@funny/shared/lib/standalone-assets`).
 
 import { dirname, join } from 'path';
 
 const ROLE_ENV = 'FUNNY_STANDALONE_ROLE';
 const ASSETS_DIR_NAME = 'funny-assets';
 
-process.env.FUNNY_ASSETS_DIR ||= join(dirname(process.execPath), ASSETS_DIR_NAME);
+// Always this executable's own folder: an agent shell of another funny install
+// may have inherited a different one.
+process.env.FUNNY_STANDALONE_ASSETS_DIR = join(dirname(process.execPath), ASSETS_DIR_NAME);
 
 if (process.env[ROLE_ENV] === 'runtime') {
   delete process.env[ROLE_ENV];

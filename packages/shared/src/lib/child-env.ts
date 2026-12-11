@@ -61,14 +61,6 @@ export function scrubSensitiveEnv<T extends Record<string, string | undefined>>(
 }
 
 /**
- * A child process environment: `process.env`'s shape, without the `NodeJS.*`
- * types (scriptc's Node declarations do not export them).
- */
-export interface ChildEnv {
-  [name: string]: string | undefined;
-}
-
-/**
  * Build a child env: the parent environment (default `process.env`) with
  * secrets stripped, then `extra` merged on top. `extra` is caller-controlled
  * and is NOT scrubbed, but the parent's secrets never leak through.
@@ -76,6 +68,6 @@ export interface ChildEnv {
 export function buildChildEnv(
   extra?: Record<string, string | undefined>,
   base: Record<string, string | undefined> = process.env,
-): ChildEnv {
+): NodeJS.ProcessEnv {
   return { ...scrubSensitiveEnv(base), ...extra };
 }

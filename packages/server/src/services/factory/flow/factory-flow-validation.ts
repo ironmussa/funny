@@ -270,8 +270,46 @@ export function validateFactoryFlow(
     ...commandProblems(parsed),
     ...regenerateProblems(parsed),
     ...specProblems(parsed, firstNode),
+    ...approvalGateProblems(parsed),
     ...shadowingIdProblems(parsed),
   ];
+}
+
+/** Deterministic `when` expressions contain a dotted reference or comparison/boolean operator. */
+const DETERMINISTIC_WHEN =
+  /(\b[a-z_][a-z0-9_-]*\.[a-z_][a-z0-9_.-]*\b|==|!=|>=|<=|\b(and|or|not|true|false)\b|=)/i;
+
+/**
+ * Declared approval gates (openspec factory-definition-and-measurement, D4):
+ * must come before `merge`, and any `when` condition must be deterministic
+ * (not free-text prose).
+ */
+function approvalGateProblems(parsed: ParsedWorkflow): FactoryFlowProblem[] {
+  const depsOf = new Map(parsed.nodes.map((node) => [node.id, node.depends_on]));
+  const mergeIds = new Set(parsed.nodes.filter((n) => n.merge !== undefined).map((n) => n.id));
+  const problems: FactoryFlowProblem[] = [];
+
+  for (const node of parsed.nodes) {
+    if (node.approval === undefined) continue;
+    const ancestors = ancestorsOf(node.id, depsOf);
+    for (const mergeId of mergeIds) {
+      if (ancestors.has(mergeId)) {
+        problems.push({
+          step: node.id,
+          field: 'approval',
+          message: `approval gate "${node.id}" cannot be placed after merge step "${mergeId}"`,
+        });
+      }
+    }
+    if (node.when !== undefined && !DETERMINISTIC_WHEN.test(node.when.trim())) {
+      problems.push({
+        step: node.id,
+        field: 'when',
+        message: `approval gate "${node.id}" must use a deterministic condition expression, not free text`,
+      });
+    }
+  }
+  return problems;
 }
 
 /**

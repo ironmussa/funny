@@ -57,6 +57,7 @@ export const MODULES: ModuleTable = {
     services: ['activities', 'github-app', 'runner-thread-launcher', 'thread-sandboxes'],
   },
   runs: { imports: [], db: true, services: ['browser-events'] },
+  gates: { imports: [], db: true, services: [] },
   outcomes: { imports: ['runs'], db: true, services: [] },
   'runner-jobs': {
     imports: [],

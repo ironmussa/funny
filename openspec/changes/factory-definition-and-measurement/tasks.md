@@ -38,16 +38,16 @@ Each group ships on its own, in this order. Work in a worktree and push from it.
 
 ## 4. Declared gates
 
-- [ ] 4.1 Add `factory_gate_answers` (both dialects) and the `gates` module with its state machine (`open → approved | rejected | timed_out`) written by compare-and-set; add it to `MODULES` and to `docs/architecture/state-machines.md`; verify with store tests including two concurrent answers
-- [ ] 4.2 Extend flow validation: an `approval` step's `when` must be a known condition and the step must come before `merge`; verify with validation tests for a free-text condition and a gate after merge
+- [x] 4.1 Add `factory_gate_answers` (both dialects) and the `gates` module with its state machine (`open → approved | rejected | timed_out`) written by compare-and-set; add it to `MODULES` and to `docs/architecture/state-machines.md`; verify with store tests including two concurrent answers
+- [x] 4.2 Extend flow validation: an `approval` step's `when` must be a known condition and the step must come before `merge`; verify with validation tests for a free-text condition and a gate after merge
 - [ ] 4.3 Implement the `approval` action in the factory action provider through a step capability: open the gate, park the run, resume on an answer, skip when the condition is false; verify with flow-run tests for open, skip and resume after a server restart
 - [ ] 4.4 Add the `gate` reason and its controls to `@funny/shared/contracts/factory-run-vocabulary`; verify `fitness:factory-run-vocabulary` and the vocabulary's table tests
-- [ ] 4.5 Add `factory.answerGate` (tRPC, `steer`, browser session only) taking the expected head commit; verify with port tests for approve, reject, a moved head, and a second answer
+- [x] 4.5 Add `factory.answerGate` (tRPC, `steer`, browser session only) taking the expected head commit; verify with port tests for approve, reject, a moved head, and a second answer
 - [ ] 4.6 Expose the answer and comment as the step's output for later conditions, pass a rejection's comment to the next agent step as the member's restated request, and end the run as needing a person when nothing is conditioned on a rejection; verify with flow-run tests for both routes
-- [ ] 4.7 Close a gate at its `timeout_ms` and list the run as needing a person; verify with a test using a fake clock
+- [x] 4.7 Close a gate at its `timeout_ms` and list the run as needing a person; verify with a test using a fake clock
 - [ ] 4.8 Show open gates through `funny_factory_run` with no answering control; verify with the agent tools' tests
-- [ ] 4.9 Add the gate card to the board and the run detail (message, commit, approve, reject with comment), counted in "needs a person"; verify with a component test and a story
-- [ ] 4.10 Document gates in the openwiki page and the flow authoring notes, with an example step; verify the example passes flow validation in a test
+- [x] 4.9 Add the gate card to the board and the run detail (message, commit, approve, reject with comment), counted in "needs a person"; verify with a component test and a story
+- [x] 4.10 Document gates in the openwiki page and the flow authoring notes, with an example step; verify the example passes flow validation in a test
 
 ## 5. Scorers
 

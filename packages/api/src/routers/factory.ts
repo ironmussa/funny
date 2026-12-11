@@ -20,6 +20,7 @@ import {
   submitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
 import { dropFactoryOverrideInput } from '@funny/shared/contracts/factory-definition';
+import { answerFactoryGateInput } from '@funny/shared/contracts/factory-gates';
 import { setFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
 import { factoryOutcomesInputSchema } from '@funny/shared/contracts/factory-outcomes';
 
@@ -60,6 +61,17 @@ export const factoryRouter = router({
     .input(factoryOutcomesInputSchema)
     .query(async ({ ctx, input }) =>
       unwrap(await ctx.ports.factory.outcomes(ctx.userId, input.projectId, input.windowDays)),
+    ),
+  gates: projectProcedure('view')
+    .input(factoryRunInput)
+    .query(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.gates(ctx.userId, input.projectId, input.runId)),
+    ),
+  // Browser-only: no factory MCP tool reaches `answerGate` (same rule as merge approval).
+  answerGate: projectProcedure('steer', CONTROL_FORBIDDEN)
+    .input(answerFactoryGateInput)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.answerGate(ctx.userId, input)),
     ),
   // The caller's own runs across projects (thread lists show their threads as
   // busy). Scoped by factory owner, so it needs no project capability.

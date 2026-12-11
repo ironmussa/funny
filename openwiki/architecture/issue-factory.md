@@ -1110,6 +1110,19 @@ switches: `enabled`, `mode`, pull request comments) and resolves effective value
   so the repository's default applies from the next admitted run. The factory settings screen
   (`ProjectFactoryDefinitionCard.tsx`) shows each field's source and any validation errors.
 
+## Declared gates (`approval` steps)
+
+Factory flows may declare `approval` steps before `merge` with deterministic `when` conditions
+(openspec `factory-definition-and-measurement`, D4). Flow validation refuses `approval` steps
+placed after `merge` or using free-text `when` prose.
+
+- State is stored in `factory_gate_answers` (`services/factory/gates/`) with a compare-and-set
+  state machine (`open -> approved | rejected | timed_out`), so concurrent answers settle exactly
+  once.
+- Only a member's browser session can answer via `factory.answerGate` (`projectProcedure('steer')`,
+  never exposed to agent MCP tools), passing `expectedSha` when the gate was opened against a pull
+  request head commit.
+
 ## Outcome breakdown
 
 The `outcomes` module (`services/factory/outcomes/`, openspec `factory-definition-and-measurement`, D1)

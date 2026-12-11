@@ -476,6 +476,34 @@ export const workflowNodeExecutions = sqliteTable(
 );
 
 /**
+ * Declared human gates (`approval` steps) opened by a factory run (openspec
+ * factory-definition-and-measurement, D4). Transitions from `open` are written
+ * with a compare-and-set so concurrent answers settle exactly once.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryGateAnswers = sqliteTable(
+  'factory_gate_answers',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => factoryRuns.id, { onDelete: 'cascade' }),
+    stepId: text('step_id').notNull(),
+    visit: text('visit').notNull().default('1'),
+    message: text('message').notNull(),
+    state: text('state').notNull().default('open'),
+    headSha: text('head_sha'),
+    answeredBy: text('answered_by'),
+    comment: text('comment'),
+    openedAt: text('opened_at').notNull(),
+    expiresAt: text('expires_at'),
+    answeredAt: text('answered_at'),
+  },
+  (t) => [uniqueIndex('factory_gate_answers_run_step_visit').on(t.runId, t.stepId, t.visit)],
+);
+
+/**
  * Concurrency-group slots shared across server instances (D5): a lease per
  * holder (`<runId>/<nodeId>/<visit>`), renewed while the node runs and
  * expired when its server stops renewing it.

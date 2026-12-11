@@ -89,6 +89,10 @@ import type {
 } from '@funny/shared/contracts/factory';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type {
+  AnswerFactoryGateInput,
+  FactoryGateAnswer,
+} from '@funny/shared/contracts/factory-gates';
+import type {
   FactoryLaneBranchesResult,
   SetFactoryLaneBranchesInput,
 } from '@funny/shared/contracts/factory-lane-branches';
@@ -537,6 +541,10 @@ export interface FactoryPort {
     projectId: string,
     windowDays: FactoryOutcomesWindow,
   ): PortResult<FactoryOutcomesResponse>;
+  /** Declared gates (`approval` steps) opened on one run of the caller's factory. */
+  gates(userId: string, projectId: string, runId: string): PortResult<FactoryGateAnswer[]>;
+  /** Answer an open declared gate (`approval` step) from the member's browser session. */
+  answerGate(userId: string, input: AnswerFactoryGateInput): PortResult<FactoryGateAnswer>;
   /**
    * The runs of all the caller's factories, across projects, that have threads
    * and have not ended (in flight, or waiting for the caller).

@@ -3156,6 +3156,33 @@ const migrations: Migration[] = [
       await backfillFactoryOverriddenFields();
     },
   },
+  {
+    // Openspec factory-definition-and-measurement (D4): declared human gates
+    // (`approval` steps) opened by a factory run, settled by compare-and-set.
+    name: '174_factory_gate_answers',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_gate_answers (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES factory_runs(id) ON DELETE CASCADE,
+          step_id TEXT NOT NULL,
+          visit TEXT NOT NULL DEFAULT '1',
+          message TEXT NOT NULL,
+          state TEXT NOT NULL DEFAULT 'open',
+          head_sha TEXT,
+          answered_by TEXT,
+          comment TEXT,
+          opened_at TEXT NOT NULL,
+          expires_at TEXT,
+          answered_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS factory_gate_answers_run_step_visit
+        ON factory_gate_answers (run_id, step_id, visit)
+      `);
+    },
+  },
 ];
 
 /**

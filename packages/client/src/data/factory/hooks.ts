@@ -15,6 +15,7 @@ import type {
   FactoryStepOverrides,
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
+import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
 import type { FactoryOutcomesWindow } from '@funny/shared/contracts/factory-outcomes';
 
 import { hasLaterRunOfIssue, latestLaterRunOfIssue } from '@/lib/thread-activity';
@@ -33,6 +34,7 @@ import {
   factoryFlowSetupQuery,
   factoryFlowValidationQuery,
   factoryFlowsQuery,
+  factoryGatesQuery,
   factoryIssuelessFlowQuery,
   factoryLanesQuery,
   factoryOutcomesQuery,
@@ -77,6 +79,11 @@ export function useFactoryOutcomes(
     isLoading: Boolean(projectId) && query.isLoading,
     isError: Boolean(projectId) && query.isError,
   };
+}
+
+/** Declared approval gates opened on one factory run. */
+export function useFactoryRunGates(projectId: string, runId: string): FactoryGateAnswer[] {
+  return useDataQuery(factoryGatesQuery(projectId, runId)).data ?? [];
 }
 
 /**

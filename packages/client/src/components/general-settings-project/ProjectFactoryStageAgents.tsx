@@ -48,6 +48,7 @@ function stageLabel(t: TFunction, stage: FactoryOwnStage): string {
     review: t('settings.factoryStage.review', 'Review'),
     comments: t('settings.factoryStage.comments', 'Pull request comment triage'),
     sentinel: t('settings.factoryStage.sentinel', 'Sentinel (red base branch)'),
+    scorer: t('settings.factoryStage.scorer', 'Scorer (post-merge)'),
     lane_sync: t('settings.factoryStage.laneSync', 'Lane sync'),
     lane_finish: t('settings.factoryStage.laneFinish', 'Lane finish (conflicts)'),
     lane_finish_analysis: t('settings.factoryStage.laneFinishAnalysis', 'Lane finish analysis'),

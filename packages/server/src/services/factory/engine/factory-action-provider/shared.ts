@@ -14,6 +14,7 @@ import {
   type FactoryRisk,
   type FactoryRunMetrics,
 } from '@funny/shared/contracts/factory';
+import type { FactoryStageNetworkPolicy } from '@funny/shared/contracts/factory-definition';
 import type { ActionResult, SpawnAgentOpts } from '@funny/workflows/compiler';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
@@ -206,6 +207,8 @@ export type FactoryLaunchBody = {
   requireBranch?: boolean;
   /** The agent may only read (`threads.read_only`). */
   readOnly?: boolean;
+  /** Outbound host allow-list enforced by the runner's OS sandbox (`stages.<step>.network`). */
+  networkPolicy?: FactoryStageNetworkPolicy;
   /** What a read-only agent reads besides its checkout (the issue's text). */
   roleInputs?: Record<string, string>;
   provider?: string;

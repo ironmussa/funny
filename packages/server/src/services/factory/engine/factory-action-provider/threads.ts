@@ -9,6 +9,7 @@
  * flow's `run_command` in the run's checkout.
  */
 
+import { canEnforceNetworkPolicy } from '@funny/core/agents';
 import type { ActionResult, RunCommandOpts, SpawnAgentOpts } from '@funny/workflows/compiler';
 import { okAsync } from 'neverthrow';
 
@@ -49,6 +50,21 @@ interface StepThreadLinks {
 
 /** What the runner's agent says when it could not resume a thread's session (`orchestrator.ts`). */
 const SESSION_LOST = /Session resume failed/i;
+
+/** Apply a writable stage's declared network policy or return a fail-closed error. */
+function applyStageNetworkPolicy(
+  body: FactoryLaunchBody,
+  own: boolean,
+  stages: ActionCore['flow']['stages'],
+  options: ResolvedStepOptions,
+): string | null {
+  const stageNetwork = own ? undefined : stages?.[options.stepId]?.network;
+  if (!stageNetwork) return null;
+  const check = canEnforceNetworkPolicy(options.provider, stageNetwork);
+  if (!check.ok) return check.reason;
+  body.networkPolicy = stageNetwork;
+  return null;
+}
 
 /** The agent steps of a run, and where a worktree run's branch starts. */
 export function createStepThreads(
@@ -204,6 +220,11 @@ export function createStepThreads(
     // A step on its own thread may only read: the runner holds it to that
     // (its OS sandbox), whatever the agent tries; `plan` alone is a prompt.
     if (own) body.readOnly = true;
+    const networkError = applyStageNetworkPolicy(body, own, core.flow.stages, options);
+    if (networkError) {
+      await record.write({ launchStartedAt: null });
+      return { ok: false, error: networkError };
+    }
     const launched = await threads.launch(body);
     const threadId = launched.isOk() ? launched.value.threadId : undefined;
     if (threadId) {

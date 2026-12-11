@@ -60,7 +60,7 @@ export const MODULES: ModuleTable = {
   gates: { imports: [], db: true, services: [] },
   intake: { imports: [], db: true, services: [] },
   benchmarks: { imports: [], db: true, services: [] },
-  scorers: { imports: ['runs'], db: true, services: [] },
+  scorers: { imports: ['runs', 'role-runner'], db: true, services: [] },
   outcomes: { imports: ['runs', 'scorers'], db: true, services: [] },
   'runner-jobs': {
     imports: [],
@@ -113,6 +113,7 @@ export const MODULES: ModuleTable = {
       'role-runner',
       'github',
       'runs',
+      'gates',
       'runner-jobs',
       'flow',
       'flow-setup',

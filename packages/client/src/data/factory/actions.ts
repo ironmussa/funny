@@ -6,6 +6,10 @@ import type {
   FactoryRunRoute,
 } from '@funny/shared/contracts/factory';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
+import type {
+  AnswerFactoryGateInput,
+  FactoryGateAnswer,
+} from '@funny/shared/contracts/factory-gates';
 import type { DomainError } from '@funny/shared/errors';
 import type { ResultAsync } from 'neverthrow';
 
@@ -32,6 +36,7 @@ import {
   refreshFactoryApprovalRequests,
   refreshFactoryFlowSetup,
   refreshFactoryFlowValidation,
+  refreshFactoryGates,
   refreshFactoryLanes,
   refreshFactoryReadiness,
   refreshFactoryRuns,
@@ -48,6 +53,18 @@ export function retryFactorySettings(
   layer: DataLayer = getDataLayer(),
 ): Promise<void> {
   return refetchFactorySettings(projectId, layer);
+}
+
+/** Answer a declared approval gate on a factory run. */
+export function answerFactoryGate(
+  runId: string,
+  input: AnswerFactoryGateInput,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<FactoryGateAnswer, DomainError> {
+  return factoryApi.answerGate(input).map((gate) => {
+    refreshFactoryGates(input.projectId, runId, layer);
+    return gate;
+  });
 }
 
 /** Drop a member's explicit override for one definable factory setting. */

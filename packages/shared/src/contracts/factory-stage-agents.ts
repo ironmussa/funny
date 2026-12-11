@@ -24,6 +24,8 @@ export const FACTORY_OWN_STAGES = [
   { id: 'comments', readOnly: true },
   /** The investigation of a base branch a factory merge turned red. */
   { id: 'sentinel', readOnly: true },
+  /** Post-merge read-only LLM rubric grader (`.funny/scorers/<slug>/scorer.md`). */
+  { id: 'scorer', readOnly: true },
   /** The agent that brings a lane's branch up to date with its base (`[Factory sync]`). */
   { id: 'lane_sync', readOnly: false },
   /** The agent that resolves a lane finish's conflicts (`[Factory finish]`). */

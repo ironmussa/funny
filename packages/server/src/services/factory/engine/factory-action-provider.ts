@@ -41,7 +41,7 @@
  *   of its own and nobody to approve.
  */
 
-import type { ActionProvider, ActionResult, ApprovalDecision } from '@funny/workflows/compiler';
+import type { ActionProvider, ActionResult } from '@funny/workflows/compiler';
 import { errAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
@@ -49,6 +49,7 @@ import { createFactoryCiActions } from '../github/index.js';
 import { createMergeLane } from '../landing/index.js';
 import { createApprovalMoves } from './factory-action-provider/approvals.js';
 import { createActionCore, type FlowSettings } from './factory-action-provider/core.js';
+import { createApprovalGateHandler } from './factory-action-provider/gates.js';
 import { createHeadChecks } from './factory-action-provider/head.js';
 import { createMergeHolds } from './factory-action-provider/holds.js';
 import { createMergeStep } from './factory-action-provider/merge.js';
@@ -226,6 +227,9 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     carry: (from, to) => carryChecks(from, to),
     toImplementer: () => holds.mergeRoundToImplementer(),
   });
+  const approvalGates = createApprovalGateHandler(core, {
+    getHeadSha: async () => (await classifyHead())?.sha ?? null,
+  });
   return {
     spawnAgent: (opts) => inCheckout(() => agentStep(opts)),
 
@@ -300,8 +304,6 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
       return refused('set_stage', 'the run has no thread of its own.');
     },
 
-    async requestApproval(): Promise<ApprovalDecision> {
-      return { decision: 'reject', reason: 'Approvals are not available in a factory flow.' };
-    },
+    requestApproval: (opts) => approvalGates.requestApproval(opts),
   };
 }

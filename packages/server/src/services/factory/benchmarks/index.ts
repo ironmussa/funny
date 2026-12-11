@@ -12,3 +12,4 @@ export {
 } from './benchmark-store.js';
 export { buildTrialIssuePrompt, filterIssueCommentsBeforeRun } from './leakage-filter.js';
 export { checkBenchmarkTrialLimit, parseBenchmarkSuiteYaml } from './suite-parser.js';
+export { executeBenchmarkTrial } from './trial-runner.js';

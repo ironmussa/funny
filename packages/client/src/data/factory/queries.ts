@@ -15,6 +15,7 @@ import type {
   FactoryStepOverrides,
   FactoryTrigger,
 } from '@funny/shared/contracts/factory';
+import type { FactoryGateAnswer } from '@funny/shared/contracts/factory-gates';
 import type {
   FactoryOutcomesResponse,
   FactoryOutcomesWindow,
@@ -113,6 +114,28 @@ export const NO_FACTORY_OUTCOMES = {
     Promise.resolve({ windowDays: 30, totalRuns: 0, groups: [] }),
   enabled: false,
 };
+
+const factoryGatesKey = (projectId: string, runId: string) =>
+  ['factory', 'gates', projectId, runId] as const;
+
+export function factoryGatesQuery(projectId: string, runId: string) {
+  return {
+    queryKey: factoryGatesKey(projectId, runId),
+    queryFn: (): Promise<FactoryGateAnswer[]> =>
+      unwrapResult(factoryApi.listGates(projectId, runId)),
+    staleTime: 5_000,
+    refetchInterval: 10_000,
+  };
+}
+
+export function refreshFactoryGates(
+  projectId: string,
+  runId: string,
+  layer: DataLayer = getDataLayer(),
+): void {
+  if (layer.disposed) return;
+  void layer.queryClient.invalidateQueries({ queryKey: factoryGatesKey(projectId, runId) });
+}
 
 const activeFactoryRunsKey = ['factory', 'active-runs'] as const;
 

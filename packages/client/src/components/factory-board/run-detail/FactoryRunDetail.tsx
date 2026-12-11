@@ -3,6 +3,7 @@
  * in pipeline order, every agent step linked to its thread. A pure view of one
  * listed run, so it follows the run as it changes.
  */
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
@@ -16,11 +17,14 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { answerFactoryGate } from '@/data/factory/actions';
+import { useFactoryRunGates } from '@/data/factory/hooks';
 import type { FactoryQueueRun } from '@/lib/api/factory';
 import { factoryRunStateLabel, factoryRunTitle, factoryRunRef } from '@/lib/factory-run-labels';
 import { useThreadById } from '@/lib/thread-selectors';
 import { cn } from '@/lib/utils';
 
+import { FactoryGateCard } from '../FactoryGateCard';
 import { factoryRunCardThread } from '../FactoryRunCard';
 import { FactoryRunDependencyNote } from '../FactoryRunDependencyNote';
 import {
@@ -245,6 +249,43 @@ function RunDetailTabs({ run }: { run: FactoryQueueRun }) {
   );
 }
 
+function RunGates({ run }: { run: FactoryQueueRun }) {
+  const gates = useFactoryRunGates(run.projectId, run.id);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  if (gates.length === 0) return null;
+  const answer = async (
+    gateId: string,
+    decision: 'approved' | 'rejected',
+    comment?: string,
+    expectedSha?: string | null,
+  ) => {
+    setBusyId(gateId);
+    await answerFactoryGate(run.id, {
+      projectId: run.projectId,
+      runId: run.id,
+      gateId,
+      decision,
+      comment,
+      expectedSha: expectedSha ?? undefined,
+    });
+    setBusyId(null);
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      {gates.map((gate) => (
+        <FactoryGateCard
+          key={gate.id}
+          gate={gate}
+          submitting={busyId === gate.id}
+          onAnswer={(decision, comment) => {
+            void answer(gate.id, decision, comment, gate.headSha);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function FactoryRunDetailBody({
   run,
   projectName,
@@ -258,6 +299,7 @@ function FactoryRunDetailBody({
     <div className="flex flex-col gap-4">
       <RunHeader run={run} projectName={projectName} />
       <RunOutcome run={run} dependencies={dependencies} onSelect={onSelect} />
+      <RunGates run={run} />
       <RunDetailTabs run={run} />
     </div>
   );

@@ -9,6 +9,7 @@ import type {
   SubmitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
 import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
+import type { AnswerFactoryGateInput } from '@funny/shared/contracts/factory-gates';
 import type { SetFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
 import type { FactoryOutcomesWindow } from '@funny/shared/contracts/factory-outcomes';
 
@@ -54,6 +55,10 @@ export const factoryApi = {
   listRuns: (projectId: string) => trpcCall(() => procedures.runs.query({ projectId })),
   getOutcomes: (projectId: string, windowDays: FactoryOutcomesWindow) =>
     trpcCall(() => procedures.outcomes.query({ projectId, windowDays })),
+  listGates: (projectId: string, runId: string) =>
+    trpcCall(() => procedures.gates.query({ projectId, runId })),
+  answerGate: (input: AnswerFactoryGateInput) =>
+    trpcCall(() => procedures.answerGate.mutate(input)),
   listActiveRuns: () => trpcCall(() => procedures.activeRuns.query()),
   listQueueRuns: () => trpcCall(() => procedures.queueRuns.query()),
   listQueueLanes: () => trpcCall(() => procedures.queueLanes.query()),

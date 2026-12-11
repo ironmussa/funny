@@ -10,6 +10,7 @@
  */
 
 import { EMPTY_FACTORY_RUN_METRICS, type FactoryRunMetrics } from '@funny/shared/contracts/factory';
+import type { FactoryStageEnvironment } from '@funny/shared/contracts/factory-definition';
 import type { IntegrateConfig } from '@funny/workflows';
 
 import { metric } from '../../../../lib/telemetry.js';
@@ -49,6 +50,8 @@ export interface FlowSettings {
   integrate: IntegrateConfig;
   /** The flow has an `integrate` step: a conflict `merge` sends back goes to it first. */
   integrates: boolean;
+  /** Optional per-stage environment (`secrets`, `network`) from `.funny/factory.yaml`. */
+  stages?: Record<string, FactoryStageEnvironment>;
 }
 
 /** The run's scope, progress and the helpers every step uses. */

@@ -202,6 +202,7 @@ const STAGE_NAMES: Record<FactoryOwnStage, string> = {
   review: 'Review',
   comments: 'Pull request comment triage',
   sentinel: 'Sentinel',
+  scorer: 'Scorer',
   lane_sync: 'Lane sync',
   lane_finish: 'Lane finish',
   lane_finish_analysis: 'Lane finish analysis',

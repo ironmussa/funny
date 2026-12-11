@@ -1,0 +1,321 @@
+file	status	statements	static	static_pct	dynamic	ts_errors
+packages/core/src/agents/acp-image.ts	ok	11	11	100	0	0
+packages/core/src/agents/acp-mcp.ts	ok	22	21	95	0	0
+packages/core/src/agents/acp-stream.ts	ok	3	3	100	0	0
+packages/core/src/agents/acp-probe-spawn.ts	type-errors					1
+packages/core/src/agents/codex-binary.ts	type-errors					4
+packages/core/src/agents/acp-tool-input.ts	ok	330	322	97	14	0
+packages/core/src/agents/account-usage.ts	ok	17	17	100	0	0
+packages/core/src/agents/check-redirect.ts	ok	5052	5046	99	2896	0
+packages/core/src/agents/codex-input.ts	ok	29	29	100	0	0
+packages/core/src/agents/codex-app-server.ts	type-errors					9
+packages/core/src/agents/codex-mcp.ts	ok	28	26	92	0	0
+packages/core/src/agents/antigravity-acp.ts	type-errors					3
+packages/core/src/agents/codex-commands.ts	type-errors					9
+packages/core/src/agents/context-breakdown.ts	ok	7	7	100	0	0
+packages/core/src/agents/codex-config.ts	type-errors					4
+packages/core/src/agents/codex-file-diffs.ts	type-errors					13
+packages/core/src/agents/acp-discover.ts	type-errors					1
+packages/core/src/agents/deepagent-skills/code-review/lint_check.ts	ok	75	75	100	0	0
+packages/core/src/agents/codex-items.ts	ok	4562	4557	99	2784	0
+packages/core/src/agents/cursor-acp.ts	type-errors					3
+packages/core/src/agents/gemini-acp.ts	type-errors					3
+packages/core/src/agents/deepagent-process.ts	type-errors					5
+packages/core/src/agents/cursor-discover.ts	type-errors					1
+packages/core/src/agents/interfaces.ts	ok	0	0	100	0	0
+packages/core/src/agents/json-payload.ts	ok	1	1	100	0	0
+packages/core/src/agents/llm/agent-context.ts	ok	0	0	100	0	0
+packages/core/src/agents/codex-process.ts	type-errors					4
+packages/core/src/agents/generic-acp-helpers.ts	ok	4979	4963	99	2835	0
+packages/core/src/agents/llm/context-loader.ts	type-errors					1
+packages/core/src/agents/generic-acp.ts	type-errors					3
+packages/core/src/agents/base-process.ts	ok	214	191	89	0	0
+packages/core/src/agents/llm/model-factory.ts	ok	24	24	100	0	0
+packages/core/src/agents/llm/types.ts	ok	0	0	100	0	0
+packages/core/src/agents/mcp-server-map.ts	ok	0	0	100	0	0
+packages/core/src/agents/mcp-tool-bridge.ts	ok	53	53	100	0	0
+packages/core/src/agents/opencode-acp.ts	type-errors					3
+packages/core/src/agents/opencode-discover.ts	type-errors					1
+packages/core/src/agents/orchestrator.ts	ok	459	457	99	6	0
+packages/core/src/agents/llm/browser-tools.ts	type-errors					1
+packages/core/src/agents/deepagent-server.ts	timeout					
+packages/core/src/agents/index.ts	timeout					
+packages/core/src/agents/llm/agent-executor.ts	timeout					
+packages/core/src/agents/llm/complete.ts	timeout					
+packages/core/src/agents/reap-orphaned-agents.ts	type-errors					3
+packages/core/src/agents/resolve-sdk-cli.ts	ok	58	57	98	0	0
+packages/core/src/agents/sdk-claude-helpers.ts	ok	29	28	96	0	0
+packages/core/src/agents/llm/index.ts	timeout					
+packages/core/src/agents/startup-progress.ts	ok	49	49	100	0	0
+packages/core/src/agents/types.ts	ok	0	0	100	0	0
+packages/core/src/agents/llm/llm-api-process.ts	timeout					
+packages/core/src/agents/read-only.ts	type-errors					4
+packages/core/src/debug.ts	ok	26	26	100	0	0
+packages/core/src/env/index.ts	ok	90	90	100	0	0
+packages/core/src/env/nvmrc.ts	ok	52	52	100	0	0
+packages/core/src/env/venv.ts	ok	25	25	100	0	0
+packages/core/src/extensions/index.ts	type-errors					13
+packages/core/src/git/base.ts	type-errors					13
+packages/core/src/agents/sdk-claude.ts	type-errors					5
+packages/core/src/agents/pi-sdk-session.ts	timeout					
+packages/core/src/git/branch-conflicts.ts	type-errors					13
+packages/core/src/git/branch.ts	type-errors					13
+packages/core/src/git/branch-uncommitted-stats.ts	type-errors					13
+packages/core/src/chrome/chrome-session.ts	ok	769	620	80	228	0
+packages/core/src/chrome/index.ts	ok	769	620	80	228	0
+packages/core/src/git/cleanup-checks.ts	type-errors					13
+packages/core/src/git/clone.ts	type-errors					13
+packages/core/src/git/commit.ts	type-errors					13
+packages/core/src/git/diff.ts	type-errors					13
+packages/core/src/github-app/app-jwt.ts	type-errors					1
+packages/core/src/github-app/check-runs.ts	type-errors					1
+packages/core/src/git/errors.ts	type-errors					13
+packages/core/src/github-app/installation-tokens.ts	type-errors					1
+packages/core/src/github-app/integration.ts	type-errors					1
+packages/core/src/github-app/issue-dependencies.ts	type-errors					1
+packages/core/src/agents/pi-sdk.ts	timeout					
+packages/core/src/github-app/pull-request-base.ts	type-errors					1
+packages/core/src/github-app/merge-queue.ts	type-errors					1
+packages/core/src/git/github.ts	type-errors					13
+packages/core/src/github-app/pull-request-files.ts	type-errors					1
+packages/core/src/github-app/pull-request-comments.ts	type-errors					1
+packages/core/src/github-app/pull-request-reviews.ts	type-errors					1
+packages/core/src/github-app/pull-request-revert.ts	type-errors					1
+packages/core/src/git/graph-focus.ts	type-errors					13
+packages/core/src/github-app/pull-requests.ts	type-errors					1
+packages/core/src/git/blame.ts	ok	361	343	95	163	0
+packages/core/src/github-app/repo-github.ts	type-errors					1
+packages/core/src/git/path-validation.ts	ok	413	413	100	155	0
+packages/core/src/git/process.ts	type-errors					13
+packages/core/src/git/quoted-path.ts	ok	21	19	90	0	0
+packages/core/src/github-app/index.ts	type-errors					14
+packages/core/src/agents/process-factory.ts	timeout					
+packages/core/src/git/rebase-pairs-cache.ts	type-errors					13
+packages/core/src/git/ref-guard.ts	ok	285	285	100	155	0
+packages/core/src/github-app/token-writer.ts	type-errors					13
+packages/core/src/git/log.ts	type-errors					13
+packages/core/src/git/rebase-commit-pairs.ts	type-errors					13
+packages/core/src/git/index.ts	type-errors					13
+packages/core/src/git/remote.ts	type-errors					13
+packages/core/src/git/stage.ts	type-errors					13
+packages/core/src/agents/provider-extensions.ts	timeout					
+packages/core/src/git/stash.ts	type-errors					13
+packages/core/src/git/status.ts	type-errors					13
+packages/core/src/git/temp-worktree.ts	type-errors					13
+packages/core/src/ports/env-writer.ts	ok	55	55	100	0	0
+packages/core/src/ports/port-allocator.ts	ok	22	22	100	0	0
+packages/core/src/ports/procfile-reader.ts	ok	16	16	100	0	0
+packages/core/src/ports/setup-progress.ts	ok	0	0	100	0	0
+packages/core/src/symbols/extractor.ts	ok	407	402	98	156	0
+packages/core/src/git/worktree.ts	type-errors					13
+packages/core/src/symbols/types.ts	ok	0	0	100	0	0
+packages/core/src/symbols/index.ts	ok	407	402	98	156	0
+packages/core/src/git/weave.ts	type-errors					13
+packages/core/src/ports/config-reader.ts	ok	4512	4507	99	2781	0
+packages/core/src/ports/index.ts	type-errors					13
+packages/shared/src/activity-machine.ts	ok	10	8	80	1	0
+packages/shared/src/attachments/classify.ts	ok	29	29	100	0	0
+packages/core/src/git/native.ts	ok	75	57	76	7	0
+packages/shared/src/attachments/index.ts	ok	131	131	100	0	0
+packages/shared/src/attachments/referenced-files.ts	ok	102	102	100	0	0
+packages/shared/src/auth/authorizer.ts	ok	68	68	100	0	0
+packages/core/src/test-stack.ts	ok	479	479	100	155	0
+packages/shared/src/auth/forwarded-identity.ts	ok	39	39	100	0	0
+packages/shared/src/auth/media-url-signature.ts	ok	24	23	95	0	0
+packages/shared/src/auth/roles.ts	ok	27	27	100	0	0
+packages/shared/src/auth/runner-keys.ts	ok	8	8	100	0	0
+packages/shared/src/checks/classify.ts	ok	155	155	100	0	0
+packages/shared/src/activities/kinds.ts	ok	4523	4518	99	2782	0
+packages/shared/src/checks/input-key.ts	ok	14	14	100	0	0
+packages/shared/src/checks/progress-file.ts	ok	8	8	100	0	0
+packages/shared/src/checks/step-output.ts	ok	152	152	100	0	0
+packages/shared/src/checks/text.ts	ok	5	5	100	0	0
+packages/shared/src/ci-blocked-cause.ts	ok	14	14	100	0	0
+packages/shared/src/codex-commands.ts	ok	5	5	100	0	0
+packages/shared/src/browser-delivery-policy.ts	ok	2270	2269	99	794	0
+packages/core/src/git/ref-fingerprint.ts	ok	365	347	95	163	0
+packages/shared/src/checks/index.ts	ok	5042	5036	99	2896	0
+packages/shared/src/checks/test-output.ts	ok	4726	4720	99	2894	0
+packages/shared/src/contracts/activities.ts	ok	4488	4483	99	2778	0
+packages/shared/src/browser-protocol.ts	ok	7417	7393	99	3680	0
+packages/shared/src/contracts/agent-templates.ts	ok	4489	4484	99	2779	0
+packages/shared/src/contracts/analytics.ts	ok	4491	4486	99	2780	0
+packages/shared/src/contracts/factory-lanes.ts	ok	0	0	100	0	0
+packages/shared/src/contracts/factory-lane-sync.ts	ok	0	0	100	0	0
+packages/shared/src/contracts/factory-run-vocabulary.ts	ok	64	64	100	0	0
+packages/shared/src/contracts/artifacts.ts	ok	4515	4510	99	2794	0
+packages/shared/src/contracts/automations.ts	ok	4494	4489	99	2782	0
+packages/shared/src/contracts/factory-flow-setup.ts	ok	4492	4487	99	2782	0
+packages/shared/src/async.ts	ok	8002	7971	99	4102	0
+packages/shared/src/contracts/designs.ts	ok	4490	4485	99	2778	0
+packages/shared/src/contracts/github-issues.ts	ok	0	0	100	0	0
+packages/shared/src/contracts/factory-lane-branches.ts	ok	4687	4682	99	2861	0
+packages/shared/src/contracts/factory-spec.ts	ok	4520	4515	99	2798	0
+packages/shared/src/contracts/factory-triggers.ts	ok	4494	4489	99	2784	0
+packages/shared/src/contracts/factory.ts	ok	4685	4680	99	2858	0
+packages/shared/src/contracts/jobs.ts	ok	4488	4483	99	2778	0
+packages/shared/src/contracts/personal-tokens.ts	ok	4490	4485	99	2779	0
+packages/shared/src/contracts/github-app.ts	ok	4489	4484	99	2780	0
+packages/shared/src/contracts/pipelines.ts	ok	4492	4487	99	2781	0
+packages/shared/src/contracts/profile.ts	ok	4500	4495	99	2781	0
+packages/shared/src/contracts/project-secrets.ts	ok	4664	4659	99	2793	0
+packages/shared/src/contracts/push.ts	ok	4498	4493	99	2779	0
+packages/shared/src/contracts/projects.ts	ok	4493	4488	99	2783	0
+packages/shared/src/contracts/public-v1.ts	ok	4612	4607	99	2796	0
+packages/shared/src/contracts/runners.ts	ok	4491	4486	99	2781	0
+packages/shared/src/contracts/questionnaire-markdown.ts	ok	428	428	100	162	0
+packages/shared/src/db/adapters/pg.ts	ok	13	3	23	0	0
+packages/shared/src/contracts/secret-requests.ts	ok	4673	4668	99	2798	0
+packages/shared/src/contracts/settings.ts	ok	4488	4483	99	2778	0
+packages/shared/src/db/db-mode.ts	ok	22	22	100	0	0
+packages/shared/src/db/connection.ts	ok	13	10	76	0	0
+packages/shared/src/contracts/storage-cleanup.ts	ok	4580	4575	99	2787	0
+packages/shared/src/contracts/thread-messages.ts	ok	4496	4491	99	2779	0
+packages/shared/src/db/provider.ts	ok	0	0	100	0	0
+packages/shared/src/contracts/threads.ts	ok	4517	4512	99	2802	0
+packages/shared/src/contracts/ui-state.ts	ok	4499	4494	99	2783	0
+packages/shared/src/db/migrate.ts	ok	85	81	95	0	0
+packages/shared/src/db/schema-sqlite/columns.ts	ok	4	4	100	1	0
+packages/shared/src/db/schema-sqlite/artifact-tables.ts	ok	3	3	100	3	0
+packages/core/src/index.ts	timeout					
+packages/shared/src/db/schema.ts	ok	3	3	100	0	0
+packages/shared/src/db/schema-sqlite/auth-tables.ts	ok	150	150	100	47	0
+packages/shared/src/dom/extract.ts	type-errors					2
+packages/shared/src/effort-levels.ts	ok	25	25	100	0	0
+packages/shared/src/errors.ts	ok	1	1	100	0	0
+packages/shared/src/file-filter.ts	ok	71	71	100	0	0
+packages/shared/src/frame-policy.ts	ok	1	1	100	0	0
+packages/shared/src/db/schema-sqlite/factory-tables.ts	ok	148	148	100	49	0
+packages/shared/src/db/schema-sqlite/runtime-tables.ts	ok	135	135	100	35	0
+packages/shared/src/factory-flow-setup-machine.ts	ok	12	10	83	1	0
+packages/shared/src/db/adapters/sqlite.ts	ok	208	197	94	87	0
+packages/shared/src/generated/browser-v1/browser/v1/common_pb.ts	ok	2245	2244	99	794	0
+packages/shared/src/generated/browser-v1/browser/v1/control_pb.ts	ok	2254	2253	99	803	0
+packages/shared/src/db/schema.pg.ts	ok	190	190	100	89	0
+packages/shared/src/generated/browser-v1/browser/v1/events_pb.ts	ok	2255	2254	99	804	0
+packages/shared/src/generated/browser-v1/browser/v1/interactive_pb.ts	ok	2288	2287	99	834	0
+packages/shared/src/funny-config-schema.ts	ok	4492	4487	99	2781	0
+packages/shared/src/db/schema-sqlite/server-tables.ts	ok	155	155	100	55	0
+packages/shared/src/generated/browser-v1/browser/v1/negotiation_pb.ts	ok	2250	2249	99	798	0
+packages/shared/src/generated/browser-v1/browser/v1/operations_pb.ts	ok	2256	2255	99	805	0
+packages/shared/src/generated/runner-v2/runner/v2/common_pb.ts	ok	2229	2228	99	783	0
+packages/shared/src/generated/browser-v1/browser/v1/transport_pb.ts	ok	2339	2338	99	883	0
+packages/shared/src/github-app-token.ts	ok	2	2	100	0	0
+packages/shared/src/generated/runner-v2/runner/v2/events_pb.ts	ok	2239	2238	99	792	0
+packages/shared/src/generated/runner-v2/runner/v2/control_pb.ts	ok	2381	2380	99	931	0
+packages/shared/src/json.ts	ok	1	1	100	0	0
+packages/shared/src/generated/runner-v2/runner/v2/operations_pb.ts	ok	2324	2323	99	877	0
+packages/shared/src/lib/ansi.ts	ok	5	5	100	0	0
+packages/shared/src/lib/byte-write-queue.ts	ok	26	26	100	0	0
+packages/shared/src/json-validation.ts	ok	1	0	0	0	0
+packages/shared/src/lib/child-env.ts	ok	9	9	100	0	0
+packages/shared/src/lib/canonical-json.ts	ok	0	0	100	0	0
+packages/shared/src/lib/file-search.ts	ok	81	81	100	0	0
+packages/shared/src/lib/retention.ts	ok	8	8	100	0	0
+packages/shared/src/generated/runner-v2/runner/v2/terminal_pb.ts	ok	2241	2240	99	795	0
+packages/shared/src/lib/sliding-window-hits.ts	ok	8	8	100	0	0
+packages/shared/src/generated/runner-v2/runner/v2/tunnel_pb.ts	ok	2238	2237	99	792	0
+packages/shared/src/lib/text-search.ts	ok	48	48	100	0	0
+packages/shared/src/lib/telemetry-identity.ts	ok	10	10	100	0	0
+packages/shared/src/primitives.ts	ok	0	0	100	0	0
+packages/shared/src/models.ts	ok	102	102	100	6	0
+packages/shared/src/prompts/index.ts	ok	4	4	100	0	0
+packages/shared/src/project-secrets.ts	ok	158	158	100	6	0
+packages/shared/src/prompts/review.ts	ok	4	4	100	0	0
+packages/shared/src/provider-manifests.ts	ok	19	19	100	2	0
+packages/shared/src/provider-manifest.ts	ok	7	7	100	0	0
+packages/shared/src/provider-types.ts	ok	0	0	100	0	0
+packages/shared/src/job-machine.ts	ok	8	6	75	1	0
+packages/shared/src/db/schema.sqlite.ts	ok	186	186	100	87	0
+packages/shared/src/repositories/deps.ts	ok	0	0	100	0	0
+packages/shared/src/lib/crypto.ts	ok	4632	4627	99	2778	0
+packages/shared/src/provider-manifest-schema.ts	ok	4509	4504	99	2785	0
+packages/shared/src/repositories/comment-repository.ts	ok	43	21	48	0	0
+packages/shared/src/remote-connector-protocol/fields.ts	ok	1103	1103	100	470	0
+packages/shared/src/remote-connector-protocol/schemas.ts	ok	1159	1159	100	511	0
+packages/shared/src/remote-connector-protocol.ts	ok	1299	1299	100	511	0
+packages/shared/src/repositories/design-repository.ts	ok	39	39	100	0	0
+packages/shared/src/repositories/grant-repository.ts	ok	53	53	100	0	0
+packages/shared/src/repositories/factory-flow-setup-repository.ts	ok	54	52	96	1	0
+packages/shared/src/repositories/guarded-status-update.ts	ok	0	0	100	0	0
+packages/shared/src/repositories/message-repository/search-text.ts	ok	54	53	98	0	0
+packages/shared/src/repositories/message-repository/rows.ts	ok	50	50	100	0	0
+packages/shared/src/repositories/activity-repository.ts	ok	132	129	97	5	0
+packages/shared/src/repositories/message-repository/copy.ts	ok	181	180	99	0	0
+packages/shared/src/repositories/message-repository/search.ts	ok	78	78	100	0	0
+packages/shared/src/repositories/job-repository.ts	ok	28	25	89	1	0
+packages/shared/src/repositories/message-repository/thread-messages.ts	ok	60	60	100	0	0
+packages/shared/src/repositories/stage-history.ts	ok	27	21	77	0	0
+packages/shared/src/repositories/message-repository/wait-state.ts	ok	20	20	100	0	0
+packages/shared/src/repositories/message-repository/thread-with-messages.ts	ok	129	129	100	0	0
+packages/shared/src/repositories/pending-permission-repository.ts	ok	36	36	100	0	0
+packages/shared/src/repositories/message-repository/writes.ts	ok	94	93	98	0	0
+packages/shared/src/reverse-link.ts	ok	1	1	100	0	0
+packages/shared/src/repositories/message-repository.ts	ok	320	319	99	0	0
+packages/shared/src/repositories/thread-list-columns.ts	ok	3	3	100	0	0
+packages/shared/src/repositories/thread-repository.ts	ok	191	59	30	0	0
+packages/shared/src/runner-data-operations/define.ts	ok	0	0	100	0	0
+packages/shared/src/repositories/thread-share-repository.ts	ok	81	53	65	0	0
+packages/shared/src/runner-data-operations/activities.ts	ok	4551	4545	99	2827	0
+packages/shared/src/runner-data-operations/artifacts.ts	ok	4499	4494	99	2786	0
+packages/shared/src/runner-data-operations/automations.ts	ok	4561	4555	99	2828	0
+packages/shared/src/repositories/watcher-repository.ts	ok	35	32	91	1	0
+packages/shared/src/runner-data-operations/factory.ts	ok	4559	4553	99	2787	0
+packages/shared/src/runner-data-operations/fields.ts	ok	4496	4491	99	2785	0
+packages/shared/src/repositories/index.ts	ok	904	718	79	5	0
+packages/shared/src/runner-data-operations/index.ts	ok	4614	4605	99	2848	0
+packages/shared/src/runner-data-operations/messages.ts	ok	4555	4549	99	2787	0
+packages/shared/src/runner-data-operations/struct-codec.ts	ok	31	30	96	0	0
+packages/shared/src/runner-data-operations/value-guards.ts	ok	4	4	100	0	0
+packages/shared/src/runner-data-operations/permissions.ts	ok	4552	4546	99	2828	0
+packages/shared/src/runner-data-operations/wire.ts	ok	51	50	98	0	0
+packages/shared/src/runner-protocol.ts	ok	13	13	100	0	0
+packages/shared/src/runner-data-operations/profile.ts	ok	4555	4549	99	2827	0
+packages/shared/src/session-changed-files.ts	ok	71	71	100	0	0
+packages/shared/src/runner-data-operations/projects.ts	ok	4554	4548	99	2786	0
+packages/shared/src/runner-data-operations/queue.ts	ok	4552	4546	99	2827	0
+packages/shared/src/repositories/tool-call-repository.ts	ok	4596	4591	99	2778	0
+packages/shared/src/runner-data-operations/secret-requests.ts	ok	4552	4546	99	2786	0
+packages/shared/src/sandbox-machine.ts	ok	15	15	100	0	0
+packages/shared/src/runner-data-operations/threads.ts	ok	4559	4553	99	2829	0
+packages/shared/src/thread-context.ts	ok	0	0	100	0	0
+packages/shared/src/runner-data-operations/watchers-jobs.ts	ok	4555	4548	99	2831	0
+packages/shared/src/thread-id.ts	ok	7	7	100	0	0
+packages/shared/src/tool-output.ts	ok	19	19	100	0	0
+packages/shared/src/types/agent-resources.ts	ok	5	5	100	0	0
+packages/shared/src/types/agent-templates.ts	ok	1	1	100	0	0
+packages/shared/src/types/auth.ts	ok	0	0	100	0	0
+packages/shared/src/status-transitions.ts	ok	0	0	100	0	0
+packages/shared/src/socket-events.ts	ok	4511	4500	99	2784	0
+packages/shared/src/types/background.ts	ok	0	0	100	0	0
+packages/shared/src/types/automations.ts	ok	0	0	100	0	0
+packages/shared/src/types/browser-session.ts	ok	2	2	100	0	0
+packages/shared/src/types/desktop.ts	ok	1	1	100	0	0
+packages/shared/src/types/external-claude.ts	ok	0	0	100	0	0
+packages/shared/src/types/funny-config.ts	ok	0	0	100	0	0
+packages/shared/src/types/github.ts	ok	0	0	100	0	0
+packages/shared/src/types/git.ts	ok	0	0	100	0	0
+packages/shared/src/types/hooks.ts	ok	0	0	100	0	0
+packages/shared/src/thread-machine.ts	ok	42	42	100	1	0
+packages/shared/src/types/mcp.ts	ok	0	0	100	0	0
+packages/shared/src/types/messages.ts	ok	0	0	100	0	0
+packages/shared/src/types/pipelines.ts	ok	0	0	100	0	0
+packages/shared/src/types/permission-approvals.ts	ok	0	0	100	0	0
+packages/shared/src/types/plugins.ts	ok	0	0	100	0	0
+packages/shared/src/types/review.ts	ok	0	0	100	0	0
+packages/shared/src/types/skills.ts	ok	0	0	100	0	0
+packages/shared/src/types/test.ts	ok	0	0	100	0	0
+packages/shared/src/types/thread-events.ts	ok	3	3	100	0	0
+packages/shared/src/types/visualizer.ts	ok	0	0	100	0	0
+packages/shared/src/types/thread.ts	ok	0	0	100	0	0
+packages/shared/src/types/weave.ts	ok	0	0	100	0	0
+packages/shared/src/types/workflows.ts	ok	1	1	100	0	0
+packages/shared/src/types/ws-events.ts	ok	0	0	100	0	0
+packages/shared/src/task-progress.ts	ok	4523	4518	99	2789	0
+packages/shared/src/test-progress.ts	ok	4517	4512	99	2786	0
+packages/shared/src/while-pending.ts	ok	0	0	100	0	0
+packages/shared/src/types/agent-execution-profiles.ts	ok	4497	4492	99	2783	0
+packages/shared/src/watcher-machine.ts	ok	8	6	75	1	0
+packages/shared/src/worktree-cleanup.ts	ok	4577	4572	99	2785	0
+packages/shared/src/stale-while-revalidate.ts	ok	6224	6212	99	3028	0
+packages/shared/src/types.ts	ok	1393	1393	100	513	0

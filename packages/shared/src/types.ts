@@ -600,6 +600,8 @@ export type {
   WSCompactBoundaryData,
   WSStartupData,
   AgentStartupPhase,
+  WSAgentActivityData,
+  AgentActivityPhase,
   ContextBreakdownKind,
   ContextBreakdown,
   WSContextUsageData,

@@ -211,6 +211,34 @@ describe('CommitActionsMenu', () => {
     expect(onPushBranch).toHaveBeenCalledWith('feat/x');
   });
 
+  test('groups an action offered for several branches into a submenu', async () => {
+    const onFocusBranch = vi.fn();
+    renderWithProviders(
+      <CommitActionsMenu
+        hash="1111111111111111111111111111111111111111"
+        shortHash="1111111"
+        githubUrl={null}
+        projectModeId={null}
+        threadBranches={['main', 'feat/x']}
+        onFocusBranch={onFocusBranch}
+        onAfterAction={vi.fn()}
+      />,
+    );
+    await openMenu();
+
+    expect(screen.getByTestId('graph-commit-menu-focus-group')).toHaveTextContent('Focus on');
+    expect(screen.queryByTestId('graph-commit-menu-focus-main')).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('graph-commit-menu-focus-group'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const item = screen.getByTestId('graph-commit-menu-focus-feat/x');
+    expect(item).toHaveTextContent('feat/x');
+    fireEvent.click(item);
+    expect(onFocusBranch).toHaveBeenCalledWith('feat/x');
+  });
+
   test('has no pull item without a pull handler', async () => {
     renderWithProviders(
       <CommitActionsMenu

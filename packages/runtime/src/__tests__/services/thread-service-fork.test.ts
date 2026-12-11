@@ -192,6 +192,7 @@ describe('forkThread', () => {
         parentThreadId: 'src-1',
         title: 'Branch A',
         status: 'idle',
+        stage: 'review',
       }),
     );
     // The fork message and the agent's answer to it.

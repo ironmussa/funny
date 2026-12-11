@@ -263,6 +263,13 @@
     "addProjectFirst": "Adicione um projeto",
     "addProjectDescription": "Abra um projeto na barra lateral para executar agentes em paralelo",
     "agentWorking": "O agente está trabalhando...",
+    "activity": {
+      "thinking": "Pensando…",
+      "text": "Escrevendo a resposta…",
+      "tool_input": "Preparando {{tool}}…",
+      "retrying": "A requisição à API falhou, tentando de novo ({{attempt}}/{{max}}) em {{delay}}…",
+      "retryingStatus": "A requisição à API falhou ({{status}}), tentando de novo ({{attempt}}/{{max}}) em {{delay}}…"
+    },
     "startup": {
       "preparing": "Preparando a thread…",
       "tooling": "Carregando ferramentas e servidores MCP…",
@@ -684,7 +691,13 @@
     "focusOnBranch": "Focar {{branch}}",
     "pullBranchFromOrigin": "Pull de {{branch}} a partir de origin",
     "branches": "Branches",
-    "syncStatus": "Status"
+    "syncStatus": "Status",
+    "focusOn": "Focar",
+    "pullFromOrigin": "Pull a partir de origin",
+    "pushToOrigin": "Push para origin",
+    "newThreadFrom": "Nova thread a partir de",
+    "mergeCurrentInto": "Mesclar a branch atual em",
+    "rebaseCurrentOnto": "Rebase da branch atual sobre"
   },
   "settings": {
     "title": "Configurações",

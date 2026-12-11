@@ -15,7 +15,7 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CreateBranchDialog } from '@/components/commit-graph/CreateBranchDialog';
@@ -26,6 +26,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { toast } from '@/components/ui/toast';
@@ -145,7 +148,7 @@ function CommitInfoItems({
   );
 }
 
-/** "Merge current branch into <branch>" then "Rebase current branch onto <branch>", per target branch. */
+/** "Merge current branch into …" then "Rebase current branch onto …", one entry or submenu each. */
 function TargetBranchItems({
   branches,
   request,
@@ -156,32 +159,32 @@ function TargetBranchItems({
   const { t } = useTranslation();
   return (
     <>
-      {branches.map((branch) => (
-        <DropdownMenuItem
-          key={`merge-current-into:${branch}`}
-          onClick={() => request('merge-current-into', branch)}
-          data-testid={`graph-commit-menu-merge-current-into-${branch}`}
-        >
-          <GitMerge className="icon-sm" />
-          {t('graph.mergeCurrentIntoBranch', {
+      <BranchActionItems
+        id="merge-current-into"
+        branches={branches}
+        icon={<GitMerge className="icon-sm" />}
+        groupLabel={t('graph.mergeCurrentInto', 'Merge current branch into')}
+        itemLabel={(branch) =>
+          t('graph.mergeCurrentIntoBranch', {
             branch,
             defaultValue: `Merge current branch into ${branch}`,
-          })}
-        </DropdownMenuItem>
-      ))}
-      {branches.map((branch) => (
-        <DropdownMenuItem
-          key={`rebase-current-onto:${branch}`}
-          onClick={() => request('rebase-current-onto', branch)}
-          data-testid={`graph-commit-menu-rebase-current-onto-${branch}`}
-        >
-          <GitBranch className="icon-sm" />
-          {t('graph.rebaseCurrentOntoBranch', {
+          })
+        }
+        onSelect={(branch) => request('merge-current-into', branch)}
+      />
+      <BranchActionItems
+        id="rebase-current-onto"
+        branches={branches}
+        icon={<GitBranch className="icon-sm" />}
+        groupLabel={t('graph.rebaseCurrentOnto', 'Rebase current branch onto')}
+        itemLabel={(branch) =>
+          t('graph.rebaseCurrentOntoBranch', {
             branch,
             defaultValue: `Rebase current branch onto ${branch}`,
-          })}
-        </DropdownMenuItem>
-      ))}
+          })
+        }
+        onSelect={(branch) => request('rebase-current-onto', branch)}
+      />
     </>
   );
 }
@@ -425,7 +428,16 @@ export function CommitActionsMenu({
             <MoreVertical className="icon-sm" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="bottom" className="w-64" onClick={stopPropagation}>
+        <DropdownMenuContent
+          align="end"
+          side="bottom"
+          className="w-64"
+          onClick={stopPropagation}
+          // The trigger is out of the tab order (tabIndex -1): handing focus back
+          // on close (Escape is a keyboard close, so it would be :focus-visible)
+          // left the row outlined as if it had been tabbed to.
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
           <CommitMenuItems
             {...items}
             hasGitContext={hasGitContext}
@@ -487,7 +499,63 @@ function RebaseDetailsItem({
   );
 }
 
-/** "Pull <branch>" and "Push <branch> to origin" items for the branches at the commit. */
+/**
+ * One action offered for several branches at the commit: a single item naming the
+ * branch when there is one, a submenu listing the branches when there are more.
+ * Each branch item keeps its `graph-commit-menu-<id>-<branch>` test id either way.
+ */
+function BranchActionItems({
+  id,
+  branches,
+  icon,
+  groupLabel,
+  itemLabel,
+  onSelect,
+}: {
+  id: string;
+  branches: string[];
+  icon: ReactNode;
+  /** The submenu's label, without a branch ("Push to origin"). */
+  groupLabel: string;
+  /** The single item's label, with its branch ("Push main to origin"). */
+  itemLabel: (branch: string) => string;
+  onSelect: (branch: string) => void;
+}) {
+  const [only] = branches;
+  if (only === undefined) return null;
+  if (branches.length === 1) {
+    return (
+      <DropdownMenuItem
+        onClick={() => onSelect(only)}
+        data-testid={`graph-commit-menu-${id}-${only}`}
+      >
+        {icon}
+        <span className="min-w-0 truncate">{itemLabel(only)}</span>
+      </DropdownMenuItem>
+    );
+  }
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger data-testid={`graph-commit-menu-${id}-group`}>
+        {icon}
+        <span className="min-w-0 truncate">{groupLabel}</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="max-w-80">
+        {branches.map((branch) => (
+          <DropdownMenuItem
+            key={branch}
+            onClick={() => onSelect(branch)}
+            data-testid={`graph-commit-menu-${id}-${branch}`}
+          >
+            <span className="min-w-0 truncate font-mono">{branch}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+/** "Pull … from origin" and "Push … to origin" for the branches at the commit. */
 function SyncBranchItems({
   pushBranches,
   pullBranches,
@@ -504,38 +572,31 @@ function SyncBranchItems({
   return (
     <>
       <DropdownMenuSeparator />
-      {pullBranches.map((branch) => (
-        <DropdownMenuItem
-          key={`pull:${branch}`}
-          onClick={() => onPull(branch)}
-          data-testid={`graph-commit-menu-pull-${branch}`}
-        >
-          <CloudDownload className="icon-sm" />
-          <span className="min-w-0 truncate">
-            {t('graph.pullBranchFromOrigin', {
-              branch,
-              defaultValue: `Pull ${branch} from origin`,
-            })}
-          </span>
-        </DropdownMenuItem>
-      ))}
-      {pushBranches.map((branch) => (
-        <DropdownMenuItem
-          key={`push:${branch}`}
-          onClick={() => onPush(branch)}
-          data-testid={`graph-commit-menu-push-${branch}`}
-        >
-          <CloudUpload className="icon-sm" />
-          <span className="min-w-0 truncate">
-            {t('graph.pushBranchToOrigin', { branch, defaultValue: `Push ${branch} to origin` })}
-          </span>
-        </DropdownMenuItem>
-      ))}
+      <BranchActionItems
+        id="pull"
+        branches={pullBranches}
+        icon={<CloudDownload className="icon-sm" />}
+        groupLabel={t('graph.pullFromOrigin', 'Pull from origin')}
+        itemLabel={(branch) =>
+          t('graph.pullBranchFromOrigin', { branch, defaultValue: `Pull ${branch} from origin` })
+        }
+        onSelect={onPull}
+      />
+      <BranchActionItems
+        id="push"
+        branches={pushBranches}
+        icon={<CloudUpload className="icon-sm" />}
+        groupLabel={t('graph.pushToOrigin', 'Push to origin')}
+        itemLabel={(branch) =>
+          t('graph.pushBranchToOrigin', { branch, defaultValue: `Push ${branch} to origin` })
+        }
+        onSelect={onPush}
+      />
     </>
   );
 }
 
-/** One "Focus on <branch>" item per branch at the commit. */
+/** "Focus on …" for the branches at the commit. */
 function FocusBranchItems({
   branches,
   onFocus,
@@ -544,21 +605,21 @@ function FocusBranchItems({
   onFocus: (branch: string) => void;
 }) {
   const { t } = useTranslation();
-  return branches.map((branch) => (
-    <DropdownMenuItem
-      key={`focus:${branch}`}
-      onClick={() => onFocus(branch)}
-      data-testid={`graph-commit-menu-focus-${branch}`}
-    >
-      <Crosshair className="icon-sm" />
-      <span className="min-w-0 truncate">
-        {t('graph.focusOnBranch', { branch, defaultValue: `Focus on ${branch}` })}
-      </span>
-    </DropdownMenuItem>
-  ));
+  return (
+    <BranchActionItems
+      id="focus"
+      branches={branches}
+      icon={<Crosshair className="icon-sm" />}
+      groupLabel={t('graph.focusOn', 'Focus on')}
+      itemLabel={(branch) =>
+        t('graph.focusOnBranch', { branch, defaultValue: `Focus on ${branch}` })
+      }
+      onSelect={onFocus}
+    />
+  );
 }
 
-/** One "New thread from <branch>" item per branch a thread can start from. */
+/** "New thread from …" for the branches a thread can start from. */
 function NewThreadItems({
   branches,
   onCreate,
@@ -567,16 +628,16 @@ function NewThreadItems({
   onCreate: (branch: string) => void;
 }) {
   const { t } = useTranslation();
-  return branches.map((branch) => (
-    <DropdownMenuItem
-      key={`new-thread:${branch}`}
-      onClick={() => onCreate(branch)}
-      data-testid={`graph-commit-menu-new-thread-${branch}`}
-    >
-      <SquarePen className="icon-sm" />
-      <span className="min-w-0 truncate">
-        {t('graph.newThreadFromBranch', { branch, defaultValue: `New thread from ${branch}` })}
-      </span>
-    </DropdownMenuItem>
-  ));
+  return (
+    <BranchActionItems
+      id="new-thread"
+      branches={branches}
+      icon={<SquarePen className="icon-sm" />}
+      groupLabel={t('graph.newThreadFrom', 'New thread from')}
+      itemLabel={(branch) =>
+        t('graph.newThreadFromBranch', { branch, defaultValue: `New thread from ${branch}` })
+      }
+      onSelect={onCreate}
+    />
+  );
 }

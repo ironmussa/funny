@@ -149,6 +149,23 @@ describe('FactoryRunIndicator', () => {
     expect(mocks.control).toHaveBeenCalledWith('retry', 'p1', 'r1');
   });
 
+  // Run 8727edaf: the runner restarted under the implementing agent and the
+  // run showed as failed while its thread kept working.
+  test('a run whose runner interrupted its step keeps working and says it waits for the runner', async () => {
+    mocks.run = runOf({ failureReason: 'waiting for the runner' });
+    render(<FactoryRunIndicator projectId="p1" threadId="t1" />, { wrapper: TooltipProvider });
+    expect(screen.getByTestId('factory-run-indicator-spinner')).toBeInTheDocument();
+    expect(screen.getByTestId('factory-run-indicator')).not.toHaveClass('text-status-error');
+
+    await click(screen.getByTestId('factory-run-indicator'));
+    expect(statuses()).toEqual(['current', 'pending', 'pending', 'pending']);
+    expect(screen.getByTestId('factory-run-failure')).toHaveTextContent(
+      'the factory resumes the agent',
+    );
+    expect(screen.getByTestId('factory-run-stop')).toBeInTheDocument();
+    expect(screen.queryByTestId('factory-run-retry')).toBeNull();
+  });
+
   test('a merged run names its state and links the pull request', async () => {
     mocks.run = runOf({
       state: 'merged',

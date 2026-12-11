@@ -24,7 +24,14 @@ import {
   recordApprovalMove,
   threadCompletedAt,
 } from '../factory-flow-runs-support.js';
-import { lastAgentError, lastThreadMessage, roleThreadWait } from '../factory-thread-waits.js';
+import {
+  FACTORY_RESUME_PROMPT,
+  lastAgentError,
+  lastThreadMessage,
+  roleThreadWait,
+  type InterruptionHooks,
+  type WaitThread,
+} from '../factory-thread-waits.js';
 import { runCoordinationOf } from './build-coordination.js';
 import { runIssueOf, runPullRequestOf } from './build-github.js';
 import type { RunGates } from './gates.js';
@@ -117,6 +124,40 @@ function runRecordOf(ctx: FlowRunsContext, attempt: RunAttempt): RunRecord {
   };
 }
 
+/**
+ * What the run's waits do about a runner interruption: resume the thread with
+ * a follow-up as the enabler (on the enabler's runner only: `followUp` routes
+ * through the thread owner's runner, never another), say on the run that it
+ * waits for the runner, and stop a thread whose interruptions failed its step.
+ * Without follow-ups on this host the waits only wait.
+ */
+function interruptionHooks(
+  ctx: FlowRunsContext,
+  attempt: RunAttempt,
+  continuation: FactoryContinuation | null,
+  abandon: (threadId: string) => Promise<void>,
+): InterruptionHooks | undefined {
+  const send = continuation?.followUpOffBranch;
+  if (!send) return undefined;
+  const { runId } = attempt.scope;
+  return {
+    // Off the run's branch: a resume continues the thread's own turn, wherever it is.
+    resume: (threadId) => send(threadId, FACTORY_RESUME_PROMPT),
+    waitingForRunner: async (waiting) => {
+      const noted = await ctx.deps.runs.noteRunnerWait(runId, waiting);
+      if (noted.isErr()) {
+        log.warn('Issue factory could not record that a run waits for its runner', {
+          namespace: 'factory',
+          runId,
+          waiting,
+          error: noted.error.message,
+        });
+      }
+    },
+    stop: abandon,
+  };
+}
+
 /** The run's threads on the enabler's runner, and its role runners. */
 function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunRecord): RunThreads {
   const { deps } = ctx;
@@ -138,6 +179,12 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
       }
     : null;
   const proof = deps.proof;
+  const hooks = interruptionHooks(ctx, attempt, continuation, abandon);
+  /** A wait that resumes its thread when its runner interrupted it and did not resume it. */
+  const resuming =
+    (wait: WaitThread): WaitThread =>
+    (threadId, signal, after) =>
+      wait(threadId, signal, after, hooks);
 
   /** One role runner per role: launched as the enabler, adopted by title, noted on the run. */
   const runners = new Map<StepRole, RoleRunner>();
@@ -150,7 +197,7 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
         find: async (prefix, since) =>
           (await findLaunchedThread(scope, prefix, since, true)) ?? null,
         // A role's answer left in a turn that never ended is taken, and its thread stopped.
-        wait: roleThreadWait(ctx.waitRoleThread, abandon, scope),
+        wait: roleThreadWait(resuming(ctx.waitRoleThread), abandon, scope),
         finalMessage: async (threadId) => (await lastMessage(threadId)) ?? null,
         followUp: continuation?.followUpOffBranch
           ? { send: continuation.followUpOffBranch, completedAt: continuation.completedAt }
@@ -172,7 +219,7 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
     launch,
     find: (titlePrefix, since) => findLaunchedThread(scope, titlePrefix, since),
     abandon,
-    wait: ctx.waitThread,
+    wait: resuming(ctx.waitThread),
     continuation,
     lastMessage,
     lastError: lastAgentError,

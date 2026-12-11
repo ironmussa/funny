@@ -70,12 +70,8 @@ const LANE_FINISH_MAX_ATTEMPTS = 3;
 /** How long the finish may stay with its agent before a person is asked. */
 const LANE_FINISH_AGENT_LIMIT_MS = 3 * 60 * 60 * 1000;
 
-const ENDED_THREAD: ReadonlySet<string> = new Set([
-  'completed',
-  'failed',
-  'stopped',
-  'interrupted',
-]);
+/** A thread's end. A runner interruption is not one: the runner resumes it, within the agent's time limit. */
+const ENDED_THREAD: ReadonlySet<string> = new Set(['completed', 'failed', 'stopped']);
 
 /** The factory's branch the lane's finish pull request comes from. */
 export const laneFinishBranch = (lane: Pick<FactoryLaneView, 'name'>): string =>

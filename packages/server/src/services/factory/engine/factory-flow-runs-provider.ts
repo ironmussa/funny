@@ -25,7 +25,7 @@ import {
   type FactoryRunJob,
 } from './factory-flow-runs-support.js';
 import { buildStepCapabilities } from './factory-step-capabilities/build.js';
-import type { ThreadOutcome, WaitAfter } from './factory-thread-waits.js';
+import type { WaitThread } from './factory-thread-waits.js';
 
 /** What orders a run in the merge group: whether it blocks other runs, and its size. */
 export interface MergeOrder {
@@ -42,13 +42,9 @@ export interface FlowRunsContext {
   /** Each run's merge order, by its run id. */
   mergeOrder: Map<string, MergeOrder>;
   gate: ConcurrencyGate;
-  waitThread: (threadId: string, signal: AbortSignal, after?: WaitAfter) => Promise<ThreadOutcome>;
+  waitThread: WaitThread;
   /** The triage and review threads' wait (`waitRoleThread` of the deps). */
-  waitRoleThread: (
-    threadId: string,
-    signal: AbortSignal,
-    after?: WaitAfter,
-  ) => Promise<ThreadOutcome>;
+  waitRoleThread: WaitThread;
 }
 
 /** What a run's steps are bound to; a run without an issue is titled by its trigger or flow. */

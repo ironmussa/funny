@@ -96,6 +96,7 @@ describe('the reason codec', () => {
       'no-verdict': 'review gave no verdict',
       'pr-closed': 'Its pull request was closed without a merge.',
       'pr-comments': 'pull request comments',
+      'runner-interrupted': 'waiting for the runner',
     });
   });
 

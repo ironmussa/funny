@@ -8,6 +8,7 @@ import {
   FACTORY_RUN_IN_FLIGHT_STATES,
   FACTORY_RUN_STATE_LIST,
   factoryRunRunsNothing,
+  isFactoryRunInFlight,
   isFactoryRunSettled,
   type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
@@ -461,6 +462,14 @@ export function filterFactoryRuns<R extends FactoryRun & { projectId: string }>(
 }
 
 /**
+ * A run in flight whose step's thread waits for its runner to resume it: not a
+ * failure, its state and step are unchanged (the server's `runner-interrupted`).
+ */
+export function isFactoryRunWaitingForRunner(run: Pick<FactoryRun, 'state' | 'reason'>): boolean {
+  return isFactoryRunInFlight(run.state) && run.reason?.kind === 'runner-interrupted';
+}
+
+/**
  * Why a parked or failed run stopped, in a few words. Every kind the server
  * sends is worded here: a new kind without a case does not compile. A kind
  * with no wording of its own (the server's own text, a blocked CI verdict) is
@@ -487,6 +496,8 @@ export function factoryRunReasonText(t: TFunction, reason: FactoryRunReason): st
       return t('factory.reason.notPushed', 'Committed, but never pushed: no pull request');
     case 'pr-comments':
       return t('factory.reason.prComments', 'Not merged: its pull request has comments to act on');
+    case 'runner-interrupted':
+      return t('factory.reason.runnerInterrupted', 'Waiting for the runner to resume its agent');
     case 'merge-rounds-spent':
     case 'stacked':
     case 'merge-queue':
@@ -567,6 +578,11 @@ const REASON_DETAIL = {
     t(
       'factory.reasonDetail.prComments',
       'Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again.',
+    ),
+  'runner-interrupted': (t) =>
+    t(
+      'factory.reasonDetail.runnerInterrupted',
+      'The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes.',
     ),
   stacked: storedText,
   'merge-queue': storedText,

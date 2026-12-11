@@ -2314,7 +2314,8 @@
       "highRisk": "Not merged: high risk, it needs you",
       "rewritten": "Not merged: the branch was rewritten",
       "notPushed": "Committed, but never pushed: no pull request",
-      "prComments": "Not merged: its pull request has comments to act on"
+      "prComments": "Not merged: its pull request has comments to act on",
+      "runnerInterrupted": "Waiting for the runner to resume its agent"
     },
     "reasonDetail": {
       "highRisk": "This factory merges only low-risk changes by itself, and this one is high risk: {{reasons}}. Review the pull request and merge it yourself, or set \"Merges by itself\" to \"All\" in the factory settings.",
@@ -2324,7 +2325,8 @@
       "rewritten": "The branch no longer contains the commit that was reviewed (a rebase or a force push), so what would be merged was not checked. Look at the new head on the pull request before merging it yourself.",
       "mergeRounds": "The agent's rounds of fixes did not get the change to merge with its base branch. Look at the pull request and resolve it yourself.",
       "baseMoving": "GitHub refused the merge several times because the base branch or the pull request kept changing. Retry the run when the branch is quiet.",
-      "prComments": "Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again."
+      "prComments": "Reviewers commented on the pull request after the factory last looked at it. The factory reads the comments now: it answers questions, and sends the changes they ask for to the implementer, which pushes a new commit that is checked and reviewed again.",
+      "runnerInterrupted": "The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes."
     },
     "approveMerge": "Approve and merge",
     "markDone": "Mark as done",

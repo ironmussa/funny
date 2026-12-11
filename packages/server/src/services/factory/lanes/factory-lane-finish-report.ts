@@ -47,12 +47,8 @@ const EVIDENCE_LIMIT = 1500;
 /** How long the analysis agent may take before the server's text stays. */
 const ANALYSIS_LIMIT_MS = 60 * 60 * 1000;
 
-const ENDED_THREAD: ReadonlySet<string> = new Set([
-  'completed',
-  'failed',
-  'stopped',
-  'interrupted',
-]);
+/** A thread's end. A runner interruption is not one: the runner resumes it, within the agent's time limit. */
+const ENDED_THREAD: ReadonlySet<string> = new Set(['completed', 'failed', 'stopped']);
 
 // ── Marked blocks ──────────────────────────────────────────────
 

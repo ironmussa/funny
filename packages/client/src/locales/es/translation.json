@@ -2307,7 +2307,8 @@
       "highRisk": "Sin merge: riesgo alto, te necesita",
       "rewritten": "Sin merge: la rama fue reescrita",
       "notPushed": "Hizo commit, pero nunca hizo push: sin pull request",
-      "prComments": "Sin merge: su pull request tiene comentarios por atender"
+      "prComments": "Sin merge: su pull request tiene comentarios por atender",
+      "runnerInterrupted": "Esperando a que el runner reanude su agente"
     },
     "reasonDetail": {
       "highRisk": "Este factory solo hace merge por sí mismo de cambios de riesgo bajo, y este es de riesgo alto: {{reasons}}. Revisa el pull request y haz el merge tú, o cambia \"Merge automático\" a \"Todos\" en los ajustes del factory.",
@@ -2317,7 +2318,8 @@
       "rewritten": "La rama ya no contiene el commit que se revisó (un rebase o un force push), así que lo que se fusionaría no se revisó. Mira el nuevo head en el pull request antes de hacer el merge tú.",
       "mergeRounds": "Las rondas de arreglos del agente no lograron que el cambio se fusione con su rama base. Revisa el pull request y resuélvelo tú.",
       "baseMoving": "GitHub rechazó el merge varias veces porque la rama base o el pull request no dejaban de cambiar. Reintenta la ejecución cuando la rama esté quieta.",
-      "prComments": "Los revisores comentaron en el pull request después de la última vez que el factory lo miró. El factory está leyendo los comentarios: responde las preguntas y manda los cambios que piden al implementador, que sube un commit nuevo que se vuelve a verificar y revisar."
+      "prComments": "Los revisores comentaron en el pull request después de la última vez que el factory lo miró. El factory está leyendo los comentarios: responde las preguntas y manda los cambios que piden al implementador, que sube un commit nuevo que se vuelve a verificar y revisar.",
+      "runnerInterrupted": "El runner se reinició o se desconectó mientras el agente trabajaba en este paso. La ejecución conserva su paso: el factory reanuda el agente cuando el runner vuelve, tarde lo que tarde."
     },
     "approveMerge": "Aprobar y hacer merge",
     "markDone": "Marcar como hecho",

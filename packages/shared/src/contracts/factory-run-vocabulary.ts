@@ -244,7 +244,13 @@ export type FactoryRunFixedReasonKind =
   /** Its pull request was closed without a merge. */
   | 'pr-closed'
   /** Its pull request has comments the factory has not acted on (openspec factory-pr-comments). */
-  | 'pr-comments';
+  | 'pr-comments'
+  /**
+   * Its step's thread was interrupted by its runner (a restart, the runner
+   * offline) and waits to be resumed. Not an outcome: the run keeps its state
+   * and step, and the reason is cleared when the thread runs again.
+   */
+  | 'runner-interrupted';
 
 /** The text each fixed kind is stored as. Pinned by a test: changing one strands stored rows. */
 export const FACTORY_RUN_REASON_TEXT = {
@@ -262,6 +268,7 @@ export const FACTORY_RUN_REASON_TEXT = {
   'no-verdict': 'review gave no verdict',
   'pr-closed': 'Its pull request was closed without a merge.',
   'pr-comments': 'pull request comments',
+  'runner-interrupted': 'waiting for the runner',
 } as const satisfies Record<FactoryRunFixedReasonKind, string>;
 
 /**
@@ -286,6 +293,7 @@ export const FACTORY_RUN_REASON_DELIVERY = {
   'no-verdict': false,
   'pr-closed': false,
   'pr-comments': true,
+  'runner-interrupted': false,
 } as const satisfies Record<FactoryRunFixedReasonKind, boolean>;
 
 /** What `isFactoryRunInDelivery` reads of a run. */
@@ -326,6 +334,9 @@ export function isFactoryRunInDelivery(run: FactoryRunDeliveryInput): boolean {
  * merge approval answers.
  */
 export const HIGH_RISK_HOLD = FACTORY_RUN_REASON_TEXT['high-risk'];
+
+/** The reason a run in flight shows while its step's thread waits for its runner to resume it. */
+export const RUNNER_INTERRUPTED_WAIT = FACTORY_RUN_REASON_TEXT['runner-interrupted'];
 
 /** The reason a run waits for a person because the review of its head did not pass. */
 export const REVIEW_FAILED_HOLD = FACTORY_RUN_REASON_TEXT['review-failed'];

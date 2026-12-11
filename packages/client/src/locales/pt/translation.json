@@ -2273,7 +2273,8 @@
       "highRisk": "Sem merge: risco alto, precisa de você",
       "rewritten": "Sem merge: a branch foi reescrita",
       "notPushed": "Fez commit, mas nunca fez push: sem pull request",
-      "prComments": "Sem merge: o pull request tem comentários a tratar"
+      "prComments": "Sem merge: o pull request tem comentários a tratar",
+      "runnerInterrupted": "Aguardando o runner retomar o agente"
     },
     "reasonDetail": {
       "highRisk": "Este factory só faz merge sozinho de mudanças de risco baixo, e esta é de risco alto: {{reasons}}. Revise o pull request e faça o merge você, ou mude \"Merge automático\" para \"Todos\" nas configurações do factory.",
@@ -2283,7 +2284,8 @@
       "rewritten": "A branch não contém mais o commit que foi revisado (um rebase ou um force push), então o que seria mesclado não foi verificado. Veja o novo head no pull request antes de fazer o merge você.",
       "mergeRounds": "As rodadas de correções do agente não conseguiram mesclar a mudança com a branch base. Veja o pull request e resolva você.",
       "baseMoving": "O GitHub recusou o merge várias vezes porque a branch base ou o pull request continuavam mudando. Tente a execução de novo quando a branch estiver parada.",
-      "prComments": "Os revisores comentaram no pull request depois da última vez que o factory o olhou. O factory está lendo os comentários: responde às perguntas e envia as mudanças pedidas ao implementador, que envia um novo commit que é verificado e revisado de novo."
+      "prComments": "Os revisores comentaram no pull request depois da última vez que o factory o olhou. O factory está lendo os comentários: responde às perguntas e envia as mudanças pedidas ao implementador, que envia um novo commit que é verificado e revisado de novo.",
+      "runnerInterrupted": "O runner reiniciou ou ficou offline enquanto o agente trabalhava nesta etapa. A execução mantém a etapa: o factory retoma o agente quando o runner volta, demore o que demorar."
     },
     "approveMerge": "Aprovar e fazer merge",
     "markDone": "Marcar como concluído",

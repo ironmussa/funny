@@ -13,17 +13,23 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
-import { readProjects } from '@/data/projects/read';
+import { readProject } from '@/data/projects/read';
+import { readThreadRow } from '@/data/threads/read';
 import { ensureHighlight, highlightCode } from '@/hooks/use-highlight';
-import { toEditorUriWithLine, openFileInEditor } from '@/lib/editor-utils';
+import { toEditorUriWithLine, openFileInEditor, openFilePreview } from '@/lib/editor-utils';
 import { MarkdownImage, markdownProseClassName } from '@/lib/markdown-components';
-import { getMarkdownFileLinkPath, resolveMarkdownFilePath } from '@/lib/markdown-file-links';
+import {
+  getMarkdownFileLinkPath,
+  isAbsoluteFilePath,
+  resolveMarkdownFilePath,
+} from '@/lib/markdown-file-links';
 import { renderMarkdownToSafeHtml, renderReadyMarkdownToSafeHtml } from '@/lib/satteri-markdown';
 import {
   splitSatteriMarkdownSegments,
   type SatteriMarkdownSegment,
 } from '@/lib/satteri-markdown-segments';
 import { metric } from '@/lib/telemetry';
+import { openThreadId } from '@/lib/thread-context-source';
 import { cn } from '@/lib/utils';
 import { getVisualizerForFence } from '@/lib/visualizer-registry';
 import { useProjectStore } from '@/stores/project-store';
@@ -61,12 +67,22 @@ function getInitialRenderState(segments: SatteriMarkdownSegment[]): RenderState 
 
 function getActiveFileBasePath(): string | null {
   const { selectedProjectId } = useProjectStore.getState();
-  const projects = readProjects();
-  const activeThread = readActiveThreadView(useThreadStore.getState());
+  // The open thread (the selected grid column, else the active thread).
+  const thread = readThreadRow(openThreadId()) ?? readActiveThreadView(useThreadStore.getState());
   // A scratch thread's projectId is '' (no project): fall back like a missing one.
-  const projectId = activeThread?.projectId || selectedProjectId;
-  const projectPath = projectId ? projects.find((project) => project.id === projectId)?.path : null;
-  return activeThread?.worktreePath || projectPath || null;
+  const projectPath = readProject(thread?.projectId || selectedProjectId)?.path;
+  return thread?.worktreePath || projectPath || null;
+}
+
+/**
+ * The absolute path a file link opens. A relative link left unresolved because
+ * the thread or project was not loaded when the message rendered is resolved
+ * now, at click time.
+ */
+function clickedFilePath(path: string, basePath: string | null | undefined): string | null {
+  if (isAbsoluteFilePath(path)) return path;
+  const base = basePath ?? getActiveFileBasePath();
+  return base ? resolveMarkdownFilePath(path, base) : null;
 }
 
 function scheduleIdle(work: () => void): () => void {
@@ -146,12 +162,19 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     const href = link.getAttribute('href');
     const filePath = getMarkdownFileLinkPath(href, link.textContent);
     if (filePath) {
+      // A click opens the file in the preview popup; Ctrl/Cmd+click opens the
+      // configured external editor (see the container's onClick).
       const { defaultEditor, useInternalEditor } = useSettingsStore.getState();
       const resolvedPath = resolveMarkdownFilePath(filePath, linkBase);
-      const uri = toEditorUriWithLine(resolvedPath, defaultEditor);
+      // An editor URI needs an absolute path; a relative one is resolved on click.
+      const uri = isAbsoluteFilePath(resolvedPath)
+        ? toEditorUriWithLine(resolvedPath, defaultEditor)
+        : null;
       link.dataset.satteriFilePath = resolvedPath;
       link.classList.add('hover:underline');
-      link.title = `Open in ${useInternalEditor ? 'internal editor' : editorLabels[defaultEditor]}: ${resolvedPath}`;
+      link.title = useInternalEditor
+        ? `Preview: ${resolvedPath}`
+        : `Preview: ${resolvedPath} (Ctrl+click: open in ${editorLabels[defaultEditor]})`;
       if (uri) link.href = uri;
       continue;
     }
@@ -408,12 +431,25 @@ function SatteriMessageContentInner({
       }
 
       const link = target?.closest<HTMLAnchorElement>('a[data-satteri-file-path]');
-      const resolvedPath = link?.dataset.satteriFilePath;
-      if (!link || !resolvedPath || toEditorUriWithLine(resolvedPath)) return;
+      const linkPath = link?.dataset.satteriFilePath;
+      if (!link || !linkPath) return;
       event.preventDefault();
-      openFileInEditor(resolvedPath);
+      const resolvedPath = clickedFilePath(linkPath, basePath);
+      if (!resolvedPath) {
+        toast.error('Failed to open file', {
+          description: `No project folder to resolve ${linkPath} against`,
+        });
+        return;
+      }
+      if (event.ctrlKey || event.metaKey) {
+        const uri = toEditorUriWithLine(resolvedPath);
+        if (uri) window.location.href = uri;
+        else openFileInEditor(resolvedPath);
+        return;
+      }
+      openFilePreview(resolvedPath);
     },
-    [copyText],
+    [basePath, copyText],
   );
 
   if (state.status === 'loading') {

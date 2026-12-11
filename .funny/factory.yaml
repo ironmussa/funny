@@ -1,0 +1,12 @@
+# Issue Factory defaults for this repository.
+# See docs/guides/factory-definition.md for the full schema and precedence rules.
+
+label: ready-for-agent
+flow: issue-to-merge
+max_concurrent: 2
+auto_merge: low_risk
+dependencies: stack
+too_big: ask
+base_branch: master
+lane_label_prefix: 'feature:'
+lane_branch_prefix: 'lane/'

@@ -48,6 +48,7 @@ function run(over: Partial<FactoryRun> = {}): FactoryRun {
     hold: null,
     reason: null,
     controls: [],
+    delivery: false,
     ...over,
   };
 }

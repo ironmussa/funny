@@ -2176,7 +2176,8 @@
       "alreadyDone": "Already done",
       "notActionable": "Nothing to change",
       "onHold": "On hold",
-      "needsSpec": "Needs a spec"
+      "needsSpec": "Needs a spec",
+      "awaitingMerge": "Awaiting merge"
     },
     "wait": {
       "pathsAwaitingApproval": "Waiting for {{blockers}}: it holds the same files while it waits for an approval",
@@ -2536,7 +2537,9 @@
     "laneBranchFinishPr": "Final PR",
     "laneBranchRole": "Role",
     "laneBranchBaseHint": "The lane was cut from this branch and syncs with it.",
-    "laneBranchFinishHint": "Finish lane opens a pull request from the lane into this branch."
+    "laneBranchFinishHint": "Finish lane opens a pull request from the lane into this branch.",
+    "layoutPhases": "Phases board (experiment)",
+    "layoutStepper": "Stepper list (experiment)"
   },
   "factoryBoard": {
     "laneConflicts": "Conflicts with {{lanes}}",
@@ -2551,7 +2554,8 @@
       "needsPerson": "Needs a person",
       "waitingParts": "Waiting on parts",
       "done": "Done",
-      "onHold": "On hold"
+      "onHold": "On hold",
+      "delivery": "Awaiting merge"
     },
     "emptyColumn": "No runs here",
     "limit": {
@@ -2564,7 +2568,8 @@
       "current": "in progress",
       "failed": "failed",
       "pending": "not reached",
-      "round": "round {{round}}"
+      "round": "round {{round}}",
+      "delivered": "delivered"
     },
     "gate": {
       "stale": "For an older commit"
@@ -2658,7 +2663,19 @@
     "doneExpand": "Expand the Done column",
     "doneCollapse": "Collapse the Done column",
     "openThread": "Open the thread",
-    "info": "Run details"
+    "info": "Run details",
+    "laneDelivery": {
+      "collecting": "Collecting",
+      "building": "Building final PR",
+      "needsPerson": "Needs a person",
+      "open": "PR open",
+      "changesRequested": "Changes requested",
+      "update": "Update pull request",
+      "counts": "{{merged}} merged · {{open}} open",
+      "openLanes": "Open the lanes panel",
+      "runs_one": "{{count}} merged run",
+      "runs_other": "{{count}} merged runs"
+    }
   },
   "factoryRunDetail": {
     "triageTab": "Triage",
@@ -2978,6 +2995,46 @@
       "inherit": "Inherit",
       "off": "Off",
       "custom": "Custom"
+    }
+  },
+  "factoryPhases": {
+    "phase": {
+      "queue": "Queue",
+      "build": "Build",
+      "verify": "Verify",
+      "land": "Land",
+      "done": "Done"
+    },
+    "phaseDetail": {
+      "queue": "Not started yet",
+      "build": "Triage and implementation",
+      "verify": "Pull request, proof, CI and review",
+      "land": "Merge",
+      "done": "Merged or ended"
+    },
+    "stage": {
+      "queue": "Queue",
+      "triage": "Triage",
+      "implementing": "Implement",
+      "pr": "PR · CI",
+      "review": "Review",
+      "merge": "Merge",
+      "done": "Done"
+    },
+    "attention": {
+      "needsYou": "Needs you",
+      "moving": "Moving",
+      "waiting": "Waiting"
+    },
+    "attentionDetail": {
+      "needsYou": "A person has to act",
+      "moving": "The factory is working on it",
+      "waiting": "On hold or waiting on other issues"
+    },
+    "showMore": "Show {{count}} more",
+    "funnel": {
+      "blocked": "{{count}} blocked",
+      "tooltip": "{{total}} in {{stage}}: {{needsYou}} need you, {{blocked}} blocked. Click to filter."
     }
   }
 }

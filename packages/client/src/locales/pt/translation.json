@@ -2135,7 +2135,8 @@
       "alreadyDone": "Já feito",
       "notActionable": "Nada a mudar",
       "onHold": "Em pausa",
-      "needsSpec": "Precisa de uma especificação"
+      "needsSpec": "Precisa de uma especificação",
+      "awaitingMerge": "Aguardando merge"
     },
     "wait": {
       "pathsAwaitingApproval": "Aguardando {{blockers}}: reserva os mesmos arquivos enquanto aguarda uma aprovação",
@@ -2495,7 +2496,9 @@
     "laneBranchFinishPr": "PR final",
     "laneBranchRole": "Papel",
     "laneBranchBaseHint": "A lane foi criada a partir desta branch e sincroniza com ela.",
-    "laneBranchFinishHint": "Finalizar lane abre um pull request da lane para esta branch."
+    "laneBranchFinishHint": "Finalizar lane abre um pull request da lane para esta branch.",
+    "layoutPhases": "Quadro por fases (experimento)",
+    "layoutStepper": "Lista com progresso (experimento)"
   },
   "factoryBoard": {
     "laneConflicts": "Conflita com {{lanes}}",
@@ -2510,7 +2513,8 @@
       "needsPerson": "Precisa de uma pessoa",
       "waitingParts": "Aguardando as partes",
       "done": "Concluído",
-      "onHold": "Em pausa"
+      "onHold": "Em pausa",
+      "delivery": "Aguardando merge"
     },
     "emptyColumn": "Nenhuma execução aqui",
     "limit": {
@@ -2523,7 +2527,8 @@
       "current": "em andamento",
       "failed": "falhou",
       "pending": "não iniciado",
-      "round": "rodada {{round}}"
+      "round": "rodada {{round}}",
+      "delivered": "entregue"
     },
     "gate": {
       "stale": "De um commit anterior"
@@ -2617,7 +2622,19 @@
     "doneExpand": "Expandir a coluna Done",
     "doneCollapse": "Recolher a coluna Done",
     "openThread": "Abrir a thread",
-    "info": "Detalhes do run"
+    "info": "Detalhes do run",
+    "laneDelivery": {
+      "collecting": "Acumulando",
+      "building": "Construindo PR final",
+      "needsPerson": "Precisa de uma pessoa",
+      "open": "PR aberto",
+      "changesRequested": "Alterações solicitadas",
+      "update": "Atualizar pull request",
+      "counts": "{{merged}} com merge · {{open}} abertas",
+      "openLanes": "Abrir o painel de lanes",
+      "runs_one": "{{count}} run com merge",
+      "runs_other": "{{count}} runs com merge"
+    }
   },
   "factoryRunDetail": {
     "triageTab": "Triagem",
@@ -2937,6 +2954,46 @@
       "inherit": "Herdar",
       "off": "Desligada",
       "custom": "Personalizada"
+    }
+  },
+  "factoryPhases": {
+    "phase": {
+      "queue": "Fila",
+      "build": "Construção",
+      "verify": "Verificação",
+      "land": "Integração",
+      "done": "Concluído"
+    },
+    "phaseDetail": {
+      "queue": "Ainda não começou",
+      "build": "Triagem e implementação",
+      "verify": "Pull request, prova, CI e revisão",
+      "land": "Merge",
+      "done": "Mesclado ou encerrado"
+    },
+    "stage": {
+      "queue": "Fila",
+      "triage": "Triagem",
+      "implementing": "Implementar",
+      "pr": "PR · CI",
+      "review": "Revisão",
+      "merge": "Merge",
+      "done": "Concluído"
+    },
+    "attention": {
+      "needsYou": "Precisa de você",
+      "moving": "Em andamento",
+      "waiting": "Em espera"
+    },
+    "attentionDetail": {
+      "needsYou": "Uma pessoa precisa agir",
+      "moving": "O factory está trabalhando nisso",
+      "waiting": "Em pausa ou aguardando outras issues"
+    },
+    "showMore": "Mostrar mais {{count}}",
+    "funnel": {
+      "blocked": "{{count}} bloqueados",
+      "tooltip": "{{total}} em {{stage}}: {{needsYou}} precisam de você, {{blocked}} bloqueados. Clique para filtrar."
     }
   }
 }

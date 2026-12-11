@@ -1,0 +1,210 @@
+/**
+ * EXPERIMENT: the two questions the 10-column board mixes, asked apart.
+ *
+ * - The run's stage: where in the pipeline it is (queue, triage, implementing,
+ *   PR, review, merge, done), kept even when it is blocked.
+ * - Its attention: whether it needs a person, is moving, or waits.
+ *
+ * The phases board groups the stages into five phases; the stepper list shows
+ * the stages one by one. Both read the run's column from `placeFactoryRuns`,
+ * so a run is never placed differently than on the board.
+ */
+import type { FactoryRun } from '@funny/shared/contracts/factory';
+
+import { type FactoryBoardColumnId, factoryRunActivityAt, placeFactoryRuns } from './board-columns';
+import { stageOfStep } from './step-stage';
+
+/** The pipeline's stages, left to right: the board's stage columns, without the blocked ones. */
+export type FactoryRunStage =
+  | 'queue'
+  | 'triage'
+  | 'implementing'
+  | 'pr'
+  | 'review'
+  | 'merge'
+  | 'done';
+
+export const FACTORY_RUN_STAGES: readonly FactoryRunStage[] = [
+  'queue',
+  'triage',
+  'implementing',
+  'pr',
+  'review',
+  'merge',
+  'done',
+];
+
+export type FactoryRunPhase = 'queue' | 'build' | 'verify' | 'land' | 'done';
+
+export const FACTORY_RUN_PHASES: readonly FactoryRunPhase[] = [
+  'queue',
+  'build',
+  'verify',
+  'land',
+  'done',
+];
+
+const PHASE_OF_STAGE: Record<FactoryRunStage, FactoryRunPhase> = {
+  queue: 'queue',
+  triage: 'build',
+  implementing: 'build',
+  pr: 'verify',
+  review: 'verify',
+  merge: 'land',
+  done: 'done',
+};
+
+export type FactoryRunAttention = 'needs_you' | 'moving' | 'waiting';
+
+export const FACTORY_RUN_ATTENTIONS: readonly FactoryRunAttention[] = [
+  'needs_you',
+  'moving',
+  'waiting',
+];
+
+export interface FactoryRunPlacement {
+  /** The board's own column: the exact step the phases board's card shows. */
+  column: FactoryBoardColumnId;
+  stage: FactoryRunStage;
+  phase: FactoryRunPhase;
+  attention: FactoryRunAttention;
+}
+
+/** The stage each stage column is; the blocked columns are none. */
+const STAGE_OF_COLUMN: Partial<Record<FactoryBoardColumnId, FactoryRunStage>> = {
+  queue: 'queue',
+  triage: 'triage',
+  implementing: 'implementing',
+  pr: 'pr',
+  review: 'review',
+  merge: 'merge',
+  done: 'done',
+};
+
+/**
+ * The stage a blocked run stopped in: its current step's, else the one its
+ * state implies (a triage question is in triage; a run that never got a step
+ * waits in the queue; anything else was being built).
+ */
+function blockedStage(
+  run: Pick<FactoryRun, 'state' | 'currentStep' | 'flowSteps'>,
+): FactoryRunStage {
+  const fromStep = run.currentStep ? stageOfStep(run.currentStep) : null;
+  const stage = fromStep ? STAGE_OF_COLUMN[fromStep] : undefined;
+  if (stage) return stage;
+  if (run.state === 'needs_info' || run.state === 'needs_spec' || run.state === 'done') {
+    return 'triage';
+  }
+  if (run.flowSteps.length === 0) return 'queue';
+  return 'implementing';
+}
+
+function attentionOf(column: FactoryBoardColumnId): FactoryRunAttention {
+  if (column === 'needs_person') return 'needs_you';
+  if (column === 'waiting_parts' || column === 'on_hold') return 'waiting';
+  return 'moving';
+}
+
+/** Each listed run's stage, phase and attention. */
+export function placeFactoryRunPhases<R extends FactoryRun>(
+  runs: readonly R[],
+): Map<string, FactoryRunPlacement> {
+  const columns = placeFactoryRuns(runs);
+  const placed = new Map<string, FactoryRunPlacement>();
+  for (const run of runs) {
+    const column = columns.get(run.id)!;
+    const stage = STAGE_OF_COLUMN[column] ?? blockedStage(run);
+    placed.set(run.id, {
+      column,
+      stage,
+      phase: PHASE_OF_STAGE[stage],
+      attention: attentionOf(column),
+    });
+  }
+  return placed;
+}
+
+type PhaseGrid<R> = Record<FactoryRunAttention, Record<FactoryRunPhase, R[]>>;
+
+export interface FactoryPhasesLayout<R> {
+  grid: PhaseGrid<R>;
+  placement: Map<string, FactoryRunPlacement>;
+}
+
+/** The phases board's cells: attention rows by phase columns, newest activity first. */
+export function layoutFactoryPhases<R extends FactoryRun>(
+  runs: readonly R[],
+): FactoryPhasesLayout<R> {
+  const emptyRow = (): Record<FactoryRunPhase, R[]> => ({
+    queue: [],
+    build: [],
+    verify: [],
+    land: [],
+    done: [],
+  });
+  const grid: PhaseGrid<R> = { needs_you: emptyRow(), moving: emptyRow(), waiting: emptyRow() };
+  const placement = placeFactoryRunPhases(runs);
+  for (const run of runs) {
+    const { attention, phase } = placement.get(run.id)!;
+    grid[attention][phase].push(run);
+  }
+  for (const row of Object.values(grid)) {
+    for (const cell of Object.values(row)) {
+      cell.sort((a, b) => factoryRunActivityAt(b) - factoryRunActivityAt(a));
+    }
+  }
+  return { grid, placement };
+}
+
+const ATTENTION_RANK: Record<FactoryRunAttention, number> = { needs_you: 0, waiting: 1, moving: 2 };
+
+/**
+ * The stepper list's order: what needs a person first, then what waits, then
+ * what moves, each longest-untouched first; finished runs last, newest first.
+ */
+export function sortFactoryRunsByAttention<R extends FactoryRun>(
+  runs: readonly R[],
+  placement: ReadonlyMap<string, FactoryRunPlacement>,
+): R[] {
+  const rank = (run: R) => {
+    const place = placement.get(run.id)!;
+    return place.stage === 'done' && place.attention === 'moving'
+      ? 3
+      : ATTENTION_RANK[place.attention];
+  };
+  return [...runs].sort((a, b) => {
+    const byRank = rank(a) - rank(b);
+    if (byRank !== 0) return byRank;
+    const age = factoryRunActivityAt(a) - factoryRunActivityAt(b);
+    return rank(a) === 3 ? -age : age;
+  });
+}
+
+export interface FactoryStageCount {
+  stage: FactoryRunStage;
+  total: number;
+  /** Of those, the ones that need a person or wait. */
+  blocked: number;
+  needsYou: number;
+}
+
+/** The funnel strip: how many runs are in each stage, and how many of them are blocked. */
+export function countFactoryRunStages(
+  placement: ReadonlyMap<string, FactoryRunPlacement>,
+): FactoryStageCount[] {
+  const counts = new Map<FactoryRunStage, FactoryStageCount>(
+    FACTORY_RUN_STAGES.map((stage) => [stage, { stage, total: 0, blocked: 0, needsYou: 0 }]),
+  );
+  for (const place of placement.values()) {
+    const count = counts.get(place.stage)!;
+    count.total += 1;
+    if (place.attention !== 'moving') count.blocked += 1;
+    if (place.attention === 'needs_you') count.needsYou += 1;
+  }
+  return [...counts.values()];
+}
+
+/** How long the run has been where it is: since its latest activity. */
+export function factoryRunIdleMs(run: FactoryRun, now: number): number {
+  return Math.max(0, now - factoryRunActivityAt(run));
+}

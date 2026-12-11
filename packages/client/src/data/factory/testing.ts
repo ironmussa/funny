@@ -1,5 +1,6 @@
 import {
   decodeFactoryRunReason,
+  isFactoryRunInDelivery,
   EMPTY_FACTORY_RUN_METRICS,
   offeredFactoryRunControls,
 } from '@funny/shared/contracts/factory';
@@ -41,7 +42,7 @@ export function buildFactorySpec(overrides: Partial<FactorySpec> = {}): FactoryS
 }
 
 export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun {
-  const run: Omit<FactoryRun, 'reason' | 'controls'> = {
+  const run: Omit<FactoryRun, 'reason' | 'controls' | 'delivery'> = {
     id: 'run-1',
     factoryId: 'f1',
     issueNumber: 1,
@@ -82,6 +83,7 @@ export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun
     ...run,
     reason: decodeFactoryRunReason(run.failureReason),
     controls: offeredFactoryRunControls(run, { replacement: null }),
+    delivery: isFactoryRunInDelivery(run),
     ...overrides,
   };
 }

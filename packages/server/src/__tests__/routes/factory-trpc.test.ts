@@ -275,6 +275,33 @@ describe('factory over tRPC', () => {
     });
   });
 
+  // openspec factory-delivery, D1: whether a run waits on its pull request is the server's.
+  test('a parked run with an open pull request is sent as in delivery; a high-risk hold is not', async () => {
+    const { createFactoryRunsRepository } =
+      await import('../../services/factory/runs/factory-runs.js');
+    const ready = await seededRun('waiting_human');
+    await createFactoryRunsRepository().update(ready.id, {
+      prUrl: 'https://github.com/o/r/pull/41',
+    });
+    const listed = (await query('alice', 'runs', { projectId: 'p1' })).body as Array<{
+      id: string;
+      delivery: boolean;
+    }>;
+    expect(listed.find((run) => run.id === ready.id)?.delivery).toBe(true);
+    await mutate('alice', 'stopRun', { projectId: 'p1', runId: ready.id });
+
+    const held = await heldRun();
+    await createFactoryRunsRepository().update(held.id, {
+      prUrl: 'https://github.com/o/r/pull/42',
+    });
+    const again = (await query('alice', 'runs', { projectId: 'p1' })).body as Array<{
+      id: string;
+      delivery: boolean;
+    }>;
+    expect(again.find((run) => run.id === held.id)?.delivery).toBe(false);
+    await mutate('alice', 'stopRun', { projectId: 'p1', runId: held.id });
+  });
+
   test('a control the run does not offer is refused before anything changes', async () => {
     const { FACTORY_RUN_CONTROL_REFUSALS } = await import('@funny/shared/contracts/factory');
     // A high-risk hold waits for an approval: a retry would run the merge to the same hold.

@@ -127,6 +127,20 @@ export function useFactoryQueueLanes(): FactoryQueueLane[] | undefined {
   return useDataQuery(factoryQueueLanesQuery()).data;
 }
 
+/**
+ * Whether the lane `lane` of the project is in delivery (the server's stage,
+ * openspec factory-delivery): its merged runs are not delivered yet.
+ */
+export function useFactoryLaneInDelivery(projectId: string, lane: string | null): boolean {
+  const lanes = useFactoryQueueLanes();
+  if (lane === null) return false;
+  return (
+    lanes?.some(
+      (one) => one.projectId === projectId && one.name === lane && one.delivery !== null,
+    ) ?? false
+  );
+}
+
 /** The flows a send may pick; `undefined` while loading. */
 export function useFactoryFlows(projectId: string): FactoryFlowOption[] | undefined {
   return useDataQuery(factoryFlowsQuery(projectId)).data;

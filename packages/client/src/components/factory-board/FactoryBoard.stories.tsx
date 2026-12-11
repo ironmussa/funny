@@ -1,3 +1,4 @@
+import type { FactoryQueueLane } from '@funny/shared/contracts/factory';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
@@ -152,6 +153,68 @@ export const EveryState: Story = {
 };
 
 export const Empty: Story = { args: { ...EveryState.args, runs: [] } };
+
+/** The lane `posthog` delivering 11 runs to `qa` through its finish pull request #2183. */
+const POSTHOG: FactoryQueueLane = {
+  projectId: 'p1',
+  name: 'posthog',
+  label: 'lane:posthog',
+  branch: 'lane/posthog',
+  branchUrl: null,
+  repoUrl: 'https://github.com/acme/app',
+  resolvedBaseBranch: 'qa',
+  resolvedFinishBranch: 'qa',
+  baseBranch: null,
+  finishBranch: null,
+  state: 'active',
+  ciWarning: null,
+  syncState: 'idle',
+  syncPrNumber: null,
+  syncPrUrl: null,
+  syncThreadId: null,
+  syncAttempts: 0,
+  syncError: null,
+  lastSyncedAt: null,
+  finishPrNumber: 2183,
+  finishPrUrl: PR(2183),
+  finishState: 'idle',
+  finishThreadId: null,
+  finishError: null,
+  conflicts: null,
+  conflictsNote: null,
+  openRunCount: 0,
+  mergedRunCount: 11,
+  readyToFinish: false,
+  delivery: 'changes_requested',
+};
+
+/**
+ * Awaiting merge (openspec factory-delivery): a run whose own pull request
+ * waits to be merged, and a lane card holding the runs that merged into the
+ * lane while its finish pull request has changes requested. None is in Done.
+ */
+export const AwaitingMerge: Story = {
+  args: {
+    ...EveryState.args,
+    runs: [
+      run('waiting_human', { prUrl: PR(301), delivery: true, completedAt: ago(1) }),
+      ...Array.from({ length: 11 }, (_, i) =>
+        run('merged', { lane: 'posthog', prUrl: PR(2137 + i), completedAt: ago(2 + i) }),
+      ),
+    ],
+    lanes: [POSTHOG],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const column = within(canvas.getByTestId('factory-board-column-delivery'));
+    await expect(column.getByTestId('factory-lane-delivery-posthog')).toBeInTheDocument();
+    await expect(
+      within(canvas.getByTestId('factory-board-column-done')).queryAllByTestId(
+        /^factory-board-card-/,
+      ),
+    ).toHaveLength(0);
+  },
+};
 
 export const Card: StoryObj<typeof FactoryRunCard> = {
   render: () => (

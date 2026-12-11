@@ -13,6 +13,7 @@ import type {
   FactoryQueueLane,
   FactoryQueueRun,
 } from '@funny/shared/contracts/factory';
+import { laneDeliveryStage } from '@funny/shared/contracts/factory';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
@@ -281,6 +282,12 @@ export function lanePortMethods(
                       openRunCount: runs.open,
                       mergedRunCount: runs.merged,
                       readyToFinish: readyToFinish(lane, runs),
+                      delivery: laneDeliveryStage({
+                        state: lane.state,
+                        finishPrNumber: lane.finishPrNumber,
+                        finishState: finishContract(lane).finishState,
+                        mergedRunCount: runs.merged,
+                      }),
                     };
                   }),
               ),

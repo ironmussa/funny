@@ -231,21 +231,6 @@ function ColumnNotFound() {
 }
 
 /**
- * The border of the selected column: the right pane, the terminal and the
- * share dialog act on it. An overlay, so the header and the prompt (which
- * paint their own backgrounds) cannot cover it.
- */
-function ColumnSelectedBorder({ threadId }: { threadId: string }) {
-  return (
-    <div
-      aria-hidden
-      className="ring-muted-foreground/60 pointer-events-none absolute inset-0 z-40 rounded-sm ring-2 ring-inset"
-      data-testid={`grid-column-selected-${threadId}`}
-    />
-  );
-}
-
-/**
  * The column's header. Each cell carries its own thread actions (preview,
  * share, ⋮). Only the selected cell mounts the share dialog: a pointer-down
  * selects the cell before its menu opens, so the dialog that opens is this cell's.
@@ -352,12 +337,14 @@ export const ThreadColumn = memo(function ThreadColumn({
         data-testid={`grid-column-${threadId}`}
         data-grid-cell
         data-selected={isSelected ? 'true' : undefined}
+        // The selected column (the one the right pane, the terminal and the
+        // share dialog act on) glows around its prompt (`globals.css`); the only
+        // column needs no mark.
+        data-grid-alone={alone ? 'true' : undefined}
         onPointerDownCapture={selectThisColumn}
         onPointerEnter={search.markHovered}
         onPointerLeave={search.markNotHovered}
       >
-        {isSelected && !alone && <ColumnSelectedBorder threadId={threadId} />}
-
         <div ref={dragHandleRef} className="shrink-0 cursor-grab active:cursor-grabbing">
           <ColumnHeader
             thread={thread}

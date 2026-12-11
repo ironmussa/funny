@@ -1988,3 +1988,19 @@ mark.md-search-match[data-active='true'] {
     animation: copy-feedback-enter 140ms ease-out;
   }
 }
+
+/* The selected grid column (ThreadColumn.tsx, the one the right pane, the
+   terminal and the share dialog act on) is marked by a glow around its prompt
+   box (PromptChrome.tsx), not a border around the column. The foreground
+   color: white in the dark themes, dark in the light ones. A grid of one
+   column needs no mark. Outside the layers, so the box's own focus ring
+   (a utility) does not replace the glow while the prompt has focus. */
+[data-grid-cell][data-selected='true']:not([data-grid-alone]) [data-prompt-box] {
+  border-color: hsl(var(--foreground) / 0.45);
+  box-shadow:
+    0 0 0 1px hsl(var(--foreground) / 0.2),
+    0 0 14px 1px hsl(var(--foreground) / 0.22);
+  transition:
+    box-shadow 150ms ease,
+    border-color 150ms ease;
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
+import { linkedWorktreeBranches } from '@/data/projects/worktrees';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import { summarizeGraphBranches, type GraphBranchSummary } from '@/lib/graph-refs';
@@ -10,17 +11,6 @@ import { runsInSandbox } from '@/lib/thread-variant';
 const log = createClientLogger('commit-graph');
 
 const EMPTY: ReadonlySet<string> = new Set();
-
-/** The branches checked out in a linked worktree (never the main checkout's). */
-export function linkedWorktreeBranches(
-  worktrees: readonly { branch?: string; isMain: boolean }[],
-): ReadonlySet<string> {
-  const branches = new Set<string>();
-  for (const worktree of worktrees) {
-    if (!worktree.isMain && worktree.branch) branches.add(worktree.branch);
-  }
-  return branches;
-}
 
 /**
  * The project's branches checked out in a linked worktree, so the graph's chip

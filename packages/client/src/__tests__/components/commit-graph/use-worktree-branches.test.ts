@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { linkedWorktreeBranches } from '@/components/commit-graph/use-worktree-branches';
+import { linkedWorktreeBranches } from '@/data/projects/worktrees';
 
 describe('linkedWorktreeBranches', () => {
   test('keeps the branches of linked worktrees, never the main checkout or a detached one', () => {

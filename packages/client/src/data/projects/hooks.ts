@@ -11,6 +11,7 @@ import { projectBranchesQuery } from './branches';
 import { projectRemoteUrlQuery } from './remote';
 import { projectRoleQuery, roleAllows } from './role';
 import { compareProjects, getProjectsData } from './store';
+import { projectWorktreeBranchesQuery } from './worktrees';
 
 /**
  * React read API for projects: live queries over the session's projects
@@ -74,6 +75,24 @@ export function useProjectBranchNames(
     for (const remote of data.remoteBranches) names.add(remote.replace(/^origin\//, ''));
     return [...names];
   }, [data]);
+}
+
+const NO_WORKTREE_BRANCHES: ReadonlySet<string> = new Set();
+
+/**
+ * The project's branches checked out in a linked worktree, so a branch picker
+ * can show them with a worktree icon. Fetched while `enabled`; empty until
+ * loaded or when the listing fails.
+ */
+export function useProjectWorktreeBranches(
+  projectId: string | null | undefined,
+  enabled = true,
+): ReadonlySet<string> {
+  const { data } = useDataQuery({
+    ...projectWorktreeBranchesQuery(projectId ?? ''),
+    enabled: enabled && !!projectId,
+  });
+  return projectId && data ? data : NO_WORKTREE_BRANCHES;
 }
 
 /**

@@ -38,10 +38,10 @@ export type ThreadEventType =
 
 /**
  * The prefix of the runner's durable agent events (`agent:tool_output`,
- * `agent:tool_call`, `agent:context_usage`, …). The server keeps them in the
- * same `thread_events` table, for replay and audit, but they are not timeline
- * events: the messages and tool calls already hold what they say, and no
- * browser reads them. A long thread had thousands of them, most of its events.
+ * `agent:tool_call`, `agent:context_usage`, …). They are not timeline events:
+ * the messages and tool calls already hold what they say. The server stores
+ * only the terminal ones (`agent:result`, `agent:error`) in `thread_events`
+ * (`storesAgentEvent`); a long thread used to have thousands of the others.
  */
 const RUNNER_AGENT_EVENT_PREFIX = 'agent:';
 

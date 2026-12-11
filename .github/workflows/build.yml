@@ -18,7 +18,8 @@ jobs:
             target: x86_64-unknown-linux-gnu
           - platform: macos-latest
             target: aarch64-apple-darwin
-          - platform: macos-13
+          # macos-13 is gone; the standalone release builds Intel macOS here too.
+          - platform: macos-15-intel
             target: x86_64-apple-darwin
 
     runs-on: ${{ matrix.platform }}
@@ -36,7 +37,8 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          # libfuse2: the AppImage tools (linuxdeploy) are AppImages themselves.
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libfuse2
 
       - name: Setup Bun
         uses: ./.github/actions/setup-bun
@@ -67,13 +69,16 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Run linuxdeploy and its plugins without mounting them (no FUSE on runners).
+          APPIMAGE_EXTRACT_AND_RUN: 1
         with:
-          tagName: ${{ github.ref_name }}
+          # A tag publishes to its draft release; a manual run only builds (artifacts below).
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: 'funny ${{ github.ref_name }}'
           releaseBody: 'Desktop release for funny'
           releaseDraft: true
           prerelease: false
-          args: --target ${{ matrix.target }}
+          args: --target ${{ matrix.target }} --verbose
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7

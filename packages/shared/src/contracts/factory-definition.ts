@@ -138,6 +138,34 @@ const stagesSchema = z
     }
   });
 
+const intakeEntrySchema = z
+  .object({
+    label: factoryLabelSchema,
+    flow: factoryFlowNameSchema,
+  })
+  .strict();
+
+export type FactoryIntakeEntry = z.infer<typeof intakeEntrySchema>;
+
+const intakeListSchema = z
+  .array(intakeEntrySchema)
+  .min(1)
+  .max(20)
+  .superRefine((entries, ctx) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < entries.length; i++) {
+      const normalized = entries[i].label.trim().toLowerCase();
+      if (seen.has(normalized)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [i, 'label'],
+          message: `Duplicate intake label "${entries[i].label}"`,
+        });
+      }
+      seen.add(normalized);
+    }
+  });
+
 const batchDefinitionSchema = z
   .object({
     size: z.number().int().min(1).max(10).optional(),
@@ -182,6 +210,7 @@ export const factoryDefinitionSchema = z
     lane_branch_prefix: factoryLaneBranchPrefixSchema.optional(),
     lane_finish_branch: factoryBaseBranchSchema.optional(),
     stages: stagesSchema.optional(),
+    intake: intakeListSchema.optional(),
   })
   .strict();
 

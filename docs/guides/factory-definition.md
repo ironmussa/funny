@@ -69,8 +69,30 @@ stages:
       allow:
         - github.com
         - registry.npmjs.org
+intake:
+  - label: ready-for-agent
+    flow: issue-to-merge
+  - label: docs
+    flow: issue-to-pr
 x-owner: platform
 ```
+
+## Declared intake labels (`intake`)
+
+Instead of a single label and flow, `.funny/factory.yaml` may declare an ordered `intake` list mapping labels to flows:
+
+- Entries are matched in file order: if an issue carries multiple matching labels, the first entry wins.
+- Duplicate labels fail validation.
+- Every referenced flow must be available and proof-ready before the factory can enable.
+
+## GitHub webhooks
+
+Public deployments receive GitHub App webhooks at `POST /api/webhooks/github` for the four events `issues`, `pull_request`, `check_suite`, and `issue_comment`:
+
+- Configure the secret via the GitHub App manifest flow (stored encrypted) or set `GITHUB_APP_WEBHOOK_SECRET` (environment wins; rotate by updating both GitHub and the environment variable).
+- Deliveries are authenticated with constant-time `X-Hub-Signature-256` verification over the raw body and deduplicated by `X-GitHub-Delivery` (7-day retention).
+- A webhook only wakes the repository's factories (coalesced per repository per second); all issue, PR, and check state is read fresh from GitHub.
+- Polling remains active as a fallback: repositories that delivered a webhook within the last 10 minutes poll every 5 minutes; all others poll every minute.
 
 ## Stage environment (`stages.<step>`)
 

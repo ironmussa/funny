@@ -534,6 +534,20 @@ export const factoryScores = sqliteTable(
 );
 
 /**
+ * GitHub webhook deliveries seen by `POST /api/webhooks/github`
+ * (openspec factory-definition-and-measurement, D6): unique `delivery_id`
+ * drops replays atomically; rows older than 7 days are pruned.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryWebhookDeliveries = sqliteTable('factory_webhook_deliveries', {
+  deliveryId: text('delivery_id').primaryKey(),
+  repository: text('repository'),
+  event: text('event').notNull(),
+  receivedAt: text('received_at').notNull(),
+});
+
+/**
  * Concurrency-group slots shared across server instances (D5): a lease per
  * holder (`<runId>/<nodeId>/<visit>`), renewed while the node runs and
  * expired when its server stops renewing it.

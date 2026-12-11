@@ -39,6 +39,14 @@ export const connectExistingGithubAppBody = z
 
 export type ConnectExistingGithubAppBody = z.output<typeof connectExistingGithubAppBody>;
 
+/** Webhook events the issue factory listens for on the GitHub App. */
+export const GITHUB_APP_WEBHOOK_EVENTS = [
+  'issues',
+  'pull_request',
+  'check_suite',
+  'issue_comment',
+] as const;
+
 export interface GithubAppStatus {
   configured: boolean;
   source: 'environment' | 'database' | 'none';
@@ -47,6 +55,8 @@ export interface GithubAppStatus {
   owner?: string | null;
   installUrl?: string | null;
   settingsUrl?: string | null;
+  /** Whether a webhook secret is configured (env `GITHUB_APP_WEBHOOK_SECRET` or stored). */
+  webhooksEnabled?: boolean;
   /**
    * Permissions funny asks for that the App does not have, as `name: level`
    * (e.g. `checks: write`, which the issue factory needs to publish its

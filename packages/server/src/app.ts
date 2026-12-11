@@ -252,6 +252,12 @@ export async function createServerApp(opts: ServerAppOptions): Promise<Hono<Serv
   app.use(CSP_REPORT_PATH, rateLimit({ windowMs: 60_000, max: 60 }));
   app.route(CSP_REPORT_PATH, cspReportRoutes());
 
+  // GitHub App webhooks (openspec factory-definition-and-measurement, D6):
+  // authenticated by X-Hub-Signature-256 over the raw body, mounted before auth.
+  const { githubWebhookRoutes } = await import('./routes/github-webhooks.js');
+  app.use('/api/webhooks/github', rateLimit({ windowMs: 60_000, max: 300 }));
+  app.route('/api/webhooks/github', githubWebhookRoutes());
+
   // Better Auth routes — use app.all to handle all HTTP methods (GET, POST, DELETE, etc.)
   app.all('/api/auth/*', (c) => authInstance.handler(c.req.raw));
 

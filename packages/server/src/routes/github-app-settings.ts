@@ -77,6 +77,7 @@ async function convertManifest(
       slug?: string;
       pem?: string;
       owner?: { login?: string };
+      webhook_secret?: string;
     } = await res.json();
     if (!body.id || !body.slug || !body.pem || !body.owner?.login) return null;
     return {
@@ -84,6 +85,7 @@ async function convertManifest(
       slug: body.slug,
       owner: body.owner.login,
       privateKey: body.pem,
+      webhookSecret: body.webhook_secret || undefined,
     };
   } catch (error) {
     log.error('GitHub App manifest conversion failed', {

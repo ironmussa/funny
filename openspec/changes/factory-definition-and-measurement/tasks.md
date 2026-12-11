@@ -62,13 +62,13 @@ Each group ships on its own, in this order. Work in a worktree and push from it.
 
 ## 6. Webhook intake and declared labels
 
-- [ ] 6.1 Add a webhook secret to the GitHub App: generated in the manifest flow with `hook_attributes` and the four events, stored encrypted, `GITHUB_APP_WEBHOOK_SECRET` winning; show "webhooks off" for an App without one; verify with the App settings tests
-- [ ] 6.2 Create the `intake` module: constant-time signature check over the raw body, `factory_webhook_deliveries` with a unique delivery id and weekly cleanup; add it to `MODULES`; verify with tests for a valid signature, a wrong one, a missing one and a repeated id
-- [ ] 6.3 Mount `POST /api/webhooks/github` before the session middleware with a per-address rate limit and an audit record for refusals; verify with route tests for 200, 401 and the no-secret case
-- [ ] 6.4 Mark the named repository's factories as due and run their tick at once, coalesced per repository per second, taking no other fact from the body; verify with watcher tests for a burst of twenty deliveries and for a body naming an unlabelled issue
-- [ ] 6.5 Poll every five minutes a repository that delivered in the last ten minutes and every minute otherwise; verify with a fake-clock test of both intervals
-- [ ] 6.6 Add `intake` entries (label and flow) to the definition schema and to admission: first matching entry in file order, duplicate labels invalid, each entry's flow validated before enabling; verify with admission tests for two labels, an issue with both, and an entry whose flow is not ready
-- [ ] 6.7 Document webhook setup (events, secret, rotation) in the GitHub App guide and intake entries in the definition guide; verify the documented manifest fields match the code in a test
+- [x] 6.1 Add a webhook secret to the GitHub App: generated in the manifest flow with `hook_attributes` and the four events, stored encrypted, `GITHUB_APP_WEBHOOK_SECRET` winning; show "webhooks off" for an App without one; verify with the App settings tests
+- [x] 6.2 Create the `intake` module: constant-time signature check over the raw body, `factory_webhook_deliveries` with a unique delivery id and weekly cleanup; add it to `MODULES`; verify with tests for a valid signature, a wrong one, a missing one and a repeated id
+- [x] 6.3 Mount `POST /api/webhooks/github` before the session middleware with a per-address rate limit and an audit record for refusals; verify with route tests for 200, 401 and the no-secret case
+- [x] 6.4 Mark the named repository's factories as due and run their tick at once, coalesced per repository per second, taking no other fact from the body; verify with watcher tests for a burst of twenty deliveries and for a body naming an unlabelled issue
+- [x] 6.5 Poll every five minutes a repository that delivered in the last ten minutes and every minute otherwise; verify with a fake-clock test of both intervals
+- [x] 6.6 Add `intake` entries (label and flow) to the definition schema and to admission: first matching entry in file order, duplicate labels invalid, each entry's flow validated before enabling; verify with admission tests for two labels, an issue with both, and an entry whose flow is not ready
+- [x] 6.7 Document webhook setup (events, secret, rotation) in the GitHub App guide and intake entries in the definition guide; verify the documented manifest fields match the code in a test
 
 ## 7. Benchmarks
 

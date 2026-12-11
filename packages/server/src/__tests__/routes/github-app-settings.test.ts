@@ -152,7 +152,7 @@ describe('GitHub App settings', () => {
     expect((await status(admin)).body).toEqual({ configured: false, source: 'none' });
   });
 
-  test('the manifest targets the organization, has the sandbox permissions, no webhook, and redirects back', async () => {
+  test('the manifest targets the organization, has the sandbox permissions, webhook hook_attributes, and redirects back', async () => {
     const { admin } = setup();
     const { body } = await start(admin);
     expect(body.action).toBe(
@@ -161,7 +161,16 @@ describe('GitHub App settings', () => {
     const manifest = JSON.parse(body.manifest);
     expect(manifest.redirect_url).toBe(`${ORIGIN}/api/settings/github-app/callback`);
     expect(manifest.setup_url).toBe(`${ORIGIN}/preferences/github-app?githubApp=installed`);
-    expect(manifest.hook_attributes).toBeUndefined();
+    expect(manifest.hook_attributes).toEqual({
+      url: `${ORIGIN}/api/webhooks/github`,
+      active: true,
+    });
+    expect(manifest.default_events).toEqual([
+      'issues',
+      'pull_request',
+      'check_suite',
+      'issue_comment',
+    ]);
     expect(manifest.public).toBe(false);
     expect(manifest.default_permissions.contents).toBe('write');
     expect(manifest.default_permissions.administration).toBeUndefined();

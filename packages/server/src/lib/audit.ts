@@ -58,6 +58,7 @@ type AuditAction =
   | 'factory.lane_sync_requested'
   | 'factory.lane_branches_changed'
   | 'factory.lane_finished'
+  | 'factory.webhook_refused'
   | 'infra.project_sandbox_cleared'
   | 'runner.remove'
   | 'runner.enroll_approved'

@@ -24,7 +24,11 @@ import { randomBytes } from 'node:crypto';
 
 import { failure, type ApiFailure, type GithubAppPort } from '@funny/api';
 import { signAppJwt } from '@funny/core/github-app';
-import type { GithubAppAccount, GithubAppStatus } from '@funny/shared/contracts/github-app';
+import {
+  GITHUB_APP_WEBHOOK_EVENTS,
+  type GithubAppAccount,
+  type GithubAppStatus,
+} from '@funny/shared/contracts/github-app';
 import { err, ok, type Result } from 'neverthrow';
 import { z } from 'zod';
 
@@ -275,6 +279,25 @@ async function listAccounts(
   }
 }
 
+function buildGithubAppManifest(origin: string) {
+  const host = new URL(origin).hostname;
+  const isLocalOrigin = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  return {
+    name: `funny-${host.split('.')[0]}`.slice(0, 34),
+    url: origin,
+    description:
+      "Short-lived, single-repository tokens for funny sandbox threads (git and gh), so the owner's personal access token never enters a sandbox; and the issue factory's regression proof check.",
+    hook_attributes: isLocalOrigin
+      ? undefined
+      : { url: `${origin}/api/webhooks/github`, active: true },
+    redirect_url: `${origin}/api/settings/github-app/callback`,
+    setup_url: `${origin}${RETURN_PAGE}?githubApp=installed`,
+    public: false,
+    default_permissions: APP_PERMISSIONS,
+    default_events: isLocalOrigin ? [] : [...GITHUB_APP_WEBHOOK_EVENTS],
+  };
+}
+
 export function createGithubAppPort(
   deps: GithubAppDeps,
   originHeader: string | undefined,
@@ -300,6 +323,7 @@ export function createGithubAppPort(
       owner: app.owner,
       installUrl: app.slug ? `https://github.com/apps/${app.slug}/installations/new` : null,
       settingsUrl: app.slug ? `https://github.com/settings/apps/${app.slug}` : null,
+      webhooksEnabled: Boolean(app.webhookSecret),
     };
     // Absent when GitHub could not be asked: the screen then says nothing.
     if (gaps) {
@@ -335,19 +359,7 @@ export function createGithubAppPort(
         target === 'org'
           ? `https://github.com/organizations/${org}/settings/apps/new?state=${state}`
           : `https://github.com/settings/apps/new?state=${state}`;
-      const manifest = {
-        name: `funny-${new URL(origin).hostname.split('.')[0]}`.slice(0, 34),
-        url: origin,
-        description:
-          "Short-lived, single-repository tokens for funny sandbox threads (git and gh), so the owner's personal access token never enters a sandbox; and the issue factory's regression proof check.",
-        // No `hook_attributes`: the App needs no webhook, and GitHub validates the
-        // hook URL even when inactive, refusing a localhost origin.
-        redirect_url: `${origin}/api/settings/github-app/callback`,
-        setup_url: `${origin}${RETURN_PAGE}?githubApp=installed`,
-        public: false,
-        default_permissions: APP_PERMISSIONS,
-        default_events: [],
-      };
+      const manifest = buildGithubAppManifest(origin);
       return ok({ action, manifest: JSON.stringify(manifest), state });
     },
 

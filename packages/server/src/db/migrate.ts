@@ -3211,6 +3211,26 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec factory-definition-and-measurement (D6): deduplicate GitHub
+    // webhook deliveries atomically by delivery_id and track recent deliveries
+    // per repository for adaptive polling.
+    name: '176_factory_webhook_deliveries',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_webhook_deliveries (
+          delivery_id TEXT PRIMARY KEY,
+          repository TEXT,
+          event TEXT NOT NULL,
+          received_at TEXT NOT NULL
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_webhook_deliveries_repo_received
+        ON factory_webhook_deliveries (repository, received_at)
+      `);
+    },
+  },
 ];
 
 /**

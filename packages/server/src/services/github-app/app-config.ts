@@ -24,6 +24,7 @@ import { decrypt, encrypt } from '../../lib/crypto.js';
 
 const APP_KEY = 'github_app';
 const PRIVATE_KEY_KEY = 'github_app_private_key';
+const WEBHOOK_SECRET_KEY = 'github_app_webhook_secret';
 
 export interface GithubAppConfig {
   appId: string;
@@ -33,6 +34,8 @@ export interface GithubAppConfig {
   slug: string | null;
   /** Account or organization that owns the App, when known. */
   owner: string | null;
+  /** Webhook signing secret, when configured (`GITHUB_APP_WEBHOOK_SECRET` wins). */
+  webhookSecret?: string | null;
   source: 'environment' | 'database';
 }
 
@@ -42,6 +45,7 @@ export interface StoredGithubApp {
   slug: string;
   owner: string;
   privateKey: string;
+  webhookSecret?: string;
 }
 
 /** Key/value storage for instance settings (the `instance_settings` table in production). */
@@ -85,20 +89,32 @@ function fromEnvironment(
     privateKey,
     slug: env.GITHUB_APP_SLUG?.trim() || null,
     owner: null,
+    webhookSecret: env.GITHUB_APP_WEBHOOK_SECRET?.trim() || null,
     source: 'environment',
   };
 }
 
-async function fromDatabase(store: SettingsStore): Promise<GithubAppConfig | null> {
-  const [rawApp, encryptedKey] = await Promise.all([
+async function fromDatabase(
+  env: Readonly<Record<string, string | undefined>>,
+  store: SettingsStore,
+): Promise<GithubAppConfig | null> {
+  const [rawApp, encryptedKey, encryptedWebhook] = await Promise.all([
     store.get(APP_KEY),
     store.get(PRIVATE_KEY_KEY),
+    store.get(WEBHOOK_SECRET_KEY),
   ]);
   if (!rawApp || !encryptedKey) return null;
   const app = parseStoredJson(storedAppSchema, rawApp, 'github app settings');
   const privateKey = decrypt(encryptedKey);
   if (!app.ok || !privateKey) return null;
-  return { ...app.value, privateKey, source: 'database' };
+  const envWebhook = env.GITHUB_APP_WEBHOOK_SECRET?.trim() || null;
+  const storedWebhook = encryptedWebhook ? decrypt(encryptedWebhook) : null;
+  return {
+    ...app.value,
+    privateKey,
+    webhookSecret: envWebhook ?? storedWebhook ?? null,
+    source: 'database',
+  };
 }
 
 /** The deployment's App: environment first, then the stored one; null when none is configured. */
@@ -111,7 +127,18 @@ export function loadGithubAppConfig(
     return ResultAsync.fromPromise(Promise.reject(environment), errorMessage);
   }
   if (environment) return ResultAsync.fromSafePromise(Promise.resolve(environment));
-  return ResultAsync.fromPromise(fromDatabase(store), errorMessage);
+  return ResultAsync.fromPromise(fromDatabase(env, store), errorMessage);
+}
+
+/** Load only the webhook signing secret (`GITHUB_APP_WEBHOOK_SECRET` wins over stored). */
+export async function loadGithubAppWebhookSecret(
+  env: Readonly<Record<string, string | undefined>>,
+  store: SettingsStore,
+): Promise<string | null> {
+  const envSecret = env.GITHUB_APP_WEBHOOK_SECRET?.trim();
+  if (envSecret) return envSecret;
+  const encrypted = await store.get(WEBHOOK_SECRET_KEY);
+  return encrypted ? decrypt(encrypted) : null;
 }
 
 /** Store the App the manifest flow created or the admin connected; the key is encrypted at rest. */
@@ -119,11 +146,15 @@ export function saveGithubApp(
   store: SettingsStore,
   app: StoredGithubApp,
 ): ResultAsync<void, string> {
+  const writes: Promise<void>[] = [
+    store.set(APP_KEY, JSON.stringify({ appId: app.appId, slug: app.slug, owner: app.owner })),
+    store.set(PRIVATE_KEY_KEY, encrypt(app.privateKey)),
+  ];
+  if (app.webhookSecret) {
+    writes.push(store.set(WEBHOOK_SECRET_KEY, encrypt(app.webhookSecret)));
+  }
   return ResultAsync.fromPromise(
-    Promise.all([
-      store.set(APP_KEY, JSON.stringify({ appId: app.appId, slug: app.slug, owner: app.owner })),
-      store.set(PRIVATE_KEY_KEY, encrypt(app.privateKey)),
-    ]).then(() => undefined),
+    Promise.all(writes).then(() => undefined),
     errorMessage,
   );
 }
@@ -131,7 +162,11 @@ export function saveGithubApp(
 /** Forget the stored App (the environment one, if any, is unaffected). */
 export function deleteGithubApp(store: SettingsStore): ResultAsync<void, string> {
   return ResultAsync.fromPromise(
-    Promise.all([store.delete(APP_KEY), store.delete(PRIVATE_KEY_KEY)]).then(() => undefined),
+    Promise.all([
+      store.delete(APP_KEY),
+      store.delete(PRIVATE_KEY_KEY),
+      store.delete(WEBHOOK_SECRET_KEY),
+    ]).then(() => undefined),
     errorMessage,
   );
 }

@@ -20,6 +20,7 @@ import type { FactoryMode, FactorySettings, SaveFactorySettingsInput } from '@/l
 import { toastError } from '@/lib/toast-error';
 
 import { ProjectFactoryBaseBranch } from './ProjectFactoryBaseBranch';
+import { ProjectFactoryDefinitionCard } from './ProjectFactoryDefinitionCard';
 import { ProjectFactoryFlowSetupCard } from './ProjectFactoryFlowSetupCard';
 import { ProjectFactoryIncident } from './ProjectFactoryIncident';
 import { ProjectFactoryLanes } from './ProjectFactoryLanes';
@@ -424,15 +425,26 @@ function FactoryOverviewRows({
   form,
   rowKey,
   save,
+  canSteer,
+  onDropped,
 }: {
   projectId: string;
   settings: NonNullable<FactorySettingsRow>;
   form: FactoryForm;
   rowKey: string;
   save: SaveFactory;
+  canSteer: boolean;
+  onDropped: () => void;
 }) {
   return (
     <>
+      <ProjectFactoryDefinitionCard
+        projectId={projectId}
+        definition={settings.definition}
+        settingSources={settings.settingSources}
+        canSteer={canSteer}
+        onDropped={onDropped}
+      />
       {/* Listed while paused too: a paused factory keeps its schedules and starts none. */}
       <ProjectFactoryTriggers projectId={projectId} />
       <ProjectFactoryLanes
@@ -527,6 +539,8 @@ function ProjectFactorySettingRows({ projectId }: { projectId: string }) {
           form={form}
           rowKey={rowKey}
           save={save}
+          canSteer={true}
+          onDropped={() => setRevision((r) => r + 1)}
         />
       )}
     </>

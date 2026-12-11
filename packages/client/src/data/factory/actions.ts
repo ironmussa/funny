@@ -5,6 +5,7 @@ import type {
   FactoryRetryResult,
   FactoryRunRoute,
 } from '@funny/shared/contracts/factory';
+import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type { DomainError } from '@funny/shared/errors';
 import type { ResultAsync } from 'neverthrow';
 
@@ -47,6 +48,20 @@ export function retryFactorySettings(
   layer: DataLayer = getDataLayer(),
 ): Promise<void> {
   return refetchFactorySettings(projectId, layer);
+}
+
+/** Drop a member's explicit override for one definable factory setting. */
+export function dropFactoryOverride(
+  projectId: string,
+  field: FactoryDefinableField,
+  layer: DataLayer = getDataLayer(),
+): ResultAsync<FactorySettings, DomainError> {
+  return factoryApi.dropOverride(projectId, field).map((saved) => {
+    writeFactorySettings(saved, layer);
+    refreshFactoryReadiness(projectId, layer);
+    refreshFactoryFlowValidation(projectId, layer);
+    return saved;
+  });
 }
 
 /**

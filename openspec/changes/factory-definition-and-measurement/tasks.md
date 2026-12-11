@@ -14,15 +14,15 @@ Each group ships on its own, in this order. Work in a worktree and push from it.
 
 ## 2. Factory definition file
 
-- [ ] 2.1 Add the `factory-definition` contract: a strict zod schema of the allowed keys, `x-` keys ignored, member-only keys refused; verify with schema tests for a valid file, an unknown key, an `x-` key and `enabled: true`
-- [ ] 2.2 Add `factory_settings.overridden_fields` with a migration that fills it from values differing from the column defaults (both dialects); verify with a migration test that a row with a non-default `max_concurrent` lists it and a default row lists nothing
-- [ ] 2.3 Create the `definition` module with the pure `resolveFactorySettings(row, definition)` returning each effective value and its source; verify with a table test of member, repository and default for every key
-- [ ] 2.4 Read `.funny/factory.yaml` with the flow at the same default-branch commit (the `flow` module's repository reads) and record the commit on the run; verify with a test that a file on a non-default branch is not read and that a run stores the commit
-- [ ] 2.5 Route every effective-settings read in `settings` and `engine` through `resolveFactorySettings`; verify with a test that `max_concurrent` from the file admits that many runs and that a member's value wins
-- [ ] 2.6 Block admission while the file is invalid (`blocked_reason` with the errors) and keep started runs on their recorded settings; verify with watcher tests for an unknown key and for a run in flight when the file breaks
-- [ ] 2.7 Record the member's field in `overridden_fields` on save, and add a "use the repository's value" action that removes it; verify with port tests for save, drop and the next admitted run
-- [ ] 2.8 Show the source of each value and the drop action in the factory settings screen, with the file's errors; add the entries to `settings-index.ts`; verify with a component test and `fitness:settings-index`
-- [ ] 2.9 Write `docs/guides/factory-definition.md` (keys, precedence, what the file may never hold) and update `CLAUDE.md` and the openwiki page; verify the guide's example file passes the schema test
+- [x] 2.1 Add the `factory-definition` contract: a strict zod schema of the allowed keys, `x-` keys ignored, member-only keys refused; verify with schema tests for a valid file, an unknown key, an `x-` key and `enabled: true`
+- [x] 2.2 Add `factory_settings.overridden_fields` with a migration that fills it from values differing from the column defaults (both dialects); verify with a migration test that a row with a non-default `max_concurrent` lists it and a default row lists nothing
+- [x] 2.3 Create the `definition` module with the pure `resolveFactorySettings(row, definition)` returning each effective value and its source; verify with a table test of member, repository and default for every key
+- [x] 2.4 Read `.funny/factory.yaml` with the flow at the same default-branch commit (the `flow` module's repository reads) and record the commit on the run; verify with a test that a file on a non-default branch is not read and that a run stores the commit
+- [x] 2.5 Route every effective-settings read in `settings` and `engine` through `resolveFactorySettings`; verify with a test that `max_concurrent` from the file admits that many runs and that a member's value wins
+- [x] 2.6 Block admission while the file is invalid (`blocked_reason` with the errors) and keep started runs on their recorded settings; verify with watcher tests for an unknown key and for a run in flight when the file breaks
+- [x] 2.7 Record the member's field in `overridden_fields` on save, and add a "use the repository's value" action that removes it; verify with port tests for save, drop and the next admitted run
+- [x] 2.8 Show the source of each value and the drop action in the factory settings screen, with the file's errors; add the entries to `settings-index.ts`; verify with a component test and `fitness:settings-index`
+- [x] 2.9 Write `docs/guides/factory-definition.md` (keys, precedence, what the file may never hold) and update `CLAUDE.md` and the openwiki page; verify the guide's example file passes the schema test
 
 ## 3. Stage environment
 

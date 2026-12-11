@@ -17,9 +17,11 @@ import {
   migrateThreadSessions,
   sql,
 } from '@funny/shared/db/migrate';
+import { eq } from 'drizzle-orm';
 
 import { log } from '../lib/logger.js';
 import { db, dbDialect } from './index.js';
+import { factorySettings } from './schema.js';
 
 // Lazily create context — db may not be ready at import time
 let migrationContext: ReturnType<typeof createMigrationContext> | null = null;
@@ -3142,6 +3144,18 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_runs', 'flow_build_version', 'TEXT');
     },
   },
+  {
+    // Openspec factory-definition-and-measurement (D2): track which definable
+    // settings a member explicitly overrode so `.funny/factory.yaml` supplies
+    // defaults without changing any existing factory's behavior, and record the
+    // definition file's commit on each run.
+    name: '173_factory_definition_overrides',
+    async up() {
+      await ctx().addColumn('factory_settings', 'overridden_fields', 'TEXT');
+      await ctx().addColumn('factory_runs', 'definition_commit', 'TEXT');
+      await backfillFactoryOverriddenFields();
+    },
+  },
 ];
 
 /**
@@ -3337,6 +3351,56 @@ export async function backfillResourceGrants<ExecResult>(
     WHERE organization_id IS NULL
       AND EXISTS (SELECT 1 FROM team_projects WHERE team_projects.project_id = projects.id)
   `);
+}
+
+type SettingsRow = typeof factorySettings.$inferSelect;
+
+const OVERRIDE_CHECKS: ReadonlyArray<readonly [string, (row: SettingsRow) => boolean]> = [
+  ['label', (r) => r.label !== 'ready-for-agent'],
+  ['flowName', (r) => r.flowName !== 'issue-to-merge'],
+  ['maxConcurrent', (r) => r.maxConcurrent !== 2],
+  ['autoMerge', (r) => r.autoMerge !== 'low_risk'],
+  ['sensitivePaths', (r) => Boolean(r.sensitivePaths && r.sensitivePaths !== '[]')],
+  ['sizeGateEnabled', (r) => r.sizeGateEnabled === 1],
+  ['maxLowRiskLines', (r) => r.maxLowRiskLines !== null && r.maxLowRiskLines !== 400],
+  ['sizeIgnoredPaths', (r) => Boolean(r.sizeIgnoredPaths && r.sizeIgnoredPaths !== '[]')],
+  [
+    'approvalAdjustMaxLines',
+    (r) => r.approvalAdjustMaxLines !== null && r.approvalAdjustMaxLines !== 0,
+  ],
+  ['stageLimits', (r) => Boolean(r.stageLimits && r.stageLimits !== '{}')],
+  ['stepOverrides', (r) => Boolean(r.stepOverrides && r.stepOverrides !== '{}')],
+  ['stageAgents', (r) => Boolean(r.stageAgents && r.stageAgents !== '{}')],
+  [
+    'batch',
+    (r) =>
+      (r.batchSize !== null && r.batchSize !== 5) ||
+      (r.batchWaitMs !== null && r.batchWaitMs !== 60_000),
+  ],
+  ['dependencies', (r) => r.dependencies !== null && r.dependencies !== 'stack'],
+  ['tooBig', (r) => r.tooBig !== null && r.tooBig !== 'ask'],
+  ['commitSpecPath', (r) => Boolean(r.commitSpecPath)],
+  ['holdPathsAwaitingApproval', (r) => r.holdPathsAwaitingApproval === 1],
+  ['baseBranch', (r) => Boolean(r.baseBranch)],
+  ['laneLabelPrefix', (r) => r.laneLabelPrefix !== null && r.laneLabelPrefix !== 'lane:'],
+  ['laneBranchPrefix', (r) => r.laneBranchPrefix !== null && r.laneBranchPrefix !== 'lane/'],
+  ['laneFinishBranch', (r) => Boolean(r.laneFinishBranch)],
+];
+
+function overriddenFieldsOfRow(row: SettingsRow): string[] {
+  return OVERRIDE_CHECKS.flatMap(([field, check]) => (check(row) ? [field] : []));
+}
+
+async function backfillFactoryOverriddenFields(): Promise<void> {
+  const rows = await db.select().from(factorySettings);
+  for (const row of rows) {
+    if (row.overriddenFields !== null) continue;
+    const overridden = overriddenFieldsOfRow(row);
+    await db
+      .update(factorySettings)
+      .set({ overriddenFields: JSON.stringify(overridden) })
+      .where(eq(factorySettings.id, row.id));
+  }
 }
 
 export async function autoMigrate() {

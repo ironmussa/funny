@@ -1093,6 +1093,23 @@ is not proof-ready, the factory settings offer **Generate configuration** (`fact
    a pull request from the setup branch (`pr_open`); the factory stays off until the file lands on
    the default branch.
 
+## Factory definition file (`.funny/factory.yaml`)
+
+An optional `.funny/factory.yaml` on the default branch supplies team-wide defaults for definable
+factory settings (openspec `factory-definition-and-measurement`, D2; guide in
+`docs/guides/factory-definition.md`). The pure `definition` module (`services/factory/definition/`)
+parses and validates the file against a strict schema (ignoring `x-` keys and refusing member-only
+switches: `enabled`, `mode`, pull request comments) and resolves effective values with
+`resolveFactorySettings`: **member override** (`factory_settings.overridden_fields`) >
+**repository default** > **built-in default**.
+
+- The watcher loads `.funny/factory.yaml` from the default branch on each enabled tick before
+  admission, records `definition_commit` on admitted runs, and blocks new admissions (while letting
+  in-flight runs finish) if the file is invalid.
+- `factory.dropOverride` (`projectProcedure('steer')`) removes one field from `overridden_fields`
+  so the repository's default applies from the next admitted run. The factory settings screen
+  (`ProjectFactoryDefinitionCard.tsx`) shows each field's source and any validation errors.
+
 ## Outcome breakdown
 
 The `outcomes` module (`services/factory/outcomes/`, openspec `factory-definition-and-measurement`, D1)

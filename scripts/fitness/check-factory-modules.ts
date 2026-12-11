@@ -50,6 +50,7 @@ export interface ModuleTable {
 /** The factory's modules and what each may import. Leaves first. */
 export const MODULES: ModuleTable = {
   'test-guard': { imports: [], db: false, services: [] },
+  definition: { imports: [], db: false, services: [] },
   github: {
     imports: [],
     db: false,
@@ -62,7 +63,7 @@ export const MODULES: ModuleTable = {
     db: false,
     services: ['runner-access', 'runner-thread-launcher'],
   },
-  flow: { imports: ['github'], db: false, services: [] },
+  flow: { imports: ['github', 'definition'], db: false, services: [] },
   'flow-setup': {
     imports: ['flow', 'runner-jobs'],
     db: true,
@@ -78,7 +79,7 @@ export const MODULES: ModuleTable = {
   proof: { imports: ['github', 'runner-jobs'], db: false, services: [] },
   lanes: { imports: ['github', 'runner-jobs'], db: true, services: ['activities'] },
   settings: {
-    imports: ['github', 'runs', 'lanes', 'flow'],
+    imports: ['github', 'runs', 'lanes', 'flow', 'definition'],
     db: true,
     services: ['activities', 'project-access', 'schedules'],
   },

@@ -31,7 +31,9 @@ import {
   BUILT_IN_FACTORY_FLOWS,
   listFactoryFlows,
   flowReadsOf,
+  loadFactoryDefinition,
   loadFactoryFlow,
+  type LoadedFactoryDefinition,
   readFactoryFlowDefinition,
 } from '../flow/index.js';
 import type { FactoryGithubPort, FactoryRepoReader } from '../github/index.js';
@@ -333,27 +335,20 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
     flowName: string,
     inputs: Record<string, string>,
   ): Promise<FactoryQueueError | null> {
-    const reserved = Object.keys(inputs).find(
-      (name) =>
-        FACTORY_FLOW_INPUTS.has(name) || validateSecretName(name.toUpperCase()) === 'reserved',
-    );
-    if (reserved) {
-      return {
-        kind: 'invalid',
-        message: `The input "${reserved}" cannot be set: the factory supplies it, or its name is reserved for a credential.`,
-      };
-    }
+    const reserved = reservedInputError(inputs);
+    if (reserved) return reserved;
     const flow = await loadForFactory(factoryId, flowName);
     if (flow.isErr()) return flowRefusal(flow.error);
     const supplied = Object.entries(inputs).flatMap(([name, value]) =>
       value.trim() === '' ? [] : [name],
     );
     const problems = validateFlowForIssuelessRun(flow.value.workflow, supplied);
-    if (problems.length === 0) return null;
-    return {
-      kind: 'invalid-flow',
-      message: formatFactoryFlowProblems(`The flow "${flowName}"`, problems),
-    };
+    return problems.length === 0
+      ? null
+      : {
+          kind: 'invalid-flow',
+          message: formatFactoryFlowProblems(`The flow "${flowName}"`, problems),
+        };
   }
 
   return {
@@ -362,7 +357,40 @@ export function createFactoryQueueFlows(ctx: FactoryQueueFlowsContext) {
     flowDefinition,
     readiness,
     validateFlow,
+    readDefinition: (fId: string | null, pId: string, uId: string) =>
+      loadDefinitionVia(readerForValidation(fId, pId, { userId: uId })),
     issuelessFlow,
     issuelessRefusal,
   };
+}
+
+function reservedInputError(inputs: Record<string, string>): FactoryQueueError | null {
+  const reserved = Object.keys(inputs).find(
+    (name) =>
+      FACTORY_FLOW_INPUTS.has(name) || validateSecretName(name.toUpperCase()) === 'reserved',
+  );
+  if (!reserved) return null;
+  return {
+    kind: 'invalid',
+    message: `The input "${reserved}" cannot be set: the factory supplies it, or its name is reserved for a credential.`,
+  };
+}
+
+async function loadDefinitionVia(
+  pending: Promise<
+    Result<
+      {
+        port: Pick<FactoryGithubPort, 'readDefaultBranchFile' | 'defaultBranchHead' | 'readFileAt'>;
+        reader: FactoryRepoReader;
+      } | null,
+      unknown
+    >
+  >,
+): Promise<LoadedFactoryDefinition | null> {
+  const resolved = await pending;
+  if (resolved.isErr() || !resolved.value) return null;
+  const loaded = await loadFactoryDefinition(
+    flowReadsOf(resolved.value.port, resolved.value.reader),
+  );
+  return loaded.isOk() ? loaded.value : null;
 }

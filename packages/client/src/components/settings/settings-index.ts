@@ -519,6 +519,14 @@ const ENTRIES = [
 
   // ── Project › Factory ─────────────────────────────────────────────────
   {
+    id: 'factory.definition',
+    scope: 'project',
+    page: 'factory',
+    kind: 'row',
+    title: 'factory.definition.sourcesTitle',
+    keywords: ['factory.yaml', 'definition', 'override', 'repository', 'defaults'],
+  },
+  {
     id: 'factory.mode',
     scope: 'project',
     page: 'factory',

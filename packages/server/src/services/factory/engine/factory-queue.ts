@@ -302,6 +302,7 @@ export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
     flowDefinition,
     readiness,
     validateFlow,
+    readDefinition,
     issuelessFlow,
     issuelessRefusal,
   } = createFactoryQueueFlows({ runs, batches, github, target, loadFactory });
@@ -538,12 +539,9 @@ export function createFactoryQueue(deps: FactoryQueueDeps = {}) {
     proposeQueueCi: (userId: string, factoryId: string) =>
       new ResultAsync(proposeQueueCi(userId, factoryId)),
 
-    validateFlow: (
-      factoryId: string | null,
-      projectId: string,
-      flowName: string,
-      options?: { userId?: string; requireRepo?: boolean },
-    ) => new ResultAsync(validateFlow(factoryId, projectId, flowName, options)),
+    validateFlow: (...args: Parameters<typeof validateFlow>) =>
+      new ResultAsync(validateFlow(...args)),
+    readDefinition,
 
     /** Remove every waiting issue from the queue; runs in progress go on. */
     clearQueue(factoryId: string): ResultAsync<FactoryQueueClearResult, FactoryQueueError> {

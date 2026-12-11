@@ -91,11 +91,11 @@ import {
   stopFactoryThreads,
 } from './factory-thread-requests.js';
 import { admitWork } from './factory-watcher-admission.js';
+import { resolveMode, resolveTickDefinition } from './factory-watcher-definition.js';
 import { reconcileParked } from './factory-watcher-parked.js';
 import {
   cleanupMergedFor,
   closeSupersededFor,
-  defaultResolveRuntime,
   launchFor,
   reportBlocked,
   type CreatePoll,
@@ -401,10 +401,10 @@ async function fire(w: FactoryWatcherContext, id: string): Promise<void> {
       reader: { repo: target.repo, ownerId: factory.userId, projectId: factory.projectId },
     },
   );
-  // A paused factory finishes its runs but admits nothing new; its queue waits,
-  // and its schedules start nothing.
   if (!factory.enabled) return;
-  await runEnabledSteps(w, factory, target.repo, target.mode, ownIncident, incidents);
+  const effective = await resolveTickDefinition(w, factory, target.repo);
+  if (effective)
+    await runEnabledSteps(w, effective, target.repo, target.mode, ownIncident, incidents);
 }
 
 /**
@@ -957,26 +957,6 @@ async function resumeRuns(
     // the tick must stay free (`isActive` keeps a second start out).
     void w.flows.start({ factory, repo, mode, issue: issue.value, run });
   }
-}
-
-/**
- * The thread mode for the enabler's runtime, or `null` for a sandbox runtime
- * when this server cannot launch sandbox threads (`launchSandbox` not wired):
- * the spec forbids falling back to a different runtime.
- *
- * A `local` runtime runs factory threads in a worktree, never in the
- * enabler's own checkout: an unattended agent there stashes their
- * uncommitted work, switches its branch under them, and restarts a dev
- * runner watching those files.
- */
-async function resolveMode(
-  w: FactoryWatcherContext,
-  userId: string,
-  projectId: string,
-): Promise<LaunchMode | null> {
-  const runtime = await (w.deps.resolveRuntime ?? defaultResolveRuntime)(userId, projectId);
-  if (runtime === 'local') return 'worktree';
-  return runtime === 'sandbox' && !w.deps.launchSandbox ? null : runtime;
 }
 
 /** The engine of the watcher running in this process: it holds nothing of its own. */

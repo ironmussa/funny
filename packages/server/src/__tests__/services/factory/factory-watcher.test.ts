@@ -2632,7 +2632,10 @@ describe('factory flow', () => {
     await eventually(factoryId, (r) => r.state === 'waiting_human');
     expect(launcher.calls[0]!.body.prompt).toBe('CUSTOM 7');
     // Read for the admission check and for the run: only ever the default branch's copy.
-    expect([...new Set(github.fileReads)]).toEqual(['.funny/workflows/issue-to-merge.yaml']);
+    expect([...new Set(github.fileReads)]).toEqual([
+      '.funny/factory.yaml',
+      '.funny/workflows/issue-to-merge.yaml',
+    ]);
   });
 
   test('a flow with a parse warning is logged and still runs', async () => {

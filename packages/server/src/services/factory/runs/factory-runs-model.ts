@@ -392,6 +392,8 @@ export interface FactoryRunView {
   flowCommit: string | null;
   /** The server build version a built-in flow ran with; null for a repository flow or older runs. */
   flowBuildVersion: string | null;
+  /** The default-branch commit `.funny/factory.yaml` was read at; null when none was used. */
+  definitionCommit: string | null;
   /** The node its `merge` regenerates the change with (D9): such a run is merged alone. */
   regenerateNode: string | null;
   /** The run this one is stacked on (D10), or null. */
@@ -484,6 +486,7 @@ const queueAndFlowOf = (row: Row) => ({
   flowSource: flowSourceOf(row.flowSource ?? null),
   flowCommit: row.flowCommit ?? null,
   flowBuildVersion: row.flowBuildVersion ?? null,
+  definitionCommit: row.definitionCommit ?? null,
   regenerateNode: row.regenerateNode ?? null,
   stackedOn: parseStackedOn(row.stackedOn ?? null),
   mergeApproval: parseMergeApproval(row.mergeApproval ?? null),
@@ -692,6 +695,7 @@ export interface UpdateRunInput {
   flowSource?: FactoryFlowSource;
   flowCommit?: string | null;
   flowBuildVersion?: string | null;
+  definitionCommit?: string | null;
   /** Every step's options so far (the run appends and writes the whole list). */
   stepOptions?: FactoryStepOptionsRecord[];
   /** Every role thread so far (the run appends and writes the whole list). */
@@ -718,6 +722,7 @@ const PLAIN_FIELDS = [
   'flowSource',
   'flowCommit',
   'flowBuildVersion',
+  'definitionCommit',
   'regenerateNode',
   'integrationPendingAt',
   'mergeSha',
@@ -779,6 +784,7 @@ export function newRunRow(
     flowSource: null,
     flowCommit: null,
     flowBuildVersion: null,
+    definitionCommit: null,
     stepOptions: null,
     regenerateNode: null,
     integrationPendingAt: null,

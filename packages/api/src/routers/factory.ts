@@ -19,6 +19,7 @@ import {
   saveFactoryTriggerInput,
   submitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
+import { dropFactoryOverrideInput } from '@funny/shared/contracts/factory-definition';
 import { setFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
 import { factoryOutcomesInputSchema } from '@funny/shared/contracts/factory-outcomes';
 
@@ -44,6 +45,11 @@ export const factoryRouter = router({
     .input(saveFactorySettingsInput)
     .mutation(async ({ ctx, input: { projectId, ...data } }) =>
       unwrap(await ctx.ports.factory.save(ctx.userId, projectId, data)),
+    ),
+  dropOverride: projectProcedure('steer', SAVE_FORBIDDEN)
+    .input(dropFactoryOverrideInput)
+    .mutation(async ({ ctx, input }) =>
+      unwrap(await ctx.ports.factory.dropOverride(ctx.userId, input.projectId, input.field)),
     ),
   runs: projectProcedure('view')
     .input(factoryProjectInput)

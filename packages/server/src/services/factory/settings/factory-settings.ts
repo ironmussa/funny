@@ -37,6 +37,7 @@ import {
  * on the project (`steer`) runs their own factory; a viewer may only read
  * theirs. Runs are stored separately (`factory-runs`).
  */
+import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import { errorMessage } from '@funny/shared/errors';
 import { parseStoredJson } from '@funny/shared/json-validation';
 import { KNOWN_PROVIDER_IDS, providerModelProblem } from '@funny/shared/models';
@@ -48,6 +49,7 @@ import { db } from '../../../db/index.js';
 import { factoryLanes, factoryRuns, factorySettings } from '../../../db/schema.js';
 import { serverActivities, type ServerActivities } from '../../activities/server-activities.js';
 import { requireProjectAccess } from '../../project-access.js';
+import { parseOverriddenFields } from '../definition/index.js';
 import {
   LANE_SYNC_TRANSITIONS,
   syncActivityInput,
@@ -55,6 +57,7 @@ import {
   type FactoryLaneView,
 } from '../lanes/index.js';
 import { TERMINAL_STATES, awaitsPullRequest } from '../runs/index.js';
+import { clearMemberOverride, mergeOverriddenFields } from './factory-definition-overrides.js';
 import { parseStageAgents, stageAgentsProblem } from './factory-stage-agent-rules.js';
 
 /** A factory's settings as the server reads them: the contract, without the incident it looks up apart. */
@@ -93,7 +96,13 @@ export interface FactorySettingsDeps {
 /** The settings a member configures (the contract's), without the toggle and the bookkeeping. */
 type FactoryConfig = Omit<
   FactorySettingsView,
-  'projectId' | 'enabled' | 'blockedReason' | 'updatedAt' | 'prCommentsSince'
+  | 'projectId'
+  | 'enabled'
+  | 'blockedReason'
+  | 'updatedAt'
+  | 'prCommentsSince'
+  | 'settingSources'
+  | 'definition'
 >;
 
 /** A save: the toggle, and any configured field it changes (an omitted one keeps its value). */
@@ -410,6 +419,7 @@ function buildRow(
   projectId: string,
   input: SaveFactorySettingsInput,
   existing: FactorySettingsView | null,
+  existingOverriddenRaw: string | null | undefined,
 ): Row {
   const now = new Date().toISOString();
   const config = mergeConfig(input, existing ?? DEFAULTS);
@@ -442,6 +452,7 @@ function buildRow(
     laneBranchPrefix: config.laneBranchPrefix,
     laneFinishBranch: config.laneFinishBranch || null,
     ...prCommentColumns(config, existing?.prCommentsSince ?? null, now),
+    overriddenFields: mergeOverriddenFields(existingOverriddenRaw, input),
     // A save is a new configuration: the watcher re-reports what still blocks it.
     blockedReason: null,
     createdAt: now,
@@ -461,6 +472,10 @@ export interface WatchedFactory extends FactoryConfig {
   enabled: boolean;
   projectId: string;
   userId: string;
+  /** Definable fields explicitly overridden by the member (openspec factory-definition-and-measurement, D2). */
+  overriddenFields?: ReadonlySet<FactoryDefinableField>;
+  /** Default-branch commit `.funny/factory.yaml` was read at for this tick, or null. */
+  definitionCommit?: string | null;
 }
 
 const toEnabled = (row: Row): WatchedFactory => ({
@@ -470,6 +485,8 @@ const toEnabled = (row: Row): WatchedFactory => ({
   userId: row.userId,
   ...configOf(row),
   prCommentsSince: row.prCommentsSince ?? null,
+  overriddenFields: parseOverriddenFields(row.overriddenFields),
+  definitionCommit: null,
 });
 
 /**
@@ -578,6 +595,7 @@ function changedColumns(row: Row, input: SaveFactorySettingsInput): Partial<Row>
   return {
     enabled: row.enabled,
     blockedReason: row.blockedReason,
+    overriddenFields: row.overriddenFields,
     updatedAt: row.updatedAt,
     // SAFETY: every entry of `carried` pairs a column (keyof Row) with row[column], the value
     // the same row holds under that key.
@@ -711,14 +729,42 @@ export function createFactorySettingsService(deps: FactorySettingsDeps = {}) {
       return requireProjectAccess(userId, projectId, 'steer', accessErrors)
         .andThen(() => findRow(userId, projectId))
         .andThen((existingRow) =>
-          enableGate(userId, projectId, input, existingRow).map(() =>
-            existingRow ? toView(existingRow) : null,
-          ),
+          enableGate(userId, projectId, input, existingRow).map(() => existingRow),
         )
-        .andThen((existing) => lanesFix(userId, projectId, input, existing).map(() => existing))
-        .andThen((existing) =>
-          upsert(buildRow(newId(), userId, projectId, input, existing), input),
+        .andThen((existingRow) => {
+          const existing = existingRow ? toView(existingRow) : null;
+          return lanesFix(userId, projectId, input, existing).map(() => ({
+            existing,
+            existingOverriddenRaw: existingRow?.overriddenFields ?? null,
+          }));
+        })
+        .andThen(({ existing, existingOverriddenRaw }) =>
+          upsert(
+            buildRow(newId(), userId, projectId, input, existing, existingOverriddenRaw),
+            input,
+          ),
         );
+    },
+
+    /** Read the member's stored overridden field set for a project's factory. */
+    overriddenFields(
+      userId: string,
+      projectId: string,
+    ): ResultAsync<ReadonlySet<FactoryDefinableField>, FactorySettingsError> {
+      return requireProjectAccess(userId, projectId, 'view', accessErrors).andThen(() =>
+        findRow(userId, projectId).map((row) => parseOverriddenFields(row?.overriddenFields)),
+      );
+    },
+
+    dropOverride(
+      userId: string,
+      projectId: string,
+      field: FactoryDefinableField,
+    ): ResultAsync<FactorySettingsView, FactorySettingsError> {
+      return requireProjectAccess(userId, projectId, 'steer', accessErrors)
+        .andThen(() => findRow(userId, projectId))
+        .andThen((row) => clearMemberOverride(row, field, storage))
+        .map(toView);
     },
 
     /** The lanes of the caller's factory for a project, oldest first (openspec factory-lanes). */
@@ -891,34 +937,12 @@ export const openRunsOfLane = (
   );
 
 /** How many of the lane's runs have not ended, and how many merged into it. */
-export interface LaneRunCounts {
-  open: number;
-  merged: number;
-  /** When the latest of the lane's runs merged into it (ISO), or null. */
-  lastMergedAt: string | null;
-}
-
-const TERMINAL = new Set<string>(TERMINAL_STATES);
-
-/** The lane's runs counted by where they stand, in one read. */
-export const laneRunCounts = (
-  lane: FactoryLaneView,
-): ResultAsync<LaneRunCounts, FactorySettingsError> =>
-  ResultAsync.fromPromise(
-    db
-      .select({ state: factoryRuns.state, completedAt: factoryRuns.completedAt })
-      .from(factoryRuns)
-      .where(and(eq(factoryRuns.factoryId, lane.factoryId), eq(factoryRuns.lane, lane.name))),
-    storage,
-  ).map((rows) => {
-    const merged = rows.filter((row) => row.state === 'merged');
-    const times = merged.flatMap((row) => (row.completedAt ? [row.completedAt] : []));
-    return {
-      open: rows.filter((row) => !TERMINAL.has(row.state)).length,
-      merged: merged.length,
-      lastMergedAt: times.length > 0 ? times.reduce((a, b) => (a > b ? a : b)) : null,
-    };
-  });
+export {
+  factoryBaseBranchOf,
+  factoryLaneFinishBranchOf,
+  laneRunCounts,
+  type LaneRunCounts,
+} from './factory-settings-queries.js';
 
 /** The settings every lane of a factory was made with: fixed while it has lanes. */
 const LANE_FIXED_FIELDS = ['baseBranch', 'laneLabelPrefix', 'laneBranchPrefix'] as const;
@@ -955,35 +979,4 @@ function lanesFix(
             .join(', ')}): finish or remove them first`,
         }),
   );
-}
-
-/**
- * The branch a factory merges into, as its enabler configured it, or null for
- * the repository's default branch (or no factory). Server-internal: the
- * factory's GitHub side reads it for the enabler it acts as.
- */
-export async function factoryBaseBranchOf(
-  userId: string,
-  projectId: string,
-): Promise<string | null> {
-  const [row] = await db
-    .select({ baseBranch: factorySettings.baseBranch })
-    .from(factorySettings)
-    .where(byOwner(userId, projectId));
-  return row?.baseBranch || null;
-}
-
-/**
- * The branch "Finish lane" merges a lane into ("Finish into"), or null for the
- * factory's "merge into" branch. Server-internal, read for the factory's owner.
- */
-export async function factoryLaneFinishBranchOf(
-  userId: string,
-  projectId: string,
-): Promise<string | null> {
-  const [row] = await db
-    .select({ laneFinishBranch: factorySettings.laneFinishBranch })
-    .from(factorySettings)
-    .where(byOwner(userId, projectId));
-  return row?.laneFinishBranch || null;
 }

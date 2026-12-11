@@ -87,6 +87,7 @@ import type {
   FactoryTrigger,
   SaveFactorySettingsInput,
 } from '@funny/shared/contracts/factory';
+import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type {
   FactoryLaneBranchesResult,
   SetFactoryLaneBranchesInput,
@@ -521,6 +522,12 @@ export interface FactoryPort {
     userId: string,
     projectId: string,
     data: Omit<SaveFactorySettingsInput, 'projectId'>,
+  ): PortResult<FactorySettings>;
+  /** Drops a member's explicit override for one definable setting so `.funny/factory.yaml` or default applies. */
+  dropOverride(
+    userId: string,
+    projectId: string,
+    field: FactoryDefinableField,
   ): PortResult<FactorySettings>;
   /** Newest first; empty when there is no factory. */
   runs(userId: string, projectId: string): PortResult<FactoryRun[]>;

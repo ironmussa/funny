@@ -73,6 +73,8 @@ export const factorySettings = sqliteTable(
     prCommentsSince: text('pr_comments_since'),
     /** JSON array of bot logins whose pull request comments count; null: none. */
     prCommentBots: text('pr_comment_bots'),
+    /** JSON array of definable field names explicitly overridden by the member (openspec factory-definition-and-measurement, D2). */
+    overriddenFields: text('overridden_fields'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },
@@ -138,6 +140,8 @@ export const factoryRuns = sqliteTable('factory_runs', {
   flowCommit: text('flow_commit'),
   /** The server build version a built-in flow ran with; null for a repository flow or older runs. */
   flowBuildVersion: text('flow_build_version'),
+  /** The default-branch commit `.funny/factory.yaml` was read at; null when none was used. */
+  definitionCommit: text('definition_commit'),
   /** JSON array of the options each agent step ran with (`FactoryStepOptionsRecord[]`). */
   stepOptions: text('step_options'),
   /** The node its `merge` regenerates the change with (`merge.regenerate`), or null: merged alone. */

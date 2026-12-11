@@ -8,6 +8,7 @@ import type {
   SaveFactoryTriggerInput,
   SubmitFactoryIssuesInput,
 } from '@funny/shared/contracts/factory';
+import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
 import type { SetFactoryLaneBranchesInput } from '@funny/shared/contracts/factory-lane-branches';
 import type { FactoryOutcomesWindow } from '@funny/shared/contracts/factory-outcomes';
 
@@ -48,6 +49,8 @@ const procedures = trpc.factory;
 export const factoryApi = {
   getSettings: (projectId: string) => trpcCall(() => procedures.settings.query({ projectId })),
   saveSettings: (data: SaveFactorySettingsInput) => trpcCall(() => procedures.save.mutate(data)),
+  dropOverride: (projectId: string, field: FactoryDefinableField) =>
+    trpcCall(() => procedures.dropOverride.mutate({ projectId, field })),
   listRuns: (projectId: string) => trpcCall(() => procedures.runs.query({ projectId })),
   getOutcomes: (projectId: string, windowDays: FactoryOutcomesWindow) =>
     trpcCall(() => procedures.outcomes.query({ projectId, windowDays })),

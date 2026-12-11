@@ -4,6 +4,8 @@
  */
 
 import { failure, type ApiFailure, type FactoryPort } from '@funny/api';
+import type { FactoryDefinableField } from '@funny/shared/contracts/factory-definition';
+import type { FactoryOutcomesWindow } from '@funny/shared/contracts/factory-outcomes';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { audit } from '../../lib/audit.js';
@@ -339,6 +341,7 @@ export function runPortMethods(
   | 'settings'
   | 'closeIncident'
   | 'save'
+  | 'dropOverride'
   | 'stopRun'
   | 'retryRun'
   | 'splitRun'
@@ -427,6 +430,10 @@ export function runPortMethods(
       return saved.asyncMap((view) => withStageAgentViews({ ...view, incident: paused }));
     },
 
+    async dropOverride(userId, projectId, field) {
+      return dropOverrideOf(settings, settingsWithIncident, userId, projectId, field);
+    },
+
     async stopRun(userId, projectId, runId) {
       return controlled('stop', userId, projectId, runId);
     },
@@ -512,12 +519,7 @@ export function runPortMethods(
     },
 
     async outcomes(userId, projectId, windowDays) {
-      const factoryId = await settings.factoryId(userId, projectId).mapErr(settingsFailure);
-      if (factoryId.isErr()) return errAsync(factoryId.error);
-      if (!factoryId.value) {
-        return okAsync({ windowDays, totalRuns: 0, groups: [] });
-      }
-      return readFactoryOutcomes(factoryId.value, windowDays).mapErr(storageFailure);
+      return outcomesOf(settings, userId, projectId, windowDays);
     },
 
     async approvalRequests(userId, projectId) {
@@ -601,4 +603,36 @@ export function runPortMethods(
         );
     },
   };
+}
+
+async function dropOverrideOf(
+  settings: FactoryPortDeps['settings'],
+  settingsWithIncident: FactoryScope['settingsWithIncident'],
+  userId: string,
+  projectId: string,
+  field: FactoryDefinableField,
+) {
+  const dropped = await settings.dropOverride(userId, projectId, field).mapErr(settingsFailure);
+  if (dropped.isErr()) return dropped;
+  audit({
+    action: 'factory.settings_set',
+    actorId: userId,
+    detail: `Project ${projectId} factory dropped member override for "${field}"`,
+    meta: { projectId, droppedField: field },
+  });
+  const factoryId = await settings.factoryId(userId, projectId);
+  if (factoryId.isOk() && factoryId.value) await reschedule(factoryId.value, projectId);
+  return settingsWithIncident(userId, projectId).map((view) => view ?? dropped.value);
+}
+
+async function outcomesOf(
+  settings: FactoryPortDeps['settings'],
+  userId: string,
+  projectId: string,
+  windowDays: FactoryOutcomesWindow,
+) {
+  const factoryId = await settings.factoryId(userId, projectId).mapErr(settingsFailure);
+  if (factoryId.isErr()) return errAsync(factoryId.error);
+  if (!factoryId.value) return okAsync({ windowDays, totalRuns: 0, groups: [] });
+  return readFactoryOutcomes(factoryId.value, windowDays).mapErr(storageFailure);
 }

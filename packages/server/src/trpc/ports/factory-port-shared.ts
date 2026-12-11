@@ -24,6 +24,7 @@ import {
 } from '../../services/factory/roles/index.js';
 import { createFactoryRunsRepository } from '../../services/factory/runs/index.js';
 import {
+  applyDefinitionToView,
   createFactorySettingsService,
   type FactorySettingsError,
   withStageAgentViews,
@@ -118,7 +119,7 @@ export interface FactoryPortDeps {
 }
 
 /** The caller's factory lookups, as API results. */
-export function factoryScope({ settings, incidents }: FactoryPortDeps) {
+export function factoryScope({ settings, incidents, queue }: FactoryPortDeps) {
   /** The caller's factory for the project; 404 with `missing` when they have none. */
   const factoryOf = (userId: string, projectId: string, missing: string) =>
     settings
@@ -144,11 +145,18 @@ export function factoryScope({ settings, incidents }: FactoryPortDeps) {
           .factoryId(userId, projectId)
           .mapErr(settingsFailure)
           .andThen((factoryId) =>
-            factoryId
-              ? incidents.activeForFactory(factoryId).mapErr(storageFailure)
-              : okAsync(null),
+            ResultAsync.combine([
+              factoryId
+                ? incidents.activeForFactory(factoryId).mapErr(storageFailure)
+                : okAsync(null),
+              settings.overriddenFields(userId, projectId).mapErr(settingsFailure),
+              ResultAsync.fromSafePromise(queue.readDefinition(factoryId, projectId, userId)),
+            ]),
           )
-          .map((incident) => ({ ...view, incident: incident ? publicIncident(incident) : null }))
+          .map(([incident, overridden, loaded]) => {
+            const resolved = applyDefinitionToView(view, overridden, loaded);
+            return { ...resolved, incident: incident ? publicIncident(incident) : null };
+          })
           .andThen((answer) => ResultAsync.fromSafePromise(withStageAgentViews(answer)));
       });
 

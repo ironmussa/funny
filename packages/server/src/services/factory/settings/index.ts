@@ -12,6 +12,7 @@ export {
   readWorkflowFiles,
   readinessOf,
 } from './factory-readiness.js';
+export { applyDefinitionToView, applyFactoryDefinition } from './factory-definition-overrides.js';
 export {
   type FactorySettingsError,
   type WatchedFactory,

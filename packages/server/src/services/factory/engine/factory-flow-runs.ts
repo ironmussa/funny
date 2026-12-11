@@ -220,7 +220,7 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     // Where the flow came from: written when the run first starts and on a
     // retry (it runs the flow as read now); a resumed run keeps what it had.
     if (job.run.flowSource === null || wasReopened(job)) {
-      await record(flowOriginFields(flow.value));
+      await record(flowOriginFields(flow.value, job.factory.definitionCommit ?? null));
     }
     // What each agent step ran with, after the steps an earlier attempt recorded.
     const stepOptions = [...job.run.stepOptions];
@@ -383,10 +383,14 @@ function serverBuildVersion(
   return configured || 'dev';
 }
 
-function flowOriginFields(flow: { source: 'repository' | 'built-in'; commit: string | null }) {
+function flowOriginFields(
+  flow: { source: 'repository' | 'built-in'; commit: string | null },
+  definitionCommit: string | null,
+) {
   return {
     flowSource: flow.source,
     flowCommit: flow.commit,
     flowBuildVersion: flow.source === 'built-in' ? serverBuildVersion() : null,
+    definitionCommit,
   };
 }

@@ -6,6 +6,7 @@
 
 import { z } from 'zod';
 
+import type { FactoryDefinitionStatus, FactorySettingSources } from './factory-definition.js';
 import type {
   FactoryRunControl,
   FactoryRunReason,
@@ -36,24 +37,26 @@ const projectId = z.string().min(1);
  * A flow is named like a workflow file (`issue-to-merge`): it is looked up in
  * the workflow catalog, so path separators and leading dots are refused.
  */
-const flowName = z
+export const factoryFlowNameSchema = z
   .string()
   .trim()
   .regex(
     /^[a-z0-9][a-z0-9._-]{0,63}$/,
     'Flow names use lowercase letters, digits, ".", "_" and "-"',
   );
+const flowName = factoryFlowNameSchema;
 
 /**
  * One GitHub label. A comma would make the issue search match several labels
  * at once (GitHub reads `labels=a,b` as "both"), so it is refused.
  */
-const label = z
+export const factoryLabelSchema = z
   .string()
   .trim()
   .min(1)
   .max(64)
   .refine((value) => !value.includes(','), 'A label cannot contain a comma');
+const label = factoryLabelSchema;
 
 export const factoryProjectInput = z.object({ projectId }).strict();
 
@@ -341,6 +344,13 @@ export const factoryLaneBranchPrefixSchema = z
 /** At most this many bots may be listed whose pull request comments count. */
 export const MAX_PR_COMMENT_BOTS = 20;
 
+export const factoryStageLimitsSchema = z
+  .record(z.string().min(1).max(64), z.number().int().min(1).max(20))
+  .refine(
+    (limits) => !(MERGE_STAGE in limits),
+    'The merge limit cannot be changed: merges are one at a time per repository',
+  );
+
 export const saveFactorySettingsInput = z
   .object({
     projectId,
@@ -369,13 +379,7 @@ export const saveFactorySettingsInput = z
       .min(APPROVAL_ADJUST_LINES_RANGE.min)
       .max(APPROVAL_ADJUST_LINES_RANGE.max)
       .optional(),
-    stageLimits: z
-      .record(z.string().min(1).max(64), z.number().int().min(1).max(20))
-      .refine(
-        (limits) => !(MERGE_STAGE in limits),
-        'The merge limit cannot be changed: merges are one at a time per repository',
-      )
-      .optional(),
+    stageLimits: factoryStageLimitsSchema.optional(),
     /** Provider / model / effort per agent step id; never a permission mode or tool list. */
     stepOverrides: z.lazy(() => factoryStepOverridesSchema).optional(),
     /** Provider / model / effort per own stage of the factory (openspec factory-stage-agents). */
@@ -480,6 +484,10 @@ export interface FactorySettings {
   prCommentsSince: string | null;
   /** Why the factory cannot make progress now (e.g. its runner is offline), or null. */
   blockedReason: string | null;
+  /** Where each definable setting's effective value came from (`member`, `repository`, or `default`). */
+  settingSources?: FactorySettingSources;
+  /** Status of `.funny/factory.yaml` on the default branch (presence, commit, validation errors). */
+  definition?: FactoryDefinitionStatus;
   /**
    * The incident that pauses the factory's admissions (its repository's base
    * branch is red after a factory merge), or null. Absent on answers that do
@@ -564,6 +572,8 @@ export interface FactoryRun {
   flowCommit: string | null;
   /** The server build version a built-in flow ran with; null for a repository flow or older runs. */
   flowBuildVersion: string | null;
+  /** The default-branch commit `.funny/factory.yaml` was read at; null when none was used. */
+  definitionCommit: string | null;
   /** The options each agent step ran with, in the order the steps started. */
   stepOptions: FactoryStepOptionsRecord[];
   /**

@@ -15,6 +15,10 @@ export {
   readFactoryFlowDefinition,
 } from './factory-flow.js';
 export {
+  loadFactoryDefinition,
+  type LoadedFactoryDefinition,
+} from './factory-definition-loader.js';
+export {
   FACTORY_FLOW_INPUTS,
   flowStageOptions,
   formatFactoryFlowProblems,

@@ -13,7 +13,11 @@ import type { Thread } from '@funny/shared';
  */
 
 type ThreadLike = Pick<Thread, 'isScratch'> | null | undefined;
-type ThreadGitContextLike = Pick<Thread, 'isScratch' | 'projectId'> | null | undefined;
+type ThreadGitContextLike =
+  | (Pick<Thread, 'isScratch' | 'projectId'> &
+      Partial<Pick<Thread, 'mode' | 'worktreePath' | 'runtime'>>)
+  | null
+  | undefined;
 type ThreadRewindLike = Pick<Thread, 'fileCheckpointingEnabled'> | null | undefined;
 
 // ── Identity ─────────────────────────────────────────────────────
@@ -178,7 +182,18 @@ export function canFetchGitStatus(
  */
 export function canLoadGitHistory(thread: ThreadGitContextLike): boolean {
   if (!thread?.projectId) return false;
+  if (isWorktreeBeingPrepared(thread)) return false;
   return canDoGitOps(thread);
+}
+
+/**
+ * A local worktree thread whose worktree is still being created: it has no
+ * `worktreePath` until setup completes, and the runner refuses its git reads
+ * until then ("Worktree thread … has no worktreePath"). A sandbox thread's
+ * checkout lives in its sandbox, so its row may carry no path.
+ */
+function isWorktreeBeingPrepared(thread: NonNullable<ThreadGitContextLike>): boolean {
+  return thread.mode === 'worktree' && !thread.worktreePath && !runsInSandbox(thread);
 }
 
 /**

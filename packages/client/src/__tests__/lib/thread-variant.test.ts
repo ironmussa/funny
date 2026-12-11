@@ -82,6 +82,22 @@ describe('canLoadGitHistory', () => {
     expect(canLoadGitHistory(makeThread({ projectId: '', isScratch: false }))).toBe(false);
   });
 
+  test('waits for a worktree thread until its worktree exists', () => {
+    // Right after creation the worktree is still being prepared and the
+    // runner refuses git reads ("Worktree thread … has no worktreePath").
+    expect(canLoadGitHistory(makeThread({ mode: 'worktree', worktreePath: undefined }))).toBe(
+      false,
+    );
+    expect(canLoadGitHistory(makeThread({ mode: 'worktree', worktreePath: '/wt/feature' }))).toBe(
+      true,
+    );
+    expect(
+      canLoadGitHistory(
+        makeThread({ mode: 'worktree', worktreePath: undefined, runtime: 'sandbox' }),
+      ),
+    ).toBe(true);
+  });
+
   test('blocks git history when thread is missing', () => {
     expect(canLoadGitHistory(null)).toBe(false);
     expect(canLoadGitHistory(undefined)).toBe(false);

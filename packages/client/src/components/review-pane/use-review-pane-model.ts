@@ -2,6 +2,7 @@ import type { FileDiffSummary } from '@funny/shared';
 import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { useThreadWorkspaceFields } from '@/components/commit-graph/use-graph-git-context';
 import { resolveBasePath } from '@/components/review-pane/resolve-base-path';
 import { fetchForThread, fetchProjectStatus, fetchForProject } from '@/data/git-status/actions';
 import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
@@ -42,11 +43,13 @@ function resolveGitThread(
   threadProjectId: string | undefined,
   threadIsScratch: boolean | undefined,
   lightThread: LightThread,
+  workspace: ReturnType<typeof useThreadWorkspaceFields>,
 ) {
   if (!effectiveThreadId) return null;
   return {
     projectId: threadProjectId ?? lightThread?.projectId ?? '',
     isScratch: threadIsScratch ?? lightThread?.isScratch,
+    ...workspace,
   };
 }
 
@@ -86,6 +89,24 @@ function useReviewBasePath(
   );
 }
 
+/** The pane thread's git facts, and whether it has a git history to read yet. */
+function useGitThreadContext(
+  effectiveThreadId: string | undefined,
+  projectModeId: string | null,
+  threadProjectId: string | undefined,
+  lightThread: LightThread,
+) {
+  const threadIsScratch = useThreadSelector((t) => t?.isScratch);
+  const gitThread = resolveGitThread(
+    effectiveThreadId,
+    threadProjectId,
+    threadIsScratch,
+    lightThread,
+    useThreadWorkspaceFields(effectiveThreadId),
+  );
+  return { gitThread, hasGitContext: !!projectModeId || canLoadGitHistory(gitThread) };
+}
+
 /** Which thread / project the right pane targets and its git context. */
 function useReviewGitTarget() {
   const selectedProjectId = useRightPaneProjectId();
@@ -99,14 +120,12 @@ function useReviewGitTarget() {
 
   const threadProjectId = useThreadProjectId();
   const lightThread = useThreadById(selectedThreadId ?? undefined);
-  const threadIsScratch = useThreadSelector((t) => t?.isScratch);
-  const gitThread = resolveGitThread(
+  const { gitThread, hasGitContext } = useGitThreadContext(
     effectiveThreadId,
+    projectModeId,
     threadProjectId,
-    threadIsScratch,
     lightThread,
   );
-  const hasGitContext = !!projectModeId || canLoadGitHistory(gitThread);
   // The project whose git state backs the pane: the selected project in
   // project mode, otherwise the active thread's project (worktrees share git
   // config with the project).

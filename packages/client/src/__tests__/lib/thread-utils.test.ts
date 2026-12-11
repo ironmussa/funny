@@ -4,6 +4,7 @@ import type { ThreadStatus, GitSyncState, ThreadStage } from '@funny/shared';
 
 import {
   getDisplayThreadStatus,
+  isThreadHeldByJob,
   statusConfig,
   stageConfig,
   timeAgo,
@@ -306,6 +307,29 @@ describe('getDisplayThreadStatus', () => {
   test('preserves status when runner is online', () => {
     expect(getDisplayThreadStatus('running', 'online')).toBe('running');
     expect(getDisplayThreadStatus('completed', 'offline')).toBe('completed');
+  });
+
+  test('a thread whose command still runs shows as running after its turn ended', () => {
+    expect(getDisplayThreadStatus('completed', 'online', true)).toBe('running');
+    expect(getDisplayThreadStatus('failed', 'online', true)).toBe('running');
+    expect(getDisplayThreadStatus('completed', 'offline', true)).toBe('runner_offline');
+  });
+
+  test('a running command does not hide that the thread waits on the user', () => {
+    expect(getDisplayThreadStatus('waiting', 'online', true)).toBe('waiting');
+    expect(getDisplayThreadStatus('setting_up', 'online', true)).toBe('setting_up');
+  });
+});
+
+describe('isThreadHeldByJob', () => {
+  test('a running command holds a thread whose turn ended', () => {
+    expect(isThreadHeldByJob('completed', 1)).toBe(true);
+    expect(isThreadHeldByJob('running', 2)).toBe(true);
+  });
+
+  test('no command, or a thread waiting on the user, is not held', () => {
+    expect(isThreadHeldByJob('completed', 0)).toBe(false);
+    expect(isThreadHeldByJob('waiting', 1)).toBe(false);
   });
 });
 

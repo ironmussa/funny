@@ -11,6 +11,7 @@ import type { TFunction } from 'i18next';
 import { Clock } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { isThreadHeldByJob } from '@/lib/thread-utils';
 import { useAgentActivity } from '@/stores/agent-activity-store';
 import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
 import { useRunnerStatusStore } from '@/stores/runner-status-store';
@@ -217,7 +218,7 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   const waitingJobs = useRunningThreadJobs(copyThreadId);
   const waitsForJob = !isRunning && waitingJobs.length > 0;
   // Not while the agent waits on the user: that is the user's turn, not the agent's.
-  const showsWorking = isRunning || (waitsForJob && status !== 'waiting');
+  const showsWorking = isRunning || (waitsForJob && isThreadHeldByJob(status, waitingJobs.length));
   // Waiting on commands, the work started with the oldest of them, not with the
   // latest user message (which may be long before, or after, the command).
   const workingSince = waitsForJob ? oldestStart(waitingJobs) : turnStartedAt;

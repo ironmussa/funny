@@ -20,6 +20,7 @@ import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { WorktreeSetupStatus } from '@/components/worktree/WorktreeSetupStatus';
 import { readProject } from '@/data/projects/read';
 import { useQueuedCount } from '@/data/queue/hooks';
+import type { PromptSelection } from '@/hooks/prompt-input-types';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
 import { useKnownMessageIds } from '@/hooks/use-known-message-ids';
 import { useTodoSnapshotIndex } from '@/hooks/use-todo-panel';
@@ -97,6 +98,7 @@ export function ThreadConversation({
     isReadOnlyShare(activeThread, selfUserId) && !canSteerShare(activeThread, selfUserId);
 
   const setPromptRef = useRef<((text: string) => void) | null>(null);
+  const promptSelectionRef = useRef<PromptSelection | null>(null);
   const activeThreadRef = useRef(activeThread);
   useLayoutEffect(() => {
     activeThreadRef.current = activeThread;
@@ -203,6 +205,7 @@ export function ThreadConversation({
         isExternal={isExternal}
         model={activeThread.model}
         permissionMode={activeThread.permissionMode}
+        promptSelectionRef={promptSelectionRef}
         sessionChanges={sessionChanges}
         onSessionReverted={handleSessionReverted}
         onSend={handleSend}
@@ -261,6 +264,7 @@ export function ThreadConversation({
                 running={isRunning && !isExternal}
                 isQueueMode={isQueueMode}
                 setPromptRef={setPromptRef}
+                selectionRef={promptSelectionRef}
                 placeholder={t('thread.nextPrompt')}
               />
             )}

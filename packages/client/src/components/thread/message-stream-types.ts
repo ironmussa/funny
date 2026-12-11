@@ -6,8 +6,9 @@ import type {
   ThreadEvent,
   WaitingReason,
 } from '@funny/shared';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode, Ref, RefObject } from 'react';
 
+import type { PromptSelection } from '@/hooks/prompt-input-types';
 import type { AgentInitInfo, CompactionEvent } from '@/stores/thread-store';
 
 export interface MessageStreamProps {
@@ -34,7 +35,10 @@ export interface MessageStreamProps {
   permissionApprovalCapability?: PermissionApprovalCapability;
   permissionRecoveryReason?: PermissionRecoveryReason;
   isExternal?: boolean;
-  onSend: (prompt: string, opts: { model: string; mode: string; effort?: string }) => void;
+  onSend: (
+    prompt: string,
+    opts: { provider?: string; model: string; mode: string; effort?: string },
+  ) => void;
   onPermissionApproval?: (toolName: string, approved: boolean, alwaysAllow?: boolean) => void;
   onPermissionDecision?: (requestId: string, decision: PermissionDecision) => Promise<void> | void;
   onToolRespond?: (toolCallId: string, answer: string, toolName: string) => void;
@@ -46,6 +50,8 @@ export interface MessageStreamProps {
   rewindDisabledReason?: string;
   model?: string;
   permissionMode?: string;
+  /** Live selection from the sibling PromptInput, preferred by Continue/Retry actions. */
+  promptSelectionRef?: RefObject<PromptSelection | null>;
   sessionChanges?: Map<string, import('@/lib/session-changes-from-events').SessionChanges>;
   onSessionReverted?: () => void;
   pagination?: {

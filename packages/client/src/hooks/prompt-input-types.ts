@@ -1,6 +1,14 @@
 import type { AgentProvider, ImageAttachment } from '@funny/shared';
 import type { AgentModel } from '@funny/shared/models';
 
+/** Current composer model / mode / effort selection, readable via ref by sibling Continue actions. */
+export interface PromptSelection {
+  provider: string;
+  model: string;
+  mode: string;
+  effort?: string;
+}
+
 export type SubmitOpts = {
   provider?: string;
   model: string;

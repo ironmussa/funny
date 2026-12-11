@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach, mock } from 'bun:test';
 
 import { mocked } from '@funny/test-kit';
-import { screen, fireEvent, waitFor, type RenderResult } from '@testing-library/react';
+import { act, screen, fireEvent, waitFor, type RenderResult } from '@testing-library/react';
 import { okAsync, ResultAsync } from 'neverthrow';
 
 import { expectInstance } from '../helpers/builders-components';
@@ -976,4 +976,55 @@ test('keeps image attachments per thread and restores them from the draft', asyn
   await flushAsyncUpdates();
   await screen.findByRole('img', { name: 'Attachment 1' });
   view.unmount();
+});
+
+test('keeps selectionRef synced with the composer model selection and clears it on unmount', async () => {
+  mocked(systemApi.getProviders).mockReturnValue(
+    okAsync({
+      providers: [],
+      activeBuiltins: ['claude'],
+      availableProviders: ['claude'],
+      hasRunner: true,
+    }),
+  );
+  const selectionRef: {
+    current: { provider: string; model: string; mode: string; effort?: string } | null;
+  } = { current: null };
+  const view = await renderPrompt(
+    <PromptInput
+      onSubmit={vi.fn()}
+      selectionRef={selectionRef}
+      threadOverride={{ provider: 'claude', model: 'sonnet', permissionMode: 'autoEdit' }}
+    />,
+  );
+
+  expect(selectionRef.current).toEqual({
+    provider: 'claude',
+    model: 'sonnet',
+    mode: 'autoEdit',
+    effort: expect.any(String),
+  });
+
+  // Change model in the picker and verify selectionRef updates immediately.
+  fireEvent.keyDown(screen.getByTestId('prompt-model-select'), { key: 'ArrowDown' });
+  const providerOption = await screen.findByTestId('prompt-provider-option-claude');
+  act(() => providerOption.focus());
+  fireEvent.keyDown(providerOption, { key: 'ArrowRight' });
+  const opusOption = await screen.findByTestId(/^prompt-model-option-claude:opus/);
+  act(() => opusOption.focus());
+  fireEvent.keyDown(opusOption, { key: 'ArrowRight' });
+  const highEffort = await screen.findByTestId(/^prompt-effort-option-claude:opus.*-high$/);
+  fireEvent.click(highEffort);
+
+  await waitFor(() => {
+    expect(selectionRef.current).toEqual({
+      provider: 'claude',
+      model: expect.stringMatching(/^opus/),
+      mode: 'autoEdit',
+      effort: 'high',
+    });
+  });
+
+  view.unmount();
+  expect(selectionRef.current).toBeNull();
 });

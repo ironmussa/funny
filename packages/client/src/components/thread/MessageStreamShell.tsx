@@ -47,6 +47,7 @@ interface MessageStreamShellProps {
   resultInfo: MessageStreamProps['resultInfo'];
   model: string;
   permissionMode: string;
+  promptSelectionRef?: MessageStreamProps['promptSelectionRef'];
   onSend: MessageStreamProps['onSend'];
   onPermissionApprove: () => void;
   onPermissionAlwaysAllow: () => void;
@@ -92,6 +93,7 @@ export function MessageStreamShell({
   copyThreadId,
   model,
   permissionMode,
+  promptSelectionRef,
   onSend,
   onPermissionApprove,
   onPermissionAlwaysAllow,
@@ -157,6 +159,7 @@ export function MessageStreamShell({
           model={model}
           permissionMode={permissionMode}
           effort={lastUserMessage?.effort}
+          promptSelectionRef={promptSelectionRef}
           t={t}
           onSend={onSend}
           onPermissionApprove={onPermissionApprove}

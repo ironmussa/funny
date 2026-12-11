@@ -31,6 +31,7 @@ export function VirtualMessageStream(props: MessageStreamProps) {
     onPermissionDecision,
     model = '',
     permissionMode = '',
+    promptSelectionRef,
     pagination,
     onVisibleMessageChange,
     compact = false,
@@ -91,6 +92,7 @@ export function VirtualMessageStream(props: MessageStreamProps) {
       copyThreadId={threadId}
       model={model}
       permissionMode={permissionMode}
+      promptSelectionRef={promptSelectionRef}
       onSend={onSend}
       onPermissionApprove={handlePermissionApprove}
       onPermissionAlwaysAllow={handlePermissionAlwaysAllow}

@@ -214,6 +214,71 @@ describe('MessageStreamStatusTail', () => {
     });
   });
 
+  test('uses the live PromptInput selection when continuing a failed run', () => {
+    const onSend = vi.fn();
+    const promptSelectionRef = {
+      current: {
+        provider: 'codex',
+        model: 'gpt-5.4',
+        mode: 'autoEdit',
+        effort: 'high',
+      },
+    };
+    render(
+      <MessageStreamStatusTail
+        {...baseProps}
+        status="failed"
+        model="opus"
+        permissionMode="plan"
+        effort="low"
+        resultInfo={{ status: 'failed', cost: 0, duration: 1000, error: 'Rate limit exceeded' }}
+        promptSelectionRef={promptSelectionRef}
+        onSend={onSend}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(onSend).toHaveBeenCalledWith('Continue', {
+      provider: 'codex',
+      model: 'gpt-5.4',
+      mode: 'autoEdit',
+      effort: 'high',
+    });
+  });
+
+  test('uses the live PromptInput selection when retrying a provider error', () => {
+    const onSend = vi.fn();
+    const promptSelectionRef = {
+      current: {
+        provider: 'claude',
+        model: 'sonnet',
+        mode: 'auto',
+        effort: 'medium',
+      },
+    };
+    render(
+      <MessageStreamStatusTail
+        {...baseProps}
+        status="waiting"
+        waitingReason="provider_error"
+        model="opus"
+        permissionMode="default"
+        promptSelectionRef={promptSelectionRef}
+        onSend={onSend}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('provider-error-retry'));
+
+    expect(onSend).toHaveBeenCalledWith('Continue', {
+      provider: 'claude',
+      model: 'sonnet',
+      mode: 'auto',
+      effort: 'medium',
+    });
+  });
+
   test('keeps a structured request actionable after its always decision fails', async () => {
     const onPermissionDecision = vi.fn().mockRejectedValue(new Error('rule persistence failed'));
     render(

@@ -9,8 +9,9 @@ import type {
 } from '@funny/shared';
 import type { TFunction } from 'i18next';
 import { Clock } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
+import type { PromptSelection } from '@/hooks/prompt-input-types';
 import { isThreadHeldByJob } from '@/lib/thread-utils';
 import { useAgentActivity } from '@/stores/agent-activity-store';
 import { type AgentStartupStep, useAgentStartup } from '@/stores/agent-startup-store';
@@ -55,8 +56,12 @@ interface MessageStreamStatusTailProps {
   model: string;
   permissionMode: string;
   effort?: string;
+  promptSelectionRef?: RefObject<PromptSelection | null>;
   t: TFunction;
-  onSend: (prompt: string, opts: { model: string; mode: string; effort?: string }) => void;
+  onSend: (
+    prompt: string,
+    opts: { provider?: string; model: string; mode: string; effort?: string },
+  ) => void;
   onPermissionApprove: () => void;
   onPermissionAlwaysAllow: () => void;
   onPermissionDeny: () => void;
@@ -198,6 +203,27 @@ function EndedStatus({
   );
 }
 
+/**
+ * Prefer the composer's live selection over the thread's last-used model/mode
+ * when continuing or retrying, so switching models in PromptInput after a
+ * limit or error takes effect immediately.
+ */
+function resolveSendOpts(
+  promptSelectionRef: RefObject<PromptSelection | null> | undefined,
+  fallback: { model: string; mode: string; effort?: string },
+) {
+  const selected = promptSelectionRef?.current;
+  if (selected) {
+    return {
+      provider: selected.provider,
+      model: selected.model,
+      mode: selected.mode,
+      effort: selected.effort,
+    };
+  }
+  return fallback;
+}
+
 export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
   const {
     status,
@@ -209,10 +235,15 @@ export function MessageStreamStatusTail(props: MessageStreamStatusTailProps) {
     model,
     permissionMode,
     effort,
+    promptSelectionRef,
     t,
     onSend,
   } = props;
-  const sendContinue = () => onSend('Continue', { model, mode: permissionMode, effort });
+  const sendContinue = () =>
+    onSend(
+      'Continue',
+      resolveSendOpts(promptSelectionRef, { model, mode: permissionMode, effort }),
+    );
   // A turn that ended with a background job running is not the end of the run:
   // the thread is still working (it waits for the command, and a follow-up waits
   // with it), so it shows the agent working and the command instead of the result.
@@ -259,6 +290,7 @@ type WaitingStatusProps = Pick<
   | 'onSend'
   | 'model'
   | 'permissionMode'
+  | 'promptSelectionRef'
   | 'onPermissionDecision'
   | 'onPermissionApprove'
   | 'onPermissionAlwaysAllow'
@@ -266,8 +298,17 @@ type WaitingStatusProps = Pick<
 >;
 
 function WaitingStatus(props: WaitingStatusProps) {
-  const { waitingReason, permissionRecoveryReason, t, onSend, model, permissionMode } = props;
-  const sendWithMode = (text: string) => onSend(text, { model, mode: permissionMode });
+  const {
+    waitingReason,
+    permissionRecoveryReason,
+    t,
+    onSend,
+    model,
+    permissionMode,
+    promptSelectionRef,
+  } = props;
+  const sendWithMode = (text: string) =>
+    onSend(text, resolveSendOpts(promptSelectionRef, { model, mode: permissionMode }));
   return (
     <>
       {waitingReason === 'question' && (

@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 import type { PromptEditorHandle } from '@/components/prompt-editor/PromptEditor';
 import type { PromptAttachmentsHandle } from '@/components/prompt-input/use-prompt-attachments';
 import { useThreadId } from '@/stores/thread-context';
 
-import type { SubmitFn, ThreadOverride } from './prompt-input-types';
+import type { PromptSelection, SubmitFn, ThreadOverride } from './prompt-input-types';
 import { usePromptBranches } from './use-prompt-branches';
 import { usePromptDictation } from './use-prompt-dictation';
 import { usePromptEditorSession } from './use-prompt-input-handlers';
@@ -13,13 +13,14 @@ import { usePromptQueue } from './use-prompt-queue';
 import { usePromptSlashSources } from './use-prompt-slash-sources';
 import { usePromptActiveThread, usePromptProjectContext } from './use-prompt-thread-context';
 
-export type { SubmitFn, ThreadOverride } from './prompt-input-types';
+export type { PromptSelection, SubmitFn, ThreadOverride } from './prompt-input-types';
 
 interface UsePromptInputStateArgs {
   onSubmit: SubmitFn;
   onContentChange?: (hasContent: boolean, text: string) => void;
   onWorktreeModeChange?: (enabled: boolean) => void;
   onProviderChange?: (provider: string) => void;
+  selectionRef?: RefObject<PromptSelection | null>;
   loading: boolean;
   running: boolean;
   isNewThread: boolean;
@@ -67,6 +68,20 @@ export function usePromptInputState(args: UsePromptInputStateArgs) {
     onWorktreeModeChange: args.onWorktreeModeChange,
     onProviderChange: args.onProviderChange,
   });
+
+  const { selectionRef } = args;
+  useLayoutEffect(() => {
+    if (!selectionRef) return;
+    selectionRef.current = {
+      provider: model.currentProvider,
+      model: model.currentModel,
+      mode: permission.mode,
+      effort: model.effort || undefined,
+    };
+    return () => {
+      selectionRef.current = null;
+    };
+  }, [selectionRef, model.currentProvider, model.currentModel, permission.mode, model.effort]);
 
   const dictation = usePromptDictation(editorRef);
 

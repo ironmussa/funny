@@ -3,6 +3,7 @@ import { memo, useCallback } from 'react';
 
 import {
   usePromptInputState,
+  type PromptSelection,
   type SubmitFn,
   type ThreadOverride,
 } from '@/hooks/use-prompt-input-state';
@@ -27,6 +28,8 @@ interface PromptInputProps {
   initialImages?: ImageAttachment[];
   /** Imperative ref — PromptInput writes setPrompt into it so the parent can restore text */
   setPromptRef?: React.RefObject<((text: string) => void) | null>;
+  /** Imperative ref — PromptInput keeps the currently selected provider/model/mode/effort in it */
+  selectionRef?: React.RefObject<PromptSelection | null>;
   /** Called when the editor content changes — reports whether it has content and the current text */
   onContentChange?: (hasContent: boolean, text: string) => void;
   /** Called when the worktree mode toggle changes */
@@ -52,6 +55,7 @@ export const PromptInput = memo(function PromptInput({
   initialPrompt: initialPromptProp,
   initialImages: initialImagesProp,
   setPromptRef,
+  selectionRef,
   onContentChange,
   onWorktreeModeChange,
   onProviderChange,
@@ -61,6 +65,7 @@ export const PromptInput = memo(function PromptInput({
     onSubmit,
     onContentChange,
     onWorktreeModeChange,
+    selectionRef,
     loading,
     running,
     isNewThread,

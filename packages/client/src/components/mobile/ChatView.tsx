@@ -11,6 +11,7 @@ import { ThreadTitle } from '@/components/thread/ThreadAttachmentsBadge';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
 import { LoadingState } from '@/components/ui/loading-state';
 import { useQueuedCount } from '@/data/queue/hooks';
+import type { PromptSelection } from '@/hooks/prompt-input-types';
 import { useImageLightbox } from '@/hooks/use-image-lightbox';
 import { useKnownMessageIds } from '@/hooks/use-known-message-ids';
 import { useTodoSnapshotIndex } from '@/hooks/use-todo-panel';
@@ -43,6 +44,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
   const closeRightPanel = useUIStore((s) => s.closeRightPanel);
   const activeThread = useThreadSelector((th) => th);
   const stableMessages = useThreadMessages();
+  const promptSelectionRef = useRef<PromptSelection | null>(null);
   const stableThreadEvents = useThreadEvents();
   const stableCompactionEvents = useCompactionEvents();
   const loadOlderMessages = useThreadStore((s) => s.loadOlderMessages);
@@ -162,6 +164,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
             isExternal={isExternal}
             model={activeThread.model}
             permissionMode={activeThread.permissionMode}
+            promptSelectionRef={promptSelectionRef}
             onSend={handleSend}
             onPermissionApproval={handlePermissionApproval}
             onToolRespond={handleToolRespond}
@@ -177,6 +180,7 @@ export function ChatView({ projectId: _projectId, threadId, onBack }: Props) {
               onStop={handleStop}
               loading={sending}
               running={isRunning && !isExternal}
+              selectionRef={promptSelectionRef}
               placeholder={t('thread.nextPrompt')}
             />
           </div>

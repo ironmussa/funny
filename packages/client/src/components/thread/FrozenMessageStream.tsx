@@ -28,6 +28,7 @@ export function FrozenMessageStream(props: MessageStreamProps) {
     onPermissionDecision,
     model = '',
     permissionMode = '',
+    promptSelectionRef,
     pagination,
     compact = false,
     footer,
@@ -97,6 +98,7 @@ export function FrozenMessageStream(props: MessageStreamProps) {
       copyThreadId={threadId}
       model={model}
       permissionMode={permissionMode}
+      promptSelectionRef={promptSelectionRef}
       onSend={onSend}
       onPermissionApprove={handlePermissionApprove}
       onPermissionAlwaysAllow={handlePermissionAlwaysAllow}

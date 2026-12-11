@@ -181,6 +181,8 @@ export interface OrchestratorEvents {
    * resumes on the next message. `idleMs` is how long it had been idle.
    */
   'agent:reaped': (threadId: string, provider: string, idleMs: number) => void;
+  /** Emitted when a live process is killed to start another for the same thread. */
+  'agent:replaced': (threadId: string) => void;
 }
 
 /**
@@ -484,6 +486,8 @@ export class AgentOrchestrator extends EventEmitter {
         /* best-effort */
       }
       this.activeAgents.delete(threadId);
+      // Its background tasks ended with it; a new process does not know them.
+      this.emit('agent:replaced', threadId);
     }
 
     // Clear stale state
@@ -624,6 +628,13 @@ export class AgentOrchestrator extends EventEmitter {
     const proc = this.activeAgents.get(threadId);
     if (!proc || proc.exited || !proc.getPendingPermission) return undefined;
     return proc.getPendingPermission(requestId);
+  }
+
+  /** Stop a background task of the thread's live process; false when it has none to stop. */
+  async stopBackgroundTask(threadId: string, taskId: string): Promise<boolean> {
+    const proc = this.activeAgents.get(threadId);
+    if (!proc || proc.exited || !proc.stopBackgroundTask) return false;
+    return proc.stopBackgroundTask(taskId);
   }
 
   /**

@@ -58,6 +58,12 @@ export interface IAgentProcess {
   /** Metadata needed to persist an "allow always" project rule before a live
    * request is resumed. Only available while that request is still active. */
   getPendingPermission?(requestId: string): { toolName: string; toolInput?: string } | undefined;
+  /**
+   * Stop one of the background tasks the provider CLI runs for this process
+   * (one it announced with `background_task_started`). Undefined for a
+   * provider without them; false when the task could not be stopped.
+   */
+  stopBackgroundTask?(taskId: string): Promise<boolean>;
   readonly exited: boolean;
 }
 

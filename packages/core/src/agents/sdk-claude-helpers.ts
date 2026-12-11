@@ -71,19 +71,6 @@ export function isSessionIdle(msg: any): boolean {
   return msg.subtype === 'session_state_changed' && msg.state === 'idle';
 }
 
-/** Ambient tasks (live-update watchers) never end on their own, so they are not tracked. */
-export function activeBackgroundTaskIds(tasks: any[] | undefined): Set<string> {
-  return new Set((tasks ?? []).filter((t) => !t.ambient).map((t) => t.task_id));
-}
-
-export function isBackgroundTaskStart(msg: any): boolean {
-  return Boolean(msg.is_backgrounded) && !msg.ambient;
-}
-
-export function isTerminalTaskStatus(status: string | undefined): boolean {
-  return !!status && status !== 'pending' && status !== 'running' && status !== 'paused';
-}
-
 /** `promise`'s value, or null once `ms` passes. The promise must not reject. */
 export async function nullAfter<T>(promise: Promise<T | null>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;

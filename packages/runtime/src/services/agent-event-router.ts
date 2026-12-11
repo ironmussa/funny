@@ -19,6 +19,7 @@ import { metric, type startSpan } from '../lib/telemetry.js';
 import { revokeAgentMcpHttp } from './agent-mcp-http.js';
 import type { AgentMessageHandler } from './agent-message-handler.js';
 import type { AgentStateTracker } from './agent-state.js';
+import { endAgentTaskJobs } from './agent-task-jobs.js';
 import { flushPendingMessageUpdates } from './remote-thread-data-client.js';
 import type { IThreadManager, IWSBroker } from './server-interfaces.js';
 import { getServices } from './service-registry.js';
@@ -130,28 +131,46 @@ export class AgentEventRouter {
 
   // ── Orchestrator event subscriptions ───────────────────────────
 
-  private subscribeOrchestrator(): void {
-    this.orchestrator.on('agent:message', (threadId: string, msg: any) => {
-      const prev = this.messageQueues.get(threadId) ?? Promise.resolve();
-      const next = prev
-        .then(async () => {
-          await this.messageHandler.handle(threadId, msg);
-          metric('agent.messages', 1, { type: 'sum', attributes: { threadId } });
-        })
-        .catch((err) => {
-          log.error('Unhandled error in agent:message handler', {
-            namespace: 'agent',
-            threadId,
-            error: errorMessage(err),
-          });
-        });
-      this.messageQueues.set(threadId, next);
-      // Drop the entry once the tail settles — but only if nothing was chained
-      // after it, otherwise the next message would skip the one still running.
-      void next.then(() => {
-        if (this.messageQueues.get(threadId) === next) this.messageQueues.delete(threadId);
+  /** Runs `work` after the thread's messages already received, in order. */
+  private afterThreadMessages(threadId: string, what: string, work: () => Promise<void>): void {
+    const prev = this.messageQueues.get(threadId) ?? Promise.resolve();
+    const next = prev.then(work).catch((err) => {
+      log.error(`Unhandled error in ${what} handler`, {
+        namespace: 'agent',
+        threadId,
+        error: errorMessage(err),
       });
     });
+    this.messageQueues.set(threadId, next);
+    // Drop the entry once the tail settles — but only if nothing was chained
+    // after it, otherwise the next message would skip the one still running.
+    void next.then(() => {
+      if (this.messageQueues.get(threadId) === next) this.messageQueues.delete(threadId);
+    });
+  }
+
+  private subscribeOrchestrator(): void {
+    this.orchestrator.on('agent:message', (threadId: string, msg: any) => {
+      this.afterThreadMessages(threadId, 'agent:message', async () => {
+        await this.messageHandler.handle(threadId, msg);
+        metric('agent.messages', 1, { type: 'sum', attributes: { threadId } });
+      });
+    });
+
+    // The agent's process ended or was replaced: the background tasks its CLI
+    // ran ended with it (agent-task-jobs.ts). After its last messages, so a
+    // task announced just before is ended too.
+    const endTasks = (threadId: string) =>
+      this.afterThreadMessages(threadId, 'agent task end', () => endAgentTaskJobs(threadId));
+    for (const event of [
+      'agent:stopped',
+      'agent:error',
+      'agent:unexpected-exit',
+      'agent:reaped',
+      'agent:replaced',
+    ] as const) {
+      this.orchestrator.on(event, endTasks);
+    }
 
     this.orchestrator.on('agent:error', (threadId: string, err: Error) => {
       void this.handleAgentFailure(threadId, err.message).catch((innerErr) => {

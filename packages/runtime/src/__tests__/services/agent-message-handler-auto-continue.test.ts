@@ -40,13 +40,19 @@ function makeHandler() {
   return { handler, emitted };
 }
 
-function withRunningJobs(threadIds: string[], queuedFollowUps = 0) {
+function withRunningJobs(threadIds: string[], queuedFollowUps = 0, kind = 'command') {
   setServices(
     createServiceProviderFake({
       messageQueue: { queueCount: vi.fn(async () => queuedFollowUps) },
       jobs: {
         listRunningJobs: vi.fn(
-          async () => threadIds.map((threadId, i) => ({ id: `job-${i}`, threadId })) as any,
+          async () =>
+            threadIds.map((threadId, i) => ({
+              id: `job-${i}`,
+              threadId,
+              kind,
+              status: 'running',
+            })) as any,
         ),
       },
     }),
@@ -95,6 +101,18 @@ describe('AgentMessageHandler — turn after which funny starts the agent again'
 
     const result = emitted.find((e) => e.type === 'agent:result');
     expect(result?.data.status).toBe('completed');
+    expect(result?.data.continuesAutomatically).toBeUndefined();
+  });
+
+  // The agent's own background task ended with this run: the agent's CLI
+  // waited for it before the result, and nothing of funny's wakes it again.
+  test('leaves the result unmarked when the running job is an agent task', async () => {
+    withRunningJobs([THREAD_ID], 0, 'agent_task');
+    const { handler, emitted } = makeHandler();
+
+    await handler.handle(THREAD_ID, successResult);
+
+    const result = emitted.find((e) => e.type === 'agent:result');
     expect(result?.data.continuesAutomatically).toBeUndefined();
   });
 });

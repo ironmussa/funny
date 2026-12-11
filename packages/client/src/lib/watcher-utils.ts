@@ -1,4 +1,5 @@
 import type { Job, Watcher, WatcherStatus } from '@funny/shared';
+import { jobHoldsThread } from '@funny/shared/job-kinds';
 
 /**
  * Statuses that mean "a background process is being watched right now" — i.e.
@@ -54,15 +55,16 @@ export function selectActiveWatchersForThread(
   return out;
 }
 
-/** Running jobs for one thread — a running job is the most literal "background process". */
 /**
  * The thread's running jobs that keep it working: its commands. A `service` (an
- * emulator, a dev server) runs until stopped and never holds the thread.
+ * emulator, a dev server) runs until stopped and never holds the thread, and an
+ * agent's own background task is held by the agent (`jobHoldsThread`).
  */
 export function selectHoldingJobsForThread(jobsById: Record<string, Job>, threadId: string): Job[] {
-  return selectRunningJobsForThread(jobsById, threadId).filter((j) => j.kind !== 'service');
+  return selectRunningJobsForThread(jobsById, threadId).filter(jobHoldsThread);
 }
 
+/** Running jobs for one thread — a running job is the most literal "background process". */
 export function selectRunningJobsForThread(jobsById: Record<string, Job>, threadId: string): Job[] {
   const out: Job[] = [];
   for (const j of Object.values(jobsById)) {

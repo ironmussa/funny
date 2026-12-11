@@ -40,6 +40,8 @@ export interface AgentRunnerControl {
     threadId: string,
     requestId: string,
   ) => { toolName: string; toolInput?: string } | undefined;
+  /** Stop a background task of the thread's live agent; false when it could not. */
+  stopBackgroundTask: (threadId: string, taskId: string) => Promise<boolean>;
 }
 
 let control: AgentRunnerControl | undefined;
@@ -90,4 +92,8 @@ export function getPendingPermission(
   requestId: string,
 ): { toolName: string; toolInput?: string } | undefined {
   return currentControl().getPendingPermission(threadId, requestId);
+}
+
+export function stopAgentBackgroundTask(threadId: string, taskId: string): Promise<boolean> {
+  return currentControl().stopBackgroundTask(threadId, taskId);
 }

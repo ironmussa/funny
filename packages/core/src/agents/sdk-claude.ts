@@ -21,6 +21,7 @@ import { scrubSensitiveEnv } from '@funny/shared/lib/child-env';
 
 import { createDebugLogger } from '../debug.js';
 import { toAgentAccountInfo, toAgentPlanUsage } from './account-usage.js';
+import { BackgroundTasks } from './background-tasks.js';
 import { BaseAgentProcess } from './base-process.js';
 import { checkRedirectReason } from './check-redirect.js';
 import { toContextBreakdown } from './context-breakdown.js';
@@ -33,15 +34,12 @@ import {
 } from './read-only.js';
 import { resolveSDKCli } from './resolve-sdk-cli.js';
 import {
-  activeBackgroundTaskIds,
   continuesSession,
-  isBackgroundTaskStart,
   isEffortLevel,
   isEmptySuccessResult,
   isObjectOrNull,
   isSessionIdle,
   isString,
-  isTerminalTaskStatus,
   isToolInput,
   nullAfter,
   toResultMessage,
@@ -163,7 +161,8 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   private inputQueue: SDKUserMessage[] = [];
   private inputWaiters: Array<() => void> = [];
   private inputClosed = false;
-  private backgroundTaskIds = new Set<string>();
+  private backgroundTasks = new BackgroundTasks();
+  private taskAnnouncements: CLIMessage[] = [];
   private deferredResult: ResultMessage | null = null;
 
   // ── Empty resume result (see screenResumeResult) ───────────────
@@ -523,6 +522,9 @@ export class SDKClaudeProcess extends BaseAgentProcess {
           // very result, and the breakdown request needs the CLI's stdin.
           await this.captureTurnEndSnapshots(sdkMsg);
           this.trackInputLifetime(sdkMsg);
+          for (const announcement of this.takeTaskAnnouncements()) {
+            this.emit('message', announcement);
+          }
 
           if (this.handleSyntheticError(sdkMsg)) return;
           startup.next(sdkMsg);
@@ -647,7 +649,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
     const result = this.takeHeldResumeResult();
     // A killed process ends as stopped, not with this result.
     if (!result || this.isAborted) return;
-    if (this.backgroundTaskIds.size > 0) {
+    if (this.backgroundTasks.size > 0) {
       this.deferredResult = result;
       return;
     }
@@ -746,37 +748,37 @@ export class SDKClaudeProcess extends BaseAgentProcess {
   private trackInputLifetime(sdkMsg: SDKMessage): void {
     const msg = sdkMsg;
     this.trackBackgroundTasks(msg);
-    if (this.inputClosed || this.steerable || this.backgroundTaskIds.size > 0) return;
+    if (this.inputClosed || this.steerable || this.backgroundTasks.size > 0) return;
     // `session_state_changed: idle` also fires right after a turn whose
     // background Bash is still running, so neither signal alone means "done".
     if (msg.type === 'result' || isSessionIdle(msg)) this.closeInput();
   }
 
-  private trackBackgroundTasks(msg: any): void {
-    if (msg.type !== 'system') return;
-    switch (msg.subtype) {
-      case 'background_tasks_changed':
-        // Level signal (replace semantics): self-heals a missed start/end edge.
-        this.backgroundTaskIds = activeBackgroundTaskIds(msg.tasks);
-        break;
-      case 'task_started':
-        if (isBackgroundTaskStart(msg)) this.backgroundTaskIds.add(msg.task_id);
-        break;
-      case 'task_updated':
-        this.applyTaskUpdate(msg.task_id, msg.patch);
-        break;
-      case 'task_notification':
-        this.backgroundTaskIds.delete(msg.task_id);
-        break;
-    }
+  /** Which background tasks run, and their starts and ends to emit (`background-tasks.ts`). */
+  private trackBackgroundTasks(msg: SDKMessage): void {
+    this.taskAnnouncements.push(...this.backgroundTasks.observe(msg));
   }
 
-  private applyTaskUpdate(taskId: string, patch: any): void {
-    const { status, is_backgrounded } = patch ?? {};
-    if (isTerminalTaskStatus(status)) {
-      this.backgroundTaskIds.delete(taskId);
-    } else if (is_backgrounded) {
-      this.backgroundTaskIds.add(taskId);
+  private takeTaskAnnouncements(): CLIMessage[] {
+    const out = this.taskAnnouncements;
+    this.taskAnnouncements = [];
+    return out;
+  }
+
+  /**
+   * Stop one of the session's background tasks (cancelling its job in funny).
+   * False when the session can no longer reach the CLI or the CLI refused.
+   */
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  async stopBackgroundTask(taskId: string): Promise<boolean> {
+    const q = this.activeQuery;
+    if (!q || this.isAborted || this.inputClosed) return false;
+    try {
+      await q.stopTask(taskId);
+      return true;
+    } catch (cause) {
+      dlog.warn('stopTask failed', { taskId, error: String(cause) });
+      return false;
     }
   }
 
@@ -785,7 +787,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
    * task's notification starts another one. Otherwise release the deferred result.
    */
   private takeResultOnIdle(): CLIMessage | null {
-    if (this.backgroundTaskIds.size > 0) return null;
+    if (this.backgroundTasks.size > 0) return null;
     const result = this.deferredResult;
     this.deferredResult = null;
     return result;
@@ -1154,7 +1156,7 @@ export class SDKClaudeProcess extends BaseAgentProcess {
         // A turn result is not session completion while background agents
         // still run. Publishing it would complete the thread and cause the
         // runtime to discard the real final result as a duplicate.
-        if (r.subtype === 'success' && !r.is_error && this.backgroundTaskIds.size > 0) {
+        if (r.subtype === 'success' && !r.is_error && this.backgroundTasks.size > 0) {
           this.deferredResult = result;
           return null;
         }

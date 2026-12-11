@@ -28,6 +28,10 @@ export interface WorktreeDeleteTarget {
 interface WorktreeDeleteDialogProps {
   open: boolean;
   target: WorktreeDeleteTarget | null;
+  /** Overrides "Delete thread" for a worktree removed without its thread. */
+  title?: string;
+  /** Overrides the thread's deletion text. */
+  description?: string;
   loading?: boolean;
   onCancel: () => void;
   onConfirm: (options: { deleteBranch: boolean }) => void;
@@ -47,6 +51,8 @@ export function WorktreeDeleteDialog({ ...props }: WorktreeDeleteDialogProps) {
 function WorktreeDeleteDialogInstance({
   open,
   target,
+  title,
+  description,
   loading,
   onCancel,
   onConfirm,
@@ -92,9 +98,9 @@ function WorktreeDeleteDialogInstance({
     >
       <AlertDialogContent className="max-w-sm" data-testid="worktree-delete-dialog">
         <AlertDialogHeader>
-          <AlertDialogTitle>{t('dialog.deleteThread')}</AlertDialogTitle>
+          <AlertDialogTitle>{title ?? t('dialog.deleteThread')}</AlertDialogTitle>
           <AlertDialogDescription className="break-all">
-            {t('dialog.deleteThreadDesc', { title: truncatedTitle })}
+            {description ?? t('dialog.deleteThreadDesc', { title: truncatedTitle })}
           </AlertDialogDescription>
         </AlertDialogHeader>
 

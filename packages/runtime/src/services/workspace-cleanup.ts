@@ -7,7 +7,8 @@
  *
  * The one runner module that removes a workspace (track-funny-actions, design
  * D3): a thread's worktree and branch, the orphan folders of a worktree base,
- * and a scratch thread's directory. Every removal stops the commands and
+ * a branch on its own (locally or on origin), and a scratch thread's directory.
+ * Every removal stops the commands and
  * closes the terminals running inside it first, validates the target, and is
  * recorded as one activity with its reason and the list of what it removed.
  *
@@ -19,8 +20,11 @@ import { rm } from 'fs/promises';
 import { basename, normalize, resolve } from 'path';
 
 import {
+  branchRemovalFacts,
   checkWorktreePathInProject,
+  deleteRemoteBranch,
   forgetGitWriteGeneration,
+  type GitIdentityOptions,
   invalidateStatusCache,
   isRegisteredWorktreePath,
   pruneOrphanWorktrees,
@@ -29,7 +33,7 @@ import {
 } from '@funny/core/git';
 import type { ActivityEffect, ActivityOrigin } from '@funny/shared';
 import type { WorkspaceCleanupReason } from '@funny/shared/activities';
-import { badRequest, internal, type DomainError } from '@funny/shared/errors';
+import { badRequest, conflict, internal, type DomainError } from '@funny/shared/errors';
 import { err, ok, ResultAsync, type Result } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
@@ -58,6 +62,22 @@ export interface WorkspaceCleanupRequest {
   origin?: ActivityOrigin;
 }
 
+/** A branch deleted on its own, from the commit graph's menu. */
+export interface BranchDeleteRequest {
+  userId: string;
+  projectId: string;
+  projectPath: string;
+  branch: string;
+  where: 'local' | 'origin';
+  /**
+   * Local only: how many unmerged commits the user agreed to lose. An unmerged
+   * branch is deleted only when this matches what it has now.
+   */
+  confirmedUnmergedCommits?: number;
+  /** Origin only: the caller's git identity (its GitHub token). */
+  identity?: GitIdentityOptions;
+}
+
 export interface CleanupOutcome {
   effects: ActivityEffect[];
 }
@@ -68,6 +88,8 @@ export interface WorkspaceCleanupDeps {
   removeWorktree: typeof removeWorktree;
   removeBranch: typeof removeBranch;
   pruneOrphanWorktrees: typeof pruneOrphanWorktrees;
+  branchRemovalFacts: typeof branchRemovalFacts;
+  deleteRemoteBranch: typeof deleteRemoteBranch;
   stopCommandsByCwd: (cwd: string) => Promise<string[]>;
   killPtysUnderPath: (dir: string) => string[];
   invalidateSearchIndex: (cwd: string) => Promise<void>;
@@ -101,6 +123,8 @@ const defaultDeps: WorkspaceCleanupDeps = {
   removeWorktree,
   removeBranch,
   pruneOrphanWorktrees,
+  branchRemovalFacts,
+  deleteRemoteBranch,
   stopCommandsByCwd,
   killPtysUnderPath,
   invalidateSearchIndex: (cwd) =>
@@ -269,6 +293,79 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
   }
 
   /**
+   * What the deletion may go ahead with, from the branch as it is now: never
+   * the default branch; locally, never a branch checked out somewhere, and an
+   * unmerged one only when the user confirmed the count it loses. `null`: the
+   * local branch is already gone.
+   */
+  async function checkBranchDeletion(
+    request: BranchDeleteRequest,
+  ): Promise<Result<{ unmergedCommits: number } | null, DomainError>> {
+    const facts = await deps.branchRemovalFacts(request.projectPath, request.branch);
+    if (facts.isErr()) return err(facts.error);
+    const { defaultBranch, exists, checkedOutAt, unmergedCommits } = facts.value;
+    if (defaultBranch === request.branch) {
+      return err(badRequest(`Refusing to delete the default branch ${request.branch}`));
+    }
+    if (request.where === 'origin') return ok({ unmergedCommits: 0 });
+    if (!exists) return ok(null);
+    if (checkedOutAt) {
+      return err(conflict(`${request.branch} is checked out at ${checkedOutAt}`));
+    }
+    if (unmergedCommits > 0 && request.confirmedUnmergedCommits !== unmergedCommits) {
+      const base = defaultBranch ?? 'the default branch';
+      return err(conflict(`${request.branch} has ${unmergedCommits} commit(s) not in ${base}`));
+    }
+    return ok({ unmergedCommits });
+  }
+
+  /**
+   * Deletes one branch, locally or on origin, as one `branch.delete` activity
+   * (a refused request records none). A branch checked out in a worktree goes
+   * with that worktree, through {@link cleanupWorkspace}.
+   */
+  function deleteBranch(request: BranchDeleteRequest): ResultAsync<CleanupOutcome, DomainError> {
+    const { branch, where } = request;
+    const deletion = async (): Promise<Result<CleanupOutcome, DomainError>> => {
+      const checked = await checkBranchDeletion(request);
+      if (checked.isErr()) return err(checked.error);
+      if (checked.value === null) return ok({ effects: [] });
+      const { unmergedCommits } = checked.value;
+      return deps.trackActivity(
+        {
+          kind: 'branch.delete',
+          userId: request.userId,
+          projectId: request.projectId,
+          title: where === 'origin' ? `Delete ${branch} on origin` : `Delete branch ${branch}`,
+          input: {
+            branch,
+            where,
+            unmergedCommits: unmergedCommits > 0 ? unmergedCommits : undefined,
+          },
+          origin: 'user',
+        },
+        async (activity): Promise<Result<CleanupOutcome, DomainError>> => {
+          const effect: ActivityEffect =
+            where === 'origin'
+              ? { effect: 'remote-branch-deleted', target: `origin/${branch}` }
+              : { effect: 'branch-deleted', target: branch };
+          activity.step(where === 'origin' ? 'Deleting branch on origin' : 'Deleting branch');
+          const deleted =
+            where === 'origin'
+              ? await deps.deleteRemoteBranch(request.projectPath, branch, request.identity)
+              : await deps.removeBranch(request.projectPath, branch);
+          if (deleted.isErr()) return err(deleted.error);
+          activity.effect(effect.effect, effect.target);
+          return ok({ effects: [effect] });
+        },
+      );
+    };
+    return ResultAsync.fromPromise(deletion(), (error) => internal(messageOf(error))).andThen(
+      (result) => result,
+    );
+  }
+
+  /**
    * Removes the folders of the project's worktree bases that git no longer
    * registers. Records `workspace.prune` only when it removed something.
    */
@@ -343,11 +440,12 @@ export function createWorkspaceCleanup(overrides: Partial<WorkspaceCleanupDeps> 
     );
   }
 
-  return { cleanupWorkspace, pruneOrphans, removeScratchWorkspace };
+  return { cleanupWorkspace, deleteBranch, pruneOrphans, removeScratchWorkspace };
 }
 
 const workspaceCleanup = createWorkspaceCleanup();
 
 export const cleanupWorkspace = workspaceCleanup.cleanupWorkspace;
+export const deleteBranch = workspaceCleanup.deleteBranch;
 export const pruneOrphans = workspaceCleanup.pruneOrphans;
 export const removeScratchWorkspace = workspaceCleanup.removeScratchWorkspace;

@@ -1,5 +1,17 @@
 import { request } from './_core';
 
+/** What deleting one branch would do (`GET /worktrees/branch`). */
+export interface BranchRemovalFactsDTO {
+  branch: string;
+  exists: boolean;
+  defaultBranch: string | null;
+  /** Commits neither the local nor origin's default branch has. */
+  unmergedCommits: number;
+  /** The checkout the branch is checked out in, if any. */
+  checkedOutAt: string | null;
+  hasRemote: boolean;
+}
+
 export const worktreesApi = {
   listWorktrees: (projectId: string) =>
     request<
@@ -31,6 +43,22 @@ export const worktreesApi = {
     request<{ path: string; branch: string }>('/worktrees', {
       method: 'POST',
       body: JSON.stringify(data),
+    }),
+  /** What deleting a branch would do: the default branch, commits only it has, its checkout. */
+  branchRemovalFacts: (projectId: string, branch: string) =>
+    request<BranchRemovalFactsDTO>(
+      `/worktrees/branch?projectId=${encodeURIComponent(projectId)}&branch=${encodeURIComponent(branch)}`,
+    ),
+  /** Deletes a branch locally or on origin; an unmerged local one needs the confirmed count. */
+  deleteBranch: (
+    projectId: string,
+    branch: string,
+    where: 'local' | 'origin',
+    confirmedUnmergedCommits?: number,
+  ) =>
+    request<{ ok: boolean }>('/worktrees/delete-branch', {
+      method: 'POST',
+      body: JSON.stringify({ projectId, branch, where, confirmedUnmergedCommits }),
     }),
   removeWorktree: (
     projectId: string,

@@ -1,10 +1,14 @@
 import {
+  Archive,
   Cherry,
   CloudDownload,
+  CloudOff,
   CloudUpload,
   Copy,
   Crosshair,
   ExternalLink,
+  FolderGit2,
+  FolderX,
   GitBranch,
   GitBranchPlus,
   GitMerge,
@@ -18,6 +22,10 @@ import {
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+  BranchCleanupDialogs,
+  type BranchCleanupRequest,
+} from '@/components/commit-graph/BranchCleanupDialogs';
 import { CreateBranchDialog } from '@/components/commit-graph/CreateBranchDialog';
 import { CommitActionConfirm } from '@/components/CommitActionConfirm';
 import { Button } from '@/components/ui/button';
@@ -34,6 +42,7 @@ import {
 import { toast } from '@/components/ui/toast';
 import { useCommitActions } from '@/hooks/use-commit-actions';
 import type { GitRebaseReflogEventDTO } from '@/lib/api/git';
+import { type BranchCleanupTargets, hasCleanupTargets } from '@/lib/branch-cleanup';
 import { listRowActionClassName } from '@/lib/list-row-styles';
 import { rebaseEventScopeLabel } from '@/lib/rebase-events';
 import { cn } from '@/lib/utils';
@@ -68,6 +77,13 @@ interface Props {
   onFocusBranch?: (branch: string) => void;
   rebaseEvents?: GitRebaseReflogEventDTO[];
   onSelectRebaseEvent?: (event: GitRebaseReflogEventDTO) => void;
+  /**
+   * Worktrees and branches at this commit the menu offers to remove (see
+   * `branchCleanupTargets`). No clean-up items without it.
+   */
+  cleanupTargets?: BranchCleanupTargets;
+  /** Reloads the graph and its checkouts after a clean-up; `onAfterAction` without it. */
+  onAfterBranchCleanup?: () => void;
   /** Reload the graph log after a mutating action. */
   onAfterAction: () => void;
   /**
@@ -92,6 +108,7 @@ const NO_PULL_BRANCHES: string[] = [];
 const NO_TARGET_BRANCHES: string[] = [];
 const NO_THREAD_BRANCHES: string[] = [];
 const NO_REBASE_EVENTS: GitRebaseReflogEventDTO[] = [];
+const NO_WORKTREES: BranchCleanupTargets['worktrees'] = [];
 
 type CommitActions = ReturnType<typeof useCommitActions>;
 
@@ -109,6 +126,55 @@ function useCopyHash(shortHash: string) {
         ),
       () => toast.error(t('history.hashCopyFailed', 'Failed to copy hash')),
     );
+}
+
+/** Copies a branch name or worktree path to the clipboard and says so in a toast. */
+function useCopyText() {
+  const { t } = useTranslation();
+  return (value: string) =>
+    void navigator.clipboard.writeText(value).then(
+      () => toast.success(t('graph.copied', { value, defaultValue: `Copied ${value}` })),
+      () => toast.error(t('graph.copyFailed', 'Failed to copy')),
+    );
+}
+
+/** "Copy branch name" and "Copy worktree path" for the branches at the commit. */
+function CopyBranchItems({
+  branches,
+  worktrees,
+}: {
+  branches: string[];
+  worktrees: BranchCleanupTargets['worktrees'];
+}) {
+  const { t } = useTranslation();
+  const copy = useCopyText();
+  return (
+    <>
+      <BranchActionItems
+        id="copy-branch"
+        branches={branches}
+        icon={<GitBranch className="icon-sm" />}
+        groupLabel={t('graph.copyBranchName', 'Copy branch name')}
+        itemLabel={(branch) =>
+          t('graph.copyBranchNameOf', { branch, defaultValue: `Copy name of ${branch}` })
+        }
+        onSelect={copy}
+      />
+      <BranchActionItems
+        id="copy-worktree-path"
+        branches={worktrees.map((worktree) => worktree.branch)}
+        icon={<FolderGit2 className="icon-sm" />}
+        groupLabel={t('graph.copyWorktreePath', 'Copy worktree path')}
+        itemLabel={(branch) =>
+          t('graph.copyWorktreePathOf', { branch, defaultValue: `Copy worktree path of ${branch}` })
+        }
+        onSelect={(branch) => {
+          const worktree = worktrees.find((entry) => entry.branch === branch);
+          if (worktree) copy(worktree.worktreePath);
+        }}
+      />
+    </>
+  );
 }
 
 /** The items that need no git context: copy the SHA, open the commit on GitHub. */
@@ -253,6 +319,7 @@ type MenuShellKeys =
   | 'effectiveThreadId'
   | 'projectModeId'
   | 'onAfterAction'
+  | 'onAfterBranchCleanup'
   | 'onOpenChange'
   | 'triggerClassName'
   | 'triggerVariant';
@@ -264,6 +331,8 @@ interface CommitGitActions {
   pushBranch: CommitActions['pushBranch'];
   /** Opens the "Create branch" dialog. */
   onCreateBranch: () => void;
+  /** Opens the confirmation of a worktree removal or branch deletion. */
+  onCleanup: (request: BranchCleanupRequest) => void;
 }
 
 type CommitGitItemsProps = CommitGitActions &
@@ -278,6 +347,7 @@ type CommitGitItemsProps = CommitGitActions &
     | 'targetBranches'
     | 'isStashTip'
     | 'onCreateThreadFromBranch'
+    | 'cleanupTargets'
   > & { threadBranches: string[] };
 
 /** Everything the menu offers once there is a git context: sync, threads, branches, history. */
@@ -295,6 +365,8 @@ function CommitGitItems({
   request,
   pushBranch,
   onCreateBranch,
+  cleanupTargets,
+  onCleanup,
 }: CommitGitItemsProps) {
   const { t } = useTranslation();
   const push = onPushBranch ?? ((branch: string) => void pushBranch(branch));
@@ -324,6 +396,7 @@ function CommitGitItems({
         isStashTip={isStashTip}
         request={request}
       />
+      <BranchCleanupItems targets={cleanupTargets} onCleanup={onCleanup} />
     </>
   );
 }
@@ -351,6 +424,10 @@ function CommitMenuItems({
   return (
     <>
       <CommitInfoItems hash={hash} shortHash={shortHash} githubUrl={githubUrl} />
+      <CopyBranchItems
+        branches={threadBranches}
+        worktrees={gitItems.cleanupTargets?.worktrees ?? NO_WORKTREES}
+      />
       {onSelectRebaseEvent && (
         <RebaseDetailsItem
           events={rebaseEvents}
@@ -391,9 +468,11 @@ export function CommitActionsMenu({
   onOpenChange,
   triggerClassName,
   triggerVariant = 'muted',
+  onAfterBranchCleanup,
   ...items
 }: Props) {
-  const { hash, shortHash } = items;
+  const { hash, shortHash, cleanupTargets } = items;
+  const [cleanup, setCleanup] = useState<BranchCleanupRequest | null>(null);
   const [open, setOpen] = useState(false);
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
@@ -444,6 +523,7 @@ export function CommitActionsMenu({
             request={request}
             pushBranch={pushBranch}
             onCreateBranch={() => setCreateBranchOpen(true)}
+            onCleanup={setCleanup}
             onClose={() => handleOpenChange(false)}
           />
         </DropdownMenuContent>
@@ -455,6 +535,14 @@ export function CommitActionsMenu({
         shortHash={shortHash}
         onCreate={(name) => void createBranch(name, hash)}
       />
+      {cleanupTargets?.projectId && (
+        <BranchCleanupDialogs
+          projectId={cleanupTargets.projectId}
+          request={cleanup}
+          onClose={() => setCleanup(null)}
+          onDone={onAfterBranchCleanup ?? onAfterAction}
+        />
+      )}
     </>
   );
 }
@@ -639,5 +727,66 @@ function NewThreadItems({
       }
       onSelect={onCreate}
     />
+  );
+}
+
+/**
+ * "Remove worktree of …", "Archive thread and remove worktree of …", "Delete
+ * branch …" and "Delete … on origin" for the branches at the commit; each opens
+ * its confirmation.
+ */
+function BranchCleanupItems({
+  targets,
+  onCleanup,
+}: {
+  targets: BranchCleanupTargets | undefined;
+  onCleanup: (request: BranchCleanupRequest) => void;
+}) {
+  const { t } = useTranslation();
+  if (!targets || !hasCleanupTargets(targets)) return null;
+  const worktreeOf = (list: BranchCleanupTargets['removeWorktree'], branch: string) =>
+    list.find((target) => target.branch === branch);
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <BranchActionItems
+        id="remove-worktree"
+        branches={targets.removeWorktree.map((target) => target.branch)}
+        icon={<FolderX className="icon-sm" />}
+        groupLabel={t('graph.cleanup.removeWorktree')}
+        itemLabel={(branch) => t('graph.cleanup.removeWorktreeOf', { branch })}
+        onSelect={(branch) => {
+          const target = worktreeOf(targets.removeWorktree, branch);
+          if (target) onCleanup({ kind: 'remove-worktree', target });
+        }}
+      />
+      <BranchActionItems
+        id="archive-thread"
+        branches={targets.archiveThread.map((target) => target.branch)}
+        icon={<Archive className="icon-sm" />}
+        groupLabel={t('graph.cleanup.archiveThread')}
+        itemLabel={(branch) => t('graph.cleanup.archiveThreadOf', { branch })}
+        onSelect={(branch) => {
+          const target = worktreeOf(targets.archiveThread, branch);
+          if (target) onCleanup({ kind: 'archive-thread', target });
+        }}
+      />
+      <BranchActionItems
+        id="delete-branch"
+        branches={targets.deleteLocal}
+        icon={<Trash2 className="icon-sm" />}
+        groupLabel={t('graph.cleanup.deleteBranch')}
+        itemLabel={(branch) => t('graph.cleanup.deleteBranchNamed', { branch })}
+        onSelect={(branch) => onCleanup({ kind: 'delete-local', branch })}
+      />
+      <BranchActionItems
+        id="delete-remote-branch"
+        branches={targets.deleteRemote}
+        icon={<CloudOff className="icon-sm" />}
+        groupLabel={t('graph.cleanup.deleteOnOrigin')}
+        itemLabel={(branch) => t('graph.cleanup.deleteOnOriginNamed', { branch })}
+        onSelect={(branch) => onCleanup({ kind: 'delete-remote', branch })}
+      />
+    </>
   );
 }

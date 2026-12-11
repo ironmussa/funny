@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { useBranchCleanupContext } from '@/components/commit-graph/use-branch-cleanup-context';
 import { useBranchUncommittedStats } from '@/components/commit-graph/use-branch-uncommitted-stats';
 import { api } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
@@ -9,27 +10,43 @@ import { runsInSandbox } from '@/lib/thread-variant';
 
 const log = createClientLogger('commit-graph');
 
-const EMPTY: ReadonlySet<string> = new Set();
+/** A project's checkouts as the graph uses them. */
+export interface ProjectCheckouts {
+  /** Branches checked out in a linked worktree (their chip shows a worktree icon). */
+  branches: ReadonlySet<string>;
+  /** Branch → path of the linked worktree it is checked out in. */
+  pathByBranch: ReadonlyMap<string, string>;
+  /** The branch of the main checkout, when it is on one. */
+  mainBranch: string | null;
+}
 
-/** The branches checked out in a linked worktree (never the main checkout's). */
-export function linkedWorktreeBranches(
-  worktrees: readonly { branch?: string; isMain: boolean }[],
-): ReadonlySet<string> {
-  const branches = new Set<string>();
+const NO_CHECKOUTS: ProjectCheckouts = {
+  branches: new Set(),
+  pathByBranch: new Map(),
+  mainBranch: null,
+};
+
+type WorktreeRow = { path: string; branch?: string; isMain: boolean };
+
+/** The project's checkouts from its worktree list (a detached worktree has no branch). */
+export function projectCheckouts(worktrees: readonly WorktreeRow[]): ProjectCheckouts {
+  const pathByBranch = new Map<string, string>();
+  let mainBranch: string | null = null;
   for (const worktree of worktrees) {
-    if (!worktree.isMain && worktree.branch) branches.add(worktree.branch);
+    if (worktree.isMain) mainBranch = worktree.branch ?? null;
+    else if (worktree.branch) pathByBranch.set(worktree.branch, worktree.path);
   }
-  return branches;
+  return { branches: new Set(pathByBranch.keys()), pathByBranch, mainBranch };
 }
 
 /**
- * The project's branches checked out in a linked worktree, so the graph's chip
- * of such a branch shows a worktree icon instead of a branch icon. Reloads
- * when the graph's set of branches changes (a worktree may have been added).
- * A sandbox thread's worktrees are on its sandbox, not the project's runner:
- * none are listed for it.
+ * The project's checkouts: the branches in a linked worktree (their chip shows
+ * a worktree icon instead of a branch icon) with their paths, and the main
+ * checkout's branch. Reloads when the graph's set of branches changes (a
+ * worktree may have been added) and on `reload`. A sandbox thread's worktrees
+ * are on its sandbox, not the project's runner: none are listed for it.
  */
-function useWorktreeBranches({
+function useProjectCheckouts({
   visible,
   threadId,
   projectId: graphProjectId,
@@ -40,15 +57,16 @@ function useWorktreeBranches({
   threadId: string | undefined;
   projectId: string | null | undefined;
   summaries: readonly GraphBranchSummary[];
-}): ReadonlySet<string> {
+}) {
   const inSandbox = runsInSandbox(useThreadById(threadId));
   const projectId = inSandbox ? null : graphProjectId;
   // Branch names never contain a space.
   const refreshKey = summaries.map((summary) => summary.branch).join(' ');
   const enabled = !!visible && !!projectId;
-  const [loaded, setLoaded] = useState<{ projectId: string; branches: ReadonlySet<string> } | null>(
+  const [loaded, setLoaded] = useState<{ projectId: string; checkouts: ProjectCheckouts } | null>(
     null,
   );
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     if (!enabled || !projectId) return;
@@ -56,7 +74,7 @@ function useWorktreeBranches({
     void api.listWorktrees(projectId).then((result) => {
       if (cancelled) return;
       if (result.isOk()) {
-        setLoaded({ projectId, branches: linkedWorktreeBranches(result.value) });
+        setLoaded({ projectId, checkouts: projectCheckouts(result.value) });
       } else {
         log.warn('worktree list for graph chips failed', { error: result.error.message });
       }
@@ -64,24 +82,30 @@ function useWorktreeBranches({
     return () => {
       cancelled = true;
     };
-  }, [enabled, projectId, refreshKey]);
+  }, [enabled, projectId, refreshKey, reloads]);
 
-  return enabled && loaded?.projectId === projectId ? loaded.branches : EMPTY;
+  return {
+    checkouts: enabled && loaded?.projectId === projectId ? loaded.checkouts : NO_CHECKOUTS,
+    reload: () => setReloads((n) => n + 1),
+  };
 }
 
 /**
  * The graph's branches (each against origin) and where they are checked out:
- * the uncommitted lines of each checkout, and the branches in a linked
- * worktree (their chip's icon).
+ * the uncommitted lines of each checkout, the branches in a linked worktree
+ * (their chip's icon), and what the ⋮ menu needs to clean them up.
  */
 export function useBranchCheckouts({
   remoteProjectId,
   entries,
+  refreshLog,
   ...args
 }: Omit<Parameters<typeof useBranchUncommittedStats>[0], 'summaries'> & {
   /** The graph's project (the thread's, when it shows one). */
   remoteProjectId: string | null | undefined;
   entries: Parameters<typeof summarizeGraphBranches>[0];
+  /** Reloads the graph log (after a worktree or branch is removed). */
+  refreshLog: () => void;
 }) {
   const branchSummaries = useMemo(() => summarizeGraphBranches(entries), [entries]);
   const branchSummaryByName = useMemo(
@@ -89,11 +113,26 @@ export function useBranchCheckouts({
     [branchSummaries],
   );
   const branchUncommittedStats = useBranchUncommittedStats({ ...args, summaries: branchSummaries });
-  const worktreeBranches = useWorktreeBranches({
+  const { checkouts, reload: reloadCheckouts } = useProjectCheckouts({
     visible: args.visible,
     threadId: args.effectiveThreadId,
     projectId: remoteProjectId,
     summaries: branchSummaries,
   });
-  return { branchSummaries, branchSummaryByName, branchUncommittedStats, worktreeBranches };
+  const branchCleanupContext = useBranchCleanupContext(
+    remoteProjectId,
+    checkouts,
+    !!args.visible && args.hasGitContext,
+  );
+  return {
+    branchSummaries,
+    branchSummaryByName,
+    branchUncommittedStats,
+    worktreeBranches: checkouts.branches,
+    branchCleanupContext,
+    onAfterBranchCleanup: () => {
+      refreshLog();
+      reloadCheckouts();
+    },
+  };
 }

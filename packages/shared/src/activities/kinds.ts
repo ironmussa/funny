@@ -120,6 +120,19 @@ export const ACTIVITY_KINDS = {
     record: 'always',
     input: z.object({}),
   },
+  // A branch deleted from the commit graph's menu, locally or on origin. A
+  // worktree removed with its branch is a `workspace.cleanup` instead.
+  'branch.delete': {
+    scope: 'project',
+    destructive: true,
+    record: 'always',
+    input: z.object({
+      branch: branchName,
+      where: z.enum(['local', 'origin']),
+      /** Commits only that branch had (local deletion of an unmerged branch). */
+      unmergedCommits: z.number().int().min(0).optional(),
+    }),
+  },
   'checkout.switch': {
     scope: 'project',
     destructive: false,

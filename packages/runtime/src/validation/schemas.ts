@@ -566,6 +566,15 @@ export const deleteWorktreeSchema = z.object({
   threadId: z.string().min(1).max(128).optional(),
 });
 
+/** A branch deleted on its own from the commit graph's menu (`DELETE`-like POST). */
+export const deleteBranchSchema = z.object({
+  projectId: z.string().min(1),
+  branch: gitRefSchema,
+  where: z.enum(['local', 'origin']),
+  /** Local only: the unmerged commits the user agreed to lose. */
+  confirmedUnmergedCommits: z.number().int().min(0).optional(),
+});
+
 export const addSkillSchema = z.object({
   identifier: z.string().min(1, 'identifier is required'),
 });

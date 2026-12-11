@@ -8,6 +8,7 @@
 import { existsSync } from 'fs';
 
 import {
+  branchRemovalFacts,
   checkWorktreePathInProject,
   createWorktree,
   getStatusSummary,
@@ -17,19 +18,30 @@ import {
 } from '@funny/core/git';
 import { badRequest } from '@funny/shared/errors';
 import { autoCleanupRequest } from '@funny/shared/worktree-cleanup';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { err, ok } from 'neverthrow';
 
 import { log } from '../lib/logger.js';
 import { runAutoCleanup } from '../services/auto-cleanup.js';
 import { resolveIdentity } from '../services/git-service.js';
-import { cleanupWorkspace, pruneOrphans } from '../services/workspace-cleanup.js';
+import { cleanupWorkspace, deleteBranch, pruneOrphans } from '../services/workspace-cleanup.js';
 import type { HonoEnv } from '../types/hono-env.js';
 import { recordedFailureResponse, resultToResponse } from '../utils/result-response.js';
 import { requireProject } from '../utils/route-helpers.js';
-import { createWorktreeSchema, deleteWorktreeSchema, validate } from '../validation/schemas.js';
+import {
+  createWorktreeSchema,
+  deleteBranchSchema,
+  deleteWorktreeSchema,
+  gitRefSchema,
+  validate,
+} from '../validation/schemas.js';
 
 export const worktreeRoutes = new Hono<HonoEnv>();
+
+/** The caller's project (`requireProject` with the request's user and organization). */
+function callerProject(c: Context<HonoEnv>, projectId: string) {
+  return requireProject(projectId, c.get('userId'), c.get('organizationId') ?? undefined);
+}
 
 // GET /api/worktrees/preview?projectId=xxx&branchName=xxx
 worktreeRoutes.get('/preview', async (c) => {
@@ -38,11 +50,7 @@ worktreeRoutes.get('/preview', async (c) => {
   if (!projectId || !branchName)
     return resultToResponse(c, err(badRequest('projectId and branchName are required')));
 
-  const projectResult = await requireProject(
-    projectId,
-    c.get('userId'),
-    c.get('organizationId') ?? undefined,
-  );
+  const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
   const previewResult = await previewWorktree(projectResult.value.path, branchName);
@@ -56,11 +64,7 @@ worktreeRoutes.get('/status', async (c) => {
   if (!projectId || !worktreePath)
     return resultToResponse(c, err(badRequest('projectId and worktreePath are required')));
 
-  const projectResult = await requireProject(
-    projectId,
-    c.get('userId'),
-    c.get('organizationId') ?? undefined,
-  );
+  const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
   // Security ME-1: `worktreePath` from the query string is otherwise passed
@@ -88,11 +92,7 @@ worktreeRoutes.get('/', async (c) => {
   const projectId = c.req.query('projectId');
   if (!projectId) return resultToResponse(c, err(badRequest('projectId is required')));
 
-  const projectResult = await requireProject(
-    projectId,
-    c.get('userId'),
-    c.get('organizationId') ?? undefined,
-  );
+  const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
   // Prune orphan worktrees before listing (best-effort, non-blocking on
@@ -115,11 +115,7 @@ worktreeRoutes.post('/', async (c) => {
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { projectId, branchName, baseBranch } = parsed.value;
 
-  const projectResult = await requireProject(
-    projectId,
-    c.get('userId'),
-    c.get('organizationId') ?? undefined,
-  );
+  const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
   const wtResult = await createWorktree(projectResult.value.path, branchName, baseBranch);
@@ -134,11 +130,7 @@ worktreeRoutes.delete('/', async (c) => {
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { projectId, worktreePath, branchName, deleteBranch, reason, threadId } = parsed.value;
 
-  const projectResult = await requireProject(
-    projectId,
-    c.get('userId'),
-    c.get('organizationId') ?? undefined,
-  );
+  const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
   // Stops what runs inside, validates the target, removes, records
@@ -158,6 +150,49 @@ worktreeRoutes.delete('/', async (c) => {
   return c.json({ ok: true });
 });
 
+// GET /api/worktrees/branch?projectId=xxx&branch=xxx
+//
+// What deleting one branch would do (the commit graph's confirmation): the
+// default branch, the commits only it has, where it is checked out, whether
+// origin has it.
+worktreeRoutes.get('/branch', async (c) => {
+  const projectId = c.req.query('projectId');
+  const branch = gitRefSchema.safeParse(c.req.query('branch'));
+  if (!projectId || !branch.success)
+    return resultToResponse(c, err(badRequest('projectId and a valid branch are required')));
+
+  const projectResult = await callerProject(c, projectId);
+  if (projectResult.isErr()) return resultToResponse(c, projectResult);
+  return resultToResponse(c, await branchRemovalFacts(projectResult.value.path, branch.data));
+});
+
+// POST /api/worktrees/delete-branch
+//
+// Deletes one branch locally or on origin, from the commit graph's menu, through
+// the workspace module (refuses the default branch, a checked-out branch, and
+// an unmerged branch whose lost commits the user did not confirm).
+worktreeRoutes.post('/delete-branch', async (c) => {
+  const parsed = validate(deleteBranchSchema, await c.req.json());
+  if (parsed.isErr()) return resultToResponse(c, parsed);
+  const { projectId, branch, where, confirmedUnmergedCommits } = parsed.value;
+
+  const userId = c.get('userId');
+  const projectResult = await callerProject(c, projectId);
+  if (projectResult.isErr()) return resultToResponse(c, projectResult);
+
+  const deleted = await deleteBranch({
+    userId,
+    projectId,
+    projectPath: projectResult.value.path,
+    branch,
+    where,
+    confirmedUnmergedCommits,
+    identity: where === 'origin' ? await resolveIdentity(userId, projectId) : undefined,
+  });
+  if (deleted.isErr()) return resultToResponse(c, deleted);
+  return c.json({ ok: true });
+});
+
 // POST /api/worktrees/remove-unchanged
 //
 // Remove a worktree only when nothing would be lost with it: no uncommitted
@@ -171,11 +206,7 @@ worktreeRoutes.post('/remove-unchanged', async (c) => {
   if (parsed.isErr()) return resultToResponse(c, parsed);
   const { projectId, worktreePath, branchName, deleteBranch, reason, threadId } = parsed.value;
 
-  const projectResult = await requireProject(
-    projectId,
-    c.get('userId'),
-    c.get('organizationId') ?? undefined,
-  );
+  const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
   // The path runs `git status` below: keep it inside the project's worktrees.
@@ -224,11 +255,7 @@ worktreeRoutes.post('/auto-cleanup', async (c) => {
   if (!parsed.success) return resultToResponse(c, err(badRequest(parsed.error.message)));
   const { projectId, candidates, listOrphans } = parsed.data;
 
-  const projectResult = await requireProject(
-    projectId,
-    c.get('userId'),
-    c.get('organizationId') ?? undefined,
-  );
+  const projectResult = await callerProject(c, projectId);
   if (projectResult.isErr()) return resultToResponse(c, projectResult);
 
   const identity = await resolveIdentity(c.get('userId'), projectId);

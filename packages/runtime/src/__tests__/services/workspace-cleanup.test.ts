@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 
+import type { BranchRemovalFacts } from '@funny/core/git';
 import { badRequest, internal } from '@funny/shared/errors';
 import { errAsync, okAsync } from 'neverthrow';
 
@@ -249,5 +250,122 @@ describe('removeScratchWorkspace', () => {
       effect: 'directory-removed',
       target: '/home/me/.funny/scratch/u1/t1',
     });
+  });
+});
+
+describe('deleteBranch', () => {
+  const FACTS: BranchRemovalFacts = {
+    branch: 'feature',
+    exists: true,
+    defaultBranch: 'master',
+    unmergedCommits: 0,
+    checkedOutAt: null,
+    hasRemote: true,
+  };
+  const BRANCH_REQUEST = {
+    userId: 'u1',
+    projectId: 'p1',
+    projectPath: PROJECT,
+    branch: 'feature',
+    where: 'local' as const,
+  };
+
+  function withFacts(facts: Partial<BranchRemovalFacts> = {}) {
+    const remote: string[] = [];
+    const ctx = setup({
+      branchRemovalFacts: () => okAsync({ ...FACTS, ...facts }),
+      deleteRemoteBranch: (_cwd, branch) => {
+        remote.push(branch);
+        return okAsync(undefined);
+      },
+    });
+    return { ...ctx, remote };
+  }
+
+  test('deletes a merged local branch and records it', async () => {
+    const { cleanup, calls, reports, tracker, terminal } = withFacts();
+    const result = await cleanup.deleteBranch(BRANCH_REQUEST);
+    await tracker.flush();
+    expect(result.isOk()).toBe(true);
+    expect(calls).toEqual(['remove-branch']);
+    expect(reports[0].payload).toMatchObject({
+      kind: 'branch.delete',
+      origin: 'user',
+      input: { branch: 'feature', where: 'local' },
+    });
+    expect(terminal()).toEqual({
+      status: 'succeeded',
+      effects: [{ effect: 'branch-deleted', target: 'feature' }],
+    });
+  });
+
+  test('refuses an unmerged branch unless the user confirmed the commits it loses', async () => {
+    const { cleanup, calls, reports, tracker } = withFacts({ unmergedCommits: 3 });
+    const unconfirmed = await cleanup.deleteBranch(BRANCH_REQUEST);
+    const stale = await cleanup.deleteBranch({ ...BRANCH_REQUEST, confirmedUnmergedCommits: 2 });
+    await tracker.flush();
+    expect(unconfirmed._unsafeUnwrapErr().type).toBe('CONFLICT');
+    expect(stale._unsafeUnwrapErr().type).toBe('CONFLICT');
+    expect(calls).toEqual([]);
+    expect(reports).toEqual([]);
+
+    const confirmed = await cleanup.deleteBranch({
+      ...BRANCH_REQUEST,
+      confirmedUnmergedCommits: 3,
+    });
+    await tracker.flush();
+    expect(confirmed.isOk()).toBe(true);
+    expect(calls).toEqual(['remove-branch']);
+    expect(reports[0].payload.input).toMatchObject({ unmergedCommits: 3 });
+  });
+
+  test('never deletes the default branch, locally or on origin', async () => {
+    const { cleanup, calls, remote } = withFacts({ defaultBranch: 'feature' });
+    const local = await cleanup.deleteBranch(BRANCH_REQUEST);
+    const origin = await cleanup.deleteBranch({ ...BRANCH_REQUEST, where: 'origin' });
+    expect(local._unsafeUnwrapErr().type).toBe('BAD_REQUEST');
+    expect(origin._unsafeUnwrapErr().type).toBe('BAD_REQUEST');
+    expect(calls).toEqual([]);
+    expect(remote).toEqual([]);
+  });
+
+  test('refuses a branch checked out in a worktree', async () => {
+    const { cleanup, calls } = withFacts({ checkedOutAt: WORKTREE });
+    const result = await cleanup.deleteBranch(BRANCH_REQUEST);
+    expect(result._unsafeUnwrapErr().type).toBe('CONFLICT');
+    expect(calls).toEqual([]);
+  });
+
+  test('a local branch already gone is a success that records nothing', async () => {
+    const { cleanup, calls, reports, tracker } = withFacts({ exists: false });
+    const result = await cleanup.deleteBranch(BRANCH_REQUEST);
+    await tracker.flush();
+    expect(result._unsafeUnwrap().effects).toEqual([]);
+    expect(calls).toEqual([]);
+    expect(reports).toEqual([]);
+  });
+
+  test('deletes the branch on origin, even when it is checked out locally', async () => {
+    const { cleanup, calls, remote, tracker, terminal } = withFacts({ checkedOutAt: WORKTREE });
+    const result = await cleanup.deleteBranch({ ...BRANCH_REQUEST, where: 'origin' });
+    await tracker.flush();
+    expect(result.isOk()).toBe(true);
+    expect(remote).toEqual(['feature']);
+    expect(calls).toEqual([]);
+    expect(terminal()).toEqual({
+      status: 'succeeded',
+      effects: [{ effect: 'remote-branch-deleted', target: 'origin/feature' }],
+    });
+  });
+
+  test('a failed push to origin ends the activity failed', async () => {
+    const { cleanup, tracker, terminal } = setup({
+      branchRemovalFacts: () => okAsync(FACTS),
+      deleteRemoteBranch: () => errAsync(internal('permission denied')),
+    });
+    const result = await cleanup.deleteBranch({ ...BRANCH_REQUEST, where: 'origin' });
+    await tracker.flush();
+    expect(result.isErr()).toBe(true);
+    expect(terminal().status).toBe('failed');
   });
 });

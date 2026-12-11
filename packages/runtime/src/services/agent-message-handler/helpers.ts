@@ -10,6 +10,7 @@ import type { FileDiffSummary, ThreadStage } from '@funny/shared';
 import { THREAD_STAGE_VALUES } from '@funny/shared/contracts/threads';
 
 import { isObject, isString } from '../../lib/value-guards.js';
+import { takeAgentMcpResult } from '../agent-mcp-http.js';
 import type { AgentStateTracker } from '../agent-state.js';
 import type { IThreadManager } from '../server-interfaces.js';
 
@@ -74,6 +75,22 @@ export function normalizeToolResultContent(content: ToolResultContent): string {
       .join('');
   }
   return '';
+}
+
+/**
+ * Resolve a `tool_result` block's text: drains any result recorded by funny's
+ * HTTP MCP server for `mcp__*` tools, and backfills when the provider omitted
+ * output (e.g. `agy acp` on completed MCP tool calls).
+ */
+export function resolveToolResultContent(
+  threadId: string,
+  knownName: string | undefined,
+  content: ToolResultContent,
+): string {
+  const isMcpTool = knownName?.startsWith('mcp__') ?? false;
+  const recorded = isMcpTool ? takeAgentMcpResult(threadId, knownName!) : null;
+  const provider = normalizeToolResultContent(content);
+  return provider || recorded || (isMcpTool ? 'Done' : '');
 }
 
 /**

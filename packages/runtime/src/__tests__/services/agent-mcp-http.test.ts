@@ -28,7 +28,15 @@ mock.module('../../services/thread-manager.js', () => ({
 }));
 mock.module('../../services/thread-service/create.js', () => ({ createAndStartThread: vi.fn() }));
 
-import { stopAgentMcpHttp } from '../../services/agent-mcp-http.js';
+import { z } from 'zod';
+
+import {
+  type AgentToolDefinition,
+  grantAgentMcpHttp,
+  revokeAgentMcpHttp,
+  stopAgentMcpHttp,
+  takeAgentMcpResult,
+} from '../../services/agent-mcp-http.js';
 import {
   withBrowserMcpServer,
   withWatchMcpServer,
@@ -205,5 +213,75 @@ describe('funny MCP servers over HTTP', () => {
     expect(expectHttpMcpEntry(a.funny).headers.Authorization).not.toBe(
       expectHttpMcpEntry(b.funny).headers.Authorization,
     );
+  });
+
+  test('records completed tool results per thread in FIFO order and clears on revoke', async () => {
+    const tools: AgentToolDefinition[] = [
+      {
+        name: 'echo_text',
+        description: 'Echoes text',
+        schema: { value: z.string() },
+        run: async (args: { value: string }) => ({
+          content: [{ type: 'text', text: `echo:${args.value}` }],
+        }),
+      },
+      {
+        name: 'fail_tool',
+        description: 'Returns an error result',
+        schema: {},
+        run: async () => ({
+          content: [{ type: 'text', text: 'boom' }],
+          isError: true,
+        }),
+      },
+    ];
+    const entry = grantAgentMcpHttp(
+      {
+        name: 'record_test',
+        instructions: () => '',
+        tools: () => tools,
+      },
+      { threadId: 't-rec', userId: 'u1' },
+    );
+
+    const client = new Client({ name: 'test', version: '1.0.0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(entry.url), {
+        requestInit: { headers: entry.headers },
+      }),
+    );
+    try {
+      await client.callTool({ name: 'echo_text', arguments: { value: 'one' } });
+      await client.callTool({ name: 'echo_text', arguments: { value: 'two' } });
+      await client.callTool({ name: 'fail_tool', arguments: {} });
+    } finally {
+      await client.close();
+    }
+
+    expect(takeAgentMcpResult('t-rec', 'mcp__record_test__echo_text')).toBe('echo:one');
+    expect(takeAgentMcpResult('t-rec', 'mcp__record_test__echo_text')).toBe('echo:two');
+    expect(takeAgentMcpResult('t-rec', 'mcp__record_test__echo_text')).toBeNull();
+
+    const errJson = takeAgentMcpResult('t-rec', 'mcp__record_test__fail_tool');
+    expect(errJson).not.toBeNull();
+    expect(JSON.parse(errJson!)).toEqual({
+      content: [{ type: 'text', text: 'boom' }],
+      isError: true,
+    });
+
+    // Revoking clears any unconsumed results for that thread.
+    const client2 = new Client({ name: 'test', version: '1.0.0' });
+    await client2.connect(
+      new StreamableHTTPClientTransport(new URL(entry.url), {
+        requestInit: { headers: entry.headers },
+      }),
+    );
+    try {
+      await client2.callTool({ name: 'echo_text', arguments: { value: 'three' } });
+    } finally {
+      await client2.close();
+    }
+    revokeAgentMcpHttp('t-rec');
+    expect(takeAgentMcpResult('t-rec', 'mcp__record_test__echo_text')).toBeNull();
   });
 });

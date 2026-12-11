@@ -100,6 +100,53 @@ const tokenByThread = new Map<string, string>();
 const servers = new Map<string, AgentMcpServerSpec>();
 
 /**
+ * Completed results of funny's own MCP tools, per thread and canonical tool name
+ * (`mcp__<server>__<tool>`). Some ACP providers (notably `agy acp`) omit `rawOutput`
+ * and `content` on `tool_call_update(status: "completed")` for MCP calls; the
+ * message handler drains this queue to backfill the real result.
+ */
+const MAX_RECORDED_RESULTS_PER_TOOL = 16;
+const recordedResults = new Map<string, Map<string, string[]>>();
+
+function serializeAgentToolResult(result: AgentToolResult): string {
+  if (!result.isError && result.content.every((b) => b.type === 'text')) {
+    return result.content.map((b) => (b.type === 'text' ? b.text : '')).join('\n');
+  }
+  return JSON.stringify(result);
+}
+
+function recordAgentMcpResult(threadId: string, toolName: string, result: AgentToolResult): void {
+  let byTool = recordedResults.get(threadId);
+  if (!byTool) {
+    byTool = new Map<string, string[]>();
+    recordedResults.set(threadId, byTool);
+  }
+  let queue = byTool.get(toolName);
+  if (!queue) {
+    queue = [];
+    byTool.set(toolName, queue);
+  }
+  if (queue.length >= MAX_RECORDED_RESULTS_PER_TOOL) queue.shift();
+  queue.push(serializeAgentToolResult(result));
+}
+
+/**
+ * Drain the oldest recorded result of a funny MCP tool for `threadId`, or null
+ * when none was recorded. Called by `AgentMessageHandler` on every `mcp__*`
+ * `tool_result` so providers that omit MCP outputs still show the real result
+ * and providers that include them never leave stale entries behind.
+ */
+export function takeAgentMcpResult(threadId: string, toolName: string): string | null {
+  const byTool = recordedResults.get(threadId);
+  const queue = byTool?.get(toolName);
+  if (!queue || queue.length === 0) return null;
+  const value = queue.shift()!;
+  if (queue.length === 0) byTool!.delete(toolName);
+  if (byTool!.size === 0) recordedResults.delete(threadId);
+  return value;
+}
+
+/**
  * A plain HTTP route on the same loopback listener, for an agent command that
  * is not an MCP tool (`funny-artifact`). The route authenticates its own
  * requests: the MCP token does not open it.
@@ -133,10 +180,15 @@ async function handle(req: Request): Promise<Response> {
     { instructions: spec.instructions(ctx) },
   );
   for (const def of spec.tools(ctx)) {
+    const canonicalName = `mcp__${spec.name}__${def.name}`;
     server.registerTool(
       def.name,
       { description: def.description, inputSchema: def.schema },
-      (args, extra) => def.run(args ?? {}, extra),
+      async (args, extra) => {
+        const result = await def.run(args ?? {}, extra);
+        recordAgentMcpResult(ctx.threadId, canonicalName, result);
+        return result;
+      },
     );
   }
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -220,6 +272,7 @@ export function mountAgentHttpRoute(prefix: string, route: AgentHttpRoute): stri
 
 /** Revoke the thread's token (thread deleted, or archived with no live agent). */
 export function revokeAgentMcpHttp(threadId: string): void {
+  recordedResults.delete(threadId);
   const token = tokenByThread.get(threadId);
   if (!token) return;
   grants.delete(token);
@@ -237,6 +290,7 @@ export function stopAgentMcpHttp(): void {
   tokenByThread.clear();
   servers.clear();
   routes.clear();
+  recordedResults.clear();
   listener?.stop(true);
   listener = null;
 }

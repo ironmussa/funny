@@ -37,8 +37,8 @@ import {
 import {
   decodeUnicodeEscapes,
   knownStage,
-  normalizeToolResultContent,
   resolveThreadUserId,
+  resolveToolResultContent,
   resultErrorFields,
   resultEventType,
   serializeToolInput,
@@ -693,7 +693,8 @@ export class AgentMessageHandler {
     for (const block of msg.message.content) {
       if (block.type === 'tool_result' && block.tool_use_id) {
         const toolCallId = seen.get(block.tool_use_id);
-        const rawContent = normalizeToolResultContent(block.content);
+        const knownName = toolCallId ? this.state.toolCallName(threadId, toolCallId) : undefined;
+        const rawContent = resolveToolResultContent(threadId, knownName, block.content);
         if (toolCallId && rawContent) {
           const decodedOutput = decodeUnicodeEscapes(rawContent);
 
@@ -713,7 +714,6 @@ export class AgentMessageHandler {
           // server round trip. Interactive tools still read the row (they need
           // to know whether the user already answered), as does an unknown
           // tool call (e.g. state lost across a runner restart).
-          const knownName = this.state.toolCallName(threadId, toolCallId);
           const needsRow =
             !knownName || knownName === 'AskUserQuestion' || knownName === 'ExitPlanMode';
           const tc: { name?: string; input?: string | null; output?: string | null } | undefined =

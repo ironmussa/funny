@@ -120,7 +120,8 @@ describe('resolveProviderAvailability (model-picker-availability §1)', () => {
   test('a standalone executable does not offer deepagent, which it does not ship', async () => {
     const out = await resolveProviderAvailability([], {
       commandExists: () => false,
-      env: { FUNNY_STANDALONE_ASSETS_DIR: '/opt/funny/funny-assets' },
+      env: {},
+      standalone: true,
     });
     expect(out).toEqual(expect.arrayContaining(['claude', 'codex', 'pi', 'llm-api']));
     expect(out).not.toContain('deepagent');

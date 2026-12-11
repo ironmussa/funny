@@ -14,7 +14,7 @@ import { accessSync, constants as fsConstants, existsSync } from 'fs';
 import { delimiter as pathDelimiter, extname, join as pathJoin } from 'path';
 
 import type { AgentProvider } from '@funny/shared';
-import { STANDALONE_ASSETS_ENV } from '@funny/shared/lib/standalone-assets';
+import { standaloneAssetsDir } from '@funny/shared/lib/standalone-assets';
 import { resolveSpawnCommand, type SpawnConfig } from '@funny/shared/provider-manifest';
 
 import { log } from '../lib/logger.js';
@@ -207,6 +207,7 @@ export async function resolveProviderAvailability(
   deps: {
     commandExists?: (cmd: string) => boolean;
     env?: Record<string, string | undefined>;
+    standalone?: boolean;
   } = {},
 ): Promise<string[]> {
   const commandExists = deps.commandExists ?? commandOnPath;
@@ -220,7 +221,7 @@ export async function resolveProviderAvailability(
 
   // non-ACP bundled backends — available in v1 (not gated by a CLI on PATH)
   available.push('pi');
-  if (!env[STANDALONE_ASSETS_ENV]) available.push('deepagent');
+  if (!(deps.standalone ?? standaloneAssetsDir() !== null)) available.push('deepagent');
   available.push('llm-api');
 
   // active ACP providers (built-in + external) — resolved spawn command on PATH

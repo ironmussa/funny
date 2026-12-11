@@ -2,37 +2,37 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
 
 import {
-  STANDALONE_ASSETS_ENV,
+  setStandaloneAssetsDir,
   standaloneAssetPath,
   standaloneAssetsDir,
 } from '../lib/standalone-assets';
 
-const saved = process.env[STANDALONE_ASSETS_ENV];
-
-afterEach(() => {
-  if (saved === undefined) delete process.env[STANDALONE_ASSETS_ENV];
-  else process.env[STANDALONE_ASSETS_ENV] = saved;
-});
+afterEach(() => setStandaloneAssetsDir(null));
 
 describe('standalone assets', () => {
   test('keeps the build’s own path outside a standalone executable', () => {
-    delete process.env[STANDALONE_ASSETS_ENV];
     expect(standaloneAssetsDir()).toBeNull();
     expect(standaloneAssetPath('/repo/packages/client/dist', 'client')).toBe(
       '/repo/packages/client/dist',
     );
   });
 
-  test('resolves beside the executable when FUNNY_STANDALONE_ASSETS_DIR is set', () => {
-    process.env[STANDALONE_ASSETS_ENV] = '/opt/funny/funny-assets';
+  test('resolves beside the executable once its entry sets the folder', () => {
+    setStandaloneAssetsDir('/opt/funny/funny-assets');
     expect(standaloneAssetsDir()).toBe('/opt/funny/funny-assets');
     expect(standaloneAssetPath('/unused', 'defaults', 'setup', 'x.md')).toBe(
       join('/opt/funny/funny-assets', 'defaults', 'setup', 'x.md'),
     );
   });
 
-  test('treats an empty FUNNY_STANDALONE_ASSETS_DIR as unset', () => {
-    process.env[STANDALONE_ASSETS_ENV] = '';
-    expect(standaloneAssetsDir()).toBeNull();
+  test('ignores an inherited environment variable', () => {
+    process.env.FUNNY_STANDALONE_ASSETS_DIR = '/elsewhere/funny-assets';
+    process.env.FUNNY_ASSETS_DIR = '/tmp/previews';
+    try {
+      expect(standaloneAssetsDir()).toBeNull();
+    } finally {
+      delete process.env.FUNNY_STANDALONE_ASSETS_DIR;
+      delete process.env.FUNNY_ASSETS_DIR;
+    }
   });
 });

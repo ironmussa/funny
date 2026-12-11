@@ -3115,6 +3115,14 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_lanes', 'finish_analysis_thread_id', 'TEXT');
     },
   },
+  {
+    // When the lane's finish pull request was last built, so "Update pull
+    // request" is offered only once a run merged into the lane after it.
+    name: '170_factory_lane_finish_built_at',
+    async up() {
+      await ctx().addColumn('factory_lanes', 'finish_built_at', 'TEXT');
+    },
+  },
 ];
 
 /**

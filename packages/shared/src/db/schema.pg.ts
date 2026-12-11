@@ -559,6 +559,8 @@ export const factoryLanes = pgTable(
     finishReview: text('finish_review'),
     /** The thread of the agent analysing the open finish pull request, while it runs. */
     finishAnalysisThreadId: text('finish_analysis_thread_id'),
+    /** When the finish pull request was last built (opened, or rebuilt), ISO. */
+    finishBuiltAt: text('finish_built_at'),
     /** JSON `{ lane, paths }[]`: the other lanes whose merge with this one conflicts (D7). */
     conflicts: text('conflicts'),
     /** When the cross-lane conflict check last ran for this lane. */

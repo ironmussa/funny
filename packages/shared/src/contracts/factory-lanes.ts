@@ -120,6 +120,11 @@ export type FactoryQueueLane = Pick<
    */
   readyToFinish: boolean;
   /**
+   * Its open finish pull request was built after the last run merged into the
+   * lane: "Update pull request" would change nothing, so it is not offered.
+   */
+  finishUpToDate: boolean;
+  /**
    * Where the lane stands in delivering its runs to "Finish into"
    * (`laneDeliveryStage`, openspec factory-delivery D2), or null when it has
    * nothing to deliver. Decided by the server; the board places by it.

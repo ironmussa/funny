@@ -125,6 +125,8 @@ export interface FactoryLaneView {
   finishReview: FactoryPrReviewState | null;
   /** The thread of the agent analysing the open finish pull request, while it runs. */
   finishAnalysisThreadId: string | null;
+  /** When the finish pull request was last built (opened, or rebuilt), ISO; null before. */
+  finishBuiltAt: string | null;
   /** The other lanes this one conflicts with (D7); null until the daily check has run. */
   conflicts: FactoryLaneConflict[] | null;
   conflictsCheckedAt: string | null;
@@ -200,6 +202,7 @@ const finishView = (
   | 'finishError'
   | 'finishReview'
   | 'finishAnalysisThreadId'
+  | 'finishBuiltAt'
 > => ({
   finishState: row.finishState,
   finishInto: row.finishInto ?? null,
@@ -211,6 +214,7 @@ const finishView = (
   finishError: row.finishError ?? null,
   finishReview: REVIEW_STATES.find((state) => state === row.finishReview) ?? null,
   finishAnalysisThreadId: row.finishAnalysisThreadId ?? null,
+  finishBuiltAt: row.finishBuiltAt ?? null,
 });
 
 const REVIEW_STATES: readonly FactoryPrReviewState[] = ['none', 'approved', 'changes_requested'];
@@ -548,6 +552,7 @@ export function createFactoryLanesRepository(
           | 'finishStartedAt'
           | 'finishError'
           | 'finishPrNumber'
+          | 'finishBuiltAt'
         >
       > = {},
     ): ResultAsync<boolean, FactoryLanesError> {
@@ -624,6 +629,7 @@ const EMPTY_LANE = {
   finishError: null,
   finishReview: null,
   finishAnalysisThreadId: null,
+  finishBuiltAt: null,
   conflicts: null,
   conflictsCheckedAt: null,
   conflictsNote: null,

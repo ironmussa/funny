@@ -225,6 +225,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
       finishAnalysisThreadId: null,
       finishError: null,
       readyToFinish: false,
+      finishUpToDate: false,
       delivery: null,
       finishReview: null,
       finishComments: { waiting: 0, followUps: [] },
@@ -251,6 +252,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         finishAnalysisThreadId: null,
         finishError: null,
         readyToFinish: false,
+        finishUpToDate: false,
         baseBranch: null,
         finishBranch: null,
         resolvedBaseBranch: 'develop',
@@ -356,6 +358,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     const listed = (await port.queueLanes('alice'))._unsafeUnwrap()[0];
     expect(listed).toMatchObject({
       readyToFinish: false,
+      finishUpToDate: false,
       openRunCount: 0,
       mergedRunCount: 2,
       finishPrNumber: 90,
@@ -735,5 +738,37 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
     expect((await lanes.find(factoryId, 'posthog'))._unsafeUnwrap()?.finishPrNumber).toBe(2183);
     // Its description is written again for the new commits.
     expect(rewritten).toEqual([{ number: 2183, body: opened[0]!.body }]);
+  });
+
+  // The posthog lane in Delivery kept "Update pull request" after it was pressed.
+  test('queueLanes says the finish pull request is up to date until a run merges into the lane after it was built', async () => {
+    const { github } = makeFakeGithub();
+    const { settings, lanes, runs, port } = makePort(github, []);
+    (await settings.save('alice', 'p1', { enabled: true }))._unsafeUnwrap();
+    const factoryId = (await settings.factoryId('alice', 'p1'))._unsafeUnwrap()!;
+    (await lanes.ensure(factoryId, { name: 'auth', branch: 'lane/auth' }))._unsafeUnwrap();
+    const merge = async (issueNumber: number, at: string) => {
+      const run = (
+        await runs.start({
+          factoryId,
+          issueNumber,
+          state: 'merged',
+          baseBranch: 'lane/auth',
+          lane: 'auth',
+        })
+      )._unsafeUnwrap();
+      testDb.sqlite.query('UPDATE factory_runs SET completed_at = ? WHERE id = ?').run(at, run.id);
+    };
+    const upToDate = async () =>
+      (await port.queueLanes('alice'))._unsafeUnwrap()[0]?.finishUpToDate;
+
+    await merge(7, '2000-01-01T00:00:00.000Z');
+    expect(await upToDate()).toBe(false); // no finish pull request yet
+
+    (await port.finishLane('alice', 'p1', 'auth'))._unsafeUnwrap();
+    expect(await upToDate()).toBe(true);
+
+    await merge(8, '2999-01-01T00:00:00.000Z');
+    expect(await upToDate()).toBe(false);
   });
 });

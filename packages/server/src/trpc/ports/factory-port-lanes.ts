@@ -186,6 +186,15 @@ function readyToFinish(lane: FactoryLaneView, runs: LaneRunCounts): boolean {
 }
 
 /**
+ * Whether the open finish pull request was built after the last run merged
+ * into the lane (a finish built before this was recorded counts as stale).
+ */
+function finishUpToDate(lane: FactoryLaneView, runs: LaneRunCounts): boolean {
+  if (lane.finishPrNumber === null || lane.finishBuiltAt === null) return false;
+  return runs.lastMergedAt === null || runs.lastMergedAt <= lane.finishBuiltAt;
+}
+
+/**
  * Look at an idle lane's base now (`checkLaneNow`), as the factory's owner.
  * Anything that cannot be read leaves it to the watcher's next pass.
  */
@@ -347,6 +356,7 @@ export function lanePortMethods(
                       openRunCount: runs.open,
                       mergedRunCount: runs.merged,
                       readyToFinish: readyToFinish(lane, runs),
+                      finishUpToDate: finishUpToDate(lane, runs),
                       ...deliveryOf(lane, runs, commentsOf),
                     };
                   }),

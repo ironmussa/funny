@@ -333,6 +333,7 @@ export async function openFinishPullRequest(
   }
   await deps.lanes.moveFinish(lane.id, LANE_FINISH_TRANSITIONS.opened, {
     finishPrNumber: opened.value,
+    finishBuiltAt: new Date().toISOString(),
     finishThreadId: null,
     finishTurnAt: null,
     finishAttempts: 0,

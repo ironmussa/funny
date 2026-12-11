@@ -887,6 +887,8 @@ export const openRunsOfLane = (
 export interface LaneRunCounts {
   open: number;
   merged: number;
+  /** When the latest of the lane's runs merged into it (ISO), or null. */
+  lastMergedAt: string | null;
 }
 
 const TERMINAL = new Set<string>(TERMINAL_STATES);
@@ -897,14 +899,19 @@ export const laneRunCounts = (
 ): ResultAsync<LaneRunCounts, FactorySettingsError> =>
   ResultAsync.fromPromise(
     db
-      .select({ state: factoryRuns.state })
+      .select({ state: factoryRuns.state, completedAt: factoryRuns.completedAt })
       .from(factoryRuns)
       .where(and(eq(factoryRuns.factoryId, lane.factoryId), eq(factoryRuns.lane, lane.name))),
     storage,
-  ).map((rows) => ({
-    open: rows.filter((row) => !TERMINAL.has(row.state)).length,
-    merged: rows.filter((row) => row.state === 'merged').length,
-  }));
+  ).map((rows) => {
+    const merged = rows.filter((row) => row.state === 'merged');
+    const times = merged.flatMap((row) => (row.completedAt ? [row.completedAt] : []));
+    return {
+      open: rows.filter((row) => !TERMINAL.has(row.state)).length,
+      merged: merged.length,
+      lastMergedAt: times.length > 0 ? times.reduce((a, b) => (a > b ? a : b)) : null,
+    };
+  });
 
 /** The settings every lane of a factory was made with: fixed while it has lanes. */
 const LANE_FIXED_FIELDS = ['baseBranch', 'laneLabelPrefix', 'laneBranchPrefix'] as const;

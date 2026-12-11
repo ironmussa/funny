@@ -1160,6 +1160,7 @@ describe('FactoryQueueView lane filter', () => {
     openRunCount: 0,
     mergedRunCount: 0,
     readyToFinish: false,
+    finishUpToDate: false,
     delivery: null,
     finishReview: null,
     finishComments: { waiting: 0, followUps: [] },
@@ -1270,6 +1271,7 @@ describe('FactoryLanesPane', () => {
     openRunCount: 0,
     mergedRunCount: 0,
     readyToFinish: false,
+    finishUpToDate: false,
     delivery: null,
     finishReview: null,
     finishComments: { waiting: 0, followUps: [] },
@@ -1659,6 +1661,7 @@ describe('FactoryBoard Delivery', () => {
     openRunCount: 0,
     mergedRunCount: 11,
     readyToFinish: false,
+    finishUpToDate: false,
     delivery: 'changes_requested',
     finishReview: null,
     finishComments: { waiting: 0, followUps: [] },
@@ -1748,6 +1751,12 @@ describe('FactoryBoard Delivery', () => {
     expect(button).toHaveTextContent('Update pull request');
     fireEvent.click(button);
     expect(mocks.finishLane).toHaveBeenCalledWith('p1', 'posthog');
+  });
+
+  test('a finish pull request already built after the last merged run offers no update', () => {
+    renderWithLanes(merged, [posthog({ finishUpToDate: true })]);
+    expect(screen.getByTestId('factory-lane-delivery-posthog')).toBeTruthy();
+    expect(screen.queryByTestId('factory-lane-delivery-finish-posthog')).toBeNull();
   });
 
   test('a lane collecting runs offers "Finish lane"', () => {

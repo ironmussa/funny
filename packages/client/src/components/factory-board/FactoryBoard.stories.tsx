@@ -186,6 +186,7 @@ const POSTHOG: FactoryQueueLane = {
   openRunCount: 0,
   mergedRunCount: 11,
   readyToFinish: false,
+  finishUpToDate: false,
   delivery: 'changes_requested',
   finishReview: 'changes_requested',
   finishComments: { waiting: 0, followUps: [2201, 2202] },

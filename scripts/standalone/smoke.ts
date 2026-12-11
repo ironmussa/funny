@@ -2,7 +2,7 @@
 
 // Smoke test of a built standalone executable: starts it in a throwaway home
 // folder, waits for the server's health check and the client page, and checks
-// that the embedded local runner registered. Run by
+// that the embedded local runner's gRPC session is active. Run by
 // .github/workflows/release-binaries.yml on each OS before publishing.
 //
 // Usage: bun scripts/standalone/smoke.ts <path to funny[.exe]>
@@ -62,7 +62,7 @@ while (Date.now() < deadline && !Object.values(checks).every(Boolean)) {
     const page = await get('/');
     checks.client = !!page?.ok && (await page.text()).includes('<html');
   }
-  checks.runner ||= output.includes('Registered with central server');
+  checks.runner ||= output.includes('Runner gRPC session activated');
   await Bun.sleep(1_000);
 }
 
@@ -78,4 +78,4 @@ const missing = Object.entries(checks)
   .filter(([, ok]) => !ok)
   .map(([name]) => name);
 if (missing.length > 0) fail(`not ready after ${TIMEOUT_MS / 1000}s: ${missing.join(', ')}`);
-console.log('✓ standalone executable: server healthy, client served, local runner registered');
+console.log('✓ standalone executable: server healthy, client served, runner gRPC session active');

@@ -1,6 +1,7 @@
 import { basename, resolve } from 'node:path';
 
 import { runAsync } from '@funny/shared/async';
+import { standaloneAssetsDir } from '@funny/shared/lib/standalone-assets';
 import * as grpc from '@grpc/grpc-js';
 import { loadSync } from '@grpc/proto-loader';
 import { nanoid } from 'nanoid';
@@ -292,6 +293,8 @@ function createRunnerGrpcInterceptor(
 type RunnerGrpcObservationStream = 'control' | 'operations' | 'events' | 'tunnel' | 'terminal';
 
 function locateProtocol(): string {
+  const standalone = standaloneAssetsDir();
+  if (standalone) return resolve(standalone, 'protocol');
   const sourcePath = resolve(import.meta.dir, '..', '..', '..', '..', '..', 'protocol');
   const bundledPath = resolve(import.meta.dir, 'protocol');
   // basename, not endsWith('/dist'): on Windows the directory ends in `\dist`.

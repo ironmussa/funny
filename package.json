@@ -57,6 +57,7 @@
     "build:native": "bun run --cwd packages/native-git build",
     "build:native:debug": "bun run --cwd packages/native-git build:debug",
     "build:sidecar": "bun scripts/build-sidecar.ts",
+    "build:standalone": "bun run --cwd packages/client build && bun scripts/build-standalone.ts",
     "bench:markdown": "bun packages/client/scripts/benchmark-markdown-renderers.ts",
     "bench:markdown:browser": "bun packages/client/scripts/benchmark-markdown-wasm-browser.ts",
     "profile:client": "bun scripts/profile-client.ts",

@@ -17,6 +17,7 @@ import { basename } from 'path';
 
 import { detectEnv } from '@funny/core';
 import { buildChildEnv } from '@funny/shared/lib/child-env';
+import { standaloneAssetsDir } from '@funny/shared/lib/standalone-assets';
 import { sql } from 'drizzle-orm';
 
 import { db, getConnection } from '../db/index.js';
@@ -32,11 +33,20 @@ const isRunnerMode = !!process.env.TEAM_SERVER_URL;
 
 // ── Backend selection ───────────────────────────────────────────────
 
+/**
+ * The daemon is POSIX only. A standalone executable has no daemon script or
+ * node_modules on disk to run it from, so it goes straight to the in-process
+ * backends.
+ */
+function canUseDaemonBackend(): boolean {
+  return process.platform !== 'win32' && !standaloneAssetsDir();
+}
+
 function selectBackend(): PtyBackend {
   // 0. Try daemon backend (POSIX only) — preferred because PTY processes
   //    survive server restarts. The daemon runs as a separate Bun process
   //    that owns the PTYs and communicates via Unix socket.
-  if (process.platform !== 'win32') {
+  if (canUseDaemonBackend()) {
     try {
       // SAFETY: require() of a sibling module returns that module's exports,
       // whose type is `typeof import()` of the same path.

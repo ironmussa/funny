@@ -66,6 +66,7 @@
     "./lib/canonical-json": "./src/lib/canonical-json.ts",
     "./lib/file-search": "./src/lib/file-search.ts",
     "./lib/text-search": "./src/lib/text-search.ts",
+    "./lib/standalone-assets": "./src/lib/standalone-assets.ts",
     "./lib/sliding-window-hits": "./src/lib/sliding-window-hits.ts",
     "./async": "./src/async.ts",
     "./while-pending": "./src/while-pending.ts",

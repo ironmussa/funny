@@ -1,0 +1,152 @@
+name: Release Binaries
+
+# Standalone `funny` executables, one per OS / architecture (bun build --compile,
+# scripts/build-standalone.ts).
+#
+# • Push a `v*` tag (e.g. `git tag v0.1.15 && git push origin v0.1.15`): builds every
+#   target, smoke-tests each on its own OS, and attaches the archives and
+#   SHA256SUMS.txt to the tag's GitHub release (created as a draft if missing).
+#   The tag must match the version in package.json.
+# • Run it by hand (workflow_dispatch): same builds, kept as workflow artifacts only.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      upx:
+        description: >-
+          Compress the Linux executables with UPX (about half the size on disk, but
+          no smaller to download and about 1 s slower to start)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-binaries-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: bun-linux-x64
+            upx: true # only when the manual run asks for it
+          - os: ubuntu-24.04-arm
+            target: bun-linux-arm64
+            upx: true
+          - os: macos-latest
+            target: bun-darwin-arm64
+            upx: false # UPX breaks the macOS code signature
+          - os: macos-15-intel
+            target: bun-darwin-x64
+            upx: false
+          - os: windows-latest
+            target: bun-windows-x64
+            upx: false # UPX-packed .exe files trip antivirus heuristics
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # build-info.ts reads the commit count for the build number.
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun
+        with:
+          bun-version: 1.4.4
+
+      - name: Check the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version="$(jq -r .version package.json)"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version} (expected v${version})"
+            exit 1
+          fi
+
+      - name: Cache bun dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install UPX
+        id: upx
+        if: matrix.upx && inputs.upx
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y upx-ucl
+          echo "flag=--upx" >> "$GITHUB_OUTPUT"
+
+      - name: Build client
+        run: bun run --cwd packages/client build
+
+      - name: Build standalone executable
+        shell: bash
+        run: bun scripts/build-standalone.ts --target ${{ matrix.target }} ${{ steps.upx.outputs.flag }}
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          exe="$(ls -d dist/standalone/funny-*/ | head -1)funny"
+          [ "${{ runner.os }}" = "Windows" ] && exe="${exe}.exe"
+          "$exe" --help > /dev/null
+          bun scripts/standalone/smoke.ts "$exe"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: funny-${{ matrix.target }}
+          path: |
+            dist/standalone/*.tar.gz
+            dist/standalone/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish to GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: funny-bun-*
+          path: release
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: release
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The desktop workflow (build.yml) may already have created the release
+          # for this tag; reuse it, else create a draft to review before publishing.
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --verify-tag --generate-notes --title "funny $TAG"
+          fi
+          gh release upload "$TAG" release/* --clobber

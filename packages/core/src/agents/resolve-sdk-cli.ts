@@ -19,6 +19,8 @@ import { existsSync } from 'fs';
 import { createRequire } from 'module';
 import { dirname, join } from 'path';
 
+import { standaloneAssetsDir } from '@funny/shared/lib/standalone-assets';
+
 export type SDKCliKind = 'js' | 'native';
 export interface ResolvedSDKCli {
   path: string;
@@ -55,8 +57,29 @@ function tryNativeCandidate(dir: string): ResolvedSDKCli | null {
   return null;
 }
 
+/**
+ * A standalone `funny` executable carries no node_modules: it runs the `claude`
+ * binary placed beside it, else the one on PATH (Claude Code's own install).
+ */
+function resolveStandaloneCli(assetsDir: string): ResolvedSDKCli {
+  const beside = join(assetsDir, nativeBinaryName());
+  if (existsSync(beside)) return { path: beside, kind: 'native' };
+  const onPath = Bun.which('claude');
+  if (onPath) return { path: onPath, kind: 'native' };
+  throw new Error(
+    `Could not find Claude Code: put the \`claude\` executable beside funny (${beside}) ` +
+      'or install Claude Code so `claude` is on PATH.',
+  );
+}
+
 export function resolveSDKCli(): ResolvedSDKCli {
   if (cached) return cached;
+
+  const assetsDir = standaloneAssetsDir();
+  if (assetsDir) {
+    cached = resolveStandaloneCli(assetsDir);
+    return cached;
+  }
 
   // Strategy 1: createRequire from this module — locate the SDK package, then
   // try the legacy cli.js next to it, then the platform-specific native binary

@@ -105,6 +105,7 @@ import {
   type FactoryWatcherContext,
   type FactoryWatcherDeps,
   type LaunchMode,
+  stageAgentOf,
 } from './factory-watcher-state.js';
 
 export { MAX_ATTEMPTS } from '../admission/index.js';
@@ -419,12 +420,10 @@ async function syncLanes(
 ): Promise<void> {
   const laneBranches = w.deps.github.laneBranches;
   if (!laneBranches) return;
-  const d = w.deps;
   const reader = { repo, ownerId: factory.userId, projectId: factory.projectId };
   const github = w.deps.github;
   const branches = laneBranches(reader);
   const activities = w.deps.activities ?? serverActivities;
-  const agent = laneAgent(d, factory, mode);
   await createLaneSync(
     {
       lanes: laneRows,
@@ -442,14 +441,15 @@ async function syncLanes(
         take: (group, holder, until) => putLease(group, holder, Date.now(), until),
         release: (group, holder) => deleteLease(group, holder),
       },
-      agent,
+      agent: laneAgent(w.deps, factory, mode, 'lane_sync'),
     },
     { factoryId: factory.id, reader },
   ).tick();
   // A finish whose picks conflicted: its agent, then its pull request (D8).
   const reports = github.laneReports?.(reader);
+  const finishAgent = laneAgent(w.deps, factory, mode, 'lane_finish');
   await createLaneFinishing(
-    { lanes: laneRows, branches, reports, agent, activities },
+    { lanes: laneRows, branches, reports, agent: finishAgent, activities },
     { reader },
   ).tick(factory.id);
   // An open finish pull request's description: its CI and its analysis, as they come.
@@ -457,7 +457,7 @@ async function syncLanes(
     await createLaneFinishReport({
       lanes: laneRows,
       reports,
-      analyst: laneFinishAnalyst(d, factory, mode),
+      analyst: laneFinishAnalyst(w.deps, factory, mode),
     }).tick(factory.id);
   }
 }
@@ -671,6 +671,7 @@ async function superviseBases(
   const sentinel = createFactorySentinel(
     {
       incidents: d.incidents ?? createFactoryIncidentsRepository(),
+      agent: () => stageAgentOf(d, factory, 'sentinel'),
       recentMerges: async (ofRepo, since) => {
         const merged = await repository.mergedSince(ofRepo, since);
         if (merged.isErr()) return [];

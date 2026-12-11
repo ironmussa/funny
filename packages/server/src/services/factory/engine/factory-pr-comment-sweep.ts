@@ -37,7 +37,7 @@ import type { WatchedFactory } from '../settings/index.js';
 import { threadCompletedAt } from './factory-flow-runs-support.js';
 import { prCommentRoleThreads, storedThreadStatus } from './factory-role-threads.js';
 import { sendFactoryFollowUp } from './factory-thread-requests.js';
-import type { FactoryWatcherContext } from './factory-watcher-state.js';
+import { stageAgentOf, type FactoryWatcherContext } from './factory-watcher-state.js';
 
 const IN_FLIGHT = new Set<string>(IN_FLIGHT_STATES);
 
@@ -129,6 +129,7 @@ function watchDeps(
   return {
     comments: scope.comments,
     roles: createRoleRunner(prCommentRoleThreads(d, factory), { runId: run.id }),
+    agent: () => stageAgentOf(d, factory, 'comments'),
     github: watchGithub(scope, number, github),
     implementer: {
       send: (threadId, content) =>

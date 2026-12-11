@@ -26,6 +26,14 @@ export const REVIEWER_DISALLOWED_TOOLS: readonly string[] = [
   'AskUserQuestion',
 ];
 
+/** A role's agent, every field decided. */
+export interface RoleAgent {
+  provider: string;
+  model: string;
+  /** Null: the provider's own default effort. */
+  effort: string | null;
+}
+
 /** Where a role's thread runs. */
 export interface RoleScope {
   projectId: string;
@@ -38,8 +46,11 @@ export interface RoleRequest {
   scope: RoleScope;
   /** Where a worktree thread starts. */
   base?: { baseBranch?: string; baseFromRemote?: boolean };
-  /** The agent the flow chose for the step, if any. */
-  agent?: { provider?: string | null; model?: string | null; effort?: string | null };
+  /**
+   * The agent the factory resolved for the role (openspec factory-stage-agents):
+   * always explicit, so a role never runs on what the runner would pick.
+   */
+  agent: RoleAgent;
   prompt: string;
   /** Files the agent reads outside the checkout (the issue's text): never inlined in the prompt. */
   roleInputs?: Record<string, string>;
@@ -47,7 +58,7 @@ export interface RoleRequest {
 
 /** The launch body of `request`'s thread. */
 export function roleLaunchBody(request: RoleRequest): RoleLaunchBody {
-  const agent = request.agent ?? {};
+  const agent = request.agent;
   const body: RoleLaunchBody = {
     projectId: request.scope.projectId,
     title: roleThreadTitle(request.subject),
@@ -57,8 +68,8 @@ export function roleLaunchBody(request: RoleRequest): RoleLaunchBody {
     readOnly: true,
     permissionMode: 'plan',
     disallowedTools: [...REVIEWER_DISALLOWED_TOOLS],
-    provider: agent.provider ?? undefined,
-    model: agent.model ?? undefined,
+    provider: agent.provider,
+    model: agent.model,
     effort: agent.effort ?? undefined,
     prompt: request.prompt,
   };

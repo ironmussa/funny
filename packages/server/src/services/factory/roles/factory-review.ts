@@ -58,6 +58,7 @@ import {
 import {
   READ_ONLY_SHELL_RULE,
   type RoleAnswer,
+  type RoleAgent,
   type RoleRequest,
   type RoleRunner,
   type RoleSubject,
@@ -424,6 +425,11 @@ function verdictResult(verdict: FactoryReviewVerdict): ActionResult {
 
 export interface FactoryReviewerDeps {
   scope: IssueRunScope;
+  /**
+   * The reviewer thread's agent from the step's options (openspec
+   * factory-stage-agents); the error says why it must not start.
+   */
+  agent(opts: ReviewOpts): Promise<Result<RoleAgent, string>>;
   /** The issue's page, named in the prompt. */
   issueUrl: string | null;
   /** The issue's text, for a review without a contract (the reviewer has no network). */
@@ -517,6 +523,8 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
   async function request(sha: string, opts: ReviewOpts): Promise<Result<RoleRequest, string>> {
     const pr = deps.prUrl();
     if (!pr) return err('the run has no pull request yet');
+    const agent = await deps.agent(opts);
+    if (agent.isErr()) return err(agent.error);
     const base = await deps.worktreeBase();
     if ('error' in base) return err(base.error);
     const change = await deps.classify();
@@ -534,7 +542,7 @@ export function createFactoryReviewer(deps: FactoryReviewerDeps) {
       subject: subjectOf(sha),
       scope,
       base,
-      agent: opts,
+      agent: agent.value,
       prompt,
       roleInputs: issueInputs(scope.issueNumber, issue).roleInputs,
     });

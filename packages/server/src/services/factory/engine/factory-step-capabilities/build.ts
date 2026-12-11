@@ -181,6 +181,8 @@ function runThreadsOf(ctx: FlowRunsContext, attempt: RunAttempt, record: RunReco
       overrides: async () =>
         (await getWatchedFactory(job.factory.id))?.stepOverrides ?? job.factory.stepOverrides,
       project: attempt.projectDefaults ?? null,
+      stageAgents: async () =>
+        (await getWatchedFactory(job.factory.id))?.stageAgents ?? job.factory.stageAgents,
     },
     removeUnchanged: async () => {
       const now = await deps.runs.get(job.run.id);

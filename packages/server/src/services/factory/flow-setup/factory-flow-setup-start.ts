@@ -144,20 +144,27 @@ async function launchSetupWorktree(
   branch: string,
   baseBranch: string,
 ): Promise<SetupResult<LaunchedThread>> {
+  const agent = ctx.deps.setupAgent ? await ctx.deps.setupAgent(actor.userId, projectId) : null;
+  if (agent?.isErr()) return err(unavailable(agent.error));
+  const chosen = agent?.isOk() ? agent.value : null;
+  const body: Parameters<SetupServiceContext['launchSetupThread']>[0]['body'] = {
+    projectId,
+    title: `[Factory Setup] Configure ${flowName}`,
+    mode: 'worktree',
+    branch,
+    baseBranch,
+    source: 'factory-setup',
+    provider: chosen?.provider,
+    model: chosen?.model,
+    effort: chosen?.effort ?? undefined,
+  };
   const started = await ctx.launchSetupThread({
     userId: actor.userId,
     orgId: actor.orgId,
     role: actor.role,
     orgName: actor.orgName,
     intent: 'idle',
-    body: {
-      projectId,
-      title: `[Factory Setup] Configure ${flowName}`,
-      mode: 'worktree',
-      branch,
-      baseBranch,
-      source: 'factory-setup',
-    },
+    body,
   });
   if (started.isErr()) return err(runnerFailure(started.error));
 

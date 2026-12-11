@@ -19,7 +19,7 @@ import {
   type FactoryFlowSetupService,
   type FlowSetupRepoReader,
 } from '../flow-setup/index.js';
-import { createFactorySettingsService } from '../settings/index.js';
+import { createFactorySettingsService, memberStageAgent } from '../settings/index.js';
 import { processFactoryEngine } from './factory-watcher.js';
 
 let liveService: FactoryFlowSetupService | null = null;
@@ -65,6 +65,7 @@ function createLiveService(): FactoryFlowSetupService {
   return createFactoryFlowSetupService({
     repo: repos.factoryFlowSetups(),
     runner: dynamicRunnerClient(),
+    setupAgent: (userId, projectId) => memberStageAgent(userId, projectId, 'flow_setup'),
     launchThread: async (input) => {
       const ports = processFactoryEngine.runnerPorts();
       if (!ports) {

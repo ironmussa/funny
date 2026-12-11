@@ -79,6 +79,7 @@ export const WithIncident: Story = {
       sizeIgnoredPaths: [],
       stageLimits: {},
       stepOverrides: {},
+      stageAgents: {},
       batch: { size: 5, waitSeconds: 60 },
       dependencies: 'wait',
       tooBig: 'ask',

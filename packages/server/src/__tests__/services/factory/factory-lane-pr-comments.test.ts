@@ -8,7 +8,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
 import type { PullRequestComment } from '@funny/core/github-app';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 
 import { createRoleRunner } from '../../../services/factory/role-runner/index.js';
 import { createFakeRoleThreads } from '../../../services/factory/role-runner/testing.js';
@@ -73,7 +73,14 @@ const lane: LaneOfComments = {
   finishReview: null,
 };
 
-function harness(options: { list?: PullRequestComment[]; prCommentsSince?: string | null } = {}) {
+function harness(
+  options: {
+    list?: PullRequestComment[];
+    prCommentsSince?: string | null;
+    /** The comment triage's agent cannot start (openspec factory-stage-agents). */
+    agentError?: string;
+  } = {},
+) {
   const comments = createPrCommentsRepository();
   const roleThreads = createFakeRoleThreads();
   const issues: Array<{ title: string; body: string; labels: string[] }> = [];
@@ -85,10 +92,15 @@ function harness(options: { list?: PullRequestComment[]; prCommentsSince?: strin
   let laneRuns: LaneRunOfIssue[] = [];
   let open: string[] = [];
   let rebuilds = 0;
+  const notices: string[] = [];
   let clock = Date.parse('2026-12-01T12:00:00Z');
   const deps: LaneCommentDeps = {
     comments,
     roles: createRoleRunner(roleThreads.port),
+    agent: async () =>
+      options.agentError
+        ? err(options.agentError)
+        : ok({ provider: 'claude', model: 'sonnet', effort: null }),
     github: {
       list: async () => ok(options.list ?? [review()]),
       canWrite: async (login) => ok(login !== 'outsider'),
@@ -121,7 +133,9 @@ function harness(options: { list?: PullRequestComment[]; prCommentsSince?: strin
     record: async (title) => {
       activities.push(title);
     },
-    notify: async () => {},
+    notify: async (_user, notice) => {
+      notices.push(notice.body);
+    },
     mode: 'worktree',
     now: () => clock,
   };
@@ -146,6 +160,7 @@ function harness(options: { list?: PullRequestComment[]; prCommentsSince?: strin
     activities,
     closed,
     rebuilds: () => rebuilds,
+    notices,
     setLaneRuns: (runs: LaneRunOfIssue[]) => {
       laneRuns = runs;
     },
@@ -206,6 +221,19 @@ describe("a lane's finish pull request", () => {
     const stored = (await h.comments.of({ laneId: lane.id }))._unsafeUnwrap();
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ laneId: lane.id, runId: null, state: 'triaging' });
+  });
+
+  test('a triage that cannot run read-only starts no thread, keeps the comment and says why once', async () => {
+    // Seen on lane posthog's PR #2183: the project's default was Antigravity.
+    const reason = 'Pull request comment triage runs read-only; "antigravity" cannot.';
+    const h = harness({ agentError: reason });
+    await h.watch.watch(lane, 2183);
+    await h.watch.watch(lane, 2183);
+    expect(h.roleThreads.launches).toEqual([]);
+    const [stored] = (await h.comments.of({ laneId: lane.id }))._unsafeUnwrap();
+    expect(stored).toMatchObject({ state: 'pending', failure: reason });
+    expect(h.notices).toHaveLength(1);
+    expect(h.notices[0]).toContain('antigravity');
   });
 
   test('a requested change opens one follow-up issue in the lane, never with the comment text', async () => {

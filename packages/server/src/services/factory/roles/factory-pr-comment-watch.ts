@@ -33,6 +33,7 @@ import {
   commentsByState,
   dropUnhandled,
   pollTriage,
+  holdPendingForAgent,
   retryOrFailTriage,
 } from './factory-pr-comment-steps.js';
 import {
@@ -151,6 +152,22 @@ async function startTriage(
   const { deps, factory } = ctx;
   if (run.issueNumber === null) return;
   const batch = triageOrder(pending).slice(0, MAX_TRIAGE_BATCH);
+  const agent = await deps.agent();
+  if (agent.isErr()) {
+    // No thread on a provider that would refuse it, and no other provider: the comments wait.
+    ctx.warn('Issue factory could not start a comment triage', {
+      runId: run.id,
+      error: agent.error,
+    });
+    if (await holdPendingForAgent(deps.comments, batch, agent.error)) {
+      await tell(
+        ctx,
+        run,
+        `The factory cannot triage comments on its pull request: ${agent.error}`,
+      );
+    }
+    return;
+  }
   const base = await deps.worktreeBase();
   if ('error' in base) {
     ctx.warn('Issue factory could not start a comment triage', {
@@ -171,6 +188,7 @@ async function startTriage(
       },
       scope: { projectId: factory.projectId, mode: deps.mode },
       base,
+      agent: agent.value,
       prompt: triagePrompt({
         repo: ctx.repo,
         issueNumber: run.issueNumber,

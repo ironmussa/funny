@@ -33,7 +33,7 @@ import {
 import { createPrCommentsRepository, type PrCommentsRepository } from '../runs/index.js';
 import { createLaneFinish, openRunsOfLane, type WatchedFactory } from '../settings/index.js';
 import { prCommentRoleThreads } from './factory-role-threads.js';
-import type { FactoryWatcherContext } from './factory-watcher-state.js';
+import { stageAgentOf, type FactoryWatcherContext } from './factory-watcher-state.js';
 
 interface LaneSweepScope {
   w: FactoryWatcherContext;
@@ -79,6 +79,7 @@ function laneDeps(
   return {
     comments: scope.comments,
     roles: createRoleRunner(prCommentRoleThreads(d, factory)),
+    agent: () => stageAgentOf(d, factory, 'comments'),
     github: {
       list: async (n) => (await github.list(ref(n))).mapErr((e) => e.message),
       canWrite: async (login) =>

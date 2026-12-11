@@ -60,6 +60,8 @@ interface World {
   says: string | null;
   threadStatus: string | null;
   launchFails?: boolean;
+  /** The sentinel's agent cannot start (openspec factory-stage-agents). */
+  agentError?: string;
   revertFails?: boolean;
   /** The checks of each merged pull request's merge commit; unread (null) when absent. */
   mergeCi?: Record<number, CiState>;
@@ -83,6 +85,10 @@ function sentinelFor(world: World, factory = { id: 'f-alice', userId: 'alice', p
     }),
     recentMerges: async (_repo, since) =>
       world.merges.filter((candidate) => candidate.mergedAt >= since),
+    agent: async () =>
+      world.agentError
+        ? err(world.agentError)
+        : ok({ provider: 'claude', model: 'sonnet', effort: null }),
     defaultBranch: async () => 'main',
     branchState: async (branch) => {
       branchReads += 1;
@@ -169,6 +175,8 @@ describe('a base branch red after a factory merge', () => {
       source: 'factory',
       baseBranch: 'main',
       title: '[Factory sentinel] main red-sha-',
+      provider: 'claude',
+      model: 'sonnet',
     });
     const prompt = String(launches[0]?.prompt);
     expect(prompt).toContain('https://github.com/o/r/pull/112');
@@ -435,6 +443,16 @@ describe("the sentinel's answer", () => {
     const { sentinel, notices } = sentinelFor(world({ launchFails: true }));
     expect(await sentinel.superviseBase()).toContain('could not name the merge');
     expect(incidents()).toMatchObject([{ state: 'reported' }]);
+    expect(notices).toHaveLength(1);
+  });
+
+  test('a sentinel that cannot run read-only starts no thread and escalates with the reason', async () => {
+    const reason = 'Sentinel runs read-only; "antigravity" cannot.';
+    const { sentinel, notices, launches } = sentinelFor(world({ agentError: reason }));
+    await sentinel.superviseBase();
+    expect(launches).toEqual([]);
+    expect(incidents()).toMatchObject([{ state: 'reported' }]);
+    expect(incidents()[0]?.result).toContain('antigravity');
     expect(notices).toHaveLength(1);
   });
 

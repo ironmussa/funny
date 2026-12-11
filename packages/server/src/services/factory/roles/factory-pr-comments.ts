@@ -30,7 +30,12 @@ import type { FactoryContract } from '@funny/shared/contracts/factory';
 import type { Result } from 'neverthrow';
 import { z } from 'zod';
 
-import { READ_ONLY_SHELL_RULE, type RoleRead, type RoleRunner } from '../role-runner/index.js';
+import {
+  READ_ONLY_SHELL_RULE,
+  type RoleAgent,
+  type RoleRead,
+  type RoleRunner,
+} from '../role-runner/index.js';
 import {
   type FactoryRunView,
   type NewPrComment,
@@ -147,6 +152,11 @@ export interface PrCommentDeps {
   reopen(run: FactoryRunView): Promise<boolean>;
   /** Resolves what the push sent (unused here). */
   notify(userId: string, notice: PrCommentNotice): Promise<number | void>;
+  /**
+   * The comment triage's agent (openspec factory-stage-agents): the factory's
+   * choice for `comments`, else the project's; the error says why it must not start.
+   */
+  agent(): Promise<Result<RoleAgent, string>>;
   /** Where the triage's worktree starts, or why it is unknown. */
   worktreeBase(): Promise<{ baseBranch?: string; baseFromRemote?: boolean } | { error: string }>;
   mode: 'local' | 'worktree' | 'sandbox';

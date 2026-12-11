@@ -481,6 +481,32 @@ runs with its own options (change `factory-flow-step-options`). One pure rule de
   resolved options and thread, the overrides that name no agent step, and context-replay
   warnings. It starts nothing.
 
+## Stage agents
+
+Openspec `factory-stage-agents`. The agent threads the factory starts that are not `spawn_agent`
+steps of its flow are its **own stages**, listed once in `FACTORY_OWN_STAGES`
+(`@funny/shared/contracts/factory-stage-agents`) with whether each runs read-only: `triage`,
+`spec`, `review`, `comments` (a run's and a lane finish's comment triage), `sentinel` and
+`lane_finish_analysis` (read-only); `lane_sync`, `lane_finish` and `flow_setup` (they write).
+
+- **One rule:** `resolveStageAgent` (`flow/factory-step-options.ts`) shares the provider / model /
+  effort part of `resolveStepOptions` (`resolveAgentChoice`). Precedence: the member's choice for
+  the stage (`factory_settings.stage_agents`, `stageAgents`), the flow step's own options
+  (`triage:`, `spec:`, `review:` only), the project's defaults, the factory default. Every launch
+  names the resolved provider and model: `RoleRequest.agent` is required, and the lane agents
+  and the setup launch add theirs, so no factory thread runs on what the runner would pick.
+- **Read-only stages are held to `claude` / `codex`:** saving another provider for one is refused
+  (400); validating the flow reports each read-only stage that would resolve to another (so the
+  factory cannot be enabled, `409 flow-not-ready`); at launch the stage starts no thread and uses
+  no other provider. Comment triage keeps the comments pending (they hold the merge) with the
+  reason, told to the owner once (`notePendingFailure`); the sentinel escalates its incident;
+  triage, spec and review fail their step with the reason; a lane agent reports on the lane.
+- **Read at launch:** the factory's current choices and the project's current defaults
+  (`resolveFactoryStageAgent`, `memberStageAgent` for the guided setup), so a save applies to
+  the next launch. The settings answer each stage's resolved agent, its source and any problem
+  (`stageAgentViews`), shown in **Settings > Factory > Factory stage agents** whether the
+  factory runs or not.
+
 ## The spec stage
 
 Openspecs `factory-spec-stage` and `factory-spec-node`. A flow declares the stage with a `spec`

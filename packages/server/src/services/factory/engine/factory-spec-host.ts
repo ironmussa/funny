@@ -10,11 +10,13 @@
  * is the factory's enabler's, on their own runtime.
  */
 
+import { err } from 'neverthrow';
+
 import { sendPush } from '../../web-push.js';
 import { createRoleRunner } from '../role-runner/index.js';
 import type { FactorySpecHost, SpecTarget } from '../roles/index.js';
 import type { createFactoryRunsRepository } from '../runs/index.js';
-import { getWatchedFactory, type WatchedFactory } from '../settings/index.js';
+import { factoryStageAgent, getWatchedFactory, type WatchedFactory } from '../settings/index.js';
 import { specRoleThreads } from './factory-role-threads.js';
 import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
 import { type FactoryWatcherDeps } from './factory-watcher-state.js';
@@ -53,6 +55,11 @@ export function createSpecHost(
       const reader = { repo: target.repo, ownerId: target.userId, projectId: target.projectId };
       const text = await d.github.issueText(reader, target.issueNumber);
       return text.isOk() ? text.value : null;
+    },
+    specAgent: async (run) => {
+      const factory = await getWatchedFactory(run.factoryId);
+      if (!factory) return err("The run's factory is gone.");
+      return factoryStageAgent(factory, 'spec');
     },
     notify: (userId, notice) => (d.notify ?? sendPush)(userId, notice),
   };

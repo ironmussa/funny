@@ -45,12 +45,12 @@ function withoutStep(overrides: FactoryStepOverrides, stepId: string): FactorySt
  * `null`). A provider change drops a model the new provider does not have,
  * and a step left with no field is removed.
  */
-export function withStepOverride(
-  overrides: FactoryStepOverrides,
-  stepId: string,
+export function withAgentChoice<M extends Partial<Record<string, FactoryStepOverride>>>(
+  overrides: M,
+  stepId: keyof M & string,
   field: OverrideField,
   value: string | null,
-): FactoryStepOverrides {
+): M {
   const { [stepId]: current = {}, ...others } = overrides;
   const next: FactoryStepOverride = { ...current };
   if (value === null) delete next[field];
@@ -62,8 +62,17 @@ export function withStepOverride(
     const models = PROVIDER_MODELS[next.provider] ?? [];
     if (!models.some((model) => model.value === next.model)) delete next.model;
   }
-  return Object.keys(next).length === 0 ? others : { ...others, [stepId]: next };
+  // SAFETY: `others` is `overrides` without `stepId`, and `next` is that key's value type.
+  return (Object.keys(next).length === 0 ? others : { ...others, [stepId]: next }) as M;
 }
+
+/** `withAgentChoice` for a step id of the flow. */
+export const withStepOverride = (
+  overrides: FactoryStepOverrides,
+  stepId: string,
+  field: OverrideField,
+  value: string | null,
+): FactoryStepOverrides => withAgentChoice(overrides, stepId, field, value);
 
 function ProblemList({ problems }: { problems: FactoryFlowProblem[] }) {
   const { t } = useTranslation();
@@ -95,18 +104,21 @@ function ProblemList({ problems }: { problems: FactoryFlowProblem[] }) {
   );
 }
 
-function OverrideSelect({
+export function OverrideSelect({
   value,
   options,
   onChange,
   testId,
   label,
+  defaultLabel,
 }: {
   value: string | undefined;
   options: Array<{ value: string; label: string }>;
   onChange: (value: string | null) => void;
   testId: string;
   label: string;
+  /** What the "no choice" entry says; the flow's own value by default. */
+  defaultLabel?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -124,7 +136,7 @@ function OverrideSelect({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={FLOW_DEFAULT}>
-          {t('settings.projectFactoryFlowDefault', 'From the flow')}
+          {defaultLabel ?? t('settings.projectFactoryFlowDefault', 'From the flow')}
         </SelectItem>
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>

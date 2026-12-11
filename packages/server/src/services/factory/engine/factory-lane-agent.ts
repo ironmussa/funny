@@ -7,6 +7,7 @@ import { err } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { threads } from '../../../db/schema.js';
+import type { ResolvedAgent } from '../flow/index.js';
 import {
   laneFinishAnalysisSchema,
   type LaneFinishAnalyst,
@@ -22,9 +23,31 @@ import {
   type KeptWorktree,
 } from './factory-thread-requests.js';
 import { lastThreadMessage } from './factory-thread-waits.js';
-import { launchFor, type FactoryWatcherDeps, type LaunchMode } from './factory-watcher-state.js';
+import {
+  launchFor,
+  stageAgentOf,
+  type FactoryWatcherDeps,
+  type LaunchMode,
+} from './factory-watcher-state.js';
+
+/** A resolved agent as launch body fields (effort omitted: the provider's own). */
+const agentFields = (agent: ResolvedAgent) => ({
+  provider: agent.provider,
+  model: agent.model,
+  effort: agent.effort ?? undefined,
+});
 
 type LaneAgent = NonNullable<LaneSyncDeps['agent']>;
+
+/** A launch's thread, or why there is none. */
+function threadOf(
+  launched: Awaited<ReturnType<ReturnType<typeof launchFor>>>,
+): { threadId: string } | { error: string } {
+  if (launched.isErr()) return { error: launched.error.message };
+  return launched.value.threadId
+    ? { threadId: launched.value.threadId }
+    : { error: 'the runner returned no thread' };
+}
 
 /** A sync agent's thread: its stored status and when its last turn ended, or null when it is gone. */
 async function syncThreadTurn(
@@ -61,9 +84,13 @@ export function laneAgent(
   d: FactoryWatcherDeps,
   factory: WatchedFactory,
   mode: LaunchMode,
+  stage: 'lane_sync' | 'lane_finish',
 ): LaneAgent {
   return {
     start: async (input) => {
+      // The stage's agent (openspec factory-stage-agents), never what the runner would pick.
+      const agent = await stageAgentOf(d, factory, stage);
+      if (agent.isErr()) return { error: agent.error };
       if (mode === 'worktree') {
         // An earlier attempt's worktree may still hold the branch: free it, so
         // the new thread creates the branch from its remote copy.
@@ -87,13 +114,11 @@ export function laneAgent(
           requireBranch: true,
           source: 'factory',
           permissionMode: 'autoEdit',
+          ...agentFields(agent.value),
           prompt: input.prompt,
         },
       });
-      if (launched.isErr()) return { error: launched.error.message };
-      return launched.value.threadId
-        ? { threadId: launched.value.threadId }
-        : { error: 'the runner returned no thread' };
+      return threadOf(launched);
     },
     followUp: async (threadId, content, branch) => {
       const send =
@@ -119,6 +144,9 @@ export function laneFinishAnalyst(
 ): LaneFinishAnalyst {
   return {
     start: async (input) => {
+      // A read-only thread: refused, not moved to another provider, when its provider cannot run read-only.
+      const agent = await stageAgentOf(d, factory, 'lane_finish_analysis');
+      if (agent.isErr()) return { error: agent.error };
       const launched = await launchFor(d)({
         userId: factory.userId,
         body: {
@@ -131,13 +159,11 @@ export function laneFinishAnalyst(
           readOnly: true,
           permissionMode: 'plan',
           disallowedTools: [...REVIEWER_DISALLOWED_TOOLS],
+          ...agentFields(agent.value),
           prompt: input.prompt,
         },
       });
-      if (launched.isErr()) return { error: launched.error.message };
-      return launched.value.threadId
-        ? { threadId: launched.value.threadId }
-        : { error: 'the runner returned no thread' };
+      return threadOf(launched);
     },
     turn: syncThreadTurn,
     result: async (threadId) => {

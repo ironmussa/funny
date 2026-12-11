@@ -18,12 +18,23 @@
 
 import type { EffortLevel, PermissionMode } from '@funny/shared';
 import {
+  canRunReadOnly,
+  FACTORY_OWN_STAGES,
+  isReadOnlyStage,
+  type FactoryOwnStage,
+  type FactoryStageAgentView,
+  type FactoryStageAgents,
+  type FactoryStageAgentSource,
+} from '@funny/shared/contracts/factory';
+import {
   DEFAULT_PROVIDER,
   getDefaultModel,
   MODEL_REGISTRY,
   providerModelProblem,
+  READ_ONLY_PROVIDERS,
 } from '@funny/shared/models';
 import type { SpawnAgentDefaults, SpawnAgentOpts } from '@funny/workflows/compiler';
+import { err, ok, type Result } from 'neverthrow';
 
 /** What a member may set per step from the factory settings. */
 export interface StepOverride {
@@ -95,29 +106,54 @@ function defaultModelOf(provider: string): string {
   return getDefaultModel(known);
 }
 
+/** One precedence level of an agent's provider / model / effort. */
+export interface AgentChoiceLevel {
+  provider?: string | null;
+  model?: string | null;
+  effort?: string | null;
+}
+
+/** An agent with every field decided: what a factory thread is started with. */
+export interface ResolvedAgent {
+  provider: string;
+  model: string;
+  /** Null: the provider's own default effort. */
+  effort: EffortLevel | null;
+}
+
 /**
- * The step's options with every precedence level applied. The model is the
- * first one, in precedence order, that runs on the resolved provider, so an
- * override that only changes the provider does not inherit a model of another
+ * The one rule for a factory agent's provider, model and effort (openspec
+ * factory-stage-agents, D2): `levels` in precedence order, the project's
+ * defaults after them, then the factory default provider. The model is the
+ * first one, in that order, that runs on the resolved provider, so a level
+ * that only changes the provider does not inherit a model of another
  * provider; with none, the provider's default model.
+ */
+function resolveAgentChoice(
+  levels: readonly AgentChoiceLevel[],
+  project?: ProjectAgentDefaults,
+): ResolvedAgent {
+  const all = [...levels, project ?? {}];
+  const provider = firstDefined(...all.map((level) => level.provider)) ?? DEFAULT_PROVIDER;
+  const model =
+    all.find((level) => !!level.model && providerModelProblem(provider, level.model) === null)
+      ?.model ?? defaultModelOf(provider);
+  const effort = firstDefined(...all.map((level) => effortOf(level.effort))) ?? null;
+  return { provider, model, effort };
+}
+
+/**
+ * The step's options with every precedence level applied (see
+ * `resolveAgentChoice` for the provider, model and effort).
  */
 export function resolveStepOptions(input: ResolveStepOptionsInput): ResolvedStepOptions {
   const { stepId, step, flowDefaults: d, project } = input;
   const override = input.overrides?.[stepId] ?? {};
 
-  const provider =
-    firstDefined(override.provider, step.provider, d?.provider, project?.provider) ??
-    DEFAULT_PROVIDER;
-  const models = [override.model, step.model, d?.model, project?.model].filter(
-    (model): model is string => !!model,
+  const { provider, model, effort } = resolveAgentChoice(
+    [override, step, { provider: d?.provider, model: d?.model, effort: d?.effort }],
+    project,
   );
-  const model =
-    models.find((candidate) => providerModelProblem(provider, candidate) === null) ??
-    defaultModelOf(provider);
-
-  const effort =
-    firstDefined(override.effort, step.effort, effortOf(d?.effort), effortOf(project?.effort)) ??
-    null;
   const permissionMode =
     firstDefined(
       step.mode,
@@ -134,4 +170,131 @@ export function resolveStepOptions(input: ResolveStepOptionsInput): ResolvedStep
     disallowedTools: firstDefined(step.disallowedTools, d?.disallowedTools) ?? null,
     thread: step.thread ?? 'continue',
   };
+}
+
+/** What a stage's agent is resolved from. */
+export interface ResolveStageAgentInput {
+  /** The member's choices per own stage (the factory's settings). */
+  stageAgents?: FactoryStageAgents;
+  /** The flow step's own options, for a stage that is a step of the flow (triage, spec, review). */
+  flow?: AgentChoiceLevel;
+  project?: ProjectAgentDefaults | null;
+}
+
+/** An own stage's agent, with where its provider comes from. */
+export interface ResolvedStageAgent extends ResolvedAgent {
+  stage: FactoryOwnStage;
+  readOnly: boolean;
+  source: FactoryStageAgentSource;
+}
+
+/** Why a stage's agent cannot start: a read-only stage on a provider that cannot run read-only. */
+export interface StageAgentProblem {
+  stage: FactoryOwnStage;
+  provider: string;
+  message: string;
+}
+
+/** What the settings call each stage in a reason (the client words its own labels). */
+const STAGE_NAMES: Record<FactoryOwnStage, string> = {
+  triage: 'Triage',
+  spec: 'Spec',
+  review: 'Review',
+  comments: 'Pull request comment triage',
+  sentinel: 'Sentinel',
+  lane_sync: 'Lane sync',
+  lane_finish: 'Lane finish',
+  lane_finish_analysis: 'Lane finish analysis',
+  flow_setup: 'Flow setup',
+};
+
+const sourceOf = (
+  choice: AgentChoiceLevel | undefined,
+  input: ResolveStageAgentInput,
+): FactoryStageAgentSource => {
+  if (choice?.provider) return 'factory';
+  if (input.flow?.provider) return 'flow';
+  return input.project?.provider ? 'project' : 'default';
+};
+
+/** The levels of `stage` above the project's defaults, in precedence order. */
+function stageLevels(stage: FactoryOwnStage, input: ResolveStageAgentInput): AgentChoiceLevel[] {
+  const choice = input.stageAgents?.[stage];
+  return [choice, input.flow].filter((level): level is AgentChoiceLevel => level !== undefined);
+}
+
+/**
+ * The agent one of the factory's own stages starts with (openspec
+ * factory-stage-agents, D2/D4): the member's choice for the stage, then the
+ * flow step's own options (triage, spec, review), then the project's
+ * defaults, then the factory default. A read-only stage that
+ * resolves to a provider that cannot run read-only is an error, never another
+ * provider: the caller starts no thread and records the reason.
+ */
+export function resolveStageAgent(
+  stage: FactoryOwnStage,
+  input: ResolveStageAgentInput,
+): Result<ResolvedStageAgent, StageAgentProblem> {
+  const choice = input.stageAgents?.[stage];
+  const agent = resolveAgentChoice(stageLevels(stage, input), input.project ?? undefined);
+  const readOnly = isReadOnlyStage(stage);
+  const source = sourceOf(choice, input);
+  if (readOnly && !canRunReadOnly(agent.provider)) {
+    const from = {
+      factory: 'chosen for it',
+      flow: "the flow step's",
+      project: "the project's default",
+      default: 'the default',
+    }[source];
+    return err({
+      stage,
+      provider: agent.provider,
+      message: `${STAGE_NAMES[stage]} runs read-only, which only ${READ_ONLY_PROVIDERS.join(' and ')} can be held to; its provider "${agent.provider}" (${from}) cannot. Choose one for it in Settings > Factory > Agents.`,
+    });
+  }
+  return ok({ ...agent, stage, readOnly, source });
+}
+
+/** What every stage is resolved from: the factory's choices, the flow's steps, the project. */
+interface StageAgentsInput {
+  stageAgents?: FactoryStageAgents;
+  /** The options of the flow's `triage`, `spec` and `review` steps, when the flow is known. */
+  flowSteps?: Partial<Record<FactoryOwnStage, AgentChoiceLevel>>;
+  project?: ProjectAgentDefaults | null;
+}
+
+const stageInput = (stage: FactoryOwnStage, input: StageAgentsInput): ResolveStageAgentInput => ({
+  stageAgents: input.stageAgents,
+  flow: input.flowSteps?.[stage],
+  project: input.project,
+});
+
+/** Every own stage's agent as a launch would resolve it now, with its problem (the settings' list). */
+export function stageAgentViews(input: StageAgentsInput): FactoryStageAgentView[] {
+  return FACTORY_OWN_STAGES.map(({ id, readOnly }): FactoryStageAgentView => {
+    const one = stageInput(id, input);
+    const resolved = resolveStageAgent(id, one);
+    if (resolved.isOk()) {
+      const { provider, model, effort, source } = resolved.value;
+      return { stage: id, readOnly, provider, model, effort, source, problem: null };
+    }
+    const agent = resolveAgentChoice(stageLevels(id, one), input.project ?? undefined);
+    return {
+      stage: id,
+      readOnly,
+      ...agent,
+      source: sourceOf(input.stageAgents?.[id], one),
+      problem: resolved.error.message,
+    };
+  });
+}
+
+/** The own stages that would not start, as flow problems (`step` is the stage id). */
+export function stageAgentProblems(input: StageAgentsInput) {
+  return FACTORY_OWN_STAGES.flatMap(({ id }) => {
+    const resolved = resolveStageAgent(id, stageInput(id, input));
+    return resolved.isErr()
+      ? [{ step: id, field: 'provider', message: resolved.error.message }]
+      : [];
+  });
 }

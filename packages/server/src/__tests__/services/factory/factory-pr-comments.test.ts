@@ -139,6 +139,8 @@ function harness(
     list?: PullRequestComment[];
     heads?: string[];
     turn?: { status: string | null; completedAt: string | null };
+    /** The comment triage's agent cannot start (openspec factory-stage-agents). */
+    agentError?: string;
   } = {},
 ) {
   const comments = createPrCommentsRepository();
@@ -153,6 +155,10 @@ function harness(
   const deps: PrCommentDeps = {
     comments,
     roles: createRoleRunner(roleThreads.port),
+    agent: async () =>
+      options.agentError
+        ? err(options.agentError)
+        : ok({ provider: 'claude', model: 'sonnet', effort: null }),
     github: {
       list: async () => ok(options.list ?? [comment()]),
       canWrite,
@@ -239,6 +245,24 @@ describe('a parked run', () => {
     expect(launch?.roleInputs?.['pr-comments.md']).toContain('Please rename');
     const [stored] = (await h.comments.ofRun('run-1'))._unsafeUnwrap();
     expect(stored?.state).toBe('triaging');
+  });
+
+  test('a triage that cannot run read-only starts no thread, keeps the comment and says why once', async () => {
+    const reason = 'Pull request comment triage runs read-only; "antigravity" cannot.';
+    const h = harness({ agentError: reason });
+    await h.watch.watch(run(), 7);
+    await h.watch.watch(run(), 7);
+    expect(h.roleThreads.launches).toEqual([]);
+    const [stored] = (await h.comments.ofRun('run-1'))._unsafeUnwrap();
+    expect(stored).toMatchObject({ state: 'pending', failure: reason });
+    expect((await h.comments.hasUnhandled('run-1'))._unsafeUnwrap()).toBe(true);
+    expect(h.notices).toHaveLength(1);
+  });
+
+  test('the triage starts with the stage agent', async () => {
+    const h = harness();
+    await h.watch.watch(run(), 7);
+    expect(h.roleThreads.launches[0]).toMatchObject({ provider: 'claude', model: 'sonnet' });
   });
 
   test('a question is answered in its own thread and nothing goes to the implementer', async () => {

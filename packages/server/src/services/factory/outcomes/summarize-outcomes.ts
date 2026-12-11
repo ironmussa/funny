@@ -19,6 +19,10 @@ import type {
   FactoryOutcomesResponse,
   FactoryOutcomesWindow,
 } from '@funny/shared/contracts/factory-outcomes';
+import type {
+  FactoryScoreRecord,
+  FactoryScorerSummary,
+} from '@funny/shared/contracts/factory-scorers';
 
 import type { FactoryRunView } from '../runs/index.js';
 
@@ -58,6 +62,7 @@ interface GroupAccumulator {
   stepDurationsMs: number[];
   timeToMergeMs: number[];
   verdicts: Record<string, number>;
+  scorerTotals: Map<string, { scored: number; passed: number }>;
 }
 
 interface RoleAgentBucket {
@@ -117,6 +122,7 @@ function getOrCreateGroup(
     stepDurationsMs: [],
     timeToMergeMs: [],
     verdicts: {},
+    scorerTotals: new Map(),
   };
   map.set(key, created);
   return created;
@@ -212,11 +218,22 @@ function matchesImplementingEntry(
   );
 }
 
+function attributeScores(acc: GroupAccumulator, scores: readonly FactoryScoreRecord[]): void {
+  for (const record of scores) {
+    if (record.state !== 'scored' || record.passed === null) continue;
+    const bucket = acc.scorerTotals.get(record.scorerName) ?? { scored: 0, passed: 0 };
+    bucket.scored += 1;
+    if (record.passed) bucket.passed += 1;
+    acc.scorerTotals.set(record.scorerName, bucket);
+  }
+}
+
 function accumulateAgentSteps(
   groups: Map<string, GroupAccumulator>,
   run: OutcomeRun,
   timings: readonly FactoryStepTiming[],
   flowVersion: string | null,
+  runScores: readonly FactoryScoreRecord[],
 ): void {
   const implementing = implementingStepOf(run);
   const stepAgents = countAgentsPerStep(run);
@@ -244,6 +261,7 @@ function accumulateAgentSteps(
     if (!attributedRun && isNewRun && matchesImplementingEntry(entry, implementing)) {
       attributedRun = true;
       attributeImplementingRun(acc, run);
+      attributeScores(acc, runScores);
     }
   }
 }
@@ -388,9 +406,22 @@ function implementingFigures(acc: GroupAccumulator) {
   };
 }
 
+function scorerSummariesOf(acc: GroupAccumulator): FactoryScorerSummary[] | undefined {
+  if (acc.scorerTotals.size === 0) return undefined;
+  return [...acc.scorerTotals.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([scorerName, { scored, passed }]) => ({
+      scorerName,
+      scored,
+      passed,
+      passRate: scored > 0 ? passed / scored : null,
+    }));
+}
+
 function toOutcomeGroup(acc: GroupAccumulator): FactoryOutcomeGroup {
   const hasVerdicts = acc.isRole && Object.keys(acc.verdicts).length > 0;
-  return {
+  const scores = scorerSummariesOf(acc);
+  const group: FactoryOutcomeGroup = {
     step: acc.step,
     provider: acc.provider,
     model: acc.model,
@@ -401,6 +432,8 @@ function toOutcomeGroup(acc: GroupAccumulator): FactoryOutcomeGroup {
     medianStepDurationMs: medianOf(acc.stepDurationsMs),
     verdicts: hasVerdicts ? { ...acc.verdicts } : null,
   };
+  if (scores) group.scores = scores;
+  return group;
 }
 
 export function summarizeOutcomes(
@@ -408,6 +441,7 @@ export function summarizeOutcomes(
   timingsByRun: ReadonlyMap<string, readonly FactoryStepTiming[]>,
   windowDays: FactoryOutcomesWindow,
   now: number = Date.now(),
+  scoresByRun?: ReadonlyMap<string, readonly FactoryScoreRecord[]>,
 ): FactoryOutcomesResponse {
   const cutoff = now - windowDays * DAY_MS;
   const inWindow = runs.filter((run) => {
@@ -422,8 +456,9 @@ export function summarizeOutcomes(
   const groups = new Map<string, GroupAccumulator>();
   for (const run of inWindow) {
     const timings = timingsByRun.get(run.id) ?? [];
+    const runScores = scoresByRun?.get(run.id) ?? [];
     const flowVersion = flowVersionOf(run);
-    accumulateAgentSteps(groups, run, timings, flowVersion);
+    accumulateAgentSteps(groups, run, timings, flowVersion, runScores);
     accumulateOneRole(groups, run, 'triage', timings, flowVersion);
     accumulateOneRole(groups, run, 'review', timings, flowVersion);
   }

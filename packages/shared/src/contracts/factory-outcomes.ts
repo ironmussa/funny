@@ -12,6 +12,7 @@
 
 import { z } from 'zod';
 
+import type { FactoryScorerSummary } from './factory-scorers.js';
 import type { FactoryFlowSource } from './factory.js';
 
 export const FACTORY_OUTCOMES_WINDOWS = [7, 30, 90] as const;
@@ -62,6 +63,8 @@ export interface FactoryOutcomeGroup {
   medianTimeToMergeMs: number | null;
   /** Verdict counts for role steps (`review`, `triage`); null for other steps. */
   verdicts: Record<string, number> | null;
+  /** Per-scorer pass counts over scored runs in this group (openspec factory-definition-and-measurement, D5). */
+  scores?: FactoryScorerSummary[];
 }
 
 export interface FactoryOutcomesResponse {

@@ -824,6 +824,36 @@ export const factoryGateAnswers = pgTable(
 );
 
 /**
+ * Post-merge LLM scorer grades per (run, scorer) (openspec
+ * factory-definition-and-measurement, D5). Never read by admission, review or merge.
+ */
+// Dialect mirror: schema.pg.ts and schema.sqlite.ts must declare the same columns.
+// fallow-ignore-next-line code-duplication
+export const factoryScores = pgTable(
+  'factory_scores',
+  {
+    id: text('id').primaryKey(),
+    runId: text('run_id')
+      .notNull()
+      .references(() => factoryRuns.id, { onDelete: 'cascade' }),
+    factoryId: text('factory_id')
+      .notNull()
+      .references(() => factorySettings.id, { onDelete: 'cascade' }),
+    scorerName: text('scorer_name').notNull(),
+    scorerCommit: text('scorer_commit'),
+    state: text('state').notNull().default('claimed'),
+    label: text('label'),
+    score: integer('score'),
+    passed: integer('passed'),
+    rationale: text('rationale'),
+    threadId: text('thread_id'),
+    createdAt: text('created_at').notNull(),
+    scoredAt: text('scored_at'),
+  },
+  (t) => [uniqueIndex('factory_scores_run_scorer').on(t.runId, t.scorerName)],
+);
+
+/**
  * Concurrency-group slots shared across server instances (D5): a lease per
  * holder (`<runId>/<nodeId>/<visit>`), renewed while the node runs and
  * expired when its server stops renewing it.

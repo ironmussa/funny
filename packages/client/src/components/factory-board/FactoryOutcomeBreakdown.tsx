@@ -46,8 +46,15 @@ function formatDurationOrDash(ms: number | null): string {
   return ms === null ? DASH : formatActionDuration(ms);
 }
 
-function OutcomeGroupRow({ group }: { group: FactoryOutcomeGroup }) {
+function OutcomeGroupRow({
+  group,
+  scorerNames,
+}: {
+  group: FactoryOutcomeGroup;
+  scorerNames: readonly string[];
+}) {
   const { t } = useTranslation();
+  const scoreByName = new Map((group.scores ?? []).map((s) => [s.scorerName, s]));
   return (
     <tr className="hover:bg-muted/30" data-testid="factory-outcomes-row">
       <td className="text-foreground px-3 py-2 font-medium">
@@ -90,6 +97,14 @@ function OutcomeGroupRow({ group }: { group: FactoryOutcomeGroup }) {
       <td className="px-3 py-2 text-right tabular-nums">
         {formatDurationOrDash(group.medianTimeToMergeMs)}
       </td>
+      {scorerNames.map((name) => {
+        const summary = scoreByName.get(name);
+        return (
+          <td key={name} className="px-3 py-2 text-right tabular-nums">
+            {summary && summary.scored > 0 ? `${summary.passed}/${summary.scored}` : DASH}
+          </td>
+        );
+      })}
     </tr>
   );
 }
@@ -108,6 +123,9 @@ export function FactoryOutcomeBreakdownTable({
   isError?: boolean;
 }) {
   const { t } = useTranslation();
+  const scorerNames = [
+    ...new Set((data?.groups ?? []).flatMap((g) => (g.scores ?? []).map((s) => s.scorerName))),
+  ].sort();
 
   return (
     <div className="space-y-3" data-testid="factory-outcomes">
@@ -203,12 +221,17 @@ export function FactoryOutcomeBreakdownTable({
                   <th className="px-3 py-2 text-right font-medium">
                     {t('factoryView.outcomes.col.toMerge', 'Median to merge')}
                   </th>
+                  {scorerNames.map((name) => (
+                    <th key={name} className="px-3 py-2 text-right font-medium">
+                      {name}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-border divide-y">
                 {data.groups.map((group) => {
                   const rowKey = `${group.step}:${group.provider ?? 'unrecorded'}:${group.model ?? 'unrecorded'}:${group.flowSource ?? 'none'}:${group.flowVersion ?? 'none'}`;
-                  return <OutcomeGroupRow key={rowKey} group={group} />;
+                  return <OutcomeGroupRow key={rowKey} group={group} scorerNames={scorerNames} />;
                 })}
               </tbody>
             </table>

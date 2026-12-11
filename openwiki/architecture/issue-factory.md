@@ -1123,6 +1123,19 @@ placed after `merge` or using free-text `when` prose.
   never exposed to agent MCP tools), passing `expectedSha` when the gate was opened against a pull
   request head commit.
 
+## Scorers (`.funny/scorers/<slug>/scorer.md`)
+
+Post-merge LLM-as-a-judge scorers (`services/factory/scorers/`, openspec
+`factory-definition-and-measurement`, D5; guide in `docs/guides/factory-scorers.md`) grade settled
+runs asynchronously against repository rubrics on the default branch.
+
+- Claims are atomic per `(run_id, scorer_name)` in `factory_scores` (`ON CONFLICT DO NOTHING`),
+  sampling is deterministic from `(runId, scorerName)`, and daily scorer threads are capped per
+  factory (`DEFAULT_DAILY_SCORER_CAP = 20`).
+- `landing`, `admission`, and `engine` do not import `scorers` (enforced by
+  `fitness:factory-modules`): a score never gates admission, review, or merge. Scores surface as
+  per-scorer pass columns in the outcome breakdown (`factory.outcomes`).
+
 ## Outcome breakdown
 
 The `outcomes` module (`services/factory/outcomes/`, openspec `factory-definition-and-measurement`, D1)

@@ -58,7 +58,8 @@ export const MODULES: ModuleTable = {
   },
   runs: { imports: [], db: true, services: ['browser-events'] },
   gates: { imports: [], db: true, services: [] },
-  outcomes: { imports: ['runs'], db: true, services: [] },
+  scorers: { imports: ['runs'], db: true, services: [] },
+  outcomes: { imports: ['runs', 'scorers'], db: true, services: [] },
   'runner-jobs': {
     imports: [],
     db: false,

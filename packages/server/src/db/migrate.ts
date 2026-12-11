@@ -3183,6 +3183,34 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Openspec factory-definition-and-measurement (D5): post-merge scorer grades
+    // claimed atomically per (run_id, scorer_name).
+    name: '175_factory_scores',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_scores (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES factory_runs(id) ON DELETE CASCADE,
+          factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
+          scorer_name TEXT NOT NULL,
+          scorer_commit TEXT,
+          state TEXT NOT NULL DEFAULT 'claimed',
+          label TEXT,
+          score INTEGER,
+          passed INTEGER,
+          rationale TEXT,
+          thread_id TEXT,
+          created_at TEXT NOT NULL,
+          scored_at TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE UNIQUE INDEX IF NOT EXISTS factory_scores_run_scorer
+        ON factory_scores (run_id, scorer_name)
+      `);
+    },
+  },
 ];
 
 /**

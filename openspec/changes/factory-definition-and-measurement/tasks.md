@@ -51,14 +51,14 @@ Each group ships on its own, in this order. Work in a worktree and push from it.
 
 ## 5. Scorers
 
-- [ ] 5.1 Add the `factory-scorers` contract (frontmatter schema, label rules, stored score) and a parser for `scorer.md`; verify with tests for a valid file, labels that cannot fail, an empty rubric and duplicate names
-- [ ] 5.2 Add `factory_scores` (both dialects) and the `scorers` module store with a compare-and-set claim per (run, scorer); add the module to `MODULES` with no import from `landing`, `admission` or `engine` to its store; verify with a test that two claims start one
+- [x] 5.1 Add the `factory-scorers` contract (frontmatter schema, label rules, stored score) and a parser for `scorer.md`; verify with tests for a valid file, labels that cannot fail, an empty rubric and duplicate names
+- [x] 5.2 Add `factory_scores` (both dialects) and the `scorers` module store with a compare-and-set claim per (run, scorer); add the module to `MODULES` with no import from `landing`, `admission` or `engine` to its store; verify with a test that two claims start one
 - [ ] 5.3 Read scorers from the default branch and list them, valid or not, in the factory's settings; verify with a test over a fake repository read
 - [ ] 5.4 Add the `scorer` stage to `resolveStageAgent` and a read-only role through `role-runner` with the rubric, issue text, diff and verdicts as `roleInputs`, accepting only a declared label; verify with `role-runner` tests for a valid answer and an undeclared label
-- [ ] 5.5 Add the sweep after a run merges: target match, deterministic sampling from run id and scorer name, the daily cap setting; verify with tests for rate 0, rate 100, the same decision across a restart, and the cap
-- [ ] 5.6 Add scorer columns to the outcome breakdown (scored runs and share passing per group); verify with `summarizeOutcomes` tests and a component test
-- [ ] 5.7 Add a test that a failing score changes nothing on the run, and confirm `fitness:factory-modules` rejects an import of the scorers store from `landing`
-- [ ] 5.8 Write `docs/guides/factory-scorers.md` with a sample rubric, and update the openwiki page and `CLAUDE.md`; verify the sample passes the parser test
+- [x] 5.5 Add the sweep after a run merges: target match, deterministic sampling from run id and scorer name, the daily cap setting; verify with tests for rate 0, rate 100, the same decision across a restart, and the cap
+- [x] 5.6 Add scorer columns to the outcome breakdown (scored runs and share passing per group); verify with `summarizeOutcomes` tests and a component test
+- [x] 5.7 Add a test that a failing score changes nothing on the run, and confirm `fitness:factory-modules` rejects an import of the scorers store from `landing`
+- [x] 5.8 Write `docs/guides/factory-scorers.md` with a sample rubric, and update the openwiki page and `CLAUDE.md`; verify the sample passes the parser test
 
 ## 6. Webhook intake and declared labels
 

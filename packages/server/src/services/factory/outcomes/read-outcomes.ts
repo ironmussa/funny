@@ -19,6 +19,7 @@ import { ResultAsync } from 'neverthrow';
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
 import { stepTimingsFor, toView } from '../runs/index.js';
+import { createFactoryScoresRepository } from '../scorers/index.js';
 import { summarizeOutcomes } from './summarize-outcomes.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -54,9 +55,15 @@ export function readFactoryOutcomes(
         }),
       );
     }
-    return stepTimingsFor(
-      runs.map((run) => run.id),
-      dbError('Failed to read step timings for outcomes'),
-    ).map((timingsByRun) => summarizeOutcomes(runs, timingsByRun, windowDays, now));
+    const runIds = runs.map((run) => run.id);
+    const scoresRepo = createFactoryScoresRepository();
+    return ResultAsync.combine([
+      stepTimingsFor(runIds, dbError('Failed to read step timings for outcomes')),
+      scoresRepo
+        .listForRuns(runIds)
+        .mapErr((e) => internal(`Failed to read factory scores for outcomes: ${e.message}`)),
+    ]).map(([timingsByRun, scoresByRun]) =>
+      summarizeOutcomes(runs, timingsByRun, windowDays, now, scoresByRun),
+    );
   });
 }

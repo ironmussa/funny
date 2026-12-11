@@ -8,11 +8,19 @@ name: Release Binaries
 #   SHA256SUMS.txt to the tag's GitHub release (created as a draft if missing).
 #   The tag must match the version in package.json.
 # • Run it by hand (workflow_dispatch): same builds, kept as workflow artifacts only.
+# • A pull request that changes the standalone build: same builds and smoke tests,
+#   so a target that breaks is caught before the next tag. Nothing is published.
 
 on:
   push:
     tags:
       - 'v*'
+  pull_request:
+    paths:
+      - .github/workflows/release-binaries.yml
+      - scripts/build-standalone.ts
+      - scripts/standalone/**
+      - packages/shared/src/lib/standalone-assets.ts
   workflow_dispatch:
     inputs:
       upx:
@@ -27,7 +35,8 @@ permissions:
 
 concurrency:
   group: release-binaries-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer push to the same pull request replaces its run; a tag run is never cut short.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

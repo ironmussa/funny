@@ -18,6 +18,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { WorktreeDeleteDialog } from '@/components/WorktreeDeleteDialog';
 import { fetchProjectBranches } from '@/data/projects/branches';
+import { invalidateProjectWorktreeBranches } from '@/data/projects/worktrees';
 import { archiveThread } from '@/data/threads/actions';
 import { api } from '@/lib/api';
 import type { BranchRemovalFactsDTO } from '@/lib/api/worktrees';
@@ -53,8 +54,9 @@ export function BranchCleanupDialogs({ projectId, request, onClose, onDone }: Pr
     onClose();
     if (ok) {
       onDone();
-      // Branch pickers read the project's branch listing.
+      // Branch pickers read the project's branch and worktree listings.
       void fetchProjectBranches(projectId, { force: true });
+      void invalidateProjectWorktreeBranches(projectId);
     }
   };
   const shared = { projectId, loading, onClose, run };

@@ -11,11 +11,13 @@ import {
   isWaitingOn,
   signalThreadTerminal,
   WAKE_GRACE_MS,
+  type InterruptionHistory,
   type ThreadRecord,
   type WakeSource,
 } from '../../../services/factory/engine/factory-thread-waits.js';
 
 const created = '2026-12-11T09:59:00.000Z';
+const NO_RESUMES: InterruptionHistory = { resumesSinceProgress: 0, lastResumeAt: null };
 
 function waitsOver(
   record: { current: ThreadRecord | null },
@@ -27,6 +29,7 @@ function waitsOver(
     readWakeSources: async () => wakes.current,
     readPendingInput: async () => false,
     readOutput: async () => 'summary',
+    readInterruptions: async () => NO_RESUMES,
     // A poll that never elapses on its own: only a signal or a stop wakes it.
     sleep: (_ms, signal) =>
       new Promise((_resolve, reject) =>

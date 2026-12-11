@@ -982,6 +982,7 @@ describe('factory over tRPC', () => {
         spec: claude,
         review: claude,
         comments: claude,
+        scorer: claude,
         sentinel: claude,
         lane_finish_analysis: claude,
       },

@@ -13,15 +13,24 @@
  * `factory/finish/<lane>`, cut from the finish branch, and the pull request
  * comes from there.
  *
+ * The picks are made on `factory/finish-build/<lane>`, never on the published
+ * branch: cutting the published branch again at the finish branch's head
+ * would leave its open pull request without commits, and GitHub closes such
+ * a pull request (#2183 was closed by a rebuild, and #2410 opened in its
+ * place). Once the build branch carries every commit, the published branch
+ * is moved to it in one push, so its open pull request stays open and shows
+ * the new commits.
+ *
  * Mechanical first: each commit is picked on GitHub (`cherryPick`), with the
  * `(cherry picked from commit …)` line `git cherry-pick -x` writes. A pick
  * that conflicts goes to an agent (`resolving`): a thread on the enabler's
- * runtime, on the finish branch, picks the remaining commits with
- * `git cherry-pick -x` and settles the conflicts. Once the branch carries
- * every commit of the lane (read from those lines), the pull request opens.
- * Three turns, or three hours, then a person (`needs_human`), who settles it
- * on the same branch (with `-x`) and asks for "Finish lane" again: a branch
- * that carries every commit is used as it is.
+ * runtime, on the build branch, picks the remaining commits with
+ * `git cherry-pick -x` and settles the conflicts. Once the build branch
+ * carries every commit of the lane (read from those lines), it is published
+ * and the pull request opens (or the open one is updated). Three turns, or
+ * three hours, then a person (`needs_human`), who settles it on the build
+ * branch (with `-x`) and asks for "Finish lane" again: a branch that carries
+ * every commit is used as it is.
  *
  * The state lives on the lane row and moves only along
  * `LANE_FINISH_TRANSITIONS`, with a compare-and-set.
@@ -68,9 +77,16 @@ const ENDED_THREAD: ReadonlySet<string> = new Set([
   'interrupted',
 ]);
 
-/** The factory's branch a lane's commits are picked onto. */
+/** The factory's branch the lane's finish pull request comes from. */
 export const laneFinishBranch = (lane: Pick<FactoryLaneView, 'name'>): string =>
   `factory/finish/${lane.name}`;
+
+/**
+ * The factory's branch the lane's commits are picked onto (by the factory,
+ * its agent or a person) before `laneFinishBranch` is moved to it.
+ */
+export const laneFinishBuildBranch = (lane: Pick<FactoryLaneView, 'name'>): string =>
+  `factory/finish-build/${lane.name}`;
 
 /** What the finish pull request carries when "Finish into" lacks the lane's base. */
 export interface CarriedCommits {
@@ -129,16 +145,55 @@ async function finishBody(
 
 /** What building the finish branch came to. */
 export type FinishBuild =
-  | { kind: 'ready'; branch: string; carried: CarriedCommits }
+  /** `rebuilt`: the published branch was moved to new picks (its pull request's description is stale). */
+  | { kind: 'ready'; branch: string; carried: CarriedCommits; rebuilt: boolean }
   /** A pick conflicts: `remaining` are that commit and the ones after it. */
   | { kind: 'conflict'; commit: LaneOwnCommit; remaining: LaneOwnCommit[] }
   | { kind: 'error'; message: string };
 
+/** Whether `branch` exists and carries the pick of every commit in `own`. */
+async function carriesAll(
+  branches: FactoryLaneBranches,
+  into: string,
+  branch: string,
+  own: readonly LaneOwnCommit[],
+): Promise<boolean> {
+  const head = await branches.branchHead(branch);
+  if (head.isErr() || !head.value) return false;
+  const picked = await branches.pickedCommits(into, branch);
+  return picked.isOk() && own.every((commit) => picked.value.has(commit.sha));
+}
+
+/**
+ * Move the published finish branch to the build branch's head, in one push
+ * (an open pull request from it stays open), then drop the build branch.
+ * Resolves the published branch, or why it could not be moved.
+ */
+async function publishFinishBranch(
+  branches: FactoryLaneBranches,
+  lane: Pick<FactoryLaneView, 'name'>,
+): Promise<{ branch: string } | { error: string }> {
+  const build = laneFinishBuildBranch(lane);
+  const published = laneFinishBranch(lane);
+  const head = await branches.branchHead(build);
+  if (head.isErr() || !head.value) {
+    return { error: `The branch ${build} could not be read on GitHub.` };
+  }
+  const moved = await branches.resetBranch(published, head.value);
+  if (moved.isErr()) {
+    return { error: `The branch ${published} could not be updated: ${moved.error.message}` };
+  }
+  await branches.deleteBranch(build);
+  return { branch: published };
+}
+
 /**
  * Put the lane's own commits on `factory/finish/<lane>`, cut from `into`. A
- * branch that already carries every one of them (an agent's or a person's
- * work) is used as it is; otherwise it is cut again and picked commit by
- * commit, up to the first that conflicts.
+ * published branch that already carries every one of them is used as it is;
+ * so is a build branch that does (an agent's or a person's work), once
+ * published. Otherwise the build branch is cut again and picked commit by
+ * commit, up to the first that conflicts, and published when every pick
+ * applied.
  */
 export async function buildFinishBranch(
   branches: FactoryLaneBranches,
@@ -156,32 +211,33 @@ export async function buildFinishBranch(
   if (own.value.length === 0) {
     return { kind: 'error', message: `The lane ${lane.name} has no commits of its own to finish.` };
   }
-  const scratch = laneFinishBranch(lane);
-  const carried = (byAgent: boolean): FinishBuild => ({
+  const build = laneFinishBuildBranch(lane);
+  const published = laneFinishBranch(lane);
+  const carried = (byAgent: boolean, rebuilt: boolean): FinishBuild => ({
     kind: 'ready',
-    branch: scratch,
-    carried: { from, branch: scratch, count: own.value.length, byAgent },
+    branch: published,
+    carried: { from, branch: published, count: own.value.length, byAgent },
+    rebuilt,
   });
-  const existing = await branches.branchHead(scratch);
-  if (existing.isOk() && existing.value) {
-    const picked = await branches.pickedCommits(into, scratch);
-    if (picked.isOk() && own.value.every((commit) => picked.value.has(commit.sha))) {
-      return carried(true);
-    }
-  }
+  const publish = async (byAgent: boolean): Promise<FinishBuild> => {
+    const done = await publishFinishBranch(branches, lane);
+    return 'error' in done ? { kind: 'error', message: done.error } : carried(byAgent, true);
+  };
+  if (await carriesAll(branches, into, published, own.value)) return carried(true, false);
+  if (await carriesAll(branches, into, build, own.value)) return publish(true);
   const onto = await branches.branchHead(into);
   if (onto.isErr() || !onto.value) {
     return { kind: 'error', message: `The branch ${into} could not be read on GitHub.` };
   }
-  const reset = await branches.resetBranch(scratch, onto.value);
+  const reset = await branches.resetBranch(build, onto.value);
   if (reset.isErr()) {
     return {
       kind: 'error',
-      message: `The branch ${scratch} could not be prepared: ${reset.error.message}`,
+      message: `The branch ${build} could not be prepared: ${reset.error.message}`,
     };
   }
   for (const [index, commit] of own.value.entries()) {
-    const pick = await branches.cherryPick(scratch, commit.sha);
+    const pick = await branches.cherryPick(build, commit.sha);
     if (pick.isErr()) {
       return {
         kind: 'error',
@@ -192,7 +248,7 @@ export async function buildFinishBranch(
       return { kind: 'conflict', commit, remaining: own.value.slice(index) };
     }
   }
-  return carried(false);
+  return publish(false);
 }
 
 type FinishStage = 'opened' | 'resolving' | 'needs_human';
@@ -238,7 +294,9 @@ async function recordFinish(
 
 /**
  * Open the finish pull request from `head` into `into` and record it on the
- * lane (`opened`). Resolves its number, or why it could not.
+ * lane (`opened`). When `rebuilt` moved the branch of the lane's open pull
+ * request, GitHub answers that one: its description is written again for
+ * the new commits. Resolves its number, or why it could not.
  */
 export async function openFinishPullRequest(
   deps: Pick<LaneFinishDeps, 'lanes' | 'branches' | 'activities' | 'reports'>,
@@ -248,17 +306,30 @@ export async function openFinishPullRequest(
   into: string,
   carried: CarriedCommits | null,
   origin: 'user' | 'system',
+  rebuilt = false,
 ): Promise<{ prNumber: number } | { error: string }> {
+  const body = await finishBody(deps.reports, lane, into, head, carried);
   const opened = await deps.branches.openPullRequest({
     head,
     base: into,
     title: `Finish ${lane.name}: merge ${lane.branch} into ${into}`,
-    body: await finishBody(deps.reports, lane, into, head, carried),
+    body,
   });
   if (opened.isErr()) {
     return {
       error: `The pull request could not be opened: ${opened.error.detail ?? opened.error.message}`,
     };
+  }
+  if (rebuilt && opened.value === lane.finishPrNumber && deps.reports) {
+    const rewritten = await deps.reports.setPullRequestBody(opened.value, body);
+    if (rewritten.isErr()) {
+      log.warn('Issue factory could not rewrite a rebuilt finish pull request description', {
+        namespace: 'factory',
+        lane: lane.name,
+        prNumber: opened.value,
+        error: rewritten.error.message,
+      });
+    }
   }
   await deps.lanes.moveFinish(lane.id, LANE_FINISH_TRANSITIONS.opened, {
     finishPrNumber: opened.value,
@@ -304,7 +375,7 @@ function finishPrompt(
   into: string,
   remaining: LaneOwnCommit[],
 ) {
-  const scratch = laneFinishBranch(lane);
+  const scratch = laneFinishBuildBranch(lane);
   return [
     `This branch, \`${scratch}\`, was cut from \`origin/${into}\` to carry the lane \`${lane.branch}\` into \`${into}\`. \`${into}\` does not contain \`${from}\`, the branch the lane started from, so only the lane's own commits are carried, not \`${from}\`.`,
     '',
@@ -348,7 +419,7 @@ export function createLaneFinishing(deps: LaneFinishDeps, target: LaneFinishTarg
   /** The lane's commits the finish branch does not carry yet; null when unreadable now. */
   async function remainingOf(lane: FactoryLaneView, from: string, into: string) {
     const own = await deps.branches.ownCommits(from, lane.branch);
-    const picked = await deps.branches.pickedCommits(into, laneFinishBranch(lane));
+    const picked = await deps.branches.pickedCommits(into, laneFinishBuildBranch(lane));
     if (own.isErr() || picked.isErr()) return null;
     return { own: own.value, remaining: own.value.filter((c) => !picked.value.has(c.sha)) };
   }
@@ -368,12 +439,12 @@ export function createLaneFinishing(deps: LaneFinishDeps, target: LaneFinishTarg
     if (attempts > LANE_FINISH_MAX_ATTEMPTS) {
       await failed(
         lane,
-        `The agent did not carry every commit onto ${laneFinishBranch(lane)} in ${LANE_FINISH_MAX_ATTEMPTS} attempts.`,
+        `The agent did not carry every commit onto ${laneFinishBuildBranch(lane)} in ${LANE_FINISH_MAX_ATTEMPTS} attempts.`,
       );
       return;
     }
     const prompt = finishPrompt(lane, from, into, remaining);
-    const scratch = laneFinishBranch(lane);
+    const scratch = laneFinishBuildBranch(lane);
     if (lane.finishThreadId) {
       const turn = await agent.turn(lane.finishThreadId);
       if (!(await agent.followUp(lane.finishThreadId, prompt, scratch))) {
@@ -390,7 +461,7 @@ export function createLaneFinishing(deps: LaneFinishDeps, target: LaneFinishTarg
       title: `[Factory finish] ${lane.branch} -> ${into}`.slice(0, 200),
       prompt,
       branch: scratch,
-      // The worktree starts from the remote finish branch, which already holds
+      // The worktree starts from the remote build branch, which already holds
       // the commits the factory picked: from `into` the agent's copy would
       // lack them, and its push would be refused or would drop them.
       baseBranch: scratch,
@@ -427,9 +498,17 @@ export function createLaneFinishing(deps: LaneFinishDeps, target: LaneFinishTarg
     }
   }
 
-  /** Every commit is on the finish branch: open the pull request from it. */
+  /**
+   * Every commit is on the build branch: publish it, then open the pull
+   * request from the published branch (or update the open one).
+   */
   async function openFromBranch(lane: FactoryLaneView, from: string, into: string, count: number) {
-    const scratch = laneFinishBranch(lane);
+    const published = await publishFinishBranch(deps.branches, lane);
+    if ('error' in published) {
+      await failed(lane, published.error);
+      return;
+    }
+    const scratch = published.branch;
     const opened = await openFinishPullRequest(
       deps,
       target,
@@ -438,6 +517,7 @@ export function createLaneFinishing(deps: LaneFinishDeps, target: LaneFinishTarg
       into,
       { from, branch: scratch, count, byAgent: true },
       'system',
+      true,
     );
     if ('error' in opened) await failed(lane, opened.error);
   }

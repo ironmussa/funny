@@ -72,5 +72,6 @@ from `main` that finishes into a `qa` without `main`), the pull request would ca
 `factory/finish/<lane>`, cut from **Finish into**, and opens the pull request from there. If one of
 them conflicts, the factory's agent settles it (the lane shows **Building final PR** and links to
 its thread) and the pull request opens when it is done. If the agent cannot, the lane shows **Final
-PR needs attention**: settle it on `factory/finish/<lane>` with `git cherry-pick -x` and click
-**Finish lane again**.
+PR needs attention**: settle it on `factory/finish-build/<lane>` (where the factory builds the
+branch before it moves `factory/finish/<lane>` to it, so an open final pull request is never closed)
+with `git cherry-pick -x` and click **Finish lane again**.

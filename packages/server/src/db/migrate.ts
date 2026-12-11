@@ -3065,6 +3065,20 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // The server stored every durable runner agent event (tool calls, tool
+    // output, context usage, ...) in thread_events and read none of them back
+    // but agent:error: ~15 MB a day. It now stores only terminal ones
+    // (storesAgentEvent in services/grpc/events-handler.ts); drop the rest.
+    name: '166_drop_unread_agent_events',
+    async up() {
+      await ctx().exec(sql`
+        DELETE FROM thread_events
+        WHERE event_type LIKE 'agent:%'
+          AND event_type NOT IN ('agent:result', 'agent:error')
+      `);
+    },
+  },
 ];
 
 /**

@@ -2,6 +2,7 @@ import type { JsonObject } from '@bufbuild/protobuf';
 import { canonicalJson } from '@funny/shared/lib/canonical-json';
 import { isRunnerUserEventType } from '@funny/shared/runner-protocol';
 import { FailureCode } from '@funny/shared/runner-v2/common';
+import { EventDurability } from '@funny/shared/runner-v2/events';
 
 import { db } from '../../db/index.js';
 import { threadEvents } from '../../db/schema.js';
@@ -134,14 +135,27 @@ function responseBase(epoch: bigint, scope?: EventScopeIdentity): EventsResponse
   };
 }
 
+/**
+ * Whether the default `applyEvent` stores this event. Only terminal events
+ * (`agent:result`, `agent:error`): the factory reads `agent:error` back, and
+ * nothing reads the other agent events (tool calls, tool output, context
+ * usage, ...). Messages and tool calls have their own tables, the timeline
+ * leaves runner agent events out, and duplicates are refused by the receipt
+ * sequence, not by these rows. Storing every durable event filled
+ * `thread_events` at ~15 MB a day, one transaction per event.
+ */
+export function storesAgentEvent(durability: number): boolean {
+  return durability >= EventDurability.TERMINAL;
+}
+
 async function defaultApplyEvent(
   context: RunnerGrpcCallContext,
   event: AcceptedAgentEvent,
 ): Promise<void> {
-  // Transient chunks need sequencing but not central persistence. Durable and
-  // terminal events are inserted in the same database transaction as receipt
-  // advancement, using a deterministic ID for crash-safe duplicate handling.
-  if (event.durability < 2) return;
+  // Other events need sequencing but not central persistence. Terminal events
+  // are inserted in the same database transaction as receipt advancement,
+  // using a deterministic ID for crash-safe duplicate handling.
+  if (!storesAgentEvent(event.durability)) return;
   await db
     .insert(threadEvents)
     .values({
@@ -361,9 +375,9 @@ export function createEventsHandler(
               runnerId: context.principal.runnerId,
               scope,
               sequence,
-              // Only the default applyEvent is known to write nothing for
-              // transient events; a custom one keeps the transactional path.
-              durable: event.durability >= 2 || options.applyEvent !== undefined,
+              // The default applyEvent writes only what storesAgentEvent keeps;
+              // a custom one keeps the transactional path.
+              durable: storesAgentEvent(event.durability) || options.applyEvent !== undefined,
             },
             () => applyEvent(context, event),
           );

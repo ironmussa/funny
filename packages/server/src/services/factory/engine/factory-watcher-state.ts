@@ -49,7 +49,7 @@ import {
   cleanupFactoryWorktrees,
   type KeptWorktree,
 } from './factory-thread-requests.js';
-import { type ThreadOutcome, type WaitAfter } from './factory-thread-waits.js';
+import type { WaitThread } from './factory-thread-waits.js';
 
 /** A repeating poll — a real interval in production, a fake in tests. */
 export interface FactoryPoll {
@@ -97,7 +97,7 @@ export interface FactoryWatcherDeps {
   /** Runtime resolver override for tests; defaults to the enabler's `project_sandbox_settings`. */
   resolveRuntime?: (userId: string, projectId: string) => Promise<ThreadRuntimeMode>;
   /** Thread wait override for tests; defaults to the DB status plus the terminal signal. */
-  waitThread?: (threadId: string, signal: AbortSignal, after?: WaitAfter) => Promise<ThreadOutcome>;
+  waitThread?: WaitThread;
   /** Last assistant message override for tests; defaults to the stored one. */
   lastThreadMessage?: (threadId: string) => Promise<string | null>;
   /** Incidents repository override for tests; defaults to the database's. */

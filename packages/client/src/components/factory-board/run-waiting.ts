@@ -110,6 +110,11 @@ function waitingHumanText(t: TFunction, run: WaitingRun): string {
     : t('factoryBoard.waiting.person', 'Waiting for a person');
 }
 
+/** A run in flight waits on nothing a person does, unless its runner interrupted its step. */
+function inFlightText(t: TFunction, run: WaitingRun): string | null {
+  return run.reason?.kind === 'runner-interrupted' ? factoryRunReasonText(t, run.reason) : null;
+}
+
 const WAITING_TEXT: Partial<
   Record<FactoryRun['state'], (t: TFunction, run: WaitingRun) => string | null>
 > = {
@@ -121,6 +126,10 @@ const WAITING_TEXT: Partial<
     t('factoryBoard.waiting.noChange', 'Nothing to change: the issue needs a person'),
   failed: failedText,
   waiting_human: waitingHumanText,
+  triaging: inFlightText,
+  working: inFlightText,
+  fixing: inFlightText,
+  reviewing: inFlightText,
 };
 
 export function factoryRunWaitingText(t: TFunction, run: WaitingRun): string | null {

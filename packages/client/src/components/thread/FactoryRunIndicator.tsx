@@ -17,6 +17,7 @@ import { useFactoryLaneInDelivery, useFactoryRunForThread } from '@/data/factory
 import type { FactoryRun } from '@/lib/api/factory';
 import {
   factoryRunReasonDetail,
+  isFactoryRunWaitingForRunner,
   factoryRunStateLabel,
   factoryRunStateVariant,
   factoryRunSteps,
@@ -113,7 +114,9 @@ export function FactoryRunIndicator({
   const run = useFactoryRunForThread(projectId, threadId);
   if (!run) return null;
 
-  const failed = run.state === 'failed' || run.reason !== null;
+  // A run waiting for its runner keeps working: its reason is not a failure.
+  const waitingForRunner = isFactoryRunWaitingForRunner(run);
+  const failed = run.state === 'failed' || (run.reason !== null && !waitingForRunner);
   const stateLabel = factoryRunStateLabel(t, run.state);
   const label = triggerLabel(run) ?? stateLabel;
   // The run is still working, also after its agent finished (waiting for CI, merging).
@@ -154,7 +157,13 @@ export function FactoryRunIndicator({
           )}
           <StepList run={run} projectId={projectId} />
           {run.reason && (
-            <p className="text-status-error break-words" data-testid="factory-run-failure">
+            <p
+              className={cn(
+                'break-words',
+                waitingForRunner ? 'text-muted-foreground' : 'text-status-error',
+              )}
+              data-testid="factory-run-failure"
+            >
               {factoryRunReasonDetail(t, run)}
             </p>
           )}

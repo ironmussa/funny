@@ -55,7 +55,8 @@ import {
   type ThreadTurn,
 } from './factory-pr-comments.js';
 
-const TERMINAL_TURN = new Set(['completed', 'failed', 'stopped', 'interrupted']);
+/** A turn's end. A runner interruption is not one: the runner resumes the thread, within the change timeout. */
+const TERMINAL_TURN = new Set(['completed', 'failed', 'stopped']);
 
 /** What a log line of the watch carries besides its message. */
 type LogFields = Record<string, string | number | null | undefined>;

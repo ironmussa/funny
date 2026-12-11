@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 import { internal } from '@funny/shared/errors';
 import { errAsync, okAsync } from 'neverthrow';
 
+import { unmockedExport } from '../helpers/unmocked-export.js';
+
 const actualGit = await import('@funny/core/git');
 
 const mocks = (() => ({
@@ -32,6 +34,9 @@ mock.module('../../services/checkout-activity.js', () => ({
 }));
 mock.module('../../services/workspace-cleanup.js', () => ({
   cleanupWorkspace: mocks.cleanupWorkspace,
+  createWorkspaceCleanup: unmockedExport,
+  pruneOrphans: unmockedExport,
+  removeScratchWorkspace: unmockedExport,
 }));
 mock.module('../../services/thread-manager.js', () => ({
   getThread: mocks.getThread,

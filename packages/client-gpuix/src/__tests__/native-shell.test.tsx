@@ -309,10 +309,12 @@ describe('native read-only shell', () => {
     expect(root.renderer.findByTestId('grid-view')).toBeDefined();
     expect(root.renderer.findByTestId('grid-column-t1')).toBeDefined();
     expect(root.renderer.findByTestId('grid-column-t2')).toBeDefined();
-    const remove = root.renderer.findByTestId('grid-remove-t2')!;
+    // The first column's button: the host may cap the window below the requested
+    // width (the macOS and Windows CI runners do), and a click past the cap hits nothing.
+    const remove = root.renderer.findByTestId('grid-remove-t1')!;
     const bounds = root.renderer.getElementBounds(remove.id)!;
     root.renderer.nativeSimulateClick(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-    expect(application.grid.current().columns).toEqual(['t1']);
+    expect(application.grid.current().columns).toEqual(['t2']);
     application.dispose();
     root.unmount();
   });

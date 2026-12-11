@@ -16,6 +16,7 @@ import type { ResolvedAgentExecutionProfileResponse } from '@funny/shared';
 
 import type { HandlerServiceContext } from '../../services/handlers/types.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
+import { unmockedExport } from './unmocked-export.js';
 
 export const edges = {
   /** The orchestrator's spawn: the only way a process could start. */
@@ -135,6 +136,10 @@ mock.module('../../services/agent-mcp-http.js', () => ({
     type: 'http',
     url: `http://mcp/${server.name}`,
   }),
+  mountAgentHttpRoute: unmockedExport,
+  revokeAgentMcpHttp: unmockedExport,
+  hasAgentMcpHttpGrant: unmockedExport,
+  stopAgentMcpHttp: unmockedExport,
 }));
 // The `funny-artifact` command writes a script and opens a route: not in these starts.
 mock.module('../../services/agent-artifact-command.js', () => ({

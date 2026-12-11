@@ -6,6 +6,7 @@ import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 
 import { expectInstance } from '../helpers/builders-components';
+import { unmockedExport } from '../helpers/unmocked-export';
 
 const state = (() => ({ projectId: 'one', remote: vi.fn() }))();
 mock.module('@/lib/api', () => ({ api: { projectGetRemoteUrl: state.remote } }));
@@ -13,7 +14,27 @@ mock.module('@/stores/project-store', () => ({
   useProjectStore: (selector: (value: { selectedProjectId: string }) => unknown) =>
     selector({ selectedProjectId: state.projectId }),
 }));
-mock.module('@/stores/thread-context', () => ({ useThreadProjectId: () => null }));
+mock.module('@/stores/thread-context', () => ({
+  useThreadProjectId: () => null,
+  ThreadProvider: unmockedExport,
+  useThreadId: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadSelector: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadWorktreePath: unmockedExport,
+  useThreadWorkspacePath: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
+}));
 mock.module('react-i18next', () => ({
   useTranslation: () => ({ t: (_key: string, fallback: string) => fallback }),
 }));

@@ -21,6 +21,7 @@ import {
   buildIntersectionObserver,
   expectInstance,
 } from '../helpers/builders-components';
+import { unmockedExport } from '../helpers/unmocked-export';
 
 // The proof and pre-push run these files together under `bun test --parallel`; on a
 // loaded machine a first render (cold module load) ran well past the 5 s default.
@@ -74,6 +75,20 @@ mock.module('@/stores/thread-context', () => ({
   useThreadWorktreePath: () => undefined,
   useThreadWorkspacePath: () => undefined,
   useThreadSelector: () => undefined,
+  ThreadProvider: unmockedExport,
+  useOptionalThreadId: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
 }));
 
 mock.module('@/stores/project-store', () => ({

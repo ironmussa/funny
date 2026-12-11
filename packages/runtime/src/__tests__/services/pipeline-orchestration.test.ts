@@ -10,6 +10,8 @@ import { mocked } from '@funny/test-kit';
  */
 import { okAsync } from 'neverthrow';
 
+import { unmockedExport } from '../helpers/unmocked-export.js';
+
 // ── Mocks ─────────────────────────────────────────────────────
 
 const mockEmitToUser = vi.fn();
@@ -148,6 +150,9 @@ mock.module('@funny/core/git', () => ({
 const mockCleanupWorkspace = vi.fn().mockReturnValue(okAsync({ effects: [] }));
 mock.module('../../services/workspace-cleanup.js', () => ({
   cleanupWorkspace: mockCleanupWorkspace,
+  createWorkspaceCleanup: unmockedExport,
+  pruneOrphans: unmockedExport,
+  removeScratchWorkspace: unmockedExport,
 }));
 mock.module('../../services/git-service.js', () => ({
   commitChanges: vi.fn(),

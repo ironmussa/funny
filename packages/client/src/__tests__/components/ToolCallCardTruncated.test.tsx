@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync } from 'neverthrow';
 
 import { flushAsyncUpdates } from '../helpers/render';
+import { unmockedExport } from '../helpers/unmocked-export';
 
 const getToolCallOutput = vi.fn();
 mock.module('@/lib/api/threads', () => ({ threadsApi: { getToolCallOutput } }));
@@ -22,6 +23,20 @@ mock.module('@/stores/thread-context', () => ({
   useThreadWorktreePath: () => undefined,
   useThreadWorkspacePath: () => undefined,
   useThreadSelector: () => undefined,
+  ThreadProvider: unmockedExport,
+  useThreadId: unmockedExport,
+  useThreadStatus: unmockedExport,
+  useOptionalThreadProjectId: unmockedExport,
+  useThreadBranch: unmockedExport,
+  useThreadMessages: unmockedExport,
+  useThreadEvents: unmockedExport,
+  useCompactionEvents: unmockedExport,
+  useThreadCore: unmockedExport,
+  useActiveThreadView: unmockedExport,
+  useThreadViewById: unmockedExport,
+  useActiveThreadSelect: unmockedExport,
+  useThreadViewSelect: unmockedExport,
+  getThreadById: unmockedExport,
 }));
 
 const { ToolCallCard } = await import('@/components/ToolCallCard');

@@ -255,6 +255,21 @@ describe('createOutputParser files', () => {
     ]);
   });
 
+  test('bun test on GitHub Actions: the file header inside its log group', () => {
+    const counts = feed(
+      [
+        '::group::src/b.test.ts:',
+        'error: expect(received).toBe(expected)',
+        '(fail) b > breaks [1.50ms]',
+        '::endgroup::',
+        '',
+        ' 0 pass',
+        ' 1 fail',
+      ].join('\n'),
+    );
+    expect(counts.files.map((file) => [file.name, file.failed])).toEqual([['src/b.test.ts', 1]]);
+  });
+
   test('vitest: per-file counts from the default reporter, tests from its events', () => {
     const lines = feed(
       ' ✓ src/a.test.ts (5 tests | 1 skipped) 120ms\n ❯ src/b.test.ts (2 tests | 1 failed) 1.2s',

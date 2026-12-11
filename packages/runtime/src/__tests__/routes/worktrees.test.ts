@@ -58,10 +58,13 @@ const { mockCleanupWorkspace, mockPruneOrphans } = (() => ({
 mock.module('../../services/workspace-cleanup.js', () => ({
   cleanupWorkspace: mockCleanupWorkspace,
   pruneOrphans: mockPruneOrphans,
+  createWorkspaceCleanup: unmockedExport,
+  removeScratchWorkspace: unmockedExport,
 }));
 
 // Import after mocks
 import { worktreeRoutes } from '../../routes/worktrees.js';
+import { unmockedExport } from '../helpers/unmocked-export.js';
 
 describe('Worktree Routes', () => {
   let app: Hono;

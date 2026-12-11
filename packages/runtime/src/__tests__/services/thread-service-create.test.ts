@@ -3,6 +3,8 @@ import { join, sep } from 'node:path';
 
 import { mocked, waitFor } from '@funny/test-kit';
 
+import { unmockedExport } from '../helpers/unmocked-export.js';
+
 const mocks = (() => ({
   releaseStagedUploads: vi.fn(),
   tm: {
@@ -60,6 +62,9 @@ mock.module('../../services/checkout-activity.js', () => ({
 // A rollback goes through the workspace module (track-funny-actions).
 mock.module('../../services/workspace-cleanup.js', () => ({
   cleanupWorkspace: mocks.cleanupWorkspace,
+  createWorkspaceCleanup: unmockedExport,
+  pruneOrphans: unmockedExport,
+  removeScratchWorkspace: unmockedExport,
 }));
 mock.module('../../services/ws-broker.js', () => ({
   wsBroker: { emit: vi.fn(), emitToUser: vi.fn() },

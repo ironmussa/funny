@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
 import { Hono } from 'hono';
 import { okAsync } from 'neverthrow';
 
+import { unmockedExport } from '../helpers/unmocked-export.js';
+
 const mocks = (() => ({
   getThread: vi.fn(),
   removeScratchWorkspace: vi.fn(),
@@ -15,6 +17,9 @@ const mocks = (() => ({
 mock.module('../../services/thread-manager.js', () => ({ getThread: mocks.getThread }));
 mock.module('../../services/workspace-cleanup.js', () => ({
   removeScratchWorkspace: mocks.removeScratchWorkspace,
+  createWorkspaceCleanup: unmockedExport,
+  cleanupWorkspace: unmockedExport,
+  pruneOrphans: unmockedExport,
 }));
 
 const { threadWorkspaceRoutes } = await import('../../routes/thread-workspace.js');

@@ -877,11 +877,11 @@ The search, project and state filters and the **Active** filter (hides `merged`,
 - **Columns** (`components/factory-board/board-columns.ts`) come from the run's `state`, never from
   its thread's stage (which folds every active step into `in_progress`): Queue (`requested`,
   `queued`), Triage, Implementing (`working`, `fixing`), PR · Proof · CI (`pr_open`, `waiting_ci`),
-  Review, Merge, Awaiting merge, Needs a person (`needs_info`, `needs_spec`, `waiting_human`, `failed`, `no_change`, and any state
+  Review, Merging, Delivery, Needs a person (`needs_info`, `needs_spec`, `waiting_human`, `failed`, `no_change`, and any state
   the client does not know) and Done (`merged`, `stopped`, only the last 24 hours; older ones are
   counted and left to the list).
 - **Done means delivered** (openspec `factory-delivery`): code is done when it reached its
-  destination branch. **Awaiting merge** holds the runs the SERVER marks as in delivery
+  destination branch. **Delivery** holds the runs the SERVER marks as in delivery
   (`delivery` on every run view, `isFactoryRunInDelivery` in
   `@funny/shared/contracts/factory-run-vocabulary`: `waiting_human` with its pull request open and no
   reason, or a reason whose `FACTORY_RUN_REASON_DELIVERY` entry is true; a high-risk approval or a
@@ -1007,11 +1007,16 @@ A factory can work on several long-lived feature branches in parallel (openspec 
   into**, on GitHub (`cherryPick` in `github/factory-lane-picks.ts`: GitHub has no cherry-pick
   endpoint, so each pick is a merge onto a commit with the branch's tree and the picked commit's
   parent), each with the `(cherry picked from commit …)` line of `git cherry-pick -x`, and opens
-  the pull request from there. A pick that conflicts goes to an agent (`finish_state`
+  the pull request from there. The picks are made on `factory/finish-build/<lane>` and the
+  published branch is then moved to it in one push (`publishFinishBranch`): cutting the published
+  branch again at **Finish into**'s head would leave its open pull request without commits, and
+  GitHub closes it (a rebuild after review fixes closed goliiive #2183 and opened #2410). A rebuild
+  of an open finish pull request keeps that pull request and rewrites its description. A pick that
+  conflicts goes to an agent (`finish_state`
   `idle → resolving`, migration 152; `lanes/factory-lane-finishing.ts`): a thread on the enabler's
-  runtime, on that branch, picks the remaining commits with `-x` and settles the conflicts; the
-  watcher opens the pull request once the branch carries every commit (read from those lines).
-  The thread's worktree starts from the remote finish branch (it holds the factory's own picks),
+  runtime, on the build branch, picks the remaining commits with `-x` and settles the conflicts; the
+  watcher publishes it and opens the pull request once it carries every commit (read from those
+  lines). The thread's worktree starts from the remote build branch (it holds the factory's own picks),
   and before a lane's agent starts (finish or sync) the factory removes the idle worktrees of
   earlier threads that still hold its branch (`freeLaneBranch`): one with uncommitted files is
   kept and the start fails naming it; one with commits no remote has loses its folder only.

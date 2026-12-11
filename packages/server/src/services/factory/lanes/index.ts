@@ -22,6 +22,7 @@ export {
   createLaneFinishing,
   handFinishToAgent,
   laneFinishBranch,
+  laneFinishBuildBranch,
   openFinishPullRequest,
 } from './factory-lane-finishing.js';
 export {

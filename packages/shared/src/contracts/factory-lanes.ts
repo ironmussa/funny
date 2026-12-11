@@ -47,6 +47,11 @@ export interface FactoryLane {
   finishThreadId: string | null;
   finishError: string | null;
   /**
+   * The thread of the agent analysing the open finish pull request (it writes
+   * the Summary and the Merge Danger), while it runs; null otherwise.
+   */
+  finishAnalysisThreadId: string | null;
+  /**
    * The other lanes whose branch conflicts with this one's, and the paths
    * (openspec factory-lanes D7); null until the daily check has run.
    */
@@ -81,6 +86,7 @@ export type FactoryQueueLane = Pick<
   | 'finishState'
   | 'finishThreadId'
   | 'finishError'
+  | 'finishAnalysisThreadId'
   | 'conflicts'
   | 'conflictsNote'
 > & {

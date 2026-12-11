@@ -54,6 +54,7 @@ function lane(name: string, over: Partial<FactoryLaneView> = {}): FactoryLaneVie
     finishStartedAt: null,
     finishError: null,
     finishReview: null,
+    finishAnalysisThreadId: null,
     conflicts: null,
     conflictsCheckedAt: null,
     conflictsNote: null,

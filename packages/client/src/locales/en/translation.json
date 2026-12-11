@@ -2181,7 +2181,7 @@
       "notActionable": "Nothing to change",
       "onHold": "On hold",
       "needsSpec": "Needs a spec",
-      "awaitingMerge": "Awaiting merge"
+      "awaitingMerge": "In delivery"
     },
     "wait": {
       "pathsAwaitingApproval": "Waiting for {{blockers}}: it holds the same files while it waits for an approval",
@@ -2485,6 +2485,7 @@
     "laneOpenBranchOnGithub": "Open {{branch}} on GitHub",
     "laneSyncThread": "Open the sync thread",
     "laneFinishThread": "Open the thread building the final PR",
+    "laneAnalysisThread": "Open the thread analysing the final PR",
     "laneFinishRetry": "Finish lane again",
     "laneFinishResolving": "Building final PR",
     "laneFinishNeedsHuman": "Final PR needs attention",
@@ -2554,12 +2555,12 @@
       "implementing": "Implementing",
       "pr": "PR · Proof · CI",
       "review": "Review",
-      "merge": "Merge",
+      "merge": "Merging",
       "needsPerson": "Needs a person",
       "waitingParts": "Waiting on parts",
       "done": "Done",
       "onHold": "On hold",
-      "delivery": "Awaiting merge"
+      "delivery": "Delivery"
     },
     "emptyColumn": "No runs here",
     "limit": {

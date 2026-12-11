@@ -1,5 +1,5 @@
 /**
- * A lane in the board's Awaiting merge column (openspec factory-delivery, D8):
+ * A lane in the board's Delivery column (openspec factory-delivery, D8):
  * the branch it finishes into, its finish pull request, where its delivery
  * stands, and the runs that merged into it, folded. Its runs are not Done
  * until the lane's own pull request lands.
@@ -23,6 +23,11 @@ import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 
 import { finishLaneWithToasts } from './lane-sync';
 import { LaneFinishCommentsNote, LanePrBadge, laneFinishIsOffered } from './LanePrBadge';
+import {
+  LaneAnalysisThreadLink,
+  LaneFinishThreadLink,
+  LaneSyncThreadLink,
+} from './LaneThreadLinks';
 
 /** A lane's delivery stage as its chip says it. */
 interface LaneDeliveryStageBadge {
@@ -148,6 +153,9 @@ export function LaneDeliveryCard<R extends FactoryQueueRun>({
           })}
         </span>
         <div className="ml-auto flex items-center gap-1">
+          <LaneSyncThreadLink lane={lane} testId={`${testId}-sync-thread`} />
+          <LaneFinishThreadLink lane={lane} testId={`${testId}-finish-thread`} />
+          <LaneAnalysisThreadLink lane={lane} testId={`${testId}-analysis-thread`} />
           <LaneDeliveryFinish lane={lane} />
           <Tooltip>
             <TooltipTrigger asChild>

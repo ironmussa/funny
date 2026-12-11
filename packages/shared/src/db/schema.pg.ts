@@ -559,6 +559,8 @@ export const factoryLanes = pgTable(
      * `changes_requested`), as the watcher last read it (openspec factory-delivery, D4).
      */
     finishReview: text('finish_review'),
+    /** The thread of the agent analysing the open finish pull request, while it runs. */
+    finishAnalysisThreadId: text('finish_analysis_thread_id'),
     /** JSON `{ lane, paths }[]`: the other lanes whose merge with this one conflicts (D7). */
     conflicts: text('conflicts'),
     /** When the cross-lane conflict check last ran for this lane. */
@@ -678,6 +680,8 @@ export const factoryPrComments = pgTable('factory_pr_comments', {
   addressedSha: text('addressed_sha'),
   /** The follow-up issue a lane's requested change was opened as. */
   issueNumber: integer('issue_number'),
+  /** Every follow-up issue a lane's requested change was opened as (a JSON array of numbers). */
+  followUpIssues: text('follow_up_issues'),
   failure: text('failure'),
   updatedAt: text('updated_at').notNull(),
 });

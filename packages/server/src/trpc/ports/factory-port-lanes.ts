@@ -58,10 +58,14 @@ const FINISH_STATES: readonly FactoryLaneFinishState[] = ['idle', 'resolving', '
 /** Where building the lane's finish pull request stands, as the contract says it. */
 const finishContract = (
   lane: FactoryLaneView,
-): Pick<FactoryLane, 'finishState' | 'finishThreadId' | 'finishError'> => ({
+): Pick<
+  FactoryLane,
+  'finishState' | 'finishThreadId' | 'finishError' | 'finishAnalysisThreadId'
+> => ({
   finishState: FINISH_STATES.find((state) => state === lane.finishState) ?? 'idle',
   finishThreadId: lane.finishThreadId,
   finishError: lane.finishError,
+  finishAnalysisThreadId: lane.finishAnalysisThreadId,
 });
 
 const toSyncState = (value: string): FactoryLaneSyncState =>
@@ -152,7 +156,13 @@ async function finishCommentsOf(
           (one) => one.state === 'pending' || one.state === 'triaging',
         ).length;
         const followUps = all.value.flatMap((one) =>
-          one.state === 'addressing' && one.issueNumber !== null ? [one.issueNumber] : [],
+          one.state !== 'addressing'
+            ? []
+            : one.followUpIssues.length > 0
+              ? one.followUpIssues
+              : one.issueNumber !== null
+                ? [one.issueNumber]
+                : [],
         );
         return [lane.id, { waiting, followUps }] as const;
       }),

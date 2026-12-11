@@ -32,6 +32,7 @@ import {
   handFinishToAgent,
   type CarriedCommits,
   laneFinishBranch,
+  laneFinishBuildBranch,
   openFinishPullRequest,
   type FactoryLanesRepository,
   type FactoryLaneView,
@@ -166,14 +167,18 @@ export function createLaneFinish(deps: FinishLaneDeps) {
     lane: FactoryLaneView,
     into: string,
   ): Promise<
-    { head: string; carried: CarriedCommits | null } | { handed: FinishedLane } | { error: string }
+    | { head: string; carried: CarriedCommits | null; rebuilt: boolean }
+    | { handed: FinishedLane }
+    | { error: string }
   > {
     const missing = await missingBase(reader, branches, lane, into);
     if ('error' in missing) return missing;
-    if (!missing.from) return { head: lane.branch, carried: null };
+    if (!missing.from) return { head: lane.branch, carried: null, rebuilt: false };
     const built = await buildFinishBranch(branches, lane, missing.from, into);
     if (built.kind === 'error') return { error: built.message };
-    if (built.kind === 'ready') return { head: built.branch, carried: built.carried };
+    if (built.kind === 'ready') {
+      return { head: built.branch, carried: built.carried, rebuilt: built.rebuilt };
+    }
     // The caller wakes the watcher, which starts the agent.
     await handFinishToAgent(deps, { reader }, lane, missing.from, into, now());
     log.info('Issue factory lane finish handed to its agent', {
@@ -185,7 +190,7 @@ export function createLaneFinish(deps: FinishLaneDeps) {
     return {
       handed: {
         lane: lane.name,
-        branch: laneFinishBranch(lane),
+        branch: laneFinishBuildBranch(lane),
         base: into,
         prNumber: null,
         prUrl: null,
@@ -224,6 +229,7 @@ export function createLaneFinish(deps: FinishLaneDeps) {
       target.into,
       head.carried,
       'user',
+      head.rebuilt,
     );
     if ('error' in opened) return opened;
     // Bring the base in now, so what a person reviews is the feature alone.
@@ -271,8 +277,10 @@ export async function watchFinishedLanes(
     }
     const finished = await deps.lanes.markFinished(lane.id);
     if (finished.isOk() && finished.value) {
-      // The branch the lane's commits were picked onto, when it had one.
-      await deps.github.laneBranches?.(target.reader).deleteBranch(laneFinishBranch(lane));
+      // The branches the lane's commits were picked onto, when it had them.
+      const branches = deps.github.laneBranches?.(target.reader);
+      await branches?.deleteBranch(laneFinishBranch(lane));
+      await branches?.deleteBranch(laneFinishBuildBranch(lane));
       log.info('Issue factory lane finished', {
         namespace: 'factory',
         factoryId: target.factoryId,

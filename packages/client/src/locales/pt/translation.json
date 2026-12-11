@@ -2140,7 +2140,7 @@
       "notActionable": "Nada a mudar",
       "onHold": "Em pausa",
       "needsSpec": "Precisa de uma especificação",
-      "awaitingMerge": "Aguardando merge"
+      "awaitingMerge": "Em entrega"
     },
     "wait": {
       "pathsAwaitingApproval": "Aguardando {{blockers}}: reserva os mesmos arquivos enquanto aguarda uma aprovação",
@@ -2444,6 +2444,7 @@
     "laneOpenBranchOnGithub": "Abrir {{branch}} no GitHub",
     "laneSyncThread": "Abrir a thread do sync",
     "laneFinishThread": "Abrir o thread que monta o PR final",
+    "laneAnalysisThread": "Abrir o thread que analisa o PR final",
     "laneFinishRetry": "Concluir a faixa de novo",
     "laneFinishResolving": "Montando o PR final",
     "laneFinishNeedsHuman": "O PR final precisa de atenção",
@@ -2513,12 +2514,12 @@
       "implementing": "Implementação",
       "pr": "PR · Prova · CI",
       "review": "Revisão",
-      "merge": "Merge",
+      "merge": "Fazendo merge",
       "needsPerson": "Precisa de uma pessoa",
       "waitingParts": "Aguardando as partes",
       "done": "Concluído",
       "onHold": "Em pausa",
-      "delivery": "Aguardando merge"
+      "delivery": "Em entrega"
     },
     "emptyColumn": "Nenhuma execução aqui",
     "limit": {

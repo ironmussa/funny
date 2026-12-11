@@ -78,7 +78,7 @@ export function factoryRunStateChip(
 ): FactoryRunStateChip {
   // Its pull request waits to be merged: not a person's call in funny, and not finished.
   if (run.delivery) {
-    return { label: t('factory.state.awaitingMerge', 'Awaiting merge'), tone: 'info' };
+    return { label: t('factory.state.awaitingMerge', 'In delivery'), tone: 'info' };
   }
   if ((run.triage?.splitInto?.length ?? 0) > 0 && run.state === 'done') {
     return { label: t('factory.state.split', 'Split'), tone: 'info' };

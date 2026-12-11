@@ -147,7 +147,7 @@ function laneTriagePrompt(input: {
     `- The repository is already fetched, and your commands have no network and cannot write to the checkout. Read the lane's change with \`git diff origin/${input.into}...origin/${input.branch}\` and the files the comment points at, at \`origin/${input.branch}\`.`,
     `- ${READ_ONLY_SHELL_RULE}`,
     '- `change`: the code should change. Write `change` for the implementing agent, precise enough to act on without the comment (it will not see it), a short `title` for the new issue, and `reply` for the reviewer. When the comment names the issue or pull request the code came from, put that issue number in `issue`.',
-    '- One `change` per independent fix: a review that lists several fixes gets one item per fix only when they are separate comments; inside one comment, write every fix it asks for in its single `change`.',
+    '- One follow-up issue per independent fix: when one comment asks for several independent fixes (a review listing them), give that comment one item with `parts`, one entry per fix, each with its own `title`, `change` and, when known, `issue`, instead of `change`. Each `change` stays under 4000 characters.',
     '- `answer`: a question you can answer from the code. Answer it in `reply`.',
     '- `decline`: the request is wrong, already done, or outside this change. Say why in `reply`.',
     '- `clarify`: you cannot tell what the reviewer wants. Ask in `reply`.',
@@ -158,7 +158,8 @@ function laneTriagePrompt(input: {
     '```json',
     '{ "comments": [',
     '  { "id": "c1", "decision": "change", "title": "<short issue title>", "issue": 2157, "reply": "<one or two sentences for the reviewer>", "change": "<what to change in the code, precisely>" },',
-    '  { "id": "c2", "decision": "no_action" }',
+    '  { "id": "c2", "decision": "change", "reply": "<one or two sentences>", "parts": [ { "title": "<fix 1>", "issue": 2158, "change": "<fix 1, precisely>" }, { "title": "<fix 2>", "change": "<fix 2, precisely>" } ] },',
+    '  { "id": "c3", "decision": "no_action" }',
     '] }',
     '```',
   ].join('\n');
@@ -194,10 +195,10 @@ function followUpBody(input: {
   ].join('\n');
 }
 
-/** The reply on a comment whose change was opened as issue `issue`. */
-function followUpReply(issue: number, reply: string | undefined): string {
+/** The reply on a comment whose changes were opened as `issues`. */
+function followUpReply(issues: readonly number[], reply: string | undefined): string {
   return [
-    `The factory opened #${issue} for this.${reply ? ` ${publicText(reply)}` : ''}`,
+    `The factory opened ${issues.map((n) => `#${n}`).join(', ')} for this.${reply ? ` ${publicText(reply)}` : ''}`,
     '',
     "_From funny's issue factory. This pull request is updated once the fix merges into the lane._",
     PR_COMMENT_MARKER,
@@ -385,52 +386,53 @@ async function failAttempt(ctx: LaneWatchContext, triaging: PrCommentRecord[], r
   if (spent > 0) await tell(ctx, `The factory could not triage ${spent} comment(s): ${reason}`);
 }
 
-/**
- * Open the follow-up issue of one requested change. The change is claimed
- * first, so a crash between the claim and GitHub's answer never opens a second
- * issue for it (a claim left without an issue fails after a while).
- */
-async function openFollowUp(ctx: LaneWatchContext, { record, item }: Planned): Promise<void> {
+/** One fix a comment asks for: what becomes one follow-up issue. */
+interface FollowUpPart {
+  title: string | undefined;
+  change: string;
+  issue: number | undefined;
+}
+
+/** The fixes a change asks for: its `parts`, or the change itself. */
+function partsOf(item: Planned['item']): FollowUpPart[] {
+  if (item.parts && item.parts.length > 0) {
+    return item.parts.map((part) => ({
+      title: part.title,
+      change: part.change.slice(0, MAX_CHANGE),
+      issue: part.issue,
+    }));
+  }
+  return [
+    { title: item.title, change: (item.change ?? '').slice(0, MAX_CHANGE), issue: item.issue },
+  ];
+}
+
+/** Open one part's issue and queue it; the issue number, or why it was not opened. */
+async function openPart(
+  ctx: LaneWatchContext,
+  record: PrCommentRecord,
+  part: FollowUpPart,
+): Promise<{ issue: number } | { error: string }> {
   const { deps, lane } = ctx;
-  const change = (item.change ?? '').slice(0, MAX_CHANGE);
-  const claimed = await deps.comments.claimFollowUp(record.id, {
-    change,
-    reply: item.reply ?? null,
-    sentAt: new Date(ctx.now()).toISOString(),
-  });
-  if (claimed.isErr() || claimed.value === 0) return;
-  const title = followUpTitle(lane.name, item.title, change);
+  const title = followUpTitle(lane.name, part.title, part.change);
   const created = await deps.github.createIssue({
     title,
     body: followUpBody({
       lane: lane.name,
       prNumber: ctx.prNumber,
       commentUrl: record.url,
-      change,
-      sourceIssue: item.issue,
+      change: part.change,
+      sourceIssue: part.issue,
     }),
     labels: [...new Set([ctx.factory.label, lane.label].filter(Boolean))],
   });
-  if (created.isErr()) {
-    await deps.comments.failed([record.id], `the follow-up issue was not opened: ${created.error}`);
-    await deps.record(
-      `Open a follow-up issue for lane ${lane.name}`,
-      { stage: 'opened' },
-      created.error,
-    );
-    return tell(
-      ctx,
-      `A reviewer asked for a change, but its issue was not opened: ${created.error}`,
-    );
-  }
+  if (created.isErr()) return { error: created.error };
   const issue = created.value;
-  await deps.comments.setIssue(record.id, issue);
   await deps.enqueue(issue, title);
-  await reply(ctx, record, followUpReply(issue, item.reply));
   await deps.record(`Opened #${issue} for a comment on lane ${lane.name}'s pull request`, {
     stage: 'opened',
     issue,
-    sourceIssue: item.issue ?? null,
+    sourceIssue: part.issue ?? null,
   });
   ctx.count('follow_up_opened');
   log.info('Issue factory opened a follow-up issue for a finish pull request comment', {
@@ -439,6 +441,50 @@ async function openFollowUp(ctx: LaneWatchContext, { record, item }: Planned): P
     prNumber: ctx.prNumber,
     issue,
   });
+  return { issue };
+}
+
+/**
+ * Open the follow-up issues of one requested change, one per fix it asks
+ * for. The change is claimed first, so a crash between the claim and
+ * GitHub's answer never opens its issues twice (a claim left without any
+ * issue fails after a while).
+ */
+async function openFollowUp(ctx: LaneWatchContext, { record, item }: Planned): Promise<void> {
+  const { deps, lane } = ctx;
+  const parts = partsOf(item);
+  const claimed = await deps.comments.claimFollowUp(record.id, {
+    change: parts
+      .map((part) => part.change)
+      .join('\n\n')
+      .slice(0, MAX_CHANGE),
+    reply: item.reply ?? null,
+    sentAt: new Date(ctx.now()).toISOString(),
+  });
+  if (claimed.isErr() || claimed.value === 0) return;
+  const issues: number[] = [];
+  for (const part of parts) {
+    const opened = await openPart(ctx, record, part);
+    if ('error' in opened) {
+      await deps.record(
+        `Open a follow-up issue for lane ${lane.name}`,
+        { stage: 'opened' },
+        opened.error,
+      );
+      await tell(
+        ctx,
+        `A reviewer asked for a change, but its issue was not opened: ${opened.error}`,
+      );
+      continue;
+    }
+    issues.push(opened.issue);
+    await deps.comments.setIssues(record.id, issues);
+  }
+  if (issues.length === 0) {
+    await deps.comments.failed([record.id], 'no follow-up issue was opened');
+    return;
+  }
+  await reply(ctx, record, followUpReply(issues, item.reply));
 }
 
 /** Answer the comments that need no change: a reply, or nothing for `no_action`. */
@@ -451,11 +497,22 @@ async function answerOthers(ctx: LaneWatchContext, items: readonly Planned[]): P
   }
 }
 
-/** One follow-up issue per change, within the day's limit; the rest wait, pending. */
+/**
+ * The follow-up issues of each change, while the day's limit has room (a
+ * comment's fixes are opened together, so the limit may be passed by the
+ * last one); the rest wait, pending.
+ */
 async function openFollowUps(ctx: LaneWatchContext, changes: readonly Planned[]): Promise<void> {
-  const room = Math.max(0, MAX_LANE_FOLLOW_UPS_PER_DAY - (await openedToday(ctx)));
-  for (const planned of changes.slice(0, room)) await openFollowUp(ctx, planned);
-  const waiting = changes.slice(room).map((planned) => planned.record.id);
+  let room = MAX_LANE_FOLLOW_UPS_PER_DAY - (await openedToday(ctx));
+  const waiting: string[] = [];
+  for (const planned of changes) {
+    if (room <= 0) {
+      waiting.push(planned.record.id);
+      continue;
+    }
+    await openFollowUp(ctx, planned);
+    room -= partsOf(planned.item).length;
+  }
   if (waiting.length === 0) return;
   await ctx.deps.comments.retryTriage(waiting, 'the follow-up issue limit for today was reached');
   ctx.count('follow_up_limit');
@@ -560,7 +617,9 @@ async function rebuildWhenSettled(ctx: LaneWatchContext, addressing: PrCommentRe
   const live = await failUnconfirmed(ctx, addressing);
   // A claim still waiting for GitHub's answer: wait for it.
   if (live.length === 0 || live.some((record) => record.issueNumber === null)) return;
-  const issues = live.map((record) => record.issueNumber!);
+  const issues = live.flatMap((record) =>
+    record.followUpIssues.length > 0 ? record.followUpIssues : [record.issueNumber!],
+  );
   if (!(await readyToRebuild(ctx, issues))) return;
   const moved = await ctx.deps.comments.addressed(
     live.map((record) => record.id),

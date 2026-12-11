@@ -3099,10 +3099,28 @@ const migrations: Migration[] = [
     },
   },
   {
-    // Openspec factory-stage-agents (D5): the agent a member chose per own stage
-    // of their factory (comment triage, sentinel, lane sync / finish / analysis,
-    // flow setup). Nullable: a stage without a choice uses the project's defaults.
-    name: '168_factory_stage_agents',
+    // Openspec factory-delivery (D5): one review comment on a lane's finish
+    // pull request may ask for several independent fixes, each its own
+    // follow-up issue.
+    name: '168_factory_pr_comment_follow_up_issues',
+    async up() {
+      await ctx().addColumn('factory_pr_comments', 'follow_up_issues', 'TEXT');
+    },
+  },
+  {
+    // The thread of the agent analysing a lane's finish pull request, while it
+    // runs, so the board can open it (it was named only in the description).
+    name: '169_factory_lane_finish_analysis_thread',
+    async up() {
+      await ctx().addColumn('factory_lanes', 'finish_analysis_thread_id', 'TEXT');
+    },
+  },
+  {
+    // Openspec factory-stage-agents (D5): the agent a member chose per stage of
+    // their factory (triage, spec, review, comment triage, sentinel, lane sync /
+    // finish / analysis, flow setup). Nullable: a stage without a choice uses
+    // the project's defaults.
+    name: '170_factory_stage_agents',
     async up() {
       await ctx().addColumn('factory_settings', 'stage_agents', 'TEXT');
     },

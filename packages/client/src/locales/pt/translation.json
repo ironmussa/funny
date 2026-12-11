@@ -2482,7 +2482,9 @@
     "laneBranchFinishPr": "PR final",
     "laneBranchRole": "Papel",
     "laneBranchBaseHint": "A lane foi criada a partir desta branch e sincroniza com ela.",
-    "laneBranchFinishHint": "Finalizar lane abre um pull request da lane para esta branch."
+    "laneBranchFinishHint": "Finalizar lane abre um pull request da lane para esta branch.",
+    "layoutPhases": "Quadro por fases (experimento)",
+    "layoutStepper": "Lista com progresso (experimento)"
   },
   "factoryBoard": {
     "laneConflicts": "Conflita com {{lanes}}",
@@ -2924,6 +2926,46 @@
       "inherit": "Herdar",
       "off": "Desligada",
       "custom": "Personalizada"
+    }
+  },
+  "factoryPhases": {
+    "phase": {
+      "queue": "Fila",
+      "build": "Construção",
+      "verify": "Verificação",
+      "land": "Integração",
+      "done": "Concluído"
+    },
+    "phaseDetail": {
+      "queue": "Ainda não começou",
+      "build": "Triagem e implementação",
+      "verify": "Pull request, prova, CI e revisão",
+      "land": "Merge",
+      "done": "Mesclado ou encerrado"
+    },
+    "stage": {
+      "queue": "Fila",
+      "triage": "Triagem",
+      "implementing": "Implementar",
+      "pr": "PR · CI",
+      "review": "Revisão",
+      "merge": "Merge",
+      "done": "Concluído"
+    },
+    "attention": {
+      "needsYou": "Precisa de você",
+      "moving": "Em andamento",
+      "waiting": "Em espera"
+    },
+    "attentionDetail": {
+      "needsYou": "Uma pessoa precisa agir",
+      "moving": "O factory está trabalhando nisso",
+      "waiting": "Em pausa ou aguardando outras issues"
+    },
+    "showMore": "Mostrar mais {{count}}",
+    "funnel": {
+      "blocked": "{{count}} bloqueados",
+      "tooltip": "{{total}} em {{stage}}: {{needsYou}} precisam de você, {{blocked}} bloqueados. Clique para filtrar."
     }
   }
 }

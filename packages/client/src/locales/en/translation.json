@@ -2523,7 +2523,9 @@
     "laneBranchFinishPr": "Final PR",
     "laneBranchRole": "Role",
     "laneBranchBaseHint": "The lane was cut from this branch and syncs with it.",
-    "laneBranchFinishHint": "Finish lane opens a pull request from the lane into this branch."
+    "laneBranchFinishHint": "Finish lane opens a pull request from the lane into this branch.",
+    "layoutPhases": "Phases board (experiment)",
+    "layoutStepper": "Stepper list (experiment)"
   },
   "factoryBoard": {
     "laneConflicts": "Conflicts with {{lanes}}",
@@ -2965,6 +2967,46 @@
       "inherit": "Inherit",
       "off": "Off",
       "custom": "Custom"
+    }
+  },
+  "factoryPhases": {
+    "phase": {
+      "queue": "Queue",
+      "build": "Build",
+      "verify": "Verify",
+      "land": "Land",
+      "done": "Done"
+    },
+    "phaseDetail": {
+      "queue": "Not started yet",
+      "build": "Triage and implementation",
+      "verify": "Pull request, proof, CI and review",
+      "land": "Merge",
+      "done": "Merged or ended"
+    },
+    "stage": {
+      "queue": "Queue",
+      "triage": "Triage",
+      "implementing": "Implement",
+      "pr": "PR · CI",
+      "review": "Review",
+      "merge": "Merge",
+      "done": "Done"
+    },
+    "attention": {
+      "needsYou": "Needs you",
+      "moving": "Moving",
+      "waiting": "Waiting"
+    },
+    "attentionDetail": {
+      "needsYou": "A person has to act",
+      "moving": "The factory is working on it",
+      "waiting": "On hold or waiting on other issues"
+    },
+    "showMore": "Show {{count}} more",
+    "funnel": {
+      "blocked": "{{count}} blocked",
+      "tooltip": "{{total}} in {{stage}}: {{needsYou}} need you, {{blocked}} blocked. Click to filter."
     }
   }
 }

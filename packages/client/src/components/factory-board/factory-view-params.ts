@@ -12,7 +12,7 @@
  * - `lane` — lane names (or `~none` for runs without a lane), comma separated
  * - `search` / `cs=1` — the text filter and its case sensitivity
  * - `active=1` — only runs that have not ended
- * - `view=list|board|analytics` — the layout; without it the view uses the saved one
+ * - `view=list|board|phases|stepper|analytics` — the layout; without it the view uses the saved one
  *
  * Other parameters (the detail panel's `run`) are left as they are.
  */
@@ -21,7 +21,11 @@ import { useSearchParams } from 'react-router-dom';
 
 import { useProjectScope } from '@/hooks/use-project-scope';
 import { PROJECTS_PARAM } from '@/lib/project-scope';
-import { type FactoryViewLayout, useFactoryViewStore } from '@/stores/factory-view-store';
+import {
+  type FactoryViewLayout,
+  isFactoryViewLayout,
+  useFactoryViewStore,
+} from '@/stores/factory-view-store';
 
 export interface FactoryViewFilters {
   search: string;
@@ -56,7 +60,7 @@ export function parseFactoryViewParams(params: URLSearchParams): FactoryViewFilt
     projectIds: readList(params, PROJECT_FILTER_PARAM),
     lanes: readList(params, 'lane'),
     activeOnly: params.get('active') === '1',
-    layout: view === 'list' || view === 'board' || view === 'analytics' ? view : null,
+    layout: isFactoryViewLayout(view) ? view : null,
   };
 }
 

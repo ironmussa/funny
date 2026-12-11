@@ -447,7 +447,7 @@ describe('GraphRefChips', () => {
         onPullCurrentBranch={vi.fn()}
       />,
     );
-    expect(screen.getByTestId('graph-ref-chips')).toHaveClass('flex-col', 'items-start');
+    expect(screen.getByTestId('graph-ref-chips')).toHaveClass('flex-col', 'items-stretch');
     expect(screen.getByTestId('graph-branch-info-worktree/first')).toBeVisible();
     expect(screen.getByTestId('graph-branch-info-worktree/second')).toBeVisible();
   });

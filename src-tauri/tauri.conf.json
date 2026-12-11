@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicegui/nicegui/main/nicegui/static/tauri/tauri.conf.json",
   "productName": "funny",
-  "version": "0.1.0",
+  "version": "../package.json",
   "identifier": "com.funny.app",
   "build": {
     "beforeDevCommand": "bun run dev",

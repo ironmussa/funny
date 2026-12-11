@@ -128,12 +128,24 @@ await cp(join(ROOT, 'packages', 'workflows', 'defaults'), join(assets, 'defaults
 
 if (!values['no-archive']) {
   // bsdtar (macOS, Windows) writes a zip from the extension; GNU tar (Linux) needs zip.
+  // On Windows the archive name is relative: GNU tar (Git Bash's, if it comes first
+  // on PATH) reads `D:\...` as a remote host, so System32's bsdtar is called by path.
   const archive = join(outRoot, `${name}${isWindows ? '.zip' : '.tar.gz'}`);
   await rm(archive, { force: true });
   if (!isWindows) await run(['tar', '-czf', archive, name], outRoot);
   else if (process.platform === 'linux') await run(['zip', '-qr', archive, name], outRoot);
-  else await run(['tar', '-a', '-cf', archive, name], outRoot);
+  else await run([windowsTar(), '-a', '-cf', `${name}.zip`, name], outRoot);
   console.log(`  archive: ${archive} (${await sizeMb(archive)})`);
 }
 
 console.log(`✓ ${name} built in ${pkgDir}`);
+
+/**
+ * Windows' own bsdtar on a Windows host, not the GNU tar Git for Windows puts on
+ * PATH (macOS's tar is bsdtar already).
+ */
+function windowsTar(): string {
+  if (process.platform !== 'win32') return 'tar';
+  const root = process.env.SystemRoot ?? 'C:\\Windows';
+  return join(root, 'System32', 'tar.exe');
+}

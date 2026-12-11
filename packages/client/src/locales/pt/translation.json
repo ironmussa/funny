@@ -2122,7 +2122,8 @@
       "alreadyDone": "Já feito",
       "notActionable": "Nada a mudar",
       "onHold": "Em pausa",
-      "needsSpec": "Precisa de uma especificação"
+      "needsSpec": "Precisa de uma especificação",
+      "awaitingMerge": "Aguardando merge"
     },
     "wait": {
       "pathsAwaitingApproval": "Aguardando {{blockers}}: reserva os mesmos arquivos enquanto aguarda uma aprovação",
@@ -2497,7 +2498,8 @@
       "needsPerson": "Precisa de uma pessoa",
       "waitingParts": "Aguardando as partes",
       "done": "Concluído",
-      "onHold": "Em pausa"
+      "onHold": "Em pausa",
+      "delivery": "Aguardando merge"
     },
     "emptyColumn": "Nenhuma execução aqui",
     "limit": {
@@ -2510,7 +2512,8 @@
       "current": "em andamento",
       "failed": "falhou",
       "pending": "não iniciado",
-      "round": "rodada {{round}}"
+      "round": "rodada {{round}}",
+      "delivered": "entregue"
     },
     "gate": {
       "stale": "De um commit anterior"
@@ -2604,7 +2607,19 @@
     "doneExpand": "Expandir a coluna Done",
     "doneCollapse": "Recolher a coluna Done",
     "openThread": "Abrir a thread",
-    "info": "Detalhes do run"
+    "info": "Detalhes do run",
+    "laneDelivery": {
+      "collecting": "Acumulando",
+      "building": "Construindo PR final",
+      "needsPerson": "Precisa de uma pessoa",
+      "open": "PR aberto",
+      "changesRequested": "Alterações solicitadas",
+      "update": "Atualizar pull request",
+      "counts": "{{merged}} com merge · {{open}} abertas",
+      "openLanes": "Abrir o painel de lanes",
+      "runs_one": "{{count}} run com merge",
+      "runs_other": "{{count}} runs com merge"
+    }
   },
   "factoryRunDetail": {
     "triageTab": "Triagem",

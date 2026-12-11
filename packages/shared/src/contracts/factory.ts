@@ -526,6 +526,12 @@ export interface FactoryRun {
   reason: FactoryRunReason | null;
   /** The controls the run offers now, decided by the server from the stored run (`offeredFactoryRunControls`). */
   controls: FactoryRunControl[];
+  /**
+   * Whether it waits on its open pull request: a merge by a person or GitHub,
+   * or its comments acted on (`isFactoryRunInDelivery`, openspec
+   * factory-delivery). Decided by the server; the board places by it.
+   */
+  delivery: boolean;
   /** How integrating the run's pull request went; zeros before its CI was looked at. */
   metrics: FactoryRunMetrics;
   /** The last regression proof of the run's pull request, or null before one ran. */

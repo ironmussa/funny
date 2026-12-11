@@ -197,6 +197,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
       finishThreadId: null,
       finishError: null,
       readyToFinish: false,
+      delivery: null,
     };
     const listed = (await port.queueLanes('alice'))._unsafeUnwrap();
     expect(listed).toEqual([
@@ -230,6 +231,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
         conflictsNote: null,
         openRunCount: 0,
         mergedRunCount: 0,
+        delivery: null,
       },
       {
         projectId: 'p2',
@@ -306,6 +308,8 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
 
     testDb.sqlite.query("UPDATE factory_runs SET state = 'merged' WHERE id = ?").run(open.id);
     expect(await ready()).toBe(true);
+    // openspec factory-delivery, D2: merged runs and no finish pull request yet.
+    expect((await port.queueLanes('alice'))._unsafeUnwrap()[0]?.delivery).toBe('collecting');
 
     // A sync under way: the lane is not at rest.
     testDb.sqlite
@@ -323,6 +327,7 @@ describe('factory port lanes (3.3, 6.6, 8.1)', () => {
       mergedRunCount: 2,
       finishPrNumber: 90,
       finishPrUrl: 'https://github.com/acme/app/pull/90',
+      delivery: 'open',
     });
   });
 

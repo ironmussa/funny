@@ -1,16 +1,23 @@
 /**
  * The run panel's flow steps (openspec factory-step-timings): each flow node
  * execution in start order with its status and duration, the waits of a
- * minute or more between them, then the flow's steps the run has not reached.
+ * minute or more between them, then the flow's steps the run has not reached,
+ * and for a run with a pull request the "delivered" marker (openspec
+ * factory-delivery).
  * One list for what the flow is and how far the run got.
  */
 import type { FactoryStepTimingStatus } from '@funny/shared/contracts/factory';
 import { useTranslation } from 'react-i18next';
 
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
+import { useFactoryLaneInDelivery } from '@/data/factory/hooks';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
 import type { FactoryQueueRun } from '@/lib/api/factory';
-import type { FactoryStepStatus } from '@/lib/factory-run-labels';
+import {
+  FACTORY_DELIVERED_MARKER,
+  factoryRunDeliveryStatus,
+  type FactoryStepStatus,
+} from '@/lib/factory-run-labels';
 
 import { factoryRunStrip } from '../run-progress';
 import { formatStepDuration, stepTimeline } from '../step-timings';
@@ -42,6 +49,8 @@ function untimedSteps(run: FactoryQueueRun) {
 export function RunTimeline({ run }: { run: FactoryQueueRun }) {
   const { t } = useTranslation();
   const now = useMinuteTick();
+  const laneInDelivery = useFactoryLaneInDelivery(run.projectId, run.lane);
+  const delivered = factoryRunDeliveryStatus(run, laneInDelivery);
   const entries = stepTimeline(run, now);
   const untimed = untimedSteps(run);
   if (entries.length === 0 && untimed.length === 0) return null;
@@ -106,6 +115,20 @@ export function RunTimeline({ run }: { run: FactoryQueueRun }) {
           )}
         </li>
       ))}
+      {delivered && (
+        <li
+          className="flex items-center gap-1.5"
+          data-status={delivered}
+          data-testid={`factory-run-detail-step-${FACTORY_DELIVERED_MARKER}`}
+        >
+          <span className={delivered === 'pending' ? 'text-muted-foreground/60' : undefined}>
+            {t('factoryBoard.step.delivered', 'delivered')}
+          </span>
+          {delivered !== 'pending' && (
+            <LabelBadge tone={STRIP_TONE[delivered]}>{stripStatuses[delivered]}</LabelBadge>
+          )}
+        </li>
+      )}
     </ol>
   );
 }

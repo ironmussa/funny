@@ -2163,7 +2163,8 @@
       "alreadyDone": "Already done",
       "notActionable": "Nothing to change",
       "onHold": "On hold",
-      "needsSpec": "Needs a spec"
+      "needsSpec": "Needs a spec",
+      "awaitingMerge": "Awaiting merge"
     },
     "wait": {
       "pathsAwaitingApproval": "Waiting for {{blockers}}: it holds the same files while it waits for an approval",
@@ -2538,7 +2539,8 @@
       "needsPerson": "Needs a person",
       "waitingParts": "Waiting on parts",
       "done": "Done",
-      "onHold": "On hold"
+      "onHold": "On hold",
+      "delivery": "Awaiting merge"
     },
     "emptyColumn": "No runs here",
     "limit": {
@@ -2551,7 +2553,8 @@
       "current": "in progress",
       "failed": "failed",
       "pending": "not reached",
-      "round": "round {{round}}"
+      "round": "round {{round}}",
+      "delivered": "delivered"
     },
     "gate": {
       "stale": "For an older commit"
@@ -2645,7 +2648,19 @@
     "doneExpand": "Expand the Done column",
     "doneCollapse": "Collapse the Done column",
     "openThread": "Open the thread",
-    "info": "Run details"
+    "info": "Run details",
+    "laneDelivery": {
+      "collecting": "Collecting",
+      "building": "Building final PR",
+      "needsPerson": "Needs a person",
+      "open": "PR open",
+      "changesRequested": "Changes requested",
+      "update": "Update pull request",
+      "counts": "{{merged}} merged · {{open}} open",
+      "openLanes": "Open the lanes panel",
+      "runs_one": "{{count}} merged run",
+      "runs_other": "{{count}} merged runs"
+    }
   },
   "factoryRunDetail": {
     "triageTab": "Triage",

@@ -13,13 +13,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
  * working after its run had already failed, with nothing saying so (#343).
  */
 import { Spinner } from '@/components/ui/spinner';
-import { useFactoryRunForThread } from '@/data/factory/hooks';
+import { useFactoryLaneInDelivery, useFactoryRunForThread } from '@/data/factory/hooks';
 import type { FactoryRun } from '@/lib/api/factory';
 import {
   factoryRunReasonDetail,
   factoryRunStateLabel,
   factoryRunStateVariant,
   factoryRunSteps,
+  FACTORY_DELIVERED_MARKER,
+  factoryRunDeliveryStatus,
   type FactoryStepStatus,
   factoryRunBanner,
 } from '@/lib/factory-run-labels';
@@ -40,12 +42,24 @@ const STEP_TONE: Record<FactoryStepStatus, string> = {
   pending: 'text-muted-foreground',
 };
 
-function StepList({ run }: { run: FactoryRun }) {
+function StepList({ run, projectId }: { run: FactoryRun; projectId: string }) {
+  const { t } = useTranslation();
+  const laneInDelivery = useFactoryLaneInDelivery(projectId, run.lane);
   const steps = factoryRunSteps(run);
   if (steps.length === 0) return null;
+  const delivered = factoryRunDeliveryStatus(run, laneInDelivery);
+  const marker = delivered
+    ? [
+        {
+          name: FACTORY_DELIVERED_MARKER,
+          label: t('factoryBoard.step.delivered', 'delivered'),
+          status: delivered,
+        },
+      ]
+    : [];
   return (
     <ol className="flex flex-col gap-1" data-testid="factory-run-steps">
-      {steps.map((step) => {
+      {[...steps.map((step) => ({ ...step, label: step.name })), ...marker].map((step) => {
         const Icon = STEP_ICON[step.status];
         return (
           <li
@@ -73,7 +87,7 @@ function StepList({ run }: { run: FactoryRun }) {
                 step.status === 'failed' && 'font-medium text-status-error',
               )}
             >
-              {step.name}
+              {step.label}
             </span>
           </li>
         );
@@ -138,7 +152,7 @@ export function FactoryRunIndicator({
               {run.flowName}
             </span>
           )}
-          <StepList run={run} />
+          <StepList run={run} projectId={projectId} />
           {run.reason && (
             <p className="text-status-error break-words" data-testid="factory-run-failure">
               {factoryRunReasonDetail(t, run)}

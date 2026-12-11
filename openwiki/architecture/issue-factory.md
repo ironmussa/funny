@@ -824,9 +824,23 @@ The search, project and state filters and the **Active** filter (hides `merged`,
 - **Columns** (`components/factory-board/board-columns.ts`) come from the run's `state`, never from
   its thread's stage (which folds every active step into `in_progress`): Queue (`requested`,
   `queued`), Triage, Implementing (`working`, `fixing`), PR · Proof · CI (`pr_open`, `waiting_ci`),
-  Review, Merge, Needs a person (`needs_info`, `needs_spec`, `waiting_human`, `failed`, `no_change`, and any state
+  Review, Merge, Awaiting merge, Needs a person (`needs_info`, `needs_spec`, `waiting_human`, `failed`, `no_change`, and any state
   the client does not know) and Done (`merged`, `stopped`, only the last 24 hours; older ones are
   counted and left to the list).
+- **Done means delivered** (openspec `factory-delivery`): code is done when it reached its
+  destination branch. **Awaiting merge** holds the runs the SERVER marks as in delivery
+  (`delivery` on every run view, `isFactoryRunInDelivery` in
+  `@funny/shared/contracts/factory-run-vocabulary`: `waiting_human` with its pull request open and no
+  reason, or a reason whose `FACTORY_RUN_REASON_DELIVERY` entry is true; a high-risk approval or a
+  failed proof stays in Needs a person) and one card per lane in delivery (`LaneDeliveryCard`, the
+  lane's `delivery` stage from `laneDeliveryStage` in `contracts/factory-lanes`: `collecting`,
+  `building`, `needs_person`, `open`, `changes_requested`). A lane card holds the `merged` runs of
+  that lane, folded, so they are not in Done until the lane's finish pull request merges; a run whose
+  lane is not listed goes to Done. The card offers "Finish lane" (or "Update pull request" once
+  the finish pull request is open) through the lanes dock's action. The board never decides
+  delivery itself, and the agent tools (`funny_factory_runs`) send the same `delivery`. The list
+  layout has a `delivery` section between the active runs and the queue, and the run panel's
+  steps end with a "delivered" marker (`factoryRunDeliveryStatus`).
 - **Read-only**: there is no drag and drop. Only the server moves a run; the card carries the same
   PR / Retry / Stop controls as the list row.
 - **Card**: the flow strip is `factoryRunSteps` (`lib/factory-run-labels.ts`) plus the review round

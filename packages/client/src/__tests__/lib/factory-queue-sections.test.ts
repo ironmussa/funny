@@ -5,6 +5,7 @@ import type { FactoryRun } from '@/lib/api/factory';
 import {
   FACTORY_NO_LANE,
   factoryLaneOptions,
+  factoryRunDeliveryStatus,
   factoryRunSteps,
   filterFactoryRuns,
   groupFactoryRuns,
@@ -35,6 +36,16 @@ describe('groupFactoryRuns (the factory view)', () => {
     expect(ids('queue')).toEqual(['first', 'second']);
     expect(ids('failed')).toEqual(['broken']);
     expect(ids('ended')).toEqual(['done', 'cancelled', 'nothing-to-do']);
+  });
+
+  // openspec factory-delivery: a run waiting on its pull request is not waiting on a person.
+  test('a run in delivery has its own section, between active and the queue', () => {
+    const groups = groupFactoryRuns([
+      buildFactoryRun({ id: 'ready', state: 'waiting_human', prUrl: 'u', delivery: true }),
+      buildFactoryRun({ id: 'held', state: 'waiting_human', failureReason: 'high risk' }),
+    ]);
+    expect(groups.delivery.map((r) => r.id)).toEqual(['ready']);
+    expect(groups.waiting.map((r) => r.id)).toEqual(['held']);
   });
 });
 
@@ -205,5 +216,40 @@ describe('factoryLaneOptions (openspec factory-lanes D10)', () => {
       ['p1:auth', 'auth · Phone'],
       ['p2:auth', 'auth · Web'],
     ]);
+  });
+});
+
+// openspec factory-delivery: the strip ends with a "delivered" marker.
+describe('the delivered marker', () => {
+  const steps = ['implement', 'review', 'merge'];
+  const pr = 'https://github.com/o/r/pull/7';
+
+  test('a run in delivery has done its steps; the marker is current', () => {
+    const run = buildFactoryRun({
+      state: 'waiting_human',
+      flowSteps: steps,
+      currentStep: null,
+      prUrl: pr,
+      delivery: true,
+    });
+    expect(factoryRunSteps(run).map((step) => step.status)).toEqual(['done', 'done', 'done']);
+    expect(factoryRunDeliveryStatus(run)).toBe('current');
+  });
+
+  test('a merged run without a lane is delivered', () => {
+    const run = buildFactoryRun({ state: 'merged', flowSteps: steps, prUrl: pr });
+    expect(factoryRunDeliveryStatus(run)).toBe('done');
+  });
+
+  test('a merged run whose lane is in delivery is not delivered yet', () => {
+    const run = buildFactoryRun({ state: 'merged', flowSteps: steps, prUrl: pr, lane: 'posthog' });
+    expect(factoryRunDeliveryStatus(run, true)).toBe('current');
+  });
+
+  test('a run in flight has not reached it; a run without a pull request has none', () => {
+    expect(factoryRunDeliveryStatus(buildFactoryRun({ state: 'reviewing', prUrl: pr }))).toBe(
+      'pending',
+    );
+    expect(factoryRunDeliveryStatus(buildFactoryRun({ state: 'working' }))).toBeNull();
   });
 });

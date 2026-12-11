@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type {
+  FactoryQueueLane,
   FactoryReviewVerdict,
   FactoryRun,
   FactoryRunState,
@@ -12,6 +13,7 @@ import {
   type FactoryBoardColumnId,
   factoryBoardColumn,
   factoryRunReplacements,
+  factoryLaneDeliveryCards,
   layoutFactoryBoard,
 } from '@/components/factory-board/board-columns';
 import {
@@ -69,6 +71,64 @@ describe('factoryBoardColumn', () => {
   });
   test('a state this client does not know goes to a person', () => {
     expect(factoryBoardColumn('shiny_new_state')).toBe('needs_person');
+  });
+});
+
+// openspec factory-delivery: Done means the code reached its destination branch.
+describe('Awaiting merge', () => {
+  const lane = (name: string, delivery: FactoryQueueLane['delivery']) => ({
+    projectId: 'p1',
+    name,
+    delivery,
+  });
+  const laneRun = (id: string, laneName: string, over: Partial<FactoryRun> = {}) => ({
+    ...buildFactoryRun({ id, state: 'merged', lane: laneName, completedAt: hoursAgo(1), ...over }),
+    projectId: 'p1',
+  });
+
+  test('a run the server marks as in delivery is Awaiting merge, not Needs a person', () => {
+    const columns = layoutFactoryBoard([
+      buildFactoryRun({ id: 'ready', state: 'waiting_human', prUrl: 'u', delivery: true }),
+      buildFactoryRun({ id: 'held', state: 'waiting_human', failureReason: 'high risk' }),
+    ]);
+    expect(columns.delivery.map((run) => run.id)).toEqual(['ready']);
+    expect(columns.needs_person.map((run) => run.id)).toEqual(['held']);
+  });
+
+  test('the merged runs of a lane in delivery are on its card, in no column', () => {
+    const runs = Array.from({ length: 11 }, (_, i) => laneRun(`r${i}`, 'posthog'));
+    const lanes = [lane('posthog', 'changes_requested')];
+    const columns = layoutFactoryBoard(runs, lanes);
+    expect(columns.done).toEqual([]);
+    expect(columns.delivery).toEqual([]);
+    const cards = factoryLaneDeliveryCards(runs, lanes);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.lane.name).toBe('posthog');
+    expect(cards[0]!.runs).toHaveLength(11);
+  });
+
+  test('a finished lane delivered its runs: they are Done', () => {
+    const runs = [laneRun('r1', 'posthog')];
+    const lanes = [lane('posthog', null)];
+    expect(layoutFactoryBoard(runs, lanes).done.map((run) => run.id)).toEqual(['r1']);
+    expect(factoryLaneDeliveryCards(runs, lanes)).toEqual([]);
+  });
+
+  test('a run whose lane is not listed is Done, never hidden', () => {
+    const runs = [laneRun('r1', 'gone')];
+    expect(layoutFactoryBoard(runs, [lane('posthog', 'open')]).done.map((r) => r.id)).toEqual([
+      'r1',
+    ]);
+  });
+
+  test('a lane run still working stays in its stage column', () => {
+    const runs = [laneRun('w', 'posthog', { state: 'working', completedAt: null })];
+    expect(layoutFactoryBoard(runs, [lane('posthog', 'collecting')]).implementing).toHaveLength(1);
+  });
+
+  test('a lane of another project with the same name holds no run', () => {
+    const runs = [{ ...laneRun('r1', 'posthog'), projectId: 'p2' }];
+    expect(layoutFactoryBoard(runs, [lane('posthog', 'open')]).done).toHaveLength(1);
   });
 });
 

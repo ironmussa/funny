@@ -271,8 +271,26 @@ export function factoryRunSteps(
   });
 }
 
+/** The name the "delivered" marker carries after a run's flow steps (openspec factory-delivery). */
+export const FACTORY_DELIVERED_MARKER = 'delivered';
+
+/**
+ * The "delivered" marker that ends the flow of a run with a pull request
+ * (openspec factory-delivery): done once the run merged and its lane, when it
+ * has one, delivered too; current while the run or its lane is in delivery;
+ * otherwise not reached. Null for a run without a pull request.
+ */
+export function factoryRunDeliveryStatus(
+  run: Pick<FactoryRun, 'state' | 'prUrl'> & { delivery?: boolean },
+  laneInDelivery = false,
+): FactoryStepStatus | null {
+  if (!run.prUrl) return null;
+  if (run.state === 'merged') return laneInDelivery ? 'current' : 'done';
+  return run.delivery ? 'current' : 'pending';
+}
+
 /** The factory view's groups (`/factory`), in the order it shows them. */
-export type FactoryQueueSection = 'waiting' | 'active' | 'queue' | 'failed' | 'ended';
+export type FactoryQueueSection = 'waiting' | 'active' | 'delivery' | 'queue' | 'failed' | 'ended';
 
 const SECTION_OF: Record<FactoryRun['state'], FactoryQueueSection> = {
   waiting_human: 'waiting',
@@ -301,23 +319,30 @@ const SECTION_OF: Record<FactoryRun['state'], FactoryQueueSection> = {
 const FACTORY_QUEUE_SECTIONS: readonly FactoryQueueSection[] = [
   'waiting',
   'active',
+  'delivery',
   'queue',
   'failed',
   'ended',
 ];
 
-/** Runs per section; the queue in its order, the others newest first (the server's order). */
+/**
+ * Runs per section: a run in delivery in its own section (it waits on its
+ * pull request, not on a person in funny), the queue in its order, the others
+ * newest first (the server's order).
+ */
 export function groupFactoryRuns<R extends FactoryRun>(
   runs: R[],
 ): Record<FactoryQueueSection, R[]> {
   const groups: Record<FactoryQueueSection, R[]> = {
     waiting: [],
     active: [],
+    delivery: [],
     queue: [],
     failed: [],
     ended: [],
   };
-  for (const run of runs) groups[SECTION_OF[run.state]].push(run);
+  // The server says which parked runs wait on their pull request (openspec factory-delivery).
+  for (const run of runs) groups[run.delivery ? 'delivery' : SECTION_OF[run.state]].push(run);
   groups.queue.sort((a, b) => (a.queueOrder ?? 0) - (b.queueOrder ?? 0));
   return groups;
 }

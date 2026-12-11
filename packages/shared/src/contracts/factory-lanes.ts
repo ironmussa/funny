@@ -113,7 +113,57 @@ export type FactoryQueueLane = Pick<
    * one merged into it. "Finish lane" opens the pull request a person merges.
    */
   readyToFinish: boolean;
+  /**
+   * Where the lane stands in delivering its runs to "Finish into"
+   * (`laneDeliveryStage`, openspec factory-delivery D2), or null when it has
+   * nothing to deliver. Decided by the server; the board places by it.
+   */
+  delivery: FactoryLaneDeliveryStage | null;
 };
+
+/**
+ * Where a lane stands in delivering its merged runs (openspec factory-delivery):
+ * - `collecting`: runs merged into it, no finish pull request yet;
+ * - `building`: the finish pull request is being built (an agent settles picks);
+ * - `needs_person`: building it failed and waits for a person;
+ * - `open`: its finish pull request is open;
+ * - `changes_requested`: a review of that pull request asks for changes.
+ */
+export type FactoryLaneDeliveryStage =
+  | 'collecting'
+  | 'building'
+  | 'needs_person'
+  | 'open'
+  | 'changes_requested';
+
+/** The review decision of a pull request, as the factory reads it. */
+export type FactoryPrReviewState = 'none' | 'approved' | 'changes_requested';
+
+/** What `laneDeliveryStage` reads of a lane. */
+export interface FactoryLaneDeliveryInput {
+  state: FactoryLaneState;
+  finishPrNumber: number | null;
+  finishState: FactoryLaneFinishState;
+  /** The review decision of its open finish pull request, when the server read one. */
+  finishReview?: FactoryPrReviewState | null;
+  /** Runs of the lane that merged into its branch. */
+  mergedRunCount: number;
+}
+
+/**
+ * Where a lane stands in delivering its runs, from its stored columns, or
+ * null: a finished lane delivered them, and an active lane with no merged run
+ * and no finish pull request has nothing to deliver. Pure.
+ */
+export function laneDeliveryStage(lane: FactoryLaneDeliveryInput): FactoryLaneDeliveryStage | null {
+  if (lane.state !== 'active') return null;
+  if (lane.finishState === 'resolving') return 'building';
+  if (lane.finishState === 'needs_human') return 'needs_person';
+  if (lane.finishPrNumber !== null) {
+    return lane.finishReview === 'changes_requested' ? 'changes_requested' : 'open';
+  }
+  return lane.mergedRunCount > 0 ? 'collecting' : null;
+}
 
 /** Another lane this one's merge conflicts with, and where. */
 export interface FactoryLaneConflict {

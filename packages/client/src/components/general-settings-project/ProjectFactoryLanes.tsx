@@ -15,15 +15,14 @@ import {
   laneSyncIsWaiting,
   laneSyncLabel,
   laneSyncTone,
-  toastLaneFinishResult,
-  toastLaneFinishStarted,
+  finishLaneWithToasts,
   toastLaneSyncResult,
 } from '@/components/factory-board/lane-sync';
 import { LanePrBadge, laneSyncIsOffered } from '@/components/factory-board/LanePrBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { LabelBadge } from '@/components/ui/label-badge';
-import { finishFactoryLane, removeFactoryLane, syncFactoryLane } from '@/data/factory/actions';
+import { removeFactoryLane, syncFactoryLane } from '@/data/factory/actions';
 import { useFactoryLanes } from '@/data/factory/hooks';
 import type { SaveFactorySettingsInput } from '@/lib/api/factory';
 import { toastError } from '@/lib/toast-error';
@@ -153,15 +152,7 @@ function LaneRow({ projectId, lane }: { projectId: string; lane: FactoryLane }) 
 
   const finish = () => {
     setBusy('finish');
-    const done = toastLaneFinishStarted(lane.name, t);
-    const settled = () => {
-      done();
-      setBusy(null);
-    };
-    void finishFactoryLane(projectId, lane.name)
-      .map((result) => toastLaneFinishResult(result, t, lane.branch))
-      .orTee((error) => toastError(error, 'factory'))
-      .match(settled, settled);
+    finishLaneWithToasts(projectId, lane, t, () => setBusy(null));
   };
 
   const remove = () => {

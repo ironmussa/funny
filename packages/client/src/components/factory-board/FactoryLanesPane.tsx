@@ -36,7 +36,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { finishFactoryLane, syncFactoryLane } from '@/data/factory/actions';
+import { syncFactoryLane } from '@/data/factory/actions';
 import { useFactoryQueueLanes } from '@/data/factory/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLeftViewPath } from '@/hooks/use-left-view';
@@ -53,8 +53,7 @@ import {
   laneSyncIsWaiting,
   laneSyncLabel,
   laneSyncTone,
-  toastLaneFinishResult,
-  toastLaneFinishStarted,
+  finishLaneWithToasts,
   toastLaneSyncResult,
 } from './lane-sync';
 import { LaneBranchChip } from './LaneBranchCard';
@@ -233,15 +232,7 @@ function LaneFinishAction({ lane }: { lane: FactoryQueueLane }) {
 
   const finish = () => {
     setBusy(true);
-    const done = toastLaneFinishStarted(lane.name, t);
-    const settled = () => {
-      done();
-      setBusy(false);
-    };
-    void finishFactoryLane(lane.projectId, lane.name)
-      .map((result) => toastLaneFinishResult(result, t, lane.branch))
-      .orTee((error) => toastError(error, 'factory'))
-      .match(settled, settled);
+    finishLaneWithToasts(lane.projectId, lane, t, () => setBusy(false));
   };
 
   return (

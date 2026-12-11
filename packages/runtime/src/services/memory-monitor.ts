@@ -6,12 +6,14 @@ import { errorMessage } from '@funny/shared/errors';
 
 import { log } from '../lib/logger.js';
 import { metric } from '../lib/telemetry.js';
+import { trimNativeHeap } from './native-memory.js';
 import { shutdownManager } from './shutdown-manager.js';
 
 /**
- * The runner's memory, sent to Abbacchio as `runner.memory.*` gauges, and the
+ * The runner's memory, sent to Abbacchio as `runner.memory.*` gauges, the
  * release of native git repositories nobody uses any more (their mapped pack
- * files stayed resident: 4 GB for one large repository).
+ * files stayed resident: 4 GB for one large repository) and of the native heap
+ * memory they freed (`native-memory.ts`).
  *
  * Every minute: RSS split into anonymous memory (the JS heap and native
  * allocations, which only swap can take back) and file pages (mapped files,
@@ -104,6 +106,8 @@ let sampleCount = 0;
 
 async function sample(): Promise<void> {
   await sampleNativeGit();
+  // After the idle repositories are released, so what they held goes back too.
+  if (trimNativeHeap()) gauge('native_heap_trimmed', 1, '{trim}');
   await sampleProcessMemory();
   if (sampleCount % HEAP_TYPES_EVERY === 0) sampleHeapTypes();
   sampleCount++;

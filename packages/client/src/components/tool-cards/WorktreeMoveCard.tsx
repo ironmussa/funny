@@ -14,15 +14,14 @@
  * the files whose uncommitted changes went with the thread, and the ones that
  * stayed in the project checkout with why.
  */
-import { Check, FolderGit2, X } from 'lucide-react';
+import { Check, FolderGit2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
 import type { GitProgressStep } from '@/components/GitProgressModal';
-import { Spinner } from '@/components/ui/spinner';
 import { WithTooltip } from '@/components/ui/tooltip';
-import { stripAnsi } from '@/lib/ansi-to-html';
+import { SetupSteps, StepIcon } from '@/components/worktree/SetupSteps';
 import { cn } from '@/lib/utils';
 import { useThreadId } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
@@ -88,53 +87,6 @@ function readWorktreeMoveResult(output: string | undefined): WorktreeMoveResult 
     reason: match[2].trim(),
   }));
   return { ok, branch, worktreePath, steps: stepLines(text), carried, left, text };
-}
-
-type StepIconSize = 'icon-xs' | 'icon-sm';
-const STEP_SPINNER_SIZE = { 'icon-xs': 'xs', 'icon-sm': 'sm' } as const;
-
-function StepIcon({ status, size = 'icon-sm' }: { status: StepStatus; size?: StepIconSize }) {
-  if (status === 'completed') return <Check className={cn(size, 'text-status-success')} />;
-  if (status === 'running') return <Spinner size={STEP_SPINNER_SIZE[size]} tone="primary" />;
-  if (status === 'failed') return <X className={cn(size, 'text-destructive')} />;
-  return (
-    <span
-      className={cn(size, 'border-muted-foreground/40 inline-block rounded-full border')}
-      aria-hidden
-    />
-  );
-}
-
-function SetupSteps({ steps }: { steps: GitProgressStep[] }) {
-  if (steps.length === 0) return null;
-  return (
-    <ol className="mt-1 space-y-0.5" data-testid="worktree-move-steps">
-      {steps.map((step) => (
-        <li key={step.id} className="flex min-w-0 items-start gap-1.5">
-          <span className="mt-0.5 shrink-0">
-            <StepIcon status={step.status} size="icon-xs" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <span
-              className={cn(
-                'text-compact',
-                step.status === 'completed' && 'text-muted-foreground',
-                step.status === 'running' && 'text-foreground',
-                step.status === 'failed' && 'text-destructive',
-              )}
-            >
-              {step.label}
-            </span>
-            {step.error && (
-              <pre className="bg-destructive/5 text-destructive/80 text-compact mt-0.5 max-h-40 overflow-auto rounded p-1.5 font-mono wrap-break-word whitespace-pre-wrap">
-                {stripAnsi(step.error)}
-              </pre>
-            )}
-          </div>
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 /** The files whose changes moved with the thread, and the ones that stayed behind. */

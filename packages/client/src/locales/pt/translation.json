@@ -345,7 +345,11 @@
       "openUtilityModelSetting": "Configurar o modelo utilitário"
     },
     "parentThread": "Thread pai",
-    "backToParentNamed": "Criada a partir de “{{title}}”: abrir a thread pai"
+    "backToParentNamed": "Criada a partir de “{{title}}”: abrir a thread pai",
+    "worktreeSetup": {
+      "creating": "Criando o worktree…",
+      "failed": "Não foi possível criar o worktree"
+    }
   },
   "review": {
     "searchStashes": "Filtrar stashes…",

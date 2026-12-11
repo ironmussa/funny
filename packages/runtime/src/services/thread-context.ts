@@ -39,6 +39,7 @@ export type ResolveThreadCwdInput = {
  *
  * - Scratch threads (`isScratch = true`) → `<userHome>/.funny/scratch/<userId>/<threadId>/`.
  * - Worktree threads (`mode === 'worktree'`) → `thread.worktreePath`.
+ * - Local threads placed in an existing worktree (`worktreePath` set) → `thread.worktreePath`.
  * - Otherwise → `project.path`.
  */
 export function resolveThreadCwd(
@@ -63,7 +64,10 @@ export function resolveThreadCwd(
     }
     return ok(thread.worktreePath);
   }
-  return ok(project.path);
+  // A local thread started on a branch that another worktree already has
+  // checked out runs in that worktree (`resolveLocalPlacement`, which checks
+  // that the path is registered for the project).
+  return ok(thread.worktreePath || project.path);
 }
 
 /**

@@ -351,7 +351,11 @@
       "openUtilityModelSetting": "Configurar el modelo utilitario"
     },
     "parentThread": "Hilo padre",
-    "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre"
+    "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre",
+    "worktreeSetup": {
+      "creating": "Creando el worktree…",
+      "failed": "No se pudo crear el worktree"
+    }
   },
   "review": {
     "searchStashes": "Filtrar stashes…",

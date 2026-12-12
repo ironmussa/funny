@@ -43,4 +43,4 @@
 
 ## 7. Integration
 
-- [ ] 7.1 Run `bun run lint`, `bun run typecheck` and the client unit and e2e suites; then check the workbench in an isolated instance (`bun run dev:instance`) across threads, grid, kanban and factory views (launcher, toggle, reload, shortcuts) and verify no regression
+- [x] 7.1 Run `bun run lint`, `bun run typecheck` and the client unit and e2e suites; then check the workbench in an isolated instance (`bun run dev:instance`) across threads, grid, kanban and factory views (launcher, toggle, reload, shortcuts) and verify no regression

@@ -12,12 +12,49 @@ export const OFFSCREEN_COLUMN_ATTR = 'data-offscreen';
 /** The attribute that marks a grid column for {@link useGridOffscreenColumns}. */
 export const GRID_COLUMN_ATTR = 'data-grid-column';
 
+/**
+ * The attribute that marks a scroll container inside a column that must be
+ * nudged when the column comes back on screen ({@link nudgeScroller}).
+ */
+export const REVEAL_SCROLLER_ATTR = 'data-reveal-scroller';
+
+/**
+ * Moves a scroller by one pixel for one frame, then puts it back.
+ *
+ * A scroller inside a column that was `content-visibility: hidden` came back
+ * blank: Chrome did not repaint its layer, and the message rows' intersection
+ * observer did not report them near again, until the scroll offset changed.
+ * The user had to scroll vertically to see the thread. A real offset change is
+ * what fixes both, so the scroller gets one. It is not user input, so the
+ * stream does not count it as scrolling up, and the position it saves is the
+ * restored one.
+ */
+function nudgeScroller(scroller: HTMLElement) {
+  const max = scroller.scrollHeight - scroller.clientHeight;
+  if (max <= 0) return;
+  const top = scroller.scrollTop;
+  const atBottom = top >= max - 1;
+  scroller.scrollTop = top > 0 ? top - 1 : top + 1;
+  // Two frames: the moved offset must be rendered once before it is undone.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      scroller.scrollTop = atBottom ? scroller.scrollHeight : top;
+    }),
+  );
+}
+
 /** Marks a column off screen or back on screen, from one intersection entry. */
 function applyColumnVisibility(
   entry: Pick<IntersectionObserverEntry, 'isIntersecting' | 'target'>,
 ) {
-  if (entry.isIntersecting) entry.target.removeAttribute(OFFSCREEN_COLUMN_ATTR);
-  else entry.target.setAttribute(OFFSCREEN_COLUMN_ATTR, '');
+  const { target } = entry;
+  if (!entry.isIntersecting) {
+    target.setAttribute(OFFSCREEN_COLUMN_ATTR, '');
+    return;
+  }
+  if (!target.hasAttribute(OFFSCREEN_COLUMN_ATTR)) return;
+  target.removeAttribute(OFFSCREEN_COLUMN_ATTR);
+  target.querySelectorAll<HTMLElement>(`[${REVEAL_SCROLLER_ATTR}]`).forEach(nudgeScroller);
 }
 
 /**

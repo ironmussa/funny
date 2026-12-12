@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { app, ipcMain, type BrowserWindow } from 'electron';
 
 import { registerDesktopIpcHandlers } from './ipc-handlers.js';
+import { DesktopProcessManager, resolveServerBinaryPath } from './process-manager.js';
 import { ServerRecoveryController } from './recovery.js';
 import {
   loadDesktopSettings,
@@ -15,6 +16,7 @@ import {
 import { createMainWindow } from './window.js';
 
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
+const APP_DIR = resolve(CURRENT_DIR, '..');
 
 async function bootstrap(): Promise<void> {
   const instanceId = randomUUID();
@@ -23,6 +25,7 @@ async function bootstrap(): Promise<void> {
   let targetOrigin = resolveTargetOrigin(settings);
   let mainWindow: BrowserWindow | null = null;
   let recoveryController: ServerRecoveryController | null = null;
+  let processManager: DesktopProcessManager | null = null;
 
   await app.whenReady();
 
@@ -60,8 +63,18 @@ async function bootstrap(): Promise<void> {
     },
   });
 
+  let quitting = false;
+  app.on('before-quit', (event) => {
+    if (quitting || !processManager) return;
+    quitting = true;
+    event.preventDefault();
+    void processManager.stop().finally(() => {
+      disposeIpc();
+      app.quit();
+    });
+  });
+
   app.on('window-all-closed', () => {
-    disposeIpc();
     if (process.platform !== 'darwin') {
       app.quit();
     }
@@ -72,20 +85,31 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
+  const devOrigin = process.env.FUNNY_DESKTOP_DEV_URL?.trim();
+  if (devOrigin) {
+    targetOrigin = new URL(devOrigin).origin;
+    await mainWindow.loadURL(targetOrigin);
+    return;
+  }
+
+  const binaryPath = resolveServerBinaryPath({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appDir: APP_DIR,
+  });
+
+  processManager = new DesktopProcessManager({
+    binaryPath,
+    dataDir,
+    port: settings.localServerPort,
+    startLocalRunner: settings.startLocalRunner,
+  });
+
   recoveryController = new ServerRecoveryController({
     port: settings.localServerPort,
     targetOrigin,
-    startServer: async () => {
-      // Phase 2 replaces this with the bundled server + local runner launcher.
-      const devOrigin = process.env.FUNNY_DESKTOP_DEV_URL?.trim();
-      if (devOrigin) {
-        targetOrigin = new URL(devOrigin).origin;
-        return;
-      }
-      throw new Error(
-        'Bundled server binary is not configured yet. Start a dev server with FUNNY_DESKTOP_DEV_URL or configure remote mode.',
-      );
-    },
+    startServer: (hooks) => processManager!.start(hooks),
+    stopServer: () => processManager!.stop(),
     loadUrl: async (url) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         await mainWindow.loadURL(url);

@@ -14,6 +14,8 @@ export interface InstalledFontsHost {
   queryLocalFonts?: () => Promise<ReadonlyArray<{ family: string }>>;
   /** `navigator.permissions.query` for the `local-fonts` permission. */
   permissionState?: () => Promise<PermissionState>;
+  /** True in the Electron desktop app, where the main process auto-grants `local-fonts` for the client origin. */
+  autoGrantsLocalFonts?: boolean;
 }
 
 /** Distinct family names, sorted, without macOS's dot-prefixed interface faces. */
@@ -61,7 +63,9 @@ export function createInstalledFonts(host: InstalledFontsHost) {
    */
   async function canListSilently(): Promise<boolean> {
     if (host.listSystemFonts) return true;
-    if (!host.queryLocalFonts || !host.permissionState) return false;
+    if (!host.queryLocalFonts) return false;
+    if (host.autoGrantsLocalFonts) return true;
+    if (!host.permissionState) return false;
     try {
       return (await host.permissionState()) === 'granted';
     } catch {
@@ -94,6 +98,7 @@ function browserHost(): InstalledFontsHost {
     .queryLocalFonts;
   return {
     queryLocalFonts: local ? () => local.call(window) : undefined,
+    autoGrantsLocalFonts: 'funnyDesktop' in window,
     permissionState: navigator.permissions
       ? async () =>
           // SAFETY: 'local-fonts' is a valid permission name in Chromium that the DOM

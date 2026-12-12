@@ -78,10 +78,19 @@ export function StashTab({ stash, currentBranch, isAgentRunning, onRequestDrop }
     />
   );
 
+  // With no stash the search row stays, like every tab's (openspec `unified-tool-workbench`).
   if (stashEntries.length === 0) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <StashToolbar refresh={refresh} />
+        <StashSearchBar
+          query={query}
+          onQueryChange={setQuery}
+          caseSensitive={caseSensitive}
+          onCaseSensitiveChange={setCaseSensitive}
+          shown={0}
+          total={0}
+        />
         <EmptyState icon={Archive} title={noStashesTitle} />
       </div>
     );

@@ -42,10 +42,10 @@ describe('ThreadBranchBar', () => {
     expect(screen.queryByTestId('thread-branch-bar-pr')).not.toBeInTheDocument();
   });
 
-  test('inline drops its own line (it sits beside the select-all checkbox)', () => {
-    renderWithProviders(<ThreadBranchBar branch="main" projectId="project-1" pr={null} inline />);
+  test('is a line of its own above the search row (unified-tool-workbench)', () => {
+    renderWithProviders(<ThreadBranchBar branch="main" projectId="project-1" pr={null} />);
 
-    expect(screen.getByTestId('thread-branch-bar')).not.toHaveClass('border-b');
+    expect(screen.getByTestId('thread-branch-bar')).toHaveClass('border-b');
   });
 
   test('renders nothing without a branch or a PR', () => {

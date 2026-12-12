@@ -37,6 +37,10 @@ flowchart LR
 
 This is the same shape `CLAUDE.md` describes ("Client → Server → Runner", server owns persistent state, runner has no database of its own) — that part is still accurate. The transport is now isolated behind narrow ports: HTTP and Socket.IO handlers do not import gRPC dispatchers, and the runtime composes one adapter per stream class. Browser realtime remains Socket.IO because native `grpc-js` is a server/runner transport, not a browser protocol. See the [runner gRPC runbook](../operations/runner-grpc-runbook.md) for ownership and verification details.
 
+### Client layout: views and the tool workbench
+
+The client window is a global sidebar (projects, views, user) plus the active view (openspec `composed-views`). A **composed** view (threads, grid, inbox, kanban, factory) is a navigator, a main dock and, on the right, the **tool workbench** (openspec `unified-tool-workbench`): one Dockview area of ordinary tool tabs (Changes, History, Stash, Worktrees, Pull Requests, Actions, Issues, Files, Browser, Desktop, Comments, Activity, Factory lanes, Terminal) opened from a searchable `+` launcher, the Alt+key shortcuts, `?panel=` and the thread's ⋮ menu, all through one controller (`components/workbench/workbench-controller.ts`). The tools are declared once in `TOOLS` (`lib/tool-panels/registry.ts`); each view lists the tools it accepts and remembers the ones open (`stores/view-workspaces.ts`). The header's toggle (Ctrl+Alt+B) shows and hides the workbench; there is no tool rail. The terminal also keeps its bottom area. Details and the rules for adding a tool are in `CLAUDE.md` (Views, Workbench).
+
 ### Server feature module pilot: `modules/threads`
 
 Thread creation (`POST /api/threads`, `POST /api/threads/idle`) and thread forking (`POST /api/threads/:id/fork`, `POST /api/threads/:id/fork-and-rewind`) are the first server flows organized as a feature module with ports and adapters. The route handlers in `packages/server/src/routes/threads.ts` only parse or read the body and map results to HTTP. Orchestration lives in `packages/server/src/modules/threads/`:

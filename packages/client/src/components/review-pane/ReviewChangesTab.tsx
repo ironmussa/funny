@@ -49,7 +49,6 @@ export function ReviewChangesTabContent({
 }: ReviewChangesTabProps) {
   const { t } = useTranslation();
   // The select-all row (where the branch goes) only renders with changed files.
-  const hasFiles = filesPanel.summaries.length > 0;
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -66,15 +65,12 @@ export function ReviewChangesTabContent({
 
         <ChangesToolbar {...toolbar} commitSlot={<CommitDraftDialog {...commitDraft} />} />
 
-        {/* With changed files the branch sits beside the select-all checkbox; without them that row is gone. */}
-        {!hasFiles && <ThreadBranchBar {...branchBar} />}
+        {/* One place for the branch, above the search row, as every tab's skeleton (openspec `unified-tool-workbench`). */}
+        <ThreadBranchBar {...branchBar} />
 
         <TabSearchRow {...search} />
 
-        <ChangesFilesPanel
-          {...filesPanel}
-          headerExtra={<ThreadBranchBar {...branchBar} inline />}
-        />
+        <ChangesFilesPanel {...filesPanel} />
 
         <RebaseConflictBanner {...commitDraft} />
       </div>

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ActionsTab } from '@/components/ActionsTab';
 import { CommitGraphTab } from '@/components/CommitGraphTab';
 import { useDockPanelVisible } from '@/components/dockview/panel-visibility';
+import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssuesTab } from '@/components/IssuesTab';
 import { PullRequestsTab } from '@/components/PullRequestsTab';
 
@@ -182,14 +183,17 @@ export function ActionsPanel() {
   const shown = useDockPanelVisible(ctx.reviewSubTab === 'ci');
   return (
     <div className="flex h-full w-full flex-col text-xs">
-      <ActionsTab
-        projectId={ctx.remoteCheckProjectId ?? ''}
-        prNumber={ctx.gitStatus?.prNumber ?? undefined}
-        prUrl={ctx.gitStatus?.prUrl ?? undefined}
-        currentBranch={ctx.currentBranch}
-        visible={shown && ctx.reviewPaneOpen}
-        readOnly={ctx.viewerReadOnly}
-      />
+      {/* The same GitHub notice as Pull Requests and Issues (openspec `unified-tool-workbench`). */}
+      <GitHubProjectGate visible={shown && ctx.reviewPaneOpen}>
+        <ActionsTab
+          projectId={ctx.remoteCheckProjectId ?? ''}
+          prNumber={ctx.gitStatus?.prNumber ?? undefined}
+          prUrl={ctx.gitStatus?.prUrl ?? undefined}
+          currentBranch={ctx.currentBranch}
+          visible={shown && ctx.reviewPaneOpen}
+          readOnly={ctx.viewerReadOnly}
+        />
+      </GitHubProjectGate>
     </div>
   );
 }

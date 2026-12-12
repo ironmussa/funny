@@ -36,10 +36,10 @@
 
 ## 6. Shared tab skeleton and cleanup
 
-- [ ] 6.1 Drop the own headers of `CommentsPane` and `ActivityPane` (the Dockview tab is the header; their actions move into a `TabToolbar`); move `ChangesToolbar` and `WorktreeSettings` onto `TabToolbar` / `TabToolbarRefresh`, keep `ThreadBranchBar` above the search row in Changes, keep the Stash search row when empty, put `PRChecksSection` below Actions' search row; verify Storybook stories / component tests for each tab render toolbar then search row, including empty states
-- [ ] 6.2 Wrap `ActionsTab` in `GitHubProjectGate` and make `WorktreesPanel` load with `useDockPanelVisible`; verify tests: Actions shows the GitHub notice without a remote, and Worktrees requests nothing while hidden
-- [ ] 6.3 Remove the desktop fallback to the legacy `ReviewPane` in `App.tsx` (mobile keeps it); verify desktop compose-mode Activity opens as a tool tab and the `mobile-review` tests still pass
-- [ ] 6.4 Update CLAUDE.md (Views, ToolRail paragraphs) and `openwiki/` client architecture pages; verify `openspec validate unified-tool-workbench --strict` passes and no doc mentions `ToolRail` as current
+- [x] 6.1 Drop the own headers of `CommentsPane` (a `TabToolbar` keeps its count) and `ActivityPane` (the tab is its title and close); move `ChangesToolbar` and `WorktreeSettings` onto `TabToolbar` / `TabToolbarRefresh`; `ThreadBranchBar` is one line above the search row in Changes (its `inline` mode and `ChangesFilesPanel.headerExtra` are gone); the Stash search row stays when there is no stash; `PRChecksSection` sits below Actions' search row; verified by the `StashTab`, `ThreadBranchBar` and `WorktreeSettings` tests and the client suite
+- [x] 6.2 Wrap the Actions tool in `GitHubProjectGate` (`ActionsPanel`) and make `WorktreesPanel` load only once its tab is visible (`WorktreeSettings` `visible`, once per project); verified by the `WorktreeSettings` test (nothing requested while hidden) and the gate's own tests
+- [x] 6.3 Remove the desktop fallback to the legacy `ReviewPane` in `App.tsx` (done in phase 2 with the right-pane wiring; mobile keeps `ReviewPane`); verified by `grep` (no `ReviewPane` in `App.tsx`) and the `mobile-review` / `ReviewPane` tests in the client suite
+- [x] 6.4 Update CLAUDE.md (Views, and a Workbench entry in place of `ToolRail`), `openwiki/architecture/overview.md` (client layout) and `openwiki/integrations/agent-desktop.md` (the Desktop tab); verified by `openspec validate unified-tool-workbench --strict` and no doc describing the tool rail as current
 
 ## 7. Integration
 

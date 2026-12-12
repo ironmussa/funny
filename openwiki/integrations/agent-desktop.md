@@ -147,15 +147,15 @@ it writes, at native resolution. There is no window picker and no restore token 
 live screen stream (below) stays Linux-only. (The `screenshot --app` path is not used on Wayland,
 where an app cannot read another app's window and the portal helper is needed instead.)
 
-## The Desktop dock
+## The Desktop tab
 
-The Desktop panel is its own tool dock, like the browser: a dockview panel with a "Desktop"
-tab and a close button, beside the main dock (`PANEL_DESKTOP` in
-`components/dockview/layout-ids.ts`, added and removed by `DockviewLayout`), so it stays open
-next to the review or files panel instead of taking their slot. Its open state is `open` in
-`stores/desktop-panel-store.ts` (owner `desktop` in the dock catalog), not kept across
-reloads; its width is. The rail's monitor icon toggles it, the first desktop action of the
-open thread's agent opens it, and closing it stops the live stream.
+The Desktop panel is a tool of the right workbench (openspec `unified-tool-workbench`): a
+`tool:desktop` tab with a close button, which can be dragged, split beside another tool,
+floated or popped out, like every tool tab. It opens from the workbench's launcher (`+`), from
+the thread row's monitor icon and on the first desktop action of the open thread's agent, all
+through `openTool('desktop')` (`components/workbench/workbench-controller.ts`); it is open while
+its tab exists, and each composed view remembers it with its other tools. Closing it stops the
+live stream.
 
 ## Threads that used the desktop
 

@@ -194,10 +194,12 @@ describe('ThreadItem', () => {
     expect(container.querySelector('button button')).not.toBeInTheDocument();
   });
 
-  test('the menu offers Move to Done, which moves the thread to the done stage', async () => {
+  test('the hover Done button moves the thread to done and closes its grid column', async () => {
     const updateStage = spyOn(api, 'updateThreadStage').mockReturnValue(
       okAsync(makeThread({ status: 'completed', stage: 'done' })),
     );
+    const remove = vi.fn();
+    useGridThreadOpener.getState().setRemove(remove);
     try {
       renderWithProviders(
         <ThreadItem
@@ -208,12 +210,29 @@ describe('ThreadItem', () => {
           onArchive={vi.fn()}
         />,
       );
-      fireEvent.click(screen.getByTestId('thread-item-more-scratch-1'));
-      fireEvent.click(await screen.findByTestId('thread-move-to-done-scratch-1'));
+      fireEvent.click(screen.getByTestId('thread-item-done-scratch-1'));
       await waitFor(() => expect(updateStage).toHaveBeenCalledWith('scratch-1', 'done'));
+      expect(remove).toHaveBeenCalledWith('scratch-1');
     } finally {
+      useGridThreadOpener.getState().setRemove(null);
       updateStage.mockRestore();
     }
+  });
+
+  test('the menu does not offer Move to Done: the hover button does', async () => {
+    renderWithProviders(
+      <ThreadItem
+        thread={makeThread({ status: 'completed', stage: 'in_progress' })}
+        projectPath=""
+        isSelected={false}
+        onSelect={vi.fn()}
+        onArchive={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('thread-item-done-scratch-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('thread-item-more-scratch-1'));
+    expect(await screen.findByText('sidebar.archive')).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Move to Done' })).not.toBeInTheDocument();
   });
 
   test('a thread already done is not offered Move to Done', async () => {
@@ -226,9 +245,7 @@ describe('ThreadItem', () => {
         onArchive={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByTestId('thread-item-more-scratch-1'));
-    expect(await screen.findByText('sidebar.archive')).toBeInTheDocument();
-    expect(screen.queryByTestId('thread-move-to-done-scratch-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('thread-item-done-scratch-1')).not.toBeInTheDocument();
   });
 
   test('the more-actions menu is reachable by keyboard and labelled', () => {

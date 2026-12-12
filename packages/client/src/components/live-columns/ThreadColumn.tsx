@@ -338,7 +338,7 @@ export const ThreadColumn = memo(function ThreadColumn({
         data-grid-cell
         data-selected={isSelected ? 'true' : undefined}
         // The selected column (the one the right pane, the terminal and the
-        // share dialog act on) glows around its prompt (`globals.css`); the only
+        // share dialog act on) has a blue border around its prompt (`globals.css`); the only
         // column needs no mark.
         data-grid-alone={alone ? 'true' : undefined}
         onPointerDownCapture={selectThisColumn}

@@ -67,6 +67,19 @@ describe('SatteriMessageContent', () => {
     useMediaPreviewStore.getState().close();
   });
 
+  test('a file:// link opens its path in the preview popup', async () => {
+    useMediaPreviewStore.getState().close();
+    markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
+      '<p><a href="file:///home/u/shot.png">shot.png</a></p>',
+    );
+
+    render(<SatteriMessageContent content="[shot.png](file:///home/u/shot.png)" />);
+    fireEvent.click(screen.getByRole('link', { name: 'shot.png' }));
+
+    await waitFor(() => expect(useMediaPreviewStore.getState().filePath).toBe('/home/u/shot.png'));
+    useMediaPreviewStore.getState().close();
+  });
+
   test('a relative file link rendered before its project loaded resolves on click', async () => {
     useMediaPreviewStore.getState().close();
     seedProjects([]);

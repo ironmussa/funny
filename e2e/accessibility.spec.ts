@@ -105,13 +105,13 @@ test.describe('A. Accessibility', () => {
     await page.goto(`/projects/${projectId}`);
     await page.waitForLoadState('networkidle');
 
-    // Review pane toggle should have accessible label
-    const toggleReview = page.getByTestId('tool-rail-review');
+    // The workbench toggle should have an accessible label
+    const toggleReview = page.getByTestId('workbench-toggle');
     if (await toggleReview.isVisible().catch(() => false)) {
       const ariaLabel = await toggleReview.getAttribute('aria-label');
       const title = await toggleReview.getAttribute('title');
       const text = (await toggleReview.textContent())?.trim();
-      expect(ariaLabel || title || text, 'tool-rail-review needs accessible label').toBeTruthy();
+      expect(ariaLabel || title || text, 'workbench-toggle needs accessible label').toBeTruthy();
     }
   });
 

@@ -4,7 +4,7 @@ import { type NavigateFunction, useNavigate } from 'react-router-dom';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { terminalRegistry } from '@/components/terminal/xterm-utils';
-import { toggleTool } from '@/components/workbench/workbench-controller';
+import { toggleTool, toggleWorkbench } from '@/components/workbench/workbench-controller';
 import { readProject } from '@/data/projects/read';
 import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
@@ -17,6 +17,7 @@ import {
   isProjectSettingsKey,
   isShortcutsDialogKey,
   isTerminalToggleKey,
+  isWorkbenchToggleKey,
   isThreadHistoryKey,
   isThreadNavKey,
   isThreadSearchKey,
@@ -383,6 +384,16 @@ const SHORTCUTS: readonly Shortcut[] = [
     name: 'terminal-toggle',
     matches: isTerminalToggleKey,
     run: toggleTerminal,
+  },
+  {
+    // Ctrl+Alt+B shows or hides the right workbench (openspec `unified-tool-workbench`).
+    name: 'workbench-toggle',
+    matches: isWorkbenchToggleKey,
+    run: (e) => {
+      consume(e);
+      log.info('shortcut.toggle_workbench');
+      toggleWorkbench();
+    },
   },
 ];
 

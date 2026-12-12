@@ -40,6 +40,8 @@ function PanelPlaceholder({
 const STORY_WORKBENCH: WorkbenchToolsSpec = {
   tools: ['changes', 'history', 'stash', 'prs', 'activity'],
   title: (toolId: ToolId) => findTool(toolId)?.titleFallback ?? toolId,
+  newTabTitle: 'New tab',
+  renderLauncher: () => <PanelPlaceholder label="New tab" tone="right" />,
   render: (toolId: ToolId) => (
     <PanelPlaceholder label={findTool(toolId)?.titleFallback ?? toolId} tone="right" />
   ),

@@ -7,13 +7,14 @@ import { create } from 'zustand';
  * a READ-ONLY mirror the workbench controller refreshes from Dockview's
  * events, so the launcher and the shortcuts can subscribe without touching
  * Dockview. Only `components/workbench/workbench-controller.ts` writes them.
- * `shownByView` is whether each composed view shows its workbench; `enabled`
+ * `shown` is whether the right workbench is shown; `enabled`
  * whether the desktop layout is mounted.
  */
 interface WorkbenchState {
   openPanelIds: readonly string[];
   activePanelId: string | null;
-  shownByView: Readonly<Record<string, boolean>>;
+  /** The right workbench is shown (hidden keeps its tabs). */
+  shown: boolean;
   /** The desktop layout is mounted and owns the workbench tools (the mobile layout does not). */
   enabled: boolean;
 }
@@ -21,6 +22,6 @@ interface WorkbenchState {
 export const useWorkbenchStore = create<WorkbenchState>(() => ({
   openPanelIds: [],
   activePanelId: null,
-  shownByView: {},
+  shown: false,
   enabled: false,
 }));

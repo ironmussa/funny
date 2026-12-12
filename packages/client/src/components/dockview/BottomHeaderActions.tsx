@@ -1,6 +1,9 @@
 import type { DockviewGroupPanel, IDockviewHeaderActionsProps } from 'dockview-react';
 import { type ReactNode, createContext, useContext, useLayoutEffect } from 'react';
 
+import { isRightWorkbenchPanelId } from '@/components/workbench/workbench-controller';
+import { WorkbenchHeaderActions } from '@/components/workbench/WorkbenchHeaderActions';
+
 import { DockPopoutButton } from './DockPopoutButton';
 
 type HeaderActionsRef = { current: ReactNode };
@@ -70,7 +73,17 @@ export function LeftHeaderActions({ group }: IDockviewHeaderActionsProps) {
 export function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   const { group } = props;
   const actions = useBottomHeaderActions();
-  if (!isBottomGroup(group)) return <DockPopoutButton {...props} />;
+  if (!isBottomGroup(group)) {
+    // A group of the right workbench also offers a New tab and hiding the workbench.
+    return group.panels.some((p) => isRightWorkbenchPanelId(p.id)) ? (
+      <div className="flex items-center">
+        <WorkbenchHeaderActions />
+        <DockPopoutButton {...props} />
+      </div>
+    ) : (
+      <DockPopoutButton {...props} />
+    );
+  }
   return <>{actions.right.current ?? null}</>;
 }
 

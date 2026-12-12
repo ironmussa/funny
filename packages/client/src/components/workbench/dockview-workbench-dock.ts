@@ -7,19 +7,22 @@ import {
 import { PANEL_CENTER, isBottomPanelId } from '@/components/dockview/layout-ids';
 import type { ToolId } from '@/lib/tool-panels/registry';
 
-import { type WorkbenchDock, toolOfPanelId } from './workbench-controller';
+import { type WorkbenchDock, isRightWorkbenchPanelId, toolOfPanelId } from './workbench-controller';
 
 /** The Dockview component every tool tab renders (a host the layout portals the tool into). */
 export const TOOL_PANEL_COMPONENT = 'tool';
 
 interface ToolPanelParams {
   hostId: string;
-  toolId: ToolId;
+  /** Absent for a New tab (the launcher). */
+  toolId?: ToolId;
   instanceId?: string;
 }
 
 interface DockviewWorkbenchDockOptions {
   title: (toolId: ToolId) => string;
+  /** The title of a New tab (the launcher). */
+  newTabTitle: () => string;
   /** The right area's width when it opens with no tool in it. */
   rightWidth: () => number;
 }
@@ -27,11 +30,19 @@ interface DockviewWorkbenchDockOptions {
 const isBottomTool = (panelId: string) =>
   isBottomPanelId(panelId) || toolOfPanelId(panelId)?.toolId === 'terminal';
 
-/** A tool tab already in the area, to add the next one beside it. */
+/** A tab already in the area, to add the next one beside it. */
 function anchorIn(api: DockviewApi, area: 'right' | 'bottom'): string | undefined {
   return api.panels.find((p) =>
-    area === 'bottom' ? isBottomTool(p.id) : !!toolOfPanelId(p.id) && !isBottomTool(p.id),
+    area === 'bottom' ? isBottomTool(p.id) : isRightWorkbenchPanelId(p.id),
   )?.id;
+}
+
+/** The grid groups holding a right workbench tab (floating and popped-out ones stay as they are). */
+function rightGroups(api: DockviewApi) {
+  return api.groups.filter(
+    (group) =>
+      group.api.location.type === 'grid' && group.panels.some((p) => isRightWorkbenchPanelId(p.id)),
+  );
 }
 
 /** Where a new tool tab goes, and whether it is the first of its area (it sets the width). */
@@ -65,7 +76,7 @@ function positionFor(
  */
 export function createDockviewWorkbenchDock(
   api: DockviewApi,
-  { title, rightWidth }: DockviewWorkbenchDockOptions,
+  { title, newTabTitle, rightWidth }: DockviewWorkbenchDockOptions,
 ): WorkbenchDock {
   return {
     panels: () => {
@@ -87,6 +98,22 @@ export function createDockviewWorkbenchDock(
         initialWidth: first && area === 'right' ? rightWidth() : undefined,
       });
       if (replace) api.getPanel(replace)?.api.close();
+    },
+    addLauncher: (id) => {
+      const { position, first } = positionFor(api, id, 'right', undefined);
+      api.addPanel({
+        id,
+        component: TOOL_PANEL_COMPONENT,
+        params: { hostId: id },
+        title: newTabTitle(),
+        position,
+        initialWidth: first ? rightWidth() : undefined,
+      });
+    },
+    setShown: (shown) => {
+      for (const group of rightGroups(api)) {
+        if (group.api.isVisible !== shown) group.api.setVisible(shown);
+      }
     },
     focus: (id) => api.getPanel(id)?.api.setActive(),
     close: (id) => {

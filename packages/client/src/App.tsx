@@ -30,12 +30,17 @@ import { RunnerOnboardingBanner } from '@/components/RunnerOnboardingBanner';
 import { useTerminalDockview } from '@/components/terminal/TerminalDockview';
 import { CloseBesideBoardButton } from '@/components/thread/header/CloseBesideBoardButton';
 import { ProjectHeader } from '@/components/thread/ProjectHeader';
-import { ToolRail } from '@/components/tool-rail/ToolRail';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { renderToolContent } from '@/components/workbench/tool-components';
-import { closeTool, toolOfPanelId } from '@/components/workbench/workbench-controller';
+import { ToolLauncher } from '@/components/workbench/ToolLauncher';
+import {
+  closeTool,
+  suspendWorkbench,
+  toolOfPanelId,
+} from '@/components/workbench/workbench-controller';
+import { WorkbenchToggle } from '@/components/workbench/WorkbenchToggle';
 import { loadTemplates } from '@/data/templates/loaders';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useActiveView } from '@/hooks/use-active-view';
@@ -53,7 +58,7 @@ import { useTauriAnnotatorEvents } from '@/hooks/use-tauri-annotator-events';
 import { useThreadHistoryTracker } from '@/hooks/use-thread-history-tracker';
 import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
-import { effectiveThreadId, isRightPaneVisible } from '@/lib/grid-right-pane';
+import { effectiveThreadId } from '@/lib/grid-right-pane';
 import { canDoGitOps } from '@/lib/thread-variant';
 import { type DockId, TOOLS, type ToolId, findTool } from '@/lib/tool-panels/registry';
 import { cn } from '@/lib/utils';
@@ -290,7 +295,14 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
     <div className="group/thread-panel flex h-full w-full flex-col">
       {showHeader && (
         <ErrorBoundary area="project-header">
-          <ProjectHeader trailing={<CloseBesideBoardButton />} />
+          <ProjectHeader
+            trailing={
+              <>
+                <WorkbenchToggle />
+                <CloseBesideBoardButton />
+              </>
+            }
+          />
         </ErrorBoundary>
       )}
       <div className="min-h-0 flex-1">{children}</div>
@@ -350,10 +362,18 @@ function WorkbenchToolPanel({
   );
 }
 
-/** A view entered closes the workbench tools it does not accept. */
+/**
+ * A composed view closes the workbench tools it does not accept; a single view
+ * hides the workbench and leaving it brings the tabs back.
+ */
 function useCloseUnacceptedTools(view: ViewDef) {
   const openPanelIds = useWorkbenchStore((s) => s.openPanelIds);
+  const single = view.kind === 'single';
   useEffect(() => {
+    suspendWorkbench(single);
+  }, [single]);
+  useEffect(() => {
+    if (view.kind === 'single') return;
     for (const panelId of openPanelIds) {
       const tool = toolOfPanelId(panelId);
       if (tool && WORKBENCH_TOOLS.includes(tool.toolId) && !viewAcceptsTool(view, tool.toolId)) {
@@ -549,14 +569,8 @@ export function App() {
   // composed view keeps its own docks across visits.
   useViewWorkspaces();
   const viewDef = activeView.def;
-  const hidesTools = viewDef.kind === 'single';
   const { hidesTerminal, hidesBrowser, hidesDesktop, hidesFiles, hidesLanes } =
     hiddenDocks(viewDef);
-  // The rail holds only tool docks; a single view has none (the global sidebar holds the views).
-  const showsToolRail = !hidesTools;
-  // The rail's tool docks stay whatever is selected: what is selected changes
-  // what a dock shows, never which docks are there.
-  const toolRailVisible = isRightPaneVisible(true, hidesTools);
   // Whether the git tools have a thread with git or a project to show.
   const reviewHasContext = activeThreadCanShowGit || hasSelectedProject;
   useCloseUnacceptedTools(viewDef);
@@ -567,6 +581,8 @@ export function App() {
       const tool = findTool(toolId);
       return tool ? t(tool.titleKey, tool.titleFallback) : toolId;
     },
+    newTabTitle: t('workbench.newTab', 'New tab'),
+    renderLauncher: (panelId) => <ToolLauncher panelId={panelId} />,
     render: (toolId, instanceId) => (
       <WorkbenchToolPanel
         toolId={toolId}
@@ -628,14 +644,6 @@ export function App() {
               />
             )}
           </div>
-          {/* The rail holds the view switches (threads, kanban, factory, grid),
-            so it stays whenever the tools are not hidden: with nothing to act
-            on (no thread, no project) its tools are disabled, not gone. */}
-          {showsToolRail && (
-            <ErrorBoundary area="tool-rail">
-              <ToolRail viewsOnly={!toolRailVisible} />
-            </ErrorBoundary>
-          )}
         </div>
 
         {/* Global overlays — kept inside ThreadProvider so dialogs that read

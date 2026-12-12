@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { WorkbenchToggle } from '@/components/workbench/WorkbenchToggle';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -46,7 +47,7 @@ export function ViewToolbars({
   );
 }
 
-/** A board view's header bar: `ViewToolbars` with the thread list header's padding. */
+/** A board view's header bar: `ViewToolbars` with the thread list header's padding, ending with the workbench toggle. */
 export function ViewHeaderBar({
   testId,
   create,
@@ -60,7 +61,16 @@ export function ViewHeaderBar({
 }) {
   return (
     <div className={cn('border-border shrink-0 border-b p-2', className)} data-testid={testId}>
-      <ViewToolbars testIdPrefix={testId} create={create} view={view} />
+      <ViewToolbars
+        testIdPrefix={testId}
+        create={create}
+        view={
+          <>
+            {view}
+            <WorkbenchToggle testId={`${testId}-workbench-toggle`} />
+          </>
+        }
+      />
     </div>
   );
 }

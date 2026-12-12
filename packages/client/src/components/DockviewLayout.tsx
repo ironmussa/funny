@@ -11,6 +11,7 @@ import {
 import {
   attachWorkbenchDock,
   enableWorkbench,
+  isLauncherPanelId,
   toolOfPanelId,
 } from '@/components/workbench/workbench-controller';
 import type { ToolId } from '@/lib/tool-panels/registry';
@@ -53,6 +54,9 @@ export type WorkbenchToolsSpec = {
   /** What a tool tab shows; called on every render, so it may read the latest state. */
   render: (toolId: ToolId, instanceId: string | undefined) => ReactNode;
   title: (toolId: ToolId) => string;
+  /** A New tab: the launcher. */
+  renderLauncher: (panelId: string) => ReactNode;
+  newTabTitle: string;
 };
 
 type DockviewLayoutProps = {
@@ -228,6 +232,7 @@ export function DockviewLayout({
       detachWorkbenchRef.current = attachWorkbenchDock(
         createDockviewWorkbenchDock(event.api, {
           title: (toolId) => workbenchRef.current?.title(toolId) ?? toolId,
+          newTabTitle: () => workbenchRef.current?.newTabTitle ?? 'New tab',
           rightWidth: () => readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidth,
         }),
       );
@@ -281,18 +286,21 @@ export function DockviewLayout({
         openToolPanelIds.map((panelId) => {
           const tool = toolOfPanelId(panelId);
           const host = hosts[panelId];
-          if (!tool || !host) return null;
+          const launcher = isLauncherPanelId(panelId);
+          if ((!tool && !launcher) || !host) return null;
           const shown = visible[panelId] ?? true;
           return createPortal(
             <div
               className="h-full w-full"
               hidden={!shown}
               aria-hidden={!shown}
-              data-testid={`workbench-tool-${tool.toolId}`}
+              data-testid={tool ? `workbench-tool-${tool.toolId}` : 'workbench-launcher'}
             >
               <PortalContainerScope host={host}>
                 <DockPanelVisibleContext.Provider value={shown}>
-                  {workbench.render(tool.toolId, tool.instanceId)}
+                  {tool
+                    ? workbench.render(tool.toolId, tool.instanceId)
+                    : workbench.renderLauncher(panelId)}
                 </DockPanelVisibleContext.Provider>
               </PortalContainerScope>
             </div>,

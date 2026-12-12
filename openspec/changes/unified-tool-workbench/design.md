@@ -77,13 +77,15 @@ _Alternative:_ store-first (store lists open tabs, a reconciler adds/removes Doc
 
 ### 3. The launcher is a panel, not a popover
 
-`+` is rendered with Dockview's `rightHeaderActionsComponent` on groups in the right area. It adds a `tool:launcher:<n>` panel (component `ToolLauncher`, shadcn `Command` for search and keyboard). Choosing a tool calls `openTool(toolId, { replace: launcherPanelId })`: for a new tab the controller adds the tool panel at the launcher's position and removes the launcher; for an open singleton it focuses it and removes the launcher. A right area with no panels renders `ToolLauncher` as its watermark (`watermarkComponent`), so an empty workbench is the launcher.
+`+` is rendered with Dockview's `rightHeaderActionsComponent` on groups in the right area. It adds a `tool:launcher:<n>` panel (component `ToolLauncher`, shadcn `Command` for search and keyboard). Choosing a tool calls `openTool(toolId, { replace: launcherPanelId })`: for a new tab the controller adds the tool panel at the launcher's position and removes the launcher; for an open singleton it focuses it and removes the launcher. Dockview's watermark only shows when the whole layout is empty (the center is always there), so the controller itself puts a New tab in an empty workbench (see decision 4).
 
 _Alternative:_ a popover/command palette. Rejected: the user asked for the Antigravity model, and a panel can be split and placed like any tab.
 
 ### 4. Workbench toggle replaces the rail
 
-`components/tool-rail/*` is deleted. A `WorkbenchToggle` button sits in the top-right corner of the composed-view layout (shadcn `Button` + `WithTooltip`, `data-testid="workbench-toggle"`), bound to `Ctrl+Alt+B` / `Cmd+Alt+B` (Ctrl+B stays the global sidebar). Hiding uses Dockview's group visibility (`setVisible(false)` on the right-area groups) rather than removing panels, so tabs and their React state survive.
+`components/tool-rail/*` is deleted. The toggle (`WorkbenchToggle`, `data-testid="workbench-toggle"`) sits **in the headers** (decided with the user): at the right of the thread's header (beside ⋮) and at the end of the board views' shared header (`ViewHeaderBar`: kanban, factory). With the workbench shown, its own tab bar also has `+` (New tab) and a hide button (`WorkbenchHeaderActions`). Bound to `Ctrl+Alt+B` / `Cmd+Option+B` (Ctrl+B stays the global sidebar). Hiding sets the right area's grid groups invisible rather than removing panels, so tabs and their React state survive. A single view suspends the workbench (hidden without changing `shown`) and leaving it brings the tabs back. Closing the last tool tab leaves a New tab; closing the last New tab hides the workbench.
+
+_Alternatives:_ a floating corner button (it covers header actions) and a one-button strip (it keeps a rail-like column), both rejected.
 
 ### 5. Persistence through the view workspace
 

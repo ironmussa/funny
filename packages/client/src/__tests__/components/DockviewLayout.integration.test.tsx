@@ -37,6 +37,8 @@ function workbenchOf(labels: Partial<Record<ToolId, string>>): WorkbenchToolsSpe
     // SAFETY: the keys of `labels` are ToolIds.
     tools: Object.keys(labels) as ToolId[],
     title: (toolId) => findTool(toolId)?.titleFallback ?? toolId,
+    newTabTitle: 'New tab',
+    renderLauncher: (panelId) => <div>Launcher {panelId}</div>,
     render: (toolId) =>
       toolId === 'changes' ? (
         <div>

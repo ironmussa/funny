@@ -16,11 +16,11 @@
 
 ## 3. Launcher and workbench toggle
 
-- [ ] 3.1 Build `ToolLauncher` (shadcn `Command`: grouped tools available in context and accepted by the view, search by title and keywords, keyboard navigation, `data-testid`s; Tests opens the center test runner instead of a tab) and verify component tests cover filtering, scratch-thread filtering, unaccepted tools hidden and Enter to choose
-- [ ] 3.2 Add the `+` header action on right-area groups that opens a `tool:launcher:<n>` panel, and replace-on-choose / focus-singleton-and-close in the controller; verify an e2e test: `+`, type "act", Enter → Actions tab, and choosing an open singleton focuses it and closes the New tab
-- [ ] 3.3 Render the launcher as the right area's watermark when empty; verify closing the last tab shows the launcher
-- [ ] 3.4 Add `WorkbenchToggle` in the top-right corner of composed views and `Ctrl+Alt+B` / `Cmd+Alt+B`, hiding by group visibility; verify an e2e test hides and shows with tabs and active tab intact, and the toggle is absent in single views
-- [ ] 3.5 Delete `components/tool-rail/*`, its i18n keys and `tool-rail-*` test ids; update e2e tests that used them; verify `bun run lint` and the e2e suite pass
+- [x] 3.1 Build `ToolLauncher` (shadcn `Command`: grouped tools available in context and accepted by the view, search by title or keyword prefix, keyboard navigation, `data-testid`s; Tests opens the center test runner, Terminal a new bottom terminal until 5.2) and verify `ToolLauncher.test.tsx` and `tool-launcher-groups.test.ts` (filtering, scratch thread, unaccepted tools hidden, Enter, Escape)
+- [x] 3.2 Add the `+` header action on right-area groups that opens a `tool:launcher:<n>` panel, and replace-on-choose / focus-singleton-and-close in the controller; verified by the controller and launcher tests and in an isolated instance (`+`, type "act", Enter → Actions tab)
+- [x] 3.3 An empty workbench shows the launcher: showing it with no tab opens a New tab, and closing the last tool tab leaves one (the controller does it: Dockview's watermark only shows when the whole layout is empty); verified by the controller tests
+- [x] 3.4 Add `WorkbenchToggle` in the thread's header and the board views' header (decided with the user) and `Ctrl+Alt+B` / `Cmd+Option+B`, hiding by group visibility; a single view suspends the workbench; verified by the controller tests and in an isolated instance (hide, show, Ctrl+Alt+B, settings and back)
+- [x] 3.5 Delete `components/tool-rail/*`, `ToolRail.test.tsx`, `isRightPaneVisible` and the rail's CSS; move the e2e specs from `tool-rail-review` to Alt+G / `workbench-toggle`; verified by `bun run lint` on the client and the full client suite (the Playwright run is part of 7.1)
 
 ## 4. Side docks and persistence
 

@@ -44,8 +44,12 @@ export interface WorkbenchDock {
     area: 'right' | 'bottom';
     replace?: string;
   }) => void;
+  /** Add a New tab (the launcher) in the right area, or in place of `replace`. */
+  addLauncher: (id: string) => void;
   focus: (id: string) => void;
   close: (id: string) => void;
+  /** Show or hide the right area's groups; hidden tabs keep their place and state. */
+  setShown: (shown: boolean) => void;
   /** Called after any add, removal or activation, by the user or by the controller. */
   onDidChange: (listener: () => void) => () => void;
 }
@@ -78,6 +82,14 @@ export function toolOfPanelId(
   return rest.length > 0 ? { toolId: tool.id, instanceId: rest.join(':') } : { toolId: tool.id };
 }
 
+/** Whether a panel is a New tab (the launcher). */
+export const isLauncherPanelId = (panelId: string) => panelId.startsWith(LAUNCHER_PREFIX);
+
+/** Whether a panel belongs to the right workbench: a tool tab but a terminal, or a New tab. */
+export const isRightWorkbenchPanelId = (panelId: string) =>
+  isLauncherPanelId(panelId) ||
+  (!!toolOfPanelId(panelId) && toolOfPanelId(panelId)?.toolId !== 'terminal');
+
 /** Whether a panel is a git or GitHub tool's tab (a former review sub-tab). */
 export const isGitToolPanelId = (panelId: string) =>
   !!findTool(toolOfPanelId(panelId)?.toolId)?.legacyReviewTab;
@@ -90,13 +102,37 @@ let dock: WorkbenchDock | null = null;
 let detachDock: (() => void) | null = null;
 let queue: Intent[] = [];
 let nextInstance = 0;
+let nextLauncher = 0;
+/** The right panels at the last change, to tell the user closing the last tool. */
+let lastRightPanels: readonly string[] = [];
 let newInstanceId = () => `${Date.now().toString(36)}${(nextInstance++).toString(36)}`;
+
+/**
+ * What an empty right area becomes: closing its last TOOL tab leaves a New
+ * tab (the launcher) in its place; closing the last New tab hides the area.
+ */
+function settleEmptyArea(right: readonly string[]): void {
+  const before = lastRightPanels;
+  lastRightPanels = right;
+  if (!dock || right.length > 0 || before.length === 0) return;
+  const closedTool = before.some((id) => !isLauncherPanelId(id));
+  if (closedTool && useWorkbenchStore.getState().shown) {
+    addLauncherTab();
+    return;
+  }
+  useWorkbenchStore.setState({ shown: false });
+}
 
 function mirror(): void {
   if (!dock) return;
   const panels = dock.panels().filter((p) => p.id.startsWith(PANEL_PREFIX));
   const activePanelId = panels.find((p) => p.active)?.id ?? null;
-  useWorkbenchStore.setState({ openPanelIds: panels.map((p) => p.id), activePanelId });
+  const openPanelIds = panels.map((p) => p.id);
+  const right = openPanelIds.filter(isRightWorkbenchPanelId);
+  useWorkbenchStore.setState({ openPanelIds, activePanelId });
+  // The area shows once it has a tab again (opened by any entry point or restored).
+  if (right.length > 0 && lastRightPanels.length === 0) useWorkbenchStore.setState({ shown: true });
+  settleEmptyArea(right);
   // The git tool looked at last is the review's sub-tab (what the review state loads first).
   const activeTool = activePanelId ? findTool(toolOfPanelId(activePanelId)?.toolId) : undefined;
   const tab = activeTool?.legacyReviewTab;
@@ -149,8 +185,23 @@ export function attachWorkbenchDock(next: WorkbenchDock): () => void {
   return () => detachDock?.();
 }
 
+/** Show the right area before opening a tool in it. */
+function revealRightArea(): void {
+  if (!dock || useWorkbenchStore.getState().shown) return;
+  dock.setShown(true);
+  useWorkbenchStore.setState({ shown: true });
+}
+
+function addLauncherTab(): void {
+  if (!dock) return;
+  revealRightArea();
+  const id = `${LAUNCHER_PREFIX}${++nextLauncher}`;
+  dock.addLauncher(id);
+}
+
 function openInDock(tool: ToolDef, opts: OpenToolOptions): void {
   if (!dock) return;
+  if (tool.defaultArea !== 'bottom') revealRightArea();
   const area = tool.defaultArea === 'bottom' ? 'bottom' : 'right';
   const instanceId = tool.instances === 'multi' ? (opts.instanceId ?? newInstanceId()) : undefined;
   const id = toolPanelId(tool.id, instanceId);
@@ -262,6 +313,56 @@ export function toggleTool(toolId: ToolId, opts: OpenToolOptions = {}): void {
   openTool(toolId, opts);
 }
 
+/** Close a workbench panel by its id (a New tab, or one instance of a tool). */
+export function closeWorkbenchPanel(panelId: string): void {
+  runOrQueue(() => {
+    if (dock?.panels().some((p) => p.id === panelId)) dock.close(panelId);
+  });
+}
+
+/**
+ * A single view (settings, analytics…) shows no tools: it hides the workbench
+ * while it is open, without changing whether the workbench is shown, so
+ * leaving it brings the tabs back as they were.
+ */
+export function suspendWorkbench(suspended: boolean): void {
+  runOrQueue(() => {
+    if (!dock) return;
+    if (suspended) dock.setShown(false);
+    else if (useWorkbenchStore.getState().shown) dock.setShown(true);
+  });
+}
+
+/** Open a New tab (the launcher) in the right area; `+` and an empty workbench call it. */
+export function openLauncher(): void {
+  runOrQueue(addLauncherTab);
+}
+
+/**
+ * Show or hide the right workbench (the header's toggle and Ctrl+Alt+B):
+ * hiding keeps its tabs, showing brings them back, and showing an empty
+ * workbench opens the launcher.
+ */
+export function setWorkbenchShown(shown: boolean): void {
+  runOrQueue(() => {
+    if (!dock) return;
+    if (!shown) {
+      dock.setShown(false);
+      useWorkbenchStore.setState({ shown: false });
+      return;
+    }
+    if (useWorkbenchStore.getState().openPanelIds.some(isRightWorkbenchPanelId)) {
+      revealRightArea();
+    } else {
+      addLauncherTab();
+    }
+  });
+}
+
+export function toggleWorkbench(): void {
+  setWorkbenchShown(!useWorkbenchStore.getState().shown);
+}
+
 /** Test-only: reset the controller between tests. */
 export function resetWorkbenchControllerForTests(opts: { instanceIds?: () => string } = {}): void {
   detachDock?.();
@@ -269,7 +370,14 @@ export function resetWorkbenchControllerForTests(opts: { instanceIds?: () => str
   dock = null;
   queue = [];
   nextInstance = 0;
+  nextLauncher = 0;
+  lastRightPanels = [];
   newInstanceId =
     opts.instanceIds ?? (() => `${Date.now().toString(36)}${(nextInstance++).toString(36)}`);
-  useWorkbenchStore.setState({ openPanelIds: [], activePanelId: null, enabled: false });
+  useWorkbenchStore.setState({
+    openPanelIds: [],
+    activePanelId: null,
+    enabled: false,
+    shown: false,
+  });
 }

@@ -11,8 +11,10 @@ test.describe('Scratch threads', () => {
     await expect(composeRoot).toBeVisible();
     await expect(page.getByTestId('new-thread-scratch-prompt')).toBeVisible();
 
-    // No review pane for scratch threads: its rail icon stays, disabled.
-    await expect(page.getByTestId('tool-rail-review')).toBeDisabled();
+    // No git tools for scratch threads: the launcher does not offer them.
+    await page.keyboard.press('Control+Alt+b');
+    await expect(page.getByTestId('tool-launcher')).toBeVisible();
+    await expect(page.getByTestId('tool-launcher-item-changes')).toHaveCount(0);
 
     // Branch picker / project context should NOT be rendered.
     await expect(page.getByTestId('new-thread-branch-picker')).toHaveCount(0);

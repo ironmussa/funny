@@ -247,7 +247,7 @@ export const TOOL_DOCKS: readonly ToolDockDef[] = [
     icon: FlaskConical,
     titleKey: 'tests.title',
     titleFallback: 'Tests',
-    // It replaces the main dock; its rail icon opens and leaves it (`ToolRail`).
+    // It replaces the main dock; the workbench's launcher opens it.
     inRail: true,
     isAvailable: projectTools,
   },

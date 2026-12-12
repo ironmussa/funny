@@ -16,11 +16,14 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { colorFromName } from '@/components/ui/project-chip';
 import { upsertProjects } from '@/data/projects/loaders';
 import { useProjectPick } from '@/hooks/use-project-pick';
+import { useProjectScope } from '@/hooks/use-project-scope';
 import { useProjectSearch } from '@/hooks/use-project-search';
+import { useStableCallback } from '@/hooks/use-stable-callback';
 import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 
 const log = createClientLogger('command-palette');
 
@@ -113,7 +116,7 @@ function CommandPaletteContent({ open, onOpenChange }: CommandPaletteProps) {
 
   usePaletteOpenTiming(open, projects.length);
 
-  const palettePick = usePalettePick(projects, onOpenChange);
+  const palettePick = usePalettePick(open, projects, onOpenChange);
   const { shown, showProjects, selection } = usePaletteChoices(t, searchLower, displayProjects);
   const pickedCount = palettePick.pick.projectIds.length + (palettePick.pick.scratchPicked ? 1 : 0);
 
@@ -244,23 +247,80 @@ function projectChoicesShown(t: (key: string, fallback: string) => string, searc
 
 type ShownChoices = ReturnType<typeof projectChoicesShown>;
 
+/** The palette's pick while it is open: the projects and whether the quick chats are in it. */
+interface DraftPick {
+  projectIds: readonly string[];
+  scratchPicked: boolean;
+}
+
+/** The pick with `id` added, or removed when it was in it. */
+const toggled = (projectIds: readonly string[], id: string): string[] =>
+  projectIds.includes(id) ? projectIds.filter((other) => other !== id) : [...projectIds, id];
+
+const samePick = (a: DraftPick, b: DraftPick) =>
+  a.scratchPicked === b.scratchPicked &&
+  a.projectIds.length === b.projectIds.length &&
+  a.projectIds.every((id, i) => b.projectIds[i] === id);
+
 /**
  * Ctrl+K is the project filter: the same pick (useProjectPick) as the filter
  * button in each view's header, over the same project scope. A choice adds or
  * removes one project and keeps the palette open, so several are picked in
  * one go; "All projects" clears the pick and closes it.
+ *
+ * The choices make a draft, applied once when the palette closes (Escape, a
+ * click outside, Ctrl+K, "All projects", Clear). Applying each choice at once
+ * mounted and unmounted the views' columns behind the palette, and a prompt
+ * that mounted took the caret: the next Enter, meant for the palette, sent it.
  */
-function usePalettePick(projects: ProjectEntry[], onOpenChange: (open: boolean) => void) {
-  const pick = useProjectPick();
+function usePalettePick(
+  open: boolean,
+  projects: ProjectEntry[],
+  onOpenChange: (open: boolean) => void,
+) {
+  const live = useProjectPick();
+  const { setProjectIds } = useProjectScope();
+  const [draft, setDraftState] = useState<DraftPick | null>(null);
+  // The same draft, readable at once: "All projects" changes it and closes
+  // the palette in one event, before a render.
+  const draftRef = useRef<DraftPick | null>(null);
+  const setDraft = (next: DraftPick | null) => {
+    draftRef.current = next;
+    setDraftState(next);
+  };
+  const pick: DraftPick = draft ?? {
+    projectIds: live.projectIds,
+    scratchPicked: live.scratchPicked,
+  };
+
+  // Commit when the palette closes or unmounts (OverlayDialogs unmounts it
+  // on close); the next open starts from the applied pick.
+  const commit = useStableCallback(() => {
+    const draft = draftRef.current;
+    draftRef.current = null;
+    setDraftState(null);
+    if (!draft || samePick(draft, live)) return;
+    log.info('palette.pick_applied', {
+      projects: draft.projectIds.length,
+      scratch: draft.scratchPicked,
+    });
+    useSidebarProjectStore.getState().setScratchPicked(draft.scratchPicked);
+    setProjectIds(draft.projectIds, { push: true });
+  });
+  useEffect(() => {
+    if (!open) return;
+    return commit;
+  }, [open, commit]);
+
   return {
     pick,
     selectProject: (projectId: string) => {
       rememberSelectedProject(projects, projectId);
-      pick.pickProject(projectId, true);
+      setDraft({ ...pick, projectIds: toggled(pick.projectIds, projectId) });
     },
-    selectScratch: () => pick.pickScratch(true),
+    selectScratch: () => setDraft({ ...pick, scratchPicked: !pick.scratchPicked }),
     selectAll: () => {
-      pick.pickAll();
+      setDraft({ projectIds: [], scratchPicked: false });
       onOpenChange(false);
     },
   };

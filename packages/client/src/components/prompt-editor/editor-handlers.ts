@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/react';
 
 import { readFileMentionDragData } from '@/lib/file-mention-dnd';
 
+import { coveringDialog, returnFocusToDialog } from './autofocus';
 import type { SuggestionMenuType } from './types';
 
 type RefOf<T> = React.RefObject<T>;
@@ -35,6 +36,9 @@ function historyDirectionFor(
 
 /** Editor-level keys: Shift+Tab cycles the mode, history at the edges, Enter submits. */
 export function handlePromptKeyDown(refs: KeyDownRefs, _view: EditorView, event: KeyboardEvent) {
+  // A key pressed while an open dialog covers the prompt is meant for the
+  // dialog (Enter picks in the project filter): never send from here.
+  if (forwardKeyToCoveringDialog(_view, event)) return true;
   // Shift+Tab: cycle permission mode
   if (event.key === 'Tab' && event.shiftKey) {
     event.preventDefault();
@@ -54,6 +58,45 @@ export function handlePromptKeyDown(refs: KeyDownRefs, _view: EditorView, event:
     return true;
   }
   return false;
+}
+
+/**
+ * When an open dialog covers the editor (the editor holds the caret anyway),
+ * gives the caret back to the dialog and replays the key there, so it does
+ * what the user meant in the dialog. Returns whether it did.
+ */
+function forwardKeyToCoveringDialog(view: EditorView, event: KeyboardEvent): boolean {
+  const dialog = coveringDialog(view.dom);
+  if (!dialog) return false;
+  event.preventDefault();
+  returnFocusToDialog(dialog);
+  const target = document.activeElement;
+  if (target && dialog.contains(target)) {
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: event.key,
+        code: event.code,
+        shiftKey: event.shiftKey,
+        ctrlKey: event.ctrlKey,
+        altKey: event.altKey,
+        metaKey: event.metaKey,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }
+  return true;
+}
+
+/**
+ * The editor took the caret while an open dialog covers it: give it back
+ * at once. Returns whether it did.
+ */
+export function handlePromptFocus(view: EditorView): boolean {
+  const dialog = coveringDialog(view.dom);
+  if (!dialog) return false;
+  returnFocusToDialog(dialog);
+  return true;
 }
 
 /** Hands a pasted image to the owner; any other paste is left to the editor. */

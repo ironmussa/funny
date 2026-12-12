@@ -11,8 +11,52 @@ export function canAutofocusEditor(
   editorDom: Element,
   active: Element | null = typeof document === 'undefined' ? null : document.activeElement,
 ): boolean {
+  if (isBehindOpenDialog(editorDom)) return false;
   if (!active || editorDom.contains(active)) return true;
   return !isTextEntry(active);
+}
+
+/**
+ * Whether an open dialog the editor is not part of covers it (the project
+ * filter, a search dialog). Picking in such a dialog can change the open
+ * thread, and a prompt that took the caret then would receive the user's next
+ * Enter, meant for the dialog, and send. No focus request may take it then,
+ * not even an explicit one on thread change.
+ */
+export function isBehindOpenDialog(
+  editorDom: Element,
+  doc: Document | null = typeof document === 'undefined' ? null : document,
+): boolean {
+  return coveringDialog(editorDom, doc) !== null;
+}
+
+/** The open dialog that covers the editor, if any (see `isBehindOpenDialog`). */
+export function coveringDialog(
+  editorDom: Element,
+  doc: Document | null = typeof document === 'undefined' ? null : document,
+): HTMLElement | null {
+  if (!doc) return null;
+  const dialogs = doc.querySelectorAll<HTMLElement>(
+    '[role="dialog"][data-state="open"], [aria-modal="true"]',
+  );
+  for (const dialog of dialogs) {
+    // Popovers and menus are role="dialog" too, but do not cover the prompt
+    // (a model picker hands the caret back to it after a choice).
+    if (dialog.closest('[data-radix-popper-content-wrapper]')) continue;
+    if (!dialog.contains(editorDom)) return dialog;
+  }
+  return null;
+}
+
+/**
+ * Gives the caret back to a dialog that covers the editor: its first text
+ * field (the project filter's search), else the dialog itself.
+ */
+export function returnFocusToDialog(dialog: HTMLElement): void {
+  const field = dialog.querySelector<HTMLElement>(
+    'input:not([type="hidden"]):not([disabled]), textarea:not([disabled])',
+  );
+  (field ?? dialog).focus({ preventScroll: true });
 }
 
 function isTextEntry(el: Element): boolean {

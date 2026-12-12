@@ -3,7 +3,7 @@
   "workspaces": {
     "patterns": ["packages/evflow/viewer"]
   },
-  "ignorePatterns": ["packages/client/vendor/**", "tools/oxlint/anti-slop/**"],
+  "ignorePatterns": ["packages/client/vendor/**", "tools/oxlint/anti-slop/**", "spikes/**"],
   "ignoreBinaries": ["portless"],
   "ignoreDependencies": [
     "@agentclientprotocol/sdk",

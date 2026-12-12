@@ -1,0 +1,15 @@
+{
+  "name": "funny-spike-electron-embedded-browser",
+  "private": true,
+  "description": "Phase 0 spike: Electron WebContentsView driven by Playwright through a CDP relay over webContents.debugger. Throwaway; not a workspace package.",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "spike": "node run-spike.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "playwright-core": "^1.61.1",
+    "ws": "^8.23.2"
+  }
+}

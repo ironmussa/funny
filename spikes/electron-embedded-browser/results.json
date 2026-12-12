@@ -1,0 +1,143 @@
+{
+  "results": [
+    {
+      "name": "connectOverCDP to the relay",
+      "ok": true,
+      "ms": 48,
+      "detail": "156.0.8078.129, contexts=1, pages=1"
+    },
+    {
+      "name": "context.newPage() creates a WebContentsView tab",
+      "ok": true,
+      "ms": 29,
+      "detail": "pages now 2"
+    },
+    {
+      "name": "goto + waitForLoadState",
+      "ok": true,
+      "ms": 101,
+      "detail": "Spike page"
+    },
+    {
+      "name": "ariaSnapshot({ mode: 'ai' }) (browser_snapshot)",
+      "ok": true,
+      "ms": 58,
+      "detail": "12 lines"
+    },
+    {
+      "name": "fill + click by locator",
+      "ok": true,
+      "ms": 36,
+      "detail": "Hello funny"
+    },
+    {
+      "name": "mouse.click / keyboard.type at coordinates",
+      "ok": true,
+      "ms": 23,
+      "detail": "typed"
+    },
+    {
+      "name": "mouse.wheel",
+      "ok": true,
+      "ms": 8,
+      "detail": "ok"
+    },
+    {
+      "name": "evaluate",
+      "ok": true,
+      "ms": 2,
+      "detail": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, l"
+    },
+    {
+      "name": "dialog (browser_dialog)",
+      "ok": true,
+      "ms": 42,
+      "detail": "hi from page"
+    },
+    {
+      "name": "popup becomes a tab (window.open)",
+      "ok": true,
+      "ms": 45,
+      "detail": "Popup"
+    },
+    {
+      "name": "cross-origin iframe (OOPIF child session)",
+      "ok": true,
+      "ms": 28,
+      "detail": "frame clicked"
+    },
+    {
+      "name": "setInputFiles",
+      "ok": true,
+      "ms": 12,
+      "detail": "a.txt"
+    },
+    {
+      "name": "addInitScript + exposeBinding (page-audio.ts)",
+      "ok": true,
+      "ms": 52,
+      "detail": "42 / from runner"
+    },
+    {
+      "name": "screenshot",
+      "ok": true,
+      "ms": 127,
+      "detail": "/tmp/funny-t3HDV84g9NqEBY2HPD2Tp1rBPCrxN0qY/electron-spike-page.png"
+    },
+    {
+      "name": "screenshot + snapshot of a BACKGROUND tab (agent works where the user is not looking)",
+      "ok": true,
+      "ms": 3500,
+      "detail": "17 KB, click ok"
+    },
+    {
+      "name": "newCDPSession + Target.getTargetInfo (targetIdOf)",
+      "ok": true,
+      "ms": 5,
+      "detail": "002E12B9733990CA452291E0D719727E"
+    },
+    {
+      "name": "Page.startScreencast through the relay (streaming fallback)",
+      "ok": true,
+      "ms": 26,
+      "detail": "13 KB frame"
+    },
+    {
+      "name": "ephemeral browser.newContext() + newPage",
+      "ok": true,
+      "ms": 82,
+      "detail": "ephemeral cookies=1, leaked to default=0"
+    },
+    {
+      "name": "persistent context cookie survives (persist: partition)",
+      "ok": true,
+      "ms": 1,
+      "detail": "1 cookie(s)"
+    },
+    {
+      "name": "isolation: host window not listed by Target.getTargets",
+      "ok": true,
+      "ms": 1,
+      "detail": "2 targets, none is the host"
+    },
+    {
+      "name": "isolation: attaching to the host window is refused",
+      "ok": true,
+      "ms": 2,
+      "detail": "refused: error (Target.attachToTarget): No target with given id found"
+    },
+    {
+      "name": "isolation: wrong token gets 401",
+      "ok": true,
+      "ms": 4,
+      "detail": "refused"
+    },
+    {
+      "name": "page.close()",
+      "ok": true,
+      "ms": 4,
+      "detail": "pages now 1"
+    }
+  ],
+  "unknown": []
+}

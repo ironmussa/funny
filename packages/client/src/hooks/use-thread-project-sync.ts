@@ -94,8 +94,12 @@ function applyRootRoute() {
   if (ps.selectedProjectId != null) ps.selectProject(null);
 }
 
-function applyProjectOverlayRoute(parsed: ParsedRoute) {
+function applyProjectOverlayRoute(parsed: ParsedRoute, search: string) {
   const ps = useProjectStore.getState();
+  // Composed views (`/threads`, `/kanban`, `/factory`, `/inbox`) accept `?panel=<tool>`.
+  if (parsed.liveColumns || parsed.kanban || parsed.factory || parsed.inbox) {
+    syncPanelParam(search, useUIStore.getState());
+  }
   // A scoped view with none or several projects picked selects none; a page
   // that is not about projects (preferences, the grid) leaves the selection.
   if (!parsed.projectId) {
@@ -137,7 +141,7 @@ export function useThreadProjectSync(initialized: boolean, route: ParsedRoute) {
       return;
     }
     if (isOverlayActive(parsed)) {
-      applyProjectOverlayRoute(parsed);
+      applyProjectOverlayRoute(parsed, location.search);
       return;
     }
     if (parsed.projectId) {

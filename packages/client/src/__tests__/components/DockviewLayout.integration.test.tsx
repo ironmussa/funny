@@ -282,55 +282,57 @@ const readSaved = () => JSON.parse(localStorage.getItem(STORAGE_KEY_LAYOUT) ?? '
 
 test('a dock below a tool tab stays below it when it closes and reopens', async () => {
   const workbench = workbenchOf({ history: 'Commit history' });
-  function Workspace({ desktop }: { desktop: boolean }) {
+  function Workspace({ browser }: { browser: boolean }) {
     return (
       <DockviewLayout
         left={<div>Sidebar</div>}
         center={<div>Thread content</div>}
         workbench={workbench}
-        sideDocks={[{ id: 'desktop', title: 'Desktop', content: <div>Screen</div>, open: desktop }]}
+        browser={<div>Screen</div>}
+        browserTitle="Browser"
+        browserOpen={browser}
       />
     );
   }
-  const first = render(<Workspace desktop />);
+  const first = render(<Workspace browser />);
   expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
   openTool('history');
   await waitFor(() => {
     const panels = Object.keys(readSaved()?.panels ?? {});
-    expect(panels).toContain('desktop');
+    expect(panels).toContain('browser');
     expect(panels).toContain('tool:history');
   }, WAIT);
   first.unmount();
   resetWorkbenchControllerForTests();
 
-  // The user dragged the Desktop below the History tab: one column, two groups.
+  // The user dragged the browser below the History tab: one column, two groups.
   const saved = readSaved();
   const root = saved.grid.root as SavedNode;
   const children = root.data as SavedNode[];
-  const desktopLeaf = children.find((c) => leafViews(c).includes('desktop'))!;
+  const browserLeaf = children.find((c) => leafViews(c).includes('browser'))!;
   const toolLeaf = children.find((c) => leafViews(c).includes('tool:history'))!;
-  children.splice(children.indexOf(desktopLeaf), 1);
+  children.splice(children.indexOf(browserLeaf), 1);
   children[children.indexOf(toolLeaf)] = {
     type: 'branch',
     size: toolLeaf.size,
     data: [
       { ...toolLeaf, size: 300 },
-      { ...desktopLeaf, size: 300 },
+      { ...browserLeaf, size: 300 },
     ],
   };
   localStorage.setItem(STORAGE_KEY_LAYOUT, JSON.stringify(saved));
 
-  const { rerender } = render(<Workspace desktop />);
+  const { rerender } = render(<Workspace browser />);
   await waitFor(() => expect(screen.getByText('Screen')).toBeVisible(), WAIT);
-  expect(branchHolding(readSaved().grid.root, 'tool:history', 'desktop')).toBeDefined();
+  expect(branchHolding(readSaved().grid.root, 'tool:history', 'browser')).toBeDefined();
 
   localStorage.removeItem(STORAGE_KEY_LAYOUT);
-  rerender(<Workspace desktop={false} />);
-  rerender(<Workspace desktop />);
+  rerender(<Workspace browser={false} />);
+  rerender(<Workspace browser />);
   await waitFor(() => {
     expect(screen.getByText('Commit history')).toBeVisible();
     expect(screen.getByText('Screen')).toBeVisible();
   }, WAIT);
   await waitFor(() => expect(readSaved()).not.toBeNull(), WAIT);
-  expect(branchHolding(readSaved().grid.root, 'tool:history', 'desktop')).toBeDefined();
+  expect(branchHolding(readSaved().grid.root, 'tool:history', 'browser')).toBeDefined();
 }, 20_000);

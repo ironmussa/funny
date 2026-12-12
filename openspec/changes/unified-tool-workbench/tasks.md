@@ -24,10 +24,10 @@
 
 ## 4. Side docks and persistence
 
-- [ ] 4.1 Open Files, Desktop and Factory lanes through the controller and remove `files-panel-store`, `desktop-panel-store`, `lanes-panel-store` and the `sideDocks` prop path; reduce `stores/dock-state.ts` to a facade over the controller (or remove it); verify typecheck and the existing tests for those panels pass
-- [ ] 4.2 Persist per composed view `shown` and the serialized `tool:*` panels in `view-workspaces`; restore on entry, drop tools the view does not accept, apply `defaultTools` once; bump the layout storage key; verify `planViewEntry` unit tests cover restore, unaccepted tool dropped, Factory lanes default closed-and-remembered, and an e2e reload restores tabs and order
-- [ ] 4.4 Give composed views `tools` / `defaultTools` and drop `reviewTabs` / `threadReviewTabs` and the right-panel ids from `docks` (`lib/views/registry.ts`, `workspace-plan.ts`, `dock-state.ts` panels adapter); verify the views registry and workspace-plan tests
-- [ ] 4.3 Add the fitness rules (no `addPanel` / `removePanel` with `tool:` ids outside `components/workbench/`, no imports of removed stores or `tool-rail`) to the client lint checks; verify `bun run lint` fails on a deliberate violation and passes on the tree
+- [x] 4.1 Open Files, Desktop and Factory lanes through the controller as workbench tabs; remove `files-panel-store`, `lanes-panel-store`, `dock-open-store`, the desktop store's `open` flag and the `sideDocks` path of `DockviewLayout`; `dock-state` opens and closes by `ToolId`; every workbench tab can float and pop out; verified by typecheck, the client suite and an isolated instance (Alt+F, Factory lanes)
+- [x] 4.2 Persist per composed view its location and open tools in `view-workspaces` (older workspaces' docks map onto tools); restore on entry, drop tools the view does not accept, apply `defaultTools` once; verified by `views-workspace-plan`, `view-workspaces` and `use-view-workspaces` tests and an isolated instance (tools per view, factory lanes default, reload). Layout geometry stays in the global Dockview layout (design 5)
+- [x] 4.4 Give composed views `tools` / `defaultTools` / `threadTools` and drop `docks` / `defaultDocks` / `reviewTabs` / `threadReviewTabs` (`lib/views/registry.ts`, `workspace-plan.ts`, `dock-state.ts`); verified by the views registry and workspace-plan tests
+- [x] 4.3 Add `fitness:workbench-tools` (`scripts/fitness/check-workbench-tools.ts`, in `bun run lint`): no `tool:` panel id outside `components/workbench/`, no import of the removed stores or `tool-rail`; verified by its `--self-test` (deliberate violations) and `bun run lint` passing on the tree
 
 ## 5. Multi-instance Browser and Terminal
 

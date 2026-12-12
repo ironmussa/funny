@@ -24,11 +24,17 @@ mock.module('@/hooks/use-terminal-scope', () => ({
 }));
 
 import { terminalRegistry } from '@/components/terminal/xterm-utils';
+import {
+  attachWorkbenchDock,
+  enableWorkbench,
+  isToolOpen,
+  resetWorkbenchControllerForTests,
+} from '@/components/workbench/workbench-controller';
 import { useGlobalShortcuts } from '@/hooks/use-global-shortcuts';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
-import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
+import { memoryWorkbenchDock } from '@/test-fixtures/workbench-dock';
 
 function wrapper({ children }: { children: ReactNode }) {
   return <MemoryRouter>{children}</MemoryRouter>;
@@ -214,15 +220,20 @@ describe('useGlobalShortcuts — Alt+G/F/H/M toggle the right-sidebar panels', (
     expect(useUIStore.getState().openPanels.right !== undefined).toBe(false);
   });
 
-  test('Alt+F toggles the Files dock, beside the right panel', () => {
-    useFilesPanelStore.setState({ open: false });
+  test('Alt+F opens the Files tab beside Changes, and closes it while it is the active tab', () => {
+    resetWorkbenchControllerForTests();
+    const detach = enableWorkbench(['changes', 'files']);
+    attachWorkbenchDock(memoryWorkbenchDock().dock);
     renderShortcuts();
     pressAlt('g');
     pressAlt('f');
-    expect(useFilesPanelStore.getState().open).toBe(true);
-    expect(useUIStore.getState().openPanels.right).toBe('review');
+    expect(isToolOpen('files')).toBe(true);
+    expect(isToolOpen('changes')).toBe(true);
     pressAlt('f');
-    expect(useFilesPanelStore.getState().open).toBe(false);
+    expect(isToolOpen('files')).toBe(false);
+    expect(isToolOpen('changes')).toBe(true);
+    detach();
+    resetWorkbenchControllerForTests();
   });
 
   test('Alt+M opens the comments panel', () => {

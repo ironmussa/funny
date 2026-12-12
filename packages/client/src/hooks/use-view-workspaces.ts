@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import { toolOfPanelId } from '@/components/workbench/workbench-controller';
 import { readProject } from '@/data/projects/read';
 import { parseRoute } from '@/hooks/route-parser';
 import { useActiveView } from '@/hooks/use-active-view';
@@ -8,7 +9,7 @@ import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
-import type { DockId } from '@/lib/tool-panels/registry';
+import { TOOLS, type ToolId } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
 import {
   type ComposedViewDef,
@@ -20,17 +21,15 @@ import {
   locationBelongsToView,
   planViewEntry,
   restoredLocation,
-  unacceptedDocks,
+  unacceptedTools,
   type ViewWorkspace,
 } from '@/lib/views/workspace-plan';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { closeDock, openDock, type DockScope } from '@/stores/dock-state';
-import { useFilesPanelStore } from '@/stores/files-panel-store';
-import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
 import { savedWorkspace, useViewWorkspacesStore } from '@/stores/view-workspaces';
+import { useWorkbenchStore } from '@/stores/workbench-store';
 
 const log = createClientLogger('view-workspaces');
 
@@ -63,35 +62,37 @@ function restorableLocation(view: ComposedViewId, location: string): string {
   return location;
 }
 
-/** The docks open now, reactively, in catalog order. */
-function useOpenDocks(scope: DockScope): DockId[] {
-  const right = useUIStore((s) => s.openPanels.right);
-  const lanes = useLanesPanelStore((s) => s.open);
-  const files = useFilesPanelStore((s) => s.open);
+/**
+ * The tools open now, reactively, in catalog order: the workbench's tabs (any
+ * instance of a multi-instance tool counts once) and the tools that keep their
+ * own open state (terminal, browser, tests).
+ */
+function useOpenTools(scope: DockScope): ToolId[] {
+  const panels = useWorkbenchStore((s) => s.openPanelIds);
   const tests = useUIStore((s) => s.testRunnerOpen);
   const terminal = useTerminalStore((s) =>
     scope.projectId ? (s.panelVisibleByProject[scope.projectId] ?? false) : false,
   );
   const browser = useBrowserPanelStore((s) => s.open);
-  const desktop = useDesktopPanelStore((s) => s.open);
   return useMemo(() => {
-    const open: DockId[] = [];
-    if (right) open.push(right);
-    if (lanes) open.push('lanes');
-    if (files) open.push('files');
-    if (tests) open.push('tests');
-    if (terminal) open.push('terminal');
-    if (browser) open.push('browser');
-    if (desktop) open.push('desktop');
-    return open;
-  }, [right, lanes, files, tests, terminal, browser, desktop]);
+    const open = new Set<ToolId>();
+    for (const panelId of panels) {
+      const tool = toolOfPanelId(panelId);
+      if (tool) open.add(tool.toolId);
+    }
+    if (tests) open.add('tests');
+    if (terminal) open.add('terminal');
+    if (browser) open.add('browser');
+    return TOOLS.filter((tool) => open.has(tool.id)).map((tool) => tool.id);
+  }, [panels, tests, terminal, browser]);
 }
 
 /**
- * Each composed view keeps its own workspace (openspec `composed-views`):
- * while a view is shown its location, open docks and review sub-tab are saved;
- * on entering a view, `planViewEntry` decides whether to restore it or let the
- * URL win, and a dock the view does not accept is closed whenever it opens.
+ * Each composed view keeps its own workspace (openspec `composed-views`,
+ * `unified-tool-workbench`): while a view is shown its location and open tools
+ * are saved; on entering a view, `planViewEntry` decides whether to restore it
+ * or let the URL win, and a tool the view does not accept is closed whenever
+ * it opens.
  *
  * A composed view counts as entered only once the URL is its own
  * (`locationBelongsToView`). A single view's flag is set by the route sync
@@ -104,8 +105,7 @@ export function useViewWorkspaces(): void {
   const navigate = useStableNavigate();
   const projectId = useRightPaneProjectId();
   const scope = useMemo(() => ({ projectId }), [projectId]);
-  const open = useOpenDocks(scope);
-  const reviewSubTab = useUIStore((s) => s.reviewSubTab);
+  const open = useOpenTools(scope);
   const save = useViewWorkspacesStore((s) => s.save);
   const here = `${location.pathname}${location.search}`;
 
@@ -116,7 +116,7 @@ export function useViewWorkspaces(): void {
     const current = committed.current;
     if (current && current.id === view.def.id) {
       if (view.def.kind === 'composed') {
-        keepWorkspace({ def: view.def, here, open, scope, reviewSubTab, save });
+        keepWorkspace({ def: view.def, here, open, scope, save });
       }
       return;
     }
@@ -134,42 +134,43 @@ export function useViewWorkspaces(): void {
       open,
     });
     applyEntryPlan({ from: current, to, plan, scope, navigate });
-  }, [view, here, open, scope, reviewSubTab, save, navigate, navigationState, location.pathname]);
+    // Nothing to restore: the view is where it is, so it is saved as it is now.
+    // (A plan that navigates or opens / closes tools re-runs this effect.)
+    if (!plan.navigateTo && plan.openTools.length === 0 && plan.closeTools.length === 0) {
+      keepWorkspace({ def: to, here, open, scope, save });
+    }
+  }, [view, here, open, scope, save, navigate, navigationState, location.pathname]);
 }
 
 type SaveWorkspace = ReturnType<typeof useViewWorkspacesStore.getState>['save'];
 
 /**
- * While a composed view is shown: close the docks it does not accept, and save
- * its location, open docks and review sub-tab.
+ * While a composed view is shown: close the tools it does not accept, and save
+ * its location and open tools.
  */
 function keepWorkspace({
   def,
   here,
   open,
   scope,
-  reviewSubTab,
   save,
 }: {
   def: ComposedViewDef;
   here: string;
-  open: DockId[];
+  open: ToolId[];
   scope: DockScope;
-  reviewSubTab: Parameters<SaveWorkspace>[1]['reviewSubTab'];
   save: SaveWorkspace;
 }): void {
-  // A dock the view does not accept never stays open (a link, a shortcut).
-  const refused = unacceptedDocks(def, open);
-  for (const dock of refused) closeDock(dock, scope);
+  // A tool the view does not accept never stays open (a link, a shortcut).
+  const refused = unacceptedTools(def, open);
+  for (const tool of refused) closeDock(tool, scope);
   // The URL of the view being entered, before its flag is set: not ours.
   if (!locationBelongsToView(def.id, here)) return;
-  // The tests are a view of their own, opened from the tool rail:
-  // the view under them does not keep them.
+  // The tests are a view of their own: the view under them does not keep them.
   save(def.id, {
     location: withoutTestsView(here),
-    docks: open.filter((dock) => dock !== 'tests' && !refused.includes(dock)),
-    reviewSubTab,
-    defaults: def.defaultDocks,
+    tools: open.filter((tool) => tool !== 'tests' && !refused.includes(tool)),
+    defaults: def.defaultTools,
   });
 }
 
@@ -188,14 +189,13 @@ function applyEntryPlan({
   navigate: ReturnType<typeof useStableNavigate>;
 }): void {
   if (plan.navigateTo) navigate(restorableLocation(to.id, plan.navigateTo), { replace: true });
-  for (const dock of plan.closeDocks) closeDock(dock, scope);
-  for (const dock of plan.openDocks) openDock(dock, scope);
-  if (plan.reviewSubTab) useUIStore.getState().setReviewSubTab(plan.reviewSubTab);
+  for (const tool of plan.closeTools) closeDock(tool, scope);
+  for (const tool of plan.openTools) openDock(tool, scope);
   metric('view.entered', 1, {
     type: 'sum',
     attributes: {
       view: to.id,
-      restored: String(!!plan.navigateTo || plan.openDocks.length > 0),
+      restored: String(!!plan.navigateTo || plan.openTools.length > 0),
     },
   });
   log.debug('view entered', { from: from?.id ?? null, to: to.id, plan });

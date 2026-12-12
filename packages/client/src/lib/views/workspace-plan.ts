@@ -1,25 +1,24 @@
 import { parseRoute } from '@/hooks/route-parser';
 import { projectsOf, sameProjects, scopedViewOf } from '@/lib/project-scope';
-import type { DockId } from '@/lib/tool-panels/registry';
-import type { ReviewSubTab } from '@/stores/ui-store';
+import type { ToolId } from '@/lib/tool-panels/registry';
 
-import { type ComposedViewId, type ViewDef, viewAcceptsDock } from './registry';
+import { type ComposedViewId, type ViewDef, viewAcceptsTool } from './registry';
 
 /**
- * What a composed view had when the user left it (openspec `composed-views`):
- * where it was, which docks were open and the review sub-tab.
+ * What a composed view had when the user left it (openspec `composed-views`,
+ * `unified-tool-workbench`): where it was and which tools were open.
  */
 export interface ViewWorkspace {
   /** Path and search, as the router had them (org prefix included). */
   location: string;
-  docks: readonly DockId[];
-  reviewSubTab?: ReviewSubTab;
+  /** The tools open, in catalog order. */
+  tools: readonly ToolId[];
   /**
-   * The view's default docks that were already opened for the user: a default
+   * The view's default tools that were already opened for the user: a default
    * opens once, so closing it is remembered. Absent in a workspace saved
    * before the view had defaults.
    */
-  defaults?: readonly DockId[];
+  defaults?: readonly ToolId[];
 }
 
 export type ViewWorkspaces = Partial<Record<ComposedViewId, ViewWorkspace>>;
@@ -36,19 +35,18 @@ export interface ViewEntry {
   atHome: boolean;
   /** The current location (path and search). */
   location: string;
-  /** The docks open now. */
-  open: readonly DockId[];
+  /** The tools open now. */
+  open: readonly ToolId[];
 }
 
 export interface ViewEntryPlan {
   /** Replace the location with this one. */
   navigateTo?: string;
-  openDocks: DockId[];
-  closeDocks: DockId[];
-  reviewSubTab?: ReviewSubTab;
+  openTools: ToolId[];
+  closeTools: ToolId[];
 }
 
-const EMPTY: ViewEntryPlan = { openDocks: [], closeDocks: [] };
+const EMPTY: ViewEntryPlan = { openTools: [], closeTools: [] };
 
 type Route = ReturnType<typeof parseRoute>;
 
@@ -97,9 +95,9 @@ export function locationBelongsToView(view: ComposedViewId, location: string): b
   return named === null && left === null;
 }
 
-/** The open docks that `view` does not accept. */
-export function unacceptedDocks(view: ViewDef, open: readonly DockId[]): DockId[] {
-  return open.filter((dock) => !viewAcceptsDock(view, dock));
+/** The open tools that `view` does not accept. */
+export function unacceptedTools(view: ViewDef, open: readonly ToolId[]): ToolId[] {
+  return open.filter((tool) => !viewAcceptsTool(view, tool));
 }
 
 const queryOf = (location: string): string =>
@@ -157,40 +155,36 @@ export function restoredLocation(
 }
 
 /**
- * What to do on entering a view. A single view does nothing (it shows no dock;
+ * What to do on entering a view. A single view does nothing (it shows no tool;
  * the open ones wait, hidden, for the next composed view). A composed view is
  * restored as it was left when it is entered from the view switcher or from a
  * single view; otherwise (a link, a card, back / forward, a first visit) the
- * URL wins and only the docks it does not accept close. Its docks always come
+ * URL wins and only the tools it does not accept close. Its tools always come
  * back; its location only when it is entered at its home from a single view
  * (`navigateTo`), since the switcher already navigated to it
  * (`restoredLocation`).
  */
 export function planViewEntry(e: ViewEntry): ViewEntryPlan {
   if (e.to.kind !== 'composed') return EMPTY;
-  // A default dock the user has not been shown yet opens, however the view is entered.
   const shown = e.saved?.defaults ?? [];
-  const fresh = e.to.defaultDocks.filter((dock) => !shown.includes(dock));
+  const fresh = e.to.defaultTools.filter((tool) => !shown.includes(tool));
   const restore = !!e.saved && (e.fromSwitcher || e.from?.kind === 'single');
   if (!restore || !e.saved) {
     return {
-      openDocks: fresh.filter((dock) => !e.open.includes(dock)),
-      closeDocks: unacceptedDocks(e.to, e.open),
+      openTools: fresh.filter((tool) => !e.open.includes(tool)),
+      closeTools: unacceptedTools(e.to, e.open),
     };
   }
   const saved = e.saved;
-  // The saved docks first: a fresh default in the same place opens last and shows.
   const wanted = [
-    ...saved.docks.filter((dock) => viewAcceptsDock(e.to, dock) && !fresh.includes(dock)),
+    ...saved.tools.filter((tool) => viewAcceptsTool(e.to, tool) && !fresh.includes(tool)),
     ...fresh,
   ];
-  // A link from a single view to a thread keeps that thread; the docks still come back.
   const plan: ViewEntryPlan = {
-    openDocks: wanted.filter((dock) => !e.open.includes(dock)),
-    closeDocks: e.open.filter((dock) => !wanted.includes(dock)),
+    openTools: wanted.filter((tool) => !e.open.includes(tool)),
+    closeTools: e.open.filter((tool) => !wanted.includes(tool)),
   };
   const back = !e.fromSwitcher && e.atHome ? restoredLocation(e.to, saved, e.location) : null;
   if (back) plan.navigateTo = back;
-  if (saved.reviewSubTab) plan.reviewSubTab = saved.reviewSubTab;
   return plan;
 }

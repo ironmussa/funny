@@ -45,9 +45,11 @@ function layout({ browserWithReview = false } = {}): DockviewApi {
 const locationOf = (api: DockviewApi, id: string) => api.getPanel(id)!.group.api.location.type;
 
 describe('dock popout', () => {
-  test('only the browser and the side docks can leave the main window', () => {
-    expect(['browser', 'desktop', 'files', 'lanes'].every(isPopoutDockId)).toBe(true);
-    expect(['center', 'left', 'right:changes', 'bottom:t1'].some(isPopoutDockId)).toBe(false);
+  test('only the browser and the workbench tool tabs can leave the main window', () => {
+    expect(
+      ['browser', 'tool:desktop', 'tool:files', 'tool:lanes', 'tool:changes'].every(isPopoutDockId),
+    ).toBe(true);
+    expect(['center', 'left', 'bottom:t1', 'tool:terminal:t1'].some(isPopoutDockId)).toBe(false);
   });
 
   test('a dock taken out of the grid goes back beside the tabs it shared a group with', async () => {
@@ -123,9 +125,9 @@ describe('syncPopoutHeaders', () => {
 
   test('a dock in its own window hides its tab strip; in the layout or floating it shows it', () => {
     const popout = group(['browser'], 'popout');
-    const back = group(['files'], 'grid', true);
-    const floating = group(['lanes'], 'floating', true);
-    const mixed = group(['browser', 'right:changes'], 'popout');
+    const back = group(['tool:files'], 'grid', true);
+    const floating = group(['tool:lanes'], 'floating', true);
+    const mixed = group(['browser', 'center'], 'popout');
     const center = group(['center'], 'grid', true);
     syncPopoutHeaders({ groups: [popout, back, floating, mixed, center] });
     expect(popout.header.hidden).toBe(true);

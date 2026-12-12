@@ -1,6 +1,6 @@
 import { type DockviewApi, DockviewReact, type DockviewReadyEvent } from 'dockview-react';
 import { useTheme } from 'next-themes';
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 import { PortalContainerScope } from '@/components/ui/portal-container';
@@ -29,7 +29,6 @@ import {
   PANEL_CENTER,
   PANEL_LEFT,
   PANEL_TOP,
-  SIDE_DOCK_IDS,
   STORAGE_KEY_LEFT_WIDTH,
   STORAGE_KEY_RIGHT_WIDTH,
   bottomPanelId,
@@ -37,7 +36,7 @@ import {
 import { readStoredSize } from './dockview/layout-storage';
 import { DockPanelVisibleContext } from './dockview/panel-visibility';
 import { dockviewThemeFor } from './dockview/theme';
-import type { BottomTabSpec, SideDockSpec } from './dockview/types';
+import type { BottomTabSpec } from './dockview/types';
 import { useKeepDockWidthsOnGridResize } from './dockview/use-keep-dock-widths';
 import { useLayoutBottomPaneSync } from './dockview/use-layout-bottom-pane-sync';
 import { useLayoutPanelOps } from './dockview/use-layout-panel-ops';
@@ -99,8 +98,6 @@ type DockviewLayoutProps = {
   browserTitle?: string;
   /** Fires when the user clicks the browser panel's native X. */
   onBrowserClose?: () => void;
-  /** The side docks (Desktop, Files, Factory lanes) — one panel each with its own tab, beside the center like the browser. */
-  sideDocks?: readonly SideDockSpec[];
   initialLeftWidth?: number;
   /** Where the left width is remembered: each thing the sidebar shows keeps
    *  its own (`dockview.left_width` when absent). */
@@ -111,7 +108,7 @@ type DockviewLayoutProps = {
 };
 
 /** Panels with one renderer each (host id = component id). */
-const STATIC_PANEL_IDS = [PANEL_LEFT, PANEL_CENTER, PANEL_BROWSER, ...SIDE_DOCK_IDS, PANEL_TOP];
+const STATIC_PANEL_IDS = [PANEL_LEFT, PANEL_CENTER, PANEL_BROWSER, PANEL_TOP];
 /** Renderers shared by many panels (host id from the panel's `hostId` param). */
 const DYNAMIC_PANEL_IDS = ['bottom-tab', TOOL_PANEL_COMPONENT];
 
@@ -150,7 +147,6 @@ export function DockviewLayout({
   browserOpen = false,
   browserTitle = 'Browser',
   onBrowserClose,
-  sideDocks,
   initialLeftWidth = 240,
   leftWidthMode,
   initialRightWidth = 400,
@@ -176,7 +172,6 @@ export function DockviewLayout({
     bottomRightActions,
     browserTitle,
     onBrowserClose,
-    sideDocks,
     initialLeftWidth,
     initialRightWidth,
     initialBottomHeight,
@@ -189,17 +184,7 @@ export function DockviewLayout({
   );
 
   const ops = useLayoutPanelOps(refs);
-  const { setBrowserDock, setSideDock } = ops;
-  // The open side docks, as a stable array that changes only when one opens or closes.
-  const openKey = (sideDocks ?? [])
-    .filter((dock) => dock.open)
-    .map((dock) => dock.id)
-    .join(',');
-  const openSideDocks = useMemo(
-    () => SIDE_DOCK_IDS.filter((id) => openKey.split(',').includes(id)),
-    [openKey],
-  );
-
+  const { setBrowserDock } = ops;
   const onReady = useLayoutReady({
     apiRef,
     refs,
@@ -208,7 +193,6 @@ export function DockviewLayout({
     topHeight,
     browser,
     browserOpen,
-    openSideDocks,
     bottomPaneOpen,
     leftWidthKeyRef,
   });
@@ -252,11 +236,6 @@ export function DockviewLayout({
   useEffect(() => {
     if (apiRef.current) setBrowserDock(apiRef.current, showsBrowser);
   }, [showsBrowser, setBrowserDock]);
-  useEffect(() => {
-    const api = apiRef.current;
-    if (!api) return;
-    for (const id of SIDE_DOCK_IDS) setSideDock(api, id, openSideDocks.includes(id));
-  }, [openSideDocks, setSideDock]);
 
   useLayoutBottomPaneSync({ apiRef, refs, ops, bottomTabs, activeBottomTab, bottomPaneOpen });
 
@@ -319,16 +298,6 @@ export function DockviewLayout({
           <PortalContainerScope host={hosts[PANEL_BROWSER]}>{browser}</PortalContainerScope>,
           hosts[PANEL_BROWSER],
         )}
-      {sideDocks?.map((dock) => {
-        const host = hosts[dock.id];
-        return host
-          ? createPortal(
-              <PortalContainerScope host={host}>{dock.content}</PortalContainerScope>,
-              host,
-              `side:${dock.id}`,
-            )
-          : null;
-      })}
     </>
   );
 }

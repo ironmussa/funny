@@ -51,7 +51,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs) {
    *  store doesn't bounce. */
   const suppressCloseRef = useRef<Set<string>>(new Set());
 
-  // The browser and the side docks (Desktop, Files, Factory lanes): one panel each, beside the center.
+  // The browser: one panel beside the center (a workbench tool from task 5.1).
   const sideDocks = useSideDockOps(refs, suppressCloseRef);
 
   // ── Bottom-pane management ──

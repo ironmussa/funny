@@ -20,7 +20,6 @@ import {
   STORAGE_KEY_KANBAN_LEFT_WIDTH,
   STORAGE_KEY_LEFT_WIDTH,
 } from '@/components/dockview/layout-ids';
-import type { SideDockSpec } from '@/components/dockview/types';
 import { DockviewLayout, type WorkbenchToolsSpec } from '@/components/DockviewLayout';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FullScreenViewContent } from '@/components/FullScreenViewContent';
@@ -35,11 +34,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { renderToolContent } from '@/components/workbench/tool-components';
 import { ToolLauncher } from '@/components/workbench/ToolLauncher';
-import {
-  closeTool,
-  suspendWorkbench,
-  toolOfPanelId,
-} from '@/components/workbench/workbench-controller';
+import { suspendWorkbench } from '@/components/workbench/workbench-controller';
 import { WorkbenchToggle } from '@/components/workbench/WorkbenchToggle';
 import { loadTemplates } from '@/data/templates/loaders';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
@@ -60,22 +55,18 @@ import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
 import { effectiveThreadId } from '@/lib/grid-right-pane';
 import { canDoGitOps } from '@/lib/thread-variant';
-import { type DockId, TOOLS, type ToolId, findTool } from '@/lib/tool-panels/registry';
+import { TOOLS, type ToolId, findTool } from '@/lib/tool-panels/registry';
 import { cn } from '@/lib/utils';
 import { boardOverlayOf, centerContentOf, type CenterContentKind } from '@/lib/views/center-layout';
 import {
   type ViewDef,
-  reviewTabNeedsThread,
-  viewAcceptsDock,
+  toolNeedsThread,
   viewAcceptsTool,
   showsNavigator,
 } from '@/lib/views/registry';
 import { loadInstalledVisualizers } from '@/lib/visualizer-loader';
 import { preloadThreadView } from '@/platform/thread-view-loader';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
-import { useFilesPanelStore } from '@/stores/files-panel-store';
-import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import {
   ThreadProvider,
@@ -84,7 +75,6 @@ import {
 } from '@/stores/thread-context';
 import { setAppNavigate, useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
-import { useWorkbenchStore } from '@/stores/workbench-store';
 import { registerBuiltinVisualizers } from '@/visualizers/builtin';
 import { installVisualizerHostGlobals } from '@/visualizers/host-runtime';
 
@@ -136,17 +126,6 @@ function SidebarPlaceholder() {
 }
 
 // Lazy-load conditional views (bundle-conditional / bundle-dynamic-imports)
-const ProjectFilesPane = lazy(() =>
-  import('@/components/ProjectFilesPane').then((m) => ({ default: m.ProjectFilesPane })),
-);
-const DesktopPane = lazy(() =>
-  import('@/components/DesktopPane').then((m) => ({ default: m.DesktopPane })),
-);
-const FactoryLanesPane = lazy(() =>
-  import('@/components/factory-board/FactoryLanesPane').then((m) => ({
-    default: m.FactoryLanesPane,
-  })),
-);
 const AutomationInboxView = lazy(() =>
   import('@/components/AutomationInboxView').then((m) => ({ default: m.AutomationInboxView })),
 );
@@ -310,9 +289,9 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
   );
 }
 
-/** The tools the workbench owns in this phase; the side docks still open through their stores. */
+/** The tools the workbench owns; the terminal, the browser and the test runner still open through their stores. */
 const WORKBENCH_TOOLS: readonly ToolId[] = TOOLS.filter(
-  (tool) => !!tool.legacyReviewTab || tool.id === 'comments' || tool.id === 'activity',
+  (tool) => tool.id !== 'terminal' && tool.id !== 'browser' && tool.id !== 'tests',
 ).map((tool) => tool.id);
 
 /** What a workbench tool tab shows (openspec `unified-tool-workbench`). */
@@ -340,7 +319,7 @@ function WorkbenchToolPanel({
         <ReviewTabPanel
           ready={ready}
           hasContext={hasContext}
-          needsThread={!hasThreadGit && reviewTabNeedsThread(view, tool.legacyReviewTab)}
+          needsThread={!hasThreadGit && toolNeedsThread(view, toolId)}
         >
           {renderToolContent(toolId, instanceId)}
         </ReviewTabPanel>
@@ -363,35 +342,22 @@ function WorkbenchToolPanel({
 }
 
 /**
- * A composed view closes the workbench tools it does not accept; a single view
- * hides the workbench and leaving it brings the tabs back.
+ * A single view (settings, analytics…) hides the workbench and leaving it
+ * brings the tabs back. The tools a composed view does not accept are closed
+ * by the view workspaces (`useViewWorkspaces`).
  */
-function useCloseUnacceptedTools(view: ViewDef) {
-  const openPanelIds = useWorkbenchStore((s) => s.openPanelIds);
+function useSuspendWorkbenchInSingleViews(view: ViewDef) {
   const single = view.kind === 'single';
   useEffect(() => {
     suspendWorkbench(single);
   }, [single]);
-  useEffect(() => {
-    if (view.kind === 'single') return;
-    for (const panelId of openPanelIds) {
-      const tool = toolOfPanelId(panelId);
-      if (tool && WORKBENCH_TOOLS.includes(tool.toolId) && !viewAcceptsTool(view, tool.toolId)) {
-        closeTool(tool.toolId, { panelId });
-      }
-    }
-  }, [openPanelIds, view]);
 }
 
-/** The tool docks a view hides: every one in a single view, else those it does not accept. */
+/** The tools outside the workbench that a view hides: every one in a single view, else those it does not accept. */
 function hiddenDocks(viewDef: ViewDef) {
-  const hides = (dock: DockId) => viewDef.kind === 'single' || !viewAcceptsDock(viewDef, dock);
   return {
-    hidesTerminal: hides('terminal'),
-    hidesBrowser: hides('browser'),
-    hidesDesktop: hides('desktop'),
-    hidesFiles: hides('files'),
-    hidesLanes: hides('lanes'),
+    hidesTerminal: !viewAcceptsTool(viewDef, 'terminal'),
+    hidesBrowser: !viewAcceptsTool(viewDef, 'browser'),
   };
 }
 
@@ -569,11 +535,10 @@ export function App() {
   // composed view keeps its own docks across visits.
   useViewWorkspaces();
   const viewDef = activeView.def;
-  const { hidesTerminal, hidesBrowser, hidesDesktop, hidesFiles, hidesLanes } =
-    hiddenDocks(viewDef);
+  const { hidesTerminal, hidesBrowser } = hiddenDocks(viewDef);
   // Whether the git tools have a thread with git or a project to show.
   const reviewHasContext = activeThreadCanShowGit || hasSelectedProject;
-  useCloseUnacceptedTools(viewDef);
+  useSuspendWorkbenchInSingleViews(viewDef);
   const { t } = useTranslation();
   const workbench: WorkbenchToolsSpec = {
     tools: WORKBENCH_TOOLS,
@@ -626,9 +591,6 @@ export function App() {
                 terminalDockview={terminalDockview}
                 hidesTerminal={hidesTerminal}
                 hidesBrowser={hidesBrowser}
-                hidesDesktop={hidesDesktop}
-                hidesFiles={hidesFiles}
-                hidesLanes={hidesLanes}
                 hideLeftPane={!showsNavigator(activeView)}
                 browserPanelOpen={browserPanelOpen}
                 togglebrowserPanel={togglebrowserPanel}
@@ -654,103 +616,6 @@ export function App() {
   );
 }
 
-/** The Desktop dock's content: the same element on every render, so its panel is not re-created. */
-const DESKTOP_DOCK_PANEL = (
-  <div className={RIGHT_PANEL_SURFACE}>
-    <ErrorBoundary area="desktop-panel">
-      <Suspense fallback={<LoadingState testId="desktop-panel-loading" label="Loading…" />}>
-        <DesktopPane />
-      </Suspense>
-    </ErrorBoundary>
-  </div>
-);
-
-/** The Files dock's content: the project's file tree, the same element on every render. */
-const FILES_DOCK_PANEL = (
-  <div className={RIGHT_PANEL_SURFACE}>
-    <ErrorBoundary area="files-panel">
-      <Suspense fallback={<LoadingState testId="files-panel-loading" label="Loading…" />}>
-        <ProjectFilesPane />
-      </Suspense>
-    </ErrorBoundary>
-  </div>
-);
-
-/** The Factory lanes dock's content: the factory's lanes, the same element on every render. */
-const LANES_DOCK_PANEL = (
-  <div className={RIGHT_PANEL_SURFACE}>
-    <ErrorBoundary area="lanes-panel">
-      <Suspense fallback={<LoadingState testId="lanes-panel-loading" label="Loading…" />}>
-        <FactoryLanesPane />
-      </Suspense>
-    </ErrorBoundary>
-  </div>
-);
-
-/**
- * The side docks for the layout (Desktop, Files, Factory lanes): each its own panel with a
- * tab, like the browser's, shown while it is open and the active view accepts it.
- */
-function useSideDocks({
-  hidesDesktop,
-  hidesFiles,
-  hidesLanes,
-}: {
-  hidesDesktop: boolean;
-  hidesFiles: boolean;
-  hidesLanes: boolean;
-}): readonly SideDockSpec[] {
-  const { t } = useTranslation();
-  const desktopOpen = useDesktopPanelStore((s) => s.open);
-  const setDesktopOpen = useDesktopPanelStore((s) => s.setOpen);
-  const filesOpen = useFilesPanelStore((s) => s.open);
-  const setFilesOpen = useFilesPanelStore((s) => s.setOpen);
-  const lanesOpen = useLanesPanelStore((s) => s.open);
-  const setLanesOpen = useLanesPanelStore((s) => s.setOpen);
-  const lanesTitle = t('factoryView.factoryLanes', 'Factory lanes');
-  const desktopTitle = t('desktopPanel.title', 'Desktop');
-  const filesTitle = t('projectFiles.title', 'Project Files');
-  return useMemo(
-    () => [
-      {
-        id: 'desktop',
-        title: desktopTitle,
-        content: DESKTOP_DOCK_PANEL,
-        open: desktopOpen && !hidesDesktop,
-        onClose: () => setDesktopOpen(false),
-      },
-      {
-        id: 'files',
-        title: filesTitle,
-        content: FILES_DOCK_PANEL,
-        open: filesOpen && !hidesFiles,
-        onClose: () => setFilesOpen(false),
-      },
-      {
-        id: 'lanes',
-        title: lanesTitle,
-        content: LANES_DOCK_PANEL,
-        open: lanesOpen && !hidesLanes,
-        onClose: () => setLanesOpen(false),
-      },
-    ],
-    [
-      desktopOpen,
-      desktopTitle,
-      filesOpen,
-      filesTitle,
-      hidesDesktop,
-      hidesFiles,
-      hidesLanes,
-      lanesOpen,
-      lanesTitle,
-      setDesktopOpen,
-      setFilesOpen,
-      setLanesOpen,
-    ],
-  );
-}
-
 /** The dockview of the window, with the active view's navigator on the left
  *  (shown only for views that have one; nothing else opens or closes it). */
 function SidebarAwareDockview({
@@ -761,9 +626,6 @@ function SidebarAwareDockview({
   terminalDockview,
   hidesTerminal,
   hidesBrowser,
-  hidesDesktop,
-  hidesFiles,
-  hidesLanes,
   hideLeftPane,
   browserPanelOpen,
   togglebrowserPanel,
@@ -779,12 +641,6 @@ function SidebarAwareDockview({
   hidesTerminal: boolean;
   /** The active view shows no browser. */
   hidesBrowser: boolean;
-  /** The active view shows no Desktop dock. */
-  hidesDesktop: boolean;
-  /** The active view shows no Files dock. */
-  hidesFiles: boolean;
-  /** The active view shows no Factory lanes dock. */
-  hidesLanes: boolean;
   hideLeftPane: boolean;
   browserPanelOpen: boolean;
   togglebrowserPanel: () => void;
@@ -803,7 +659,6 @@ function SidebarAwareDockview({
     ),
     [],
   );
-  const sideDocks = useSideDocks({ hidesDesktop, hidesFiles, hidesLanes });
 
   return (
     <DockviewLayout
@@ -824,7 +679,6 @@ function SidebarAwareDockview({
       browser={browserPanel}
       browserOpen={browserPanelOpen && !hidesBrowser}
       onBrowserClose={togglebrowserPanel}
-      sideDocks={sideDocks}
       initialLeftWidth={DEFAULT_SIDEBAR_WIDTH}
       leftWidthMode={leftWidthMode}
       initialBrowserWidth={browserPanelWidth}

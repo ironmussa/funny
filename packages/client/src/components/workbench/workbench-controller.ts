@@ -1,11 +1,5 @@
 import { createClientLogger } from '@/lib/client-logger';
-import {
-  TOOLS,
-  type ToolDef,
-  type ToolId,
-  findTool,
-  findToolDock,
-} from '@/lib/tool-panels/registry';
+import { TOOLS, type ToolDef, type ToolId, findTool } from '@/lib/tool-panels/registry';
 import { useProjectStore } from '@/stores/project-store';
 import { closeSideDock, isSideDockOpen, openSideDock } from '@/stores/side-dock-state';
 import { useUIStore } from '@/stores/ui-store';
@@ -220,17 +214,13 @@ const legacyScope = (opts: OpenToolOptions) => ({
     opts.projectId === undefined ? useProjectStore.getState().selectedProjectId : opts.projectId,
 });
 
-/** The side dock / bottom / center dock a non-review tool was before the workbench. */
-const legacyDock = (tool: ToolDef) => findToolDock(tool.id)?.id;
-
 function legacyIsOpen(tool: ToolDef, opts: OpenToolOptions): boolean {
   const ui = useUIStore.getState();
   if (tool.legacyReviewTab) {
     return ui.openPanels.right !== undefined && ui.reviewSubTab === tool.legacyReviewTab;
   }
   if (tool.id === 'comments' || tool.id === 'activity') return ui.openPanels.right === tool.id;
-  const dockId = legacyDock(tool);
-  return dockId ? isSideDockOpen(dockId, legacyScope(opts)) : false;
+  return isSideDockOpen(tool.id, legacyScope(opts));
 }
 
 function legacyOpen(tool: ToolDef, opts: OpenToolOptions): void {
@@ -238,8 +228,7 @@ function legacyOpen(tool: ToolDef, opts: OpenToolOptions): void {
   if (tool.legacyReviewTab) ui.openReviewTab(tool.legacyReviewTab);
   else if (tool.id === 'comments' || tool.id === 'activity') ui.openPanel(tool.id);
   else {
-    const dockId = legacyDock(tool);
-    if (dockId) openSideDock(dockId, legacyScope(opts));
+    openSideDock(tool.id, legacyScope(opts));
   }
 }
 
@@ -247,8 +236,7 @@ function legacyClose(tool: ToolDef, opts: OpenToolOptions): void {
   if (tool.legacyReviewTab || tool.id === 'comments' || tool.id === 'activity') {
     useUIStore.getState().closeRightPanel();
   } else {
-    const dockId = legacyDock(tool);
-    if (dockId) closeSideDock(dockId, legacyScope(opts));
+    closeSideDock(tool.id, legacyScope(opts));
   }
 }
 

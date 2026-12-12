@@ -3,35 +3,24 @@ import { type MutableRefObject, useCallback } from 'react';
 
 import { rememberedDockPosition } from './dock-placement';
 import { hideDock, showDock } from './dock-visibility';
-import {
-  DEFAULT_SIDE_DOCK_WIDTH,
-  PANEL_BROWSER,
-  PANEL_CENTER,
-  STORAGE_KEY_BROWSER_WIDTH,
-  type SideDockId,
-  sideDockWidthKey,
-} from './layout-ids';
+import { PANEL_BROWSER, PANEL_CENTER, STORAGE_KEY_BROWSER_WIDTH } from './layout-ids';
 import { readStoredSize } from './layout-storage';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
 
 const isBrowserPanel = (id: string) => id === PANEL_BROWSER;
 
 /**
- * Show / hide operations of DockviewLayout's side docks: the browser and the
- * `sideDocks` (Desktop, Files, Factory lanes), each one panel with its own tab. Hiding keeps
- * the panel where the user put it (`dock-visibility.ts`); the first open adds it.
- *
- * Each is added with `direction: 'right', referencePanel: 'center'`, which
- * splits center's column horizontally; since the right group was added with an
- * ABSOLUTE 'right' direction (root level), a side dock slots between the
- * center column and the right group: [left | center | dock | right]. A dock
+ * Show / hide operations of DockviewLayout's browser dock (until the browser
+ * is a workbench tool, openspec `unified-tool-workbench` task 5.1). Hiding
+ * keeps the panel where the user put it (`dock-visibility.ts`); the first open
+ * adds it, beside the center: [left | center | browser | workbench]. A browser
  * the user moved into another group goes back there (`dock-placement.ts`).
  */
 export function useSideDockOps(
-  refs: Pick<LayoutPropRefs, 'browserTitleRef' | 'sideDocksRef' | 'initialBrowserWidthRef'>,
+  refs: Pick<LayoutPropRefs, 'browserTitleRef' | 'initialBrowserWidthRef'>,
   suppressCloseRef: MutableRefObject<Set<string>>,
 ) {
-  const { browserTitleRef, sideDocksRef, initialBrowserWidthRef } = refs;
+  const { browserTitleRef, initialBrowserWidthRef } = refs;
 
   const addBrowserPanel = useCallback(
     (api: DockviewApi) =>
@@ -59,29 +48,5 @@ export function useSideDockOps(
     [addBrowserPanel, suppressCloseRef],
   );
 
-  const addSidePanel = useCallback(
-    (api: DockviewApi, id: SideDockId) =>
-      api.addPanel({
-        id,
-        component: id,
-        title: sideDocksRef.current?.find((dock) => dock.id === id)?.title ?? id,
-        position: rememberedDockPosition(api, id) ?? {
-          direction: 'right',
-          referencePanel: PANEL_CENTER,
-        },
-        initialWidth: readStoredSize(sideDockWidthKey(id)) ?? DEFAULT_SIDE_DOCK_WIDTH[id],
-      }),
-    [sideDocksRef],
-  );
-
-  const setSideDock = useCallback(
-    (api: DockviewApi, id: SideDockId, open: boolean) => {
-      const isPanel = (panelId: string) => panelId === id;
-      if (!open) hideDock(api, isPanel, suppressCloseRef.current);
-      else if (!showDock(api, isPanel)) addSidePanel(api, id);
-    },
-    [addSidePanel, suppressCloseRef],
-  );
-
-  return { setBrowserDock, setSideDock };
+  return { setBrowserDock };
 }

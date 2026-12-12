@@ -5,10 +5,9 @@ import {
   VIEWS,
   boardViewOf,
   resolveActiveView,
-  reviewTabFor,
-  reviewTabNeedsThread,
+  toolNeedsThread,
   showsNavigator,
-  viewAcceptsDock,
+  viewAcceptsTool,
   viewDef,
   viewHasNavigator,
 } from '@/lib/views/registry';
@@ -35,18 +34,15 @@ const resolved = (patch: Partial<ViewInputs> = {}) => {
 };
 
 describe('view registry', () => {
-  test('ids are unique and every composed view declares docks and review tabs', () => {
+  test('ids are unique and every composed view declares its tools', () => {
     const ids = VIEWS.map((v) => v.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const v of VIEWS) {
-      if (v.kind === 'composed') {
-        expect(v.docks.length).toBeGreaterThan(0);
-        if (v.docks.includes('review')) expect(v.reviewTabs.length).toBeGreaterThan(0);
-      }
+      if (v.kind === 'composed') expect(v.tools.length).toBeGreaterThan(0);
     }
   });
 
-  test('the board views share their docks and review tabs; the factory adds its lanes', () => {
+  test('the board views share their tools; the factory adds its lanes', () => {
     const boards = (['inbox', 'kanban', 'factory'] as const).map((id) => {
       const def = viewDef(id);
       if (def.kind !== 'composed') throw new Error(`${id} is not composed`);
@@ -55,27 +51,29 @@ describe('view registry', () => {
     const [inbox, kanban, factory] = boards;
     for (const b of boards) {
       expect(b.board).toBe(true);
-      expect(b.reviewTabs).toEqual(inbox!.reviewTabs);
+      expect(b.threadTools).toEqual(['changes', 'history']);
     }
-    expect(kanban!.docks).toEqual(inbox!.docks);
-    expect(factory!.docks).toEqual([...inbox!.docks, 'lanes']);
+    expect(kanban!.tools).toEqual(inbox!.tools);
+    expect(factory!.tools).toEqual([...inbox!.tools, 'lanes']);
   });
 
-  test('single views accept no dock; board views refuse tests', () => {
-    expect(viewAcceptsDock(viewDef('analytics'), 'review')).toBe(false);
-    expect(viewAcceptsDock(viewDef('factory'), 'tests')).toBe(false);
-    expect(viewAcceptsDock(viewDef('factory'), 'review')).toBe(true);
-    expect(viewAcceptsDock(viewDef('threads'), 'tests')).toBe(true);
+  test('single views accept no tool; board views refuse the local-checkout tools and tests', () => {
+    expect(viewAcceptsTool(viewDef('analytics'), 'changes')).toBe(false);
+    for (const tool of ['tests', 'stash', 'worktrees'] as const) {
+      expect(viewAcceptsTool(viewDef('factory'), tool)).toBe(false);
+      expect(viewAcceptsTool(viewDef('threads'), tool)).toBe(true);
+    }
+    expect(viewAcceptsTool(viewDef('factory'), 'changes')).toBe(true);
   });
 
-  test('only the factory accepts the lanes dock, and opens it by default', () => {
+  test('only the factory accepts the lanes, and opens them by default', () => {
     const factory = viewDef('factory');
-    expect(viewAcceptsDock(factory, 'lanes')).toBe(true);
-    expect(factory.kind === 'composed' && factory.defaultDocks).toEqual(['lanes']);
+    expect(viewAcceptsTool(factory, 'lanes')).toBe(true);
+    expect(factory.kind === 'composed' && factory.defaultTools).toEqual(['lanes']);
     for (const id of ['threads', 'grid', 'inbox', 'kanban', 'analytics'] as const) {
       const view = viewDef(id);
-      expect(viewAcceptsDock(view, 'lanes')).toBe(false);
-      if (view.kind === 'composed') expect(view.defaultDocks).toEqual([]);
+      expect(viewAcceptsTool(view, 'lanes')).toBe(false);
+      if (view.kind === 'composed') expect(view.defaultTools).toEqual([]);
     }
   });
 
@@ -103,20 +101,14 @@ describe('view registry', () => {
     ).toBe(true);
   });
 
-  test('board views show no stash or worktrees tab and fall back to their first tab', () => {
-    expect(reviewTabFor(viewDef('factory'), 'stash')).toBe('changes');
-    expect(reviewTabFor(viewDef('factory'), 'ci')).toBe('ci');
-    expect(reviewTabFor(viewDef('threads'), 'worktrees')).toBe('worktrees');
-  });
-
-  test("a board's Changes and History need an open thread; the repo tabs and the thread views do not", () => {
+  test("a board's Changes and History need an open thread; the repo tools and the thread views do not", () => {
     for (const board of ['factory', 'kanban', 'inbox'] as const) {
-      expect(reviewTabNeedsThread(viewDef(board), 'changes')).toBe(true);
-      expect(reviewTabNeedsThread(viewDef(board), 'graph')).toBe(true);
-      expect(reviewTabNeedsThread(viewDef(board), 'prs')).toBe(false);
+      expect(toolNeedsThread(viewDef(board), 'changes')).toBe(true);
+      expect(toolNeedsThread(viewDef(board), 'history')).toBe(true);
+      expect(toolNeedsThread(viewDef(board), 'prs')).toBe(false);
     }
-    expect(reviewTabNeedsThread(viewDef('threads'), 'changes')).toBe(false);
-    expect(reviewTabNeedsThread(viewDef('grid'), 'graph')).toBe(false);
+    expect(toolNeedsThread(viewDef('threads'), 'changes')).toBe(false);
+    expect(toolNeedsThread(viewDef('grid'), 'history')).toBe(false);
   });
 });
 

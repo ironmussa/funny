@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { LabelBadge, type LabelBadgeTone } from '@/components/ui/label-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useLanesPanelStore } from '@/stores/lanes-panel-store';
+import { openTool } from '@/components/workbench/workbench-controller';
 
 import { finishLaneWithToasts } from './lane-sync';
 import { LaneFinishCommentsNote, LanePrBadge, laneFinishIsOffered } from './LanePrBadge';
@@ -103,7 +103,6 @@ export function LaneDeliveryCard<R extends FactoryQueueRun>({
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const openLanes = useLanesPanelStore((state) => state.setOpen);
   const stage = lane.delivery ? laneDeliveryStageBadge(lane.delivery, t) : null;
   const testId = `factory-lane-delivery-${lane.name}`;
   return (
@@ -162,7 +161,7 @@ export function LaneDeliveryCard<R extends FactoryQueueRun>({
               <Button
                 variant="ghost"
                 size="icon-xs"
-                onClick={() => openLanes(true)}
+                onClick={() => openTool('lanes')}
                 aria-label={t('factoryBoard.laneDelivery.openLanes', 'Open the lanes panel')}
                 data-testid={`${testId}-open-lanes`}
               >

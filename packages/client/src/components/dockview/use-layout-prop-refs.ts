@@ -7,7 +7,7 @@ import {
   STORAGE_KEY_RIGHT_WIDTH,
 } from './layout-ids';
 import { readStoredSize } from './layout-storage';
-import type { BottomTabSpec, SideDockSpec } from './types';
+import type { BottomTabSpec } from './types';
 
 type LayoutPropRefsInput = {
   bottomTabs?: BottomTabSpec[];
@@ -21,7 +21,6 @@ type LayoutPropRefsInput = {
   bottomRightActions?: ReactNode;
   browserTitle: string;
   onBrowserClose?: () => void;
-  sideDocks?: readonly SideDockSpec[];
   initialLeftWidth: number;
   initialRightWidth: number;
   initialBottomHeight: number;
@@ -96,23 +95,19 @@ function useRightAndBrowserPropRefs({
   leftPaneOpen,
   browserTitle,
   onBrowserClose,
-  sideDocks,
-}: Pick<LayoutPropRefsInput, 'leftPaneOpen' | 'browserTitle' | 'onBrowserClose' | 'sideDocks'>) {
+}: Pick<LayoutPropRefsInput, 'leftPaneOpen' | 'browserTitle' | 'onBrowserClose'>) {
   const onBrowserCloseRef = useRef(onBrowserClose);
   const leftPaneOpenRef = useRef(leftPaneOpen);
   const browserTitleRef = useRef(browserTitle);
-  const sideDocksRef = useRef(sideDocks);
   useLayoutEffect(() => {
     onBrowserCloseRef.current = onBrowserClose;
     leftPaneOpenRef.current = leftPaneOpen;
     browserTitleRef.current = browserTitle;
-    sideDocksRef.current = sideDocks;
-  }, [sideDocks, browserTitle, leftPaneOpen, onBrowserClose]);
+  }, [browserTitle, leftPaneOpen, onBrowserClose]);
   return {
     onBrowserCloseRef,
     leftPaneOpenRef,
     browserTitleRef,
-    sideDocksRef,
   };
 }
 

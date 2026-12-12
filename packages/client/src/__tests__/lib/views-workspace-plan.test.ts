@@ -19,63 +19,70 @@ const entry = (patch: Partial<ViewEntry>): ViewEntry => ({
   ...patch,
 });
 
-/** The factory's default docks, already shown: a workspace saved after a first visit. */
+/** The factory's default tools, already shown: a workspace saved after a first visit. */
 const SHOWN = ['lanes'] as const;
 
 describe('planViewEntry', () => {
   describe("the factory's lanes open by default", () => {
     test('on a first visit, from the switcher or a link', () => {
-      expect(planViewEntry(entry({})).openDocks).toEqual(['lanes']);
-      expect(planViewEntry(entry({ fromSwitcher: false })).openDocks).toEqual(['lanes']);
+      expect(planViewEntry(entry({})).openTools).toEqual(['lanes']);
+      expect(planViewEntry(entry({ fromSwitcher: false })).openTools).toEqual(['lanes']);
     });
 
     test('on a workspace saved before the view had defaults, once', () => {
-      const plan = planViewEntry(entry({ saved: { location: '/factory', docks: ['review'] } }));
-      expect(plan.openDocks).toEqual(['review', 'lanes']);
-      expect(plan.closeDocks).toEqual([]);
+      const plan = planViewEntry(entry({ saved: { location: '/factory', tools: ['changes'] } }));
+      expect(plan.openTools).toEqual(['changes', 'lanes']);
+      expect(plan.closeTools).toEqual([]);
     });
 
     test('not again once shown: closing them is remembered', () => {
-      const saved = { location: '/factory', docks: [], defaults: ['lanes'] as const };
-      expect(planViewEntry(entry({ saved })).openDocks).toEqual([]);
-      expect(planViewEntry(entry({ saved, open: ['lanes'] })).closeDocks).toEqual(['lanes']);
+      const saved = { location: '/factory', tools: [], defaults: ['lanes'] as const };
+      expect(planViewEntry(entry({ saved })).openTools).toEqual([]);
+      expect(planViewEntry(entry({ saved, open: ['lanes'] })).closeTools).toEqual(['lanes']);
     });
 
     test('another board has none, and closes them on entry', () => {
       const plan = planViewEntry(
         entry({ to: viewDef('kanban'), location: '/kanban', open: ['lanes'] }),
       );
-      expect(plan.openDocks).toEqual([]);
-      expect(plan.closeDocks).toEqual(['lanes']);
+      expect(plan.openTools).toEqual([]);
+      expect(plan.closeTools).toEqual(['lanes']);
     });
   });
 
   // Regression: choosing the kanban brought back the thread open beside it, and
   // the board only showed on a second click.
-  test('leave the factory and come back: the board, with its docks and sub-tab', () => {
+  test('leave the factory and come back: the board, with its tools', () => {
     const plan = planViewEntry(
       entry({
         saved: {
           location: '/projects/p/threads/t?left=factory',
-          docks: ['review', 'terminal'],
-          reviewSubTab: 'ci',
+          tools: ['changes', 'terminal'],
           defaults: SHOWN,
         },
         open: ['tests'],
       }),
     );
     expect(plan).toEqual({
-      openDocks: ['review', 'terminal'],
-      closeDocks: ['tests'],
-      reviewSubTab: 'ci',
+      openTools: ['changes', 'terminal'],
+      closeTools: ['tests'],
     });
   });
 
-  test('a dock the next view does not accept closes on the first visit', () => {
+  test('a tool the next view does not accept closes on the first visit', () => {
     const plan = planViewEntry(
-      entry({ to: viewDef('kanban'), location: '/kanban', open: ['review', 'tests'] }),
+      entry({ to: viewDef('kanban'), location: '/kanban', open: ['changes', 'tests'] }),
     );
-    expect(plan).toEqual({ openDocks: [], closeDocks: ['tests'] });
+    expect(plan).toEqual({ openTools: [], closeTools: ['tests'] });
+  });
+
+  test('a saved tool the view does not accept is not restored (unified-tool-workbench)', () => {
+    const plan = planViewEntry(
+      entry({
+        saved: { location: '/factory', tools: ['stash', 'changes', 'files'], defaults: SHOWN },
+      }),
+    );
+    expect(plan.openTools).toEqual(['changes', 'files']);
   });
 
   test('the tests come back in the threads view', () => {
@@ -83,16 +90,16 @@ describe('planViewEntry', () => {
       entry({
         from: viewDef('factory'),
         to: viewDef('threads'),
-        saved: { location: '/projects/p/threads/t', docks: ['tests'] },
+        saved: { location: '/projects/p/threads/t', tools: ['tests'] },
         location: '/',
         open: [],
       }),
     );
-    expect(plan.openDocks).toEqual(['tests']);
+    expect(plan.openTools).toEqual(['tests']);
     // The switcher navigated there already (restoredLocation): the entry does not move again.
     expect(plan.navigateTo).toBeUndefined();
     expect(
-      restoredLocation(viewDef('threads'), { location: '/projects/p/threads/t', docks: [] }, '/'),
+      restoredLocation(viewDef('threads'), { location: '/projects/p/threads/t', tools: [] }, '/'),
     ).toBe('/projects/p/threads/t');
   });
 
@@ -101,12 +108,12 @@ describe('planViewEntry', () => {
       entry({
         from: viewDef('factory'),
         to: viewDef('threads'),
-        saved: { location: '/', docks: [] },
+        saved: { location: '/', tools: [] },
         location: '/',
-        open: ['review'],
+        open: ['changes'],
       }),
     );
-    expect(plan).toEqual({ openDocks: [], closeDocks: ['review'] });
+    expect(plan).toEqual({ openTools: [], closeTools: ['changes'] });
   });
 
   test('a link wins over the saved state', () => {
@@ -116,18 +123,18 @@ describe('planViewEntry', () => {
         atHome: false,
         saved: {
           location: '/projects/p/threads/a?left=factory',
-          docks: ['review'],
+          tools: ['changes'],
           defaults: SHOWN,
         },
         location: '/projects/p/threads/b?left=factory&panel=files',
         open: ['files', 'tests'],
       }),
     );
-    expect(plan).toEqual({ openDocks: [], closeDocks: ['tests'] });
+    expect(plan).toEqual({ openTools: [], closeTools: ['tests'] });
   });
 
   test('back from a single view restores the docks, and the location only at home', () => {
-    const saved = { location: '/projects/p/threads/t', docks: ['review', 'terminal'] as const };
+    const saved = { location: '/projects/p/threads/t', tools: ['changes', 'terminal'] as const };
     const home = planViewEntry(
       entry({
         from: viewDef('analytics'),
@@ -136,11 +143,11 @@ describe('planViewEntry', () => {
         atHome: true,
         saved,
         location: '/',
-        open: ['review'],
+        open: ['changes'],
       }),
     );
     expect(home.navigateTo).toBe('/projects/p/threads/t');
-    expect(home.openDocks).toEqual(['terminal']);
+    expect(home.openTools).toEqual(['terminal']);
 
     const link = planViewEntry(
       entry({
@@ -154,18 +161,18 @@ describe('planViewEntry', () => {
       }),
     );
     expect(link.navigateTo).toBeUndefined();
-    expect(link.openDocks).toEqual(['review', 'terminal']);
+    expect(link.openTools).toEqual(['changes', 'terminal']);
   });
 
   test('a single view changes nothing', () => {
-    expect(planViewEntry(entry({ to: viewDef('analytics'), open: ['review'] }))).toEqual({
-      openDocks: [],
-      closeDocks: [],
+    expect(planViewEntry(entry({ to: viewDef('analytics'), open: ['changes'] }))).toEqual({
+      openTools: [],
+      closeTools: [],
     });
   });
 
   describe('restoredLocation keeps the project scope the view is entered with', () => {
-    const saved = (location: string) => ({ location, docks: [] });
+    const saved = (location: string) => ({ location, tools: [] });
     const factory = viewDef('factory');
 
     test('a board saved for every project does not undo the picked project', () => {
@@ -206,10 +213,10 @@ describe('planViewEntry', () => {
       const plan = planViewEntry(
         entry({
           location: '/projects/p/factory',
-          saved: { ...saved('/factory'), docks: ['review'], defaults: SHOWN },
+          saved: { ...saved('/factory'), tools: ['changes'], defaults: SHOWN },
         }),
       );
-      expect(plan.openDocks).toEqual(['review']);
+      expect(plan.openTools).toEqual(['changes']);
     });
   });
 });

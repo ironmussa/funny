@@ -89,13 +89,15 @@ _Alternatives:_ a floating corner button (it covers header actions) and a one-bu
 
 ### 5. Persistence through the view workspace
 
-`view-workspaces` stores, per composed view, `shown` and the serialized right/bottom area (`api.toJSON()` filtered to `tool:*` panels, with each panel's params: tool id, instance id). Entering a view calls `api.fromJSON` for that subtree, then `planViewEntry` drops tools the view does not accept and opens `defaultTools` once (tracked as today with the "defaults applied" flag). The layout storage key is bumped once to discard old layouts.
+Composed views list `tools` / `defaultTools` / `threadTools` (`lib/views/registry.ts`; `viewAcceptsTool`, `toolNeedsThread`) instead of docks and review sub-tabs. `view-workspaces` stores, per composed view, its location and the **list of open tools** (`ViewWorkspace.tools`, catalog order); `planViewEntry` decides which tools to open and close on entry, drops tools the view does not accept and opens `defaultTools` once. A workspace saved by an older build (docks + review sub-tab) is mapped onto tools when read (`savedWorkspace`). The Dockview layout itself (positions, splits, sizes) is still saved globally under the layout key (`v10`), so within a session the tabs keep their geometry; `dock-state` opens and closes by `ToolId`, through the controller for workbench tools and through their stores for the terminal, the browser and the test runner (`side-dock-state`).
+
+_Alternative:_ serialize the Dockview subtree per view (`api.toJSON()` filtered to `tool:*`). Rejected for now: restoring a partial grid per view fights the global layout restore, and the list of tools covers the spec. _Known limit:_ a tool reopened on entry goes to the end of its group, not its former position.
 
 ### 6. Multi-instance tools reuse their existing state keys
 
 - Terminal: the instance id is the PTY session id; `terminal-store` already keeps sessions per project, so a workbench terminal tab is just another session rendered in a different group. Dragging between bottom and right moves the Dockview panel; the component stays mounted (`renderer: 'always'`), so the session is not restarted.
 - Browser: the instance id keys `browser-panel-store` sessions (today one per project); the store becomes a map by instance id.
-- `files-panel-store`, `desktop-panel-store`, `lanes-panel-store` and `openPanels.right` are removed; their open state is whether the panel exists in Dockview. `stores/dock-state.ts` becomes a thin facade over the controller for code that still calls it, then is removed.
+- `files-panel-store`, `lanes-panel-store`, `dock-open-store` and the desktop store's `open` flag are removed; their open state is whether the panel exists in Dockview. `openPanels.right` stays only as the mobile review overlay's state. `stores/dock-state.ts` is the view workspaces' facade over the controller and `side-dock-state`.
 
 ### 7. Shared tab skeleton
 

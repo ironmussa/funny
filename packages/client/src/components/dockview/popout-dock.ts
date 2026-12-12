@@ -1,15 +1,14 @@
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 
 import { createClientLogger } from '@/lib/client-logger';
+import { isRightPanelId } from '@/lib/dockview-right-panels';
 
 import { rememberDockPlacements, rememberedDockMate } from './dock-placement';
 import {
-  DEFAULT_SIDE_DOCK_WIDTH,
   PANEL_BROWSER,
   PANEL_CENTER,
   STORAGE_KEY_BROWSER_WIDTH,
-  isSideDockId,
-  sideDockWidthKey,
+  STORAGE_KEY_RIGHT_WIDTH,
 } from './layout-ids';
 import { readStoredSize } from './layout-storage';
 
@@ -25,13 +24,16 @@ const DEFAULT_BROWSER_WIDTH = 480;
  */
 export const POPOUT_URL = '/popout.html';
 
-/** The docks that can leave the main window: the browser and the side docks. */
-export const isPopoutDockId = (id: string) => id === PANEL_BROWSER || isSideDockId(id);
+/** The docks that can leave the main window: the browser and every workbench tool tab. */
+export const isPopoutDockId = (id: string) => id === PANEL_BROWSER || isRightPanelId(id);
+
+/** DockviewLayout's default `initialRightWidth`. */
+const DEFAULT_RIGHT_WIDTH = 400;
 
 /** The width a dock gets back in the main window when it has no group to rejoin. */
 function dockedWidth(panelId: string): number {
-  if (isSideDockId(panelId))
-    return readStoredSize(sideDockWidthKey(panelId)) ?? DEFAULT_SIDE_DOCK_WIDTH[panelId];
+  if (isRightPanelId(panelId))
+    return readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? DEFAULT_RIGHT_WIDTH;
   return readStoredSize(STORAGE_KEY_BROWSER_WIDTH) ?? DEFAULT_BROWSER_WIDTH;
 }
 

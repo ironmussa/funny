@@ -61,9 +61,6 @@ export interface DesktopStreamVideoSize {
 }
 
 interface DesktopPanelState {
-  /** The Desktop dock is shown. Not kept across reloads, like the browser's. */
-  open: boolean;
-  setOpen: (open: boolean) => void;
   byThread: Record<string, DesktopThreadView>;
   /** Threads whose agent used the desktop, keyed by thread id. */
   usedBy: Record<string, true>;
@@ -120,8 +117,6 @@ function revoke(frame: DesktopStreamFrame | null | undefined): void {
 }
 
 export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
-  open: false,
-  setOpen: (open) => set((state) => (state.open === open ? state : { open })),
   byThread: {},
   usedBy: {},
   replaceUsedBy: (threadIds) =>

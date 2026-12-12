@@ -67,6 +67,10 @@ jobs:
       - name: Build Electron main and preload
         run: bun run --filter @funny/desktop build
 
+      - name: Run Electron embedded-browser relay integration test (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: xvfb-run -a -s "-screen 0 1280x800x24" bun run --filter @funny/desktop test:integration
+
       - name: Package Electron installers
         working-directory: packages/desktop
         env:

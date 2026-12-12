@@ -1,0 +1,211 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { okAsync } from 'neverthrow';
+import type { Browser } from 'playwright';
+
+import {
+  resolveDesktopRelayConfig,
+  type BrowserHostLike,
+} from '../../services/browser-automation/embedded-browser-host.js';
+import { BrowserHostPool } from '../../services/browser-session/host-pool.js';
+
+const tempDirs: string[] = [];
+
+function createTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'funny-embedded-host-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function createFakeHost(
+  kind: 'embedded' | 'headless',
+  desktopInstanceId?: string,
+): BrowserHostLike {
+  let alive = true;
+  const fakeBrowser: Pick<Browser, 'contexts' | 'isConnected' | 'close'> = {
+    contexts: () => [],
+    isConnected: () => alive,
+    close: async () => {
+      alive = false;
+    },
+  };
+
+  return {
+    kind,
+    desktopInstanceId,
+    // SAFETY: unit test stub for BrowserHostPool only invokes `browser.contexts()` to attach audio hooks.
+    browser: fakeBrowser as Browser,
+    port: kind === 'embedded' ? 45123 : 9300,
+    get alive() {
+      return alive;
+    },
+    pageWebSocketUrl: (targetId) =>
+      kind === 'embedded' ? `ws://127.0.0.1:45123/tok/devtools/page/${targetId}` : undefined,
+    newTab: () =>
+      okAsync({
+        // SAFETY: newTab is not exercised by host-pool selection tests.
+        page: {} as never,
+        targetId: 'T1',
+        ephemeralContext: null,
+      }),
+    closeTab: async () => {},
+    shutdown: async () => {
+      alive = false;
+    },
+  };
+}
+
+describe('resolveDesktopRelayConfig', () => {
+  const token = 'a'.repeat(64);
+  const endpoint = `http://127.0.0.1:45123/${token}`;
+
+  const healthyFetch: typeof fetch = Object.assign(
+    async () =>
+      new Response(JSON.stringify({ ok: true, instanceId: 'inst-1' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    { preconnect: () => {} },
+  );
+
+  const failingFetch: typeof fetch = Object.assign(
+    async () => {
+      throw new Error('ECONNREFUSED');
+    },
+    { preconnect: () => {} },
+  );
+
+  test('resolves relay from FUNNY_DESKTOP_RELAY env var when healthy', async () => {
+    const dir = createTempDir();
+    const resolved = await resolveDesktopRelayConfig({
+      env: { FUNNY_DESKTOP_RELAY: endpoint, FUNNY_DESKTOP_INSTANCE: 'inst-1' },
+      dataDir: dir,
+      fetchImpl: healthyFetch,
+    });
+    expect(resolved).toEqual({ endpoint, port: 45123, instanceId: 'inst-1' });
+  });
+
+  test('resolves relay from desktop-relay.json descriptor file when env vars are absent', async () => {
+    const dir = createTempDir();
+    writeFileSync(
+      join(dir, 'desktop-relay.json'),
+      JSON.stringify({
+        version: 1,
+        instanceId: 'inst-1',
+        pid: 1234,
+        endpoint,
+        port: 45123,
+        token,
+      }),
+      'utf8',
+    );
+    const resolved = await resolveDesktopRelayConfig({
+      env: {},
+      dataDir: dir,
+      fetchImpl: healthyFetch,
+    });
+    expect(resolved).toEqual({ endpoint, port: 45123, instanceId: 'inst-1' });
+  });
+
+  test('returns null when disabled in desktop-settings.json, env, or sandbox runner', async () => {
+    const dir = createTempDir();
+    writeFileSync(
+      join(dir, 'desktop-settings.json'),
+      JSON.stringify({ embeddedBrowserEnabled: false }),
+      'utf8',
+    );
+
+    expect(
+      await resolveDesktopRelayConfig({
+        env: { FUNNY_DESKTOP_RELAY: endpoint, FUNNY_DESKTOP_INSTANCE: 'inst-1' },
+        dataDir: dir,
+        fetchImpl: healthyFetch,
+      }),
+    ).toBeNull();
+
+    const freshDir = createTempDir();
+    expect(
+      await resolveDesktopRelayConfig({
+        env: {
+          FUNNY_DESKTOP_RELAY: endpoint,
+          FUNNY_DESKTOP_INSTANCE: 'inst-1',
+          FUNNY_SANDBOX: '1',
+        },
+        dataDir: freshDir,
+        fetchImpl: healthyFetch,
+      }),
+    ).toBeNull();
+
+    expect(
+      await resolveDesktopRelayConfig({
+        env: {
+          FUNNY_DESKTOP_RELAY: endpoint,
+          FUNNY_DESKTOP_INSTANCE: 'inst-1',
+          FUNNY_EMBEDDED_BROWSER: '0',
+        },
+        dataDir: freshDir,
+        fetchImpl: healthyFetch,
+      }),
+    ).toBeNull();
+  });
+
+  test('returns null when health probe fails', async () => {
+    const dir = createTempDir();
+    expect(
+      await resolveDesktopRelayConfig({
+        env: { FUNNY_DESKTOP_RELAY: endpoint, FUNNY_DESKTOP_INSTANCE: 'inst-1' },
+        dataDir: dir,
+        fetchImpl: failingFetch,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('BrowserHostPool host selection and disconnect fallback', () => {
+  test('selects embedded host when relay is healthy, and falls back to headless after desktop quits', async () => {
+    let relayAvailable = true;
+    let triggerEmbeddedExit: ((detail: string) => void) | null = null;
+    const exitEvents: Array<{ userId: string; detail: string }> = [];
+
+    const pool = new BrowserHostPool({
+      onHostExit: (userId, detail) => exitEvents.push({ userId, detail }),
+      pageAudioMuted: () => true,
+      userHasSessions: () => true,
+      resolveDesktopRelay: async () =>
+        relayAvailable
+          ? { endpoint: 'http://127.0.0.1:45123/tok', port: 45123, instanceId: 'inst-1' }
+          : null,
+      connectEmbeddedHost: async (target, onExit) => {
+        triggerEmbeddedExit = onExit;
+        return createFakeHost('embedded', target.instanceId);
+      },
+      launchHeadlessHost: async () => createFakeHost('headless'),
+    });
+
+    const first = await pool.hostFor('user-a');
+    expect(first.kind).toBe('embedded');
+    expect(first.desktopInstanceId).toBe('inst-1');
+
+    // Simulate desktop app quitting during an embedded session.
+    relayAvailable = false;
+    triggerEmbeddedExit!('Desktop app disconnected');
+    expect(exitEvents).toEqual([{ userId: 'user-a', detail: 'Desktop app disconnected' }]);
+
+    // Next session opens on headless Chromium.
+    const second = await pool.hostFor('user-a');
+    expect(second.kind).toBe('headless');
+    expect(second.desktopInstanceId).toBeUndefined();
+
+    await pool.shutdownAll();
+  });
+});

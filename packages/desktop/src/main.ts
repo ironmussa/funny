@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 
 import { app, ipcMain, type BrowserWindow } from 'electron';
 
+import { EmbeddedTabManager } from './embedded-browser/tab-manager.js';
 import { registerDesktopIpcHandlers } from './ipc-handlers.js';
 import { DesktopProcessManager, resolveServerBinaryPath } from './process-manager.js';
 import { ServerRecoveryController } from './recovery.js';
+import { CdpRelayServer } from './relay/cdp-relay.js';
 import {
   loadDesktopSettings,
   resolveDataDir,
@@ -18,6 +20,11 @@ import { createMainWindow } from './window.js';
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
 const APP_DIR = resolve(CURRENT_DIR, '..');
 
+// Keep offscreen embedded tabs painting so background agent screenshots never stall.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+
+// fallow-ignore-next-line complexity
 async function bootstrap(): Promise<void> {
   const instanceId = randomUUID();
   const dataDir = resolveDataDir();
@@ -26,6 +33,8 @@ async function bootstrap(): Promise<void> {
   let mainWindow: BrowserWindow | null = null;
   let recoveryController: ServerRecoveryController | null = null;
   let processManager: DesktopProcessManager | null = null;
+  let tabManager: EmbeddedTabManager | null = null;
+  let relayServer: CdpRelayServer | null = null;
 
   await app.whenReady();
 
@@ -38,6 +47,22 @@ async function bootstrap(): Promise<void> {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+
+  let relayEndpoint: string | undefined;
+  if (settings.embeddedBrowserEnabled) {
+    tabManager = new EmbeddedTabManager({
+      window: mainWindow,
+      onTabCreated: (tab) => relayServer?.announceTab(tab),
+      onTabClosed: (targetId) => relayServer?.notifyTabDestroyed(targetId),
+    });
+    relayServer = new CdpRelayServer({
+      instanceId,
+      adapter: tabManager,
+      dataDir,
+    });
+    const descriptor = await relayServer.start();
+    relayEndpoint = descriptor.endpoint;
+  }
 
   const disposeIpc = registerDesktopIpcHandlers({
     ipcMain,
@@ -61,17 +86,26 @@ async function bootstrap(): Promise<void> {
         await mainWindow.loadURL(targetOrigin);
       }
     },
+    setBrowserBounds: async (targetId, rect) => {
+      tabManager?.setTabBounds(targetId, rect);
+    },
+    captureBrowserStill: async (targetId) => {
+      return tabManager ? tabManager.captureStill(targetId) : null;
+    },
   });
 
   let quitting = false;
   app.on('before-quit', (event) => {
-    if (quitting || !processManager) return;
+    if (quitting) return;
     quitting = true;
     event.preventDefault();
-    void processManager.stop().finally(() => {
+    void (async () => {
+      tabManager?.dispose();
+      await relayServer?.close().catch(() => {});
+      await processManager?.stop().catch(() => {});
       disposeIpc();
       app.quit();
-    });
+    })();
   });
 
   app.on('window-all-closed', () => {
@@ -98,11 +132,19 @@ async function bootstrap(): Promise<void> {
     appDir: APP_DIR,
   });
 
+  const extraRunnerEnv: NodeJS.ProcessEnv = relayEndpoint
+    ? {
+        FUNNY_DESKTOP_RELAY: relayEndpoint,
+        FUNNY_DESKTOP_INSTANCE: instanceId,
+      }
+    : {};
+
   processManager = new DesktopProcessManager({
     binaryPath,
     dataDir,
     port: settings.localServerPort,
     startLocalRunner: settings.startLocalRunner,
+    extraRunnerEnv,
   });
 
   recoveryController = new ServerRecoveryController({

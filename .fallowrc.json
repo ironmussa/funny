@@ -46,6 +46,8 @@
     "packages/shared/src/runner-data-operations/__tests__/type-tests.ts",
     "packages/desktop/src/main.ts",
     "packages/desktop/src/preload.ts",
+    "packages/desktop/scripts/relay-harness.ts",
+    "packages/desktop/scripts/relay-integration.ts",
     "scripts/build-server-binary.ts"
   ]
 }

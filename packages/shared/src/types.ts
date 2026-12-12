@@ -135,6 +135,7 @@ export type {
 } from './types/test.js';
 
 export type {
+  BrowserSessionHostKind,
   BrowserSessionInputKind,
   BrowserStreamQuality,
   BrowserSessionClosedReason,

@@ -40,6 +40,9 @@ export const SENSITIVE_ENV_VARS: readonly string[] = [
   // Deployment tooling
   'RAILWAY_TOKEN',
   'RAILWAY_API_TOKEN',
+  // Desktop embedded browser relay (token-bearing loopback endpoint)
+  'FUNNY_DESKTOP_RELAY',
+  'FUNNY_DESKTOP_INSTANCE',
 ];
 
 const SENSITIVE = new Set(SENSITIVE_ENV_VARS);

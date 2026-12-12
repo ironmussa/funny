@@ -179,6 +179,8 @@ export function threadIdFromBrowserSessionId(sessionId: string): string | null {
 
 // ─── Runner → client messages ──────────────────────────────────────────────
 
+export type BrowserSessionHostKind = 'embedded' | 'headless';
+
 export interface WSBrowserSessionReadyData {
   sessionId: string;
   /** Echoed back so the client can confirm the URL the runner is on. */
@@ -187,6 +189,12 @@ export interface WSBrowserSessionReadyData {
   threadId?: string;
   /** Page viewport in CSS pixels; the panel maps input coordinates to it. */
   viewport?: { width: number; height: number };
+  /** Which browser host owns this session (`embedded` desktop tab or `headless` Chromium). */
+  host?: BrowserSessionHostKind;
+  /** Hosting desktop app instance id when `host === 'embedded'`. */
+  desktopInstanceId?: string;
+  /** CDP target id of the active tab (used by the hosting desktop app for native placement). */
+  targetId?: string;
 }
 
 /** An agent opened (or navigated) its thread's session — the panel may attach. */
@@ -194,6 +202,9 @@ export interface WSBrowserSessionAgentOpenedData {
   sessionId: string;
   threadId: string;
   url: string;
+  host?: BrowserSessionHostKind;
+  desktopInstanceId?: string;
+  targetId?: string;
 }
 
 /** Who drives the session right now; the agent's page-changing tools wait while it is `user`. */

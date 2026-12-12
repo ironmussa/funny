@@ -37,11 +37,20 @@ export interface ChromeSessionOptions {
    * browser at once, so callers that manage multiple tabs pass this.
    */
   targetId?: string;
+  /**
+   * Direct page WebSocket CDP URL (e.g. token-protected Electron desktop
+   * relay `/<token>/devtools/page/<targetId>`). When set, skips `/json/list`
+   * discovery and connects straight to that target.
+   */
+  targetUrl?: string;
 }
 
 export class ChromeSession extends EventEmitter {
   private client: CDP.Client | null = null;
-  private options: Required<Omit<ChromeSessionOptions, 'targetId'>> & { targetId?: string };
+  private options: Required<Omit<ChromeSessionOptions, 'targetId' | 'targetUrl'>> & {
+    targetId?: string;
+    targetUrl?: string;
+  };
   private frameCount = 0;
   private connected = false;
   /** Browser UI around the page (tab strip, toolbar), measured before any emulation. */
@@ -58,30 +67,36 @@ export class ChromeSession extends EventEmitter {
       maxHeight: options.maxHeight ?? 720,
       everyNthFrame: options.everyNthFrame ?? 1,
       targetId: options.targetId,
+      targetUrl: options.targetUrl,
     };
   }
 
   async connect(): Promise<void> {
-    const { host, port } = this.options;
-    this.emit('log', `Connecting to Chrome at ${host}:${port}...`);
-
-    // Attach to a page-level target (the requested one, else the first page)
-    // so screencast and input are scoped to that tab. Chrome accepts several
-    // CDP clients per target and per browser, so this coexists with
-    // Playwright's `connectOverCDP` on the same browser and page.
-    const targets: CDP.Target[] = await CDP.List({ host, port });
-    const { targetId } = this.options;
-    const pageTarget = targetId
-      ? targets.find((t) => t.id === targetId)
-      : targets.find((t) => t.type === 'page');
-    if (targetId && !pageTarget) throw new Error(`Target ${targetId} not found`);
-
-    if (pageTarget?.webSocketDebuggerUrl) {
-      this.emit('log', `Using page target: ${pageTarget.id}`);
-      this.client = await CDP({ target: pageTarget.webSocketDebuggerUrl });
+    const { host, port, targetUrl } = this.options;
+    if (targetUrl) {
+      this.emit('log', `Connecting to Chrome target directly...`);
+      this.client = await CDP({ target: targetUrl, local: true });
     } else {
-      this.emit('log', 'No page target found, connecting at browser level...');
-      this.client = await CDP({ host, port });
+      this.emit('log', `Connecting to Chrome at ${host}:${port}...`);
+
+      // Attach to a page-level target (the requested one, else the first page)
+      // so screencast and input are scoped to that tab. Chrome accepts several
+      // CDP clients per target and per browser, so this coexists with
+      // Playwright's `connectOverCDP` on the same browser and page.
+      const targets: CDP.Target[] = await CDP.List({ host, port });
+      const { targetId } = this.options;
+      const pageTarget = targetId
+        ? targets.find((t) => t.id === targetId)
+        : targets.find((t) => t.type === 'page');
+      if (targetId && !pageTarget) throw new Error(`Target ${targetId} not found`);
+
+      if (pageTarget?.webSocketDebuggerUrl) {
+        this.emit('log', `Using page target: ${pageTarget.id}`);
+        this.client = await CDP({ target: pageTarget.webSocketDebuggerUrl });
+      } else {
+        this.emit('log', 'No page target found, connecting at browser level...');
+        this.client = await CDP({ host, port });
+      }
     }
 
     const { Page } = this.client;

@@ -25,6 +25,7 @@ import { z } from 'zod';
 
 import { DATA_DIR } from '../../lib/data-dir.js';
 import { log } from '../../lib/logger.js';
+import type { BrowserHostLike } from './embedded-browser-host.js';
 import { reclaimOrphanedProfile } from './profile-lock.js';
 import {
   chromeMajorFromInstallEntries,
@@ -101,7 +102,7 @@ async function closeLeftoverPages(browser: Browser): Promise<void> {
   await Promise.all(leftovers.map((page) => page.close().catch(() => {})));
 }
 
-async function targetIdOf(context: BrowserContext, page: Page): Promise<string> {
+export async function targetIdOf(context: BrowserContext, page: Page): Promise<string> {
   const cdp = await context.newCDPSession(page);
   try {
     const info = await cdp.send('Target.getTargetInfo');
@@ -326,7 +327,12 @@ async function userAgentFor(binary: string): Promise<string | null> {
   return ua;
 }
 
-export class BrowserHost {
+export class BrowserHost implements BrowserHostLike {
+  // fallow-ignore-next-line unused-class-member
+  readonly kind = 'headless' as const;
+  // fallow-ignore-next-line unused-class-member
+  readonly desktopInstanceId: string | undefined = undefined;
+
   private constructor(
     private readonly proc: ChildProcess,
     private readonly exited: Promise<void>,
@@ -490,6 +496,11 @@ export class BrowserHost {
   async closeTab(tab: BrowserTab): Promise<void> {
     await tab.page.close().catch(() => {});
     if (tab.ephemeralContext) await tab.ephemeralContext.close().catch(() => {});
+  }
+
+  // fallow-ignore-next-line unused-class-member
+  pageWebSocketUrl(_targetId: string): string | undefined {
+    return undefined;
   }
 
   get alive(): boolean {

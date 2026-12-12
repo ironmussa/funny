@@ -20,10 +20,6 @@
  *   __funnyLog.setNamespaceLevel('browser-session', 'debug')
  */
 
-import { readdir, rm } from 'fs/promises';
-import { tmpdir } from 'os';
-import { join } from 'path';
-
 import type {
   BrowserSessionClosedReason,
   BrowserSessionAgentAction,
@@ -40,12 +36,8 @@ import type { Page } from 'playwright';
 
 import { log } from '../lib/logger.js';
 import { metric, startSpan } from '../lib/telemetry.js';
-import {
-  profileDirFor,
-  type BrowserHost,
-  type BrowserProfileKind,
-  type BrowserTab,
-} from './browser-automation/browser-host.js';
+import type { BrowserProfileKind, BrowserTab } from './browser-automation/browser-host.js';
+import type { BrowserHostLike } from './browser-automation/embedded-browser-host.js';
 import { applyPageAudio, installPageAudio } from './browser-automation/page-audio.js';
 import { controlAfter, controlEventOf, type ControlEvent } from './browser-session/control.js';
 import { BrowserHostPool } from './browser-session/host-pool.js';
@@ -54,6 +46,7 @@ import { inspectAtExpression, inspectRectExpression } from './browser-session/in
 import { PANEL_INPUT, panelViewportSize } from './browser-session/panel-input.js';
 import {
   chromeOf,
+  clearHostBrowserProfile,
   errorMessage,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_TIMEOUT_MS,
@@ -62,6 +55,8 @@ import {
   MAX_SESSIONS,
   newSessionRecord,
   NS,
+  removeLegacyTempProfiles,
+  sessionHostMeta,
   type BrowserSession,
   type OpenSessionOptions,
   type PageValue,
@@ -119,7 +114,7 @@ class BrowserSessionManager {
    * only carries the URL, so the viewport must also travel on its own.
    */
   private emitReady(s: BrowserSession): void {
-    // The panel also reads who controls the page and the audio state on attach.
+    // The panel also reads who controls the page, the audio state, and host metadata on attach.
     const ready: Omit<WSBrowserSessionReadyData, 'threadId'> &
       Pick<BrowserSession, 'controller' | 'audioMuted'> = {
       sessionId: s.sessionId,
@@ -127,6 +122,7 @@ class BrowserSessionManager {
       viewport: s.viewport,
       controller: s.controller,
       audioMuted: s.audioMuted,
+      ...sessionHostMeta(s),
     };
     this.emit(s, 'browser-session:ready', ready);
     this.emit(s, 'browser-session:viewport', { sessionId: s.sessionId, ...s.viewport });
@@ -332,7 +328,11 @@ class BrowserSessionManager {
     log.info('Browser session ready', { namespace: NS, sessionId, threadId, profile });
     this.emitReady(session);
     if (opts.origin === 'agent' && threadId) {
-      this.emit(session, 'browser-session:agent-opened', { sessionId, url: session.url });
+      this.emit(session, 'browser-session:agent-opened', {
+        sessionId,
+        url: session.url,
+        ...sessionHostMeta(session),
+      });
     }
     return session;
   }
@@ -363,6 +363,7 @@ class BrowserSessionManager {
       this.emit(existing, 'browser-session:agent-opened', {
         sessionId: existing.sessionId,
         url: existing.url,
+        ...sessionHostMeta(existing),
       });
     }
     return existing;
@@ -388,7 +389,7 @@ class BrowserSessionManager {
     sessionId: string,
     threadId: string | null,
     profile: BrowserProfileKind,
-  ): Promise<{ host: BrowserHost; tab: BrowserTab }> {
+  ): Promise<{ host: BrowserHostLike; tab: BrowserTab }> {
     try {
       const host = await this.hosts.hostFor(userId);
       const tabResult = await host.newTab(profile);
@@ -454,6 +455,7 @@ class BrowserSessionManager {
       host: '127.0.0.1',
       port: s.host.port,
       targetId,
+      targetUrl: s.host.pageWebSocketUrl(targetId),
       format: 'jpeg',
       ...startingScreencast(s),
     });
@@ -939,16 +941,18 @@ class BrowserSessionManager {
     if (s) await this.close(s.sessionId, 'thread_deleted');
   }
 
-  /** Close every session of the user, stop Chromium and delete the profile. */
+  /** Close every session of the user, stop the active browser host and clear its profile. */
   async clearProfile(userId: string): Promise<void> {
+    const activeHost = this.hosts.currentHostFor(userId);
     const ids = Array.from(this.sessions.values())
       .filter((s) => s.userId === userId)
       .map((s) => s.sessionId);
     await Promise.all(ids.map((id) => this.close(id, 'user')));
-    await this.hosts.shutdownFor(userId);
-    await rm(profileDirFor(userId), { recursive: true, force: true });
+    const host = await clearHostBrowserProfile(activeHost, userId, () =>
+      this.hosts.shutdownFor(userId),
+    );
     metric('browser_session.profile_cleared', 1, { type: 'sum' });
-    log.info('Browser profile cleared', { namespace: NS, userId });
+    log.info('Browser profile cleared', { namespace: NS, userId, host });
   }
 
   /** Force-close all sessions and hosts — used on runner shutdown. */
@@ -959,15 +963,7 @@ class BrowserSessionManager {
   }
 
   /** Remove temp profiles left by the pre-host process-per-session model. */
-  async cleanupLegacyTempProfiles(): Promise<void> {
-    const root = tmpdir();
-    const entries = await readdir(root).catch((): string[] => []);
-    await Promise.all(
-      entries
-        .filter((e) => e.startsWith('funny-browser-'))
-        .map((e) => rm(join(root, e), { recursive: true, force: true }).catch(() => {})),
-    );
-  }
+  cleanupLegacyTempProfiles = removeLegacyTempProfiles;
 
   /** Inspection: how many active sessions, who owns them. */
   getStats() {

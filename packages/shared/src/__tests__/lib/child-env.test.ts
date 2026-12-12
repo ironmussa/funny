@@ -23,6 +23,8 @@ const PARENT = {
   INGEST_WEBHOOK_SECRET: 'ingest',
   DATABASE_URL: 'postgres://u:p@db/funny',
   BETTER_AUTH_SECRET: 'better',
+  FUNNY_DESKTOP_RELAY: 'http://127.0.0.1:45123/secret-token',
+  FUNNY_DESKTOP_INSTANCE: 'desktop-inst-1',
 };
 
 describe('child env scrubbing', () => {
@@ -36,6 +38,8 @@ describe('child env scrubbing', () => {
       'INGEST_WEBHOOK_SECRET',
       'DATABASE_URL',
       'BETTER_AUTH_SECRET',
+      'FUNNY_DESKTOP_RELAY',
+      'FUNNY_DESKTOP_INSTANCE',
     ]) {
       expect(env[name]).toBeUndefined();
     }

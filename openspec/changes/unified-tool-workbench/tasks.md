@@ -1,0 +1,45 @@
+# Tasks
+
+## 1. Tool catalog and controller (no visible change)
+
+- [x] 1.1 Add `TOOLS` / `ToolDef` / `ToolId` to `lib/tool-panels/registry.ts` (groups, instances, aliases `review`→changes and `github`→prs, `defaultArea`, `isAvailable`) and verify a new `tool-catalog.test.ts` checks unique ids, Alt keys and URL params, a title key per tool, and that only browser and terminal are `multi`
+- [x] 1.2 Add `components/workbench/tool-components.tsx` mapping every `ToolId` to a lazy component and verify the catalog test asserts every tool has a component
+- [x] 1.3 Implement `components/workbench/workbench-controller.ts` (`openTool`, `closeTool`, `focusTool`, panel id scheme `tool:<id>[:<instance>]`, intent queue until Dockview `onReady`) and `stores/workbench-store.ts` (`shown` per view + read-only mirror from Dockview events); verify unit tests with a fake Dockview API cover singleton focus, multi-instance add, queued intents and mirror updates
+- [x] 1.4 Route the Alt+key shortcuts, `?panel=` (`use-thread-project-sync.ts`), the thread ⋮ menu entries and notifications through `openTool` while today's layout still renders; verify existing unit/e2e tests for shortcuts and `?panel=` pass and `?panel=review` / `?panel=github` still open the right content (unit tests pass; the Playwright run is part of 7.1)
+
+## 2. Individual Git and GitHub tool tabs
+
+- [ ] 2.1 Replace the `review` / `github` sub-tab panels with seven tool panels (Changes, History, Stash, Worktrees, PRs, Actions, Issues) opened by the controller, with native Dockview tabs (close, float, popout); remove `RightTabHeader` for them; verify an e2e test opens Changes and PRs together, splits them, and closes History from its tab without affecting the others
+- [ ] 2.2 Remove `syncRightPanels`, `openPanels.right`, `openPanel` / `togglePanel` / `closeRightPanel` for right panels, and `reviewTabs` / `ReviewSubTab` from `lib/views/registry.ts` (views get `tools` / `defaultTools`); verify `bun run typecheck` and the views registry tests pass with board views not accepting stash / worktrees
+- [ ] 2.3 Turn Comments and Activity into ordinary tool tabs (drop their own headers, move actions into `TabToolbar`); verify a test opens Comments from the ⋮ menu as a focused tab with a close button
+- [ ] 2.4 Verify a regression test proves switching from Changes to PRs keeps Changes' search text and scroll position (fails on the old group switch)
+
+## 3. Launcher and workbench toggle
+
+- [ ] 3.1 Build `ToolLauncher` (shadcn `Command`: grouped tools available in context and accepted by the view, search by title and keywords, keyboard navigation, `data-testid`s; Tests opens the center test runner instead of a tab) and verify component tests cover filtering, scratch-thread filtering, unaccepted tools hidden and Enter to choose
+- [ ] 3.2 Add the `+` header action on right-area groups that opens a `tool:launcher:<n>` panel, and replace-on-choose / focus-singleton-and-close in the controller; verify an e2e test: `+`, type "act", Enter → Actions tab, and choosing an open singleton focuses it and closes the New tab
+- [ ] 3.3 Render the launcher as the right area's watermark when empty; verify closing the last tab shows the launcher
+- [ ] 3.4 Add `WorkbenchToggle` in the top-right corner of composed views and `Ctrl+Alt+B` / `Cmd+Alt+B`, hiding by group visibility; verify an e2e test hides and shows with tabs and active tab intact, and the toggle is absent in single views
+- [ ] 3.5 Delete `components/tool-rail/*`, its i18n keys and `tool-rail-*` test ids; update e2e tests that used them; verify `bun run lint` and the e2e suite pass
+
+## 4. Side docks and persistence
+
+- [ ] 4.1 Open Files, Desktop and Factory lanes through the controller and remove `files-panel-store`, `desktop-panel-store`, `lanes-panel-store` and the `sideDocks` prop path; reduce `stores/dock-state.ts` to a facade over the controller (or remove it); verify typecheck and the existing tests for those panels pass
+- [ ] 4.2 Persist per composed view `shown` and the serialized `tool:*` panels in `view-workspaces`; restore on entry, drop tools the view does not accept, apply `defaultTools` once; bump the layout storage key; verify `planViewEntry` unit tests cover restore, unaccepted tool dropped, Factory lanes default closed-and-remembered, and an e2e reload restores tabs and order
+- [ ] 4.3 Add the fitness rules (no `addPanel` / `removePanel` with `tool:` ids outside `components/workbench/`, no imports of removed stores or `tool-rail`) to the client lint checks; verify `bun run lint` fails on a deliberate violation and passes on the tree
+
+## 5. Multi-instance Browser and Terminal
+
+- [ ] 5.1 Key `browser-panel-store` sessions by instance id and open a new Browser tab per `openTool('browser')`; verify a test opens two browsers with independent URLs
+- [ ] 5.2 Add Terminal to the launcher (new PTY session as a workbench tab) while keeping the bottom area and `Ctrl+\``; verify an e2e test opens a terminal tab, drags it to the bottom area and sees the same session output without restart
+
+## 6. Shared tab skeleton and cleanup
+
+- [ ] 6.1 Move `ChangesToolbar` and `WorktreeSettings` onto `TabToolbar` / `TabToolbarRefresh`, keep `ThreadBranchBar` above the search row in Changes, keep the Stash search row when empty, put `PRChecksSection` below Actions' search row; verify Storybook stories / component tests for each tab render toolbar then search row, including empty states
+- [ ] 6.2 Wrap `ActionsTab` in `GitHubProjectGate` and make `WorktreesPanel` load with `useDockPanelVisible`; verify tests: Actions shows the GitHub notice without a remote, and Worktrees requests nothing while hidden
+- [ ] 6.3 Remove the desktop fallback to the legacy `ReviewPane` in `App.tsx` (mobile keeps it); verify desktop compose-mode Activity opens as a tool tab and the `mobile-review` tests still pass
+- [ ] 6.4 Update CLAUDE.md (Views, ToolRail paragraphs) and `openwiki/` client architecture pages; verify `openspec validate unified-tool-workbench --strict` passes and no doc mentions `ToolRail` as current
+
+## 7. Integration
+
+- [ ] 7.1 Run `bun run lint`, `bun run typecheck` and the client unit and e2e suites; then check the workbench in an isolated instance (`bun run dev:instance`) across threads, grid, kanban and factory views (launcher, toggle, reload, shortcuts) and verify no regression

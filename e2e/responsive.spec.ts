@@ -42,7 +42,7 @@ test.describe('C. Responsive / Viewport', () => {
 
     // Both thread view and review pane should be visible simultaneously
     await expect(page.getByTestId('prompt-textarea')).toBeVisible();
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
   });
 
   test('C.3 Very small viewport (800x600) — no crash', async ({ authedPage: page }) => {
@@ -99,7 +99,7 @@ test.describe('C. Responsive / Viewport', () => {
 
         // Thread view and review pane should both still have positive widths
         await page.waitForTimeout(300);
-        await expect(page.getByTestId('review-close')).toBeVisible();
+        await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
       }
     }
   });

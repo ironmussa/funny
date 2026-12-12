@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useThreadWorkspaceFields } from '@/components/commit-graph/use-graph-git-context';
 import { resolveBasePath } from '@/components/review-pane/resolve-base-path';
-import { closeTool, isGitToolPanelId } from '@/components/workbench/workbench-controller';
+import { isGitToolPanelId } from '@/components/workbench/workbench-controller';
 import { fetchForThread, fetchProjectStatus, fetchForProject } from '@/data/git-status/actions';
 import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
 import { useProjectCurrentBranch, useProjects } from '@/data/projects/hooks';
@@ -335,9 +335,10 @@ export function useReviewPaneModel() {
   const legacyCloseRightPanel = useUIStore((s) => s.closeRightPanel);
   const legacyReviewPaneOpen = useUIStore(selectRightPaneOpen);
   const reviewPaneOpen = workbenchEnabled ? gitToolOpen : legacyReviewPaneOpen;
+  // A workbench tab is closed only by the user: the review's own "close when
+  // done" (a finished workflow on a clean tree) applies to the mobile overlay.
   const closeRightPanel = useCallback(() => {
-    if (workbenchEnabled) closeTool('changes');
-    else legacyCloseRightPanel();
+    if (!workbenchEnabled) legacyCloseRightPanel();
   }, [legacyCloseRightPanel, workbenchEnabled]);
   const reviewSubTab = useUIStore((s) => s.reviewSubTab);
 

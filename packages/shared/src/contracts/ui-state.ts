@@ -41,8 +41,6 @@ export const SYNCED_UI_STATE_KEYS = [
   'review_sub_tab',
   'timeline_visible',
   'tool_panels.open.right',
-  'tool_docks.files.open',
-  'tool_docks.lanes.open',
   'browser_panel_width',
   'test_viewer_split',
   'views.workspaces.v1',

@@ -93,13 +93,13 @@ test.describe('H. Data Persistence & State', () => {
     await page.waitForTimeout(500);
 
     // Close and reopen — it should restore the same width
-    await page.getByTestId('review-close').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(300);
     await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
     // Review pane should be visible (restored)
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
 
     await api.deleteThread(thread.id);
   });

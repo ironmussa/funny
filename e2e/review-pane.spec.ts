@@ -30,7 +30,7 @@ test.describe('7. Review Pane', () => {
     await page.waitForTimeout(500);
 
     // Review pane controls should appear
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
     await expect(page.getByTestId('review-refresh')).toBeVisible();
   });
 
@@ -39,14 +39,14 @@ test.describe('7. Review Pane', () => {
     await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
 
-    // Close it
-    await page.getByTestId('review-close').click();
+    // Close it (Alt+G closes the Changes tab while it is the active one)
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(300);
 
     // Review pane should be closed
-    await expect(page.getByTestId('review-close')).not.toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).not.toBeVisible();
   });
 
   test('7.6 File search filter', async ({ authedPage: page }) => {
@@ -191,9 +191,11 @@ test.describe('7. Review Pane', () => {
         if (await commitBtn.isVisible()) {
           await commitBtn.click();
 
-          // Git progress modal should appear
-          await expect(page.getByTestId('git-progress-done')).toBeVisible({ timeout: 15000 });
-          await page.getByTestId('git-progress-done').click();
+          // Commit closes the draft dialog, clears the dirty files, and keeps the Changes tab open
+          await expect(page.getByTestId('review-commit-dialog')).toBeHidden({ timeout: 15000 });
+          await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
+          await expect(page.getByText('dirty-1.txt')).toBeHidden({ timeout: 15000 });
+          await expect(page.getByText('dirty-2.txt')).toBeHidden();
         }
       }
     });

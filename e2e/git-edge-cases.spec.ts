@@ -33,7 +33,7 @@ test.describe('G. Git Edge Cases', () => {
 
     // Should show empty state — no files listed
     // Commit button should not be available or there should be a "no changes" message
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
   });
 
   test('G.3 Very long filename displays correctly', async ({ authedPage: page }) => {
@@ -82,7 +82,7 @@ test.describe('G. Git Edge Cases', () => {
     await page.waitForTimeout(1500);
 
     // Files should appear in the list
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
   });
 
   test('G.5 Commit with empty message — button disabled', async ({ authedPage: page }) => {
@@ -114,7 +114,7 @@ test.describe('G. Git Edge Cases', () => {
           await commitBtn.click();
           // Should show error or do nothing — no crash
           await page.waitForTimeout(500);
-          await expect(page.getByTestId('review-close')).toBeVisible();
+          await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
         }
       }
     }
@@ -189,7 +189,7 @@ test.describe('G. Git Edge Cases', () => {
     await page.waitForTimeout(1500);
 
     // Should show the file without crashing
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
   });
 
   test('G.10 Large number of changed files', async ({ authedPage: page }) => {
@@ -210,7 +210,7 @@ test.describe('G. Git Edge Cases', () => {
     await page.waitForTimeout(2000);
 
     // Review pane should handle many files (virtualized list)
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
 
     // Select all should still work
     const selectAll = page.getByTestId('review-select-all');

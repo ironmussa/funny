@@ -141,7 +141,7 @@ test.describe('D. API Error Handling', () => {
     await page.waitForTimeout(1000);
 
     // Review pane should still render (even with error)
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
 
     await api.deleteThread(thread.id);
     await api.deleteProject(project.id);

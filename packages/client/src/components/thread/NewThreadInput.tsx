@@ -8,10 +8,13 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from '@/components/ui/toast';
 import { useProjects } from '@/data/projects/hooks';
 import { useProjectThreadMode } from '@/data/runner/hooks';
+import { useProjectScope } from '@/hooks/use-project-scope';
 import { useSaveBacklogOnLeave } from '@/hooks/use-save-backlog-on-leave';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useThreadCreation, type OptimisticCreateHandlers } from '@/hooks/use-thread-creation';
 import { api } from '@/lib/api';
+import { createClientLogger } from '@/lib/client-logger';
+import { pickWithCreatedThread } from '@/lib/project-scope';
 import { whilePending } from '@/lib/while-pending';
 import {
   buildWorkflowRunBody,
@@ -21,6 +24,7 @@ import {
 import { buildThreadPath } from '@/navigation/thread-paths';
 import { useProjectStore } from '@/stores/project-store';
 import { useSettingsStore } from '@/stores/settings-store';
+import { useSidebarProjectStore } from '@/stores/sidebar-project-store';
 import { useThreadStore } from '@/stores/thread-store';
 import { useUIStore } from '@/stores/ui-store';
 
@@ -70,6 +74,35 @@ interface NewThreadInputProps {
   initialPrompt?: string;
 }
 
+const log = createClientLogger('new-thread-input');
+
+/**
+ * Widens the project filter so a thread just created shows: its project is
+ * added to the picked projects, and a scratch thread picks the quick chats
+ * when only projects are picked. Every project picked (none) needs nothing.
+ */
+function useRevealCreatedThread() {
+  const { projectIds, setProjectIds } = useProjectScope();
+  return useCallback(
+    (kind: 'scratch' | 'idle' | 'normal', projectId: string | null | undefined) => {
+      if (kind === 'scratch') {
+        const store = useSidebarProjectStore.getState();
+        if (projectIds.length > 0 && !store.scratchPicked) {
+          log.info('created_thread.reveal_scratch');
+          store.setScratchPicked(true);
+        }
+        return;
+      }
+      if (!projectId) return;
+      const next = pickWithCreatedThread(projectIds, projectId);
+      if (!next) return;
+      log.info('created_thread.reveal_project', { projectId });
+      setProjectIds(next);
+    },
+    [projectIds, setProjectIds],
+  );
+}
+
 /**
  * State plus a ref holding the same initial value. Callers write the ref next
  * to the state, for async callbacks that may close over a stale render.
@@ -96,6 +129,14 @@ function useComposeAttempt(onCreated: NewThreadInputProps['onCreated']) {
     };
   }, []);
   return useCallback(() => abandonedRef.current && !onCreated, [onCreated]);
+}
+
+/** After a create: whether the form was left meanwhile, and how to show the new thread. */
+function useCreatedThreadFollowUp(onCreated: NewThreadInputProps['onCreated']) {
+  return {
+    isAbandoned: useComposeAttempt(onCreated),
+    revealCreatedThread: useRevealCreatedThread(),
+  };
 }
 
 /**
@@ -169,7 +210,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
   const [submitted, setSubmitted] = useState(false);
   const [workflowSubmitting, setWorkflowSubmitting] = useState(false);
   const [requestPending, setRequestPending] = useState(false);
-  const isAbandoned = useComposeAttempt(onCreated);
+  const { isAbandoned, revealCreatedThread } = useCreatedThreadFollowUp(onCreated);
 
   const handleThreadCreated = useCallback(
     async (threadId: string, kind: 'scratch' | 'idle' | 'normal', thread: any) => {
@@ -190,6 +231,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
         await refreshCreatedProject(effectiveProjectId, kind, loadThreadsForProject);
       }
       if (isAbandoned()) return;
+      revealCreatedThread(kind, effectiveProjectId);
 
       if (kind === 'idle') {
         toast.success(t('toast.sentToBacklog', { title: thread?.title ?? '' }));
@@ -224,6 +266,7 @@ export function NewThreadInput(props: NewThreadInputProps = {}) {
       loadThreadsForProject,
       navigate,
       onCreated,
+      revealCreatedThread,
       t,
       submittedPromptRef,
       submittedMetadataRef,

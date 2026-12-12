@@ -123,6 +123,20 @@ export function addedProjectPath(projectId: string): string {
 }
 
 /**
+ * The pick after a thread was created in `projectId`: the pick with that
+ * project added, so the new thread shows (null: unchanged, because every
+ * project is picked or it is already in the pick). Unlike entering a
+ * project's page, the other picked projects stay.
+ */
+export function pickWithCreatedThread(
+  projectIds: readonly string[],
+  projectId: string,
+): string[] | null {
+  if (projectIds.length === 0 || projectIds.includes(projectId)) return null;
+  return [...projectIds, projectId];
+}
+
+/**
  * Where to go when the picked projects leave out the project of the page that
  * is open, so nothing of that project stays on screen: the board that was
  * beside the thread, for the pick; the same page of the one picked project

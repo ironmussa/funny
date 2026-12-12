@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { toolOfPanelId } from '@/components/workbench/workbench-controller';
+import {
+  isWorkbenchTool,
+  openTool,
+  setWorkbenchShown,
+  toolOfPanelId,
+} from '@/components/workbench/workbench-controller';
 import { readProject } from '@/data/projects/read';
 import { parseRoute } from '@/hooks/route-parser';
 import { useActiveView } from '@/hooks/use-active-view';
@@ -9,7 +14,7 @@ import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
 import { createClientLogger } from '@/lib/client-logger';
 import { metric } from '@/lib/telemetry';
-import { TOOLS, type ToolId } from '@/lib/tool-panels/registry';
+import type { ToolId } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
 import {
   type ComposedViewDef,
@@ -44,6 +49,22 @@ function isViewSwitch(state: ViewNavigationState | null | undefined): boolean {
   return state?.viewSwitch === true;
 }
 
+const isNoOpPlan = (plan: ReturnType<typeof planViewEntry>) =>
+  !plan.navigateTo &&
+  plan.openTools.length === 0 &&
+  plan.closeTools.length === 0 &&
+  plan.workbenchShown === undefined;
+
+function restoreWorkbenchFocusAndVisibility(
+  plan: ReturnType<typeof planViewEntry>,
+  workbenchEnabled: boolean,
+): void {
+  if (plan.focusTool && isWorkbenchTool(plan.focusTool)) openTool(plan.focusTool);
+  if (workbenchEnabled && plan.workbenchShown !== undefined) {
+    setWorkbenchShown(plan.workbenchShown);
+  }
+}
+
 /** Where each composed view starts when its saved location no longer resolves. */
 const HOME_ROUTES: Record<ComposedViewId, string> = {
   threads: '/',
@@ -62,9 +83,9 @@ function restorableLocation(view: ComposedViewId, location: string): string {
 }
 
 /**
- * The tools open now, reactively, in catalog order: the workbench's tabs (any
- * instance of a multi-instance tool counts once) and the tools that keep their
- * own open state (terminal, tests).
+ * The tools open now, reactively, in tab order: the workbench's tabs (any
+ * instance of a multi-instance tool counts once) followed by the tools that
+ * keep their own open state (terminal, tests).
  */
 function useOpenTools(scope: DockScope): ToolId[] {
   const panels = useWorkbenchStore((s) => s.openPanelIds);
@@ -73,14 +94,18 @@ function useOpenTools(scope: DockScope): ToolId[] {
     scope.projectId ? (s.panelVisibleByProject[scope.projectId] ?? false) : false,
   );
   return useMemo(() => {
-    const open = new Set<ToolId>();
+    const ordered: ToolId[] = [];
+    const seen = new Set<ToolId>();
     for (const panelId of panels) {
       const tool = toolOfPanelId(panelId);
-      if (tool) open.add(tool.toolId);
+      if (tool && !seen.has(tool.toolId)) {
+        seen.add(tool.toolId);
+        ordered.push(tool.toolId);
+      }
     }
-    if (tests) open.add('tests');
-    if (terminal) open.add('terminal');
-    return TOOLS.filter((tool) => open.has(tool.id)).map((tool) => tool.id);
+    if (tests && !seen.has('tests')) ordered.push('tests');
+    if (terminal && !seen.has('terminal')) ordered.push('terminal');
+    return ordered;
   }, [panels, tests, terminal]);
 }
 
@@ -103,6 +128,10 @@ export function useViewWorkspaces(): void {
   const projectId = useRightPaneProjectId();
   const scope = useMemo(() => ({ projectId }), [projectId]);
   const open = useOpenTools(scope);
+  const activePanelId = useWorkbenchStore((s) => s.activePanelId);
+  const workbenchShown = useWorkbenchStore((s) => s.shown);
+  const workbenchEnabled = useWorkbenchStore((s) => s.enabled);
+  const activeTool = activePanelId ? toolOfPanelId(activePanelId)?.toolId : undefined;
   const save = useViewWorkspacesStore((s) => s.save);
   const here = `${location.pathname}${location.search}`;
 
@@ -113,7 +142,15 @@ export function useViewWorkspaces(): void {
     const current = committed.current;
     if (current && current.id === view.def.id) {
       if (view.def.kind === 'composed') {
-        keepWorkspace({ def: view.def, here, open, scope, save });
+        keepWorkspace({
+          def: view.def,
+          here,
+          open,
+          activeTool,
+          shown: workbenchEnabled ? workbenchShown : undefined,
+          scope,
+          save,
+        });
       }
       return;
     }
@@ -130,13 +167,33 @@ export function useViewWorkspaces(): void {
       location: here,
       open,
     });
-    applyEntryPlan({ from: current, to, plan, scope, navigate });
+    applyEntryPlan({ from: current, to, plan, scope, navigate, workbenchEnabled });
     // Nothing to restore: the view is where it is, so it is saved as it is now.
     // (A plan that navigates or opens / closes tools re-runs this effect.)
-    if (!plan.navigateTo && plan.openTools.length === 0 && plan.closeTools.length === 0) {
-      keepWorkspace({ def: to, here, open, scope, save });
+    if (isNoOpPlan(plan)) {
+      keepWorkspace({
+        def: to,
+        here,
+        open,
+        activeTool,
+        shown: workbenchEnabled ? workbenchShown : undefined,
+        scope,
+        save,
+      });
     }
-  }, [view, here, open, scope, save, navigate, navigationState, location.pathname]);
+  }, [
+    view,
+    here,
+    open,
+    activeTool,
+    workbenchShown,
+    workbenchEnabled,
+    scope,
+    save,
+    navigate,
+    navigationState,
+    location.pathname,
+  ]);
 }
 
 type SaveWorkspace = ReturnType<typeof useViewWorkspacesStore.getState>['save'];
@@ -149,26 +206,35 @@ function keepWorkspace({
   def,
   here,
   open,
+  activeTool,
+  shown,
   scope,
   save,
 }: {
   def: ComposedViewDef;
   here: string;
   open: ToolId[];
+  activeTool: ToolId | undefined;
+  shown: boolean | undefined;
   scope: DockScope;
   save: SaveWorkspace;
 }): void {
   // A tool the view does not accept never stays open (a link, a shortcut).
   const refused = unacceptedTools(def, open);
+  const refusedSet = new Set(refused);
   for (const tool of refused) closeDock(tool, scope);
   // The URL of the view being entered, before its flag is set: not ours.
   if (!locationBelongsToView(def.id, here)) return;
   // The tests are a view of their own: the view under them does not keep them.
-  save(def.id, {
+  const kept = open.filter((tool) => tool !== 'tests' && !refusedSet.has(tool));
+  const workspace: ViewWorkspace = {
     location: withoutTestsView(here),
-    tools: open.filter((tool) => tool !== 'tests' && !refused.includes(tool)),
+    tools: kept,
     defaults: def.defaultTools,
-  });
+  };
+  if (activeTool && kept.includes(activeTool)) workspace.activeTool = activeTool;
+  if (shown !== undefined) workspace.shown = shown;
+  save(def.id, workspace);
 }
 
 /** Entering a composed view: carry out what `planViewEntry` decided. */
@@ -178,16 +244,19 @@ function applyEntryPlan({
   plan,
   scope,
   navigate,
+  workbenchEnabled,
 }: {
   from: ViewDef | null;
   to: ComposedViewDef;
   plan: ReturnType<typeof planViewEntry>;
   scope: DockScope;
   navigate: ReturnType<typeof useStableNavigate>;
+  workbenchEnabled: boolean;
 }): void {
   if (plan.navigateTo) navigate(restorableLocation(to.id, plan.navigateTo), { replace: true });
   for (const tool of plan.closeTools) closeDock(tool, scope);
   for (const tool of plan.openTools) openDock(tool, scope);
+  restoreWorkbenchFocusAndVisibility(plan, workbenchEnabled);
   metric('view.entered', 1, {
     type: 'sum',
     attributes: {

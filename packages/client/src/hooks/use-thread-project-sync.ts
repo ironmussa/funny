@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { isToolOpen, openTool } from '@/components/workbench/workbench-controller';
+import { isToolOpen, isWorkbenchTool, openTool } from '@/components/workbench/workbench-controller';
 import { projectsOf, scopedViewOf, showsScope } from '@/lib/project-scope';
 import { toolForReviewTab, toolForUrlParam } from '@/lib/tool-panels/registry';
 import { useProjectStore } from '@/stores/project-store';
@@ -42,6 +42,12 @@ export function syncPanelParam(search: string, ui: UIState) {
   if (!tool) return;
   // A legacy group value is satisfied by its group being open on any of its tabs.
   if ((param === 'review' || param === 'github') && ui.openPanels.right === param) return;
+  // On the desktop workbench, openTool is idempotent when already shown & active,
+  // and reveals a hidden workbench or focuses a background tab when needed.
+  if (isWorkbenchTool(tool.id)) {
+    openTool(tool.id);
+    return;
+  }
   if (isToolOpen(tool.id)) return;
   openTool(tool.id);
 }

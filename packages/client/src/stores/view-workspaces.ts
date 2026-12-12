@@ -23,6 +23,8 @@ const sameDocks = (a: readonly string[] = [], b: readonly string[] = []) =>
 const sameWorkspace = (a: ViewWorkspace | undefined, b: ViewWorkspace) =>
   !!a &&
   a.location === b.location &&
+  a.activeTool === b.activeTool &&
+  a.shown === b.shown &&
   sameDocks(a.tools, b.tools) &&
   sameDocks(a.defaults, b.defaults);
 
@@ -46,6 +48,8 @@ export const useViewWorkspacesStore = create<ViewWorkspacesState>()(
 interface StoredWorkspace {
   location: string;
   tools?: readonly string[];
+  activeTool?: string;
+  shown?: boolean;
   docks?: readonly string[];
   reviewSubTab?: string;
   defaults?: readonly string[];
@@ -87,6 +91,9 @@ export function savedWorkspace(id: ComposedViewId): ViewWorkspace | undefined {
   if (!ws?.location.startsWith('/')) return undefined;
   const tools = ws.tools ? knownTools(ws.tools) : toolsOfDocks(ws.docks ?? [], ws.reviewSubTab);
   const workspace: ViewWorkspace = { location: ws.location, tools };
+  const activeTool = ws.activeTool ? findTool(ws.activeTool)?.id : undefined;
+  if (activeTool) workspace.activeTool = activeTool;
+  if (ws.shown === true || ws.shown === false) workspace.shown = ws.shown;
   if (ws.defaults)
     workspace.defaults = ws.tools ? knownTools(ws.defaults) : toolsOfDocks(ws.defaults, undefined);
   return workspace;

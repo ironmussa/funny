@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { WorkbenchToggle } from '@/components/workbench/WorkbenchToggle';
 import { useAutomationInbox } from '@/data/automations/hooks';
 import { loadInbox } from '@/data/automations/loaders';
 import { useProjects } from '@/data/projects/hooks';
@@ -157,6 +158,7 @@ export function AutomationInboxView() {
             <Settings className="icon-sm" />
             {t('automationInbox.manage')}
           </Button>
+          <WorkbenchToggle testId="inbox-workbench-toggle" />
         </div>
       </div>
 

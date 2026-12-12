@@ -79,20 +79,24 @@ export function useLayoutBottomPaneSync({
   }, [apiRef, initialBottomHeightRef]);
 
   // Sync bottom tabs whenever the desired set or titles change.
-  const bottomTabsSig = (bottomTabs ?? []).map((t) => `${t.id}|${t.title}`).join(',');
+  const bottomTabsSig = (bottomTabs ?? [])
+    .map((t) => `${t.id}|${t.title}|${t.placement ?? 'bottom'}`)
+    .join(',');
   const lastSyncedBottomSigRef = useRef<string | null>(null);
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
-    if (!bottomPaneOpen) return;
+    const hasRightTabs = (bottomTabs ?? []).some((t) => t.placement === 'right');
+    if (!bottomPaneOpen && !hasRightTabs) return;
     if (lastSyncedBottomSigRef.current === null) {
       lastSyncedBottomSigRef.current = bottomTabsSig;
+      if (hasRightTabs && !bottomPaneOpen) syncBottomPanels(api, false);
       return;
     }
     if (lastSyncedBottomSigRef.current === bottomTabsSig) return;
     lastSyncedBottomSigRef.current = bottomTabsSig;
-    syncBottomPanels(api);
-  }, [apiRef, bottomTabsSig, bottomPaneOpen, syncBottomPanels]);
+    syncBottomPanels(api, bottomPaneOpen);
+  }, [apiRef, bottomTabs, bottomTabsSig, bottomPaneOpen, syncBottomPanels]);
 
   useEffect(() => {
     if (!activeBottomTab) return;

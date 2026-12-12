@@ -264,6 +264,13 @@ export function isToolOpen(toolId: ToolId, opts: OpenToolOptions = {}): boolean 
     .openPanelIds.some((id) => toolOfPanelId(id)?.toolId === toolId);
 }
 
+/** Whether a singleton tool tab is currently shown and active in the workbench (or legacy fallback). */
+export function useWorkbenchToolActive(toolId: ToolId, legacyActive: boolean): boolean {
+  const enabled = useWorkbenchStore((s) => s.enabled);
+  const active = useWorkbenchStore((s) => s.shown && s.activePanelId === toolPanelId(toolId));
+  return enabled ? active : legacyActive;
+}
+
 /** Close a tool tab by panel id (workbench), or the tool (legacy). */
 export function closeTool(toolId: ToolId, opts: OpenToolOptions & { panelId?: string } = {}): void {
   const tool = findTool(toolId);
@@ -293,7 +300,8 @@ export function toggleTool(toolId: ToolId, opts: OpenToolOptions = {}): void {
   }
   if (tool.instances === 'singleton') {
     const id = toolPanelId(tool.id);
-    if (useWorkbenchStore.getState().activePanelId === id) {
+    const { activePanelId, shown } = useWorkbenchStore.getState();
+    if (shown && activePanelId === id) {
       closeTool(toolId, opts);
       return;
     }

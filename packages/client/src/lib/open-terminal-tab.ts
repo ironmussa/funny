@@ -78,9 +78,12 @@ export function openScopeTerminal(
     sandboxThreadId: scope.sandboxThreadId,
   });
   useTerminalStore.getState().addTab(placement ? { ...tab, placement } : tab);
-  // The panel must be visible for the spawn effect to emit pty:spawn.
-  const current = useTerminalStore.getState();
-  if (!current.panelVisibleByProject[scope.scopeId]) current.togglePanel(scope.scopeId);
+  // A bottom terminal needs the bottom pane open for the spawn effect to emit
+  // pty:spawn; a right-workbench terminal leaves the bottom area unchanged.
+  if (placement !== 'right') {
+    const current = useTerminalStore.getState();
+    if (!current.panelVisibleByProject[scope.scopeId]) current.togglePanel(scope.scopeId);
+  }
 }
 
 /**

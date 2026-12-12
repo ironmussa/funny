@@ -202,29 +202,31 @@ test('a terminal opened from the launcher joins the workbench and ignores Ctrl+`
     content: <div>workbench shell</div>,
     placement: 'right' as const,
   };
-  function Workspace({ bottomOpen }: { bottomOpen: boolean }) {
+  function Workspace({ bottomOpen, tabs }: { bottomOpen: boolean; tabs: (typeof terminal)[] }) {
     return (
       <DockviewLayout
         left={<div>Sidebar</div>}
         center={<div>Thread content</div>}
         workbench={workbench}
-        bottomTabs={[terminal]}
-        activeBottomTab="w1"
+        bottomTabs={tabs}
+        activeBottomTab={tabs[0]?.id}
         bottomPaneOpen={bottomOpen}
       />
     );
   }
-  const { rerender } = render(<Workspace bottomOpen={false} />);
+  const { rerender } = render(<Workspace bottomOpen={false} tabs={[]} />);
   expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
   openTool('changes');
   await waitFor(() => expect(screen.getByText('Commit buttons')).toBeVisible(), WAIT);
 
-  rerender(<Workspace bottomOpen />);
-  // Same session, placed as a tab beside Changes rather than below the thread.
+  // Launching a workbench terminal joins Changes even while the bottom area stays closed.
+  rerender(<Workspace bottomOpen={false} tabs={[terminal]} />);
   await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Terminal w1']), WAIT);
+  expect(screen.getByText('workbench shell')).toBeInTheDocument();
 
-  // Hiding the bottom area (Ctrl+`) leaves the workbench's terminal where it is.
-  rerender(<Workspace bottomOpen={false} />);
+  // Toggling the bottom area (Ctrl+`) leaves the workbench's terminal where it is.
+  rerender(<Workspace bottomOpen tabs={[terminal]} />);
+  rerender(<Workspace bottomOpen={false} tabs={[terminal]} />);
   await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Terminal w1']), WAIT);
   expect(screen.getByText('workbench shell')).toBeInTheDocument();
 }, 20_000);

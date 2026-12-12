@@ -1,4 +1,4 @@
-import type { AddPanelPositionOptions, DockviewApi } from 'dockview-react';
+import type { AddPanelPositionOptions, DockviewApi, IDockviewPanel } from 'dockview-react';
 
 import {
   rememberDockPlacements,
@@ -8,6 +8,7 @@ import { PANEL_CENTER, isBottomPanelId } from '@/components/dockview/layout-ids'
 import type { ToolId } from '@/lib/tool-panels/registry';
 
 import { type WorkbenchDock, isRightWorkbenchPanelId, toolOfPanelId } from './workbench-controller';
+import { TOOL_TAB_COMPONENT } from './WorkbenchToolTab';
 
 /** The Dockview component every tool tab renders (a host the layout portals the tool into). */
 export const TOOL_PANEL_COMPONENT = 'tool';
@@ -30,10 +31,15 @@ interface DockviewWorkbenchDockOptions {
 const isBottomTool = (panelId: string) =>
   isBottomPanelId(panelId) || toolOfPanelId(panelId)?.toolId === 'terminal';
 
+const isWorkbenchRightPanel = (panel: IDockviewPanel) =>
+  isRightWorkbenchPanelId(panel.id) || panel.params?.workbench === true;
+
 /** A tab already in the area, to add the next one beside it. */
 function anchorIn(api: DockviewApi, area: 'right' | 'bottom'): string | undefined {
   return api.panels.find((p) =>
-    area === 'bottom' ? isBottomTool(p.id) : isRightWorkbenchPanelId(p.id),
+    area === 'bottom'
+      ? isBottomTool(p.id) && p.params?.workbench !== true
+      : isWorkbenchRightPanel(p),
   )?.id;
 }
 
@@ -41,7 +47,7 @@ function anchorIn(api: DockviewApi, area: 'right' | 'bottom'): string | undefine
 function rightGroups(api: DockviewApi) {
   return api.groups.filter(
     (group) =>
-      group.api.location.type === 'grid' && group.panels.some((p) => isRightWorkbenchPanelId(p.id)),
+      group.api.location.type === 'grid' && group.panels.some((p) => isWorkbenchRightPanel(p)),
   );
 }
 
@@ -89,6 +95,7 @@ export function createDockviewWorkbenchDock(
       api.addPanel({
         id,
         component: TOOL_PANEL_COMPONENT,
+        tabComponent: TOOL_TAB_COMPONENT,
         params,
         title: title(toolId),
         position,
@@ -104,6 +111,7 @@ export function createDockviewWorkbenchDock(
       api.addPanel({
         id,
         component: TOOL_PANEL_COMPONENT,
+        tabComponent: TOOL_TAB_COMPONENT,
         params: { hostId: id },
         title: newTabTitle(),
         position,

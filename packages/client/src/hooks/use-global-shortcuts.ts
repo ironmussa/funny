@@ -1,5 +1,5 @@
 import type { Thread } from '@funny/shared';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { type NavigateFunction, useNavigate } from 'react-router-dom';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
@@ -7,6 +7,7 @@ import { terminalRegistry } from '@/components/terminal/xterm-utils';
 import { toggleTool, toggleWorkbench } from '@/components/workbench/workbench-controller';
 import { readProject } from '@/data/projects/read';
 import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
+import { useActiveView } from '@/hooks/use-active-view';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
 import {
   isCommandPaletteKey,
@@ -26,6 +27,7 @@ import { createClientLogger } from '@/lib/client-logger';
 import { isGridRoute } from '@/lib/grid-route';
 import { TOOLS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
+import { type ViewDef, viewAcceptsTool } from '@/lib/views/registry';
 import { useProjectStore } from '@/stores/project-store';
 import {
   SCRATCH_TERMINAL_SCOPE_ID,
@@ -54,6 +56,7 @@ interface ShortcutContext {
   toggleFileSearch: () => void;
   isTauri: boolean;
   scheduleFocus: (callback: () => void) => void;
+  getActiveView: () => ViewDef;
 }
 
 interface Shortcut {
@@ -195,13 +198,14 @@ function startNewScratchThread(e: KeyboardEvent, ctx: ShortcutContext): void {
 type UIState = ReturnType<typeof useUIStore.getState>;
 
 /** Alt+key toggles: one per tool with an `altKey` in the tool catalog, plus share. */
-const PANEL_TOGGLES = new Map<string, (ui: UIState) => void>([
-  ...TOOLS.flatMap((tool): Array<[string, (ui: UIState) => void]> =>
+const PANEL_TOGGLES = new Map<string, (ui: UIState, view: ViewDef) => void>([
+  ...TOOLS.flatMap((tool): Array<[string, (ui: UIState, view: ViewDef) => void]> =>
     tool.altKey
       ? [
           [
             tool.altKey,
-            () => {
+            (_ui, view) => {
+              if (!viewAcceptsTool(view, tool.id)) return;
               log.info(`shortcut.toggle_${tool.id}`);
               toggleTool(tool.id);
             },
@@ -223,10 +227,10 @@ const PANEL_TOGGLES = new Map<string, (ui: UIState) => void>([
   ],
 ]);
 
-function togglePanel(e: KeyboardEvent): void {
+function togglePanel(e: KeyboardEvent, ctx: ShortcutContext): void {
   const ui = useUIStore.getState();
   consume(e);
-  PANEL_TOGGLES.get(e.key.toLowerCase())?.(ui);
+  PANEL_TOGGLES.get(e.key.toLowerCase())?.(ui, ctx.getActiveView());
 }
 
 function openThreadSearch(e: KeyboardEvent): void {
@@ -403,6 +407,11 @@ export function useGlobalShortcuts(
   toggleTextSearch: () => void,
 ) {
   const navigate = useNavigate();
+  const activeView = useActiveView();
+  const activeViewRef = useRef(activeView.def);
+  useEffect(() => {
+    activeViewRef.current = activeView.def;
+  }, [activeView.def]);
 
   useEffect(() => {
     const isTauri = !!('__TAURI_INTERNALS__' in window && window.__TAURI_INTERNALS__);
@@ -420,6 +429,7 @@ export function useGlobalShortcuts(
       toggleFileSearch,
       isTauri,
       scheduleFocus,
+      getActiveView: () => activeViewRef.current,
     };
 
     const handler = (e: KeyboardEvent) => {

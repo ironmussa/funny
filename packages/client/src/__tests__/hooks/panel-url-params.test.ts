@@ -5,9 +5,11 @@ import {
   enableWorkbench,
   isToolOpen,
   resetWorkbenchControllerForTests,
+  setWorkbenchShown,
 } from '@/components/workbench/workbench-controller';
 import { syncPanelParam, syncTabParam } from '@/hooks/use-thread-project-sync';
 import { useUIStore } from '@/stores/ui-store';
+import { useWorkbenchStore } from '@/stores/workbench-store';
 import { memoryWorkbenchDock } from '@/test-fixtures/workbench-dock';
 
 const ui = () => useUIStore.getState();
@@ -34,13 +36,20 @@ describe('?panel= and ?tab= (tool-panels)', () => {
   test('?panel=files and ?panel=lanes open workbench tabs and leave the others alone', () => {
     resetWorkbenchControllerForTests();
     const detach = enableWorkbench(['changes', 'files', 'lanes']);
-    attachWorkbenchDock(memoryWorkbenchDock().dock);
+    const fake = memoryWorkbenchDock();
+    attachWorkbenchDock(fake.dock);
     syncPanelParam('?panel=changes', ui());
     syncPanelParam('?panel=files', ui());
     syncPanelParam('?panel=lanes', ui());
     expect(isToolOpen('changes')).toBe(true);
     expect(isToolOpen('files')).toBe(true);
     expect(isToolOpen('lanes')).toBe(true);
+
+    // ?panel= on an already-open background tab focuses it and reveals a hidden workbench.
+    setWorkbenchShown(false);
+    syncPanelParam('?panel=changes', ui());
+    expect(useWorkbenchStore.getState().shown).toBe(true);
+    expect(useWorkbenchStore.getState().activePanelId).toBe('tool:changes');
     detach();
     resetWorkbenchControllerForTests();
   });

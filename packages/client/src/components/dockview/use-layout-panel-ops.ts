@@ -17,7 +17,7 @@ import type { LayoutPropRefs } from './use-layout-prop-refs';
 
 /** Whether a panel shares a group with a right workbench tab (a terminal opened as a tab). */
 export function inWorkbenchGroup(panel: IDockviewPanel): boolean {
-  return panel.group.panels.some((p) => isRightPanelId(p.id));
+  return panel.params?.workbench === true || panel.group.panels.some((p) => isRightPanelId(p.id));
 }
 
 /**
@@ -27,12 +27,12 @@ export function inWorkbenchGroup(panel: IDockviewPanel): boolean {
  * Dragged anywhere afterwards, it keeps its session.
  */
 function addWorkbenchTerminal(api: DockviewApi, tab: BottomTabSpec, rightWidth: number) {
-  const anchor = api.panels.find((p) => isRightPanelId(p.id));
+  const anchor = api.panels.find((p) => isRightPanelId(p.id) || p.params?.workbench === true);
   api.addPanel({
     id: bottomPanelId(tab.id),
     component: 'bottom-tab',
     title: tab.title,
-    params: { hostId: bottomPanelId(tab.id) },
+    params: { hostId: bottomPanelId(tab.id), workbench: true },
     position: anchor ? { direction: 'within', referencePanel: anchor.id } : { direction: 'right' },
     initialWidth: anchor ? undefined : (readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? rightWidth),
     renderer: 'always',
@@ -58,6 +58,38 @@ function closeBottomPanelsNotIn(
     if (wantedIds.has(id)) continue;
     suppressed.add(id);
     api.getPanel(id)?.api.close();
+  }
+}
+
+/** Close bottom panels no longer in `desiredIds` (only right-workbench ones when bottom is hidden). */
+function closeRemovedTerminals(
+  api: DockviewApi,
+  existingIds: Set<string>,
+  desiredIds: Set<string>,
+  includeBottom: boolean,
+  suppress: Set<string>,
+): void {
+  const candidates = includeBottom
+    ? existingIds
+    : new Set(
+        [...existingIds].filter((id) => {
+          const panel = api.getPanel(id);
+          return !!panel && inWorkbenchGroup(panel);
+        }),
+      );
+  closeBottomPanelsNotIn(api, candidates, desiredIds, suppress);
+}
+
+/** Activate the requested terminal tab when it is mounted in a visible area. */
+function activateBottomTab(
+  api: DockviewApi,
+  wantedActive: string | undefined,
+  includeBottom: boolean,
+): void {
+  if (!wantedActive) return;
+  const target = api.getPanel(bottomPanelId(wantedActive));
+  if (target && (includeBottom || inWorkbenchGroup(target)) && !target.api.isActive) {
+    target.api.setActive();
   }
 }
 
@@ -118,9 +150,11 @@ export function useLayoutPanelOps(refs: LayoutPropRefs) {
   );
 
   /** Sync dockview's bottom panels to match `bottomTabs` exactly, doing
-   *  incremental add/remove so existing tabs (and their xterm state) survive. */
+   *  incremental add/remove so existing tabs (and their xterm state) survive.
+   *  When `includeBottom` is false (bottom area hidden), only right-workbench
+   *  terminals are added/closed so the bottom area stays untouched. */
   const syncBottomPanels = useCallback(
-    (api: DockviewApi) => {
+    (api: DockviewApi, includeBottom = true) => {
       const desired = bottomTabsRef.current ?? [];
       const existingIds = bottomPanelIds(api);
       const desiredIds = new Set(desired.map((t) => bottomPanelId(t.id)));
@@ -132,7 +166,7 @@ export function useLayoutPanelOps(refs: LayoutPropRefs) {
         const id = bottomPanelId(tab.id);
         if (!existingIds.has(id) && tab.placement === 'right') {
           addWorkbenchTerminal(api, tab, initialRightWidthRef.current);
-        } else if (!existingIds.has(id)) {
+        } else if (includeBottom && !existingIds.has(id)) {
           const anchor = api.panels.find(
             (p) => isBottomPanelId(p.id) && p.id !== id && !inWorkbenchGroup(p),
           );
@@ -143,14 +177,8 @@ export function useLayoutPanelOps(refs: LayoutPropRefs) {
           }
         }
       }
-      closeBottomPanelsNotIn(api, existingIds, desiredIds, suppressCloseRef.current);
-
-      // Activate the requested tab.
-      const wantedActive = activeBottomTabRef.current;
-      if (wantedActive) {
-        const target = api.getPanel(bottomPanelId(wantedActive));
-        if (target && !target.api.isActive) target.api.setActive();
-      }
+      closeRemovedTerminals(api, existingIds, desiredIds, includeBottom, suppressCloseRef.current);
+      activateBottomTab(api, activeBottomTabRef.current, includeBottom);
     },
     [
       activeBottomTabRef,

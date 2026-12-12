@@ -14,7 +14,6 @@ import { useToolContext } from '@/hooks/use-tool-context';
 import { openScopeTerminal } from '@/lib/open-terminal-tab';
 import type { ToolDef } from '@/lib/tool-panels/registry';
 import { useSettingsStore } from '@/stores/settings-store';
-import { useTerminalStore } from '@/stores/terminal-store';
 import { useWorkbenchStore } from '@/stores/workbench-store';
 
 import { launcherGroups } from './tool-launcher-groups';
@@ -63,7 +62,6 @@ export function ToolLauncher({ panelId }: { panelId: string }) {
           useSettingsStore.getState().terminalShell,
           'right',
         );
-        useTerminalStore.getState().setPanelVisible(scope.scopeId, true);
       }
     } else {
       openTool(tool.id);

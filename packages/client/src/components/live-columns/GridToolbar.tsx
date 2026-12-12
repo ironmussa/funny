@@ -6,6 +6,7 @@ import { GRID_COLS_KEY, GRID_ROWS_KEY } from '@/components/live-columns/grid-con
 import { GridPicker } from '@/components/live-columns/GridPicker';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { WorkbenchToggle } from '@/components/workbench/WorkbenchToggle';
 
 import { useGridToolbarSlot } from './grid-toolbar-slot';
 
@@ -64,6 +65,7 @@ export function GridToolbar({
           localStorage.setItem(GRID_ROWS_KEY, String(r));
         }}
       />
+      <WorkbenchToggle testId="grid-workbench-toggle" />
     </div>
   );
 

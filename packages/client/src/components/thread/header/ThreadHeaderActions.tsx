@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { toggleTool } from '@/components/workbench/workbench-controller';
+import { toggleTool, useWorkbenchToolActive } from '@/components/workbench/workbench-controller';
 import { useProjects } from '@/data/projects/hooks';
 import { usePanelParam } from '@/hooks/use-panel-param';
 import { usePreviewWindow } from '@/hooks/use-preview-window';
@@ -114,6 +114,7 @@ export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const projects = useProjects();
   const rightPanel = useUIStore(selectRightPanel);
+  const commentsPanelActive = useWorkbenchToolActive('comments', rightPanel === 'comments');
   const canShowComments = useThreadSelector((thread) => variant.canShowComments(thread));
   const commentCount = useThreadSelector((thread) => thread?.commentCount ?? 0);
   const { openPreview } = usePreviewWindow();
@@ -137,7 +138,6 @@ export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
 
   if (activeThreadStatus === 'setting_up') return null;
 
-  const commentsPanelActive = rightPanel === 'comments';
   // Sharing is owner-only and not for scratch threads.
   const canShare = !!activeThreadId && !!projectId && !activeThreadIsScratch && isThreadOwner;
 

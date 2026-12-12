@@ -185,6 +185,16 @@ describe('workbench backend', () => {
     toggleTool('prs');
     expect(f.ids()).toEqual(['tool:files']);
   });
+
+  test('toggling the active singleton while hidden reveals the workbench instead of closing', () => {
+    const f = fakeDock();
+    attachWorkbenchDock(f.dock);
+    openTool('changes');
+    setWorkbenchShown(false);
+    toggleTool('changes');
+    expect(useWorkbenchStore.getState().shown).toBe(true);
+    expect(f.ids()).toEqual(['tool:changes']);
+  });
 });
 
 describe('launcher and visibility', () => {

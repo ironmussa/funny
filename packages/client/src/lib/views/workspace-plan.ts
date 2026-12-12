@@ -11,8 +11,12 @@ import { type ComposedViewId, type ViewDef, viewAcceptsTool } from './registry';
 export interface ViewWorkspace {
   /** Path and search, as the router had them (org prefix included). */
   location: string;
-  /** The tools open, in catalog order. */
+  /** The tools open, in tab order. */
   tools: readonly ToolId[];
+  /** The active workbench tool tab when the view was left, if any. */
+  activeTool?: ToolId;
+  /** Whether the right workbench was shown when the view was left. */
+  shown?: boolean;
   /**
    * The view's default tools that were already opened for the user: a default
    * opens once, so closing it is remembered. Absent in a workspace saved
@@ -44,6 +48,10 @@ export interface ViewEntryPlan {
   navigateTo?: string;
   openTools: ToolId[];
   closeTools: ToolId[];
+  /** Focus this tool tab after restoring `openTools`, when saved. */
+  focusTool?: ToolId;
+  /** Restore the workbench's shown/hidden state for this view, when saved. */
+  workbenchShown?: boolean;
 }
 
 const EMPTY: ViewEntryPlan = { openTools: [], closeTools: [] };
@@ -184,6 +192,12 @@ export function planViewEntry(e: ViewEntry): ViewEntryPlan {
     openTools: wanted.filter((tool) => !e.open.includes(tool)),
     closeTools: e.open.filter((tool) => !wanted.includes(tool)),
   };
+  if (saved.activeTool && wanted.includes(saved.activeTool)) {
+    plan.focusTool = saved.activeTool;
+  }
+  if (saved.shown !== undefined) {
+    plan.workbenchShown = saved.shown;
+  }
   const back = !e.fromSwitcher && e.atHome ? restoredLocation(e.to, saved, e.location) : null;
   if (back) plan.navigateTo = back;
   return plan;

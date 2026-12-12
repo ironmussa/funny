@@ -76,12 +76,14 @@ export function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   if (!isBottomGroup(group)) {
     // A group of the right workbench also offers a New tab and hiding the workbench.
     return group.panels.some((p) => isRightWorkbenchPanelId(p.id)) ? (
-      <div className="flex items-center">
+      <div className="flex h-full items-center gap-0.5 pr-1.5">
         <WorkbenchHeaderActions />
         <DockPopoutButton {...props} />
       </div>
     ) : (
-      <DockPopoutButton {...props} />
+      <div className="flex h-full items-center pr-1.5">
+        <DockPopoutButton {...props} />
+      </div>
     );
   }
   return <>{actions.right.current ?? null}</>;

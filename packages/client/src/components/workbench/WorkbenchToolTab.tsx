@@ -28,7 +28,7 @@ export function WorkbenchToolTab({ api, params }: IDockviewPanelHeaderProps<{ to
 
   return (
     <div
-      className="flex h-full items-center gap-1.5 px-2 select-none"
+      className="flex h-full items-center gap-2 px-3 select-none"
       onAuxClick={(e) => {
         if (e.button === 1) {
           e.preventDefault();
@@ -36,7 +36,7 @@ export function WorkbenchToolTab({ api, params }: IDockviewPanelHeaderProps<{ to
         }
       }}
     >
-      <Icon className="icon-xs shrink-0" aria-hidden="true" />
+      <Icon className="icon-sm shrink-0" aria-hidden="true" />
       <span className="truncate">{title}</span>
       <Button
         variant="muted"

@@ -1860,10 +1860,10 @@ mark.md-search-match[data-active='true'] {
   /* Tab close / overflow icon hover backdrop */
   --dv-icon-hover-background-color: hsl(var(--accent));
 
-  /* Tab strip sizing — compact, matches the previous Radix tab look. */
-  --dv-tabs-and-actions-container-height: 30px;
-  --dv-tabs-and-actions-container-font-size: var(--text-compact);
-  --dv-tab-font-size: var(--text-compact);
+  /* Tab strip sizing — matches the 48px (h-12) ProjectHeader beside the workbench. */
+  --dv-tabs-and-actions-container-height: 48px;
+  --dv-tabs-and-actions-container-font-size: var(--text-sm);
+  --dv-tab-font-size: var(--text-sm);
 
   /* Scrollbar inside the tab overflow list */
   --dv-tabs-container-scrollbar-color: hsl(var(--muted-foreground));
@@ -1942,8 +1942,11 @@ mark.md-search-match[data-active='true'] {
   color: hsl(var(--foreground));
 }
 
-/* Bottom (terminal) group: tab bar background matches the terminal body. */
+/* Bottom (terminal) group: compact tab bar whose background matches the terminal body. */
 .dockview-theme-funny [data-bottom-group] > .dv-tabs-and-actions-container {
+  --dv-tabs-and-actions-container-height: 34px;
+  --dv-tabs-and-actions-container-font-size: var(--text-compact);
+  --dv-tab-font-size: var(--text-compact);
   background-color: hsl(var(--background));
 }
 

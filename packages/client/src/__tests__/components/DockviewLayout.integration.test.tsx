@@ -149,27 +149,6 @@ test('closing one tool tab leaves the others open', async () => {
   expect(tabsBeside('Changes')).toEqual(['Changes', 'Pull Requests']);
 }, 20_000);
 
-type GridNode = { type: 'branch' | 'leaf'; data: GridNode[] | { views: string[] } };
-
-/** Move the browser panel of a saved layout into the group of `targetPanel`. */
-function nestBrowserIn(layout: { grid: { root: GridNode } }, targetPanel: string) {
-  const visit = (node: GridNode): boolean => {
-    if (node.type === 'leaf') return false;
-    const children = node.data as GridNode[];
-    const own = children.findIndex(
-      (c) => c.type === 'leaf' && (c.data as { views: string[] }).views.includes('browser'),
-    );
-    if (own !== -1) children.splice(own, 1);
-    for (const c of children) {
-      if (c.type === 'leaf' && (c.data as { views: string[] }).views.includes(targetPanel)) {
-        (c.data as { views: string[] }).views.push('browser');
-      } else visit(c);
-    }
-    return own !== -1;
-  };
-  visit(layout.grid.root);
-}
-
 /** The labels of the tabs that share a group with the tab labelled `label`. */
 function tabsBeside(label: string): string[] {
   const container = screen.getByText(label).closest('.dv-tabs-container');
@@ -177,46 +156,6 @@ function tabsBeside(label: string): string[] {
     (tab) => tab.textContent ?? '',
   );
 }
-
-test('a browser nested beside a tool tab goes back there when it reopens', async () => {
-  const workbench = workbenchOf({ changes: 'Commit buttons' });
-  function Workspace({ browserOpen }: { browserOpen: boolean }) {
-    return (
-      <DockviewLayout
-        left={<div>Sidebar</div>}
-        center={<div>Thread content</div>}
-        workbench={workbench}
-        browser={<div>Browser page</div>}
-        browserTitle="Browser"
-        browserOpen={browserOpen}
-      />
-    );
-  }
-  const first = render(<Workspace browserOpen />);
-  expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
-  openTool('changes');
-  await waitFor(() => {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_LAYOUT) ?? 'null');
-    expect(Object.keys(saved?.panels ?? {})).toContain('browser');
-    expect(Object.keys(saved?.panels ?? {})).toContain('tool:changes');
-  }, WAIT);
-  first.unmount();
-  resetWorkbenchControllerForTests();
-
-  // The user dragged the browser in as a tab beside the Changes tab.
-  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_LAYOUT) ?? 'null');
-  nestBrowserIn(saved, 'tool:changes');
-  localStorage.setItem(STORAGE_KEY_LAYOUT, JSON.stringify(saved));
-
-  const { rerender } = render(<Workspace browserOpen />);
-  await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Browser']), WAIT);
-
-  // A thread switch (or the first message of a new thread) closes it, another reopens it.
-  rerender(<Workspace browserOpen={false} />);
-  await waitFor(() => expect(screen.queryByText('Browser')).toBeNull(), WAIT);
-  rerender(<Workspace browserOpen />);
-  await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Browser']), WAIT);
-}, 20_000);
 
 test('the terminal group keeps its place when the selection has no terminals', async () => {
   const terminal = (id: string) => ({
@@ -255,84 +194,37 @@ test('the terminal group keeps its place when the selection has no terminals', a
   expect(screen.queryByText('Terminal a')).toBeNull();
 }, 20_000);
 
-type SavedNode = {
-  type: 'branch' | 'leaf';
-  data: SavedNode[] | { views: string[] };
-  size?: number;
-  visible?: boolean;
-};
-
-const leafViews = (node: SavedNode) =>
-  node.type === 'leaf' ? (node.data as { views: string[] }).views : [];
-
-/** The column holding only the leaves of `a` and `b` (one above the other), if any. */
-function branchHolding(node: SavedNode, a: string, b: string): SavedNode | undefined {
-  if (node.type === 'leaf') return undefined;
-  const children = node.data as SavedNode[];
-  const holds = (id: string) => children.some((c) => leafViews(c).includes(id));
-  if (children.length === 2 && holds(a) && holds(b)) return node;
-  for (const c of children) {
-    const found = branchHolding(c, a, b);
-    if (found) return found;
-  }
-  return undefined;
-}
-
-const readSaved = () => JSON.parse(localStorage.getItem(STORAGE_KEY_LAYOUT) ?? 'null');
-
-test('a dock below a tool tab stays below it when it closes and reopens', async () => {
-  const workbench = workbenchOf({ history: 'Commit history' });
-  function Workspace({ browser }: { browser: boolean }) {
+test('a terminal opened from the launcher joins the workbench and ignores Ctrl+`', async () => {
+  const workbench = workbenchOf({ changes: 'Commit buttons' });
+  const terminal = {
+    id: 'w1',
+    title: 'Terminal w1',
+    content: <div>workbench shell</div>,
+    placement: 'right' as const,
+  };
+  function Workspace({ bottomOpen }: { bottomOpen: boolean }) {
     return (
       <DockviewLayout
         left={<div>Sidebar</div>}
         center={<div>Thread content</div>}
         workbench={workbench}
-        browser={<div>Screen</div>}
-        browserTitle="Browser"
-        browserOpen={browser}
+        bottomTabs={[terminal]}
+        activeBottomTab="w1"
+        bottomPaneOpen={bottomOpen}
       />
     );
   }
-  const first = render(<Workspace browser />);
+  const { rerender } = render(<Workspace bottomOpen={false} />);
   expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
-  openTool('history');
-  await waitFor(() => {
-    const panels = Object.keys(readSaved()?.panels ?? {});
-    expect(panels).toContain('browser');
-    expect(panels).toContain('tool:history');
-  }, WAIT);
-  first.unmount();
-  resetWorkbenchControllerForTests();
+  openTool('changes');
+  await waitFor(() => expect(screen.getByText('Commit buttons')).toBeVisible(), WAIT);
 
-  // The user dragged the browser below the History tab: one column, two groups.
-  const saved = readSaved();
-  const root = saved.grid.root as SavedNode;
-  const children = root.data as SavedNode[];
-  const browserLeaf = children.find((c) => leafViews(c).includes('browser'))!;
-  const toolLeaf = children.find((c) => leafViews(c).includes('tool:history'))!;
-  children.splice(children.indexOf(browserLeaf), 1);
-  children[children.indexOf(toolLeaf)] = {
-    type: 'branch',
-    size: toolLeaf.size,
-    data: [
-      { ...toolLeaf, size: 300 },
-      { ...browserLeaf, size: 300 },
-    ],
-  };
-  localStorage.setItem(STORAGE_KEY_LAYOUT, JSON.stringify(saved));
+  rerender(<Workspace bottomOpen />);
+  // Same session, placed as a tab beside Changes rather than below the thread.
+  await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Terminal w1']), WAIT);
 
-  const { rerender } = render(<Workspace browser />);
-  await waitFor(() => expect(screen.getByText('Screen')).toBeVisible(), WAIT);
-  expect(branchHolding(readSaved().grid.root, 'tool:history', 'browser')).toBeDefined();
-
-  localStorage.removeItem(STORAGE_KEY_LAYOUT);
-  rerender(<Workspace browser={false} />);
-  rerender(<Workspace browser />);
-  await waitFor(() => {
-    expect(screen.getByText('Commit history')).toBeVisible();
-    expect(screen.getByText('Screen')).toBeVisible();
-  }, WAIT);
-  await waitFor(() => expect(readSaved()).not.toBeNull(), WAIT);
-  expect(branchHolding(readSaved().grid.root, 'tool:history', 'browser')).toBeDefined();
+  // Hiding the bottom area (Ctrl+`) leaves the workbench's terminal where it is.
+  rerender(<Workspace bottomOpen={false} />);
+  await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Terminal w1']), WAIT);
+  expect(screen.getByText('workbench shell')).toBeInTheDocument();
 }, 20_000);

@@ -22,7 +22,16 @@ const p2 = { projectId: 'p2' };
 describe('dock state (unified-tool-workbench)', () => {
   beforeEach(() => {
     resetWorkbenchControllerForTests();
-    enableWorkbench(['changes', 'prs', 'files', 'desktop', 'lanes', 'comments', 'activity']);
+    enableWorkbench([
+      'changes',
+      'prs',
+      'files',
+      'browser',
+      'desktop',
+      'lanes',
+      'comments',
+      'activity',
+    ]);
     attachWorkbenchDock(memoryWorkbenchDock().dock);
     useUIStore.setState({ openPanels: {}, testRunnerOpen: false });
     useTerminalStore.setState({ tabs: [], panelVisibleByProject: {} });
@@ -53,7 +62,7 @@ describe('dock state (unified-tool-workbench)', () => {
     expect(useTerminalStore.getState().tabs).toHaveLength(1);
   });
 
-  test('the browser and the tests keep their own state, beside the workbench tools', () => {
+  test('the tests keep their own state, beside the workbench tools', () => {
     openDock('desktop', p1);
     openDock('browser', p1);
     openDock('tests', p1);

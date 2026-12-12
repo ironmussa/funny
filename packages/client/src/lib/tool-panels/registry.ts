@@ -340,7 +340,7 @@ export interface ToolDef {
   titleFallback: string;
   /** Extra words the launcher's search matches. */
   keywords: readonly string[];
-  /** `multi`: every open makes a new tab (browser, terminal). */
+  /** `multi`: every open makes a new tab (the terminal). The browser is the thread's one. */
   instances: 'singleton' | 'multi';
   /** Alt+<key> opens it; lower case. */
   altKey?: string;
@@ -472,7 +472,7 @@ export const TOOLS: readonly ToolDef[] = [
     titleKey: 'workbench.tools.browser',
     titleFallback: 'Browser',
     keywords: ['web', 'preview', 'url'],
-    instances: 'multi',
+    instances: 'singleton',
     urlParams: ['browser'],
     defaultArea: 'right',
     isAvailable: (ctx) => ctx.hasThread || !!ctx.projectId,

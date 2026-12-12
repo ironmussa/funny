@@ -282,6 +282,7 @@ export function useTerminalDockview(): TerminalDockviewBottomPane {
       visibleTabs.map((tab) => ({
         id: tab.id,
         title: tab.label,
+        placement: tab.placement,
         content: (
           <TerminalTabBody tab={tab} active={tab.id === activeTabId} repaintKey={repaintKey} />
         ),

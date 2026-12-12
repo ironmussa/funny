@@ -25,7 +25,6 @@ import {
   RightHeaderActions,
 } from './dockview/BottomHeaderActions';
 import {
-  PANEL_BROWSER,
   PANEL_CENTER,
   PANEL_LEFT,
   PANEL_TOP,
@@ -92,23 +91,16 @@ type DockviewLayoutProps = {
   bottomLeftActions?: ReactNode;
   /** Custom React node rendered at the far right of the bottom group's header. */
   bottomRightActions?: ReactNode;
-  /** Browser annotator panel — single panel docked between center and right. */
-  browser?: ReactNode;
-  browserOpen?: boolean;
-  browserTitle?: string;
-  /** Fires when the user clicks the browser panel's native X. */
-  onBrowserClose?: () => void;
   initialLeftWidth?: number;
   /** Where the left width is remembered: each thing the sidebar shows keeps
    *  its own (`dockview.left_width` when absent). */
   leftWidthMode?: LeftWidthMode;
   initialRightWidth?: number;
   initialBottomHeight?: number;
-  initialBrowserWidth?: number;
 };
 
 /** Panels with one renderer each (host id = component id). */
-const STATIC_PANEL_IDS = [PANEL_LEFT, PANEL_CENTER, PANEL_BROWSER, PANEL_TOP];
+const STATIC_PANEL_IDS = [PANEL_LEFT, PANEL_CENTER, PANEL_TOP];
 /** Renderers shared by many panels (host id from the panel's `hostId` param). */
 const DYNAMIC_PANEL_IDS = ['bottom-tab', TOOL_PANEL_COMPONENT];
 
@@ -143,15 +135,10 @@ export function DockviewLayout({
   bottomPrefixActions,
   bottomLeftActions,
   bottomRightActions,
-  browser,
-  browserOpen = false,
-  browserTitle = 'Browser',
-  onBrowserClose,
   initialLeftWidth = 240,
   leftWidthMode,
   initialRightWidth = 400,
   initialBottomHeight = 280,
-  initialBrowserWidth = 480,
 }: DockviewLayoutProps) {
   const { resolvedTheme } = useTheme();
   const { hosts, visible, components, tabComponents } = usePanelHosts(
@@ -170,12 +157,9 @@ export function DockviewLayout({
     bottomPrefixActions,
     bottomLeftActions,
     bottomRightActions,
-    browserTitle,
-    onBrowserClose,
     initialLeftWidth,
     initialRightWidth,
     initialBottomHeight,
-    initialBrowserWidth,
   });
 
   const leftWidthKeyRef = useLeftWidthMode(
@@ -184,15 +168,12 @@ export function DockviewLayout({
   );
 
   const ops = useLayoutPanelOps(refs);
-  const { setBrowserDock } = ops;
   const onReady = useLayoutReady({
     apiRef,
     refs,
     ops,
     top,
     topHeight,
-    browser,
-    browserOpen,
     bottomPaneOpen,
     leftWidthKeyRef,
   });
@@ -229,13 +210,6 @@ export function DockviewLayout({
 
   useLeftPaneSync(apiRef, leftPaneOpen);
   useKeepDockWidthsOnGridResize(apiRef);
-
-  // Show / hide the browser and the side docks when their open flag changes
-  // (the first sync of a mounted layout is done by onReady).
-  const showsBrowser = browserOpen && browser !== undefined;
-  useEffect(() => {
-    if (apiRef.current) setBrowserDock(apiRef.current, showsBrowser);
-  }, [showsBrowser, setBrowserDock]);
 
   useLayoutBottomPaneSync({ apiRef, refs, ops, bottomTabs, activeBottomTab, bottomPaneOpen });
 
@@ -291,13 +265,6 @@ export function DockviewLayout({
         const host = hosts[bottomPanelId(tab.id)];
         return host ? createPortal(tab.content, host, `bottom:${tab.id}`) : null;
       })}
-      {/* The browser and the side docks can move to their own window (popout-dock.ts). */}
-      {browser !== undefined &&
-        hosts[PANEL_BROWSER] &&
-        createPortal(
-          <PortalContainerScope host={hosts[PANEL_BROWSER]}>{browser}</PortalContainerScope>,
-          hosts[PANEL_BROWSER],
-        )}
     </>
   );
 }

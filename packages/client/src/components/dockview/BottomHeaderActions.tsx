@@ -87,6 +87,14 @@ export function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   return <>{actions.right.current ?? null}</>;
 }
 
+/**
+ * The terminals' own group: it holds a terminal and no workbench tab. A
+ * terminal opened as a workbench tab shares the workbench's group, which keeps
+ * the workbench's actions (openspec `unified-tool-workbench`).
+ */
 function isBottomGroup(group: DockviewGroupPanel): boolean {
-  return group.panels.some((p) => p.id.startsWith('bottom:'));
+  return (
+    group.panels.some((p) => p.id.startsWith('bottom:')) &&
+    !group.panels.some((p) => isRightWorkbenchPanelId(p.id))
+  );
 }

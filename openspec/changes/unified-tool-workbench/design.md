@@ -93,11 +93,11 @@ Composed views list `tools` / `defaultTools` / `threadTools` (`lib/views/registr
 
 _Alternative:_ serialize the Dockview subtree per view (`api.toJSON()` filtered to `tool:*`). Rejected for now: restoring a partial grid per view fights the global layout restore, and the list of tools covers the spec. _Known limit:_ a tool reopened on entry goes to the end of its group, not its former position.
 
-### 6. Multi-instance tools reuse their existing state keys
+### 6. The terminal and the browser
 
-- Terminal: the instance id is the PTY session id; `terminal-store` already keeps sessions per project, so a workbench terminal tab is just another session rendered in a different group. Dragging between bottom and right moves the Dockview panel; the component stays mounted (`renderer: 'always'`), so the session is not restarted.
-- Browser: the instance id keys `browser-panel-store` sessions (today one per project); the store becomes a map by instance id.
-- `files-panel-store`, `lanes-panel-store`, `dock-open-store` and the desktop store's `open` flag are removed; their open state is whether the panel exists in Dockview. `openPanels.right` stays only as the mobile review overlay's state. `stores/dock-state.ts` is the view workspaces' facade over the controller and `side-dock-state`.
+- **Terminal** (the only multi-instance tool): a terminal opened from the launcher is the same `bottom:<tabId>` panel and PTY session as any terminal (`terminal-store`), created with `placement: 'right'` so its first placement is a tab of the right workbench instead of the bottom area. Dragging it between the bottom area and the workbench moves the Dockview panel; its React tree is portaled and its renderer stays mounted, so the session is not restarted. Ctrl+`shows and hides only the terminals outside the workbench's groups, and a group that holds a workbench tab keeps the workbench's header actions. *Alternative:* a`tool:terminal:<id>` panel rendering the same session — rejected: the bottom sync would render the session twice.
+- **Browser** (a singleton, decided with the user): the open thread's browser is the session its agent drives with `funny_browser`, and `browser-panel-store` keeps one such session. Its `open` flag stays the state that attaches or detaches the thread's session; `useBrowserTabSync` keeps the `tool:browser` tab and that flag in step (closing the tab closes the panel; the agent, a thread row or a restored layout opening one opens the other). The browser's own dock in `DockviewLayout` is removed. _Alternative:_ one session per tab — rejected for now: the store holds one session, and the agent only sees the thread's.
+- `files-panel-store`, `lanes-panel-store`, `dock-open-store` and the desktop store's `open` flag are removed; their open state is whether the panel exists in Dockview. `openPanels.right` stays only as the mobile review overlay's state. `stores/dock-state.ts` is the view workspaces' facade over the controller and `side-dock-state` (terminal, tests).
 
 ### 7. Shared tab skeleton
 

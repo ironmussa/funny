@@ -4,14 +4,12 @@ import { type MutableRefObject, type ReactNode, useCallback, useLayoutEffect, us
 import { hideDock, showDock } from './dock-visibility';
 import {
   LEFT_EDGE_ID,
-  PANEL_BROWSER,
   PANEL_CENTER,
   PANEL_LEFT,
   PANEL_TOP,
   RETIRED_LAYOUT_KEYS,
   RETIRED_RIGHT_WIDTH_KEY,
   STORAGE_KEY_BOTTOM_HEIGHT,
-  STORAGE_KEY_BROWSER_WIDTH,
   STORAGE_KEY_LAYOUT,
   STORAGE_KEY_RIGHT_WIDTH,
   TOP_EDGE_ID,
@@ -33,8 +31,6 @@ type LayoutReadyInput = {
   ops: LayoutPanelOps;
   top: ReactNode | undefined;
   topHeight: number;
-  browser: ReactNode | undefined;
-  browserOpen: boolean;
   bottomPaneOpen: boolean;
   /** The key the left width is saved under: it follows what the sidebar shows. */
   leftWidthKeyRef: MutableRefObject<string>;
@@ -48,8 +44,6 @@ export function useLayoutReady({
   ops,
   top,
   topHeight,
-  browser,
-  browserOpen,
   bottomPaneOpen,
   leftWidthKeyRef,
 }: LayoutReadyInput) {
@@ -59,10 +53,9 @@ export function useLayoutReady({
     activeBottomTabRef,
     onActiveBottomTabChangeRef,
     onBottomTabCloseRef,
-    onBrowserCloseRef,
     onBottomTabsReorderRef,
   } = refs;
-  const { setBrowserDock, hideHeader, suppressCloseRef, syncBottomPanels } = ops;
+  const { hideHeader, suppressCloseRef, syncBottomPanels } = ops;
   // The open flag as of the latest render, for the one-time reconcile in onReady.
   const bottomPaneOpenRef = useRef(bottomPaneOpen);
   useLayoutEffect(() => {
@@ -132,16 +125,12 @@ export function useLayoutReady({
         hideHeader(topPanel);
       }
 
-      if (browserOpen && browser !== undefined) setBrowserDock(api, true);
       // Bottom MUST be added AFTER right so the `direction: 'right'` of the
       // right group lands at the root level (next to center column), not
       // inside a center+bottom sub-column. Order matters.
       if (bottomPaneOpen) syncBottomPanels(api);
     },
     [
-      setBrowserDock,
-      browser,
-      browserOpen,
       bottomPaneOpen,
       hideHeader,
       initialLeftWidthResolved,
@@ -210,11 +199,9 @@ export function useLayoutReady({
           topGroup.setSize({ height: topHeight });
         }
       }
-      // The restored browser and side docks follow their open flags.
-      setBrowserDock(api, browserOpen && browser !== undefined);
       return true;
     },
-    [browser, browserOpen, hideHeader, leftPaneOpenRef, setBrowserDock, top, topHeight],
+    [hideHeader, leftPaneOpenRef, top, topHeight],
   );
 
   const schedulePersistLayout = useDebouncedLayoutPersist(STORAGE_KEY_LAYOUT);
@@ -255,7 +242,6 @@ export function useLayoutReady({
         activeBottomTabRef,
         onActiveBottomTabChangeRef,
         onBottomTabCloseRef,
-        onBrowserCloseRef,
         onBottomTabsReorderRef,
         suppressCloseRef,
         schedulePersistLayout,
@@ -270,7 +256,6 @@ export function useLayoutReady({
       onActiveBottomTabChangeRef,
       onBottomTabCloseRef,
       onBottomTabsReorderRef,
-      onBrowserCloseRef,
       reconcileAfterRestore,
       schedulePersistLayout,
       suppressCloseRef,
@@ -284,7 +269,6 @@ type LayoutEventDeps = Pick<
   | 'activeBottomTabRef'
   | 'onActiveBottomTabChangeRef'
   | 'onBottomTabCloseRef'
-  | 'onBrowserCloseRef'
   | 'onBottomTabsReorderRef'
 > &
   Pick<LayoutPanelOps, 'suppressCloseRef'> & {
@@ -298,7 +282,6 @@ function subscribeLayoutEvents(
     activeBottomTabRef,
     onActiveBottomTabChangeRef,
     onBottomTabCloseRef,
-    onBrowserCloseRef,
     onBottomTabsReorderRef,
     suppressCloseRef,
     schedulePersistLayout,
@@ -322,8 +305,6 @@ function subscribeLayoutEvents(
     if (panel.id.startsWith('bottom:')) {
       const tabId = panel.id.slice('bottom:'.length);
       onBottomTabCloseRef.current?.(tabId);
-    } else if (panel.id === PANEL_BROWSER) {
-      onBrowserCloseRef.current?.();
     }
   });
 
@@ -338,10 +319,6 @@ function subscribeLayoutEvents(
     persistRightWidth(api, STORAGE_KEY_RIGHT_WIDTH);
     const bp = api.panels.find((p) => isBottomPanelId(p.id));
     if (bp) writeStoredSize(STORAGE_KEY_BOTTOM_HEIGHT, bp.group.height);
-    const browserPanel = api.getPanel(PANEL_BROWSER);
-    if (browserPanel) {
-      writeStoredSize(STORAGE_KEY_BROWSER_WIDTH, browserPanel.group.width);
-    }
 
     // Persist the FULL layout (positions + sizes + active panels) — this
     // is what lets the user's custom arrangement survive a reload.

@@ -2,7 +2,6 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'reac
 
 import {
   STORAGE_KEY_BOTTOM_HEIGHT,
-  STORAGE_KEY_BROWSER_WIDTH,
   STORAGE_KEY_LEFT_WIDTH,
   STORAGE_KEY_RIGHT_WIDTH,
 } from './layout-ids';
@@ -19,23 +18,17 @@ type LayoutPropRefsInput = {
   bottomPrefixActions?: ReactNode;
   bottomLeftActions?: ReactNode;
   bottomRightActions?: ReactNode;
-  browserTitle: string;
-  onBrowserClose?: () => void;
   initialLeftWidth: number;
   initialRightWidth: number;
   initialBottomHeight: number;
-  initialBrowserWidth: number;
 };
 
 type SizeDefaults = Pick<
   LayoutPropRefsInput,
-  'initialLeftWidth' | 'initialRightWidth' | 'initialBottomHeight' | 'initialBrowserWidth'
+  'initialLeftWidth' | 'initialRightWidth' | 'initialBottomHeight'
 >;
 
-type StoredSizes = Record<
-  'leftWidth' | 'rightWidth' | 'bottomHeight' | 'browserWidth',
-  number | null
->;
+type StoredSizes = Record<'leftWidth' | 'rightWidth' | 'bottomHeight', number | null>;
 
 /** A stored size wins over the prop default. */
 function resolveInitialSizes(stored: StoredSizes, defaults: SizeDefaults) {
@@ -43,7 +36,6 @@ function resolveInitialSizes(stored: StoredSizes, defaults: SizeDefaults) {
     left: stored.leftWidth ?? defaults.initialLeftWidth,
     right: stored.rightWidth ?? defaults.initialRightWidth,
     bottom: stored.bottomHeight ?? defaults.initialBottomHeight,
-    browser: stored.browserWidth ?? defaults.initialBrowserWidth,
   };
 }
 
@@ -52,62 +44,45 @@ function useInitialSizeRefs({
   initialLeftWidth,
   initialRightWidth,
   initialBottomHeight,
-  initialBrowserWidth,
 }: SizeDefaults) {
   // ── Persistence: load stored sizes once on mount ──
   const [stored] = useState(() => ({
     leftWidth: readStoredSize(STORAGE_KEY_LEFT_WIDTH),
     rightWidth: readStoredSize(STORAGE_KEY_RIGHT_WIDTH),
     bottomHeight: readStoredSize(STORAGE_KEY_BOTTOM_HEIGHT),
-    browserWidth: readStoredSize(STORAGE_KEY_BROWSER_WIDTH),
   }));
   const initialSizes = resolveInitialSizes(stored, {
     initialLeftWidth,
     initialRightWidth,
     initialBottomHeight,
-    initialBrowserWidth,
   });
   const initialRightWidthRef = useRef(initialSizes.right);
   const initialBottomHeightRef = useRef(initialSizes.bottom);
-  const initialBrowserWidthRef = useRef(initialSizes.browser);
   useLayoutEffect(() => {
     const sizes = resolveInitialSizes(stored, {
       initialLeftWidth,
       initialRightWidth,
       initialBottomHeight,
-      initialBrowserWidth,
     });
     initialRightWidthRef.current = sizes.right;
     initialBottomHeightRef.current = sizes.bottom;
-    initialBrowserWidthRef.current = sizes.browser;
-  }, [initialBottomHeight, initialBrowserWidth, initialLeftWidth, initialRightWidth, stored]);
+  }, [initialBottomHeight, initialLeftWidth, initialRightWidth, stored]);
 
   return {
     initialRightWidthRef,
     initialBottomHeightRef,
-    initialBrowserWidthRef,
     initialLeftWidthResolved: initialSizes.left,
   };
 }
 
-/** Latest browser, side-dock and left-pane props. */
-function useRightAndBrowserPropRefs({
-  leftPaneOpen,
-  browserTitle,
-  onBrowserClose,
-}: Pick<LayoutPropRefsInput, 'leftPaneOpen' | 'browserTitle' | 'onBrowserClose'>) {
-  const onBrowserCloseRef = useRef(onBrowserClose);
+/** Latest left-pane props. */
+function useRightAndBrowserPropRefs({ leftPaneOpen }: Pick<LayoutPropRefsInput, 'leftPaneOpen'>) {
   const leftPaneOpenRef = useRef(leftPaneOpen);
-  const browserTitleRef = useRef(browserTitle);
   useLayoutEffect(() => {
-    onBrowserCloseRef.current = onBrowserClose;
     leftPaneOpenRef.current = leftPaneOpen;
-    browserTitleRef.current = browserTitle;
-  }, [browserTitle, leftPaneOpen, onBrowserClose]);
+  }, [leftPaneOpen]);
   return {
-    onBrowserCloseRef,
     leftPaneOpenRef,
-    browserTitleRef,
   };
 }
 

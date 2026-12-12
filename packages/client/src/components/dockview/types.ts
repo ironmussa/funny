@@ -6,4 +6,6 @@ export type BottomTabSpec = {
   id: string;
   title: string;
   content: ReactNode;
+  /** First placement: the right workbench instead of the bottom area. */
+  placement?: 'right';
 };

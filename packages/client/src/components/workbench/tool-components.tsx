@@ -7,9 +7,9 @@ import type { ToolId } from '@/lib/tool-panels/registry';
  * apart from the catalog (`lib/tool-panels/registry.ts`) so the catalog stays
  * plain data that tests and non-React code import without React.
  *
- * `instanceId` names the instance of a multi-instance tool (browser,
- * terminal); singletons ignore it. The test runner replaces the main dock and
- * has no workbench component.
+ * `instanceId` names the instance of a multi-instance tool (the browser);
+ * singletons ignore it. The test runner replaces the main dock and the
+ * terminal is a `bottom:` panel, so neither has a workbench component.
  */
 export type ToolComponent = ComponentType<{ instanceId?: string }>;
 
@@ -20,7 +20,7 @@ const reviewPanel = (
     import('@/components/review-pane/panels/ChangesPanel').then((m) => ({ default: m[name] })),
   );
 
-const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests'>, ToolComponent>> = {
+const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests' | 'terminal'>, ToolComponent>> = {
   changes: reviewPanel('ChangesPanel'),
   history: reviewPanel('GraphPanel'),
   stash: reviewPanel('StashPanel'),
@@ -39,9 +39,6 @@ const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests'>, ToolComponent>>
     import('@/components/browser-panel/BrowserPanel').then((m) => ({ default: m.BrowserPanel })),
   ),
   desktop: lazy(() => import('@/components/DesktopPane').then((m) => ({ default: m.DesktopPane }))),
-  terminal: lazy(() =>
-    import('./WorkbenchTerminalTab').then((m) => ({ default: m.WorkbenchTerminalTab })),
-  ),
   comments: lazy(() =>
     import('@/components/CommentsPane').then((m) => ({ default: m.CommentsPane })),
   ),
@@ -61,7 +58,10 @@ export function renderToolContent(id: ToolId, instanceId?: string): ReactNode {
   return component ? createElement(component, { instanceId }) : null;
 }
 
-/** The component of a workbench tool, or null for one that has none (the test runner). */
+/**
+ * The component of a workbench tool, or null for one that is not a `tool:` tab:
+ * the test runner (a view) and the terminal (a `bottom:` panel, wherever it is).
+ */
 export function toolComponent(id: ToolId): ToolComponent | null {
-  return id === 'tests' ? null : TOOL_COMPONENTS[id];
+  return id === 'tests' || id === 'terminal' ? null : TOOL_COMPONENTS[id];
 }

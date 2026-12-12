@@ -97,6 +97,14 @@ describe('workbench backend', () => {
     enableWorkbench();
   });
 
+  test('the browser is a singleton: the thread has one', () => {
+    const f = fakeDock();
+    attachWorkbenchDock(f.dock);
+    openTool('browser');
+    openTool('browser');
+    expect(f.ids()).toEqual(['tool:browser']);
+  });
+
   test('a singleton opens once and is focused on the second open', () => {
     const f = fakeDock();
     attachWorkbenchDock(f.dock);
@@ -110,9 +118,9 @@ describe('workbench backend', () => {
   test('a multi-instance tool opens a new tab each time', () => {
     const f = fakeDock();
     attachWorkbenchDock(f.dock);
-    openTool('browser');
-    openTool('browser');
-    expect(f.ids()).toEqual(['tool:browser:i1', 'tool:browser:i2']);
+    openTool('terminal');
+    openTool('terminal');
+    expect(f.ids()).toEqual(['tool:terminal:i1', 'tool:terminal:i2']);
   });
 
   test('the terminal goes to the bottom area, the others to the right', () => {

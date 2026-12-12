@@ -11,7 +11,7 @@ import {
 import { readStoredSize } from './layout-storage';
 import { POPOUT_URL } from './popout-dock';
 import type { BottomTabSpec } from './types';
-import type { LayoutPanelOps } from './use-layout-panel-ops';
+import { type LayoutPanelOps, inWorkbenchGroup } from './use-layout-panel-ops';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
 
 type BottomPaneSyncInput = {
@@ -46,8 +46,13 @@ export function useLayoutBottomPaneSync({
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
-    if (!bottomPaneOpen) hideDock(api, isBottomPanelId, suppressCloseRef.current);
-    else if (!showDock(api, isBottomPanelId)) syncBottomPanels(api);
+    // A terminal opened as a workbench tab stays with the workbench (Ctrl+` is the bottom area's).
+    const inBottomArea = (id: string) => {
+      const panel = api.getPanel(id);
+      return isBottomPanelId(id) && !!panel && !inWorkbenchGroup(panel);
+    };
+    if (!bottomPaneOpen) hideDock(api, inBottomArea, suppressCloseRef.current);
+    else if (!showDock(api, inBottomArea)) syncBottomPanels(api);
   }, [apiRef, bottomPaneOpen, suppressCloseRef, syncBottomPanels]);
 
   // ── Popout / re-dock a bottom panel via a window event ──

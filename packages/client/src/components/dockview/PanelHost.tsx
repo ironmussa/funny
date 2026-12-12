@@ -3,10 +3,8 @@ import { useCallback } from 'react';
 import { isRightPanelId } from '@/lib/dockview-right-panels';
 import { cn } from '@/lib/utils';
 
-import { PANEL_BROWSER } from './layout-ids';
-
-/** The docks on the right of the center: the workbench's tool tabs and the browser share one surface. */
-const isRightSideDock = (id: string) => isRightPanelId(id) || id === PANEL_BROWSER;
+/** The workbench's tool tabs paint one surface beside the center. */
+const isRightSideDock = (id: string) => isRightPanelId(id);
 
 /** Empty DOM host a dockview panel renders; the panel's React subtree is
  *  portaled into it by the layout. */
@@ -18,7 +16,7 @@ export function PanelHost({
   onMount: (id: string, el: HTMLElement | null) => void;
 }) {
   const ref = useCallback((el: HTMLDivElement | null) => onMount(id, el), [id, onMount]);
-  // The workbench and the browser paint one surface (`.right-panel-surface`, set per theme).
+  // The workbench paints one surface (`.right-panel-surface`, set per theme).
   return (
     <div
       ref={ref}

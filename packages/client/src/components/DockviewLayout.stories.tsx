@@ -38,7 +38,7 @@ function PanelPlaceholder({
 
 /** The story's workbench: placeholder content for the git tools and the activity. */
 const STORY_WORKBENCH: WorkbenchToolsSpec = {
-  tools: ['changes', 'history', 'stash', 'prs', 'activity'],
+  tools: ['changes', 'history', 'stash', 'prs', 'activity', 'browser'],
   title: (toolId: ToolId) => findTool(toolId)?.titleFallback ?? toolId,
   newTabTitle: 'New tab',
   renderLauncher: () => <PanelPlaceholder label="New tab" tone="right" />,
@@ -53,17 +53,14 @@ function DockviewLayoutDemo({
   initialLeftOpen = true,
   initialTools = DEFAULT_STORY_TOOLS,
   initialBottomOpen = true,
-  initialBrowserOpen = false,
 }: {
   initialLeftOpen?: boolean;
   /** The workbench tools open at first. */
   initialTools?: ToolId[];
   initialBottomOpen?: boolean;
-  initialBrowserOpen?: boolean;
 }) {
   const [leftOpen, setLeftOpen] = useState(initialLeftOpen);
   const [bottomOpen, setBottomOpen] = useState(initialBottomOpen);
-  const [browserOpen, setBrowserOpen] = useState(initialBrowserOpen);
   useEffect(() => {
     for (const tool of initialTools) openTool(tool);
   }, [initialTools]);
@@ -111,9 +108,9 @@ function DockviewLayoutDemo({
         </Button>
         <Button
           size="sm"
-          variant={browserOpen ? 'secondary' : 'outline'}
-          data-testid="dockview-story-toggle-browser"
-          onClick={() => setBrowserOpen((v) => !v)}
+          variant="outline"
+          data-testid="dockview-story-open-browser"
+          onClick={() => openTool('browser')}
         >
           Browser
         </Button>
@@ -132,14 +129,10 @@ function DockviewLayoutDemo({
             }
           }}
           bottomPaneOpen={bottomOpen}
-          browser={<PanelPlaceholder label="Browser annotator" tone="browser" />}
-          browserOpen={browserOpen}
-          onBrowserClose={() => setBrowserOpen(false)}
           leftPaneOpen={leftOpen}
           initialLeftWidth={240}
           initialRightWidth={360}
           initialBottomHeight={220}
-          initialBrowserWidth={420}
         />
       </div>
     </div>
@@ -199,7 +192,7 @@ export const SingleRightPanel: Story = {
   args: { initialTools: ['activity'] },
 };
 
-/** Browser annotator panel open between center and review. */
+/** The thread's browser as a workbench tab beside the git tools. */
 export const WithBrowserPanel: Story = {
-  args: { initialBrowserOpen: true },
+  args: { initialTools: ['changes', 'browser'] },
 };

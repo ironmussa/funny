@@ -1,17 +1,43 @@
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { useCallback, useRef } from 'react';
 
+import { isRightPanelId } from '@/lib/dockview-right-panels';
+
 import { rememberedDockPosition } from './dock-placement';
 import {
   PANEL_CENTER,
   STORAGE_KEY_BOTTOM_HEIGHT,
+  STORAGE_KEY_RIGHT_WIDTH,
   bottomPanelId,
   isBottomPanelId,
 } from './layout-ids';
 import { readStoredSize } from './layout-storage';
 import type { BottomTabSpec } from './types';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
-import { useSideDockOps } from './use-side-dock-ops';
+
+/** Whether a panel shares a group with a right workbench tab (a terminal opened as a tab). */
+export function inWorkbenchGroup(panel: IDockviewPanel): boolean {
+  return panel.group.panels.some((p) => isRightPanelId(p.id));
+}
+
+/**
+ * A terminal opened from the workbench's launcher (openspec
+ * `unified-tool-workbench`): the same `bottom:` panel and session as any
+ * terminal, placed as a tab of the right workbench (or as its first group).
+ * Dragged anywhere afterwards, it keeps its session.
+ */
+function addWorkbenchTerminal(api: DockviewApi, tab: BottomTabSpec, rightWidth: number) {
+  const anchor = api.panels.find((p) => isRightPanelId(p.id));
+  api.addPanel({
+    id: bottomPanelId(tab.id),
+    component: 'bottom-tab',
+    title: tab.title,
+    params: { hostId: bottomPanelId(tab.id) },
+    position: anchor ? { direction: 'within', referencePanel: anchor.id } : { direction: 'right' },
+    initialWidth: anchor ? undefined : (readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? rightWidth),
+    renderer: 'always',
+  });
+}
 
 /** The ids of the bottom group's panels. */
 function bottomPanelIds(api: DockviewApi): Set<string> {
@@ -35,11 +61,10 @@ function closeBottomPanelsNotIn(
   }
 }
 
-/** Imperative add/remove/resize operations on DockviewLayout's browser, side
- *  docks and bottom panels (the right workbench's tabs go through the
- *  workbench controller). */
+/** Imperative add/remove/resize operations on DockviewLayout's bottom panels
+ *  (the right workbench's tabs go through the workbench controller). */
 export function useLayoutPanelOps(refs: LayoutPropRefs) {
-  const { initialBottomHeightRef, bottomTabsRef, activeBottomTabRef } = refs;
+  const { initialBottomHeightRef, initialRightWidthRef, bottomTabsRef, activeBottomTabRef } = refs;
 
   // ── Helpers ──
   const hideHeader = useCallback((panel: IDockviewPanel) => {
@@ -47,12 +72,9 @@ export function useLayoutPanelOps(refs: LayoutPropRefs) {
   }, []);
 
   /** Panel ids that we're closing programmatically — used to suppress the
-   *  owner's close callback (`onBottomTabClose`, `onBrowserClose`, …) so the
+   *  owner's close callback (`onBottomTabClose`) so the
    *  store doesn't bounce. */
   const suppressCloseRef = useRef<Set<string>>(new Set());
-
-  // The browser: one panel beside the center (a workbench tool from task 5.1).
-  const sideDocks = useSideDockOps(refs, suppressCloseRef);
 
   // ── Bottom-pane management ──
   /** Add the FIRST bottom panel (creates the group below center). */
@@ -108,8 +130,12 @@ export function useLayoutPanelOps(refs: LayoutPropRefs) {
       // are in, so the terminal group keeps the place the user gave it.
       for (const tab of desired) {
         const id = bottomPanelId(tab.id);
-        if (!existingIds.has(id)) {
-          const anchor = api.panels.find((p) => isBottomPanelId(p.id) && p.id !== id);
+        if (!existingIds.has(id) && tab.placement === 'right') {
+          addWorkbenchTerminal(api, tab, initialRightWidthRef.current);
+        } else if (!existingIds.has(id)) {
+          const anchor = api.panels.find(
+            (p) => isBottomPanelId(p.id) && p.id !== id && !inWorkbenchGroup(p),
+          );
           if (anchor) {
             addBottomTabToGroup(api, tab, anchor.id);
           } else {
@@ -126,13 +152,18 @@ export function useLayoutPanelOps(refs: LayoutPropRefs) {
         if (target && !target.api.isActive) target.api.setActive();
       }
     },
-    [activeBottomTabRef, addBottomTabToGroup, addInitialBottomPanel, bottomTabsRef],
+    [
+      activeBottomTabRef,
+      addBottomTabToGroup,
+      addInitialBottomPanel,
+      bottomTabsRef,
+      initialRightWidthRef,
+    ],
   );
 
   return {
     hideHeader,
     suppressCloseRef,
-    ...sideDocks,
     syncBottomPanels,
   };
 }

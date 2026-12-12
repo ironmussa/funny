@@ -55,12 +55,13 @@ export function ToolLauncher({ panelId }: { panelId: string }) {
     }
     // A tool that still opens through its own store (side docks, terminal, tests).
     if (tool.id === 'terminal') {
-      // A new terminal each time (multi-instance), in the bottom area until it can be a tab.
+      // A new terminal each time (multi-instance), as a tab of the workbench.
       const scope = getTerminalScope();
       if (scope.scopeId) {
         openScopeTerminal(
           { ...scope, scopeId: scope.scopeId },
           useSettingsStore.getState().terminalShell,
+          'right',
         );
         useTerminalStore.getState().setPanelVisible(scope.scopeId, true);
       }

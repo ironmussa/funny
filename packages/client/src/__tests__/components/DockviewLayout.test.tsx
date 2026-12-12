@@ -226,25 +226,6 @@ describe('DockviewLayout keeps dragged sizes across thread switches', () => {
     return calls[calls.length - 1]?.[0] as { initialWidth?: number; initialHeight?: number };
   }
 
-  test('hides and shows the browser in place, at the width the user dragged it to', () => {
-    const props = { left: <div />, center: <div />, browser: <div />, initialBrowserWidth: 480 };
-    const { rerender } = render(<DockviewLayout {...props} browserOpen />);
-    const api = dockviewMock.api!;
-    expect(lastAddOptions(api, 'browser').initialWidth).toBe(480);
-
-    api.getPanel('browser')!.group.width = 900;
-    fireLayoutChange(api);
-
-    // Closing hides its group: the panel keeps its place and the width dragged to.
-    rerender(<DockviewLayout {...props} browserOpen={false} />);
-    expect(api.getPanel('browser')!.group.api.isVisible).toBe(false);
-    rerender(<DockviewLayout {...props} browserOpen />);
-
-    expect(api.getPanel('browser')!.group.api.isVisible).toBe(true);
-    expect(api.getPanel('browser')!.group.width).toBe(900);
-    expect(api.addPanel.mock.calls.filter(([o]) => o.id === 'browser')).toHaveLength(1);
-  });
-
   test('re-adds the terminal group at the height the user dragged it to', () => {
     const tabs = terminalTabs();
     const props = { left: <div />, center: <div />, bottomPaneOpen: true };

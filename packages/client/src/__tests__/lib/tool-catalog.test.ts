@@ -54,9 +54,9 @@ describe('tool catalog', () => {
     }
   });
 
-  test('only browser and terminal are multi-instance', () => {
+  test("only the terminal is multi-instance (the browser is the thread's one)", () => {
     const multi = TOOLS.filter((t) => t.instances === 'multi').map((t) => t.id);
-    expect(multi.sort()).toEqual(['browser', 'terminal']);
+    expect(multi).toEqual(['terminal']);
   });
 
   test('the legacy panel values open their first tool', () => {
@@ -83,10 +83,10 @@ describe('tool catalog', () => {
     expect(ids).toContain('activity');
   });
 
-  test('every tool outside the center has a component', () => {
+  test('every right-area tool has a component; the test runner and the terminal have none', () => {
     for (const tool of TOOLS) {
-      if (tool.defaultArea === 'center') expect(toolComponent(tool.id)).toBeNull();
-      else expect(toolComponent(tool.id)).not.toBeNull();
+      if (tool.defaultArea === 'right') expect(toolComponent(tool.id)).not.toBeNull();
+      else expect(toolComponent(tool.id)).toBeNull();
     }
   });
 

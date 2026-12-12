@@ -31,8 +31,8 @@
 
 ## 5. Multi-instance Browser and Terminal
 
-- [ ] 5.1 Key `browser-panel-store` sessions by instance id and open a new Browser tab per `openTool('browser')`; verify a test opens two browsers with independent URLs
-- [ ] 5.2 Add Terminal to the launcher (new PTY session as a workbench tab) while keeping the bottom area and `Ctrl+\``; verify an e2e test opens a terminal tab, drags it to the bottom area and sees the same session output without restart
+- [x] 5.1 The Browser is the thread's one browser (decided with the user: a singleton, not multi-instance): a `tool:browser` workbench tab kept in step with `browser-panel-store`'s `open` by `useBrowserTabSync`; the browser's own dock is removed from `DockviewLayout`; verified by `use-browser-tab-sync.test.ts`, the controller test (a second open focuses it) and an isolated instance
+- [x] 5.2 Add Terminal to the launcher (a new PTY session placed as a workbench tab, `placement: 'right'`) while keeping the bottom area and `Ctrl+\``, which leaves the workbench's terminals alone; verified by a real-Dockview test (the terminal joins the workbench group and survives Ctrl+`) and an isolated instance (a live shell in the workbench tab)
 
 ## 6. Shared tab skeleton and cleanup
 

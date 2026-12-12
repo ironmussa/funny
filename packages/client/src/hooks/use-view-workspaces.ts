@@ -24,7 +24,6 @@ import {
   unacceptedTools,
   type ViewWorkspace,
 } from '@/lib/views/workspace-plan';
-import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { closeDock, openDock, type DockScope } from '@/stores/dock-state';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
@@ -65,7 +64,7 @@ function restorableLocation(view: ComposedViewId, location: string): string {
 /**
  * The tools open now, reactively, in catalog order: the workbench's tabs (any
  * instance of a multi-instance tool counts once) and the tools that keep their
- * own open state (terminal, browser, tests).
+ * own open state (terminal, tests).
  */
 function useOpenTools(scope: DockScope): ToolId[] {
   const panels = useWorkbenchStore((s) => s.openPanelIds);
@@ -73,7 +72,6 @@ function useOpenTools(scope: DockScope): ToolId[] {
   const terminal = useTerminalStore((s) =>
     scope.projectId ? (s.panelVisibleByProject[scope.projectId] ?? false) : false,
   );
-  const browser = useBrowserPanelStore((s) => s.open);
   return useMemo(() => {
     const open = new Set<ToolId>();
     for (const panelId of panels) {
@@ -82,9 +80,8 @@ function useOpenTools(scope: DockScope): ToolId[] {
     }
     if (tests) open.add('tests');
     if (terminal) open.add('terminal');
-    if (browser) open.add('browser');
     return TOOLS.filter((tool) => open.has(tool.id)).map((tool) => tool.id);
-  }, [panels, tests, terminal, browser]);
+  }, [panels, tests, terminal]);
 }
 
 /**

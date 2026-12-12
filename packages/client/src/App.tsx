@@ -1,19 +1,9 @@
-import {
-  lazy,
-  memo,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { AppSidebar as GlobalSidebar } from '@/components/app-sidebar/AppSidebar';
 import { BoardOverlay, LEFT_PANEL_PROPS } from '@/components/BoardOverlay';
-import { BrowserPanelSlot } from '@/components/browser-panel/BrowserPanelSlot';
 import {
   STORAGE_KEY_FACTORY_LEFT_WIDTH,
   STORAGE_KEY_INBOX_LEFT_WIDTH,
@@ -34,6 +24,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
 import { renderToolContent } from '@/components/workbench/tool-components';
 import { ToolLauncher } from '@/components/workbench/ToolLauncher';
+import { useBrowserTabSync } from '@/components/workbench/use-browser-tab-sync';
 import { suspendWorkbench } from '@/components/workbench/workbench-controller';
 import { WorkbenchToggle } from '@/components/workbench/WorkbenchToggle';
 import { loadTemplates } from '@/data/templates/loaders';
@@ -137,9 +128,6 @@ const FactoryQueueView = lazy(() =>
 );
 const LiveColumnsView = lazy(() =>
   import('@/components/LiveColumnsView').then((m) => ({ default: m.LiveColumnsView })),
-);
-const BrowserPanel = lazy(() =>
-  import('@/components/browser-panel/BrowserPanel').then((m) => ({ default: m.BrowserPanel })),
 );
 
 /** The surface of every right-side panel: the same background as the thread in the center. */
@@ -289,9 +277,9 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
   );
 }
 
-/** The tools the workbench owns; the terminal, the browser and the test runner still open through their stores. */
+/** The tools the workbench owns; the terminal (a `bottom:` panel) and the test runner (a view) open through their stores. */
 const WORKBENCH_TOOLS: readonly ToolId[] = TOOLS.filter(
-  (tool) => tool.id !== 'terminal' && tool.id !== 'browser' && tool.id !== 'tests',
+  (tool) => tool.id !== 'terminal' && tool.id !== 'tests',
 ).map((tool) => tool.id);
 
 /** What a workbench tool tab shows (openspec `unified-tool-workbench`). */
@@ -357,7 +345,6 @@ function useSuspendWorkbenchInSingleViews(view: ViewDef) {
 function hiddenDocks(viewDef: ViewDef) {
   return {
     hidesTerminal: !viewAcceptsTool(viewDef, 'terminal'),
-    hidesBrowser: !viewAcceptsTool(viewDef, 'browser'),
   };
 }
 
@@ -480,10 +467,8 @@ export function App() {
 
   // Browser annotator panel — now lives as a native dockview panel; resize
   // and persistence are handled by dockview's splitter + storage.
-  const browserPanelOpen = useBrowserPanelStore((s) => s.open);
-  const browserPanelWidth = useBrowserPanelStore((s) => s.browserPanelWidth);
-  const togglebrowserPanel = useBrowserPanelStore((s) => s.togglePanel);
   useBrowserPanelThreadSync(effectiveId);
+  useBrowserTabSync();
 
   // Register navigate so the store can trigger navigation (e.g. from toasts)
   useEffect(() => {
@@ -535,7 +520,7 @@ export function App() {
   // composed view keeps its own docks across visits.
   useViewWorkspaces();
   const viewDef = activeView.def;
-  const { hidesTerminal, hidesBrowser } = hiddenDocks(viewDef);
+  const { hidesTerminal } = hiddenDocks(viewDef);
   // Whether the git tools have a thread with git or a project to show.
   const reviewHasContext = activeThreadCanShowGit || hasSelectedProject;
   useSuspendWorkbenchInSingleViews(viewDef);
@@ -590,11 +575,7 @@ export function App() {
                 initialRightWidth={Math.round(window.innerWidth * (reviewPaneWidth / 100))}
                 terminalDockview={terminalDockview}
                 hidesTerminal={hidesTerminal}
-                hidesBrowser={hidesBrowser}
                 hideLeftPane={!showsNavigator(activeView)}
-                browserPanelOpen={browserPanelOpen}
-                togglebrowserPanel={togglebrowserPanel}
-                browserPanelWidth={browserPanelWidth}
               />
             </ReviewPaneStateProvider>
             {overlayBoard && (
@@ -625,11 +606,7 @@ function SidebarAwareDockview({
   initialRightWidth,
   terminalDockview,
   hidesTerminal,
-  hidesBrowser,
   hideLeftPane,
-  browserPanelOpen,
-  togglebrowserPanel,
-  browserPanelWidth,
 }: {
   leftPanel: ReactNode;
   centerPanel: ReactNode;
@@ -639,26 +616,11 @@ function SidebarAwareDockview({
   terminalDockview: ReturnType<typeof useTerminalDockview>;
   /** The active view shows no terminal (a single view, or one that does not accept it). */
   hidesTerminal: boolean;
-  /** The active view shows no browser. */
-  hidesBrowser: boolean;
   hideLeftPane: boolean;
-  browserPanelOpen: boolean;
-  togglebrowserPanel: () => void;
-  browserPanelWidth: number;
 }) {
   // The board and the factory queue need more room than the thread list: each keeps its width.
   const leftView = useLeftView();
   const leftWidthMode = LEFT_WIDTH_BY_MODE[leftView.view];
-  const browserPanel = useMemo(
-    () => (
-      <BrowserPanelSlot>
-        <div className={RIGHT_PANEL_SURFACE}>
-          <BrowserPanel />
-        </div>
-      </BrowserPanelSlot>
-    ),
-    [],
-  );
 
   return (
     <DockviewLayout
@@ -676,12 +638,8 @@ function SidebarAwareDockview({
       bottomPrefixActions={terminalDockview.bottomPrefixActions}
       bottomLeftActions={terminalDockview.bottomLeftActions}
       bottomRightActions={terminalDockview.bottomRightActions}
-      browser={browserPanel}
-      browserOpen={browserPanelOpen && !hidesBrowser}
-      onBrowserClose={togglebrowserPanel}
       initialLeftWidth={DEFAULT_SIDEBAR_WIDTH}
       leftWidthMode={leftWidthMode}
-      initialBrowserWidth={browserPanelWidth}
     />
   );
 }

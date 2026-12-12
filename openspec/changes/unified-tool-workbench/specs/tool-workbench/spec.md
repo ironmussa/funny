@@ -60,12 +60,17 @@ The workbench's tab bar SHALL have a `+` button that opens a **New tab** holding
 
 ### Requirement: Singleton and multi-instance tools
 
-Every tool SHALL be a singleton, except Browser and Terminal. Opening a singleton that is already open MUST focus its tab, from every entry point. Opening Browser or Terminal MUST open a new tab each time, and each instance MUST keep its own state (page, session).
+Every tool SHALL be a singleton, except Terminal. Opening a singleton that is already open MUST focus its tab, from every entry point. The Browser MUST be the open thread's one browser, the session its agent shares, so it is a singleton too. Opening Terminal MUST open a new tab each time, and each instance MUST keep its own session.
 
-#### Scenario: Second browser
+#### Scenario: The browser is the thread's one
 
 - **WHEN** a Browser tab is open and the user opens Browser again
-- **THEN** a second Browser tab opens and the first keeps its page
+- **THEN** the existing Browser tab gets focus, still showing the thread's session, and no second tab opens
+
+#### Scenario: Second terminal
+
+- **WHEN** a terminal tab is open and the user opens Terminal again
+- **THEN** a second terminal tab opens with a new session and the first keeps its own
 
 #### Scenario: Shortcut to an open singleton
 

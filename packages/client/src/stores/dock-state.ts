@@ -1,16 +1,28 @@
 import {
+  closeTool,
+  isToolOpen,
+  isWorkbenchTool,
+  openTool,
+} from '@/components/workbench/workbench-controller';
+import {
+  REVIEW_TAB_GROUPS,
   TOOL_DOCKS,
+  type ToolId,
   type DockId,
   type DockOwner,
   findToolDock,
   isRightToolPanelId,
+  isReviewGroupPanel,
+  toolForReviewTab,
 } from '@/lib/tool-panels/registry';
-import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
-import { useFilesPanelStore } from '@/stores/files-panel-store';
-import { useLanesPanelStore } from '@/stores/lanes-panel-store';
-import { useTerminalStore } from '@/stores/terminal-store';
+import {
+  type DockScope,
+  type DockStateAdapter,
+  SIDE_DOCK_ADAPTERS,
+} from '@/stores/side-dock-state';
 import { useUIStore } from '@/stores/ui-store';
+
+export type { DockScope };
 
 /**
  * One way to read, open and close every tool dock (openspec `composed-views`),
@@ -23,82 +35,51 @@ import { useUIStore } from '@/stores/ui-store';
  * calls its store's own actions.
  */
 
-/** What a dock's state depends on: the project the tools act on. */
-export interface DockScope {
-  projectId: string | null;
+/**
+ * The workbench tools a right panel became (openspec `unified-tool-workbench`):
+ * a review group's git tools, or the panel's own tool. The view workspaces
+ * still save right panels; this maps them onto tool tabs.
+ */
+function panelTools(id: DockId): ToolId[] {
+  if (isReviewGroupPanel(id)) {
+    return REVIEW_TAB_GROUPS[id].flatMap((tab) => toolForReviewTab(tab)?.id ?? []);
+  }
+  return id === 'comments' || id === 'activity' ? [id] : [];
 }
 
-interface DockStateAdapter {
-  isOpen: (id: DockId, scope: DockScope) => boolean;
-  open: (id: DockId, scope: DockScope) => void;
-  close: (id: DockId, scope: DockScope) => void;
-}
+/** The workbench owns this right panel's tools (the desktop layout is mounted). */
+const workbenchOwns = (id: DockId) => panelTools(id).some((tool) => isWorkbenchTool(tool));
 
 const ADAPTERS: Record<DockOwner, DockStateAdapter> = {
   panels: {
-    isOpen: (id) => useUIStore.getState().openPanels.right === id,
+    isOpen: (id) =>
+      workbenchOwns(id)
+        ? panelTools(id).some((tool) => isToolOpen(tool))
+        : useUIStore.getState().openPanels.right === id,
     open: (id) => {
+      const tools = panelTools(id);
+      if (workbenchOwns(id)) {
+        if (tools.some((tool) => isToolOpen(tool))) return;
+        // The git tool the user looked at last when it is in this group, else the group's first.
+        const last = toolForReviewTab(useUIStore.getState().reviewSubTab)?.id;
+        const first = last && tools.includes(last) ? last : tools[0];
+        if (first) openTool(first);
+        return;
+      }
       const ui = useUIStore.getState();
       if (isRightToolPanelId(id) && ui.openPanels.right !== id) ui.openPanel(id);
     },
     close: (id) => {
+      const tools = panelTools(id);
+      if (workbenchOwns(id)) {
+        for (const tool of tools) if (isToolOpen(tool)) closeTool(tool);
+        return;
+      }
       const ui = useUIStore.getState();
       if (ui.openPanels.right === id) ui.closeRightPanel();
     },
   },
-  tests: {
-    isOpen: () => useUIStore.getState().testRunnerOpen,
-    open: () => {
-      const ui = useUIStore.getState();
-      if (!ui.testRunnerOpen) ui.setTestRunnerOpen(true);
-    },
-    close: () => {
-      const ui = useUIStore.getState();
-      if (ui.testRunnerOpen) ui.setTestRunnerOpen(false);
-    },
-  },
-  terminal: {
-    isOpen: (_id, { projectId }) =>
-      !!projectId && (useTerminalStore.getState().panelVisibleByProject[projectId] ?? false),
-    // Restoring shows the project's existing terminals; it never starts a new shell.
-    open: (_id, { projectId }) => {
-      if (!projectId) return;
-      const term = useTerminalStore.getState();
-      const hasTabs = term.tabs.some((tab) => tab.projectId === projectId);
-      if (hasTabs && !term.panelVisibleByProject[projectId]) term.setPanelVisible(projectId, true);
-    },
-    close: (_id, { projectId }) => {
-      if (!projectId) return;
-      const term = useTerminalStore.getState();
-      if (term.panelVisibleByProject[projectId]) term.setPanelVisible(projectId, false);
-    },
-  },
-  browser: {
-    isOpen: () => useBrowserPanelStore.getState().open,
-    open: () => {
-      const browser = useBrowserPanelStore.getState();
-      if (!browser.open) browser.togglePanel();
-    },
-    close: () => {
-      const browser = useBrowserPanelStore.getState();
-      if (browser.open) browser.closePanel();
-    },
-  },
-  lanes: {
-    isOpen: () => useLanesPanelStore.getState().open,
-    open: () => useLanesPanelStore.getState().setOpen(true),
-    close: () => useLanesPanelStore.getState().setOpen(false),
-  },
-  files: {
-    isOpen: () => useFilesPanelStore.getState().open,
-    open: () => useFilesPanelStore.getState().setOpen(true),
-    close: () => useFilesPanelStore.getState().setOpen(false),
-  },
-  desktop: {
-    isOpen: () => useDesktopPanelStore.getState().open,
-    open: () => useDesktopPanelStore.getState().setOpen(true),
-    close: () => useDesktopPanelStore.getState().setOpen(false),
-  },
+  ...SIDE_DOCK_ADAPTERS,
 };
 
 function adapterFor(id: DockId): DockStateAdapter | undefined {

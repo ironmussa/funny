@@ -79,7 +79,9 @@ describe('panel ids', () => {
 });
 
 describe('workbench backend', () => {
-  beforeEach(() => enableWorkbench());
+  beforeEach(() => {
+    enableWorkbench();
+  });
 
   test('a singleton opens once and is focused on the second open', () => {
     const f = fakeDock();

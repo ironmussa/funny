@@ -32,7 +32,6 @@ export const LEFT_EDGE_ID = 'left-edge';
  *  full width — i.e. across center + right pane. Use it for a header that
  *  needs to extend past the center column to the right border. */
 export const TOP_EDGE_ID = 'top-edge';
-export const rightPanelId = (tabId: string) => `right:${tabId}`;
 export const bottomPanelId = (tabId: string) => `bottom:${tabId}`;
 export const isBottomPanelId = (id: string) => id.startsWith('bottom:');
 
@@ -58,11 +57,16 @@ export const DEFAULT_SIDE_DOCK_WIDTH: Record<SideDockId, number> = {
  *  layouts after structural code changes (rename, new panel ids, etc.).
  *  v9: the right panels moved here from the inner `CenterDockview`, which is
  *  gone (openspec `tool-panels`); a v8 layout has no right group and the
- *  thread header outside the grid. */
-export const STORAGE_KEY_LAYOUT = 'dockview.layout.v9';
+ *  thread header outside the grid. v10: the right tools are workbench tabs
+ *  (`tool:<id>`, openspec `unified-tool-workbench`); a v9 layout has `right:` tabs. */
+export const STORAGE_KEY_LAYOUT = 'dockview.layout.v10';
 
 /** Keys written by layouts before {@link STORAGE_KEY_LAYOUT}, removed on load. */
-export const RETIRED_LAYOUT_KEYS = ['dockview.layout.v8', 'center-dockview.layout.v1'];
+export const RETIRED_LAYOUT_KEYS = [
+  'dockview.layout.v9',
+  'dockview.layout.v8',
+  'center-dockview.layout.v1',
+];
 /** The inner dockview's right-pane width, carried over to {@link STORAGE_KEY_RIGHT_WIDTH}. */
 export const RETIRED_RIGHT_WIDTH_KEY = 'center-dockview.right_width';
 

@@ -24,6 +24,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { closeTool } from '@/components/workbench/workbench-controller';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useThreadChangedFiles } from '@/hooks/use-thread-changed-files';
@@ -39,7 +40,6 @@ import {
   useThreadStatus,
   useThreadWorktreePath,
 } from '@/stores/thread-context';
-import { useUIStore } from '@/stores/ui-store';
 
 import { ExpandedDiffView } from './tool-cards/ExpandedDiffDialog';
 
@@ -377,7 +377,7 @@ export function ActivityPane() {
             <Button
               variant="muted"
               size="icon-xs"
-              onClick={() => useUIStore.getState().closeRightPanel()}
+              onClick={() => closeTool('activity')}
               data-testid="activity-close"
             >
               <PanelRightClose className="icon-sm" />

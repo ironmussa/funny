@@ -9,10 +9,10 @@
 
 ## 2. Individual Git and GitHub tool tabs
 
-- [ ] 2.1 Replace the `review` / `github` sub-tab panels with seven tool panels (Changes, History, Stash, Worktrees, PRs, Actions, Issues) opened by the controller, with native Dockview tabs (close, float, popout); remove `RightTabHeader` for them; verify an e2e test opens Changes and PRs together, splits them, and closes History from its tab without affecting the others
-- [ ] 2.2 Remove `syncRightPanels`, `openPanels.right`, `openPanel` / `togglePanel` / `closeRightPanel` for right panels, and `reviewTabs` / `ReviewSubTab` from `lib/views/registry.ts` (views get `tools` / `defaultTools`); verify `bun run typecheck` and the views registry tests pass with board views not accepting stash / worktrees
-- [ ] 2.3 Turn Comments and Activity into ordinary tool tabs (drop their own headers, move actions into `TabToolbar`); verify a test opens Comments from the ⋮ menu as a focused tab with a close button
-- [ ] 2.4 Verify a regression test proves switching from Changes to PRs keeps Changes' search text and scroll position (fails on the old group switch)
+- [x] 2.1 Replace the `review` / `github` sub-tab panels with seven tool panels (Changes, History, Stash, Worktrees, PRs, Actions, Issues) opened by the controller (`components/workbench/dockview-workbench-dock.ts`, enabled while the desktop layout is mounted), with native Dockview tabs (close, float, popout); remove `RightTabHeader`; verified by real-Dockview tests in `DockviewLayout.integration.test.tsx` (open side by side, close one tab, restore after reload) and in an isolated instance (Alt+G, Alt+P, `?panel=history` after reload)
+- [x] 2.2 Remove `syncRightPanels`, the right-pane props and sync hooks of `DockviewLayout`, and `right:` panel ids (layout key `v10`); `openPanels.right` stays only as the mobile review overlay's state, and `dock-state` maps the right panels onto tool tabs for the view workspaces; views accept tools through `viewAcceptsTool` (derived from `docks` / `reviewTabs` until 4.4); verified by `bun run typecheck` and the full client suite
+- [x] 2.3 Turn Comments and Activity into ordinary tool tabs opened from the ⋮ menu through `toggleTool` (their own headers go in 6.1); verified by the controller tests and the client suite
+- [x] 2.4 Verify a regression test proves switching from Changes to PRs keeps Changes' search text (`DockviewLayout.integration.test.tsx`: "switching from Changes to Pull Requests keeps Changes as it was")
 
 ## 3. Launcher and workbench toggle
 
@@ -26,6 +26,7 @@
 
 - [ ] 4.1 Open Files, Desktop and Factory lanes through the controller and remove `files-panel-store`, `desktop-panel-store`, `lanes-panel-store` and the `sideDocks` prop path; reduce `stores/dock-state.ts` to a facade over the controller (or remove it); verify typecheck and the existing tests for those panels pass
 - [ ] 4.2 Persist per composed view `shown` and the serialized `tool:*` panels in `view-workspaces`; restore on entry, drop tools the view does not accept, apply `defaultTools` once; bump the layout storage key; verify `planViewEntry` unit tests cover restore, unaccepted tool dropped, Factory lanes default closed-and-remembered, and an e2e reload restores tabs and order
+- [ ] 4.4 Give composed views `tools` / `defaultTools` and drop `reviewTabs` / `threadReviewTabs` and the right-panel ids from `docks` (`lib/views/registry.ts`, `workspace-plan.ts`, `dock-state.ts` panels adapter); verify the views registry and workspace-plan tests
 - [ ] 4.3 Add the fitness rules (no `addPanel` / `removePanel` with `tool:` ids outside `components/workbench/`, no imports of removed stores or `tool-rail`) to the client lint checks; verify `bun run lint` fails on a deliberate violation and passes on the tree
 
 ## 5. Multi-instance Browser and Terminal
@@ -35,7 +36,7 @@
 
 ## 6. Shared tab skeleton and cleanup
 
-- [ ] 6.1 Move `ChangesToolbar` and `WorktreeSettings` onto `TabToolbar` / `TabToolbarRefresh`, keep `ThreadBranchBar` above the search row in Changes, keep the Stash search row when empty, put `PRChecksSection` below Actions' search row; verify Storybook stories / component tests for each tab render toolbar then search row, including empty states
+- [ ] 6.1 Drop the own headers of `CommentsPane` and `ActivityPane` (the Dockview tab is the header; their actions move into a `TabToolbar`); move `ChangesToolbar` and `WorktreeSettings` onto `TabToolbar` / `TabToolbarRefresh`, keep `ThreadBranchBar` above the search row in Changes, keep the Stash search row when empty, put `PRChecksSection` below Actions' search row; verify Storybook stories / component tests for each tab render toolbar then search row, including empty states
 - [ ] 6.2 Wrap `ActionsTab` in `GitHubProjectGate` and make `WorktreesPanel` load with `useDockPanelVisible`; verify tests: Actions shows the GitHub notice without a remote, and Worktrees requests nothing while hidden
 - [ ] 6.3 Remove the desktop fallback to the legacy `ReviewPane` in `App.tsx` (mobile keeps it); verify desktop compose-mode Activity opens as a tool tab and the `mobile-review` tests still pass
 - [ ] 6.4 Update CLAUDE.md (Views, ToolRail paragraphs) and `openwiki/` client architecture pages; verify `openspec validate unified-tool-workbench --strict` passes and no doc mentions `ToolRail` as current

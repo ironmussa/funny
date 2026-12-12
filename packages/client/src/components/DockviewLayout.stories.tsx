@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import type { BottomTabSpec, RightTabSpec } from '@/components/dockview/types';
-import { DockviewLayout } from '@/components/DockviewLayout';
+import type { BottomTabSpec } from '@/components/dockview/types';
+import { DockviewLayout, type WorkbenchToolsSpec } from '@/components/DockviewLayout';
 import { Button } from '@/components/ui/button';
+import { openTool } from '@/components/workbench/workbench-controller';
+import { type ToolId, findTool } from '@/lib/tool-panels/registry';
 
 function PanelPlaceholder({
   label,
@@ -34,31 +36,35 @@ function PanelPlaceholder({
   );
 }
 
-const REVIEW_TABS: RightTabSpec[] = [
-  { id: 'changes', title: 'Changes', content: <PanelPlaceholder label="Changes" tone="right" /> },
-  { id: 'history', title: 'History', content: <PanelPlaceholder label="History" tone="right" /> },
-  { id: 'stash', title: 'Stash', content: <PanelPlaceholder label="Stash" tone="right" /> },
-  { id: 'prs', title: 'PRs', content: <PanelPlaceholder label="PRs" tone="right" /> },
-];
+/** The story's workbench: placeholder content for the git tools and the activity. */
+const STORY_WORKBENCH: WorkbenchToolsSpec = {
+  tools: ['changes', 'history', 'stash', 'prs', 'activity'],
+  title: (toolId: ToolId) => findTool(toolId)?.titleFallback ?? toolId,
+  render: (toolId: ToolId) => (
+    <PanelPlaceholder label={findTool(toolId)?.titleFallback ?? toolId} tone="right" />
+  ),
+};
+
+const DEFAULT_STORY_TOOLS: ToolId[] = ['changes', 'history', 'stash', 'prs'];
 
 function DockviewLayoutDemo({
   initialLeftOpen = true,
-  initialRightOpen = true,
+  initialTools = DEFAULT_STORY_TOOLS,
   initialBottomOpen = true,
   initialBrowserOpen = false,
-  useReviewTabs = true,
 }: {
   initialLeftOpen?: boolean;
-  initialRightOpen?: boolean;
+  /** The workbench tools open at first. */
+  initialTools?: ToolId[];
   initialBottomOpen?: boolean;
   initialBrowserOpen?: boolean;
-  useReviewTabs?: boolean;
 }) {
   const [leftOpen, setLeftOpen] = useState(initialLeftOpen);
-  const [rightOpen, setRightOpen] = useState(initialRightOpen);
   const [bottomOpen, setBottomOpen] = useState(initialBottomOpen);
   const [browserOpen, setBrowserOpen] = useState(initialBrowserOpen);
-  const [activeRightTab, setActiveRightTab] = useState('changes');
+  useEffect(() => {
+    for (const tool of initialTools) openTool(tool);
+  }, [initialTools]);
   const [activeBottomTab, setActiveBottomTab] = useState('term-1');
 
   const bottomTabs: BottomTabSpec[] = [
@@ -87,11 +93,11 @@ function DockviewLayoutDemo({
         </Button>
         <Button
           size="sm"
-          variant={rightOpen ? 'secondary' : 'outline'}
-          data-testid="dockview-story-toggle-right"
-          onClick={() => setRightOpen((v) => !v)}
+          variant="outline"
+          data-testid="dockview-story-open-changes"
+          onClick={() => openTool('changes')}
         >
-          Review
+          Changes
         </Button>
         <Button
           size="sm"
@@ -114,13 +120,7 @@ function DockviewLayoutDemo({
         <DockviewLayout
           left={<PanelPlaceholder label="Sidebar" tone="left" />}
           center={<PanelPlaceholder label="Thread / Chat" tone="center" />}
-          right={
-            useReviewTabs ? undefined : <PanelPlaceholder label="Activity / Files" tone="right" />
-          }
-          rightTabs={useReviewTabs ? REVIEW_TABS : undefined}
-          activeRightTab={activeRightTab}
-          onActiveRightTabChange={setActiveRightTab}
-          rightPaneOpen={rightOpen}
+          workbench={STORY_WORKBENCH}
           bottomTabs={bottomTabs}
           activeBottomTab={activeBottomTab}
           onActiveBottomTabChange={setActiveBottomTab}
@@ -177,9 +177,9 @@ type Story = StoryObj<typeof meta>;
 /** Default IDE layout: sidebar + chat + review tabs + terminal strip. */
 export const Default: Story = {};
 
-/** Review pane hidden — center column expands. */
+/** No tool open — the center column fills the space. */
 export const ReviewClosed: Story = {
-  args: { initialRightOpen: false },
+  args: { initialTools: [] },
 };
 
 /** Collapsed sidebar — left edge group fully hidden. */
@@ -192,9 +192,9 @@ export const TerminalHidden: Story = {
   args: { initialBottomOpen: false },
 };
 
-/** Single right panel instead of Changes/History/Stash/PRs tabs. */
+/** A single tool tab (Activity) in the workbench. */
 export const SingleRightPanel: Story = {
-  args: { useReviewTabs: false },
+  args: { initialTools: ['activity'] },
 };
 
 /** Browser annotator panel open between center and review. */

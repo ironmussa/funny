@@ -7,12 +7,9 @@ import {
   STORAGE_KEY_RIGHT_WIDTH,
 } from './layout-ids';
 import { readStoredSize } from './layout-storage';
-import type { BottomTabSpec, RightTabSpec, SideDockSpec } from './types';
+import type { BottomTabSpec, SideDockSpec } from './types';
 
 type LayoutPropRefsInput = {
-  rightTabs?: RightTabSpec[];
-  activeRightTab?: string;
-  onActiveRightTabChange?: (id: string) => void;
   bottomTabs?: BottomTabSpec[];
   activeBottomTab?: string;
   onActiveBottomTabChange?: (id: string) => void;
@@ -94,53 +91,24 @@ function useInitialSizeRefs({
   };
 }
 
-/** Latest right-pane, browser and left-pane props. */
+/** Latest browser, side-dock and left-pane props. */
 function useRightAndBrowserPropRefs({
-  rightTabs,
-  activeRightTab,
-  onActiveRightTabChange,
   leftPaneOpen,
   browserTitle,
   onBrowserClose,
   sideDocks,
-}: Pick<
-  LayoutPropRefsInput,
-  | 'rightTabs'
-  | 'activeRightTab'
-  | 'onActiveRightTabChange'
-  | 'leftPaneOpen'
-  | 'browserTitle'
-  | 'onBrowserClose'
-  | 'sideDocks'
->) {
-  const rightTabsRef = useRef(rightTabs);
-  const onActiveRightTabChangeRef = useRef(onActiveRightTabChange);
-  const activeRightTabRef = useRef(activeRightTab);
+}: Pick<LayoutPropRefsInput, 'leftPaneOpen' | 'browserTitle' | 'onBrowserClose' | 'sideDocks'>) {
   const onBrowserCloseRef = useRef(onBrowserClose);
   const leftPaneOpenRef = useRef(leftPaneOpen);
   const browserTitleRef = useRef(browserTitle);
   const sideDocksRef = useRef(sideDocks);
   useLayoutEffect(() => {
-    rightTabsRef.current = rightTabs;
-    onActiveRightTabChangeRef.current = onActiveRightTabChange;
-    activeRightTabRef.current = activeRightTab;
     onBrowserCloseRef.current = onBrowserClose;
     leftPaneOpenRef.current = leftPaneOpen;
     browserTitleRef.current = browserTitle;
     sideDocksRef.current = sideDocks;
-  }, [
-    sideDocks,
-    activeRightTab,
-    browserTitle,
-    leftPaneOpen,
-    onActiveRightTabChange,
-    onBrowserClose,
-    rightTabs,
-  ]);
+  }, [sideDocks, browserTitle, leftPaneOpen, onBrowserClose]);
   return {
-    rightTabsRef,
-    onActiveRightTabChangeRef,
-    activeRightTabRef,
     onBrowserCloseRef,
     leftPaneOpenRef,
     browserTitleRef,

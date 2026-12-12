@@ -1,5 +1,11 @@
 import type { LeftViewState } from '@/lib/left-view';
-import type { DockId } from '@/lib/tool-panels/registry';
+import {
+  type DockId,
+  type ToolId,
+  findTool,
+  findToolDock,
+  reviewPanelOf,
+} from '@/lib/tool-panels/registry';
 import type { ReviewSubTab } from '@/stores/ui-store';
 
 /**
@@ -193,6 +199,26 @@ export function reviewTabNeedsThread(view: ViewDef, tab: ReviewSubTab): boolean 
 /** Whether `view` accepts `dock`. A single view accepts none. */
 export function viewAcceptsDock(view: ViewDef, dock: DockId): boolean {
   return view.kind === 'composed' && view.docks.includes(dock);
+}
+
+/**
+ * Whether `view` accepts the workbench tool `toolId` (openspec
+ * `unified-tool-workbench`): a git or GitHub tool when the view accepts its
+ * former review group and shows its former sub-tab, any other tool when the
+ * view accepts its dock. A single view accepts none.
+ */
+export function viewAcceptsTool(view: ViewDef, toolId: ToolId): boolean {
+  if (view.kind !== 'composed') return false;
+  const tool = findTool(toolId);
+  if (!tool) return false;
+  if (tool.legacyReviewTab) {
+    return (
+      view.docks.includes(reviewPanelOf(tool.legacyReviewTab)) &&
+      view.reviewTabs.includes(tool.legacyReviewTab)
+    );
+  }
+  const dock = findToolDock(toolId);
+  return !!dock && view.docks.includes(dock.id);
 }
 
 /** The review sub-tab to show in `view`: `wanted` when the view shows it, else its first. */

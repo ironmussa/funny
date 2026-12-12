@@ -6,8 +6,6 @@ import {
   useEffect,
   useMemo,
   useState,
-  type ComponentProps,
-  type ComponentType,
   type ReactNode,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,8 +20,8 @@ import {
   STORAGE_KEY_KANBAN_LEFT_WIDTH,
   STORAGE_KEY_LEFT_WIDTH,
 } from '@/components/dockview/layout-ids';
-import type { RightTabSpec, SideDockSpec } from '@/components/dockview/types';
-import { DockviewLayout } from '@/components/DockviewLayout';
+import type { SideDockSpec } from '@/components/dockview/types';
+import { DockviewLayout, type WorkbenchToolsSpec } from '@/components/DockviewLayout';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { FullScreenViewContent } from '@/components/FullScreenViewContent';
 import { OverlayDialogs } from '@/components/OverlayDialogs';
@@ -36,6 +34,8 @@ import { ToolRail } from '@/components/tool-rail/ToolRail';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SidebarProvider, SidebarInset } from '@/components/ui/sidebar';
+import { renderToolContent } from '@/components/workbench/tool-components';
+import { closeTool, toolOfPanelId } from '@/components/workbench/workbench-controller';
 import { loadTemplates } from '@/data/templates/loaders';
 import { useActiveThreadId } from '@/hooks/use-active-thread-id';
 import { useActiveView } from '@/hooks/use-active-view';
@@ -55,19 +55,14 @@ import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
 import { effectiveThreadId, isRightPaneVisible } from '@/lib/grid-right-pane';
 import { canDoGitOps } from '@/lib/thread-variant';
-import {
-  type DockId,
-  REVIEW_TAB_GROUPS,
-  type RightPanelId,
-  isReviewGroupPanel,
-} from '@/lib/tool-panels/registry';
+import { type DockId, TOOLS, type ToolId, findTool } from '@/lib/tool-panels/registry';
 import { cn } from '@/lib/utils';
 import { boardOverlayOf, centerContentOf, type CenterContentKind } from '@/lib/views/center-layout';
 import {
   type ViewDef,
-  reviewTabFor,
   reviewTabNeedsThread,
   viewAcceptsDock,
+  viewAcceptsTool,
   showsNavigator,
 } from '@/lib/views/registry';
 import { loadInstalledVisualizers } from '@/lib/visualizer-loader';
@@ -83,12 +78,8 @@ import {
   useThreadViewSelect,
 } from '@/stores/thread-context';
 import { setAppNavigate, useThreadStore } from '@/stores/thread-store';
-import {
-  type ReviewSubTab,
-  selectRightPaneOpen,
-  selectRightPanel,
-  useUIStore,
-} from '@/stores/ui-store';
+import { useUIStore } from '@/stores/ui-store';
+import { useWorkbenchStore } from '@/stores/workbench-store';
 import { registerBuiltinVisualizers } from '@/visualizers/builtin';
 import { installVisualizerHostGlobals } from '@/visualizers/host-runtime';
 
@@ -140,45 +131,11 @@ function SidebarPlaceholder() {
 }
 
 // Lazy-load conditional views (bundle-conditional / bundle-dynamic-imports)
-const reviewPaneImport = () =>
-  import('@/components/ReviewPane').then((m) => ({ default: m.ReviewPane }));
-const ReviewPane = lazy(reviewPaneImport);
-const ChangesPanel = lazy(() =>
-  import('@/components/review-pane/panels/ChangesPanel').then((m) => ({
-    default: m.ChangesPanel,
-  })),
-);
-const GraphPanel = lazy(() =>
-  import('@/components/review-pane/panels/ChangesPanel').then((m) => ({ default: m.GraphPanel })),
-);
-const WorktreesPanel = lazy(() =>
-  import('@/components/review-pane/panels/WorktreesPanel').then((m) => ({
-    default: m.WorktreesPanel,
-  })),
-);
-const StashPanel = lazy(() =>
-  import('@/components/review-pane/panels/ChangesPanel').then((m) => ({ default: m.StashPanel })),
-);
-const PRsPanel = lazy(() =>
-  import('@/components/review-pane/panels/ChangesPanel').then((m) => ({ default: m.PRsPanel })),
-);
-const ActionsPanel = lazy(() =>
-  import('@/components/review-pane/panels/ChangesPanel').then((m) => ({ default: m.ActionsPanel })),
-);
-const IssuesPanel = lazy(() =>
-  import('@/components/review-pane/panels/ChangesPanel').then((m) => ({ default: m.IssuesPanel })),
-);
-const ActivityPane = lazy(() =>
-  import('@/components/ActivityPane').then((m) => ({ default: m.ActivityPane })),
-);
 const ProjectFilesPane = lazy(() =>
   import('@/components/ProjectFilesPane').then((m) => ({ default: m.ProjectFilesPane })),
 );
 const DesktopPane = lazy(() =>
   import('@/components/DesktopPane').then((m) => ({ default: m.DesktopPane })),
-);
-const CommentsPane = lazy(() =>
-  import('@/components/CommentsPane').then((m) => ({ default: m.CommentsPane })),
 );
 const FactoryLanesPane = lazy(() =>
   import('@/components/factory-board/FactoryLanesPane').then((m) => ({
@@ -201,17 +158,6 @@ const BrowserPanel = lazy(() =>
   import('@/components/browser-panel/BrowserPanel').then((m) => ({ default: m.BrowserPanel })),
 );
 
-/** The review pane's dockview tabs, in order. `id` is the `ReviewSubTab`. */
-const REVIEW_TABS: Array<{ id: ReviewSubTab; title: string; Panel: ComponentType }> = [
-  { id: 'changes', title: 'Changes', Panel: ChangesPanel },
-  { id: 'graph', title: 'History', Panel: GraphPanel },
-  { id: 'stash', title: 'Stash', Panel: StashPanel },
-  { id: 'worktrees', title: 'Worktrees', Panel: WorktreesPanel },
-  { id: 'prs', title: 'PRs', Panel: PRsPanel },
-  { id: 'ci', title: 'Actions', Panel: ActionsPanel },
-  { id: 'issues', title: 'Issues', Panel: IssuesPanel },
-];
-
 /** The surface of every right-side panel: the same background as the thread in the center. */
 const RIGHT_PANEL_SURFACE = 'bg-background h-full w-full overflow-hidden';
 
@@ -220,14 +166,15 @@ function ReviewTabPanel({
   ready,
   hasContext,
   needsThread,
-  Panel,
+  children,
 }: {
   ready: boolean;
   /** A thread with git or a project is selected; without one the tab shows an empty state. */
   hasContext: boolean;
   /** The tab shows only an open thread's git here, and none is open: it says so. */
   needsThread: boolean;
-  Panel: ComponentType;
+  /** The tool's content, shown once the primary view is ready. */
+  children: ReactNode;
 }) {
   return (
     <div className={RIGHT_PANEL_SURFACE}>
@@ -236,9 +183,7 @@ function ReviewTabPanel({
       ) : !hasContext ? (
         <NoReviewContext />
       ) : ready ? (
-        <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
-          <Panel />
-        </Suspense>
+        <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>{children}</Suspense>
       ) : (
         RIGHT_PANE_LOADING_FALLBACK
       )}
@@ -353,92 +298,69 @@ function ThreadPanel({ showHeader, children }: { showHeader: boolean; children: 
   );
 }
 
-/**
- * The dockview tabs of the open review panel (review or GitHub): its group's tabs
- * that the active view shows (openspec `composed-views`). None for any other panel.
- */
-function reviewTabsFor(
-  view: ViewDef,
-  panel: RightPanelId | undefined,
-  ready: boolean,
-  hasContext: boolean,
-  hasThreadGit: boolean,
-): RightTabSpec[] | undefined {
-  if (!isReviewGroupPanel(panel)) return undefined;
-  return REVIEW_TABS.flatMap(({ id, title, Panel }) =>
-    !REVIEW_TAB_GROUPS[panel].includes(id) ||
-    (view.kind === 'composed' && !view.reviewTabs.includes(id))
-      ? []
-      : [
-          {
-            id,
-            title,
-            content: (
-              <ErrorBoundary area={`review-${id}`}>
-                <ReviewTabPanel
-                  ready={ready}
-                  hasContext={hasContext}
-                  needsThread={!hasThreadGit && reviewTabNeedsThread(view, id)}
-                  Panel={Panel}
-                />
-              </ErrorBoundary>
-            ),
-          },
-        ],
-  );
-}
+/** The tools the workbench owns in this phase; the side docks still open through their stores. */
+const WORKBENCH_TOOLS: readonly ToolId[] = TOOLS.filter(
+  (tool) => !!tool.legacyReviewTab || tool.id === 'comments' || tool.id === 'activity',
+).map((tool) => tool.id);
 
-/** What the header-less right panel shows for the open tool dock. */
-function RightPanelContent({
-  tab,
-  canShowGit,
-  hasSelectedProject,
-}: {
-  tab: RightPanelId | undefined;
-  canShowGit: boolean;
-  hasSelectedProject: boolean;
-}) {
-  // Comments work for any viewable thread (owner or sharee), with or without
-  // git — unlike files, they are not gated on git context.
-  if (tab === 'comments') return <CommentsPane />;
-  // Compose mode (no thread) — activity has nothing to render, so show the
-  // branch-level review instead via tabs at next render.
-  if (tab === 'activity' && !canShowGit && hasSelectedProject) return <ReviewPane />;
-  return <ActivityPane />;
-}
-
-/**
- * The right pane when it is not the review tabs: one header-less panel for the
- * open tool dock (comments, activity).
- */
-function SingleRightPanel({
-  tab,
+/** What a workbench tool tab shows (openspec `unified-tool-workbench`). */
+function WorkbenchToolPanel({
+  toolId,
+  instanceId,
+  view,
   ready,
-  canShowGit,
-  hasSelectedProject,
+  hasContext,
+  hasThreadGit,
 }: {
-  tab: RightPanelId | undefined;
+  toolId: ToolId;
+  instanceId: string | undefined;
+  view: ViewDef;
   ready: boolean;
-  canShowGit: boolean;
-  hasSelectedProject: boolean;
+  /** A thread with git or a project is selected. */
+  hasContext: boolean;
+  hasThreadGit: boolean;
 }) {
+  const tool = findTool(toolId);
+  if (!tool) return null;
+  if (tool.legacyReviewTab) {
+    return (
+      <ErrorBoundary area={`review-${tool.legacyReviewTab}`}>
+        <ReviewTabPanel
+          ready={ready}
+          hasContext={hasContext}
+          needsThread={!hasThreadGit && reviewTabNeedsThread(view, tool.legacyReviewTab)}
+        >
+          {renderToolContent(toolId, instanceId)}
+        </ReviewTabPanel>
+      </ErrorBoundary>
+    );
+  }
   return (
     <div className={RIGHT_PANEL_SURFACE}>
-      <ErrorBoundary area="right-pane">
+      <ErrorBoundary area={`tool-${toolId}`}>
         {ready ? (
-          <Suspense fallback={<LoadingState testId="right-pane-loading" label="Loading…" />}>
-            <RightPanelContent
-              tab={tab}
-              canShowGit={canShowGit}
-              hasSelectedProject={hasSelectedProject}
-            />
+          <Suspense fallback={RIGHT_PANE_LOADING_FALLBACK}>
+            {renderToolContent(toolId, instanceId)}
           </Suspense>
         ) : (
-          <LoadingState testId="right-pane-loading" label="Loading…" />
+          RIGHT_PANE_LOADING_FALLBACK
         )}
       </ErrorBoundary>
     </div>
   );
+}
+
+/** A view entered closes the workbench tools it does not accept. */
+function useCloseUnacceptedTools(view: ViewDef) {
+  const openPanelIds = useWorkbenchStore((s) => s.openPanelIds);
+  useEffect(() => {
+    for (const panelId of openPanelIds) {
+      const tool = toolOfPanelId(panelId);
+      if (tool && WORKBENCH_TOOLS.includes(tool.toolId) && !viewAcceptsTool(view, tool.toolId)) {
+        closeTool(tool.toolId, { panelId });
+      }
+    }
+  }, [openPanelIds, view]);
 }
 
 /** The tool docks a view hides: every one in a single view, else those it does not accept. */
@@ -541,9 +463,7 @@ export function App() {
 
   const loadScratchThreads = useThreadStore((s) => s.loadScratchThreads);
   const loadSharedThreads = useThreadStore((s) => s.loadSharedThreads);
-  const reviewPaneOpen = useUIStore(selectRightPaneOpen);
   const reviewPaneWidth = useUIStore((s) => s.reviewPaneWidth);
-  const rightPaneTab = useUIStore(selectRightPanel);
   const liveColumnsOpen = useGridOpen();
   // App-wide thread context is anchored to the URL (route-driven). The chat
   // pane uses the deferred displayThreadId below for INP; everything else
@@ -637,37 +557,27 @@ export function App() {
   // The rail's tool docks stay whatever is selected: what is selected changes
   // what a dock shows, never which docks are there.
   const toolRailVisible = isRightPaneVisible(true, hidesTools);
-  const rightPaneVisible =
-    isRightPaneVisible(reviewPaneOpen, hidesTools) &&
-    (!rightPaneTab || viewAcceptsDock(viewDef, rightPaneTab));
-  // Whether the review tabs have a thread with git or a project to show.
+  // Whether the git tools have a thread with git or a project to show.
   const reviewHasContext = activeThreadCanShowGit || hasSelectedProject;
-  // The review tabs this view shows, and the sub-tab to show when the stored one is not among them.
-  const reviewSubTab = reviewTabFor(
-    viewDef,
-    useUIStore((s) => s.reviewSubTab),
-  );
-  const setReviewSubTabStore = useUIStore((s) => s.setReviewSubTab);
-
-  // The review and GitHub panels are dockview tabs, kept (empty) without a selection so a
-  // selection change never rebuilds the pane; every other panel is a single panel.
-  const rightTabs = reviewTabsFor(
-    viewDef,
-    rightPaneVisible ? rightPaneTab : undefined,
-    primaryViewReady,
-    reviewHasContext,
-    activeThreadCanShowGit,
-  );
-
-  const singleRightPanel =
-    rightPaneVisible && !rightTabs ? (
-      <SingleRightPanel
-        tab={rightPaneTab}
+  useCloseUnacceptedTools(viewDef);
+  const { t } = useTranslation();
+  const workbench: WorkbenchToolsSpec = {
+    tools: WORKBENCH_TOOLS,
+    title: (toolId) => {
+      const tool = findTool(toolId);
+      return tool ? t(tool.titleKey, tool.titleFallback) : toolId;
+    },
+    render: (toolId, instanceId) => (
+      <WorkbenchToolPanel
+        toolId={toolId}
+        instanceId={instanceId}
+        view={viewDef}
         ready={primaryViewReady}
-        canShowGit={activeThreadCanShowGit}
-        hasSelectedProject={hasSelectedProject}
+        hasContext={reviewHasContext}
+        hasThreadGit={activeThreadCanShowGit}
       />
-    ) : undefined;
+    ),
+  };
 
   const threadContent = (
     <CenterContent
@@ -695,16 +605,8 @@ export function App() {
               <SidebarAwareDockview
                 leftPanel={leftPanel}
                 centerPanel={centerPanel}
-                rightPane={{
-                  right: singleRightPanel,
-                  rightTabs,
-                  activeRightTab: reviewSubTab,
-                  onActiveRightTabChange: (id) =>
-                    // SAFETY: the ids come from rightTabs, built from REVIEW_TABS, whose ids are all ReviewSubTab names.
-                    setReviewSubTabStore(id as typeof reviewSubTab),
-                  rightPaneOpen: rightPaneVisible,
-                  initialRightWidth: Math.round(window.innerWidth * (reviewPaneWidth / 100)),
-                }}
+                workbench={workbench}
+                initialRightWidth={Math.round(window.innerWidth * (reviewPaneWidth / 100))}
                 terminalDockview={terminalDockview}
                 hidesTerminal={hidesTerminal}
                 hidesBrowser={hidesBrowser}
@@ -841,22 +743,13 @@ function useSideDocks({
   );
 }
 
-type RightPaneProps = Pick<
-  ComponentProps<typeof DockviewLayout>,
-  | 'right'
-  | 'rightTabs'
-  | 'activeRightTab'
-  | 'onActiveRightTabChange'
-  | 'rightPaneOpen'
-  | 'initialRightWidth'
->;
-
 /** The dockview of the window, with the active view's navigator on the left
  *  (shown only for views that have one; nothing else opens or closes it). */
 function SidebarAwareDockview({
   leftPanel,
   centerPanel,
-  rightPane,
+  workbench,
+  initialRightWidth,
   terminalDockview,
   hidesTerminal,
   hidesBrowser,
@@ -870,8 +763,9 @@ function SidebarAwareDockview({
 }: {
   leftPanel: ReactNode;
   centerPanel: ReactNode;
-  /** The right tool panel (openspec `tool-panels`): one group of the same dockview. */
-  rightPane: RightPaneProps;
+  /** The right workbench's tools (openspec `unified-tool-workbench`). */
+  workbench: WorkbenchToolsSpec;
+  initialRightWidth: number;
   terminalDockview: ReturnType<typeof useTerminalDockview>;
   /** The active view shows no terminal (a single view, or one that does not accept it). */
   hidesTerminal: boolean;
@@ -907,7 +801,8 @@ function SidebarAwareDockview({
     <DockviewLayout
       left={leftPanel}
       center={centerPanel}
-      {...rightPane}
+      workbench={workbench}
+      initialRightWidth={initialRightWidth}
       leftPaneOpen={!hideLeftPane}
       bottomTabs={terminalDockview.bottomTabs}
       activeBottomTab={terminalDockview.activeBottomTab}

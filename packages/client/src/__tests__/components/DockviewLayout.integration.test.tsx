@@ -1,10 +1,18 @@
-import { afterEach, beforeEach, expect, test, vi, mock } from 'bun:test';
+import { afterEach, beforeEach, expect, test, mock } from 'bun:test';
 
 import { stubGlobal, unstubAllGlobals } from '@funny/test-kit';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { DockviewLayout } from '@/components/DockviewLayout';
+import { STORAGE_KEY_LAYOUT } from '@/components/dockview/layout-ids';
+import { DockviewLayout, type WorkbenchToolsSpec } from '@/components/DockviewLayout';
+import {
+  closeTool,
+  openTool,
+  resetWorkbenchControllerForTests,
+} from '@/components/workbench/workbench-controller';
+import { type ToolId, findTool } from '@/lib/tool-panels/registry';
+import { useWorkbenchStore } from '@/stores/workbench-store';
 
 mock.module('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
@@ -23,114 +31,120 @@ afterEach(() => {
 // deterministic under full-suite parallel load (it takes ~1s in isolation).
 const WAIT = { timeout: 5_000 };
 
-test('real Dockview switches review tabs and restores the saved layout', async () => {
-  const onActiveRightTabChange = vi.fn();
-  function Workspace({ initialTab = 'changes' }: { initialTab?: string }) {
-    const [activeTab, setActiveTab] = useState(initialTab);
+/** A workbench whose tools show a label, plus a Changes search box that keeps its own state. */
+function workbenchOf(labels: Partial<Record<ToolId, string>>): WorkbenchToolsSpec {
+  return {
+    // SAFETY: the keys of `labels` are ToolIds.
+    tools: Object.keys(labels) as ToolId[],
+    title: (toolId) => findTool(toolId)?.titleFallback ?? toolId,
+    render: (toolId) =>
+      toolId === 'changes' ? (
+        <div>
+          {labels.changes}
+          <input aria-label="changes search" />
+        </div>
+      ) : (
+        <div>{labels[toolId]}</div>
+      ),
+  };
+}
+
+const GIT_WORKBENCH = workbenchOf({
+  changes: 'Commit buttons',
+  history: 'Commit history',
+  prs: 'Pull request list',
+});
+
+function clickTab(label: string) {
+  fireEvent.pointerDown(screen.getByText(label), { button: 0 });
+  fireEvent.pointerUp(screen.getByText(label), { button: 0 });
+}
+
+beforeEach(() => resetWorkbenchControllerForTests());
+
+test('real Dockview opens workbench tools as tabs and restores the saved layout', async () => {
+  function Workspace() {
     return (
       <DockviewLayout
         left={<div>Sidebar</div>}
         center={<div>Thread content</div>}
-        rightTabs={[
-          { id: 'changes', title: 'Changes', content: <div>Commit buttons</div> },
-          { id: 'graph', title: 'History', content: <div>Commit history</div> },
-        ]}
-        activeRightTab={activeTab}
-        onActiveRightTabChange={(id) => {
-          setActiveTab(id);
-          onActiveRightTabChange(id);
-        }}
+        workbench={GIT_WORKBENCH}
       />
     );
   }
   const { unmount } = render(<Workspace />);
-
   expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
-  fireEvent.pointerDown(screen.getByText('History'), { button: 0 });
-  fireEvent.pointerUp(screen.getByText('History'), { button: 0 });
+  openTool('changes');
+  openTool('history');
   await waitFor(() => {
-    expect(onActiveRightTabChange).toHaveBeenLastCalledWith('graph');
     expect(screen.getByText('Commit history')).toBeVisible();
     expect(screen.getByText('Commit buttons')).not.toBeVisible();
   }, WAIT);
+  clickTab('Changes');
+  await waitFor(() => expect(screen.getByText('Commit buttons')).toBeVisible(), WAIT);
   await waitFor(() => {
-    const saved = JSON.parse(localStorage.getItem('dockview.layout.v9') ?? 'null');
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_LAYOUT) ?? 'null');
     expect(Object.keys(saved?.panels ?? {}).sort()).toEqual([
       'center',
       'left',
-      'right:changes',
-      'right:graph',
+      'tool:changes',
+      'tool:history',
     ]);
   }, WAIT);
 
   unmount();
-  // The selected review tab is controlled by the parent (navigation state).
-  render(<Workspace initialTab="graph" />);
-
-  expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
-  // Dockview restores the saved layout, then activates the controlled tab
-  // asynchronously — wait for it instead of asserting on the first paint.
+  resetWorkbenchControllerForTests();
+  render(<Workspace />);
+  // The saved layout brings the tool tabs back, and the controller sees them.
   await waitFor(() => {
-    expect(screen.getByText('Commit history')).toBeVisible();
-    expect(screen.getByText('Commit buttons')).not.toBeVisible();
-  }, WAIT);
-  fireEvent.pointerDown(screen.getByText('Changes'), { button: 0 });
-  fireEvent.pointerUp(screen.getByText('Changes'), { button: 0 });
-  await waitFor(() => {
-    expect(onActiveRightTabChange).toHaveBeenLastCalledWith('changes');
     expect(screen.getByText('Commit buttons')).toBeVisible();
+    expect(useWorkbenchStore.getState().openPanelIds).toEqual(['tool:changes', 'tool:history']);
   }, WAIT);
 }, 20_000);
 
-test('closing and reopening the right pane keeps the selected review tab', async () => {
-  // The open/close animation runs on requestAnimationFrame; finish it at once
-  // so the test does not depend on frame timing under parallel load.
-  stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
-    setTimeout(() => cb(performance.now() + 10_000), 0),
+test('switching from Changes to Pull Requests keeps Changes as it was', async () => {
+  // Regression: the Local and GitHub groups replaced each other's tabs, so
+  // opening PRs reset Changes' search and scroll.
+  render(
+    <DockviewLayout
+      left={<div>Sidebar</div>}
+      center={<div>Thread content</div>}
+      workbench={GIT_WORKBENCH}
+    />,
   );
-  const onActiveRightTabChange = vi.fn();
-  function Workspace() {
-    const [activeTab, setActiveTab] = useState('graph');
-    const [open, setOpen] = useState(true);
-    return (
-      <>
-        <button type="button" onClick={() => setOpen((o) => !o)}>
-          toggle review
-        </button>
-        <DockviewLayout
-          left={<div>Sidebar</div>}
-          center={<div>Thread content</div>}
-          rightTabs={[
-            { id: 'changes', title: 'Changes', content: <div>Commit buttons</div> },
-            { id: 'graph', title: 'History', content: <div>Commit history</div> },
-            { id: 'ci', title: 'Actions', content: <div>Workflow runs</div> },
-          ]}
-          activeRightTab={activeTab}
-          onActiveRightTabChange={(id) => {
-            setActiveTab(id);
-            onActiveRightTabChange(id);
-          }}
-          rightPaneOpen={open}
-        />
-      </>
-    );
-  }
-  render(<Workspace />);
-
   expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
-  await waitFor(() => expect(screen.getByText('Commit history')).toBeVisible(), WAIT);
-  onActiveRightTabChange.mockClear();
+  openTool('changes');
+  const search = await screen.findByLabelText('changes search', {}, WAIT);
+  fireEvent.change(search, { target: { value: 'src/app' } });
 
-  // Close: the pane's group is hidden, its panels stay where they are.
-  fireEvent.click(screen.getByText('toggle review'));
-  await waitFor(() => expect(screen.getByText('Commit history')).not.toBeVisible(), WAIT);
-  // Reopen: the same group shows again.
-  fireEvent.click(screen.getByText('toggle review'));
+  openTool('prs');
+  await waitFor(() => expect(screen.getByText('Pull request list')).toBeVisible(), WAIT);
+  expect(useWorkbenchStore.getState().openPanelIds).toEqual(['tool:changes', 'tool:prs']);
+
+  openTool('changes');
+  await waitFor(() => expect(screen.getByText('Commit buttons')).toBeVisible(), WAIT);
+  expect(screen.getByLabelText<HTMLInputElement>('changes search').value).toBe('src/app');
+}, 20_000);
+
+test('closing one tool tab leaves the others open', async () => {
+  render(
+    <DockviewLayout
+      left={<div>Sidebar</div>}
+      center={<div>Thread content</div>}
+      workbench={GIT_WORKBENCH}
+    />,
+  );
+  expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
+  openTool('changes');
+  openTool('history');
+  openTool('prs');
+  await waitFor(() => expect(screen.getByText('Pull request list')).toBeVisible(), WAIT);
+  closeTool('history');
   await waitFor(() => {
-    expect(screen.getByText('Commit history')).toBeVisible();
-    expect(screen.getByText('Workflow runs')).not.toBeVisible();
+    expect(screen.queryByText('Commit history')).toBeNull();
+    expect(useWorkbenchStore.getState().openPanelIds).toEqual(['tool:changes', 'tool:prs']);
   }, WAIT);
-  expect(onActiveRightTabChange).not.toHaveBeenCalled();
+  expect(tabsBeside('Changes')).toEqual(['Changes', 'Pull Requests']);
 }, 20_000);
 
 type GridNode = { type: 'branch' | 'leaf'; data: GridNode[] | { views: string[] } };
@@ -162,14 +176,14 @@ function tabsBeside(label: string): string[] {
   );
 }
 
-test('a browser nested in the review group goes back there when it reopens', async () => {
+test('a browser nested beside a tool tab goes back there when it reopens', async () => {
+  const workbench = workbenchOf({ changes: 'Commit buttons' });
   function Workspace({ browserOpen }: { browserOpen: boolean }) {
     return (
       <DockviewLayout
         left={<div>Sidebar</div>}
         center={<div>Thread content</div>}
-        rightTabs={[{ id: 'changes', title: 'Changes', content: <div>Commit buttons</div> }]}
-        activeRightTab="changes"
+        workbench={workbench}
         browser={<div>Browser page</div>}
         browserTitle="Browser"
         browserOpen={browserOpen}
@@ -178,16 +192,19 @@ test('a browser nested in the review group goes back there when it reopens', asy
   }
   const first = render(<Workspace browserOpen />);
   expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
+  openTool('changes');
   await waitFor(() => {
-    const saved = JSON.parse(localStorage.getItem('dockview.layout.v9') ?? 'null');
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_LAYOUT) ?? 'null');
     expect(Object.keys(saved?.panels ?? {})).toContain('browser');
+    expect(Object.keys(saved?.panels ?? {})).toContain('tool:changes');
   }, WAIT);
   first.unmount();
+  resetWorkbenchControllerForTests();
 
-  // The user dragged the browser in as a tab beside the review tabs.
-  const saved = JSON.parse(localStorage.getItem('dockview.layout.v9') ?? 'null');
-  nestBrowserIn(saved, 'right:changes');
-  localStorage.setItem('dockview.layout.v9', JSON.stringify(saved));
+  // The user dragged the browser in as a tab beside the Changes tab.
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY_LAYOUT) ?? 'null');
+  nestBrowserIn(saved, 'tool:changes');
+  localStorage.setItem(STORAGE_KEY_LAYOUT, JSON.stringify(saved));
 
   const { rerender } = render(<Workspace browserOpen />);
   await waitFor(() => expect(tabsBeside('Changes')).toEqual(['Changes', 'Browser']), WAIT);
@@ -259,58 +276,59 @@ function branchHolding(node: SavedNode, a: string, b: string): SavedNode | undef
   return undefined;
 }
 
-const readSaved = () => JSON.parse(localStorage.getItem('dockview.layout.v9') ?? 'null');
+const readSaved = () => JSON.parse(localStorage.getItem(STORAGE_KEY_LAYOUT) ?? 'null');
 
-test('a dock below the review dock stays below it when either closes and reopens', async () => {
-  function Workspace({ review, desktop }: { review: boolean; desktop: boolean }) {
+test('a dock below a tool tab stays below it when it closes and reopens', async () => {
+  const workbench = workbenchOf({ history: 'Commit history' });
+  function Workspace({ desktop }: { desktop: boolean }) {
     return (
       <DockviewLayout
         left={<div>Sidebar</div>}
         center={<div>Thread content</div>}
-        rightTabs={[{ id: 'graph', title: 'History', content: <div>Commit history</div> }]}
-        activeRightTab="graph"
-        rightPaneOpen={review}
+        workbench={workbench}
         sideDocks={[{ id: 'desktop', title: 'Desktop', content: <div>Screen</div>, open: desktop }]}
       />
     );
   }
-  const first = render(<Workspace review desktop />);
+  const first = render(<Workspace desktop />);
   expect(await screen.findByText('Thread content', {}, WAIT)).toBeVisible();
-  await waitFor(() => expect(Object.keys(readSaved()?.panels ?? {})).toContain('desktop'), WAIT);
+  openTool('history');
+  await waitFor(() => {
+    const panels = Object.keys(readSaved()?.panels ?? {});
+    expect(panels).toContain('desktop');
+    expect(panels).toContain('tool:history');
+  }, WAIT);
   first.unmount();
+  resetWorkbenchControllerForTests();
 
-  // The user dragged the Desktop below the review dock: one column, two groups.
+  // The user dragged the Desktop below the History tab: one column, two groups.
   const saved = readSaved();
   const root = saved.grid.root as SavedNode;
   const children = root.data as SavedNode[];
   const desktopLeaf = children.find((c) => leafViews(c).includes('desktop'))!;
-  const reviewLeaf = children.find((c) => leafViews(c).includes('right:graph'))!;
+  const toolLeaf = children.find((c) => leafViews(c).includes('tool:history'))!;
   children.splice(children.indexOf(desktopLeaf), 1);
-  children[children.indexOf(reviewLeaf)] = {
+  children[children.indexOf(toolLeaf)] = {
     type: 'branch',
-    size: reviewLeaf.size,
+    size: toolLeaf.size,
     data: [
-      { ...reviewLeaf, size: 300 },
+      { ...toolLeaf, size: 300 },
       { ...desktopLeaf, size: 300 },
     ],
   };
-  localStorage.setItem('dockview.layout.v9', JSON.stringify(saved));
+  localStorage.setItem(STORAGE_KEY_LAYOUT, JSON.stringify(saved));
 
-  const { rerender } = render(<Workspace review desktop />);
+  const { rerender } = render(<Workspace desktop />);
   await waitFor(() => expect(screen.getByText('Screen')).toBeVisible(), WAIT);
-  expect(branchHolding(readSaved().grid.root, 'right:graph', 'desktop')).toBeDefined();
+  expect(branchHolding(readSaved().grid.root, 'tool:history', 'desktop')).toBeDefined();
 
-  // Close and reopen the review dock, then the Desktop: nothing moves.
-  localStorage.removeItem('dockview.layout.v9');
-  rerender(<Workspace review={false} desktop />);
-  rerender(<Workspace review desktop />);
-  rerender(<Workspace review desktop={false} />);
-  rerender(<Workspace review desktop />);
+  localStorage.removeItem(STORAGE_KEY_LAYOUT);
+  rerender(<Workspace desktop={false} />);
+  rerender(<Workspace desktop />);
   await waitFor(() => {
     expect(screen.getByText('Commit history')).toBeVisible();
     expect(screen.getByText('Screen')).toBeVisible();
   }, WAIT);
-  // The layout saved after the toggles (debounced) still has them in one column.
   await waitFor(() => expect(readSaved()).not.toBeNull(), WAIT);
-  expect(branchHolding(readSaved().grid.root, 'right:graph', 'desktop')).toBeDefined();
+  expect(branchHolding(readSaved().grid.root, 'tool:history', 'desktop')).toBeDefined();
 }, 20_000);

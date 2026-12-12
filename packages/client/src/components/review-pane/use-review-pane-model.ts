@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useThreadWorkspaceFields } from '@/components/commit-graph/use-graph-git-context';
 import { resolveBasePath } from '@/components/review-pane/resolve-base-path';
+import { closeTool, isGitToolPanelId } from '@/components/workbench/workbench-controller';
 import { fetchForThread, fetchProjectStatus, fetchForProject } from '@/data/git-status/actions';
 import { useOpenThreadGitStatus, useProjectGitStatus } from '@/data/git-status/hooks';
 import { useProjectCurrentBranch, useProjects } from '@/data/projects/hooks';
@@ -21,6 +22,7 @@ import {
   useThreadWorktreePath,
 } from '@/stores/thread-context';
 import { selectRightPaneOpen, useUIStore, type ReviewSubTab } from '@/stores/ui-store';
+import { useWorkbenchStore } from '@/stores/workbench-store';
 
 import { expandedFileIcon } from './review-pane-props';
 import type { ConfirmDialogState } from './ReviewDialogs';
@@ -326,8 +328,17 @@ function useExpandedDiff({
  */
 export function useReviewPaneModel() {
   // ── Stores ──
-  const closeRightPanel = useUIStore((s) => s.closeRightPanel);
-  const reviewPaneOpen = useUIStore(selectRightPaneOpen);
+  // On desktop the git tools are workbench tabs (openspec `unified-tool-workbench`):
+  // the review is "open" while any of them is; on mobile it is the review overlay.
+  const workbenchEnabled = useWorkbenchStore((s) => s.enabled);
+  const gitToolOpen = useWorkbenchStore((s) => s.openPanelIds.some(isGitToolPanelId));
+  const legacyCloseRightPanel = useUIStore((s) => s.closeRightPanel);
+  const legacyReviewPaneOpen = useUIStore(selectRightPaneOpen);
+  const reviewPaneOpen = workbenchEnabled ? gitToolOpen : legacyReviewPaneOpen;
+  const closeRightPanel = useCallback(() => {
+    if (workbenchEnabled) closeTool('changes');
+    else legacyCloseRightPanel();
+  }, [legacyCloseRightPanel, workbenchEnabled]);
   const reviewSubTab = useUIStore((s) => s.reviewSubTab);
 
   const target = useReviewPaneTarget();

@@ -1,7 +1,13 @@
 import { createClientLogger } from '@/lib/client-logger';
-import { type ToolDef, type ToolId, findTool, findToolDock } from '@/lib/tool-panels/registry';
-import { closeDock, isDockOpen, openDock } from '@/stores/dock-state';
+import {
+  TOOLS,
+  type ToolDef,
+  type ToolId,
+  findTool,
+  findToolDock,
+} from '@/lib/tool-panels/registry';
 import { useProjectStore } from '@/stores/project-store';
+import { closeSideDock, isSideDockOpen, openSideDock } from '@/stores/side-dock-state';
 import { useUIStore } from '@/stores/ui-store';
 import { useWorkbenchStore } from '@/stores/workbench-store';
 
@@ -72,9 +78,14 @@ export function toolOfPanelId(
   return rest.length > 0 ? { toolId: tool.id, instanceId: rest.join(':') } : { toolId: tool.id };
 }
 
+/** Whether a panel is a git or GitHub tool's tab (a former review sub-tab). */
+export const isGitToolPanelId = (panelId: string) =>
+  !!findTool(toolOfPanelId(panelId)?.toolId)?.legacyReviewTab;
+
 type Intent = () => void;
 
-let mode: 'legacy' | 'workbench' = 'legacy';
+/** The tools the workbench owns now; every other tool opens through today's stores. */
+let workbenchTools: ReadonlySet<ToolId> = new Set();
 let dock: WorkbenchDock | null = null;
 let detachDock: (() => void) | null = null;
 let queue: Intent[] = [];
@@ -84,10 +95,12 @@ let newInstanceId = () => `${Date.now().toString(36)}${(nextInstance++).toString
 function mirror(): void {
   if (!dock) return;
   const panels = dock.panels().filter((p) => p.id.startsWith(PANEL_PREFIX));
-  useWorkbenchStore.setState({
-    openPanelIds: panels.map((p) => p.id),
-    activePanelId: panels.find((p) => p.active)?.id ?? null,
-  });
+  const activePanelId = panels.find((p) => p.active)?.id ?? null;
+  useWorkbenchStore.setState({ openPanelIds: panels.map((p) => p.id), activePanelId });
+  // The git tool looked at last is the review's sub-tab (what the review state loads first).
+  const activeTool = activePanelId ? findTool(toolOfPanelId(activePanelId)?.toolId) : undefined;
+  const tab = activeTool?.legacyReviewTab;
+  if (tab && useUIStore.getState().reviewSubTab !== tab) useUIStore.setState({ reviewSubTab: tab });
 }
 
 function runOrQueue(intent: Intent): void {
@@ -95,9 +108,28 @@ function runOrQueue(intent: Intent): void {
   else queue.push(intent);
 }
 
-/** Switch from the legacy layout to the workbench; intents now wait for a dock. */
-export function enableWorkbench(): void {
-  mode = 'workbench';
+/** Tools that can live in the workbench: all but the center test runner. */
+const WORKBENCH_CAPABLE: readonly ToolId[] = TOOLS.filter((t) => t.defaultArea !== 'center').map(
+  (t) => t.id,
+);
+
+/**
+ * Hand `tools` to the workbench (the desktop layout calls it on mount): from
+ * now on they open as tabs, waiting for the dock when it is not attached yet.
+ * Returns the switch back to the legacy stores (the layout unmounting).
+ */
+export function enableWorkbench(tools: readonly ToolId[] = WORKBENCH_CAPABLE): () => void {
+  workbenchTools = new Set(tools.filter((t) => WORKBENCH_CAPABLE.includes(t)));
+  useWorkbenchStore.setState({ enabled: true });
+  return () => {
+    workbenchTools = new Set();
+    useWorkbenchStore.setState({ enabled: false });
+  };
+}
+
+/** Whether a tool opens as a workbench tab now. */
+export function isWorkbenchTool(toolId: ToolId): boolean {
+  return workbenchTools.has(toolId);
 }
 
 /** Attach the Dockview-backed dock (on Dockview's `onReady`); runs the queued intents. */
@@ -147,7 +179,7 @@ function legacyIsOpen(tool: ToolDef, opts: OpenToolOptions): boolean {
   }
   if (tool.id === 'comments' || tool.id === 'activity') return ui.openPanels.right === tool.id;
   const dockId = legacyDock(tool);
-  return dockId ? isDockOpen(dockId, legacyScope(opts)) : false;
+  return dockId ? isSideDockOpen(dockId, legacyScope(opts)) : false;
 }
 
 function legacyOpen(tool: ToolDef, opts: OpenToolOptions): void {
@@ -156,7 +188,7 @@ function legacyOpen(tool: ToolDef, opts: OpenToolOptions): void {
   else if (tool.id === 'comments' || tool.id === 'activity') ui.openPanel(tool.id);
   else {
     const dockId = legacyDock(tool);
-    if (dockId) openDock(dockId, legacyScope(opts));
+    if (dockId) openSideDock(dockId, legacyScope(opts));
   }
 }
 
@@ -165,7 +197,7 @@ function legacyClose(tool: ToolDef, opts: OpenToolOptions): void {
     useUIStore.getState().closeRightPanel();
   } else {
     const dockId = legacyDock(tool);
-    if (dockId) closeDock(dockId, legacyScope(opts));
+    if (dockId) closeSideDock(dockId, legacyScope(opts));
   }
 }
 
@@ -175,8 +207,8 @@ function legacyClose(tool: ToolDef, opts: OpenToolOptions): void {
 export function openTool(toolId: ToolId, opts: OpenToolOptions = {}): void {
   const tool = findTool(toolId);
   if (!tool) return;
-  log.debug('workbench.open_tool', { toolId, mode });
-  if (mode === 'legacy' || tool.defaultArea === 'center') {
+  log.debug('workbench.open_tool', { toolId, workbench: isWorkbenchTool(toolId) });
+  if (!isWorkbenchTool(toolId)) {
     legacyOpen(tool, opts);
     return;
   }
@@ -187,7 +219,7 @@ export function openTool(toolId: ToolId, opts: OpenToolOptions = {}): void {
 export function isToolOpen(toolId: ToolId, opts: OpenToolOptions = {}): boolean {
   const tool = findTool(toolId);
   if (!tool) return false;
-  if (mode === 'legacy' || tool.defaultArea === 'center') return legacyIsOpen(tool, opts);
+  if (!isWorkbenchTool(toolId)) return legacyIsOpen(tool, opts);
   return useWorkbenchStore
     .getState()
     .openPanelIds.some((id) => toolOfPanelId(id)?.toolId === toolId);
@@ -197,7 +229,7 @@ export function isToolOpen(toolId: ToolId, opts: OpenToolOptions = {}): boolean 
 export function closeTool(toolId: ToolId, opts: OpenToolOptions & { panelId?: string } = {}): void {
   const tool = findTool(toolId);
   if (!tool) return;
-  if (mode === 'legacy' || tool.defaultArea === 'center') {
+  if (!isWorkbenchTool(toolId)) {
     legacyClose(tool, opts);
     return;
   }
@@ -215,7 +247,7 @@ export function closeTool(toolId: ToolId, opts: OpenToolOptions & { panelId?: st
 export function toggleTool(toolId: ToolId, opts: OpenToolOptions = {}): void {
   const tool = findTool(toolId);
   if (!tool) return;
-  if (mode === 'legacy' || tool.defaultArea === 'center') {
+  if (!isWorkbenchTool(toolId)) {
     if (legacyIsOpen(tool, opts)) legacyClose(tool, opts);
     else legacyOpen(tool, opts);
     return;
@@ -233,11 +265,11 @@ export function toggleTool(toolId: ToolId, opts: OpenToolOptions = {}): void {
 /** Test-only: reset the controller between tests. */
 export function resetWorkbenchControllerForTests(opts: { instanceIds?: () => string } = {}): void {
   detachDock?.();
-  mode = 'legacy';
+  workbenchTools = new Set();
   dock = null;
   queue = [];
   nextInstance = 0;
   newInstanceId =
     opts.instanceIds ?? (() => `${Date.now().toString(36)}${(nextInstance++).toString(36)}`);
-  useWorkbenchStore.setState({ openPanelIds: [], activePanelId: null });
+  useWorkbenchStore.setState({ openPanelIds: [], activePanelId: null, enabled: false });
 }

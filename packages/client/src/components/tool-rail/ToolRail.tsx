@@ -26,11 +26,13 @@ import { viewAcceptsDock } from '@/lib/views/registry';
 import { useAuthStore } from '@/stores/auth-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
+import { closeDock, isDockOpen, openDock } from '@/stores/dock-state';
 import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useThreadId, useThreadSelector, useThreadWorktreePath } from '@/stores/thread-context';
 import { selectRightPanel, useUIStore } from '@/stores/ui-store';
+import { useWorkbenchStore } from '@/stores/workbench-store';
 
 /** The docks with a rail icon; the others open from elsewhere (the thread's ⋮ menu). */
 const RAIL_DOCKS = TOOL_DOCKS.filter((dock) => dock.inRail);
@@ -107,7 +109,6 @@ function PanelButton({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const togglePanel = useUIStore((s) => s.togglePanel);
   const setPanelParam = usePanelParam();
   const title = t(panel.titleKey, panel.titleFallback);
   const Icon = panel.icon;
@@ -119,7 +120,9 @@ function PanelButton({
       disabled={disabled}
       onClick={() =>
         startTransition(() => {
-          togglePanel(panel.id);
+          // The right panels map onto workbench tool tabs (openspec `unified-tool-workbench`).
+          if (active) closeDock(panel.id, { projectId: null });
+          else openDock(panel.id, { projectId: null });
           setPanelParam(active ? null : panel.id);
         })
       }
@@ -286,13 +289,11 @@ function TestsButton({ disabled }: { disabled?: boolean }) {
 function DockButton({
   dock,
   ctx,
-  rightPanel,
   noTools,
   threadId,
 }: {
   dock: ToolDockDef;
   ctx: ToolPanelContext;
-  rightPanel: string | undefined;
   noTools: boolean;
   threadId: string | null | undefined;
 }) {
@@ -309,7 +310,7 @@ function DockButton({
       return (
         <PanelButton
           panel={panel}
-          active={!disabled && rightPanel === panel.id}
+          active={!disabled && isDockOpen(panel.id, { projectId: ctx.projectId })}
           disabled={disabled}
         />
       );
@@ -342,7 +343,9 @@ export const ToolRail = memo(function ToolRail({
 }) {
   const ctx = useToolPanelContext();
   const threadStatus = useThreadSelector((thread) => thread?.status);
-  const rightPanel = useUIStore(selectRightPanel);
+  // Re-render when a right panel or a workbench tool opens or closes; DockButton reads them.
+  useUIStore(selectRightPanel);
+  useWorkbenchStore((s) => s.openPanelIds);
   const threadId = useThreadId();
   // The rail keeps one shape: every icon is always there, and one that does
   // not apply (a scratch thread's review, a thread still setting up) is
@@ -354,14 +357,7 @@ export const ToolRail = memo(function ToolRail({
   const singleView = activeView.kind === 'single';
   const railDocks = RAIL_DOCKS.filter((dock) => viewAcceptsDock(activeView, dock.id));
   const dockButton = (dock: ToolDockDef) => (
-    <DockButton
-      key={dock.id}
-      dock={dock}
-      ctx={ctx}
-      rightPanel={rightPanel}
-      noTools={noTools}
-      threadId={threadId}
-    />
+    <DockButton key={dock.id} dock={dock} ctx={ctx} noTools={noTools} threadId={threadId} />
   );
   const byId = (id: ToolDockDef['id']) => railDocks.find((dock) => dock.id === id);
   const lanes = byId('lanes');

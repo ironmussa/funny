@@ -1,4 +1,4 @@
-import { type ComponentType, lazy } from 'react';
+import { type ComponentType, type ReactNode, createElement, lazy } from 'react';
 
 import type { ToolId } from '@/lib/tool-panels/registry';
 
@@ -54,6 +54,12 @@ const TOOL_COMPONENTS: Readonly<Record<Exclude<ToolId, 'tests'>, ToolComponent>>
     })),
   ),
 };
+
+/** A workbench tool's content, or null for one that has none (the test runner). */
+export function renderToolContent(id: ToolId, instanceId?: string): ReactNode {
+  const component = toolComponent(id);
+  return component ? createElement(component, { instanceId }) : null;
+}
 
 /** The component of a workbench tool, or null for one that has none (the test runner). */
 export function toolComponent(id: ToolId): ToolComponent | null {

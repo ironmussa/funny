@@ -1,10 +1,20 @@
-import { type DockviewApi, DockviewReact } from 'dockview-react';
+import { type DockviewApi, DockviewReact, type DockviewReadyEvent } from 'dockview-react';
 import { useTheme } from 'next-themes';
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 import { PortalContainerScope } from '@/components/ui/portal-container';
-import { PANEL_RIGHT } from '@/lib/dockview-right-panels';
+import {
+  TOOL_PANEL_COMPONENT,
+  createDockviewWorkbenchDock,
+} from '@/components/workbench/dockview-workbench-dock';
+import {
+  attachWorkbenchDock,
+  enableWorkbench,
+  toolOfPanelId,
+} from '@/components/workbench/workbench-controller';
+import type { ToolId } from '@/lib/tool-panels/registry';
+import { useWorkbenchStore } from '@/stores/workbench-store';
 import 'dockview-react/dist/styles/dockview.css';
 
 import {
@@ -20,23 +30,34 @@ import {
   PANEL_TOP,
   SIDE_DOCK_IDS,
   STORAGE_KEY_LEFT_WIDTH,
+  STORAGE_KEY_RIGHT_WIDTH,
   bottomPanelId,
-  rightPanelId,
 } from './dockview/layout-ids';
+import { readStoredSize } from './dockview/layout-storage';
 import { DockPanelVisibleContext } from './dockview/panel-visibility';
 import { dockviewThemeFor } from './dockview/theme';
-import type { BottomTabSpec, RightTabSpec, SideDockSpec } from './dockview/types';
+import type { BottomTabSpec, SideDockSpec } from './dockview/types';
 import { useKeepDockWidthsOnGridResize } from './dockview/use-keep-dock-widths';
 import { useLayoutBottomPaneSync } from './dockview/use-layout-bottom-pane-sync';
 import { useLayoutPanelOps } from './dockview/use-layout-panel-ops';
 import { useLayoutPropRefs } from './dockview/use-layout-prop-refs';
 import { useLayoutReady } from './dockview/use-layout-ready';
-import { useLayoutRightPaneSync } from './dockview/use-layout-right-pane-sync';
 import { useLeftPaneSync } from './dockview/use-left-pane-sync';
 import { type LeftWidthMode, useLeftWidthMode } from './dockview/use-left-width-mode';
 import { usePanelHosts } from './dockview/use-panel-hosts';
 
+/** The right workbench's tools (openspec `unified-tool-workbench`). */
+export type WorkbenchToolsSpec = {
+  /** The tools the workbench owns; the others still open through their own stores. */
+  tools: readonly ToolId[];
+  /** What a tool tab shows; called on every render, so it may read the latest state. */
+  render: (toolId: ToolId, instanceId: string | undefined) => ReactNode;
+  title: (toolId: ToolId) => string;
+};
+
 type DockviewLayoutProps = {
+  /** The workbench: tool tabs opened through the workbench controller. */
+  workbench?: WorkbenchToolsSpec;
   left: ReactNode;
   center: ReactNode;
   /** Top slot — rendered inside a dockview edge group docked to the top of
@@ -47,13 +68,6 @@ type DockviewLayoutProps = {
   /** Height of the top edge group in px. Default 48 to match a typical
    *  app header (h-12). */
   topHeight?: number;
-  /** Single right slot — only used when `rightTabs` is not provided. */
-  right?: ReactNode;
-  /** Multi-tab right group (fixed set, headers visible, no close on tabs). */
-  rightTabs?: RightTabSpec[];
-  activeRightTab?: string;
-  onActiveRightTabChange?: (id: string) => void;
-  rightPaneOpen?: boolean;
   /** Dynamic tab group docked below center (e.g. terminals).
    *  Each tab is closeable via dockview's native X. */
   bottomTabs?: BottomTabSpec[];
@@ -93,42 +107,31 @@ type DockviewLayoutProps = {
 };
 
 /** Panels with one renderer each (host id = component id). */
-const STATIC_PANEL_IDS = [
-  PANEL_LEFT,
-  PANEL_CENTER,
-  PANEL_RIGHT,
-  PANEL_BROWSER,
-  ...SIDE_DOCK_IDS,
-  PANEL_TOP,
-];
+const STATIC_PANEL_IDS = [PANEL_LEFT, PANEL_CENTER, PANEL_BROWSER, ...SIDE_DOCK_IDS, PANEL_TOP];
 /** Renderers shared by many panels (host id from the panel's `hostId` param). */
-const DYNAMIC_PANEL_IDS = ['right-tab', 'bottom-tab'];
+const DYNAMIC_PANEL_IDS = ['bottom-tab', TOOL_PANEL_COMPONENT];
 
 /**
  * Workspace layout backed by dockview-react.
  *
  * Layout:
- *   ┌───────┬──────────┬───────┐
- *   │ left  │  center  │ right │   <- headers hidden for left/center,
- *   │       ├──────────┤  (tabs│      visible for right (tab group)
- *   │       │  bottom  │  if   │
- *   │       │  (tabs)  │ given)│
- *   └───────┴──────────┴───────┘
+ *   ┌───────┬──────────┬───────────┐
+ *   │ left  │  center  │ workbench │   <- headers hidden for left/center;
+ *   │       ├──────────┤ (tool     │      the workbench's tool tabs are
+ *   │       │  bottom  │  tabs)    │      ordinary dockview tabs
+ *   │       │  (tabs)  │           │
+ *   └───────┴──────────┴───────────┘
  *
  * Each panel's React subtree is rendered into its dockview-managed DOM host
  * via createPortal, which preserves the parent React tree's context and state
  * across activations and tab reorders.
  */
 export function DockviewLayout({
+  workbench,
   left,
   center,
   top,
   topHeight = 48,
-  right,
-  rightTabs,
-  activeRightTab,
-  onActiveRightTabChange,
-  rightPaneOpen = true,
   bottomTabs,
   activeBottomTab,
   onActiveBottomTabChange,
@@ -157,11 +160,7 @@ export function DockviewLayout({
   );
   const apiRef = useRef<DockviewApi | null>(null);
 
-  const isTabbedRight = !!(rightTabs && rightTabs.length > 0);
   const refs = useLayoutPropRefs({
-    rightTabs,
-    activeRightTab,
-    onActiveRightTabChange,
     bottomTabs,
     activeBottomTab,
     onActiveBottomTabChange,
@@ -185,7 +184,7 @@ export function DockviewLayout({
     leftWidthMode ?? { storageKey: STORAGE_KEY_LEFT_WIDTH, defaultWidth: initialLeftWidth },
   );
 
-  const ops = useLayoutPanelOps(refs, right);
+  const ops = useLayoutPanelOps(refs);
   const { setBrowserDock, setSideDock } = ops;
   // The open side docks, as a stable array that changes only when one opens or closes.
   const openKey = (sideDocks ?? [])
@@ -203,13 +202,41 @@ export function DockviewLayout({
     ops,
     top,
     topHeight,
-    rightPaneOpen,
     browser,
     browserOpen,
     openSideDocks,
     bottomPaneOpen,
     leftWidthKeyRef,
   });
+
+  const workbenchRef = useRef(workbench);
+  useLayoutEffect(() => {
+    workbenchRef.current = workbench;
+  }, [workbench]);
+  const workbenchTools = workbench?.tools.join(',') ?? '';
+  // The desktop layout owns the workbench tools while it is mounted.
+  useEffect(() => {
+    if (!workbenchTools) return;
+    // SAFETY: the ids were joined from `workbench.tools`, a ToolId list.
+    return enableWorkbench(workbenchTools.split(',') as ToolId[]);
+  }, [workbenchTools]);
+  const handleReady = useCallback(
+    (event: DockviewReadyEvent) => {
+      onReady(event);
+      if (!workbenchRef.current) return;
+      detachWorkbenchRef.current?.();
+      detachWorkbenchRef.current = attachWorkbenchDock(
+        createDockviewWorkbenchDock(event.api, {
+          title: (toolId) => workbenchRef.current?.title(toolId) ?? toolId,
+          rightWidth: () => readStoredSize(STORAGE_KEY_RIGHT_WIDTH) ?? initialRightWidth,
+        }),
+      );
+    },
+    [initialRightWidth, onReady],
+  );
+  const detachWorkbenchRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => detachWorkbenchRef.current?.(), []);
+  const openToolPanelIds = useWorkbenchStore((s) => s.openPanelIds);
 
   useLeftPaneSync(apiRef, leftPaneOpen);
   useKeepDockWidthsOnGridResize(apiRef);
@@ -226,16 +253,6 @@ export function DockviewLayout({
     for (const id of SIDE_DOCK_IDS) setSideDock(api, id, openSideDocks.includes(id));
   }, [openSideDocks, setSideDock]);
 
-  useLayoutRightPaneSync({
-    apiRef,
-    ops,
-    right,
-    rightTabs,
-    activeRightTab,
-    isTabbedRight,
-    rightPaneOpen,
-  });
-
   useLayoutBottomPaneSync({ apiRef, refs, ops, bottomTabs, activeBottomTab, bottomPaneOpen });
 
   const theme = dockviewThemeFor(resolvedTheme);
@@ -249,7 +266,7 @@ export function DockviewLayout({
           prefixHeaderActionsComponent={PrefixHeaderActions}
           leftHeaderActionsComponent={LeftHeaderActions}
           rightHeaderActionsComponent={RightHeaderActions}
-          onReady={onReady}
+          onReady={handleReady}
           theme={theme}
           singleTabMode="default"
           // A floating dock (`popout-dock.ts`) cannot be dragged off the layout.
@@ -260,37 +277,28 @@ export function DockviewLayout({
       {hosts[PANEL_LEFT] && createPortal(left, hosts[PANEL_LEFT])}
       {hosts[PANEL_CENTER] && createPortal(center, hosts[PANEL_CENTER])}
       {top !== undefined && hosts[PANEL_TOP] && createPortal(top, hosts[PANEL_TOP])}
-      {!isTabbedRight &&
-        right !== undefined &&
-        hosts[PANEL_RIGHT] &&
-        createPortal(right, hosts[PANEL_RIGHT])}
-      {isTabbedRight &&
-        rightTabs?.map((tab) => {
-          const hostId = rightPanelId(tab.id);
-          const host = hosts[hostId];
-          // Every tab stays mounted (`renderer: 'always'`); only the ones shown
-          // are visible, so a hidden tab cannot paint over or take focus. Each
-          // group of a split right pane shows its own active tab, so the
-          // panel's own visibility decides; the stored active tab is only the
-          // fallback until dockview has reported it.
-          const active = visible[hostId] ?? (activeRightTab ?? rightTabs[0]?.id) === tab.id;
-          return host
-            ? createPortal(
-                <div
-                  className="h-full w-full"
-                  hidden={!active}
-                  aria-hidden={!active}
-                  data-review-tab-content={tab.id}
-                  data-testid={`review-tab-content-${tab.id}`}
-                >
-                  <DockPanelVisibleContext.Provider value={active}>
-                    {tab.content}
-                  </DockPanelVisibleContext.Provider>
-                </div>,
-                host,
-                tab.id,
-              )
-            : null;
+      {workbench &&
+        openToolPanelIds.map((panelId) => {
+          const tool = toolOfPanelId(panelId);
+          const host = hosts[panelId];
+          if (!tool || !host) return null;
+          const shown = visible[panelId] ?? true;
+          return createPortal(
+            <div
+              className="h-full w-full"
+              hidden={!shown}
+              aria-hidden={!shown}
+              data-testid={`workbench-tool-${tool.toolId}`}
+            >
+              <PortalContainerScope host={host}>
+                <DockPanelVisibleContext.Provider value={shown}>
+                  {workbench.render(tool.toolId, tool.instanceId)}
+                </DockPanelVisibleContext.Provider>
+              </PortalContainerScope>
+            </div>,
+            host,
+            panelId,
+          );
         })}
       {bottomTabs?.map((tab) => {
         const host = hosts[bottomPanelId(tab.id)];

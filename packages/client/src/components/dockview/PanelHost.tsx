@@ -1,4 +1,3 @@
-import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { useCallback } from 'react';
 
 import { isRightPanelId } from '@/lib/dockview-right-panels';
@@ -29,14 +28,5 @@ export function PanelHost({
         isRightSideDock(id) && 'right-panel-surface bg-background',
       )}
     />
-  );
-}
-
-/** Tab renderer for right-pane tabs — title only, no close button. */
-export function RightTabHeader(props: IDockviewPanelHeaderProps) {
-  return (
-    <div className="dv-funny-right-tab text-compact flex h-full items-center px-2.5 font-medium">
-      {props.api.title}
-    </div>
   );
 }

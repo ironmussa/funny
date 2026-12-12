@@ -1,0 +1,167 @@
+import { describe, expect, test } from 'bun:test';
+
+import {
+  clientUrl,
+  formatInstanceRecord,
+  instanceName,
+  ownershipProblem,
+  parseCliArgs,
+  parseEnvFile,
+  parseInstanceRecord,
+  planInstanceEnv,
+  portsProblem,
+  reservedPortClashes,
+  reservedPorts,
+  startupLines,
+} from '../dev-instance/plan';
+
+const ports = { server: 5010, runner: 3010, client: 5180, grpc: 50060 };
+
+describe('the ports of the main funny', () => {
+  test('are its .env ports plus funny defaults', () => {
+    const reserved = reservedPorts({ PORT: '5002', RUNNER_PORT: '3003', RUNNER_GRPC_PORT: 'x' });
+    expect([...reserved].sort((a, b) => a - b)).toEqual([3001, 3003, 5002, 5173, 50051]);
+  });
+
+  test('a plan that takes one of them names the role', () => {
+    const reserved = reservedPorts({ PORT: '5010' });
+    expect(reservedPortClashes(ports, reserved)).toEqual(['server']);
+    expect(reservedPortClashes(ports, reservedPorts({}))).toEqual([]);
+  });
+});
+
+describe('the environment of an instance', () => {
+  const base = {
+    PORT: '5002',
+    RUNNER_PORT: '3003',
+    TEAM_SERVER_URL: 'http://127.0.0.1:5002',
+    RUNNER_GRPC_ENDPOINT: '127.0.0.1:50051',
+    CORS_ORIGIN: 'http://localhost:5173',
+    DATABASE_URL: 'postgres://main',
+    DB_HOST: 'main-db',
+    ADMIN_PASSWORD: 'Secret123456',
+    FUNNY_LOOPBACK_RUNNER_USERNAME: 'admin',
+  };
+  const inherited = {
+    PATH: '/usr/bin',
+    HOME: '/home/me',
+    FUNNY_THREAD_ID: 't-1',
+    FUNNY_DATA_DIR: '/home/me/.funny',
+    CLAUDECODE: '1',
+    PORT: '9999',
+  };
+  const env = planInstanceEnv({ inherited, base, ports, dataDir: '/home/me/.funny-dev/x' });
+
+  test('points every process at the instance, never the main funny', () => {
+    expect(env).toMatchObject({
+      FUNNY_DATA_DIR: '/home/me/.funny-dev/x',
+      DB_MODE: 'sqlite',
+      PORT: '5010',
+      VITE_SERVER_PORT: '5010',
+      VITE_PORT: '5180',
+      RUNNER_PORT: '3010',
+      RUNNER_GRPC_PORT: '50060',
+      RUNNER_GRPC_ENDPOINT: '127.0.0.1:50060',
+      TEAM_SERVER_URL: 'http://127.0.0.1:5010',
+      BETTER_AUTH_BASE_URL: 'http://localhost:5010',
+    });
+  });
+
+  test('drops the main database and origins, keeps the rest of .env', () => {
+    expect(env.DATABASE_URL).toBeUndefined();
+    expect(env.DB_HOST).toBeUndefined();
+    expect(env.CORS_ORIGIN).toBeUndefined();
+    expect(env.ADMIN_PASSWORD).toBe('Secret123456');
+    expect(env.FUNNY_LOOPBACK_RUNNER_USERNAME).toBe('admin');
+  });
+
+  test('takes the system variables of the caller but not its funny or Claude ones', () => {
+    expect(env.PATH).toBe('/usr/bin');
+    expect(env.HOME).toBe('/home/me');
+    expect(env.FUNNY_THREAD_ID).toBeUndefined();
+    expect(env.CLAUDECODE).toBeUndefined();
+  });
+
+  test('opens over https when the client does', () => {
+    expect(clientUrl({ VITE_HTTPS: 'true' }, ports)).toBe('https://localhost:5180');
+    expect(clientUrl({}, ports)).toBe('http://localhost:5180');
+  });
+});
+
+describe('an instance name', () => {
+  test('becomes a safe folder name', () => {
+    expect(instanceName('Feat/Client Header')).toBe('feat-client-header');
+    expect(() => instanceName('..')).toThrow();
+    expect(() => instanceName('///')).toThrow();
+  });
+});
+
+describe('a .env file', () => {
+  test('is read like the dev scripts read it', () => {
+    const env = parseEnvFile(
+      [
+        '# comment',
+        'export A=1',
+        'B="two words"',
+        "C='x # y'",
+        'D=plain # trailing comment',
+        'not a line',
+        'A=2',
+      ].join('\n'),
+    );
+    expect(env).toEqual({ A: '2', B: 'two words', C: 'x # y', D: 'plain' });
+  });
+});
+
+describe('the record of an instance', () => {
+  test('reads back what was written, paths with spaces included', () => {
+    const record = { name: 'review', checkout: 'C:\\work\\my funny', ports };
+    expect(parseInstanceRecord(formatInstanceRecord(record))).toEqual(record);
+  });
+
+  test('an incomplete record is no record: new ports are chosen', () => {
+    expect(parseInstanceRecord('NAME=x\nCHECKOUT=/a\nSERVER_PORT=5010')).toBeNull();
+    expect(parseInstanceRecord('')).toBeNull();
+  });
+});
+
+describe('the command line', () => {
+  test('takes a name in either form and --print', () => {
+    expect(parseCliArgs(['--name', 'a', '--print'])).toEqual({ name: 'a', print: true });
+    expect(parseCliArgs(['--name=b'])).toEqual({ name: 'b', print: false });
+    expect(parseCliArgs([])).toEqual({ print: false });
+  });
+
+  test('refuses an unknown argument or a name without value', () => {
+    expect(() => parseCliArgs(['--port', '1'])).toThrow('--port');
+    expect(() => parseCliArgs(['--name'])).toThrow('--name');
+  });
+});
+
+describe('starting a recorded instance', () => {
+  const record = { name: 'a', checkout: '/work/a', ports };
+
+  test('from another checkout is refused', () => {
+    expect(ownershipProblem('a', '/work/b', record)).toContain('/work/a');
+    expect(ownershipProblem('a', '/work/a', record)).toBeNull();
+    expect(ownershipProblem('a', '/work/b', null)).toBeNull();
+  });
+
+  test('on a port of the main funny, or while running, is refused', () => {
+    expect(portsProblem(ports, reservedPorts({ RUNNER_PORT: '3010' }), [])).toContain('runner');
+    expect(portsProblem(ports, reservedPorts({}), ['server'])).toContain('server 5010');
+    expect(portsProblem(ports, reservedPorts({}), [])).toBeNull();
+  });
+});
+
+describe('what the launcher prints', () => {
+  const info = { name: 'a', url: 'http://localhost:5180', ports, dataDir: '/d' };
+
+  test('says how to log in only for a new database', () => {
+    const fresh = startupLines({ ...info, newDatabase: true, env: { ADMIN_PASSWORD: 'x' } });
+    expect(fresh).toHaveLength(3);
+    expect(fresh[2]).toContain('/d/admin-password.txt');
+    expect(fresh[2]).toContain('ADMIN_PASSWORD');
+    expect(startupLines({ ...info, newDatabase: false, env: {} })).toHaveLength(2);
+  });
+});

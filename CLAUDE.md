@@ -361,9 +361,11 @@ Format with **`bun fmt`** (`bun run format`, or `bun fmt <files>`; `bun fmt --ch
 
 ## Agent Safety Rules
 
-**NEVER start dev servers or long-running processes.** You are running headlessly without a browser — commands like `bun run dev`, `npm run dev`, `yarn dev`, `bun --watch`, or `vite` will hang forever and may kill the main development server via `kill-port.ts`.
+**Never start the main dev funny** (`bun run dev`, `dev:server`, `dev:runtime`, `dev:client`, `bun --watch`, `vite`): it uses the main checkout's ports and `~/.funny`, and the runner's `kill-port.ts` kills whatever holds its port, so it would kill the user's own funny.
 
-To verify your changes compile correctly, use build or type-check commands instead:
+**To see a change running, start an isolated instance:** `bun run dev:instance [--name <name>]` (`scripts/dev-instance.ts`), launched with `funny_run_command` and `service: true`, never with `&` or a plain Bash call. It runs the server, runner and client of the current checkout on its own ports, with its own data directory (`~/.funny-dev/<name>`: SQLite database, auth secret, keyring, PTY daemon), and refuses any port of the main funny (read from the main checkout's `.env`). Ports are kept in that directory's `instance.env`, so a restart opens the same URL; `--print` shows the plan without starting anything. Log in as `admin` with the password in `~/.funny-dev/<name>/admin-password.txt` (or `ADMIN_PASSWORD` from `.env` when it passes the password policy), drive it with the `funny_browser` tools, and stop it with `funny_stop_command` when you are done.
+
+To verify your changes compile correctly, use build or type-check commands:
 
 ```bash
 # Check that the client builds without errors

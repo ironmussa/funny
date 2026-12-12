@@ -32,6 +32,7 @@
     "dev:server": "cd packages/server && bun --env-file ../../.env --watch src/index.ts",
     "dev:runtime": "cd packages/runtime && bun --env-file ../../.env src/dev-watch.ts",
     "dev:client": "cd packages/client && npx vite",
+    "dev:instance": "bun scripts/dev-instance.ts",
     "dev:client:renderer": "bun scripts/start-client-renderer.ts",
     "dev:client:gpuix": "bun scripts/start-client-renderer.ts --renderer=gpuix",
     "run": "concurrently --kill-others -n server,runner,client -c blue,green,yellow \"bun run run:server\" \"bun run run:runtime\" \"bun run run:client\"",

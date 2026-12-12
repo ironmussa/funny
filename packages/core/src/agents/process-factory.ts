@@ -11,6 +11,7 @@
 
 import type { AgentProvider, PermissionApprovalCapability } from '@funny/shared';
 import {
+  ACP_MANIFESTS,
   GATEABLE_ACP_PROVIDER_IDS,
   type GateableAcpProvider,
 } from '@funny/shared/provider-manifests';
@@ -83,14 +84,23 @@ const providerRegistry = buildProviderRegistry();
  * Capability advertised by the effective process factory. The runtime sends
  * this with status data so the client presents the approval control the
  * selected transport can resume: Codex answers approvals on its live
- * app-server connection (`CodexProcess.respondToPermission`). The wire tag
- * stays `codex-acp` for history and older runners.
+ * app-server connection (`CodexProcess.respondToPermission`), and a gated ACP
+ * provider answers the agent's `session/request_permission` on its live
+ * connection (`GenericACPProcess.respondToPermission`). The wire tag stays
+ * `codex-acp` for history and older runners.
  */
 export function resolvePermissionApprovalCapability(
   provider: AgentProvider,
 ): PermissionApprovalCapability | undefined {
-  if (provider !== 'codex') return undefined;
-  return { kind: 'structured', transport: 'codex-acp' };
+  if (provider === 'codex' || isGatedAcpProvider(provider)) {
+    return { kind: 'structured', transport: 'codex-acp' };
+  }
+  return undefined;
+}
+
+function isGatedAcpProvider(provider: AgentProvider): boolean {
+  if (!isAcpCliProvider(provider)) return false;
+  return (ACP_MANIFESTS[provider].quirks.permissionModel ?? 'gated') === 'gated';
 }
 
 /** Register a new provider process class at runtime. */

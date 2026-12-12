@@ -245,7 +245,8 @@ export const opencodeManifest: ProviderManifest = {
  *     option only offers the base names, so it cannot be used for these ids.
  *   - modes: `default` | `accept-edits` | `auto` | `plan` via `session/set_mode`.
  *     funny's autoEdit (full bypass) keeps `default` and approves every
- *     permission request itself (`permissionModel: 'gated'`).
+ *     permission request itself (`permissionModel: 'gated'`); the other modes
+ *     ask the user on a structured card answered on the live connection.
  *   - auth: a Google login done once on the runner (`agy acp --login`).
  *   - no native fork (`sessionCapabilities` has resume/load/list/close only).
  */

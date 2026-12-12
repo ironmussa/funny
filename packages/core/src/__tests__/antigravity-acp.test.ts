@@ -140,6 +140,107 @@ describe('AntigravityACPProcess model and mode selection', () => {
   });
 });
 
+/** An agy `run_command` permission request offering every ACP option kind. */
+function runCommandPermission(
+  options = [
+    { optionId: 'allow', name: 'Allow', kind: 'allow_once' },
+    { optionId: 'always', name: 'Always allow', kind: 'allow_always' },
+    { optionId: 'deny', name: 'Deny', kind: 'reject_once' },
+  ],
+) {
+  return {
+    sessionId: 'sess-1',
+    toolCall: {
+      toolCallId: 'call-1',
+      kind: 'execute',
+      title: 'echo hi',
+      rawInput: { CommandLine: 'echo hi' },
+    },
+    options,
+  } as never;
+}
+
+/** The card the process shows, once it has checked the saved rules. */
+async function permissionCard(messages: CLIMessage[]) {
+  await Bun.sleep(0);
+  const card = messages.find((m) => m.type === 'permission_request');
+  if (card?.type !== 'permission_request') throw new Error('expected a permission card');
+  return card;
+}
+
+describe('AntigravityACPProcess permission requests', () => {
+  test('asks on a structured card and answers the live request with the user decision', async () => {
+    const { proc, messages } = makeProcess({ originalPermissionMode: 'ask' });
+    const outcome = proc['handleRequestPermission'](runCommandPermission());
+    const card = await permissionCard(messages);
+
+    expect(card).toMatchObject({
+      toolCallId: 'call-1',
+      toolName: 'Bash',
+      toolInput: 'echo hi',
+      canAlwaysAllow: true,
+      canDeny: true,
+    });
+    // No synthetic "not granted" tool result: the old restart-based approval.
+    expect(messages.some((m) => m.type === 'user')).toBe(false);
+    expect(proc.getPendingPermission(card.requestId)).toEqual({
+      toolName: 'Bash',
+      toolInput: 'echo hi',
+    });
+
+    expect(await proc.respondToPermission(card.requestId, 'allow_once')).toBe(true);
+    expect(await outcome).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } });
+    expect(proc.getPendingPermission(card.requestId)).toBeUndefined();
+    expect(await proc.respondToPermission(card.requestId, 'allow_once')).toBe(false);
+  });
+
+  test.each([
+    ['deny', 'deny'],
+    ['allow_always', 'always'],
+  ] as const)('%s selects the agent option %s', async (decision, optionId) => {
+    const { proc, messages } = makeProcess({ originalPermissionMode: 'ask' });
+    const outcome = proc['handleRequestPermission'](runCommandPermission());
+
+    await proc.respondToPermission((await permissionCard(messages)).requestId, decision);
+
+    expect(await outcome).toEqual({ outcome: { outcome: 'selected', optionId } });
+  });
+
+  test('allow_always falls back to allow once when the agent offers no always option', async () => {
+    const { proc, messages } = makeProcess({ originalPermissionMode: 'ask' });
+    const outcome = proc['handleRequestPermission'](
+      runCommandPermission([{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }]),
+    );
+    const card = await permissionCard(messages);
+    expect(card.canDeny).toBe(false);
+
+    await proc.respondToPermission(card.requestId, 'allow_always');
+
+    expect(await outcome).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } });
+  });
+
+  test('stopping the agent cancels the request it waits on', async () => {
+    const { proc } = makeProcess({ originalPermissionMode: 'ask' });
+    const outcome = proc['handleRequestPermission'](runCommandPermission());
+
+    await proc.kill();
+
+    expect(await outcome).toEqual({ outcome: { outcome: 'cancelled' } });
+  });
+
+  test('a saved allow rule answers without a card', async () => {
+    const { proc, messages } = makeProcess({
+      originalPermissionMode: 'ask',
+      permissionRuleLookup: async () => ({ decision: 'allow' }),
+    } as never);
+
+    const outcome = await proc['handleRequestPermission'](runCommandPermission());
+
+    expect(outcome).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } });
+    expect(messages.some((m) => m.type === 'permission_request')).toBe(false);
+  });
+});
+
 describe('AntigravityACPProcess.translateUpdate', () => {
   test('run_command shows its CommandLine as the Bash command', () => {
     const { proc, messages } = makeProcess();

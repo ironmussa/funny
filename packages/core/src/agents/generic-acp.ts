@@ -26,6 +26,12 @@ import { resolveSpawnCommand, type SpawnCommand } from '@funny/shared/provider-m
 
 import { createDebugLogger, type DebugLogger } from '../debug.js';
 import { toACPImageBlocks, type ACPImageBlock } from './acp-image.js';
+import {
+  ACPPermissionRequests,
+  lookupSavedRule,
+  readPermissionOptions,
+  selectOption,
+} from './acp-permissions.js';
 import { childAcpStream } from './acp-stream.js';
 import {
   buildACPToolInput,
@@ -70,7 +76,7 @@ import {
   type SelectConfigOption,
 } from './generic-acp-helpers.js';
 import { buildAgentChildEnv } from './reap-orphaned-agents.js';
-import type { CLIMessage, ClaudeProcessOptions } from './types.js';
+import type { CLIMessage, ClaudeProcessOptions, PermissionDecision } from './types.js';
 
 export class GenericACPProcess extends BaseAgentProcess {
   protected readonly manifest: ProviderManifest;
@@ -129,6 +135,9 @@ export class GenericACPProcess extends BaseAgentProcess {
   /** Configured MCP server names, used to normalize `mcp_<server>_<tool>` calls. */
   private readonly mcpServerNames: readonly string[];
 
+  /** Permission requests the agent waits on, answered on this connection. */
+  private readonly permissions = new ACPPermissionRequests();
+
   constructor(options: ClaudeProcessOptions, manifest: ProviderManifest) {
     super(options);
     this.manifest = manifest;
@@ -171,15 +180,32 @@ export class GenericACPProcess extends BaseAgentProcess {
   // ── Overrides ──────────────────────────────────────────────────
 
   async kill(): Promise<void> {
+    this.permissions.cancelAll();
     await super.kill();
     if (this.childProcess && !this.childProcess.killed) {
       killProcessTree(this.childProcess);
     }
   }
 
-  /** Multi-turn: re-prompt on the live ACP session. */
+  /**
+   * Multi-turn: re-prompt on the live ACP session. A permission the agent still
+   * waits on is cancelled first: the turn holding it would otherwise never end,
+   * and the follow-up would wait behind it forever.
+   */
   async sendPrompt(prompt: string, images?: unknown[]): Promise<void> {
+    this.permissions.cancelAll();
     return this.enqueuePrompt(prompt, images);
+  }
+
+  /** Answer a live permission card; false when the request is no longer pending. */
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  async respondToPermission(requestId: string, decision: PermissionDecision): Promise<boolean> {
+    return this.permissions.respond(requestId, decision);
+  }
+
+  // fallow-ignore-next-line unused-class-member -- called through IAgentProcess by the orchestrator
+  getPendingPermission(requestId: string): { toolName: string; toolInput?: string } | undefined {
+    return this.permissions.get(requestId);
   }
 
   /** Expose the live ACP session so BaseAgentProcess.steerPrompt can cancel it. */
@@ -192,6 +218,8 @@ export class GenericACPProcess extends BaseAgentProcess {
     return {
       sessionId,
       cancel: async () => {
+        // ACP: a cancelled turn's pending permission requests answer `cancelled`.
+        this.permissions.cancelAll();
         await agent.notify(methods.agent.session.cancel, { sessionId });
       },
     };
@@ -710,80 +738,54 @@ export class GenericACPProcess extends BaseAgentProcess {
    * `quirks.permissionModel` selects the behavior:
    *   - `auto-allow` (pi): approve every request without gating.
    *   - `gated` (default): autoEdit → allow; else consult persisted rules; else
-   *     surface a synthetic pause until the run is restarted with approval.
+   *     show a structured permission card and wait for the user's decision,
+   *     which {@link respondToPermission} sends back on this connection.
    */
   private async handleRequestPermission(
     params: ACPRequestPermissionRequest,
   ): Promise<ACPRequestPermissionResponse> {
-    const { options, toolCall } = params;
+    const options = readPermissionOptions(params.options);
+    const allow = selectOption(options.allow);
 
-    const findOption = (kinds: string[]): string | undefined =>
-      options.find((opt) => kinds.includes(opt.kind))?.optionId;
-
-    const allowOnceOptionId =
-      findOption(['allow_once']) ?? findOption(['allow_always']) ?? options[0]?.optionId ?? '';
-    const rejectOptionId = findOption(['reject_once']) ?? findOption(['reject_always']);
-
-    // auto-allow providers (pi) never gate.
-    if (this.manifest.quirks.permissionModel === 'auto-allow') {
-      return { outcome: { outcome: 'selected', optionId: allowOnceOptionId } };
-    }
-
-    // 1. autoEdit mode: full-bypass, never prompt.
+    // auto-allow providers (pi) never gate; autoEdit is a full bypass.
+    if (this.manifest.quirks.permissionModel === 'auto-allow') return allow;
     if (this.options.originalPermissionMode === 'autoEdit') {
       this.dlog.info('requestPermission ALLOW via autoEdit mode');
-      return { outcome: { outcome: 'selected', optionId: allowOnceOptionId } };
+      return allow;
     }
 
-    const fields = readToolCallFields(toolCall);
+    const fields = readToolCallFields(params.toolCall);
     const toolName = this.inferToolName(fields);
     const toolInput = buildACPToolInput(toolName, fields);
     const toolInputForRule = serializeToolInputForRule(toolName, toolInput);
 
-    // 2. Consult persisted rules.
-    if (this.options.permissionRuleLookup) {
-      try {
-        const match = await this.options.permissionRuleLookup({
+    const saved = await lookupSavedRule(
+      this.options.permissionRuleLookup,
+      { toolName, toolInput: toolInputForRule },
+      this.dlog,
+    );
+    if (saved === 'allow') return allow;
+    if (saved === 'deny') return selectOption(options.deny ?? options.allow);
+
+    // Ask the user on a structured card; the agent waits on this request.
+    const toolUseId = params.toolCall.toolCallId ?? randomUUID();
+    if (!this.toolCallsSeen.has(toolUseId)) this.emitToolUse(toolUseId, toolName, toolInput);
+    const decision = this.permissions.ask(
+      { toolName, toolInput: toolInputForRule, options },
+      (requestId) =>
+        this.emitMessage({
+          type: 'permission_request',
+          requestId,
+          toolCallId: toolUseId,
           toolName,
           toolInput: toolInputForRule,
-        });
-        if (match?.decision === 'allow') {
-          this.dlog.info('requestPermission ALLOW via persisted rule', { toolName });
-          return { outcome: { outcome: 'selected', optionId: allowOnceOptionId } };
-        }
-        if (match?.decision === 'deny') {
-          this.dlog.info('requestPermission DENY via persisted rule', { toolName });
-          return {
-            outcome: { outcome: 'selected', optionId: rejectOptionId ?? allowOnceOptionId },
-          };
-        }
-      } catch (err) {
-        this.dlog.warn('permissionRuleLookup threw — falling through', {
-          toolName,
-          error: String(err).slice(0, 200),
-        });
-      }
-    }
-
-    const toolUseId = toolCall.toolCallId ?? randomUUID();
-    const denialText =
-      `${this.manifest.label} requested permissions to use ${toolName} but the user hasn't been granted approval. ` +
-      `Waiting for user approval.`;
-
-    this.emitMessage(toolUseMessage(toolUseId, toolName, toolInput));
-    this.emitMessage(toolResultMessage(toolUseId, denialText));
-
-    return await new Promise<ACPRequestPermissionResponse>((resolve) => {
-      const onAbort = () =>
-        resolve({
-          outcome: {
-            outcome: 'selected',
-            optionId: rejectOptionId ?? allowOnceOptionId,
-          },
-        });
-      if (this.abortController.signal.aborted) onAbort();
-      else this.abortController.signal.addEventListener('abort', onAbort, { once: true });
-    });
+          canAlwaysAllow: true,
+          canDeny: options.deny !== undefined,
+          transport: 'codex-acp',
+        }),
+    );
+    if (this.abortController.signal.aborted) this.permissions.cancelAll();
+    return decision;
   }
 
   // ── Update translation ──────────────────────────────────────

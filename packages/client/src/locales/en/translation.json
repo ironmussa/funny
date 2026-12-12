@@ -3083,5 +3083,39 @@
       "blocked": "{{count}} blocked",
       "tooltip": "{{total}} in {{stage}}: {{needsYou}} need you, {{blocked}} blocked. Click to filter."
     }
+  },
+  "workbench": {
+    "tools": {
+      "changes": "Changes",
+      "history": "History",
+      "stash": "Stash",
+      "worktrees": "Worktrees",
+      "prs": "Pull Requests",
+      "actions": "Actions",
+      "issues": "Issues",
+      "files": "Project Files",
+      "browser": "Browser",
+      "desktop": "Desktop",
+      "terminal": "Terminal",
+      "tests": "Tests",
+      "comments": "Comments",
+      "activity": "Activity",
+      "lanes": "Factory lanes"
+    },
+    "groups": {
+      "git": "Git",
+      "github": "GitHub",
+      "workspace": "Workspace",
+      "thread": "Thread",
+      "factory": "Factory"
+    },
+    "newTab": "New tab",
+    "openTool": "Open a tool",
+    "searchTools": "Search tools…",
+    "noTools": "No tool matches",
+    "open": "Open",
+    "toggle": "Toggle tools",
+    "show": "Show tools",
+    "hide": "Hide tools"
   }
 }

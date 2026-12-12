@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { toggleTool } from '@/components/workbench/workbench-controller';
 import { useProjects } from '@/data/projects/hooks';
 import { usePanelParam } from '@/hooks/use-panel-param';
 import { usePreviewWindow } from '@/hooks/use-preview-window';
@@ -112,7 +113,6 @@ export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
   );
   const selectedProjectId = useProjectStore((s) => s.selectedProjectId);
   const projects = useProjects();
-  const togglePanel = useUIStore((s) => s.togglePanel);
   const rightPanel = useUIStore(selectRightPanel);
   const canShowComments = useThreadSelector((thread) => variant.canShowComments(thread));
   const commentCount = useThreadSelector((thread) => thread?.commentCount ?? 0);
@@ -159,7 +159,7 @@ export const ThreadHeaderActionsBase = memo(function ThreadHeaderActionsBase({
                 count: commentCount,
                 onToggle: () =>
                   startTransition(() => {
-                    togglePanel('comments');
+                    toggleTool('comments');
                     setPanelParam(commentsPanelActive ? null : 'comments');
                   }),
               }

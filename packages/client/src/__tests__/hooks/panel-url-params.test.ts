@@ -55,6 +55,23 @@ describe('?panel= and ?tab= (tool-panels)', () => {
     expect(ui().reviewSubTab).toBe('graph');
   });
 
+  test.each([
+    ['changes', 'review', 'changes'],
+    ['history', 'review', 'graph'],
+    ['actions', 'github', 'ci'],
+    ['prs', 'github', 'prs'],
+  ] as const)('?panel=%s opens that tool (unified-tool-workbench)', (param, group, tab) => {
+    syncPanelParam(`?panel=${param}`, ui());
+    expect(ui().openPanels.right).toBe(group);
+    expect(ui().reviewSubTab).toBe(tab);
+  });
+
+  test('?panel=review keeps the sub-tab the user chose while the group is open', () => {
+    useUIStore.setState({ openPanels: { right: 'review' }, reviewSubTab: 'stash' });
+    syncPanelParam('?panel=review', ui());
+    expect(ui().reviewSubTab).toBe('stash');
+  });
+
   test('?tab=issues opens the GitHub panel on its Issues tab', () => {
     syncTabParam('?tab=issues', ui());
     expect(ui().openPanels.right).toBe('github');

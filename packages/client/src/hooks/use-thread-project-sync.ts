@@ -1,13 +1,12 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import { isToolOpen, openTool } from '@/components/workbench/workbench-controller';
 import { projectsOf, scopedViewOf, showsScope } from '@/lib/project-scope';
-import { findToolPanel } from '@/lib/tool-panels/registry';
-import { useFilesPanelStore } from '@/stores/files-panel-store';
-import { useLanesPanelStore } from '@/stores/lanes-panel-store';
+import { toolForReviewTab, toolForUrlParam } from '@/lib/tool-panels/registry';
 import { useProjectStore } from '@/stores/project-store';
 import { getSelectingThreadId, useThreadStore } from '@/stores/thread-store';
-import { useUIStore, type ReviewSubTab } from '@/stores/ui-store';
+import { useUIStore } from '@/stores/ui-store';
 
 import type { ParsedRoute } from './route-parser';
 
@@ -32,43 +31,26 @@ function isOverlayActive(parsed: ParsedRoute): boolean {
 }
 
 /**
- * `?panel=<id>` opens a registered tool panel; `?panel=tests` the test runner
- * view, `?panel=files` the Files dock, `?panel=lanes` the Factory lanes dock.
- * Exported for tests.
+ * `?panel=<tool>` opens a workbench tool (openspec `unified-tool-workbench`):
+ * any tool's URL value, plus the legacy `review` (Changes) and `github`
+ * (Pull Requests). A tool already open is left as it is, so a later navigation
+ * with the same query does not undo the user's own choice. Exported for tests.
  */
 export function syncPanelParam(search: string, ui: UIState) {
-  const panelParam = new URLSearchParams(search).get('panel');
-  if (panelParam === 'tests') {
-    if (!ui.testRunnerOpen) ui.setTestRunnerOpen(true);
-    return;
-  }
-  if (panelParam === 'files') {
-    useFilesPanelStore.getState().setOpen(true);
-    return;
-  }
-  if (panelParam === 'lanes') {
-    useLanesPanelStore.getState().setOpen(true);
-    return;
-  }
-  const panel = findToolPanel(panelParam);
-  if (panel?.urlParam && ui.openPanels[panel.location] !== panel.id) ui.openPanel(panel.id);
+  const param = new URLSearchParams(search).get('panel');
+  const tool = toolForUrlParam(param);
+  if (!tool) return;
+  // A legacy group value is satisfied by its group being open on any of its tabs.
+  if ((param === 'review' || param === 'github') && ui.openPanels.right === param) return;
+  if (isToolOpen(tool.id)) return;
+  openTool(tool.id);
 }
 
-const VALID_TABS: ReviewSubTab[] = [
-  'changes',
-  'graph',
-  'stash',
-  'worktrees',
-  'prs',
-  'ci',
-  'issues',
-];
-
+/** `?tab=<review sub-tab>` (legacy links) opens the tool that sub-tab became. */
 export function syncTabParam(search: string, ui: UIState) {
-  const rawTab = new URLSearchParams(search).get('tab');
-  const tabParam = VALID_TABS.find((tab) => tab === rawTab);
-  if (!tabParam || tabParam === ui.reviewSubTab) return;
-  ui.openReviewTab(tabParam);
+  const tool = toolForReviewTab(new URLSearchParams(search).get('tab'));
+  if (!tool || tool.legacyReviewTab === ui.reviewSubTab) return;
+  openTool(tool.id);
 }
 
 function applyThreadRoute(parsed: ParsedRoute, search: string) {

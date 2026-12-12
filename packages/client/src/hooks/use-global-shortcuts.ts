@@ -4,6 +4,7 @@ import { type NavigateFunction, useNavigate } from 'react-router-dom';
 
 import { showThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { terminalRegistry } from '@/components/terminal/xterm-utils';
+import { toggleTool } from '@/components/workbench/workbench-controller';
 import { readProject } from '@/data/projects/read';
 import { listedProjectThreadIds, readThreadIndex } from '@/data/threads/read';
 import { getTerminalScope } from '@/hooks/use-terminal-scope';
@@ -22,9 +23,8 @@ import {
 } from '@/lib/app-shortcut-keys';
 import { createClientLogger } from '@/lib/client-logger';
 import { isGridRoute } from '@/lib/grid-route';
-import { TOOL_PANELS } from '@/lib/tool-panels/registry';
+import { TOOLS } from '@/lib/tool-panels/registry';
 import { buildPath } from '@/lib/url';
-import { useFilesPanelStore } from '@/stores/files-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import {
   SCRATCH_TERMINAL_SCOPE_ID,
@@ -193,28 +193,21 @@ function startNewScratchThread(e: KeyboardEvent, ctx: ShortcutContext): void {
 
 type UIState = ReturnType<typeof useUIStore.getState>;
 
-/** Alt+key toggles: one per tool panel with an `altKey` in the registry, the Files dock, plus share. */
+/** Alt+key toggles: one per tool with an `altKey` in the tool catalog, plus share. */
 const PANEL_TOGGLES = new Map<string, (ui: UIState) => void>([
-  ...TOOL_PANELS.flatMap((panel): Array<[string, (ui: UIState) => void]> =>
-    panel.altKey
+  ...TOOLS.flatMap((tool): Array<[string, (ui: UIState) => void]> =>
+    tool.altKey
       ? [
           [
-            panel.altKey,
-            (ui) => {
-              log.info(`shortcut.toggle_${panel.id}`);
-              ui.togglePanel(panel.id);
+            tool.altKey,
+            () => {
+              log.info(`shortcut.toggle_${tool.id}`);
+              toggleTool(tool.id);
             },
           ],
         ]
       : [],
   ),
-  [
-    'f',
-    () => {
-      log.info('shortcut.toggle_files');
-      useFilesPanelStore.getState().toggle();
-    },
-  ],
   [
     'h',
     (ui) => {

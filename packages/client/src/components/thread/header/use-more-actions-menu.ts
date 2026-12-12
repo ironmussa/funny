@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { toast } from '@/components/ui/toast';
+import { toggleTool } from '@/components/workbench/workbench-controller';
 import { useProjectById, useProjectCurrentBranch } from '@/data/projects/hooks';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useStableNavigate } from '@/hooks/use-stable-navigate';
@@ -55,7 +56,6 @@ export function useMoreActionsMenu() {
   const timelineVisible = useUIStore((s) => s.timelineVisible);
   const setTimelineVisible = useUIStore((s) => s.setTimelineVisible);
   const closeRightPanel = useUIStore((s) => s.closeRightPanel);
-  const togglePanel = useUIStore((s) => s.togglePanel);
   const activityActive = useUIStore(selectPanelOpen('activity'));
 
   const [copiedText, copyText] = useCopyToClipboard();
@@ -163,8 +163,8 @@ export function useMoreActionsMenu() {
   }, [pinThread, t, threadId, threadProjectId, threadPinned]);
 
   const toggleActivity = useCallback(() => {
-    togglePanel('activity');
-  }, [togglePanel]);
+    toggleTool('activity');
+  }, []);
 
   const toggleTimeline = useCallback(() => {
     setTimelineVisible(!timelineVisible);

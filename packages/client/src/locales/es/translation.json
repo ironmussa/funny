@@ -3076,5 +3076,39 @@
       "blocked": "{{count}} bloqueados",
       "tooltip": "{{total}} en {{stage}}: {{needsYou}} te necesitan, {{blocked}} bloqueados. Haz clic para filtrar."
     }
+  },
+  "workbench": {
+    "tools": {
+      "changes": "Cambios",
+      "history": "Historial",
+      "stash": "Stash",
+      "worktrees": "Worktrees",
+      "prs": "Pull Requests",
+      "actions": "Actions",
+      "issues": "Issues",
+      "files": "Archivos del proyecto",
+      "browser": "Navegador",
+      "desktop": "Escritorio",
+      "terminal": "Terminal",
+      "tests": "Tests",
+      "comments": "Comentarios",
+      "activity": "Actividad",
+      "lanes": "Carriles de la fábrica"
+    },
+    "groups": {
+      "git": "Git",
+      "github": "GitHub",
+      "workspace": "Espacio de trabajo",
+      "thread": "Hilo",
+      "factory": "Fábrica"
+    },
+    "newTab": "Nueva pestaña",
+    "openTool": "Abrir una herramienta",
+    "searchTools": "Buscar herramientas…",
+    "noTools": "Ninguna herramienta coincide",
+    "open": "Abierta",
+    "toggle": "Mostrar u ocultar herramientas",
+    "show": "Mostrar herramientas",
+    "hide": "Ocultar herramientas"
   }
 }

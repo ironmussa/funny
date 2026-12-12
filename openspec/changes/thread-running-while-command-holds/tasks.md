@@ -36,7 +36,9 @@
 ## 6. Integration
 
 - [x] 6.1 `bun run lint` and `bun run typecheck` pass
-- [ ] 6.2 Manual run on the local funny: an agent starts `sleep 60` as a command and ends its turn. The sidebar and the thread stay working with no notification; at the command's end the agent runs again and one "Agent finished" notification arrives; repeat with Stop, with cancel from the card and with "Don't wait for this"
+- [x] 6.2 Manual run on the local funny: an agent starts `sleep 60` as a command and ends its turn. The sidebar and the thread stay working with no notification; at the command's end the agent runs again and one "Agent finished" notification arrives; repeat with Stop, with cancel from the card and with "Don't wait for this"
+  - Run on 2026-12-12 on an isolated instance (`bun run dev:instance`) with Codex `gpt-5.6-terra` and `sleep 40`, through the API and the Socket.IO events the client reads, polling the stored thread and job rows (the browser tool could not start Chromium, so the sidebar was not looked at). Natural end: the turn ended `running` with `held`, no finished result while the command ran, one `completed` result after the woken turn. Stop: `stopped`, command cancelled, no finished result. Cancel: `completed`, no finished result. Don't wait: the command becomes a service and keeps running, the thread `completed`.
+  - The first natural run found a bug: a job's end waited for `isAgentRunning`, true while Codex or Claude keep their process warm after the turn, so the thread stayed `running` and the agent was woken only when the idle reaper killed that process (10 min for Codex). The job manager now asks `isTurnOpen` (a live process without its result) in the scan, the check-ins and the wake, as `settleHeldThread` already did.
 - [ ] 6.3 Factory run on test-funny whose implementer starts a command (watch CI): the step does not move on while the command runs and the run is not announced as finished
 
 ## 7. After every runner is updated

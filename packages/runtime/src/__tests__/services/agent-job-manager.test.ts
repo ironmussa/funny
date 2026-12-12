@@ -240,6 +240,70 @@ describe('job completion during an open turn', () => {
     expect(startAgentMock.mock.calls[0]?.[0]).toBe('thread-1');
   });
 
+  /** A job of thread-1 whose command already ended with exit 0. */
+  function endedJob(id: string) {
+    const exitPath = join(dir, `exit-${id}`);
+    writeFileSync(exitPath, 'EXIT=0\n');
+    return {
+      id,
+      threadId: 'thread-1',
+      userId: 'u1',
+      command: 'sleep 40',
+      label: null,
+      pid: 1,
+      logPath: join(dir, 'no-log'),
+      exitPath,
+      status: 'running',
+    };
+  }
+
+  test('a process idling after its result is no open turn: the end is recorded and the agent woken', async () => {
+    vi.useFakeTimers();
+    fakeJobs.listRunningJobs.mockResolvedValue([endedJob('job-idle')]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    // Codex and Claude keep their process warm after a turn until the idle reaper (10-30 min).
+    agentState.running = true;
+    registerHeldRunPort({ isTurnOpen: () => false, complete: vi.fn(async () => false) });
+    try {
+      startAgentJobs();
+      await flushMicrotasks();
+      expect(fakeJobs.updateJob).toHaveBeenCalledWith('job-idle', {
+        status: 'exited',
+        exitCode: 0,
+      });
+      expect(startAgentMock).toHaveBeenCalledTimes(1);
+      expect(startAgentMock.mock.calls[0]?.[0]).toBe('thread-1');
+    } finally {
+      registerHeldRunPort(null);
+    }
+  });
+
+  test('an open turn (no result yet) still holds the end until the turn ends (#542)', async () => {
+    vi.useFakeTimers();
+    fakeJobs.listRunningJobs.mockResolvedValue([endedJob('job-open-turn')]);
+    fakeJobs.updateJob.mockResolvedValue(true);
+    agentState.running = true;
+    const port = { turnOpen: true };
+    registerHeldRunPort({ isTurnOpen: () => port.turnOpen, complete: vi.fn(async () => false) });
+    try {
+      startAgentJobs();
+      await flushMicrotasks();
+      expect(fakeJobs.updateJob).not.toHaveBeenCalled();
+      expect(startAgentMock).not.toHaveBeenCalled();
+
+      port.turnOpen = false; // the result arrived; the process stays warm
+      await advanceTimersByTimeAsync(5_000);
+      await flushMicrotasks();
+      expect(fakeJobs.updateJob).toHaveBeenCalledWith('job-open-turn', {
+        status: 'exited',
+        exitCode: 0,
+      });
+      expect(startAgentMock).toHaveBeenCalledTimes(1);
+    } finally {
+      registerHeldRunPort(null);
+    }
+  });
+
   test("the card shows the job's own output, the agent the whole completion", async () => {
     vi.useFakeTimers();
     const exitPath = join(dir, 'exit-card-output');

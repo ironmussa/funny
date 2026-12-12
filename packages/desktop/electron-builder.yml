@@ -1,0 +1,43 @@
+appId: com.funny.app
+productName: funny
+directories:
+  buildResources: build
+  output: release
+files:
+  - dist/**/*
+  - package.json
+extraResources:
+  - from: resources/server
+    to: server
+    filter:
+      - '**/*'
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  icon: build/icon.png
+  category: Development
+  target:
+    - target: deb
+      arch:
+        - x64
+    - target: rpm
+      arch:
+        - x64
+    - target: AppImage
+      arch:
+        - x64
+mac:
+  icon: build/icon.icns
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64

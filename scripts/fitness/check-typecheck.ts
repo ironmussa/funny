@@ -48,6 +48,7 @@ const PROJECTS = [
   'packages/sdk/tsconfig.json',
   'packages/sandbox/tsconfig.json',
   'packages/test-kit/tsconfig.json',
+  'packages/desktop/tsconfig.json',
 ];
 
 const REFRESH = process.argv.includes('--refresh');

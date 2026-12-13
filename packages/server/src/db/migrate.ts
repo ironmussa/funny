@@ -17,7 +17,7 @@ import {
   migrateThreadSessions,
   sql,
 } from '@funny/shared/db/migrate';
-import { eq } from 'drizzle-orm';
+import { getTableColumns } from 'drizzle-orm';
 
 import { log } from '../lib/logger.js';
 import { db, dbDialect } from './index.js';
@@ -3490,7 +3490,10 @@ export async function backfillResourceGrants<ExecResult>(
 
 type SettingsRow = typeof factorySettings.$inferSelect;
 
-const OVERRIDE_CHECKS: ReadonlyArray<readonly [string, (row: SettingsRow) => boolean]> = [
+/** The settings the override checks read. */
+type OverrideField = keyof Omit<SettingsRow, 'id' | 'overriddenFields'>;
+
+const OVERRIDE_CHECKS: ReadonlyArray<readonly [string, (row: OverrideRow) => boolean]> = [
   ['label', (r) => r.label !== 'ready-for-agent'],
   ['flowName', (r) => r.flowName !== 'issue-to-merge'],
   ['maxConcurrent', (r) => r.maxConcurrent !== 2],
@@ -3522,19 +3525,57 @@ const OVERRIDE_CHECKS: ReadonlyArray<readonly [string, (row: SettingsRow) => boo
   ['laneFinishBranch', (r) => Boolean(r.laneFinishBranch)],
 ];
 
-function overriddenFieldsOfRow(row: SettingsRow): string[] {
+/** Every field the override checks read, so the backfill selects only those columns. */
+const OVERRIDE_FIELDS: readonly OverrideField[] = [
+  'label',
+  'flowName',
+  'maxConcurrent',
+  'autoMerge',
+  'sensitivePaths',
+  'sizeGateEnabled',
+  'maxLowRiskLines',
+  'sizeIgnoredPaths',
+  'approvalAdjustMaxLines',
+  'stageLimits',
+  'stepOverrides',
+  'stageAgents',
+  'batchSize',
+  'batchWaitMs',
+  'dependencies',
+  'tooBig',
+  'commitSpecPath',
+  'holdPathsAwaitingApproval',
+  'baseBranch',
+  'laneLabelPrefix',
+  'laneBranchPrefix',
+  'laneFinishBranch',
+];
+
+type OverrideRow = Pick<SettingsRow, OverrideField>;
+
+function overriddenFieldsOfRow(row: OverrideRow): string[] {
   return OVERRIDE_CHECKS.flatMap(([field, check]) => (check(row) ? [field] : []));
 }
 
+/**
+ * Reads and writes through the migration context, inside the migration's own
+ * transaction. Through the app's `db` it used another PostgreSQL connection,
+ * which waited on the lock the migration's ALTER TABLE holds while the
+ * migration waited on it: the server hung at boot until Railway killed it.
+ */
 async function backfillFactoryOverriddenFields(): Promise<void> {
-  const rows = await db.select().from(factorySettings);
+  const columns = getTableColumns(factorySettings);
+  const selected = OVERRIDE_FIELDS.map((field) => `${columns[field].name} AS "${field}"`).join(
+    ', ',
+  );
+  const rows = await ctx().queryAll<OverrideRow & { id: string }>(
+    sql.raw(`SELECT id, ${selected} FROM factory_settings WHERE overridden_fields IS NULL`),
+  );
   for (const row of rows) {
-    if (row.overriddenFields !== null) continue;
-    const overridden = overriddenFieldsOfRow(row);
-    await db
-      .update(factorySettings)
-      .set({ overriddenFields: JSON.stringify(overridden) })
-      .where(eq(factorySettings.id, row.id));
+    const overridden = JSON.stringify(overriddenFieldsOfRow(row));
+    await ctx().exec(
+      sql`UPDATE factory_settings SET overridden_fields = ${overridden} WHERE id = ${row.id}`,
+    );
   }
 }
 

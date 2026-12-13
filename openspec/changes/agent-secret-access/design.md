@@ -25,7 +25,7 @@
 
 `funny_request_secret` creates the request (`data:secret_request_create`) and returns the request id. When the owner answers, declines, or the request expires, the server posts a follow-up to the thread through `postThreadFollowUp`, signed as the owner (the owner did act on the card) and prefixed `[funny]`, queued if the agent is running. A separate system author would need its own body field and a browser-route guard like `threadMessage`; deferred.
 
-- **Why:** a blocking tool would hold the MCP HTTP call past its idle timeout (`FUNNY_AGENT_MCP_IDLE_TIMEOUT_S`, 120 s), and would not survive a runner restart. A follow-up also starts a new agent start, which is exactly what a `secret` delivery needs to reach the environment.
+- **Why:** a blocking tool would hold the MCP HTTP call past its idle timeout (`FUNNY_AGENT_MCP_IDLE_TIMEOUT_S`, 120 s), and would not survive a runner restart. A follow-up also starts a new agent start, which is exactly what a `secret` delivery needs to reach the environment. A start may reuse a live agent process (`sendPrompt`), which keeps its spawn-time environment and system prompt, so the launch plan passes a digest of the delivered secrets (`secretsKey`) and the orchestrator respawns the process when it changed.
 - **Alternative:** long-poll inside the tool, as t3code does. Rejected for the timeout, and because the environment cannot change inside a running process anyway.
 
 ### 2. Value storage: one table, a stored state machine

@@ -416,6 +416,29 @@ describe('AgentOrchestrator', () => {
       expect(steerFactory.lastProcess).toBe(proc);
     });
 
+    test('regression: a secret delivered since the spawn respawns instead of reusing', async () => {
+      // The live process keeps the environment and [PROJECT SECRETS] block it
+      // was spawned with: a follow-up after a secret was saved must not reuse it.
+      await orch.startAgent(baseOpts({ steerable: true }));
+      const first = steerFactory.lastProcess;
+
+      await orch.startAgent(baseOpts({ steerable: true, prompt: 'use it', secretsKey: 'k1' }));
+
+      expect(first.sendPromptCalls).toEqual([]);
+      expect(first.exited).toBe(true);
+      expect(steerFactory.lastProcess).not.toBe(first);
+    });
+
+    test('the same delivered secrets keep reusing the live process', async () => {
+      await orch.startAgent(baseOpts({ steerable: true, secretsKey: 'k1' }));
+      const proc = steerFactory.lastProcess;
+
+      await orch.startAgent(baseOpts({ steerable: true, prompt: 'again', secretsKey: 'k1' }));
+
+      expect(proc.sendPromptCalls).toEqual(['again']);
+      expect(steerFactory.lastProcess).toBe(proc);
+    });
+
     test('incompatible options force a respawn instead of steering', async () => {
       await orch.startAgent(baseOpts({ steerable: true }));
       const first = steerFactory.lastProcess;

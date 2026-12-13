@@ -10,6 +10,7 @@ import {
   planLaunch,
   planSession,
   planWorkspace,
+  secretsKeyOf,
   type LaunchInputs,
 } from '../../services/agent-startup/launch-plan.js';
 import type { RuntimeThreadRecord } from '../../services/server-interfaces.js';
@@ -364,6 +365,37 @@ describe('planLaunch', () => {
       agentProfileName: null,
       agentProfileProvider: null,
     });
+  });
+});
+
+describe('secretsKeyOf — when a live agent process may be reused', () => {
+  test('no secret, no key', () => {
+    expect(secretsKeyOf([])).toBeUndefined();
+    expect(planLaunch(inputs({ secrets: [] })).options.secretsKey).toBeUndefined();
+  });
+
+  test('the order the secrets come in does not change the key', () => {
+    const a = { name: 'A', value: 'one' };
+    const b = { name: 'B', value: 'two', description: 'the b key' };
+    expect(secretsKeyOf([a, b])).toBe(secretsKeyOf([b, a]));
+  });
+
+  test('a new secret, a new value or a new description changes the key', () => {
+    const base = secretsKeyOf([{ name: 'A', value: 'one' }]);
+    expect(
+      secretsKeyOf([
+        { name: 'A', value: 'one' },
+        { name: 'B', value: 'two' },
+      ]),
+    ).not.toBe(base);
+    expect(secretsKeyOf([{ name: 'A', value: 'other' }])).not.toBe(base);
+    expect(secretsKeyOf([{ name: 'A', value: 'one', description: 'd' }])).not.toBe(base);
+  });
+
+  test('the key holds no value and reaches the orchestrator options', () => {
+    const plan = planLaunch(inputs({ secrets: [{ name: 'STRIPE_KEY', value: 'sk-live-123' }] }));
+    expect(plan.options.secretsKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(plan.options.secretsKey).not.toContain('sk-live-123');
   });
 });
 

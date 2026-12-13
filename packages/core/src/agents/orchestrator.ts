@@ -110,6 +110,12 @@ export interface StartAgentOptions {
   systemPrefix?: string;
   /** Additional environment variables to pass to the agent subprocess (e.g., API keys). */
   env?: Record<string, string>;
+  /**
+   * A digest of the project secrets this start delivers (names, values,
+   * descriptions). A live process keeps the environment and system prompt it
+   * was spawned with, so a different digest respawns it instead of reusing it.
+   */
+  secretsKey?: string;
   /** Effort level for Claude SDK — controls thinking depth ('low' | 'medium' | 'high' | 'xhigh' | 'max') */
   effort?: string;
   /** Enable Claude fast mode (higher output speed at premium pricing). Claude SDK only. */
@@ -202,6 +208,8 @@ export interface ProcessOptionsSnapshot {
   redirectChecks: boolean;
   /** Stable JSON of mcpServers — '' when none. */
   mcpServersKey: string;
+  /** `StartAgentOptions.secretsKey` — '' when the start delivers no secret. */
+  secretsKey: string;
 }
 
 export interface ActiveAgentSnapshot {
@@ -252,6 +260,7 @@ function snapshotProcessOptions(opts: {
   fastMode?: boolean;
   redirectChecks?: boolean;
   mcpServers?: StartAgentOptions['mcpServers'];
+  secretsKey?: string;
 }): ProcessOptionsSnapshot {
   return {
     provider: opts.provider ?? '',
@@ -262,6 +271,7 @@ function snapshotProcessOptions(opts: {
     fastMode: opts.fastMode ?? false,
     redirectChecks: opts.redirectChecks ?? false,
     mcpServersKey: mcpServersKeyOf(opts.mcpServers),
+    secretsKey: opts.secretsKey ?? '',
   };
 }
 
@@ -422,6 +432,7 @@ export class AgentOrchestrator extends EventEmitter {
       fastMode,
       redirectChecks,
       mcpServers,
+      secretsKey: options.secretsKey,
     });
 
     // Reuse gate: if a live process supports sendPrompt and the request is

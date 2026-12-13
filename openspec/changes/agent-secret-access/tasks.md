@@ -43,8 +43,10 @@
 
 ## 6. Integration
 
-- [ ] 6.1 End-to-end test: an agent asks for a `file` secret, the owner answers, the agent's command reads it, and the thread export, stored messages and events contain no value
-- [ ] 6.2 End-to-end test: a `secret` delivery, then a follow-up whose agent environment and system prompt name the new secret
+- [x] 6.1 End-to-end test: an agent asks for a `file` secret, the owner answers, the agent's command reads it, and the thread export, stored messages and events contain no value
+  - 2026-12-13 on an isolated instance with Codex `gpt-5.6-terra`: the request was answered through `secretRequests.answer`, the follow-up named the file, the agent's `wc -c` read 19 bytes (the value's length), and the value was in none of `data.db` (+WAL), the runner event and outbox databases, the logs or the `threads.get` payload the export is built from.
+- [x] 6.2 End-to-end test: a `secret` delivery, then a follow-up whose agent environment and system prompt name the new secret
+  - 2026-12-13, Codex `gpt-5.6-terra` on an isolated instance. The first run failed twice: (1) the orchestrator reused the live agent process, which kept the environment and system prompt it was spawned with, so the new secret was loaded but never reached the agent (`printenv` 0); (2) a fresh Codex start never received funny's system prefix at all (only a resume carried it, in the prompt). Fixed: the launch plan passes `secretsKey` (a SHA-256 of the delivered names, values and descriptions, `secretsKeyOf`) and the orchestrator's reuse snapshot compares it, so a changed set respawns the process; `CodexProcess` sends the prefix as `developerInstructions` on `thread/start` / `thread/resume`. Rerun: the follow-up read 20 bytes, the agent listed `VERIFY_ENV_TOKEN, VERIFY_ENV_TWO` from `[PROJECT SECRETS]`, and the value was in no database. Regression tests in `orchestrator.test.ts`, `codex-process.test.ts` and `agent-startup-launch-plan.test.ts`.
 - [x] 6.3 Run `bun run lint` and `bun run typecheck`, and verify both pass
 - [x] 6.4 Run `bunx fallow audit`: no finding is left in this change's files (unused exports removed, the value schema shared, four functions simplified, the twin schema tables marked like the others); the verdict stays `fail` on findings in unrelated uncommitted work
 

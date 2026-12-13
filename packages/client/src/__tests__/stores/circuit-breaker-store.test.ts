@@ -242,7 +242,7 @@ describe('useCircuitBreakerStore', () => {
       await useCircuitBreakerStore.getState().retryNow();
 
       expect(mockFetch).toHaveBeenCalledTimes(1);
-      // The URL will be /api/health (non-Tauri) or http://localhost:3001/api/health (Tauri)
+      // The URL is /api/health, or an absolute URL when the client talks to a remote server
       const calledUrl = mockFetch.mock.calls[0][0];
       expect(calledUrl).toContain('/api/health');
     });

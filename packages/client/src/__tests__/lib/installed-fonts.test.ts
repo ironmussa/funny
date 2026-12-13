@@ -3,22 +3,6 @@ import { describe, expect, test } from 'bun:test';
 import { createInstalledFonts, normalizeFamilies } from '@/platform/web/installed-fonts';
 
 describe('installed fonts', () => {
-  test('the desktop app lists the system fonts without asking', async () => {
-    let calls = 0;
-    const fonts = createInstalledFonts({
-      listSystemFonts: async () => {
-        calls += 1;
-        return ['Fira Code', 'arial', 'Arial', '.SF NS'];
-      },
-    });
-    expect(await fonts.canListSilently()).toBe(true);
-    const result = await fonts.list();
-    expect(result._unsafeUnwrap()).toEqual(['arial', 'Fira Code']);
-    // Cached for the session.
-    await fonts.list();
-    expect(calls).toBe(1);
-  });
-
   test('a browser with the permission granted lists without a prompt', async () => {
     const fonts = createInstalledFonts({
       queryLocalFonts: async () => [{ family: 'Inter' }, { family: 'Inter' }, { family: 'Menlo' }],
@@ -48,13 +32,6 @@ describe('installed fonts', () => {
     expect((await fonts.list())._unsafeUnwrapErr()).toBe('unsupported');
   });
 
-  test('a failing desktop command is unsupported', async () => {
-    const failing = createInstalledFonts({
-      listSystemFonts: async () => Promise.reject(new Error('x')),
-    });
-    expect((await failing.list())._unsafeUnwrapErr()).toBe('unsupported');
-  });
-
   test('the Electron desktop app lists local fonts silently via queryLocalFonts', async () => {
     const fonts = createInstalledFonts({
       queryLocalFonts: async () => [{ family: 'JetBrains Mono' }, { family: 'Inter' }],
@@ -63,6 +40,25 @@ describe('installed fonts', () => {
     expect(fonts.isSupported()).toBe(true);
     expect(await fonts.canListSilently()).toBe(true);
     expect((await fonts.list())._unsafeUnwrap()).toEqual(['Inter', 'JetBrains Mono']);
+  });
+
+  test('the list is read once per session', async () => {
+    let calls = 0;
+    const fonts = createInstalledFonts({
+      queryLocalFonts: async () => {
+        calls += 1;
+        return [
+          { family: 'Fira Code' },
+          { family: 'arial' },
+          { family: 'Arial' },
+          { family: '.SF NS' },
+        ];
+      },
+      autoGrantsLocalFonts: true,
+    });
+    expect((await fonts.list())._unsafeUnwrap()).toEqual(['arial', 'Fira Code']);
+    await fonts.list();
+    expect(calls).toBe(1);
   });
 
   test('family names are trimmed and deduplicated case-insensitively', () => {

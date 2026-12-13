@@ -158,7 +158,7 @@ interface UIState {
   pendingThreadSearch: { threadId: string; query: string; caseSensitive: boolean } | null;
   /** Pre-fill context for creating a thread from a GitHub issue */
   newThreadIssueContext: { prompt: string; branchName: string; title: string } | null;
-  /** Pre-fill prompt for compose mode coming from external sources (e.g. Tauri annotator). */
+  /** Pre-fill prompt for compose mode coming from external sources. */
   composePrefillPrompt: string | null;
   commandPaletteOpen: boolean;
   fileSearchOpen: boolean;

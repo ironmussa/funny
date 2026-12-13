@@ -8,8 +8,6 @@ export type InstalledFontsError = 'unsupported' | 'denied';
 
 /** The platform entry points the listing uses, injectable for tests. */
 export interface InstalledFontsHost {
-  /** The desktop app's `list_font_families` command. */
-  listSystemFonts?: () => Promise<string[]>;
   /** Chromium's Local Font Access API. */
   queryLocalFonts?: () => Promise<ReadonlyArray<{ family: string }>>;
   /** `navigator.permissions.query` for the `local-fonts` permission. */
@@ -39,30 +37,23 @@ export function createInstalledFonts(host: InstalledFontsHost) {
    */
   function list(): ResultAsync<string[], InstalledFontsError> {
     if (cached) return okAsync(cached);
-    const listSystemFonts = host.listSystemFonts;
-    if (listSystemFonts) {
-      return ResultAsync.fromPromise(listSystemFonts(), () => 'unsupported' as const).map(remember);
-    }
     const query = host.queryLocalFonts;
     if (!query) return errAsync('unsupported');
     return ResultAsync.fromPromise(query(), () => 'denied' as const).andThen((fonts) => {
       const families = normalizeFamilies(fonts.map((font) => font.family));
       // A refused permission may answer an empty list instead of throwing.
-      return families.length > 0 ? okAsync(remember(families)) : errAsync('denied' as const);
+      if (families.length === 0) return errAsync('denied' as const);
+      cached = families;
+      return okAsync(families);
     });
   }
 
-  function remember(families: string[]): string[] {
-    cached = normalizeFamilies(families);
-    return cached;
-  }
-
   /**
-   * Whether the list can be read without asking: always in the desktop app,
-   * and in a browser where the permission was granted before.
+   * Whether the list can be read without asking: in the Electron desktop app,
+   * whose main process grants `local-fonts` to the client origin, and in a
+   * browser where the permission was granted before.
    */
   async function canListSilently(): Promise<boolean> {
-    if (host.listSystemFonts) return true;
     if (!host.queryLocalFonts) return false;
     if (host.autoGrantsLocalFonts) return true;
     if (!host.permissionState) return false;
@@ -75,7 +66,7 @@ export function createInstalledFonts(host: InstalledFontsHost) {
 
   /** Whether this platform can list fonts at all. */
   function isSupported(): boolean {
-    return Boolean(host.listSystemFonts || host.queryLocalFonts);
+    return Boolean(host.queryLocalFonts);
   }
 
   return { list, canListSilently, isSupported };

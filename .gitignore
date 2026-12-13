@@ -8,9 +8,6 @@ coverage/
 !.env.example
 *.tsbuildinfo
 
-# Tauri
-src-tauri/target/
-src-tauri/binaries/
 app-icon.png
 .agents
 .claude

@@ -35,5 +35,5 @@ Out of scope: on-demand Google Fonts, uploading font files, a separate size per 
 - `packages/client/src/lib/font-families.ts`, `platform/web/font-family-effects.ts`, `stores/settings-store.ts`: catalog, stacks, new CSS variables (`--font-reading`, `--font-code-ligatures`), lazy loading.
 - `packages/client/package.json` gains the catalog's `@fontsource(-variable)` packages; the five theme fonts stay imported in `main.tsx` (themes name them).
 - Settings > Appearance (`AppearancePreferencesSection.tsx`), a new font picker built on shadcn `Command` + `Popover`, the settings index (Appearance entries moved to `settings-index-appearance.ts`, read by `fitness:settings-index`) and the three locales.
-- Monaco users (`MonacoCodeView`, `ShellEditor`, `PlanReviewDialog`), xterm (`web-xterm-session.ts`, `WebTerminalTabContent`, `TauriTerminalTabContent`), the diff (`VirtualDiff`) and the prose styles in `globals.css`.
-- `src-tauri`: one new command that lists the system's font families (new Rust dependency).
+- Monaco users (`MonacoCodeView`, `ShellEditor`, `PlanReviewDialog`), xterm (`web-xterm-session.ts`, `WebTerminalTabContent`), the diff (`VirtualDiff`) and the prose styles in `globals.css`.
+- `packages/desktop` (Electron): the main process grants the `local-fonts` permission to the client's origin, so the picker lists the system's fonts without a prompt. (The first version was a Tauri command; the desktop app has since moved to Electron.)

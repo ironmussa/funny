@@ -29,5 +29,5 @@
 ## 5. Docs and checks
 
 - [x] 5.1 Update `openwiki/architecture/issue-factory.md` and the factory paragraph of `CLAUDE.md` to name the own stages and `resolveStageAgent` as the one rule. Verify: docs mention the setting and the refusal.
-- [ ] 5.2 Run `bun run lint` and `bun run typecheck`, and the factory server and client test suites. Verify: all pass.
+- [x] 5.2 Run `bun run lint` and `bun run typecheck`, and the factory server and client test suites. Verify: all pass. (2026-12-13: lint, typecheck, 1757 server/runtime/shared and 435 client factory tests green; client with `--isolate`.)
 - [ ] 5.3 E2E on a test project with project default `antigravity`: enabling is refused naming the read-only stages; after choosing `claude` for them a lane finish pull request comment is triaged on `claude`.

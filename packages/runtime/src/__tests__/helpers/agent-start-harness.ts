@@ -140,6 +140,8 @@ mock.module('../../services/agent-mcp-http.js', () => ({
   revokeAgentMcpHttp: unmockedExport,
   hasAgentMcpHttpGrant: unmockedExport,
   stopAgentMcpHttp: unmockedExport,
+  // The message handler backfills MCP tool outputs from it; these starts record none.
+  takeAgentMcpResult: () => null,
 }));
 // The `funny-artifact` command writes a script and opens a route: not in these starts.
 mock.module('../../services/agent-artifact-command.js', () => ({

@@ -22,7 +22,9 @@ const DYNAMIC_PROVIDERS = new Set<string>(DYNAMIC_MODEL_PROVIDER_IDS);
  * the manifest registry and the per-provider labels/i18n keys are derived
  * (`thread.model.${provider}${Suffix}`), so adding a dynamic provider needs no
  * new hook. A failed discovery is logged where it is fetched
- * (`data/runner/queries.ts`), once per request and not once per prompt input.
+ * (`data/runner/queries.ts`), once per request and not once per prompt input,
+ * and setup is already offered by the picker's own "Configure provider…" entry
+ * instead of a synthetic error model option.
  */
 export function useAcpPromptModels(baseUnifiedModelGroups: ModelGroup[]): ModelGroup[] {
   const { t } = useTranslation();
@@ -42,7 +44,7 @@ export function useAcpPromptModels(baseUnifiedModelGroups: ModelGroup[]): ModelG
       const st = byProvider[provider];
 
       const defaultLabel = tr(`${provider}Default`, `${group.providerLabel} (configured default)`);
-      const items: { value: string; label: string }[] = [
+      const items: { value: string; label: string; disabled?: boolean }[] = [
         { value: `${provider}:default`, label: defaultLabel },
       ];
 
@@ -50,25 +52,11 @@ export function useAcpPromptModels(baseUnifiedModelGroups: ModelGroup[]): ModelG
         for (const m of st.models) {
           items.push({ value: `${provider}:${m.modelId}`, label: m.name || m.modelId });
         }
-      } else if (st?.status === 'error') {
-        const hint =
-          // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-          st.reason === 'auth_required'
-            ? tr(`${provider}AuthRequired`, `${provider}: configurar (autenticar en el runner)`)
-            : st.reason === 'sdk_missing'
-              ? tr(`${provider}SdkMissing`, `${provider}: SDK no instalado`)
-              : st.reason === 'no_models'
-                ? tr(`${provider}NoModels`, `${provider}: no hay modelos configurados`)
-                : st.reason === 'spawn_failed'
-                  ? tr(`${provider}SpawnFailed`, `${provider}: no se pudo iniciar`)
-                  : st.reason === 'timeout'
-                    ? tr(`${provider}Timeout`, `${provider}: tiempo de espera agotado`)
-                    : tr(`${provider}Error`, `${provider}: error de descubrimiento`);
-        items.push({ value: `${provider}:__configure__`, label: hint });
       } else if (st?.status === 'loading') {
         items.push({
           value: `${provider}:__loading__`,
-          label: tr(`${provider}Loading`, 'Cargando modelos…'),
+          label: tr(`${provider}Loading`, 'Loading models…'),
+          disabled: true,
         });
       }
 

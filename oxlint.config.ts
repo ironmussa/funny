@@ -133,10 +133,9 @@ const existing = {
           // neverthrow's test-only unwrappers.
           '_unsafeUnwrap',
           '_unsafeUnwrapErr',
-          // Node / Tauri host globals.
+          // Node host globals.
           '__dirname',
           '__filename',
-          '__TAURI_INTERNALS__',
           // Framework internals the browser annotator reads to name components.
           '__vue__',
           '__vueParentComponent',
@@ -317,7 +316,6 @@ const existing = {
     'dist/',
     'node_modules/',
     '.funny-worktrees/',
-    'src-tauri/',
     'packages/evflow/plugin/bundle.cjs',
     // Agent tooling (skills, hooks) and the vendored anti-slop plugin.
     '.cursor/**',

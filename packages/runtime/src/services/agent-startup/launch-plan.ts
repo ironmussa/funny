@@ -12,6 +12,8 @@
  * (`composeAgentEnv`), the factory's `GIT_CONFIG_*` entries are added after
  * the ones already there, and nothing undoes what a read-only start sets.
  */
+import { createHash } from 'node:crypto';
+
 import type { AgentNetworkPolicy, StartAgentOptions } from '@funny/core/agents';
 import type { AgentModel, AgentProvider, PermissionMode } from '@funny/shared';
 import type { SecretValue } from '@funny/shared/project-secrets';
@@ -219,6 +221,21 @@ function projectRunFlags(project: LaunchProject | null | undefined) {
 }
 
 /** Everything the orchestrator gets for this start, from what the start loaded. */
+/**
+ * A digest of the secrets a start delivers (names, values, descriptions), or
+ * undefined for none. The orchestrator reuses a live agent process only while
+ * it matches: that process keeps the environment and the `[PROJECT SECRETS]`
+ * block it was spawned with, so a secret saved since must respawn it. A digest,
+ * so no value is kept in the orchestrator's snapshot.
+ */
+export function secretsKeyOf(secrets: readonly SecretValue[]): string | undefined {
+  if (secrets.length === 0) return undefined;
+  const entries = [...secrets]
+    .map(({ name, value, description }) => [name, value, description ?? ''])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+}
+
 export function planLaunch(inputs: LaunchInputs): LaunchPlan {
   const { request, thread, cwd, tooling, profile } = inputs;
   const { layers, env } = planEnv(inputs);
@@ -240,6 +257,7 @@ export function planLaunch(inputs: LaunchInputs): LaunchPlan {
       systemPrefix: session.systemPrefix,
       mcpServers: tooling.mcpServers,
       env,
+      secretsKey: secretsKeyOf(inputs.secrets),
       effort: request.effort,
       ...projectRunFlags(inputs.project),
       ...inputs.readOnly?.options,

@@ -58,8 +58,9 @@ function holdToReadingWhenAsked<O extends { provider: AgentProvider }>(
 function resumePermissionOf(
   provider: AgentProvider,
   opts: { permissionMode?: string; readOnly?: boolean },
+  keepMode = false,
 ): string | undefined {
-  if (opts.readOnly) return opts.permissionMode;
+  if (opts.readOnly || keepMode) return opts.permissionMode;
   return resolveResumePermissionMode(provider, opts.permissionMode);
 }
 
@@ -110,6 +111,12 @@ export interface StartAgentOptions {
   systemPrefix?: string;
   /** Additional environment variables to pass to the agent subprocess (e.g., API keys). */
   env?: Record<string, string>;
+  /**
+   * A digest of the project secrets this start delivers (names, values,
+   * descriptions). A live process keeps the environment and system prompt it
+   * was spawned with, so a different digest respawns it instead of reusing it.
+   */
+  secretsKey?: string;
   /** Effort level for Claude SDK — controls thinking depth ('low' | 'medium' | 'high' | 'xhigh' | 'max') */
   effort?: string;
   /** Enable Claude fast mode (higher output speed at premium pricing). Claude SDK only. */
@@ -202,6 +209,8 @@ export interface ProcessOptionsSnapshot {
   redirectChecks: boolean;
   /** Stable JSON of mcpServers — '' when none. */
   mcpServersKey: string;
+  /** `StartAgentOptions.secretsKey` — '' when the start delivers no secret. */
+  secretsKey: string;
 }
 
 export interface ActiveAgentSnapshot {
@@ -252,6 +261,7 @@ function snapshotProcessOptions(opts: {
   fastMode?: boolean;
   redirectChecks?: boolean;
   mcpServers?: StartAgentOptions['mcpServers'];
+  secretsKey?: string;
 }): ProcessOptionsSnapshot {
   return {
     provider: opts.provider ?? '',
@@ -262,6 +272,7 @@ function snapshotProcessOptions(opts: {
     fastMode: opts.fastMode ?? false,
     redirectChecks: opts.redirectChecks ?? false,
     mcpServersKey: mcpServersKeyOf(opts.mcpServers),
+    secretsKey: opts.secretsKey ?? '',
   };
 }
 
@@ -369,6 +380,18 @@ export class AgentOrchestrator extends EventEmitter {
     );
   }
 
+  /**
+   * Whether the live process would be replaced only because the delivered
+   * secrets changed. It then keeps its permission mode on resume: the user
+   * approved no plan, so `plan` must not become `acceptEdits`.
+   */
+  private isReplacedForSecretsOnly(threadId: string, next: ProcessOptionsSnapshot): boolean {
+    const existing = this.activeAgents.get(threadId);
+    if (!existing || existing.exited || this.manuallyStopped.has(existing)) return false;
+    const prev = this.lastOptions.get(threadId);
+    return this.isCompatibleOptions(prev, { ...next, secretsKey: prev?.secretsKey ?? '' });
+  }
+
   // ── Public API ────────────────────────────────────────────────
 
   async startAgent(options: StartAgentOptions): Promise<void> {
@@ -422,6 +445,7 @@ export class AgentOrchestrator extends EventEmitter {
       fastMode,
       redirectChecks,
       mcpServers,
+      secretsKey: options.secretsKey,
     });
 
     // Reuse gate: if a live process supports sendPrompt and the request is
@@ -439,6 +463,7 @@ export class AgentOrchestrator extends EventEmitter {
       !existing.exited &&
       !this.manuallyStopped.has(existing) &&
       this.isCompatibleOptions(this.lastOptions.get(threadId), nextSnapshot);
+    const replacedForSecretsOnly = this.isReplacedForSecretsOnly(threadId, nextSnapshot);
 
     // Steer path: cancel the in-flight turn, then queue the new prompt on
     // the same session. Requires steerPrompt — if the adapter doesn't
@@ -565,7 +590,7 @@ export class AgentOrchestrator extends EventEmitter {
       // execute after the user approved the plan.  Without this, the resumed
       // session stays in plan mode and immediately calls ExitPlanMode again.
       // A read-only agent stays read-only on resume: there is no plan to approve.
-      const resumePermission = resumePermissionOf(provider, processOpts);
+      const resumePermission = resumePermissionOf(provider, processOpts, replacedForSecretsOnly);
       if (resumePermission !== processOpts.permissionMode) {
         dlog.info('Downgrading permissionMode for resume', {
           threadId,

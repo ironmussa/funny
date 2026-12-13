@@ -81,9 +81,14 @@ mock.module('@atlaskit/pragmatic-drag-and-drop/element/adapter', () => ({
 }));
 
 function getVisibleThreadRows() {
-  return screen.getAllByTestId(/^thread-item-/).filter((el) => {
+  const all = screen.getAllByTestId(/^thread-item-/);
+  const ids = new Set(all.map((el) => el.getAttribute('data-testid') ?? ''));
+  return all.filter((el) => {
     const testId = el.getAttribute('data-testid') ?? '';
-    return !testId.includes('attachments') && !testId.includes('-more-');
+    // The row's hover Done button is `thread-item-done-<id>`: skip it when its row is listed.
+    const isDoneButton =
+      testId.startsWith('thread-item-done-') && ids.has(testId.replace('done-', ''));
+    return !testId.includes('attachments') && !testId.includes('-more-') && !isDoneButton;
   });
 }
 

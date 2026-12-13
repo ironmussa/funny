@@ -281,7 +281,7 @@ export class CodexProcess extends BaseAgentProcess {
     return undefined;
   }
 
-  /** `thread/start` / `thread/resume` params: directory, model, sandbox, effort. */
+  /** `thread/start` / `thread/resume` params: directory, model, sandbox, effort, instructions. */
   private async threadParams(permissionMode: string | undefined): Promise<CodexRpcParams> {
     const sandbox = codexThreadSandbox(this.options, permissionMode);
     const roots =
@@ -296,6 +296,9 @@ export class CodexProcess extends BaseAgentProcess {
       // it; a sandbox here would make Codex ignore the profile.
       sandbox: sandbox?.sandboxMode,
       approvalPolicy: sandbox?.approvalPolicy,
+      // funny's system prefix ([PROJECT SECRETS], [PREVIEWABLE ASSETS], project
+      // instructions), as Claude gets it appended to its system prompt.
+      developerInstructions: this.options.systemPrefix || undefined,
       config: definedJsonFields({
         model_reasoning_effort: normalizeEffort(this.options.effort),
         sandbox_workspace_write:

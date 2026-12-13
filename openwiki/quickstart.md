@@ -2,7 +2,7 @@
 
 funny (`@ironmussa/funny`) is a local-first and team workspace for running multiple coding agents (Claude, Codex, Gemini, Pi, Cursor, opencode, Deep Agent, and other ACP-compatible providers) in parallel. Each agent thread runs in its own isolated git worktree, streams its session into a web UI in real time, and exposes review/terminal/browser/git controls so many tasks can move at once. See [README.md](../README.md) for the full feature list and [INSTALL.md](../INSTALL.md) for setup scenarios.
 
-It ships as a Bun workspaces monorepo with **19 packages** under `packages/*`, a CLI entrypoint (`bin/funny.js`), and an optional Tauri desktop shell (`src-tauri/`).
+It ships as a Bun workspaces monorepo with **19 packages** under `packages/*`, a CLI entrypoint (`bin/funny.js`), and an optional Electron desktop app (`packages/desktop`).
 
 > **Note on the repo's own `CLAUDE.md`:** the top-level [`CLAUDE.md`](../CLAUDE.md) describes an older, 5-package architecture (`shared`, `core`, `runtime`, `server`, `client`) and predates 13 of the packages that exist today (`agent`, `chrome-extension`, `design-client`, `evflow`, `harness`, `memory`, `native-git`, `pipelines`, `plugin-sdk`, `reviewbot`, `scheduler`, `sdk`, `workflows`). Its description of the core client/server/runtime split and the `neverthrow` / runner-isolation / scratch-thread rules is still accurate and is the basis for several pages below — but treat its package inventory as stale. This wiki calls out every other place source code has moved on from what `CLAUDE.md` says.
 

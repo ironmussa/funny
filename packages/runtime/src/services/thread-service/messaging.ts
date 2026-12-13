@@ -36,6 +36,7 @@ import {
   startAgent,
   stopAgent,
   isAgentRunning,
+  isTurnOpen,
   getSupportedSlashCommands,
 } from '../agent-runner-control.js';
 import { cleanupExternalThread } from '../ingest-mapper.js';
@@ -226,43 +227,80 @@ async function sendMessageImpl(rawParams: SendMessageParams): Promise<SendMessag
   hasDraftMessage = true;
   effectivePermission = await prepareTurn(params, thread, effectivePermission, steer);
 
-  // Default interrupt behavior — start agent (throws on failure)
+  // Default interrupt behavior — start agent
+  await launchFollowUp(params, thread, {
+    content: augmentedContent,
+    cwd,
+    model: effectiveModel,
+    permissionMode: effectivePermission,
+    provider: effectiveProvider,
+    hasDraftMessage,
+    steer,
+  });
+
+  return { ok: true };
+}
+
+/**
+ * Start the agent on a follow-up. A thread message waits for its launch: a
+ * refusal goes back to the server, which holds the message again for the owner
+ * to retry (its saved row is reused then). A user's own message keeps starting
+ * in the background.
+ */
+async function launchFollowUp(
+  params: SendMessageParams,
+  thread: SendThread,
+  launch: {
+    content: string;
+    cwd: string;
+    model: AgentModel;
+    permissionMode: PermissionMode;
+    provider: AgentProvider;
+    hasDraftMessage: boolean;
+    steer: boolean;
+  },
+): Promise<void> {
   log.info('sendMessage: calling startAgent', {
     namespace: 'thread-service',
     threadId: params.threadId,
     userId: thread.userId ?? 'unknown',
     projectId: thread.projectId,
     threadStatusBefore: thread.status,
-    hasDraftMessage: String(hasDraftMessage),
+    hasDraftMessage: String(launch.hasDraftMessage),
   });
   const allowedToolsForRun = await augmentAllowedToolsWithRules(
     params.userId,
-    thread.worktreePath ?? cwd,
+    thread.worktreePath ?? launch.cwd,
     params.allowedTools,
   );
-  startAgent(
+  const started = startAgent(
     params.threadId,
-    augmentedContent,
-    cwd,
-    effectiveModel,
-    effectivePermission,
+    launch.content,
+    launch.cwd,
+    launch.model,
+    launch.permissionMode,
     agentImages(params),
     params.disallowedTools,
     allowedToolsForRun,
-    effectiveProvider,
+    launch.provider,
     undefined,
-    hasDraftMessage, // skipMessageInsert — draft already exists
+    launch.hasDraftMessage, // skipMessageInsert — draft already exists
     params.effort,
-    steer,
+    launch.steer,
   ).mapErr((error) => {
     log.error('Failed to start agent in background', {
       namespace: 'thread-service',
       threadId: params.threadId,
       error: error.message,
     });
+    return error;
   });
 
-  return { ok: true };
+  if (!params.threadMessage) return;
+  const outcome = await started;
+  if (outcome.isErr()) {
+    throw new ThreadServiceError(`The agent could not start: ${outcome.error.message}`, 503);
+  }
 }
 
 // ── A message from another thread (thread-to-thread-messages) ─────────────
@@ -492,6 +530,24 @@ async function isSavedLatestUserMessage(params: SendMessageParams): Promise<bool
   return latest?.id === params.savedMessageId && latest.role === 'user';
 }
 
+/**
+ * Whether the thread's latest message is this thread message, saved by a
+ * delivery whose agent did not start (nothing was written after it).
+ */
+async function isLatestThreadMessage(
+  threadId: string,
+  threadMessage: ThreadMessageDelivery,
+  content: string,
+): Promise<boolean> {
+  const { messages } = await tm.getThreadMessages({ threadId, limit: 1 });
+  const latest = messages[0];
+  return (
+    latest?.role === 'user' &&
+    latest.author === threadAuthor(threadMessage.fromThreadId) &&
+    latest.content === content
+  );
+}
+
 async function startIdleThreadIfNeeded(
   params: SendMessageParams,
   thread: SendThread,
@@ -588,9 +644,11 @@ function decideFollowUpDelivery(
   const avoidInterrupt = turnInFlight && isHeavyThinking(effectiveProvider, params.effort);
   if (avoidInterrupt) logQueuedToAvoidInterrupt(params, followUpMode);
 
-  // A message from another thread waits while the agent is running at all,
-  // waiting on a question included: it neither cuts a turn nor answers one.
-  if (params.threadMessage && isAgentRunning(params.threadId)) {
+  // A message from another thread waits while a turn is open or the agent
+  // waits on a question: it neither cuts a turn nor answers one. Not while a
+  // Codex or Claude process only idles warm after its result: nothing would
+  // drain the queue then, since that turn already ended.
+  if (params.threadMessage && (isTurnOpen(params.threadId) || thread.status === 'waiting')) {
     return { willQueue: true, steer: false };
   }
 
@@ -709,6 +767,8 @@ async function persistFollowUpMessage(
   const images = params.images?.length ? JSON.stringify(params.images) : null;
   // A thread message is its own message, never a draft's text, and written by its thread.
   if (params.threadMessage) {
+    // A retry after a failed launch finds its row already saved: reuse it.
+    if (await isLatestThreadMessage(params.threadId, params.threadMessage, msg.content)) return;
     await tm.insertMessage({
       threadId: params.threadId,
       role: 'user',

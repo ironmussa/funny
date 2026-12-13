@@ -38,7 +38,7 @@ export interface TerminalTab {
   alive: boolean;
   /** Which project this terminal belongs to */
   projectId: string;
-  /** If set, this tab is a server-managed command (not a Tauri PTY) */
+  /** If set, this tab is a server-managed command (not an interactive PTY) */
   commandId?: string;
   /** If set, this tab renders a background job's captured logfile */
   jobId?: string;

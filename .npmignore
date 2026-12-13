@@ -31,10 +31,6 @@ CLAUDE.md
 TODO.md
 plan.md
 
-# Tauri (not needed for npm package)
-src-tauri
-tauri.conf.json
-
 # Misc
 .DS_Store
 *.db

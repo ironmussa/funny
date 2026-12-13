@@ -44,7 +44,7 @@ const WebTerminalTabContent = lazy(() =>
   })),
 );
 
-/** Render the appropriate body for a single terminal tab (Web PTY, Tauri PTY,
+/** Render the appropriate body for a single terminal tab (Web PTY,
  *  command output, or an empty fallback). Always rendered as the dockview
  *  panel content — never unmounted on tab switch because we use
  *  `renderer: 'always'` on the dockview side.

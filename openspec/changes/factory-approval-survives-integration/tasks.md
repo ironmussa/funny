@@ -39,6 +39,6 @@ Moved to the change `factory-merge-fewer-bounces` (its D6 and tasks 4.2, 4.3), b
 
 ## 7. Integration
 
-- [ ] 7.1 Run `bun run lint`, `bun run typecheck` and the factory test suites of server, runtime and client; verify all pass
+- [x] 7.1 Run `bun run lint`, `bun run typecheck` and the factory test suites of server, runtime and client; verify all pass (2026-12-13: lint, typecheck, 1757 server/runtime/shared and 435 client factory tests green; client with `--isolate`)
 - [ ] 7.2 On the test-funny repository, with adjustments off: approve a high-risk run, move the base with a conflicting commit that weave settles, and verify the run merges without a second approval and the pull request has the automated comment
 - [ ] 7.3 On the same repository, with adjustments at 50: after the approval push a 5-line commit in an approved file and verify it merges with the comment; push a commit in a new file and verify the run asks again with the reason in the hold message

@@ -208,6 +208,7 @@ registerAgentRunnerControl({
   stopAllAgents: defaultRunner.stopAllAgents.bind(defaultRunner),
   isAgentRunning: defaultRunner.isAgentRunning.bind(defaultRunner),
   cleanupThreadState: defaultRunner.cleanupThreadState.bind(defaultRunner),
+  isTurnOpen: defaultRunner.isTurnOpen.bind(defaultRunner),
   extractActiveAgentSnapshot: defaultRunner.extractActiveAgentSnapshot.bind(defaultRunner),
   extractActiveAgents: defaultRunner.extractActiveAgents.bind(defaultRunner),
   getSupportedSlashCommands: defaultRunner.getSupportedSlashCommands.bind(defaultRunner),

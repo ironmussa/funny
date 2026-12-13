@@ -25,6 +25,12 @@ export interface MigrationContext {
   queryOne: <T>(
     query: ReturnType<typeof sql> | ReturnType<typeof sql.raw>,
   ) => Promise<T | undefined>;
+  /**
+   * Query every row. Inside a migration it reads in the migration's own
+   * transaction: reading through the app's `db` there uses another PostgreSQL
+   * connection, which waits forever on the locks the migration holds.
+   */
+  queryAll: <T>(query: ReturnType<typeof sql> | ReturnType<typeof sql.raw>) => Promise<T[]>;
   /** Safely add a column (idempotent) */
   addColumn: (table: string, column: string, type: string, dflt?: string) => Promise<void>;
   /** Drop a column if it exists (idempotent). Destroys its data. */
@@ -82,6 +88,10 @@ function createSqliteMigrationContext(db: any): MigrationContext {
     return Promise.resolve<T | undefined>(db.all(query)[0]);
   }
 
+  function queryAll<T>(query: ReturnType<typeof sql> | ReturnType<typeof sql.raw>): Promise<T[]> {
+    return Promise.resolve<T[]>(db.all(query));
+  }
+
   async function addColumn(table: string, column: string, type: string, dflt?: string) {
     try {
       const defaultClause = dflt !== undefined ? ` DEFAULT ${dflt}` : '';
@@ -118,7 +128,7 @@ function createSqliteMigrationContext(db: any): MigrationContext {
     await exec(sql.raw(`ALTER TABLE ${table} DROP COLUMN ${column}`));
   }
 
-  return { exec, queryOne, addColumn, dropColumn, dialect: 'sqlite' };
+  return { exec, queryOne, queryAll, addColumn, dropColumn, dialect: 'sqlite' };
 }
 
 function createPgMigrationContext(db: any): MigrationContext {
@@ -151,6 +161,14 @@ function createPgMigrationContext(db: any): MigrationContext {
     return first;
   }
 
+  async function queryAll<T>(
+    query: ReturnType<typeof sql> | ReturnType<typeof sql.raw>,
+  ): Promise<T[]> {
+    const result = await (currentTx() ?? db).execute(query);
+    const rows: T[] = result?.rows ?? result ?? [];
+    return rows;
+  }
+
   async function addColumn(table: string, column: string, type: string, dflt?: string) {
     // PostgreSQL supports IF NOT EXISTS natively
     const defaultClause = dflt !== undefined ? ` DEFAULT ${dflt}` : '';
@@ -163,7 +181,7 @@ function createPgMigrationContext(db: any): MigrationContext {
     await exec(sql.raw(`ALTER TABLE ${table} DROP COLUMN IF EXISTS ${column}`));
   }
 
-  return { exec, queryOne, addColumn, dropColumn, dialect: 'pg' };
+  return { exec, queryOne, queryAll, addColumn, dropColumn, dialect: 'pg' };
 }
 
 // ── Migration runner ─────────────────────────────────────────────

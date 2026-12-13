@@ -1,6 +1,9 @@
 import type { DockviewGroupPanel, IDockviewHeaderActionsProps } from 'dockview-react';
 import { type ReactNode, createContext, useContext, useLayoutEffect } from 'react';
 
+import { isRightWorkbenchPanelId } from '@/components/workbench/workbench-controller';
+import { WorkbenchHeaderActions } from '@/components/workbench/WorkbenchHeaderActions';
+
 import { DockPopoutButton } from './DockPopoutButton';
 
 type HeaderActionsRef = { current: ReactNode };
@@ -70,10 +73,30 @@ export function LeftHeaderActions({ group }: IDockviewHeaderActionsProps) {
 export function RightHeaderActions(props: IDockviewHeaderActionsProps) {
   const { group } = props;
   const actions = useBottomHeaderActions();
-  if (!isBottomGroup(group)) return <DockPopoutButton {...props} />;
+  if (!isBottomGroup(group)) {
+    // A group of the right workbench also offers a New tab and hiding the workbench.
+    return group.panels.some((p) => isRightWorkbenchPanelId(p.id)) ? (
+      <div className="flex h-full items-center gap-0.5 pr-1.5">
+        <WorkbenchHeaderActions />
+        <DockPopoutButton {...props} />
+      </div>
+    ) : (
+      <div className="flex h-full items-center pr-1.5">
+        <DockPopoutButton {...props} />
+      </div>
+    );
+  }
   return <>{actions.right.current ?? null}</>;
 }
 
+/**
+ * The terminals' own group: it holds a terminal and no workbench tab. A
+ * terminal opened as a workbench tab shares the workbench's group, which keeps
+ * the workbench's actions (openspec `unified-tool-workbench`).
+ */
 function isBottomGroup(group: DockviewGroupPanel): boolean {
-  return group.panels.some((p) => p.id.startsWith('bottom:'));
+  return (
+    group.panels.some((p) => p.id.startsWith('bottom:')) &&
+    !group.panels.some((p) => isRightWorkbenchPanelId(p.id))
+  );
 }

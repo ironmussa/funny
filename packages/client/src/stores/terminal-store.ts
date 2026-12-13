@@ -64,6 +64,12 @@ export interface TerminalTab {
   /** Sandbox thread id when this tab opens in a sandbox thread: the server
    * routes the terminal to that thread's sandbox runner, not the local one. */
   sandboxThreadId?: string;
+  /**
+   * Opened from the workbench's launcher: its panel starts in the right
+   * workbench instead of the bottom area (openspec `unified-tool-workbench`).
+   * Only the first placement; the user can drag it anywhere afterwards.
+   */
+  placement?: 'right';
 }
 
 // Buffer for pty:data that arrives before a callback is registered.

@@ -94,6 +94,14 @@ describe('satteri markdown sanitization', () => {
     expect(html).toContain('href="packages/client/src/lib/editor-utils.ts"');
     expect(html).toContain('href="https://example.com/path"');
   });
+
+  test('keeps file:// links so the message view can open them in the preview', () => {
+    const html = sanitizeSatteriHtml(
+      '<a href="file:///home/u/repo/src/CommandPalette.tsx">CommandPalette.tsx</a>',
+    );
+
+    expect(html).toContain('href="file:///home/u/repo/src/CommandPalette.tsx"');
+  });
 });
 
 describe('ByteLruCache', () => {

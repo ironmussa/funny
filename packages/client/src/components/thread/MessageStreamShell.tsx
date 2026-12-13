@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { ArrowDown } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 
+import { REVEAL_SCROLLER_ATTR } from '@/components/live-columns/use-grid-offscreen-columns';
 import { LoadingState } from '@/components/ui/loading-state';
 import { cn } from '@/lib/utils';
 
@@ -121,6 +122,7 @@ export function MessageStreamShell({
         overflowAnchor === 'none' ? '[overflow-anchor:none]' : '[overflow-anchor:auto]',
       )}
       ref={scrollViewportRef}
+      {...{ [REVEAL_SCROLLER_ATTR]: '' }}
     >
       <div
         ref={contentStackRef}

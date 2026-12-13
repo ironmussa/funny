@@ -8,7 +8,7 @@ Multi-provider support lives in `packages/core/src/agents/`, selected per thread
 
 - `sdk-claude.ts` — Claude via `@anthropic-ai/claude-agent-sdk`.
 - `codex-process.ts` — Codex over `codex app-server` (`codex-app-server.ts`, items mapped in `codex-items.ts`), the CLI's two-way JSON-RPC surface: Codex can ask the user a question (shown as the `AskUserQuestion` card) and ask for approvals (structured permission cards answered on the live connection). `@openai/codex-sdk` stays installed only to locate the vendored binary (`codex-binary.ts`).
-- `gemini-acp.ts`, `cursor-acp.ts`, `opencode-acp.ts`, `generic-acp.ts` — Agent Client Protocol (ACP) stdio adapters for Gemini, Cursor, opencode, and other installed ACP-compatible CLIs. `generic-acp.ts` resolves spawn commands from the pluggable provider-manifest system in `packages/shared/src/provider-manifest*.ts`.
+- `gemini-acp.ts`, `cursor-acp.ts`, `opencode-acp.ts`, `generic-acp.ts` — Agent Client Protocol (ACP) stdio adapters for Gemini, Cursor, opencode, and other installed ACP-compatible CLIs. `generic-acp.ts` resolves spawn commands from the pluggable provider-manifest system in `packages/shared/src/provider-manifest*.ts`. When an ACP agent asks for a permission (`session/request_permission`) that no saved rule answers, it shows a structured permission card and the decision goes back on the live connection (`acp-permissions.ts`), so the turn continues without restarting the agent; a stop, a steer or a follow-up answers the request `cancelled`.
 - `deepagent-process.ts`, `llm/llm-api-process.ts` — Deep Agent and generic LLM-API providers.
 
 **MCP (Model Context Protocol) support** for funny's own agents is implemented server-side: `packages/runtime/src/services/mcp-service.ts`, `mcp-oauth.ts`, `services/agent-startup/load-mcp-servers.ts`, exposed via `packages/runtime/src/routes/mcp.ts`, with client-side configuration UI at `packages/client/src/components/McpServerSettings.tsx`. This is unrelated to `packages/memory`'s own separate MCP server (see below) — same protocol, two independent implementations.
@@ -17,7 +17,7 @@ Multi-provider support lives in `packages/core/src/agents/`, selected per thread
 
 Codex uses only the official SDK transport. The retired `FUNNY_CODEX_TRANSPORT` setting has no effect. The SDK integration can report a blocked operation but cannot receive an interactive response, so Funny shows a recovery state with guidance to start a new run with a suitable permission mode.
 
-Legacy `codex-acp` permission payload types remain readable for persisted history and older remote runners; this version cannot launch the Codex ACP adapter.
+Structured permission cards (Codex and the gated ACP providers) keep the `codex-acp` wire tag, readable for persisted history and older remote runners; this version cannot launch the Codex ACP adapter.
 
 ## 2. Visualizer plugins and the browser annotator
 

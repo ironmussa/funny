@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Search,
 } from 'lucide-react';
-import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react';
+import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -52,8 +52,6 @@ interface ChangesFilesPanelProps {
   collapsedFolders: Set<string>;
   handleCollapseAllFolders: () => void;
   handleExpandAllFolders: () => void;
-  /** Shown after the selected count (the thread's branch and PR). */
-  headerExtra?: ReactNode;
 
   // List state
   loading: boolean;
@@ -165,7 +163,6 @@ function SelectAllHeader({
   collapsedFolders,
   handleCollapseAllFolders,
   handleExpandAllFolders,
-  headerExtra,
 }: ChangesFilesPanelProps) {
   const { t } = useTranslation();
   return (
@@ -179,7 +176,6 @@ function SelectAllHeader({
       <span className="text-muted-foreground shrink-0 text-xs">
         {checkedCount}/{totalCount} {t('review.selected', 'selected')}
       </span>
-      {headerExtra}
       {hasFolders && (
         <div className="ml-auto flex items-center gap-0.5">
           <Tooltip>

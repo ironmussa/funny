@@ -103,19 +103,17 @@ test.describe('13. Project Header Actions', () => {
     }
   });
 
-  test('13.13 Toggle review pane from the tool rail', async ({ authedPage: page }) => {
-    const toggleReview = page.getByTestId('tool-rail-review');
-    await expect(toggleReview).toBeVisible();
+  test('13.13 Show and hide the workbench from the header', async ({ authedPage: page }) => {
+    const toggle = page.getByTestId('workbench-toggle');
+    await expect(toggle).toBeVisible();
 
-    // Open
-    await toggleReview.click();
-    await page.waitForTimeout(500);
-    await expect(page.getByTestId('review-close')).toBeVisible();
-
-    // Close
-    await toggleReview.click();
-    await page.waitForTimeout(500);
-    await expect(page.getByTestId('review-close')).not.toBeVisible();
+    // Open Changes, then hide and show the workbench: the tab survives.
+    await page.keyboard.press('Alt+g');
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
+    await toggle.click();
+    await expect(page.getByTestId('workbench-tool-changes')).not.toBeVisible();
+    await toggle.click();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
   });
 
   test('13.10 Preview button', async ({ authedPage: page }) => {

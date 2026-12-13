@@ -44,6 +44,28 @@ const WebTerminalTabContent = lazy(() =>
   })),
 );
 
+/** Render the appropriate body for a single terminal tab (Web PTY, Tauri PTY,
+ *  command output, or an empty fallback). Always rendered as the dockview
+ *  panel content — never unmounted on tab switch because we use
+ *  `renderer: 'always'` on the dockview side.
+ *
+ *  We force `active=true` to the inner terminal components because, inside
+ *  dockview, each panel has its own host div and dockview itself hides the
+ *  inactive tabs in a group via CSS. The legacy `active ? z-10 : invisible`
+ *  styling used by these components was designed for the old `TerminalPanel`
+ *  where all tabs overlap in a single container — when applied inside dockview
+ *  it hides a split terminal that is actually visible in its own group. The
+ *  `active` prop here is still used to scope the Ctrl+F search overlay to the
+ *  store's single active tab so a key press doesn't open N overlays. */
+/** A terminal placed in the right workbench is independent of the bottom area's visibility. */
+function isTerminalTabVisible(
+  tab: TerminalTab,
+  panelVisibleByProject: Record<string, boolean>,
+): boolean {
+  if (tab.placement === 'right') return true;
+  return tab.projectId ? (panelVisibleByProject[tab.projectId] ?? true) : true;
+}
+
 /** Render the appropriate body for a single terminal tab (Web PTY,
  *  command output, or an empty fallback). Always rendered as the dockview
  *  panel content — never unmounted on tab switch because we use
@@ -67,7 +89,7 @@ function TerminalTabBody({
   repaintKey: string;
 }) {
   const panelVisibleByProject = useTerminalStore((s) => s.panelVisibleByProject);
-  const panelVisible = tab.projectId ? (panelVisibleByProject[tab.projectId] ?? true) : true;
+  const panelVisible = isTerminalTabVisible(tab, panelVisibleByProject);
 
   const [searchVisible, setSearchVisible] = useState(false);
 
@@ -261,8 +283,9 @@ export function useTerminalDockview(): TerminalDockviewBottomPane {
     [tabs, selectedProjectId],
   );
 
+  const hasBottomAreaTabs = visibleTabs.some((tab) => tab.placement !== 'right');
   const bottomPaneOpen = selectedProjectId
-    ? (panelVisibleByProject[selectedProjectId] ?? false) && visibleTabs.length > 0
+    ? (panelVisibleByProject[selectedProjectId] ?? false) && hasBottomAreaTabs
     : false;
 
   const repaintKey = `${selectedProjectId ?? 'none'}:${activeThreadId ?? 'none'}:${
@@ -274,6 +297,7 @@ export function useTerminalDockview(): TerminalDockviewBottomPane {
       visibleTabs.map((tab) => ({
         id: tab.id,
         title: tab.label,
+        placement: tab.placement,
         content: (
           <TerminalTabBody tab={tab} active={tab.id === activeTabId} repaintKey={repaintKey} />
         ),

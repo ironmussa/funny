@@ -9,12 +9,13 @@ import { ThreadWatcherIndicator } from '@/components/thread/ThreadWatcherIndicat
 import { ThreadPowerline } from '@/components/ThreadPowerline';
 import { HighlightText } from '@/components/ui/highlight-text';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { openTool } from '@/components/workbench/workbench-controller';
 import { useAgentTemplate } from '@/data/templates/hooks';
 import { canShowPowerline, isFactoryThread, isScratch } from '@/lib/thread-variant';
 import { cn } from '@/lib/utils';
 import { useThreadHasLiveBrowser } from '@/stores/browser-live-threads-store';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useDesktopPanelStore, useThreadUsesDesktop } from '@/stores/desktop-panel-store';
+import { useThreadUsesDesktop } from '@/stores/desktop-panel-store';
 
 // ── Row 1: title + badges ────────────────────────────────────────────
 
@@ -258,7 +259,7 @@ function DesktopInUseIcon({ threadId }: { threadId: string }) {
           data-testid={`thread-desktop-open-${threadId}`}
           onClick={(e) => {
             if (e.ctrlKey || e.metaKey) return;
-            useDesktopPanelStore.getState().setOpen(true);
+            openTool('desktop');
           }}
           className="text-muted-foreground hover:text-foreground flex shrink-0 cursor-pointer items-center leading-none"
         >

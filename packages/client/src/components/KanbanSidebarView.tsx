@@ -1,6 +1,5 @@
 import type { Project } from '@funny/shared';
 import { type RefObject, useEffect, useMemo, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
 import { AddThreadButton } from '@/components/kanban/AddThreadButton';
@@ -9,6 +8,7 @@ import { KanbanView, type KanbanViewHandle } from '@/components/KanbanView';
 import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
 import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButton';
 import { buttonVariants } from '@/components/ui/button';
+import { ThreadSearchButton, ViewHeaderBar } from '@/components/view-header/ViewToolbars';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
 import { useProjectScope } from '@/hooks/use-project-scope';
@@ -21,7 +21,6 @@ import { useThreadStore } from '@/stores/thread-store';
  * sidebar. `?highlight=<threadId>` marks one card.
  */
 export function KanbanSidebarView() {
-  const { t } = useTranslation();
   const projects = useProjects();
   const { projectIds, projectId, newThreadProjects, setProjectId } = useBoardProjects(projects);
   const threads = useLoadedThreadsIn(projectIds);
@@ -39,16 +38,21 @@ export function KanbanSidebarView() {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="kanban-sidebar-view">
-      <div
-        className="border-border flex h-12 shrink-0 items-center gap-0.5 border-b px-4"
-        data-testid="kanban-header"
-      >
-        <h2 className="mr-auto text-sm font-medium">{t('sidebar.kanbanView', 'Kanban')}</h2>
-        <HeaderNewThread projects={newThreadProjects} boardRef={boardRef} />
-        <NewProjectButton testId="kanban-header-new-project" />
-        <div className="bg-border mx-1 h-4 w-px" />
-        <ProjectScopeButton testId="kanban-header-project-filter" />
-      </div>
+      <ViewHeaderBar
+        testId="kanban-header"
+        create={
+          <>
+            <NewProjectButton testId="kanban-header-new-project" />
+            <HeaderNewThread projects={newThreadProjects} boardRef={boardRef} />
+          </>
+        }
+        view={
+          <>
+            <ThreadSearchButton testId="kanban-header-search" />
+            <ProjectScopeButton testId="kanban-header-project-filter" />
+          </>
+        }
+      />
       {toolbar}
       <div className="min-h-0 flex-1">
         <KanbanView

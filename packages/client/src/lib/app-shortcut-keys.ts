@@ -6,7 +6,7 @@
  * input, so a shortcut pressed inside a terminal never reaches the window
  * listener unless the terminal lets it through (`isAppShortcutKey`).
  */
-import { TOOL_PANELS } from '@/lib/tool-panels/registry';
+import { TOOLS } from '@/lib/tool-panels/registry';
 
 /** Required modifier state. Omitted modifiers are not checked. */
 interface ModifierSpec {
@@ -32,10 +32,9 @@ function keyCombo(spec: ModifierSpec, ...keys: string[]): (e: KeyboardEvent) => 
 const ALT_ONLY: ModifierSpec = { alt: true, ctrl: false, meta: false, shift: false };
 const CTRL: ModifierSpec = { ctrl: true, shift: false, alt: false };
 
-/** Alt+key of every panel toggle: the tool panels with an `altKey`, Files and share. */
+/** Alt+key of every tool with an `altKey` in the tool catalog, and share. */
 const PANEL_TOGGLE_KEYS: readonly string[] = [
-  ...TOOL_PANELS.flatMap((panel) => (panel.altKey ? [panel.altKey] : [])),
-  'f',
+  ...TOOLS.flatMap((tool) => (tool.altKey ? [tool.altKey] : [])),
   'h',
 ];
 
@@ -53,6 +52,10 @@ export const isPanelToggleKey = (e: KeyboardEvent) =>
 export const isThreadSearchKey = keyCombo({ ctrl: true, shift: true, alt: false }, 'L', 'l');
 export const isTerminalToggleKey = (e: KeyboardEvent) =>
   e.ctrlKey && (e.key === '`' || e.code === 'Backquote');
+/** Ctrl+Alt+B (Cmd+Option+B on macOS) shows or hides the right workbench. The physical
+ *  key, since Option+B types a glyph on macOS. */
+export const isWorkbenchToggleKey = (e: KeyboardEvent) =>
+  e.altKey && (e.ctrlKey || e.metaKey) && !e.shiftKey && e.code === 'KeyB';
 
 /**
  * Whether a key pressed inside a terminal belongs to the app rather than the
@@ -71,6 +74,7 @@ export function isAppShortcutKey(e: KeyboardEvent): boolean {
     isNewScratchThreadKey(e) ||
     isPanelToggleKey(e) ||
     isThreadSearchKey(e) ||
-    isTerminalToggleKey(e)
+    isTerminalToggleKey(e) ||
+    isWorkbenchToggleKey(e)
   );
 }

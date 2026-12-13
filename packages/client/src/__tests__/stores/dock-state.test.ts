@@ -5,59 +5,47 @@ mock.module('@/lib/browser-session-client', () => ({
 }));
 mock.module('@/lib/browser-session-frames', () => ({ clearLatestFrame: vi.fn() }));
 
+import {
+  attachWorkbenchDock,
+  enableWorkbench,
+  resetWorkbenchControllerForTests,
+} from '@/components/workbench/workbench-controller';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
-import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { closeDock, isDockOpen, openDock, openDocks } from '@/stores/dock-state';
-import { useFilesPanelStore } from '@/stores/files-panel-store';
-import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useTerminalStore } from '@/stores/terminal-store';
 import { useUIStore } from '@/stores/ui-store';
+import { memoryWorkbenchDock } from '@/test-fixtures/workbench-dock';
 
 const p1 = { projectId: 'p1' };
 const p2 = { projectId: 'p2' };
 
-describe('dock state adapters', () => {
+describe('dock state (unified-tool-workbench)', () => {
   beforeEach(() => {
+    resetWorkbenchControllerForTests();
+    enableWorkbench([
+      'changes',
+      'prs',
+      'files',
+      'browser',
+      'desktop',
+      'lanes',
+      'comments',
+      'activity',
+    ]);
+    attachWorkbenchDock(memoryWorkbenchDock().dock);
     useUIStore.setState({ openPanels: {}, testRunnerOpen: false });
     useTerminalStore.setState({ tabs: [], panelVisibleByProject: {} });
     useBrowserPanelStore.setState({ open: false });
-    useDesktopPanelStore.setState({ open: false });
-    useFilesPanelStore.setState({ open: false });
-    useLanesPanelStore.setState({ open: false });
   });
 
-  test('right panels share one slot', () => {
-    openDock('review', p1);
-    expect(isDockOpen('review', p1)).toBe(true);
-    openDock('comments', p1);
-    expect(isDockOpen('review', p1)).toBe(false);
-    expect(isDockOpen('comments', p1)).toBe(true);
-    closeDock('review', p1); // not the open one: nothing happens
-    expect(isDockOpen('comments', p1)).toBe(true);
-    closeDock('comments', p1);
-    expect(useUIStore.getState().openPanels.right).toBeUndefined();
-  });
-
-  test('the files are their own dock, open beside the right panel', () => {
-    openDock('review', p1);
+  test('workbench tools open side by side, each closed on its own', () => {
+    openDock('changes', p1);
     openDock('files', p1);
-    expect(isDockOpen('review', p1)).toBe(true);
-    expect(isDockOpen('files', p1)).toBe(true);
-    expect(openDocks(p1)).toEqual(['review', 'files']);
+    openDock('lanes', p1);
+    expect(openDocks(p1)).toEqual(['changes', 'files', 'lanes']);
     closeDock('files', p1);
     expect(isDockOpen('files', p1)).toBe(false);
-    expect(isDockOpen('review', p1)).toBe(true);
-  });
-
-  test('the factory lanes are their own dock, open beside the review panel', () => {
-    openDock('review', p1);
-    openDock('lanes', p1);
-    expect(isDockOpen('review', p1)).toBe(true);
-    expect(isDockOpen('lanes', p1)).toBe(true);
-    expect(openDocks(p1)).toEqual(['review', 'lanes']);
-    closeDock('lanes', p1);
-    expect(isDockOpen('lanes', p1)).toBe(false);
-    expect(useUIStore.getState().openPanels.right).toBe('review');
+    expect(openDocks(p1)).toEqual(['changes', 'lanes']);
   });
 
   test('the terminal is per project and restoring never starts a shell', () => {
@@ -74,22 +62,14 @@ describe('dock state adapters', () => {
     expect(useTerminalStore.getState().tabs).toHaveLength(1);
   });
 
-  test('the browser and the tests', () => {
+  test('the tests keep their own state, beside the workbench tools', () => {
+    openDock('desktop', p1);
     openDock('browser', p1);
     openDock('tests', p1);
-    expect(openDocks(p1)).toEqual(['tests', 'browser']);
+    // Catalog order.
+    expect(openDocks(p1)).toEqual(['browser', 'desktop', 'tests']);
     closeDock('browser', p1);
     closeDock('tests', p1);
-    expect(openDocks(p1)).toEqual([]);
-  });
-
-  test('the desktop is its own dock: it opens beside a right panel, not in its slot', () => {
-    openDock('review', p1);
-    openDock('desktop', p1);
-    expect(isDockOpen('review', p1)).toBe(true);
-    expect(isDockOpen('desktop', p1)).toBe(true);
-    expect(openDocks(p1)).toEqual(['review', 'desktop']);
-    closeDock('desktop', p1);
-    expect(openDocks(p1)).toEqual(['review']);
+    expect(openDocks(p1)).toEqual(['desktop']);
   });
 });

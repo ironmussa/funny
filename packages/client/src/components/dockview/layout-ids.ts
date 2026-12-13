@@ -2,21 +2,6 @@ import type { DockviewApi } from 'dockview-react';
 
 export const PANEL_LEFT = 'left';
 export const PANEL_CENTER = 'center';
-export const PANEL_BROWSER = 'browser';
-/** The Desktop dock: one panel with its own tab, beside the center like the browser's. */
-export const PANEL_DESKTOP = 'desktop';
-/** The Files dock (the project's file tree): one panel with its own tab, like the Desktop's. */
-const PANEL_FILES = 'files';
-/** The Factory lanes dock: one panel with its own tab, like the Files'. */
-const PANEL_LANES = 'lanes';
-/**
- * The side docks: one panel each, with its own tab and close button, beside
- * the center like the browser's. DockviewLayout takes them as `sideDocks`.
- */
-export const SIDE_DOCK_IDS = [PANEL_DESKTOP, PANEL_FILES, PANEL_LANES] as const;
-export type SideDockId = (typeof SIDE_DOCK_IDS)[number];
-export const isSideDockId = (id: string): id is SideDockId =>
-  SIDE_DOCK_IDS.some((dockId) => dockId === id);
 export const PANEL_TOP = 'top';
 /** Id of the LEFT-edge group container. The left sidebar panel lives INSIDE
  *  this group; the group itself is created once via `addEdgeGroup('left', ...)`
@@ -32,7 +17,6 @@ export const LEFT_EDGE_ID = 'left-edge';
  *  full width — i.e. across center + right pane. Use it for a header that
  *  needs to extend past the center column to the right border. */
 export const TOP_EDGE_ID = 'top-edge';
-export const rightPanelId = (tabId: string) => `right:${tabId}`;
 export const bottomPanelId = (tabId: string) => `bottom:${tabId}`;
 export const isBottomPanelId = (id: string) => id.startsWith('bottom:');
 
@@ -45,24 +29,20 @@ export const STORAGE_KEY_KANBAN_LEFT_WIDTH = 'dockview.left_width.kanban';
 export const STORAGE_KEY_INBOX_LEFT_WIDTH = 'dockview.left_width.inbox';
 export const STORAGE_KEY_RIGHT_WIDTH = 'dockview.right_width';
 export const STORAGE_KEY_BOTTOM_HEIGHT = 'dockview.bottom_height';
-export const STORAGE_KEY_BROWSER_WIDTH = 'dockview.browser_width';
-/** Where a side dock's width is kept (`dockview.desktop_width`, `dockview.files_width`, …). */
-export const sideDockWidthKey = (id: SideDockId) => `dockview.${id}_width`;
-/** A side dock's width the first time it opens. */
-export const DEFAULT_SIDE_DOCK_WIDTH: Record<SideDockId, number> = {
-  desktop: 480,
-  files: 320,
-  lanes: 400,
-};
 /** Full serialized layout. The version suffix lets us invalidate stored
  *  layouts after structural code changes (rename, new panel ids, etc.).
  *  v9: the right panels moved here from the inner `CenterDockview`, which is
  *  gone (openspec `tool-panels`); a v8 layout has no right group and the
- *  thread header outside the grid. */
-export const STORAGE_KEY_LAYOUT = 'dockview.layout.v9';
+ *  thread header outside the grid. v10: the right tools are workbench tabs
+ *  (`tool:<id>`, openspec `unified-tool-workbench`); a v9 layout has `right:` tabs. */
+export const STORAGE_KEY_LAYOUT = 'dockview.layout.v10';
 
 /** Keys written by layouts before {@link STORAGE_KEY_LAYOUT}, removed on load. */
-export const RETIRED_LAYOUT_KEYS = ['dockview.layout.v8', 'center-dockview.layout.v1'];
+export const RETIRED_LAYOUT_KEYS = [
+  'dockview.layout.v9',
+  'dockview.layout.v8',
+  'center-dockview.layout.v1',
+];
 /** The inner dockview's right-pane width, carried over to {@link STORAGE_KEY_RIGHT_WIDTH}. */
 export const RETIRED_RIGHT_WIDTH_KEY = 'center-dockview.right_width';
 

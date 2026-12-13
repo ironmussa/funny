@@ -227,6 +227,24 @@ describe('runMigrations — transaction and lock (pg)', () => {
     expect(statements.find((s) => s.text === 'CREATE TABLE a (id TEXT)')?.depth).toBe(2);
   });
 
+  test('queryAll inside a migration reads in its transaction, not on another pool connection', async () => {
+    // Read on the pool, it waited on the lock the migration's own ALTER TABLE
+    // held: migration 173 hung the server's boot on PostgreSQL that way.
+    const { db, statements } = makeFakePg();
+    const migration: Migration = {
+      name: '001_backfill',
+      async up() {
+        const ctx = createMigrationContext(db, 'pg');
+        await ctx.exec(sql`ALTER TABLE t ADD COLUMN c TEXT`);
+        await ctx.queryAll(sql`SELECT id FROM t WHERE c IS NULL`);
+      },
+    };
+
+    await runMigrations(db, [migration], silentLogger, 'test', 'pg');
+
+    expect(statements.find((s) => s.text.startsWith('SELECT id FROM t'))?.depth).toBe(1);
+  });
+
   test('a caught statement failure does not abort the rest of the migration', async () => {
     const { db, statements } = makeFakePg({ failing: /RENAME COLUMN/ });
     const migration: Migration = {

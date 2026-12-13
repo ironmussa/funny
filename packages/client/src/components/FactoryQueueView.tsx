@@ -38,6 +38,7 @@ import { factoryRunDependencies } from '@/components/factory-board/run-dependenc
 import { FactoryRunDetail } from '@/components/factory-board/run-detail/FactoryRunDetail';
 import { useSelectedFactoryRun } from '@/components/factory-board/use-selected-factory-run';
 import { RunFactoryFlowDialog } from '@/components/factory-flows/RunFactoryFlowDialog';
+import { NewProjectButton } from '@/components/project-scope/NewProjectButton';
 import { ProjectScopeButton } from '@/components/project-scope/ProjectScopeButton';
 import { FactoryRunControls } from '@/components/thread/FactoryRunControls';
 import { ThreadStatusPin } from '@/components/thread/ThreadStatusPin';
@@ -49,6 +50,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { SearchBar } from '@/components/ui/search-bar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { TooltipIconButton } from '@/components/ui/tooltip-icon-button';
+import { ThreadSearchButton, ViewHeaderBar } from '@/components/view-header/ViewToolbars';
 import { useFactoryQueueLanes, useFactoryQueueRuns } from '@/data/factory/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLeftViewPath } from '@/hooks/use-left-view';
@@ -236,37 +238,41 @@ function FactoryQueueHeader({
 }) {
   const { t } = useTranslation();
   const [running, setRunning] = useState(false);
+  const runFlowLabel = t('factory.runFlowTooltip', 'Start one run of a flow in a project');
   return (
-    <div
-      className="border-border flex h-12 shrink-0 items-center gap-1 border-b px-4"
-      data-testid="factory-view-header"
-    >
-      <h2 className="mr-auto flex min-w-0 items-center gap-2 text-sm font-medium">
-        <Factory className="icon-sm text-muted-foreground" />
-        {t('factoryView.title', 'Factory')}
-      </h2>
-      {projects.length > 0 && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() => setRunning(true)}
-              data-testid="factory-view-run-flow"
-            >
-              <Play className="icon-sm" />
-              {t('factory.runFlow.title', 'Run a flow')}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {t('factory.runFlowTooltip', 'Start one run of a flow in a project')}
-          </TooltipContent>
-        </Tooltip>
-      )}
-      <div className="bg-border mx-1 h-4 w-px" />
-      <ProjectScopeButton testId="factory-view-project-scope" />
+    <>
+      <ViewHeaderBar
+        testId="factory-view-header"
+        create={
+          <>
+            <NewProjectButton testId="factory-view-new-project" />
+            {projects.length > 0 && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="muted"
+                    size="icon-sm"
+                    aria-label={t('factory.runFlow.title', 'Run a flow')}
+                    onClick={() => setRunning(true)}
+                    data-testid="factory-view-run-flow"
+                  >
+                    <Play className="icon-base" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom">{runFlowLabel}</TooltipContent>
+              </Tooltip>
+            )}
+          </>
+        }
+        view={
+          <>
+            <ThreadSearchButton testId="factory-view-search" />
+            <ProjectScopeButton testId="factory-view-project-scope" />
+          </>
+        }
+      />
       {running && <RunFactoryFlowDialog open onOpenChange={setRunning} projects={projects} />}
-    </div>
+    </>
   );
 }
 

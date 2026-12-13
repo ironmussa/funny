@@ -6,6 +6,12 @@ import { okAsync } from 'neverthrow';
 
 import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
+import {
+  attachWorkbenchDock,
+  enableWorkbench,
+  isToolOpen,
+  resetWorkbenchControllerForTests,
+} from '@/components/workbench/workbench-controller';
 import { seedBackgroundActivity } from '@/data/background/testing';
 import { activeFactoryRunsQuery } from '@/data/factory/queries';
 import { buildFactoryRun } from '@/data/factory/testing';
@@ -18,6 +24,7 @@ import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useDesktopPanelStore } from '@/stores/desktop-panel-store';
 import { useProjectStore } from '@/stores/project-store';
 import { useTerminalStore } from '@/stores/terminal-store';
+import { memoryWorkbenchDock } from '@/test-fixtures/workbench-dock';
 
 import { buildJob, buildWatcher } from '../../helpers/builders-lib';
 import { mockT } from '../../helpers/mock-i18n';
@@ -509,7 +516,10 @@ describe('ThreadItem', () => {
   });
 
   test('shows a desktop icon on a thread that used the desktop, and opens the Desktop dock', () => {
-    useDesktopPanelStore.setState({ open: false, usedBy: {}, byThread: {} });
+    useDesktopPanelStore.setState({ usedBy: {}, byThread: {} });
+    resetWorkbenchControllerForTests();
+    const detach = enableWorkbench(['desktop']);
+    attachWorkbenchDock(memoryWorkbenchDock().dock);
     const onSelect = vi.fn();
     renderWithProviders(
       <ThreadItem
@@ -532,12 +542,13 @@ describe('ThreadItem', () => {
       }),
     );
     fireEvent.click(screen.getByTestId('thread-desktop-open-t-6'));
-    expect(useDesktopPanelStore.getState().open).toBe(true);
+    expect(isToolOpen('desktop')).toBe(true);
     expect(onSelect).toHaveBeenCalled();
 
     act(() => useDesktopPanelStore.getState().clearThread('t-6'));
     expect(screen.queryByTestId('thread-desktop-open-t-6')).not.toBeInTheDocument();
-    useDesktopPanelStore.setState({ open: false });
+    detach();
+    resetWorkbenchControllerForTests();
   });
 
   describe('a factory thread whose run works outside the agent', () => {

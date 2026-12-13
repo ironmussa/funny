@@ -106,6 +106,24 @@ export function openFileInExternalEditor(filePath: string, editor?: Editor): voi
 }
 
 /**
+ * Open a file in funny's preview popup, whatever the editor setting: media
+ * (image, audio, video, PDF) in the media preview, anything else in the
+ * internal editor dialog. A `path:line` suffix is dropped.
+ */
+export function openFilePreview(filePath: string): void {
+  const path = filePath.replace(/:\d+$/, '');
+  void Promise.all([import('@/lib/media-preview'), import('@/stores/media-preview-store')]).then(
+    ([{ isMediaFile }, { useMediaPreviewStore }]) => {
+      if (isMediaFile(path)) {
+        useMediaPreviewStore.getState().open(path);
+        return;
+      }
+      openFileInInternalEditor(path);
+    },
+  );
+}
+
+/**
  * Open a file in the internal Monaco editor.
  * Only call this when the user explicitly requests to use the internal editor.
  */

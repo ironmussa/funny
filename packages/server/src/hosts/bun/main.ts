@@ -226,6 +226,8 @@ export async function startBunServer(opts: BunHostOptions) {
     secretRequestExpiry = startSecretRequests({ ports });
     await startServerJobs(ports, browserEvents);
   }
+  // Cleanups too slow for a startup migration, in batches once listening.
+  const deferredCleanups = (await import('../../db/deferred-cleanups.js')).startDeferredCleanups();
 
   // Sandboxes that cannot reach this server get dialed into (reverse runner
   // link); their traffic enters through a separate loopback listener so it is
@@ -324,6 +326,7 @@ export async function startBunServer(opts: BunHostOptions) {
     // Stop runner status monitor
     runnerStatusMonitor?.stop();
     secretRequestExpiry?.stop();
+    deferredCleanups.stop();
     await runnerStatusMonitor?.done;
 
     // Force exit after 5 seconds if graceful shutdown hangs

@@ -19,20 +19,6 @@ export function effectiveThreadId(
 }
 
 /**
- * Whether the right pane (and the tool rail's panels) is shown.
- *
- * Hidden under a full-screen view that takes the whole window (settings,
- * workflows, the inbox…). The thread grid, analytics and the test runner are
- * not such views: they host the tools like the thread view does. It does NOT
- * depend on what is selected (a grid column, a thread, a project): the docks
- * stay where the user put them and only their content follows the selection,
- * showing an empty state when there is nothing to show.
- */
-export function isRightPaneVisible(reviewPaneOpen: boolean, hidesTools: boolean): boolean {
-  return reviewPaneOpen && !hidesTools;
-}
-
-/**
  * The project the right pane (review / files) should scope to.
  *
  * In the grid view with a selected thread this is that thread's project

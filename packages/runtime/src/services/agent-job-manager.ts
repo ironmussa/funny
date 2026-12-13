@@ -311,7 +311,19 @@ async function scanOnce(): Promise<void> {
  * the issue factory waiting (`awaitsWake` counts a running job as a wake due).
  */
 function completionWaitsForTurn(job: Pick<Job, 'threadId'>): boolean {
-  return isAgentRunning(job.threadId);
+  return isTurnOpen(job.threadId);
+}
+
+/**
+ * Whether a turn of the thread's agent is open: a live process that has not
+ * delivered its result (`HeldRunPort.isTurnOpen`). A process idling after its
+ * result is not a turn: Codex and Claude keep theirs warm until the idle reaper
+ * (10 to 30 minutes), and a job that waited for it would hold its thread
+ * `running` and wake its agent that much later. Without the runner's port (in
+ * isolation), a live process counts as a turn.
+ */
+function isTurnOpen(threadId: string): boolean {
+  return heldRuns ? heldRuns.isTurnOpen(threadId) : isAgentRunning(threadId);
 }
 
 /**
@@ -414,7 +426,7 @@ async function checkIn(job: Job): Promise<void> {
 
   const now = Date.now();
   const size = logBytes(job.logPath);
-  const agentRunning = isAgentRunning(job.threadId);
+  const agentRunning = isTurnOpen(job.threadId);
   const watch = observe(watches.get(job.id) ?? newWatch(now, size), {
     now,
     logBytes: size,
@@ -477,7 +489,7 @@ async function onTerminal(job: Job, status: JobStatus, exitCode: number | null):
   // message (the scan waited for its turn to end: `completionWaitsForTurn`).
   // A turn that started since keeps the tool card only: do not enqueue a
   // synthetic "user" follow-up that would later render as user text.
-  if (isAgentRunning(job.threadId)) return;
+  if (isTurnOpen(job.threadId)) return;
   // The thread is `running` and stays so until the woken turn runs: a settle
   // in between (another command cancelled) must not end it under that start.
   waking.add(job.threadId);
@@ -541,7 +553,7 @@ export async function settleHeldThread(threadId: string, cause: HeldSettleCause)
   if (waking.has(threadId) || settling.has(threadId)) return;
   const port = heldRuns;
   // A turn that is open decides the thread's status when it ends.
-  if (port ? port.isTurnOpen(threadId) : isAgentRunning(threadId)) return;
+  if (isTurnOpen(threadId)) return;
   settling.add(threadId);
   try {
     if (await threadHasHoldingJob(threadId)) return;

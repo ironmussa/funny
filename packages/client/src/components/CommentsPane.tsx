@@ -1,7 +1,8 @@
 import { MessageSquare, Send, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { TabToolbar, TabToolbarSpacer } from '@/components/review-pane/TabToolbar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -63,15 +64,13 @@ export function CommentsPane() {
     if (posted) setDraft('');
   };
 
-  const header = useMemo(
-    () => (
-      <div className="border-border flex h-10 shrink-0 items-center gap-2 border-b px-3">
-        <MessageSquare className="text-muted-foreground h-4 w-4" />
-        <span className="text-sm font-medium">{t('comments.title', 'Comments')}</span>
-        {count > 0 && <span className="text-muted-foreground text-xs">{count}</span>}
-      </div>
-    ),
-    [t, count],
+  // The workbench tab is the title (openspec `unified-tool-workbench`): the
+  // toolbar row holds only the count, as every tab's first row.
+  const header = (
+    <TabToolbar data-testid="comments-toolbar">
+      <TabToolbarSpacer />
+      {count > 0 && <span className="text-muted-foreground shrink-0">{count}</span>}
+    </TabToolbar>
   );
 
   if (!threadId) {

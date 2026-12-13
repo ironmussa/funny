@@ -332,6 +332,10 @@ export class AgentLifecycleManager {
       promptLength: prompt.length,
     });
 
+    // A permission request still waiting is abandoned by this start: a live
+    // process cancels it on the follow-up, a respawn kills it. Expire its
+    // durable row before the run state forgets it, so a reload cannot show it.
+    await this.eventRouter.expireStructuredPermission(threadId);
     // Clear stale DB-mapping state from previous runs
     this.state.clearRunState(threadId);
 

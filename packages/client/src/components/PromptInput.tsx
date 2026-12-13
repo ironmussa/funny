@@ -1,13 +1,13 @@
 import type { ImageAttachment } from '@funny/shared';
 import { memo, useCallback } from 'react';
 
+import { openTool } from '@/components/workbench/workbench-controller';
 import {
   usePromptInputState,
   type PromptSelection,
   type SubmitFn,
   type ThreadOverride,
 } from '@/hooks/use-prompt-input-state';
-import { useUIStore } from '@/stores/ui-store';
 
 import { PromptInputUI } from './PromptInputUI';
 
@@ -75,10 +75,9 @@ export const PromptInput = memo(function PromptInput({
     onProviderChange,
   });
 
-  const openPanel = useUIStore((s) => s.openPanel);
   const handleOpenReview = useCallback(() => {
-    openPanel('review');
-  }, [openPanel]);
+    openTool('changes');
+  }, []);
 
   return (
     <>

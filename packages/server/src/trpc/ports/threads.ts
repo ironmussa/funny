@@ -70,22 +70,29 @@ function detailSpanAttributes(
 
 /**
  * The live approval request, if any, and the approval capability. Only an
- * active durable request can prove an ACP continuation still exists after a
- * reload. In every other Codex state we conservatively expose the SDK-style
- * unavailable capability so the client never reconstructs a fake approval
- * card from historic tool output.
+ * active durable request can prove a provider continuation still exists after
+ * a reload, so an active request carries the structured capability whatever
+ * the provider (Codex, a gated ACP provider or an external ACP extension: each
+ * answers it on its live connection). Without one, Codex conservatively
+ * exposes the SDK-style unavailable capability so the client never
+ * reconstructs a fake approval card from historic tool output.
  */
-function permissionFields(
+export function permissionFields(
   provider: string,
   pending: ThreadWithMessages['pendingPermissionRequest'] | null | undefined,
 ): Pick<ThreadWithMessages, 'pendingPermissionRequest' | 'permissionApprovalCapability'> {
-  const request = pending ? { pendingPermissionRequest: pending } : {};
-  if (provider !== 'codex') return request;
+  if (pending) {
+    return {
+      pendingPermissionRequest: pending,
+      permissionApprovalCapability: { kind: 'structured', transport: pending.transport },
+    };
+  }
+  if (provider !== 'codex') return {};
   return {
-    ...request,
-    permissionApprovalCapability: pending
-      ? { kind: 'structured', transport: 'codex-acp' }
-      : { kind: 'unavailable', reason: 'codex-sdk-no-interactive-approval' },
+    permissionApprovalCapability: {
+      kind: 'unavailable',
+      reason: 'codex-sdk-no-interactive-approval',
+    },
   };
 }
 

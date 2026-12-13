@@ -210,12 +210,12 @@ describe('StashTab toolbar', () => {
     expect(refreshStashList).toHaveBeenCalledTimes(1);
   });
 
-  test('keeps the toolbar when there are no stashes', async () => {
+  test('keeps the toolbar and the search row when there are no stashes', async () => {
     await renderStash({ stashEntries: [], filteredStashEntries: [] });
 
+    // Every tab is toolbar, then search, then content (unified-tool-workbench).
     expect(screen.getByTestId('stash-refresh')).toBeInTheDocument();
-    // No stash, no search line: the empty state says it, without a count.
-    expect(screen.queryByTestId('stash-search-count')).toBeNull();
+    expect(screen.getByTestId('stash-search-input')).toBeInTheDocument();
   });
 
   test('disables refresh while the list loads', async () => {

@@ -8,11 +8,13 @@ import Text from '@tiptap/extension-text';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { forwardRef, useEffect, useLayoutEffect, useRef } from 'react';
 
+import { createClientLogger } from '@/lib/client-logger';
 import { cn } from '@/lib/utils';
 
 import { canAutofocusEditor } from './autofocus';
 import {
   handlePromptDrop,
+  handlePromptFocus,
   handlePromptKeyDown,
   handlePromptPaste,
   scheduleCaretScroll,
@@ -29,6 +31,8 @@ import {
   useSymbolSuggestion,
   useWorkflowSuggestion,
 } from './use-trigger-suggestions';
+
+const log = createClientLogger('prompt-editor');
 
 export {
   buildSlashSuggestionItems,
@@ -135,6 +139,15 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
             view,
             event,
           ),
+        handleDOMEvents: {
+          focus: (view) => {
+            if (!handlePromptFocus(view)) return false;
+            // The focus event fires inside the .focus() call, so the stack
+            // names whoever took the caret.
+            log.warn('prompt.focus_behind_dialog', { stack: new Error().stack });
+            return true;
+          },
+        },
         handlePaste: (_view, event) => handlePromptPaste(onPaste, event),
         handleDrop: (view, event) => handlePromptDrop(refs.onFileMentionDropRef, view, event),
       },

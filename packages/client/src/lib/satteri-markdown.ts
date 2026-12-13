@@ -91,12 +91,13 @@ function hashMarkdownContent(content: string): string {
   return `${hash.toString(16)}:${content.length}`;
 }
 
-// Allows HTTPS/mail/tel plus ordinary relative file paths. DOMPurify's default
+// Allows HTTPS/mail/tel, `file:` links (agents link local files as
+// file:///abs/path; the message view opens them in the preview popup) plus ordinary relative file paths. DOMPurify's default
 // pattern accepts relative paths only when they begin with punctuation, while
 // chat links commonly begin with `packages/` or `src/`. The path branch has no
 // colon, so it cannot admit javascript:, data:, or another custom protocol.
 const SAFE_URI_REGEXP =
-  /^(?:(?:(?:f|ht)tps?|mailto|tel):[^\s]*|(?:\/|\.{1,2}\/|#|\?)[^]*|[a-z0-9][a-z0-9._/-]*(?:[?#][^]*)?)$/i;
+  /^(?:(?:(?:f|ht)tps?|mailto|tel|file):[^\s]*|(?:\/|\.{1,2}\/|#|\?)[^]*|[a-z0-9][a-z0-9._/-]*(?:[?#][^]*)?)$/i;
 
 const SATTERI_SANITIZE_CONFIG = {
   USE_PROFILES: { html: true },

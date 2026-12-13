@@ -61,6 +61,7 @@ function buildTab(args: {
 export function openScopeTerminal(
   scope: TerminalScope & { scopeId: string },
   shell: TerminalShell,
+  placement?: 'right',
 ): void {
   const isScratchScope = scope.scopeId === SCRATCH_TERMINAL_SCOPE_ID;
   // For scratch scope, cwd is a display-only placeholder — the runner
@@ -68,18 +69,20 @@ export function openScopeTerminal(
   const cwd = isScratchScope
     ? '~'
     : scope.worktreePath || readProject(scope.scopeId)?.path || 'C:\\';
-  useTerminalStore.getState().addTab(
-    buildTab({
-      projectId: scope.scopeId,
-      cwd,
-      shell,
-      scratchThreadId: (isScratchScope && scope.scratchThreadId) || undefined,
-      sandboxThreadId: scope.sandboxThreadId,
-    }),
-  );
-  // The panel must be visible for the spawn effect to emit pty:spawn.
-  const current = useTerminalStore.getState();
-  if (!current.panelVisibleByProject[scope.scopeId]) current.togglePanel(scope.scopeId);
+  const tab = buildTab({
+    projectId: scope.scopeId,
+    cwd,
+    shell,
+    scratchThreadId: (isScratchScope && scope.scratchThreadId) || undefined,
+    sandboxThreadId: scope.sandboxThreadId,
+  });
+  useTerminalStore.getState().addTab(placement ? { ...tab, placement } : tab);
+  // A bottom terminal needs the bottom pane open for the spawn effect to emit
+  // pty:spawn; a right-workbench terminal leaves the bottom area unchanged.
+  if (placement !== 'right') {
+    const current = useTerminalStore.getState();
+    if (!current.panelVisibleByProject[scope.scopeId]) current.togglePanel(scope.scopeId);
+  }
 }
 
 /**

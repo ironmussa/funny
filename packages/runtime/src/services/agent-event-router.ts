@@ -436,7 +436,13 @@ export class AgentEventRouter {
     }
   }
 
-  private async expireStructuredPermission(threadId: string): Promise<boolean> {
+  /**
+   * Expire the thread's live permission request, if any: its continuation is
+   * gone (the agent stopped or failed) or abandoned (a new start delivers a
+   * follow-up, which every structured provider answers by cancelling it).
+   * True when there was one.
+   */
+  async expireStructuredPermission(threadId: string): Promise<boolean> {
     const pending = this.state.structuredPermissionRequests.get(threadId);
     if (!pending) return false;
     this.state.structuredPermissionRequests.delete(threadId);

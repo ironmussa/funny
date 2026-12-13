@@ -45,11 +45,11 @@ const feature = {
   isMain: false,
 };
 
-function renderSettings() {
+function renderSettings(props: { visible?: boolean } = {}) {
   return render(
     <MemoryRouter>
       <TooltipProvider>
-        <WorktreeSettings projectId="p1" />
+        <WorktreeSettings projectId="p1" {...props} />
       </TooltipProvider>
     </MemoryRouter>,
   );
@@ -65,6 +65,21 @@ describe('WorktreeSettings refresh', () => {
     mockListWorktrees.mockReset();
     mockListBranches.mockReset();
     mockListBranches.mockReturnValue(okAsync({ branches: ['master'], defaultBranch: 'master' }));
+  });
+
+  test('asks for nothing while its tab is hidden, and loads once shown (unified-tool-workbench)', async () => {
+    mockListWorktrees.mockReturnValue(okAsync([]));
+    const { rerender } = renderSettings({ visible: false });
+    await act(async () => {});
+    expect(mockListWorktrees).not.toHaveBeenCalled();
+    rerender(
+      <MemoryRouter>
+        <TooltipProvider>
+          <WorktreeSettings projectId="p1" visible />
+        </TooltipProvider>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(mockListWorktrees).toHaveBeenCalledTimes(1));
   });
 
   test('re-reads the worktrees and branches and shows one created outside funny', async () => {

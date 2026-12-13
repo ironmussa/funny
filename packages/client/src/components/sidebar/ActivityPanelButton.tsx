@@ -14,6 +14,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/components/ui/toast';
+import { openTool } from '@/components/workbench/workbench-controller';
 import {
   clearFinishedActivities,
   dismissActivity,
@@ -286,9 +287,9 @@ function openRetryTarget(activity: Activity, navigate: (path: string) => void): 
       useCloneRetryStore.getState().request(values);
       useUIStore.getState().setAddProjectOpen(true);
     },
-    openReviewPane: () => useUIStore.getState().openPanel('review'),
-    openWorktrees: () => useUIStore.getState().openReviewTab('worktrees'),
-    openPullRequests: () => useUIStore.getState().openReviewTab('prs'),
+    openReviewPane: () => openTool('changes'),
+    openWorktrees: () => openTool('worktrees'),
+    openPullRequests: () => openTool('prs'),
   });
 }
 

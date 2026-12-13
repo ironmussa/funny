@@ -2,17 +2,13 @@ import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'reac
 
 import {
   STORAGE_KEY_BOTTOM_HEIGHT,
-  STORAGE_KEY_BROWSER_WIDTH,
   STORAGE_KEY_LEFT_WIDTH,
   STORAGE_KEY_RIGHT_WIDTH,
 } from './layout-ids';
 import { readStoredSize } from './layout-storage';
-import type { BottomTabSpec, RightTabSpec, SideDockSpec } from './types';
+import type { BottomTabSpec } from './types';
 
 type LayoutPropRefsInput = {
-  rightTabs?: RightTabSpec[];
-  activeRightTab?: string;
-  onActiveRightTabChange?: (id: string) => void;
   bottomTabs?: BottomTabSpec[];
   activeBottomTab?: string;
   onActiveBottomTabChange?: (id: string) => void;
@@ -22,24 +18,17 @@ type LayoutPropRefsInput = {
   bottomPrefixActions?: ReactNode;
   bottomLeftActions?: ReactNode;
   bottomRightActions?: ReactNode;
-  browserTitle: string;
-  onBrowserClose?: () => void;
-  sideDocks?: readonly SideDockSpec[];
   initialLeftWidth: number;
   initialRightWidth: number;
   initialBottomHeight: number;
-  initialBrowserWidth: number;
 };
 
 type SizeDefaults = Pick<
   LayoutPropRefsInput,
-  'initialLeftWidth' | 'initialRightWidth' | 'initialBottomHeight' | 'initialBrowserWidth'
+  'initialLeftWidth' | 'initialRightWidth' | 'initialBottomHeight'
 >;
 
-type StoredSizes = Record<
-  'leftWidth' | 'rightWidth' | 'bottomHeight' | 'browserWidth',
-  number | null
->;
+type StoredSizes = Record<'leftWidth' | 'rightWidth' | 'bottomHeight', number | null>;
 
 /** A stored size wins over the prop default. */
 function resolveInitialSizes(stored: StoredSizes, defaults: SizeDefaults) {
@@ -47,7 +36,6 @@ function resolveInitialSizes(stored: StoredSizes, defaults: SizeDefaults) {
     left: stored.leftWidth ?? defaults.initialLeftWidth,
     right: stored.rightWidth ?? defaults.initialRightWidth,
     bottom: stored.bottomHeight ?? defaults.initialBottomHeight,
-    browser: stored.browserWidth ?? defaults.initialBrowserWidth,
   };
 }
 
@@ -56,95 +44,45 @@ function useInitialSizeRefs({
   initialLeftWidth,
   initialRightWidth,
   initialBottomHeight,
-  initialBrowserWidth,
 }: SizeDefaults) {
   // ── Persistence: load stored sizes once on mount ──
   const [stored] = useState(() => ({
     leftWidth: readStoredSize(STORAGE_KEY_LEFT_WIDTH),
     rightWidth: readStoredSize(STORAGE_KEY_RIGHT_WIDTH),
     bottomHeight: readStoredSize(STORAGE_KEY_BOTTOM_HEIGHT),
-    browserWidth: readStoredSize(STORAGE_KEY_BROWSER_WIDTH),
   }));
   const initialSizes = resolveInitialSizes(stored, {
     initialLeftWidth,
     initialRightWidth,
     initialBottomHeight,
-    initialBrowserWidth,
   });
   const initialRightWidthRef = useRef(initialSizes.right);
   const initialBottomHeightRef = useRef(initialSizes.bottom);
-  const initialBrowserWidthRef = useRef(initialSizes.browser);
   useLayoutEffect(() => {
     const sizes = resolveInitialSizes(stored, {
       initialLeftWidth,
       initialRightWidth,
       initialBottomHeight,
-      initialBrowserWidth,
     });
     initialRightWidthRef.current = sizes.right;
     initialBottomHeightRef.current = sizes.bottom;
-    initialBrowserWidthRef.current = sizes.browser;
-  }, [initialBottomHeight, initialBrowserWidth, initialLeftWidth, initialRightWidth, stored]);
+  }, [initialBottomHeight, initialLeftWidth, initialRightWidth, stored]);
 
   return {
     initialRightWidthRef,
     initialBottomHeightRef,
-    initialBrowserWidthRef,
     initialLeftWidthResolved: initialSizes.left,
   };
 }
 
-/** Latest right-pane, browser and left-pane props. */
-function useRightAndBrowserPropRefs({
-  rightTabs,
-  activeRightTab,
-  onActiveRightTabChange,
-  leftPaneOpen,
-  browserTitle,
-  onBrowserClose,
-  sideDocks,
-}: Pick<
-  LayoutPropRefsInput,
-  | 'rightTabs'
-  | 'activeRightTab'
-  | 'onActiveRightTabChange'
-  | 'leftPaneOpen'
-  | 'browserTitle'
-  | 'onBrowserClose'
-  | 'sideDocks'
->) {
-  const rightTabsRef = useRef(rightTabs);
-  const onActiveRightTabChangeRef = useRef(onActiveRightTabChange);
-  const activeRightTabRef = useRef(activeRightTab);
-  const onBrowserCloseRef = useRef(onBrowserClose);
+/** Latest left-pane props. */
+function useRightAndBrowserPropRefs({ leftPaneOpen }: Pick<LayoutPropRefsInput, 'leftPaneOpen'>) {
   const leftPaneOpenRef = useRef(leftPaneOpen);
-  const browserTitleRef = useRef(browserTitle);
-  const sideDocksRef = useRef(sideDocks);
   useLayoutEffect(() => {
-    rightTabsRef.current = rightTabs;
-    onActiveRightTabChangeRef.current = onActiveRightTabChange;
-    activeRightTabRef.current = activeRightTab;
-    onBrowserCloseRef.current = onBrowserClose;
     leftPaneOpenRef.current = leftPaneOpen;
-    browserTitleRef.current = browserTitle;
-    sideDocksRef.current = sideDocks;
-  }, [
-    sideDocks,
-    activeRightTab,
-    browserTitle,
-    leftPaneOpen,
-    onActiveRightTabChange,
-    onBrowserClose,
-    rightTabs,
-  ]);
+  }, [leftPaneOpen]);
   return {
-    rightTabsRef,
-    onActiveRightTabChangeRef,
-    activeRightTabRef,
-    onBrowserCloseRef,
     leftPaneOpenRef,
-    browserTitleRef,
-    sideDocksRef,
   };
 }
 

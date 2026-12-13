@@ -1,29 +1,16 @@
 import type { FileStatus } from '@funny/shared';
-import {
-  Activity,
-  Bot,
-  Check,
-  CircleDot,
-  CircleIcon,
-  Cpu,
-  FileCode,
-  FilePlus,
-  FileX,
-  PanelRightClose,
-} from 'lucide-react';
+import { Bot, Check, CircleDot, CircleIcon, Cpu, FileCode, FilePlus, FileX } from 'lucide-react';
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FileTree } from '@/components/FileTree';
 import { formatInput } from '@/components/tool-cards/utils';
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState as SharedEmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/ui/toast';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadDiffWhenMissing } from '@/hooks/use-load-diff-when-missing';
 import { useThreadChangedFiles } from '@/hooks/use-thread-changed-files';
@@ -39,7 +26,6 @@ import {
   useThreadStatus,
   useThreadWorktreePath,
 } from '@/stores/thread-context';
-import { useUIStore } from '@/stores/ui-store';
 
 import { ExpandedDiffView } from './tool-cards/ExpandedDiffDialog';
 
@@ -364,29 +350,7 @@ export function ActivityPane() {
 
   return (
     <div data-testid="activity-pane" className="flex h-full flex-col">
-      {/* Header */}
-      <div className="border-sidebar-border flex shrink-0 items-center justify-between border-b px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Activity className="icon-base text-muted-foreground" />
-          <h3 className="text-sidebar-foreground text-xs font-semibold tracking-wider uppercase">
-            {t('activity.title', 'Activity')}
-          </h3>
-        </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="muted"
-              size="icon-xs"
-              onClick={() => useUIStore.getState().closeRightPanel()}
-              data-testid="activity-close"
-            >
-              <PanelRightClose className="icon-sm" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom">{t('common.close', 'Close')}</TooltipContent>
-        </Tooltip>
-      </div>
-
+      {/* The workbench tab is the header: its title and close button (openspec `unified-tool-workbench`). */}
       <ScrollArea className="min-h-0 flex-1">
         <div className="space-y-3 p-3">
           {/* Section 1: Agents (main + sub-agents, each with inline todos) */}

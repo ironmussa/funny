@@ -37,12 +37,12 @@ test.describe('C. Responsive / Viewport', () => {
     await page.waitForLoadState('networkidle');
 
     // Open review pane
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
     // Both thread view and review pane should be visible simultaneously
     await expect(page.getByTestId('prompt-textarea')).toBeVisible();
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
   });
 
   test('C.3 Very small viewport (800x600) — no crash', async ({ authedPage: page }) => {
@@ -80,7 +80,7 @@ test.describe('C. Responsive / Viewport', () => {
     await page.goto(`/projects/${projectId}/threads/${threadId}`);
     await page.waitForLoadState('networkidle');
 
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
     // The resize handle should exist (aria-label="Resize review pane")
@@ -99,7 +99,7 @@ test.describe('C. Responsive / Viewport', () => {
 
         // Thread view and review pane should both still have positive widths
         await page.waitForTimeout(300);
-        await expect(page.getByTestId('review-close')).toBeVisible();
+        await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
       }
     }
   });

@@ -449,6 +449,42 @@ describe('integration: branch & merge workflows', () => {
     }
   });
 
+  test('mergeBranch from a worktree rebases and fast-forwards: no merge commit', async () => {
+    const worktreePath = resolve(TMP, 'wt-linear');
+    executeSync('git', ['worktree', 'add', '-b', 'feature-linear', worktreePath], {
+      cwd: repoPath,
+    });
+    writeFileSync(resolve(worktreePath, 'linear.txt'), 'feature');
+    executeSync('git', ['add', '.'], { cwd: worktreePath });
+    executeSync('git', ['commit', '-m', 'feature on worktree'], { cwd: worktreePath });
+
+    // The target moves on after the branch was cut, so a plain merge would need a merge commit.
+    writeFileSync(resolve(repoPath, 'target.txt'), 'target');
+    executeSync('git', ['add', '.'], { cwd: repoPath });
+    executeSync('git', ['commit', '-m', 'target moved on'], { cwd: repoPath });
+
+    const result = await mergeBranch(
+      repoPath,
+      'feature-linear',
+      defaultBranch,
+      undefined,
+      worktreePath,
+    );
+    expect(result.isOk()).toBe(true);
+
+    const merges = executeSync('git', ['rev-list', '--merges', '--count', defaultBranch], {
+      cwd: repoPath,
+    });
+    expect(merges.stdout.trim()).toBe('0');
+    const subjects = executeSync('git', ['log', '-2', '--format=%s', defaultBranch], {
+      cwd: repoPath,
+    });
+    expect(subjects.stdout.trim().split('\n')).toEqual(['feature on worktree', 'target moved on']);
+    expect(existsSync(resolve(repoPath, 'linear.txt'))).toBe(true);
+
+    executeSync('git', ['worktree', 'remove', '--force', worktreePath], { cwd: repoPath });
+  });
+
   test('deriveGitSyncState transitions: clean → dirty → unpushed → clean', async () => {
     // Clean state
     const clean = await getStatusSummary(repoPath);

@@ -256,8 +256,8 @@ loading, safe source-text errors, and the distribution smoke test.
 - [ ] Playwright: long-thread sweep (expand history to top, scroll to bottom,
       stream a new message) — no anchor loss, bounded memory, sticky-bottom
       correct.
-- [ ] Distribution smoke: `bun run build`, `bun run tauri:build`, packaged app
-      renders markdown (`.wasm` shipped and resolves).
+- [ ] Distribution smoke: `bun run build`, `bun run --filter @funny/desktop pack`
+      (Electron), packaged app renders markdown (`.wasm` shipped and resolves).
 - [x] Sätteri is the sole thread markdown renderer; no per-user engine flag or
       legacy fallback remains.
 - [ ] Roll out `threadViewer=frozen` only after its first-mount cost meets the
@@ -299,6 +299,10 @@ resolves `tauri` 2.10.2 while the root JavaScript manifest declares
 desktop versions, so updating the Tauri toolchain is a separate prerequisite to
 the packaged-app smoke test rather than a renderer change.
 
+_Update 2026-12-13:_ the desktop app moved from Tauri to Electron (#574), so the
+Tauri toolchain mismatch above no longer applies; the packaged-app smoke test now
+runs on the Electron build (`bun run --filter @funny/desktop pack`).
+
 ## Explicit non-goals (v1)
 
 - Rewriting tool cards or `render-items.ts` grouping.
@@ -317,7 +321,7 @@ the packaged-app smoke test rather than a renderer change.
   bidirectional pagination, reading-position restore, and native Ctrl+F; it
   still needs an authenticated API server to run and a streaming-pin assertion
   before `frozen` can default on.
-- Tauri 2.11.1 matches the JavaScript API. Linux `.deb`/`.rpm` packaging reaches
+- (Tauri era, before the move to Electron) Tauri 2.11.1 matches the JavaScript API. Linux `.deb`/`.rpm` packaging reaches
   the bundle stage with the Sätteri asset embedded; AppImage requires a clean
   Linux packaging image because the local `linuxdeploy` GTK plugin aborts while
   running `ldd` on a host library.

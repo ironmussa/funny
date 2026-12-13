@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines a stable boundary through which renderer-independent client behavior uses host services while keeping the existing browser and Tauri experience compatible.
+Defines a stable boundary through which renderer-independent client behavior uses host services while keeping the existing browser and desktop app experience compatible.
 
 ## Requirements
 
@@ -19,25 +19,6 @@ Renderer-independent client logic SHALL obtain persistence, navigation, transpor
 
 - **WHEN** the client composition root is initialized without a required platform capability
 - **THEN** initialization SHALL fail with an error that identifies the missing capability before client event processing begins
-
-### Requirement: Web and Tauri compatibility
-
-The browser/Tauri platform implementation SHALL preserve the existing persistence keys, route interpretation, same-origin browser transport behavior, localhost Tauri transport behavior, lifecycle reactions, and user-visible effects.
-
-#### Scenario: Browser transport resolution
-
-- **WHEN** the client runs in a regular browser
-- **THEN** API requests SHALL continue to use the same-origin API path and the primary realtime connection SHALL use the page origin
-
-#### Scenario: Tauri transport resolution
-
-- **WHEN** the client runs inside the Tauri shell
-- **THEN** API and realtime connections SHALL continue to target the configured local server port
-
-#### Scenario: Existing persisted preferences
-
-- **WHEN** the new web platform implementation reads preferences written by the current client
-- **THEN** it SHALL resolve the same values without requiring a data migration or changing storage keys
 
 ### Requirement: Deterministic storage semantics
 
@@ -185,3 +166,27 @@ The native platform SHALL translate GPUIX window lifecycle changes and supported
 
 - **WHEN** shared processing emits a toast, notification, or application event
 - **THEN** the native platform SHALL present the supported effect or record a structured unsupported-effect diagnostic without changing the underlying state transition
+
+### Requirement: Web and desktop compatibility
+
+The browser and desktop platform implementation SHALL preserve the existing persistence keys, route interpretation, same-origin browser transport behavior, lifecycle reactions, and user-visible effects. The desktop app SHALL load the client from the funny server's origin and SHALL use the same-origin browser transport. Desktop-only services SHALL be reached through the desktop host's preload API, never through a host-specific global checked at call sites.
+
+#### Scenario: Browser transport resolution
+
+- **WHEN** the client runs in a regular browser
+- **THEN** API requests SHALL continue to use the same-origin API path and the primary realtime connection SHALL use the page origin
+
+#### Scenario: Desktop transport resolution
+
+- **WHEN** the client runs inside the desktop app, against its local server or a configured remote server
+- **THEN** API requests SHALL use the same-origin API path of the server the window loaded and the primary realtime connection SHALL use that origin
+
+#### Scenario: Desktop services unavailable in a browser
+
+- **WHEN** the client runs in a regular browser
+- **THEN** desktop-only affordances (native browser presentation, desktop settings) SHALL be hidden and the client SHALL behave as before
+
+#### Scenario: Existing persisted preferences
+
+- **WHEN** the new web platform implementation reads preferences written by the current client
+- **THEN** it SHALL resolve the same values without requiring a data migration or changing storage keys

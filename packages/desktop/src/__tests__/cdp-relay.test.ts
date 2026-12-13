@@ -61,7 +61,12 @@ function createFakeSession(): TabSessionLike {
   };
 }
 
-function createFakeTab(targetId: string, browserContextId: string | null, session: TabSessionLike) {
+function createFakeTab(
+  targetId: string,
+  browserContextId: string | null,
+  session: TabSessionLike,
+  profileKey?: string,
+) {
   let attached = false;
   let destroyed = false;
   let url = 'about:blank';
@@ -94,6 +99,7 @@ function createFakeTab(targetId: string, browserContextId: string | null, sessio
   } = {
     targetId,
     browserContextId,
+    profileKey,
     cdp: dbg,
     session,
     getTitle: () => `Title ${targetId}`,
@@ -113,6 +119,17 @@ function createFakeTab(targetId: string, browserContextId: string | null, sessio
 function createFakeAdapter() {
   const defaultSession = createFakeSession();
   const contextSessions = new Map<string, TabSessionLike>();
+  const contextProfiles = new Map<string, string>();
+  const profileSessions = new Map<string, TabSessionLike>();
+  const sessionOf = (profileKey?: string) => {
+    if (!profileKey || profileKey === 'default') return defaultSession;
+    let s = profileSessions.get(profileKey);
+    if (!s) {
+      s = createFakeSession();
+      profileSessions.set(profileKey, s);
+    }
+    return s;
+  };
   const tabs = new Map<string, ReturnType<typeof createFakeTab>>();
   let seq = 0;
 
@@ -126,12 +143,12 @@ function createFakeAdapter() {
     }),
     listTabs: () => [...tabs.values()],
     getTab: (id) => tabs.get(id),
-    async createTab(url, browserContextId) {
+    async createTab(url, browserContextId, profileKey) {
       const id = `TAB_${++seq}`;
-      const session = browserContextId
-        ? (contextSessions.get(browserContextId) ?? defaultSession)
-        : defaultSession;
-      const tab = createFakeTab(id, browserContextId ?? null, session);
+      const session =
+        (browserContextId ? contextSessions.get(browserContextId) : undefined) ??
+        sessionOf(profileKey);
+      const tab = createFakeTab(id, browserContextId ?? null, session, profileKey);
       if (url !== 'about:blank') {
         await tab.cdp.sendCommand('Page.navigate', { url });
       }
@@ -146,16 +163,21 @@ function createFakeAdapter() {
       return true;
     },
     activateTab() {},
-    createBrowserContext() {
+    createBrowserContext(profileKey) {
       const id = `CTX_${++seq}`;
       contextSessions.set(id, createFakeSession());
+      contextProfiles.set(id, profileKey ?? 'default');
       return id;
     },
     async disposeBrowserContext(id) {
       contextSessions.delete(id);
     },
-    listBrowserContextIds: () => [...contextSessions.keys()],
-    getSessionForContext: (id) => (id ? contextSessions.get(id) : defaultSession),
+    listBrowserContextIds: (profileKey) =>
+      [...contextSessions.keys()].filter(
+        (id) => profileKey === undefined || contextProfiles.get(id) === profileKey,
+      ),
+    getSessionForContext: (id, profileKey) =>
+      id ? contextSessions.get(id) : sessionOf(profileKey),
   };
 
   return { adapter, tabs };
@@ -300,6 +322,77 @@ describe('CdpRelayServer', () => {
       expect((defCookies.result as { cookies: unknown[] }).cookies).toHaveLength(0);
     } finally {
       ws.close();
+      await relay.close();
+    }
+  });
+
+  test('regression: a profile path sees only its own tabs, contexts and cookies', async () => {
+    // Every funny user on one desktop app shared one persistent profile (#578):
+    // a connection now names its profile and never reaches another one's tabs.
+    const { adapter } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-profiles', adapter });
+    const descriptor = await relay.start();
+    const base = `ws://127.0.0.1:${descriptor.port}/${descriptor.token}`;
+    const alice = await openWs(`${base}/profile/alice/devtools/browser`);
+    const bob = await openWs(`${base}/profile/bob/devtools/browser`);
+    try {
+      const created = await sendCdp(alice, 1, 'Target.createTarget', { url: 'https://a.test' });
+      const targetId = (created.result as { targetId: string }).targetId;
+
+      const aliceTargets = await sendCdp(alice, 2, 'Target.getTargets');
+      const bobTargets = await sendCdp(bob, 2, 'Target.getTargets');
+      expect((aliceTargets.result as { targetInfos: unknown[] }).targetInfos).toHaveLength(1);
+      expect((bobTargets.result as { targetInfos: unknown[] }).targetInfos).toHaveLength(0);
+
+      const bobAttach = await sendCdp(bob, 3, 'Target.attachToTarget', { targetId });
+      expect(bobAttach.error).toBeDefined();
+      const bobClose = await sendCdp(bob, 4, 'Target.closeTarget', { targetId });
+      expect((bobClose.result as { success: boolean }).success).toBe(false);
+
+      const bobList = await fetch(`${descriptor.endpoint}/profile/bob/json/list`);
+      expect(await bobList.json()).toEqual([]);
+      const aliceList = (await (
+        await fetch(`${descriptor.endpoint}/profile/alice/json/list`)
+      ).json()) as Array<{ id: string; webSocketDebuggerUrl: string }>;
+      expect(aliceList.map((t) => t.id)).toEqual([targetId]);
+      expect(aliceList[0]!.webSocketDebuggerUrl).toContain('/profile/alice/devtools/page/');
+
+      // Neither another profile's page socket nor the default profile reaches it.
+      await expect(openWs(`${base}/profile/bob/devtools/page/${targetId}`)).rejects.toThrow();
+      await expect(openWs(`${base}/devtools/page/${targetId}`)).rejects.toThrow();
+
+      // Cookies of the persistent profile are the profile's own.
+      await sendCdp(alice, 5, 'Storage.setCookies', {
+        cookies: [{ name: 'sid', value: 'alice', domain: 'a.test', path: '/' }],
+      });
+      const bobCookies = await sendCdp(bob, 6, 'Storage.getCookies');
+      expect((bobCookies.result as { cookies: unknown[] }).cookies).toEqual([]);
+
+      // A context one profile made is not another's.
+      const ctx = await sendCdp(alice, 7, 'Target.createBrowserContext');
+      const contextId = (ctx.result as { browserContextId: string }).browserContextId;
+      const bobContexts = await sendCdp(bob, 8, 'Target.getBrowserContexts');
+      expect((bobContexts.result as { browserContextIds: string[] }).browserContextIds).toEqual([]);
+      const bobInCtx = await sendCdp(bob, 9, 'Target.createTarget', {
+        url: 'about:blank',
+        browserContextId: contextId,
+      });
+      expect(bobInCtx.error).toBeDefined();
+    } finally {
+      alice.close();
+      bob.close();
+      await relay.close();
+    }
+  });
+
+  test('a malformed profile key is refused', async () => {
+    const { adapter } = createFakeAdapter();
+    const relay = new CdpRelayServer({ instanceId: 'inst-bad-profile', adapter });
+    const descriptor = await relay.start();
+    try {
+      const res = await fetch(`${descriptor.endpoint}/profile/..%2Fx/json/list`);
+      expect(res.status).toBe(401);
+    } finally {
       await relay.close();
     }
   });

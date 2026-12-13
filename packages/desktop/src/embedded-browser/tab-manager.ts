@@ -11,11 +11,12 @@ import {
 import { z } from 'zod';
 
 import type { BrowserBoundsRect } from '../ipc-channels.js';
-import type {
-  RelayAdapter,
-  RelayBrowserVersion,
-  RelayTab,
-  TabSessionLike,
+import {
+  DEFAULT_PROFILE_KEY,
+  type RelayAdapter,
+  type RelayBrowserVersion,
+  type RelayTab,
+  type TabSessionLike,
 } from '../relay/types.js';
 import {
   buildChromeUserAgent,
@@ -45,20 +46,21 @@ function wrapElectronSession(s: Session): TabSessionLike {
 }
 
 interface ManagedTab extends RelayTab {
+  readonly profileKey: string;
   readonly view: WebContentsView;
   lastRect: BrowserBoundsRect | null;
 }
 
 export interface EmbeddedTabManagerOptions {
   window: BrowserWindow;
-  userId?: string;
   onTabCreated?: (tab: RelayTab) => void;
   onTabClosed?: (targetId: string) => void;
 }
 
 export class EmbeddedTabManager implements RelayAdapter {
   private readonly hostWindow: BrowserWindow;
-  private readonly defaultSession: Session;
+  /** The persistent session of each profile (one funny user), created on first use. */
+  private readonly profileSessions = new Map<string, Session>();
   private readonly userAgent: string;
   private readonly chromeVersion: string;
   private readonly onTabCreated?: (tab: RelayTab) => void;
@@ -66,6 +68,8 @@ export class EmbeddedTabManager implements RelayAdapter {
 
   private readonly tabs = new Map<string, ManagedTab>();
   private readonly ephemeralSessions = new Map<string, Session>();
+  /** The profile that created each ephemeral context. */
+  private readonly contextProfiles = new Map<string, string>();
   private readonly wiredDownloadSessions = new WeakSet<Session>();
   private downloadBehavior = 'default';
   private downloadPath: string | null = null;
@@ -76,11 +80,17 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.onTabClosed = opts.onTabClosed;
     this.chromeVersion = process.versions.chrome || '130.0.0.0';
     this.userAgent = buildChromeUserAgent(this.chromeVersion);
+  }
 
-    this.defaultSession = session.fromPartition(
-      persistentPartitionForUser(opts.userId ?? 'default'),
-    );
-    this.configureSession(this.defaultSession);
+  /** The persistent session of a profile: its own partition, never another user's. */
+  private profileSession(profileKey: string): Session {
+    let profile = this.profileSessions.get(profileKey);
+    if (!profile) {
+      profile = session.fromPartition(persistentPartitionForUser(profileKey));
+      this.configureSession(profile);
+      this.profileSessions.set(profileKey, profile);
+    }
+    return profile;
   }
 
   getVersion(): RelayBrowserVersion {
@@ -117,7 +127,8 @@ export class EmbeddedTabManager implements RelayAdapter {
     const wc = managed.view.webContents;
     // Popups become another embedded tab in the same profile, never a native window.
     wc.setWindowOpenHandler(({ url: popupUrl }) => {
-      void this.createTab(popupUrl || 'about:blank', browserContextId).then((childTab) => {
+      const popup = this.createTab(popupUrl || 'about:blank', browserContextId, managed.profileKey);
+      void popup.then((childTab) => {
         this.onTabCreated?.(childTab);
       });
       return { action: 'deny' };
@@ -136,10 +147,14 @@ export class EmbeddedTabManager implements RelayAdapter {
     });
   }
 
-  async createTab(url: string, browserContextId?: string): Promise<RelayTab> {
-    const tabSession = browserContextId
-      ? (this.ephemeralSessions.get(browserContextId) ?? this.defaultSession)
-      : this.defaultSession;
+  async createTab(
+    url: string,
+    browserContextId?: string,
+    profileKey: string = DEFAULT_PROFILE_KEY,
+  ): Promise<RelayTab> {
+    const tabSession =
+      (browserContextId ? this.ephemeralSessions.get(browserContextId) : undefined) ??
+      this.profileSession(profileKey);
 
     const view = new WebContentsView({
       webPreferences: {
@@ -158,6 +173,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     const managed: ManagedTab = {
       targetId,
       browserContextId: browserContextId ?? null,
+      profileKey,
       cdp: wc.debugger,
       session: wrapElectronSession(tabSession),
       view,
@@ -202,8 +218,9 @@ export class EmbeddedTabManager implements RelayAdapter {
     tab?.focus?.();
   }
 
-  createBrowserContext(): string {
+  createBrowserContext(profileKey: string = DEFAULT_PROFILE_KEY): string {
     const contextId = randomUUID().replace(/-/g, '').toUpperCase();
+    this.contextProfiles.set(contextId, profileKey);
     const ephemeral = session.fromPartition(ephemeralPartitionForContext(contextId), {
       cache: false,
     });
@@ -220,17 +237,26 @@ export class EmbeddedTabManager implements RelayAdapter {
     }
     const ephemeral = this.ephemeralSessions.get(browserContextId);
     this.ephemeralSessions.delete(browserContextId);
+    this.contextProfiles.delete(browserContextId);
     if (ephemeral) {
       await ephemeral.clearStorageData().catch(() => {});
     }
   }
 
-  listBrowserContextIds(): string[] {
-    return [...this.ephemeralSessions.keys()];
+  listBrowserContextIds(profileKey?: string): string[] {
+    const ids = [...this.ephemeralSessions.keys()];
+    return profileKey === undefined
+      ? ids
+      : ids.filter((id) => this.contextProfiles.get(id) === profileKey);
   }
 
-  getSessionForContext(browserContextId?: string): TabSessionLike | undefined {
-    const s = browserContextId ? this.ephemeralSessions.get(browserContextId) : this.defaultSession;
+  getSessionForContext(
+    browserContextId?: string,
+    profileKey: string = DEFAULT_PROFILE_KEY,
+  ): TabSessionLike | undefined {
+    const s = browserContextId
+      ? this.ephemeralSessions.get(browserContextId)
+      : this.profileSession(profileKey);
     return s ? wrapElectronSession(s) : undefined;
   }
 
@@ -239,9 +265,10 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.downloadPath = downloadPath ?? null;
   }
 
-  async clearProfile(): Promise<void> {
-    await this.defaultSession.clearStorageData();
-    await this.defaultSession.clearCache();
+  async clearProfile(profileKey: string = DEFAULT_PROFILE_KEY): Promise<void> {
+    const profile = this.profileSession(profileKey);
+    await profile.clearStorageData();
+    await profile.clearCache();
   }
 
   setTabBounds(targetId: string, rect: BrowserBoundsRect | null): void {

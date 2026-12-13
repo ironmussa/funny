@@ -1,4 +1,10 @@
 export const DEFAULT_BROWSER_CONTEXT_ID = 'DEFAULT0000000000000000000000000';
+
+/**
+ * The browser profile of a relay connection that names none: one funny user
+ * per profile key, so a key other than this one never sees its tabs.
+ */
+export const DEFAULT_PROFILE_KEY = 'default';
 export const RELAY_DESCRIPTOR_FILENAME = 'desktop-relay.json';
 export const MAX_RELAY_MESSAGE_BYTES = 32 * 1024 * 1024;
 
@@ -95,6 +101,8 @@ export interface DebuggerLike {
 export interface RelayTab {
   readonly targetId: string;
   readonly browserContextId: string | null;
+  /** The profile (one funny user) the tab belongs to; `DEFAULT_PROFILE_KEY` when absent. */
+  readonly profileKey?: string;
   readonly cdp: DebuggerLike;
   readonly session: TabSessionLike;
   getTitle(): string;
@@ -128,15 +136,20 @@ export interface RelayAdapter {
   getVersion(): RelayBrowserVersion;
   listTabs(): RelayTab[];
   getTab(targetId: string): RelayTab | undefined;
-  createTab(url: string, browserContextId?: string): Promise<RelayTab>;
+  /** A tab in `browserContextId`, or in the persistent profile of `profileKey` without one. */
+  createTab(url: string, browserContextId?: string, profileKey?: string): Promise<RelayTab>;
   closeTab(targetId: string): boolean;
   activateTab(targetId: string): void;
-  createBrowserContext(): string;
+  /** A new ephemeral context, owned by `profileKey`. */
+  createBrowserContext(profileKey?: string): string;
   disposeBrowserContext(browserContextId: string): Promise<void>;
-  listBrowserContextIds(): string[];
-  getSessionForContext(browserContextId?: string): TabSessionLike | undefined;
+  /** The ephemeral contexts, only `profileKey`'s when given. */
+  listBrowserContextIds(profileKey?: string): string[];
+  /** The context's session, or the persistent session of `profileKey` without one. */
+  getSessionForContext(browserContextId?: string, profileKey?: string): TabSessionLike | undefined;
   setDownloadBehavior?(behavior: string, downloadPath?: string): void;
-  clearProfile?(browserContextId?: string): Promise<void>;
+  /** Clear the persistent profile of `profileKey`. */
+  clearProfile?(profileKey?: string): Promise<void>;
 }
 
 export interface RelayDescriptor {

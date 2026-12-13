@@ -25,4 +25,5 @@
 ## 5. Integration
 
 - [x] 5.1 Document artifacts in `openwiki/` and CLAUDE.md; run `bun run lint`, `bun run typecheck` and the affected suites
-- [ ] 5.2 Manual check on a dev stack: create a form from a real `to-questionnaire` file in a thread, answer it from a browser with no session, export the answers
+- [x] 5.2 Manual check on a dev stack: create a form from a real `to-questionnaire` file in a thread, answer it from a browser with no session, export the answers
+  - 2026-12-13, Codex `gpt-5.6-terra` on an isolated instance: `"$FUNNY_ARTIFACT" form` turned a `to-questionnaire` file into a 3-question form with a one-time link; the three answers were saved and submitted through `/api/public/forms/:token` with no session (the submit needs a browser `Origin`, as the CSRF guard asks), and `"$FUNNY_ARTIFACT" answers --out` wrote the questionnaire with each answer quoted under its question and the untrusted-input notice on top. Under Codex `auto` (workspace-write, no network) the command cannot reach the runner (`EPERM`) and the agent did not ask to escalate; it ran under `autoEdit`.

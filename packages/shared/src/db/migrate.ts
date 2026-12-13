@@ -208,6 +208,10 @@ export async function runMigrations(
   for (const migration of migrations) {
     if (done.has(migration.name)) continue;
 
+    // Named before it runs: a migration that outlasts the host's healthcheck
+    // otherwise leaves the boot log silent at the step that hangs.
+    log.info(`Applying migration ${migration.name}`, { namespace: label });
+    const startedAt = Date.now();
     try {
       // Each migration and its `_migrations` row commit together, so a crash
       // midway leaves nothing half applied. The transaction holds the
@@ -225,6 +229,10 @@ export async function runMigrations(
         return true;
       });
       if (ran) applied++;
+      log.info(`Migration ${migration.name} done`, {
+        namespace: label,
+        durationMs: Date.now() - startedAt,
+      });
     } catch (err) {
       log.error(`Migration ${migration.name} failed`, { namespace: label, error: err });
       throw err;

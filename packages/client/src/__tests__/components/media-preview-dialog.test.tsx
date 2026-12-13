@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { createElement } from 'react';
 
+import { ImageLightbox } from '@/components/ImageLightbox';
 import { MediaPreviewDialog } from '@/components/MediaPreviewDialog';
 
 import { expectInstance } from '../helpers/builders-components';
@@ -37,13 +38,39 @@ describe('MediaPreviewDialog src resolution', () => {
 });
 
 describe('MediaPreviewDialog image toolbar (header, Mermaid-style)', () => {
-  test('renders the zoom toolbar in the header; zoom in raises % and 1:1 resets', () => {
+  test('renders copy, download, zoom, and fullscreen controls in the header', () => {
     renderDialog('/abs/shot.png');
+    expect(screen.getByTestId('media-preview-copy-image')).toBeTruthy();
+    expect(screen.getByTestId('media-preview-download')).toBeTruthy();
     expect(screen.getByTestId('media-preview-zoom').textContent).toBe('100%');
     fireEvent.click(screen.getByTestId('media-preview-zoom-in'));
     expect(screen.getByTestId('media-preview-zoom').textContent).toBe('120%');
     fireEvent.click(screen.getByTestId('media-preview-zoom-reset'));
     expect(screen.getByTestId('media-preview-zoom').textContent).toBe('100%');
+    expect(screen.getByTestId('media-preview-fullscreen')).toBeTruthy();
+  });
+
+  test('ImageLightbox uses the same Mermaid-style header toolbar and gallery navigation', () => {
+    render(
+      createElement(ImageLightbox, {
+        open: true,
+        onClose: () => {},
+        images: [
+          { src: 'https://x.com/one.png', alt: 'one.png' },
+          { src: 'https://x.com/two.png', alt: 'two.png' },
+        ],
+      }),
+    );
+    expect(screen.getByTestId('lightbox-copy-image')).toBeTruthy();
+    expect(screen.getByTestId('lightbox-download')).toBeTruthy();
+    expect(screen.getByTestId('lightbox-zoom').textContent).toBe('100%');
+    fireEvent.click(screen.getByTestId('lightbox-zoom-in'));
+    expect(screen.getByTestId('lightbox-zoom').textContent).toBe('120%');
+    fireEvent.click(screen.getByTestId('lightbox-next'));
+    expect(screen.getByTestId('lightbox-zoom').textContent).toBe('100%');
+    expect(expectInstance(screen.getByTestId('lightbox-image'), HTMLImageElement).src).toBe(
+      'https://x.com/two.png',
+    );
   });
 
   test('a non-image (video) uses the generic preview, not the image toolbar', () => {

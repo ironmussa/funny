@@ -22,10 +22,12 @@ import { file_browser_v1_common } from './common_pb.js';
 /**
  * Describes the file browser/v1/negotiation.proto.
  */
-export const file_browser_v1_negotiation: GenFile /*@__PURE__*/ = fileDesc(
-  'Chxicm93c2VyL3YxL25lZ290aWF0aW9uLnByb3RvEgpicm93c2VyLnYxIoICChJOZWdvdGlhdGlvblJlcXVlc3QSNwoSc3VwcG9ydGVkX3ZlcnNpb25zGAEgAygLMhsuYnJvd3Nlci52MS5Qcm90b2NvbFZlcnNpb24SJAocZ2VuZXJhdGVkX3NjaGVtYV9maW5nZXJwcmludBgCIAEoCRIzCgxjYXBhYmlsaXRpZXMYAyADKA4yHS5icm93c2VyLnYxLkJyb3dzZXJDYXBhYmlsaXR5EiwKBmNsaWVudBgEIAEoCzIcLmJyb3dzZXIudjEuQ2xpZW50RGVzY3JpcHRvchIqCg5yZXN1bWVfY3Vyc29ycxgFIAMoCzISLmJyb3dzZXIudjEuQ3Vyc29yIrQDChJOZWdvdGlhdGlvblN1Y2Nlc3MSNQoQc2VsZWN0ZWRfdmVyc2lvbhgBIAEoCzIbLmJyb3dzZXIudjEuUHJvdG9jb2xWZXJzaW9uEiQKHGdlbmVyYXRlZF9zY2hlbWFfZmluZ2VycHJpbnQYAiABKAkSOwoUZW5hYmxlZF9jYXBhYmlsaXRpZXMYAyADKA4yHS5icm93c2VyLnYxLkJyb3dzZXJDYXBhYmlsaXR5EjIKC2Fzc2lnbm1lbnRzGAQgAygLMh0uYnJvd3Nlci52MS5UcmFmZmljQXNzaWdubWVudBI1ChBlZmZlY3RpdmVfbGltaXRzGAUgASgLMhsuYnJvd3Nlci52MS5UcmFuc3BvcnRMaW1pdHMSNQoSaGVhcnRiZWF0X2ludGVydmFsGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjQKEWhlYXJ0YmVhdF90aW1lb3V0GAcgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEiwKEGFjY2VwdGVkX2N1cnNvcnMYCCADKAsyEi5icm93c2VyLnYxLkN1cnNvciJ4ChJOZWdvdGlhdGlvbk91dGNvbWUSMQoHc3VjY2VzcxgBIAEoCzIeLmJyb3dzZXIudjEuTmVnb3RpYXRpb25TdWNjZXNzSAASJAoGc3RhdHVzGAIgASgLMhIuYnJvd3Nlci52MS5TdGF0dXNIAEIJCgdvdXRjb21lYgZwcm90bzM',
-  [file_browser_v1_common, file_google_protobuf_duration],
-);
+export const file_browser_v1_negotiation: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'Chxicm93c2VyL3YxL25lZ290aWF0aW9uLnByb3RvEgpicm93c2VyLnYxIoICChJOZWdvdGlhdGlvblJlcXVlc3QSNwoSc3VwcG9ydGVkX3ZlcnNpb25zGAEgAygLMhsuYnJvd3Nlci52MS5Qcm90b2NvbFZlcnNpb24SJAocZ2VuZXJhdGVkX3NjaGVtYV9maW5nZXJwcmludBgCIAEoCRIzCgxjYXBhYmlsaXRpZXMYAyADKA4yHS5icm93c2VyLnYxLkJyb3dzZXJDYXBhYmlsaXR5EiwKBmNsaWVudBgEIAEoCzIcLmJyb3dzZXIudjEuQ2xpZW50RGVzY3JpcHRvchIqCg5yZXN1bWVfY3Vyc29ycxgFIAMoCzISLmJyb3dzZXIudjEuQ3Vyc29yIrQDChJOZWdvdGlhdGlvblN1Y2Nlc3MSNQoQc2VsZWN0ZWRfdmVyc2lvbhgBIAEoCzIbLmJyb3dzZXIudjEuUHJvdG9jb2xWZXJzaW9uEiQKHGdlbmVyYXRlZF9zY2hlbWFfZmluZ2VycHJpbnQYAiABKAkSOwoUZW5hYmxlZF9jYXBhYmlsaXRpZXMYAyADKA4yHS5icm93c2VyLnYxLkJyb3dzZXJDYXBhYmlsaXR5EjIKC2Fzc2lnbm1lbnRzGAQgAygLMh0uYnJvd3Nlci52MS5UcmFmZmljQXNzaWdubWVudBI1ChBlZmZlY3RpdmVfbGltaXRzGAUgASgLMhsuYnJvd3Nlci52MS5UcmFuc3BvcnRMaW1pdHMSNQoSaGVhcnRiZWF0X2ludGVydmFsGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjQKEWhlYXJ0YmVhdF90aW1lb3V0GAcgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEiwKEGFjY2VwdGVkX2N1cnNvcnMYCCADKAsyEi5icm93c2VyLnYxLkN1cnNvciJ4ChJOZWdvdGlhdGlvbk91dGNvbWUSMQoHc3VjY2VzcxgBIAEoCzIeLmJyb3dzZXIudjEuTmVnb3RpYXRpb25TdWNjZXNzSAASJAoGc3RhdHVzGAIgASgLMhIuYnJvd3Nlci52MS5TdGF0dXNIAEIJCgdvdXRjb21lYgZwcm90bzM',
+    [file_browser_v1_common, file_google_protobuf_duration],
+  );
 
 /**
  * @generated from message browser.v1.NegotiationRequest
@@ -61,10 +63,9 @@ export type NegotiationRequest = Message<'browser.v1.NegotiationRequest'> & {
  * Describes the message browser.v1.NegotiationRequest.
  * Use `create(NegotiationRequestSchema)` to create a new message.
  */
-export const NegotiationRequestSchema: GenMessage<NegotiationRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_negotiation,
-  0,
-);
+export const NegotiationRequestSchema: GenMessage<NegotiationRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_negotiation, 0);
 
 /**
  * @generated from message browser.v1.NegotiationSuccess
@@ -115,10 +116,9 @@ export type NegotiationSuccess = Message<'browser.v1.NegotiationSuccess'> & {
  * Describes the message browser.v1.NegotiationSuccess.
  * Use `create(NegotiationSuccessSchema)` to create a new message.
  */
-export const NegotiationSuccessSchema: GenMessage<NegotiationSuccess> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_negotiation,
-  1,
-);
+export const NegotiationSuccessSchema: GenMessage<NegotiationSuccess> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_negotiation, 1);
 
 /**
  * @generated from message browser.v1.NegotiationOutcome
@@ -149,7 +149,6 @@ export type NegotiationOutcome = Message<'browser.v1.NegotiationOutcome'> & {
  * Describes the message browser.v1.NegotiationOutcome.
  * Use `create(NegotiationOutcomeSchema)` to create a new message.
  */
-export const NegotiationOutcomeSchema: GenMessage<NegotiationOutcome> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_negotiation,
-  2,
-);
+export const NegotiationOutcomeSchema: GenMessage<NegotiationOutcome> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_negotiation, 2);

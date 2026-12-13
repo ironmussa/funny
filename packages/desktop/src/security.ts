@@ -82,15 +82,23 @@ export function shouldOpenExternally(targetUrl: string, allowedOrigin: string): 
   return parsed.origin !== allowedOrigin;
 }
 
+const ALLOWED_CLIENT_PERMISSIONS = new Set([
+  'local-fonts',
+  'clipboard-sanitized-write',
+  'clipboard-read',
+  'notifications',
+]);
+
 /**
- * Grant only `local-fonts` and only to the configured client window origin.
+ * Grant only safe client-UI permissions (`local-fonts`, clipboard, notifications)
+ * and only to the configured client window origin.
  */
 export function isPermissionAllowed(
   permission: string,
   requestingOrigin: string,
   allowedOrigin: string,
 ): boolean {
-  if (permission !== 'local-fonts') {
+  if (!ALLOWED_CLIENT_PERMISSIONS.has(permission)) {
     return false;
   }
   return tryParseOrigin(requestingOrigin) === allowedOrigin;

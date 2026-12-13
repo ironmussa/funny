@@ -104,6 +104,12 @@ function BrowserViewportSurface({
   );
 }
 
+function viewportBoxClassName(isNative: boolean): string {
+  return isNative
+    ? 'relative h-full w-full'
+    : 'relative aspect-[var(--browser-viewport-aspect)] w-[min(100cqw,calc(100cqh*var(--browser-viewport-ratio)))]';
+}
+
 function ActiveBrowserViewport() {
   const userControls = useBrowserPanelStore((s) => !s.sessionThreadId || s.controller === 'user');
   const tool = useBrowserPanelStore((s) => s.tool);
@@ -134,12 +140,8 @@ function ActiveBrowserViewport() {
   );
 
   return (
-    // Fits the container at the page's own aspect ratio, whatever the panel's
-    // shape: the width is the smaller of the full width and the width the full
-    // height allows. (`w-full` + `max-h-full` stretched the page once the panel
-    // was wider than the page: the height was capped, the width was not.)
     <div
-      className="relative aspect-[var(--browser-viewport-aspect)] w-[min(100cqw,calc(100cqh*var(--browser-viewport-ratio)))]"
+      className={viewportBoxClassName(Boolean(nativeTarget))}
       style={{
         '--browser-viewport-aspect': `${viewport.width} / ${viewport.height}`,
         '--browser-viewport-ratio': viewport.width / viewport.height,

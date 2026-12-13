@@ -19,10 +19,12 @@ import { file_browser_v1_common } from './common_pb.js';
 /**
  * Describes the file browser/v1/events.proto.
  */
-export const file_browser_v1_events: GenFile /*@__PURE__*/ = fileDesc(
-  'Chdicm93c2VyL3YxL2V2ZW50cy5wcm90bxIKYnJvd3Nlci52MSJ0ChNTdWJzY3JpcHRpb25SZXF1ZXN0EikKBXNjb3BlGAEgASgLMhouYnJvd3Nlci52MS5TY29wZVJlZmVyZW5jZRInCgZjdXJzb3IYAiABKAsyEi5icm93c2VyLnYxLkN1cnNvckgAiAEBQgkKB19jdXJzb3IibgoUU3Vic2NyaXB0aW9uQWNjZXB0ZWQSKQoFc2NvcGUYASABKAsyGi5icm93c2VyLnYxLlNjb3BlUmVmZXJlbmNlEisKD2FjY2VwdGVkX2N1cnNvchgCIAEoCzISLmJyb3dzZXIudjEuQ3Vyc29yIqcBChNTdWJzY3JpcHRpb25PdXRjb21lEikKBXNjb3BlGAEgASgLMhouYnJvd3Nlci52MS5TY29wZVJlZmVyZW5jZRI0CghhY2NlcHRlZBgKIAEoCzIgLmJyb3dzZXIudjEuU3Vic2NyaXB0aW9uQWNjZXB0ZWRIABIkCgZzdGF0dXMYCyABKAsyEi5icm93c2VyLnYxLlN0YXR1c0gAQgkKB291dGNvbWUiRgoJVXNlckV2ZW50EhIKCmV2ZW50X3R5cGUYASABKAkSJQoEZGF0YRgCIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiYQoRVGhyZWFkU3RyZWFtRXZlbnQSEQoJdGhyZWFkX2lkGAEgASgJEhIKCmV2ZW50X3R5cGUYAiABKAkSJQoEZGF0YRgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiYQoTVGhyZWFkUHJlc2VuY2VFdmVudBIRCgl0aHJlYWRfaWQYASABKAkSFAoMdmlld2VyX2NvdW50GAIgASgNEiEKGWN1cnJlbnRfcHJpbmNpcGFsX3ByZXNlbnQYAyABKAgiNAoQUnVubmVyU3RhdGVFdmVudBIRCglydW5uZXJfaWQYASABKAkSDQoFc3RhdGUYAiABKAkiywIKEEFwcGxpY2F0aW9uRXZlbnQSKwoIbWV0YWRhdGEYASABKAsyGS5icm93c2VyLnYxLkV2ZW50TWV0YWRhdGESLgoIZGVsaXZlcnkYAiABKAsyHC5icm93c2VyLnYxLkRlbGl2ZXJ5TWV0YWRhdGESJQoEdXNlchgKIAEoCzIVLmJyb3dzZXIudjEuVXNlckV2ZW50SAASNgoNdGhyZWFkX3N0cmVhbRgLIAEoCzIdLmJyb3dzZXIudjEuVGhyZWFkU3RyZWFtRXZlbnRIABI6Cg90aHJlYWRfcHJlc2VuY2UYDCABKAsyHy5icm93c2VyLnYxLlRocmVhZFByZXNlbmNlRXZlbnRIABI0CgxydW5uZXJfc3RhdGUYDSABKAsyHC5icm93c2VyLnYxLlJ1bm5lclN0YXRlRXZlbnRIAEIJCgdwYXlsb2FkIsABCg1FdmVudEVudmVsb3BlEjQKCXN1YnNjcmliZRgBIAEoCzIfLmJyb3dzZXIudjEuU3Vic2NyaXB0aW9uUmVxdWVzdEgAEj8KFHN1YnNjcmlwdGlvbl9vdXRjb21lGAIgASgLMh8uYnJvd3Nlci52MS5TdWJzY3JpcHRpb25PdXRjb21lSAASLQoFZXZlbnQYAyABKAsyHC5icm93c2VyLnYxLkFwcGxpY2F0aW9uRXZlbnRIAEIJCgdwYXlsb2FkYgZwcm90bzM',
-  [file_browser_v1_common, file_google_protobuf_struct],
-);
+export const file_browser_v1_events: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'Chdicm93c2VyL3YxL2V2ZW50cy5wcm90bxIKYnJvd3Nlci52MSJ0ChNTdWJzY3JpcHRpb25SZXF1ZXN0EikKBXNjb3BlGAEgASgLMhouYnJvd3Nlci52MS5TY29wZVJlZmVyZW5jZRInCgZjdXJzb3IYAiABKAsyEi5icm93c2VyLnYxLkN1cnNvckgAiAEBQgkKB19jdXJzb3IibgoUU3Vic2NyaXB0aW9uQWNjZXB0ZWQSKQoFc2NvcGUYASABKAsyGi5icm93c2VyLnYxLlNjb3BlUmVmZXJlbmNlEisKD2FjY2VwdGVkX2N1cnNvchgCIAEoCzISLmJyb3dzZXIudjEuQ3Vyc29yIqcBChNTdWJzY3JpcHRpb25PdXRjb21lEikKBXNjb3BlGAEgASgLMhouYnJvd3Nlci52MS5TY29wZVJlZmVyZW5jZRI0CghhY2NlcHRlZBgKIAEoCzIgLmJyb3dzZXIudjEuU3Vic2NyaXB0aW9uQWNjZXB0ZWRIABIkCgZzdGF0dXMYCyABKAsyEi5icm93c2VyLnYxLlN0YXR1c0gAQgkKB291dGNvbWUiRgoJVXNlckV2ZW50EhIKCmV2ZW50X3R5cGUYASABKAkSJQoEZGF0YRgCIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiYQoRVGhyZWFkU3RyZWFtRXZlbnQSEQoJdGhyZWFkX2lkGAEgASgJEhIKCmV2ZW50X3R5cGUYAiABKAkSJQoEZGF0YRgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiYQoTVGhyZWFkUHJlc2VuY2VFdmVudBIRCgl0aHJlYWRfaWQYASABKAkSFAoMdmlld2VyX2NvdW50GAIgASgNEiEKGWN1cnJlbnRfcHJpbmNpcGFsX3ByZXNlbnQYAyABKAgiNAoQUnVubmVyU3RhdGVFdmVudBIRCglydW5uZXJfaWQYASABKAkSDQoFc3RhdGUYAiABKAkiywIKEEFwcGxpY2F0aW9uRXZlbnQSKwoIbWV0YWRhdGEYASABKAsyGS5icm93c2VyLnYxLkV2ZW50TWV0YWRhdGESLgoIZGVsaXZlcnkYAiABKAsyHC5icm93c2VyLnYxLkRlbGl2ZXJ5TWV0YWRhdGESJQoEdXNlchgKIAEoCzIVLmJyb3dzZXIudjEuVXNlckV2ZW50SAASNgoNdGhyZWFkX3N0cmVhbRgLIAEoCzIdLmJyb3dzZXIudjEuVGhyZWFkU3RyZWFtRXZlbnRIABI6Cg90aHJlYWRfcHJlc2VuY2UYDCABKAsyHy5icm93c2VyLnYxLlRocmVhZFByZXNlbmNlRXZlbnRIABI0CgxydW5uZXJfc3RhdGUYDSABKAsyHC5icm93c2VyLnYxLlJ1bm5lclN0YXRlRXZlbnRIAEIJCgdwYXlsb2FkIsABCg1FdmVudEVudmVsb3BlEjQKCXN1YnNjcmliZRgBIAEoCzIfLmJyb3dzZXIudjEuU3Vic2NyaXB0aW9uUmVxdWVzdEgAEj8KFHN1YnNjcmlwdGlvbl9vdXRjb21lGAIgASgLMh8uYnJvd3Nlci52MS5TdWJzY3JpcHRpb25PdXRjb21lSAASLQoFZXZlbnQYAyABKAsyHC5icm93c2VyLnYxLkFwcGxpY2F0aW9uRXZlbnRIAEIJCgdwYXlsb2FkYgZwcm90bzM',
+    [file_browser_v1_common, file_google_protobuf_struct],
+  );
 
 /**
  * @generated from message browser.v1.SubscriptionRequest
@@ -43,10 +45,9 @@ export type SubscriptionRequest = Message<'browser.v1.SubscriptionRequest'> & {
  * Describes the message browser.v1.SubscriptionRequest.
  * Use `create(SubscriptionRequestSchema)` to create a new message.
  */
-export const SubscriptionRequestSchema: GenMessage<SubscriptionRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_events,
-  0,
-);
+export const SubscriptionRequestSchema: GenMessage<SubscriptionRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_events, 0);
 
 /**
  * @generated from message browser.v1.SubscriptionAccepted
@@ -67,7 +68,8 @@ export type SubscriptionAccepted = Message<'browser.v1.SubscriptionAccepted'> & 
  * Describes the message browser.v1.SubscriptionAccepted.
  * Use `create(SubscriptionAcceptedSchema)` to create a new message.
  */
-export const SubscriptionAcceptedSchema: GenMessage<SubscriptionAccepted> /*@__PURE__*/ =
+export const SubscriptionAcceptedSchema: GenMessage<SubscriptionAccepted> =
+  /*@__PURE__*/
   messageDesc(file_browser_v1_events, 1);
 
 /**
@@ -104,10 +106,9 @@ export type SubscriptionOutcome = Message<'browser.v1.SubscriptionOutcome'> & {
  * Describes the message browser.v1.SubscriptionOutcome.
  * Use `create(SubscriptionOutcomeSchema)` to create a new message.
  */
-export const SubscriptionOutcomeSchema: GenMessage<SubscriptionOutcome> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_events,
-  2,
-);
+export const SubscriptionOutcomeSchema: GenMessage<SubscriptionOutcome> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_events, 2);
 
 /**
  * @generated from message browser.v1.UserEvent
@@ -128,10 +129,9 @@ export type UserEvent = Message<'browser.v1.UserEvent'> & {
  * Describes the message browser.v1.UserEvent.
  * Use `create(UserEventSchema)` to create a new message.
  */
-export const UserEventSchema: GenMessage<UserEvent> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_events,
-  3,
-);
+export const UserEventSchema: GenMessage<UserEvent> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_events, 3);
 
 /**
  * @generated from message browser.v1.ThreadStreamEvent
@@ -157,10 +157,9 @@ export type ThreadStreamEvent = Message<'browser.v1.ThreadStreamEvent'> & {
  * Describes the message browser.v1.ThreadStreamEvent.
  * Use `create(ThreadStreamEventSchema)` to create a new message.
  */
-export const ThreadStreamEventSchema: GenMessage<ThreadStreamEvent> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_events,
-  4,
-);
+export const ThreadStreamEventSchema: GenMessage<ThreadStreamEvent> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_events, 4);
 
 /**
  * @generated from message browser.v1.ThreadPresenceEvent
@@ -186,10 +185,9 @@ export type ThreadPresenceEvent = Message<'browser.v1.ThreadPresenceEvent'> & {
  * Describes the message browser.v1.ThreadPresenceEvent.
  * Use `create(ThreadPresenceEventSchema)` to create a new message.
  */
-export const ThreadPresenceEventSchema: GenMessage<ThreadPresenceEvent> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_events,
-  5,
-);
+export const ThreadPresenceEventSchema: GenMessage<ThreadPresenceEvent> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_events, 5);
 
 /**
  * @generated from message browser.v1.RunnerStateEvent
@@ -210,10 +208,9 @@ export type RunnerStateEvent = Message<'browser.v1.RunnerStateEvent'> & {
  * Describes the message browser.v1.RunnerStateEvent.
  * Use `create(RunnerStateEventSchema)` to create a new message.
  */
-export const RunnerStateEventSchema: GenMessage<RunnerStateEvent> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_events,
-  6,
-);
+export const RunnerStateEventSchema: GenMessage<RunnerStateEvent> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_events, 6);
 
 /**
  * @generated from message browser.v1.ApplicationEvent
@@ -268,10 +265,9 @@ export type ApplicationEvent = Message<'browser.v1.ApplicationEvent'> & {
  * Describes the message browser.v1.ApplicationEvent.
  * Use `create(ApplicationEventSchema)` to create a new message.
  */
-export const ApplicationEventSchema: GenMessage<ApplicationEvent> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_events,
-  7,
-);
+export const ApplicationEventSchema: GenMessage<ApplicationEvent> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_events, 7);
 
 /**
  * @generated from message browser.v1.EventEnvelope
@@ -309,7 +305,6 @@ export type EventEnvelope = Message<'browser.v1.EventEnvelope'> & {
  * Describes the message browser.v1.EventEnvelope.
  * Use `create(EventEnvelopeSchema)` to create a new message.
  */
-export const EventEnvelopeSchema: GenMessage<EventEnvelope> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_events,
-  8,
-);
+export const EventEnvelopeSchema: GenMessage<EventEnvelope> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_events, 8);

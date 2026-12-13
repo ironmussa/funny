@@ -2,6 +2,7 @@ import type { DesktopCapability } from '@funny/client-core';
 import { useEffect, useRef, useState } from 'react';
 
 import { useHasBrowserOverlayCover } from '@/lib/browser-overlay-registry';
+import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 export interface NativeBrowserViewportProps {
   desktop: DesktopCapability;
@@ -19,6 +20,42 @@ export interface NativeBrowserViewportProps {
  * frame, draws it in the placeholder, and hides the native view with
  * `setBounds(null)` so HTML overlays remain visible and interactive above it.
  */
+function createViewportResizeSync() {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let lastW = 0;
+  let lastH = 0;
+  let disposed = false;
+
+  return {
+    sync(rawW: number, rawH: number) {
+      const w = Math.max(200, Math.min(3840, Math.round(rawW)));
+      const h = Math.max(200, Math.min(2160, Math.round(rawH)));
+      if (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2) return;
+      const run = () => {
+        if (disposed) return;
+        lastW = w;
+        lastH = h;
+        const { viewport, resizeViewport } = useBrowserPanelStore.getState();
+        if (viewport.width === w && viewport.height === h) return;
+        void resizeViewport(w, h);
+      };
+      if (timer) clearTimeout(timer);
+      if (lastW === 0) {
+        run();
+      } else {
+        timer = setTimeout(run, 120);
+      }
+    },
+    dispose() {
+      disposed = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+  };
+}
+
 export function NativeBrowserViewport({
   desktop,
   targetId,
@@ -35,9 +72,9 @@ export function NativeBrowserViewport({
     const el = hostRef.current;
     if (!el) return;
 
-    setStillDataUrl(null);
     let rafId: number | null = null;
     let disposed = false;
+    const resizeSync = createViewportResizeSync();
 
     const pushBounds = () => {
       rafId = null;
@@ -55,6 +92,7 @@ export function NativeBrowserViewport({
           height: rect.height,
         })
         .catch(() => {});
+      resizeSync.sync(rect.width, rect.height);
     };
 
     const schedule = () => {
@@ -72,6 +110,7 @@ export function NativeBrowserViewport({
     return () => {
       disposed = true;
       if (rafId !== null) window.cancelAnimationFrame(rafId);
+      resizeSync.dispose();
       observer?.disconnect();
       window.removeEventListener('resize', schedule);
       window.removeEventListener('scroll', schedule, true);

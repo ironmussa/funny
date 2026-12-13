@@ -335,6 +335,9 @@ const BROWSER_SESSION_MAPPERS = new Map<string, BrowserSessionMapper>([
           viewport: viewportOf(data.viewport),
           controller: controllerOf(data.controller),
           audioMuted: data.audioMuted !== false,
+          host: stringOrUndefined(data.host),
+          desktopInstanceId: stringOrUndefined(data.desktopInstanceId),
+          targetId: stringOrUndefined(data.targetId),
         },
       }),
   ],
@@ -375,7 +378,13 @@ const BROWSER_SESSION_MAPPERS = new Map<string, BrowserSessionMapper>([
     ({ data }) =>
       sessionMapping({
         case: 'agentOpened',
-        value: { threadId: String(data.threadId ?? ''), url: String(data.url ?? '') },
+        value: {
+          threadId: String(data.threadId ?? ''),
+          url: String(data.url ?? ''),
+          host: stringOrUndefined(data.host),
+          desktopInstanceId: stringOrUndefined(data.desktopInstanceId),
+          targetId: stringOrUndefined(data.targetId),
+        },
       }),
   ],
   [

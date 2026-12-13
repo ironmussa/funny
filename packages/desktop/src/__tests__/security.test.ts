@@ -92,15 +92,25 @@ describe('security guards', () => {
     expect(shouldOpenExternally('javascript:alert(1)', allowedOrigin)).toBe(false);
   });
 
-  test('grants local-fonts permission only to the client origin', () => {
+  test('grants only safe client UI permissions to the client origin', () => {
     expect(
       isPermissionAllowed('local-fonts', 'http://127.0.0.1:3001/settings', allowedOrigin),
     ).toBe(true);
-    expect(isPermissionAllowed('local-fonts', 'https://example.com/', allowedOrigin)).toBe(false);
-    expect(isPermissionAllowed('geolocation', 'http://127.0.0.1:3001/', allowedOrigin)).toBe(false);
-    expect(isPermissionAllowed('notifications', 'http://127.0.0.1:3001/', allowedOrigin)).toBe(
-      false,
+    expect(
+      isPermissionAllowed('clipboard-sanitized-write', 'http://127.0.0.1:3001/', allowedOrigin),
+    ).toBe(true);
+    expect(isPermissionAllowed('clipboard-read', 'http://127.0.0.1:3001/', allowedOrigin)).toBe(
+      true,
     );
+    expect(isPermissionAllowed('notifications', 'http://127.0.0.1:3001/', allowedOrigin)).toBe(
+      true,
+    );
+    expect(isPermissionAllowed('local-fonts', 'https://example.com/', allowedOrigin)).toBe(false);
+    expect(
+      isPermissionAllowed('clipboard-sanitized-write', 'https://example.com/', allowedOrigin),
+    ).toBe(false);
+    expect(isPermissionAllowed('geolocation', 'http://127.0.0.1:3001/', allowedOrigin)).toBe(false);
+    expect(isPermissionAllowed('media', 'http://127.0.0.1:3001/', allowedOrigin)).toBe(false);
   });
 
   test('extracts instance id from preload argv', () => {

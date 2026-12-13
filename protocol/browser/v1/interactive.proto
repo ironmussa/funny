@@ -127,6 +127,10 @@ message BrowserSessionReady {
   optional BrowserSessionViewport viewport = 2;
   BrowserSessionController controller = 3;
   bool audio_muted = 4;
+  // Embedded desktop browser metadata (absent for headless Chromium hosts).
+  optional string host = 5;
+  optional string desktop_instance_id = 6;
+  optional string target_id = 7;
 }
 
 // The page's audio was turned on or off (sessions start muted).
@@ -158,6 +162,9 @@ message BrowserSessionDialogChanged {
 message BrowserSessionAgentOpened {
   string thread_id = 1;
   string url = 2;
+  optional string host = 3;
+  optional string desktop_instance_id = 4;
+  optional string target_id = 5;
 }
 
 enum BrowserSessionPointerKind {

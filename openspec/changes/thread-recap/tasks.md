@@ -30,3 +30,4 @@
 
 - [x] 5.1 Run `bun run lint` and `bun run typecheck`, and the affected test suites; verify all pass
 - [ ] 5.2 Manual check on a dev stack: a Codex (or LLM API) thread left running shows a recap after 5+ minutes away, a steer sharee sees none, and switching the utility model to an OpenAI-compatible endpoint changes the recap's model
+  - Partial, 2026-12-13 on an isolated instance (API, no browser): a Codex thread's `POST /api/threads/:id/recap` answered a recap of its activity on the default utility model; a steer sharee who can read the thread got `404 Thread not found` from the same route. Not checked yet: the card after 5+ minutes away in the UI, and an OpenAI-compatible utility model (needs an endpoint and key).

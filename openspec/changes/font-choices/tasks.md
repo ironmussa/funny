@@ -30,4 +30,5 @@
 ## 6. Integration
 
 - [ ] 6.1 Run `bun run lint`, `bun run typecheck` and the client tests (done: green except `shortcut-target-preloads`, which fails on master too), then check in the app: a fresh profile looks unchanged, a catalog font downloads only when picked, an installed font works in Chromium and in the desktop app, a typed name works in Firefox.
+  - Partial, 2026-12-13 with Playwright's Chromium against an isolated instance: a fresh profile renders in Geist Sans and requests only the Geist Sans and JetBrains Mono files; opening the interface picker fetches the catalog fonts it previews (the preview requirement), and picking Inter renders the interface in it without a reload; with the local-fonts permission the picker lists 150 installed fonts, and picking DejaVu Sans renders the interface in it (`document.fonts.check` true). Not checked yet: the desktop app's system font list, and a typed name in Firefox (no Firefox on this machine).
 - [x] 6.2 Document the font slots and sources in `openwiki` (client architecture page) and verify the links resolve.

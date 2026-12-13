@@ -27,6 +27,8 @@ The tracked operations are:
   agents because a project's runner binding changed, skipping an automation run because the
   previous one is still running, and leaving an automation unscheduled because its schedule cannot
   be read.
+- messages one thread sends to another: each message an agent sends to another thread of its owner,
+  from the moment it is accepted until it is delivered, discarded or fails.
 
 An activity SHALL carry its kind, a title, its status, the project and thread it concerns when there
 is one, the time it started and the time it ended.
@@ -61,6 +63,13 @@ is one, the time it started and the time it ended.
 
 - **WHEN** a user discards the changes to three files
 - **THEN** an activity records the discard, lists the three files and names the undo snapshot
+
+#### Scenario: A message from another thread
+
+- **WHEN** an agent in thread A sends a message to thread B and it is held
+- **THEN** an activity of the owner names A and B and shows the message as held; it ends succeeded
+  when the message is delivered or the owner discards it (saying which), and failed when it can no
+  longer be delivered because thread B was deleted or archived
 
 ### Requirement: Activity status lifecycle
 

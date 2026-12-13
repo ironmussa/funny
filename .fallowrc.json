@@ -3,7 +3,7 @@
   "workspaces": {
     "patterns": ["packages/evflow/viewer"]
   },
-  "ignorePatterns": ["packages/client/vendor/**", "tools/oxlint/anti-slop/**"],
+  "ignorePatterns": ["packages/client/vendor/**", "tools/oxlint/anti-slop/**", "spikes/**"],
   "ignoreBinaries": ["portless"],
   "ignoreDependencies": [
     "@agentclientprotocol/sdk",
@@ -43,6 +43,12 @@
     "packages/chrome-extension/src/content.ts",
     "oxlint.config.ts",
     "packages/server/src/__tests__/helpers/test-db-template.ts",
-    "packages/shared/src/runner-data-operations/__tests__/type-tests.ts"
+    "packages/shared/src/runner-data-operations/__tests__/type-tests.ts",
+    "packages/desktop/src/main.ts",
+    "packages/desktop/src/preload.ts",
+    "packages/desktop/scripts/relay-harness.ts",
+    "packages/desktop/scripts/relay-integration.ts",
+    "scripts/build-server-binary.ts",
+    "scripts/fitness/check-portal-imports.ts"
   ]
 }

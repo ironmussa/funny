@@ -1,6 +1,5 @@
 import type { Job, Thread } from '@funny/shared';
 
-import { isTauri } from '@/components/terminal/xterm-utils';
 import { readProject, readProjects } from '@/data/projects/read';
 import type { TerminalScope } from '@/hooks/use-terminal-scope';
 import { isScratch, runsInSandbox } from '@/lib/thread-variant';
@@ -45,7 +44,7 @@ function buildTab(args: {
     cwd: args.cwd,
     alive: true,
     projectId: args.projectId,
-    type: isTauri ? undefined : 'pty',
+    type: 'pty',
     shell: args.shell,
     createdAt: Date.now(),
     scratchThreadId: args.scratchThreadId,

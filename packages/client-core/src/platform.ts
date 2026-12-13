@@ -39,7 +39,7 @@ export interface NavigationService {
   subscribe(listener: (location: ClientLocation) => void): Unsubscribe;
 }
 
-export type HostMode = 'browser' | 'tauri' | 'native';
+export type HostMode = 'browser' | 'native';
 
 export interface TransportEnvironment {
   hostMode: HostMode;
@@ -98,6 +98,45 @@ export interface EffectService {
   emit(effect: SemanticEffect): void;
 }
 
+export interface DesktopBrowserBoundsRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface DesktopSettingsSnapshot {
+  serverMode: 'local' | 'remote';
+  remoteServerUrl: string | null;
+  localServerPort: number;
+  startLocalRunner: boolean;
+  embeddedBrowserEnabled: boolean;
+}
+
+export interface DesktopSettingsUpdate {
+  serverMode?: 'local' | 'remote';
+  remoteServerUrl?: string | null;
+  localServerPort?: number;
+  startLocalRunner?: boolean;
+  embeddedBrowserEnabled?: boolean;
+}
+
+export type DesktopSettingsUpdateResult =
+  | { ok: true; settings: DesktopSettingsSnapshot }
+  | { ok: false; error: string };
+
+export interface DesktopCapability {
+  readonly instanceId: string;
+  readonly settings: {
+    get(): Promise<DesktopSettingsSnapshot>;
+    update(patch: DesktopSettingsUpdate): Promise<DesktopSettingsUpdateResult>;
+  };
+  readonly browser: {
+    setBounds(targetId: string, rect: DesktopBrowserBoundsRect | null): Promise<void>;
+    captureStill(targetId: string): Promise<string | null>;
+  };
+}
+
 export interface ClientPlatform {
   storage: StorageService;
   navigation: NavigationService;
@@ -105,6 +144,7 @@ export interface ClientPlatform {
   lifecycle: LifecycleService;
   effects: EffectService;
   diagnostics: DiagnosticService;
+  desktop?: DesktopCapability;
 }
 
 const REQUIRED_METHODS = {
@@ -114,7 +154,7 @@ const REQUIRED_METHODS = {
   lifecycle: ['current', 'subscribe'],
   effects: ['emit'],
   diagnostics: ['report'],
-} as const satisfies Record<keyof ClientPlatform, readonly string[]>;
+} as const satisfies Record<Exclude<keyof ClientPlatform, 'desktop'>, readonly string[]>;
 
 export class InvalidClientPlatformError extends Error {
   readonly missing: readonly string[];

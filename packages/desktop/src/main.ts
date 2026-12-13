@@ -1,0 +1,165 @@
+import { randomUUID } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { app, ipcMain, type BrowserWindow } from 'electron';
+
+import { EmbeddedTabManager } from './embedded-browser/tab-manager.js';
+import { registerDesktopIpcHandlers } from './ipc-handlers.js';
+import { DesktopProcessManager, resolveServerBinaryPath } from './process-manager.js';
+import { ServerRecoveryController } from './recovery.js';
+import { CdpRelayServer } from './relay/cdp-relay.js';
+import {
+  loadDesktopSettings,
+  resolveDataDir,
+  resolveTargetOrigin,
+  saveDesktopSettings,
+} from './settings.js';
+import { createMainWindow } from './window.js';
+
+const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
+const APP_DIR = resolve(CURRENT_DIR, '..');
+
+// Keep offscreen embedded tabs painting so background agent screenshots never stall.
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+
+// fallow-ignore-next-line complexity
+async function bootstrap(): Promise<void> {
+  const instanceId = randomUUID();
+  const dataDir = resolveDataDir();
+  let settings = loadDesktopSettings(dataDir);
+  let targetOrigin = resolveTargetOrigin(settings);
+  let mainWindow: BrowserWindow | null = null;
+  let recoveryController: ServerRecoveryController | null = null;
+  let processManager: DesktopProcessManager | null = null;
+  let tabManager: EmbeddedTabManager | null = null;
+  let relayServer: CdpRelayServer | null = null;
+
+  await app.whenReady();
+
+  mainWindow = createMainWindow({
+    instanceId,
+    preloadPath: join(CURRENT_DIR, 'preload.cjs'),
+    getAllowedOrigin: () => targetOrigin,
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  let relayEndpoint: string | undefined;
+  if (settings.embeddedBrowserEnabled) {
+    tabManager = new EmbeddedTabManager({
+      window: mainWindow,
+      onTabCreated: (tab) => relayServer?.announceTab(tab),
+      onTabClosed: (targetId) => relayServer?.notifyTabDestroyed(targetId),
+    });
+    relayServer = new CdpRelayServer({
+      instanceId,
+      adapter: tabManager,
+      dataDir,
+    });
+    const descriptor = await relayServer.start();
+    relayEndpoint = descriptor.endpoint;
+  }
+
+  const disposeIpc = registerDesktopIpcHandlers({
+    ipcMain,
+    getClientWebContents: () => mainWindow?.webContents ?? null,
+    getAllowedOrigin: () => targetOrigin,
+    isRecoveryActive: () => recoveryController?.isRecoveryActive() ?? false,
+    getSettings: () => settings,
+    updateSettings: (patch) => {
+      const result = saveDesktopSettings(dataDir, patch);
+      if (result.ok) {
+        settings = result.settings;
+        targetOrigin = resolveTargetOrigin(settings);
+      }
+      return result;
+    },
+    getRecoveryState: () => recoveryController?.getRecoveryState() ?? null,
+    restartServer: async () => {
+      if (recoveryController) {
+        await recoveryController.restart();
+      } else if (mainWindow) {
+        await mainWindow.loadURL(targetOrigin);
+      }
+    },
+    setBrowserBounds: async (targetId, rect) => {
+      tabManager?.setTabBounds(targetId, rect);
+    },
+    captureBrowserStill: async (targetId) => {
+      return tabManager ? tabManager.captureStill(targetId) : null;
+    },
+  });
+
+  let quitting = false;
+  app.on('before-quit', (event) => {
+    if (quitting) return;
+    quitting = true;
+    event.preventDefault();
+    void (async () => {
+      tabManager?.dispose();
+      await relayServer?.close().catch(() => {});
+      await processManager?.stop().catch(() => {});
+      disposeIpc();
+      app.quit();
+    })();
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit();
+    }
+  });
+
+  if (settings.serverMode === 'remote') {
+    await mainWindow.loadURL(targetOrigin);
+    return;
+  }
+
+  const devOrigin = process.env.FUNNY_DESKTOP_DEV_URL?.trim();
+  if (devOrigin) {
+    targetOrigin = new URL(devOrigin).origin;
+    await mainWindow.loadURL(targetOrigin);
+    return;
+  }
+
+  const binaryPath = resolveServerBinaryPath({
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appDir: APP_DIR,
+  });
+
+  const extraRunnerEnv: NodeJS.ProcessEnv = relayEndpoint
+    ? {
+        FUNNY_DESKTOP_RELAY: relayEndpoint,
+        FUNNY_DESKTOP_INSTANCE: instanceId,
+      }
+    : {};
+
+  processManager = new DesktopProcessManager({
+    binaryPath,
+    dataDir,
+    port: settings.localServerPort,
+    startLocalRunner: settings.startLocalRunner,
+    extraRunnerEnv,
+  });
+
+  recoveryController = new ServerRecoveryController({
+    port: settings.localServerPort,
+    targetOrigin,
+    startServer: (hooks) => processManager!.start(hooks),
+    stopServer: () => processManager!.stop(),
+    loadUrl: async (url) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        await mainWindow.loadURL(url);
+      }
+    },
+  });
+
+  await recoveryController.start();
+}
+
+void bootstrap();

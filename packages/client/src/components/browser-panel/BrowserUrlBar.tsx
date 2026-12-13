@@ -1,12 +1,11 @@
-import { ArrowLeft, ArrowRight, ExternalLink, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Monitor, RotateCw, Tv } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { browserSessionClient } from '@/lib/browser-session-client';
-import { isTauriAnnotatorAvailable, openAnnotator } from '@/lib/tauri-annotator';
 import { metric } from '@/lib/telemetry';
+import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 import { BrowserClearProfileButton } from './BrowserClearProfileButton';
@@ -46,6 +45,10 @@ export function BrowserUrlBar() {
   const setUrl = useBrowserPanelStore((s) => s.setUrl);
   const openBrowserSession = useBrowserPanelStore((s) => s.openBrowserSession);
   const sessionId = useBrowserPanelStore((s) => s.sessionId);
+  const sessionHost = useBrowserPanelStore((s) => s.sessionHost);
+  const sessionDesktopInstanceId = useBrowserPanelStore((s) => s.sessionDesktopInstanceId);
+  const preferStreamed = useBrowserPanelStore((s) => s.preferStreamed);
+  const setPreferStreamed = useBrowserPanelStore((s) => s.setPreferStreamed);
 
   // Errors are shown centered in the viewport (BrowserViewport), not here.
   const setError = useBrowserPanelStore((s) => s.setLoadError);
@@ -86,21 +89,10 @@ export function BrowserUrlBar() {
     void browserSessionClient.nav(sessionId!, 'reload').catch(() => {});
   };
 
-  const annotatorAvailable = isTauriAnnotatorAvailable();
-  const handleOpenAnnotator = async () => {
-    const result = normalizeUrl(url || loadedUrl || '');
-    if (!result) {
-      setError('Enter a URL first.');
-      return;
-    }
-    setError(null);
-    try {
-      await openAnnotator(result.url);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      toast.error(`Annotator failed: ${msg}`);
-    }
-  };
+  const desktop = clientComposition.platform.desktop;
+  const isHostingEmbedded = Boolean(
+    desktop && sessionHost === 'embedded' && sessionDesktopInstanceId === desktop.instanceId,
+  );
 
   // Text comes from the shared control scale (`size="sm"` → text-sm), which is
   // rem-based and so follows the Appearance font size like every other input.
@@ -170,7 +162,7 @@ export function BrowserUrlBar() {
         <Button type="submit" data-testid="browser-panel-url-go" size="sm">
           Go
         </Button>
-        {annotatorAvailable && (
+        {isHostingEmbedded && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
@@ -178,13 +170,15 @@ export function BrowserUrlBar() {
                 variant="muted"
                 size="icon-sm"
                 tabIndex={-1}
-                data-testid="browser-panel-open-annotator"
-                onClick={handleOpenAnnotator}
+                data-testid="browser-panel-presentation-toggle"
+                onClick={() => setPreferStreamed(!preferStreamed)}
               >
-                <ExternalLink className="icon-base" />
+                {preferStreamed ? <Monitor className="icon-base" /> : <Tv className="icon-base" />}
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom">Open in annotator window (any origin)</TooltipContent>
+            <TooltipContent side="bottom">
+              {preferStreamed ? 'Switch to native embedded view' : 'Switch to streamed view'}
+            </TooltipContent>
           </Tooltip>
         )}
         <BrowserClearProfileButton />

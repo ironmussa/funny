@@ -74,8 +74,13 @@ export function expectHttpMcpEntry(entry: AgentMcpServerEntry | undefined): {
  */
 export function fakeBrowserHost(members: Partial<BrowserHost> = {}): BrowserHost {
   // SAFETY: session-manager tests never launch Chromium; the code under test only
-  // reaches the host members each test passes in `members` (port, closeTab).
-  return members as BrowserHost;
+  // reaches the host members each test passes in `members` (port, closeTab, pageWebSocketUrl).
+  return {
+    kind: 'headless',
+    desktopInstanceId: undefined,
+    pageWebSocketUrl: () => undefined,
+    ...members,
+  } as BrowserHost;
 }
 
 /** A Playwright `Page` exposing only `members`; the code under test must not reach others. */

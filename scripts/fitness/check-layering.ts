@@ -6,7 +6,7 @@
  *  - packages/server/** must not import from @funny/runtime
  *  - packages/core/**   must not import hono or drizzle-orm
  *  - packages/shared/** must not import from @funny/core or @funny/runtime
- *  - packages/client-core/** must not depend on browser, DOM, Tauri, Vite, or web renderers
+ *  - packages/client-core/** must not depend on browser, DOM, Electron, Vite, or web renderers
  *  - packages/client-benchmark/** must remain renderer-neutral and DOM-free
  *  - packages/client-gpuix/** must not depend on web renderer APIs
  *  - packages/client/src/data/** (except hooks.ts) must stay renderer-independent
@@ -60,7 +60,7 @@ const RULES: Rule[] = [
     name: 'client-core must not import renderer packages',
     pkgDir: 'packages/client-core/src',
     forbidden:
-      /(?:from\s+|import\s*\()['"](?:@funny\/client(?:\/|['"])|react(?:-dom)?(?:\/|['"])|@tauri-apps\/|@vitejs\/|vite(?:\/|['"])|sonner(?:\/|['"])|socket\.io-client(?:\/|['"]))/,
+      /(?:from\s+|import\s*\()['"](?:@funny\/client(?:\/|['"])|react(?:-dom)?(?:\/|['"])|electron(?:\/|['"])|@vitejs\/|vite(?:\/|['"])|sonner(?:\/|['"])|socket\.io-client(?:\/|['"]))/,
   },
   {
     name: 'client-core must not use browser or DOM globals/types',
@@ -84,7 +84,7 @@ const RULES: Rule[] = [
     name: 'client-gpuix must not import web renderer packages',
     pkgDir: 'packages/client-gpuix/src',
     forbidden:
-      /(?:from\s+|import\s*\()['"](?:@funny\/client(?:\/|['"])|react-dom(?:\/|['"])|react-router-dom(?:\/|['"])|@tauri-apps\/|@radix-ui\/|dockview(?:\/|['"])|monaco-editor(?:\/|['"])|@xterm\/|sonner(?:\/|['"]))/,
+      /(?:from\s+|import\s*\()['"](?:@funny\/client(?:\/|['"])|react-dom(?:\/|['"])|react-router-dom(?:\/|['"])|electron(?:\/|['"])|@radix-ui\/|dockview(?:\/|['"])|monaco-editor(?:\/|['"])|@xterm\/|sonner(?:\/|['"]))/,
   },
   {
     name: 'client-gpuix must not use browser or DOM globals/types',
@@ -96,7 +96,7 @@ const RULES: Rule[] = [
     name: 'client-benchmark must not import renderer packages',
     pkgDir: 'packages/client-benchmark/src',
     forbidden:
-      /(?:from\s+|import\s*\()['"](?:@funny\/client(?:\/|['"])|@gpuix\/|react(?:-dom)?(?:\/|['"])|@tauri-apps\/|@vitejs\/|vite(?:\/|['"])|playwright(?:\/|['"]))/,
+      /(?:from\s+|import\s*\()['"](?:@funny\/client(?:\/|['"])|@gpuix\/|react(?:-dom)?(?:\/|['"])|electron(?:\/|['"])|@vitejs\/|vite(?:\/|['"])|playwright(?:\/|['"]))/,
   },
   {
     name: 'client-benchmark must not use browser or DOM globals/types',
@@ -109,7 +109,7 @@ const RULES: Rule[] = [
     pkgDir: 'packages/client/src/data',
     exclude: CLIENT_DATA_EXCLUDE,
     forbidden:
-      /(?:from\s+|import\s*\()['"](?:react(?:-dom)?(?:\/|['"])|@tanstack\/react-db(?:\/|['"])|zustand(?:\/react)?['"]|sonner(?:\/|['"])|@tauri-apps\/|socket\.io-client(?:\/|['"])|@\/(?:components|hooks)\/)/,
+      /(?:from\s+|import\s*\()['"](?:react(?:-dom)?(?:\/|['"])|@tanstack\/react-db(?:\/|['"])|zustand(?:\/react)?['"]|sonner(?:\/|['"])|electron(?:\/|['"])|socket\.io-client(?:\/|['"])|@\/(?:components|hooks)\/)/,
   },
   {
     name: 'client data layer must not use browser or DOM globals/types',
@@ -166,7 +166,7 @@ function runPortableSelfTest(): void {
   const forbidden = [
     "import { toast } from 'sonner';",
     "import React from 'react';",
-    "import { invoke } from '@tauri-apps/api/core';",
+    "import { app } from 'electron';",
     'const path = window.location.pathname;',
     'const root: HTMLElement | null = null;',
     'new ResizeObserver(() => undefined);',

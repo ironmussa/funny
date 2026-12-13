@@ -3,6 +3,7 @@ import type { VariantProps } from 'class-variance-authority';
 import * as React from 'react';
 
 import { buttonVariants } from '@/components/ui/button';
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 const AlertDialog = AlertDialogPrimitive.Root;
@@ -37,6 +38,7 @@ function AlertDialogContent({
 }) {
   return (
     <AlertDialogPortal>
+      <BrowserOverlayGuard />
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Popup
         ref={ref}

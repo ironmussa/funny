@@ -20,16 +20,18 @@ import { file_browser_v1_operations } from './operations_pb.js';
 /**
  * Describes the file browser/v1/transport.proto.
  */
-export const file_browser_v1_transport: GenFile /*@__PURE__*/ = fileDesc(
-  'Chpicm93c2VyL3YxL3RyYW5zcG9ydC5wcm90bxIKYnJvd3Nlci52MSKIAwoPQ2FycmllckVudmVsb3BlEiQKHGdlbmVyYXRlZF9zY2hlbWFfZmluZ2VycHJpbnQYASABKAkSPQoTbmVnb3RpYXRpb25fcmVxdWVzdBgKIAEoCzIeLmJyb3dzZXIudjEuTmVnb3RpYXRpb25SZXF1ZXN0SAASPQoTbmVnb3RpYXRpb25fb3V0Y29tZRgLIAEoCzIeLmJyb3dzZXIudjEuTmVnb3RpYXRpb25PdXRjb21lSAASMgoJb3BlcmF0aW9uGAwgASgLMh0uYnJvd3Nlci52MS5PcGVyYXRpb25FbnZlbG9wZUgAEioKBWV2ZW50GA0gASgLMhkuYnJvd3Nlci52MS5FdmVudEVudmVsb3BlSAASNgoLaW50ZXJhY3RpdmUYDiABKAsyHy5icm93c2VyLnYxLkludGVyYWN0aXZlRW52ZWxvcGVIABIuCgdjb250cm9sGA8gASgLMhsuYnJvd3Nlci52MS5Db250cm9sRW52ZWxvcGVIAEIJCgdwYXlsb2FkIkMKEE5lZ290aWF0ZVJlcXVlc3QSLwoHcmVxdWVzdBgBIAEoCzIeLmJyb3dzZXIudjEuTmVnb3RpYXRpb25SZXF1ZXN0IkQKEU5lZ290aWF0ZVJlc3BvbnNlEi8KB291dGNvbWUYASABKAsyHi5icm93c2VyLnYxLk5lZ290aWF0aW9uT3V0Y29tZSI/Cg5PcGVyYXRlUmVxdWVzdBItCgdyZXF1ZXN0GAEgASgLMhwuYnJvd3Nlci52MS5PcGVyYXRpb25SZXF1ZXN0IkAKD09wZXJhdGVSZXNwb25zZRItCgdvdXRjb21lGAEgASgLMhwuYnJvd3Nlci52MS5PcGVyYXRpb25PdXRjb21lIjwKDUV2ZW50c1JlcXVlc3QSKwoIZW52ZWxvcGUYASABKAsyGS5icm93c2VyLnYxLkV2ZW50RW52ZWxvcGUiPQoORXZlbnRzUmVzcG9uc2USKwoIZW52ZWxvcGUYASABKAsyGS5icm93c2VyLnYxLkV2ZW50RW52ZWxvcGUiRwoSSW50ZXJhY3RpdmVSZXF1ZXN0EjEKCGVudmVsb3BlGAEgASgLMh8uYnJvd3Nlci52MS5JbnRlcmFjdGl2ZUVudmVsb3BlIkgKE0ludGVyYWN0aXZlUmVzcG9uc2USMQoIZW52ZWxvcGUYASABKAsyHy5icm93c2VyLnYxLkludGVyYWN0aXZlRW52ZWxvcGUiPwoOQ29udHJvbFJlcXVlc3QSLQoIZW52ZWxvcGUYASABKAsyGy5icm93c2VyLnYxLkNvbnRyb2xFbnZlbG9wZSJACg9Db250cm9sUmVzcG9uc2USLQoIZW52ZWxvcGUYASABKAsyGy5icm93c2VyLnYxLkNvbnRyb2xFbnZlbG9wZTKIAwoXQnJvd3NlclRyYW5zcG9ydFNlcnZpY2USSAoJTmVnb3RpYXRlEhwuYnJvd3Nlci52MS5OZWdvdGlhdGVSZXF1ZXN0Gh0uYnJvd3Nlci52MS5OZWdvdGlhdGVSZXNwb25zZRJCCgdPcGVyYXRlEhouYnJvd3Nlci52MS5PcGVyYXRlUmVxdWVzdBobLmJyb3dzZXIudjEuT3BlcmF0ZVJlc3BvbnNlEkMKBkV2ZW50cxIZLmJyb3dzZXIudjEuRXZlbnRzUmVxdWVzdBoaLmJyb3dzZXIudjEuRXZlbnRzUmVzcG9uc2UoATABElIKC0ludGVyYWN0aXZlEh4uYnJvd3Nlci52MS5JbnRlcmFjdGl2ZVJlcXVlc3QaHy5icm93c2VyLnYxLkludGVyYWN0aXZlUmVzcG9uc2UoATABEkYKB0NvbnRyb2wSGi5icm93c2VyLnYxLkNvbnRyb2xSZXF1ZXN0GhsuYnJvd3Nlci52MS5Db250cm9sUmVzcG9uc2UoATABYgZwcm90bzM',
-  [
-    file_browser_v1_control,
-    file_browser_v1_events,
-    file_browser_v1_interactive,
-    file_browser_v1_negotiation,
-    file_browser_v1_operations,
-  ],
-);
+export const file_browser_v1_transport: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'Chpicm93c2VyL3YxL3RyYW5zcG9ydC5wcm90bxIKYnJvd3Nlci52MSKIAwoPQ2FycmllckVudmVsb3BlEiQKHGdlbmVyYXRlZF9zY2hlbWFfZmluZ2VycHJpbnQYASABKAkSPQoTbmVnb3RpYXRpb25fcmVxdWVzdBgKIAEoCzIeLmJyb3dzZXIudjEuTmVnb3RpYXRpb25SZXF1ZXN0SAASPQoTbmVnb3RpYXRpb25fb3V0Y29tZRgLIAEoCzIeLmJyb3dzZXIudjEuTmVnb3RpYXRpb25PdXRjb21lSAASMgoJb3BlcmF0aW9uGAwgASgLMh0uYnJvd3Nlci52MS5PcGVyYXRpb25FbnZlbG9wZUgAEioKBWV2ZW50GA0gASgLMhkuYnJvd3Nlci52MS5FdmVudEVudmVsb3BlSAASNgoLaW50ZXJhY3RpdmUYDiABKAsyHy5icm93c2VyLnYxLkludGVyYWN0aXZlRW52ZWxvcGVIABIuCgdjb250cm9sGA8gASgLMhsuYnJvd3Nlci52MS5Db250cm9sRW52ZWxvcGVIAEIJCgdwYXlsb2FkIkMKEE5lZ290aWF0ZVJlcXVlc3QSLwoHcmVxdWVzdBgBIAEoCzIeLmJyb3dzZXIudjEuTmVnb3RpYXRpb25SZXF1ZXN0IkQKEU5lZ290aWF0ZVJlc3BvbnNlEi8KB291dGNvbWUYASABKAsyHi5icm93c2VyLnYxLk5lZ290aWF0aW9uT3V0Y29tZSI/Cg5PcGVyYXRlUmVxdWVzdBItCgdyZXF1ZXN0GAEgASgLMhwuYnJvd3Nlci52MS5PcGVyYXRpb25SZXF1ZXN0IkAKD09wZXJhdGVSZXNwb25zZRItCgdvdXRjb21lGAEgASgLMhwuYnJvd3Nlci52MS5PcGVyYXRpb25PdXRjb21lIjwKDUV2ZW50c1JlcXVlc3QSKwoIZW52ZWxvcGUYASABKAsyGS5icm93c2VyLnYxLkV2ZW50RW52ZWxvcGUiPQoORXZlbnRzUmVzcG9uc2USKwoIZW52ZWxvcGUYASABKAsyGS5icm93c2VyLnYxLkV2ZW50RW52ZWxvcGUiRwoSSW50ZXJhY3RpdmVSZXF1ZXN0EjEKCGVudmVsb3BlGAEgASgLMh8uYnJvd3Nlci52MS5JbnRlcmFjdGl2ZUVudmVsb3BlIkgKE0ludGVyYWN0aXZlUmVzcG9uc2USMQoIZW52ZWxvcGUYASABKAsyHy5icm93c2VyLnYxLkludGVyYWN0aXZlRW52ZWxvcGUiPwoOQ29udHJvbFJlcXVlc3QSLQoIZW52ZWxvcGUYASABKAsyGy5icm93c2VyLnYxLkNvbnRyb2xFbnZlbG9wZSJACg9Db250cm9sUmVzcG9uc2USLQoIZW52ZWxvcGUYASABKAsyGy5icm93c2VyLnYxLkNvbnRyb2xFbnZlbG9wZTKIAwoXQnJvd3NlclRyYW5zcG9ydFNlcnZpY2USSAoJTmVnb3RpYXRlEhwuYnJvd3Nlci52MS5OZWdvdGlhdGVSZXF1ZXN0Gh0uYnJvd3Nlci52MS5OZWdvdGlhdGVSZXNwb25zZRJCCgdPcGVyYXRlEhouYnJvd3Nlci52MS5PcGVyYXRlUmVxdWVzdBobLmJyb3dzZXIudjEuT3BlcmF0ZVJlc3BvbnNlEkMKBkV2ZW50cxIZLmJyb3dzZXIudjEuRXZlbnRzUmVxdWVzdBoaLmJyb3dzZXIudjEuRXZlbnRzUmVzcG9uc2UoATABElIKC0ludGVyYWN0aXZlEh4uYnJvd3Nlci52MS5JbnRlcmFjdGl2ZVJlcXVlc3QaHy5icm93c2VyLnYxLkludGVyYWN0aXZlUmVzcG9uc2UoATABEkYKB0NvbnRyb2wSGi5icm93c2VyLnYxLkNvbnRyb2xSZXF1ZXN0GhsuYnJvd3Nlci52MS5Db250cm9sUmVzcG9uc2UoATABYgZwcm90bzM',
+    [
+      file_browser_v1_control,
+      file_browser_v1_events,
+      file_browser_v1_interactive,
+      file_browser_v1_negotiation,
+      file_browser_v1_operations,
+    ],
+  );
 
 /**
  * Transport-neutral application envelope. Socket.IO packet metadata is never
@@ -96,10 +98,9 @@ export type CarrierEnvelope = Message<'browser.v1.CarrierEnvelope'> & {
  * Describes the message browser.v1.CarrierEnvelope.
  * Use `create(CarrierEnvelopeSchema)` to create a new message.
  */
-export const CarrierEnvelopeSchema: GenMessage<CarrierEnvelope> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  0,
-);
+export const CarrierEnvelopeSchema: GenMessage<CarrierEnvelope> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 0);
 
 /**
  * @generated from message browser.v1.NegotiateRequest
@@ -115,10 +116,9 @@ export type NegotiateRequest = Message<'browser.v1.NegotiateRequest'> & {
  * Describes the message browser.v1.NegotiateRequest.
  * Use `create(NegotiateRequestSchema)` to create a new message.
  */
-export const NegotiateRequestSchema: GenMessage<NegotiateRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  1,
-);
+export const NegotiateRequestSchema: GenMessage<NegotiateRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 1);
 
 /**
  * @generated from message browser.v1.NegotiateResponse
@@ -134,10 +134,9 @@ export type NegotiateResponse = Message<'browser.v1.NegotiateResponse'> & {
  * Describes the message browser.v1.NegotiateResponse.
  * Use `create(NegotiateResponseSchema)` to create a new message.
  */
-export const NegotiateResponseSchema: GenMessage<NegotiateResponse> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  2,
-);
+export const NegotiateResponseSchema: GenMessage<NegotiateResponse> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 2);
 
 /**
  * @generated from message browser.v1.OperateRequest
@@ -153,10 +152,9 @@ export type OperateRequest = Message<'browser.v1.OperateRequest'> & {
  * Describes the message browser.v1.OperateRequest.
  * Use `create(OperateRequestSchema)` to create a new message.
  */
-export const OperateRequestSchema: GenMessage<OperateRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  3,
-);
+export const OperateRequestSchema: GenMessage<OperateRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 3);
 
 /**
  * @generated from message browser.v1.OperateResponse
@@ -172,10 +170,9 @@ export type OperateResponse = Message<'browser.v1.OperateResponse'> & {
  * Describes the message browser.v1.OperateResponse.
  * Use `create(OperateResponseSchema)` to create a new message.
  */
-export const OperateResponseSchema: GenMessage<OperateResponse> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  4,
-);
+export const OperateResponseSchema: GenMessage<OperateResponse> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 4);
 
 /**
  * @generated from message browser.v1.EventsRequest
@@ -191,10 +188,9 @@ export type EventsRequest = Message<'browser.v1.EventsRequest'> & {
  * Describes the message browser.v1.EventsRequest.
  * Use `create(EventsRequestSchema)` to create a new message.
  */
-export const EventsRequestSchema: GenMessage<EventsRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  5,
-);
+export const EventsRequestSchema: GenMessage<EventsRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 5);
 
 /**
  * @generated from message browser.v1.EventsResponse
@@ -210,10 +206,9 @@ export type EventsResponse = Message<'browser.v1.EventsResponse'> & {
  * Describes the message browser.v1.EventsResponse.
  * Use `create(EventsResponseSchema)` to create a new message.
  */
-export const EventsResponseSchema: GenMessage<EventsResponse> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  6,
-);
+export const EventsResponseSchema: GenMessage<EventsResponse> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 6);
 
 /**
  * @generated from message browser.v1.InteractiveRequest
@@ -229,10 +224,9 @@ export type InteractiveRequest = Message<'browser.v1.InteractiveRequest'> & {
  * Describes the message browser.v1.InteractiveRequest.
  * Use `create(InteractiveRequestSchema)` to create a new message.
  */
-export const InteractiveRequestSchema: GenMessage<InteractiveRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  7,
-);
+export const InteractiveRequestSchema: GenMessage<InteractiveRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 7);
 
 /**
  * @generated from message browser.v1.InteractiveResponse
@@ -248,10 +242,9 @@ export type InteractiveResponse = Message<'browser.v1.InteractiveResponse'> & {
  * Describes the message browser.v1.InteractiveResponse.
  * Use `create(InteractiveResponseSchema)` to create a new message.
  */
-export const InteractiveResponseSchema: GenMessage<InteractiveResponse> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  8,
-);
+export const InteractiveResponseSchema: GenMessage<InteractiveResponse> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 8);
 
 /**
  * @generated from message browser.v1.ControlRequest
@@ -267,10 +260,9 @@ export type ControlRequest = Message<'browser.v1.ControlRequest'> & {
  * Describes the message browser.v1.ControlRequest.
  * Use `create(ControlRequestSchema)` to create a new message.
  */
-export const ControlRequestSchema: GenMessage<ControlRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  9,
-);
+export const ControlRequestSchema: GenMessage<ControlRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 9);
 
 /**
  * @generated from message browser.v1.ControlResponse
@@ -286,10 +278,9 @@ export type ControlResponse = Message<'browser.v1.ControlResponse'> & {
  * Describes the message browser.v1.ControlResponse.
  * Use `create(ControlResponseSchema)` to create a new message.
  */
-export const ControlResponseSchema: GenMessage<ControlResponse> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_transport,
-  10,
-);
+export const ControlResponseSchema: GenMessage<ControlResponse> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_transport, 10);
 
 /**
  * Describes native semantics without enabling or exposing a native endpoint.
@@ -337,4 +328,4 @@ export const BrowserTransportService: GenService<{
     input: typeof ControlRequestSchema;
     output: typeof ControlResponseSchema;
   };
-}> /*@__PURE__*/ = serviceDesc(file_browser_v1_transport, 0);
+}> = /*@__PURE__*/ serviceDesc(file_browser_v1_transport, 0);

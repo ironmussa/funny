@@ -14,6 +14,8 @@ export interface InstalledFontsHost {
   queryLocalFonts?: () => Promise<ReadonlyArray<{ family: string }>>;
   /** `navigator.permissions.query` for the `local-fonts` permission. */
   permissionState?: () => Promise<PermissionState>;
+  /** True in the Electron desktop app, where the main process auto-grants `local-fonts` for the client origin. */
+  autoGrantsLocalFonts?: boolean;
 }
 
 /** Distinct family names, sorted, without macOS's dot-prefixed interface faces. */
@@ -61,7 +63,9 @@ export function createInstalledFonts(host: InstalledFontsHost) {
    */
   async function canListSilently(): Promise<boolean> {
     if (host.listSystemFonts) return true;
-    if (!host.queryLocalFonts || !host.permissionState) return false;
+    if (!host.queryLocalFonts) return false;
+    if (host.autoGrantsLocalFonts) return true;
+    if (!host.permissionState) return false;
     try {
       return (await host.permissionState()) === 'granted';
     } catch {
@@ -79,21 +83,13 @@ export function createInstalledFonts(host: InstalledFontsHost) {
 
 function browserHost(): InstalledFontsHost {
   if (typeof window === 'undefined') return {};
-  if ('__TAURI_INTERNALS__' in window) {
-    return {
-      // `list_font_families` (src-tauri/src/fonts.rs) answers a `Vec<String>`.
-      listSystemFonts: async () => {
-        const { invoke } = await import('@tauri-apps/api/core');
-        return invoke<string[]>('list_font_families');
-      },
-    };
-  }
   // SAFETY: `queryLocalFonts` is not in TypeScript's DOM library yet; this view only
   // declares the optional function the Local Font Access API adds to `window`.
   const local = (window as { queryLocalFonts?: () => Promise<ReadonlyArray<{ family: string }>> })
     .queryLocalFonts;
   return {
     queryLocalFonts: local ? () => local.call(window) : undefined,
+    autoGrantsLocalFonts: 'funnyDesktop' in window,
     permissionState: navigator.permissions
       ? async () =>
           // SAFETY: 'local-fonts' is a valid permission name in Chromium that the DOM

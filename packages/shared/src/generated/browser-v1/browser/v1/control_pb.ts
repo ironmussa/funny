@@ -14,10 +14,12 @@ import { file_browser_v1_common } from './common_pb.js';
 /**
  * Describes the file browser/v1/control.proto.
  */
-export const file_browser_v1_control: GenFile /*@__PURE__*/ = fileDesc(
-  'Chhicm93c2VyL3YxL2NvbnRyb2wucHJvdG8SCmJyb3dzZXIudjEikwEKD0Fja25vd2xlZGdlbWVudBIXCgpyZXF1ZXN0X2lkGAEgASgJSACIAQESFQoIZXZlbnRfaWQYAiABKAlIAYgBARIeChFhY2NlcHRlZF9zZXF1ZW5jZRgDIAEoBEgCiAEBQg0KC19yZXF1ZXN0X2lkQgsKCV9ldmVudF9pZEIUChJfYWNjZXB0ZWRfc2VxdWVuY2UihQEKCUhlYXJ0YmVhdBIPCgdvcmRpbmFsGAEgASgEEisKB3NlbnRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiEKFGFja25vd2xlZGdlZF9vcmRpbmFsGAMgASgESACIAQFCFwoVX2Fja25vd2xlZGdlZF9vcmRpbmFsIjUKD0NhbmNlbE9wZXJhdGlvbhISCgpyZXF1ZXN0X2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSKBAQoDR2FwEikKBXNjb3BlGAEgASgLMhouYnJvd3Nlci52MS5TY29wZVJlZmVyZW5jZRIaChJyZXF1ZXN0ZWRfc2VxdWVuY2UYAiABKAQSIwobZWFybGllc3RfYXZhaWxhYmxlX3NlcXVlbmNlGAMgASgEEg4KBnJlYXNvbhgEIAEoCSJOChBTbmFwc2hvdFJlcXVpcmVkEioKBnNjb3BlcxgBIAMoCzIaLmJyb3dzZXIudjEuU2NvcGVSZWZlcmVuY2USDgoGcmVhc29uGAIgASgJImQKE1N1YnNjcmlwdGlvblJldm9rZWQSKQoFc2NvcGUYASABKAsyGi5icm93c2VyLnYxLlNjb3BlUmVmZXJlbmNlEiIKBnN0YXR1cxgCIAEoCzISLmJyb3dzZXIudjEuU3RhdHVzIrgBCg9Qcm90b2NvbENvbnRyb2wSHgoDZ2FwGAEgASgLMg8uYnJvd3Nlci52MS5HYXBIABI5ChFzbmFwc2hvdF9yZXF1aXJlZBgCIAEoCzIcLmJyb3dzZXIudjEuU25hcHNob3RSZXF1aXJlZEgAEj8KFHN1YnNjcmlwdGlvbl9yZXZva2VkGAMgASgLMh8uYnJvd3Nlci52MS5TdWJzY3JpcHRpb25SZXZva2VkSABCCQoHcGF5bG9hZCKGAgoPQ29udHJvbEVudmVsb3BlEjYKD2Fja25vd2xlZGdlbWVudBgBIAEoCzIbLmJyb3dzZXIudjEuQWNrbm93bGVkZ2VtZW50SAASKgoJaGVhcnRiZWF0GAIgASgLMhUuYnJvd3Nlci52MS5IZWFydGJlYXRIABItCgZjYW5jZWwYAyABKAsyGy5icm93c2VyLnYxLkNhbmNlbE9wZXJhdGlvbkgAEi8KCHByb3RvY29sGAQgASgLMhsuYnJvd3Nlci52MS5Qcm90b2NvbENvbnRyb2xIABIkCgZzdGF0dXMYBSABKAsyEi5icm93c2VyLnYxLlN0YXR1c0gAQgkKB3BheWxvYWRiBnByb3RvMw',
-  [file_browser_v1_common, file_google_protobuf_timestamp],
-);
+export const file_browser_v1_control: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'Chhicm93c2VyL3YxL2NvbnRyb2wucHJvdG8SCmJyb3dzZXIudjEikwEKD0Fja25vd2xlZGdlbWVudBIXCgpyZXF1ZXN0X2lkGAEgASgJSACIAQESFQoIZXZlbnRfaWQYAiABKAlIAYgBARIeChFhY2NlcHRlZF9zZXF1ZW5jZRgDIAEoBEgCiAEBQg0KC19yZXF1ZXN0X2lkQgsKCV9ldmVudF9pZEIUChJfYWNjZXB0ZWRfc2VxdWVuY2UihQEKCUhlYXJ0YmVhdBIPCgdvcmRpbmFsGAEgASgEEisKB3NlbnRfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiEKFGFja25vd2xlZGdlZF9vcmRpbmFsGAMgASgESACIAQFCFwoVX2Fja25vd2xlZGdlZF9vcmRpbmFsIjUKD0NhbmNlbE9wZXJhdGlvbhISCgpyZXF1ZXN0X2lkGAEgASgJEg4KBnJlYXNvbhgCIAEoCSKBAQoDR2FwEikKBXNjb3BlGAEgASgLMhouYnJvd3Nlci52MS5TY29wZVJlZmVyZW5jZRIaChJyZXF1ZXN0ZWRfc2VxdWVuY2UYAiABKAQSIwobZWFybGllc3RfYXZhaWxhYmxlX3NlcXVlbmNlGAMgASgEEg4KBnJlYXNvbhgEIAEoCSJOChBTbmFwc2hvdFJlcXVpcmVkEioKBnNjb3BlcxgBIAMoCzIaLmJyb3dzZXIudjEuU2NvcGVSZWZlcmVuY2USDgoGcmVhc29uGAIgASgJImQKE1N1YnNjcmlwdGlvblJldm9rZWQSKQoFc2NvcGUYASABKAsyGi5icm93c2VyLnYxLlNjb3BlUmVmZXJlbmNlEiIKBnN0YXR1cxgCIAEoCzISLmJyb3dzZXIudjEuU3RhdHVzIrgBCg9Qcm90b2NvbENvbnRyb2wSHgoDZ2FwGAEgASgLMg8uYnJvd3Nlci52MS5HYXBIABI5ChFzbmFwc2hvdF9yZXF1aXJlZBgCIAEoCzIcLmJyb3dzZXIudjEuU25hcHNob3RSZXF1aXJlZEgAEj8KFHN1YnNjcmlwdGlvbl9yZXZva2VkGAMgASgLMh8uYnJvd3Nlci52MS5TdWJzY3JpcHRpb25SZXZva2VkSABCCQoHcGF5bG9hZCKGAgoPQ29udHJvbEVudmVsb3BlEjYKD2Fja25vd2xlZGdlbWVudBgBIAEoCzIbLmJyb3dzZXIudjEuQWNrbm93bGVkZ2VtZW50SAASKgoJaGVhcnRiZWF0GAIgASgLMhUuYnJvd3Nlci52MS5IZWFydGJlYXRIABItCgZjYW5jZWwYAyABKAsyGy5icm93c2VyLnYxLkNhbmNlbE9wZXJhdGlvbkgAEi8KCHByb3RvY29sGAQgASgLMhsuYnJvd3Nlci52MS5Qcm90b2NvbENvbnRyb2xIABIkCgZzdGF0dXMYBSABKAsyEi5icm93c2VyLnYxLlN0YXR1c0gAQgkKB3BheWxvYWRiBnByb3RvMw',
+    [file_browser_v1_common, file_google_protobuf_timestamp],
+  );
 
 /**
  * @generated from message browser.v1.Acknowledgement
@@ -43,10 +45,9 @@ export type Acknowledgement = Message<'browser.v1.Acknowledgement'> & {
  * Describes the message browser.v1.Acknowledgement.
  * Use `create(AcknowledgementSchema)` to create a new message.
  */
-export const AcknowledgementSchema: GenMessage<Acknowledgement> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_control,
-  0,
-);
+export const AcknowledgementSchema: GenMessage<Acknowledgement> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_control, 0);
 
 /**
  * @generated from message browser.v1.Heartbeat
@@ -72,10 +73,9 @@ export type Heartbeat = Message<'browser.v1.Heartbeat'> & {
  * Describes the message browser.v1.Heartbeat.
  * Use `create(HeartbeatSchema)` to create a new message.
  */
-export const HeartbeatSchema: GenMessage<Heartbeat> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_control,
-  1,
-);
+export const HeartbeatSchema: GenMessage<Heartbeat> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_control, 1);
 
 /**
  * @generated from message browser.v1.CancelOperation
@@ -96,10 +96,9 @@ export type CancelOperation = Message<'browser.v1.CancelOperation'> & {
  * Describes the message browser.v1.CancelOperation.
  * Use `create(CancelOperationSchema)` to create a new message.
  */
-export const CancelOperationSchema: GenMessage<CancelOperation> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_control,
-  2,
-);
+export const CancelOperationSchema: GenMessage<CancelOperation> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_control, 2);
 
 /**
  * @generated from message browser.v1.Gap
@@ -130,7 +129,7 @@ export type Gap = Message<'browser.v1.Gap'> & {
  * Describes the message browser.v1.Gap.
  * Use `create(GapSchema)` to create a new message.
  */
-export const GapSchema: GenMessage<Gap> /*@__PURE__*/ = messageDesc(file_browser_v1_control, 3);
+export const GapSchema: GenMessage<Gap> = /*@__PURE__*/ messageDesc(file_browser_v1_control, 3);
 
 /**
  * @generated from message browser.v1.SnapshotRequired
@@ -151,10 +150,9 @@ export type SnapshotRequired = Message<'browser.v1.SnapshotRequired'> & {
  * Describes the message browser.v1.SnapshotRequired.
  * Use `create(SnapshotRequiredSchema)` to create a new message.
  */
-export const SnapshotRequiredSchema: GenMessage<SnapshotRequired> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_control,
-  4,
-);
+export const SnapshotRequiredSchema: GenMessage<SnapshotRequired> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_control, 4);
 
 /**
  * @generated from message browser.v1.SubscriptionRevoked
@@ -175,10 +173,9 @@ export type SubscriptionRevoked = Message<'browser.v1.SubscriptionRevoked'> & {
  * Describes the message browser.v1.SubscriptionRevoked.
  * Use `create(SubscriptionRevokedSchema)` to create a new message.
  */
-export const SubscriptionRevokedSchema: GenMessage<SubscriptionRevoked> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_control,
-  5,
-);
+export const SubscriptionRevokedSchema: GenMessage<SubscriptionRevoked> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_control, 5);
 
 /**
  * @generated from message browser.v1.ProtocolControl
@@ -216,10 +213,9 @@ export type ProtocolControl = Message<'browser.v1.ProtocolControl'> & {
  * Describes the message browser.v1.ProtocolControl.
  * Use `create(ProtocolControlSchema)` to create a new message.
  */
-export const ProtocolControlSchema: GenMessage<ProtocolControl> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_control,
-  6,
-);
+export const ProtocolControlSchema: GenMessage<ProtocolControl> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_control, 6);
 
 /**
  * @generated from message browser.v1.ControlEnvelope
@@ -271,7 +267,6 @@ export type ControlEnvelope = Message<'browser.v1.ControlEnvelope'> & {
  * Describes the message browser.v1.ControlEnvelope.
  * Use `create(ControlEnvelopeSchema)` to create a new message.
  */
-export const ControlEnvelopeSchema: GenMessage<ControlEnvelope> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_control,
-  7,
-);
+export const ControlEnvelopeSchema: GenMessage<ControlEnvelope> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_control, 7);

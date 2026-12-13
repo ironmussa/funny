@@ -40,7 +40,6 @@ import { useGridOpen } from '@/hooks/use-grid-open';
 import { useLeftView } from '@/hooks/use-left-view';
 import { useRouteSync } from '@/hooks/use-route-sync';
 import { useSidebarProjectUrlSync } from '@/hooks/use-sidebar-project-url';
-import { useTauriAnnotatorEvents } from '@/hooks/use-tauri-annotator-events';
 import { useThreadHistoryTracker } from '@/hooks/use-thread-history-tracker';
 import { useViewWorkspaces } from '@/hooks/use-view-workspaces';
 import { useWS } from '@/hooks/use-ws';
@@ -506,7 +505,6 @@ export function App() {
   const toggleTextSearch = useUIStore((s) => s.toggleTextSearch);
   useGlobalShortcuts(toggleCommandPalette, toggleFileSearch, toggleTextSearch);
   useThreadHistoryTracker();
-  useTauriAnnotatorEvents();
 
   // Terminals live as native dockview tabs below the center pane.
   const terminalDockview = useTerminalDockview();

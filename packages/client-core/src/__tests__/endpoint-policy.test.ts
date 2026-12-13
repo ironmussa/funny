@@ -7,7 +7,7 @@ import {
 } from '../endpoint-policy';
 
 describe('endpoint policy', () => {
-  test('resolves browser and Tauri primary endpoints', () => {
+  test('resolves browser primary endpoints', () => {
     expect(
       createEndpointPolicy({
         hostMode: 'browser',
@@ -16,17 +16,6 @@ describe('endpoint policy', () => {
         remoteOriginAllowlist: [],
       }),
     ).toMatchObject({ apiBase: '/api', realtimeOrigin: 'https://funny.test' });
-    expect(
-      createEndpointPolicy({
-        hostMode: 'tauri',
-        pageOrigin: 'tauri://localhost',
-        localServerPort: 5002,
-        remoteOriginAllowlist: [],
-      }),
-    ).toMatchObject({
-      apiBase: 'http://localhost:5002/api',
-      realtimeOrigin: 'http://localhost:5002',
-    });
   });
 
   test('resolves explicit and local native server origins without changing web modes', () => {

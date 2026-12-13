@@ -20,7 +20,7 @@ describe('browser request lifetime', () => {
         }),
     );
     const transport = createBrowserTransportService(
-      resolveWebEnvironment({ isTauri: false, pageOrigin: 'http://localhost' }),
+      resolveWebEnvironment({ pageOrigin: 'http://localhost' }),
       fetcher,
       { report },
       lifetime.signal,

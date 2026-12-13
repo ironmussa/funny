@@ -1,4 +1,9 @@
-import type { ClientDiagnostic, ClientPlatform, DiagnosticService } from '@funny/client-core';
+import type {
+  ClientDiagnostic,
+  ClientPlatform,
+  DesktopCapability,
+  DiagnosticService,
+} from '@funny/client-core';
 
 import {
   browserEffectRuntime,
@@ -13,6 +18,20 @@ import {
 } from './browser-navigation';
 import { browserStorageRuntime, createBrowserStorageService } from './browser-storage';
 import { createBrowserTransportService, resolveWebEnvironment } from './browser-transport';
+
+interface WindowWithDesktop extends Window {
+  funnyDesktop?: DesktopCapability;
+}
+
+function readDesktopCapability(win: Window): DesktopCapability | undefined {
+  // SAFETY: `funnyDesktop` is an optional preload-injected property not in DOM's Window interface;
+  // it is only exposed by `packages/desktop/src/preload.ts` via `contextBridge.exposeInMainWorld`.
+  const candidate = (win as WindowWithDesktop).funnyDesktop;
+  if (candidate?.instanceId && candidate.settings && candidate.browser) {
+    return candidate;
+  }
+  return undefined;
+}
 
 export interface CreateWebPlatformOptions {
   window: Window;
@@ -30,14 +49,14 @@ export function createWebPlatform(options: CreateWebPlatformOptions): ClientPlat
     report:
       options.reportDiagnostic ?? ((diagnostic) => console.warn('[client-platform]', diagnostic)),
   };
+  const desktop = readDesktopCapability(options.window);
   const environment = resolveWebEnvironment({
-    isTauri: '__TAURI_INTERNALS__' in options.window,
     pageOrigin: options.window.location.origin,
     serverPort: options.serverPort,
     allowedContainerOrigins: options.allowedContainerOrigins,
   });
 
-  return {
+  const platform: ClientPlatform = {
     diagnostics,
     storage: createBrowserStorageService(browserStorageRuntime(options.window), diagnostics),
     navigation: createBrowserNavigationService(browserNavigationRuntime(options.window)),
@@ -55,4 +74,8 @@ export function createWebPlatform(options: CreateWebPlatformOptions): ClientPlat
       diagnostics,
     ),
   };
+  if (desktop) {
+    platform.desktop = desktop;
+  }
+  return platform;
 }

@@ -80,12 +80,7 @@ export function setupMiddleware(app: Hono<HonoEnv>, { clientPort, corsOrigin }: 
       origin: corsOrigin
         ? corsOrigin.split(',').map((o) => o.trim())
         : (origin: string) => {
-            const allowed = [
-              `http://localhost:${clientPort}`,
-              `http://127.0.0.1:${clientPort}`,
-              'tauri://localhost',
-              'https://tauri.localhost',
-            ];
+            const allowed = [`http://localhost:${clientPort}`, `http://127.0.0.1:${clientPort}`];
             if (allowed.includes(origin)) return origin;
             return undefined;
           },

@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 import { Drawer as DrawerPrimitive } from 'vaul';
 
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 const Drawer = DrawerPrimitive.Root;
@@ -15,6 +16,7 @@ function DrawerContent({
 }: ComponentProps<typeof DrawerPrimitive.Content>) {
   return (
     <DrawerPrimitive.Portal>
+      <BrowserOverlayGuard />
       <DrawerPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60" />
       <DrawerPrimitive.Content
         className={cn(

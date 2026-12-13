@@ -64,6 +64,9 @@ function readyEvent(sessionId: string, ready: PayloadValue<'ready'>): BrowserSes
         : undefined,
       controller: controller || undefined,
       audioMuted: ready.audioMuted,
+      host: ready.host,
+      desktopInstanceId: ready.desktopInstanceId,
+      targetId: ready.targetId,
     },
   };
 }
@@ -195,7 +198,14 @@ export function browserSessionEventFromV1(
     case 'agentOpened':
       return {
         type: 'browser-session:agent-opened',
-        data: { sessionId, threadId: payload.value.threadId, url: payload.value.url },
+        data: {
+          sessionId,
+          threadId: payload.value.threadId,
+          url: payload.value.url,
+          host: payload.value.host,
+          desktopInstanceId: payload.value.desktopInstanceId,
+          targetId: payload.value.targetId,
+        },
       };
     case 'audio':
       return { type: 'browser-session:audio', data: { sessionId, muted: payload.value.muted } };

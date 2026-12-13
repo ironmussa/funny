@@ -70,6 +70,8 @@ pre-commit:
               - 'packages/server/build.ts'
               # Vendored anti-slop: 'debugger' there is a rule keyword, not a statement.
               - 'tools/oxlint/anti-slop/**'
+              # Electron WebContents.debugger API property, not a debugger statement.
+              - 'packages/desktop/src/embedded-browser/tab-manager.ts'
             run: sh scripts/git-hooks/debug-statements.sh {staged_files}
 
           # Typecheck baseline diff: fails only when the staged TS changes add NEW

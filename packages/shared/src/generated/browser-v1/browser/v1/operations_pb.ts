@@ -12,10 +12,12 @@ import { file_browser_v1_common } from './common_pb.js';
 /**
  * Describes the file browser/v1/operations.proto.
  */
-export const file_browser_v1_operations: GenFile /*@__PURE__*/ = fileDesc(
-  'Chticm93c2VyL3YxL29wZXJhdGlvbnMucHJvdG8SCmJyb3dzZXIudjEiNgoOUHR5TGlzdFJlcXVlc3QSFgoJcnVubmVyX2lkGAEgASgJSACIAQFCDAoKX3J1bm5lcl9pZCKgAQoKUHR5U3VtbWFyeRIOCgZwdHlfaWQYASABKAkSCwoDY3dkGAIgASgJEhcKCnByb2plY3RfaWQYAyABKAlIAIgBARISCgVsYWJlbBgEIAEoCUgBiAEBEhIKBXNoZWxsGAUgASgJSAKIAQESEQoJY29ubmVjdGVkGAYgASgIQg0KC19wcm9qZWN0X2lkQggKBl9sYWJlbEIICgZfc2hlbGwiOwoOUHR5TGlzdFN1Y2Nlc3MSKQoJdGVybWluYWxzGAEgAygLMhYuYnJvd3Nlci52MS5QdHlTdW1tYXJ5IiYKEVRocmVhZE9wZW5SZXF1ZXN0EhEKCXRocmVhZF9pZBgBIAEoCSInChJUaHJlYWRDbG9zZVJlcXVlc3QSEQoJdGhyZWFkX2lkGAEgASgJIlQKFlRocmVhZExpZmVjeWNsZVN1Y2Nlc3MSEQoJdGhyZWFkX2lkGAEgASgJEgwKBG9wZW4YAiABKAgSGQoRcHJlc2VuY2VfcmV2aXNpb24YAyABKAQingIKEE9wZXJhdGlvblJlcXVlc3QSLQoIbWV0YWRhdGEYASABKAsyGy5icm93c2VyLnYxLlJlcXVlc3RNZXRhZGF0YRIwCglyZXNvdXJjZXMYAiADKAsyHS5icm93c2VyLnYxLlJlc291cmNlUmVmZXJlbmNlEi4KCHB0eV9saXN0GAogASgLMhouYnJvd3Nlci52MS5QdHlMaXN0UmVxdWVzdEgAEjQKC3RocmVhZF9vcGVuGAsgASgLMh0uYnJvd3Nlci52MS5UaHJlYWRPcGVuUmVxdWVzdEgAEjYKDHRocmVhZF9jbG9zZRgMIAEoCzIeLmJyb3dzZXIudjEuVGhyZWFkQ2xvc2VSZXF1ZXN0SABCCwoJb3BlcmF0aW9uIowBChBPcGVyYXRpb25TdWNjZXNzEi4KCHB0eV9saXN0GAEgASgLMhouYnJvd3Nlci52MS5QdHlMaXN0U3VjY2Vzc0gAEj4KEHRocmVhZF9saWZlY3ljbGUYAiABKAsyIi5icm93c2VyLnYxLlRocmVhZExpZmVjeWNsZVN1Y2Nlc3NIAEIICgZyZXN1bHQiugEKEE9wZXJhdGlvbk91dGNvbWUSEgoKcmVxdWVzdF9pZBgBIAEoCRIwCglyZXZpc2lvbnMYAiADKAsyHS5icm93c2VyLnYxLlJldmlzaW9uUmVmZXJlbmNlEi8KB3N1Y2Nlc3MYCiABKAsyHC5icm93c2VyLnYxLk9wZXJhdGlvblN1Y2Nlc3NIABIkCgZzdGF0dXMYCyABKAsyEi5icm93c2VyLnYxLlN0YXR1c0gAQgkKB291dGNvbWUigAEKEU9wZXJhdGlvbkVudmVsb3BlEi8KB3JlcXVlc3QYASABKAsyHC5icm93c2VyLnYxLk9wZXJhdGlvblJlcXVlc3RIABIvCgdvdXRjb21lGAIgASgLMhwuYnJvd3Nlci52MS5PcGVyYXRpb25PdXRjb21lSABCCQoHcGF5bG9hZGIGcHJvdG8z',
-  [file_browser_v1_common],
-);
+export const file_browser_v1_operations: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'Chticm93c2VyL3YxL29wZXJhdGlvbnMucHJvdG8SCmJyb3dzZXIudjEiNgoOUHR5TGlzdFJlcXVlc3QSFgoJcnVubmVyX2lkGAEgASgJSACIAQFCDAoKX3J1bm5lcl9pZCKgAQoKUHR5U3VtbWFyeRIOCgZwdHlfaWQYASABKAkSCwoDY3dkGAIgASgJEhcKCnByb2plY3RfaWQYAyABKAlIAIgBARISCgVsYWJlbBgEIAEoCUgBiAEBEhIKBXNoZWxsGAUgASgJSAKIAQESEQoJY29ubmVjdGVkGAYgASgIQg0KC19wcm9qZWN0X2lkQggKBl9sYWJlbEIICgZfc2hlbGwiOwoOUHR5TGlzdFN1Y2Nlc3MSKQoJdGVybWluYWxzGAEgAygLMhYuYnJvd3Nlci52MS5QdHlTdW1tYXJ5IiYKEVRocmVhZE9wZW5SZXF1ZXN0EhEKCXRocmVhZF9pZBgBIAEoCSInChJUaHJlYWRDbG9zZVJlcXVlc3QSEQoJdGhyZWFkX2lkGAEgASgJIlQKFlRocmVhZExpZmVjeWNsZVN1Y2Nlc3MSEQoJdGhyZWFkX2lkGAEgASgJEgwKBG9wZW4YAiABKAgSGQoRcHJlc2VuY2VfcmV2aXNpb24YAyABKAQingIKEE9wZXJhdGlvblJlcXVlc3QSLQoIbWV0YWRhdGEYASABKAsyGy5icm93c2VyLnYxLlJlcXVlc3RNZXRhZGF0YRIwCglyZXNvdXJjZXMYAiADKAsyHS5icm93c2VyLnYxLlJlc291cmNlUmVmZXJlbmNlEi4KCHB0eV9saXN0GAogASgLMhouYnJvd3Nlci52MS5QdHlMaXN0UmVxdWVzdEgAEjQKC3RocmVhZF9vcGVuGAsgASgLMh0uYnJvd3Nlci52MS5UaHJlYWRPcGVuUmVxdWVzdEgAEjYKDHRocmVhZF9jbG9zZRgMIAEoCzIeLmJyb3dzZXIudjEuVGhyZWFkQ2xvc2VSZXF1ZXN0SABCCwoJb3BlcmF0aW9uIowBChBPcGVyYXRpb25TdWNjZXNzEi4KCHB0eV9saXN0GAEgASgLMhouYnJvd3Nlci52MS5QdHlMaXN0U3VjY2Vzc0gAEj4KEHRocmVhZF9saWZlY3ljbGUYAiABKAsyIi5icm93c2VyLnYxLlRocmVhZExpZmVjeWNsZVN1Y2Nlc3NIAEIICgZyZXN1bHQiugEKEE9wZXJhdGlvbk91dGNvbWUSEgoKcmVxdWVzdF9pZBgBIAEoCRIwCglyZXZpc2lvbnMYAiADKAsyHS5icm93c2VyLnYxLlJldmlzaW9uUmVmZXJlbmNlEi8KB3N1Y2Nlc3MYCiABKAsyHC5icm93c2VyLnYxLk9wZXJhdGlvblN1Y2Nlc3NIABIkCgZzdGF0dXMYCyABKAsyEi5icm93c2VyLnYxLlN0YXR1c0gAQgkKB291dGNvbWUigAEKEU9wZXJhdGlvbkVudmVsb3BlEi8KB3JlcXVlc3QYASABKAsyHC5icm93c2VyLnYxLk9wZXJhdGlvblJlcXVlc3RIABIvCgdvdXRjb21lGAIgASgLMhwuYnJvd3Nlci52MS5PcGVyYXRpb25PdXRjb21lSABCCQoHcGF5bG9hZGIGcHJvdG8z',
+    [file_browser_v1_common],
+  );
 
 /**
  * @generated from message browser.v1.PtyListRequest
@@ -31,10 +33,9 @@ export type PtyListRequest = Message<'browser.v1.PtyListRequest'> & {
  * Describes the message browser.v1.PtyListRequest.
  * Use `create(PtyListRequestSchema)` to create a new message.
  */
-export const PtyListRequestSchema: GenMessage<PtyListRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  0,
-);
+export const PtyListRequestSchema: GenMessage<PtyListRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 0);
 
 /**
  * @generated from message browser.v1.PtySummary
@@ -75,10 +76,9 @@ export type PtySummary = Message<'browser.v1.PtySummary'> & {
  * Describes the message browser.v1.PtySummary.
  * Use `create(PtySummarySchema)` to create a new message.
  */
-export const PtySummarySchema: GenMessage<PtySummary> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  1,
-);
+export const PtySummarySchema: GenMessage<PtySummary> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 1);
 
 /**
  * @generated from message browser.v1.PtyListSuccess
@@ -94,10 +94,9 @@ export type PtyListSuccess = Message<'browser.v1.PtyListSuccess'> & {
  * Describes the message browser.v1.PtyListSuccess.
  * Use `create(PtyListSuccessSchema)` to create a new message.
  */
-export const PtyListSuccessSchema: GenMessage<PtyListSuccess> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  2,
-);
+export const PtyListSuccessSchema: GenMessage<PtyListSuccess> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 2);
 
 /**
  * @generated from message browser.v1.ThreadOpenRequest
@@ -113,10 +112,9 @@ export type ThreadOpenRequest = Message<'browser.v1.ThreadOpenRequest'> & {
  * Describes the message browser.v1.ThreadOpenRequest.
  * Use `create(ThreadOpenRequestSchema)` to create a new message.
  */
-export const ThreadOpenRequestSchema: GenMessage<ThreadOpenRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  3,
-);
+export const ThreadOpenRequestSchema: GenMessage<ThreadOpenRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 3);
 
 /**
  * @generated from message browser.v1.ThreadCloseRequest
@@ -132,10 +130,9 @@ export type ThreadCloseRequest = Message<'browser.v1.ThreadCloseRequest'> & {
  * Describes the message browser.v1.ThreadCloseRequest.
  * Use `create(ThreadCloseRequestSchema)` to create a new message.
  */
-export const ThreadCloseRequestSchema: GenMessage<ThreadCloseRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  4,
-);
+export const ThreadCloseRequestSchema: GenMessage<ThreadCloseRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 4);
 
 /**
  * @generated from message browser.v1.ThreadLifecycleSuccess
@@ -161,7 +158,8 @@ export type ThreadLifecycleSuccess = Message<'browser.v1.ThreadLifecycleSuccess'
  * Describes the message browser.v1.ThreadLifecycleSuccess.
  * Use `create(ThreadLifecycleSuccessSchema)` to create a new message.
  */
-export const ThreadLifecycleSuccessSchema: GenMessage<ThreadLifecycleSuccess> /*@__PURE__*/ =
+export const ThreadLifecycleSuccessSchema: GenMessage<ThreadLifecycleSuccess> =
+  /*@__PURE__*/
   messageDesc(file_browser_v1_operations, 5);
 
 /**
@@ -210,10 +208,9 @@ export type OperationRequest = Message<'browser.v1.OperationRequest'> & {
  * Describes the message browser.v1.OperationRequest.
  * Use `create(OperationRequestSchema)` to create a new message.
  */
-export const OperationRequestSchema: GenMessage<OperationRequest> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  6,
-);
+export const OperationRequestSchema: GenMessage<OperationRequest> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 6);
 
 /**
  * @generated from message browser.v1.OperationSuccess
@@ -244,10 +241,9 @@ export type OperationSuccess = Message<'browser.v1.OperationSuccess'> & {
  * Describes the message browser.v1.OperationSuccess.
  * Use `create(OperationSuccessSchema)` to create a new message.
  */
-export const OperationSuccessSchema: GenMessage<OperationSuccess> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  7,
-);
+export const OperationSuccessSchema: GenMessage<OperationSuccess> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 7);
 
 /**
  * @generated from message browser.v1.OperationOutcome
@@ -288,10 +284,9 @@ export type OperationOutcome = Message<'browser.v1.OperationOutcome'> & {
  * Describes the message browser.v1.OperationOutcome.
  * Use `create(OperationOutcomeSchema)` to create a new message.
  */
-export const OperationOutcomeSchema: GenMessage<OperationOutcome> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  8,
-);
+export const OperationOutcomeSchema: GenMessage<OperationOutcome> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 8);
 
 /**
  * @generated from message browser.v1.OperationEnvelope
@@ -322,7 +317,6 @@ export type OperationEnvelope = Message<'browser.v1.OperationEnvelope'> & {
  * Describes the message browser.v1.OperationEnvelope.
  * Use `create(OperationEnvelopeSchema)` to create a new message.
  */
-export const OperationEnvelopeSchema: GenMessage<OperationEnvelope> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_operations,
-  9,
-);
+export const OperationEnvelopeSchema: GenMessage<OperationEnvelope> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_operations, 9);

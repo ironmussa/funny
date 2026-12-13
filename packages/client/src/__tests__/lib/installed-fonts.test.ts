@@ -55,6 +55,16 @@ describe('installed fonts', () => {
     expect((await failing.list())._unsafeUnwrapErr()).toBe('unsupported');
   });
 
+  test('the Electron desktop app lists local fonts silently via queryLocalFonts', async () => {
+    const fonts = createInstalledFonts({
+      queryLocalFonts: async () => [{ family: 'JetBrains Mono' }, { family: 'Inter' }],
+      autoGrantsLocalFonts: true,
+    });
+    expect(fonts.isSupported()).toBe(true);
+    expect(await fonts.canListSilently()).toBe(true);
+    expect((await fonts.list())._unsafeUnwrap()).toEqual(['Inter', 'JetBrains Mono']);
+  });
+
   test('family names are trimmed and deduplicated case-insensitively', () => {
     expect(normalizeFamilies([' Fira Code ', 'fira code', '', '.Hidden'])).toEqual(['Fira Code']);
   });

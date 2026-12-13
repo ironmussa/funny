@@ -1,6 +1,7 @@
 import { PreviewCard as PreviewCardPrimitive } from '@base-ui/react/preview-card';
 import * as React from 'react';
 
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 import { usePortalContainer } from './portal-container';
@@ -84,6 +85,7 @@ function HoverCardContent({
   const portalContainer = usePortalContainer();
   return (
     <PreviewCardPrimitive.Portal container={portalContainer}>
+      <BrowserOverlayGuard />
       <PreviewCardPrimitive.Positioner
         side={side}
         align={align}

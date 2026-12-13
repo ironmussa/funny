@@ -4,6 +4,9 @@
  */
 
 import { EventEmitter } from 'events';
+import { readdir, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
 
 import type { ChromeSession } from '@funny/core/chrome';
 import {
@@ -14,11 +17,12 @@ import {
 } from '@funny/shared/dom/extract';
 import type { Dialog } from 'playwright';
 
-import type {
-  BrowserHost,
-  BrowserProfileKind,
-  BrowserTab,
+import {
+  profileDirFor,
+  type BrowserProfileKind,
+  type BrowserTab,
 } from '../browser-automation/browser-host.js';
+import type { BrowserHostLike } from '../browser-automation/embedded-browser-host.js';
 import type { ViewportRecorder } from '../browser-automation/recorder.js';
 import { RefGenerations } from '../browser-automation/snapshot-refs.js';
 import {
@@ -37,6 +41,9 @@ export const HOST_GRACE_MS = 30_000;
 // Keep in sync with packages/client/src/lib/browser-session-viewport.ts
 export const VIEWPORT_WIDTH = 1920;
 export const VIEWPORT_HEIGHT = 1080;
+/** Default viewport for embedded desktop tabs before any panel has shown them. */
+const EMBEDDED_DEFAULT_VIEWPORT_WIDTH = 1280;
+const EMBEDDED_DEFAULT_VIEWPORT_HEIGHT = 800;
 export const MAX_CONSOLE_ERRORS = 20;
 
 /**
@@ -81,7 +88,7 @@ export interface BrowserSession {
   owner: 'panel' | 'thread';
   profile: BrowserProfileKind;
   url: string;
-  host: BrowserHost;
+  host: BrowserHostLike;
   tab: BrowserTab;
   /** Background tabs left behind when the session followed a popup. */
   backgroundTabs: BrowserTab[];
@@ -136,7 +143,7 @@ export function newSessionRecord(init: {
   threadId: string | null;
   profile: BrowserProfileKind;
   url: string;
-  host: BrowserHost;
+  host: BrowserHostLike;
   tab: BrowserTab;
   origin: OpenSessionOptions['origin'];
 }): BrowserSession {
@@ -152,7 +159,10 @@ export function newSessionRecord(init: {
     tab: init.tab,
     backgroundTabs: [],
     chromeSession: null,
-    viewport: { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
+    viewport:
+      init.host.kind === 'embedded'
+        ? { width: EMBEDDED_DEFAULT_VIEWPORT_WIDTH, height: EMBEDDED_DEFAULT_VIEWPORT_HEIGHT }
+        : { width: VIEWPORT_WIDTH, height: VIEWPORT_HEIGHT },
     lastHeartbeat: now,
     panelAttached: init.origin === 'panel',
     lastAgentActivity: init.origin === 'agent' ? now : 0,
@@ -177,4 +187,40 @@ export function newSessionRecord(init: {
 export function chromeOf(s: BrowserSession): ChromeSession {
   if (!s.chromeSession) throw new Error('no-session');
   return s.chromeSession;
+}
+
+/** Host metadata carried by `browser-session:ready` and `browser-session:agent-opened`. */
+export function sessionHostMeta(s: BrowserSession) {
+  return {
+    host: s.host.kind,
+    desktopInstanceId: s.host.desktopInstanceId,
+    targetId: s.tab.targetId,
+  };
+}
+
+/** Clear the active host's persistent browser profile (embedded desktop or headless dir). */
+export async function clearHostBrowserProfile(
+  activeHost: BrowserHostLike | null,
+  userId: string,
+  shutdownHost: () => Promise<void>,
+): Promise<'embedded' | 'headless'> {
+  if (activeHost?.kind === 'embedded' && activeHost.clearProfile) {
+    await activeHost.clearProfile();
+    await shutdownHost();
+    return 'embedded';
+  }
+  await shutdownHost();
+  await rm(profileDirFor(userId), { recursive: true, force: true });
+  return 'headless';
+}
+
+/** Remove temp profiles left by the pre-host process-per-session model. */
+export async function removeLegacyTempProfiles(): Promise<void> {
+  const root = tmpdir();
+  const entries = await readdir(root).catch((): string[] => []);
+  await Promise.all(
+    entries
+      .filter((e) => e.startsWith('funny-browser-'))
+      .map((e) => rm(join(root, e), { recursive: true, force: true }).catch(() => {})),
+  );
 }

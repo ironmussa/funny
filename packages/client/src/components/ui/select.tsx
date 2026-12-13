@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import * as React from 'react';
 
 import { FIELD_SIZE } from '@/components/ui/control-size';
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 import { usePortalContainer } from './portal-container';
@@ -187,6 +188,7 @@ function SelectContent({
   const portalContainer = usePortalContainer();
   return (
     <SelectPrimitive.Portal container={portalContainer}>
+      <BrowserOverlayGuard />
       <SelectPrimitive.Positioner
         side={side}
         align={align}

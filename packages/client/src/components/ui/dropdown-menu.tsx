@@ -3,6 +3,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { Check, ChevronRight } from 'lucide-react';
 import * as React from 'react';
 
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 import { usePortalContainer } from './portal-container';
@@ -98,6 +99,7 @@ function DropdownMenuContent({
   const portalContainer = usePortalContainer();
   return (
     <MenuPrimitive.Portal container={portalContainer}>
+      <BrowserOverlayGuard />
       <MenuPrimitive.Positioner
         side={side}
         align={align}
@@ -371,6 +373,7 @@ function DropdownMenuSubContent({
   const portalContainer = usePortalContainer();
   return (
     <MenuPrimitive.Portal container={portalContainer}>
+      <BrowserOverlayGuard />
       <MenuPrimitive.Positioner
         sideOffset={sideOffset}
         alignOffset={alignOffset}

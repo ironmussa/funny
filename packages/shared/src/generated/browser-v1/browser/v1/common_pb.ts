@@ -14,10 +14,12 @@ import {
 /**
  * Describes the file browser/v1/common.proto.
  */
-export const file_browser_v1_common: GenFile /*@__PURE__*/ = fileDesc(
-  'Chdicm93c2VyL3YxL2NvbW1vbi5wcm90bxIKYnJvd3Nlci52MSIvCg9Qcm90b2NvbFZlcnNpb24SDQoFbWFqb3IYASABKA0SDQoFbWlub3IYAiABKA0ifAoGU3RhdHVzEiQKBGNvZGUYASABKA4yFi5icm93c2VyLnYxLlN0YXR1c0NvZGUSDwoHbWVzc2FnZRgCIAEoCRIRCglyZXRyeWFibGUYAyABKAgSKAoHZGV0YWlscxgEIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiZwoOU2NvcGVSZWZlcmVuY2USIwoEa2luZBgBIAEoDjIVLmJyb3dzZXIudjEuU2NvcGVLaW5kEgoKAmlkGAIgASgJEhYKCXBhcmVudF9pZBgDIAEoCUgAiAEBQgwKCl9wYXJlbnRfaWQibQoRUmVzb3VyY2VSZWZlcmVuY2USJgoEa2luZBgBIAEoDjIYLmJyb3dzZXIudjEuUmVzb3VyY2VLaW5kEgoKAmlkGAIgASgJEhYKCXBhcmVudF9pZBgDIAEoCUgAiAEBQgwKCl9wYXJlbnRfaWQi4gEKFkxhcmdlUmVzb3VyY2VSZWZlcmVuY2USLwoIcmVzb3VyY2UYASABKAsyHS5icm93c2VyLnYxLlJlc291cmNlUmVmZXJlbmNlEhYKDmF1dGhvcml6ZWRfdXJsGAIgASgJEhIKCm1lZGlhX3R5cGUYAyABKAkSEwoLYnl0ZV9sZW5ndGgYBCABKAQSLgoKZXhwaXJlc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoKZW50aXR5X3RhZxgGIAEoCUgAiAEBQg0KC19lbnRpdHlfdGFnIrsBCg9SZXF1ZXN0TWV0YWRhdGESEgoKcmVxdWVzdF9pZBgBIAEoCRIsCghkZWFkbGluZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHAoPaWRlbXBvdGVuY3lfa2V5GAMgASgJSACIAQESHgoRY2F1c2FsX3JlcXVlc3RfaWQYBCABKAlIAYgBAUISChBfaWRlbXBvdGVuY3lfa2V5QhQKEl9jYXVzYWxfcmVxdWVzdF9pZCLXAQoNRXZlbnRNZXRhZGF0YRIQCghldmVudF9pZBgBIAEoCRIpCgVzY29wZRgCIAEoCzIaLmJyb3dzZXIudjEuU2NvcGVSZWZlcmVuY2USEAoIc2VxdWVuY2UYAyABKAQSEAoIcmV2aXNpb24YBCABKAQSLwoLb2NjdXJyZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh4KEWNhdXNhbF9yZXF1ZXN0X2lkGAYgASgJSACIAQFCFAoSX2NhdXNhbF9yZXF1ZXN0X2lkIngKBkN1cnNvchIpCgVzY29wZRgBIAEoCzIaLmJyb3dzZXIudjEuU2NvcGVSZWZlcmVuY2USFQoNbGFzdF9ldmVudF9pZBgCIAEoCRIVCg1sYXN0X3NlcXVlbmNlGAMgASgEEhUKDWxhc3RfcmV2aXNpb24YBCABKAQihwEKEERlbGl2ZXJ5TWV0YWRhdGESMQoOZGVsaXZlcnlfY2xhc3MYASABKA4yGS5icm93c2VyLnYxLkRlbGl2ZXJ5Q2xhc3MSEAoIcHJpb3JpdHkYAiABKA0SGwoOY29hbGVzY2luZ19rZXkYAyABKAlIAIgBAUIRCg9fY29hbGVzY2luZ19rZXkijAEKEVJldmlzaW9uUmVmZXJlbmNlEi8KCHJlc291cmNlGAEgASgLMh0uYnJvd3Nlci52MS5SZXNvdXJjZVJlZmVyZW5jZRIQCghyZXZpc2lvbhgCIAEoBBIeChFjYXVzYWxfcmVxdWVzdF9pZBgDIAEoCUgAiAEBQhQKEl9jYXVzYWxfcmVxdWVzdF9pZCJ4ChBDbGllbnREZXNjcmlwdG9yEhMKC2luc3RhbmNlX2lkGAEgASgJEhsKE2FwcGxpY2F0aW9uX3ZlcnNpb24YAiABKAkSEgoKZGVwbG95bWVudBgDIAEoCRITCgZjb2hvcnQYBCABKAlIAIgBAUIJCgdfY29ob3J0IroBCg9UcmFuc3BvcnRMaW1pdHMSGQoRbWF4X21lc3NhZ2VfYnl0ZXMYASABKA0SHgoWbWF4X3BlbmRpbmdfb3BlcmF0aW9ucxgCIAEoDRIlCh1tYXhfcXVldWVkX21lc3NhZ2VzX3Blcl9jbGFzcxgDIAEoDRIiChptYXhfcXVldWVkX2J5dGVzX3Blcl9jbGFzcxgEIAEoBBIhChlyZXNlcnZlZF9jb250cm9sX21lc3NhZ2VzGAUgASgNIngKEVRyYWZmaWNBc3NpZ25tZW50Ei8KDXRyYWZmaWNfY2xhc3MYASABKA4yGC5icm93c2VyLnYxLlRyYWZmaWNDbGFzcxIyCg5yZXByZXNlbnRhdGlvbhgCIAEoDjIaLmJyb3dzZXIudjEuUmVwcmVzZW50YXRpb24qkQIKEUJyb3dzZXJDYXBhYmlsaXR5EiIKHkJST1dTRVJfQ0FQQUJJTElUWV9VTlNQRUNJRklFRBAAEiEKHUJST1dTRVJfQ0FQQUJJTElUWV9PUEVSQVRJT05TEAESHQoZQlJPV1NFUl9DQVBBQklMSVRZX0VWRU5UUxACEh8KG0JST1dTRVJfQ0FQQUJJTElUWV9URVJNSU5BTBADEiYKIkJST1dTRVJfQ0FQQUJJTElUWV9CUk9XU0VSX1NFU1NJT04QBBImCiJCUk9XU0VSX0NBUEFCSUxJVFlfQ1VSU09SX1JFQ09WRVJZEAUSJQohQlJPV1NFUl9DQVBBQklMSVRZX0JJTkFSWV9QT0xMSU5HEAYqpAEKDFRyYWZmaWNDbGFzcxIdChlUUkFGRklDX0NMQVNTX1VOU1BFQ0lGSUVEEAASHAoYVFJBRkZJQ19DTEFTU19PUEVSQVRJT05TEAESGAoUVFJBRkZJQ19DTEFTU19FVkVOVFMQAhIaChZUUkFGRklDX0NMQVNTX1RFUk1JTkFMEAMSIQodVFJBRkZJQ19DTEFTU19CUk9XU0VSX1NFU1NJT04QBCqFAQoOUmVwcmVzZW50YXRpb24SHgoaUkVQUkVTRU5UQVRJT05fVU5TUEVDSUZJRUQQABIZChVSRVBSRVNFTlRBVElPTl9MRUdBQ1kQARIdChlSRVBSRVNFTlRBVElPTl9CUk9XU0VSX1YxEAISGQoVUkVQUkVTRU5UQVRJT05fU0hBRE9XEAMq0gEKDURlbGl2ZXJ5Q2xhc3MSHgoaREVMSVZFUllfQ0xBU1NfVU5TUEVDSUZJRUQQABIaChZERUxJVkVSWV9DTEFTU19EVVJBQkxFEAESJwojREVMSVZFUllfQ0xBU1NfU05BUFNIT1RfUkVDT1ZFUkFCTEUQAhIeChpERUxJVkVSWV9DTEFTU19DT0FMRVNDSUJMRRADEhsKF0RFTElWRVJZX0NMQVNTX1ZPTEFUSUxFEAQSHwobREVMSVZFUllfQ0xBU1NfQVRfTU9TVF9PTkNFEAUqywMKClN0YXR1c0NvZGUSGwoXU1RBVFVTX0NPREVfVU5TUEVDSUZJRUQQABIcChhTVEFUVVNfQ09ERV9JTkNPTVBBVElCTEUQARIfChtTVEFUVVNfQ09ERV9NQUxGT1JNRURfSU5QVVQQAhIfChtTVEFUVVNfQ09ERV9VTkFVVEhFTlRJQ0FURUQQAxIhCh1TVEFUVVNfQ09ERV9QRVJNSVNTSU9OX0RFTklFRBAEEiEKHVNUQVRVU19DT0RFX0RFQURMSU5FX0VYQ0VFREVEEAUSGQoVU1RBVFVTX0NPREVfQ0FOQ0VMTEVEEAYSGAoUU1RBVFVTX0NPREVfQ09ORkxJQ1QQBxIiCh5TVEFUVVNfQ09ERV9SRVNPVVJDRV9FWEhBVVNURUQQCBITCg9TVEFUVVNfQ09ERV9HQVAQCRIhCh1TVEFUVVNfQ09ERV9TTkFQU0hPVF9SRVFVSVJFRBAKEhkKFVNUQVRVU19DT0RFX05PVF9GT1VORBALEhsKF1NUQVRVU19DT0RFX1VOQVZBSUxBQkxFEAwSFwoTU1RBVFVTX0NPREVfUkVWT0tFRBANEhgKFFNUQVRVU19DT0RFX0lOVEVSTkFMEA4qjwIKCVNjb3BlS2luZBIaChZTQ09QRV9LSU5EX1VOU1BFQ0lGSUVEEAASEwoPU0NPUEVfS0lORF9VU0VSEAESHAoYU0NPUEVfS0lORF9USFJFQURfU1RSRUFNEAISHgoaU0NPUEVfS0lORF9USFJFQURfUFJFU0VOQ0UQAxIWChJTQ09QRV9LSU5EX1BST0pFQ1QQBBIVChFTQ09QRV9LSU5EX1JVTk5FUhAFEhcKE1NDT1BFX0tJTkRfVEVSTUlOQUwQBhIeChpTQ09QRV9LSU5EX0JST1dTRVJfU0VTU0lPThAHEhQKEFNDT1BFX0tJTkRfU0hBUkUQCBIVChFTQ09QRV9LSU5EX1RFTkFOVBAJKo0CCgxSZXNvdXJjZUtpbmQSHQoZUkVTT1VSQ0VfS0lORF9VTlNQRUNJRklFRBAAEhgKFFJFU09VUkNFX0tJTkRfVEhSRUFEEAESGQoVUkVTT1VSQ0VfS0lORF9QUk9KRUNUEAISGAoUUkVTT1VSQ0VfS0lORF9SVU5ORVIQAxIaChZSRVNPVVJDRV9LSU5EX1RFUk1JTkFMEAQSIQodUkVTT1VSQ0VfS0lORF9CUk9XU0VSX1NFU1NJT04QBRIXChNSRVNPVVJDRV9LSU5EX1NIQVJFEAYSGAoUUkVTT1VSQ0VfS0lORF9URU5BTlQQBxIdChlSRVNPVVJDRV9LSU5EX0hUVFBfT0JKRUNUEAhiBnByb3RvMw',
-  [file_google_protobuf_struct, file_google_protobuf_timestamp],
-);
+export const file_browser_v1_common: GenFile =
+  /*@__PURE__*/
+  fileDesc(
+    'Chdicm93c2VyL3YxL2NvbW1vbi5wcm90bxIKYnJvd3Nlci52MSIvCg9Qcm90b2NvbFZlcnNpb24SDQoFbWFqb3IYASABKA0SDQoFbWlub3IYAiABKA0ifAoGU3RhdHVzEiQKBGNvZGUYASABKA4yFi5icm93c2VyLnYxLlN0YXR1c0NvZGUSDwoHbWVzc2FnZRgCIAEoCRIRCglyZXRyeWFibGUYAyABKAgSKAoHZGV0YWlscxgEIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiZwoOU2NvcGVSZWZlcmVuY2USIwoEa2luZBgBIAEoDjIVLmJyb3dzZXIudjEuU2NvcGVLaW5kEgoKAmlkGAIgASgJEhYKCXBhcmVudF9pZBgDIAEoCUgAiAEBQgwKCl9wYXJlbnRfaWQibQoRUmVzb3VyY2VSZWZlcmVuY2USJgoEa2luZBgBIAEoDjIYLmJyb3dzZXIudjEuUmVzb3VyY2VLaW5kEgoKAmlkGAIgASgJEhYKCXBhcmVudF9pZBgDIAEoCUgAiAEBQgwKCl9wYXJlbnRfaWQi4gEKFkxhcmdlUmVzb3VyY2VSZWZlcmVuY2USLwoIcmVzb3VyY2UYASABKAsyHS5icm93c2VyLnYxLlJlc291cmNlUmVmZXJlbmNlEhYKDmF1dGhvcml6ZWRfdXJsGAIgASgJEhIKCm1lZGlhX3R5cGUYAyABKAkSEwoLYnl0ZV9sZW5ndGgYBCABKAQSLgoKZXhwaXJlc19hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoKZW50aXR5X3RhZxgGIAEoCUgAiAEBQg0KC19lbnRpdHlfdGFnIrsBCg9SZXF1ZXN0TWV0YWRhdGESEgoKcmVxdWVzdF9pZBgBIAEoCRIsCghkZWFkbGluZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASHAoPaWRlbXBvdGVuY3lfa2V5GAMgASgJSACIAQESHgoRY2F1c2FsX3JlcXVlc3RfaWQYBCABKAlIAYgBAUISChBfaWRlbXBvdGVuY3lfa2V5QhQKEl9jYXVzYWxfcmVxdWVzdF9pZCLXAQoNRXZlbnRNZXRhZGF0YRIQCghldmVudF9pZBgBIAEoCRIpCgVzY29wZRgCIAEoCzIaLmJyb3dzZXIudjEuU2NvcGVSZWZlcmVuY2USEAoIc2VxdWVuY2UYAyABKAQSEAoIcmV2aXNpb24YBCABKAQSLwoLb2NjdXJyZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEh4KEWNhdXNhbF9yZXF1ZXN0X2lkGAYgASgJSACIAQFCFAoSX2NhdXNhbF9yZXF1ZXN0X2lkIngKBkN1cnNvchIpCgVzY29wZRgBIAEoCzIaLmJyb3dzZXIudjEuU2NvcGVSZWZlcmVuY2USFQoNbGFzdF9ldmVudF9pZBgCIAEoCRIVCg1sYXN0X3NlcXVlbmNlGAMgASgEEhUKDWxhc3RfcmV2aXNpb24YBCABKAQihwEKEERlbGl2ZXJ5TWV0YWRhdGESMQoOZGVsaXZlcnlfY2xhc3MYASABKA4yGS5icm93c2VyLnYxLkRlbGl2ZXJ5Q2xhc3MSEAoIcHJpb3JpdHkYAiABKA0SGwoOY29hbGVzY2luZ19rZXkYAyABKAlIAIgBAUIRCg9fY29hbGVzY2luZ19rZXkijAEKEVJldmlzaW9uUmVmZXJlbmNlEi8KCHJlc291cmNlGAEgASgLMh0uYnJvd3Nlci52MS5SZXNvdXJjZVJlZmVyZW5jZRIQCghyZXZpc2lvbhgCIAEoBBIeChFjYXVzYWxfcmVxdWVzdF9pZBgDIAEoCUgAiAEBQhQKEl9jYXVzYWxfcmVxdWVzdF9pZCJ4ChBDbGllbnREZXNjcmlwdG9yEhMKC2luc3RhbmNlX2lkGAEgASgJEhsKE2FwcGxpY2F0aW9uX3ZlcnNpb24YAiABKAkSEgoKZGVwbG95bWVudBgDIAEoCRITCgZjb2hvcnQYBCABKAlIAIgBAUIJCgdfY29ob3J0IroBCg9UcmFuc3BvcnRMaW1pdHMSGQoRbWF4X21lc3NhZ2VfYnl0ZXMYASABKA0SHgoWbWF4X3BlbmRpbmdfb3BlcmF0aW9ucxgCIAEoDRIlCh1tYXhfcXVldWVkX21lc3NhZ2VzX3Blcl9jbGFzcxgDIAEoDRIiChptYXhfcXVldWVkX2J5dGVzX3Blcl9jbGFzcxgEIAEoBBIhChlyZXNlcnZlZF9jb250cm9sX21lc3NhZ2VzGAUgASgNIngKEVRyYWZmaWNBc3NpZ25tZW50Ei8KDXRyYWZmaWNfY2xhc3MYASABKA4yGC5icm93c2VyLnYxLlRyYWZmaWNDbGFzcxIyCg5yZXByZXNlbnRhdGlvbhgCIAEoDjIaLmJyb3dzZXIudjEuUmVwcmVzZW50YXRpb24qkQIKEUJyb3dzZXJDYXBhYmlsaXR5EiIKHkJST1dTRVJfQ0FQQUJJTElUWV9VTlNQRUNJRklFRBAAEiEKHUJST1dTRVJfQ0FQQUJJTElUWV9PUEVSQVRJT05TEAESHQoZQlJPV1NFUl9DQVBBQklMSVRZX0VWRU5UUxACEh8KG0JST1dTRVJfQ0FQQUJJTElUWV9URVJNSU5BTBADEiYKIkJST1dTRVJfQ0FQQUJJTElUWV9CUk9XU0VSX1NFU1NJT04QBBImCiJCUk9XU0VSX0NBUEFCSUxJVFlfQ1VSU09SX1JFQ09WRVJZEAUSJQohQlJPV1NFUl9DQVBBQklMSVRZX0JJTkFSWV9QT0xMSU5HEAYqpAEKDFRyYWZmaWNDbGFzcxIdChlUUkFGRklDX0NMQVNTX1VOU1BFQ0lGSUVEEAASHAoYVFJBRkZJQ19DTEFTU19PUEVSQVRJT05TEAESGAoUVFJBRkZJQ19DTEFTU19FVkVOVFMQAhIaChZUUkFGRklDX0NMQVNTX1RFUk1JTkFMEAMSIQodVFJBRkZJQ19DTEFTU19CUk9XU0VSX1NFU1NJT04QBCqFAQoOUmVwcmVzZW50YXRpb24SHgoaUkVQUkVTRU5UQVRJT05fVU5TUEVDSUZJRUQQABIZChVSRVBSRVNFTlRBVElPTl9MRUdBQ1kQARIdChlSRVBSRVNFTlRBVElPTl9CUk9XU0VSX1YxEAISGQoVUkVQUkVTRU5UQVRJT05fU0hBRE9XEAMq0gEKDURlbGl2ZXJ5Q2xhc3MSHgoaREVMSVZFUllfQ0xBU1NfVU5TUEVDSUZJRUQQABIaChZERUxJVkVSWV9DTEFTU19EVVJBQkxFEAESJwojREVMSVZFUllfQ0xBU1NfU05BUFNIT1RfUkVDT1ZFUkFCTEUQAhIeChpERUxJVkVSWV9DTEFTU19DT0FMRVNDSUJMRRADEhsKF0RFTElWRVJZX0NMQVNTX1ZPTEFUSUxFEAQSHwobREVMSVZFUllfQ0xBU1NfQVRfTU9TVF9PTkNFEAUqywMKClN0YXR1c0NvZGUSGwoXU1RBVFVTX0NPREVfVU5TUEVDSUZJRUQQABIcChhTVEFUVVNfQ09ERV9JTkNPTVBBVElCTEUQARIfChtTVEFUVVNfQ09ERV9NQUxGT1JNRURfSU5QVVQQAhIfChtTVEFUVVNfQ09ERV9VTkFVVEhFTlRJQ0FURUQQAxIhCh1TVEFUVVNfQ09ERV9QRVJNSVNTSU9OX0RFTklFRBAEEiEKHVNUQVRVU19DT0RFX0RFQURMSU5FX0VYQ0VFREVEEAUSGQoVU1RBVFVTX0NPREVfQ0FOQ0VMTEVEEAYSGAoUU1RBVFVTX0NPREVfQ09ORkxJQ1QQBxIiCh5TVEFUVVNfQ09ERV9SRVNPVVJDRV9FWEhBVVNURUQQCBITCg9TVEFUVVNfQ09ERV9HQVAQCRIhCh1TVEFUVVNfQ09ERV9TTkFQU0hPVF9SRVFVSVJFRBAKEhkKFVNUQVRVU19DT0RFX05PVF9GT1VORBALEhsKF1NUQVRVU19DT0RFX1VOQVZBSUxBQkxFEAwSFwoTU1RBVFVTX0NPREVfUkVWT0tFRBANEhgKFFNUQVRVU19DT0RFX0lOVEVSTkFMEA4qjwIKCVNjb3BlS2luZBIaChZTQ09QRV9LSU5EX1VOU1BFQ0lGSUVEEAASEwoPU0NPUEVfS0lORF9VU0VSEAESHAoYU0NPUEVfS0lORF9USFJFQURfU1RSRUFNEAISHgoaU0NPUEVfS0lORF9USFJFQURfUFJFU0VOQ0UQAxIWChJTQ09QRV9LSU5EX1BST0pFQ1QQBBIVChFTQ09QRV9LSU5EX1JVTk5FUhAFEhcKE1NDT1BFX0tJTkRfVEVSTUlOQUwQBhIeChpTQ09QRV9LSU5EX0JST1dTRVJfU0VTU0lPThAHEhQKEFNDT1BFX0tJTkRfU0hBUkUQCBIVChFTQ09QRV9LSU5EX1RFTkFOVBAJKo0CCgxSZXNvdXJjZUtpbmQSHQoZUkVTT1VSQ0VfS0lORF9VTlNQRUNJRklFRBAAEhgKFFJFU09VUkNFX0tJTkRfVEhSRUFEEAESGQoVUkVTT1VSQ0VfS0lORF9QUk9KRUNUEAISGAoUUkVTT1VSQ0VfS0lORF9SVU5ORVIQAxIaChZSRVNPVVJDRV9LSU5EX1RFUk1JTkFMEAQSIQodUkVTT1VSQ0VfS0lORF9CUk9XU0VSX1NFU1NJT04QBRIXChNSRVNPVVJDRV9LSU5EX1NIQVJFEAYSGAoUUkVTT1VSQ0VfS0lORF9URU5BTlQQBxIdChlSRVNPVVJDRV9LSU5EX0hUVFBfT0JKRUNUEAhiBnByb3RvMw',
+    [file_google_protobuf_struct, file_google_protobuf_timestamp],
+  );
 
 /**
  * A browser-facing protocol release. Incompatible changes require a new major.
@@ -40,10 +42,9 @@ export type ProtocolVersion = Message<'browser.v1.ProtocolVersion'> & {
  * Describes the message browser.v1.ProtocolVersion.
  * Use `create(ProtocolVersionSchema)` to create a new message.
  */
-export const ProtocolVersionSchema: GenMessage<ProtocolVersion> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  0,
-);
+export const ProtocolVersionSchema: GenMessage<ProtocolVersion> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 0);
 
 /**
  * Safe application status. Details must not contain credentials or protected data.
@@ -76,10 +77,9 @@ export type Status = Message<'browser.v1.Status'> & {
  * Describes the message browser.v1.Status.
  * Use `create(StatusSchema)` to create a new message.
  */
-export const StatusSchema: GenMessage<Status> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  1,
-);
+export const StatusSchema: GenMessage<Status> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 1);
 
 /**
  * @generated from message browser.v1.ScopeReference
@@ -105,10 +105,9 @@ export type ScopeReference = Message<'browser.v1.ScopeReference'> & {
  * Describes the message browser.v1.ScopeReference.
  * Use `create(ScopeReferenceSchema)` to create a new message.
  */
-export const ScopeReferenceSchema: GenMessage<ScopeReference> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  2,
-);
+export const ScopeReferenceSchema: GenMessage<ScopeReference> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 2);
 
 /**
  * @generated from message browser.v1.ResourceReference
@@ -134,10 +133,9 @@ export type ResourceReference = Message<'browser.v1.ResourceReference'> & {
  * Describes the message browser.v1.ResourceReference.
  * Use `create(ResourceReferenceSchema)` to create a new message.
  */
-export const ResourceReferenceSchema: GenMessage<ResourceReference> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  3,
-);
+export const ResourceReferenceSchema: GenMessage<ResourceReference> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 3);
 
 /**
  * @generated from message browser.v1.LargeResourceReference
@@ -178,7 +176,8 @@ export type LargeResourceReference = Message<'browser.v1.LargeResourceReference'
  * Describes the message browser.v1.LargeResourceReference.
  * Use `create(LargeResourceReferenceSchema)` to create a new message.
  */
-export const LargeResourceReferenceSchema: GenMessage<LargeResourceReference> /*@__PURE__*/ =
+export const LargeResourceReferenceSchema: GenMessage<LargeResourceReference> =
+  /*@__PURE__*/
   messageDesc(file_browser_v1_common, 4);
 
 /**
@@ -210,10 +209,9 @@ export type RequestMetadata = Message<'browser.v1.RequestMetadata'> & {
  * Describes the message browser.v1.RequestMetadata.
  * Use `create(RequestMetadataSchema)` to create a new message.
  */
-export const RequestMetadataSchema: GenMessage<RequestMetadata> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  5,
-);
+export const RequestMetadataSchema: GenMessage<RequestMetadata> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 5);
 
 /**
  * @generated from message browser.v1.EventMetadata
@@ -254,10 +252,9 @@ export type EventMetadata = Message<'browser.v1.EventMetadata'> & {
  * Describes the message browser.v1.EventMetadata.
  * Use `create(EventMetadataSchema)` to create a new message.
  */
-export const EventMetadataSchema: GenMessage<EventMetadata> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  6,
-);
+export const EventMetadataSchema: GenMessage<EventMetadata> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 6);
 
 /**
  * @generated from message browser.v1.Cursor
@@ -288,10 +285,9 @@ export type Cursor = Message<'browser.v1.Cursor'> & {
  * Describes the message browser.v1.Cursor.
  * Use `create(CursorSchema)` to create a new message.
  */
-export const CursorSchema: GenMessage<Cursor> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  7,
-);
+export const CursorSchema: GenMessage<Cursor> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 7);
 
 /**
  * @generated from message browser.v1.DeliveryMetadata
@@ -317,10 +313,9 @@ export type DeliveryMetadata = Message<'browser.v1.DeliveryMetadata'> & {
  * Describes the message browser.v1.DeliveryMetadata.
  * Use `create(DeliveryMetadataSchema)` to create a new message.
  */
-export const DeliveryMetadataSchema: GenMessage<DeliveryMetadata> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  8,
-);
+export const DeliveryMetadataSchema: GenMessage<DeliveryMetadata> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 8);
 
 /**
  * @generated from message browser.v1.RevisionReference
@@ -346,10 +341,9 @@ export type RevisionReference = Message<'browser.v1.RevisionReference'> & {
  * Describes the message browser.v1.RevisionReference.
  * Use `create(RevisionReferenceSchema)` to create a new message.
  */
-export const RevisionReferenceSchema: GenMessage<RevisionReference> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  9,
-);
+export const RevisionReferenceSchema: GenMessage<RevisionReference> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 9);
 
 /**
  * @generated from message browser.v1.ClientDescriptor
@@ -380,10 +374,9 @@ export type ClientDescriptor = Message<'browser.v1.ClientDescriptor'> & {
  * Describes the message browser.v1.ClientDescriptor.
  * Use `create(ClientDescriptorSchema)` to create a new message.
  */
-export const ClientDescriptorSchema: GenMessage<ClientDescriptor> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  10,
-);
+export const ClientDescriptorSchema: GenMessage<ClientDescriptor> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 10);
 
 /**
  * @generated from message browser.v1.TransportLimits
@@ -419,10 +412,9 @@ export type TransportLimits = Message<'browser.v1.TransportLimits'> & {
  * Describes the message browser.v1.TransportLimits.
  * Use `create(TransportLimitsSchema)` to create a new message.
  */
-export const TransportLimitsSchema: GenMessage<TransportLimits> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  11,
-);
+export const TransportLimitsSchema: GenMessage<TransportLimits> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 11);
 
 /**
  * @generated from message browser.v1.TrafficAssignment
@@ -443,10 +435,9 @@ export type TrafficAssignment = Message<'browser.v1.TrafficAssignment'> & {
  * Describes the message browser.v1.TrafficAssignment.
  * Use `create(TrafficAssignmentSchema)` to create a new message.
  */
-export const TrafficAssignmentSchema: GenMessage<TrafficAssignment> /*@__PURE__*/ = messageDesc(
-  file_browser_v1_common,
-  12,
-);
+export const TrafficAssignmentSchema: GenMessage<TrafficAssignment> =
+  /*@__PURE__*/
+  messageDesc(file_browser_v1_common, 12);
 
 /**
  * @generated from enum browser.v1.BrowserCapability
@@ -491,10 +482,9 @@ export enum BrowserCapability {
 /**
  * Describes the enum browser.v1.BrowserCapability.
  */
-export const BrowserCapabilitySchema: GenEnum<BrowserCapability> /*@__PURE__*/ = enumDesc(
-  file_browser_v1_common,
-  0,
-);
+export const BrowserCapabilitySchema: GenEnum<BrowserCapability> =
+  /*@__PURE__*/
+  enumDesc(file_browser_v1_common, 0);
 
 /**
  * @generated from enum browser.v1.TrafficClass
@@ -529,10 +519,9 @@ export enum TrafficClass {
 /**
  * Describes the enum browser.v1.TrafficClass.
  */
-export const TrafficClassSchema: GenEnum<TrafficClass> /*@__PURE__*/ = enumDesc(
-  file_browser_v1_common,
-  1,
-);
+export const TrafficClassSchema: GenEnum<TrafficClass> =
+  /*@__PURE__*/
+  enumDesc(file_browser_v1_common, 1);
 
 /**
  * @generated from enum browser.v1.Representation
@@ -562,10 +551,9 @@ export enum Representation {
 /**
  * Describes the enum browser.v1.Representation.
  */
-export const RepresentationSchema: GenEnum<Representation> /*@__PURE__*/ = enumDesc(
-  file_browser_v1_common,
-  2,
-);
+export const RepresentationSchema: GenEnum<Representation> =
+  /*@__PURE__*/
+  enumDesc(file_browser_v1_common, 2);
 
 /**
  * @generated from enum browser.v1.DeliveryClass
@@ -605,10 +593,9 @@ export enum DeliveryClass {
 /**
  * Describes the enum browser.v1.DeliveryClass.
  */
-export const DeliveryClassSchema: GenEnum<DeliveryClass> /*@__PURE__*/ = enumDesc(
-  file_browser_v1_common,
-  3,
-);
+export const DeliveryClassSchema: GenEnum<DeliveryClass> =
+  /*@__PURE__*/
+  enumDesc(file_browser_v1_common, 3);
 
 /**
  * @generated from enum browser.v1.StatusCode
@@ -693,10 +680,9 @@ export enum StatusCode {
 /**
  * Describes the enum browser.v1.StatusCode.
  */
-export const StatusCodeSchema: GenEnum<StatusCode> /*@__PURE__*/ = enumDesc(
-  file_browser_v1_common,
-  4,
-);
+export const StatusCodeSchema: GenEnum<StatusCode> =
+  /*@__PURE__*/
+  enumDesc(file_browser_v1_common, 4);
 
 /**
  * @generated from enum browser.v1.ScopeKind
@@ -756,10 +742,9 @@ export enum ScopeKind {
 /**
  * Describes the enum browser.v1.ScopeKind.
  */
-export const ScopeKindSchema: GenEnum<ScopeKind> /*@__PURE__*/ = enumDesc(
-  file_browser_v1_common,
-  5,
-);
+export const ScopeKindSchema: GenEnum<ScopeKind> =
+  /*@__PURE__*/
+  enumDesc(file_browser_v1_common, 5);
 
 /**
  * @generated from enum browser.v1.ResourceKind
@@ -814,7 +799,6 @@ export enum ResourceKind {
 /**
  * Describes the enum browser.v1.ResourceKind.
  */
-export const ResourceKindSchema: GenEnum<ResourceKind> /*@__PURE__*/ = enumDesc(
-  file_browser_v1_common,
-  6,
-);
+export const ResourceKindSchema: GenEnum<ResourceKind> =
+  /*@__PURE__*/
+  enumDesc(file_browser_v1_common, 6);

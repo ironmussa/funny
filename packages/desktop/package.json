@@ -1,0 +1,31 @@
+{
+  "name": "@funny/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Electron desktop shell and embedded browser host for funny",
+  "type": "module",
+  "main": "./dist/main.js",
+  "scripts": {
+    "build:main": "bun build src/main.ts --target=node --format=esm --external=electron --outdir=dist",
+    "build:preload": "bun build src/preload.ts --target=node --format=cjs --external=electron --outfile=dist/preload.cjs",
+    "build": "bun run build:main && bun run build:preload",
+    "typecheck": "bun check -p tsconfig.json",
+    "test": "bun test",
+    "test:integration": "bun scripts/relay-integration.ts",
+    "dev": "bun run build && electron .",
+    "pack": "bun run build && electron-builder --dir",
+    "dist": "bun run build && electron-builder"
+  },
+  "dependencies": {
+    "ws": "^8.23.2",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@funny/core": "workspace:*",
+    "@types/bun": "^1.4.0",
+    "@types/ws": "^8.18.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.0.12",
+    "playwright": "^1.61.0"
+  }
+}

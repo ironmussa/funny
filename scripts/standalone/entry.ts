@@ -25,9 +25,13 @@ const ASSETS_DIR_NAME = 'funny-assets';
 
 setStandaloneAssetsDir(join(dirname(process.execPath), ASSETS_DIR_NAME));
 
-if (process.env[ROLE_ENV] === 'runtime') {
+const role = process.env[ROLE_ENV];
+if (role === 'runtime') {
   delete process.env[ROLE_ENV];
   await import('../../packages/runtime/src/index.ts');
+} else if (role === 'server') {
+  delete process.env[ROLE_ENV];
+  await import('../../packages/server/src/index.ts');
 } else {
   Object.assign(globalThis, {
     funnyStandaloneHooks: {

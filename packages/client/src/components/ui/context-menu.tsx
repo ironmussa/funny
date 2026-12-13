@@ -1,6 +1,7 @@
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu';
 import * as React from 'react';
 
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 import { usePortalContainer } from './portal-container';
@@ -48,6 +49,7 @@ function ContextMenuContent({
   const portalContainer = usePortalContainer();
   return (
     <ContextMenuPrimitive.Portal container={portalContainer}>
+      <BrowserOverlayGuard />
       <ContextMenuPrimitive.Positioner
         side={side}
         align={align}

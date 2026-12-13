@@ -149,7 +149,7 @@ A page in an embedded tab that opens a new window SHALL get a new tab of the sam
 
 ### Requirement: Dev-server preview opens in the embedded browser
 
-In the desktop app, opening the preview of a running command's port SHALL open it in the Browser Panel instead of a separate window: as an embedded session when the thread's runner can use the embedded host, streamed otherwise.
+In the desktop app, opening the preview of a running command's port SHALL open it in the Browser Panel instead of a separate window. When the thread already has a ready browser session, the preview SHALL navigate that session and keep its host. Otherwise it SHALL start a new session: embedded when the thread's runner can use the embedded host, streamed otherwise.
 
 #### Scenario: Open preview
 

@@ -256,7 +256,8 @@ loading, safe source-text errors, and the distribution smoke test.
 - [ ] Playwright: long-thread sweep (expand history to top, scroll to bottom,
       stream a new message) — no anchor loss, bounded memory, sticky-bottom
       correct.
-- [ ] Distribution smoke: `bun run build`, `bun run --filter @funny/desktop pack`
+- [ ] Distribution smoke: `bun run build`, `bun run build:desktop-server` (the
+      server and client the app bundles), `bun run --filter @funny/desktop pack`
       (Electron), packaged app renders markdown (`.wasm` shipped and resolves).
 - [x] Sätteri is the sole thread markdown renderer; no per-user engine flag or
       legacy fallback remains.
@@ -301,7 +302,8 @@ the packaged-app smoke test rather than a renderer change.
 
 _Update 2026-12-13:_ the desktop app moved from Tauri to Electron (#574), so the
 Tauri toolchain mismatch above no longer applies; the packaged-app smoke test now
-runs on the Electron build (`bun run --filter @funny/desktop pack`).
+runs on the Electron build (`bun run build:desktop-server`, then
+`bun run --filter @funny/desktop pack`).
 
 ## Explicit non-goals (v1)
 

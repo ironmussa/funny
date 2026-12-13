@@ -169,7 +169,7 @@ The native platform SHALL translate GPUIX window lifecycle changes and supported
 
 ### Requirement: Web and desktop compatibility
 
-The browser and desktop platform implementation SHALL preserve the existing persistence keys, route interpretation, same-origin browser transport behavior, lifecycle reactions, and user-visible effects. The desktop app SHALL load the client from the funny server's origin and SHALL use the same-origin browser transport. Desktop-only services SHALL be reached through the desktop host's preload API, never through a host-specific global checked at call sites.
+The browser and desktop platform implementation SHALL preserve the existing persistence keys, route interpretation, same-origin browser transport behavior, lifecycle reactions, and user-visible effects. The desktop app SHALL load the client from the funny server's origin and SHALL use the same-origin browser transport. In development only, when `FUNNY_DESKTOP_DEV_URL` is set, it MAY load the client from that dev-server origin, which proxies the API to the server. Desktop-only services SHALL be reached through the desktop host's preload API, never through a host-specific global checked at call sites.
 
 #### Scenario: Browser transport resolution
 

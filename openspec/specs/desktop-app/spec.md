@@ -57,7 +57,7 @@ When the desktop app starts the bundled server, it SHALL also start a local runn
 
 ### Requirement: Restricted preload API
 
-The client window SHALL run with context isolation and without Node.js integration. The only desktop services visible to the page SHALL be the ones the preload exposes. Each IPC handler in the main process SHALL check that the sender is the app's client window and that it shows the configured server origin, and SHALL refuse any other sender. Navigation of the client window to another origin SHALL open in the system browser instead.
+The client window SHALL run with context isolation and without Node.js integration. The only desktop services visible to the page SHALL be the ones the preload exposes. Each IPC handler in the main process SHALL check that the sender is the app's client window and that it shows the configured server origin, and SHALL refuse any other sender. The one exception is the server restart of the recovery screen: while recovery is active, its handler also accepts the client window showing the in-app recovery page. Navigation of the client window to another origin SHALL open in the system browser instead.
 
 #### Scenario: Page code has no Node access
 

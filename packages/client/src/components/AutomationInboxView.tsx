@@ -81,7 +81,7 @@ export function AutomationInboxView() {
     const showAll = !manageProject;
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
-        <div className="border-border flex items-center justify-between gap-3 border-b px-6 py-4">
+        <div className="border-border flex h-9 shrink-0 items-center justify-between gap-3 border-b px-4">
           <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"
@@ -129,9 +129,9 @@ export function AutomationInboxView() {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="border-border flex items-center gap-3 border-b px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-sm font-medium">
+      <div className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <h2 className="flex shrink-0 items-center gap-2 text-sm font-medium">
             <Inbox className="icon-sm text-muted-foreground" />
             {t('automationInbox.title')}
             {inboxCount > 0 && (
@@ -140,12 +140,12 @@ export function AutomationInboxView() {
               </Badge>
             )}
           </h2>
-          <p className="text-muted-foreground text-sm">
+          <span className="text-muted-foreground truncate text-xs">
             {t('automationInbox.subtitle', {
               projects: projectsWithItems.length,
               runs: inbox.length,
             })}
-          </p>
+          </span>
         </div>
         <div className="flex items-center gap-1">
           <Button

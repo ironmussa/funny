@@ -1860,10 +1860,10 @@ mark.md-search-match[data-active='true'] {
   /* Tab close / overflow icon hover backdrop */
   --dv-icon-hover-background-color: hsl(var(--accent));
 
-  /* Tab strip sizing — matches the 48px (h-12) ProjectHeader beside the workbench. */
-  --dv-tabs-and-actions-container-height: 48px;
-  --dv-tabs-and-actions-container-font-size: var(--text-sm);
-  --dv-tab-font-size: var(--text-sm);
+  /* Tab strip sizing — matches the 36px (h-9) top headers across the app. */
+  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tabs-and-actions-container-font-size: var(--text-xs);
+  --dv-tab-font-size: var(--text-xs);
 
   /* Scrollbar inside the tab overflow list */
   --dv-tabs-container-scrollbar-color: hsl(var(--muted-foreground));

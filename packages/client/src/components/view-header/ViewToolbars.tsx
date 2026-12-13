@@ -26,7 +26,7 @@ export function ViewToolbars({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex w-full items-center justify-between gap-2">
       <div
         role="toolbar"
         aria-label={t('sidebar.createToolbar', 'Create')}
@@ -60,7 +60,10 @@ export function ViewHeaderBar({
   className?: string;
 }) {
   return (
-    <div className={cn('border-border shrink-0 border-b p-2', className)} data-testid={testId}>
+    <div
+      className={cn('border-border flex h-9 shrink-0 items-center border-b px-2', className)}
+      data-testid={testId}
+    >
       <ViewToolbars
         testIdPrefix={testId}
         create={create}

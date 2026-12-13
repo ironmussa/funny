@@ -78,7 +78,7 @@ export function GridToolbar({
     );
   }
   return (
-    <div className="border-border flex shrink-0 items-center gap-1 border-b px-4 py-2">
+    <div className="border-border flex h-9 shrink-0 items-center gap-1 border-b px-3">
       {newColumn}
       {size}
     </div>

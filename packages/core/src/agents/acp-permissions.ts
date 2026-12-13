@@ -5,7 +5,8 @@
  * funny shows a structured permission card and sends the user's decision back
  * on the same live connection: the turn continues where it stopped, with no
  * restart and no new prompt. A request the client gives up on (stop, steer, a
- * follow-up) is answered `cancelled`, as ACP requires.
+ * follow-up) is answered `cancelled`, as ACP requires, and so is one whose
+ * saved-rule lookup was still running when that happened.
  */
 import { randomUUID } from 'crypto';
 
@@ -31,9 +32,11 @@ interface PendingRequest {
   toolInput?: string;
   options: ACPPermissionOptions;
   resolve: (response: ACPRequestPermissionResponse) => void;
+  showCard: (requestId: string) => void;
 }
 
-const CANCELLED: ACPRequestPermissionResponse = { outcome: { outcome: 'cancelled' } };
+/** The answer to a request the client gave up on. */
+export const CANCELLED: ACPRequestPermissionResponse = { outcome: { outcome: 'cancelled' } };
 
 export function selectOption(optionId: string): ACPRequestPermissionResponse {
   return { outcome: { outcome: 'selected', optionId } };
@@ -90,43 +93,77 @@ export async function lookupSavedRule(
   return null;
 }
 
+/**
+ * The requests one agent waits on. funny keeps one actionable card per thread,
+ * so the cards are shown one at a time, in the order the agent asked: the next
+ * one appears once the shown one is answered.
+ */
 export class ACPPermissionRequests {
+  /** Waiting requests by request id, in the order they were asked. */
   private readonly pending = new Map<string, PendingRequest>();
+  /** The request whose card is shown, or null. */
+  private shown: string | null = null;
+  /** Bumped by {@link cancelAll}; a request asked under an older value is stale. */
+  private generation = 0;
+
+  /**
+   * A token to take before deciding a request (a saved-rule lookup may wait):
+   * {@link ask} cancels the request if a cancellation came in between.
+   */
+  token(): number {
+    return this.generation;
+  }
+
+  /** True when a cancellation came in after `token` was taken. */
+  isStale(token: number): boolean {
+    return token !== this.generation;
+  }
 
   /**
    * Register a request and wait for its decision. `showCard` receives the
-   * request id the decision must name; it runs after the request is waiting,
-   * so an answer can never arrive before it.
+   * request id the decision must name; it runs once the request is waiting and
+   * every earlier request is answered, so an answer never arrives before it.
    */
   ask(
+    token: number,
     request: Omit<PendingRequest, 'resolve'>,
-    showCard: (requestId: string) => void,
   ): Promise<ACPRequestPermissionResponse> {
+    if (this.isStale(token)) return Promise.resolve(CANCELLED);
     const requestId = randomUUID();
     const decision = new Promise<ACPRequestPermissionResponse>((resolve) => {
       this.pending.set(requestId, { ...request, resolve });
     });
-    showCard(requestId);
+    if (this.shown === null) this.show(requestId);
     return decision;
   }
 
-  /** Answer one waiting request; false when it is no longer waiting. */
+  /** Answer the shown request; false when that request is not the one waiting on a card. */
   respond(requestId: string, decision: PermissionDecision): boolean {
     const request = this.pending.get(requestId);
-    if (!request) return false;
+    if (!request || this.shown !== requestId) return false;
     this.pending.delete(requestId);
+    this.shown = null;
     request.resolve(responseFor(decision, request.options));
+    const next = this.pending.keys().next();
+    if (!next.done) this.show(next.value);
     return true;
   }
 
   get(requestId: string): { toolName: string; toolInput?: string } | undefined {
-    const request = this.pending.get(requestId);
+    const request = this.shown === requestId ? this.pending.get(requestId) : undefined;
     return request ? { toolName: request.toolName, toolInput: request.toolInput } : undefined;
   }
 
-  /** Answer every waiting request `cancelled`. */
+  /** Answer every waiting request `cancelled`, and make requests being decided stale. */
   cancelAll(): void {
+    this.generation++;
+    this.shown = null;
     for (const request of this.pending.values()) request.resolve(CANCELLED);
     this.pending.clear();
+  }
+
+  private show(requestId: string): void {
+    this.shown = requestId;
+    this.pending.get(requestId)?.showCard(requestId);
   }
 }

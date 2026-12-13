@@ -28,6 +28,7 @@ import { createDebugLogger, type DebugLogger } from '../debug.js';
 import { toACPImageBlocks, type ACPImageBlock } from './acp-image.js';
 import {
   ACPPermissionRequests,
+  CANCELLED,
   lookupSavedRule,
   readPermissionOptions,
   selectOption,
@@ -754,6 +755,9 @@ export class GenericACPProcess extends BaseAgentProcess {
       return allow;
     }
 
+    // Taken before the saved-rule lookup: a stop, steer or follow-up during it
+    // cancels this request instead of leaving a card nobody waits for.
+    const token = this.permissions.token();
     const fields = readToolCallFields(params.toolCall);
     const toolName = this.inferToolName(fields);
     const toolInput = buildACPToolInput(toolName, fields);
@@ -766,13 +770,16 @@ export class GenericACPProcess extends BaseAgentProcess {
     );
     if (saved === 'allow') return allow;
     if (saved === 'deny') return selectOption(options.deny ?? options.allow);
+    if (this.permissions.isStale(token)) return CANCELLED;
 
     // Ask the user on a structured card; the agent waits on this request.
     const toolUseId = params.toolCall.toolCallId ?? randomUUID();
     if (!this.toolCallsSeen.has(toolUseId)) this.emitToolUse(toolUseId, toolName, toolInput);
-    const decision = this.permissions.ask(
-      { toolName, toolInput: toolInputForRule, options },
-      (requestId) =>
+    const decision = this.permissions.ask(token, {
+      toolName,
+      toolInput: toolInputForRule,
+      options,
+      showCard: (requestId) =>
         this.emitMessage({
           type: 'permission_request',
           requestId,
@@ -783,7 +790,7 @@ export class GenericACPProcess extends BaseAgentProcess {
           canDeny: options.deny !== undefined,
           transport: 'codex-acp',
         }),
-    );
+    });
     if (this.abortController.signal.aborted) this.permissions.cancelAll();
     return decision;
   }

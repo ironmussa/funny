@@ -57,6 +57,7 @@ const mocks = (() => ({
     runDiffBaselines: new Map(),
   },
   eventRouter: {
+    expireStructuredPermission: vi.fn(async (_threadId: string) => false),
     emitWSToUser: vi.fn(),
     clearQueue: vi.fn(),
     destroy: vi.fn(),
@@ -854,6 +855,20 @@ describe('AgentLifecycleManager', () => {
       expect(JSON.stringify(meta)).not.toContain('SECRET-FILE-CONTENTS');
       expect(meta).not.toHaveProperty('promptFull');
       expect(meta).toHaveProperty('promptLength', `look at this\n${secret}`.length);
+    });
+  });
+
+  describe('startAgent — an abandoned permission request', () => {
+    test('expires the waiting request before the run state forgets it', async () => {
+      seedProjectThread();
+      const manager = createManager();
+
+      await manager.startAgent('thread-1', 'never mind, do something else', '/tmp/repo');
+
+      expect(mocks.eventRouter.expireStructuredPermission).toHaveBeenCalledWith('thread-1');
+      const [expiredAt] = mocks.eventRouter.expireStructuredPermission.mock.invocationCallOrder;
+      const [clearedAt] = mocks.state.clearRunState.mock.invocationCallOrder;
+      expect(expiredAt).toBeLessThan(clearedAt);
     });
   });
 

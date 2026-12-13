@@ -88,6 +88,8 @@ describe('process-factory', () => {
     }
     expect(resolvePermissionApprovalCapability('claude')).toBeUndefined();
     expect(resolvePermissionApprovalCapability('pi')).toBeUndefined();
+    // An external provider id that is an inherited object key is not a built-in.
+    expect(resolvePermissionApprovalCapability('constructor')).toBeUndefined();
   });
 
   test('creates a gemini process when provider is "gemini"', () => {

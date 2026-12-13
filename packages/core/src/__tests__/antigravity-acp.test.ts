@@ -228,6 +228,44 @@ describe('AntigravityACPProcess permission requests', () => {
     expect(await outcome).toEqual({ outcome: { outcome: 'cancelled' } });
   });
 
+  test('shows one card at a time: the next request waits until the shown one is answered', async () => {
+    const { proc, messages } = makeProcess({ originalPermissionMode: 'ask' });
+    const first = proc['handleRequestPermission'](runCommandPermission());
+    const second = proc['handleRequestPermission'](runCommandPermission());
+    await Bun.sleep(0);
+    const cards = () => messages.filter((m) => m.type === 'permission_request');
+    expect(cards()).toHaveLength(1);
+    const [shown] = cards();
+    if (shown?.type !== 'permission_request') throw new Error('expected a card');
+
+    expect(await proc.respondToPermission(shown.requestId, 'deny')).toBe(true);
+    expect(await first).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } });
+    expect(cards()).toHaveLength(2);
+    const next = cards()[1];
+    if (next?.type !== 'permission_request') throw new Error('expected a card');
+
+    expect(await proc.respondToPermission(next.requestId, 'allow_once')).toBe(true);
+    expect(await second).toEqual({ outcome: { outcome: 'selected', optionId: 'allow' } });
+  });
+
+  test('a request cancelled while its saved rule is looked up shows no card', async () => {
+    let finishLookup: (value: null) => void = () => {};
+    const { proc, messages } = makeProcess({
+      originalPermissionMode: 'ask',
+      permissionRuleLookup: () =>
+        new Promise<null>((resolve) => {
+          finishLookup = resolve;
+        }),
+    } as never);
+    const outcome = proc['handleRequestPermission'](runCommandPermission());
+
+    await proc.kill();
+    finishLookup(null);
+
+    expect(await outcome).toEqual({ outcome: { outcome: 'cancelled' } });
+    expect(messages.some((m) => m.type === 'permission_request')).toBe(false);
+  });
+
   test('a saved allow rule answers without a card', async () => {
     const { proc, messages } = makeProcess({
       originalPermissionMode: 'ask',

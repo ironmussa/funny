@@ -29,7 +29,8 @@ import { SDKClaudeProcess } from './sdk-claude.js';
 
 export type ProcessConstructor = new (opts: AgentProcessOptions) => IAgentProcess;
 function isAcpCliProvider(id: string): id is GateableAcpProvider {
-  return id in ACP_BUILTIN_PROCESSES;
+  // Own keys only: an external provider id such as `constructor` is not a built-in.
+  return Object.hasOwn(ACP_BUILTIN_PROCESSES, id);
 }
 
 // Always-on providers: Claude (its SDK) and Codex (its app server) are never gated; the

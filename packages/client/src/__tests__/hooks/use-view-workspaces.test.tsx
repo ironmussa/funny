@@ -1,6 +1,6 @@
 /**
  * Each composed view keeps its own workspace (openspec `composed-views`):
- * leaving it saves where it was and which docks were open, and coming back
+ * leaving it saves where it was and which tools were open, and coming back
  * from the view switcher restores them.
  */
 import { beforeEach, describe, expect, mock, test, vi } from 'bun:test';
@@ -15,6 +15,14 @@ mock.module('@/lib/browser-session-client', () => ({
 mock.module('@/lib/browser-session-frames', () => ({ clearLatestFrame: vi.fn() }));
 
 import {
+  attachWorkbenchDock,
+  closeTool,
+  enableWorkbench,
+  isToolOpen,
+  openTool,
+  resetWorkbenchControllerForTests,
+} from '@/components/workbench/workbench-controller';
+import {
   VIEW_SWITCH_STATE,
   switcherDestination,
   useViewWorkspaces,
@@ -23,6 +31,7 @@ import { viewDef } from '@/lib/views/registry';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 import { useUIStore } from '@/stores/ui-store';
 import { useViewWorkspacesStore } from '@/stores/view-workspaces';
+import { memoryWorkbenchDock } from '@/test-fixtures/workbench-dock';
 
 const navigation: { go: (to: string, viaSwitcher?: boolean) => void } = { go: () => {} };
 const go = (to: string, viaSwitcher?: boolean) => navigation.go(to, viaSwitcher);
@@ -52,6 +61,9 @@ describe('useViewWorkspaces', () => {
   beforeEach(() => {
     localStorage.clear();
     useViewWorkspacesStore.setState({ workspaces: {} });
+    resetWorkbenchControllerForTests();
+    enableWorkbench();
+    attachWorkbenchDock(memoryWorkbenchDock().dock);
     useBrowserPanelStore.setState({ open: false });
     useUIStore.setState({
       openPanels: {},
@@ -62,19 +74,20 @@ describe('useViewWorkspaces', () => {
   });
 
   // Regression: choosing a board brought back the thread open beside it.
-  test('leave the factory and come back: its board, with the same docks', async () => {
+  test('leave the factory and come back: its board, with the same tools', async () => {
     start('/scratch/t1?left=factory');
     await settle();
-    act(() => useUIStore.getState().openPanel('review'));
+    act(() => openTool('changes'));
     await settle();
 
     act(() => go('/scratch/t1'));
     await settle();
-    act(() => useUIStore.getState().closeRightPanel());
+    act(() => closeTool('changes'));
     await settle();
+    expect(isToolOpen('changes')).toBe(false);
 
     act(() => go('/factory'));
-    await waitFor(() => expect(useUIStore.getState().openPanels.right).toBe('review'));
+    await waitFor(() => expect(isToolOpen('changes')).toBe(true));
     expect(screen.getByTestId('location')).toHaveTextContent('/factory');
     expect(screen.getByTestId('location')).not.toHaveTextContent('/scratch/t1');
   });
@@ -112,11 +125,11 @@ describe('useViewWorkspaces', () => {
   test('opening a thread beside the queue is not a view change', async () => {
     start('/factory');
     await settle();
-    act(() => useUIStore.getState().openPanel('comments'));
+    act(() => openTool('comments'));
     await settle();
     act(() => go('/scratch/t1?left=factory', false));
     await settle();
-    expect(useUIStore.getState().openPanels.right).toBe('comments');
+    expect(isToolOpen('comments')).toBe(true);
     expect(useViewWorkspacesStore.getState().workspaces.factory?.location).toBe(
       '/scratch/t1?left=factory',
     );
@@ -169,14 +182,14 @@ describe('switcherDestination', () => {
   });
 
   test('a view opens where it was left', () => {
-    useViewWorkspacesStore.getState().save('threads', { location: '/scratch/t1', docks: [] });
+    useViewWorkspacesStore.getState().save('threads', { location: '/scratch/t1', tools: [] });
     expect(switcherDestination(viewDef('threads'), '/')).toBe('/scratch/t1');
   });
 
   test('a board opens on its board, not on the thread that was beside it', () => {
     useViewWorkspacesStore
       .getState()
-      .save('factory', { location: '/scratch/t1?left=factory', docks: [] });
+      .save('factory', { location: '/scratch/t1?left=factory', tools: [] });
     expect(switcherDestination(viewDef('factory'), '/factory')).toBe('/factory');
   });
 

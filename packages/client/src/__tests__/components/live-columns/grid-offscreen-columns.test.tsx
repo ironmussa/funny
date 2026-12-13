@@ -7,6 +7,7 @@ import {
   GRID_COLUMN_ATTR,
   OFFSCREEN_COLUMN_ATTR,
   OFFSCREEN_COLUMN_MARGIN_PX,
+  REVEAL_SCROLLER_ATTR,
   useGridOffscreenColumns,
 } from '@/components/live-columns/use-grid-offscreen-columns';
 
@@ -48,10 +49,51 @@ function Grid({ columns }: { columns: string[] }) {
   return (
     <div ref={ref}>
       {columns.map((id) => (
-        <div key={id} data-testid={id} {...{ [GRID_COLUMN_ATTR]: '' }} />
+        <div key={id} data-testid={id} {...{ [GRID_COLUMN_ATTR]: '' }}>
+          <div data-testid={`${id}-scroller`} {...{ [REVEAL_SCROLLER_ATTR]: '' }} />
+        </div>
       ))}
     </div>
   );
+}
+
+/** Gives a scroller a scrollable size and records every offset written to it. */
+function fakeScroller(
+  el: HTMLElement,
+  {
+    scrollTop,
+    scrollHeight = 1000,
+    clientHeight = 400,
+  }: { scrollTop: number; scrollHeight?: number; clientHeight?: number },
+) {
+  const writes: number[] = [];
+  let top = scrollTop;
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+  Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => clientHeight });
+  Object.defineProperty(el, 'scrollTop', {
+    configurable: true,
+    get: () => top,
+    set: (v: number) => {
+      top = v;
+      writes.push(v);
+    },
+  });
+  return writes;
+}
+
+/** Runs requestAnimationFrame callbacks on demand, one frame at a time. */
+function manualFrames() {
+  const queue: FrameRequestCallback[] = [];
+  const originalRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = (cb) => queue.push(cb);
+  return {
+    frame() {
+      queue.splice(0).forEach((cb) => cb(0));
+    },
+    restore() {
+      globalThis.requestAnimationFrame = originalRaf;
+    },
+  };
 }
 
 describe('useGridOffscreenColumns', () => {
@@ -81,5 +123,50 @@ describe('useGridOffscreenColumns', () => {
     expect(first.disconnected).toBe(true);
     expect(getByTestId('b').hasAttribute(OFFSCREEN_COLUMN_ATTR)).toBe(false);
     expect(FakeObserver.last!.observed).toHaveLength(3);
+  });
+
+  // Regression: a column scrolled back into view showed a blank thread until
+  // the user scrolled it vertically.
+  test('a column coming back nudges its scroller for a frame and puts it back', () => {
+    const frames = manualFrames();
+    try {
+      const { getByTestId } = render(<Grid columns={['a', 'b']} />);
+      const writes = fakeScroller(getByTestId('b-scroller'), { scrollTop: 300 });
+      FakeObserver.last!.report(getByTestId('b'), false);
+      FakeObserver.last!.report(getByTestId('b'), true);
+      expect(writes).toEqual([299]);
+      frames.frame();
+      expect(writes).toEqual([299]);
+      frames.frame();
+      expect(writes).toEqual([299, 300]);
+    } finally {
+      frames.restore();
+    }
+  });
+
+  test('a scroller at the bottom goes back to the bottom, one at the top moves down', () => {
+    const frames = manualFrames();
+    try {
+      const { getByTestId } = render(<Grid columns={['a', 'b']} />);
+      const bottom = fakeScroller(getByTestId('a-scroller'), { scrollTop: 600 });
+      const topWrites = fakeScroller(getByTestId('b-scroller'), { scrollTop: 0 });
+      for (const id of ['a', 'b']) {
+        FakeObserver.last!.report(getByTestId(id), false);
+        FakeObserver.last!.report(getByTestId(id), true);
+      }
+      frames.frame();
+      frames.frame();
+      expect(bottom).toEqual([599, 1000]);
+      expect(topWrites).toEqual([1, 0]);
+    } finally {
+      frames.restore();
+    }
+  });
+
+  test('a column that was never hidden is not nudged', () => {
+    const { getByTestId } = render(<Grid columns={['a']} />);
+    const writes = fakeScroller(getByTestId('a-scroller'), { scrollTop: 300 });
+    FakeObserver.last!.report(getByTestId('a'), true);
+    expect(writes).toEqual([]);
   });
 });

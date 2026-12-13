@@ -149,7 +149,7 @@ export function PromptBox({
     // react-doctor-disable-next-line react-doctor/no-static-element-interactions
     <div
       ref={boxRef}
-      // The selected grid column's prompt glows (`globals.css`, `[data-prompt-box]`).
+      // The selected grid column's prompt has a blue border (`globals.css`, `[data-prompt-box]`).
       data-prompt-box
       className={cn(
         'relative cursor-text rounded-md border bg-input/80',

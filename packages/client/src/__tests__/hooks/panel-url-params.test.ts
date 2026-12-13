@@ -1,17 +1,22 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 
+import {
+  attachWorkbenchDock,
+  enableWorkbench,
+  isToolOpen,
+  resetWorkbenchControllerForTests,
+  setWorkbenchShown,
+} from '@/components/workbench/workbench-controller';
 import { syncPanelParam, syncTabParam } from '@/hooks/use-thread-project-sync';
-import { useFilesPanelStore } from '@/stores/files-panel-store';
-import { useLanesPanelStore } from '@/stores/lanes-panel-store';
 import { useUIStore } from '@/stores/ui-store';
+import { useWorkbenchStore } from '@/stores/workbench-store';
+import { memoryWorkbenchDock } from '@/test-fixtures/workbench-dock';
 
 const ui = () => useUIStore.getState();
 
 describe('?panel= and ?tab= (tool-panels)', () => {
   beforeEach(() => {
     useUIStore.setState({ openPanels: {}, testRunnerOpen: false, reviewSubTab: 'changes' });
-    useFilesPanelStore.setState({ open: false });
-    useLanesPanelStore.setState({ open: false });
   });
 
   test.each(['review', 'github', 'comments', 'activity'] as const)(
@@ -28,18 +33,25 @@ describe('?panel= and ?tab= (tool-panels)', () => {
     expect(ui().openPanels.right).toBeUndefined();
   });
 
-  test('?panel=files opens the Files dock and leaves the right panel alone', () => {
-    useUIStore.setState({ openPanels: { right: 'review' } });
+  test('?panel=files and ?panel=lanes open workbench tabs and leave the others alone', () => {
+    resetWorkbenchControllerForTests();
+    const detach = enableWorkbench(['changes', 'files', 'lanes']);
+    const fake = memoryWorkbenchDock();
+    attachWorkbenchDock(fake.dock);
+    syncPanelParam('?panel=changes', ui());
     syncPanelParam('?panel=files', ui());
-    expect(useFilesPanelStore.getState().open).toBe(true);
-    expect(ui().openPanels.right).toBe('review');
-  });
-
-  test('?panel=lanes opens the Factory lanes dock and leaves the right panel alone', () => {
-    useUIStore.setState({ openPanels: { right: 'review' } });
     syncPanelParam('?panel=lanes', ui());
-    expect(useLanesPanelStore.getState().open).toBe(true);
-    expect(ui().openPanels.right).toBe('review');
+    expect(isToolOpen('changes')).toBe(true);
+    expect(isToolOpen('files')).toBe(true);
+    expect(isToolOpen('lanes')).toBe(true);
+
+    // ?panel= on an already-open background tab focuses it and reveals a hidden workbench.
+    setWorkbenchShown(false);
+    syncPanelParam('?panel=changes', ui());
+    expect(useWorkbenchStore.getState().shown).toBe(true);
+    expect(useWorkbenchStore.getState().activePanelId).toBe('tool:changes');
+    detach();
+    resetWorkbenchControllerForTests();
   });
 
   test('an unknown panel changes nothing', () => {
@@ -53,6 +65,23 @@ describe('?panel= and ?tab= (tool-panels)', () => {
     syncTabParam('?panel=review&tab=graph', ui());
     expect(ui().openPanels.right).toBe('review');
     expect(ui().reviewSubTab).toBe('graph');
+  });
+
+  test.each([
+    ['changes', 'review', 'changes'],
+    ['history', 'review', 'graph'],
+    ['actions', 'github', 'ci'],
+    ['prs', 'github', 'prs'],
+  ] as const)('?panel=%s opens that tool (unified-tool-workbench)', (param, group, tab) => {
+    syncPanelParam(`?panel=${param}`, ui());
+    expect(ui().openPanels.right).toBe(group);
+    expect(ui().reviewSubTab).toBe(tab);
+  });
+
+  test('?panel=review keeps the sub-tab the user chose while the group is open', () => {
+    useUIStore.setState({ openPanels: { right: 'review' }, reviewSubTab: 'stash' });
+    syncPanelParam('?panel=review', ui());
+    expect(ui().reviewSubTab).toBe('stash');
   });
 
   test('?tab=issues opens the GitHub panel on its Issues tab', () => {

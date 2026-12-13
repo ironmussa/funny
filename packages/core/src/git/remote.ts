@@ -125,14 +125,34 @@ export function createPR(
   );
 }
 
+/** `git merge` arguments that record a merge commit of `featureBranch` into `targetBranch`. */
+function mergeCommitArgs(
+  featureBranch: string,
+  targetBranch: string,
+  identity?: GitIdentityOptions,
+): string[] {
+  // Sanitize branch names in commit message to prevent injection via crafted branch names
+  const safeFB = featureBranch.replace(/['\n\r\\]/g, '');
+  const safeTB = targetBranch.replace(/['\n\r\\]/g, '');
+  const args = ['merge', '--no-ff', featureBranch, '-m', `Merge branch '${safeFB}' into ${safeTB}`];
+  if (identity?.author) {
+    args.push('--author', `${identity.author.name} <${identity.author.email}>`);
+  }
+  return args;
+}
+
 /**
  * Merge a feature branch into a target branch.
  * Must be run from the main repo directory (not a worktree).
  *
  * When worktreePath is provided, the feature branch is rebased onto
- * the target branch first (inside the worktree) so that the merge
- * into the target is always clean. If the rebase hits conflicts it
- * is aborted and the error is returned without touching the target.
+ * the target branch first (inside the worktree) and then fast-forwarded
+ * into it, so the target's history stays linear: no merge commit. If the
+ * rebase hits conflicts it is aborted and the error is returned without
+ * touching the target.
+ *
+ * Without a worktreePath the branch is not rebased (it may be checked out
+ * where funny does not own it), and the merge creates a merge commit.
  */
 export function mergeBranch(
   cwd: string,
@@ -173,20 +193,12 @@ export function mergeBranch(
         const checkoutResult = await git(['checkout', targetBranch], cwd);
         if (checkoutResult.isErr()) throw checkoutResult.error;
 
-        // Sanitize branch names in commit message to prevent injection via crafted branch names
-        const safeFB = featureBranch.replace(/['\n\r\\]/g, '');
-        const safeTB = targetBranch.replace(/['\n\r\\]/g, '');
-        const mergeArgs = [
-          'merge',
-          '--no-ff',
-          featureBranch,
-          '-m',
-          `Merge branch '${safeFB}' into ${safeTB}`,
-        ];
-        if (identity?.author) {
-          mergeArgs.push('--author', `${identity.author.name} <${identity.author.email}>`);
-        }
-        const mergeResult = await git(mergeArgs, cwd);
+        const mergeResult = await git(
+          worktreePath
+            ? ['merge', '--ff-only', featureBranch]
+            : mergeCommitArgs(featureBranch, targetBranch, identity),
+          cwd,
+        );
         if (mergeResult.isErr()) throw mergeResult.error;
         return mergeResult.value;
       } catch (error) {

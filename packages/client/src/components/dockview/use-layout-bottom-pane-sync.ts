@@ -11,7 +11,7 @@ import {
 import { readStoredSize } from './layout-storage';
 import { POPOUT_URL } from './popout-dock';
 import type { BottomTabSpec } from './types';
-import type { LayoutPanelOps } from './use-layout-panel-ops';
+import { type LayoutPanelOps, inWorkbenchGroup } from './use-layout-panel-ops';
 import type { LayoutPropRefs } from './use-layout-prop-refs';
 
 type BottomPaneSyncInput = {
@@ -46,8 +46,13 @@ export function useLayoutBottomPaneSync({
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
-    if (!bottomPaneOpen) hideDock(api, isBottomPanelId, suppressCloseRef.current);
-    else if (!showDock(api, isBottomPanelId)) syncBottomPanels(api);
+    // A terminal opened as a workbench tab stays with the workbench (Ctrl+` is the bottom area's).
+    const inBottomArea = (id: string) => {
+      const panel = api.getPanel(id);
+      return isBottomPanelId(id) && !!panel && !inWorkbenchGroup(panel);
+    };
+    if (!bottomPaneOpen) hideDock(api, inBottomArea, suppressCloseRef.current);
+    else if (!showDock(api, inBottomArea)) syncBottomPanels(api);
   }, [apiRef, bottomPaneOpen, suppressCloseRef, syncBottomPanels]);
 
   // ── Popout / re-dock a bottom panel via a window event ──
@@ -74,20 +79,24 @@ export function useLayoutBottomPaneSync({
   }, [apiRef, initialBottomHeightRef]);
 
   // Sync bottom tabs whenever the desired set or titles change.
-  const bottomTabsSig = (bottomTabs ?? []).map((t) => `${t.id}|${t.title}`).join(',');
+  const bottomTabsSig = (bottomTabs ?? [])
+    .map((t) => `${t.id}|${t.title}|${t.placement ?? 'bottom'}`)
+    .join(',');
   const lastSyncedBottomSigRef = useRef<string | null>(null);
   useEffect(() => {
     const api = apiRef.current;
     if (!api) return;
-    if (!bottomPaneOpen) return;
+    const hasRightTabs = (bottomTabs ?? []).some((t) => t.placement === 'right');
+    if (!bottomPaneOpen && !hasRightTabs) return;
     if (lastSyncedBottomSigRef.current === null) {
       lastSyncedBottomSigRef.current = bottomTabsSig;
+      if (hasRightTabs && !bottomPaneOpen) syncBottomPanels(api, false);
       return;
     }
     if (lastSyncedBottomSigRef.current === bottomTabsSig) return;
     lastSyncedBottomSigRef.current = bottomTabsSig;
-    syncBottomPanels(api);
-  }, [apiRef, bottomTabsSig, bottomPaneOpen, syncBottomPanels]);
+    syncBottomPanels(api, bottomPaneOpen);
+  }, [apiRef, bottomTabs, bottomTabsSig, bottomPaneOpen, syncBottomPanels]);
 
   useEffect(() => {
     if (!activeBottomTab) return;

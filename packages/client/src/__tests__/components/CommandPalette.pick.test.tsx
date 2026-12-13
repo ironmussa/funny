@@ -2,13 +2,15 @@
  * Ctrl+K is the project filter, the same window the filter button of each
  * view's header opens: one pick (`useProjectPick`) over one project scope. A
  * click adds or removes a project and keeps it open, so several are picked in
- * one go. It only filters: no settings, no "add project".
+ * one go; the pick applies when it closes. It only filters: no settings, no
+ * "add project".
  */
 
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 
 import { act, fireEvent, screen } from '@testing-library/react';
 import { okAsync } from 'neverthrow';
+import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 mock.module('react-i18next', () => ({
@@ -41,11 +43,28 @@ function LocationProbe() {
   return <span data-testid="location">{pathname + search}</span>;
 }
 
+/** The palette as OverlayDialogs holds it, with a button that closes it like Ctrl+K. */
+function PaletteHost({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
+  const [open, setOpen] = useState(true);
+  const change = (next: boolean) => {
+    onOpenChange(next);
+    setOpen(next);
+  };
+  return (
+    <>
+      {open && <CommandPalette open onOpenChange={change} />}
+      <button type="button" data-testid="close-palette" onClick={() => setOpen(false)} />
+    </>
+  );
+}
+
+const closePalette = () => fireEvent.click(screen.getByTestId('close-palette'));
+
 async function renderPalette(route: string) {
-  const onOpenChange = mock(() => {});
+  const onOpenChange = mock((_open: boolean) => {});
   renderWithProviders(
     <>
-      <CommandPalette open onOpenChange={onOpenChange} />
+      <PaletteHost onOpenChange={onOpenChange} />
       <LocationProbe />
     </>,
     { route, threadId: null },
@@ -72,24 +91,37 @@ describe('CommandPalette project pick', () => {
     listSpy.mockRestore();
   });
 
-  test('a click adds a project to the pick and keeps the palette open', async () => {
+  test('clicks add projects to a draft, applied when the palette closes', async () => {
     const onOpenChange = await renderPalette('/kanban');
     fireEvent.click(screen.getByTestId('command-palette-project-p2'));
-    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
-    expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p2');
     fireEvent.click(screen.getByTestId('command-palette-project-p1'));
-    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2', 'p1']);
+    expect(screen.getByTestId('command-palette-project-p1')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // Nothing behind the palette changes while it is open.
+    expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/kanban$/);
     expect(onOpenChange).not.toHaveBeenCalled();
+
+    closePalette();
+    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2', 'p1']);
+    expect(decodeURIComponent(screen.getByTestId('location').textContent ?? '')).toBe(
+      '/kanban?projects=p2,p1',
+    );
   });
 
   test('a click on a picked project removes it, and Clear picks every project', async () => {
     useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
     const onOpenChange = await renderPalette('/kanban?projects=p1,p2');
     fireEvent.click(screen.getByTestId('command-palette-project-p1'));
-    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p2']);
+    expect(screen.getByTestId('command-palette-project-p1')).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
     fireEvent.click(screen.getByTestId('command-palette-clear'));
-    expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(useSidebarProjectStore.getState().projectIds).toEqual([]);
   });
 
   test('marks the sidebar pick, and all projects clears it', async () => {
@@ -112,7 +144,19 @@ describe('CommandPalette project pick', () => {
     useSidebarProjectStore.getState().setProjectIds(['p1', 'p2']);
     await renderPalette('/projects/p1/threads/t1?left=factory&panel=review');
     fireEvent.click(screen.getByTestId('command-palette-project-p1'));
+    expect(screen.getByTestId('location').textContent).toBe(
+      '/projects/p1/threads/t1?left=factory&panel=review',
+    );
+    closePalette();
     expect(screen.getByTestId('location').textContent).toBe('/factory?projects=p2');
+  });
+
+  test('closing without a change leaves the pick and the location alone', async () => {
+    useSidebarProjectStore.getState().setProjectIds(['p1']);
+    await renderPalette('/kanban?projects=p1');
+    closePalette();
+    expect(useSidebarProjectStore.getState().projectIds).toEqual(['p1']);
+    expect(screen.getByTestId('location')).toHaveTextContent('/kanban?projects=p1');
   });
 
   test('the quick chats come after every project, and a click adds them', async () => {
@@ -123,8 +167,9 @@ describe('CommandPalette project pick', () => {
       items.indexOf(screen.getByTestId('command-palette-project-p2')) + 1,
     );
     fireEvent.click(scratch);
-    expect(useSidebarProjectStore.getState().scratchPicked).toBe(true);
     expect(scratch).toHaveAttribute('aria-checked', 'true');
+    closePalette();
+    expect(useSidebarProjectStore.getState().scratchPicked).toBe(true);
   });
 
   test('shows the name and the path on one line', async () => {

@@ -134,10 +134,6 @@ export function ActionsTab({
         {rateLimited && <RateLimitedNotice />}
       </TabToolbar>
 
-      {prNumber ? (
-        <PRChecksSection projectId={projectId} prNumber={prNumber} prUrl={prUrl} />
-      ) : null}
-
       <TabSearchRow
         trailing={
           actionsUrl ? (
@@ -160,6 +156,11 @@ export function ActionsTab({
         onClose={search ? () => setSearch('') : undefined}
         testIdPrefix="actions-search"
       />
+
+      {/* The PR's checks under the search row, so every tab has toolbar, then search. */}
+      {prNumber ? (
+        <PRChecksSection projectId={projectId} prNumber={prNumber} prUrl={prUrl} />
+      ) : null}
 
       <RunList
         projectId={projectId}

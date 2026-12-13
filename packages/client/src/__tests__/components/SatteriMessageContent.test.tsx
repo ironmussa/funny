@@ -10,6 +10,9 @@ const markdown = (() => ({
 mock.module('@/lib/satteri-markdown', () => markdown);
 
 import { SatteriMessageContent } from '@/components/thread/SatteriMessageContent';
+import { buildProject, seedProjects } from '@/data/projects/testing';
+import { useMediaPreviewStore } from '@/stores/media-preview-store';
+import { useProjectStore } from '@/stores/project-store';
 
 describe('SatteriMessageContent', () => {
   beforeEach(() => {
@@ -46,6 +49,59 @@ describe('SatteriMessageContent', () => {
 
     const link = screen.getByRole('link', { name: 'fresh-worktree' });
     expect(link).toHaveAttribute('data-satteri-file-path', '/home/u/memory/fresh-worktree.md');
+  });
+
+  test('a click on a file link opens it in the preview popup, without the line suffix', async () => {
+    useMediaPreviewStore.getState().close();
+    markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
+      '<p><a href="/home/u/shot.png:12">shot.png</a></p>',
+    );
+
+    render(<SatteriMessageContent content="[shot.png](/home/u/shot.png:12)" />);
+
+    const link = screen.getByRole('link', { name: 'shot.png' });
+    const notPrevented = fireEvent.click(link);
+
+    expect(notPrevented).toBe(false);
+    await waitFor(() => expect(useMediaPreviewStore.getState().filePath).toBe('/home/u/shot.png'));
+    useMediaPreviewStore.getState().close();
+  });
+
+  test('a file:// link opens its path in the preview popup', async () => {
+    useMediaPreviewStore.getState().close();
+    markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
+      '<p><a href="file:///home/u/shot.png">shot.png</a></p>',
+    );
+
+    render(<SatteriMessageContent content="[shot.png](file:///home/u/shot.png)" />);
+    fireEvent.click(screen.getByRole('link', { name: 'shot.png' }));
+
+    await waitFor(() => expect(useMediaPreviewStore.getState().filePath).toBe('/home/u/shot.png'));
+    useMediaPreviewStore.getState().close();
+  });
+
+  test('a relative file link rendered before its project loaded resolves on click', async () => {
+    useMediaPreviewStore.getState().close();
+    seedProjects([]);
+    useProjectStore.setState({ selectedProjectId: 'p1' });
+    markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
+      '<p><a href="docs/shot.png">shot.png</a></p>',
+    );
+
+    render(<SatteriMessageContent content="[shot.png](docs/shot.png)" />);
+    const link = screen.getByRole('link', { name: 'shot.png' });
+    // No project loaded yet: the link cannot be resolved nor point at an editor.
+    expect(link).toHaveAttribute('href', 'docs/shot.png');
+
+    seedProjects([buildProject({ id: 'p1', path: '/repo' })]);
+    fireEvent.click(link);
+
+    await waitFor(() =>
+      expect(useMediaPreviewStore.getState().filePath).toBe('/repo/docs/shot.png'),
+    );
+    useMediaPreviewStore.getState().close();
+    useProjectStore.setState({ selectedProjectId: null });
+    seedProjects([]);
   });
 
   test('preserves the source text instead of switching markdown engines after a compiler failure', async () => {

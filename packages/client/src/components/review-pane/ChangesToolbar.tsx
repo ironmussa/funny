@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PullFetchButtons } from '@/components/pull-fetch-buttons';
 import { PushButton } from '@/components/push-button';
-import { TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
+import { TabToolbar, TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
 import { CountBadge } from '@/components/ui/count-badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -458,15 +458,11 @@ export function ChangesToolbar({
   // Read-only viewer (steer sharee): refresh only — every other control here is
   // a git write, which is owner-only server-side. The file count is on the search line.
   if (readOnly) {
-    return (
-      <div className="border-sidebar-border flex items-center gap-1 overflow-x-auto border-b px-2 py-1">
-        {refreshButton}
-      </div>
-    );
+    return <TabToolbar data-testid="changes-toolbar">{refreshButton}</TabToolbar>;
   }
 
   return (
-    <div className="border-sidebar-border flex items-center gap-1 overflow-x-auto border-b px-2 py-1">
+    <TabToolbar data-testid="changes-toolbar">
       {refreshButton}
       <PullFetchButtons
         onPull={handlePull}
@@ -513,6 +509,6 @@ export function ChangesToolbar({
         stashInProgress={stashInProgress}
         isAgentRunning={isAgentRunning}
       />
-    </div>
+    </TabToolbar>
   );
 }

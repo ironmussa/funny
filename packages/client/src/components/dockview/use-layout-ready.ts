@@ -1,30 +1,22 @@
 import type { DockviewApi, DockviewReadyEvent } from 'dockview-react';
 import { type MutableRefObject, type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
 
-import { isRightPanelId } from '@/lib/dockview-right-panels';
-
 import { hideDock, showDock } from './dock-visibility';
 import {
   LEFT_EDGE_ID,
-  PANEL_BROWSER,
   PANEL_CENTER,
   PANEL_LEFT,
   PANEL_TOP,
   RETIRED_LAYOUT_KEYS,
   RETIRED_RIGHT_WIDTH_KEY,
   STORAGE_KEY_BOTTOM_HEIGHT,
-  STORAGE_KEY_BROWSER_WIDTH,
-  SIDE_DOCK_IDS,
-  type SideDockId,
   STORAGE_KEY_LAYOUT,
   STORAGE_KEY_RIGHT_WIDTH,
   TOP_EDGE_ID,
   isBottomPanelId,
-  isSideDockId,
   notifyActiveTab,
   readBottomOrder,
   sameOrder,
-  sideDockWidthKey,
 } from './layout-ids';
 import { dropRetiredLayouts, restoreStoredLayout, writeStoredSize } from './layout-storage';
 import { syncPopoutHeaders } from './popout-dock';
@@ -39,11 +31,6 @@ type LayoutReadyInput = {
   ops: LayoutPanelOps;
   top: ReactNode | undefined;
   topHeight: number;
-  rightPaneOpen: boolean;
-  browser: ReactNode | undefined;
-  browserOpen: boolean;
-  /** The side docks shown now (Desktop, Files, Factory lanes). */
-  openSideDocks: readonly SideDockId[];
   bottomPaneOpen: boolean;
   /** The key the left width is saved under: it follows what the sidebar shows. */
   leftWidthKeyRef: MutableRefObject<string>;
@@ -57,41 +44,23 @@ export function useLayoutReady({
   ops,
   top,
   topHeight,
-  rightPaneOpen,
-  browser,
-  browserOpen,
-  openSideDocks,
   bottomPaneOpen,
   leftWidthKeyRef,
 }: LayoutReadyInput) {
   const {
     initialLeftWidthResolved,
     leftPaneOpenRef,
-    activeRightTabRef,
-    onActiveRightTabChangeRef,
     activeBottomTabRef,
     onActiveBottomTabChangeRef,
     onBottomTabCloseRef,
-    onBrowserCloseRef,
-    sideDocksRef,
     onBottomTabsReorderRef,
   } = refs;
-  const {
-    setBrowserDock,
-    setSideDock,
-    addRightPanels,
-    hideHeader,
-    suppressCloseRef,
-    syncingRightRef,
-    syncBottomPanels,
-  } = ops;
+  const { hideHeader, suppressCloseRef, syncBottomPanels } = ops;
   // The open flag as of the latest render, for the one-time reconcile in onReady.
-  const rightPaneOpenRef = useRef(rightPaneOpen);
   const bottomPaneOpenRef = useRef(bottomPaneOpen);
   useLayoutEffect(() => {
-    rightPaneOpenRef.current = rightPaneOpen;
     bottomPaneOpenRef.current = bottomPaneOpen;
-  }, [rightPaneOpen, bottomPaneOpen]);
+  }, [bottomPaneOpen]);
 
   /** Build the initial layout from scratch (no saved layout available). */
   const buildDefaultLayout = useCallback(
@@ -156,26 +125,16 @@ export function useLayoutReady({
         hideHeader(topPanel);
       }
 
-      if (rightPaneOpen) addRightPanels(api);
-      if (browserOpen && browser !== undefined) setBrowserDock(api, true);
-      for (const id of openSideDocks) setSideDock(api, id, true);
       // Bottom MUST be added AFTER right so the `direction: 'right'` of the
       // right group lands at the root level (next to center column), not
       // inside a center+bottom sub-column. Order matters.
       if (bottomPaneOpen) syncBottomPanels(api);
     },
     [
-      setBrowserDock,
-      setSideDock,
-      addRightPanels,
-      browser,
-      browserOpen,
-      openSideDocks,
       bottomPaneOpen,
       hideHeader,
       initialLeftWidthResolved,
       leftPaneOpenRef,
-      rightPaneOpen,
       syncBottomPanels,
       top,
       topHeight,
@@ -240,22 +199,9 @@ export function useLayoutReady({
           topGroup.setSize({ height: topHeight });
         }
       }
-      // The restored browser and side docks follow their open flags.
-      setBrowserDock(api, browserOpen && browser !== undefined);
-      for (const id of SIDE_DOCK_IDS) setSideDock(api, id, openSideDocks.includes(id));
       return true;
     },
-    [
-      browser,
-      browserOpen,
-      openSideDocks,
-      hideHeader,
-      leftPaneOpenRef,
-      setBrowserDock,
-      setSideDock,
-      top,
-      topHeight,
-    ],
+    [hideHeader, leftPaneOpenRef, top, topHeight],
   );
 
   const schedulePersistLayout = useDebouncedLayoutPersist(STORAGE_KEY_LAYOUT);
@@ -284,11 +230,6 @@ export function useLayoutReady({
         // snapshot is debounced, so after a reload they can disagree. Restored
         // verbatim a closed pane would render a zombie: visible, but every
         // open-gated review refresh off. Hidden, it keeps its place.
-        if (!rightPaneOpenRef.current) {
-          hideDock(event.api, isRightPanelId, suppressCloseRef.current);
-        } else if (!showDock(event.api, isRightPanelId)) {
-          addRightPanels(event.api);
-        }
         if (!bottomPaneOpenRef.current) {
           hideDock(event.api, isBottomPanelId, suppressCloseRef.current);
         } else if (!showDock(event.api, isBottomPanelId)) {
@@ -298,54 +239,39 @@ export function useLayoutReady({
       }
 
       subscribeLayoutEvents(event.api, {
-        activeRightTabRef,
-        onActiveRightTabChangeRef,
         activeBottomTabRef,
         onActiveBottomTabChangeRef,
         onBottomTabCloseRef,
-        onBrowserCloseRef,
-        sideDocksRef,
         onBottomTabsReorderRef,
         suppressCloseRef,
-        syncingRightRef,
         schedulePersistLayout,
         leftWidthKeyRef,
       });
     },
     [
       activeBottomTabRef,
-      activeRightTabRef,
-      addRightPanels,
       apiRef,
       buildDefaultLayout,
       leftWidthKeyRef,
       onActiveBottomTabChangeRef,
-      onActiveRightTabChangeRef,
       onBottomTabCloseRef,
       onBottomTabsReorderRef,
-      onBrowserCloseRef,
-      sideDocksRef,
       reconcileAfterRestore,
       schedulePersistLayout,
       suppressCloseRef,
       syncBottomPanels,
-      syncingRightRef,
     ],
   );
 }
 
 type LayoutEventDeps = Pick<
   LayoutPropRefs,
-  | 'activeRightTabRef'
-  | 'onActiveRightTabChangeRef'
   | 'activeBottomTabRef'
   | 'onActiveBottomTabChangeRef'
   | 'onBottomTabCloseRef'
-  | 'onBrowserCloseRef'
-  | 'sideDocksRef'
   | 'onBottomTabsReorderRef'
 > &
-  Pick<LayoutPanelOps, 'suppressCloseRef' | 'syncingRightRef'> & {
+  Pick<LayoutPanelOps, 'suppressCloseRef'> & {
     schedulePersistLayout: (api: DockviewApi) => void;
     leftWidthKeyRef: MutableRefObject<string>;
   };
@@ -353,16 +279,11 @@ type LayoutEventDeps = Pick<
 function subscribeLayoutEvents(
   api: DockviewApi,
   {
-    activeRightTabRef,
-    onActiveRightTabChangeRef,
     activeBottomTabRef,
     onActiveBottomTabChangeRef,
     onBottomTabCloseRef,
-    onBrowserCloseRef,
-    sideDocksRef,
     onBottomTabsReorderRef,
     suppressCloseRef,
-    syncingRightRef,
     schedulePersistLayout,
     leftWidthKeyRef,
   }: LayoutEventDeps,
@@ -371,11 +292,7 @@ function subscribeLayoutEvents(
   api.onDidActivePanelChange((activePanelEvent) => {
     const panel = activePanelEvent.panel;
     if (!panel) return;
-    // A right tab activated while we add or remove the right panels is not a user choice.
-    if (syncingRightRef.current && panel.id.startsWith('right:')) return;
-    if (!notifyActiveTab(panel.id, 'right:', activeRightTabRef, onActiveRightTabChangeRef)) {
-      notifyActiveTab(panel.id, 'bottom:', activeBottomTabRef, onActiveBottomTabChangeRef);
-    }
+    notifyActiveTab(panel.id, 'bottom:', activeBottomTabRef, onActiveBottomTabChangeRef);
   });
 
   // Panel removal — bounce to the corresponding store handler unless WE
@@ -388,10 +305,6 @@ function subscribeLayoutEvents(
     if (panel.id.startsWith('bottom:')) {
       const tabId = panel.id.slice('bottom:'.length);
       onBottomTabCloseRef.current?.(tabId);
-    } else if (panel.id === PANEL_BROWSER) {
-      onBrowserCloseRef.current?.();
-    } else if (isSideDockId(panel.id)) {
-      sideDocksRef.current?.find((dock) => dock.id === panel.id)?.onClose?.();
     }
   });
 
@@ -406,14 +319,6 @@ function subscribeLayoutEvents(
     persistRightWidth(api, STORAGE_KEY_RIGHT_WIDTH);
     const bp = api.panels.find((p) => isBottomPanelId(p.id));
     if (bp) writeStoredSize(STORAGE_KEY_BOTTOM_HEIGHT, bp.group.height);
-    const browserPanel = api.getPanel(PANEL_BROWSER);
-    if (browserPanel) {
-      writeStoredSize(STORAGE_KEY_BROWSER_WIDTH, browserPanel.group.width);
-    }
-    for (const id of SIDE_DOCK_IDS) {
-      const sidePanel = api.getPanel(id);
-      if (sidePanel) writeStoredSize(sideDockWidthKey(id), sidePanel.group.width);
-    }
 
     // Persist the FULL layout (positions + sizes + active panels) — this
     // is what lets the user's custom arrangement survive a reload.

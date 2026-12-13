@@ -1,5 +1,7 @@
-/** The id of the single right-hand panel, when the right pane is not tabbed. */
-export const PANEL_RIGHT = 'right';
-
-/** Whether a dockview panel belongs to the right-hand pane (its tabs, or the single panel). */
-export const isRightPanelId = (id: string) => id.startsWith('right:') || id === PANEL_RIGHT;
+/**
+ * Whether a dockview panel is a tool tab of the right workbench (openspec
+ * `unified-tool-workbench`): any `tool:` panel but a terminal, which opens in
+ * the bottom area. The right width is saved from these panels' group.
+ */
+export const isRightPanelId = (id: string) =>
+  id.startsWith('tool:') && !id.startsWith('tool:terminal');

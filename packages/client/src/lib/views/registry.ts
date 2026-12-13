@@ -1,6 +1,5 @@
 import type { LeftViewState } from '@/lib/left-view';
-import type { DockId } from '@/lib/tool-panels/registry';
-import type { ReviewSubTab } from '@/stores/ui-store';
+import type { ToolId } from '@/lib/tool-panels/registry';
 
 /**
  * The views of the window (openspec `composed-views`). A view is either
@@ -11,8 +10,6 @@ import type { ReviewSubTab } from '@/stores/ui-store';
  * Plain data and pure functions: no React and no store state, so tests and
  * non-React code can read it.
  */
-
-export type { DockId };
 
 export type ComposedViewId = 'threads' | 'grid' | 'inbox' | 'kanban' | 'factory';
 export type SingleViewId =
@@ -41,78 +38,61 @@ export interface SingleViewDef extends ViewBase {
 export interface ComposedViewDef extends ViewBase {
   kind: 'composed';
   id: ComposedViewId;
-  /** The tool docks this view accepts. */
-  docks: readonly DockId[];
-  /** The docks open the first time the view is entered; closing one is remembered. */
-  defaultDocks: readonly DockId[];
-  /** The review sub-tabs shown when the review dock is open here. */
-  reviewTabs: readonly ReviewSubTab[];
+  /** The tools this view accepts (openspec `unified-tool-workbench`). */
+  tools: readonly ToolId[];
+  /** The tools open the first time the view is entered; closing one is remembered. */
+  defaultTools: readonly ToolId[];
   /**
-   * The review sub-tabs that show only an open thread's git here. Without one
-   * they explain what to open instead of falling back to the project's own
+   * The git tools that show only an open thread's git here. Without one they
+   * explain what to open instead of falling back to the project's own
    * checkout, which a board's work (worktrees, sandboxes) never touches.
    */
-  threadReviewTabs: readonly ReviewSubTab[];
+  threadTools: readonly ToolId[];
   /** A board view: its board is the main dock until a thread is opened beside it. */
   board: boolean;
 }
 
 export type ViewDef = SingleViewDef | ComposedViewDef;
 
-const ALL_REVIEW_TABS: readonly ReviewSubTab[] = [
+/** The threads and grid views accept every tool but the factory's lanes. */
+const THREAD_TOOLS: readonly ToolId[] = [
   'changes',
-  'graph',
+  'history',
   'stash',
   'worktrees',
   'prs',
-  'ci',
+  'actions',
   'issues',
+  'files',
+  'browser',
+  'desktop',
+  'terminal',
+  'tests',
+  'comments',
+  'activity',
 ];
 
-/** Board views drop the local-checkout tabs (stash, worktrees). */
-const BOARD_REVIEW_TABS: readonly ReviewSubTab[] = ['changes', 'graph', 'prs', 'ci', 'issues'];
+/** Inbox, kanban and factory: no local-checkout tools (stash, worktrees) and no test runner. */
+const BOARD_TOOLS: readonly ToolId[] = THREAD_TOOLS.filter(
+  (tool) => tool !== 'stash' && tool !== 'worktrees' && tool !== 'tests',
+);
 
 /** On a board, Changes and History are the open thread's, never the local checkout's. */
-const BOARD_THREAD_REVIEW_TABS: readonly ReviewSubTab[] = ['changes', 'graph'];
-
-const THREAD_DOCKS: readonly DockId[] = [
-  'review',
-  'github',
-  'files',
-  'comments',
-  'activity',
-  'terminal',
-  'browser',
-  'desktop',
-  'tests',
-];
-
-/** Inbox, kanban and factory share these docks and the same review tabs. */
-const BOARD_DOCKS: readonly DockId[] = [
-  'review',
-  'github',
-  'files',
-  'comments',
-  'activity',
-  'terminal',
-  'browser',
-  'desktop',
-];
+const BOARD_THREAD_TOOLS: readonly ToolId[] = ['changes', 'history'];
 
 /** The factory alone has its lanes, and shows them from the start. */
-const FACTORY_ONLY_DOCKS: readonly DockId[] = ['lanes'];
+const FACTORY_ONLY_TOOLS: readonly ToolId[] = ['lanes'];
 
-const NO_DOCKS: readonly DockId[] = [];
+const NO_TOOLS: readonly ToolId[] = [];
 
 function composed(id: ComposedViewId, board: boolean): ComposedViewDef {
   if (!board) {
     return {
       kind: 'composed',
       id,
-      docks: THREAD_DOCKS,
-      defaultDocks: NO_DOCKS,
-      reviewTabs: ALL_REVIEW_TABS,
-      threadReviewTabs: [],
+      tools: THREAD_TOOLS,
+      defaultTools: NO_TOOLS,
+      threadTools: NO_TOOLS,
       board,
     };
   }
@@ -120,10 +100,9 @@ function composed(id: ComposedViewId, board: boolean): ComposedViewDef {
   return {
     kind: 'composed',
     id,
-    docks: factory ? [...BOARD_DOCKS, ...FACTORY_ONLY_DOCKS] : BOARD_DOCKS,
-    defaultDocks: factory ? FACTORY_ONLY_DOCKS : NO_DOCKS,
-    reviewTabs: BOARD_REVIEW_TABS,
-    threadReviewTabs: BOARD_THREAD_REVIEW_TABS,
+    tools: factory ? [...BOARD_TOOLS, ...FACTORY_ONLY_TOOLS] : BOARD_TOOLS,
+    defaultTools: factory ? FACTORY_ONLY_TOOLS : NO_TOOLS,
+    threadTools: BOARD_THREAD_TOOLS,
     board,
   };
 }
@@ -185,20 +164,14 @@ export function withoutTestsView(location: string): string {
   return rest ? `${path}?${rest}` : path;
 }
 
-/** Whether `tab` shows only an open thread's git in `view`. */
-export function reviewTabNeedsThread(view: ViewDef, tab: ReviewSubTab): boolean {
-  return view.kind === 'composed' && view.threadReviewTabs.includes(tab);
+/** Whether the git tool `tool` shows only an open thread's git in `view`. */
+export function toolNeedsThread(view: ViewDef, tool: ToolId): boolean {
+  return view.kind === 'composed' && view.threadTools.includes(tool);
 }
 
-/** Whether `view` accepts `dock`. A single view accepts none. */
-export function viewAcceptsDock(view: ViewDef, dock: DockId): boolean {
-  return view.kind === 'composed' && view.docks.includes(dock);
-}
-
-/** The review sub-tab to show in `view`: `wanted` when the view shows it, else its first. */
-export function reviewTabFor(view: ViewDef, wanted: ReviewSubTab): ReviewSubTab {
-  if (view.kind !== 'composed') return wanted;
-  return view.reviewTabs.includes(wanted) ? wanted : (view.reviewTabs[0] ?? wanted);
+/** Whether `view` accepts `tool` (openspec `unified-tool-workbench`). A single view accepts none. */
+export function viewAcceptsTool(view: ViewDef, tool: ToolId): boolean {
+  return view.kind === 'composed' && view.tools.includes(tool);
 }
 
 /** The window state the active view is resolved from. */
@@ -243,7 +216,7 @@ export function resolveActiveView(i: ViewInputs): ActiveView {
   const base = resolveBaseView(i);
   // The tests replace the main dock of a view that accepts them; elsewhere the
   // flag is ignored (and the dock closed by the view's workspace).
-  if (i.testRunnerOpen && viewAcceptsDock(base.def, 'tests'))
+  if (i.testRunnerOpen && viewAcceptsTool(base.def, 'tests'))
     return { ...base, testsInCenter: true };
   return base;
 }

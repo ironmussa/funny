@@ -17,6 +17,7 @@ import { EMPTY_MESSAGES } from '@/components/thread/MemoizedMessageList.constant
 import { MessageStream, type MessageStreamHandle } from '@/components/thread/MessageStream';
 import { useThreadCheckpoints } from '@/components/thread/use-thread-checkpoints';
 import { useThreadHandlers } from '@/components/thread/use-thread-handlers';
+import { openTool } from '@/components/workbench/workbench-controller';
 import { WorktreeSetupStatus } from '@/components/worktree/WorktreeSetupStatus';
 import { readProject } from '@/data/projects/read';
 import { useQueuedCount } from '@/data/queue/hooks';
@@ -44,7 +45,6 @@ import {
   useThreadMessages,
 } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
-import { useUIStore } from '@/stores/ui-store';
 
 type OpenLightboxFn = (images: { src: string; alt: string }[], index: number) => void;
 
@@ -250,7 +250,7 @@ export function ThreadConversation({
                 <button
                   type="button"
                   className="text-status-info hover:underline"
-                  onClick={() => useUIStore.getState().openPanel('comments')}
+                  onClick={() => openTool('comments')}
                   data-testid="thread-readonly-open-comments"
                 >
                   {t('thread.readOnlyShareComment', 'Open Comments to leave a note.')}

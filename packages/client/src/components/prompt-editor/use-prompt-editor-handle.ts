@@ -2,7 +2,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import type { Editor, JSONContent } from '@tiptap/react';
 import { useImperativeHandle, useRef } from 'react';
 
-import { canAutofocusEditor } from './autofocus';
+import { canAutofocusEditor, isBehindOpenDialog } from './autofocus';
 import { insertInlineNodeWithTrailingSpace, isString } from './extensions';
 import type { PromptEditorHandle } from './types';
 
@@ -103,7 +103,7 @@ export function usePromptEditorHandle(
         // then scrolls the caret into view, which measures every scroll
         // ancestor: skip it when focused, and let the editor's own caret
         // handling scroll (scheduleCaretScroll) instead of the whole page.
-        if (alive(editor) && !editor.view.hasFocus())
+        if (alive(editor) && !editor.view.hasFocus() && !isBehindOpenDialog(editor.view.dom))
           editor.commands.focus(null, { scrollIntoView: false });
       },
       focusIfFree: () => {

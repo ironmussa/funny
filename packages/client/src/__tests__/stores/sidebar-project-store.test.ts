@@ -6,6 +6,7 @@ import {
   decideProjectScopeSync,
   pathForPick,
   pickLeavesOutPage,
+  pickWithCreatedThread,
   projectsOf,
   sameProjects,
   scopedViewOf,
@@ -94,6 +95,17 @@ describe('the projects of a query', () => {
     expect(sameProjects(['p1', 'p2'], ['p2', 'p1'])).toBe(true);
     expect(sameProjects(['p1'], ['p1', 'p2'])).toBe(false);
     expect(sameProjects([], [])).toBe(true);
+  });
+});
+
+describe('the pick after creating a thread', () => {
+  test('a project outside the pick is added, keeping the others', () => {
+    expect(pickWithCreatedThread(['p1'], 'p2')).toEqual(['p1', 'p2']);
+  });
+
+  test('a project already picked, or every project picked: unchanged', () => {
+    expect(pickWithCreatedThread(['p1', 'p2'], 'p2')).toBeNull();
+    expect(pickWithCreatedThread([], 'p2')).toBeNull();
   });
 });
 

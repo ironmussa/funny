@@ -1,6 +1,5 @@
 import { BranchBadge } from '@/components/BranchBadge';
 import { PRBadge } from '@/components/PRBadge';
-import { cn } from '@/lib/utils';
 
 export interface ThreadBranchBarProps {
   /** The open thread's current branch. */
@@ -17,22 +16,13 @@ export interface ThreadBranchBarProps {
 
 /**
  * The selected thread's current branch and, when the branch has one, its pull
- * request. `inline` sits beside the Changes tab's select-all checkbox; without
- * it (no changed files, so no checkbox row) it is a line of its own.
+ * request: a line of its own above the Changes tab's search row.
  */
-export function ThreadBranchBar({
-  branch,
-  projectId,
-  pr,
-  inline = false,
-}: ThreadBranchBarProps & { inline?: boolean }) {
+export function ThreadBranchBar({ branch, projectId, pr }: ThreadBranchBarProps) {
   if (!branch && !pr) return null;
   return (
     <div
-      className={cn(
-        'flex min-w-0 items-center gap-2 text-xs',
-        !inline && 'border-sidebar-border border-b px-3 py-1.5',
-      )}
+      className="border-sidebar-border flex min-w-0 items-center gap-2 border-b px-3 py-1.5 text-xs"
       data-testid="thread-branch-bar"
     >
       {branch ? (

@@ -59,8 +59,8 @@ interface ViewItem {
 
 /**
  * The views, in switcher order: the composed ones, then analytics and, with
- * one project picked, its workflows. The test runner opens from the tool rail
- * (`ToolRail`).
+ * one project picked, its workflows. The test runner opens from the workbench's
+ * launcher (`ToolLauncher`).
  */
 const VIEW_ITEMS: readonly ViewItem[] = [
   {

@@ -1089,13 +1089,6 @@ mark.md-search-match[data-active='true'] {
     --sidebar-selected: 0 0% 17%;
   }
 
-  /* The window's border color is barely above the raised right surface, so
-     the tool rail's left edge vanished against the review pane: a step
-     brighter keeps the rail apart from it. */
-  .theme-minimal .tool-rail {
-    border-left-color: hsl(0 0% 22%);
-  }
-
   /* The right pane's dockview group (its tab strip) takes the same surface. The
      dockview variables are resolved where they are declared, so they are set
      here rather than through `--background`. */
@@ -1867,10 +1860,10 @@ mark.md-search-match[data-active='true'] {
   /* Tab close / overflow icon hover backdrop */
   --dv-icon-hover-background-color: hsl(var(--accent));
 
-  /* Tab strip sizing — compact, matches the previous Radix tab look. */
-  --dv-tabs-and-actions-container-height: 30px;
-  --dv-tabs-and-actions-container-font-size: var(--text-compact);
-  --dv-tab-font-size: var(--text-compact);
+  /* Tab strip sizing — matches the 36px (h-9) top headers across the app. */
+  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tabs-and-actions-container-font-size: var(--text-xs);
+  --dv-tab-font-size: var(--text-xs);
 
   /* Scrollbar inside the tab overflow list */
   --dv-tabs-container-scrollbar-color: hsl(var(--muted-foreground));
@@ -1949,8 +1942,11 @@ mark.md-search-match[data-active='true'] {
   color: hsl(var(--foreground));
 }
 
-/* Bottom (terminal) group: tab bar background matches the terminal body. */
+/* Bottom (terminal) group: compact tab bar whose background matches the terminal body. */
 .dockview-theme-funny [data-bottom-group] > .dv-tabs-and-actions-container {
+  --dv-tabs-and-actions-container-height: 34px;
+  --dv-tabs-and-actions-container-font-size: var(--text-compact);
+  --dv-tab-font-size: var(--text-compact);
   background-color: hsl(var(--background));
 }
 
@@ -1990,16 +1986,14 @@ mark.md-search-match[data-active='true'] {
 }
 
 /* The selected grid column (ThreadColumn.tsx, the one the right pane, the
-   terminal and the share dialog act on) is marked by a glow around its prompt
-   box (PromptChrome.tsx), not a border around the column. The foreground
-   color: white in the dark themes, dark in the light ones. A grid of one
-   column needs no mark. Outside the layers, so the box's own focus ring
-   (a utility) does not replace the glow while the prompt has focus. */
+   terminal and the share dialog act on) is marked by a blue border around its
+   prompt box (PromptChrome.tsx), not a border around the column. The theme's
+   info color (blue in the default themes). A grid of one column needs no
+   mark. Outside the layers, so the box's own focus ring (a utility) does not
+   replace the border while the prompt has focus. */
 [data-grid-cell][data-selected='true']:not([data-grid-alone]) [data-prompt-box] {
-  border-color: hsl(var(--foreground) / 0.45);
-  box-shadow:
-    0 0 0 1px hsl(var(--foreground) / 0.2),
-    0 0 14px 1px hsl(var(--foreground) / 0.22);
+  border-color: hsl(var(--status-info));
+  box-shadow: 0 0 0 1px hsl(var(--status-info));
   transition:
     box-shadow 150ms ease,
     border-color 150ms ease;

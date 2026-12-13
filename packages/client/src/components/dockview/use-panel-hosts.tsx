@@ -1,7 +1,9 @@
-import type { IDockviewPanelProps } from 'dockview-react';
+import type { IDockviewPanelHeaderProps, IDockviewPanelProps } from 'dockview-react';
 import { type FunctionComponent, useCallback, useEffect, useMemo, useState } from 'react';
 
-import { PanelHost, RightTabHeader } from './PanelHost';
+import { TOOL_TAB_COMPONENT, WorkbenchToolTab } from '@/components/workbench/WorkbenchToolTab';
+
+import { PanelHost } from './PanelHost';
 
 type HostCallbacks = {
   onMount: (id: string, el: HTMLElement | null) => void;
@@ -59,12 +61,9 @@ export function usePanelHosts(staticIds: readonly string[], dynamicIds: readonly
     return map;
   }, [dynamicIds, setHostRef, setHostVisible, staticIds]);
 
-  // Custom tab component for right-pane tabs: title only, no close button.
-  // Terminal tabs use dockview's default tab (with X) by NOT setting tabComponent.
-  const tabComponents = useMemo(
-    () => ({
-      'right-tab': RightTabHeader,
-    }),
+  // Workbench tool tabs render their icon + title; other panels use dockview's default tab.
+  const tabComponents = useMemo<Record<string, FunctionComponent<IDockviewPanelHeaderProps>>>(
+    () => ({ [TOOL_TAB_COMPONENT]: WorkbenchToolTab }),
     [],
   );
 

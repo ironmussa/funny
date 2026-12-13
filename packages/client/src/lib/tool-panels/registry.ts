@@ -1,13 +1,18 @@
 import {
   Activity,
+  Archive,
+  CircleDot,
+  FileDiff,
   FlaskConical,
   FolderGit2,
   FolderTree,
   GitPullRequest,
   Globe,
+  History,
   type LucideIcon,
   MessageSquare,
   Monitor,
+  PlayCircle,
   Route,
   Terminal,
 } from 'lucide-react';
@@ -242,7 +247,7 @@ export const TOOL_DOCKS: readonly ToolDockDef[] = [
     icon: FlaskConical,
     titleKey: 'tests.title',
     titleFallback: 'Tests',
-    // It replaces the main dock; its rail icon opens and leaves it (`ToolRail`).
+    // It replaces the main dock; the workbench's launcher opens it.
     inRail: true,
     isAvailable: projectTools,
   },
@@ -286,4 +291,294 @@ const DOCKS_BY_ID = new Map(TOOL_DOCKS.map((d) => [d.id, d]));
 export function findToolDock(id: string | null | undefined): ToolDockDef | undefined {
   // SAFETY: a lookup miss is the answer for any string that is not an id.
   return id ? DOCKS_BY_ID.get(id as DockId) : undefined;
+}
+
+// ── The tool catalog (openspec `unified-tool-workbench`) ──────────────────────
+
+/**
+ * Every tool of the right workbench, one tab each. Replaces the right panels'
+ * groups (`review`, `github`) and the side docks: each Git and GitHub tool is
+ * its own tool, and the launcher, the shortcuts, `?panel=` and the menus all
+ * open them through `openTool` (`components/workbench/workbench-controller.ts`).
+ */
+export type ToolId =
+  | 'changes'
+  | 'history'
+  | 'stash'
+  | 'worktrees'
+  | 'prs'
+  | 'actions'
+  | 'issues'
+  | 'files'
+  | 'browser'
+  | 'desktop'
+  | 'comments'
+  | 'activity'
+  | 'lanes'
+  | 'terminal'
+  | 'tests';
+
+/** The launcher's sections, in display order. */
+export type ToolGroup = 'git' | 'github' | 'workspace' | 'thread' | 'factory';
+export const TOOL_GROUPS: readonly ToolGroup[] = [
+  'git',
+  'github',
+  'workspace',
+  'thread',
+  'factory',
+];
+
+/** Where a tool opens by default. `center` replaces the main dock (the test runner). */
+export type ToolArea = 'right' | 'bottom' | 'center';
+
+export interface ToolDef {
+  id: ToolId;
+  group: ToolGroup;
+  icon: LucideIcon;
+  /** i18n key of the title, and its English fallback. */
+  titleKey: string;
+  titleFallback: string;
+  /** Extra words the launcher's search matches. */
+  keywords: readonly string[];
+  /** `multi`: every open makes a new tab (the terminal). The browser is the thread's one. */
+  instances: 'singleton' | 'multi';
+  /** Alt+<key> opens it; lower case. */
+  altKey?: string;
+  /** `?panel=<value>` opens it; the first is the canonical value, the rest legacy aliases. */
+  urlParams: readonly string[];
+  defaultArea: ToolArea;
+  /** It lists the view's own data: available with nothing open. */
+  viewWide?: boolean;
+  /** The review sub-tab it was before the workbench (legacy store and `?tab=`). */
+  legacyReviewTab?: ReviewSubTab;
+  isAvailable: (ctx: ToolPanelContext) => boolean;
+}
+
+/** The git tools need a thread with git, or a project (or a board) with no thread open. */
+const gitTools = (ctx: ToolPanelContext) =>
+  ctx.canShowGit || (!ctx.hasThread && (ctx.board || (!!ctx.projectId && !ctx.scratch)));
+
+export const TOOLS: readonly ToolDef[] = [
+  {
+    id: 'changes',
+    group: 'git',
+    icon: FileDiff,
+    titleKey: 'workbench.tools.changes',
+    titleFallback: 'Changes',
+    keywords: ['diff', 'review', 'commit', 'stage', 'git'],
+    instances: 'singleton',
+    altKey: 'g',
+    urlParams: ['changes', 'review'],
+    defaultArea: 'right',
+    legacyReviewTab: 'changes',
+    isAvailable: gitTools,
+  },
+  {
+    id: 'history',
+    group: 'git',
+    icon: History,
+    titleKey: 'workbench.tools.history',
+    titleFallback: 'History',
+    keywords: ['log', 'graph', 'commits', 'git'],
+    instances: 'singleton',
+    urlParams: ['history', 'graph'],
+    defaultArea: 'right',
+    legacyReviewTab: 'graph',
+    isAvailable: gitTools,
+  },
+  {
+    id: 'stash',
+    group: 'git',
+    icon: Archive,
+    titleKey: 'workbench.tools.stash',
+    titleFallback: 'Stash',
+    keywords: ['git'],
+    instances: 'singleton',
+    urlParams: ['stash'],
+    defaultArea: 'right',
+    legacyReviewTab: 'stash',
+    isAvailable: gitTools,
+  },
+  {
+    id: 'worktrees',
+    group: 'git',
+    icon: FolderGit2,
+    titleKey: 'workbench.tools.worktrees',
+    titleFallback: 'Worktrees',
+    keywords: ['branches', 'git'],
+    instances: 'singleton',
+    urlParams: ['worktrees'],
+    defaultArea: 'right',
+    legacyReviewTab: 'worktrees',
+    isAvailable: gitTools,
+  },
+  {
+    id: 'prs',
+    group: 'github',
+    icon: GitPullRequest,
+    titleKey: 'workbench.tools.prs',
+    titleFallback: 'Pull Requests',
+    keywords: ['pr', 'github', 'review'],
+    instances: 'singleton',
+    altKey: 'p',
+    urlParams: ['prs', 'github'],
+    defaultArea: 'right',
+    legacyReviewTab: 'prs',
+    isAvailable: gitTools,
+  },
+  {
+    id: 'actions',
+    group: 'github',
+    icon: PlayCircle,
+    titleKey: 'workbench.tools.actions',
+    titleFallback: 'Actions',
+    keywords: ['ci', 'checks', 'workflows', 'github'],
+    instances: 'singleton',
+    urlParams: ['actions', 'ci'],
+    defaultArea: 'right',
+    legacyReviewTab: 'ci',
+    isAvailable: gitTools,
+  },
+  {
+    id: 'issues',
+    group: 'github',
+    icon: CircleDot,
+    titleKey: 'workbench.tools.issues',
+    titleFallback: 'Issues',
+    keywords: ['github', 'bugs'],
+    instances: 'singleton',
+    urlParams: ['issues'],
+    defaultArea: 'right',
+    legacyReviewTab: 'issues',
+    isAvailable: gitTools,
+  },
+  {
+    id: 'files',
+    group: 'workspace',
+    icon: FolderTree,
+    titleKey: 'workbench.tools.files',
+    titleFallback: 'Project Files',
+    keywords: ['tree', 'explorer'],
+    instances: 'singleton',
+    altKey: 'f',
+    urlParams: ['files'],
+    defaultArea: 'right',
+    isAvailable: projectTools,
+  },
+  {
+    id: 'browser',
+    group: 'workspace',
+    icon: Globe,
+    titleKey: 'workbench.tools.browser',
+    titleFallback: 'Browser',
+    keywords: ['web', 'preview', 'url'],
+    instances: 'singleton',
+    urlParams: ['browser'],
+    defaultArea: 'right',
+    isAvailable: (ctx) => ctx.hasThread || !!ctx.projectId,
+  },
+  {
+    id: 'desktop',
+    group: 'workspace',
+    icon: Monitor,
+    titleKey: 'workbench.tools.desktop',
+    titleFallback: 'Desktop',
+    keywords: ['screen', 'apps'],
+    instances: 'singleton',
+    urlParams: ['desktop'],
+    defaultArea: 'right',
+    isAvailable: (ctx) => ctx.hasThread,
+  },
+  {
+    id: 'terminal',
+    group: 'workspace',
+    icon: Terminal,
+    titleKey: 'workbench.tools.terminal',
+    titleFallback: 'Terminal',
+    keywords: ['shell', 'console'],
+    instances: 'multi',
+    urlParams: ['terminal'],
+    defaultArea: 'bottom',
+    isAvailable: projectTools,
+  },
+  {
+    id: 'tests',
+    group: 'workspace',
+    icon: FlaskConical,
+    titleKey: 'workbench.tools.tests',
+    titleFallback: 'Tests',
+    keywords: ['playwright', 'runner', 'e2e'],
+    instances: 'singleton',
+    urlParams: ['tests'],
+    defaultArea: 'center',
+    isAvailable: projectTools,
+  },
+  {
+    id: 'comments',
+    group: 'thread',
+    icon: MessageSquare,
+    titleKey: 'workbench.tools.comments',
+    titleFallback: 'Comments',
+    keywords: ['notes', 'discussion'],
+    instances: 'singleton',
+    altKey: 'm',
+    urlParams: ['comments'],
+    defaultArea: 'right',
+    isAvailable: (ctx) => ctx.hasThread && ctx.canShowComments,
+  },
+  {
+    id: 'activity',
+    group: 'thread',
+    icon: Activity,
+    titleKey: 'workbench.tools.activity',
+    titleFallback: 'Activity',
+    keywords: ['events', 'log', 'timeline'],
+    instances: 'singleton',
+    urlParams: ['activity'],
+    defaultArea: 'right',
+    isAvailable: () => true,
+  },
+  {
+    id: 'lanes',
+    group: 'factory',
+    icon: Route,
+    titleKey: 'workbench.tools.lanes',
+    titleFallback: 'Factory lanes',
+    keywords: ['factory', 'lanes', 'delivery'],
+    instances: 'singleton',
+    urlParams: ['lanes'],
+    defaultArea: 'right',
+    viewWide: true,
+    isAvailable: () => true,
+  },
+];
+
+const TOOLS_BY_ID = new Map(TOOLS.map((tool) => [tool.id, tool]));
+const TOOLS_BY_URL_PARAM = new Map(
+  TOOLS.flatMap((tool) => tool.urlParams.map((param) => [param, tool] as const)),
+);
+const TOOLS_BY_LEGACY_TAB = new Map(
+  TOOLS.flatMap((tool) => (tool.legacyReviewTab ? [[tool.legacyReviewTab, tool] as const] : [])),
+);
+
+/** The tool with this id, or undefined for any other string. */
+export function findTool(id: string | null | undefined): ToolDef | undefined {
+  // SAFETY: a lookup miss is the answer for any string that is not an id.
+  return id ? TOOLS_BY_ID.get(id as ToolId) : undefined;
+}
+
+/** The tool a `?panel=` value names, legacy values (`review`, `github`) included. */
+export function toolForUrlParam(value: string | null | undefined): ToolDef | undefined {
+  return value ? TOOLS_BY_URL_PARAM.get(value) : undefined;
+}
+
+/** The tool a legacy review sub-tab (`?tab=`, the stored sub-tab) became. */
+export function toolForReviewTab(tab: string | null | undefined): ToolDef | undefined {
+  // SAFETY: a lookup miss is the answer for any string that is not a sub-tab.
+  return tab ? TOOLS_BY_LEGACY_TAB.get(tab as ReviewSubTab) : undefined;
+}
+
+/** The tools available in `ctx`, in catalog order. */
+export function availableTools(ctx: ToolPanelContext): ToolDef[] {
+  return TOOLS.filter((tool) => tool.isAvailable(ctx));
 }

@@ -9,6 +9,7 @@ import { isTerminalSessionUnavailable } from '@funny/shared/socket-events';
 import { startTransition } from 'react';
 import type { Socket } from 'socket.io-client';
 
+import { openTool } from '@/components/workbench/workbench-controller';
 import {
   applyActivitiesRemoved,
   applyActivityProgress,
@@ -286,7 +287,7 @@ function applyDesktopAction(data: WSDesktopActionData): void {
   useDesktopPanelStore.getState().applyAction(data);
   if (desktopPanelOpenedFor.has(data.threadId) || openThreadId() !== data.threadId) return;
   desktopPanelOpenedFor.add(data.threadId);
-  useDesktopPanelStore.getState().setOpen(true);
+  openTool('desktop');
 }
 
 /** Run a thread-store action inside a React transition (store read lazily). */

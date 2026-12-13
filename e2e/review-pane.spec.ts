@@ -26,27 +26,27 @@ test.describe('7. Review Pane', () => {
 
   test('7.1 Toggle review pane open', async ({ authedPage: page }) => {
     // Click the review toggle in the header
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
     // Review pane controls should appear
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
     await expect(page.getByTestId('review-refresh')).toBeVisible();
   });
 
   test('7.2 Close review pane', async ({ authedPage: page }) => {
     // Open review pane
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
-    await expect(page.getByTestId('review-close')).toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
 
-    // Close it
-    await page.getByTestId('review-close').click();
+    // Close it (Alt+G closes the Changes tab while it is the active one)
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(300);
 
     // Review pane should be closed
-    await expect(page.getByTestId('review-close')).not.toBeVisible();
+    await expect(page.getByTestId('workbench-tool-changes')).not.toBeVisible();
   });
 
   test('7.6 File search filter', async ({ authedPage: page }) => {
@@ -54,7 +54,7 @@ test.describe('7. Review Pane', () => {
     fs.writeFileSync(path.join(repoPath, 'test-file.txt'), 'hello world\n');
 
     // Open review pane
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
     // Refresh to load the diff
@@ -81,7 +81,7 @@ test.describe('7. Review Pane', () => {
     fs.writeFileSync(path.join(repoPath, 'file-a.txt'), 'a\n');
     fs.writeFileSync(path.join(repoPath, 'file-b.txt'), 'b\n');
 
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
     await page.getByTestId('review-refresh').click();
     await page.waitForTimeout(1000);
@@ -99,7 +99,7 @@ test.describe('7. Review Pane', () => {
     // Create a dirty file
     fs.writeFileSync(path.join(repoPath, 'commit-test.txt'), 'commit me\n');
 
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
     await page.getByTestId('review-refresh').click();
     await page.waitForTimeout(1000);
@@ -120,7 +120,7 @@ test.describe('7. Review Pane', () => {
   });
 
   test('7.20 Refresh button reloads diff', async ({ authedPage: page }) => {
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
     // Intercept diff/summary API call
@@ -133,7 +133,7 @@ test.describe('7. Review Pane', () => {
   });
 
   test('7.22 Commit log popover', async ({ authedPage: page }) => {
-    await page.getByTestId('tool-rail-review').click();
+    await page.keyboard.press('Alt+g');
     await page.waitForTimeout(500);
 
     const commitLog = page.getByTestId('review-commit-log');
@@ -156,7 +156,7 @@ test.describe('7. Review Pane', () => {
     });
 
     test('7.3 Diff summary loads', async ({ authedPage: page }) => {
-      await page.getByTestId('tool-rail-review').click();
+      await page.keyboard.press('Alt+g');
       await page.waitForTimeout(500);
       await page.getByTestId('review-refresh').click();
       await page.waitForTimeout(1500);
@@ -167,7 +167,7 @@ test.describe('7. Review Pane', () => {
     });
 
     test('7.13 Commit action stages and commits', async ({ authedPage: page }) => {
-      await page.getByTestId('tool-rail-review').click();
+      await page.keyboard.press('Alt+g');
       await page.waitForTimeout(500);
       await page.getByTestId('review-refresh').click();
       await page.waitForTimeout(1500);
@@ -191,15 +191,17 @@ test.describe('7. Review Pane', () => {
         if (await commitBtn.isVisible()) {
           await commitBtn.click();
 
-          // Git progress modal should appear
-          await expect(page.getByTestId('git-progress-done')).toBeVisible({ timeout: 15000 });
-          await page.getByTestId('git-progress-done').click();
+          // Commit closes the draft dialog, clears the dirty files, and keeps the Changes tab open
+          await expect(page.getByTestId('review-commit-dialog')).toBeHidden({ timeout: 15000 });
+          await expect(page.getByTestId('workbench-tool-changes')).toBeVisible();
+          await expect(page.getByText('dirty-1.txt')).toBeHidden({ timeout: 15000 });
+          await expect(page.getByText('dirty-2.txt')).toBeHidden();
         }
       }
     });
 
     test('7.24 Discard all confirmation', async ({ authedPage: page }) => {
-      await page.getByTestId('tool-rail-review').click();
+      await page.keyboard.press('Alt+g');
       await page.waitForTimeout(500);
       await page.getByTestId('review-refresh').click();
       await page.waitForTimeout(1500);
@@ -225,7 +227,7 @@ test.describe('7. Review Pane', () => {
 
   test.describe('PR dialog', () => {
     test('7.16 Create PR dialog fields', async ({ authedPage: page }) => {
-      await page.getByTestId('tool-rail-review').click();
+      await page.keyboard.press('Alt+g');
       await page.waitForTimeout(500);
 
       // The PR button may only be visible in worktree mode with unpushed commits

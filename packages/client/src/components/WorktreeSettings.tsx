@@ -1,13 +1,14 @@
 import type { Project, Thread, ThreadStatus } from '@funny/shared';
 import { includesSearchText } from '@funny/shared/lib/text-search';
-import { Plus, AlertCircle, GitFork, ChevronUp, RefreshCw } from 'lucide-react';
-import { useEffect, useState, useCallback, useMemo, type ReactNode } from 'react';
+import { Plus, AlertCircle, GitFork, ChevronUp } from 'lucide-react';
+import { useEffect, useState, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { TabSearchRow, tabCountLabel } from '@/components/review-pane/TabToolbar';
+import { TabToolbar, TabToolbarRefresh } from '@/components/review-pane/TabToolbar';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -530,10 +531,13 @@ export function WorktreeSettings({
   projectId,
   activePath,
   readOnly = false,
+  visible = true,
 }: {
   projectId?: string;
   activePath?: string;
   readOnly?: boolean;
+  /** The tab is shown: the worktrees load the first time it is (openspec `unified-tool-workbench`). */
+  visible?: boolean;
 }) {
   const { t } = useTranslation();
   const projects = useProjects();
@@ -619,10 +623,15 @@ export function WorktreeSettings({
     });
   }, [activeProjectId]);
 
+  // Load once per project, and only once the tab is visible: an open tab behind
+  // another one asks the runner for nothing.
+  const loadedProjectId = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (!visible || loadedProjectId.current === activeProjectId) return;
+    loadedProjectId.current = activeProjectId;
     void fetchWorktrees();
     void loadBranches();
-  }, [fetchWorktrees, loadBranches]);
+  }, [activeProjectId, fetchWorktrees, loadBranches, visible]);
 
   /** Re-read worktrees and branches, e.g. after one was added or removed outside funny. */
   const handleRefresh = () => {
@@ -673,25 +682,6 @@ export function WorktreeSettings({
     return <EmptyState icon={GitFork} title={t('worktreeSettings.noProject')} />;
   }
 
-  const refreshButton = (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="muted"
-          size="icon-sm"
-          onClick={handleRefresh}
-          disabled={loading}
-          aria-label={t('worktreeSettings.refresh')}
-          className="shrink-0"
-          data-testid="worktree-settings-refresh"
-        >
-          <Spinner icon={RefreshCw} size="base" spinning={loading} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{t('worktreeSettings.refresh')}</TooltipContent>
-    </Tooltip>
-  );
-
   const createLabel = showCreate
     ? t('worktreeSettings.cancel')
     : t('worktreeSettings.createWorktree');
@@ -700,8 +690,12 @@ export function WorktreeSettings({
     <div className="flex h-full min-h-0 w-full flex-col text-xs">
       {/* Worktree list */}
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="border-sidebar-border flex shrink-0 items-center gap-1 border-b px-2 py-1">
-          {refreshButton}
+        <TabToolbar data-testid="worktree-settings-toolbar">
+          <TabToolbarRefresh
+            loading={loading}
+            onRefresh={handleRefresh}
+            data-testid="worktree-settings-refresh"
+          />
           {!readOnly && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -724,7 +718,7 @@ export function WorktreeSettings({
               <TooltipContent side="bottom">{createLabel}</TooltipContent>
             </Tooltip>
           )}
-        </div>
+        </TabToolbar>
 
         <WorktreeSearchBar search={search} total={worktrees.length} />
 

@@ -267,6 +267,34 @@ describe('CodexProcess over codex app-server', () => {
     }
   });
 
+  test('regression: a fresh thread receives the system prefix as developer instructions', async () => {
+    // A fresh Codex start never saw funny's system prefix ([PROJECT SECRETS],
+    // [PREVIEWABLE ASSETS], project instructions): only a resume carried it,
+    // prepended to the prompt.
+    const prefix = '[PROJECT SECRETS]\n- STRIPE_KEY\n[/PROJECT SECRETS]';
+    const run = startFake([{}], { systemPrefix: prefix });
+    try {
+      await run.results();
+      const log = await run.log();
+      const start = log.find((entry) => entry.method === 'thread/start')!;
+      expect(start.params.developerInstructions).toBe(prefix);
+    } finally {
+      await run.agent.kill();
+    }
+  });
+
+  test('sends no developer instructions without a system prefix', async () => {
+    const run = startFake([{}]);
+    try {
+      await run.results();
+      const log = await run.log();
+      const start = log.find((entry) => entry.method === 'thread/start')!;
+      expect(start.params).not.toHaveProperty('developerInstructions');
+    } finally {
+      await run.agent.kill();
+    }
+  });
+
   test('resumes the saved Codex thread', async () => {
     const run = startFake([{}], { sessionId: 'saved-thread' });
     try {

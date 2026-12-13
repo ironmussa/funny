@@ -136,7 +136,6 @@ mock.module('../../services/agent-mcp-http.js', () => ({
     type: 'http',
     url: `http://mcp/${server.name}`,
   }),
-  takeAgentMcpResult: unmockedExport,
   mountAgentHttpRoute: unmockedExport,
   revokeAgentMcpHttp: unmockedExport,
   hasAgentMcpHttpGrant: unmockedExport,

@@ -9,7 +9,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useProjects } from '@/data/projects/hooks';
 import { useActiveView } from '@/hooks/use-active-view';
 import { usePanelParam } from '@/hooks/use-panel-param';
-import { usePreviewWindow } from '@/hooks/use-preview-window';
 import { useRightPaneProjectId } from '@/hooks/use-right-pane-target';
 import { useViewSwitch } from '@/hooks/use-view-switch';
 import * as variant from '@/lib/thread-variant';
@@ -140,7 +139,6 @@ function TerminalButton({ projectId, disabled }: { projectId: string; disabled?:
   const { t } = useTranslation();
   const worktreePath = useThreadWorktreePath();
   const projects = useProjects();
-  const { isTauri } = usePreviewWindow();
   const visible = useTerminalStore((s) => s.panelVisibleByProject[projectId] ?? false);
   const hasTabs = useTerminalStore((s) => s.tabs.some((tab) => tab.projectId === projectId));
   const addTab = useTerminalStore((s) => s.addTab);
@@ -164,7 +162,7 @@ function TerminalButton({ projectId, disabled }: { projectId: string; disabled?:
           cwd: worktreePath || project?.path || 'C:\\',
           alive: true,
           projectId,
-          type: isTauri ? undefined : 'pty',
+          type: 'pty',
         });
         setPanelVisible(projectId, true);
       }}

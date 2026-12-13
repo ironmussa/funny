@@ -19,7 +19,6 @@ import { handleRunCompleted, handleRunStarted, handleRunUpdated } from '@/data/a
 import { applyFactorySetupUpdated } from '@/data/factory/queries';
 import { applyThreadMessageEvent } from '@/data/thread-messages/queries';
 import { getThreadsData } from '@/data/threads/store';
-import { closePreviewForCommand } from '@/hooks/use-preview-window';
 import { validateContainerUrl } from '@/lib/api';
 import { createClientLogger } from '@/lib/client-logger';
 import type { BrowserSessionRealtimeEvent } from '@/lib/realtime/browser-session-v1-events';
@@ -513,7 +512,6 @@ function handleAgentError(threadId: string, data: any): void {
 function handleCommandStatus(_threadId: string, data: any): void {
   if (data.status === 'exited' || data.status === 'stopped') {
     useTerminalStore.getState().markCommandExited(data.commandId);
-    closePreviewForCommand(data.commandId);
   }
 }
 

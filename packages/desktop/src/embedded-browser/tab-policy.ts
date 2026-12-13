@@ -48,6 +48,26 @@ export function ephemeralPartitionForContext(contextId: string): string {
 }
 
 /**
+ * Scale CSS-pixel viewport bounds by `webFrame.getZoomFactor()` into native
+ * window DIP coordinates for `WebContentsView.setBounds`.
+ */
+export function scaleCssBoundsForZoom(
+  rect: BrowserBoundsRect | null,
+  zoomFactor: number,
+): BrowserBoundsRect | null {
+  if (!rect || rect.width <= 0 || rect.height <= 0) {
+    return null;
+  }
+  const factor = Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1;
+  return {
+    x: Math.round(rect.x * factor),
+    y: Math.round(rect.y * factor),
+    width: Math.max(1, Math.round(rect.width * factor)),
+    height: Math.max(1, Math.round(rect.height * factor)),
+  };
+}
+
+/**
  * Compute native bounds for a WebContentsView.
  *
  * When a tab is not shown (`shownRect === null`), it stays visible at its last

@@ -25,6 +25,8 @@ const desktopSettingsPatchSchema = z
   })
   .strict();
 
+const targetIdSchema = z.string().trim().min(1).max(128);
+
 const browserBoundsRectSchema = z
   .object({
     x: z.number().finite(),
@@ -110,24 +112,32 @@ export function registerDesktopIpcHandlers(deps: DesktopIpcDeps): () => void {
     await deps.restartServer();
   });
 
-  ipcMain.handle(IPC_CHANNELS.BROWSER_SET_BOUNDS, async (event, targetId, rawRect) => {
+  ipcMain.handle(IPC_CHANNELS.BROWSER_SET_BOUNDS, async (event, rawTargetId, rawRect) => {
     assertClientSender(event, deps);
+    const parsedTarget = targetIdSchema.safeParse(rawTargetId);
+    if (!parsedTarget.success) {
+      throw new Error('Invalid browser target id');
+    }
     if (!deps.setBrowserBounds) return;
     if (rawRect === null || rawRect === undefined) {
-      await deps.setBrowserBounds(String(targetId), null);
+      await deps.setBrowserBounds(parsedTarget.data, null);
       return;
     }
     const parsed = browserBoundsRectSchema.safeParse(rawRect);
     if (!parsed.success) {
       throw new Error('Invalid browser bounds rectangle');
     }
-    await deps.setBrowserBounds(String(targetId), parsed.data);
+    await deps.setBrowserBounds(parsedTarget.data, parsed.data);
   });
 
-  ipcMain.handle(IPC_CHANNELS.BROWSER_CAPTURE_STILL, async (event, targetId) => {
+  ipcMain.handle(IPC_CHANNELS.BROWSER_CAPTURE_STILL, async (event, rawTargetId) => {
     assertClientSender(event, deps);
+    const parsedTarget = targetIdSchema.safeParse(rawTargetId);
+    if (!parsedTarget.success) {
+      throw new Error('Invalid browser target id');
+    }
     if (deps.captureBrowserStill) {
-      return deps.captureBrowserStill(String(targetId));
+      return deps.captureBrowserStill(parsedTarget.data);
     }
     return null;
   });

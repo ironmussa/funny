@@ -48,6 +48,7 @@
     "packages/desktop/src/preload.ts",
     "packages/desktop/scripts/relay-harness.ts",
     "packages/desktop/scripts/relay-integration.ts",
-    "scripts/build-server-binary.ts"
+    "scripts/build-server-binary.ts",
+    "scripts/fitness/check-portal-imports.ts"
   ]
 }

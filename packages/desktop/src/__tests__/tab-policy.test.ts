@@ -7,6 +7,7 @@ import {
   ephemeralPartitionForContext,
   persistentPartitionForUser,
   resolveDownloadTargetPath,
+  scaleCssBoundsForZoom,
 } from '../embedded-browser/tab-policy.js';
 
 describe('embedded browser tab policy', () => {
@@ -48,6 +49,23 @@ describe('embedded browser tab policy', () => {
     expect(hiddenNeverShown.x).toBeLessThan(-DEFAULT_TAB_SIZE.width);
     expect(hiddenNeverShown.width).toBe(DEFAULT_TAB_SIZE.width);
     expect(hiddenNeverShown.height).toBe(DEFAULT_TAB_SIZE.height);
+  });
+
+  test('scales CSS pixel bounds by webFrame zoom factor and hides empty/null rects', () => {
+    expect(scaleCssBoundsForZoom({ x: 100, y: 40, width: 800, height: 600 }, 1.25)).toEqual({
+      x: 125,
+      y: 50,
+      width: 1000,
+      height: 750,
+    });
+    expect(scaleCssBoundsForZoom(null, 1.5)).toBeNull();
+    expect(scaleCssBoundsForZoom({ x: 0, y: 0, width: 0, height: 600 }, 1)).toBeNull();
+    expect(scaleCssBoundsForZoom({ x: 10, y: 20, width: 400, height: 300 }, 0)).toEqual({
+      x: 10,
+      y: 20,
+      width: 400,
+      height: 300,
+    });
   });
 
   test('strips path traversal from suggested download filenames', () => {

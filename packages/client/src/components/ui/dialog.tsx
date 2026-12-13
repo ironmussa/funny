@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import * as React from 'react';
 
 import { buttonVariants } from '@/components/ui/button';
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 interface DialogDismissHandlers {
@@ -182,6 +183,7 @@ function DialogContent({
 
   return (
     <DialogPortal>
+      <BrowserOverlayGuard />
       <DialogOverlay
         className={cn(
           instant && 'data-closed:animate-none data-open:animate-none',

@@ -21,6 +21,7 @@
 import {
   threadBrowserSessionId,
   type BrowserSessionController,
+  type BrowserSessionHostKind,
   type BrowserStreamQuality,
   type WSBrowserSessionDialogData,
 } from '@funny/shared';
@@ -153,6 +154,14 @@ interface BrowserPanelState {
    * reports a fatal session error. Cleared on next successful open.
    */
   sessionError: string | null;
+  /** Host kind reported by the runner for the active session (`embedded` or `headless`). */
+  sessionHost: BrowserSessionHostKind | null;
+  /** Hosting desktop instance id when `sessionHost === 'embedded'`. */
+  sessionDesktopInstanceId: string | null;
+  /** CDP target id of the active tab for native placement. */
+  sessionTargetId: string | null;
+  /** When true, the hosting desktop app shows the streamed canvas instead of the native tab. */
+  preferStreamed: boolean;
 
   // ── Feature toggles forwarded to the runner via CDP ─────────────────────
   /** Whether the test-id overlay is currently drawn. */
@@ -203,6 +212,15 @@ interface BrowserPanelState {
   /** An agent opened its thread's session — surface it if that thread is active. */
   handleAgentOpened: (sessionId: string, threadId: string, activeThreadId: string | null) => void;
   setSessionViewport: (sessionId: string, width: number, height: number) => void;
+  setSessionHostMeta: (
+    sessionId: string,
+    meta: {
+      host: BrowserSessionHostKind | null;
+      desktopInstanceId: string | null;
+      targetId: string | null;
+    },
+  ) => void;
+  setPreferStreamed: (prefer: boolean) => void;
   /** The runner has no session for an attach attempt. */
   handleSessionNotFound: (sessionId: string) => void;
   /** Close every session and delete the persistent browser profile on the runner. */
@@ -357,6 +375,9 @@ type FreshFields = Pick<
   | 'dialog'
   | 'sessionStatus'
   | 'sessionError'
+  | 'sessionHost'
+  | 'sessionDesktopInstanceId'
+  | 'sessionTargetId'
   | 'showTestIds'
   | 'animationsPaused'
   | 'inspectActive'
@@ -380,6 +401,9 @@ const FRESH: FreshFields = {
   dialog: null,
   sessionStatus: 'idle',
   sessionError: null,
+  sessionHost: null,
+  sessionDesktopInstanceId: null,
+  sessionTargetId: null,
   showTestIds: false,
   animationsPaused: false,
   inspectActive: false,
@@ -397,6 +421,9 @@ const DETACHED: Pick<
   | 'sessionThreadId'
   | 'sessionStatus'
   | 'sessionError'
+  | 'sessionHost'
+  | 'sessionDesktopInstanceId'
+  | 'sessionTargetId'
   | 'viewport'
   | 'audioMuted'
 > = {
@@ -407,6 +434,9 @@ const DETACHED: Pick<
   sessionThreadId: null,
   sessionStatus: 'idle',
   sessionError: null,
+  sessionHost: null,
+  sessionDesktopInstanceId: null,
+  sessionTargetId: null,
   viewport: { width: BROWSER_SESSION_VIEWPORT_WIDTH, height: BROWSER_SESSION_VIEWPORT_HEIGHT },
   audioMuted: true,
 };
@@ -788,6 +818,17 @@ function sessionControlActions(set: SetPanelState, get: GetPanelState) {
       set({ viewport: { width, height } });
     },
 
+    setSessionHostMeta: (sessionId, meta) => {
+      if (get().sessionId !== sessionId) return;
+      set({
+        sessionHost: meta.host,
+        sessionDesktopInstanceId: meta.desktopInstanceId,
+        sessionTargetId: meta.targetId,
+      });
+    },
+
+    setPreferStreamed: (prefer) => set({ preferStreamed: prefer }),
+
     handleSessionNotFound: (sessionId) => {
       if (get().sessionId !== sessionId) return;
       set({ ...DETACHED });
@@ -918,6 +959,7 @@ export const useBrowserPanelStore = create<BrowserPanelState>((set, get) => ({
   defaultModel: initialDefaults.defaultModel,
   sentHistory: readHistory(),
   streamQuality: readStreamQuality(),
+  preferStreamed: false,
 
   ...panelActions(set, get),
   ...sessionLifecycleActions(set, get),

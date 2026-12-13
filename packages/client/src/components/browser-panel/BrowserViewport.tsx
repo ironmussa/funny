@@ -4,12 +4,14 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { browserSessionClient } from '@/lib/browser-session-client';
 import { cn } from '@/lib/utils';
+import { clientComposition } from '@/platform/client-composition';
 import { useBrowserPanelStore } from '@/stores/browser-panel-store';
 
 import { AgentActionEffects } from './AgentActionEffects';
 import { AgentPointer } from './AgentPointer';
 import { BrowserSessionCanvas } from './BrowserSessionCanvas';
 import { InspectOverlay } from './InspectOverlay';
+import { NativeBrowserViewport } from './NativeBrowserViewport';
 import { TestIdOverlay } from './TestIdOverlay';
 import { DrawTool } from './tools/DrawTool';
 import { PinTool } from './tools/PinTool';
@@ -60,6 +62,48 @@ export function BrowserViewport() {
   );
 }
 
+function useNativeEmbeddedTarget() {
+  const sessionHost = useBrowserPanelStore((s) => s.sessionHost);
+  const sessionDesktopInstanceId = useBrowserPanelStore((s) => s.sessionDesktopInstanceId);
+  const sessionTargetId = useBrowserPanelStore((s) => s.sessionTargetId);
+  const preferStreamed = useBrowserPanelStore((s) => s.preferStreamed);
+  const tool = useBrowserPanelStore((s) => s.tool);
+  const inspectActive = useBrowserPanelStore((s) => s.inspectActive);
+  const showTestIds = useBrowserPanelStore((s) => s.showTestIds);
+  const desktop = clientComposition.platform.desktop;
+  if (
+    !desktop ||
+    preferStreamed ||
+    sessionHost !== 'embedded' ||
+    !sessionTargetId ||
+    sessionDesktopInstanceId !== desktop.instanceId
+  ) {
+    return null;
+  }
+  return {
+    desktop,
+    targetId: sessionTargetId,
+    toolsCovering: tool !== 'browse' || inspectActive || showTestIds,
+  };
+}
+
+function BrowserViewportSurface({
+  canvasRef,
+  nativeTarget,
+}: {
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  nativeTarget: ReturnType<typeof useNativeEmbeddedTarget>;
+}) {
+  if (!nativeTarget) return <BrowserSessionCanvas canvasRef={canvasRef} />;
+  return (
+    <NativeBrowserViewport
+      desktop={nativeTarget.desktop}
+      targetId={nativeTarget.targetId}
+      toolsCovering={nativeTarget.toolsCovering}
+    />
+  );
+}
+
 function ActiveBrowserViewport() {
   const userControls = useBrowserPanelStore((s) => !s.sessionThreadId || s.controller === 'user');
   const tool = useBrowserPanelStore((s) => s.tool);
@@ -69,12 +113,18 @@ function ActiveBrowserViewport() {
   const inspectActive = useBrowserPanelStore((s) => s.inspectActive);
   // Only a live session has a pointer; a disconnected one keeps its last spot.
   const sessionLive = useBrowserPanelStore((s) => s.sessionStatus === 'ready');
+  const nativeTarget = useNativeEmbeddedTarget();
 
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const showAnnotations = userControls && overlaysVisible;
-  const canForwardInput = acceptsBrowserInput(tool, inspectActive, sessionId);
+  const canForwardInput = acceptsBrowserInput(
+    tool,
+    inspectActive,
+    sessionId,
+    Boolean(nativeTarget),
+  );
   const inputHandlers = useBrowserInputHandlers(
     canvasRef,
     viewport,
@@ -96,7 +146,7 @@ function ActiveBrowserViewport() {
       }}
     >
       <div className="absolute inset-0">
-        <BrowserSessionCanvas canvasRef={canvasRef} />
+        <BrowserViewportSurface canvasRef={canvasRef} nativeTarget={nativeTarget} />
       </div>
 
       <div
@@ -349,8 +399,13 @@ function useBrowserInputHandlers(
   };
 }
 
-function acceptsBrowserInput(tool: string, inspectActive: boolean, sessionId: string | null) {
-  return tool === 'browse' && !inspectActive && !!sessionId;
+function acceptsBrowserInput(
+  tool: string,
+  inspectActive: boolean,
+  sessionId: string | null,
+  nativeEmbedded = false,
+) {
+  return !nativeEmbedded && tool === 'browse' && !inspectActive && !!sessionId;
 }
 
 function BrowserSessionStatus() {

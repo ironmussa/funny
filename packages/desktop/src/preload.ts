@@ -1,5 +1,6 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webFrame } from 'electron';
 
+import { scaleCssBoundsForZoom } from './embedded-browser/tab-policy.js';
 import {
   IPC_CHANNELS,
   type BrowserBoundsRect,
@@ -26,8 +27,10 @@ const funnyDesktop: FunnyDesktopApi = {
     restart: (): Promise<void> => ipcRenderer.invoke(IPC_CHANNELS.SERVER_RESTART),
   },
   browser: {
-    setBounds: (targetId: string, rect: BrowserBoundsRect | null): Promise<void> =>
-      ipcRenderer.invoke(IPC_CHANNELS.BROWSER_SET_BOUNDS, targetId, rect),
+    setBounds: (targetId: string, rect: BrowserBoundsRect | null): Promise<void> => {
+      const scaled = scaleCssBoundsForZoom(rect, webFrame.getZoomFactor());
+      return ipcRenderer.invoke(IPC_CHANNELS.BROWSER_SET_BOUNDS, targetId, scaled);
+    },
     captureStill: (targetId: string): Promise<string | null> =>
       ipcRenderer.invoke(IPC_CHANNELS.BROWSER_CAPTURE_STILL, targetId),
   },

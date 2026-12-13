@@ -152,6 +152,47 @@ describe('IPC handler enforcement', () => {
     dispose();
     expect(handlers.size).toBe(0);
   });
+
+  test('validates targetId and bounds rectangles on browser IPC channels', async () => {
+    const { ipcMain, handlers } = createFakeIpcMain();
+    const clientWc = { id: 1 };
+    const calls: Array<{ targetId: string; rect: unknown }> = [];
+    const validEvent = { sender: clientWc, senderFrame: { url: 'http://127.0.0.1:3001/' } };
+
+    registerDesktopIpcHandlers({
+      ipcMain,
+      getClientWebContents: () => clientWc,
+      getAllowedOrigin: () => 'http://127.0.0.1:3001',
+      isRecoveryActive: () => false,
+      getSettings: () => DEFAULT_DESKTOP_SETTINGS,
+      updateSettings: () => ({ ok: true, settings: DEFAULT_DESKTOP_SETTINGS }),
+      getRecoveryState: () => null,
+      restartServer: async () => {},
+      setBrowserBounds: async (targetId, rect) => {
+        calls.push({ targetId, rect });
+      },
+      captureBrowserStill: async (targetId) => `data:image/png;base64,${targetId}`,
+    });
+
+    const setBounds = handlers.get(IPC_CHANNELS.BROWSER_SET_BOUNDS)!;
+    const captureStill = handlers.get(IPC_CHANNELS.BROWSER_CAPTURE_STILL)!;
+
+    await setBounds(validEvent, 'TAB1', { x: 10, y: 20, width: 500, height: 400 });
+    await setBounds(validEvent, 'TAB1', null);
+    expect(calls).toEqual([
+      { targetId: 'TAB1', rect: { x: 10, y: 20, width: 500, height: 400 } },
+      { targetId: 'TAB1', rect: null },
+    ]);
+
+    expect(await captureStill(validEvent, 'TAB1')).toBe('data:image/png;base64,TAB1');
+    await expect(setBounds(validEvent, '', { x: 0, y: 0, width: 10, height: 10 })).rejects.toThrow(
+      'Invalid browser target id',
+    );
+    await expect(
+      setBounds(validEvent, 'TAB1', { x: 0, y: 0, width: -5, height: 10 }),
+    ).rejects.toThrow('Invalid browser bounds rectangle');
+    await expect(captureStill(validEvent, '')).rejects.toThrow('Invalid browser target id');
+  });
 });
 
 describe('main window hardening options', () => {

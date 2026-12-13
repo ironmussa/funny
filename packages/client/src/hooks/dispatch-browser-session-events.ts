@@ -11,6 +11,7 @@
 
 import {
   threadIdFromBrowserSessionId,
+  type BrowserSessionHostKind,
   type WSBrowserSessionAudioData,
   type WSBrowserSessionConsoleData,
   type WSBrowserSessionNavigatedData,
@@ -60,6 +61,9 @@ type BrowserSessionReadyData = {
   viewport?: { width: number; height: number };
   audioMuted?: boolean;
   threadId?: string;
+  host?: BrowserSessionHostKind;
+  desktopInstanceId?: string;
+  targetId?: string;
 };
 
 type BrowserSessionClosedData = {
@@ -75,18 +79,26 @@ function isBoolean(value: unknown): value is boolean {
   return typeof value === 'boolean';
 }
 
+function applyReadyState(d: BrowserSessionReadyData): void {
+  const store = useBrowserPanelStore.getState();
+  if (store.sessionId !== d.sessionId) return;
+  store.setSessionStatus('ready', null);
+  store.setSessionHostMeta(d.sessionId, {
+    host: d.host ?? null,
+    desktopInstanceId: d.desktopInstanceId ?? null,
+    targetId: d.targetId ?? null,
+  });
+  if (d.viewport) store.setSessionViewport(d.sessionId, d.viewport.width, d.viewport.height);
+  if (isBoolean(d.audioMuted)) store.setSessionAudio(d.sessionId, d.audioMuted);
+  if (d.url) followSessionUrl(d.sessionId, d.url);
+}
+
 function handleReady(d: BrowserSessionReadyData): void {
   // The browser.v1 `ready` carries no threadId: read it from the session id,
   // as `closed` does, or the sidebar globe never shows after a reload.
   const readyThreadId = d.threadId ?? threadIdFromBrowserSessionId(d.sessionId);
   if (readyThreadId) useBrowserLiveThreadsStore.getState().markOpen(readyThreadId);
-  const store = useBrowserPanelStore.getState();
-  if (store.sessionId !== d.sessionId) return;
-  store.setSessionStatus('ready', null);
-  if (d.viewport) store.setSessionViewport(d.sessionId, d.viewport.width, d.viewport.height);
-  if (isBoolean(d.audioMuted)) store.setSessionAudio(d.sessionId, d.audioMuted);
-  // Attaching to an existing session: show the page it is on.
-  if (d.url) followSessionUrl(d.sessionId, d.url);
+  applyReadyState(d);
 }
 
 function handleClosed(d: BrowserSessionClosedData): void {

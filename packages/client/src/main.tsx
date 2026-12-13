@@ -92,15 +92,9 @@ const AcceptInvitePage = lazy(() =>
 const PublicFormPage = lazy(() =>
   import('./components/public-form/PublicFormPage').then((m) => ({ default: m.PublicFormPage })),
 );
-const PreviewBrowser = lazy(() =>
-  import('./components/PreviewBrowser').then((m) => ({ default: m.PreviewBrowser })),
-);
 const SetupWizard = lazy(() =>
   import('./components/SetupWizard').then((m) => ({ default: m.SetupWizard })),
 );
-
-// The preview window sets this flag via Tauri's initialization_script
-const isPreviewWindow = !!('__PREVIEW_MODE__' in window && window.__PREVIEW_MODE__);
 
 // Matches Tailwind's `md` breakpoint (768px)
 const mobileQuery = window.matchMedia('(max-width: 767px)');
@@ -135,7 +129,7 @@ const formToken = getFormToken();
 // session request leaves first, before any lazy chunk, so it does not queue
 // behind them on the browser's per-origin connections; the App graph follows
 // at once instead of after AuthGate's first commit.
-if (!isPreviewWindow && !formToken) {
+if (!formToken) {
   // The interface state that follows the user between browsers: applied before
   // the App module loads (`preloadAppModule`), saved before a sign-out clears
   // the storage.
@@ -324,11 +318,7 @@ root.render(
         <TooltipProvider delayDuration={300} skipDelayDuration={0}>
           <ErrorBoundary area="app">
             <LazyMotion features={domAnimation} strict>
-              {isPreviewWindow ? (
-                <Suspense fallback={null}>
-                  <PreviewBrowser />
-                </Suspense>
-              ) : formToken ? (
+              {formToken ? (
                 <Suspense fallback={null}>
                   <PublicFormPage token={formToken} />
                 </Suspense>

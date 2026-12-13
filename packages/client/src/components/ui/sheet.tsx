@@ -5,6 +5,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
 import * as React from 'react';
 
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 const Sheet = SheetPrimitive.Root;
@@ -79,6 +80,7 @@ function SheetContent({
 }: SheetContentProps & { ref?: React.Ref<HTMLDivElement> }) {
   return (
     <SheetPortal>
+      <BrowserOverlayGuard />
       <SheetOverlay />
       <SheetPrimitive.Popup
         ref={ref}

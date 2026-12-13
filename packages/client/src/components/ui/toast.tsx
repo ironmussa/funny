@@ -3,6 +3,7 @@ import { Check, Info, OctagonX, TriangleAlert, X } from 'lucide-react';
 import type * as React from 'react';
 
 import { Spinner } from '@/components/ui/spinner';
+import { useBrowserOverlayCover } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 type ToastVariant = 'default' | 'success' | 'error' | 'warning' | 'info' | 'loading';
@@ -106,6 +107,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
 
 function ToastList({ position }: { position: ToasterPosition }) {
   const { toasts } = Toast.useToastManager();
+  useBrowserOverlayCover(toasts.length > 0);
   const isTop = position.startsWith('top-');
   const swipeDirection: ('up' | 'down' | 'right')[] = isTop ? ['up', 'right'] : ['down', 'right'];
 

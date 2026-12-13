@@ -1,6 +1,7 @@
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import * as React from 'react';
 
+import { BrowserOverlayGuard } from '@/lib/browser-overlay-registry';
 import { cn } from '@/lib/utils';
 
 import { usePortalContainer } from './portal-container';
@@ -106,6 +107,7 @@ function PopoverContent({
   const portalContainer = usePortalContainer();
   return (
     <PopoverPrimitive.Portal container={portalContainer}>
+      <BrowserOverlayGuard />
       <PopoverPrimitive.Positioner
         side={side}
         align={align}

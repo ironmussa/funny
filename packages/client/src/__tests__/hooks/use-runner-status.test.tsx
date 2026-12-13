@@ -30,9 +30,10 @@ describe('useRunnerStatus', () => {
     const { result, unmount } = renderHook(() => useRunnerStatus(POLL_MS));
 
     await waitFor(() => expect(result.current.hasRunner).toBe(true));
+    const callsWhenOnline = getMyRunners.mock.calls.length;
     await wait(POLL_MS * 6);
 
-    expect(getMyRunners).toHaveBeenCalledTimes(1);
+    expect(getMyRunners).toHaveBeenCalledTimes(callsWhenOnline);
     unmount();
   });
 

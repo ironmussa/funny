@@ -36,6 +36,7 @@ import {
   startAgent,
   stopAgent,
   isAgentRunning,
+  isTurnOpen,
   getSupportedSlashCommands,
 } from '../agent-runner-control.js';
 import { cleanupExternalThread } from '../ingest-mapper.js';
@@ -588,9 +589,11 @@ function decideFollowUpDelivery(
   const avoidInterrupt = turnInFlight && isHeavyThinking(effectiveProvider, params.effort);
   if (avoidInterrupt) logQueuedToAvoidInterrupt(params, followUpMode);
 
-  // A message from another thread waits while the agent is running at all,
-  // waiting on a question included: it neither cuts a turn nor answers one.
-  if (params.threadMessage && isAgentRunning(params.threadId)) {
+  // A message from another thread waits while a turn is open or the agent
+  // waits on a question: it neither cuts a turn nor answers one. Not while a
+  // Codex or Claude process only idles warm after its result: nothing would
+  // drain the queue then, since that turn already ended.
+  if (params.threadMessage && (isTurnOpen(params.threadId) || thread.status === 'waiting')) {
     return { willQueue: true, steer: false };
   }
 

@@ -28,6 +28,8 @@ export interface AgentRunnerControl {
   stopAllAgents: () => Promise<void>;
   isAgentRunning: (threadId: string) => boolean;
   cleanupThreadState: (threadId: string) => void;
+  /** A live process that has not delivered its result; a warm process idling after it is not. */
+  isTurnOpen: (threadId: string) => boolean;
   extractActiveAgentSnapshot: () => ActiveAgentSnapshot;
   extractActiveAgents: () => Map<string, unknown>;
   getSupportedSlashCommands: (threadId: string) => Set<string> | undefined;
@@ -69,6 +71,14 @@ export function stopAllAgents(): Promise<void> {
 
 export function isAgentRunning(threadId: string): boolean {
   return currentControl().isAgentRunning(threadId);
+}
+
+/**
+ * Whether a turn of the thread's agent is open. Unlike `isAgentRunning`, false
+ * for a Codex or Claude process kept warm after its result.
+ */
+export function isTurnOpen(threadId: string): boolean {
+  return currentControl().isTurnOpen(threadId);
 }
 
 export function extractActiveAgentSnapshot(): ActiveAgentSnapshot {

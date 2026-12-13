@@ -77,6 +77,7 @@ mock.module('../../services/agent-runner-control.js', () => ({
   startAgent: vi.fn((..._args: unknown[]) => okAsync<void, DomainError>(undefined)),
   stopAgent: vi.fn((..._args: unknown[]) => okAsync<void, DomainError>(undefined)),
   isAgentRunning: vi.fn(() => false),
+  isTurnOpen: vi.fn(() => false),
   getSupportedSlashCommands: vi.fn((): any => undefined),
   getPendingPermission: vi.fn((): any => undefined),
   respondToPermission: vi.fn(async () => false),
@@ -131,6 +132,7 @@ import {
   startAgent,
   stopAgent,
   isAgentRunning,
+  isTurnOpen,
   getSupportedSlashCommands,
   getPendingPermission,
   respondToPermission,
@@ -1502,6 +1504,7 @@ describe('sendMessage — a message from another thread', () => {
     vi.clearAllMocks();
     mocks.projects.getProject.mockResolvedValue({ followUpMode: 'steer', path: '/projects/test' });
     mocked(isAgentRunning).mockReturnValue(false);
+    mocked(isTurnOpen).mockReturnValue(false);
     mocks.tm.getThreadMessages.mockResolvedValue({ messages: [], hasMore: false, total: 0 });
   });
 
@@ -1532,8 +1535,26 @@ describe('sendMessage — a message from another thread', () => {
     expect(args[10]).toBe(true);
   });
 
+  test('regression: a receiver whose process only idles warm after its result starts a turn', async () => {
+    // Codex and Claude keep the process after the turn: queuing then left the
+    // message in the queue, since the turn that would drain it had ended.
+    mocked(isAgentRunning).mockReturnValue(true);
+    mocked(isTurnOpen).mockReturnValue(false);
+    mocks.tm.getThread.mockResolvedValue(receiver('completed'));
+    const result = await sendMessage({
+      threadId: 't-b',
+      userId: 'u-1',
+      content: 'reply PONG',
+      threadMessage: FROM,
+    });
+    expect(result._unsafeUnwrap()).not.toMatchObject({ queued: true });
+    expect(mocks.messageQueue.enqueue).not.toHaveBeenCalled();
+    await waitFor(() => expect(startAgent).toHaveBeenCalled());
+  });
+
   test('a busy receiver queues it as written, with the sender, and never steers the turn', async () => {
     mocked(isAgentRunning).mockReturnValue(true);
+    mocked(isTurnOpen).mockReturnValue(true);
     mocks.tm.getThread.mockResolvedValue(receiver('running'));
     mocks.messageQueue.enqueue.mockResolvedValue({ id: 'q1' });
     const result = await sendMessage({

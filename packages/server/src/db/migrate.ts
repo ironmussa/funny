@@ -3073,13 +3073,10 @@ const migrations: Migration[] = [
     // but agent:error: ~15 MB a day. It now stores only terminal ones
     // (storesAgentEvent in services/grpc/events-handler.ts); drop the rest.
     name: '166_drop_unread_agent_events',
-    async up() {
-      await ctx().exec(sql`
-        DELETE FROM thread_events
-        WHERE event_type LIKE 'agent:%'
-          AND event_type NOT IN ('agent:result', 'agent:error')
-      `);
-    },
+    // The delete runs after the server listens, in batches
+    // (`deferred-cleanups.ts`): in one statement on the production table it
+    // outlasted Railway's 300 s healthcheck and every deploy hung on it.
+    async up() {},
   },
   {
     // Openspec factory-delivery (D4, D5): the review decision on a lane's

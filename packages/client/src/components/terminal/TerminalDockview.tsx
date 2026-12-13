@@ -2,7 +2,6 @@ import { PanelBottomClose, PictureInPicture2, Plus } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { isTauri } from '@/components/terminal/xterm-utils';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -34,11 +33,6 @@ const JobLogTabContent = lazy(() =>
     default: module.JobLogTabContent,
   })),
 );
-const TauriTerminalTabContent = lazy(() =>
-  import('@/components/TerminalPanel').then((module) => ({
-    default: module.TauriTerminalTabContent,
-  })),
-);
 const TerminalSearchOverlay = lazy(() =>
   import('@/components/TerminalPanel').then((module) => ({
     default: module.TerminalSearchOverlay,
@@ -50,7 +44,7 @@ const WebTerminalTabContent = lazy(() =>
   })),
 );
 
-/** Render the appropriate body for a single terminal tab (Web PTY, Tauri PTY,
+/** Render the appropriate body for a single terminal tab (Web PTY,
  *  command output, or an empty fallback). Always rendered as the dockview
  *  panel content — never unmounted on tab switch because we use
  *  `renderer: 'always'` on the dockview side.
@@ -115,8 +109,6 @@ function TerminalTabBody({
             active={true}
             alive={tab.alive}
           />
-        ) : isTauri ? (
-          <TauriTerminalTabContent id={tab.id} cwd={tab.cwd} active={true} />
         ) : (
           <div className="text-muted-foreground flex h-full items-center justify-center text-xs">
             (unknown terminal type)

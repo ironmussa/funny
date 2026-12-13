@@ -7,7 +7,6 @@ import type {
 import { runAsync } from '@funny/shared/async';
 
 export interface WebEnvironmentInput {
-  isTauri: boolean;
   pageOrigin: string;
   serverPort?: string;
   allowedContainerOrigins?: string;
@@ -16,7 +15,7 @@ export interface WebEnvironmentInput {
 export function resolveWebEnvironment(input: WebEnvironmentInput): TransportEnvironment {
   const parsedPort = Number.parseInt(input.serverPort || '3001', 10);
   return {
-    hostMode: input.isTauri ? 'tauri' : 'browser',
+    hostMode: 'browser',
     pageOrigin: input.pageOrigin,
     localServerPort: Number.isFinite(parsedPort) ? parsedPort : 3001,
     remoteOriginAllowlist:

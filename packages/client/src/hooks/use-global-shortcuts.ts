@@ -51,7 +51,6 @@ interface ShortcutContext {
   navigate: NavigateFunction;
   toggleCommandPalette: () => void;
   toggleFileSearch: () => void;
-  isTauri: boolean;
   scheduleFocus: (callback: () => void) => void;
 }
 
@@ -291,7 +290,7 @@ function toggleTerminal(e: KeyboardEvent, ctx: ShortcutContext): void {
       cwd: firstTerminalCwd(scopeId, worktreePath),
       alive: true,
       projectId: scopeId,
-      type: ctx.isTauri ? undefined : 'pty',
+      type: 'pty',
       scratchThreadId: scratchThreadId ?? undefined,
       sandboxThreadId,
     });
@@ -401,7 +400,6 @@ export function useGlobalShortcuts(
   const navigate = useNavigate();
 
   useEffect(() => {
-    const isTauri = !!('__TAURI_INTERNALS__' in window && window.__TAURI_INTERNALS__);
     const focusTimeouts = new Set<ReturnType<typeof setTimeout>>();
     const scheduleFocus = (callback: () => void) => {
       const timeout = setTimeout(() => {
@@ -414,7 +412,6 @@ export function useGlobalShortcuts(
       navigate,
       toggleCommandPalette,
       toggleFileSearch,
-      isTauri,
       scheduleFocus,
     };
 

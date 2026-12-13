@@ -32,7 +32,6 @@ import { useTerminalStore } from '@/stores/terminal-store';
 // because TerminalDockview lazy-loads them from this module.
 export { CommandTabContent } from '@/components/terminal/CommandTabContent';
 export { JobLogTabContent } from '@/components/terminal/JobLogTabContent';
-export { TauriTerminalTabContent } from '@/components/terminal/TauriTerminalTabContent';
 export { TerminalSearchOverlay } from '@/components/terminal/TerminalSearchOverlay';
 export { WebTerminalTabContent } from '@/components/terminal/WebTerminalTabContent';
 

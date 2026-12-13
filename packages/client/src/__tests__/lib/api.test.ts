@@ -6,9 +6,6 @@ import { stubGlobal } from '@funny/test-kit';
 const mockFetch = vi.fn<(input: string, init: RequestInit) => Promise<Response>>();
 stubGlobal('fetch', mockFetch);
 
-// Ensure __TAURI_INTERNALS__ is absent so we use /api base (jsdom default)
-Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
-
 // Now import after mocks are set up
 const { api } = await import('@/lib/api');
 const { useCircuitBreakerStore } = await import('@/stores/circuit-breaker-store');

@@ -38,8 +38,8 @@ const diagnostics = () => {
 };
 
 describe('web client platform', () => {
-  test('preserves browser and Tauri endpoint environment inputs', () => {
-    const browser = resolveWebEnvironment({ isTauri: false, pageOrigin: 'https://funny.test' });
+  test('preserves browser endpoint environment inputs', () => {
+    const browser = resolveWebEnvironment({ pageOrigin: 'https://funny.test' });
     expect(browser).toMatchObject({
       hostMode: 'browser',
       pageOrigin: 'https://funny.test',
@@ -50,21 +50,20 @@ describe('web client platform', () => {
       realtimeOrigin: 'https://funny.test',
     });
 
-    const tauri = resolveWebEnvironment({
-      isTauri: true,
-      pageOrigin: 'tauri://localhost',
+    const configured = resolveWebEnvironment({
+      pageOrigin: 'http://127.0.0.1:5002',
       serverPort: '5002',
       allowedContainerOrigins: ' https://one.test,https://two.test ',
     });
-    expect(tauri).toEqual({
-      hostMode: 'tauri',
-      pageOrigin: 'tauri://localhost',
+    expect(configured).toEqual({
+      hostMode: 'browser',
+      pageOrigin: 'http://127.0.0.1:5002',
       localServerPort: 5002,
       remoteOriginAllowlist: ['https://one.test', 'https://two.test'],
     });
-    expect(createEndpointPolicy(tauri)).toMatchObject({
-      apiBase: 'http://localhost:5002/api',
-      realtimeOrigin: 'http://localhost:5002',
+    expect(createEndpointPolicy(configured)).toMatchObject({
+      apiBase: '/api',
+      realtimeOrigin: 'http://127.0.0.1:5002',
     });
   });
 
@@ -195,7 +194,7 @@ describe('web client platform', () => {
   test('adapts fetch responses/failures and validates composition before use', async () => {
     const log = diagnostics();
     const transport = createBrowserTransportService(
-      resolveWebEnvironment({ isTauri: false, pageOrigin: 'https://funny.test' }),
+      resolveWebEnvironment({ pageOrigin: 'https://funny.test' }),
       vi.fn(async () => new Response('ok', { status: 200, headers: { 'x-test': 'yes' } })),
       log.service,
     );
@@ -211,7 +210,7 @@ describe('web client platform', () => {
     const log = diagnostics();
     let cancel: (() => void) | undefined;
     const transport = createBrowserTransportService(
-      resolveWebEnvironment({ isTauri: false, pageOrigin: 'https://funny.test' }),
+      resolveWebEnvironment({ pageOrigin: 'https://funny.test' }),
       vi.fn(
         (_input: RequestInfo | URL, init?: RequestInit) =>
           new Promise<Response>((_resolve, reject) => {
@@ -243,7 +242,7 @@ describe('web client platform', () => {
     const log = diagnostics();
     const failure = new TypeError('Failed to fetch');
     const transport = createBrowserTransportService(
-      resolveWebEnvironment({ isTauri: false, pageOrigin: 'https://funny.test' }),
+      resolveWebEnvironment({ pageOrigin: 'https://funny.test' }),
       vi.fn(async () => {
         throw failure;
       }),

@@ -5,7 +5,6 @@ import { stubGlobal } from '@funny/test-kit';
 // Mock fetch before importing the API, like api.test.ts.
 const mockFetch = vi.fn<(input: string, init: RequestInit) => Promise<Response>>();
 stubGlobal('fetch', mockFetch);
-Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
 
 const { automationsApi } = await import('@/lib/api/automations');
 const { pipelinesApi } = await import('@/lib/api/pipelines');

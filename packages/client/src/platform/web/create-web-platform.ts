@@ -51,7 +51,6 @@ export function createWebPlatform(options: CreateWebPlatformOptions): ClientPlat
   };
   const desktop = readDesktopCapability(options.window);
   const environment = resolveWebEnvironment({
-    isTauri: !desktop && '__TAURI_INTERNALS__' in options.window,
     pageOrigin: options.window.location.origin,
     serverPort: options.serverPort,
     allowedContainerOrigins: options.allowedContainerOrigins,

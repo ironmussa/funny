@@ -61,6 +61,7 @@ bun run db:studio
 - **`packages/runtime`** — Hono HTTP routes and services for agent execution. Manages agent runners, PTY sessions, worktrees, pipelines, and WebSocket broadcasting. Acts as the "runner" in the server+runner architecture.
 - **`packages/server`** — Entry point for the application. Handles authentication (Better Auth), database (Drizzle + SQLite/PostgreSQL), user management, and proxies requests to remote runners. Owns all persistent state.
 - **`packages/client`** — React 19 + Vite SPA. Runs on port 5173 with a proxy to the server at `/api`.
+- **`packages/desktop`** (`@funny/desktop`) — Electron desktop app. Loads either a remote server URL or a bundled local server binary (`scripts/build-server-binary.ts`, `bun run build:desktop-server`), manages the local runner lifecycle (`src/process-manager.ts`), and hosts the embedded browser (`WebContentsView` tabs in `src/embedded-browser/tab-manager.ts` driven by the local runner over a token-protected loopback CDP relay in `src/relay/cdp-relay.ts`). Build with `bun run --filter @funny/desktop build` / `pack` / `dist`.
 
 ### Server Architecture
 
@@ -196,7 +197,7 @@ Configuration:
 - `RUNNER_AUTH_SECRET` — **Required** shared secret for runner ↔ server authentication
 - `DATABASE_URL` — Optional PostgreSQL connection string on the server (default: SQLite at `~/.funny/data.db`)
 
-> **Runners are not sandboxed.** A runner pointed at a remote `TEAM_SERVER_URL` effectively grants that server shell execution in the runner's `$HOME` (git ops, pre-commit hooks, Claude CLI spawn, PTY shells, access to saved GitHub tokens / provider keys). Only connect runners to central servers you trust, and prefer running each runner under a dedicated OS user / VM / container. See the **Machine B — Runner** section in [INSTALL.md](./INSTALL.md) for the full trust-boundary notes.
+> **Runners are not sandboxed.** A runner pointed at a remote `TEAM_SERVER_URL` effectively grants that server shell execution in the runner's `$HOME` (git ops, pre-commit hooks, Claude CLI spawn, PTY shells, access to saved GitHub tokens / provider keys). In the Electron desktop app, the embedded browser CDP relay is bound to `127.0.0.1` with a per-launch bearer token and restricted to embedded browser tabs (never the funny UI `WebContents`), while same-user local processes share the runner's OS-user trust boundary. Only connect runners to central servers you trust, and prefer running each runner under a dedicated OS user / VM / container. See the **Machine B — Runner** section in [INSTALL.md](./INSTALL.md) for the full trust-boundary notes.
 
 ### Per-User Git Identity
 

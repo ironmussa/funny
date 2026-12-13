@@ -1,14 +1,14 @@
 # Client platform boundary
 
 `@funny/client-core` contains renderer-independent client behavior. It compiles with only the
-ES2023 library and must not import React renderers, browser/Tauri/Vite packages, DOM types, or
-browser globals. `@funny/client` remains the React DOM/Tauri application and owns the concrete
-platform adapter.
+ES2023 library and must not import React renderers, browser/Electron/Vite packages, DOM types, or
+browser globals. `@funny/client` remains the React DOM application (served in browsers and in the
+Electron desktop shell) and owns the concrete platform adapter.
 
 ## Composition flow
 
 ```text
-browser/Tauri environment
+browser / Electron environment
         │
         ▼
 createWebPlatform ── validates ── ClientPlatform
@@ -18,6 +18,7 @@ createWebPlatform ── validates ── ClientPlatform
         │                              ├─ transport
         │                              ├─ lifecycle
         │                              ├─ semantic effects
+        │                              ├─ desktop (optional Electron preload capability)
         │                              └─ diagnostics
         ▼
 compatibility hooks/stores, API clients, realtime controllers, then React
@@ -109,11 +110,11 @@ plus a code ligatures switch. The split follows the boundary above:
   `remeasureFonts()` on every `document.fonts` `loadingdone` (`lib/monaco-setup.ts`); terminals use
   `useTerminalFontFamily` (`components/terminal/xterm-utils.ts`), which measures the cell again when
   one of their families finishes loading. Terminals never use ligatures.
-- **Installed fonts (`platform/web/installed-fonts.ts`):** the desktop app asks the Tauri command
-  `list_font_families` (`src-tauri/src/fonts.rs`, `fontdb`); Chromium uses `queryLocalFonts()`
-  after the user asks (or silently when the permission was granted before); elsewhere the picker
-  takes a typed name. `lib/font-detection.ts` measures on a canvas whether a family is installed
-  and whether it is monospace (code and terminal refuse a proportional font).
+- **Installed fonts (`platform/web/installed-fonts.ts`):** Chromium and Electron use
+  `queryLocalFonts()` (Electron's main process auto-approves the `local-fonts` permission for the
+  funny UI origin; regular browsers prompt once or read silently if already granted); elsewhere the
+  picker takes a typed name. `lib/font-detection.ts` measures on a canvas whether a family is
+  installed and whether it is monospace (code and terminal refuse a proportional font).
 
 ## Adding portable behavior
 

@@ -80,7 +80,6 @@ class FakeAddon {
   dispose() {}
 }
 mock.module('@/components/terminal/xterm-utils', () => ({
-  isTauri: false,
   getXtermModules: () =>
     Promise.resolve({
       Terminal: FakeTerminal,

@@ -39,7 +39,7 @@ export interface NavigationService {
   subscribe(listener: (location: ClientLocation) => void): Unsubscribe;
 }
 
-export type HostMode = 'browser' | 'tauri' | 'native';
+export type HostMode = 'browser' | 'native';
 
 export interface TransportEnvironment {
   hostMode: HostMode;

@@ -8,10 +8,6 @@ function stubGetter(target: HTMLElement, key: string, value: unknown): void {
   Object.defineProperty(target, key, { get: () => value, configurable: true });
 }
 
-// xterm-utils eagerly imports the real xterm bundle at module load on non-Tauri
-// (`if (!isTauri) getXtermModules()`). Flag Tauri before importing so the unit
-// under test loads without pulling in the WebGL/canvas bundle under jsdom.
-Object.assign(window, { __TAURI_INTERNALS__: {} });
 const {
   applyTerminalFontFamily,
   flushPausedRender,

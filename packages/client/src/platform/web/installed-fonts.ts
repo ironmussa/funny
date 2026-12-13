@@ -83,15 +83,6 @@ export function createInstalledFonts(host: InstalledFontsHost) {
 
 function browserHost(): InstalledFontsHost {
   if (typeof window === 'undefined') return {};
-  if ('__TAURI_INTERNALS__' in window) {
-    return {
-      // `list_font_families` (src-tauri/src/fonts.rs) answers a `Vec<String>`.
-      listSystemFonts: async () => {
-        const { invoke } = await import('@tauri-apps/api/core');
-        return invoke<string[]>('list_font_families');
-      },
-    };
-  }
   // SAFETY: `queryLocalFonts` is not in TypeScript's DOM library yet; this view only
   // declares the optional function the Local Font Access API adds to `window`.
   const local = (window as { queryLocalFonts?: () => Promise<ReadonlyArray<{ family: string }>> })

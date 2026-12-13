@@ -8,8 +8,6 @@ import { useSettingsStore } from '@/stores/settings-store';
 
 const log = createClientLogger('terminal/webgl');
 
-export const isTauri = !!('__TAURI_INTERNALS__' in window && window.__TAURI_INTERNALS__);
-
 let xtermModulesPromise: Promise<{
   Terminal: typeof import('@xterm/xterm').Terminal;
   FitAddon: typeof import('@xterm/addon-fit').FitAddon;

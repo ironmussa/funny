@@ -2,7 +2,7 @@ import { describe, expect, test, vi, mock, spyOn } from 'bun:test';
 
 import type { GitStatusInfo, Thread } from '@funny/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { okAsync } from 'neverthrow';
+import { errAsync, okAsync } from 'neverthrow';
 
 import { useGridThreadOpener } from '@/components/live-columns/grid-thread-opener';
 import { ThreadItem } from '@/components/sidebar/ThreadItem';
@@ -212,7 +212,36 @@ describe('ThreadItem', () => {
       );
       fireEvent.click(screen.getByTestId('thread-item-done-scratch-1'));
       await waitFor(() => expect(updateStage).toHaveBeenCalledWith('scratch-1', 'done'));
-      expect(remove).toHaveBeenCalledWith('scratch-1');
+      await waitFor(() => expect(remove).toHaveBeenCalledWith('scratch-1'));
+    } finally {
+      useGridThreadOpener.getState().setRemove(null);
+      updateStage.mockRestore();
+    }
+  });
+
+  test('a failed move to done keeps the thread in its grid column', async () => {
+    const updateStage = spyOn(api, 'updateThreadStage').mockReturnValue(
+      errAsync({ type: 'INTERNAL', message: 'runner offline' }),
+    );
+    const remove = vi.fn();
+    useGridThreadOpener.getState().setRemove(remove);
+    try {
+      renderWithProviders(
+        <ThreadItem
+          thread={makeThread({ status: 'completed', stage: 'in_progress' })}
+          projectPath=""
+          isSelected={false}
+          onSelect={vi.fn()}
+          onArchive={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByTestId('thread-item-done-scratch-1'));
+      await waitFor(() => expect(updateStage).toHaveBeenCalledWith('scratch-1', 'done'));
+      // Let the failed write settle before checking the grid was left alone.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(remove).not.toHaveBeenCalled();
     } finally {
       useGridThreadOpener.getState().setRemove(null);
       updateStage.mockRestore();

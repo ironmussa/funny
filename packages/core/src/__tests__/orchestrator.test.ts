@@ -429,6 +429,27 @@ describe('AgentOrchestrator', () => {
       expect(steerFactory.lastProcess).not.toBe(first);
     });
 
+    test('regression: a plan-mode agent respawned for new secrets stays in plan mode', async () => {
+      // No plan was approved: refreshing the secrets must not turn `plan` into
+      // `acceptEdits` on the resume (that upgrade belongs to plan approval).
+      await orch.startAgent(baseOpts({ steerable: true, permissionMode: 'plan', sessionId: 's1' }));
+      const first = steerFactory.lastProcess;
+
+      await orch.startAgent(
+        baseOpts({
+          steerable: true,
+          permissionMode: 'plan',
+          sessionId: 's1',
+          prompt: 'keep planning',
+          secretsKey: 'k1',
+        }),
+      );
+
+      expect(first.exited).toBe(true);
+      expect(steerFactory.lastProcess).not.toBe(first);
+      expect(steerFactory.lastProcess.options.permissionMode).toBe('plan');
+    });
+
     test('the same delivered secrets keep reusing the live process', async () => {
       await orch.startAgent(baseOpts({ steerable: true, secretsKey: 'k1' }));
       const proc = steerFactory.lastProcess;

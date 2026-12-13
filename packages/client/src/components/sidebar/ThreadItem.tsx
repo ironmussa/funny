@@ -182,10 +182,13 @@ function canMoveToDone(thread: Thread, canChange: boolean, isBusy: boolean): boo
   return canChange && !isBusy && thread.stage !== 'done';
 }
 
-/** Move the thread to Done and close its grid column (a done thread leaves the grid). */
-function moveToDone(threadId: string) {
-  void moveThreadStage(threadId, 'done');
-  removeThreadFromGrid(threadId);
+/**
+ * Move the thread to Done, then close its grid column (a done thread leaves the grid).
+ * A failed move rolls the row back with a toast and keeps the grid as it was.
+ */
+async function moveToDone(threadId: string) {
+  const result = await moveThreadStage(threadId, 'done');
+  if (result.isOk()) removeThreadFromGrid(threadId);
 }
 
 /** The hover button beside the ⋮ that moves the thread to Done; nothing for a done thread. */
@@ -203,7 +206,7 @@ function MoveToDoneButton(props: { thread: Thread; canChange: boolean; isBusy: b
         data-testid={`thread-item-done-${thread.id}`}
         onClick={(e) => {
           e.stopPropagation();
-          moveToDone(thread.id);
+          void moveToDone(thread.id);
         }}
       >
         <CircleCheck className="icon-sm" />

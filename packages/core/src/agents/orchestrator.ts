@@ -58,8 +58,9 @@ function holdToReadingWhenAsked<O extends { provider: AgentProvider }>(
 function resumePermissionOf(
   provider: AgentProvider,
   opts: { permissionMode?: string; readOnly?: boolean },
+  keepMode = false,
 ): string | undefined {
-  if (opts.readOnly) return opts.permissionMode;
+  if (opts.readOnly || keepMode) return opts.permissionMode;
   return resolveResumePermissionMode(provider, opts.permissionMode);
 }
 
@@ -379,6 +380,18 @@ export class AgentOrchestrator extends EventEmitter {
     );
   }
 
+  /**
+   * Whether the live process would be replaced only because the delivered
+   * secrets changed. It then keeps its permission mode on resume: the user
+   * approved no plan, so `plan` must not become `acceptEdits`.
+   */
+  private isReplacedForSecretsOnly(threadId: string, next: ProcessOptionsSnapshot): boolean {
+    const existing = this.activeAgents.get(threadId);
+    if (!existing || existing.exited || this.manuallyStopped.has(existing)) return false;
+    const prev = this.lastOptions.get(threadId);
+    return this.isCompatibleOptions(prev, { ...next, secretsKey: prev?.secretsKey ?? '' });
+  }
+
   // ── Public API ────────────────────────────────────────────────
 
   async startAgent(options: StartAgentOptions): Promise<void> {
@@ -450,6 +463,7 @@ export class AgentOrchestrator extends EventEmitter {
       !existing.exited &&
       !this.manuallyStopped.has(existing) &&
       this.isCompatibleOptions(this.lastOptions.get(threadId), nextSnapshot);
+    const replacedForSecretsOnly = this.isReplacedForSecretsOnly(threadId, nextSnapshot);
 
     // Steer path: cancel the in-flight turn, then queue the new prompt on
     // the same session. Requires steerPrompt — if the adapter doesn't
@@ -576,7 +590,7 @@ export class AgentOrchestrator extends EventEmitter {
       // execute after the user approved the plan.  Without this, the resumed
       // session stays in plan mode and immediately calls ExitPlanMode again.
       // A read-only agent stays read-only on resume: there is no plan to approve.
-      const resumePermission = resumePermissionOf(provider, processOpts);
+      const resumePermission = resumePermissionOf(provider, processOpts, replacedForSecretsOnly);
       if (resumePermission !== processOpts.permissionMode) {
         dlog.info('Downgrading permissionMode for resume', {
           threadId,

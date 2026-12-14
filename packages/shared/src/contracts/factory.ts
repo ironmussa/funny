@@ -859,11 +859,21 @@ export interface FactoryWaitReason {
     /** A blocker merged into another branch, and that merge is not in this run's base yet. */
     | 'blocker-on-other-branch'
     /** The run's base branch has an open sentinel incident (change factory-lanes, D6). */
-    | 'base-incident';
+    | 'base-incident'
+    /** The run's base branch does not exist on GitHub (`detail`: the branch). */
+    | 'base-missing';
   blockers: number[];
   /** What a lane reason is about: the lanes it matches, or why its lane cannot be used. */
   detail?: string;
 }
+
+/**
+ * Why a run cannot go on because its base branch is gone from GitHub: the
+ * text a parked run stores as its reason, and the board's wording of the
+ * `base-missing` wait reason.
+ */
+export const factoryBaseMissingText = (branch: string): string =>
+  `base branch \`${branch}\` no longer exists on GitHub`;
 
 /** At most this many issues per send. */
 export const MAX_ISSUES_PER_SEND = 50;

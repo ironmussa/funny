@@ -178,6 +178,10 @@ interface GithubScript {
   closeRefused?: boolean;
   /** GitHub refuses to make a branch. */
   branchesRefused?: boolean;
+  /** Branches GitHub does not have (issue #604); read when asked, so a test may change it. */
+  missingBranches?: string[];
+  /** Whether a branch exists cannot be read from GitHub. */
+  branchesUnreadable?: boolean;
   /** Each issue's labels as GitHub reads the issue back. */
   labels?: Record<number, string[]>;
   /** When each issue last changed (GitHub's `updated_at`); an absent one never changed. */
@@ -260,6 +264,10 @@ function fakeGithub(
     },
     branchContains: (_reader: unknown, branch: string, sha: string) =>
       okAsync(script.contains?.[sha]?.includes(branch) ?? false),
+    branchExists: (_reader: unknown, branch: string) =>
+      script.branchesUnreadable
+        ? errAsync({ message: 'GitHub answered 502', status: 502 })
+        : okAsync(!script.missingBranches?.includes(branch)),
     ensureBranch: (reader: { baseBranch?: string | null }, branch: string) => {
       if (script.branchesRefused) return errAsync({ message: 'GitHub answered 403', status: 403 });
       const existed = port.ensuredBranches.includes(branch);
@@ -4420,5 +4428,111 @@ describe('the spec stage, end to end', () => {
       ['sha-head', 'fail'],
       ['sha-fixed', 'pass'],
     ]);
+  });
+});
+
+// Issue #604: a base branch that no longer exists on GitHub.
+describe('a base branch missing on GitHub', () => {
+  const issue7 = [{ number: 7, title: 'Fix it', url: 'u/7' }];
+
+  async function start(
+    script: GithubScript,
+    waitThread: (id: string, signal: AbortSignal) => Promise<any>,
+  ) {
+    const factoryId = await enableFactory();
+    const poll = fakePoll();
+    const launcher = fakeLauncher();
+    const github = fakeGithub('o/r', issue7, script);
+    await startWatcherWithProof({
+      ports,
+      github,
+      createPoll: poll.createPoll,
+      launch: launcher.launch,
+      resolveRuntime,
+      waitThread,
+      cleanupMerged: async () => {},
+    });
+    await poll.ticks[0]!();
+    return { factoryId, launcher, github, poll };
+  }
+
+  test('holds the run at admission, before any agent, with the branch named', async () => {
+    const script: GithubScript = { mergeInto: { branch: 'gone' }, missingBranches: ['gone'] };
+    // Saved before the branch was deleted (this service reads no GitHub).
+    await createFactorySettingsService().save('alice', 'p1', {
+      enabled: false,
+      baseBranch: 'gone',
+    });
+    const { factoryId, launcher } = await start(script, pendingThreads);
+
+    const [run] = (await createFactoryRunsRepository().list(factoryId))._unsafeUnwrap();
+    expect(run).toMatchObject({
+      state: 'requested',
+      waitReason: { kind: 'base-missing', blockers: [], detail: 'gone' },
+      threadIds: [],
+    });
+    expect(launcher.calls).toHaveLength(0);
+    // The factory warns while its base is missing.
+    const settings = (await createFactorySettingsService().get('alice', 'p1'))._unsafeUnwrap();
+    expect(settings!.blockedReason).toContain('base branch `gone` no longer exists on GitHub');
+  });
+
+  test('a base GitHub could not be read for does not hold the run', async () => {
+    const { launcher } = await start({ branchesUnreadable: true }, pendingThreads);
+    expect(launcher.calls).toHaveLength(1);
+  });
+
+  test("a queued run whose stored base is gone moves to the factory's current base", async () => {
+    const script: GithubScript = { mergeInto: { branch: 'develop' }, missingBranches: ['old'] };
+    const factoryId = await enableFactory();
+    const queued = await createFactoryRunsRepository().enqueue({
+      factoryId,
+      issueNumbers: [7],
+      issueTitles: new Map([[7, 'Fix it']]),
+      flowName: 'issue-to-merge',
+      source: 'manual',
+    });
+    expect(queued.isOk()).toBe(true);
+    const [run] = (await createFactoryRunsRepository().list(factoryId))._unsafeUnwrap();
+    testDb.sqlite.run(`UPDATE factory_runs SET base_branch = 'old' WHERE id = ?`, [run!.id]);
+    const poll = fakePoll();
+    const launcher = fakeLauncher();
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('o/r', issue7, script),
+      createPoll: poll.createPoll,
+      launch: launcher.launch,
+      resolveRuntime,
+      waitThread: pendingThreads,
+    });
+    await poll.ticks[0]!();
+
+    expect(launcher.calls).toHaveLength(1);
+    expect(launcher.calls[0]!.body).toMatchObject({ baseBranch: 'develop' });
+    const after = (await createFactoryRunsRepository().get(run!.id))._unsafeUnwrap();
+    expect(after!.baseBranch).toBe('develop');
+  });
+
+  test('a run whose base went missing waits at create_pr, and a retry after the setting changed uses the new base', async () => {
+    const script: GithubScript = { missingBranches: [] };
+    // The base is deleted while the agent works: after admission, before create_pr.
+    const waitThread = async (threadId: string) => {
+      if (!threadId.startsWith('tri-')) script.missingBranches = ['main'];
+      return { status: 'completed' as const, output: 'done' };
+    };
+    const { factoryId, github } = await start(script, waitThread);
+
+    const parked = await eventually(factoryId, (r) => r.state === 'waiting_human');
+    expect(parked.failureReason).toBe('base branch `main` no longer exists on GitHub');
+    expect(parked.currentStep).toBe('pull-request');
+    expect(parked.baseBranch).toBe('main');
+    expect(github.merges).toBe(0);
+
+    // The member points the factory at another branch, then retries.
+    script.mergeInto = { branch: 'develop' };
+    const retried = await createFactoryRunControl().retry(factoryId, parked.id);
+    expect(retried._unsafeUnwrap().baseBranch).toBe('develop');
+    const merged = await eventually(factoryId, (r) => r.state === 'merged');
+    expect(merged.baseBranch).toBe('develop');
   });
 });

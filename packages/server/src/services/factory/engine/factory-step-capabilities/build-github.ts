@@ -181,6 +181,28 @@ export function runPullRequestOf(deps: FactoryFlowRunsDeps, attempt: RunAttempt)
       return done.mapErr((e) => e.message);
     },
     defaultBranch: () => deps.github.defaultBranch(reader),
+    missingBase: missingBaseOf(deps, attempt),
     startBranch,
+  };
+}
+
+/**
+ * The run's base as stored now, when GitHub says it is gone (issue #604): the
+ * row is read again, so a base replaced since the attempt started counts.
+ */
+function missingBaseOf(
+  deps: FactoryFlowRunsDeps,
+  attempt: RunAttempt,
+): RunPullRequest['missingBase'] {
+  const { job, scope } = attempt;
+  const branchExists = deps.github.branchExists;
+  if (!branchExists) return null;
+  return async () => {
+    const live = (await deps.runs.get(job.run.id)).unwrapOr(null);
+    const reader = runReaderOf({ ...scope, baseBranch: live?.baseBranch ?? scope.baseBranch });
+    const base = await deps.github.defaultBranch(reader);
+    if (base.isErr()) return null;
+    const exists = await branchExists(reader, base.value);
+    return exists.isOk() && !exists.value ? base.value : null;
   };
 }

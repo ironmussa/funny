@@ -101,6 +101,7 @@ const WAIT_REASON_SCHEMA = z.object({
     'lane-invalid',
     'blocker-on-other-branch',
     'base-incident',
+    'base-missing',
   ]),
   blockers: z.array(z.number().int()),
   detail: z.string().optional(),
@@ -815,3 +816,11 @@ export const triggerFieldsOf = (input: {
   triggerName: input.trigger?.name ?? null,
   inputs: input.inputs ? JSON.stringify(input.inputs) : null,
 });
+
+/**
+ * Whether a run's base is the factory's own "merge into" branch, so a stored
+ * base that went missing from GitHub may be replaced by the factory's current
+ * one: not a lane's branch, nor a branch its send chose.
+ */
+export const followsFactoryBase = (run: Pick<FactoryRunView, 'lane' | 'requestedRoute'>): boolean =>
+  !run.lane && !run.requestedRoute?.baseBranch && !run.requestedRoute?.lane;

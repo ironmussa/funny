@@ -8,6 +8,7 @@
  * opened from the run's branch, or the run's "no change" outcome.
  */
 
+import { factoryBaseMissingText } from '@funny/shared/contracts/factory';
 import type { ActionResult } from '@funny/workflows/compiler';
 import type { Result } from 'neverthrow';
 
@@ -26,6 +27,12 @@ export type PullRequestStepCapabilities = Pick<
 export interface PullRequestTarget {
   /** The run's base: its blocker's branch while stacked, else the branch the factory merges into. */
   base: () => PromiseLike<Result<string, { message: string }>> | undefined;
+  /**
+   * The run's base when GitHub says it no longer exists, read when `create_pr`
+   * runs; null when it exists, could not be read, or the run is stacked on its
+   * blocker's branch.
+   */
+  missingBase?: () => Promise<string | null>;
 }
 
 /** `create_pr`: find the agent's pull request, or end the run with no change. */
@@ -118,24 +125,63 @@ export function createPullRequestStep(
     return null;
   }
 
+  /**
+   * The run's base is gone from GitHub (issue #604): it waits for a person
+   * with that reason instead of retargeting its pull request at a branch that
+   * does not exist. A retry after the factory's base was changed moves it to
+   * the new one (`factory-run-control.ts`).
+   */
+  async function baseMissing(branch: string): Promise<ActionResult> {
+    const reason = factoryBaseMissingText(branch);
+    await record.write({ state: 'waiting_human', failureReason: reason });
+    log.warn('Issue factory parked a run whose base branch no longer exists', {
+      namespace: 'factory',
+      runId: scope.runId,
+      branch,
+    });
+    return { ok: false, error: reason, metadata: { outcome: 'base_missing' } };
+  }
+
+  /** The run's base when GitHub says it is gone, read now; null otherwise. */
+  async function missingBaseNow(): Promise<string | null> {
+    const read = target?.missingBase;
+    return read ? read() : null;
+  }
+
+  /** No pull request: the agent changed nothing, or it did not open one. */
+  async function withoutPullRequest(): Promise<ActionResult> {
+    // A run started from another branch than its base is ahead of the base
+    // before the agent commits: its own commits are the ones its start lacks.
+    const ahead = await pullRequest.branchAhead();
+    if (ahead.isOk() && !ahead.value) return noChange();
+    return {
+      ok: false,
+      error: `No open pull request from the branch ${scope.branch}: the agent did not open one.`,
+    };
+  }
+
+  /** The agent's pull request, pointed at the run's base. */
+  async function withPullRequest(pr: {
+    url: string;
+    number: number;
+    baseRef?: string;
+  }): Promise<ActionResult> {
+    const misdirected = await retargetIfMisdirected(pr.baseRef);
+    if (misdirected) return { ok: false, error: misdirected };
+    return { ok: true, output: pr.url, metadata: { number: pr.number } };
+  }
+
   async function createPr(): Promise<ActionResult> {
     const found = await pullRequest.find();
     if (found.isErr()) return { ok: false, error: found.error.message };
-    if (!found.value) {
-      // A run started from another branch than its base is ahead of the base
-      // before the agent commits: its own commits are the ones its start lacks.
-      const ahead = await pullRequest.branchAhead();
-      if (ahead.isOk() && !ahead.value) return noChange();
-      return {
-        ok: false,
-        error: `No open pull request from the branch ${scope.branch}: the agent did not open one.`,
-      };
+    const pr = found.value;
+    if (pr) {
+      pullRequest.found(pr.url);
+      await record.write({ state: 'pr_open', prUrl: pr.url });
     }
-    pullRequest.found(found.value.url);
-    await record.write({ state: 'pr_open', prUrl: found.value.url });
-    const misdirected = await retargetIfMisdirected(found.value.baseRef);
-    if (misdirected) return { ok: false, error: misdirected };
-    return { ok: true, output: found.value.url, metadata: { number: found.value.number } };
+    const missing = await missingBaseNow();
+    if (missing) return baseMissing(missing);
+    return pr ? withPullRequest(pr) : withoutPullRequest();
   }
 
   return { createPr };

@@ -33,6 +33,12 @@ export interface RunPullRequest {
   retarget: ((base: string) => Promise<Result<void, string>>) | null;
   /** The branch the factory merges into; null: the runner picks the base. */
   defaultBranch: (() => PromiseLike<Result<string, { message: string }>>) | null;
+  /**
+   * The run's base as stored NOW (not the copy its attempt started with), when
+   * GitHub says it does not exist; null when it exists or could not be read.
+   * Null member: this host cannot tell.
+   */
+  missingBase: (() => Promise<string | null>) | null;
   /** The branch the run starts from when a send chose another than its base; null: its base. */
   startBranch: string | null;
 }

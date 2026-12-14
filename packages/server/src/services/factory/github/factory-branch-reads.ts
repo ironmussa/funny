@@ -78,6 +78,22 @@ export function createFactoryBranchReads(
         .map((pull) => (pull.merged && pull.merge_commit_sha ? pull.merge_commit_sha : null));
     },
 
+    /**
+     * Whether `branch` exists on GitHub: false when GitHub answers 404. Only
+     * reads, unlike `ensureBranch`; any other failure is an error, never
+     * "missing".
+     */
+    branchExists(branch: string): ResultAsync<boolean, GithubCallError> {
+      return github
+        .json(repo, 'GET', refPath(repo, branch))
+        .map(() => true)
+        .orElse((error) =>
+          error.status === 404
+            ? okAsync<boolean, GithubCallError>(false)
+            : errAsync<boolean, GithubCallError>(error),
+        );
+    },
+
     /** The commit `branch` is at, or null when GitHub has no such branch. */
     branchHead(branch: string): ResultAsync<string | null, GithubCallError> {
       return github

@@ -378,6 +378,53 @@ describe('factory lanes in the settings', () => {
   });
 });
 
+// Issue #604: a base branch that does not exist on GitHub is refused when it is saved.
+describe('base branch must exist on GitHub', () => {
+  const checked = (existing: Record<string, boolean | null>) => {
+    const reads: string[] = [];
+    const svc = createFactorySettingsService({
+      newId: () => `f${++ids}`,
+      branchExists: async (_userId, _projectId, branch) => {
+        reads.push(branch);
+        return branch in existing ? (existing[branch] ?? null) : true;
+      },
+    });
+    return { svc, reads };
+  };
+
+  test('a missing branch is refused, naming it, and nothing is stored', async () => {
+    const { svc } = checked({ gone: false });
+    const refused = (
+      await svc.save('alice', 'p1', { enabled: true, baseBranch: 'gone' })
+    )._unsafeUnwrapErr();
+    expect(refused.kind).toBe('invalid');
+    expect(refused.message).toContain('"gone" does not exist on GitHub');
+    expect((await svc.get('alice', 'p1'))._unsafeUnwrap()).toBeNull();
+  });
+
+  test('a branch GitHub could not be read for is refused, saying so', async () => {
+    const { svc } = checked({ dev: null });
+    const refused = (
+      await svc.save('alice', 'p1', { enabled: true, baseBranch: 'dev' })
+    )._unsafeUnwrapErr();
+    expect(refused.message).toContain('Could not check on GitHub');
+  });
+
+  test('an existing branch is saved; the repository default and an unchanged base read nothing', async () => {
+    const { svc, reads } = checked({});
+    expect(
+      (await svc.save('alice', 'p1', { enabled: true, baseBranch: 'dev' }))._unsafeUnwrap(),
+    ).toMatchObject({ baseBranch: 'dev' });
+    (
+      await svc.save('alice', 'p1', { enabled: true, baseBranch: 'dev', maxConcurrent: 2 })
+    )._unsafeUnwrap();
+    expect(
+      (await svc.save('alice', 'p1', { enabled: true, baseBranch: '' }))._unsafeUnwrap(),
+    ).toMatchObject({ baseBranch: '' });
+    expect(reads).toEqual(['dev']);
+  });
+});
+
 // openspec factory-flow-bootstrap, 2.2: A factory is enabled only with a flow that can merge.
 describe('enable gate (D1)', () => {
   const validFlow = (

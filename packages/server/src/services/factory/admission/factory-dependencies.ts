@@ -54,6 +54,7 @@ type BlockerStatus = Exclude<
   | 'lane-ambiguous'
   | 'lane-invalid'
   | 'base-incident'
+  | 'base-missing'
 >;
 
 /** The reasons shown first when several blockers hold the issue: the most actionable. */

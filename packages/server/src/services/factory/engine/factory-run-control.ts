@@ -72,6 +72,7 @@ import {
 import { getWatchedFactory } from '../settings/index.js';
 import { NO_CHANGE_REASON, NOT_PUSHED_REASON } from './factory-action-provider.js';
 import { forgetOwnerFollowUp, ownerFollowUpAt } from './factory-follow-ups.js';
+import { moveOffMissingBase } from './factory-missing-base.js';
 import { replacedPullRequest, type ReplacedPullRequest } from './factory-replaced-pr.js';
 import { retryResumesAtCi, type ReadPullHead } from './factory-retry-resume.js';
 import {
@@ -444,6 +445,8 @@ function reopenRun(
   return ResultAsync.fromSafePromise(retryPlan(run, readPullHead)).andThen(
     ({ kept, keepJournal }) =>
       freedForRetry(engine, run, kept, options)
+        // A base gone from GitHub: the factory's current one, before the run goes back in flight.
+        .andThen(() => ResultAsync.fromSafePromise(moveOffMissingBase(engine, runs, run)))
         .andThen(() => runs.reopen(run, kept, { keepJournal }).mapErr(reopenRefused))
         .andThen((outcome) => {
           // Queued: every slot is taken, and the run is first in line for the next one.

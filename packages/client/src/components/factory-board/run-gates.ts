@@ -277,12 +277,19 @@ const BLOCKING_WAITS: ReadonlySet<FactoryWaitReason['kind']> = new Set([
   'lane-ambiguous',
   'lane-invalid',
   'base-incident',
+  'base-missing',
 ]);
 
+/** The first blocker and how many more: `#12 +2`; empty without blockers. */
+function blockersLabel(blockers: readonly number[]): string {
+  const [first, ...rest] = blockers;
+  if (first === undefined) return '';
+  return rest.length > 0 ? `#${first} +${rest.length}` : `#${first}`;
+}
+
 function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
-  const [first] = reason.blockers;
-  const more = reason.blockers.length - 1;
-  const issues = first === undefined ? '' : more > 0 ? `#${first} +${more}` : `#${first}`;
+  const issues = blockersLabel(reason.blockers);
+  const branch = reason.detail ?? '';
   switch (reason.kind) {
     case 'blocker-not-sent':
     case 'blocker-failed':
@@ -309,9 +316,13 @@ function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
     case 'blocker-on-other-branch':
       return t('factoryBoard.wait.otherBranch', 'After {{issues}} reaches this branch', { issues });
     case 'base-incident':
-      return t('factoryBoard.wait.baseIncident', '{{branch}} is red', {
-        branch: reason.detail ?? '',
-      });
+      return t('factoryBoard.wait.baseIncident', '{{branch}} is red', { branch });
+    case 'base-missing':
+      return t(
+        'factoryBoard.wait.baseMissing',
+        'base branch `{{branch}}` no longer exists on GitHub',
+        { branch },
+      );
   }
 }
 

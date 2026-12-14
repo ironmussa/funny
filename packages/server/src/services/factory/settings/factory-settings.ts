@@ -98,6 +98,12 @@ export interface FactorySettingsDeps {
   newId?: () => string;
   /** When provided, turning a factory on validates its configured flow first (D1). */
   validateFlow?: ValidateFactoryFlow;
+  /**
+   * Whether `branch` exists in the project's repository on GitHub, read as
+   * `userId`; null when it could not be read. When provided, a save that sets
+   * a new base branch is refused unless GitHub confirms it (issue #604).
+   */
+  branchExists?: (userId: string, projectId: string, branch: string) => Promise<boolean | null>;
 }
 
 /** The settings a member configures (the contract's), without the toggle and the bookkeeping. */
@@ -619,6 +625,37 @@ export function createFactorySettingsService(deps: FactorySettingsDeps = {}) {
   };
 
   /**
+   * A save that sets a new base branch (issue #604): refused when GitHub has
+   * no such branch, and when GitHub could not say, so a missing branch is never
+   * stored as if it existed. An empty base (the repository's default) and an
+   * unchanged one are not read.
+   */
+  const baseGate = (
+    userId: string,
+    projectId: string,
+    input: SaveFactorySettingsInput,
+    existing: Row | null,
+  ): ResultAsync<void, FactorySettingsError> => {
+    const branch = input.baseBranch?.trim();
+    const branchExists = deps.branchExists;
+    if (!branch || !branchExists || branch === (existing?.baseBranch ?? '')) {
+      return okAsync(undefined);
+    }
+    return ResultAsync.fromSafePromise(
+      branchExists(userId, projectId, branch).catch(() => null),
+    ).andThen((exists) => {
+      if (exists === true) return okAsync(undefined);
+      return errAsync<void, FactorySettingsError>({
+        kind: 'invalid',
+        message:
+          exists === false
+            ? `The base branch "${branch}" does not exist on GitHub. Push it first, or leave the base empty to use the repository's default branch.`
+            : `Could not check on GitHub that the base branch "${branch}" exists. Try again in a moment.`,
+      });
+    });
+  };
+
+  /**
    * Insert the row, or on conflict change only the fields this save carries
    * (plus the toggle and the bookkeeping). An omitted field is never written
    * from an earlier read, so two saves in flight (the label and the mode)
@@ -677,6 +714,9 @@ export function createFactorySettingsService(deps: FactorySettingsDeps = {}) {
       // so it needs the same capability as starting a thread by hand.
       return requireProjectAccess(userId, projectId, 'steer', accessErrors)
         .andThen(() => findRow(userId, projectId))
+        .andThen((existingRow) =>
+          baseGate(userId, projectId, input, existingRow).map(() => existingRow),
+        )
         .andThen((existingRow) =>
           enableGate(userId, projectId, input, existingRow).map(() => existingRow),
         )

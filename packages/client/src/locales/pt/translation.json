@@ -2213,7 +2213,8 @@
       "laneAmbiguous": "Tem as labels de várias features ({{lanes}}): deixe uma",
       "laneInvalid": "A label de feature não pode ser usada: {{why}}",
       "otherBranch": "Aguardando {{blockers}}, mesclada em outra branch, chegar a esta",
-      "baseIncident": "Aguardando {{branch}}: suas verificações falharam após um merge da fábrica"
+      "baseIncident": "Aguardando {{branch}}: suas verificações falharam após um merge da fábrica",
+      "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "No seu factory de issues",
@@ -2617,7 +2618,8 @@
       "laneAmbiguous": "Várias labels de feature",
       "laneInvalid": "Label de feature não utilizável",
       "otherBranch": "Quando {{issues}} chegar a esta branch",
-      "baseIncident": "{{branch}} está vermelha"
+      "baseIncident": "{{branch}} está vermelha",
+      "baseMissing": "a branch base `{{branch}}` não existe mais no GitHub"
     },
     "problem": {
       "noReview": "Sem review",

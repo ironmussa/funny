@@ -197,6 +197,11 @@ export interface FactoryGithubPort {
     reader: FactoryRepoReader,
     branch: string,
   ): ResultAsync<'created' | 'exists', GithubCallError>;
+  /**
+   * Whether `branch` exists on GitHub (false: GitHub answered 404). Only
+   * reads. Absent: unknown, and nothing is held or refused for it.
+   */
+  branchExists?(reader: FactoryRepoReader, branch: string): ResultAsync<boolean, GithubCallError>;
   /** Whether `branch` contains commit `sha`. Absent: unknown, read as "not yet". */
   branchContains?(
     reader: FactoryRepoReader,
@@ -367,6 +372,7 @@ export function createFactoryGithub(
     createIssue: (reader, issue) => reads(reader).createIssue(issue),
     closeIssue: (reader, issueNumber, reason) => reads(reader).closeIssue(issueNumber, reason),
     ensureBranch: (reader, branch) => reads(reader).ensureBranch(branch),
+    branchExists: (reader, branch) => reads(reader).branchExists(branch),
     branchContains: (reader, branch, sha) => reads(reader).branchContains(branch, sha),
     mergeCommit: (reader, number) => reads(reader).mergeCommit(number),
     laneBranches: (reader) => reads(reader),

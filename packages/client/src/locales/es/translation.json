@@ -2247,7 +2247,8 @@
       "laneAmbiguous": "Tiene las labels de varias features ({{lanes}}): deja una",
       "laneInvalid": "Su label de feature no se puede usar: {{why}}",
       "otherBranch": "Esperando a que {{blockers}}, mezclada en otra rama, llegue a esta",
-      "baseIncident": "Esperando a {{branch}}: sus comprobaciones fallaron tras una mezcla de la fábrica"
+      "baseIncident": "Esperando a {{branch}}: sus comprobaciones fallaron tras una mezcla de la fábrica",
+      "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub"
     },
     "queuePosition": "{{label}} · #{{position}}",
     "issueInFactory": "En tu factory de issues",
@@ -2651,7 +2652,8 @@
       "laneAmbiguous": "Varias labels de feature",
       "laneInvalid": "Label de feature no utilizable",
       "otherBranch": "Cuando {{issues}} llegue a esta rama",
-      "baseIncident": "{{branch}} está en rojo"
+      "baseIncident": "{{branch}} está en rojo",
+      "baseMissing": "la rama base `{{branch}}` ya no existe en GitHub"
     },
     "problem": {
       "noReview": "Sin review",

@@ -46,6 +46,8 @@ import type { FactoryStepDeps } from '../../runner-jobs/index.js';
 import type {
   FactoryRunScope,
   FactoryRunStage,
+  GateDecision,
+  GateEvent,
   RegressionProofRecord,
   UpdateRunInput,
 } from '../../runs/index.js';
@@ -122,6 +124,10 @@ function recordOfHost(deps: StepTestHost): RunRecord {
         : deps.record({ state: stage === 'review' ? 'reviewing' : 'merging' }),
     noteStepOptions: orElse(deps.recordStepOptions, undefined),
     noteRoleThread: orElse(deps.recordRoleThread, undefined),
+    gates: {
+      decided: orElse(deps.gateDecided, undefined),
+      resolved: orElse(deps.gateResolved, undefined),
+    },
     approval: {
       approved: orElse(deps.mergeApproved, false),
       current: orElse(deps.mergeApproval, null),
@@ -463,6 +469,10 @@ export interface StepTestHost {
   projectDefaults?: ProjectAgentDefaults;
   /** Record the options a step ran with, once it has its thread. */
   recordStepOptions?: (entry: StepOptionsEntry) => Promise<void>;
+  /** A gate's decision on the run (openspec factory-gate-outcomes); absent: dropped. */
+  gateDecided?: (decision: Omit<GateDecision, 'runId' | 'factoryId'>) => Promise<void>;
+  /** What got the run past a held gate; absent: dropped. */
+  gateResolved?: (event: GateEvent) => Promise<void>;
   /**
    * Record a role thread (triage, review) as soon as it starts or is adopted,
    * before it answers; a thread already recorded is not added twice.

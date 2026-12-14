@@ -56,7 +56,7 @@ import { createMergeStep } from './factory-action-provider/merge.js';
 import { createPullRequestStep } from './factory-action-provider/pr.js';
 import { createProofGate } from './factory-action-provider/proof.js';
 import { createRunRoles } from './factory-action-provider/roles.js';
-import { countCiResult, refused } from './factory-action-provider/shared.js';
+import { ciGateOutcome, countCiResult, refused } from './factory-action-provider/shared.js';
 import { createStepThreads, runCommandStep } from './factory-action-provider/threads.js';
 import { createEarlyIntegration, createWorkspaceLock } from './factory-early-integration.js';
 import { createFactoryIntegrate } from './factory-integrate.js';
@@ -118,6 +118,11 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     signal,
     markMerged: () => record.write({ state: 'merged', currentStep: null }),
   });
+  /** One CI round as a gate decision on the commit it judged. */
+  const noteCiGate = async (result: ActionResult, sha: string | null) => {
+    const decision = ciGateOutcome(result);
+    if (decision) await record.gates.decided({ gate: 'ci', headSha: sha, ...decision });
+  };
   const lane = createMergeLane({
     prs: pullRequest.port,
     pullRequest: () => pullRequest.ref(),
@@ -130,6 +135,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
         event: 'ci_round',
         verdict: String(verdict),
       });
+      await noteCiGate(result, (await classifyHead())?.sha ?? null);
       return result;
     },
   });
@@ -231,6 +237,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     signal,
     metrics: () => state.metrics,
     count: (next, attributes) => count(next, attributes),
+    decided: (decision) => record.gates.decided({ gate: 'integrate', ...decision }),
     carry: (from, to) => carryChecks(from, to),
     toImplementer: () => holds.mergeRoundToImplementer(),
   });
@@ -270,6 +277,7 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
         event: 'ci_round',
         verdict: String(verdict),
       });
+      await noteCiGate(result, head?.sha ?? null);
       if (!result.ok) return result;
       // A stacked run waits here for its blocker (D10), holding no merge slot.
       const stuck = await stacking.waitForBlocker();

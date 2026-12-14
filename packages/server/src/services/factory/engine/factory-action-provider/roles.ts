@@ -25,7 +25,12 @@ import {
 } from '../../roles/index.js';
 import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
-import { reviewCounted, type ClassifiedHead, type IssueRunScope } from './shared.js';
+import {
+  reviewCounted,
+  triageGateOutcome,
+  type ClassifiedHead,
+  type IssueRunScope,
+} from './shared.js';
 import type { WorktreeBase } from './threads.js';
 
 /** The capabilities triage and review take (openspec factory-step-capabilities, D3). */
@@ -102,6 +107,16 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     exclusive: (work) => paths.exclusive(work),
     record: (input) => record.write(input),
     count: (event) => count(state.metrics, { event }),
+    noteDecision: async (triage) => {
+      const outcome = triageGateOutcome(triage.decision);
+      if (!outcome) return;
+      await record.gates.decided({
+        gate: 'triage',
+        outcome,
+        reason: outcome === 'pass' ? null : triage.decision,
+        threadId: triage.threadId ?? null,
+      });
+    },
   });
 
   const reviewer = createFactoryReviewer({
@@ -132,6 +147,14 @@ export function createRunRoles(core: ActionCore, caps: RoleCapabilities, links: 
     record: (input) => record.write(input),
     enterReview: () => record.enterStage('review'),
     count: (event) => count(reviewCounted(state.metrics, event), { event }),
+    noteVerdict: (verdict, passed) =>
+      record.gates.decided({
+        gate: 'review',
+        headSha: verdict.sha,
+        outcome: passed ? 'pass' : 'fail',
+        reason: passed ? null : `${verdict.findings?.length ?? 0} findings`,
+        threadId: verdict.threadId ?? null,
+      }),
     integrationOf: (sha) => links.integrationOf(sha),
     diffBase: () => links.diffBase(),
   });

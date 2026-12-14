@@ -17,6 +17,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns } from '../../../db/schema.js';
+import { noteGateResolution } from './factory-gate-outcomes.js';
 import {
   storage,
   parseMergeApproval,
@@ -88,7 +89,20 @@ export function mergeApprovalOperations() {
           )
           .returning({ id: factoryRuns.id }),
         storage,
-      ).map((rows) => rows.length > 0);
+      )
+        .map((rows) => rows.length > 0)
+        .andThen((written) =>
+          // Openspec factory-gate-outcomes: a member got the held commit past risk and merge.
+          written
+            ? ResultAsync.fromSafePromise(
+                noteGateResolution(runId, {
+                  kind: 'person',
+                  gates: ['risk', 'merge'],
+                  sha: approval.sha,
+                }),
+              ).map(() => written)
+            : okAsync(written),
+        );
     },
 
     /**

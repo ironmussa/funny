@@ -4399,6 +4399,19 @@ describe('the spec stage, end to end', () => {
     // 5. Admitted again: no new triage, and the implementer's prompt holds the spec.
     await poll.ticks[0]!();
     const merged = await eventually(factoryId, (r) => r.state === 'merged');
+    // Openspec factory-gate-outcomes: triage held the run for a spec, a member got it past.
+    const { readGateOutcomes } =
+      await import('../../../services/factory/runs/factory-gate-outcomes.js');
+    const gates = (await readGateOutcomes(factoryId, '1970-01-01'))._unsafeUnwrap();
+    expect(gates.find((g) => g.gate === 'triage')).toMatchObject({
+      outcome: 'hold',
+      reason: 'needs_spec',
+      state: 'resolved',
+      resolvedBy: 'person',
+    });
+    expect(gates).toContainEqual(
+      expect.objectContaining({ gate: 'spec', outcome: 'pass', reason: 'approved' }),
+    );
     const triages = launched.filter(
       (input) => roleOfThreadTitle(String(input.body.title)) === 'triage',
     );

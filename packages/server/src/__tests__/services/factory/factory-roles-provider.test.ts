@@ -240,6 +240,7 @@ function reviewing(script: ReviewScript) {
   const bodies: Record<string, unknown>[] = [];
   const followUps: Array<{ threadId: string; content: string }> = [];
   const recorded: UpdateRunInput[] = [];
+  const gates: unknown[] = [];
   const stages: string[] = [];
   const abandoned: string[] = [];
   const published: Array<{
@@ -308,6 +309,9 @@ function reviewing(script: ReviewScript) {
       releaseRoleWorkspace: async (threadId) => {
         events.push(`free:${threadId}`);
       },
+      gateDecided: async (decision) => {
+        gates.push(decision);
+      },
       enterStage: async (stage) => {
         stages.push(stage);
       },
@@ -321,7 +325,18 @@ function reviewing(script: ReviewScript) {
     const writes = recorded.flatMap((input) => (input.reviews ? [input.reviews] : []));
     return writes.at(-1) ?? [];
   };
-  return { provider, bodies, followUps, recorded, stages, abandoned, stored, published, events };
+  return {
+    provider,
+    bodies,
+    followUps,
+    recorded,
+    stages,
+    abandoned,
+    stored,
+    published,
+    events,
+    gates,
+  };
 }
 
 describe('the review step', () => {
@@ -1821,11 +1836,21 @@ describe('merge brings the branch up to date with its base first', () => {
   });
 
   test('a conflict goes back with what merged first, the files on both sides and the lockfile rule', async () => {
+    const gates: unknown[] = [];
     const { merge, merges } = lane({
       behind: { [SHA_A]: 1 },
       updates: { [SHA_A]: { kind: 'conflict', reason: 'merge conflict between base and head' } },
+      deps: {
+        gateDecided: async (decision) => {
+          gates.push(decision);
+        },
+      },
     });
     const result = await merge();
+    // Openspec factory-gate-outcomes: the send-back is the merge gate's decision.
+    expect(gates).toContainEqual(
+      expect.objectContaining({ gate: 'merge', outcome: 'sent_back', reason: 'conflict' }),
+    );
     expect(result).toMatchObject({ ok: true, metadata: { outcome: 'sent_back', why: 'conflict' } });
     const feedback = String(result.metadata?.feedback);
     expect(feedback).toContain('conflicts with `main`');
@@ -2006,8 +2031,22 @@ describe('what a run counts about its review and its merge', () => {
     expect(lastMetrics(recorded)).toMatchObject({ reviews: 1, reviewFails: 1 });
   });
 
+  // Openspec factory-gate-outcomes: the verdict is the review gate's decision on its commit.
+  test('a review verdict is recorded as the review gate deciding on its commit', async () => {
+    const failed = reviewing({ says: [[failOf(SHA_A)]] });
+    await failed.provider.review!({});
+    expect(failed.gates).toContainEqual(
+      expect.objectContaining({ gate: 'review', headSha: SHA_A, outcome: 'fail' }),
+    );
+    const passed = reviewing({ says: [[passOf(SHA_A)]] });
+    await passed.provider.review!({});
+    expect(passed.gates).toContainEqual(
+      expect.objectContaining({ gate: 'review', headSha: SHA_A, outcome: 'pass', reason: null }),
+    );
+  });
+
   test('a high-risk run held at the merge counts a hold, after its review', async () => {
-    const { provider, recorded } = reviewing({
+    const { provider, recorded, gates } = reviewing({
       says: [[passOf(SHA_A)]],
       files: [changed('.github/workflows/ci.yml', ['+x'])],
     });
@@ -2017,6 +2056,16 @@ describe('what a run counts about its review and its merge', () => {
     expect(recorded).toContainEqual({
       state: 'waiting_human',
       failureReason: MERGE_HOLD_REASONS.highRisk,
+    });
+    // Openspec factory-gate-outcomes: the risk class and the hold are gate decisions on the commit.
+    expect(gates).toContainEqual(
+      expect.objectContaining({ gate: 'risk', headSha: SHA_A, outcome: 'hold' }),
+    );
+    expect(gates).toContainEqual({
+      gate: 'merge',
+      headSha: SHA_A,
+      outcome: 'hold',
+      reason: MERGE_HOLD_REASONS.highRisk,
     });
   });
 });

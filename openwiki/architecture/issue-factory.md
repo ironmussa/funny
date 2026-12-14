@@ -1160,6 +1160,32 @@ the factory view's analytics layout (`FactoryOutcomeBreakdown.tsx`):
   runs without recorded role agents appear under `"Not recorded"` (`provider = null`, `model = null`)
   and are never mixed into per-agent rows.
 
+## Gate outcomes (harness audit)
+
+Openspec `factory-gate-outcomes`. The outcome breakdown above compares agent configurations; this
+records the factory's **gates**, to tell which earn their time and cost. One row in
+`factory_gate_outcomes` (migration 180, deleted with its run) per decision a gate makes on a run:
+`triage`, `spec`, `admission` (a wait on other runs' files), each `ci` round, each `review` verdict,
+each `regression_proof` (`waived` when reused or carried), the `risk` class of the commit to merge,
+each `merge` hold or send-back, each `integrate` round that merged the base, and each `pr_comments`
+triage. A row names the commit judged, the outcome (`pass | fail | hold | sent_back | waived`), a short
+reason, the deciding agent thread and its cost, and its `mode` (always `enforce`; `shadow`, a gate that
+records but does not hold, is reserved).
+
+- **One writer:** `runs/factory-gate-outcomes.ts`. Steps reach it through `record.gates` (`decided`,
+  `resolved`) on the `record` capability; the queue (`factory-runs-queue.ts`), the approvals, the
+  spec control and the PR comment watch call `noteGateOutcome` / `noteGateResolution` directly. A
+  failed write is logged and never changes the run; no gate reads the table.
+- **Resolution:** a holding row (`fail`, `hold`, `sent_back`) is `open` until the run gets past the
+  gate, then `resolved` once, by compare-and-set, with who did it and the commit it carried on with
+  (`resolveGate`, pure): the same gate passing on a new commit is `agent`, on the same commit
+  `automatic`; a member's approval, retry or take-over is `person`; an admission and the merge are
+  `automatic`. A run that ends without getting past leaves the row `open`.
+- **Audit:** `bun run factory:gate-audit --project <id> [--days N]` (read-only, SQLite) prints
+  per gate the decisions, holds, who resolved them (`person, unchanged`: the gate only added
+  waiting), the median time held and the agents' cost (`summarizeGateOutcomes`, `outcomes/`).
+  Abbacchio gets the counter `factory.gate_outcome` (gate, outcome); per-event streams stay there.
+
 ## Security boundaries
 
 - Every thread, follow-up and stop is the enabler's, on their own runner or sandbox

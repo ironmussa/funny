@@ -15,6 +15,7 @@
 
 import type { BranchRules } from '@funny/core/github-app';
 import type { FactoryReadiness, FactoryRunMetrics } from '@funny/shared/contracts/factory';
+import { median } from '@funny/shared/lib/median';
 import { parse as parseYaml } from 'yaml';
 import { z } from 'zod';
 
@@ -176,10 +177,8 @@ export async function readWorkflowFiles(
 
 /** The median of `values`; null when there are none. */
 export function medianOf(values: number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid]! : Math.round((sorted[mid - 1]! + sorted[mid]!) / 2);
+  const middle = median(values);
+  return middle === null ? null : Math.round(middle);
 }
 
 /** The merge driver of the newest run that integrated (`runs` newest first); null before one. */

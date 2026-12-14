@@ -140,7 +140,7 @@ Persistent embedded sessions SHALL use a persistent profile of the desktop app p
 
 ### Requirement: Popups and downloads stay in the embedded browser
 
-A page in an embedded tab that opens a new window SHALL get a new tab of the same session's profile, never a native window. Downloads SHALL be saved to the same downloads location the runner uses for headless sessions and SHALL be reported to the agent and the panel the same way.
+A page in an embedded tab that opens a new window SHALL get a new tab of the same session's profile, never a native window. Downloads SHALL follow the download behavior the runner sets over CDP (`Browser.setDownloadBehavior`): a denied download SHALL be canceled, and an allowed one SHALL be saved to the folder the runner names. Downloads are not reported to the agent or the panel, on either host (embedded or headless).
 
 #### Scenario: Popup
 

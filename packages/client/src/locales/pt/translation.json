@@ -2823,6 +2823,7 @@
     "streamSource": "O que a visualização ao vivo mostra",
     "sourceScreen": "Tela inteira",
     "sourceWindow": "Uma janela",
+    "sourceAgentWindow": "Janela de {{app}}",
     "pickWindow": "Escolher outra janela",
     "streamPickWindow": "Escolha a janela a mostrar: no diálogo da sua área de trabalho, ou clicando nela.",
     "streamAlt": "Visualização ao vivo da sua tela",

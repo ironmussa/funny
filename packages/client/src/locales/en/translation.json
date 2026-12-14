@@ -2864,6 +2864,7 @@
     "streamSource": "What the live view shows",
     "sourceScreen": "Whole screen",
     "sourceWindow": "One window",
+    "sourceAgentWindow": "{{app}} window",
     "pickWindow": "Choose another window",
     "streamPickWindow": "Pick the window to show: in the dialog on your desktop, or by clicking it.",
     "streamAlt": "Live view of your screen",

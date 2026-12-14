@@ -2857,6 +2857,7 @@
     "streamSource": "Qué muestra la vista en vivo",
     "sourceScreen": "Pantalla completa",
     "sourceWindow": "Una ventana",
+    "sourceAgentWindow": "Ventana de {{app}}",
     "pickWindow": "Elegir otra ventana",
     "streamPickWindow": "Elige la ventana a mostrar: en el diálogo de tu escritorio, o haciendo clic en ella.",
     "streamAlt": "Vista en vivo de tu pantalla",

@@ -5,7 +5,7 @@
  */
 import { beforeEach, describe, expect, test } from 'bun:test';
 
-import { err, okAsync } from 'neverthrow';
+import { err, errAsync, okAsync } from 'neverthrow';
 
 import { createFactoryRunControl } from '../../../services/factory/engine/factory-run-control.js';
 import {
@@ -13,6 +13,7 @@ import {
   type FactoryEngine,
 } from '../../../services/factory/engine/factory-watcher.js';
 import type { FactoryGithubPort } from '../../../services/factory/github/index.js';
+import { HIGH_RISK_HOLD } from '../../../services/factory/runs/factory-runs-model.js';
 import {
   createFactoryRunsRepository,
   type FactoryRunView,
@@ -51,18 +52,27 @@ async function seedRun(factoryId: string, state: FactoryRunView['state']): Promi
 }
 
 /** An engine whose GitHub port records relabels, and which records its other calls. */
-function fakeEngine() {
+function fakeEngine(pullHeadSha: string | null = null) {
   const relabels: Array<{ issue: number; remove?: string; add?: string }> = [];
   const stopped: string[] = [];
   const poked: string[] = [];
-  const github: Pick<FactoryGithubPort, 'relabelIssue'> = {
+  const github: Pick<FactoryGithubPort, 'relabelIssue'> & {
+    pullRequests: Pick<FactoryGithubPort['pullRequests'], 'pullHead'>;
+  } = {
     relabelIssue: (_reader, issue, labels) => {
       relabels.push({ issue, ...labels });
       return okAsync(undefined);
     },
+    // The approval reads the pull request's head to know whether only the merge is left.
+    pullRequests: {
+      pullHead: () =>
+        pullHeadSha
+          ? okAsync({ sha: pullHeadSha, baseRef: 'main', autoMerge: false })
+          : errAsync({ kind: 'github-error' as const, message: 'no head' }),
+    },
   };
   const engine: FactoryEngine = {
-    // SAFETY: run control's hold and release call only `relabelIssue` on the port.
+    // SAFETY: run control calls only `relabelIssue` and `pullRequests.pullHead` on the port here.
     github: () => github as FactoryGithubPort,
     runnerPorts: () => null,
     browserEvents: () => undefined,
@@ -157,6 +167,76 @@ describe('run control with an explicit engine', () => {
     expect((await control.markDone(factoryId, run.id))._unsafeUnwrap().state).toBe('done');
     // A run that ended with no change still carried its label: Archive takes it off.
     expect(relabels).toEqual([{ issue: 7, remove: 'ready-for-agent' }]);
+  });
+
+  // Approving the held commit left only the merge, yet it started the flow over and could
+  // wait for a free slot: CI, review and proof ran again on the commit they had passed.
+  describe('approving a held high-risk merge', () => {
+    const HELD = 'c2b585c51b2e4d6f8a90';
+
+    async function heldRun(factoryId: string, issueNumber: number) {
+      const repo = createFactoryRunsRepository();
+      const run = (
+        await repo.start({ factoryId, issueNumber, threadIds: ['t-impl'], state: 'waiting_human' })
+      )._unsafeUnwrap();
+      await repo.update(run.id, {
+        prUrl: 'https://github.com/o/r/pull/9',
+        failureReason: HIGH_RISK_HOLD,
+        risk: { headSha: HELD, level: 'high', reasons: ['sensitive'], changedLines: 3, paths: [] },
+      });
+      const { workflowNodeExecutions } = await import('../../../db/schema.js');
+      testDb.db
+        .insert(workflowNodeExecutions)
+        .values({
+          runId: run.id,
+          nodeId: 'ci',
+          visit: '1',
+          attempt: 1,
+          status: 'succeeded',
+          startedAt: 1,
+        })
+        .run();
+      return run;
+    }
+
+    const journalOf = async (runId: string) => {
+      const { workflowNodeExecutions } = await import('../../../db/schema.js');
+      const { eq } = await import('drizzle-orm');
+      return testDb.db
+        .select()
+        .from(workflowNodeExecutions)
+        .where(eq(workflowNodeExecutions.runId, runId))
+        .all();
+    };
+
+    test('on the commit still at the head: back in flight at its merge, without waiting for a slot', async () => {
+      const factoryId = await enableFactory();
+      const settings = createFactorySettingsService();
+      (await settings.save('alice', 'p1', { enabled: true, maxConcurrent: 1 }))._unsafeUnwrap();
+      // Every slot is taken by another run.
+      await seedRun(factoryId, 'working');
+      const run = await heldRun(factoryId, 8);
+      const { engine } = fakeEngine(HELD);
+      const control = createFactoryRunControl(createFactoryRunsRepository(), engine);
+
+      const approved = await control.approveMerge('alice', factoryId, run.id, HELD);
+      expect(approved._unsafeUnwrap().run).toMatchObject({
+        state: 'queued',
+        threadIds: ['t-impl'],
+      });
+      // The steps it passed are not run again: its journal is kept.
+      expect(await journalOf(run.id)).toHaveLength(1);
+    });
+
+    test('a head that moved since: a plain retry, its checks run again', async () => {
+      const factoryId = await enableFactory();
+      const run = await heldRun(factoryId, 8);
+      const { engine } = fakeEngine('d'.repeat(20));
+      const control = createFactoryRunControl(createFactoryRunsRepository(), engine);
+
+      (await control.approveMerge('alice', factoryId, run.id, HELD))._unsafeUnwrap();
+      expect(await journalOf(run.id)).toHaveLength(0);
+    });
   });
 
   test("with no watcher running, the process's engine answers as not running", async () => {

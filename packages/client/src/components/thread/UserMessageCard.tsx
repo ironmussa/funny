@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 
 import { LinearIssueBadge } from '@/components/LinearIssueBadge';
 import { PRBadge } from '@/components/PRBadge';
+import { MessageThreadLink } from '@/components/thread/MessageThreadLink';
 import { Button } from '@/components/ui/button';
 import { CommandLineChip, FileChip, SkillChip } from '@/components/ui/chip';
 import {
@@ -35,6 +36,7 @@ import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
 import { useTimeAgo } from '@/hooks/use-time-ago';
 import { claudeMessagePresentation } from '@/lib/claude-message-presentation';
 import { imageAttachmentKey, toLightboxImages } from '@/lib/image-attachment-url';
+import { getMarkdownThreadLinkId } from '@/lib/markdown-thread-links';
 import type { ReferencedItem } from '@/lib/parse-referenced-files';
 import { parseReferencedFiles } from '@/lib/parse-referenced-files';
 import { EFFORT_LEVELS } from '@/lib/providers';
@@ -121,6 +123,57 @@ function UserMessageCommandLineChip({ command }: { command: string }) {
   );
 }
 
+/** A URL in a user message: a Linear issue or pull request badge, a thread chip, or a link. */
+function renderInlineUrl(url: string, index: number, projectId: string | undefined): ReactNode {
+  const linearIssue = parseLinearIssueReference(url);
+  if (linearIssue) {
+    return (
+      <LinearIssueBadge
+        key={`linear-${index}`}
+        issueKey={linearIssue.issueKey}
+        issueUrl={linearIssue.url}
+        size="xs"
+        variant="inverse"
+        data-testid="user-message-linear-issue"
+      />
+    );
+  }
+  const githubPullRequest = parseGitHubPullRequestReference(url);
+  if (githubPullRequest) {
+    return (
+      <PRBadge
+        key={`github-pr-${index}`}
+        prNumber={githubPullRequest.prNumber}
+        prUrl={githubPullRequest.url}
+        projectId={projectId}
+        data-testid="user-message-github-pr"
+      />
+    );
+  }
+  const plainLink = (
+    <a
+      key={`url-${index}`}
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-background/70 decoration-background/45 hover:text-background hover:decoration-background/75 underline underline-offset-2"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {url}
+    </a>
+  );
+  const threadId = getMarkdownThreadLinkId(url);
+  if (!threadId) return plainLink;
+  return (
+    <MessageThreadLink
+      key={`thread-${index}`}
+      threadId={threadId}
+      fallback={plainLink}
+      variant="inverse"
+    />
+  );
+}
+
 /**
  * Splits text on @path mentions, /slash-command prefixes, and leading
  * !command lines, replacing them with inline chips.
@@ -197,43 +250,7 @@ function renderInlineContent(
         trailing = trailingMatch[0];
         url = url.slice(0, -trailing.length);
       }
-      const linearIssue = parseLinearIssueReference(url);
-      const githubPullRequest = parseGitHubPullRequestReference(url);
-      if (linearIssue) {
-        parts.push(
-          <LinearIssueBadge
-            key={`linear-${match.index}`}
-            issueKey={linearIssue.issueKey}
-            issueUrl={linearIssue.url}
-            size="xs"
-            variant="inverse"
-            data-testid="user-message-linear-issue"
-          />,
-        );
-      } else if (githubPullRequest) {
-        parts.push(
-          <PRBadge
-            key={`github-pr-${match.index}`}
-            prNumber={githubPullRequest.prNumber}
-            prUrl={githubPullRequest.url}
-            projectId={projectId}
-            data-testid="user-message-github-pr"
-          />,
-        );
-      } else {
-        parts.push(
-          <a
-            key={`url-${match.index}`}
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-background/70 decoration-background/45 hover:text-background hover:decoration-background/75 underline underline-offset-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {url}
-          </a>,
-        );
-      }
+      parts.push(renderInlineUrl(url, match.index, projectId));
       if (trailing) parts.push(trailing);
       lastIndex = match.index + match[0].length;
     } else {

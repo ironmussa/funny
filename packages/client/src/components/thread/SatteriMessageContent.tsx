@@ -10,8 +10,10 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { MarkdownThreadLink } from '@/components/thread/MessageThreadLink';
 import { toast } from '@/components/ui/toast';
 import { readProject } from '@/data/projects/read';
 import { readThreadRow } from '@/data/threads/read';
@@ -23,6 +25,7 @@ import {
   isAbsoluteFilePath,
   resolveMarkdownFilePath,
 } from '@/lib/markdown-file-links';
+import { getMarkdownThreadLinkId } from '@/lib/markdown-thread-links';
 import { renderMarkdownToSafeHtml, renderReadyMarkdownToSafeHtml } from '@/lib/satteri-markdown';
 import {
   splitSatteriMarkdownSegments,
@@ -153,36 +156,49 @@ function setCopyButtonIcon(button: HTMLButtonElement, icon: 'copy' | 'check'): v
   button.replaceChildren(svg);
 }
 
+/** A link to a file opens it (preview, or the editor); see the container's onClick. */
+function enhanceFileLink(link: HTMLAnchorElement, filePath: string, linkBase: string | null): void {
+  // A click opens the file in the preview popup; Ctrl/Cmd+click opens the
+  // configured external editor (see the container's onClick).
+  const { defaultEditor, useInternalEditor } = useSettingsStore.getState();
+  const resolvedPath = resolveMarkdownFilePath(filePath, linkBase);
+  // An editor URI needs an absolute path; a relative one is resolved on click.
+  const uri = isAbsoluteFilePath(resolvedPath)
+    ? toEditorUriWithLine(resolvedPath, defaultEditor)
+    : null;
+  link.dataset.satteriFilePath = resolvedPath;
+  link.classList.add('hover:underline');
+  link.title = useInternalEditor
+    ? `Preview: ${resolvedPath}`
+    : `Preview: ${resolvedPath} (Ctrl+click: open in ${editorLabels[defaultEditor]})`;
+  if (uri) link.href = uri;
+}
+
+function enhanceLink(link: HTMLAnchorElement, linkBase: string | null): void {
+  const href = link.getAttribute('href');
+  const filePath = getMarkdownFileLinkPath(href, link.textContent);
+  if (filePath) {
+    enhanceFileLink(link, filePath, linkBase);
+    return;
+  }
+  // A link to a funny thread gets a chip beside it (`mountThreadLinks`); the
+  // anchor keeps its URL and behaviour for when the thread cannot be read.
+  const threadId = getMarkdownThreadLinkId(href);
+  if (threadId) link.dataset.satteriThreadId = threadId;
+  if (/^https?:\/\//i.test(href ?? '')) {
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.classList.add('hover:underline');
+  }
+}
+
 /**
  * `basePath` is the folder relative links resolve against: the previewed file's
  * own folder for a Markdown file preview, else the active thread's workspace.
  */
 function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
   for (const link of root.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-    const href = link.getAttribute('href');
-    const filePath = getMarkdownFileLinkPath(href, link.textContent);
-    if (filePath) {
-      // A click opens the file in the preview popup; Ctrl/Cmd+click opens the
-      // configured external editor (see the container's onClick).
-      const { defaultEditor, useInternalEditor } = useSettingsStore.getState();
-      const resolvedPath = resolveMarkdownFilePath(filePath, linkBase);
-      // An editor URI needs an absolute path; a relative one is resolved on click.
-      const uri = isAbsoluteFilePath(resolvedPath)
-        ? toEditorUriWithLine(resolvedPath, defaultEditor)
-        : null;
-      link.dataset.satteriFilePath = resolvedPath;
-      link.classList.add('hover:underline');
-      link.title = useInternalEditor
-        ? `Preview: ${resolvedPath}`
-        : `Preview: ${resolvedPath} (Ctrl+click: open in ${editorLabels[defaultEditor]})`;
-      if (uri) link.href = uri;
-      continue;
-    }
-    if (/^https?:\/\//i.test(href ?? '')) {
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.classList.add('hover:underline');
-    }
+    enhanceLink(link, linkBase);
   }
 
   for (const table of root.querySelectorAll<HTMLTableElement>('table')) {
@@ -234,6 +250,58 @@ function enhanceStaticHtml(root: HTMLElement, linkBase: string | null): void {
     setCopyButtonIcon(copy, 'copy');
     group.append(copy);
   }
+}
+
+/** A thread link's chip, rendered into `host`, a span just before its `anchor`. */
+interface ThreadLinkMount {
+  key: number;
+  host: HTMLElement;
+  threadId: string;
+  /** Shows the link's own anchor (the thread cannot be read) or hides it. */
+  showAnchor: (shown: boolean) => void;
+}
+
+const threadLinkHostKeys = new WeakMap<HTMLElement, number>();
+let nextThreadLinkHostKey = 0;
+
+/**
+ * The chips of the thread links in this message's own HTML segments (a nested
+ * message mounts its own). Each anchor gets a host span once and is hidden
+ * until its chip says the thread cannot be read; a segment whose HTML is
+ * replaced gets new anchors and new hosts.
+ */
+function mountThreadLinks(root: HTMLElement): ThreadLinkMount[] {
+  const mounts: ThreadLinkMount[] = [];
+  const anchors = Array.from(root.children)
+    .filter((child) => child instanceof HTMLElement && child.dataset.satteriHtml !== undefined)
+    .flatMap((segment) =>
+      Array.from(segment.querySelectorAll<HTMLAnchorElement>('a[data-satteri-thread-id]')),
+    );
+  for (const anchor of anchors) {
+    const threadId = anchor.dataset.satteriThreadId;
+    if (!threadId) continue;
+    const previous = anchor.previousElementSibling;
+    let host: HTMLElement;
+    if (previous instanceof HTMLElement && previous.dataset.satteriThreadHost === threadId) {
+      host = previous;
+    } else {
+      host = document.createElement('span');
+      host.dataset.satteriThreadHost = threadId;
+      anchor.before(host);
+      anchor.hidden = true;
+    }
+    let key = threadLinkHostKeys.get(host);
+    if (key === undefined) {
+      key = nextThreadLinkHostKey++;
+      threadLinkHostKeys.set(host, key);
+    }
+    mounts.push({ key, host, threadId, showAnchor: (shown) => (anchor.hidden = !shown) });
+  }
+  return mounts;
+}
+
+function sameMounts(a: ThreadLinkMount[], b: ThreadLinkMount[]): boolean {
+  return a.length === b.length && a.every((mount, index) => mount.key === b[index].key);
 }
 
 function highlightCodeBlocks(root: HTMLElement): void {
@@ -326,6 +394,21 @@ function MarkdownIsland({
   );
 }
 
+/**
+ * A compiled HTML segment. Memoized: React re-applies `dangerouslySetInnerHTML`
+ * whenever it gets a new props object, which would drop the DOM enhancements
+ * (thread-link hosts, copy buttons, highlighting) on any re-render of the message.
+ */
+const HtmlSegment = memo(function HtmlSegment({ html }: { html: string }) {
+  return (
+    <div
+      data-satteri-html=""
+      // eslint-disable-next-line react-dom/no-dangerously-set-innerhtml -- renderMarkdownToSafeHtml sanitizes every compiler result
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+});
+
 function SatteriMessageContentInner({
   content,
   basePath,
@@ -400,10 +483,13 @@ function SatteriMessageContentInner({
     };
   }, [segments, initialState.status]);
 
+  const [threadLinks, setThreadLinks] = useState<ThreadLinkMount[]>([]);
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root || state.status !== 'ready') return;
     enhanceStaticHtml(root, basePath ?? getActiveFileBasePath());
+    const mounts = mountThreadLinks(root);
+    setThreadLinks((prev) => (sameMounts(prev, mounts) ? prev : mounts));
     return scheduleIdle(() => highlightCodeBlocks(root));
   }, [state, basePath]);
 
@@ -477,18 +563,21 @@ function SatteriMessageContentInner({
     >
       {state.segments.map((segment, index) =>
         segment.type === 'html' ? (
-          // Segment order is fixed by the source; React only rewrites innerHTML when
-          // a segment's HTML changed, so finished segments keep their DOM.
+          // Segment order is fixed by the source; a segment only rewrites its
+          // DOM when its HTML changed, so finished segments keep their DOM.
           // react-doctor-disable-next-line no-array-index-as-key
-          <div
-            key={`html-${index}`}
-            // eslint-disable-next-line react-dom/no-dangerously-set-innerhtml -- renderMarkdownToSafeHtml sanitizes every compiler result
-            dangerouslySetInnerHTML={{ __html: segment.html }}
-          />
+          <HtmlSegment key={`html-${index}`} html={segment.html} />
         ) : (
           // Islands cannot reorder within a compiled result; they stay mounted while text streams.
           // react-doctor-disable-next-line no-array-index-as-key
           <MarkdownIsland key={`island-${index}`} segment={segment} basePath={basePath} />
+        ),
+      )}
+      {threadLinks.map((mount) =>
+        createPortal(
+          <MarkdownThreadLink threadId={mount.threadId} showAnchor={mount.showAnchor} />,
+          mount.host,
+          mount.key,
         ),
       )}
     </div>

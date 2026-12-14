@@ -11,10 +11,15 @@ import {
 
 import { mocked } from '@funny/test-kit';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { errAsync } from 'neverthrow';
 import type { ReactNode } from 'react';
 
 import { UserMessageCard } from '@/components/thread/UserMessageCard';
 import { toast } from '@/components/ui/toast';
+import { createDataLayer } from '@/data/data-layer';
+import { replaceDataLayer } from '@/data/runtime';
+import { buildThread, seedProjectThreads } from '@/data/threads/testing';
+import { threadsApi } from '@/lib/api/threads';
 
 import { mockT } from '../helpers/mock-i18n';
 import { renderWithProviders } from '../helpers/render';
@@ -180,6 +185,34 @@ describe('UserMessageCard', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.className).toContain('text-background/70');
     expect(link.className).not.toContain('text-sky');
+  });
+
+  test('renders a URL to a funny thread as a chip with its title', () => {
+    replaceDataLayer(createDataLayer({ userId: null }));
+    seedProjectThreads({ p1: [buildThread({ id: 't1', title: 'Fix the graph' })] });
+    const url = `${window.location.origin}/projects/p1/threads/t1`;
+    renderWithProviders(<UserMessageCard content={`See ${url}.`} data-testid="msg-thread" />);
+
+    const chip = screen.getByTestId('message-thread-link-t1');
+    expect(chip).toHaveTextContent('Fix the graph');
+    expect(chip).toHaveAttribute('href', '/threads?thread=t1');
+    expect(chip).not.toHaveAttribute('target');
+    expect(screen.queryByRole('link', { name: url })).not.toBeInTheDocument();
+  });
+
+  test('a thread URL whose thread cannot be read stays a plain link', async () => {
+    replaceDataLayer(createDataLayer({ userId: null }));
+    const getThread = vi
+      .spyOn(threadsApi, 'getThread')
+      .mockReturnValue(errAsync({ type: 'NOT_FOUND', message: 'Thread not found' }));
+    const url = `${window.location.origin}/threads?thread=gone`;
+    renderWithProviders(<UserMessageCard content={`See ${url}`} data-testid="msg-thread-gone" />);
+
+    const link = await screen.findByRole('link', { name: url });
+    expect(link).toHaveAttribute('href', url);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.queryByTestId('message-thread-link-gone')).not.toBeInTheDocument();
+    getThread.mockRestore();
   });
 
   test('renders Linear issue URLs as parsed issue badges', () => {

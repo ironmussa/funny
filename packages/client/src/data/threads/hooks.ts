@@ -2,7 +2,8 @@ import type { Thread } from '@funny/shared';
 import { useMemo, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
 
-import { useDataLayer } from '../hooks';
+import { useDataLayer, useDataQuery } from '../hooks';
+import { linkedThreadQuery, NO_LINKED_THREAD } from './linked';
 import { projectSource, type ThreadListMetaState, type ThreadSourceKey } from './list-meta';
 import { selectRowsById, threadRowIndex } from './row-index';
 import { getThreadsData, type ThreadsData } from './store';
@@ -54,6 +55,29 @@ export function useThreadById(threadId: string | null | undefined): Thread | und
   return useSyncExternalStore(index.subscribe, () =>
     threadId ? index.getRows().get(threadId) : undefined,
   );
+}
+
+/** A thread a message links to: its row, read once when it is not loaded. */
+export type LinkedThread =
+  | { status: 'loading' }
+  | { status: 'found'; thread: Thread }
+  | { status: 'missing' };
+
+/**
+ * The thread a link in a message opens (issue #595): the loaded row, else the
+ * thread read once through the API (and adopted as a row). `missing` when it
+ * cannot be read (not found, no access, request failed).
+ */
+export function useLinkedThread(threadId: string): LinkedThread {
+  const layer = useDataLayer();
+  const row = useThreadById(threadId);
+  const query = useDataQuery<Thread | null>(
+    row ? NO_LINKED_THREAD : linkedThreadQuery(threadId, layer),
+  );
+  if (row) return { status: 'found', thread: row };
+  if (query.isError) return { status: 'missing' };
+  if (query.data) return { status: 'found', thread: query.data };
+  return { status: 'loading' };
 }
 
 /** Ordered rows of a project's list (server order). */

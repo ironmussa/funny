@@ -6,6 +6,7 @@ import {
   FileChip,
   SkillChip,
   SymbolChip,
+  ThreadChip,
   type ChipVariant,
 } from '@/components/ui/chip';
 
@@ -69,6 +70,28 @@ export const FileInverse: StoryObj<typeof FileChip> = {
     title: 'src/stores/app-store.ts',
     variant: 'inverse',
   },
+};
+
+// ── ThreadChip ───────────────────────────────────────────────────
+
+export const Thread: StoryObj<typeof ThreadChip> = {
+  render: (args) => <ThreadChip {...args} />,
+  args: {
+    label: 'Fix the commit graph',
+    status: 'completed',
+    href: '/threads?thread=t1',
+    onClick: fn(),
+    title: 'Fix the commit graph · Done',
+  },
+};
+
+export const ThreadInverse: StoryObj<typeof ThreadChip> = {
+  render: (args) => (
+    <div className="bg-foreground rounded-lg p-4">
+      <ThreadChip {...args} />
+    </div>
+  ),
+  args: { ...Thread.args, status: 'running', variant: 'inverse' },
 };
 
 // ── SymbolChip ───────────────────────────────────────────────────

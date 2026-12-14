@@ -223,6 +223,33 @@ describe('desktop stream', () => {
     expect(helpers[1]!.args.join(' ')).toContain(join(dir, 'u1.token'));
   });
 
+  test('regression: a live view that follows the agent app shows that app window, never the whole screen', () => {
+    // The agent captured one app's window (its restore token is saved per app),
+    // but the live view streamed the whole screen, so it showed another app.
+    manager.start('u1', { source: 'window', app: 'Electron' });
+    expect(helpers[0]!.args.join(' ')).toContain('--source window');
+    expect(helpers[0]!.args.join(' ')).toContain(join(dir, 'u1.app-electron.token'));
+    // Renewing for the same app keeps the stream.
+    manager.start('u1', { source: 'window', app: 'Electron' });
+    expect(helpers).toHaveLength(1);
+
+    // The agent moves to another app: the stream follows it.
+    manager.start('u1', { source: 'window', app: 'gnome-calculator' });
+    expect(helpers).toHaveLength(2);
+    expect(helpers[0]!.killed()).toBe(true);
+    expect(helpers[1]!.args.join(' ')).toContain(join(dir, 'u1.app-gnome-calculator.token'));
+
+    // A window the user picks stops following it, with its own token.
+    manager.start('u1', { source: 'window' });
+    expect(helpers).toHaveLength(3);
+    expect(helpers[2]!.args.join(' ')).toContain(join(dir, 'u1.window.token'));
+  });
+
+  test('an app means nothing for the whole screen', () => {
+    manager.start('u1', { source: 'screen', app: 'Electron' });
+    expect(helpers[0]!.args.join(' ')).toContain(join(dir, 'u1.token'));
+  });
+
   test('picking another window forgets the window token and restarts', () => {
     const windowToken = join(dir, 'u1.window.token');
     const screenToken = join(dir, 'u1.token');

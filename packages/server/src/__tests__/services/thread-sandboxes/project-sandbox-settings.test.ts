@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 
 import type { ServerEnv } from '../../../lib/types.js';
 import { createInfraRoutes } from '../../../routes/infra.js';
+import { defaultResolveRuntime } from '../../../services/factory/engine/factory-watcher-state.js';
 import { createInfraConnectionService } from '../../../services/thread-sandboxes/infra-connections.js';
 import { createProjectSandboxSettingsService } from '../../../services/thread-sandboxes/project-sandbox-settings.js';
 import { present } from '../../helpers/builders-services.js';
@@ -199,6 +200,70 @@ describe('project sandbox settings service', () => {
       connectionId: '',
     });
     expect(expectOk(await settings.get('alice', 'p2'))?.connectionId).toBe(other);
+  });
+});
+
+describe('factory in sandbox', () => {
+  test('starts off and is chosen apart from the thread runtime', async () => {
+    const { connections, settings } = services();
+    const connectionId = await connect(connections);
+    const sandboxThreads = expectOk(
+      await settings.save('alice', 'p1', { mode: 'sandbox', connectionId }),
+    );
+    expect(sandboxThreads.factorySandbox).toBe(false);
+    // Threads in the sandbox, the factory in worktrees.
+    expect(await defaultResolveRuntime('alice', 'p1')).toBe('worktree');
+
+    // Threads in worktrees, the factory in the sandbox, on the stored connection.
+    const factoryOnly = expectOk(
+      await settings.save('alice', 'p1', { mode: 'worktree', factorySandbox: true }),
+    );
+    expect(factoryOnly).toMatchObject({ mode: 'worktree', factorySandbox: true, connectionId });
+    expect(await defaultResolveRuntime('alice', 'p1')).toBe('sandbox');
+
+    // Changing the thread runtime alone keeps the factory's choice.
+    expectOk(await settings.save('alice', 'p1', { mode: 'local' }));
+    expect(expectOk(await settings.get('alice', 'p1'))?.factorySandbox).toBe(true);
+  });
+
+  test('turning it on needs a connection', async () => {
+    const { settings } = services();
+    const missing = await settings.save('alice', 'p1', { mode: 'worktree', factorySandbox: true });
+    expect(missing.isErr() && missing.error.kind).toBe('not-found');
+    expect(expectOk(await settings.get('alice', 'p1'))).toBeNull();
+    expect(await defaultResolveRuntime('alice', 'p1')).toBe('worktree');
+  });
+
+  test('clearing the sandbox or removing its connection turns it off', async () => {
+    const { connections, settings } = services();
+    const connectionId = await connect(connections);
+    expectOk(
+      await settings.save('alice', 'p1', { mode: 'worktree', connectionId, factorySandbox: true }),
+    );
+    expectOk(await settings.clear('alice', 'p1'));
+    expect(expectOk(await settings.get('alice', 'p1'))?.factorySandbox).toBe(false);
+    expect(await defaultResolveRuntime('alice', 'p1')).toBe('worktree');
+
+    expectOk(
+      await settings.save('alice', 'p1', { mode: 'worktree', connectionId, factorySandbox: true }),
+    );
+    expectOk(await connections.remove('alice', connectionId));
+    expect(expectOk(await settings.get('alice', 'p1'))?.factorySandbox).toBe(false);
+  });
+
+  test("another member's choice does not move the enabler's factory", async () => {
+    const { connections, settings } = services();
+    seedProjectMember(testDb.db, { projectId: 'p1', userId: 'bob', role: 'member' });
+    const bobConnection = await connect(connections, 'bob');
+    expectOk(
+      await settings.save('bob', 'p1', {
+        mode: 'worktree',
+        connectionId: bobConnection,
+        factorySandbox: true,
+      }),
+    );
+    expect(await defaultResolveRuntime('bob', 'p1')).toBe('sandbox');
+    expect(await defaultResolveRuntime('alice', 'p1')).toBe('worktree');
   });
 });
 

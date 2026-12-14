@@ -65,11 +65,14 @@ export function saveProjectSandbox(
   input: SaveProjectSandboxInput,
   layer: DataLayer = getDataLayer(),
 ): ResultAsync<ProjectSandboxSettings | null, DomainError> {
+  const { queryKey } = projectSandboxQuery(projectId);
+  const stored = layer.queryClient.getQueryData<ProjectSandboxSettings | null>(queryKey);
   const optimistic: ProjectSandboxSettings = {
     projectId,
     connectionId: input.connectionId ?? '',
     sizeId: input.sizeId ?? '',
     mode: input.mode,
+    factorySandbox: input.factorySandbox ?? stored?.factorySandbox ?? false,
     updatedAt: new Date().toISOString(),
   };
   return write(

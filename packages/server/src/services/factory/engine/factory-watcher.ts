@@ -813,18 +813,18 @@ async function hasWork(w: FactoryWatcherContext, factory: WatchedFactory): Promi
 }
 
 /**
- * Where the factory's runs execute: the enabler's runtime and the project's
- * repository, or why it cannot run now. A sandbox runtime runs its threads in
- * the enabler's sandbox; it is NOT downgraded to local when sandboxes cannot
- * be launched here (issue text is untrusted input, and the enabler chose
- * isolation): the factory then waits.
+ * Where the factory's runs execute: the enabler's "factory in sandbox" choice
+ * and the project's repository, or why it cannot run now. With it on, the
+ * threads run in the enabler's sandbox; it is NOT downgraded to a worktree
+ * when sandboxes cannot be launched here (issue text is untrusted input, and
+ * the enabler chose isolation): the factory then waits.
  */
 async function targetOf(w: FactoryWatcherContext, factory: WatchedFactory): Promise<FactoryTarget> {
   const mode = await resolveMode(w, factory.userId, factory.projectId);
   if (!mode) {
     return {
       reason:
-        'Your runtime for this project is sandbox, and this server cannot start sandbox threads.',
+        'Your factory for this project runs in a sandbox, and this server cannot start sandbox threads.',
     };
   }
   const repo = await w.deps.github.resolveRepo(factory.userId, factory.projectId);

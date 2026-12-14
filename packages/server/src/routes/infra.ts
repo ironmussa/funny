@@ -53,6 +53,7 @@ const projectSandboxSchema = z
     mode: z.enum(['local', 'worktree', 'sandbox']),
     connectionId: z.string().min(1).optional(),
     sizeId: z.string().min(1).max(32).optional(),
+    factorySandbox: z.boolean().optional(),
   })
   .strict();
 
@@ -177,7 +178,12 @@ export function createInfraRoutes(registry: SandboxProviderRegistry) {
       action: 'infra.project_sandbox_set',
       actorId: userId,
       detail: `Project ${projectId} sandbox set`,
-      meta: { projectId, connectionId: result.value.connectionId, sizeId: result.value.sizeId },
+      meta: {
+        projectId,
+        connectionId: result.value.connectionId,
+        sizeId: result.value.sizeId,
+        factorySandbox: result.value.factorySandbox,
+      },
     });
     return c.json({ settings: result.value });
   });

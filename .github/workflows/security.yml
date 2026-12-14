@@ -42,10 +42,33 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Secret detection
+      # Secret detection. Scanning all ~6k files takes ~10 minutes, so pull
+      # requests and merge queue groups scan only the files they add or change
+      # against their base (a secret can only enter through those). Pushes to
+      # master and the daily run keep the full scan as the safety net.
       - name: Check for leaked secrets
         id: secrets
-        run: npx secretlint "**/*"
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          case "$EVENT_NAME" in
+            pull_request) base="$PR_BASE_SHA" ;;
+            merge_group) base="$MERGE_GROUP_BASE_SHA" ;;
+            *) base="" ;;
+          esac
+          if [ -z "$base" ]; then
+            npx secretlint "**/*"
+            exit 0
+          fi
+          git diff -z --name-only --diff-filter=d "$base" HEAD > changed-files
+          count=$(tr -cd '\0' < changed-files | wc -c)
+          echo "Scanning $count changed file(s) against $base"
+          if [ "$count" -eq 0 ]; then
+            exit 0
+          fi
+          xargs -0 npx secretlint < changed-files
         continue-on-error: false
 
       # Dependency vulnerability scanning with Snyk

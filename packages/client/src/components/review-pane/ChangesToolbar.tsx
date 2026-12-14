@@ -4,7 +4,6 @@ import {
   EyeOff,
   GitMerge,
   GitPullRequest,
-  GitPullRequestClosed,
   Minus,
   Plus,
   Undo2,
@@ -170,6 +169,8 @@ type PullRequestButtonProps = Pick<
   'gitStatus' | 'setPrDialog' | 'threadBranch' | 'baseBranch' | 'isAgentRunning'
 >;
 
+/** Create PR. A branch that already has one shows it as the chip in the branch
+ *  bar below (`ThreadBranchBar`), so the toolbar has no second button for it. */
 function PullRequestButton({
   gitStatus,
   setPrDialog,
@@ -178,61 +179,27 @@ function PullRequestButton({
   isAgentRunning,
 }: PullRequestButtonProps) {
   const { t } = useTranslation();
+  if (gitStatus?.prNumber) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        {gitStatus?.prNumber ? (
-          (() => {
-            const prState = gitStatus.prState ?? 'OPEN';
-            const PrIcon =
-              // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-              prState === 'MERGED'
-                ? GitMerge
-                : prState === 'CLOSED'
-                  ? GitPullRequestClosed
-                  : GitPullRequest;
-            const prIconColor =
-              // oxlint-disable-next-line anti-slop-effect/prefer-effect-match -- plain literal ternary, not an Effect tagged union
-              prState === 'MERGED'
-                ? 'text-status-violet'
-                : prState === 'CLOSED'
-                  ? 'text-status-error'
-                  : 'text-status-success';
-            return (
-              <Button
-                variant="muted"
-                size="icon-sm"
-                onClick={() => window.open(gitStatus.prUrl, '_blank', 'noopener,noreferrer')}
-                data-testid="review-view-pr-toolbar"
-              >
-                <PrIcon className={`icon-base ${prIconColor}`} />
-              </Button>
-            );
-          })()
-        ) : (
-          <Button
-            variant="muted"
-            size="icon-sm"
-            onClick={() => setPrDialog({ title: threadBranch || '', body: '' })}
-            disabled={!!isAgentRunning}
-            data-testid="review-create-pr-toolbar"
-          >
-            <GitPullRequest className="icon-base" />
-          </Button>
-        )}
+        <Button
+          variant="muted"
+          size="icon-sm"
+          onClick={() => setPrDialog({ title: threadBranch || '', body: '' })}
+          disabled={!!isAgentRunning}
+          data-testid="review-create-pr-toolbar"
+        >
+          <GitPullRequest className="icon-base" />
+        </Button>
       </TooltipTrigger>
       <TooltipContent side="top">
-        {gitStatus?.prNumber
-          ? t('review.viewPR', {
-              number: gitStatus.prNumber,
-              defaultValue: `View PR #${gitStatus.prNumber}`,
-            })
-          : isAgentRunning
-            ? t('review.agentRunningTooltip')
-            : t('review.createPRTooltip', {
-                branch: threadBranch,
-                target: baseBranch || 'base',
-              })}
+        {isAgentRunning
+          ? t('review.agentRunningTooltip')
+          : t('review.createPRTooltip', {
+              branch: threadBranch,
+              target: baseBranch || 'base',
+            })}
       </TooltipContent>
     </Tooltip>
   );

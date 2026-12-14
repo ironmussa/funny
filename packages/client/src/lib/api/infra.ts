@@ -35,6 +35,8 @@ export interface ProjectSandboxSettings {
   connectionId: string;
   sizeId: string;
   mode: ThreadRuntimeMode;
+  /** The user's issue factory runs in this sandbox (else in worktrees), apart from `mode`. */
+  factorySandbox: boolean;
   updatedAt: string;
 }
 
@@ -43,6 +45,8 @@ export interface SaveProjectSandboxInput {
   /** Required when mode is 'sandbox'; ignored (but preserved) for local/worktree. */
   connectionId?: string;
   sizeId?: string;
+  /** Run the factory in the sandbox; needs a connection. Absent keeps the stored choice. */
+  factorySandbox?: boolean;
 }
 
 /** The shared sandbox machine's states (type-only: the machine itself stays server-side). */

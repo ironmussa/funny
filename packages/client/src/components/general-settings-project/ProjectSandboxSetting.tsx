@@ -2,7 +2,9 @@
  * The project's sandbox for the current user (change project-runtime-settings):
  * which of their provider connections new threads use and at what size. Whether
  * new threads start in it is the Sandbox option of the default thread mode
- * (`ProjectThreadModeSetting`). Every member configures their own connection.
+ * (`ProjectThreadModeSetting`). Whether the member's issue factory runs in it is
+ * its own switch, apart from that mode. Every member configures their own
+ * connection.
  */
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -15,6 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { useCanSteerProject } from '@/data/projects/hooks';
 import { clearProjectSandbox, saveProjectSandbox } from '@/data/runner/actions';
 import { useProjectSandbox, useSandboxConnections, useSandboxProviders } from '@/data/runner/hooks';
@@ -148,6 +151,29 @@ function ProjectSandboxSettingRows({ projectId }: { projectId: string }) {
               ))}
             </SelectContent>
           </Select>
+        </ProjectSettingRow>
+      )}
+      {settings?.connectionId && (
+        <ProjectSettingRow
+          settingId="project-general.factory-sandbox"
+          title={t('settings.projectFactorySandbox', 'Factory in sandbox')}
+          description={t(
+            'settings.projectFactorySandboxDesc',
+            'Your issue factory runs its threads in this sandbox. Off, it runs them in worktrees. Your own new threads follow the default thread mode.',
+          )}
+        >
+          <Switch
+            checked={settings.factorySandbox}
+            onCheckedChange={(factorySandbox) =>
+              void saveProjectSandbox(projectId, {
+                mode: settings.mode,
+                connectionId: settings.connectionId,
+                sizeId: settings.sizeId,
+                factorySandbox,
+              })
+            }
+            data-testid="settings-project-factory-sandbox"
+          />
         </ProjectSettingRow>
       )}
     </>

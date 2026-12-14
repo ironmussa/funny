@@ -96,7 +96,7 @@ export interface FactoryWatcherDeps {
   ) => Promise<Result<StartedThread, StartThreadError>>;
   /** Override for tests of `runsPushedCommits` (whether the thread is isolated in a sandbox). */
   runsPushedCommits?: (threadId: string) => Promise<boolean>;
-  /** Runtime resolver override for tests; defaults to the enabler's `project_sandbox_settings`. */
+  /** Runtime resolver override for tests; defaults to the enabler's `factory_sandbox` choice. */
   resolveRuntime?: (userId: string, projectId: string) => Promise<ThreadRuntimeMode>;
   /** Thread wait override for tests; defaults to the DB status plus the terminal signal. */
   waitThread?: WaitThread;
@@ -343,13 +343,20 @@ export function launchFor(d: FactoryWatcherDeps) {
   };
 }
 
-/** The enabler's configured runtime for the project, or local when none is set. */
+/**
+ * Where the enabler's factory runs on the project: in their sandbox when they
+ * turned "factory in sandbox" on (with a connection), in worktrees otherwise.
+ * Where their own new threads run (`mode`) does not count.
+ */
 export async function defaultResolveRuntime(
   userId: string,
   projectId: string,
 ): Promise<ThreadRuntimeMode> {
   const [row] = await db
-    .select({ mode: projectSandboxSettings.mode })
+    .select({
+      factorySandbox: projectSandboxSettings.factorySandbox,
+      connectionId: projectSandboxSettings.connectionId,
+    })
     .from(projectSandboxSettings)
     .where(
       and(
@@ -357,8 +364,7 @@ export async function defaultResolveRuntime(
         eq(projectSandboxSettings.userId, userId),
       ),
     );
-  // SAFETY: project_sandbox_settings.mode is written only by project-sandbox-settings.ts, from ThreadRuntimeMode values.
-  return (row?.mode as ThreadRuntimeMode) ?? 'local';
+  return row?.factorySandbox === 1 && row.connectionId ? 'sandbox' : 'worktree';
 }
 
 /** The agent `stage` of `factory` starts with now, or why it must not start. */

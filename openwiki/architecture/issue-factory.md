@@ -147,9 +147,10 @@ for high risk offers the approval, never a retry.
    issue is closed or it has a merged run in this factory; an unreadable blocker list blocks for
    that tick. A partial unique index (migration 098) allows one non-terminal run per issue, so a
    queued issue cannot be sent or labelled into a second run.
-2. **Agent steps**: the first is a new thread on the enabler's runtime (a worktree on their runner
-   via `startThreadOnRunner`, also when their runtime is `local`, so an unattended agent never
-   works in their own checkout; or their sandbox). Every later agent step (e.g. a CI fix)
+2. **Agent steps**: the first is a new thread in a worktree on the enabler's runner (via
+   `startThreadOnRunner`, so an unattended agent never works in their own checkout), or in their
+   sandbox when they turned **Factory in sandbox** on (`project_sandbox_settings.factory_sandbox`,
+   chosen apart from where their own new threads run; `defaultResolveRuntime`). Every later agent step (e.g. a CI fix)
    **continues that thread** with a follow-up message, so the agent keeps its context. When the
    agent cannot resume that session (0 turns, e.g. the agent's account changed), the runner
    clears the session and replays the message once with the thread's history in its prompt
@@ -1198,5 +1199,5 @@ records but does not hold, is reserved).
 - The flow is read only from the default branch; issue text is not inlined into prompts (the agent
   reads the issue by URL).
 
-Possible improvements not yet implemented (orphaned-worktree sweep, sandbox runs, metrics, …) are
+Possible improvements not yet implemented (orphaned-worktree sweep, metrics, …) are
 listed in [issue-factory-improvements.md](issue-factory-improvements.md).

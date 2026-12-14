@@ -34,7 +34,9 @@ export type ThreadEventType =
   | 'pipeline:precommit_fixed'
   | 'pipeline:precommit_failed'
   // A sandbox / provider failure the user can act on (thread-sandboxes).
-  | 'sandbox:error';
+  | 'sandbox:error'
+  // The worktree a new worktree thread was given, as its creation ended.
+  | 'worktree:created';
 
 /**
  * The prefix of the runner's durable agent events (`agent:tool_output`,
@@ -59,6 +61,30 @@ export interface ThreadEvent {
   type: ThreadEventType;
   data: string;
   createdAt: string;
+}
+
+/** One setup step of a worktree (checkout, ports, setup commands), as it ended. */
+export interface WorktreeCreatedStep {
+  label: string;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  error?: string;
+}
+
+/**
+ * Persisted payload of a `worktree:created` thread event: the worktree a new
+ * worktree thread was given (or why it could not be), with its setup steps.
+ * The runner writes it once the preparation ends, so the conversation keeps
+ * the card after the live `worktree:setup` steps are gone.
+ */
+export interface WorktreeCreatedEventData {
+  ok: boolean;
+  branch: string;
+  baseBranch?: string;
+  /** Set when the checkout exists. */
+  worktreePath?: string;
+  steps: WorktreeCreatedStep[];
+  /** Why the worktree could not be created. */
+  error?: string;
 }
 
 /** Persisted payload of a `turn_outcome` thread event: how one user turn's run ended. */

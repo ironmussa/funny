@@ -355,7 +355,10 @@
     "backToParentNamed": "Creado desde «{{title}}»: abrir el hilo padre",
     "worktreeSetup": {
       "creating": "Creando el worktree…",
-      "failed": "No se pudo crear el worktree"
+      "failed": "No se pudo crear el worktree",
+      "created": "Hilo creado en un worktree",
+      "runsIn": "El hilo corre en el worktree",
+      "runIn": "Correr el hilo en el worktree"
     },
     "linkLoading": "Hilo {{id}}"
   },
@@ -510,6 +513,38 @@
       "lastCommitBy": "Último commit por",
       "mergeFailed": "Error al hacer merge del pull request",
       "searchPlaceholder": "Buscar pull requests…",
+      "timeline": {
+        "opened": "abrió este pull request",
+        "noDescription": "Sin descripción.",
+        "approved": "aprobó estos cambios",
+        "changesRequested": "pidió cambios",
+        "reviewed": "revisó",
+        "reviewDismissed": "revisó (descartada)",
+        "commentedOn": "comentó en",
+        "and": "y",
+        "addedCommits_one": "añadió un commit",
+        "addedCommits_other": "añadió {{count}} commits",
+        "merged": "fusionó el commit",
+        "into": "en",
+        "closed": "cerró esto",
+        "forcePushed": "hizo force-push de la rama",
+        "from": "de",
+        "to": "a",
+        "reviewRequested": "pidió una revisión a",
+        "reviewRequestRemoved": "retiró la petición de revisión a",
+        "readyForReview": "marcó este pull request como listo para revisar",
+        "convertedToDraft": "marcó este pull request como borrador",
+        "deleted": "borró la rama",
+        "branch": ""
+      },
+      "composer": {
+        "write": "Escribir",
+        "preview": "Vista previa",
+        "label": "Nuevo comentario",
+        "nothingToPreview": "Nada que mostrar",
+        "markdownHint": "Admite Markdown",
+        "comment": "Comentar"
+      },
       "approved": "Aprobado",
       "changesRequested": "Cambios pedidos",
       "reviewRequired": "Falta revisión",

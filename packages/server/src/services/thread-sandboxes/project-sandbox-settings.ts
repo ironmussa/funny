@@ -9,6 +9,10 @@
  * composer starts with the sandbox on. Every read and write is scoped to the
  * calling user and to a project they own; the connection is checked against
  * its owner and the size against the provider's declared sizes.
+ *
+ * Whether the user's issue factory runs in the sandbox (`factorySandbox`) is
+ * chosen apart from where their own new threads run (`mode`): either may use
+ * the connection without the other.
  */
 
 import { resolveSandboxSize } from '@funny/sandbox';
@@ -29,6 +33,8 @@ export interface ProjectSandboxView {
   connectionId: string;
   sizeId: string;
   mode: ThreadRuntimeMode;
+  /** The user's issue factory runs its threads in this sandbox (else in worktrees). */
+  factorySandbox: boolean;
   updatedAt: string;
 }
 
@@ -47,6 +53,11 @@ export interface SaveProjectSandboxInput {
   /** Required when mode is 'sandbox'; ignored (but preserved) for local/worktree. */
   connectionId?: string;
   sizeId?: string;
+  /**
+   * Run the factory in the sandbox. Turning it on needs a connection (the
+   * given one or the stored one); absent keeps the stored choice.
+   */
+  factorySandbox?: boolean;
 }
 
 type Row = typeof projectSandboxSettings.$inferSelect;
@@ -62,6 +73,7 @@ const toView = (row: Row): ProjectSandboxView => ({
   sizeId: row.sizeId,
   // SAFETY: project_sandbox_settings.mode is written only in this module, from ThreadRuntimeMode values.
   mode: row.mode as ThreadRuntimeMode,
+  factorySandbox: row.factorySandbox === 1,
   updatedAt: row.updatedAt,
 });
 
@@ -89,8 +101,9 @@ const requireProjectAccess = (userId: string, projectId: string, capability: 'vi
  * Drop the sandbox connection from the rows `where` selects, keeping the
  * user's runtime choice: a `worktree` (or `local`) preference survives losing
  * the sandbox, and only a `sandbox` runtime — which has nothing left to run on
- * — falls back to `local`. Used when a connection is removed and when the user
- * picks "no sandbox".
+ * — falls back to `local`. The factory, which has nothing left to run on
+ * either, goes back to worktrees. Used when a connection is removed and when
+ * the user picks "no sandbox".
  */
 export async function detachSandboxConnection(
   executor: Pick<typeof db, 'update'>,
@@ -102,6 +115,7 @@ export async function detachSandboxConnection(
       connectionId: '',
       sizeId: '',
       mode: sql`CASE WHEN ${projectSandboxSettings.mode} = 'sandbox' THEN 'local' ELSE ${projectSandboxSettings.mode} END`,
+      factorySandbox: 0,
       updatedAt: new Date().toISOString(),
     })
     .where(where);
@@ -159,6 +173,7 @@ export function createProjectSandboxSettingsService(
       const persist = (
         connectionId: string,
         sizeId: string,
+        factorySandbox: boolean,
       ): ResultAsync<ProjectSandboxView, ProjectSandboxError> => {
         const row: Row = {
           projectId,
@@ -166,6 +181,7 @@ export function createProjectSandboxSettingsService(
           connectionId,
           sizeId,
           mode: input.mode,
+          factorySandbox: factorySandbox ? 1 : 0,
           updatedAt: new Date().toISOString(),
         };
         const { projectId: _p, userId: _u, ...changes } = row;
@@ -181,29 +197,32 @@ export function createProjectSandboxSettingsService(
         ).map(() => toView(row));
       };
 
-      return requireProjectAccess(userId, projectId, 'steer').andThen(() => {
-        // sandbox: the connection must be the caller's and the size must exist.
-        if (input.mode === 'sandbox') {
-          if (!input.connectionId) {
-            return errAsync<ProjectSandboxView, ProjectSandboxError>({
-              kind: 'not-found',
-              message: 'A sandbox connection is required',
-            });
+      return requireProjectAccess(userId, projectId, 'steer')
+        .andThen(() => find(userId, projectId))
+        .andThen((existing) => {
+          const factorySandbox = input.factorySandbox ?? existing?.factorySandbox ?? false;
+          // sandbox threads name their connection; the factory may use the stored one.
+          const connectionId =
+            input.mode === 'sandbox'
+              ? input.connectionId
+              : (input.connectionId ?? existing?.connectionId);
+          const sizeId = input.sizeId ?? existing?.sizeId;
+          if (input.mode === 'sandbox' || factorySandbox) {
+            // The connection must be the caller's and the size must exist.
+            if (!connectionId) {
+              return errAsync<ProjectSandboxView, ProjectSandboxError>({
+                kind: 'not-found',
+                message: 'A sandbox connection is required',
+              });
+            }
+            return resolveSize(userId, connectionId, sizeId).andThen((size) =>
+              persist(connectionId, size, factorySandbox),
+            );
           }
-          const connectionId = input.connectionId;
-          return resolveSize(userId, connectionId, input.sizeId).andThen((sizeId) =>
-            persist(connectionId, sizeId),
-          );
-        }
-        // local / worktree: no connection validation; keep the last sandbox
-        // connection/size (or a sentinel) so the NOT NULL columns stay filled.
-        return find(userId, projectId).andThen((existing) =>
-          persist(
-            input.connectionId ?? existing?.connectionId ?? '',
-            input.sizeId ?? existing?.sizeId ?? '',
-          ),
-        );
-      });
+          // Nothing runs in the sandbox: no connection validation; keep the
+          // last connection/size (or a sentinel) so the NOT NULL columns stay filled.
+          return persist(connectionId ?? '', sizeId ?? '', false);
+        });
     },
 
     clear(userId: string, projectId: string): ResultAsync<void, ProjectSandboxError> {

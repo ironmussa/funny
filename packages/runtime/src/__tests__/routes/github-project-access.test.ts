@@ -77,6 +77,7 @@ const GET_ROUTES = [
   `/gh/pr-file-content?${q}`,
   `/gh/pr-threads?${q}`,
   `/gh/pr-conversation?${q}`,
+  `/gh/pr-timeline?${q}`,
   '/tests/p-1/files',
   '/tests/p-1/specs?file=a.test.ts',
 ];

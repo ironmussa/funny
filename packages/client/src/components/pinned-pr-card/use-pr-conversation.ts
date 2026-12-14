@@ -1,4 +1,4 @@
-import type { PRConversation, PRReviewThread } from '@funny/shared';
+import type { PRConversation, PRReviewThread, PRTimelineEvent } from '@funny/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,9 +11,14 @@ const log = createClientLogger('pinned-pr-card');
 
 export type MergeMethod = 'squash' | 'merge' | 'rebase';
 
-/** A pull request's review threads and conversation, loaded on mount. */
+/**
+ * A pull request's review threads, conversation and timeline events, loaded
+ * on mount. The events only place labels, mentions and commits among the
+ * comments: when they fail to load, the conversation still shows.
+ */
 export function usePRConversation(projectId: string, prNumber: number) {
   const [threads, setThreads] = useState<PRReviewThread[]>([]);
+  const [events, setEvents] = useState<PRTimelineEvent[]>([]);
   const [conversation, setConversation] = useState<PRConversation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,12 +26,19 @@ export function usePRConversation(projectId: string, prNumber: number) {
   const loadAll = useCallback(async () => {
     return whilePending(setLoading, async () => {
       setError(null);
-      const [threadsRes, convRes] = await Promise.all([
+      const [threadsRes, convRes, timelineRes] = await Promise.all([
         api.githubPRThreads(projectId, prNumber),
         api.githubPRConversation(projectId, prNumber),
+        api.githubPRTimeline(projectId, prNumber),
       ]);
       if (threadsRes.isOk()) setThreads(threadsRes.value.threads);
       if (convRes.isOk()) setConversation(convRes.value);
+      if (timelineRes.isOk()) {
+        setEvents(timelineRes.value.events);
+      } else {
+        log.warn('pr_timeline_load_failed', { error: timelineRes.error.message, prNumber });
+        setEvents([]);
+      }
       if (threadsRes.isErr() || convRes.isErr()) {
         setError(
           threadsRes.isErr()
@@ -43,7 +55,16 @@ export function usePRConversation(projectId: string, prNumber: number) {
     void loadAll();
   }, [loadAll]);
 
-  return { threads, setThreads, conversation, setConversation, loading, error, setError };
+  return {
+    threads,
+    setThreads,
+    events,
+    conversation,
+    setConversation,
+    loading,
+    error,
+    setError,
+  };
 }
 
 /** Merging the pull request with a chosen method. */

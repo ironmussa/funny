@@ -356,7 +356,10 @@
     "backToParentNamed": "Spawned from “{{title}}”: open the parent thread",
     "worktreeSetup": {
       "creating": "Creating the worktree…",
-      "failed": "Could not create the worktree"
+      "failed": "Could not create the worktree",
+      "created": "Thread created in a worktree",
+      "runsIn": "Thread runs in the worktree",
+      "runIn": "Run the thread in the worktree"
     },
     "linkLoading": "Thread {{id}}"
   },
@@ -512,6 +515,38 @@
       "lastCommitBy": "Last commit by",
       "mergeFailed": "Failed to merge pull request",
       "searchPlaceholder": "Search pull requests…",
+      "timeline": {
+        "opened": "opened this pull request",
+        "noDescription": "No description provided.",
+        "approved": "approved these changes",
+        "changesRequested": "requested changes",
+        "reviewed": "reviewed",
+        "reviewDismissed": "reviewed (dismissed)",
+        "commentedOn": "commented on",
+        "and": "and",
+        "addedCommits_one": "added a commit",
+        "addedCommits_other": "added {{count}} commits",
+        "merged": "merged commit",
+        "into": "into",
+        "closed": "closed this",
+        "forcePushed": "force-pushed the branch",
+        "from": "from",
+        "to": "to",
+        "reviewRequested": "requested a review from",
+        "reviewRequestRemoved": "removed the review request for",
+        "readyForReview": "marked this pull request as ready for review",
+        "convertedToDraft": "marked this pull request as draft",
+        "deleted": "deleted the",
+        "branch": "branch"
+      },
+      "composer": {
+        "write": "Write",
+        "preview": "Preview",
+        "label": "New comment",
+        "nothingToPreview": "Nothing to preview",
+        "markdownHint": "Markdown is supported",
+        "comment": "Comment"
+      },
       "approved": "Approved",
       "changesRequested": "Changes requested",
       "reviewRequired": "Review required",

@@ -262,6 +262,12 @@ export const githubApi = {
       `/github/pr-conversation?projectId=${projectId}&prNumber=${prNumber}`,
     ),
 
+  /** The pull request's events (labels, mentions, commits, merge…), oldest first. */
+  githubPRTimeline: (projectId: string, prNumber: number) =>
+    request<{ events: import('@funny/shared').PRTimelineEvent[] }>(
+      `/github/pr-timeline?projectId=${projectId}&prNumber=${prNumber}`,
+    ),
+
   githubPRCommentCreate: (projectId: string, prNumber: number, body: string) =>
     request<import('@funny/shared').PRIssueComment>(`/github/pr-comment`, {
       method: 'POST',

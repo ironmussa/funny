@@ -109,10 +109,15 @@ personal token instead of a project's own token until it is redeployed).
 ### GitHub App for sandboxes
 
 Sandboxes get GitHub access only through the deployment's GitHub App (never
-the owner's PAT). This deployment's App is `funny-sandboxes-ironmussa`
-(App ID `5690396`, installed on `ironmussa`). Set on **funny-server**:
+the owner's PAT). Each deployment has its own App, created by the manifest flow
+(or connected by its ID and key) and shown in Preferences > GitHub App: a local
+funny shows its own App there (for example `funny-localhost-1`), not the one
+below. The Railway deployment of the `ironmussa` account uses
+`funny-sandboxes-ironmussa` (App ID `5690396`, installed on `ironmussa`); that
+name and ID belong to that deployment only. Set on **funny-server**:
 
-- `GITHUB_APP_ID=5690396`
+- `GITHUB_APP_ID=<your App's ID>` (`5690396` on the `ironmussa` Railway
+  deployment)
 - `GITHUB_APP_PRIVATE_KEY` = the App's `.pem` (paste it in the Railway UI; one
   line with `\n` escapes works too). Never put it in git, the runner or the
   template.

@@ -14,15 +14,14 @@
  * the files whose uncommitted changes went with the thread, and the ones that
  * stayed in the project checkout with why.
  */
-import { Check, FolderGit2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { BranchBadge } from '@/components/BranchBadge';
 import type { GitProgressStep } from '@/components/GitProgressModal';
 import { WithTooltip } from '@/components/ui/tooltip';
-import { SetupSteps, StepIcon } from '@/components/worktree/SetupSteps';
-import { cn } from '@/lib/utils';
+import { SetupSteps } from '@/components/worktree/SetupSteps';
+import { Milestone, WorktreeCardFrame } from '@/components/worktree/WorktreeCard';
 import { useThreadId } from '@/stores/thread-context';
 import { useThreadStore } from '@/stores/thread-store';
 
@@ -135,39 +134,6 @@ function CarriedChanges({ result }: { result: WorktreeMoveResult }) {
   );
 }
 
-/** One of the two things the tool does: its state, its title and what it produced. */
-function Milestone({
-  status,
-  title,
-  testId,
-  children,
-}: {
-  status: StepStatus;
-  title: string;
-  testId: string;
-  children?: ReactNode;
-}) {
-  return (
-    <li className="flex min-w-0 items-start gap-2" data-testid={testId} data-status={status}>
-      <span className="mt-0.5 shrink-0">
-        <StepIcon status={status} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <span
-          className={cn(
-            'text-xs font-medium',
-            status === 'pending' && 'text-muted-foreground',
-            status === 'failed' && 'text-destructive',
-          )}
-        >
-          {title}
-        </span>
-        {children}
-      </div>
-    </li>
-  );
-}
-
 interface MilestoneStates {
   create: StepStatus;
   move: StepStatus;
@@ -212,79 +178,60 @@ export function WorktreeMoveCard({
   const steps = live.length > 0 || !result ? live : result.steps;
 
   return (
-    <div
-      className={cn(
-        'max-w-full overflow-hidden rounded-lg border text-sm',
-        failed ? 'border-destructive/50' : 'border-border',
-      )}
-      data-testid="worktree-move-card"
+    <WorktreeCardFrame
+      title={cardTitle(t, states)}
+      failed={failed}
+      displayTime={displayTime}
+      testId="worktree-move-card"
     >
-      <div className="flex items-center gap-2 px-3 py-1.5">
-        <FolderGit2 className="icon-sm text-muted-foreground shrink-0" />
-        <span
-          className={cn(
-            'min-w-0 flex-1 truncate text-xs font-medium',
-            failed && 'text-destructive',
-          )}
-        >
-          {cardTitle(t, states)}
-        </span>
-        {displayTime && (
-          <span className="text-muted-foreground text-2xs shrink-0 tabular-nums">
-            {displayTime}
-          </span>
-        )}
-      </div>
-      <ol className="border-border/40 space-y-2 border-t px-3 py-2">
-        <Milestone
-          status={states.create}
-          title={
-            states.create === 'completed'
-              ? t('tools.worktreeMove.created', 'Worktree created')
-              : t('tools.worktreeMove.creating', 'Create the worktree')
-          }
-          testId="worktree-move-create"
-        >
-          {result?.ok && (
-            <WithTooltip label={result.worktreePath} variant="mono">
-              <span
-                className="text-muted-foreground block truncate font-mono text-xs"
-                data-testid="worktree-move-path"
-              >
-                {result.worktreePath}
-              </span>
-            </WithTooltip>
-          )}
-          <SetupSteps steps={steps} />
-          {result && !result.ok && (
-            <p
-              className="text-destructive mt-1 text-xs whitespace-pre-wrap"
-              data-testid="worktree-move-error"
+      <Milestone
+        status={states.create}
+        title={
+          states.create === 'completed'
+            ? t('tools.worktreeMove.created', 'Worktree created')
+            : t('tools.worktreeMove.creating', 'Create the worktree')
+        }
+        testId="worktree-move-create"
+      >
+        {result?.ok && (
+          <WithTooltip label={result.worktreePath} variant="mono">
+            <span
+              className="text-muted-foreground block truncate font-mono text-xs"
+              data-testid="worktree-move-path"
             >
-              {result.text}
+              {result.worktreePath}
+            </span>
+          </WithTooltip>
+        )}
+        <SetupSteps steps={steps} />
+        {result && !result.ok && (
+          <p
+            className="text-destructive mt-1 text-xs whitespace-pre-wrap"
+            data-testid="worktree-move-error"
+          >
+            {result.text}
+          </p>
+        )}
+      </Milestone>
+      <Milestone
+        status={states.move}
+        title={
+          states.move === 'completed'
+            ? t('tools.worktreeMove.movedTo', 'Thread moved to the worktree')
+            : t('tools.worktreeMove.moveTo', 'Move the thread to the worktree')
+        }
+        testId="worktree-move-switch"
+      >
+        {result?.ok && (
+          <div className="mt-0.5 space-y-1">
+            <BranchBadge branch={result.branch!} size="xs" />
+            <CarriedChanges result={result} />
+            <p className="text-muted-foreground text-xs">
+              {t('tools.worktreeMove.resumes', 'The agent continues in the worktree.')}
             </p>
-          )}
-        </Milestone>
-        <Milestone
-          status={states.move}
-          title={
-            states.move === 'completed'
-              ? t('tools.worktreeMove.movedTo', 'Thread moved to the worktree')
-              : t('tools.worktreeMove.moveTo', 'Move the thread to the worktree')
-          }
-          testId="worktree-move-switch"
-        >
-          {result?.ok && (
-            <div className="mt-0.5 space-y-1">
-              <BranchBadge branch={result.branch!} size="xs" />
-              <CarriedChanges result={result} />
-              <p className="text-muted-foreground text-xs">
-                {t('tools.worktreeMove.resumes', 'The agent continues in the worktree.')}
-              </p>
-            </div>
-          )}
-        </Milestone>
-      </ol>
-    </div>
+          </div>
+        )}
+      </Milestone>
+    </WorktreeCardFrame>
   );
 }

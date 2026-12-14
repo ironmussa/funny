@@ -13,6 +13,7 @@ import { flushAsyncUpdates, renderWithProviders } from '../helpers/render';
 const apiMock = (() => ({
   githubPRThreads: vi.fn(),
   githubPRConversation: vi.fn(),
+  githubPRTimeline: vi.fn(),
 }))();
 
 mock.module('@/lib/api', () => ({
@@ -56,6 +57,7 @@ describe('PinnedPRCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     apiMock.githubPRThreads.mockReturnValue(okAsync({ threads: [] }));
+    apiMock.githubPRTimeline.mockReturnValue(okAsync({ events: [] }));
     apiMock.githubPRConversation.mockReturnValue(okAsync({ comments: [], reviews: [] }));
   });
 
@@ -199,5 +201,87 @@ describe('PinnedPRCard', () => {
     expect(screen.queryByTestId('pinned-pr-merged-badge-51')).not.toBeInTheDocument();
     expect(screen.queryByText('Merged')).not.toBeInTheDocument();
     expect(screen.getByTestId('pinned-pr-link-51')).toHaveTextContent('#51');
+  });
+
+  test("lists one person's mentions as one group, in time order with the comments", async () => {
+    const ref = (n: number) => ({
+      kind: 'issue' as const,
+      number: n,
+      title: `Issue ${n}`,
+      url: `https://github.com/acme/repo/issues/${n}`,
+      state: 'open' as const,
+      repo: 'acme/repo',
+    });
+    const alice = { login: 'alice', avatar_url: '' };
+    apiMock.githubPRTimeline.mockReturnValue(
+      okAsync({
+        events: [
+          {
+            id: 'm1',
+            created_at: '2026-01-01T00:01:00.000Z',
+            actor: alice,
+            type: 'cross-referenced',
+            source: ref(7),
+            willClose: false,
+          },
+          {
+            id: 'm2',
+            created_at: '2026-01-01T00:02:00.000Z',
+            actor: alice,
+            type: 'cross-referenced',
+            source: ref(8),
+            willClose: false,
+          },
+          {
+            id: 'l1',
+            created_at: '2026-01-01T00:10:00.000Z',
+            actor: alice,
+            type: 'labeled',
+            label: { name: 'bug', color: 'ff0000' },
+          },
+        ],
+      }),
+    );
+    apiMock.githubPRConversation.mockReturnValue(
+      okAsync({
+        comments: [
+          {
+            id: 9,
+            author: 'bob',
+            author_avatar_url: '',
+            author_association: 'MEMBER',
+            body: 'Looks good',
+            created_at: '2026-01-01T00:05:00.000Z',
+            updated_at: '2026-01-01T00:05:00.000Z',
+            html_url: '',
+          },
+        ],
+        reviews: [],
+      }),
+    );
+
+    renderWithProviders(<PinnedPRCard pr={makePR()} projectId="project-1" />);
+
+    const timeline = await screen.findByTestId('pr-timeline');
+    await waitFor(() => expect(within(timeline).getAllByRole('listitem')).toHaveLength(5));
+    const mentions = within(timeline).getAllByTestId('pr-timeline-event-mentions');
+    expect(mentions).toHaveLength(1);
+    expect(within(mentions[0]).getByTestId('issue-detail-ref-issue-7')).toBeInTheDocument();
+    expect(within(mentions[0]).getByTestId('issue-detail-ref-issue-8')).toBeInTheDocument();
+    // description, mentions, comment, label, composer
+    const order = within(timeline)
+      .getAllByRole('listitem')
+      .map(
+        (li) =>
+          li.getAttribute('data-testid') ??
+          li.querySelector('[data-testid]')?.getAttribute('data-testid'),
+      );
+    expect(order).toEqual([
+      'pr-timeline-description',
+      'pr-timeline-event-mentions',
+      'pinned-pr-comment-9',
+      'pr-timeline-event-labels',
+      'pr-comment-composer',
+    ]);
   });
 });

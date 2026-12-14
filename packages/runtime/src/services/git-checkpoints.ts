@@ -8,12 +8,14 @@
  * does not turn every local change into a staged change.
  */
 
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { lstat, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { gitWrite } from '@funny/core/git';
 import { errorMessage } from '@funny/shared/errors';
+import { funnyProjectConfigSchema } from '@funny/shared/funny-config-schema';
+import { parseStoredJson } from '@funny/shared/json-validation';
 
 // Kept under the original Codex-only name so checkpoints captured before
 // rewind became provider-agnostic stay restorable.
@@ -55,9 +57,109 @@ export interface WorktreeSnapshotTrees {
 }
 
 /**
+ * Untracked build output and dependency folders kept out of snapshots. They
+ * are regenerated, and caught in a snapshot they fill the repository's object
+ * store (every checkpoint is a set of objects in the shared `.git`). A project
+ * adds patterns with `checkpointExclude` in `.funny.json`.
+ */
+const DEFAULT_SNAPSHOT_EXCLUDES = [
+  'node_modules/',
+  'target/',
+  'dist/',
+  'build/',
+  'out/',
+  'coverage/',
+  '.next/',
+  '.nuxt/',
+  '.turbo/',
+  '.cache/',
+  '.fallow/',
+  '.venv/',
+  '__pycache__/',
+  '*.log',
+];
+
+/** Untracked files larger than this stay out of snapshots. */
+export const SNAPSHOT_MAX_UNTRACKED_BYTES = 5 * 1024 * 1024;
+
+/** The checkout's root, or an error when `cwd` is not a git worktree. */
+async function worktreeRoot(cwd: string): Promise<string> {
+  const top = await gitWrite(['rev-parse', '--show-toplevel'], { cwd, reject: false });
+  if (top.exitCode !== 0 || !top.stdout.trim()) throw new Error('Rewind requires a Git worktree');
+  return top.stdout.trim();
+}
+
+/** The user's own global ignore file, which `core.excludesFile` would otherwise replace. */
+async function userExcludes(cwd: string): Promise<string> {
+  const configured = await gitWrite(['config', '--path', '--get', 'core.excludesFile'], {
+    cwd,
+    reject: false,
+  });
+  const path =
+    configured.stdout.trim() ||
+    join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'git', 'ignore');
+  return readFile(path, 'utf8').catch(() => '');
+}
+
+async function projectExcludes(root: string): Promise<string[]> {
+  const configPath = join(root, '.funny.json');
+  const raw = await readFile(configPath, 'utf8').catch(() => null);
+  if (raw === null) return [];
+  const parsed = parseStoredJson(funnyProjectConfigSchema, raw, configPath);
+  return parsed.ok ? (parsed.value.checkpointExclude ?? []) : [];
+}
+
+/** A gitignore pattern that matches exactly one path from the root. */
+function literalPattern(path: string): string {
+  return `/${path.replace(/[\\*?[\]]/g, '\\$&').replace(/ $/, '\\ ')}`;
+}
+
+/**
+ * The git options that keep excluded and oversize untracked files out of a
+ * snapshot, and out of rewind's `clean`. Git reads extra ignore rules from one
+ * `core.excludesFile`, so it holds the user's own global ignores, the default
+ * and project patterns, then each oversize untracked file as a literal path.
+ * Untracked means not in the index git is given (`env`).
+ */
+async function snapshotExcludeArgs(
+  cwd: string,
+  tempDir: string,
+  env?: Record<string, string>,
+): Promise<string[]> {
+  const root = await worktreeRoot(cwd);
+  const excludesFile = join(tempDir, 'exclude');
+  const patterns = [
+    await userExcludes(cwd),
+    ...DEFAULT_SNAPSHOT_EXCLUDES,
+    ...(await projectExcludes(root)),
+  ];
+  await writeFile(excludesFile, `${patterns.join('\n')}\n`);
+  const args = ['-c', `core.excludesFile=${excludesFile}`];
+
+  const untracked = await runGit(
+    [...args, 'ls-files', '-z', '--others', '--exclude-standard', '--full-name', '--', ':/'],
+    cwd,
+    env,
+  );
+  const oversize: string[] = [];
+  for (const path of untracked.split('\0').filter(Boolean)) {
+    if (path.includes('\n')) continue;
+    const stats = await lstat(join(root, path)).catch(() => null);
+    if (stats?.isFile() && stats.size > SNAPSHOT_MAX_UNTRACKED_BYTES) oversize.push(path);
+  }
+  if (oversize.length > 0) {
+    await writeFile(excludesFile, `${[...patterns, ...oversize.map(literalPattern)].join('\n')}\n`);
+  }
+  return args;
+}
+
+/**
  * Write the Git-visible state of `cwd` as two trees, without changing the
- * working tree or the real index. Shared by rewind checkpoints and undo
- * snapshots (`git-undo.ts`). Throws when `cwd` is not a git worktree.
+ * working tree or the real index. Untracked files matching
+ * `DEFAULT_SNAPSHOT_EXCLUDES` or the project's `checkpointExclude`, and those
+ * over `SNAPSHOT_MAX_UNTRACKED_BYTES`, are left out. Shared by rewind
+ * checkpoints and undo snapshots (`git-undo.ts`). Throws when `cwd` is not a
+ * git worktree.
  */
 export async function snapshotWorktreeTrees(cwd: string): Promise<WorktreeSnapshotTrees> {
   const repoCheck = await gitWrite(['rev-parse', '--is-inside-work-tree'], { cwd, reject: false });
@@ -70,8 +172,8 @@ export async function snapshotWorktreeTrees(cwd: string): Promise<WorktreeSnapsh
   const alternateEnv = { GIT_INDEX_FILE: alternateIndex };
   try {
     // Build a temporary index from the working tree. This captures staged,
-    // unstaged, deleted, and untracked (but intentionally not ignored) files
-    // without mutating the user's real index.
+    // unstaged, deleted, and untracked (but intentionally not ignored or
+    // excluded) files without mutating the user's real index.
     const fromHead = await gitWrite(['read-tree', 'HEAD'], {
       cwd,
       env: alternateEnv,
@@ -80,7 +182,8 @@ export async function snapshotWorktreeTrees(cwd: string): Promise<WorktreeSnapsh
     if (fromHead.exitCode !== 0) {
       await runGit(['read-tree', '--empty'], cwd, alternateEnv);
     }
-    await runGit(['add', '-A', '--', '.'], cwd, alternateEnv);
+    const excludeArgs = await snapshotExcludeArgs(cwd, tempDir, alternateEnv);
+    await runGit([...excludeArgs, 'add', '-A', '--', '.'], cwd, alternateEnv);
     const worktreeTree = await runGit(['write-tree'], cwd, alternateEnv);
     const indexTree = await runGit(['write-tree'], cwd);
     return { worktreeTree, indexTree };
@@ -91,8 +194,9 @@ export async function snapshotWorktreeTrees(cwd: string): Promise<WorktreeSnapsh
 
 /**
  * Put `trees` back in `cwd` without moving HEAD: the working tree as it was
- * (files created since are removed, ignored files are kept) and the index as
- * it was. Throws on a git failure.
+ * (files created since are removed; ignored files, and the untracked files a
+ * snapshot leaves out, are kept) and the index as it was. Throws on a git
+ * failure.
  */
 export async function restoreWorktreeTrees(
   cwd: string,
@@ -103,12 +207,19 @@ export async function restoreWorktreeTrees(
   // overwrite, but an untracked file may itself be part of our snapshot.
   // `checkout-index -f` is safe here because its source is the snapshot
   // we are explicitly restoring. `clean` can then remove files created
-  // after the snapshot without deleting snapshot untracked files.
+  // after the snapshot without deleting snapshot untracked files, nor the
+  // ones a snapshot never holds (same exclusions as `snapshotWorktreeTrees`).
   // Finally restore the original index tree so staging is exactly as it was
   // when the snapshot was taken.
   await runGit(['read-tree', '--reset', worktreeTree], cwd);
   await runGit(['checkout-index', '--all', '--force'], cwd);
-  await runGit(['clean', '-fd', '--', '.'], cwd);
+  const tempDir = await mkdtemp(join(tmpdir(), 'funny-checkpoint-'));
+  try {
+    const excludeArgs = await snapshotExcludeArgs(cwd, tempDir);
+    await runGit([...excludeArgs, 'clean', '-fd', '--', '.'], cwd);
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
   await runGit(['read-tree', '--reset', indexTree], cwd);
 }
 

@@ -454,6 +454,18 @@ const ENTRIES = [
     descriptionDefault: 'Machine size for new sandboxes',
   },
   {
+    id: 'project-general.factory-sandbox',
+    scope: 'project',
+    page: 'general',
+    kind: 'row',
+    title: 'settings.projectFactorySandbox',
+    titleDefault: 'Factory in sandbox',
+    description: 'settings.projectFactorySandboxDesc',
+    descriptionDefault:
+      'Your issue factory runs its threads in this sandbox. Off, it runs them in worktrees. Your own new threads follow the default thread mode.',
+    keywords: ['issue factory', 'instabox', 'isolation', 'fábrica'],
+  },
+  {
     id: 'project-general.default-template',
     scope: 'project',
     page: 'general',

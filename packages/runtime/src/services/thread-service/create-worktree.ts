@@ -33,6 +33,7 @@ import {
 } from './helpers.js';
 import { copyThreadUploads } from './staged-uploads.js';
 import { worktreeBranchName, type WorktreeBranch } from './worktree-branch.js';
+import { recordWorktreeCreated, worktreeStepLog } from './worktree-created-event.js';
 import { prepareWorktree } from './worktree-preparation.js';
 
 /**
@@ -137,6 +138,7 @@ async function setupWorktreeAndStartAgent(
   { name: branchName, reuse }: WorktreeBranch,
 ): Promise<void> {
   const { params, threadId, projectPath } = ctx;
+  const steps = worktreeStepLog();
   try {
     const wtResult = await prepareWorktree({
       projectPath,
@@ -150,8 +152,16 @@ async function setupWorktreeAndStartAgent(
       threadId,
       flow: 'create',
       projectId: ctx.projectId,
+      observe: steps.observe,
     });
     if (wtResult.isErr()) {
+      await recordWorktreeCreated(params.userId, threadId, {
+        ok: false,
+        branch: branchName,
+        baseBranch: ctx.resolvedBaseBranch,
+        steps: steps.list(),
+        error: wtResult.error.message,
+      });
       await markThreadFailed(params.userId, threadId);
       return;
     }
@@ -164,6 +174,14 @@ async function setupWorktreeAndStartAgent(
       return;
     }
 
+    // Before the thread leaves `setting_up`: the stored card replaces the live one.
+    await recordWorktreeCreated(params.userId, threadId, {
+      ok: true,
+      branch: branchName,
+      baseBranch: ctx.resolvedBaseBranch,
+      worktreePath: wtPath,
+      steps: steps.list(),
+    });
     await markWorktreeReady(params.userId, threadId, branchName, wtPath);
     await startAgentInNewWorktree(ctx, wtPath);
   } catch (err) {

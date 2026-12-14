@@ -269,6 +269,9 @@ export const projectSandboxSettings = sqliteTable(
     // Where this user's new threads run on this project: 'local' | 'worktree' | 'sandbox'.
     // connection_id/size_id are only meaningful when mode = 'sandbox'.
     mode: text('mode').notNull().default('local'),
+    // 1 when this user's issue factory runs its threads in the sandbox
+    // (connection_id/size_id), 0 for worktrees. Independent of `mode`.
+    factorySandbox: integer('factory_sandbox').notNull().default(0),
     updatedAt: text('updated_at').notNull(),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.userId] })],

@@ -32,6 +32,7 @@ export const funnyProjectConfigSchema = z
     postCreate: z.array(z.string()).optional(),
     processes: z.array(funnyProcessConfigSchema).optional(),
     automations: z.array(funnyAutomationConfigSchema).optional(),
+    checkpointExclude: z.array(z.string()).optional(),
   })
   .passthrough();
 

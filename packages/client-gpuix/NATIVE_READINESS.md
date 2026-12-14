@@ -54,7 +54,7 @@ active while the window exists and becomes inactive only at the verified stop/te
 
 ## Verification policy
 
-The `gpuix-contract` matrix runs `gpuix-ui` typecheck/tests and product-client tests/build/package
+The daily `gpuix-contract` workflow (on master, not on pull requests) runs `gpuix-ui` typecheck/tests and product-client tests/build/package
 smoke on Linux, macOS, and Windows. Native renderer tests report explicit skips when the capability
 is absent. Because GPUIX 0.11.0 is expected to supply `TestGpuixRenderer` on macOS and Windows, those
 jobs run a prerequisite check and fail rather than silently accepting only portable evidence.

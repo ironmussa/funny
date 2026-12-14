@@ -3360,6 +3360,19 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_runs', 'auto_merge', 'TEXT');
     },
   },
+  {
+    // Whether the issue factory runs in the enabler's sandbox, chosen apart
+    // from where their own new threads run (`mode`). Starts on where the
+    // runtime is already `sandbox`, so no factory changes where it runs.
+    name: '184_project_sandbox_settings_factory_sandbox',
+    async up() {
+      await ctx().addColumn('project_sandbox_settings', 'factory_sandbox', 'INTEGER NOT NULL', '0');
+      await ctx().exec(sql`
+        UPDATE project_sandbox_settings SET factory_sandbox = 1
+        WHERE mode = 'sandbox' AND connection_id <> ''
+      `);
+    },
+  },
 ];
 
 /**

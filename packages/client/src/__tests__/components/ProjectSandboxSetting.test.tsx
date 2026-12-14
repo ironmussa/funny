@@ -20,6 +20,7 @@ interface SandboxMocks {
     connectionId: string;
     sizeId: string;
     mode: 'local' | 'worktree' | 'sandbox';
+    factorySandbox: boolean;
   };
   save: Mock<(...args: any[]) => any>;
   clear: Mock<(...args: any[]) => any>;
@@ -99,6 +100,7 @@ describe('ProjectSandboxSetting', () => {
     await flushAsyncUpdates();
     expect(screen.getByTestId('settings-project-sandbox-connection')).toHaveTextContent('None');
     expect(screen.queryByTestId('settings-project-sandbox-size')).toBeNull();
+    expect(screen.queryByTestId('settings-project-factory-sandbox')).toBeNull();
   });
 
   test('choosing a connection starts with the sandbox off, so new threads run locally', async () => {
@@ -120,6 +122,7 @@ describe('ProjectSandboxSetting', () => {
       connectionId: 'c1',
       sizeId: 'large',
       mode: 'sandbox',
+      factorySandbox: false,
     };
     render(<ProjectSandboxSetting projectId="p1" />);
     await flushAsyncUpdates();
@@ -128,5 +131,26 @@ describe('ProjectSandboxSetting', () => {
       'funny-laptop · InstaBox',
     );
     expect(screen.getByTestId('settings-project-sandbox-size')).toHaveTextContent('large');
+  });
+
+  test('the factory switch saves its own choice and keeps the thread mode', async () => {
+    mocks.settings = {
+      projectId: 'p1',
+      connectionId: 'c1',
+      sizeId: 'large',
+      mode: 'worktree',
+      factorySandbox: false,
+    };
+    render(<ProjectSandboxSetting projectId="p1" />);
+    await flushAsyncUpdates();
+    const toggle = screen.getByTestId('settings-project-factory-sandbox');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+    expect(mocks.save).toHaveBeenCalledWith('p1', {
+      mode: 'worktree',
+      connectionId: 'c1',
+      sizeId: 'large',
+      factorySandbox: true,
+    });
   });
 });

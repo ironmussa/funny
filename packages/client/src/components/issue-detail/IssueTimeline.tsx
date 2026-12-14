@@ -36,7 +36,7 @@ export type TimelineState =
   | { status: 'error'; message: string }
   | { status: 'ready'; items: IssueTimelineItem[] };
 
-interface TimelineContext {
+export interface TimelineContext {
   now: number;
   projectId: string;
   /** `owner/name` of the issue's repository, lower-cased: its items open in funny's views. */
@@ -119,7 +119,17 @@ function TimelineComment({ comment, ctx }: { comment: PRIssueComment; ctx: Timel
   );
 }
 
-function TimeLink({ at, url, now, t }: { at: string; url?: string; now: number; t: TFunction }) {
+export function TimeLink({
+  at,
+  url,
+  now,
+  t,
+}: {
+  at: string;
+  url?: string;
+  now: number;
+  t: TFunction;
+}) {
   const text = timeAgo(at, t, now);
   if (!url) return <span className="text-muted-foreground">{text}</span>;
   return (
@@ -136,7 +146,7 @@ function TimeLink({ at, url, now, t }: { at: string; url?: string; now: number; 
   );
 }
 
-function Actor({ actor }: { actor: IssueTimelineActor | null }) {
+export function Actor({ actor }: { actor: IssueTimelineActor | null }) {
   if (!actor) return null;
   return (
     <AuthorBadge
@@ -173,7 +183,7 @@ function RefStateIcon({ item }: { item: IssueTimelineRef }) {
   return <CircleCheck className="icon-xs text-status-violet shrink-0" />;
 }
 
-function RefLink({
+export function RefLink({
   item,
   ctx,
   withTitle,
@@ -217,7 +227,7 @@ const STATE_REASON_TEXT = {
 } as const;
 
 /** What one event row shows: its icon and the icon's fill, the sentence, an optional second line. */
-interface EventView {
+export interface EventView {
   icon: LucideIcon;
   iconClass?: string;
   text: ReactNode;
@@ -319,7 +329,11 @@ function describeCommitReferencedEvent(
   };
 }
 
-function describeEvent(event: IssueTimelineEvent, ctx: TimelineContext, t: TFunction): EventView {
+export function describeEvent(
+  event: IssueTimelineEvent,
+  ctx: TimelineContext,
+  t: TFunction,
+): EventView {
   switch (event.type) {
     case 'labeled':
     case 'unlabeled':

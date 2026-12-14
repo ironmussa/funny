@@ -18,8 +18,8 @@ import type {
 import { isNumber } from '../../lib/value-guards.js';
 import { githubGraphQL } from './helpers.js';
 
-const ITEM_TYPES = [
-  'ISSUE_COMMENT',
+/** The event types an issue and a pull request share (comments aside). */
+export const SHARED_EVENT_TYPES = [
   'LABELED_EVENT',
   'UNLABELED_EVENT',
   'CROSS_REFERENCED_EVENT',
@@ -29,29 +29,15 @@ const ITEM_TYPES = [
   'ASSIGNED_EVENT',
   'UNASSIGNED_EVENT',
   'REFERENCED_EVENT',
-].join(', ');
+];
+
+const ITEM_TYPES = ['ISSUE_COMMENT', ...SHARED_EVENT_TYPES].join(', ');
 
 const ACTOR = 'actor { login avatarUrl }';
 const REF_FIELDS = 'number title url state repository { nameWithOwner }';
 
-const ISSUE_TIMELINE_QUERY = `
-  query IssueTimeline($owner: String!, $repo: String!, $number: Int!, $after: String) {
-    repository(owner: $owner, name: $repo) {
-      issue(number: $number) {
-        timelineItems(first: 100, after: $after, itemTypes: [${ITEM_TYPES}]) {
-          pageInfo { hasNextPage endCursor }
-          nodes {
-            kind: __typename
-            ... on IssueComment {
-              databaseId
-              author { login avatarUrl }
-              authorAssociation
-              body
-              createdAt
-              updatedAt
-              url
-              reactionGroups { content reactors { totalCount } }
-            }
+/** The GraphQL fragments of the shared event types, for `SHARED_EVENT_TYPES`. */
+export const SHARED_EVENT_FRAGMENTS = `
             ... on LabeledEvent { id createdAt ${ACTOR} label { name color } }
             ... on UnlabeledEvent { id createdAt ${ACTOR} label { name color } }
             ... on CrossReferencedEvent {
@@ -74,7 +60,27 @@ const ISSUE_TIMELINE_QUERY = `
             ... on RenamedTitleEvent { id createdAt ${ACTOR} previousTitle currentTitle }
             ... on AssignedEvent { id createdAt ${ACTOR} assignee { ... on Actor { login avatarUrl } } }
             ... on UnassignedEvent { id createdAt ${ACTOR} assignee { ... on Actor { login avatarUrl } } }
-            ... on ReferencedEvent { id createdAt ${ACTOR} commit { oid url messageHeadline } }
+            ... on ReferencedEvent { id createdAt ${ACTOR} commit { oid url messageHeadline } }`;
+
+const ISSUE_TIMELINE_QUERY = `
+  query IssueTimeline($owner: String!, $repo: String!, $number: Int!, $after: String) {
+    repository(owner: $owner, name: $repo) {
+      issue(number: $number) {
+        timelineItems(first: 100, after: $after, itemTypes: [${ITEM_TYPES}]) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            kind: __typename
+            ... on IssueComment {
+              databaseId
+              author { login avatarUrl }
+              authorAssociation
+              body
+              createdAt
+              updatedAt
+              url
+              reactionGroups { content reactors { totalCount } }
+            }
+            ${SHARED_EVENT_FRAGMENTS}
           }
         }
       }
@@ -83,9 +89,9 @@ const ISSUE_TIMELINE_QUERY = `
 `;
 
 /** At most this many pages of 100 items: a very long issue shows its first 500. */
-const MAX_PAGES = 5;
+export const MAX_PAGES = 5;
 
-interface GqlActor {
+export interface GqlActor {
   login: string;
   avatarUrl: string;
 }
@@ -141,7 +147,7 @@ interface TimelinePage {
   } | null;
 }
 
-function toActor(actor: Partial<GqlActor> | null | undefined): IssueTimelineActor | null {
+export function toActor(actor: Partial<GqlActor> | null | undefined): IssueTimelineActor | null {
   if (!actor?.login) return null;
   return { login: actor.login, avatar_url: actor.avatarUrl ?? '' };
 }

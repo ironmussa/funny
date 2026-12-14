@@ -157,7 +157,8 @@ script requires the fixture automation marker to remain stable across consecutiv
 bounded timeout writes failed readiness evidence and exits unsuccessfully rather than publishing a
 successful screenshot record.
 
-The `gpuix-contract` CI matrix typechecks and tests both `gpuix-ui` and the product client on Linux,
+The daily `gpuix-contract` workflow (`.github/workflows/gpuix-contract.yml`, on master, not on pull
+requests) typechecks and tests both `gpuix-ui` and the product client on Linux,
 macOS, and Windows. Portable contracts run everywhere, while supported Metal and DirectX jobs must
 also make the native test renderer available.
 

@@ -95,6 +95,10 @@ describe("GitHub's merge queue", () => {
         await enqueuePullRequest(github({}, { errors: [{ message }] }).gh, 'o/r', 'PR_1', 'abc')
       )._unsafeUnwrap();
     expect(await answer('Pull request is already queued to merge')).toEqual({ kind: 'queued' });
+    // GitHub's wording when a resumed run enqueues again (seen on #616 after a
+    // server restart): taken for a refusal, it parked a run GitHub went on to merge.
+    expect(await answer('Pull request is already in the queue')).toEqual({ kind: 'queued' });
+    expect(await answer('Pull request is already in the merge queue')).toEqual({ kind: 'queued' });
     expect(await answer('Head sha was not abc')).toEqual({ kind: 'head-moved' });
     expect(await answer('Required status check "ci" is expected')).toEqual({
       kind: 'refused',

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { app, ipcMain, type BrowserWindow } from 'electron';
 
+import { clearLegacyDefaultProfileOnce } from './embedded-browser/legacy-profile.js';
 import { EmbeddedTabManager } from './embedded-browser/tab-manager.js';
 import { registerDesktopIpcHandlers } from './ipc-handlers.js';
 import { DesktopProcessManager, resolveServerBinaryPath } from './process-manager.js';
@@ -55,6 +56,11 @@ async function bootstrap(): Promise<void> {
       onTabCreated: (tab) => relayServer?.announceTab(tab),
       onTabClosed: (targetId) => relayServer?.notifyTabDestroyed(targetId),
     });
+    const manager = tabManager;
+    await clearLegacyDefaultProfileOnce({
+      dataDir,
+      clearDefaultProfile: () => manager.clearProfile(),
+    }).catch(() => 'not-cleared');
     relayServer = new CdpRelayServer({
       instanceId,
       adapter: tabManager,

@@ -6,10 +6,8 @@ import { CircleCheck, CircleDot } from 'lucide-react';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
-import { AuthorBadge } from '@/components/AuthorBadge';
 import { GitHubProjectGate } from '@/components/GitHubProjectGate';
 import { IssueLabelBadges, IssueLinkBadges } from '@/components/IssueBadges';
-import { IssueChip } from '@/components/IssueChip';
 import { IssueDetailDialog } from '@/components/IssueDetailDialog';
 import {
   canSelectIssue,
@@ -48,6 +46,7 @@ import { usePagedGitHubList, type FetchGitHubListPage } from '@/hooks/use-paged-
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { api } from '@/lib/api';
 import { buildIssueThreadPrompt } from '@/lib/build-issue-thread-prompt';
+import { selectAllState, toggleCapped } from '@/lib/capped-selection';
 import { createClientLogger } from '@/lib/client-logger';
 import { issueMatchesText, issueTitleHighlights } from '@/lib/issue-text-match';
 import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
@@ -555,11 +554,7 @@ function useIssueSelection(
   const [selected, setSelected] = useResettableState<number[]>([], resetKeys);
   // One send or delete takes at most MAX_SELECTED issues: past that, a checkbox adds nothing.
   const toggle = useCallback(
-    (n: number) =>
-      setSelected((current) => {
-        if (current.includes(n)) return current.filter((x) => x !== n);
-        return current.length < MAX_SELECTED ? [...current, n] : current;
-      }),
+    (n: number) => setSelected((current) => toggleCapped(current, n, MAX_SELECTED)),
     [setSelected],
   );
   const selectable = issues.flatMap((issue) =>
@@ -574,7 +569,7 @@ function useIssueSelection(
     const issue = issues.find((i) => i.number === n);
     return issue ? canSendIssue(factory, issue) : false;
   });
-  const allSelected = kept.length > 0 && kept.length >= Math.min(selectable.length, MAX_SELECTED);
+  const allSelected = selectAllState(kept.length, selectable.length, MAX_SELECTED) === 'checked';
   return {
     selected: kept,
     sendable,
@@ -594,12 +589,7 @@ function IssuesSelectAll({ selection }: { selection: IssueSelection }) {
   const { t } = useTranslation();
   if (selection.selectable.length === 0) return null;
   const count = selection.selected.length;
-  const state =
-    count === 0
-      ? 'unchecked'
-      : count >= Math.min(selection.selectable.length, MAX_SELECTED)
-        ? 'checked'
-        : 'indeterminate';
+  const state = selectAllState(count, selection.selectable.length, MAX_SELECTED);
   return (
     <div
       // Same padding, gap and icon slot as the issue rows, so the checkboxes line up.
@@ -751,8 +741,17 @@ function IssueRow({
         <IssueStateIcon state={issue.state} className="icon-sm mt-[3px] shrink-0" />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {/* The title on its own line… */}
+        {/* The number, a link to the issue on GitHub, then the title… */}
         <p className="min-w-0 leading-5">
+          <a
+            href={issue.html_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-muted-foreground hover:text-foreground mr-1.5 font-mono tabular-nums hover:underline"
+            data-testid={`issue-number-${issue.number}`}
+          >
+            #{issue.number}
+          </a>
           <button
             type="button"
             onClick={() => onOpen(issue)}
@@ -765,20 +764,12 @@ function IssueRow({
             <HighlightText text={issue.title} ranges={titleRanges} />
           </button>
         </p>
-        {/* …then the number (the thread list's chip), who opened it and when, and its labels right after. */}
+        {/* …then who opened it and when, as plain text, and its labels right after. */}
         <div
           className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs"
           data-testid={`issue-meta-${issue.number}`}
         >
-          <IssueChip
-            projectId={projectId}
-            number={issue.number}
-            closed={issue.state !== 'open'}
-            githubUrl={issue.html_url}
-            showStateIcon={false}
-            data-testid={`issue-number-${issue.number}`}
-          />
-          <span className="flex min-w-0 items-center gap-1">
+          <span className="min-w-0">
             {issue.user ? (
               <Trans
                 i18nKey="issues.openedBy"
@@ -786,12 +777,15 @@ function IssueRow({
                 values={{ time: timeAgo(issue.created_at, now) }}
                 components={{
                   author: (
-                    <AuthorBadge
-                      name={issue.user.login}
-                      avatarUrl={issue.user.avatar_url}
-                      githubLogin={issue.user.login}
-                      className="shrink-0"
-                    />
+                    <a
+                      href={`https://github.com/${encodeURIComponent(issue.user.login)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-foreground hover:underline"
+                      data-testid={`issue-author-${issue.number}`}
+                    >
+                      {issue.user.login}
+                    </a>
                   ),
                 }}
               />

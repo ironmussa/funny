@@ -1,12 +1,19 @@
 import type { ActionJob, ActionRun, CICheck, PRDetail } from '@funny/shared';
-import { ChevronRight, CircleDashed, ExternalLink, GitPullRequest, RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  ChevronRight,
+  CircleDashed,
+  ExternalLink,
+  GitPullRequest,
+  RotateCcw,
+  Timer,
+  Trash2,
+} from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ActionsFilters } from '@/components/ActionsFilters';
-import { AuthorBadge } from '@/components/AuthorBadge';
 import { BranchBadge } from '@/components/BranchBadge';
-import { CommitHash } from '@/components/CommitHash';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ListRowMenu } from '@/components/ListRowMenu';
 import { CheckIcon, MergeStatus, ReviewDecisionBadge } from '@/components/PRSummaryCard';
 import {
@@ -19,13 +26,13 @@ import {
 } from '@/components/review-pane/TabToolbar';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from '@/components/ui/toast';
 import { Tooltip, TooltipContent, TooltipTrigger, WithTooltip } from '@/components/ui/tooltip';
-import { rerunFailedJobs } from '@/data/github-actions/actions';
+import { deleteActionRun, rerunFailedJobs } from '@/data/github-actions/actions';
 import { useActionJobLog, useActionJobs, useActionRuns } from '@/data/github-actions/hooks';
 import { refreshActionRuns } from '@/data/github-actions/queries';
 import { usePRDetail, usePRPolling } from '@/data/pull-requests/hooks';
@@ -34,6 +41,8 @@ import { createAnsiConverter } from '@/lib/ansi-to-html';
 import { sortChecks } from '@/lib/ci-checks';
 import {
   actionRunMatchesText,
+  actionRunTrigger,
+  canDeleteRun,
   canRerunFailed,
   checkTiming,
   EMPTY_ACTION_RUN_FILTERS,
@@ -44,8 +53,8 @@ import {
   isFailed,
   jobDurationMs,
   repoActionsUrl,
-  runCommitUrl,
   runDurationMs,
+  runPullRequestUrl,
 } from '@/lib/github-actions';
 import { listRowClassName, listRowTitleClassName } from '@/lib/list-row-styles';
 import { elapsedMinutesLabel, shortTimeAgo } from '@/lib/thread-utils';
@@ -442,8 +451,9 @@ function RunRow({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [rerunning, setRerunning] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const duration = runDurationMs(run);
-  const meta = [`${run.name} #${run.run_number}`, run.event].filter(Boolean).join(' · ');
   const durationLabel = duration !== null ? formatActionDuration(duration) : null;
 
   const handleRerun = async () => {
@@ -461,11 +471,27 @@ function RunRow({
     });
   };
 
+  const handleDelete = async () => {
+    await whilePending(setDeleting, async () => {
+      try {
+        await deleteActionRun(projectId, run.id);
+        setConfirmingDelete(false);
+        toast.success(t('review.actions.runDeleted', 'Workflow run deleted'));
+      } catch (error) {
+        toast.error(
+          t('review.actions.deleteRunFailed', 'Could not delete the run: {{message}}', {
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        );
+      }
+    });
+  };
+
   return (
     <Collapsible open={open} onOpenChange={setOpen} data-testid={`actions-run-${run.id}`}>
       <div className={listRowClassName}>
         <div className="flex min-w-0 flex-1 items-start gap-2">
-          {/* The icon and title expand the run; the meta line below holds links. */}
+          {/* The icon and title expand the run; the lines below hold links. */}
           <CollapsibleTrigger asChild>
             <button
               type="button"
@@ -489,13 +515,14 @@ function RunRow({
                 </button>
               </CollapsibleTrigger>
             </WithTooltip>
-            <RunMeta run={run} meta={meta} durationLabel={durationLabel} />
+            <RunTrigger run={run} />
+            <RunBranchAndDuration run={run} durationLabel={durationLabel} />
           </span>
         </div>
         <ListRowMenu
           testId={`actions-run-menu-${run.id}`}
           time={shortTimeAgo(run.created_at)}
-          busy={rerunning}
+          busy={rerunning || deleting}
         >
           {!readOnly && canRerunFailed(run) && (
             <DropdownMenuItem
@@ -514,60 +541,141 @@ function RunRow({
             <ExternalLink />
             {t('review.actions.openRun', 'Open run on GitHub')}
           </DropdownMenuItem>
+          {!readOnly && canDeleteRun(run) && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={deleting}
+                onClick={() => setConfirmingDelete(true)}
+                data-testid={`actions-run-delete-${run.id}`}
+              >
+                <Trash2 />
+                {t('review.actions.deleteRun', 'Delete workflow run')}
+              </DropdownMenuItem>
+            </>
+          )}
         </ListRowMenu>
       </div>
       <CollapsibleContent>
         {open && <RunJobs projectId={projectId} run={run} visible={visible} />}
       </CollapsibleContent>
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={(next) => !next && !deleting && setConfirmingDelete(false)}
+        title={t('review.actions.deleteRunTitle', 'Delete this workflow run?')}
+        description={t(
+          'review.actions.deleteRunDescription',
+          '{{workflow}} #{{number}} and its logs are deleted from GitHub. This cannot be undone.',
+          { workflow: run.name, number: run.run_number },
+        )}
+        confirmLabel={t('review.actions.deleteRunConfirm', 'Delete run')}
+        cancelLabel={t('common.cancel', 'Cancel')}
+        loading={deleting}
+        onCancel={() => setConfirmingDelete(false)}
+        onConfirm={() => void handleDelete()}
+      />
     </Collapsible>
   );
 }
 
 /**
- * Under a run's title: workflow and trigger, who triggered it, its branch, its
- * commit (a link to the commit on GitHub) and how long it took.
+ * Under a run's title, as on GitHub's run list: the workflow and its run
+ * number, what triggered it (a pull request links to it) and who.
  */
-function RunMeta({
+function RunTrigger({ run }: { run: ActionRun }) {
+  const { t } = useTranslation();
+  const trigger = actionRunTrigger(run.event);
+  const prUrl = runPullRequestUrl(run);
+  const login = trigger === 'schedule' ? null : (run.actor?.login ?? null);
+
+  let what: ReactNode;
+  if (trigger === 'pull_request' && run.pull_request_number !== null) {
+    const number = `#${run.pull_request_number}`;
+    what = (
+      <>
+        {t('review.actions.trigger.pullRequest', 'Pull request')}{' '}
+        {prUrl ? (
+          <a
+            href={prUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground underline-offset-2 hover:underline"
+            data-testid={`actions-run-pr-${run.id}`}
+          >
+            {number}
+          </a>
+        ) : (
+          number
+        )}
+      </>
+    );
+  } else {
+    what = triggerLabel(trigger, run.event, t);
+  }
+
+  return (
+    <span className="text-muted-foreground truncate" data-testid={`actions-run-trigger-${run.id}`}>
+      <span className="text-foreground/80 font-medium">{run.name}</span> #{run.run_number}: {what}
+      {login ? (
+        <>
+          {' '}
+          {t('review.actions.triggeredBy', 'by')}{' '}
+          <span data-testid={`actions-run-actor-${run.id}`}>{login}</span>
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+function triggerLabel(
+  trigger: ReturnType<typeof actionRunTrigger>,
+  event: string,
+  t: ReturnType<typeof useTranslation>['t'],
+): string {
+  switch (trigger) {
+    case 'push':
+      return t('review.actions.trigger.push', 'Push');
+    case 'pull_request':
+      return t('review.actions.trigger.pullRequest', 'Pull request');
+    case 'schedule':
+      return t('review.actions.trigger.schedule', 'Scheduled');
+    case 'workflow_dispatch':
+      return t('review.actions.trigger.manual', 'Manually run');
+    case 'workflow_run':
+      return t('review.actions.trigger.workflowRun', 'Workflow run');
+    case 'merge_group':
+      return t('review.actions.trigger.mergeGroup', 'Merge group');
+    case 'release':
+      return t('review.actions.trigger.release', 'Release');
+    default:
+      return event;
+  }
+}
+
+/** The run's branch and how long it took (or has been running). */
+function RunBranchAndDuration({
   run,
-  meta,
   durationLabel,
 }: {
   run: ActionRun;
-  meta: string;
   durationLabel: string | null;
 }) {
-  const { t } = useTranslation();
-  const commitUrl = runCommitUrl(run);
+  if (!run.head_branch && !durationLabel) return null;
   return (
-    <span className="text-muted-foreground flex min-w-0 items-center gap-1">
-      <span className="shrink truncate">{meta}</span>
-      {run.actor ? (
-        <span className="flex min-w-0 shrink-[3]" data-testid={`actions-run-actor-${run.id}`}>
-          <AuthorBadge
-            name={run.actor.login}
-            avatarUrl={run.actor.avatar_url}
-            githubLogin={run.actor.login}
-          />
+    <span className="text-muted-foreground mt-0.5 flex min-w-0 items-center gap-2">
+      {run.head_branch ? (
+        <BranchBadge branch={run.head_branch} size="xs" className="min-w-0 shrink" />
+      ) : null}
+      {durationLabel ? (
+        <span
+          className="flex shrink-0 items-center gap-1 tabular-nums"
+          data-testid={`actions-run-duration-${run.id}`}
+        >
+          <Timer className="size-3" />
+          {durationLabel}
         </span>
       ) : null}
-      {run.head_branch ? (
-        <BranchBadge branch={run.head_branch} size="xs" className="shrink-[2]" />
-      ) : null}
-      {commitUrl ? (
-        <a
-          href={commitUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t('review.actions.openCommit', 'Open commit on GitHub')}
-          className="hover:text-foreground shrink-0 hover:underline"
-          data-testid={`actions-run-commit-${run.id}`}
-        >
-          <CommitHash hash={run.head_sha} />
-        </a>
-      ) : (
-        <CommitHash hash={run.head_sha} />
-      )}
-      {durationLabel ? <span className="shrink-0">· {durationLabel}</span> : null}
     </span>
   );
 }

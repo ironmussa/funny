@@ -27,6 +27,7 @@ const api = (() => ({
   githubActionJobs: vi.fn(),
   githubActionJobLog: vi.fn(),
   githubRerunFailedJobs: vi.fn(),
+  githubDeleteActionRun: vi.fn(),
 }))();
 
 mock.module('@/lib/api/github', () => ({
@@ -83,6 +84,7 @@ function run(id: number, overrides: Partial<ActionRun> = {}): ActionRun {
     head_sha: 'abcdef1234',
     html_url: `https://github.com/acme/repo/actions/runs/${id}`,
     actor: null,
+    pull_request_number: null,
     created_at: '2026-11-19T10:00:00Z',
     run_started_at: '2026-11-19T10:00:00Z',
     updated_at: '2026-11-19T10:03:04Z',
@@ -265,10 +267,18 @@ describe('ActionsTab', () => {
     expect<unknown>(getDataLayer().queryClient.getQueryData(['github-rate-limited'])).toBe(false);
   });
 
-  test('a run shows who triggered it and links its commit to GitHub', async () => {
+  test('a run says, as GitHub does, its workflow, trigger, pull request, actor, branch and duration', async () => {
     api.githubActionRuns.mockReturnValue(
       okAsync({
-        runs: [run(3, { actor: { login: 'octocat', avatar_url: 'https://x/a.png' } })],
+        runs: [
+          run(3, {
+            name: 'Security Audit',
+            run_number: 1976,
+            event: 'pull_request',
+            pull_request_number: 650,
+            actor: { login: 'octocat', avatar_url: 'https://x/a.png' },
+          }),
+        ],
         total_count: 1,
         hasMore: false,
       }),
@@ -276,15 +286,70 @@ describe('ActionsTab', () => {
     renderTab();
     await flushAsyncUpdates();
 
-    expect(screen.getByTestId('actions-run-actor-3')).toHaveTextContent('octocat');
-    const commit = screen.getByTestId('actions-run-commit-3');
-    expect(commit).toHaveAttribute('href', 'https://github.com/acme/repo/commit/abcdef1234');
-    expect(commit).toHaveAttribute('target', '_blank');
-    expect(commit).toHaveTextContent('abcdef1');
+    const trigger = screen.getByTestId('actions-run-trigger-3');
+    expect(trigger.textContent).toBe('Security Audit #1976: Pull request #650 by octocat');
+    const pr = screen.getByTestId('actions-run-pr-3');
+    expect(pr).toHaveAttribute('href', 'https://github.com/acme/repo/pull/650');
+    expect(pr).toHaveAttribute('target', '_blank');
+    expect(screen.getByTestId('actions-run-duration-3')).toHaveTextContent('3m 4s');
+    // GitHub's list shows no commit and no avatar.
+    expect(screen.queryByText('abcdef1')).toBeNull();
+    expect(document.querySelector('img[src="https://x/a.png"]')).toBeNull();
     // The link is not inside the button that expands the run.
-    expect(screen.getByTestId('actions-run-title-3')).not.toContainElement(commit);
-    fireEvent.click(commit);
+    expect(screen.getByTestId('actions-run-title-3')).not.toContainElement(pr);
+    fireEvent.click(pr);
     expect(api.githubActionJobs).not.toHaveBeenCalled();
+  });
+
+  test('a scheduled run names no actor', async () => {
+    api.githubActionRuns.mockReturnValue(
+      okAsync({
+        runs: [run(4, { event: 'schedule', actor: { login: 'bot', avatar_url: '' } })],
+        total_count: 1,
+        hasMore: false,
+      }),
+    );
+    renderTab();
+    await flushAsyncUpdates();
+    expect(screen.getByTestId('actions-run-trigger-4').textContent).toBe('CI #4: Scheduled');
+  });
+
+  test('deletes a finished run after confirming, and drops it from the list', async () => {
+    api.githubDeleteActionRun.mockReturnValue(okAsync({ ok: true }));
+    renderTab();
+    await flushAsyncUpdates();
+
+    fireEvent.click(screen.getByTestId('actions-run-menu-1'));
+    fireEvent.click(await screen.findByTestId('actions-run-delete-1'));
+    await flushAsyncUpdates();
+    expect(api.githubDeleteActionRun).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('confirm-dialog-confirm'));
+    await flushAsyncUpdates();
+
+    expect(api.githubDeleteActionRun).toHaveBeenCalledWith('project-1', 1);
+    expect(screen.queryByTestId('actions-run-1')).toBeNull();
+  });
+
+  test('offers no delete on a running run, nor to a read-only viewer', async () => {
+    api.githubActionRuns.mockReturnValue(
+      okAsync({
+        runs: [run(1), run(5, { status: 'in_progress', conclusion: null })],
+        total_count: 2,
+        hasMore: false,
+      }),
+    );
+    const { unmount } = renderTab();
+    await flushAsyncUpdates();
+    fireEvent.click(screen.getByTestId('actions-run-menu-5'));
+    await screen.findByTestId('actions-run-open-5');
+    expect(screen.queryByTestId('actions-run-delete-5')).toBeNull();
+    unmount();
+
+    renderTab({ readOnly: true });
+    await flushAsyncUpdates();
+    fireEvent.click(screen.getByTestId('actions-run-menu-1'));
+    await screen.findByTestId('actions-run-open-1');
+    expect(screen.queryByTestId('actions-run-delete-1')).toBeNull();
   });
 
   test("a hidden tab does not fetch an expanded run's jobs", async () => {

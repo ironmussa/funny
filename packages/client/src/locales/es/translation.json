@@ -556,6 +556,22 @@
         "running": "{{count}} corriendo",
         "queued": "{{count}} en cola",
         "passed": "pasó"
+      },
+      "bulk": {
+        "selected_one": "{{count}} seleccionado",
+        "selected_other": "{{count}} seleccionados",
+        "updated_one": "{{count}} pull request actualizado",
+        "updated_other": "{{count}} pull requests actualizados",
+        "failed": "#{{number}}: {{message}}",
+        "markAs": "Marcar como",
+        "open": "Abierto",
+        "closed": "Cerrado",
+        "label": "Etiqueta",
+        "assign": "Asignar",
+        "searchUsers": "Buscar personas…",
+        "noUsers": "Nadie a quien asignar",
+        "selectAll": "Seleccionar todos los pull requests",
+        "selectPR": "Seleccionar #{{number}}"
       }
     },
     "ci": {
@@ -602,7 +618,23 @@
       "hideLog": "Ocultar log",
       "loadingLog": "Cargando log…",
       "logTruncated": "Mostrando las últimas líneas hasta el error",
-      "searchPlaceholder": "Buscar ejecuciones…"
+      "searchPlaceholder": "Buscar ejecuciones…",
+      "runDeleted": "Ejecución de workflow eliminada",
+      "deleteRunFailed": "No se pudo eliminar la ejecución: {{message}}",
+      "deleteRun": "Eliminar ejecución de workflow",
+      "deleteRunTitle": "¿Eliminar esta ejecución de workflow?",
+      "deleteRunDescription": "{{workflow}} #{{number}} y sus logs se eliminan de GitHub. No se puede deshacer.",
+      "deleteRunConfirm": "Eliminar ejecución",
+      "triggeredBy": "por",
+      "trigger": {
+        "push": "Push",
+        "pullRequest": "Pull request",
+        "schedule": "Programado",
+        "manual": "Ejecutado manualmente",
+        "workflowRun": "Ejecución de workflow",
+        "mergeGroup": "Merge group",
+        "release": "Release"
+      }
     },
     "issues": {
       "tab": "Issues",
@@ -2597,12 +2629,15 @@
       "sandbox-destroyed": "Sandbox destruido",
       "pr-merged": "Pull request fusionado",
       "pr-closed": "Pull request cerrado",
+      "pr-reopened": "Pull request reabierto",
+      "pr-updated": "Pull request actualizado",
       "remote-branch-deleted": "Rama remota borrada",
       "agent-stopped": "Agente detenido",
       "factory-disabled": "Factory desactivada",
       "repo-published": "Repositorio publicado",
       "issue-deleted": "Issue eliminado",
       "issue-labeled": "Issue etiquetado",
+      "workflow-run-deleted": "Ejecución de workflow eliminada",
       "file-reverted": "Archivo revertido",
       "changes-discarded": "Cambios descartados",
       "commits-reset": "Reset",

@@ -403,6 +403,8 @@ export interface ActionRun {
   head_sha: string;
   html_url: string;
   actor: GitHubUserRef | null;
+  /** The pull request a `pull_request` run belongs to (same-repository pull requests only). */
+  pull_request_number: number | null;
   created_at: string;
   run_started_at: string | null;
   updated_at: string;

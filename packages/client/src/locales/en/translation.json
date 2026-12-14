@@ -557,6 +557,22 @@
         "running": "{{count}} running",
         "queued": "{{count}} queued",
         "passed": "passed"
+      },
+      "bulk": {
+        "selected_one": "{{count}} selected",
+        "selected_other": "{{count}} selected",
+        "updated_one": "{{count}} pull request updated",
+        "updated_other": "{{count}} pull requests updated",
+        "failed": "#{{number}}: {{message}}",
+        "markAs": "Mark as",
+        "open": "Open",
+        "closed": "Closed",
+        "label": "Label",
+        "assign": "Assign",
+        "searchUsers": "Search people…",
+        "noUsers": "No one to assign",
+        "selectAll": "Select all pull requests",
+        "selectPR": "Select #{{number}}"
       }
     },
     "ci": {
@@ -603,7 +619,23 @@
       "hideLog": "Hide log",
       "loadingLog": "Loading log…",
       "logTruncated": "Showing the last lines up to the error",
-      "searchPlaceholder": "Search runs…"
+      "searchPlaceholder": "Search runs…",
+      "runDeleted": "Workflow run deleted",
+      "deleteRunFailed": "Could not delete the run: {{message}}",
+      "deleteRun": "Delete workflow run",
+      "deleteRunTitle": "Delete this workflow run?",
+      "deleteRunDescription": "{{workflow}} #{{number}} and its logs are deleted from GitHub. This cannot be undone.",
+      "deleteRunConfirm": "Delete run",
+      "triggeredBy": "by",
+      "trigger": {
+        "push": "Push",
+        "pullRequest": "Pull request",
+        "schedule": "Scheduled",
+        "manual": "Manually run",
+        "workflowRun": "Workflow run",
+        "mergeGroup": "Merge group",
+        "release": "Release"
+      }
     },
     "issues": {
       "tab": "Issues",
@@ -2603,12 +2635,15 @@
       "sandbox-destroyed": "Sandbox destroyed",
       "pr-merged": "Pull request merged",
       "pr-closed": "Pull request closed",
+      "pr-reopened": "Pull request reopened",
+      "pr-updated": "Pull request updated",
       "remote-branch-deleted": "Remote branch deleted",
       "agent-stopped": "Agent stopped",
       "factory-disabled": "Factory turned off",
       "repo-published": "Repository published",
       "issue-deleted": "Issue deleted",
       "issue-labeled": "Issue labeled",
+      "workflow-run-deleted": "Workflow run deleted",
       "file-reverted": "File reverted",
       "changes-discarded": "Changes discarded",
       "commits-reset": "Reset",

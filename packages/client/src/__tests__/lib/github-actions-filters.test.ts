@@ -22,6 +22,7 @@ function run(id: number, overrides: Partial<ActionRun> = {}): ActionRun {
     head_sha: 'abc',
     html_url: `https://github.com/o/r/actions/runs/${id}`,
     actor: null,
+    pull_request_number: null,
     created_at: '2026-11-19T10:00:00Z',
     run_started_at: null,
     updated_at: '2026-11-19T10:00:00Z',

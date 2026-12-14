@@ -550,6 +550,22 @@
         "running": "{{count}} rodando",
         "queued": "{{count}} na fila",
         "passed": "passou"
+      },
+      "bulk": {
+        "selected_one": "{{count}} selecionado",
+        "selected_other": "{{count}} selecionados",
+        "updated_one": "{{count}} pull request atualizado",
+        "updated_other": "{{count}} pull requests atualizados",
+        "failed": "#{{number}}: {{message}}",
+        "markAs": "Marcar como",
+        "open": "Aberto",
+        "closed": "Fechado",
+        "label": "Etiqueta",
+        "assign": "Atribuir",
+        "searchUsers": "Buscar pessoas…",
+        "noUsers": "Ninguém para atribuir",
+        "selectAll": "Selecionar todos os pull requests",
+        "selectPR": "Selecionar #{{number}}"
       }
     },
     "ci": {
@@ -596,7 +612,23 @@
       "hideLog": "Ocultar log",
       "loadingLog": "Carregando log…",
       "logTruncated": "Mostrando as últimas linhas até o erro",
-      "searchPlaceholder": "Buscar execuções…"
+      "searchPlaceholder": "Buscar execuções…",
+      "runDeleted": "Execução de workflow excluída",
+      "deleteRunFailed": "Não foi possível excluir a execução: {{message}}",
+      "deleteRun": "Excluir execução de workflow",
+      "deleteRunTitle": "Excluir esta execução de workflow?",
+      "deleteRunDescription": "{{workflow}} #{{number}} e seus logs são excluídos do GitHub. Isso não pode ser desfeito.",
+      "deleteRunConfirm": "Excluir execução",
+      "triggeredBy": "por",
+      "trigger": {
+        "push": "Push",
+        "pullRequest": "Pull request",
+        "schedule": "Agendado",
+        "manual": "Executado manualmente",
+        "workflowRun": "Execução de workflow",
+        "mergeGroup": "Merge group",
+        "release": "Release"
+      }
     },
     "issues": {
       "tab": "Issues",
@@ -2563,12 +2595,15 @@
       "sandbox-destroyed": "Sandbox destruído",
       "pr-merged": "Pull request mesclado",
       "pr-closed": "Pull request fechado",
+      "pr-reopened": "Pull request reaberto",
+      "pr-updated": "Pull request atualizado",
       "remote-branch-deleted": "Branch remoto excluído",
       "agent-stopped": "Agente interrompido",
       "factory-disabled": "Factory desativada",
       "repo-published": "Repositório publicado",
       "issue-deleted": "Issue excluída",
       "issue-labeled": "Issue etiquetada",
+      "workflow-run-deleted": "Execução de workflow excluída",
       "file-reverted": "Arquivo revertido",
       "changes-discarded": "Alterações descartadas",
       "commits-reset": "Reset",

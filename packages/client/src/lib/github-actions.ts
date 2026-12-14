@@ -62,11 +62,44 @@ export function repoActionsUrl(runs: readonly ActionRun[]): string | null {
   return url && at > 0 ? `${url.slice(0, at)}/actions` : null;
 }
 
-/** The run's commit on GitHub, from its run URL (`…/<owner>/<repo>/actions/runs/<id>`). */
-export function runCommitUrl(run: ActionRun): string | null {
+/** The run's pull request on GitHub, from its run URL; null for a run without one. */
+export function runPullRequestUrl(run: ActionRun): string | null {
   const at = run.html_url.indexOf('/actions/runs/');
-  if (at <= 0 || !run.head_sha) return null;
-  return `${run.html_url.slice(0, at)}/commit/${run.head_sha}`;
+  if (at <= 0 || run.pull_request_number === null) return null;
+  return `${run.html_url.slice(0, at)}/pull/${run.pull_request_number}`;
+}
+
+/** How GitHub's run list names a trigger: `Push`, `Pull request`, `Scheduled`, … */
+export type ActionRunTrigger =
+  | 'push'
+  | 'pull_request'
+  | 'schedule'
+  | 'workflow_dispatch'
+  | 'workflow_run'
+  | 'merge_group'
+  | 'release'
+  | 'other';
+
+export function actionRunTrigger(event: string): ActionRunTrigger {
+  switch (event) {
+    case 'push':
+    case 'schedule':
+    case 'workflow_dispatch':
+    case 'workflow_run':
+    case 'merge_group':
+    case 'release':
+      return event;
+    case 'pull_request':
+    case 'pull_request_target':
+      return 'pull_request';
+    default:
+      return 'other';
+  }
+}
+
+/** A finished run, the only kind GitHub lets you delete. */
+export function canDeleteRun(run: ActionRun): boolean {
+  return run.status === 'completed';
 }
 
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
@@ -132,6 +165,7 @@ export function actionRunMatchesText(run: ActionRun, text: string, caseSensitive
       run.head_branch,
       run.head_sha.slice(0, 7),
       run.actor?.login,
+      run.pull_request_number === null ? null : `#${run.pull_request_number}`,
     ],
     text,
     caseSensitive,

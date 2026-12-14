@@ -7,7 +7,7 @@
  *
  * Writes to GitHub a user starts from the review pane (track-user-and-
  * scheduled-actions, design D3): merging a pull request, reverting a file in
- * one, publishing a repository and deleting issues, each recorded as one `github.write`
+ * one, publishing a repository, deleting issues, deleting workflow runs and bulk pull request edits, each recorded as one `github.write`
  * activity once GitHub has answered. The route's own answer is unchanged.
  */
 import type { JsonObject } from '@bufbuild/protobuf';
@@ -21,8 +21,16 @@ export interface GithubWrite {
   projectId: string;
   title: string;
   input: {
-    action: 'pr-merge' | 'pr-revert-file' | 'repo-publish' | 'issue-delete' | 'issue-label';
+    action:
+      | 'pr-merge'
+      | 'pr-revert-file'
+      | 'repo-publish'
+      | 'issue-delete'
+      | 'issue-label'
+      | 'run-delete'
+      | 'pr-bulk';
     prNumber?: number;
+    runId?: number;
     filePath?: string;
     repo?: string;
   };

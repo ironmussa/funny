@@ -1,4 +1,5 @@
 import type { GitHubPR, PRFilterOptions } from '@funny/shared';
+import { MAX_PRS_PER_BULK } from '@funny/shared/contracts/github-prs';
 import { GitPullRequest, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState, useEffect, useCallback, useMemo } from 'react';
@@ -15,6 +16,7 @@ import {
   type PRFilterState,
 } from '@/components/pull-requests/PRFilterBar';
 import { PRRowMenu } from '@/components/pull-requests/PRRowMenu';
+import { PRsSelectionBar } from '@/components/pull-requests/PRsSelectionBar';
 import { PRStatusLine } from '@/components/pull-requests/PRStatusLine';
 import {
   TabSearchRow,
@@ -27,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { TriCheckbox } from '@/components/ui/tri-checkbox';
 import { applyPRMetadata } from '@/data/git-status/actions';
 import { useProjectCurrentBranch } from '@/data/projects/hooks';
 import { usePRDetail, usePRPolling } from '@/data/pull-requests/hooks';
@@ -36,6 +39,7 @@ import { usePagedGitHubList, type FetchGitHubListPage } from '@/hooks/use-paged-
 import { useResettableState } from '@/hooks/use-resettable-state';
 import { useStartThreadOnBranch } from '@/hooks/use-start-thread-on-branch';
 import { api } from '@/lib/api';
+import { selectAllState, toggleCapped } from '@/lib/capped-selection';
 import { createClientLogger } from '@/lib/client-logger';
 import { listRowClassName } from '@/lib/list-row-styles';
 import { fieldsMatchText } from '@/lib/list-text-match';
@@ -91,13 +95,18 @@ function PullRequestRow({
   visible,
   onOpen,
   onCreateThread,
+  selected,
+  onToggle,
 }: {
   pr: GitHubPR;
   projectId: string;
   visible?: boolean;
   onOpen: (pr: GitHubPR) => void;
   onCreateThread: (branch: string) => void;
+  selected: boolean;
+  onToggle: (prNumber: number) => void;
 }) {
+  const { t } = useTranslation();
   const { detail, compactPr } = useRowPRDetail(projectId, pr, visible);
 
   return (
@@ -107,6 +116,17 @@ function PullRequestRow({
       className={cn(listRowClassName, 'items-start py-2.5')}
       data-testid={`pr-item-${pr.number}`}
     >
+      {/* Same slot as the select-all line's checkbox, so they line up. */}
+      <span className="icon-sm mt-[3px] grid shrink-0 place-items-center">
+        <TriCheckbox
+          state={selected ? 'checked' : 'unchecked'}
+          onToggle={() => onToggle(pr.number)}
+          aria-label={t('review.pullRequests.bulk.selectPR', 'Select #{{number}}', {
+            number: pr.number,
+          })}
+          data-testid={`pr-select-${pr.number}`}
+        />
+      </span>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <PRCompactIdentity
           pr={compactPr}
@@ -133,6 +153,9 @@ function PullRequestRow({
 }
 
 function PullRequestsToolbar({
+  projectId,
+  selection,
+  onBulkDone,
   filters,
   onFiltersChange,
   filterOptions,
@@ -142,6 +165,11 @@ function PullRequestsToolbar({
   loading,
   onRefresh,
 }: {
+  projectId: string;
+  /** While pull requests are selected, their actions take the filters' place. */
+  selection: PRSelection;
+  /** A bulk action was answered: clear the selection and read the list again. */
+  onBulkDone: () => void;
   filters: PRFilterState;
   onFiltersChange: (filters: PRFilterState) => void;
   filterOptions: PRFilterOptions | null;
@@ -154,17 +182,27 @@ function PullRequestsToolbar({
   return (
     <TabToolbar data-testid="prs-toolbar">
       <TabToolbarRefresh loading={loading} onRefresh={onRefresh} data-testid="prs-refresh" />
-      <PRFilterBar
-        value={filters}
-        onChange={onFiltersChange}
-        options={filterOptions}
-        optionsLoading={filterOptionsLoading}
-        state={state}
-        onStateChange={onStateChange}
-        showState
-        showBorder={false}
-        className="min-w-0"
-      />
+      {selection.selected.length > 0 ? (
+        <PRsSelectionBar
+          projectId={projectId}
+          selected={selection.selected}
+          options={filterOptions}
+          onDone={onBulkDone}
+          onClear={selection.clear}
+        />
+      ) : (
+        <PRFilterBar
+          value={filters}
+          onChange={onFiltersChange}
+          options={filterOptions}
+          optionsLoading={filterOptionsLoading}
+          state={state}
+          onStateChange={onStateChange}
+          showState
+          showBorder={false}
+          className="min-w-0"
+        />
+      )}
     </TabToolbar>
   );
 }
@@ -530,6 +568,70 @@ function PullRequestsSearchRow({
   );
 }
 
+interface PRSelection {
+  /** The selected pull requests that are still listed. */
+  selected: number[];
+  /** The listed pull requests (up to MAX_PRS_PER_BULK can be selected). */
+  selectable: number[];
+  toggle: (prNumber: number) => void;
+  /** Select every listed pull request (up to MAX_PRS_PER_BULK), or none if all are. */
+  toggleAll: () => void;
+  clear: () => void;
+}
+
+/**
+ * The pull requests a bulk action (mark as, label, assign) applies to. It
+ * starts empty again when the project, the state or a filter changes, and a
+ * pull request that leaves the list leaves it too.
+ */
+function usePRSelection(prs: GitHubPR[], resetKeys: readonly unknown[]): PRSelection {
+  const [selected, setSelected] = useResettableState<number[]>([], resetKeys);
+  const toggle = useCallback(
+    (n: number) => setSelected((current) => toggleCapped(current, n, MAX_PRS_PER_BULK)),
+    [setSelected],
+  );
+  const selectable = prs.map((pr) => pr.number);
+  const listed = new Set(selectable);
+  const kept = selected.filter((n) => listed.has(n));
+  if (kept.length !== selected.length) setSelected(kept);
+  const allSelected =
+    selectAllState(kept.length, selectable.length, MAX_PRS_PER_BULK) === 'checked';
+  return {
+    selected: kept,
+    selectable,
+    toggle,
+    toggleAll: () => setSelected(allSelected ? [] : selectable.slice(0, MAX_PRS_PER_BULK)),
+    clear: () => setSelected([]),
+  };
+}
+
+/** The line above the pull requests that selects every listed one, as in the Issues tab. */
+function PRsSelectAll({ selection }: { selection: PRSelection }) {
+  const { t } = useTranslation();
+  if (selection.selectable.length === 0) return null;
+  const count = selection.selected.length;
+  const state = selectAllState(count, selection.selectable.length, MAX_PRS_PER_BULK);
+  return (
+    <div
+      // Same padding, gap and checkbox slot as the rows, so the checkboxes line up.
+      className="border-sidebar-border flex h-8 shrink-0 items-center gap-2 border-b px-3 py-1.5"
+      data-testid="prs-select-all-row"
+    >
+      <span className="icon-sm grid shrink-0 place-items-center">
+        <TriCheckbox
+          state={state}
+          onToggle={selection.toggleAll}
+          aria-label={t('review.pullRequests.bulk.selectAll', 'Select all pull requests')}
+          data-testid="prs-select-all"
+        />
+      </span>
+      <span className="text-muted-foreground text-xs">
+        {count}/{selection.selectable.length} {t('review.selected', 'selected')}
+      </span>
+    </div>
+  );
+}
+
 function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
   const { t } = useTranslation();
   const projectId = useGitHubProjectId();
@@ -547,6 +649,11 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
     [list.items, search, caseSensitive],
   );
   const { currentBranchPRs, otherPRs, currentBranch } = useCurrentBranchPRs(shownPRs, projectId);
+  const selection = usePRSelection(shownPRs, [projectId, state, filters]);
+  const onBulkDone = () => {
+    selection.clear();
+    refresh();
+  };
 
   const createThreadFromPRBranch = useCallback(
     (branch: string) => {
@@ -564,6 +671,8 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
       visible={visible}
       onOpen={setSelectedPR}
       onCreateThread={createThreadFromPRBranch}
+      selected={selection.selected.includes(pr.number)}
+      onToggle={selection.toggle}
     />
   );
 
@@ -579,6 +688,9 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="pull-requests-tab">
       <PullRequestsToolbar
+        projectId={projectId}
+        selection={selection}
+        onBulkDone={onBulkDone}
         filters={filters}
         onFiltersChange={list.setFilters}
         filterOptions={list.filterOptions}
@@ -598,6 +710,8 @@ function PullRequestsProjectContent({ visible }: PullRequestsTabProps) {
         shown={shownPRs.length}
         total={list.items.length}
       />
+
+      <PRsSelectAll selection={selection} />
 
       <PullRequestsContent
         loading={loading}

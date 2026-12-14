@@ -2229,7 +2229,7 @@
       "working": "Working",
       "prOpen": "PR open",
       "waitingCi": "Waiting for CI",
-      "fixing": "Fixing CI",
+      "fixing": "Agent fixing",
       "triaging": "Triaging",
       "needsInfo": "Needs info",
       "reviewing": "In review",

@@ -101,7 +101,8 @@ export function factoryRunStateLabel(t: TFunction, state: FactoryRun['state']): 
     working: t('factory.state.working', 'Working'),
     pr_open: t('factory.state.prOpen', 'PR open'),
     waiting_ci: t('factory.state.waitingCi', 'Waiting for CI'),
-    fixing: t('factory.state.fixing', 'Fixing CI'),
+    // A follow-up after the pull request opened: CI, a conflict, the review or a comment.
+    fixing: t('factory.state.fixing', 'Agent fixing'),
     reviewing: t('factory.state.reviewing', 'In review'),
     merging: t('factory.state.merging', 'In the merge lane'),
     waiting_human: t('factory.state.waitingHuman', 'Waiting for you'),

@@ -1814,6 +1814,22 @@ export const DATA_OPERATION_SAMPLES: { readonly [name: string]: DataOperationSam
       },
     ],
   },
+  'data:set_thread_stage': {
+    kind: 'setThreadStage',
+    cases: [
+      {
+        body: { threadId: 't1', target: 'https://funny.local/threads/t2', stage: 'review' },
+        value: { threadId: 't1', target: 'https://funny.local/threads/t2', stage: 'review' },
+        received: { threadId: 't1', target: 'https://funny.local/threads/t2', stage: 'review' },
+        request: {
+          type: 'data:set_thread_stage',
+          threadId: 't1',
+          target: 'https://funny.local/threads/t2',
+          stage: 'review',
+        },
+      },
+    ],
+  },
   'data:spawn_thread': {
     kind: 'spawnThread',
     cases: [

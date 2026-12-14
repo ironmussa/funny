@@ -134,6 +134,7 @@ describe('funny MCP servers over HTTP', () => {
       'funny_spawn_thread',
       'funny_stop_command',
       'funny_thread_changes',
+      'funny_thread_set_stage',
       'funny_watch',
     ]);
   });

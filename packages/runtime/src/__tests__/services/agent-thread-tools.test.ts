@@ -234,3 +234,87 @@ describe('funny_send_to_thread', () => {
     expect(result.isError).toBe(true);
   });
 });
+
+describe('funny_thread_set_stage', () => {
+  function stageTool(answer: unknown) {
+    const request = vi.fn(async (_type: string, _data: unknown) => answer);
+    const t = threadToolDefinitions({ threadId: 'current', userId: USER }, request).find(
+      (x) => x.name === 'funny_thread_set_stage',
+    );
+    if (!t) throw new Error('funny_thread_set_stage not registered');
+    const run = async (args: Record<string, unknown>) => {
+      const result = await t.run(args, undefined);
+      const text = result.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+      return { isError: !!result.isError, text };
+    };
+    return { run, request };
+  }
+
+  test('sends as this thread (from the grant), with the parsed target and the stage', async () => {
+    const { run, request } = stageTool({
+      threadId: 'b',
+      title: 'Fix\nit',
+      fromStage: 'backlog',
+      toStage: 'review',
+      changed: true,
+    });
+    const result = await run({
+      thread: 'https://x/threads/b?tab=1',
+      stage: 'review',
+      threadId: 'spoofed',
+    });
+    expect(request).toHaveBeenCalledWith('data:set_thread_stage', {
+      threadId: 'current',
+      target: 'b',
+      stage: 'review',
+    });
+    expect(result).toEqual({
+      isError: false,
+      text: 'Thread b "Fix it" moved from stage backlog to review.',
+    });
+  });
+
+  test('a move to the current stage says nothing changed', async () => {
+    const { run } = stageTool({
+      threadId: 'b',
+      title: '',
+      fromStage: 'done',
+      toStage: 'done',
+      changed: false,
+    });
+    expect((await run({ thread: 'b', stage: 'done' })).text).toBe(
+      'Thread b is already in stage done; nothing changed.',
+    );
+  });
+
+  test.each(['shipped', 'archived'])(
+    'refuses the stage %s without asking the server',
+    async (s) => {
+      const { run, request } = stageTool({});
+      const result = await run({ thread: 'b', stage: s });
+      expect(result.isError).toBe(true);
+      expect(result.text).toContain('Use one of: backlog, planning, in_progress, review, done.');
+      expect(request).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a refusal is returned as the server worded it', async () => {
+    const { run } = stageTool({ error: 'not-found', message: 'Thread b was not found.' });
+    expect(await run({ thread: 'b', stage: 'done' })).toEqual({
+      isError: true,
+      text: 'Thread b was not found.',
+    });
+  });
+
+  test('a transport failure is a short tool error', async () => {
+    const t = threadToolDefinitions({ threadId: 'current', userId: USER }, async () => {
+      throw new Error('offline');
+    }).find((x) => x.name === 'funny_thread_set_stage');
+    if (!t) throw new Error('funny_thread_set_stage not registered');
+    const result = await t.run({ thread: 'b', stage: 'done' }, undefined);
+    expect(result).toEqual({
+      content: [{ type: 'text', text: 'Could not move the thread.' }],
+      isError: true,
+    });
+  });
+});

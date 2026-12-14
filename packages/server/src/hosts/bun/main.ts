@@ -389,17 +389,19 @@ export async function startBunServer(opts: BunHostOptions) {
 
 /**
  * What an agent asks the server to start on a runner: messages to another
- * thread (thread-to-thread-messages) and threads in another project
- * (agent-spawn-thread).
+ * thread (thread-to-thread-messages), threads in another project
+ * (agent-spawn-thread) and stage moves of another thread (funny_thread_set_stage).
  */
 async function configureAgentRequests(
   ports: import('../../services/runner-thread-launcher.js').RunnerPorts,
-  browserEvents: { toUser(userId: string, event: BrowserEvent): void },
+  browserEvents: import('../../services/runner-ports.js').BrowserEventSink,
 ): Promise<void> {
   const { configureThreadMessages } = await import('../../services/thread-messages/index.js');
   configureThreadMessages({ ports, browserEvents });
   const { configureAgentSpawnThread } = await import('../../services/agent-spawn-thread.js');
   configureAgentSpawnThread({ ports });
+  const { configureAgentThreadStage } = await import('../../services/agent-thread-stage.js');
+  configureAgentThreadStage({ browserEvents });
 }
 
 /**

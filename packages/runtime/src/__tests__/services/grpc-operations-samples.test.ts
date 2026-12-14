@@ -18,7 +18,7 @@ describe('runner data operation samples', () => {
     expect(Object.keys(DATA_OPERATION_SAMPLES).sort()).toEqual(
       DATA_OPERATIONS.map((operation): string => operation.name).sort(),
     );
-    expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(84);
+    expect(Object.keys(DATA_OPERATION_SAMPLES)).toHaveLength(85);
   });
 
   for (const [name, samples] of Object.entries(DATA_OPERATION_SAMPLES)) {

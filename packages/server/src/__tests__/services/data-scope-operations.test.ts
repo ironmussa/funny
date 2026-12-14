@@ -520,6 +520,15 @@ const ADDED: { readonly [type: string]: Row } = {
     'data:get_artifact_answers is not available to a sandbox runner',
     'data:get_artifact_answers is not available to a sandbox runner',
   ],
+  // funny_thread_set_stage: the scope covers the sending thread; the service
+  // decides the target from the owner. Never from a sandbox.
+  'data:set_thread_stage': [
+    'refs',
+    'ok',
+    'project p1 outside runner scope',
+    'data:set_thread_stage is not available to a sandbox runner',
+    'data:set_thread_stage is not available to a sandbox runner',
+  ],
   // agent-spawn-thread: the scope covers the parent thread; the service
   // decides the target project from the owner's role and the runner's scope.
   'data:spawn_thread': [
@@ -640,10 +649,10 @@ describe('data scope of every runner data operation', () => {
     await closeDatabase?.();
   });
 
-  test('the table covers the 84 operations, and no other', () => {
+  test('the table covers the 85 operations, and no other', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(DATA_OPERATION_SAMPLES).sort());
     expect(Object.keys(DATA_SCOPE_RULES).sort()).toEqual(Object.keys(EXPECTED).sort());
-    expect(Object.keys(EXPECTED)).toHaveLength(84);
+    expect(Object.keys(EXPECTED)).toHaveLength(85);
   });
 
   for (const type of Object.keys(DATA_OPERATION_SAMPLES)) {

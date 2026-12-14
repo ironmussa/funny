@@ -263,6 +263,30 @@ export const THREAD_OPERATIONS = [
       chainDepth: value.chainDepth,
     }),
   }),
+  // An agent moves another thread of its owner to a kanban stage
+  // (`funny_thread_set_stage`). The sender is `threadId`; the service checks the
+  // runner runs it, takes the owner from its row, and moves `target` (a thread
+  // id or a funny link) through the kanban's stage writer. Never from a sandbox:
+  // what runs there is readable and steerable by others.
+  defineDataOperation({
+    name: 'data:set_thread_stage',
+    kind: 'setThreadStage',
+    scope: 'refs',
+    sandbox: 'never',
+    persistent: false,
+    // An empty target or an unknown stage is refused by the service, with an
+    // answer the agent reads.
+    input: z.object({ threadId: id, target: text, stage: text }),
+    output:
+      returns<
+        AgentToolAnswer<
+          'data:set_thread_stage_response',
+          { threadId: string; title: string; fromStage: string; toStage: string; changed: boolean }
+        >
+      >(),
+    toWire: (input) => ({ threadId: input.threadId, target: input.target, stage: input.stage }),
+    fromWire: (value) => ({ threadId: value.threadId, target: value.target, stage: value.stage }),
+  }),
   // An agent starts a thread in ANOTHER project of its owner
   // (agent-spawn-thread). The service takes the owner from the thread's row,
   // resolves `project` (id or name) among the owner's projects and starts the

@@ -3,7 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { useGraphGitContext } from '@/components/commit-graph/use-graph-git-context';
 import { api } from '@/lib/api';
-import type { GraphAuthorDTO, GraphBranchScope, GraphFocusQuery } from '@/lib/api/git';
+import type {
+  GraphAuthorDTO,
+  GraphBranchScope,
+  GraphFocusQuery,
+  GraphRefFilter,
+} from '@/lib/api/git';
 import { createClientLogger } from '@/lib/client-logger';
 import { mergeAuthorOptions } from '@/lib/git-history-search';
 import { metric } from '@/lib/telemetry';
@@ -22,12 +27,14 @@ export function useGraphAuthors({
   open,
   branchScope,
   focus,
+  refFilter,
   gitContextKey,
   entries,
 }: {
   open: boolean;
   branchScope: GraphBranchScope;
   focus: GraphFocusQuery | null;
+  refFilter: GraphRefFilter;
   gitContextKey: string;
   entries: GraphEntry[];
 }) {
@@ -42,8 +49,14 @@ export function useGraphAuthors({
     const key = gitContextKey;
     const started = performance.now();
     const request = effectiveThreadId
-      ? api.getGitGraphAuthors(effectiveThreadId, branchScope, focus, controller.signal)
-      : api.projectGitGraphAuthors(projectModeId!, branchScope, focus, controller.signal);
+      ? api.getGitGraphAuthors(effectiveThreadId, branchScope, focus, controller.signal, refFilter)
+      : api.projectGitGraphAuthors(
+          projectModeId!,
+          branchScope,
+          focus,
+          controller.signal,
+          refFilter,
+        );
     void request.then((result) => {
       if (controller.signal.aborted) return;
       if (result.isErr()) {
@@ -69,6 +82,7 @@ export function useGraphAuthors({
     projectModeId,
     branchScope,
     focus,
+    refFilter,
   ]);
 
   const authorOptions = useMemo(

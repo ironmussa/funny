@@ -121,6 +121,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
     branchScope,
     setBranchScope,
     focus,
+    refs,
     unpushed,
     unpulled,
     gitContextKey,
@@ -286,6 +287,7 @@ export function CommitGraphTab({ visible }: CommitGraphTabProps) {
         onBranchScopeChange={setBranchScope}
         projectId={remoteProjectId}
         focus={focus}
+        refs={refs}
         refresh={
           <TabToolbarRefresh
             loading={logLoading}

@@ -85,7 +85,7 @@ export {
 
 export { commit, runHookCommand } from './commit.js';
 
-export { push, pushBranch, pull, createPR, mergeBranch, setOrigin } from './remote.js';
+export { push, pushBranch, pull, createPR, mergeBranch, setOrigin, listRemotes } from './remote.js';
 export {
   branchRemovalFacts,
   checkoutOfBranch,
@@ -119,7 +119,9 @@ export {
   getLog,
   getGraphLog,
   getGraphAuthors,
+  isSafeRemoteName,
   type GitGraphAuthor,
+  type GraphRefSelection,
   listBranchRefs,
   getRebaseReflogEvents,
   getCommitBody,

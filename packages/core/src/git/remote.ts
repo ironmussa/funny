@@ -36,6 +36,21 @@ export function pushBranch(
   return gitRemote(['push', '-u', 'origin', branch], cwd, identity);
 }
 
+/** The repository's remote names (`git remote`), in git's order; none for a repo without remotes. */
+export function listRemotes(cwd: string): ResultAsync<string[], DomainError> {
+  return ResultAsync.fromPromise(
+    (async () => {
+      const result = await gitRead(['remote'], { cwd, reject: false });
+      if (result.exitCode !== 0) return [];
+      return result.stdout
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
+    })(),
+    toDomainError,
+  );
+}
+
 /**
  * Add or update the `origin` remote so a local repository can push/pull
  * against an existing empty remote (GitHub, GitLab, Bitbucket, self-hosted…).

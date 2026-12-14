@@ -1032,12 +1032,15 @@ mark.md-search-match[data-active='true'] {
     --destructive: 0 72% 60%;
     --destructive-foreground: 0 0% 98%;
 
-    /* Surfaces: rgb(18 18 19) for the window, rgb(9 9 10) for the sidebar
-       color, which only the right side keeps (the tool rail and its panels);
-       the global sidebar and the thread list take the window's. */
-    --background: 240 2.7% 7.3%;
-    --card: 240 2.7% 7.3%;
-    --sidebar-background: 240 5.3% 3.7%;
+    /* Surfaces: the center (the thread and the grid) is the darkest,
+       rgb(7 7 8); the sides around it (the global sidebar, the thread list and
+       the workbench on the right) are one lighter gray, rgb(17 17 20). */
+    --background: 240 6.7% 2.9%;
+    --card: 240 6.7% 2.9%;
+    --sidebar-background: 240 8.1% 7.3%;
+    /* The thread list paints this (`Sidebar.tsx`); other themes leave it unset
+       and the list takes the window's background. */
+    --thread-list-background: 240 8.1% 7.3%;
 
     /* Hover, menu highlight and the selected row stay a quiet step above
        the window's surface. */
@@ -1074,9 +1077,9 @@ mark.md-search-match[data-active='true'] {
     --thread-dot-failed: hsl(var(--status-error));
     --thread-dot-interrupted: hsl(var(--status-interrupted));
 
-    /* The right side (review pane and the tool rail) sits a step ABOVE the
-       window's surface, so it reads apart from the thread grid. */
-    --right-panel-background: 240 3% 11%;
+    /* The right side (the workbench) has the left side's gray, a step above
+       the center, so it reads apart from the thread grid. */
+    --right-panel-background: 240 8.1% 7.3%;
   }
 
   /* Inside the right side, its surface is the background, and hover / selected

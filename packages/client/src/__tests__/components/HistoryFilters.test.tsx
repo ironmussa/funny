@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { HistoryFilters } from '@/components/commit-graph/HistoryFilters';
 import { seedProjectCurrentBranches } from '@/data/projects/testing';
-import type { GraphBranchScope, GraphFocusQuery } from '@/lib/api/git';
+import type { GraphBranchScope, GraphFocusQuery, GraphRefFilter } from '@/lib/api/git';
 
 import { renderWithProviders } from '../helpers/render';
 
@@ -139,5 +139,69 @@ describe('HistoryFilters', () => {
       'aria-disabled',
       'true',
     );
+  });
+
+  test('walks local or remote refs, and with several remotes only the chosen ones', async () => {
+    const onRefs = vi.fn();
+    function RefsHarness({ remotes }: { remotes: string[] }) {
+      const [filter, setFilter] = useState<GraphRefFilter>({ side: 'both', remotes: [] });
+      return (
+        <HistoryFilters
+          branchScope="unmerged"
+          onBranchScopeChange={() => {}}
+          syncFilter="all"
+          onToggleSyncFilter={() => {}}
+          authors={[]}
+          onAuthorsChange={() => {}}
+          onAuthorOpenChange={() => {}}
+          authorOptions={[]}
+          refs={{
+            filter,
+            remotes,
+            change: (next) => {
+              onRefs(next);
+              setFilter(next);
+            },
+          }}
+        />
+      );
+    }
+    renderWithProviders(<RefsHarness remotes={['origin', 'upstream']} />);
+    fireEvent.click(screen.getByTestId('graph-filters'));
+    expect(await screen.findByTestId('graph-filter-refs-value')).toHaveTextContent(
+      'Local and remote',
+    );
+
+    fireEvent.click(screen.getByTestId('graph-filter-refs'));
+    fireEvent.click(await screen.findByTestId('graph-refs-remote'));
+    expect(onRefs).toHaveBeenLastCalledWith({ side: 'remote', remotes: [] });
+
+    fireEvent.click(screen.getByTestId('graph-filters'));
+    fireEvent.click(await screen.findByTestId('graph-filter-remotes'));
+    fireEvent.click(await screen.findByTestId('graph-filter-remotes-option-upstream'));
+    expect(onRefs).toHaveBeenLastCalledWith({ side: 'remote', remotes: ['upstream'] });
+
+    // Clear goes back to every ref.
+    fireEvent.click(screen.getByTestId('graph-filter-clear'));
+    expect(onRefs).toHaveBeenLastCalledWith({ side: 'both', remotes: [] });
+  });
+
+  test('a repository with one remote is not offered a remote choice', async () => {
+    renderWithProviders(
+      <HistoryFilters
+        branchScope="unmerged"
+        onBranchScopeChange={() => {}}
+        syncFilter="all"
+        onToggleSyncFilter={() => {}}
+        authors={[]}
+        onAuthorsChange={() => {}}
+        onAuthorOpenChange={() => {}}
+        authorOptions={[]}
+        refs={{ filter: { side: 'both', remotes: [] }, remotes: ['origin'], change: () => {} }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('graph-filters'));
+    expect(await screen.findByTestId('graph-filter-refs')).toBeInTheDocument();
+    expect(screen.queryByTestId('graph-filter-remotes')).not.toBeInTheDocument();
   });
 });

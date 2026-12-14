@@ -2,6 +2,8 @@ import { useEffect, useRef, type RefObject } from 'react';
 
 import type { GridCellAssignments } from '@/lib/grid-storage';
 
+import { useGridColumnFocus } from './grid-thread-opener';
+
 /**
  * The `scrollLeft` that brings a column fully into the grid's visible area, or
  * null when it is already fully visible. All values are in the container's
@@ -37,10 +39,44 @@ export function columnOfThread(
 }
 
 /**
+ * The column to bring into view after a change, or null: the column of a
+ * thread just selected; the column of a thread the thread list asked for again
+ * (a new focus request, even for the thread already selected, whose column the
+ * user may have scrolled away from); else the first column just added.
+ */
+export function columnToReveal(change: {
+  cells: GridCellAssignments;
+  columnIds: string[];
+  prevColumnIds: string[];
+  selectedThreadId: string | null;
+  prevSelectedThreadId: string | null;
+  focusRequest: { threadId: string; nonce: number } | null;
+  prevFocusNonce: number | null;
+}): number | null {
+  const gridCols = change.columnIds.length;
+  if (change.selectedThreadId !== change.prevSelectedThreadId) {
+    const col = columnOfThread(change.cells, change.selectedThreadId, gridCols);
+    if (col !== null) return col;
+  }
+  const request = change.focusRequest;
+  if (request && request.nonce !== change.prevFocusNonce) {
+    const col = columnOfThread(change.cells, request.threadId, gridCols);
+    if (col !== null) return col;
+  }
+  if (change.columnIds !== change.prevColumnIds) {
+    const before = new Set(change.prevColumnIds);
+    const added = change.columnIds.findIndex((id) => !before.has(id));
+    // Growing the grid from the toolbar adds several columns: show the first.
+    if (added !== -1) return added;
+  }
+  return null;
+}
+
+/**
  * Scrolls the grid so the column the user is working in is visible: a column
  * just added (header "+", Alt+Shift+N, thread search, drop between columns) and
  * the column of the thread just selected (created in a cell, opened from the
- * thread list). Only the grid container scrolls, never the page around it.
+ * thread list, also when it is already the selected one). Only the grid container scrolls, never the page around it.
  * Returns the ref to put on the grid's scroll container.
  */
 export function useGridRevealColumn(
@@ -49,30 +85,27 @@ export function useGridRevealColumn(
   selectedThreadId: string | null,
 ): RefObject<HTMLDivElement | null> {
   const containerRef = useRef<HTMLDivElement>(null);
-  const gridCols = columnIds.length;
+  const focusRequest = useGridColumnFocus((s) => s.request);
   const prevColumnIdsRef = useRef(columnIds);
   const prevSelectedRef = useRef(selectedThreadId);
+  const prevFocusNonceRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const prevIds = prevColumnIdsRef.current;
-    const prevSelected = prevSelectedRef.current;
+    const target = columnToReveal({
+      cells: gridCells,
+      columnIds,
+      prevColumnIds: prevColumnIdsRef.current,
+      selectedThreadId,
+      prevSelectedThreadId: prevSelectedRef.current,
+      focusRequest,
+      prevFocusNonce: prevFocusNonceRef.current,
+    });
     prevColumnIdsRef.current = columnIds;
     prevSelectedRef.current = selectedThreadId;
+    prevFocusNonceRef.current = focusRequest?.nonce ?? null;
 
     const container = containerRef.current;
-    if (!container) return;
-
-    let target: number | null = null;
-    if (selectedThreadId !== prevSelected) {
-      target = columnOfThread(gridCells, selectedThreadId, gridCols);
-    }
-    if (target === null && columnIds !== prevIds) {
-      const before = new Set(prevIds);
-      const added = columnIds.findIndex((id) => !before.has(id));
-      // Growing the grid from the toolbar adds several columns: show the first.
-      if (added !== -1) target = added;
-    }
-    if (target === null) return;
+    if (!container || target === null) return;
 
     // A column focuses its prompt in an animation frame, and that focus scroll
     // would cut a smooth scroll short: reveal after it, in one step. Not
@@ -94,7 +127,7 @@ export function useGridRevealColumn(
       });
       if (next !== null) container.scrollLeft = next;
     });
-  }, [columnIds, gridCells, gridCols, selectedThreadId]);
+  }, [columnIds, gridCells, selectedThreadId, focusRequest]);
 
   return containerRef;
 }

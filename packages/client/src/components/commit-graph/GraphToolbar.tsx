@@ -2,7 +2,10 @@ import { type ReactNode, useState } from 'react';
 
 import type { GraphEntry } from '@/components/commit-graph/graph-entry';
 import { HistoryFilters } from '@/components/commit-graph/HistoryFilters';
-import type { GraphFocusControls } from '@/components/commit-graph/use-commit-graph-log';
+import type {
+  GraphFocusControls,
+  GraphRefControls,
+} from '@/components/commit-graph/use-commit-graph-log';
 import { useGraphAuthors } from '@/components/commit-graph/use-graph-authors';
 import { TabToolbar } from '@/components/review-pane/TabToolbar';
 import type { GraphBranchScope } from '@/lib/api/git';
@@ -20,6 +23,7 @@ export function GraphToolbar({
   onBranchScopeChange,
   projectId,
   focus,
+  refs,
   refresh,
 }: {
   branchScope: GraphBranchScope;
@@ -33,6 +37,7 @@ export function GraphToolbar({
   onBranchScopeChange: (scope: GraphBranchScope) => void;
   projectId: string | null | undefined;
   focus: GraphFocusControls;
+  refs: GraphRefControls;
   /** The refresh button, first on the toolbar. */
   refresh: ReactNode;
 }) {
@@ -41,6 +46,7 @@ export function GraphToolbar({
     open: authorsOpen,
     branchScope,
     focus: focus.query,
+    refFilter: refs.filter,
     gitContextKey,
     entries,
   });
@@ -60,6 +66,7 @@ export function GraphToolbar({
         projectId={projectId}
         focus={focus.query}
         onFocusChange={focus.change}
+        refs={refs}
       />
     </TabToolbar>
   );

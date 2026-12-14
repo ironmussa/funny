@@ -768,7 +768,14 @@
     "copyWorktreePath": "Copiar ruta del worktree",
     "copyWorktreePathOf": "Copiar ruta del worktree de {{branch}}",
     "copied": "Copiado {{value}}",
-    "copyFailed": "No se pudo copiar"
+    "copyFailed": "No se pudo copiar",
+    "refs": "Refs",
+    "refsBoth": "Local y remoto",
+    "refsLocal": "Local",
+    "refsRemote": "Remoto",
+    "remotes": "Remotos",
+    "searchRemotes": "Buscar remotos",
+    "noRemotes": "Sin remotos"
   },
   "settings": {
     "title": "Configuración",

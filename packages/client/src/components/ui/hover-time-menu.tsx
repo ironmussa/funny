@@ -14,11 +14,13 @@ const SWAP = {
   default: {
     time: 'group-hover:opacity-0 group-hover:pointer-events-none',
     menu: 'group-hover:opacity-100',
+    menuPointer: 'group-hover:pointer-events-auto',
   },
   /** Parent row carries `group/thread` (sidebar ThreadItem). */
   thread: {
     time: 'group-hover/thread:opacity-0 group-hover/thread:pointer-events-none',
     menu: 'group-hover/thread:opacity-100',
+    menuPointer: 'group-hover/thread:pointer-events-auto',
   },
 } as const;
 
@@ -43,7 +45,24 @@ interface HoverTimeMenuProps {
   group?: keyof typeof SWAP;
   /** Extra classes for the swap container (e.g. `min-w-10`). */
   className?: string;
+  /**
+   * `overlay`: the cell is as wide as the time only, and the menu is laid over
+   * the row's content to its left, right-aligned with the time (its last button
+   * sits where the time was). The row keeps its width for the title, and the
+   * menu never pushes it. Give it a `menuSurface` so it covers what it overlays.
+   */
+  layout?: 'swap' | 'overlay';
+  /**
+   * The opaque background of the overlaid menu, the row's own: `sidebar` (a
+   * row on the sidebar's surface) or `selected` (the selected row).
+   */
+  menuSurface?: keyof typeof MENU_SURFACE;
 }
+
+const MENU_SURFACE = {
+  sidebar: 'bg-sidebar',
+  selected: 'bg-sidebar-selected',
+} as const;
 
 /**
  * Time-↔-menu swap cell shared by the sidebar thread rows and the commit-graph
@@ -61,13 +80,24 @@ export function HoverTimeMenu({
   open = false,
   group = 'default',
   className,
+  layout = 'swap',
+  menuSurface,
 }: HoverTimeMenuProps) {
   const swap = SWAP[group];
+  const overlay = layout === 'overlay';
   return (
-    <div className={cn('group/swap grid place-items-center justify-items-center', className)}>
+    <div
+      className={cn(
+        'group/swap',
+        overlay
+          ? 'relative flex items-center justify-end'
+          : 'grid place-items-center justify-items-center',
+        className,
+      )}
+    >
       <span
         className={cn(
-          'col-start-1 row-start-1',
+          overlay ? 'text-right' : 'col-start-1 row-start-1',
           swap.time,
           // Keyboard users reach the menu by tabbing to it: hide the time while
           // the menu holds focus, like on hover.
@@ -81,9 +111,15 @@ export function HoverTimeMenu({
       </span>
       <div
         className={cn(
-          'col-start-1 row-start-1 flex items-center opacity-0 focus-within:opacity-100',
+          'flex items-center opacity-0 focus-within:opacity-100',
+          overlay
+            ? 'pointer-events-none absolute top-1/2 right-0 z-10 -translate-y-1/2 rounded-md focus-within:pointer-events-auto'
+            : 'col-start-1 row-start-1',
           swap.menu,
+          overlay && swap.menuPointer,
           open && 'opacity-100!',
+          open && overlay && 'pointer-events-auto',
+          menuSurface && MENU_SURFACE[menuSurface],
         )}
       >
         {children}

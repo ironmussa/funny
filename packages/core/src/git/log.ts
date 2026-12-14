@@ -339,11 +339,28 @@ function isFullRefName(ref: string): boolean {
   return /^refs\/(heads|remotes)\/[\w./-]+$/.test(ref) && !ref.includes('..');
 }
 
+/**
+ * With `all`, which refs the graph walks: the local branches (and tags and
+ * HEAD), the remote-tracking branches of every remote or of the named ones.
+ * Absent: every ref (`--all`).
+ */
+export interface GraphRefSelection {
+  local: boolean;
+  remotes: 'all' | readonly string[];
+}
+
+/** A remote name git accepts and a `--remotes=<name>` pattern cannot widen. */
+export function isSafeRemoteName(name: string): boolean {
+  return /^[A-Za-z0-9._-]+$/.test(name) && !name.startsWith('-') && !name.startsWith('.');
+}
+
 /** Which commits the graph walks: HEAD, every ref, or a focus's revisions. */
 interface GraphWalk {
   all?: boolean;
   /** With `all`: full ref names left out of the traversal. */
   excludeRefs?: readonly string[];
+  /** With `all`: the refs to walk instead of every ref. */
+  refs?: GraphRefSelection;
   /** Revisions to walk instead of HEAD or `--all`. Overrides `all`. */
   revisions?: readonly string[];
 }
@@ -355,15 +372,36 @@ interface GraphWalk {
  * funny's own snapshots (rewind checkpoints, undo snapshots): parentless commits
  * that would show up as unconnected nodes.
  */
-function graphWalkArgs({ all = false, excludeRefs = [], revisions = [] }: GraphWalk): string[] {
+function graphWalkArgs({
+  all = false,
+  excludeRefs = [],
+  revisions = [],
+  refs,
+}: GraphWalk): string[] {
   if (revisions.length > 0) return [...revisions, '--'];
   if (!all) return [];
-  return [
-    '--exclude=refs/t3/*',
-    '--exclude=refs/funny/*',
-    ...excludeRefs.filter(isFullRefName).map((ref) => `--exclude=${ref}`),
-    '--all',
-  ];
+  const excludes = excludeRefs.filter(isFullRefName).map((ref) => `--exclude=${ref}`);
+  if (!refs || (refs.local && refs.remotes === 'all')) {
+    return ['--exclude=refs/t3/*', '--exclude=refs/funny/*', ...excludes, '--all'];
+  }
+  return selectedRefArgs(refs, excludes);
+}
+
+/**
+ * The walk of a ref selection. git clears `--exclude` after each ref option,
+ * so the exclusions are repeated before every one. Nothing selected walks HEAD.
+ */
+function selectedRefArgs(refs: GraphRefSelection, excludes: readonly string[]): string[] {
+  const args: string[] = [];
+  if (refs.local) args.push(...excludes, '--branches', ...excludes, '--tags', 'HEAD');
+  if (refs.remotes === 'all') {
+    args.push(...excludes, '--remotes');
+  } else {
+    for (const name of refs.remotes.filter(isSafeRemoteName)) {
+      args.push(...excludes, `--remotes=${name}`);
+    }
+  }
+  return args.length > 0 ? args : ['HEAD'];
 }
 
 /** An author of the commits a graph walk reaches. */
@@ -421,6 +459,8 @@ export function getGraphLog(
      * PR is merged). Their commits still show when another ref reaches them.
      */
     excludeRefs?: readonly string[];
+    /** With `all`: the refs to walk instead of every ref (`GraphRefSelection`). */
+    refs?: GraphRefSelection;
     /**
      * Revisions to walk instead of HEAD or `--all` (from `resolveGraphFocus`):
      * full ref names and `^<hash>` exclusions. Overrides `all`.
@@ -435,7 +475,7 @@ export function getGraphLog(
     boundary?: boolean;
   } = {},
 ): ResultAsync<GitGraphLogEntry[], DomainError> {
-  const { limit = 50, skip = 0, all = false, excludeRefs = [], revisions = [] } = opts;
+  const { limit = 50, skip = 0, all = false, excludeRefs = [], revisions = [], refs } = opts;
   const withBoundary = opts.boundary === true && revisions.length > 0;
   if (revisions.some((rev) => !isSafeGitRefArg(rev))) {
     return errAsync(badRequest('Invalid graph revision'));
@@ -462,7 +502,7 @@ export function getGraphLog(
   ];
   if (skip > 0) args.push(`--skip=${skip}`);
   if (withBoundary) args.push('--boundary');
-  args.push(...graphWalkArgs({ all, excludeRefs, revisions }));
+  args.push(...graphWalkArgs({ all, excludeRefs, revisions, refs }));
   return ResultAsync.fromPromise(
     (async () => {
       const result = await gitRead(args, { cwd, reject: false });

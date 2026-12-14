@@ -19,11 +19,14 @@ import {
   getCommitFiles,
   getCommitFileDiff,
   getUnpulledHashes,
+  isSafeRemoteName,
+  listRemotes,
   type BranchPRInfo,
   type BranchRefTip,
   type GitGraphLogEntry,
   type GraphFocus,
   type GraphRef,
+  type GraphRefSelection,
 } from '@funny/core/git';
 import { type DomainError } from '@funny/shared/errors';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
@@ -352,6 +355,30 @@ const graphFocusQuerySchema = z.object({
   focusPending: queryBoolean.default(false),
 });
 
+/**
+ * `refs=local|remote|both` (default both) picks the local branches, the
+ * remote-tracking ones, or both; `remotes=<a>,<b>` limits the remote-tracking
+ * branches to those remotes (every remote when omitted).
+ */
+const graphRefsQuerySchema = z.object({
+  refs: z.enum(['local', 'remote', 'both']).default('both'),
+  remotes: z.string().max(1000).optional(),
+});
+
+/** The ref selection the query asks for; undefined for every ref (the default). */
+export function graphRefSelectionOf(query: {
+  refs: 'local' | 'remote' | 'both';
+  remotes?: string;
+}): GraphRefSelection | undefined {
+  const named = (query.remotes ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter((name) => name && isSafeRemoteName(name));
+  const remotes = named.length > 0 ? named : 'all';
+  if (query.refs === 'both' && remotes === 'all') return undefined;
+  return { local: query.refs !== 'remote', remotes: query.refs === 'local' ? [] : remotes };
+}
+
 /** The focus the query asks for, resolved against the checkout; null when none is asked. */
 async function graphFocusOf(
   c: Context<HonoEnv>,
@@ -490,7 +517,9 @@ async function graphWalkOf(
   if (focus) return { revisions: focus.revisions, ...(focus.baseRef ? { boundary: true } : null) };
   // Graph view defaults to all refs so divergent branches show; opt out with all=false.
   const all = c.req.query('all') !== 'false';
-  return { all, excludeRefs: await mergedBranchRefs(c, cwd, ghEnv, audience) };
+  const refsQuery = parseQuery(c, graphRefsQuerySchema);
+  const refs = refsQuery.isOk() ? graphRefSelectionOf(refsQuery.value) : undefined;
+  return { all, refs, excludeRefs: await mergedBranchRefs(c, cwd, ghEnv, audience) };
 }
 
 /**
@@ -526,10 +555,12 @@ async function answerGraphLog(
   const focus = await graphFocusOf(c, cwd);
   if (focus.isErr()) return resultToResponse(c, focus);
   const walk = await graphWalkOf(c, cwd, focus.value, ghEnv, audience);
-  const [result, unpushedSet, unpulledSet] = await Promise.all([
+  const [result, unpushedSet, unpulledSet, remotes] = await Promise.all([
     traced(c, 'git.graph_log', ids, () => getGraphLog(cwd, { limit: limit + 1, skip, ...walk })),
     fetchUnpushedSpanned(c, cwd, ids),
     fetchUnpulledSpanned(c, cwd, ids),
+    // The repository's remotes, for the graph's remote filter.
+    listRemotes(cwd),
   ]);
   if (result.isErr()) return respondWithLog(c, result, unpushedSet, unpulledSet, limit);
   // Boundary commits come after the last page's commits and are not paged.
@@ -547,7 +578,12 @@ async function answerGraphLog(
   const focusInfo = focus.value
     ? { tip: focus.value.tip, ref: focus.value.ref, baseRef: focus.value.baseRef }
     : null;
-  return c.json({ ...payload, entries, focus: focusInfo });
+  return c.json({
+    ...payload,
+    entries,
+    focus: focusInfo,
+    remotes: remotes.isOk() ? remotes.value : [],
+  });
 }
 
 /** The thread whose history the caller (or a steer sharee) reads, with a checked-out work tree. */

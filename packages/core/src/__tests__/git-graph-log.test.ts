@@ -293,3 +293,66 @@ describe('getGraphLog', () => {
     expect(order).toEqual(['side 2', 'trunk 1', 'side 1', 'base']);
   });
 });
+
+describe('getGraphLog ref selection (local / remote / per remote)', () => {
+  beforeEach(() => {
+    mkdirSync(TMP, { recursive: true });
+  });
+  afterEach(() => {
+    rmSync(TMP, { recursive: true, force: true });
+  });
+
+  /**
+   * A repo whose `main` is ahead of origin, with a commit only on origin and
+   * one only on upstream (remote-tracking refs written directly, no network).
+   */
+  function initRemotesRepo() {
+    const repo = initMergeRepo();
+    const base = git(repo, ['rev-parse', 'main']);
+    git(repo, ['remote', 'add', 'origin', 'https://example.invalid/o.git']);
+    git(repo, ['remote', 'add', 'upstream', 'https://example.invalid/u.git']);
+    const tree = git(repo, ['rev-parse', 'main^{tree}']);
+    const onOrigin = git(repo, ['commit-tree', tree, '-p', base, '-m', 'only on origin']);
+    const onUpstream = git(repo, ['commit-tree', tree, '-p', base, '-m', 'only on upstream']);
+    git(repo, ['update-ref', 'refs/remotes/origin/main', onOrigin]);
+    git(repo, ['update-ref', 'refs/remotes/upstream/main', onUpstream]);
+    writeCommit(repo, 'local.txt', 'local', 'only local');
+    return repo;
+  }
+  const messages = async (repo: string, refs?: Parameters<typeof getGraphLog>[1]['refs']) =>
+    (await getGraphLog(repo, { all: true, refs }))._unsafeUnwrap().map((e) => e.message);
+
+  it('every ref by default', async () => {
+    const all = await messages(initRemotesRepo());
+    expect(all).toEqual(
+      expect.arrayContaining(['only local', 'only on origin', 'only on upstream']),
+    );
+  });
+
+  it('local only leaves out the remote-tracking branches', async () => {
+    const local = await messages(initRemotesRepo(), { local: true, remotes: [] });
+    expect(local).toContain('only local');
+    expect(local).not.toContain('only on origin');
+    expect(local).not.toContain('only on upstream');
+  });
+
+  it('remote only leaves out the local commits', async () => {
+    const remote = await messages(initRemotesRepo(), { local: false, remotes: 'all' });
+    expect(remote).toEqual(expect.arrayContaining(['only on origin', 'only on upstream']));
+    expect(remote).not.toContain('only local');
+  });
+
+  it('one remote shows only that remote', async () => {
+    const upstream = await messages(initRemotesRepo(), { local: false, remotes: ['upstream'] });
+    expect(upstream).toContain('only on upstream');
+    expect(upstream).not.toContain('only on origin');
+    expect(upstream).not.toContain('only local');
+  });
+
+  it('an unsafe remote name is ignored, never passed to git', async () => {
+    const walked = await messages(initRemotesRepo(), { local: false, remotes: ['--all'] });
+    // Nothing valid selected: the walk falls back to HEAD.
+    expect(walked).toContain('only local');
+    expect(walked).not.toContain('only on origin');
+  });
+});

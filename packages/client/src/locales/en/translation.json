@@ -770,7 +770,14 @@
     "copyWorktreePath": "Copy worktree path",
     "copyWorktreePathOf": "Copy worktree path of {{branch}}",
     "copied": "Copied {{value}}",
-    "copyFailed": "Failed to copy"
+    "copyFailed": "Failed to copy",
+    "refs": "Refs",
+    "refsBoth": "Local and remote",
+    "refsLocal": "Local",
+    "refsRemote": "Remote",
+    "remotes": "Remotes",
+    "searchRemotes": "Search remotes",
+    "noRemotes": "No remotes"
   },
   "settings": {
     "title": "Settings",

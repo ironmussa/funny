@@ -61,9 +61,10 @@ function AppSidebarBody({ singleProjectId }: { singleProjectId?: string | null }
   useSidebarDragDrop({ threadsScrollRef });
 
   return (
-    // The thread list takes the thread's background (the lighter one), not the
-    // global sidebar's: `<Sidebar>` owns its color, so the variable is redefined here.
-    <div className="sidebar-focus-scope contents [--sidebar-background:var(--background)]">
+    // The thread list takes the theme's `--thread-list-background` (Minimal: the
+    // sides' gray), else the thread's background, not the global sidebar's:
+    // `<Sidebar>` owns its color, so the variable is redefined here.
+    <div className="sidebar-focus-scope contents [--sidebar-background:var(--thread-list-background,var(--background))]">
       <Sidebar collapsible="none" className="h-full w-full select-none">
         {/* Project settings nav — rendered alongside the projects tree so the
           tree stays mounted (avoiding a costly remount when returning). */}

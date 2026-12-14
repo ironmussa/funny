@@ -30,10 +30,11 @@ mock.module('@/lib/api/system', () => {
   };
 });
 
-// The project's execution-profile binding loads on mount; answer it instead of
-// letting the request leave the test.
+// The user's execution profiles and the project's binding load on mount; answer
+// them instead of letting the requests leave the test.
 mock.module('@/lib/api/agent-execution-profiles', () => ({
   agentExecutionProfilesApi: {
+    listAgentExecutionProfiles: vi.fn(() => okAsync({ profiles: [] })),
     getProjectAgentProfileBinding: vi.fn((projectId: string) =>
       okAsync({ projectId, profile: null }),
     ),

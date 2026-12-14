@@ -19,6 +19,7 @@ import {
 import { toast } from '@/components/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { WithTooltip } from '@/components/ui/tooltip';
+import { setProjectAgentProfile } from '@/data/agent-profiles/actions';
 import { refreshProjectAgentProfiles } from '@/data/agent-profiles/queries';
 import { useProjectById, useProjects } from '@/data/projects/hooks';
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard';
@@ -227,6 +228,7 @@ export function AgentExecutionProfilesSettings() {
       }
 
       setProfiles((current) => [...current, result.value]);
+      refreshProjectAgentProfiles();
       setDrafts((current) => ({ ...current, [result.value.id]: profileToDraft(result.value) }));
       resetCreateDraft();
       toast.success(t('agentProfiles.created', 'Profile created'));
@@ -396,9 +398,7 @@ export function ProjectAgentExecutionProfileSettings() {
       const nextProfileId = value === NO_PROFILE_VALUE ? null : value;
       setBindingProfileId(nextProfileId);
       await whilePending(setBindingSaving, async () => {
-        const result = await api.updateProjectAgentProfileBinding(selectedProjectId, {
-          profileId: nextProfileId,
-        });
+        const result = await setProjectAgentProfile(selectedProjectId, nextProfileId);
         if (result.isErr()) {
           toast.error(t('agentProfiles.bindingSaveError', 'Failed to save project profile'), {
             description: result.error.message,
@@ -408,7 +408,6 @@ export function ProjectAgentExecutionProfileSettings() {
         }
 
         setBindingProfileId(result.value.profile?.id ?? null);
-        refreshProjectAgentProfiles();
         toast.success(t('agentProfiles.bindingSaved', 'Project profile saved'));
       });
     },

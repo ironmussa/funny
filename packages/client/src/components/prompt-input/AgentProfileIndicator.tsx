@@ -1,8 +1,20 @@
 import { UserRound } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useProjectAgentProfile } from '@/data/agent-profiles/hooks';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { toast } from '@/components/ui/toast';
+import { WithTooltip } from '@/components/ui/tooltip';
+import { setProjectAgentProfile } from '@/data/agent-profiles/actions';
+import { useAgentProfiles, useProjectAgentProfile } from '@/data/agent-profiles/hooks';
+
+const RUNNER_DEFAULT = '__runner_default__';
 
 interface Props {
   projectId?: string;
@@ -11,26 +23,69 @@ interface Props {
 }
 
 /**
- * Read-only label with the execution profile bound to the project, the one the
- * next message (new thread or follow-up) will run with. Hidden when no profile is bound or it targets
- * another provider (the runner's default login applies then).
+ * Picks the execution profile bound to the project, the one the next message
+ * (new thread or follow-up) runs with: the same setting as Settings > Agent
+ * profiles. Lists only the selected provider's profiles plus "Runner default"
+ * (the runner's own login); hidden when that provider has no profile.
  */
 export function AgentProfileIndicator({ projectId, provider }: Props) {
   const { t } = useTranslation();
-  const profile = useProjectAgentProfile(projectId);
-  if (!profile || profile.provider !== provider) return null;
+  const profiles = useAgentProfiles();
+  const bound = useProjectAgentProfile(projectId);
+  const [saving, setSaving] = useState(false);
+
+  const options = profiles?.filter((profile) => profile.provider === provider) ?? [];
+  if (!projectId || options.length === 0) return null;
+
+  // A binding to another provider's profile does not apply to this model.
+  const value = bound && bound.provider === provider ? bound.id : RUNNER_DEFAULT;
+
+  const change = async (next: string) => {
+    if (next === value) return;
+    setSaving(true);
+    const result = await setProjectAgentProfile(projectId, next === RUNNER_DEFAULT ? null : next);
+    setSaving(false);
+    if (result.isErr()) {
+      toast.error(t('agentProfiles.bindingSaveError', 'Failed to save project profile'), {
+        description: result.error.message,
+      });
+    }
+  };
+
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
+    <Select value={value} onValueChange={change} disabled={saving}>
+      <WithTooltip label={t('prompt.agentProfileHint')}>
+        <SelectTrigger
           data-testid="prompt-agent-profile"
-          className="text-muted-foreground flex max-w-40 shrink-0 cursor-default items-center gap-1 px-2 py-1 text-xs"
+          tabIndex={-1}
+          size="xs"
+          variant="ghost"
+          className="w-auto max-w-40 shrink-0 whitespace-nowrap"
+          aria-label={t('prompt.agentProfileHint')}
         >
-          <UserRound className="icon-xs shrink-0" />
-          <span className="truncate">{profile.name}</span>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{t('prompt.agentProfileHint')}</TooltipContent>
-    </Tooltip>
+          <span className="flex min-w-0 items-center gap-1">
+            <UserRound className="icon-xs shrink-0" />
+            <span className="truncate">
+              <SelectValue />
+            </span>
+          </span>
+        </SelectTrigger>
+      </WithTooltip>
+      <SelectContent>
+        <SelectItem value={RUNNER_DEFAULT} size="sm" data-testid="prompt-agent-profile-default">
+          {t('prompt.agentProfileRunnerDefault')}
+        </SelectItem>
+        {options.map((profile) => (
+          <SelectItem
+            key={profile.id}
+            value={profile.id}
+            size="sm"
+            data-testid={`prompt-agent-profile-option-${profile.id}`}
+          >
+            {profile.name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

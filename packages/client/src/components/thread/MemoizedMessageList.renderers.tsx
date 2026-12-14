@@ -2,6 +2,7 @@ import { AUTO_RESUME_MESSAGE_AUTHOR, type ThreadEvent } from '@funny/shared';
 import { threadOfAuthor } from '@funny/shared/contracts/thread-messages';
 import { type ComponentProps, useContext, useMemo } from 'react';
 
+import { WorktreeCreatedEventCard } from '@/components/worktree/WorktreeCreatedCard';
 import { getItemKey, type RenderItem, type ToolItem } from '@/lib/render-items';
 import { turnOutcomesFromEvents } from '@/lib/turn-outcomes-from-events';
 import { useThreadStore } from '@/stores/thread-store';
@@ -130,6 +131,7 @@ type ThreadEventRenderItem = Extract<RenderItem, { type: 'thread-event' }>;
 function ThreadEventItem({ event }: { event: ThreadEventRenderItem['event'] }) {
   if (event.type === 'turn_outcome') return <StoppedOutcomeRow event={event} />;
   if (event.type === 'sandbox:error') return <SandboxErrorCard event={event} />;
+  if (event.type === 'worktree:created') return <WorktreeCreatedEventCard event={event} />;
   return <GitEventCard event={event} />;
 }
 

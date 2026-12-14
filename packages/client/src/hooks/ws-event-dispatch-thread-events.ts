@@ -199,20 +199,22 @@ function isSameTurnOutcome(a: any, b: any): boolean {
   return key !== undefined && outcomeKey(a) === key;
 }
 
+/**
+ * A timeline event: added to the thread's loaded payload, whichever thread it
+ * is (a grid column's thread is loaded without being the selected one).
+ */
 export function handleThreadEvent(threadId: string, data: any) {
+  const event = data?.event;
+  if (!event) return;
   startTransition(() => {
-    const active = useThreadStore.getState().activeThread;
-    if (active && active.id === threadId) {
-      const existing = active.threadEvents ?? [];
-      if (data.event?.id && existing.some((e: any) => e.id === data.event.id)) return;
-      if (existing.some((e: any) => isSameTurnOutcome(e, data.event))) return;
-      useThreadStore.setState({
-        activeThread: {
-          ...active,
-          threadEvents: [...existing, data.event],
-        },
-      });
-    }
+    useThreadStore.setState((state) =>
+      threadMutations.applyThreadDataPatch(state, threadId, (thread) => {
+        const existing = thread.threadEvents ?? [];
+        if (event.id && existing.some((e: any) => e.id === event.id)) return null;
+        if (existing.some((e: any) => isSameTurnOutcome(e, event))) return null;
+        return { ...thread, threadEvents: [...existing, event] };
+      }),
+    );
   });
 }
 

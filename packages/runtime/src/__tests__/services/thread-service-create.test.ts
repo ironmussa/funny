@@ -15,6 +15,7 @@ const mocks = (() => ({
     updateToolCallOutput: vi.fn(async () => undefined),
     updateThread: vi.fn(async () => undefined),
   },
+  threadEvents: { saveThreadEvent: vi.fn(async () => {}) },
   projects: {
     getProject: vi.fn(),
     resolveProjectPath: vi.fn(),
@@ -79,7 +80,11 @@ mock.module('../../lib/logger.js', () => ({
 mock.module('../../services/thread-manager.js', () => mocks.tm);
 
 mock.module('../../services/service-registry.js', () => ({
-  getServices: () => ({ projects: mocks.projects, profile: mocks.profile }),
+  getServices: () => ({
+    projects: mocks.projects,
+    profile: mocks.profile,
+    threadEvents: mocks.threadEvents,
+  }),
 }));
 
 mock.module('../../services/thread-event-bus.js', () => ({
@@ -1025,6 +1030,53 @@ describe('createAndStartThread', () => {
         threadId: 'fixed-thread-id',
       }),
     );
+  });
+
+  test('stores the worktree card with its steps before the thread leaves setting_up', async () => {
+    mocks.createWorktree.mockImplementation(
+      async (_p: string, _b: string, _base: string, onProgress: Function) => {
+        onProgress('worktree:create', 'Creating worktree', 'running');
+        onProgress('worktree:create', 'Creating worktree', 'completed');
+        return ok('/projects/my-app/.worktrees/feature');
+      },
+    );
+    mocks.setupWorktree.mockResolvedValue(ok({ postCreateErrors: [] }));
+
+    await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'worktree',
+      prompt: 'Build',
+      title: 'Feature',
+    });
+    await waitFor(() => expect(mocks.threadEvents.saveThreadEvent).toHaveBeenCalled());
+
+    const [threadId, type, data] = mocks.threadEvents.saveThreadEvent.mock.calls[0] as any[];
+    expect([threadId, type]).toEqual(['fixed-thread-id', 'worktree:created']);
+    expect(data).toMatchObject({
+      ok: true,
+      worktreePath: '/projects/my-app/.worktrees/feature',
+      steps: [{ label: 'Creating worktree', status: 'completed' }],
+    });
+    // The stored card is sent before the live one goes away.
+    const types = mocked(wsBroker.emitToUser).mock.calls.map((call: any[]) => call[1].type);
+    expect(types.indexOf('thread:event')).toBeLessThan(types.indexOf('worktree:setup_complete'));
+  });
+
+  test('stores a failed worktree card with why', async () => {
+    mocks.createWorktree.mockResolvedValue(err(internal('branch exists')));
+
+    await createAndStartThread({
+      projectId: 'p-1',
+      userId: 'u-1',
+      mode: 'worktree',
+      prompt: 'Build',
+      title: 'Feature',
+    });
+    await waitFor(() => expect(mocks.threadEvents.saveThreadEvent).toHaveBeenCalled());
+
+    const data = (mocks.threadEvents.saveThreadEvent.mock.calls[0] as any[])[2];
+    expect(data).toMatchObject({ ok: false, error: 'branch exists' });
   });
 
   test('rejects client-supplied worktreePath not registered for the project', async () => {

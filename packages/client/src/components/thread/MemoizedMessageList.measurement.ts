@@ -128,6 +128,12 @@ function estimateMessageHeight(
   return estimateUserMessageHeight(item.msg, containerWidth, fonts);
 }
 
+/** Cards of thread events: one line, or the taller error and worktree cards. */
+function threadEventHeight(type: string): number {
+  if (type === 'worktree:created') return 140;
+  return type === 'sandbox:error' ? 80 : 32;
+}
+
 export function estimateItemHeight(
   item: RenderItem,
   containerWidth = 0,
@@ -137,7 +143,7 @@ export function estimateItemHeight(
   if (item.type === 'toolcall') return 44;
   if (item.type === 'toolcall-group') return 44;
   if (item.type === 'toolcall-run') return 44 * item.items.length;
-  if (item.type === 'thread-event') return item.event.type === 'sandbox:error' ? 80 : 32;
+  if (item.type === 'thread-event') return threadEventHeight(item.event.type);
   if (item.type === 'compaction-event') return 32;
   if (item.type === 'workflow-event-group') return 32;
   if (item.type === 'factory-card') {

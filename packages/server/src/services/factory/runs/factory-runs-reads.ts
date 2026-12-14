@@ -200,6 +200,29 @@ export function runReadOperations() {
       ).map((rows) => rows.length > 0);
     },
 
+    /**
+     * When the issue's latest run was stopped, if it was: the label does not
+     * queue the issue again until a person changes it after that (puts the
+     * label back), since a listing read before the stop took the label off
+     * still shows it.
+     */
+    lastStoppedAt(
+      factoryId: string,
+      issueNumber: number,
+    ): ResultAsync<string | null, FactoryRunsError> {
+      return ResultAsync.fromPromise(
+        db
+          .select({ state: factoryRuns.state, completedAt: factoryRuns.completedAt })
+          .from(factoryRuns)
+          .where(
+            and(eq(factoryRuns.factoryId, factoryId), eq(factoryRuns.issueNumber, issueNumber)),
+          )
+          .orderBy(desc(factoryRuns.startedAt))
+          .limit(1),
+        storage,
+      ).map(([latest]) => (latest?.state === 'stopped' ? (latest.completedAt ?? null) : null));
+    },
+
     /** How many times an issue's run has failed — the retry cap. */
     failedCount(factoryId: string, issueNumber: number): ResultAsync<number, FactoryRunsError> {
       return ResultAsync.fromPromise(

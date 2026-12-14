@@ -730,6 +730,46 @@ describe('factory watcher', () => {
     expect(listed.map((run) => run.state)).toEqual(['merged']);
   });
 
+  // A person stopped #592's run and the stop took its label off, but the next
+  // tick's listing was read before that and still showed it labelled: a second
+  // run started six seconds after the stop, which nobody had asked for.
+  test('does not re-queue an issue a person stopped until the issue changes again', async () => {
+    const factoryId = await enableFactory();
+    const runs = createFactoryRunsRepository();
+    const first = (
+      await runs.start({ factoryId, issueNumber: 7, threadIds: [], currentStep: 'specify' })
+    )._unsafeUnwrap();
+    await runs.updateInFlight(first.id, { state: 'stopped' });
+    const stoppedAt = (await runs.get(first.id))._unsafeUnwrap()!.completedAt!;
+    const before = new Date(Date.parse(stoppedAt) - 60_000).toISOString();
+    const issues: FactoryIssue[] = [{ number: 7, title: 'Fix it', url: 'u/7', updatedAt: before }];
+
+    const poll = fakePoll();
+    const launcher = fakeLauncher();
+    await startWatcherWithProof({
+      ports,
+      github: fakeGithub('acme/repo', issues),
+      createPoll: poll.createPoll,
+      launch: launcher.launch,
+      resolveRuntime,
+      waitThread: pendingThreads,
+    });
+
+    await poll.ticks[0]!();
+    expect(launcher.calls).toHaveLength(0);
+    expect((await runs.list(factoryId))._unsafeUnwrap().map((run) => run.state)).toEqual([
+      'stopped',
+    ]);
+
+    // The person puts the label back: GitHub changed the issue after the stop.
+    issues[0] = {
+      ...issues[0]!,
+      updatedAt: new Date(Date.parse(stoppedAt) + 60_000).toISOString(),
+    };
+    await poll.ticks[0]!();
+    expect(launcher.calls).toHaveLength(1);
+  });
+
   // openspec factory-lanes, D2: the base is decided once, when the run is admitted.
   test('a run keeps the base branch it was admitted with when the setting changes', async () => {
     const factoryId = await enableFactory({ maxConcurrent: 2 });

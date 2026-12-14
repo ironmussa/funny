@@ -686,8 +686,11 @@ async function queueLabelled(
   candidates: readonly number[],
 ): Promise<void> {
   const fresh: number[] = [];
+  const listed = new Map(issues.map((issue) => [issue.number, issue]));
   for (const issueNumber of candidates) {
-    if (await isAdmissible(w, factory.id, issueNumber)) fresh.push(issueNumber);
+    if (await isAdmissible(w, factory.id, issueNumber, listed.get(issueNumber))) {
+      fresh.push(issueNumber);
+    }
   }
   if (fresh.length === 0) return;
   // An issue another writer queued meanwhile is skipped by the one-run-per-issue index.
@@ -726,20 +729,39 @@ async function dropLabelled(
 }
 
 /**
+ * Whether a person stopped the issue's latest run after GitHub last changed
+ * the issue: the label still listed is the one the stop took off (a listing
+ * read just before it), not a person asking again. Putting the label back
+ * changes the issue after the stop.
+ */
+function stoppedSinceListed(
+  stoppedAt: string | null,
+  issue: Pick<FactoryIssue, 'updatedAt'> | undefined,
+): boolean {
+  if (!stoppedAt) return false;
+  if (!issue?.updatedAt) return true;
+  return Date.parse(issue.updatedAt) <= Date.parse(stoppedAt);
+}
+
+/**
  * A labelled issue may be queued when it has no run open (waiting, in
  * progress or parked for a person), none that merged or ended with no change,
- * and `mayQueueAgain` by its failures. A lookup that fails skips the issue
- * this tick rather than risk a second run.
+ * and `mayQueueAgain` by its failures. A stopped run keeps it out until the
+ * issue changed after the stop (`stoppedSinceListed`). A lookup that fails
+ * skips the issue this tick rather than risk a second run.
  */
 async function isAdmissible(
   w: FactoryWatcherContext,
   factoryId: string,
   issueNumber: number,
+  issue: FactoryIssue | undefined,
 ): Promise<boolean> {
   const existing = await w.runs.activeByIssue(factoryId, issueNumber);
   if (existing.isErr() || existing.value) return false;
   const settled = await w.runs.settledByEarlierRun(factoryId, issueNumber);
   if (settled.isErr() || settled.value) return false;
+  const stopped = await w.runs.lastStoppedAt(factoryId, issueNumber);
+  if (stopped.isErr() || stoppedSinceListed(stopped.value, issue)) return false;
   const failures = await w.runs.failedCount(factoryId, issueNumber);
   return failures.isOk() && mayQueueAgain(failures.value);
 }

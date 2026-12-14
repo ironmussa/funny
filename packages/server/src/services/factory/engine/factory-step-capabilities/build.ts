@@ -14,7 +14,11 @@ import { factoryEffortLevelSchema, lintCleanupSource } from '@funny/shared/contr
 
 import { log } from '../../../../lib/logger.js';
 import { createRoleRunner, type RoleAgent, type RoleRunner } from '../../role-runner/index.js';
-import { createPrCommentsRepository } from '../../runs/index.js';
+import {
+  createPrCommentsRepository,
+  noteGateOutcome,
+  noteGateResolution,
+} from '../../runs/index.js';
 import { getWatchedFactory } from '../../settings/index.js';
 import type { FactoryContinuation } from '../factory-action-provider/shared.js';
 import type { FlowRunsContext, RunAttempt } from '../factory-flow-runs-provider.js';
@@ -98,6 +102,11 @@ function runRecordOf(ctx: FlowRunsContext, attempt: RunAttempt): RunRecord {
       }
       attempt.roleThreads.push(entry);
       await attempt.record({ roleThreads: [...attempt.roleThreads] });
+    },
+    gates: {
+      decided: (decision) =>
+        noteGateOutcome({ ...decision, runId: run.id, factoryId: run.factoryId }),
+      resolved: (event) => noteGateResolution(run.id, event),
     },
     // A member approves while the run waits: read from its row each time.
     approval: {

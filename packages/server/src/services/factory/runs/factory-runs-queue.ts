@@ -18,6 +18,7 @@ import { okAsync, ResultAsync } from 'neverthrow';
 
 import { db } from '../../../db/index.js';
 import { factoryRuns, workflowNodeExecutions } from '../../../db/schema.js';
+import { noteAdmissionWait, noteGateResolution } from './factory-gate-outcomes.js';
 import {
   storage,
   toView,
@@ -167,7 +168,15 @@ export function queueOperations(newId: () => string) {
             .where(and(eq(factoryRuns.id, runId), isNull(factoryRuns.baseBranch)));
         }
         return 'admitted' as const;
-      }),
+      }).andThen((outcome) =>
+        // Openspec factory-gate-outcomes: a wait on other runs' files ends here, after
+        // the admission's transaction (a failed write never aborts it).
+        outcome === 'admitted'
+          ? ResultAsync.fromSafePromise(noteGateResolution(runId, { kind: 'admitted' })).map(
+              () => outcome,
+            )
+          : okAsync(outcome),
+      ),
 
     /** `queued → requested`, keeping its place: its flow could not start any agent. */
     requeue: (runId: string) =>
@@ -192,7 +201,11 @@ export function queueOperations(newId: () => string) {
         launchStartedAt: null,
         waitReason: JSON.stringify({ kind: 'paths-overlap', blockers }),
         ...(triage && { triage: JSON.stringify(triage) }),
-      }),
+      }).andThen((moved) =>
+        ResultAsync.fromSafePromise(
+          moved ? noteAdmissionWait(runId, 'paths-overlap') : Promise.resolve(),
+        ).map(() => moved),
+      ),
 
     /**
      * `needs_info → requested`: the issue changed since triage asked, or a
@@ -330,7 +343,14 @@ export function queueOperations(newId: () => string) {
           .set({ waitReason: reason ? JSON.stringify(reason) : null })
           .where(and(eq(factoryRuns.id, runId), eq(factoryRuns.state, 'requested'))),
         storage,
-      ).map(() => undefined);
+      ).andThen(() =>
+        // Openspec factory-gate-outcomes: a wait on other runs' files is the admission gate holding it.
+        ResultAsync.fromSafePromise(
+          reason?.kind === 'paths-overlap' || reason?.kind === 'paths-awaiting-approval'
+            ? noteAdmissionWait(runId, reason.kind)
+            : Promise.resolve(),
+        ),
+      );
     },
   };
 }

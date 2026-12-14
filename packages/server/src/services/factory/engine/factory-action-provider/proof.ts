@@ -92,6 +92,12 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     // The check may not have reached GitHub the first time: auto-merge needs it.
     await checkOnGithub(state.lastProof);
     await count(state.metrics, { event: 'regression_proof_reused' });
+    await run.gates.decided({
+      gate: 'regression_proof',
+      headSha: held.headSha,
+      outcome: 'waived',
+      reason: 'reused',
+    });
     return {
       ok: true,
       output: record.verdict,
@@ -150,9 +156,21 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
       const event =
         result.verdict === 'pass' ? 'regression_proof_pass' : 'regression_proof_skipped';
       await count(state.metrics, { event });
+      await run.gates.decided({
+        gate: 'regression_proof',
+        headSha: proofRecord.headSha || null,
+        outcome: 'pass',
+        reason: result.verdict,
+      });
       return { ok: true, output: result.verdict, metadata: meta };
     }
     await count(state.metrics, { event: 'regression_proof_fail' });
+    await run.gates.decided({
+      gate: 'regression_proof',
+      headSha: proofRecord.headSha || null,
+      outcome: 'fail',
+      reason: result.verdict,
+    });
     if (result.verdict === 'skipped') {
       return {
         ...proofFailed('no regression test was added, but this issue needs one.'),
@@ -214,6 +232,12 @@ export function createProofGate(core: ActionCore, caps: ProofCapabilities, links
     state.lastProof = { ...state.lastProof, record, checkPublished: false };
     await run.write({ regressionProof: record });
     await count(state.metrics, { event: 'regression_proof_carried' });
+    await run.gates.decided({
+      gate: 'regression_proof',
+      headSha: to,
+      outcome: 'waived',
+      reason: 'carried',
+    });
   }
 
   /** Whether the proof's check is on GitHub, publishing it now when an earlier try failed. */

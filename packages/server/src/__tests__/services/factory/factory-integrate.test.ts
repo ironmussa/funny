@@ -39,6 +39,7 @@ const integrateResult = (over: Record<string, unknown> = {}) => ({
 function setup(result: Record<string, unknown>, config: IntegrateConfig = EMPTY_INTEGRATE_CONFIG) {
   const started: Array<Record<string, unknown>> = [];
   const carried: Array<[string, string]> = [];
+  const decisions: unknown[] = [];
   let metrics: FactoryRunMetrics = { ...EMPTY_FACTORY_RUN_METRICS };
   const steps: FactoryStepDeps = {
     startStep: async (_threadId, body) => {
@@ -63,8 +64,11 @@ function setup(result: Record<string, unknown>, config: IntegrateConfig = EMPTY_
       carried.push([from, to]);
     },
     toImplementer: async () => null,
+    decided: async (decision) => {
+      decisions.push(decision);
+    },
   });
-  return { integration, started, carried, metrics: () => metrics };
+  return { integration, started, carried, decisions, metrics: () => metrics };
 }
 
 describe('integrate', () => {
@@ -117,7 +121,7 @@ describe('integrate', () => {
   });
 
   test('a real conflict passes with feedback for the implementer, so the loop can send it', async () => {
-    const { integration, carried, metrics } = setup(
+    const { integration, carried, decisions, metrics } = setup(
       integrateResult({
         outcome: 'conflict',
         headAfter: 'a'.repeat(40),
@@ -137,6 +141,10 @@ describe('integrate', () => {
     expect(feedback).toContain('never a rebase');
     expect(carried).toEqual([]);
     expect(metrics()).toMatchObject({ integrateRounds: 1, conflictsSentToAgent: 1 });
+    // Openspec factory-gate-outcomes: the round is the integrate gate sending it back.
+    expect(decisions).toEqual([
+      { headSha: 'a'.repeat(40), outcome: 'sent_back', reason: 'conflict' },
+    ]);
   });
 
   test('a failed integration fails the step', async () => {

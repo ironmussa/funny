@@ -856,6 +856,34 @@ export const factoryScores = pgTable(
 );
 
 /**
+ * One decision a factory gate made on a run, and how the run got past it
+ * (openspec factory-gate-outcomes, D1): `state` is `open` until the run gets
+ * past the gate (`resolved`, with `resolved_by` and `carried_sha`).
+ */
+export const factoryGateOutcomes = pgTable('factory_gate_outcomes', {
+  id: text('id').primaryKey(),
+  runId: text('run_id')
+    .notNull()
+    .references(() => factoryRuns.id, { onDelete: 'cascade' }),
+  factoryId: text('factory_id')
+    .notNull()
+    .references(() => factorySettings.id, { onDelete: 'cascade' }),
+  gate: text('gate').notNull(),
+  headSha: text('head_sha'),
+  outcome: text('outcome').notNull(),
+  reason: text('reason'),
+  mode: text('mode').notNull().default('enforce'),
+  state: text('state').notNull(),
+  threadId: text('thread_id'),
+  costUsd: real('cost_usd'),
+  startedAt: text('started_at'),
+  decidedAt: text('decided_at').notNull(),
+  resolvedBy: text('resolved_by'),
+  resolvedAt: text('resolved_at'),
+  carriedSha: text('carried_sha'),
+});
+
+/**
  * GitHub webhook deliveries seen by `POST /api/webhooks/github`
  * (openspec factory-definition-and-measurement, D6): unique `delivery_id`
  * drops replays atomically; rows older than 7 days are pruned.

@@ -22,7 +22,7 @@ import { reviewComment, reviewHeadline } from '../../roles/index.js';
 import { classifyRisk, UNREADABLE_RISK_KEY, checkTestWeakening } from '../../test-guard/index.js';
 import type { StepCapabilities } from '../factory-step-capabilities/index.js';
 import type { ActionCore } from './core.js';
-import { MAX_RECORDED_PATHS, type ClassifiedHead } from './shared.js';
+import { riskGateDecision, MAX_RECORDED_PATHS, type ClassifiedHead } from './shared.js';
 
 /** What the head checks read of the rest of the provider. */
 interface HeadCheckLinks {
@@ -84,6 +84,7 @@ export function createHeadChecks(
     }
     state.classified = { sha, findings, risk };
     await record.write({ risk });
+    await record.gates.decided(riskGateDecision(sha, risk));
     metric('factory.integration_event', 1, {
       type: 'sum',
       attributes: { event: `risk_${risk.level}`, repo: scope.repo },

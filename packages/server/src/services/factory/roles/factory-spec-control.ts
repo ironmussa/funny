@@ -14,10 +14,12 @@
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
-import type {
-  createFactoryRunsRepository,
-  FactoryRunControlError,
-  FactoryRunView,
+import {
+  noteGateOutcome,
+  noteGateResolution,
+  type createFactoryRunsRepository,
+  type FactoryRunControlError,
+  type FactoryRunView,
 } from '../runs/index.js';
 import { getWatchedFactory } from '../settings/index.js';
 import { releaseSpecWorkspace, reviseSpec } from './factory-spec.js';
@@ -75,7 +77,20 @@ export function createSpecControls({ runs, runOf, reread, wake }: SpecControlDep
             .mapErr(storage)
             .andThen((outcome) =>
               outcome.approved
-                ? ResultAsync.fromSafePromise(releaseSpecOf(run))
+                ? ResultAsync.fromSafePromise(
+                    Promise.all([
+                      releaseSpecOf(run),
+                      // Openspec factory-gate-outcomes: a member got the run past the spec.
+                      noteGateOutcome({
+                        runId: run.id,
+                        factoryId: run.factoryId,
+                        gate: 'spec',
+                        outcome: 'pass',
+                        reason: 'approved',
+                      }),
+                      noteGateResolution(run.id, { kind: 'person', gates: ['triage'], sha: null }),
+                    ]).then(() => undefined),
+                  )
                 : errAsync<undefined, FactoryRunControlError>({
                     kind: 'conflict',
                     message: SPEC_APPROVAL_REFUSED[outcome.reason],

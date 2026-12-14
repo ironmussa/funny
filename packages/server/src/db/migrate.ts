@@ -3299,6 +3299,41 @@ const migrations: Migration[] = [
       await ctx().addColumn('factory_settings', 'overlap_ignored_paths', 'TEXT');
     },
   },
+  {
+    // Openspec factory-gate-outcomes: one row per decision a factory gate makes
+    // on a run, and how the run got past it (D1). Deleted with its run.
+    name: '180_factory_gate_outcomes',
+    async up() {
+      await ctx().exec(sql`
+        CREATE TABLE IF NOT EXISTS factory_gate_outcomes (
+          id TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL REFERENCES factory_runs(id) ON DELETE CASCADE,
+          factory_id TEXT NOT NULL REFERENCES factory_settings(id) ON DELETE CASCADE,
+          gate TEXT NOT NULL,
+          head_sha TEXT,
+          outcome TEXT NOT NULL,
+          reason TEXT,
+          mode TEXT NOT NULL DEFAULT 'enforce',
+          state TEXT NOT NULL,
+          thread_id TEXT,
+          cost_usd REAL,
+          started_at TEXT,
+          decided_at TEXT NOT NULL,
+          resolved_by TEXT,
+          resolved_at TEXT,
+          carried_sha TEXT
+        )
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_gate_outcomes_factory_decided
+        ON factory_gate_outcomes (factory_id, decided_at)
+      `);
+      await ctx().exec(sql`
+        CREATE INDEX IF NOT EXISTS factory_gate_outcomes_run_gate_state
+        ON factory_gate_outcomes (run_id, gate, state)
+      `);
+    },
+  },
 ];
 
 /**

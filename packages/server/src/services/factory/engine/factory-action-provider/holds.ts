@@ -48,6 +48,12 @@ export function createMergeHolds(
       { ...state.metrics, mergeHolds: state.metrics.mergeHolds + 1 },
       { event: `merge_held_${reason.replaceAll(' ', '_')}` },
     );
+    await record.gates.decided({
+      gate: 'merge',
+      headSha: state.classified?.sha ?? null,
+      outcome: 'hold',
+      reason,
+    });
     return { ok: false, error, metadata: { outcome: 'held', reason } };
   }
 
@@ -221,6 +227,12 @@ export function createMergeHolds(
       { ...state.metrics, mergeSentBack: state.metrics.mergeSentBack + 1 },
       { event: `merge_sent_back_${why}` },
     );
+    await record.gates.decided({
+      gate: 'merge',
+      headSha: state.classified?.sha ?? null,
+      outcome: 'sent_back',
+      reason: why,
+    });
     const metadata: SentBackMetadata = { outcome: 'sent_back', why, feedback };
     if (regenerate) metadata.regenerate = regenerate;
     return { ok: true, output: 'sent_back', metadata };

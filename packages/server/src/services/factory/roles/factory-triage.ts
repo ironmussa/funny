@@ -489,6 +489,8 @@ export interface FactoryTriageDeps {
   exclusive?<T>(work: () => Promise<T>): Promise<T>;
   record(input: UpdateRunInput): Promise<void>;
   count(event: string): Promise<void>;
+  /** What triage decided, as the triage gate's decision (openspec factory-gate-outcomes). */
+  noteDecision?(triage: FactoryTriage): Promise<void>;
 }
 
 /** The parts a resumed run already opened from the same triage thread; none otherwise. */
@@ -721,6 +723,7 @@ export function createFactoryTriage(deps: FactoryTriageDeps) {
     current = triage;
     await deps.record({ triage });
     await deps.count(`triage_${triage.decision}`);
+    await deps.noteDecision?.(triage);
     return triage;
   }
 

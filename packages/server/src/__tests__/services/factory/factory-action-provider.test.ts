@@ -277,6 +277,7 @@ describe('factory action provider integration metrics', () => {
 
   test('counts each CI verdict as a round and a red one as red, and stores the counters', async () => {
     const recorded: unknown[] = [];
+    const gates: unknown[] = [];
     const looks = [failing, { kind: 'green' as const }];
     const { provider } = providerWith({
       prUrl: PR,
@@ -305,10 +306,18 @@ describe('factory action provider integration metrics', () => {
       record: async (input) => {
         if (input.metrics) recorded.push(input.metrics);
       },
+      gateDecided: async (decision) => {
+        gates.push(decision);
+      },
     });
     expect(await provider.waitCi({})).toMatchObject({ ok: false });
     expect(await provider.waitCi({})).toMatchObject({ ok: true });
     expect(recorded.at(-1)).toMatchObject({ ciRounds: 2, ciRed: 1, conflicts: 0 });
+    // Each round is a gate decision on the commit it judged (openspec factory-gate-outcomes).
+    expect(gates.filter((g) => (g as { gate: string }).gate === 'ci')).toEqual([
+      { gate: 'ci', headSha: 'sha-head', outcome: 'fail', reason: 'red' },
+      { gate: 'ci', headSha: 'sha-head', outcome: 'pass', reason: 'green' },
+    ]);
   });
 
   test('a resumed run keeps counting from its stored counters', async () => {
@@ -1049,6 +1058,42 @@ describe('factory action provider proof counters (task 4.7)', () => {
   test('a missing required test counts as a failed proof', async () => {
     await proving('skipped').regressionProof!({ rules });
     expect(events()).toEqual(['regression_proof_fail']);
+  });
+
+  // Openspec factory-gate-outcomes: each proof is the regression proof gate deciding.
+  test('each proof verdict, and a reused proof, is recorded as a gate decision', async () => {
+    const gates: unknown[] = [];
+    const gateDecided = async (decision: unknown) => {
+      gates.push(decision);
+    };
+    const run = (verdict: string, requireTest?: 'never') =>
+      providerWith({
+        threadIds: ['t1'],
+        gateDecided,
+        proof: {
+          startProof: async () => ok({ proofId: 'p1', state: 'running' }),
+          pollProof: async () => ok({ state: 'done', result: { verdict, failureKind: 'test' } }),
+        },
+      }).provider.regressionProof!({ rules, ...(requireTest && { requireTest }) });
+    await run('pass');
+    await run('fail');
+    await providerWith({
+      threadIds: ['t1'],
+      prUrl: 'https://github.com/o/r/pull/9',
+      gateDecided,
+      storedProof: { headSha: 'sha-head', verdict: 'skipped', ranAt: '2026-11-30T00:00:00.000Z' },
+      proof: {
+        startProof: async () => {
+          throw new Error('a reused proof does not run');
+        },
+        pollProof: async () => ok({ state: 'done', result: { verdict: 'pass' } }),
+      },
+    }).provider.regressionProof!({ rules, requireTest: 'never' });
+    expect(gates).toEqual([
+      { gate: 'regression_proof', headSha: null, outcome: 'pass', reason: 'pass' },
+      { gate: 'regression_proof', headSha: null, outcome: 'fail', reason: 'fail' },
+      { gate: 'regression_proof', headSha: 'sha-head', outcome: 'waived', reason: 'reused' },
+    ]);
   });
 
   test('"no change" is counted', async () => {

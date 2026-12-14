@@ -1,6 +1,6 @@
 // Issue factory and workflow tables of the SQLite schema (re-exported from
 // `../schema.sqlite.js`).
-import { sqliteTable, text, integer, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, primaryKey, real, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 import { projects, threads } from './runtime-tables.js';
 
@@ -534,6 +534,34 @@ export const factoryScores = sqliteTable(
   },
   (t) => [uniqueIndex('factory_scores_run_scorer').on(t.runId, t.scorerName)],
 );
+
+/**
+ * One decision a factory gate made on a run, and how the run got past it
+ * (openspec factory-gate-outcomes, D1): `state` is `open` until the run gets
+ * past the gate (`resolved`, with `resolved_by` and `carried_sha`).
+ */
+export const factoryGateOutcomes = sqliteTable('factory_gate_outcomes', {
+  id: text('id').primaryKey(),
+  runId: text('run_id')
+    .notNull()
+    .references(() => factoryRuns.id, { onDelete: 'cascade' }),
+  factoryId: text('factory_id')
+    .notNull()
+    .references(() => factorySettings.id, { onDelete: 'cascade' }),
+  gate: text('gate').notNull(),
+  headSha: text('head_sha'),
+  outcome: text('outcome').notNull(),
+  reason: text('reason'),
+  mode: text('mode').notNull().default('enforce'),
+  state: text('state').notNull(),
+  threadId: text('thread_id'),
+  costUsd: real('cost_usd'),
+  startedAt: text('started_at'),
+  decidedAt: text('decided_at').notNull(),
+  resolvedBy: text('resolved_by'),
+  resolvedAt: text('resolved_at'),
+  carriedSha: text('carried_sha'),
+});
 
 /**
  * GitHub webhook deliveries seen by `POST /api/webhooks/github`

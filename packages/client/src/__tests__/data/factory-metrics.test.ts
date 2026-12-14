@@ -51,6 +51,9 @@ function run(over: Partial<FactoryRun> = {}): FactoryRun {
     reason: null,
     controls: [],
     delivery: false,
+    headBranch: 'factory/issue-1-run',
+    prBase: null,
+    branchProblem: null,
     ...over,
   };
 }

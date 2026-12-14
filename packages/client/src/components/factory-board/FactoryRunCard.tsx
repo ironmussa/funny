@@ -51,6 +51,7 @@ import { timeAgo } from '@/lib/thread-utils';
 
 import { factoryRunActivityAt } from './board-columns';
 import { FactoryBoardChip } from './FactoryBoardChip';
+import { FactoryRunBranchFlow } from './FactoryRunBranchFlow';
 import { FactoryRunDependencyIcon } from './FactoryRunDependencyNote';
 import { FactoryRunGateChips } from './FactoryRunGateChips';
 import { FactoryRunInfoChip } from './FactoryRunInfoChip';
@@ -350,6 +351,10 @@ function FactoryRunCardBody({
         <AgentAskedMarker run={run} />
         <AsksAgainMarker run={run} />
       </div>
+      {/* Where the change goes: `base ← head`, a warning when the server found a problem (issue #618). */}
+      <div className="flex min-w-0 empty:hidden">
+        <FactoryRunBranchFlow run={run} />
+      </div>
     </>
   );
 }
@@ -511,11 +516,21 @@ function withThreadItems(menuItems: ReactNode, threadItems: ReactNode): ReactNod
   );
 }
 
+/**
+ * The card's git status without the uncommitted changes: the info chip's
+ * tooltip carries them, so the footer stays one short line.
+ */
+function withoutDirtyChanges(gitStatus: GitStatusInfo | undefined): GitStatusInfo | undefined {
+  if (!gitStatus || gitStatus.dirtyFileCount === 0) return gitStatus;
+  return { ...gitStatus, dirtyFileCount: 0, linesAdded: 0, linesDeleted: 0 };
+}
+
 /** A run with a thread: the thread's kanban card, with the run's chips, links and menu. */
 function ThreadFactoryRunCard({
   run,
   thread,
   projectName,
+  now,
   gitStatus,
   testId,
   stepTime,
@@ -529,6 +544,7 @@ function ThreadFactoryRunCard({
   run: Props['run'];
   thread: ComponentProps<typeof KanbanCard>['thread'];
   projectName: Props['projectName'];
+  now: number;
   gitStatus: ComponentProps<typeof KanbanCard>['gitStatus'];
   testId: string;
   stepTime: ReactNode;
@@ -545,13 +561,16 @@ function ThreadFactoryRunCard({
       thread={thread}
       projectInfo={projectName ? { name: projectName } : undefined}
       stage={thread.stage ?? 'in_progress'}
-      gitStatus={gitStatus}
+      gitStatus={withoutDirtyChanges(gitStatus)}
       onOpen={onOpen}
       draggable={false}
       testId={testId}
       menuItems={menuItems}
       menuEndItems={threadItems}
-      time={stepTime ? null : undefined}
+      // The run's own time (when it ended, was admitted or sent), the one its
+      // column sorts by, never the thread's: a run merges long after its
+      // implementing thread finished.
+      time={stepTime ? null : timeAgo(factoryRunActivityAt(run), t, now)}
       title={factoryRunCardTitle(t, run, thread.title)}
       status={status}
       // No powerline: each of the run's threads has its own worktree and diff,
@@ -562,6 +581,7 @@ function ThreadFactoryRunCard({
           <FactoryRunInfoChip
             projectName={projectName}
             stepTime={stepTime}
+            diff={gitStatus}
             testId={`factory-board-info-${run.id}`}
           />
           <FactoryRunLastThreadLink run={run} />
@@ -672,6 +692,7 @@ export const FactoryRunCard = memo(function FactoryRunCard({
         run={run}
         thread={thread}
         projectName={projectName}
+        now={now}
         gitStatus={withRunPullRequest(gitStatus, run, thread.id, prState)}
         testId={testId}
         stepTime={stepTime}

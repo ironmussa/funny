@@ -92,7 +92,7 @@ export function createStacking(deps: StackingDeps) {
       if (retargeted.isErr())
         return { error: `Not merged: retargeting failed (${retargeted.error}).` };
       stacked = { ...stacked, retargeted: true };
-      await deps.record({ stackedOn: stacked });
+      await deps.record({ stackedOn: stacked, prBase: base.value });
       return 'retargeted';
     },
   };

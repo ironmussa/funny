@@ -1,15 +1,17 @@
 /**
  * A run as the server shows it to a reader (the board, the agent's tools):
  * its stored reason decoded, the controls it offers now, whether it is in
- * delivery and what it waits for, decided from the
+ * delivery, what it waits for and its branch flow (head branch, problem), decided from the
  * stored run (openspec factory-run-vocabulary). Readers word them; they do
  * not decide them again.
  */
 
 import {
   decodeFactoryRunReason,
+  factoryRunBranchProblem,
   isFactoryRunInDelivery,
   offeredFactoryRunControls,
+  type FactoryRunBranchProblem,
   type FactoryRunControl,
   type FactoryRunReason,
 } from '@funny/shared/contracts/factory';
@@ -19,7 +21,7 @@ import {
   type FactoryRunWait,
 } from '@funny/shared/contracts/factory-run-waits';
 
-import type { FactoryRunView } from '../runs/index.js';
+import { factoryRunBranch, type FactoryRunView } from '../runs/index.js';
 import { replacementOf } from './factory-replaced-pr.js';
 import {
   NO_FACTORY_RUN_WAIT_FACTS,
@@ -35,6 +37,10 @@ export interface FactoryRunOffers {
   delivery: boolean;
   /** What the admitted run waits for (`factoryRunActiveWait`), or null. */
   activeWait: FactoryRunWait | null;
+  /** The branch its agent pushes (`factoryRunBranch`), so a reader never derives it. */
+  headBranch: string;
+  /** A problem with where its change goes (`factoryRunBranchProblem`, issue #618), or null. */
+  branchProblem: FactoryRunBranchProblem | null;
 }
 
 /**
@@ -55,6 +61,8 @@ export function withRunOffers<R extends FactoryRunView>(
     }),
     delivery: isFactoryRunInDelivery(run),
     activeWait: factoryRunActiveWait(run, waits.get(run.id) ?? NO_FACTORY_RUN_WAIT_CONTEXT),
+    headBranch: factoryRunBranch(run),
+    branchProblem: factoryRunBranchProblem(run),
   };
 }
 

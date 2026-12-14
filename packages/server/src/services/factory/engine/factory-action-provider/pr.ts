@@ -116,6 +116,8 @@ export function createPullRequestStep(
     if (done.isErr()) {
       return `The pull request merges into ${baseRef}, not the factory's base ${base.value}, and retargeting it failed (${done.error}).`;
     }
+    // The board shows the branch the pull request merges into now (issue #618).
+    await record.write({ prBase: base.value });
     log.info('Issue factory retargeted a pull request to its base branch', {
       namespace: 'factory',
       runId: scope.runId,
@@ -177,7 +179,13 @@ export function createPullRequestStep(
     const pr = found.value;
     if (pr) {
       pullRequest.found(pr.url);
-      await record.write({ state: 'pr_open', prUrl: pr.url });
+      // The base GitHub reports is kept for the board (issue #618), so a board
+      // load never asks GitHub for it.
+      await record.write({
+        state: 'pr_open',
+        prUrl: pr.url,
+        ...(pr.baseRef !== undefined && { prBase: pr.baseRef }),
+      });
     }
     const missing = await missingBaseNow();
     if (missing) return baseMissing(missing);

@@ -82,6 +82,17 @@ describe('AgentProfileIndicator', () => {
     expect(screen.getByTestId('prompt-agent-profile').textContent).toContain('Work account');
   });
 
+  test('keeps the icon beside the name, not wrapped in a span the trigger clamps', () => {
+    seedProfiles([workProfile]);
+    seedBinding(workProfile);
+    renderWithProviders(<AgentProfileIndicator projectId={PROJECT_ID} provider="claude" />);
+    const trigger = screen.getByTestId('prompt-agent-profile');
+    // The trigger's `[&>span]:line-clamp-1` turns a wrapping span into a block
+    // box, which stacked the icon above the name.
+    const icon = trigger.querySelector('svg');
+    expect(icon?.parentElement).toBe(trigger);
+  });
+
   test('lists only the selected provider’s profiles plus Runner default', async () => {
     seedProfiles([workProfile, personalProfile, codexProfile]);
     seedBinding(workProfile);

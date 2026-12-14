@@ -337,7 +337,9 @@ describe('job completion during an open turn', () => {
     );
     const wake = JSON.stringify(startAgentMock.mock.calls[0]);
     expect(wake).toContain('Last output:');
-    expect(wake).toContain('Re-check and continue, or conclude.');
+    // The notice keeps the agent on its task: "or conclude" alone read as a stop (#619).
+    expect(wake).toContain('not a message from the user');
+    expect(wake).toContain('continue with your task; conclude only once the task is done');
   });
 });
 

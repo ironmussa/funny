@@ -482,6 +482,37 @@ function reopenRun(
   );
 }
 
+/**
+ * Reopen a run a member approved on its held commit `sha`. When the pull
+ * request's head is still that commit, only the merge is left: the run keeps
+ * its journal (the steps it passed are not run again; the held `merge` runs
+ * with the approval) and goes back in flight without waiting for a free slot.
+ * A head that moved (or cannot be read) needs its checks again: a plain retry.
+ */
+function reopenApproved(
+  runs: FactoryRuns,
+  engine: FactoryEngine,
+  run: FactoryRunView,
+  sha: string,
+  readPullHead: (run: FactoryRunView) => Promise<string | null> = (pulled) =>
+    runPullHead(engine, pulled),
+): ResultAsync<undefined, FactoryRunControlError> {
+  return ResultAsync.fromSafePromise(readPullHead(run)).andThen((head) => {
+    if (head !== sha) return reopenRun(runs, engine, run, {});
+    return runs
+      .reopen(run, [...run.threadIds], { keepJournal: true, anySlot: true })
+      .mapErr(reopenRefused)
+      .andThen((outcome) =>
+        outcome === 'not-reopenable'
+          ? errAsync<undefined, FactoryRunControlError>({
+              kind: 'conflict',
+              message: 'The run is no longer waiting for your approval.',
+            })
+          : okAsync(undefined),
+      );
+  });
+}
+
 /** Reopen `run` at its CI step when a retry would resume there; false otherwise (`resumeBlockedCi`). */
 function resumeAtCiOnly(
   runs: FactoryRuns,
@@ -817,7 +848,7 @@ export function createFactoryRunControl(
           .mapErr(storage)
           .andThen((written) =>
             written
-              ? reopened(run)
+              ? reopenApproved(runs, engine, run, sha)
               : errAsync<undefined, FactoryRunControlError>({
                   kind: 'conflict',
                   message: 'The run is no longer waiting for your approval.',

@@ -2340,7 +2340,8 @@
       "body": "No abrió ningún pull request ni hizo commits. Su explicación está en el issue #{{issue}}, que quedó marcado para revisión: cierra el issue o reintenta el run.",
       "unsavedBody": "No abrió ningún pull request ni hizo commits, pero dejó trabajo sin guardar en su checkout, que se conservó (la ruta está en el issue #{{issue}}). Escribe en este hilo para que haga commit y abra el pull request, o reintenta el run.",
       "notPushedTitle": "El agente no hizo push de sus commits",
-      "notPushedBody": "Hizo commit en su checkout pero terminó su turno antes de hacer push, así que no hay pull request. El checkout se conservó (su ruta está en el issue #{{issue}}). Envía un mensaje en este hilo para que haga push y abra el pull request, o reintenta el run."
+      "notPushedBody": "Hizo commit en su checkout pero terminó su turno antes de hacer push, así que no hay pull request. El checkout se conservó (su ruta está en el issue #{{issue}}). Envía un mensaje en este hilo para que haga push y abra el pull request, o reintenta el run.",
+      "unsavedTitle": "El agente no hizo commit de sus cambios"
     },
     "risk": {
       "low": "Riesgo bajo",
@@ -2421,6 +2422,7 @@
     "clearQueueTooltip": "Quitar los issues que esperan en la cola",
     "stopAllTooltip": "Vaciar la cola y detener todas las runs en curso",
     "runFlowTooltip": "Iniciar una run de un flow en un proyecto",
+    "refreshBoard": "Actualizar",
     "hold": "Pausar",
     "release": "Reanudar",
     "holdTitle": "¿Pausar #{{issue}}?",
@@ -2652,7 +2654,6 @@
       "review": "Review",
       "merge": "Haciendo merge",
       "needsPerson": "Necesita una persona",
-      "waitingParts": "Esperando sus partes",
       "done": "Hecho",
       "onHold": "En pausa",
       "delivery": "En entrega"
@@ -2681,7 +2682,9 @@
     },
     "ci": {
       "running": "CI en curso",
-      "roundsDetail": "Ronda {{round}} · {{red}} en rojo · {{conflicts}} conflictos"
+      "roundsDetail": "Ronda {{round}} · {{red}} en rojo · {{conflicts}} conflictos",
+      "live": "CI {{passed}}/{{total}}",
+      "liveFailed": "CI {{passed}}/{{total}} · {{failed}} fallaron"
     },
     "wait": {
       "circular": "Dependencia circular",
@@ -2777,6 +2780,9 @@
       "commentsWaiting_one": "{{count}} comentario en espera",
       "commentsWaiting_other": "{{count}} comentarios en espera",
       "followUps": "Arreglando en {{issues}}"
+    },
+    "branchFlow": {
+      "prBaseMismatch": "El pull request se fusiona en {{prBase}}, no en la base de la ejecución {{baseBranch}}"
     }
   },
   "factoryRunDetail": {
@@ -2827,7 +2833,11 @@
       "wait": "esperó {{duration}}",
       "attempt": "intento {{attempt}}"
     },
-    "specTab": "Especificación"
+    "specTab": "Especificación",
+    "branches": "Ramas",
+    "baseBranch": "Base",
+    "headBranch": "Origen",
+    "prBase": "Base del pull request"
   },
   "factorySpec": {
     "title": "Especificación",

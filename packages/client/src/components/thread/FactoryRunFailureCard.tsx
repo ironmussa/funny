@@ -41,11 +41,19 @@ export function FactoryRunFailureCard({
 /** The failure (or "no change") card of the run that started `threadId`, while it shows one. */
 type NoChangeRun = Parameters<typeof isFactoryRunNotPushed>[0] & { issueNumber: number | null };
 
-/** The no-change card's title: the agent did not push, or made no change. */
+/**
+ * The no-change card's title: the agent did not push, left its changes
+ * uncommitted, or made no change. Unsaved work is a change: saying "no change"
+ * over a list of changed files misled the member (#619).
+ */
 function noChangeTitle(t: TFunction, run: NoChangeRun): string {
-  return isFactoryRunNotPushed(run)
-    ? t('factory.noChange.notPushedTitle', 'The agent did not push its commits')
-    : t('factory.noChange.title', 'The agent made no change');
+  if (isFactoryRunNotPushed(run)) {
+    return t('factory.noChange.notPushedTitle', 'The agent did not push its commits');
+  }
+  if (isFactoryRunUnsavedWork(run)) {
+    return t('factory.noChange.unsavedTitle', 'The agent did not commit its changes');
+  }
+  return t('factory.noChange.title', 'The agent made no change');
 }
 
 /**

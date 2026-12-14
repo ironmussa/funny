@@ -7,6 +7,7 @@
 import { z } from 'zod';
 
 import type { FactoryDefinitionStatus, FactorySettingSources } from './factory-definition.js';
+import type { FactoryRunBranchProblem } from './factory-run-branch-flow.js';
 import type {
   FactoryRunControl,
   FactoryRunReason,
@@ -30,6 +31,7 @@ import type { FactoryStageAgents, FactoryStageAgentView } from './factory-stage-
 
 export * from './factory-spec.js';
 export * from './factory-run-vocabulary.js';
+export * from './factory-run-branch-flow.js';
 export * from './factory-stage-agents.js';
 
 const projectId = z.string().min(1);
@@ -539,6 +541,15 @@ export interface FactoryRun {
   baseBranch: string | null;
   /** The lane it was admitted to (the name after the lane label's prefix), or null. */
   lane: string | null;
+  /** The branch its agent pushes and opens its pull request from (`factory/issue-<n>-<id>`). */
+  headBranch: string;
+  /**
+   * The branch its pull request merges into, as the factory last saw it;
+   * null without a pull request or when the base is not known (older runs).
+   */
+  prBase: string | null;
+  /** A problem with where its change goes, decided by the server (`factoryRunBranchProblem`), or null. */
+  branchProblem: FactoryRunBranchProblem | null;
   prUrl: string | null;
   state: FactoryRunState;
   currentStep: string | null;
@@ -874,14 +885,6 @@ export interface FactoryWaitReason {
   /** What a lane reason is about: the lanes it matches, or why its lane cannot be used. */
   detail?: string;
 }
-
-/**
- * Why a run cannot go on because its base branch is gone from GitHub: the
- * text a parked run stores as its reason, and the board's wording of the
- * `base-missing` wait reason.
- */
-export const factoryBaseMissingText = (branch: string): string =>
-  `base branch \`${branch}\` no longer exists on GitHub`;
 
 /** At most this many issues per send. */
 export const MAX_ISSUES_PER_SEND = 50;

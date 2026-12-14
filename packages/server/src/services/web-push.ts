@@ -106,6 +106,9 @@ export async function pushAgentResult(userId: string, event: BrowserEvent) {
       .where(and(eq(threads.id, event.threadId), eq(threads.userId, userId))),
   );
   if (!thread || (!thread.isScratch && !thread.projectId)) return;
+  // The issue factory's step threads end all the time; the factory board says
+  // how its runs go, so their ends do not notify (nor ring) anyone.
+  if (thread.source === 'factory') return;
   // A click opens the thread in the grid view (`/threads?thread=<id>`, the
   // client's `gridThreadPath`), never the single thread view.
   const url = `/threads?thread=${encodeURIComponent(thread.id)}`;

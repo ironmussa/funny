@@ -304,11 +304,8 @@ export const FAILED_RUN_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 /** The high-risk hold reason, declared with the merge gate's reasons in the shared contract. */
 export { HIGH_RISK_HOLD } from '@funny/shared/contracts/factory';
 
-/** The branch a run's agent pushes and opens its pull request from. */
-export const factoryRunBranch = (run: Pick<FactoryRunView, 'id' | 'issueNumber'>): string =>
-  run.issueNumber === null
-    ? `factory/run-${run.id.slice(0, 8)}`
-    : `factory/issue-${run.issueNumber}-${run.id.slice(0, 8)}`;
+/** The branch a run's agent pushes and opens its pull request from (shared with the run view). */
+export { factoryRunBranch } from '@funny/shared/contracts/factory';
 
 /** How a run is named where an issue run shows `#<n>`: its issue, or its short id. */
 export const factoryRunLabel = (run: Pick<FactoryRunView, 'id' | 'issueNumber'>): string =>
@@ -361,6 +358,11 @@ export interface FactoryRunView {
   lane: string | null;
   /** The commit its merge made on its base branch, or null. */
   mergeSha: string | null;
+  /**
+   * The branch its pull request merges into, as the factory last saw it
+   * (`create_pr`, a retarget); null without a pull request or on older runs.
+   */
+  prBase: string | null;
   /** The branches its sender chose instead of the factory's settings, or null. */
   requestedRoute: FactoryRunRoute | null;
   /** Where its merge waits while it is `merging`, as the merge lane records it, or null. */
@@ -473,6 +475,7 @@ const plainFieldsOf = (row: Row) => ({
   baseBranch: row.baseBranch ?? null,
   lane: row.lane ?? null,
   mergeSha: row.mergeSha ?? null,
+  prBase: row.prBase ?? null,
   requestedRoute: parseRoute(row.requestedRoute ?? null),
   mergeWait: parseMergeWait(row.mergeWait ?? null),
   prUrl: row.prUrl,
@@ -728,6 +731,8 @@ export interface UpdateRunInput {
   mergeSha?: string | null;
   /** Where its merge waits (the merge lane's record), or null once it no longer does. */
   mergeWait?: FactoryMergeWait | null;
+  /** The branch its pull request merges into, as the factory just read or set it (issue #618). */
+  prBase?: string | null;
 }
 
 /** Update fields stored as they are, and the ones stored as JSON. */
@@ -744,6 +749,7 @@ const PLAIN_FIELDS = [
   'regenerateNode',
   'integrationPendingAt',
   'mergeSha',
+  'prBase',
 ] as const;
 const JSON_FIELDS = [
   'threadIds',
@@ -832,6 +838,7 @@ export function newRunRow(
     baseBranch: null,
     lane: null,
     mergeSha: null,
+    prBase: null,
     requestedRoute: null,
     mergeWait: null,
     ...given,

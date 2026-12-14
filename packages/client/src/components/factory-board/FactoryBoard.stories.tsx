@@ -1,4 +1,4 @@
-import type { FactoryQueueLane } from '@funny/shared/contracts/factory';
+import { factoryBaseMissingText, type FactoryQueueLane } from '@funny/shared/contracts/factory';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
@@ -245,6 +245,15 @@ const atMerge = (
     ...over,
   });
 
+/** One card alone, at a board column's width. */
+const oneCard = (card: FactoryQueueRun): StoryObj<typeof FactoryRunCard> => ({
+  render: () => (
+    <div className="w-92 p-3">
+      <FactoryRunCard run={card} projectName="acme/app" now={NOW} onSelect={() => {}} />
+    </div>
+  ),
+});
+
 /** One card in its column, with the state chip the wait gives it. */
 const waitStory = (card: FactoryQueueRun, label: string): Story => ({
   args: { ...EveryState.args, runs: [card] },
@@ -253,6 +262,54 @@ const waitStory = (card: FactoryQueueRun, label: string): Story => ({
     await expect(chip).toHaveTextContent(label);
   },
 });
+
+/** Issue #618: the run's branch flow, `base ← head`, its pull request's base once it has one. */
+const NORMAL_FLOW = run('pr_open', { baseBranch: 'master', prBase: 'master', prUrl: PR(591) });
+
+export const BranchFlow: StoryObj<typeof FactoryRunCard> = {
+  ...oneCard(NORMAL_FLOW),
+  play: async ({ canvasElement }) => {
+    const flow = within(canvasElement).getByTestId(`factory-board-branch-flow-${NORMAL_FLOW.id}`);
+    await expect(flow).toHaveTextContent(`master←${NORMAL_FLOW.headBranch}`);
+    await expect(flow).not.toHaveAttribute('data-problem');
+  },
+};
+
+/** A lane's run starts from and merges into the lane's branch. */
+export const BranchFlowLaneBase = oneCard(
+  run('pr_open', {
+    lane: 'posthog',
+    baseBranch: 'lane/posthog',
+    prBase: 'lane/posthog',
+    prUrl: PR(592),
+  }),
+);
+
+/** The pull request merges into another branch than the run's base: a warning. */
+const MISMATCHED_FLOW = run('pr_open', {
+  baseBranch: 'qa',
+  prBase: 'master',
+  prUrl: PR(593),
+});
+
+export const BranchFlowMismatchedPrBase: StoryObj<typeof FactoryRunCard> = {
+  ...oneCard(MISMATCHED_FLOW),
+  play: async ({ canvasElement }) => {
+    const flow = within(canvasElement).getByTestId(
+      `factory-board-branch-flow-${MISMATCHED_FLOW.id}`,
+    );
+    await expect(flow).toHaveAttribute('data-problem', 'pr-base-mismatch');
+  },
+};
+
+/** The run's base no longer exists on GitHub (issue #604): parked, the chip in danger. */
+export const BranchFlowMissingBase = oneCard(
+  run('waiting_human', {
+    baseBranch: 'release/2026-11',
+    failureReason: factoryBaseMissingText('release/2026-11'),
+    completedAt: ago(1),
+  }),
+);
 
 /** Review passed, waiting for the repository's merge lane, held by #591 (issue #619). */
 export const WaitingForMergeLane = waitStory(

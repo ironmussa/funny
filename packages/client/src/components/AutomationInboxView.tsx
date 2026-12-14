@@ -81,7 +81,7 @@ export function AutomationInboxView() {
     const showAll = !manageProject;
     return (
       <div className="flex flex-1 flex-col overflow-hidden">
-        <div className="border-border flex h-9 shrink-0 items-center justify-between gap-3 border-b px-4">
+        <div className="border-border flex h-10 shrink-0 items-center justify-between gap-3 border-b px-4">
           <div className="flex min-w-0 items-center gap-2">
             <Button
               variant="ghost"
@@ -129,7 +129,7 @@ export function AutomationInboxView() {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="border-border flex h-9 shrink-0 items-center gap-3 border-b px-3">
+      <div className="border-border flex h-10 shrink-0 items-center gap-3 border-b px-3">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <h2 className="flex shrink-0 items-center gap-2 text-sm font-medium">
             <Inbox className="icon-sm text-muted-foreground" />

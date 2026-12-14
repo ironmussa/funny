@@ -61,7 +61,7 @@ export function ViewHeaderBar({
 }) {
   return (
     <div
-      className={cn('border-border flex h-9 shrink-0 items-center border-b px-2', className)}
+      className={cn('border-border flex h-10 shrink-0 items-center border-b px-2', className)}
       data-testid={testId}
     >
       <ViewToolbars

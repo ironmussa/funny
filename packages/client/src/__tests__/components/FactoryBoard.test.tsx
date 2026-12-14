@@ -240,16 +240,16 @@ describe('FactoryBoard', () => {
   test('hides the columns the user hid, and the picker brings them back', async () => {
     const { FactoryBoardColumnsMenu } =
       await import('@/components/factory-board/FactoryViewToggles');
-    useFactoryViewStore.setState({ hiddenColumns: ['merge', 'waiting_parts'] });
+    useFactoryViewStore.setState({ hiddenColumns: ['merge', 'on_hold'] });
     renderBoard([queueRun('r1', 'reviewing')]);
     expect(screen.queryByTestId('factory-board-column-merge')).toBeNull();
-    expect(screen.queryByTestId('factory-board-column-waiting_parts')).toBeNull();
+    expect(screen.queryByTestId('factory-board-column-on_hold')).toBeNull();
     expect(screen.getByTestId('factory-board-column-review')).toBeTruthy();
 
     render(<FactoryBoardColumnsMenu />, { wrapper: TooltipProvider });
     fireEvent.click(screen.getByTestId('factory-board-columns-menu'));
     fireEvent.click(await screen.findByTestId('factory-board-columns-toggle-merge'));
-    expect(useFactoryViewStore.getState().hiddenColumns).toEqual(['waiting_parts']);
+    expect(useFactoryViewStore.getState().hiddenColumns).toEqual(['on_hold']);
     expect(await screen.findByTestId('factory-board-column-merge')).toBeTruthy();
     fireEvent.click(screen.getByTestId('factory-board-columns-show-all'));
     expect(useFactoryViewStore.getState().hiddenColumns).toEqual([]);
@@ -807,16 +807,8 @@ describe('FactoryBoard', () => {
     merge: 'merging',
     delivery: 'waiting_human',
     needs_person: 'waiting_human',
-    waiting_parts: 'done',
     on_hold: 'on_hold',
     done: 'merged',
-  };
-  // A done run whose work an issue the board does not list still tracks.
-  const trackedTriage = {
-    decision: 'too_big' as const,
-    at: new Date().toISOString(),
-    items: [],
-    existing: [9999],
   };
   const longColumn = (column: FactoryBoardColumnId) =>
     Array.from({ length: 60 }, (_, i) =>
@@ -824,7 +816,6 @@ describe('FactoryBoard', () => {
         issueNumber: 1000 + i,
         queueOrder: i,
         completedAt: column === 'done' ? new Date(Date.now() - i * 60_000).toISOString() : null,
-        triage: column === 'waiting_parts' ? trackedTriage : null,
         delivery: column === 'delivery',
       }),
     );
@@ -1829,5 +1820,65 @@ describe('FactoryBoard Delivery', () => {
     expect(screen.queryByTestId('factory-lane-delivery-posthog')).toBeNull();
     const done = screen.getByTestId('factory-board-column-done');
     expect(within(done).getAllByTestId(/^factory-board-card-m\d+$/)).toHaveLength(11);
+  });
+});
+
+// Issue #618: the card shows where the run's change goes, and a problem with it.
+describe('branch flow', () => {
+  test('a card shows `base ← head` with its pull request base, and no problem', () => {
+    renderBoard([
+      queueRun('ok', 'pr_open', {
+        issueNumber: 591,
+        baseBranch: 'master',
+        prBase: 'master',
+        prUrl: 'https://github.com/acme/app/pull/606',
+      }),
+    ]);
+    const flow = screen.getByTestId('factory-board-branch-flow-ok');
+    expect(flow.getAttribute('data-problem')).toBeNull();
+    expect(screen.getByTestId('factory-board-branch-flow-base-ok').textContent).toBe('master');
+    expect(screen.getByTestId('factory-board-branch-flow-head-ok').textContent).toBe(
+      'factory/issue-591-ok',
+    );
+  });
+
+  test('a pull request that merges elsewhere is highlighted, and its tooltip says where', async () => {
+    renderBoard([
+      queueRun('off', 'pr_open', {
+        baseBranch: 'qa',
+        prBase: 'master',
+        prUrl: 'https://github.com/acme/app/pull/601',
+      }),
+    ]);
+    const flow = screen.getByTestId('factory-board-branch-flow-off');
+    expect(flow.getAttribute('data-problem')).toBe('pr-base-mismatch');
+    expect(flow.className).toContain('ring-status-warning');
+    // The base shown is the pull request's, where the change would really go.
+    expect(screen.getByTestId('factory-board-branch-flow-base-off').textContent).toBe('master');
+    openTooltip(flow);
+    const problems = await screen.findAllByTestId('factory-board-branch-flow-problem-off');
+    expect(problems[0]!.textContent).toBe(
+      "The pull request merges into master, not the run's base qa",
+    );
+  });
+
+  test('a run parked on a base that no longer exists shows the chip as a danger', async () => {
+    renderBoard([
+      queueRun('gone', 'waiting_human', {
+        baseBranch: 'release/old',
+        failureReason: 'base branch `release/old` no longer exists on GitHub',
+      }),
+    ]);
+    const flow = screen.getByTestId('factory-board-branch-flow-gone');
+    expect(flow.getAttribute('data-problem')).toBe('base-missing');
+    expect(flow.className).toContain('ring-status-error');
+    openTooltip(flow);
+    const problems = await screen.findAllByTestId('factory-board-branch-flow-problem-gone');
+    expect(problems[0]!.textContent).toBe('base branch `release/old` no longer exists on GitHub');
+  });
+
+  test('a run not admitted yet has no branch flow', () => {
+    renderBoard([queueRun('new', 'requested', { baseBranch: null })]);
+    expect(screen.queryByTestId('factory-board-branch-flow-new')).toBeNull();
   });
 });

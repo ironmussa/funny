@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+
 import { Hono } from 'hono';
 import { z } from 'zod';
 
@@ -86,6 +88,30 @@ browserSessionRoutes.delete('/:sessionId', async (c) => {
  */
 browserSessionRoutes.get('/threads', (c) => {
   return c.json({ threadIds: browserSessionManager.listThreadsWithSessions(c.get('userId')) });
+});
+
+/**
+ * GET /api/browser-session/:sessionId/downloads/:downloadId
+ * A completed download of the caller's own session, as an attachment
+ * (openspec `browser-downloads`). The file is found from the session's own
+ * records, never from a path the client sends; another user's session, an
+ * unknown id or a download that has not completed answer 404.
+ */
+browserSessionRoutes.get('/:sessionId/downloads/:downloadId', (c) => {
+  const session = browserSessionManager.getOwned(c.get('userId'), c.req.param('sessionId'));
+  const record = session?.downloads.get(c.req.param('downloadId'));
+  if (!record || record.outcome !== 'completed' || !record.path || !existsSync(record.path)) {
+    return c.json({ error: 'not-found' }, 404);
+  }
+  const file = Bun.file(record.path);
+  return new Response(file.stream(), {
+    headers: {
+      'content-type': 'application/octet-stream',
+      'content-length': String(file.size),
+      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(record.name)}`,
+      'x-content-type-options': 'nosniff',
+    },
+  });
 });
 
 /**

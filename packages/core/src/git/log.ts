@@ -11,6 +11,7 @@ import { getNativeGit } from './native.js';
 import { gitRead, LARGE_OUTPUT_BYTES } from './process.js';
 import { enrichRebaseEventsWithCommitPairs } from './rebase-commit-pairs.js';
 import { isSafeGitRefArg, withSafeGitRef } from './ref-guard.js';
+import { detectSquashCommit, type GitSquashInfo } from './squash-commit.js';
 
 // ─── Types ──────────────────────────────────────────────
 
@@ -85,6 +86,11 @@ export interface GitGraphLogEntry extends GitLogEntry {
    * current branch instead of rendering a separate `HEAD` chip.
    */
   headBranch: string | null;
+  /**
+   * Set when GitHub made this commit by squash-merging a pull request (see
+   * `detectSquashCommit`). A merge commit is told apart by its parents instead.
+   */
+  squash?: GitSquashInfo;
 }
 
 export interface GitRebaseReflogStep {
@@ -483,6 +489,15 @@ export function getGraphLog(
             body = '',
           ] = record.split(FIELD_SEP);
           const { refs: refNames, headBranch } = parseRefs(refs);
+          const allParents = parents.trim().split(' ').filter(Boolean);
+          // A boundary ends the line: what is under it is the hidden base.
+          const parentHashes = mark === '-' ? [] : allParents;
+          const squash = detectSquashCommit({
+            message,
+            body,
+            committerEmail,
+            parentHashes: allParents,
+          });
           return {
             hash,
             shortHash,
@@ -494,11 +509,10 @@ export function getGraphLog(
             committedAt,
             message,
             body: body.trim(),
-            // A boundary ends the line: what is under it is the hidden base.
-            parentHashes:
-              mark !== '-' && parents.trim() ? parents.trim().split(' ').filter(Boolean) : [],
+            parentHashes,
             refs: refNames,
             headBranch,
+            ...(squash ? { squash } : null),
             ...(mark === '-' ? { boundary: true as const } : null),
           };
         });

@@ -221,11 +221,16 @@ describe('run control with an explicit engine', () => {
 
       const approved = await control.approveMerge('alice', factoryId, run.id, HELD);
       expect(approved._unsafeUnwrap().run).toMatchObject({
-        state: 'queued',
+        state: 'pr_open',
         threadIds: ['t-impl'],
       });
       // The steps it passed are not run again: its journal is kept.
       expect(await journalOf(run.id)).toHaveLength(1);
+      // #619: reopened as `queued`, its merge step was refused the merge stage,
+      // stopped itself and was resumed every tick while GitHub merged the pull
+      // request. The run it reopens enters its merge.
+      const repo = createFactoryRunsRepository();
+      expect((await repo.enterStage(run.id, 'merge'))._unsafeUnwrap()).toBe(true);
     });
 
     test('a head that moved since: a plain retry, its checks run again', async () => {

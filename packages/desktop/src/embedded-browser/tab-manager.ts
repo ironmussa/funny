@@ -23,6 +23,7 @@ import {
   computeTabBounds,
   ephemeralPartitionForContext,
   persistentPartitionForUser,
+  pickTabSession,
   resolveDownloadTargetPath,
 } from './tab-policy.js';
 
@@ -128,9 +129,11 @@ export class EmbeddedTabManager implements RelayAdapter {
     // Popups become another embedded tab in the same profile, never a native window.
     wc.setWindowOpenHandler(({ url: popupUrl }) => {
       const popup = this.createTab(popupUrl || 'about:blank', browserContextId, managed.profileKey);
-      void popup.then((childTab) => {
-        this.onTabCreated?.(childTab);
-      });
+      // A popup of a context disposed meanwhile opens nowhere (see `pickTabSession`).
+      popup.then(
+        (childTab) => this.onTabCreated?.(childTab),
+        () => {},
+      );
       return { action: 'deny' };
     });
 
@@ -152,9 +155,10 @@ export class EmbeddedTabManager implements RelayAdapter {
     browserContextId?: string,
     profileKey: string = DEFAULT_PROFILE_KEY,
   ): Promise<RelayTab> {
-    const tabSession =
-      (browserContextId ? this.ephemeralSessions.get(browserContextId) : undefined) ??
-      this.profileSession(profileKey);
+    const tabSession = pickTabSession(browserContextId, this.ephemeralSessions, () =>
+      this.profileSession(profileKey),
+    );
+    if (!tabSession) throw new Error('No browser context with given id found');
 
     const view = new WebContentsView({
       webPreferences: {

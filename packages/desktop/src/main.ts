@@ -60,7 +60,10 @@ async function bootstrap(): Promise<void> {
     await clearLegacyDefaultProfileOnce({
       dataDir,
       clearDefaultProfile: () => manager.clearProfile(),
-    }).catch(() => 'not-cleared');
+    }).catch((error: Error) => {
+      // No marker is written, so the next start tries again.
+      console.warn('[desktop] could not clear the legacy shared browser profile:', error.message);
+    });
     relayServer = new CdpRelayServer({
       instanceId,
       adapter: tabManager,

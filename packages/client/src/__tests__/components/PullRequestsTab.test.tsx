@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
-import type { GitHubPR, GitStatusInfo, PRDetail, Thread, ThreadWithMessages } from '@funny/shared';
+import type {
+  CICheck,
+  GitHubPR,
+  GitStatusInfo,
+  PRDetail,
+  Thread,
+  ThreadWithMessages,
+} from '@funny/shared';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 
@@ -107,6 +114,24 @@ function makePR(overrides: Partial<GitHubPR> = {}): GitHubPR {
   };
 }
 
+const ciCheck = (id: number, status: CICheck['status'], conclusion: CICheck['conclusion']) => ({
+  id,
+  name: `check-${id}`,
+  status,
+  conclusion,
+  html_url: null,
+  started_at: null,
+  completed_at: null,
+  app_name: 'GitHub Actions',
+});
+
+/** One check passed, one runs, one waits in the queue. */
+const CI_IN_FLIGHT: CICheck[] = [
+  ciCheck(1, 'completed', 'success'),
+  ciCheck(2, 'in_progress', null),
+  ciCheck(3, 'queued', null),
+];
+
 function makeDetail(overrides: Partial<PRDetail> = {}): PRDetail {
   return {
     number: 51,
@@ -157,6 +182,7 @@ describe('PullRequestsTab', () => {
             ref: prNumber === 52 ? 'other-branch' : 'feature/pr-branch',
             sha: 'abc123',
           },
+          checks: prNumber === 52 ? CI_IN_FLIGHT : [],
         }),
       ),
     );
@@ -359,6 +385,9 @@ describe('PullRequestsTab', () => {
     await waitFor(() => {
       expect(screen.getByTestId('pr-status-52')).toHaveTextContent('Ready to merge');
     });
+    // The CI line: checks done out of the total, running and queued, as text, not chips.
+    // (the test's t() leaves the numbers as placeholders; pr-ci-summary.test.ts counts them)
+    expect(screen.getByTestId('pr-ci-status')).toHaveTextContent(/^CI .*running.*queued$/);
     // The list row leaves out the diff stats (files, lines added and deleted).
     expect(screen.getByTestId('pr-status-52')).not.toHaveTextContent('+103');
     expect(screen.getByTestId('pr-status-52')).not.toHaveTextContent('-37');

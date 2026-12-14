@@ -503,7 +503,19 @@
       "rebaseHint": "Rebasear os commits sobre a base",
       "lastCommitBy": "Último commit por",
       "mergeFailed": "Falha ao mesclar o pull request",
-      "searchPlaceholder": "Buscar pull requests…"
+      "searchPlaceholder": "Buscar pull requests…",
+      "approved": "Aprovado",
+      "changesRequested": "Alterações pedidas",
+      "reviewRequired": "Revisão necessária",
+      "readyToMerge": "Pronto para merge",
+      "mergeConflicts": "Conflitos de merge",
+      "ci": {
+        "done": "CI {{done}}/{{total}}",
+        "failed": "{{count}} falharam",
+        "running": "{{count}} rodando",
+        "queued": "{{count}} na fila",
+        "passed": "passou"
+      }
     },
     "ci": {
       "tab": "CI",

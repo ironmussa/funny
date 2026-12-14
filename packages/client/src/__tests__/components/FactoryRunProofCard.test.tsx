@@ -218,6 +218,9 @@ describe('the "no change" outcome', () => {
     });
     render(<FactoryRunFailureCard threadId="t1" agentRunning={false} />);
     const card = screen.getByTestId('factory-run-no-change-card');
+    // Its changes are listed above the card: the title must not say there were none (#619).
+    expect(card).toHaveTextContent('The agent did not commit its changes');
+    expect(card).not.toHaveTextContent('The agent made no change');
     expect(card).toHaveTextContent('left unsaved work in its checkout');
     expect(screen.queryByTestId('factory-run-failure-card')).toBeNull();
     expect(screen.getByTestId('factory-run-failure-retry')).toBeInTheDocument();

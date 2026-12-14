@@ -2335,7 +2335,8 @@
       "body": "It opened no pull request and committed nothing. Its explanation is posted on issue #{{issue}}, now marked for triage: close the issue, or retry the run.",
       "unsavedBody": "It opened no pull request and committed nothing, but left unsaved work in its checkout, which was kept (its path is on issue #{{issue}}). Follow up on this thread to have it commit and open the pull request, or retry the run.",
       "notPushedTitle": "The agent did not push its commits",
-      "notPushedBody": "It committed in its checkout but ended its turn before pushing, so there is no pull request. The checkout was kept (its path is on issue #{{issue}}). Follow up on this thread to have it push and open the pull request, or retry the run."
+      "notPushedBody": "It committed in its checkout but ended its turn before pushing, so there is no pull request. The checkout was kept (its path is on issue #{{issue}}). Follow up on this thread to have it push and open the pull request, or retry the run.",
+      "unsavedTitle": "The agent did not commit its changes"
     },
     "risk": {
       "low": "Low risk",

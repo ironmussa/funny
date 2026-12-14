@@ -132,7 +132,7 @@ export function enqueuePullRequest(
       const error = answer.errors?.[0]?.message;
       if (!error) return { kind: 'queued' };
       // Already in the queue (a resumed run): it is where it should be.
-      if (/already (queued|in the merge queue)/i.test(error)) return { kind: 'queued' };
+      if (/already (queued|in the (merge )?queue)/i.test(error)) return { kind: 'queued' };
       if (/head (sha|oid)|expected head/i.test(error)) return { kind: 'head-moved' };
       return { kind: 'refused', reason: error };
     },

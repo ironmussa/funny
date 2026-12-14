@@ -2,6 +2,7 @@ import type { ActionRun } from '@funny/shared';
 import { CalendarDays, GitCommitHorizontal, PlayCircle, Timer } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { CommitHash } from '@/components/CommitHash';
 import {
   GIT_STAT_CHIP_CLASS,
   GIT_STAT_ICON_CLASS,
@@ -71,12 +72,12 @@ export function RunCommitBadge({ run }: { run: ActionRun }) {
           data-testid={`actions-run-commit-${run.id}`}
         >
           <GitCommitHorizontal className={GIT_STAT_ICON_CLASS} aria-hidden="true" />
-          <ShortHash hash={run.head_sha} />
+          <CommitHash hash={run.head_sha} />
         </a>
       ) : (
         <span className={GIT_STAT_CHIP_CLASS}>
           <GitCommitHorizontal className={GIT_STAT_ICON_CLASS} aria-hidden="true" />
-          <ShortHash hash={run.head_sha} />
+          <CommitHash hash={run.head_sha} />
         </span>
       )}
       {commitUrl ? (
@@ -116,14 +117,5 @@ export function RunTiming({ run }: { run: ActionRun }) {
         </WithTooltip>
       ) : null}
     </span>
-  );
-}
-
-/** The first seven characters of a commit hash in monospace, the full hash in a tooltip. */
-function ShortHash({ hash }: { hash: string }) {
-  return (
-    <WithTooltip label={hash}>
-      <span className="shrink-0 font-mono">{hash.slice(0, 7)}</span>
-    </WithTooltip>
   );
 }

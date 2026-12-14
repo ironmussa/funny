@@ -248,7 +248,7 @@ function defaultEmit(userId: string, event: DesktopStreamEvent): void {
 }
 
 /** A safe file name for a user id (ids are opaque strings). */
-export function fileKey(userId: string): string {
+function fileKey(userId: string): string {
   return userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120) || 'user';
 }
 

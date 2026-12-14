@@ -198,6 +198,7 @@ describe('split shared entry points keep their exports', () => {
       'factoryBenchmarkTrials',
       'factoryFlowSetups',
       'factoryGateAnswers',
+      'factoryGateOutcomes',
       'factoryIncidents',
       'factoryLanes',
       'factoryPrComments',

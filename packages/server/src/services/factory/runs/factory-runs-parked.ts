@@ -97,7 +97,18 @@ export function parkedOperations() {
     reopen(
       run: Pick<FactoryRunView, 'id' | 'factoryId'>,
       threadIds: string[],
-      { keepJournal = false }: { keepJournal?: boolean } = {},
+      {
+        keepJournal = false,
+        anySlot = false,
+      }: {
+        keepJournal?: boolean;
+        /**
+         * Go back in flight without waiting for a free slot: a run approved on
+         * its held commit has only its merge left (the merge lane orders it),
+         * so it takes no implementer's place in the queue.
+         */
+        anySlot?: boolean;
+      } = {},
     ): ResultAsync<'reopened' | 'queued' | 'not-reopenable', FactoryRunsError> {
       const reopening = {
         // Marks a run with a history: a flow that cannot start again fails it, never drops it.
@@ -111,6 +122,17 @@ export function parkedOperations() {
         if (keepJournal) return;
         await db.delete(workflowNodeExecutions).where(eq(workflowNodeExecutions.runId, run.id));
       };
+      if (anySlot) {
+        return updateFromParked(
+          run.id,
+          { state: 'queued', ...reopening },
+          RETRYABLE_STATES,
+        ).andThen((reopened) =>
+          reopened
+            ? ResultAsync.fromPromise(clearJournal(), storage).map(() => 'reopened' as const)
+            : okAsync('not-reopenable' as const),
+        );
+      }
       return withFreeSlot(run.factoryId, async () => {
         const reopened = await updateFromParked(
           run.id,

@@ -9,6 +9,10 @@ import type { IssueBlocker } from '@funny/core/github-app';
  * poll + scripted thread outcomes, real test DB.
  */
 import { approvalGapFor } from '@funny/shared/contracts/factory';
+import {
+  factoryRunActiveWait,
+  NO_FACTORY_RUN_WAIT_CONTEXT,
+} from '@funny/shared/contracts/factory-run-waits';
 import { err, errAsync, ok, okAsync, ResultAsync } from 'neverthrow';
 
 import { log } from '../../../lib/logger.js';
@@ -2644,6 +2648,29 @@ describe('factory flow', () => {
       '.funny/factory.yaml',
       '.funny/workflows/issue-to-merge.yaml',
     ]);
+  });
+
+  test("a run records the auto-merge policy its gate reads, the repository's .funny/factory.yaml applied (#619)", async () => {
+    // The stored setting is the default (`low_risk`); the repository's file says `all`.
+    const { factoryId } = await runFlow(
+      { files: { '.funny/factory.yaml': 'auto_merge: all\n' } },
+      finishedThreads('completed'),
+    );
+    const run = await eventually(factoryId, (r) => r.autoMerge !== null);
+    expect(run.autoMerge).toBe('all');
+    // So a high-risk head of this run is never said to wait for an approval.
+    expect(
+      factoryRunActiveWait(
+        {
+          ...run,
+          state: 'reviewing',
+          currentStep: 'merge',
+          reviews: [{ sha: 'h', verdict: 'pass', findings: [], reviewedAt: 'now' }],
+          risk: { headSha: 'h', level: 'high' },
+        },
+        NO_FACTORY_RUN_WAIT_CONTEXT,
+      ),
+    ).toBeNull();
   });
 
   test('a flow with a parse warning is logged and still runs', async () => {

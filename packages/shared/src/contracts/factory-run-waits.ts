@@ -19,13 +19,12 @@ import {
 } from './factory-run-vocabulary.js';
 import {
   approvalGapFor,
+  MERGE_STAGE,
   reviewAllowsMerge,
+  type FactoryAutoMerge,
   type FactoryMergeApproval,
   type FactoryReviewVerdict,
 } from './factory.js';
-
-/** The flow step that merges (the merge lane's node). */
-const MERGE_STEP = 'merge';
 
 /**
  * Where the merge step's own wait stands, as the merge lane records it on the
@@ -71,6 +70,11 @@ export interface FactoryRunWaitInput extends FactoryRunOfferInput {
   mergeApproval: FactoryMergeApproval | null;
   /** What the merge lane recorded; absent or null on rows from before it did. */
   mergeWait?: FactoryMergeWait | null;
+  /**
+   * The auto-merge policy its flow runs with, `.funny/factory.yaml` applied
+   * (what its merge gate reads); absent or null before its flow recorded it.
+   */
+  autoMerge?: FactoryAutoMerge | null;
 }
 
 /** What it needs besides the run, which the server reads elsewhere. */
@@ -80,8 +84,6 @@ export interface FactoryRunWaitContext {
    * slot), held by the run of `holderIssue`; null when it is not waiting for it.
    */
   mergeLane: { holderIssue: number | null } | null;
-  /** Its factory merges high-risk changes by itself (`autoMerge: all`): no approval is needed. */
-  mergesHighRisk?: boolean;
 }
 
 /** No lane wait known: what a reader without the lane's state passes. */
@@ -129,7 +131,8 @@ function mergingWait(wait: FactoryMergeWait): FactoryRunWait {
  * 2. merging and not queued for the lane again, with what the merge step
  *    recorded → CI running, or the merge queue;
  * 3. at `merge` with a passing review of its head: a high-risk head no
- *    approval covers → needs approval (it is held once it gets the lane);
+ *    approval covers, under a recorded `low_risk` policy → needs approval
+ *    (it is held once it gets the lane);
  *    queued for the merge lane → waiting for the lane, behind its holder.
  */
 export function factoryRunActiveWait(
@@ -137,12 +140,16 @@ export function factoryRunActiveWait(
   context: FactoryRunWaitContext,
 ): FactoryRunWait | null {
   if (isFactoryRunAwaitingApproval(run)) return { kind: 'needs-approval', lane: null };
-  if (!isFactoryRunInFlight(run.state) || run.currentStep !== MERGE_STEP) return null;
+  if (!isFactoryRunInFlight(run.state) || run.currentStep !== MERGE_STAGE) return null;
   const queued = context.mergeLane;
   // Queued for the lane again (a resumed run): what an earlier visit recorded is over.
   if (run.state === 'merging' && run.mergeWait && !queued) return mergingWait(run.mergeWait);
   if (!headReviewPassed(run)) return null;
   const lane = queued ? { behindIssue: queued.holderIssue } : null;
-  if (highRiskUnapproved(run) && !context.mergesHighRisk) return { kind: 'needs-approval', lane };
+  // Only a run whose gate merges low-risk changes alone is held for its risk;
+  // one whose policy is not recorded yet is not said to need an approval.
+  if (run.autoMerge === 'low_risk' && highRiskUnapproved(run)) {
+    return { kind: 'needs-approval', lane };
+  }
   return lane ? { kind: 'merge-lane', ...lane } : null;
 }

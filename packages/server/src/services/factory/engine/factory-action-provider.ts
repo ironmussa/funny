@@ -114,18 +114,11 @@ export function createFactoryActionProvider(input: FactoryProviderInput): Action
     signal,
   });
   /**
-   * Where the merge waits, as last written (JSON), so a look that finds the
-   * same writes nothing; undefined until the first write, so the first one
-   * always lands (a resumed run may hold a stale one).
+   * Record where the merge waits, for the board (openspec factory-run-waits).
+   * Written each time, so the row is the only copy (a look every interval).
    */
-  let mergeWaitWritten: string | null | undefined;
-  /** Record where the merge waits, for the board (openspec factory-run-waits). */
-  const noteMergeWait = async (wait: FactoryMergeWait | null): Promise<void> => {
-    const written = wait ? JSON.stringify(wait) : null;
-    if (written === mergeWaitWritten) return;
-    mergeWaitWritten = written;
-    await record.write({ mergeWait: wait });
-  };
+  const noteMergeWait = (wait: FactoryMergeWait | null): Promise<void> =>
+    record.write({ mergeWait: wait });
   /**
    * Whether the merge step waits on checks now: the lane's wait for a head it
    * brought up to date, or the merge's own wait for checks GitHub reported

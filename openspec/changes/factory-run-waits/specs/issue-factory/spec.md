@@ -13,7 +13,8 @@ an admitted factory run is waiting for, and SHALL send it with the run to the bo
 - needs approval: it waits for a person because its change is high risk, or the review of its
   head passed at `merge`, its head is high risk, no member's approval covers it (an approval of
   another commit counts as missing only once the merge gate found it does not cover the head),
-  and its factory merges only low-risk changes; while such a run is still queued for the merge
+  and the auto-merge policy its flow runs with (its factory's setting with `.funny/factory.yaml`
+  applied, recorded on the run) merges only low-risk changes; while such a run is still queued for the merge
   lane, the wait SHALL say so and name the lane's holder as above;
 - merging with CI running: it is `merging` and the merge step waits for the pull request's
   checks, of a head the merge lane brought up to date with the base or that GitHub reported still

@@ -46,6 +46,8 @@ async function atMerge(
     await runs.update(run.id, {
       reviews: [passedReview(HEAD)],
       risk: { headSha: HEAD, level, reasons: level === 'high' ? ['size'] : [] },
+      // What its flow records when it starts: its effective auto-merge policy.
+      autoMerge: 'low_risk',
     })
   )._unsafeUnwrap();
   return run.id;

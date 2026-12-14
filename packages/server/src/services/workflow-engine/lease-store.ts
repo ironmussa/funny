@@ -12,7 +12,7 @@
  */
 import type { SettledOutcome } from '@funny/pipelines';
 import { parseStoredJson } from '@funny/shared/json-validation';
-import { and, asc, eq, inArray, isNull, like, lt, ne, notInArray, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, like, lt, ne, notInArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { db } from '../../db/index.js';
@@ -125,21 +125,25 @@ export interface GroupsSnapshot {
 }
 
 /**
- * The leases and waiters of every group whose key starts with `prefix` (a
- * reader's view, no tidying), waiters in the order they are granted. `prefix`
- * is matched with LIKE: it holds no `%` or `_`.
+ * The live leases and waiters of every group whose key starts with `prefix`
+ * (a reader's view, no tidying): one that expired at `now` is left out, as
+ * the gate drops it before its next grant. Waiters in the order they are
+ * granted. `prefix` is matched with LIKE: it holds no `%` or `_`.
  */
-export async function groupsWithPrefix(prefix: string): Promise<GroupsSnapshot> {
+export async function groupsWithPrefix(
+  prefix: string,
+  now: number = Date.now(),
+): Promise<GroupsSnapshot> {
   const pattern = `${prefix}%`;
   const [leaseRows, waiterRows] = await Promise.all([
     db
       .select({ group: leases.groupKey, holder: leases.holder })
       .from(leases)
-      .where(like(leases.groupKey, pattern)),
+      .where(and(like(leases.groupKey, pattern), gt(leases.expiresAt, now))),
     db
       .select({ group: waiters.groupKey, holder: waiters.holder, leader: waiters.leader })
       .from(waiters)
-      .where(like(waiters.groupKey, pattern))
+      .where(and(like(waiters.groupKey, pattern), gt(waiters.expiresAt, now)))
       .orderBy(asc(waiters.priority), asc(waiters.requestedAt)),
   ]);
   return { leases: leaseRows, waiters: waiterRows };

@@ -23,11 +23,7 @@ import {
 
 import { factoryRunBranch, type FactoryRunView } from '../runs/index.js';
 import { replacementOf } from './factory-replaced-pr.js';
-import {
-  NO_FACTORY_RUN_WAIT_FACTS,
-  readFactoryRunWaitFacts,
-  type FactoryRunWaitFacts,
-} from './factory-run-wait-facts.js';
+import { readFactoryRunWaitFacts, type FactoryRunWaitFacts } from './factory-run-wait-facts.js';
 
 /** What a reader gets besides the stored run. */
 export interface FactoryRunOffers {
@@ -46,11 +42,13 @@ export interface FactoryRunOffers {
 /**
  * `run` with its reason and controls. `siblings` are runs of its factory: a
  * newer run of the same issue among them replaced it (`close-replaced-pr`).
+ * `waits`: the merge lanes' state (`readFactoryRunWaitFacts`); a reader that
+ * sends no `activeWait` passes `NO_FACTORY_RUN_WAIT_FACTS` on purpose.
  */
 export function withRunOffers<R extends FactoryRunView>(
   run: R,
   siblings: readonly R[],
-  waits: FactoryRunWaitFacts = NO_FACTORY_RUN_WAIT_FACTS,
+  waits: FactoryRunWaitFacts,
 ): R & FactoryRunOffers {
   const replacement = replacementOf(run, siblings);
   return {
@@ -69,7 +67,7 @@ export function withRunOffers<R extends FactoryRunView>(
 /** Every run with its offers, each judged against the runs of its own factory in the list. */
 function withRunsOffers<R extends FactoryRunView>(
   runs: readonly R[],
-  waits: FactoryRunWaitFacts = NO_FACTORY_RUN_WAIT_FACTS,
+  waits: FactoryRunWaitFacts,
 ): Array<R & FactoryRunOffers> {
   const byFactory = new Map<string, R[]>();
   for (const run of runs) {

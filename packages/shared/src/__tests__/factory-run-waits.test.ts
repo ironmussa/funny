@@ -36,6 +36,7 @@ const atMerge = (over: Partial<FactoryRunWaitInput> = {}): FactoryRunWaitInput =
   reviews: [passed(HEAD)],
   mergeApproval: null,
   mergeWait: null,
+  autoMerge: 'low_risk',
   ...over,
 });
 
@@ -100,8 +101,14 @@ describe('what an admitted run waits for (factoryRunActiveWait)', () => {
       kind: 'merge-lane',
       behindIssue: 591,
     });
-    // A factory that merges every change needs no approval.
-    expect(factoryRunActiveWait(highRisk, { ...behind(591), mergesHighRisk: true })).toEqual({
+    // A flow that merges every change (`auto_merge: all`, from the factory or
+    // its .funny/factory.yaml) needs no approval.
+    expect(factoryRunActiveWait({ ...highRisk, autoMerge: 'all' }, behind(591))).toEqual({
+      kind: 'merge-lane',
+      behindIssue: 591,
+    });
+    // A policy not recorded yet (an older run) claims no approval.
+    expect(factoryRunActiveWait({ ...highRisk, autoMerge: null }, behind(591))).toEqual({
       kind: 'merge-lane',
       behindIssue: 591,
     });

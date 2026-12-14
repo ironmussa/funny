@@ -13,6 +13,7 @@ import {
   factoryStepOptionsRecordSchema,
   factoryTriageSchema,
   MAX_STORED_REVIEWS,
+  type FactoryAutoMerge,
   type FactoryFlowSource,
   type FactoryMergeApproval,
   type FactoryRiskWaiver,
@@ -367,6 +368,12 @@ export interface FactoryRunView {
   requestedRoute: FactoryRunRoute | null;
   /** Where its merge waits while it is `merging`, as the merge lane records it, or null. */
   mergeWait: FactoryMergeWait | null;
+  /**
+   * The auto-merge policy its flow runs with: its factory's setting with
+   * `.funny/factory.yaml` applied, as the merge gate reads it. Null before
+   * its flow started and on older runs (openspec factory-run-waits).
+   */
+  autoMerge: FactoryAutoMerge | null;
   prUrl: string | null;
   state: FactoryRunState;
   currentStep: string | null;
@@ -477,7 +484,6 @@ const plainFieldsOf = (row: Row) => ({
   mergeSha: row.mergeSha ?? null,
   prBase: row.prBase ?? null,
   requestedRoute: parseRoute(row.requestedRoute ?? null),
-  mergeWait: parseMergeWait(row.mergeWait ?? null),
   prUrl: row.prUrl,
   // SAFETY: factory_runs.state is written only in this module, always from a FactoryRunState value.
   state: row.state as FactoryRunState,
@@ -555,10 +561,21 @@ export function parseRunSpec(raw: string | null): FactoryRunSpec | null {
   return parsed.ok ? parsed.value : null;
 }
 
+/** What its merge records: where it waits, and the auto-merge policy its flow runs with. */
+const mergeFieldsOf = (row: Row) => ({
+  mergeWait: parseMergeWait(row.mergeWait ?? null),
+  autoMerge: autoMergeOf(row.autoMerge ?? null),
+});
+
+/** A stored auto-merge policy; anything else reads as not recorded. */
+const autoMergeOf = (raw: string | null): FactoryAutoMerge | null =>
+  raw === 'all' || raw === 'low_risk' ? raw : null;
+
 export const toView = (row: Row): FactoryRunView => ({
   ...plainFieldsOf(row),
   ...queueAndFlowOf(row),
   ...jsonFieldsOf(row),
+  ...mergeFieldsOf(row),
 });
 
 const flowSourceOf = (raw: string | null): FactoryFlowSource | null =>
@@ -731,6 +748,8 @@ export interface UpdateRunInput {
   mergeSha?: string | null;
   /** Where its merge waits (the merge lane's record), or null once it no longer does. */
   mergeWait?: FactoryMergeWait | null;
+  /** The auto-merge policy its flow runs with (the effective setting). */
+  autoMerge?: FactoryAutoMerge;
   /** The branch its pull request merges into, as the factory just read or set it (issue #618). */
   prBase?: string | null;
 }
@@ -750,6 +769,7 @@ const PLAIN_FIELDS = [
   'integrationPendingAt',
   'mergeSha',
   'prBase',
+  'autoMerge',
 ] as const;
 const JSON_FIELDS = [
   'threadIds',
@@ -841,6 +861,7 @@ export function newRunRow(
     prBase: null,
     requestedRoute: null,
     mergeWait: null,
+    autoMerge: null,
     ...given,
   };
 }

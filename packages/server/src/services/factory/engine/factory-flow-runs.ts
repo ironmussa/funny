@@ -38,6 +38,7 @@
  */
 
 import { nullReporter, parseSlotHolder, runPipeline } from '@funny/pipelines';
+import { MERGE_STAGE } from '@funny/shared/contracts/factory';
 import { errorMessage } from '@funny/shared/errors';
 import type { YamlPipelineContext } from '@funny/workflows/compiler';
 import { err, type Result } from 'neverthrow';
@@ -85,9 +86,6 @@ import {
 } from './factory-flow-runs-support.js';
 import { createThreadWaits, ROLE_QUIET_ANSWER_MS } from './factory-thread-waits.js';
 
-/** The flow node that merges, in the merge lane. */
-const MERGE_NODE = 'merge';
-
 export {
   admissionPriority,
   flowInputsOf,
@@ -118,7 +116,7 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     const runId = slot?.runId ?? holder;
     const admission = priorities.get(runId) ?? 0;
     const order = mergeOrder.get(runId);
-    return slot?.nodeId === MERGE_NODE && order ? mergePriority(admission, order) : admission;
+    return slot?.nodeId === MERGE_STAGE && order ? mergePriority(admission, order) : admission;
   };
   /** Each factory's own stage limits, by its id: what replaces a flow's declared limit. */
   const stageLimits = new Map<string, Record<string, number>>();
@@ -220,7 +218,13 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
     };
 
     // The thread view draws the run's step chain from these.
-    await record({ flowSteps: flow.value.pipeline.nodes.map((node) => node.name) });
+    // With the auto-merge policy its merge gate reads (`.funny/factory.yaml`
+    // applied), so the board knows whether a high-risk head waits for an
+    // approval (openspec factory-run-waits).
+    await record({
+      flowSteps: flow.value.pipeline.nodes.map((node) => node.name),
+      autoMerge: job.factory.autoMerge,
+    });
     // Where the flow came from: written when the run first starts and on a
     // retry (it runs the flow as read now); a resumed run keeps what it had.
     if (job.run.flowSource === null || wasReopened(job)) {
@@ -287,7 +291,7 @@ export function createFactoryFlowRuns(deps: FactoryFlowRunsDeps) {
         trace.step = change.nodeName;
         // Waiting for the merge lane again (a resumed run): what an earlier
         // visit of `merge` recorded is over (openspec factory-run-waits).
-        const lane = change.kind === 'waiting_slot' && change.nodeName === MERGE_NODE;
+        const lane = change.kind === 'waiting_slot' && change.nodeName === MERGE_STAGE;
         void record({ currentStep: change.nodeName, ...(lane && { mergeWait: null }) });
       },
     });

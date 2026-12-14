@@ -189,6 +189,12 @@ export const factoryRuns = sqliteTable('factory_runs', {
    * otherwise (openspec factory-run-waits).
    */
   mergeWait: text('merge_wait'),
+  /**
+   * The auto-merge policy the run's flow runs with (`low_risk` / `all`): its
+   * factory's setting with `.funny/factory.yaml` applied, as its merge gate
+   * reads it; null before its flow started (openspec factory-run-waits).
+   */
+  autoMerge: text('auto_merge'),
 });
 
 /**

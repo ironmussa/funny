@@ -26,7 +26,6 @@ export {
 } from './factory-run-control.js';
 export {
   type FactoryRunOffers,
-  withRunOffers,
   withRunOffersAndWaits,
   withRunsOffersAndWaits,
 } from './factory-run-offers.js';

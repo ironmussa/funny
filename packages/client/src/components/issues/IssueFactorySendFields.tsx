@@ -262,7 +262,7 @@ function SendNoticeLines({ notices, count }: { notices: SendNotices; count: numb
         <p className="text-muted-foreground" data-testid="issues-factory-warning">
           {t(
             'factory.blockerWarning',
-            'Depends on {{blockers}}, which is not in the factory: those issues will wait for it.',
+            'Blocked by {{blockers}}, which is not in the factory: send it too, or those issues will not start.',
             { blockers: outside.map((n) => `#${n}`).join(', ') },
           )}
         </p>

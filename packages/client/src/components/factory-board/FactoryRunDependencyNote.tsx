@@ -1,17 +1,21 @@
+import type { TFunction } from 'i18next';
 /**
  * What a run waits on and what waits on it, for a board card and the run's
- * detail panel: "Stuck behind #434: <why>" in the warning color when its
- * blocker needs a person, and "Blocks #435, #437 · then #436" on the blocker.
+ * detail panel, in the factory's words (`factoryWaitVerb`): "Waiting for #604
+ * · same files" on a run that waits, "Stuck behind #434: <why>" in the warning
+ * color when its blocker needs a person; on the other side "Holds up #435,
+ * #437 · then #436", or "Blocks …" while the run itself needs a person.
  * Each issue opens its run. On a card it is a chip on the footer line (beside
  * the PR and the issue) with the note in its tooltip.
  */
 import { AlertTriangle, Link2 } from 'lucide-react';
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { GIT_STAT_CHIP_CLASS, GitStatBadge } from '@/components/git/GitStatChip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { FactoryQueueRun } from '@/lib/api/factory';
+import { factoryWaitCause } from '@/lib/factory-run-labels';
 import { cn } from '@/lib/utils';
 
 import {
@@ -76,11 +80,15 @@ function useDependencyNote(run: FactoryQueueRun, dependencies: FactoryRunDepende
   const { t } = useTranslation();
   const { blockedBy, blocks, blocksLater } = dependencies.of(run);
   const stuckBlockers = blockedBy.filter((blocker) => blocker.stuck);
-  if (stuckBlockers.length === 0 && blocks.length === 0) return null;
+  // Its blockers still moving: the run waits, the same "Waiting for" as its label.
+  const waitingFor = stuckBlockers.length > 0 ? [] : blockedBy.map((blocker) => blocker.issue);
+  if (stuckBlockers.length === 0 && waitingFor.length === 0 && blocks.length === 0) return null;
   const firstStuck = stuckBlockers[0]?.run;
   const stuckWhy = firstStuck ? factoryRunWaitingText(t, firstStuck) : null;
   return {
     stuckBlockers: stuckBlockers.map((blocker) => blocker.issue),
+    waitingFor,
+    waitingCause: run.waitReason ? factoryWaitCause(t, run.waitReason.kind) : null,
     stuckReason: stuckWhy
       ? shortFactoryReason(stuckWhy)
       : t('factoryBoard.deps.needsPerson', 'it needs a person'),
@@ -91,6 +99,32 @@ function useDependencyNote(run: FactoryQueueRun, dependencies: FactoryRunDepende
 }
 
 type DependencyNote = NonNullable<ReturnType<typeof useDependencyNote>>;
+
+/** One line of the note: its icon, its color (none in a tooltip), its text. */
+function DependencyLine({
+  icon: Icon,
+  tone,
+  testId,
+  children,
+}: {
+  icon: typeof Link2;
+  tone: string | false;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <p className={cn('flex items-start gap-1', tone)} data-testid={testId}>
+      <Icon className="icon-xs mt-0.5 shrink-0" />
+      <span className="min-w-0">{children}</span>
+    </p>
+  );
+}
+
+/** "Blocks" while the run itself needs a person (nothing moves), else "Holds up". */
+const holdWord = (t: TFunction, note: DependencyNote) =>
+  note.holding
+    ? t('factoryBoard.deps.blocks', 'Blocks')
+    : t('factoryBoard.deps.holdsUp', 'Holds up');
 
 function DependencyLines({
   note,
@@ -106,45 +140,66 @@ function DependencyLines({
 }) {
   const { t } = useTranslation();
   const links = { factoryId: run.factoryId, dependencies, onSelect, testIdPrefix };
+  const muted = !plain && 'text-muted-foreground';
+  const warning = !plain && 'text-status-warning';
   return (
     <>
       {note.stuckBlockers.length > 0 && (
-        <p
-          className={cn('flex items-start gap-1', !plain && 'text-status-warning')}
-          data-testid={`${testIdPrefix}-stuck-behind`}
-        >
-          <AlertTriangle className="icon-xs mt-0.5 shrink-0" />
-          <span className="min-w-0">
-            {t('factoryBoard.deps.stuckBehind', 'Stuck behind')}{' '}
-            <IssueLinks issues={note.stuckBlockers} {...links} />
-            {': '}
-            {note.stuckReason}
-          </span>
-        </p>
+        <DependencyLine icon={AlertTriangle} tone={warning} testId={`${testIdPrefix}-stuck-behind`}>
+          {t('factoryBoard.deps.stuckBehind', 'Stuck behind')}{' '}
+          <IssueLinks issues={note.stuckBlockers} {...links} />
+          {': '}
+          {note.stuckReason}
+        </DependencyLine>
+      )}
+      {note.waitingFor.length > 0 && (
+        <DependencyLine icon={Link2} tone={muted} testId={`${testIdPrefix}-waiting-for`}>
+          {t('factoryBoard.deps.waitingFor', 'Waiting for')}{' '}
+          <IssueLinks issues={note.waitingFor} {...links} />
+          {note.waitingCause && ` · ${note.waitingCause}`}
+        </DependencyLine>
       )}
       {note.blocks.length > 0 && (
-        <p
-          className={cn(
-            'flex items-start gap-1',
-            !plain && (note.holding ? 'text-status-warning' : 'text-muted-foreground'),
-          )}
-          data-testid={`${testIdPrefix}-blocks`}
+        <DependencyLine
+          icon={Link2}
+          tone={note.holding ? warning : muted}
+          testId={`${testIdPrefix}-blocks`}
         >
-          <Link2 className="icon-xs mt-0.5 shrink-0" />
-          <span className="min-w-0">
-            {t('factoryBoard.deps.blocks', 'Blocks')} <IssueLinks issues={note.blocks} {...links} />
-            {note.blocksLater.length > 0 && (
-              <>
-                {' · '}
-                {t('factoryBoard.deps.then', 'then')}{' '}
-                <IssueLinks issues={note.blocksLater} {...links} />
-              </>
-            )}
-          </span>
-        </p>
+          {holdWord(t, note)} <IssueLinks issues={note.blocks} {...links} />
+          {note.blocksLater.length > 0 && (
+            <>
+              {' · '}
+              {t('factoryBoard.deps.then', 'then')}{' '}
+              <IssueLinks issues={note.blocksLater} {...links} />
+            </>
+          )}
+        </DependencyLine>
       )}
     </>
   );
+}
+
+/** What the card's chip shows: the first of stuck behind, waiting for, holds up. */
+function chipOf(t: TFunction, note: DependencyNote) {
+  if (note.stuckBlockers.length > 0) {
+    return {
+      stuck: true,
+      count: note.stuckBlockers.length,
+      label: t('factoryBoard.deps.stuckBehind', 'Stuck behind'),
+    };
+  }
+  if (note.waitingFor.length > 0) {
+    return {
+      stuck: false,
+      count: note.waitingFor.length,
+      label: t('factoryBoard.deps.waitingFor', 'Waiting for'),
+    };
+  }
+  return {
+    stuck: false,
+    count: note.blocks.length + note.blocksLater.length,
+    label: holdWord(t, note),
+  };
 }
 
 /** The note as lines of text (the run's detail panel). */
@@ -168,9 +223,8 @@ export function FactoryRunDependencyIcon(props: Props) {
   const { t } = useTranslation();
   const note = useDependencyNote(props.run, props.dependencies);
   if (!note) return null;
-  const stuck = note.stuckBlockers.length > 0;
+  const { stuck, count, label } = chipOf(t, note);
   const Icon = stuck ? AlertTriangle : Link2;
-  const count = stuck ? note.stuckBlockers.length : note.blocks.length + note.blocksLater.length;
   return (
     <GitStatBadge>
       <Tooltip>
@@ -178,11 +232,7 @@ export function FactoryRunDependencyIcon(props: Props) {
           <span
             tabIndex={0}
             role="img"
-            aria-label={
-              stuck
-                ? t('factoryBoard.deps.stuckBehind', 'Stuck behind')
-                : t('factoryBoard.deps.blocks', 'Blocks')
-            }
+            aria-label={label}
             className={cn(
               GIT_STAT_CHIP_CLASS,
               stuck || note.holding ? 'text-status-warning' : 'text-muted-foreground',

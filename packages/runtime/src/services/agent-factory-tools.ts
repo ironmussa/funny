@@ -109,6 +109,36 @@ function describeApproval(run: RunSummary): string[] {
   return lines;
 }
 
+/**
+ * The factory board's words for a wait on other issues (client
+ * `factoryWaitShortLabel`): "Waiting for #604 · same files" moves on by itself,
+ * "Blocked by #12 · not in the factory" needs a person. The kind follows, so an
+ * agent can still tell the waits apart.
+ */
+interface WaitWords {
+  verb: 'Waiting for' | 'Blocked by';
+  cause?: string;
+}
+
+const WAIT_WORDS = new Map<string, WaitWords>([
+  ['blocker-in-progress', { verb: 'Waiting for' }],
+  ['blocker-waiting-merge', { verb: 'Waiting for', cause: 'its pull request' }],
+  ['blocker-other-repo', { verb: 'Waiting for', cause: 'another repository' }],
+  ['blocker-on-other-branch', { verb: 'Waiting for', cause: 'to reach this branch' }],
+  ['paths-overlap', { verb: 'Waiting for', cause: 'same files' }],
+  ['paths-awaiting-approval', { verb: 'Waiting for', cause: 'same files, awaiting approval' }],
+  ['blocker-not-sent', { verb: 'Blocked by', cause: 'not in the factory' }],
+  ['blocker-failed', { verb: 'Blocked by', cause: 'its run failed' }],
+  ['circular', { verb: 'Blocked by', cause: 'circular' }],
+]);
+
+function describeWait(reason: { kind: string; blockers: number[] }): string {
+  const blockers = reason.blockers.map((issue) => `#${issue}`).join(', ');
+  const words = WAIT_WORDS.get(reason.kind);
+  if (!words || !blockers) return `${reason.kind}${blockers ? ` (${blockers})` : ''}`;
+  return `${words.verb} ${blockers}${words.cause ? ` · ${words.cause}` : ''} (${reason.kind})`;
+}
+
 /** One run, on a few lines an agent can quote. */
 export function describeRun(run: RunSummary): string {
   const subject = run.issueNumber === null ? 'run without an issue' : `#${run.issueNumber}`;
@@ -116,10 +146,7 @@ export function describeRun(run: RunSummary): string {
     `• ${subject} — ${run.state}${run.currentStep ? ` (step ${run.currentStep})` : ''} — run ${run.id}`,
   ];
   if (run.prUrl) lines.push(`    PR: ${run.prUrl}`);
-  if (run.waitReason) {
-    const blockers = run.waitReason.blockers.map((issue) => `#${issue}`).join(', ');
-    lines.push(`    waits: ${run.waitReason.kind}${blockers ? ` (${blockers})` : ''}`);
-  }
+  if (run.waitReason) lines.push(`    waits: ${describeWait(run.waitReason)}`);
   if (run.failureReason) lines.push(`    reason: ${run.failureReason}`);
   if (run.holdReason) lines.push(`    on hold: ${run.holdReason}`);
   lines.push(...describeRisk(run), ...describeApproval(run));

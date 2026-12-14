@@ -61,7 +61,7 @@ function FunnelStage({
   const tone =
     count.needsYou > 0
       ? 'border-destructive/60 bg-destructive/10 text-destructive'
-      : count.blocked > 0
+      : count.waiting > 0
         ? 'border-muted-foreground/40 bg-muted/50'
         : 'border-border';
   return (
@@ -83,9 +83,16 @@ function FunnelStage({
           <span className="text-xs">{title}</span>
           <span className="flex items-baseline gap-1.5">
             <span className="text-base font-semibold tabular-nums">{count.total}</span>
-            {count.blocked > 0 && (
+            {count.needsYou > 0 && (
               <span className="text-2xs tabular-nums">
-                {t('factoryPhases.funnel.blocked', '{{count}} blocked', { count: count.blocked })}
+                {t('factoryPhases.funnel.needsYou', '{{count}} need you', {
+                  count: count.needsYou,
+                })}
+              </span>
+            )}
+            {count.waiting > 0 && (
+              <span className="text-2xs tabular-nums">
+                {t('factoryPhases.funnel.waiting', '{{count}} waiting', { count: count.waiting })}
               </span>
             )}
           </span>
@@ -94,12 +101,12 @@ function FunnelStage({
       <TooltipContent>
         {t(
           'factoryPhases.funnel.tooltip',
-          '{{total}} in {{stage}}: {{needsYou}} need you, {{blocked}} blocked. Click to filter.',
+          '{{total}} in {{stage}}: {{needsYou}} need you, {{waiting}} waiting. Click to filter.',
           {
             total: count.total,
             stage: title,
             needsYou: count.needsYou,
-            blocked: count.blocked,
+            waiting: count.waiting,
           },
         )}
       </TooltipContent>

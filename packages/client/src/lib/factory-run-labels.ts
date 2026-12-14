@@ -123,6 +123,80 @@ export function factoryRunStateVariant(state: FactoryRun['state']) {
 
 const issues = (numbers: number[]) => numbers.map((n) => `#${n}`).join(', ');
 
+/**
+ * The factory's two words for a run held by other issues, the same on every
+ * surface (card label, its tooltip, the detail panel, the dependency chip):
+ * `waiting` moves on by itself once the other issue gets on ("Waiting for #X"),
+ * `blocked` does not move until a person acts ("Blocked by #X"). Null for a
+ * wait that names no issue (a free slot, the proof rules, a red base).
+ */
+export type FactoryWaitVerb = 'waiting' | 'blocked';
+
+const BLOCKED_BY_ISSUES: ReadonlySet<FactoryWaitReason['kind']> = new Set([
+  'blocker-not-sent',
+  'blocker-failed',
+  'circular',
+]);
+
+const WAITING_FOR_ISSUES: ReadonlySet<FactoryWaitReason['kind']> = new Set([
+  'blocker-in-progress',
+  'blocker-waiting-merge',
+  'blocker-other-repo',
+  'blocker-on-other-branch',
+  'paths-overlap',
+  'paths-awaiting-approval',
+]);
+
+export function factoryWaitVerb(kind: FactoryWaitReason['kind']): FactoryWaitVerb | null {
+  if (BLOCKED_BY_ISSUES.has(kind)) return 'blocked';
+  return WAITING_FOR_ISSUES.has(kind) ? 'waiting' : null;
+}
+
+/** What follows the issues in a short label ("Waiting for #604 · same files"); null when nothing. */
+export function factoryWaitCause(t: TFunction, kind: FactoryWaitReason['kind']): string | null {
+  switch (kind) {
+    case 'blocker-waiting-merge':
+      return t('factory.waitCause.pullRequest', 'its pull request');
+    case 'blocker-other-repo':
+      return t('factory.waitCause.otherRepo', 'another repository');
+    case 'blocker-on-other-branch':
+      return t('factory.waitCause.otherBranch', 'to reach this branch');
+    case 'paths-overlap':
+      return t('factory.waitCause.sameFiles', 'same files');
+    case 'paths-awaiting-approval':
+      return t('factory.waitCause.sameFilesApproval', 'same files, awaiting approval');
+    case 'blocker-not-sent':
+      return t('factory.waitCause.notSent', 'not in the factory');
+    case 'blocker-failed':
+      return t('factory.waitCause.failed', 'its run failed');
+    case 'circular':
+      return t('factory.waitCause.circular', 'circular');
+    default:
+      return null;
+  }
+}
+
+/**
+ * The short form of a wait on other issues: the verb, the issues and the
+ * cause ("Waiting for #604 · same files"). Null for a wait that names no issue.
+ */
+export function factoryWaitShortLabel(
+  t: TFunction,
+  reason: Pick<FactoryWaitReason, 'kind' | 'blockers'>,
+): string | null {
+  const verb = factoryWaitVerb(reason.kind);
+  if (!verb || reason.blockers.length === 0) return null;
+  const [first] = reason.blockers;
+  const more = reason.blockers.length - 1;
+  const list = more > 0 ? `#${first} +${more}` : `#${first}`;
+  const head =
+    verb === 'blocked'
+      ? t('factory.waitShort.blockedBy', 'Blocked by {{issues}}', { issues: list })
+      : t('factory.waitShort.waitingFor', 'Waiting for {{issues}}', { issues: list });
+  const cause = factoryWaitCause(t, reason.kind);
+  return cause ? `${head} · ${cause}` : head;
+}
+
 /** Why a queued issue is not admitted yet. */
 export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): string {
   const blockers = issues(reason.blockers);
@@ -135,19 +209,23 @@ export function factoryWaitReasonText(t: TFunction, reason: FactoryWaitReason): 
     case 'blocker-in-progress':
       return t('factory.wait.inProgress', 'Waiting for {{blockers}} to finish', { blockers });
     case 'blocker-waiting-merge':
-      return t('factory.wait.waitingMerge', 'Waiting for the pull request of {{blockers}}', {
-        blockers,
-      });
+      return t(
+        'factory.wait.waitingMerge',
+        'Waiting for {{blockers}}: its pull request has to merge first',
+        { blockers },
+      );
     case 'blocker-failed':
       return t('factory.wait.failed', 'Blocked by {{blockers}}, whose run failed or was stopped', {
         blockers,
       });
     case 'blocker-other-repo':
-      return t('factory.wait.otherRepo', 'Blocked by {{blockers}} in another repository', {
+      return t('factory.wait.otherRepo', 'Waiting for {{blockers}} in another repository', {
         blockers,
       });
     case 'circular':
-      return t('factory.wait.circular', 'Circular dependency with {{blockers}}', { blockers });
+      return t('factory.wait.circular', 'Blocked by a circular dependency with {{blockers}}', {
+        blockers,
+      });
     case 'blockers-unreadable':
       return t('factory.wait.unreadable', 'Its blockers could not be read from GitHub');
     case 'paths-overlap':

@@ -38,6 +38,7 @@
     "archive": "Archive",
     "moveToDone": "Move to Done",
     "recentlyDone": "Recently done",
+    "pinned": "Pinned",
     "pin": "Pin",
     "unpin": "Unpin",
     "threadPinned": "Thread pinned",

@@ -38,6 +38,7 @@
     "archive": "Archivar",
     "moveToDone": "Mover a Listo",
     "recentlyDone": "Terminados recientemente",
+    "pinned": "Fijados",
     "pin": "Fijar",
     "unpin": "Desfijar",
     "threadPinned": "Hilo fijado",

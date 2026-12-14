@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import {
+  columnToReveal,
   columnOfThread,
   scrollLeftToReveal,
 } from '@/components/live-columns/use-grid-reveal-column';
@@ -49,5 +50,46 @@ describe('columnOfThread', () => {
   test('null for a thread not in the grid or no thread', () => {
     expect(columnOfThread(cells, 'x', 3)).toBe(null);
     expect(columnOfThread(cells, null, 3)).toBe(null);
+  });
+});
+
+describe('columnToReveal', () => {
+  const cells = { 0: 't-a', 1: 't-b', 2: 't-c' };
+  const columnIds = ['c0', 'c1', 'c2'];
+  const base = {
+    cells,
+    columnIds,
+    prevColumnIds: columnIds,
+    selectedThreadId: 't-c',
+    prevSelectedThreadId: 't-c',
+    focusRequest: null,
+    prevFocusNonce: null,
+  };
+
+  test('nothing changed: no scroll', () => {
+    expect(columnToReveal(base)).toBeNull();
+  });
+
+  test('a thread just selected: its column', () => {
+    expect(columnToReveal({ ...base, prevSelectedThreadId: 't-a' })).toBe(2);
+  });
+
+  test('the selected thread asked for again from the thread list: its column', () => {
+    // The user scrolled the grid away from the selected column, then clicked its row.
+    expect(
+      columnToReveal({ ...base, focusRequest: { threadId: 't-c', nonce: 7 }, prevFocusNonce: 6 }),
+    ).toBe(2);
+  });
+
+  test('a focus request already handled does not scroll again', () => {
+    expect(
+      columnToReveal({ ...base, focusRequest: { threadId: 't-c', nonce: 7 }, prevFocusNonce: 7 }),
+    ).toBeNull();
+  });
+
+  test('a column just added: the first new one', () => {
+    expect(
+      columnToReveal({ ...base, columnIds: [...columnIds, 'c3'], prevColumnIds: columnIds }),
+    ).toBe(3);
   });
 });

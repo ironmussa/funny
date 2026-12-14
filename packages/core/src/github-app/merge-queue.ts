@@ -118,6 +118,8 @@ export function mergeQueueState(
 
 export type EnqueueResult =
   | { kind: 'queued' }
+  /** GitHub had already merged it (a run resumed after its queue merged it). */
+  | { kind: 'merged' }
   /** The head is no longer `expectedHeadSha`. */
   | { kind: 'head-moved' }
   /** GitHub refused: its reason (checks not ready, a rule, a conflict). */

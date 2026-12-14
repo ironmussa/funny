@@ -31,12 +31,12 @@ const notReached = (): never => {
   throw new Error('throughQueue reached a pull request read it does not need');
 };
 
-function laneReading(reads: Read[]) {
+function laneReading(reads: Read[], enqueued: 'queued' | 'merged' = 'queued') {
   let read = 0;
   const waits: Array<FactoryMergeWait | null> = [];
   const lane = createMergeLane({
     prs: {
-      enqueue: () => okAsync({ kind: 'queued' as const }),
+      enqueue: () => okAsync({ kind: enqueued }),
       queueState: () => {
         const next = reads[Math.min(read++, reads.length - 1)]!;
         if (isError(next)) return errAsync(next);
@@ -69,6 +69,12 @@ function laneReading(reads: Read[]) {
 describe('following the merge queue', () => {
   test('a dropped connection while the queue merges is ridden out', async () => {
     const { throughQueue } = laneReading(['queued', unreachable, 'merged']);
+    expect(await throughQueue()).toEqual({ kind: 'merged' });
+  });
+
+  // A run resumed at its merge after the queue merged its pull request.
+  test('a pull request the queue already merged ends merged', async () => {
+    const { throughQueue } = laneReading(['merged'], 'merged');
     expect(await throughQueue()).toEqual({ kind: 'merged' });
   });
 

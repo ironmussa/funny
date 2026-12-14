@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 
+import { DesktopAppSettings } from '@/components/settings/DesktopAppSettings';
 import { DesktopToolsSetting } from '@/components/settings/DesktopToolsSetting';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { Button } from '@/components/ui/button';
@@ -329,7 +330,7 @@ function NotificationSoundRow() {
   );
 }
 
-/** Settings > General: editor, language, shell, notifications and the desktop tools. */
+/** Settings > General: editor, language, shell, notifications, the desktop tools and, in the desktop app, its server and runner. */
 export function GeneralPreferencesSection() {
   return (
     <div className="settings-card">
@@ -339,6 +340,7 @@ export function GeneralPreferencesSection() {
       <NotificationsRow />
       <NotificationSoundRow />
       <DesktopToolsSetting />
+      <DesktopAppSettings />
     </div>
   );
 }

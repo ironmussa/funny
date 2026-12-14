@@ -28,10 +28,10 @@ import { errAsync, Result, ResultAsync } from 'neverthrow';
 
 import type { DesktopToolError } from './desktop-cli.js';
 import {
+  appWindowTokenName,
   DESKTOP_CAPTURE_DIR,
   desktopStreamBackend,
   ensureCaptureHelper,
-  fileKey,
   helperStatusSchema,
   readHelperFrames,
   spawnCaptureHelper,
@@ -82,7 +82,7 @@ export interface WindowShotDeps {
 
 /** The restore token of one user's window of one app. */
 function tokenFileFor(dataDir: string, userId: string, app: string): string {
-  return join(dataDir, `${fileKey(userId)}.app-${fileKey(app.toLowerCase())}.token`);
+  return join(dataDir, appWindowTokenName(userId, app));
 }
 
 /** The helper's last `stopped` reason, read from its stderr. */

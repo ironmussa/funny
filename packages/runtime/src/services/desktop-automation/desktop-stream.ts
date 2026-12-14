@@ -76,6 +76,13 @@ export interface DesktopStreamStartOptions {
    * only): the stream restarts and the desktop shows its window picker.
    */
   pick?: boolean;
+  /**
+   * With `source: 'window'`: the app the agent works on (as desktop_list_apps
+   * names it). The stream shows that app's window with the restore token the
+   * agent's window captures saved, so the user is not asked again and the
+   * live view never falls back to the whole screen.
+   */
+  app?: string;
 }
 
 export type DesktopStreamBackend = 'portal' | 'x11';
@@ -220,6 +227,8 @@ interface Stream {
   /** Whether the helper may encode video (false: JPEG frames only). */
   video: boolean;
   source: DesktopStreamSource;
+  /** The app whose window a `window` stream follows; absent for a window the user picked. */
+  app?: string;
   renewedAt: number;
   proc: HelperProcess | null;
   watchdog: ReturnType<typeof setInterval> | null;
@@ -239,7 +248,7 @@ function defaultEmit(userId: string, event: DesktopStreamEvent): void {
 }
 
 /** A safe file name for a user id (ids are opaque strings). */
-export function fileKey(userId: string): string {
+function fileKey(userId: string): string {
   return userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120) || 'user';
 }
 
@@ -247,8 +256,17 @@ export function fileKey(userId: string): string {
  * The portal's restore token per source: the screen's and the picked window's
  * are kept apart, so switching between them never asks again for the other.
  */
-function tokenFileName(userId: string, source: DesktopStreamSource): string {
+function tokenFileName(userId: string, source: DesktopStreamSource, app?: string): string {
+  if (source === 'window' && app) return appWindowTokenName(userId, app);
   return source === 'window' ? `${fileKey(userId)}.window.token` : `${fileKey(userId)}.token`;
+}
+
+/**
+ * The restore token of one user's window of one app: the agent's window
+ * captures save it, and a live view that follows that app reuses it.
+ */
+export function appWindowTokenName(userId: string, app: string): string {
+  return `${fileKey(userId)}.app-${fileKey(app.toLowerCase())}.token`;
 }
 
 /** Drop a restore token, so the desktop asks for the window again. */
@@ -263,11 +281,34 @@ function forgetToken(path: string): void {
   }
 }
 
+/** What a `start` asks for, with its defaults applied. */
+interface WantedStream {
+  video: boolean;
+  source: DesktopStreamSource;
+  pick: boolean;
+  app?: string;
+}
+
+/** A `start`'s options with their defaults: `pick` and `app` only mean something for a window. */
+function wantedStream(options: DesktopStreamStartOptions): WantedStream {
+  const source = options.source ?? 'screen';
+  if (source !== 'window') return { video: options.video !== false, source, pick: false };
+  return {
+    video: options.video !== false,
+    source,
+    pick: options.pick === true,
+    app: options.app?.trim() || undefined,
+  };
+}
+
+/** Why a window stream must restart to follow another app, or null when it follows the same one. */
+function followReason(stream: Stream, app: string | undefined): string | null {
+  if ((stream.app ?? '') === (app ?? '')) return null;
+  return app ? `Following ${app}.` : 'Switching to the window you pick.';
+}
+
 /** Why a running stream must restart for a new `start`, or null when it is a renewal. */
-function restartReason(
-  stream: Stream,
-  wanted: { video: boolean; source: DesktopStreamSource; pick: boolean },
-): string | null {
+function restartReason(stream: Stream, wanted: WantedStream): string | null {
   // A browser that cannot decode video joined: restart as JPEG frames, which
   // every browser shows. It never switches back while it runs.
   if (stream.video && !wanted.video) return 'Restarting for a browser without video decoding.';
@@ -276,6 +317,8 @@ function restartReason(
       ? 'Switching to one window.'
       : 'Switching to the whole screen.';
   }
+  const follow = followReason(stream, wanted.app);
+  if (follow) return follow;
   if (wanted.pick) return 'Picking another window.';
   return null;
 }
@@ -314,12 +357,10 @@ export class DesktopStreamManager {
    * the call: `unavailable` (with a reason) when this runner has no screen.
    */
   start(userId: string, options: DesktopStreamStartOptions = {}): DesktopStreamStartResult {
-    const video = options.video !== false;
-    const source = options.source ?? 'screen';
-    const pick = source === 'window' && options.pick === true;
+    const { video, source, pick, app } = wantedStream(options);
     const existing = this.streams.get(userId);
     if (existing && existing.state !== 'stopped') {
-      const restart = restartReason(existing, { video, source, pick });
+      const restart = restartReason(existing, { video, source, pick, app });
       if (!restart) {
         existing.renewedAt = Date.now();
         return { state: existing.state };
@@ -339,7 +380,7 @@ export class DesktopStreamManager {
       return { state: 'unavailable', reason };
     }
 
-    const tokenFile = join(this.dataDir, tokenFileName(userId, source));
+    const tokenFile = join(this.dataDir, tokenFileName(userId, source, app));
     if (pick) forgetToken(tokenFile);
 
     const stream: Stream = {
@@ -348,6 +389,7 @@ export class DesktopStreamManager {
       seq: 0,
       video,
       source,
+      app,
       renewedAt: Date.now(),
       proc: null,
       watchdog: null,

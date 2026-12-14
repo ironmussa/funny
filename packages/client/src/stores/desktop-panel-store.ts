@@ -78,6 +78,12 @@ interface DesktopPanelState {
   streamNotes: DesktopPanelNote[];
   /** What the live view shows: the whole screen or one window. Kept while the page lives. */
   streamSource: DesktopStreamSource;
+  /**
+   * The app whose window the live view follows: the app of the agent's latest
+   * successful desktop action. A source the user chooses stops following it.
+   */
+  streamApp: string | null;
+  /** The user's choice of what the live view shows (it stops following the agent's app). */
   setStreamSource: (source: DesktopStreamSource) => void;
   applyStreamState: (state: DesktopStreamState, reason?: string) => void;
   applyStreamVideo: (size: DesktopStreamVideoSize) => void;
@@ -124,8 +130,13 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
   stream: { state: 'stopped', frame: null, video: null },
   streamNotes: [],
   streamSource: 'screen',
+  streamApp: null,
   setStreamSource: (streamSource) =>
-    set((state) => (state.streamSource === streamSource ? state : { streamSource })),
+    set((state) =>
+      state.streamSource === streamSource && state.streamApp === null
+        ? state
+        : { streamSource, streamApp: null },
+    ),
   applyStreamState: (state, reason) =>
     set((current) => {
       // A stopped stream shows no stale screen.
@@ -169,7 +180,11 @@ export const useDesktopPanelStore = create<DesktopPanelState>()((set) => ({
       const usedBy = state.usedBy[data.threadId]
         ? state.usedBy
         : { ...state.usedBy, [data.threadId]: true as const };
-      return { byThread, usedBy };
+      // The live view follows the window of the app the agent works on, never
+      // the whole screen when the agent acts on one app.
+      const follow =
+        data.ok && data.app ? { streamSource: 'window' as const, streamApp: data.app } : {};
+      return { byThread, usedBy, ...follow };
     }),
   applyFrame: (data) =>
     set((state) => {

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { app, ipcMain, type BrowserWindow } from 'electron';
 
+import { clearLegacyDefaultProfileOnce } from './embedded-browser/legacy-profile.js';
 import { EmbeddedTabManager } from './embedded-browser/tab-manager.js';
 import { registerDesktopIpcHandlers } from './ipc-handlers.js';
 import { DesktopProcessManager, resolveServerBinaryPath } from './process-manager.js';
@@ -54,6 +55,16 @@ async function bootstrap(): Promise<void> {
       window: mainWindow,
       onTabCreated: (tab) => relayServer?.announceTab(tab),
       onTabClosed: (targetId) => relayServer?.notifyTabDestroyed(targetId),
+      onDownloadEvent: (profileKey, method, params) =>
+        relayServer?.broadcastDownloadEvent(profileKey, method, params),
+    });
+    const manager = tabManager;
+    await clearLegacyDefaultProfileOnce({
+      dataDir,
+      clearDefaultProfile: () => manager.clearProfile(),
+    }).catch((error: Error) => {
+      // No marker is written, so the next start tries again.
+      console.warn('[desktop] could not clear the legacy shared browser profile:', error.message);
     });
     relayServer = new CdpRelayServer({
       instanceId,

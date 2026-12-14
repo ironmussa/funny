@@ -7,6 +7,7 @@
  * identically on both hosts.
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -176,6 +177,24 @@ export interface EmbeddedBrowserHostOptions {
   port: number;
   instanceId: string;
   onExit: (detail: string) => void;
+}
+
+/**
+ * The relay endpoint of one funny user's profile on the desktop app: each user
+ * gets their own persistent profile and sees only their own tabs. The key is a
+ * digest of the user id, so the path holds no raw id and always matches the
+ * relay's key pattern.
+ */
+export function embeddedProfileEndpoint(endpoint: string, userId: string): string {
+  return `${endpoint.replace(/\/+$/, '')}/profile/${userProfileKey(userId)}`;
+}
+
+/**
+ * A funny user's key on this runner's browser surfaces (embedded profile,
+ * downloads folder): a digest of the user id, so no path holds the raw id.
+ */
+export function userProfileKey(userId: string): string {
+  return createHash('sha256').update(userId).digest('hex').slice(0, 32);
 }
 
 export class EmbeddedBrowserHost implements BrowserHostLike {

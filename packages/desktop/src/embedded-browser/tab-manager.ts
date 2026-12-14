@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   session,
@@ -11,17 +12,22 @@ import {
 import { z } from 'zod';
 
 import type { BrowserBoundsRect } from '../ipc-channels.js';
-import type {
-  RelayAdapter,
-  RelayBrowserVersion,
-  RelayTab,
-  TabSessionLike,
+import {
+  DEFAULT_PROFILE_KEY,
+  type CdpPayload,
+  type RelayAdapter,
+  type RelayBrowserVersion,
+  type RelayTab,
+  type TabSessionLike,
 } from '../relay/types.js';
 import {
   buildChromeUserAgent,
+  cdpDownloadState,
   computeTabBounds,
+  type ElectronDownloadState,
   ephemeralPartitionForContext,
   persistentPartitionForUser,
+  pickTabSession,
   resolveDownloadTargetPath,
 } from './tab-policy.js';
 
@@ -45,42 +51,59 @@ function wrapElectronSession(s: Session): TabSessionLike {
 }
 
 interface ManagedTab extends RelayTab {
+  readonly profileKey: string;
   readonly view: WebContentsView;
   lastRect: BrowserBoundsRect | null;
 }
 
 export interface EmbeddedTabManagerOptions {
   window: BrowserWindow;
-  userId?: string;
   onTabCreated?: (tab: RelayTab) => void;
   onTabClosed?: (targetId: string) => void;
+  /** A download of a profile's tab began or progressed, as the CDP event the runner reads. */
+  onDownloadEvent?: (profileKey: string, method: string, params: CdpPayload) => void;
 }
 
 export class EmbeddedTabManager implements RelayAdapter {
   private readonly hostWindow: BrowserWindow;
-  private readonly defaultSession: Session;
+  /** The persistent session of each profile (one funny user), created on first use. */
+  private readonly profileSessions = new Map<string, Session>();
   private readonly userAgent: string;
   private readonly chromeVersion: string;
   private readonly onTabCreated?: (tab: RelayTab) => void;
   private readonly onTabClosed?: (targetId: string) => void;
+  private readonly onDownloadEvent?: (
+    profileKey: string,
+    method: string,
+    params: CdpPayload,
+  ) => void;
 
   private readonly tabs = new Map<string, ManagedTab>();
   private readonly ephemeralSessions = new Map<string, Session>();
+  /** The profile that created each ephemeral context. */
+  private readonly contextProfiles = new Map<string, string>();
   private readonly wiredDownloadSessions = new WeakSet<Session>();
-  private downloadBehavior = 'default';
-  private downloadPath: string | null = null;
+  /** Each profile's CDP download behavior: one funny user never sets another's. */
+  private readonly downloadSettings = new Map<string, { behavior: string; path: string | null }>();
 
   constructor(opts: EmbeddedTabManagerOptions) {
     this.hostWindow = opts.window;
     this.onTabCreated = opts.onTabCreated;
     this.onTabClosed = opts.onTabClosed;
+    this.onDownloadEvent = opts.onDownloadEvent;
     this.chromeVersion = process.versions.chrome || '130.0.0.0';
     this.userAgent = buildChromeUserAgent(this.chromeVersion);
+  }
 
-    this.defaultSession = session.fromPartition(
-      persistentPartitionForUser(opts.userId ?? 'default'),
-    );
-    this.configureSession(this.defaultSession);
+  /** The persistent session of a profile: its own partition, never another user's. */
+  private profileSession(profileKey: string): Session {
+    let profile = this.profileSessions.get(profileKey);
+    if (!profile) {
+      profile = session.fromPartition(persistentPartitionForUser(profileKey));
+      this.configureSession(profile, profileKey);
+      this.profileSessions.set(profileKey, profile);
+    }
+    return profile;
   }
 
   getVersion(): RelayBrowserVersion {
@@ -117,9 +140,12 @@ export class EmbeddedTabManager implements RelayAdapter {
     const wc = managed.view.webContents;
     // Popups become another embedded tab in the same profile, never a native window.
     wc.setWindowOpenHandler(({ url: popupUrl }) => {
-      void this.createTab(popupUrl || 'about:blank', browserContextId).then((childTab) => {
-        this.onTabCreated?.(childTab);
-      });
+      const popup = this.createTab(popupUrl || 'about:blank', browserContextId, managed.profileKey);
+      // A popup of a context disposed meanwhile opens nowhere (see `pickTabSession`).
+      popup.then(
+        (childTab) => this.onTabCreated?.(childTab),
+        () => {},
+      );
       return { action: 'deny' };
     });
 
@@ -136,10 +162,15 @@ export class EmbeddedTabManager implements RelayAdapter {
     });
   }
 
-  async createTab(url: string, browserContextId?: string): Promise<RelayTab> {
-    const tabSession = browserContextId
-      ? (this.ephemeralSessions.get(browserContextId) ?? this.defaultSession)
-      : this.defaultSession;
+  async createTab(
+    url: string,
+    browserContextId?: string,
+    profileKey: string = DEFAULT_PROFILE_KEY,
+  ): Promise<RelayTab> {
+    const tabSession = pickTabSession(browserContextId, this.ephemeralSessions, () =>
+      this.profileSession(profileKey),
+    );
+    if (!tabSession) throw new Error('No browser context with given id found');
 
     const view = new WebContentsView({
       webPreferences: {
@@ -158,6 +189,7 @@ export class EmbeddedTabManager implements RelayAdapter {
     const managed: ManagedTab = {
       targetId,
       browserContextId: browserContextId ?? null,
+      profileKey,
       cdp: wc.debugger,
       session: wrapElectronSession(tabSession),
       view,
@@ -202,12 +234,13 @@ export class EmbeddedTabManager implements RelayAdapter {
     tab?.focus?.();
   }
 
-  createBrowserContext(): string {
+  createBrowserContext(profileKey: string = DEFAULT_PROFILE_KEY): string {
     const contextId = randomUUID().replace(/-/g, '').toUpperCase();
+    this.contextProfiles.set(contextId, profileKey);
     const ephemeral = session.fromPartition(ephemeralPartitionForContext(contextId), {
       cache: false,
     });
-    this.configureSession(ephemeral);
+    this.configureSession(ephemeral, profileKey);
     this.ephemeralSessions.set(contextId, ephemeral);
     return contextId;
   }
@@ -220,28 +253,41 @@ export class EmbeddedTabManager implements RelayAdapter {
     }
     const ephemeral = this.ephemeralSessions.get(browserContextId);
     this.ephemeralSessions.delete(browserContextId);
+    this.contextProfiles.delete(browserContextId);
     if (ephemeral) {
       await ephemeral.clearStorageData().catch(() => {});
     }
   }
 
-  listBrowserContextIds(): string[] {
-    return [...this.ephemeralSessions.keys()];
+  listBrowserContextIds(profileKey?: string): string[] {
+    const ids = [...this.ephemeralSessions.keys()];
+    return profileKey === undefined
+      ? ids
+      : ids.filter((id) => this.contextProfiles.get(id) === profileKey);
   }
 
-  getSessionForContext(browserContextId?: string): TabSessionLike | undefined {
-    const s = browserContextId ? this.ephemeralSessions.get(browserContextId) : this.defaultSession;
+  getSessionForContext(
+    browserContextId?: string,
+    profileKey: string = DEFAULT_PROFILE_KEY,
+  ): TabSessionLike | undefined {
+    const s = browserContextId
+      ? this.ephemeralSessions.get(browserContextId)
+      : this.profileSession(profileKey);
     return s ? wrapElectronSession(s) : undefined;
   }
 
-  setDownloadBehavior(behavior: string, downloadPath?: string): void {
-    this.downloadBehavior = behavior;
-    this.downloadPath = downloadPath ?? null;
+  setDownloadBehavior(
+    behavior: string,
+    downloadPath?: string,
+    profileKey: string = DEFAULT_PROFILE_KEY,
+  ): void {
+    this.downloadSettings.set(profileKey, { behavior, path: downloadPath ?? null });
   }
 
-  async clearProfile(): Promise<void> {
-    await this.defaultSession.clearStorageData();
-    await this.defaultSession.clearCache();
+  async clearProfile(profileKey: string = DEFAULT_PROFILE_KEY): Promise<void> {
+    const profile = this.profileSession(profileKey);
+    await profile.clearStorageData();
+    await profile.clearCache();
   }
 
   setTabBounds(targetId: string, rect: BrowserBoundsRect | null): void {
@@ -267,20 +313,55 @@ export class EmbeddedTabManager implements RelayAdapter {
     this.tabs.clear();
   }
 
-  private configureSession(targetSession: Session): void {
+  /** A session of `profileKey`: downloads follow that profile's behavior only. */
+  private configureSession(targetSession: Session, profileKey: string): void {
     targetSession.setUserAgent(this.userAgent);
     if (this.wiredDownloadSessions.has(targetSession)) return;
     this.wiredDownloadSessions.add(targetSession);
 
-    targetSession.on('will-download', (_event, item: DownloadItem) => {
-      if (this.downloadBehavior === 'deny') {
+    targetSession.on('will-download', (_event, item: DownloadItem, webContents) => {
+      const settings = this.downloadSettings.get(profileKey);
+      if (settings?.behavior === 'deny') {
         item.cancel();
         return;
       }
-      if (this.downloadPath) {
-        mkdirSync(this.downloadPath, { recursive: true });
-        item.setSavePath(resolveDownloadTargetPath(this.downloadPath, item.getFilename()));
+      const guid = randomUUID();
+      if (settings?.path) {
+        mkdirSync(settings.path, { recursive: true });
+        // `allowAndName` saves under the guid, as Chromium does; the runner names the file.
+        item.setSavePath(
+          settings.behavior === 'allowAndName'
+            ? join(settings.path, guid)
+            : resolveDownloadTargetPath(settings.path, item.getFilename()),
+        );
       }
+      this.reportDownload(profileKey, guid, item, webContents);
     });
+  }
+
+  /** Report an Electron download as the CDP events the runner's capture reads. */
+  private reportDownload(
+    profileKey: string,
+    guid: string,
+    item: DownloadItem,
+    webContents: Electron.WebContents | undefined,
+  ): void {
+    const emit = this.onDownloadEvent;
+    if (!emit) return;
+    const frameId = [...this.tabs.values()].find(
+      (t) => t.view.webContents === webContents,
+    )?.targetId;
+    const begin: CdpPayload = { guid, url: item.getURL(), suggestedFilename: item.getFilename() };
+    if (frameId) begin.frameId = frameId;
+    emit(profileKey, 'Browser.downloadWillBegin', begin);
+    const progress = (state: ElectronDownloadState, done: boolean) =>
+      emit(profileKey, 'Browser.downloadProgress', {
+        guid,
+        receivedBytes: item.getReceivedBytes(),
+        totalBytes: item.getTotalBytes(),
+        state: cdpDownloadState(state, done),
+      });
+    item.on('updated', (_e, state) => progress(state, false));
+    item.once('done', (_e, state) => progress(state, true));
   }
 }

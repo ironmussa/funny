@@ -16,6 +16,8 @@ export interface DesktopStreamControl {
   setPaused: (paused: boolean) => void;
   /** The whole screen or one window the user picks on the desktop. */
   source: DesktopStreamSource;
+  /** The app whose window the live view follows (the agent's), or null. */
+  app: string | null;
   /** Switch what the live view shows; a running stream restarts with it. */
   setSource: (source: DesktopStreamSource) => void;
   /** Ask the desktop for another window (a running window stream only). */
@@ -26,15 +28,18 @@ const RENEW_MS = 15_000;
 
 /** Start or renew the stream with the source the panel shows now; `pick` asks for the window again. */
 function requestStream(pick = false): void {
-  const source = useDesktopPanelStore.getState().streamSource;
-  void systemApi.desktopStream('start', { video: canDecodeDesktopVideo(), source, pick }).match(
-    (answer) => {
-      if (answer.state === 'unavailable') {
-        useDesktopPanelStore.getState().applyStreamState('unavailable', answer.reason);
-      }
-    },
-    (error) => log.warn('desktop stream start failed', { error: error.message }),
-  );
+  const { streamSource: source, streamApp } = useDesktopPanelStore.getState();
+  const app = source === 'window' && streamApp ? streamApp : undefined;
+  void systemApi
+    .desktopStream('start', { video: canDecodeDesktopVideo(), source, pick, app })
+    .match(
+      (answer) => {
+        if (answer.state === 'unavailable') {
+          useDesktopPanelStore.getState().applyStreamState('unavailable', answer.reason);
+        }
+      },
+      (error) => log.warn('desktop stream start failed', { error: error.message }),
+    );
 }
 
 /**
@@ -50,7 +55,13 @@ export function useDesktopStream(): DesktopStreamControl {
   const allowed = Boolean(profile?.desktopToolsEnabled && profile.desktopFramesEnabled);
   const [paused, setPaused] = useState(true);
   const source = useDesktopPanelStore((state) => state.streamSource);
+  const app = useDesktopPanelStore((state) => state.streamApp);
   const active = allowed && !paused;
+
+  // The agent moved to another app: a running live view follows its window.
+  useEffect(() => {
+    if (active && app) requestStream();
+  }, [active, app]);
 
   useEffect(() => {
     if (!active) return;
@@ -75,8 +86,11 @@ export function useDesktopStream(): DesktopStreamControl {
   };
 
   const pickWindow = () => {
-    if (active && source === 'window') requestStream(true);
+    if (!active || source !== 'window') return;
+    // Picking another window stops following the agent's app.
+    useDesktopPanelStore.getState().setStreamSource('window');
+    requestStream(true);
   };
 
-  return { allowed, paused, setPaused, source, setSource, pickWindow };
+  return { allowed, paused, setPaused, source, app, setSource, pickWindow };
 }

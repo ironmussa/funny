@@ -1,18 +1,27 @@
-import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 
 import { WebSocketServer, type WebSocket } from 'ws';
-import { z } from 'zod';
 
+import {
+  cdpRequestSchema,
+  targetIdParamsSchema,
+  sessionIdParamsSchema,
+  contextIdParamsSchema,
+  createTargetParamsSchema,
+  downloadBehaviorParamsSchema,
+  setCookiesParamsSchema,
+} from './cdp-params.js';
 import { fromCdpCookie, toCdpCookie } from './cookies.js';
 import { removeRelayDescriptor, writeRelayDescriptor } from './descriptor.js';
+import { parseRelayPath, scopeAdapterToProfile } from './profile-scope.js';
 import {
   DEFAULT_BROWSER_CONTEXT_ID,
+  DEFAULT_PROFILE_KEY,
   MAX_RELAY_MESSAGE_BYTES,
   type CdpCookieParam,
-  type CdpJsonValue,
   type CdpPayload,
   type RelayAdapter,
   type RelayDescriptor,
@@ -20,70 +29,21 @@ import {
   type RelayTargetInfo,
 } from './types.js';
 
-const cdpJsonValueSchema: z.ZodType<CdpJsonValue> = z.lazy(() =>
-  z.union([
-    z.string(),
-    z.number(),
-    z.boolean(),
-    z.null(),
-    z.array(cdpJsonValueSchema),
-    z.record(z.string(), cdpJsonValueSchema),
-  ]),
-);
-
-const cdpRequestSchema = z.object({
-  id: z.number().int(),
-  method: z.string().min(1),
-  params: z.record(z.string(), cdpJsonValueSchema).optional(),
-  sessionId: z.string().optional(),
-});
-
-const targetIdParamsSchema = z.object({ targetId: z.string().optional() }).passthrough();
-const sessionIdParamsSchema = z.object({ sessionId: z.string().optional() }).passthrough();
-const contextIdParamsSchema = z.object({ browserContextId: z.string().optional() }).passthrough();
-const createTargetParamsSchema = z
-  .object({
-    url: z.string().optional(),
-    browserContextId: z.string().optional(),
-  })
-  .passthrough();
-const downloadBehaviorParamsSchema = z
-  .object({
-    behavior: z.string().optional(),
-    downloadPath: z.string().optional(),
-  })
-  .passthrough();
-const setCookiesParamsSchema = z
-  .object({
-    browserContextId: z.string().optional(),
-    cookies: z
-      .array(
-        z.object({
-          name: z.string(),
-          value: z.string(),
-          url: z.string().optional(),
-          domain: z.string().optional(),
-          path: z.string().optional(),
-          secure: z.boolean().optional(),
-          httpOnly: z.boolean().optional(),
-          expires: z.number().optional(),
-          sameSite: z.string().optional(),
-        }),
-      )
-      .optional(),
-  })
-  .passthrough();
-
 interface ClientSessionBinding {
   tab: RelayTab;
   childSessionId?: string;
 }
 
 interface BrowserClientState {
+  /** The relay adapter as this connection's profile sees it. */
+  adapter: RelayAdapter;
+  profileKey: string;
   sessions: Map<string, ClientSessionBinding>;
   browserSessions: Set<string>;
   autoAttach: boolean;
   autoAttachSessionId?: string;
+  /** The connection asked for download events (`Browser.setDownloadBehavior`). */
+  downloadEvents: boolean;
   discover: boolean;
 }
 
@@ -92,13 +52,6 @@ type BrowserMethodHandler = (
   params: CdpPayload,
   sessionId?: string,
 ) => Promise<CdpPayload> | CdpPayload;
-
-function constantTimeEquals(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return timingSafeEqual(bufA, bufB);
-}
 
 function targetInfoOf(tab: RelayTab, attached: boolean): RelayTargetInfo {
   return {
@@ -141,6 +94,8 @@ export class CdpRelayServer {
   private readonly browserClients = new Map<WebSocket, BrowserClientState>();
   private readonly pageClients = new Map<string, Set<WebSocket>>();
   private readonly hookedTabs = new WeakSet<RelayTab>();
+  /** The profile of each announced tab, so its end only reaches that profile's connections. */
+  private readonly tabProfiles = new Map<string, string>();
   private readonly browserHandlers: Map<string, BrowserMethodHandler>;
 
   constructor(opts: CdpRelayServerOptions) {
@@ -212,7 +167,10 @@ export class CdpRelayServer {
   /** Notify connected relay clients that a new embedded tab was created. */
   announceTab(tab: RelayTab): void {
     this.hookTabDebugger(tab);
+    this.tabProfiles.set(tab.targetId, tab.profileKey ?? DEFAULT_PROFILE_KEY);
     for (const [ws, state] of this.browserClients) {
+      // Only the connections of the tab's own profile learn about it.
+      if (!state.adapter.getTab(tab.targetId)) continue;
       if (state.discover) {
         this.sendJson(ws, {
           method: 'Target.targetCreated',
@@ -222,6 +180,19 @@ export class CdpRelayServer {
       if (state.autoAttach) {
         this.attachClientToTab(ws, state, tab, false, state.autoAttachSessionId);
       }
+    }
+  }
+
+  /**
+   * A download of a profile's tab: send the CDP event to that profile's
+   * connections that asked for download events, on their browser sessions.
+   */
+  broadcastDownloadEvent(profileKey: string, method: string, params: CdpPayload): void {
+    for (const [ws, state] of this.browserClients) {
+      if (state.profileKey !== profileKey || !state.downloadEvents) continue;
+      if (state.browserSessions.size === 0) this.sendJson(ws, { method, params });
+      for (const sessionId of state.browserSessions)
+        this.sendJson(ws, { sessionId, method, params });
     }
   }
 
@@ -235,7 +206,12 @@ export class CdpRelayServer {
       this.pageClients.delete(targetId);
     }
 
+    // A tab's end is announced once, to its own profile: a second call (closeTarget,
+    // then the tab's `destroyed`) no longer knows the profile and announces nothing.
+    const tabProfile = this.tabProfiles.get(targetId);
+    this.tabProfiles.delete(targetId);
     for (const [ws, state] of this.browserClients) {
+      if (tabProfile !== state.profileKey) continue;
       for (const [sid, entry] of [...state.sessions]) {
         if (entry.tab.targetId !== targetId) continue;
         state.sessions.delete(sid);
@@ -280,24 +256,40 @@ export class CdpRelayServer {
     }
   }
 
-  private stripTokenPrefix(rawUrl: string | undefined): string | null {
-    const pathname = (rawUrl ?? '').split('?')[0] ?? '';
-    const segments = pathname.split('/');
-    const candidate = segments[1] ?? '';
-    if (!constantTimeEquals(candidate, this.token)) {
-      return null;
-    }
-    const rest = `/${segments.slice(2).join('/')}`;
-    return rest.length > 1 ? rest.replace(/\/+$/, '') : rest;
+  /** The relay base URL of a profile (the default profile has no segment). */
+  private profileBase(scheme: 'http' | 'ws', profileKey: string): string {
+    const base = `${scheme}://127.0.0.1:${this.port}/${this.token}`;
+    return profileKey === DEFAULT_PROFILE_KEY ? base : `${base}/profile/${profileKey}`;
+  }
+
+  private adapterFor(profileKey: string): RelayAdapter {
+    return scopeAdapterToProfile(this.adapter, profileKey);
+  }
+
+  /** The cookie session a Storage command names, in the connection's profile. */
+  private contextSession(ws: WebSocket, params: CdpPayload) {
+    const parsed = contextIdParamsSchema.safeParse(params);
+    return this.scoped(ws).getSessionForContext(
+      normalizeContextId(parsed.success ? parsed.data.browserContextId : undefined),
+    );
+  }
+
+  /** The adapter scoped to the profile of a browser connection. */
+  private scoped(ws: WebSocket): RelayAdapter {
+    const state = this.browserClients.get(ws);
+    if (!state) throw new CdpProtocolError(-32000, 'Unknown relay connection');
+    return state.adapter;
   }
 
   private handleHttpRequest(req: IncomingMessage, res: ServerResponse): void {
-    const rest = this.stripTokenPrefix(req.url);
-    if (rest === null) {
+    const parsedPath = parseRelayPath(req.url, this.token);
+    if (parsedPath === null) {
       res.writeHead(401, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: 'unauthorized' }));
       return;
     }
+    const { rest, profileKey } = parsedPath;
+    const adapter = this.adapterFor(profileKey);
 
     if (rest === '/health') {
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -314,14 +306,14 @@ export class CdpRelayServer {
           'Protocol-Version': version.protocolVersion,
           'User-Agent': version.userAgent,
           'V8-Version': version.jsVersion,
-          webSocketDebuggerUrl: `ws://127.0.0.1:${this.port}/${this.token}/devtools/browser`,
+          webSocketDebuggerUrl: `${this.profileBase('ws', profileKey)}/devtools/browser`,
         }),
       );
       return;
     }
 
     if (rest === '/json/list' || rest === '/json') {
-      const targets = this.adapter
+      const targets = adapter
         .listTabs()
         .filter((tab) => !tab.isDestroyed())
         .map((tab) => ({
@@ -329,7 +321,7 @@ export class CdpRelayServer {
           type: 'page',
           title: tab.getTitle(),
           url: tab.getUrl() || 'about:blank',
-          webSocketDebuggerUrl: this.getPageWebSocketUrl(tab.targetId),
+          webSocketDebuggerUrl: `${this.profileBase('ws', profileKey)}/devtools/page/${tab.targetId}`,
         }));
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify(targets));
@@ -338,8 +330,8 @@ export class CdpRelayServer {
 
     if (req.method === 'POST' && rest === '/clear-profile') {
       void (async () => {
-        if (this.adapter.clearProfile) {
-          await this.adapter.clearProfile();
+        if (adapter.clearProfile) {
+          await adapter.clearProfile();
         }
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ ok: true }));
@@ -352,23 +344,24 @@ export class CdpRelayServer {
   }
 
   private handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
-    const rest = this.stripTokenPrefix(req.url);
-    if (rest === null) {
+    const parsedPath = parseRelayPath(req.url, this.token);
+    if (parsedPath === null) {
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
     }
+    const { rest, profileKey } = parsedPath;
 
     if (rest === '/devtools/browser') {
       this.wss!.handleUpgrade(req, socket, head, (ws) => {
-        this.attachBrowserClient(ws);
+        this.attachBrowserClient(ws, profileKey);
       });
       return;
     }
 
     if (rest.startsWith('/devtools/page/')) {
       const targetId = rest.slice('/devtools/page/'.length);
-      const tab = this.adapter.getTab(targetId);
+      const tab = this.adapterFor(profileKey).getTab(targetId);
       if (!tab || tab.isDestroyed()) {
         socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
         socket.destroy();
@@ -384,12 +377,15 @@ export class CdpRelayServer {
     socket.destroy();
   }
 
-  private attachBrowserClient(ws: WebSocket): void {
+  private attachBrowserClient(ws: WebSocket, profileKey: string): void {
     const state: BrowserClientState = {
+      adapter: this.adapterFor(profileKey),
+      profileKey,
       sessions: new Map(),
       browserSessions: new Set(),
       autoAttach: false,
       discover: false,
+      downloadEvents: false,
     };
     this.browserClients.set(ws, state);
 
@@ -631,12 +627,15 @@ export class CdpRelayServer {
 
       [
         'Browser.setDownloadBehavior',
-        (_ws, params) => {
-          if (this.adapter.setDownloadBehavior) {
-            const parsed = downloadBehaviorParamsSchema.safeParse(params);
+        (ws, params) => {
+          const adapter = this.scoped(ws);
+          const parsed = downloadBehaviorParamsSchema.safeParse(params);
+          const state = this.browserClients.get(ws);
+          if (state) state.downloadEvents = parsed.success && parsed.data.eventsEnabled === true;
+          if (adapter.setDownloadBehavior) {
             const behavior = parsed.success ? (parsed.data.behavior ?? 'default') : 'default';
             const downloadPath = parsed.success ? parsed.data.downloadPath : undefined;
-            this.adapter.setDownloadBehavior(behavior, downloadPath);
+            adapter.setDownloadBehavior(behavior, downloadPath);
           }
           return {};
         },
@@ -663,7 +662,7 @@ export class CdpRelayServer {
           const state = this.browserClients.get(ws)!;
           state.discover = Boolean(params.discover);
           if (state.discover) {
-            for (const tab of this.adapter.listTabs()) {
+            for (const tab of state.adapter.listTabs()) {
               this.sendJson(ws, {
                 method: 'Target.targetCreated',
                 params: { targetInfo: targetInfoOf(tab, false) },
@@ -681,7 +680,7 @@ export class CdpRelayServer {
           state.autoAttach = Boolean(params.autoAttach);
           state.autoAttachSessionId = sessionId;
           if (state.autoAttach) {
-            for (const tab of this.adapter.listTabs()) {
+            for (const tab of state.adapter.listTabs()) {
               this.attachClientToTab(ws, state, tab, false, sessionId);
             }
           }
@@ -691,8 +690,8 @@ export class CdpRelayServer {
 
       [
         'Target.getTargets',
-        () => ({
-          targetInfos: this.adapter
+        (ws) => ({
+          targetInfos: this.scoped(ws)
             .listTabs()
             .filter((tab) => !tab.isDestroyed())
             .map((tab) => targetInfoOf(tab, false)),
@@ -701,13 +700,13 @@ export class CdpRelayServer {
 
       [
         'Target.createTarget',
-        async (_ws, params) => {
+        async (ws, params) => {
           const parsed = createTargetParamsSchema.safeParse(params);
           const url = parsed.success && parsed.data.url ? parsed.data.url : 'about:blank';
           const contextId = normalizeContextId(
             parsed.success ? parsed.data.browserContextId : undefined,
           );
-          const tab = await this.adapter.createTab(url, contextId);
+          const tab = await this.scoped(ws).createTab(url, contextId);
           this.announceTab(tab);
           return { targetId: tab.targetId };
         },
@@ -715,10 +714,10 @@ export class CdpRelayServer {
 
       [
         'Target.closeTarget',
-        (_ws, params) => {
+        (ws, params) => {
           const parsed = targetIdParamsSchema.safeParse(params);
           const targetId = parsed.success ? (parsed.data.targetId ?? '') : '';
-          const success = this.adapter.closeTab(targetId);
+          const success = this.scoped(ws).closeTab(targetId);
           if (success) this.notifyTabDestroyed(targetId);
           return { success };
         },
@@ -730,7 +729,7 @@ export class CdpRelayServer {
           const state = this.browserClients.get(ws)!;
           const parsed = targetIdParamsSchema.safeParse(params);
           const targetId = parsed.success ? (parsed.data.targetId ?? '') : '';
-          const tab = this.adapter.getTab(targetId);
+          const tab = state.adapter.getTab(targetId);
           if (!tab || tab.isDestroyed()) {
             throw new CdpProtocolError(-32000, 'No target with given id found');
           }
@@ -754,7 +753,7 @@ export class CdpRelayServer {
 
       [
         'Target.getTargetInfo',
-        (_ws, params) => {
+        (ws, params) => {
           const parsed = targetIdParamsSchema.safeParse(params);
           const targetId = parsed.success ? parsed.data.targetId : undefined;
           if (!targetId) {
@@ -769,7 +768,7 @@ export class CdpRelayServer {
               },
             };
           }
-          const tab = this.adapter.getTab(targetId);
+          const tab = this.scoped(ws).getTab(targetId);
           if (!tab || tab.isDestroyed()) {
             throw new CdpProtocolError(-32000, 'No target with given id found');
           }
@@ -779,10 +778,10 @@ export class CdpRelayServer {
 
       [
         'Target.activateTarget',
-        (_ws, params) => {
+        (ws, params) => {
           const parsed = targetIdParamsSchema.safeParse(params);
           if (parsed.success && parsed.data.targetId) {
-            this.adapter.activateTab(parsed.data.targetId);
+            this.scoped(ws).activateTab(parsed.data.targetId);
           }
           return {};
         },
@@ -790,17 +789,17 @@ export class CdpRelayServer {
 
       [
         'Target.createBrowserContext',
-        () => ({
-          browserContextId: this.adapter.createBrowserContext(),
+        (ws) => ({
+          browserContextId: this.scoped(ws).createBrowserContext(),
         }),
       ],
 
       [
         'Target.disposeBrowserContext',
-        async (_ws, params) => {
+        async (ws, params) => {
           const parsed = contextIdParamsSchema.safeParse(params);
           if (parsed.success && parsed.data.browserContextId) {
-            await this.adapter.disposeBrowserContext(parsed.data.browserContextId);
+            await this.scoped(ws).disposeBrowserContext(parsed.data.browserContextId);
           }
           return {};
         },
@@ -808,19 +807,16 @@ export class CdpRelayServer {
 
       [
         'Target.getBrowserContexts',
-        () => ({
-          browserContextIds: this.adapter.listBrowserContextIds(),
+        (ws) => ({
+          browserContextIds: this.scoped(ws).listBrowserContextIds(),
           defaultBrowserContextId: DEFAULT_BROWSER_CONTEXT_ID,
         }),
       ],
 
       [
         'Storage.getCookies',
-        async (_ws, params) => {
-          const parsed = contextIdParamsSchema.safeParse(params);
-          const session = this.adapter.getSessionForContext(
-            normalizeContextId(parsed.success ? parsed.data.browserContextId : undefined),
-          );
+        async (ws, params) => {
+          const session = this.contextSession(ws, params);
           const cookies = session ? await session.cookies.get({}) : [];
           return { cookies: cookies.map(toCdpCookie) };
         },
@@ -828,9 +824,9 @@ export class CdpRelayServer {
 
       [
         'Storage.setCookies',
-        async (_ws, params) => {
+        async (ws, params) => {
           const parsed = setCookiesParamsSchema.safeParse(params);
-          const session = this.adapter.getSessionForContext(
+          const session = this.scoped(ws).getSessionForContext(
             normalizeContextId(parsed.success ? parsed.data.browserContextId : undefined),
           );
           const list: CdpCookieParam[] = parsed.success ? (parsed.data.cookies ?? []) : [];
@@ -845,11 +841,8 @@ export class CdpRelayServer {
 
       [
         'Storage.clearCookies',
-        async (_ws, params) => {
-          const parsed = contextIdParamsSchema.safeParse(params);
-          const session = this.adapter.getSessionForContext(
-            normalizeContextId(parsed.success ? parsed.data.browserContextId : undefined),
-          );
+        async (ws, params) => {
+          const session = this.contextSession(ws, params);
           if (session) {
             const existing = await session.cookies.get({});
             for (const c of existing) {

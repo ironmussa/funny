@@ -423,7 +423,7 @@ function useIsFullscreen(ref: RefObject<HTMLElement | null>): boolean {
  */
 function StreamControls({ control }: { control: DesktopStreamControl }) {
   const { t } = useTranslation();
-  const { paused, setPaused, source, setSource, pickWindow } = control;
+  const { paused, setPaused, source, app, setSource, pickWindow } = control;
   return (
     <div className="flex items-center gap-1">
       <Button
@@ -457,7 +457,9 @@ function StreamControls({ control }: { control: DesktopStreamControl }) {
             {t('desktopPanel.sourceScreen', 'Whole screen')}
           </SelectItem>
           <SelectItem value="window" data-testid="desktop-pane-live-source-window">
-            {t('desktopPanel.sourceWindow', 'One window')}
+            {app
+              ? t('desktopPanel.sourceAgentWindow', '{{app}} window', { app })
+              : t('desktopPanel.sourceWindow', 'One window')}
           </SelectItem>
         </SelectContent>
       </Select>

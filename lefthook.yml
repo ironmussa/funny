@@ -100,8 +100,10 @@ pre-push:
   jobs:
     # fallow audit of the pushed commits (.lefthook/pre-push/fallow-audit.sh, the
     # logic in scripts/git-hooks/fallow-audit.sh): fails only on findings those
-    # commits introduce. Pre-commit already audits each commit; this catches
-    # commits made with the hook skipped. Seconds, so before the tests.
+    # commits introduce. It audits the whole project against the branch's base
+    # (`--base`, as CI's fallow job), so it also catches what pre-commit's
+    # changed-line check cannot: an export or a dependency left without a use in
+    # another file. Seconds, so before the tests.
     - name: fallow-audit
       script: fallow-audit.sh
       runner: sh

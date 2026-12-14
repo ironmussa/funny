@@ -7,22 +7,32 @@
 
 import type { Page } from 'playwright';
 
+import { log } from '../../lib/logger.js';
 import {
   BrowserHost,
   profileDirFor,
   resolveChromiumBinary,
 } from '../browser-automation/browser-host.js';
 import {
+  attachDownloadCapture,
+  type DownloadCapture,
+  type DownloadEvent,
+} from '../browser-automation/download-capture.js';
+import {
   EmbeddedBrowserHost,
+  embeddedProfileEndpoint,
   resolveDesktopRelayConfig,
   type BrowserHostLike,
   type DesktopRelayTarget,
 } from '../browser-automation/embedded-browser-host.js';
 import { installPageAudio } from '../browser-automation/page-audio.js';
-import { BASE_PORT, HOST_GRACE_MS, VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from './session-record.js';
+import { downloadsDirFor } from './downloads.js';
+import { BASE_PORT, HOST_GRACE_MS, NS, VIEWPORT_HEIGHT, VIEWPORT_WIDTH } from './session-record.js';
 
 interface HostEntry {
   host: BrowserHostLike | null;
+  /** The host's download capture, to cancel a download over a session's cap. */
+  downloads: DownloadCapture | null;
   launching: Promise<BrowserHostLike> | null;
   graceTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -35,6 +45,10 @@ export interface BrowserHostPoolDeps {
   pageAudioMuted(page: Page): boolean;
   /** Whether the user still has an open session. */
   userHasSessions(userId: string): boolean;
+  /** A download of the user's host began or progressed (openspec `browser-downloads`). */
+  onDownloadEvent?(userId: string, event: DownloadEvent): void;
+  /** Optional override for the downloads folder (used in tests). */
+  downloadsDir?: (userId: string) => string;
   /** Optional override for resolving the desktop relay (used in tests). */
   resolveDesktopRelay?: () => Promise<DesktopRelayTarget | null>;
   /** Optional override for connecting to the embedded host (used in tests). */
@@ -71,7 +85,7 @@ export class BrowserHostPool {
   async hostFor(userId: string): Promise<BrowserHostLike> {
     let entry = this.hosts.get(userId);
     if (!entry) {
-      entry = { host: null, launching: null, graceTimer: null };
+      entry = { host: null, downloads: null, launching: null, graceTimer: null };
       this.hosts.set(userId, entry);
     }
     if (entry.graceTimer) {
@@ -86,6 +100,7 @@ export class BrowserHostPool {
     try {
       const host = await launching;
       entry.host = host;
+      entry.downloads = await this.captureDownloads(userId, host);
       return host;
     } finally {
       entry.launching = null;
@@ -95,7 +110,11 @@ export class BrowserHostPool {
   private async createHost(userId: string): Promise<BrowserHostLike> {
     const onExit = (detail: string) => this.onHostExit(userId, detail);
     const resolveRelay = this.deps.resolveDesktopRelay ?? (() => resolveDesktopRelayConfig());
-    const relayTarget = await resolveRelay();
+    const relay = await resolveRelay();
+    // The user's own profile on the desktop app, never another user's.
+    const relayTarget = relay
+      ? { ...relay, endpoint: embeddedProfileEndpoint(relay.endpoint, userId) }
+      : null;
 
     if (relayTarget) {
       const host = this.deps.connectEmbeddedHost
@@ -144,6 +163,33 @@ export class BrowserHostPool {
     return result.value;
   }
 
+  /** Save the host's downloads in the user's folder and report them; null when the host refuses. */
+  private async captureDownloads(
+    userId: string,
+    host: BrowserHostLike,
+  ): Promise<DownloadCapture | null> {
+    const onDownloadEvent = this.deps.onDownloadEvent;
+    if (!onDownloadEvent) return null;
+    const dir = (this.deps.downloadsDir ?? downloadsDirFor)(userId);
+    const capture = await attachDownloadCapture(host.browser, dir, (event) =>
+      onDownloadEvent(userId, event),
+    );
+    if (capture.isErr()) {
+      log.warn('Browser downloads are not captured on this host', {
+        namespace: NS,
+        kind: host.kind,
+        error: capture.error.message,
+      });
+      return null;
+    }
+    return capture.value;
+  }
+
+  /** Cancel one of the user's downloads (a session went over its byte cap). */
+  cancelDownload(userId: string, guid: string): void {
+    void this.hosts.get(userId)?.downloads?.cancel(guid);
+  }
+
   private hookAudioMute(host: BrowserHostLike): void {
     // Safety net: every page of the profile is held muted from its first
     // script, even one no session tracks (it would play on the runner host).
@@ -154,7 +200,10 @@ export class BrowserHostPool {
 
   private onHostExit(userId: string, detail: string): void {
     const entry = this.hosts.get(userId);
-    if (entry) entry.host = null;
+    if (entry) {
+      entry.host = null;
+      entry.downloads = null;
+    }
     this.deps.onHostExit(userId, detail);
   }
 
@@ -168,6 +217,8 @@ export class BrowserHostPool {
       if (stillUnused && entry.host) {
         const host = entry.host;
         entry.host = null;
+        void entry.downloads?.detach();
+        entry.downloads = null;
         void host.shutdown();
       }
     }, HOST_GRACE_MS);

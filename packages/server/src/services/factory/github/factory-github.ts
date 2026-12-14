@@ -51,6 +51,11 @@ export interface FactoryIssue {
   url: string;
   /** The issue's label names, when known (a flow's `require_test: labels` reads them). */
   labels?: string[];
+  /**
+   * When GitHub last changed the issue (a label put back moves it), when the
+   * listing carries it: a run stopped after it was not asked for again.
+   */
+  updatedAt?: string;
 }
 
 /** One issue as GitHub has it now: what a send and the queue check before admitting. */
@@ -234,6 +239,7 @@ interface RawIssue {
   number: number;
   title: string;
   html_url: string;
+  updated_at?: string;
   pull_request?: unknown;
   labels?: Array<string | { name?: string }>;
 }
@@ -288,6 +294,7 @@ function fetchIssues(
           title: i.title,
           url: i.html_url,
           labels: labelNames(i.labels),
+          updatedAt: i.updated_at,
         })),
     );
   });

@@ -2362,7 +2362,6 @@
       "runnerInterrupted": "The runner restarted or went offline while the agent worked on this step. The run keeps its step: the factory resumes the agent when the runner is back, however long that takes."
     },
     "approveMerge": "Approve and merge",
-    "markDone": "Mark as done",
     "lintCleanup": "Lint cleanup",
     "lintCleanupOff": "Not a lint cleanup",
     "lintCleanupTitle": "Treat this run as a lint cleanup again?",
@@ -2452,7 +2451,12 @@
       "notSent": "not in the factory",
       "failed": "its run failed",
       "circular": "circular"
-    }
+    },
+    "archive": "Archive",
+    "archiveTitle": "Archive this run?",
+    "archiveBody": "It leaves the board, and the factory's label comes off its issue so the factory does not take it again. Its pull request and threads are left as they are.",
+    "stopTitle": "Stop this run?",
+    "stopBody": "The run ends: its agents stop and the factory's label comes off its issue. Its pull request and branch are kept, and you can retry it later to take it up again."
   },
   "projectSecrets": {
     "title": "Secrets",

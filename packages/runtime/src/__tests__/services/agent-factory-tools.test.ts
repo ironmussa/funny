@@ -153,7 +153,7 @@ describe('funny_factory_control', () => {
       action: 'mark-done',
       threadId: THREAD,
     });
-    expect(result.text).toContain('Marked as done.');
+    expect(result.text).toContain('Archived.');
     expect(result.text).toContain('#451 — done');
   });
 

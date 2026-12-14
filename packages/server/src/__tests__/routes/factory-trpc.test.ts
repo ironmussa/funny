@@ -173,12 +173,19 @@ describe('factory over tRPC', () => {
     const running = await seededRun('working');
     const stopped = await mutate('alice', 'stopRun', { projectId: 'p1', runId: running.id });
     expect(stopped).toMatchObject({ status: 200, body: { state: 'stopped' } });
-    // A stopped run has ended: neither stop nor retry applies.
+    // A stopped run has ended: it cannot be stopped again, but it can be retried (#611).
     expect((await mutate('alice', 'stopRun', { projectId: 'p1', runId: running.id })).status).toBe(
       409,
     );
-    expect((await mutate('alice', 'retryRun', { projectId: 'p1', runId: running.id })).status).toBe(
-      409,
+    expect(await mutate('alice', 'retryRun', { projectId: 'p1', runId: running.id })).toMatchObject(
+      {
+        status: 200,
+        body: { outcome: 'retried', run: { state: 'queued' } },
+      },
+    );
+    // Stopped again, so the failed run of the same issue below can be retried.
+    expect((await mutate('alice', 'stopRun', { projectId: 'p1', runId: running.id })).status).toBe(
+      200,
     );
 
     const failed = await seededRun('failed');
@@ -273,7 +280,11 @@ describe('factory over tRPC', () => {
     const stopped = await mutate('alice', 'stopRun', { projectId: 'p1', runId: held.id });
     expect(stopped).toMatchObject({
       status: 200,
-      body: { state: 'stopped', reason: { kind: 'high-risk' }, controls: ['mark-done', 'hold'] },
+      body: {
+        state: 'stopped',
+        reason: { kind: 'high-risk' },
+        controls: ['retry', 'mark-done', 'hold'],
+      },
     });
   });
 
@@ -550,7 +561,7 @@ describe('factory over tRPC', () => {
     const stopped = await factoryAgentTools.controlRun(fromThread, 'stop', running.id);
     expect(stopped._unsafeUnwrap()).toMatchObject({ id: running.id, state: 'stopped' });
     // The same refusal as the board for a run that has ended.
-    const again = await factoryAgentTools.controlRun(fromThread, 'retry', running.id);
+    const again = await factoryAgentTools.controlRun(fromThread, 'stop', running.id);
     expect(again._unsafeUnwrapErr().kind).toBe('conflict');
 
     let rows: Array<typeof activities.$inferSelect> = [];

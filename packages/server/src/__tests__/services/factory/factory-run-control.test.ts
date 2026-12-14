@@ -116,6 +116,49 @@ describe('run control with an explicit engine', () => {
     expect(poked).toEqual([factoryId]);
   });
 
+  // Issue #611: Stop ended a run with no way back (only hold + release, which
+  // nobody would guess). A stopped run is retried, and gets its label back.
+  test('a stopped run is retried, and its issue gets the label Stop took off', async () => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, 'working');
+    const { engine, relabels } = fakeEngine();
+    const control = createFactoryRunControl(createFactoryRunsRepository(), engine);
+
+    expect((await control.stop('alice', factoryId, run.id))._unsafeUnwrap().state).toBe('stopped');
+    expect(relabels).toEqual([{ issue: 7, remove: 'ready-for-agent' }]);
+
+    const retried = await control.retry(factoryId, run.id);
+    expect(retried._unsafeUnwrap().state).not.toBe('stopped');
+    expect(relabels.at(-1)).toEqual({ issue: 7, add: 'ready-for-agent' });
+  });
+
+  test('a stopped run is not taken over by a follow-up in its thread: only a retry', async () => {
+    const factoryId = await enableFactory();
+    const repo = createFactoryRunsRepository();
+    const run = (
+      await repo.start({ factoryId, issueNumber: 8, threadIds: ['t-stopped'], state: 'stopped' })
+    )._unsafeUnwrap();
+    expect((await repo.reopenableByThread('t-stopped'))._unsafeUnwrap()).toEqual([]);
+    const failed = (
+      await repo.start({ factoryId, issueNumber: 9, threadIds: ['t-failed'], state: 'failed' })
+    )._unsafeUnwrap();
+    expect((await repo.reopenableByThread('t-failed'))._unsafeUnwrap().map((r) => r.id)).toEqual([
+      failed.id,
+    ]);
+    expect(run.state).toBe('stopped');
+  });
+
+  test('archiving a stopped run marks it done and keeps the label off its issue', async () => {
+    const factoryId = await enableFactory();
+    const run = await seedRun(factoryId, 'no_change');
+    const { engine, relabels } = fakeEngine();
+    const control = createFactoryRunControl(createFactoryRunsRepository(), engine);
+
+    expect((await control.markDone(factoryId, run.id))._unsafeUnwrap().state).toBe('done');
+    // A run that ended with no change still carried its label: Archive takes it off.
+    expect(relabels).toEqual([{ issue: 7, remove: 'ready-for-agent' }]);
+  });
+
   test("with no watcher running, the process's engine answers as not running", async () => {
     expect(processFactoryEngine.github()).toBeNull();
     expect(processFactoryEngine.runnerPorts()).toBeNull();

@@ -208,17 +208,74 @@ function useLintCleanupAction(projectId: string, run: FactoryRun): OfferedAction
 }
 
 /**
- * A run that ended with no change, or was stopped, stayed on the board for a
- * person: the member says nothing more is needed, and the run is done.
+ * Archive (the `mark-done` control): a run that ended with no change, or was
+ * stopped, stayed on the board for a person; the member says nothing more is
+ * needed, and the run leaves the board with the factory's label off its issue.
  */
-function useMarkDoneAction(projectId: string, run: FactoryRun): FactoryRunAction | null {
+function useArchiveAction(projectId: string, run: FactoryRun): OfferedAction {
   const { t } = useTranslation();
-  if (!run.controls.includes('mark-done')) return null;
+  const [confirming, setConfirming] = useState(false);
+  if (!run.controls.includes('mark-done')) return { action: null, dialog: null };
   return {
-    id: 'mark-done',
-    label: t('factory.markDone', 'Mark as done'),
-    run: () =>
-      void markFactoryRunDone(projectId, run.id).orTee((error) => toastError(error, 'factory')),
+    action: {
+      id: 'mark-done',
+      label: t('factory.archive', 'Archive'),
+      run: () => setConfirming(true),
+    },
+    dialog: (
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('factory.archiveTitle', 'Archive this run?')}
+        description={t(
+          'factory.archiveBody',
+          "It leaves the board, and the factory's label comes off its issue so the factory does not take it again. Its pull request and threads are left as they are.",
+        )}
+        confirmLabel={t('factory.archive', 'Archive')}
+        cancelLabel={t('common.cancel', 'Cancel')}
+        variant="default"
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void markFactoryRunDone(projectId, run.id).orTee((error) => toastError(error, 'factory'));
+        }}
+      />
+    ),
+  };
+}
+
+/**
+ * Stop ends the run (it does not pause it): its threads stop and the
+ * factory's label comes off its issue. Said before it happens, with the way
+ * back: a stopped run can be retried, with its pull request and branch.
+ */
+function useStopAction(projectId: string, run: FactoryRun): OfferedAction {
+  const { t } = useTranslation();
+  const [confirming, setConfirming] = useState(false);
+  if (!canStopFactoryRun(run)) return { action: null, dialog: null };
+  return {
+    action: { id: 'stop', label: t('factory.stop', 'Stop'), run: () => setConfirming(true) },
+    dialog: (
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('factory.stopTitle', 'Stop this run?')}
+        description={t(
+          'factory.stopBody',
+          "The run ends: its agents stop and the factory's label comes off its issue. Its pull request and branch are kept, and you can retry it later to take it up again.",
+        )}
+        confirmLabel={t('factory.stop', 'Stop')}
+        cancelLabel={t('common.cancel', 'Cancel')}
+        variant="destructive"
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          void controlFactoryRun('stop', projectId, run.id).orTee((error) =>
+            toastError(error, 'factory'),
+          );
+        }}
+      />
+    ),
   };
 }
 
@@ -387,15 +444,12 @@ export function useFactoryRunActions(
 ): FactoryRunActions {
   const { t } = useTranslation();
   const canSteer = useCanSteerProject(projectId);
-  const stop = () =>
-    void controlFactoryRun('stop', projectId, run.id).orTee((error) =>
-      toastError(error, 'factory'),
-    );
   const retry = useFactoryRetry();
   const approval = useApproveMergeAction(projectId, run);
   const split = useSplitAction(projectId, run);
   const lint = useLintCleanupAction(projectId, run);
-  const done = useMarkDoneAction(projectId, run);
+  const archive = useArchiveAction(projectId, run);
+  const stop = useStopAction(projectId, run);
   const hold = useHoldAction(projectId, run);
   const closePr = useCloseReplacedPrAction(projectId, run, replaced.by, replaced.prState);
   if (!canSteer) return { actions: [], dialog: null };
@@ -403,7 +457,7 @@ export function useFactoryRunActions(
     approval.action,
     split.action,
     lint.action,
-    done,
+    archive.action,
     closePr.action,
   ];
   if (canRetryFactoryRun(run)) {
@@ -413,9 +467,7 @@ export function useFactoryRunActions(
       run: () => retry.retry([{ projectId, run }]),
     });
   }
-  if (canStopFactoryRun(run)) {
-    offered.push({ id: 'stop', label: t('factory.stop', 'Stop'), run: stop });
-  }
+  offered.push(stop.action);
   // Last: a run that cannot go on until something outside it changes.
   offered.push(hold.action);
   return {
@@ -425,6 +477,8 @@ export function useFactoryRunActions(
         {approval.dialog}
         {split.dialog}
         {lint.dialog}
+        {archive.dialog}
+        {stop.dialog}
         {closePr.dialog}
         {hold.dialog}
         {retry.dialog}

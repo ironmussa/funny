@@ -254,8 +254,8 @@ type RunControl = (typeof RUN_CONTROLS)[number];
 /** What each control's answer says it did. */
 const CONTROL_DONE: Record<RunControl, string> = {
   retry: 'Retried',
-  stop: 'Stopped',
-  'mark-done': 'Marked as done',
+  stop: 'Stopped (it can be retried)',
+  'mark-done': 'Archived',
   hold: 'Put on hold',
   release: 'Released from hold',
   'close-replaced-pr': 'Closed the pull request of the replaced run',
@@ -403,10 +403,14 @@ export function factoryToolDefinitions(
       name: 'funny_factory_control',
       description:
         'Act on ONE issue factory run, as the thread owner, exactly as the ' +
-        "factory board's button does. retry: a failed run or one waiting for a " +
-        'person. stop: one that has not ended. mark-done: one that ended with no ' +
+        "factory board's button does. retry: a failed or stopped run, or one " +
+        'waiting for a person (a stopped run is taken up again with its pull ' +
+        'request and branch). stop: ends one that has not ended (it does not ' +
+        'pause it); the factory label comes off its issue, and it can be ' +
+        'retried. mark-done (Archive on the board): one that ended with no ' +
         'change or was stopped, when nothing more is needed (its issue was ' +
-        'closed elsewhere, a duplicate); done is final. hold: put a run that ' +
+        'closed elsewhere, a duplicate); it leaves the board, the factory ' +
+        'label comes off its issue, and it is final. hold: put a run that ' +
         'waits for a person or ended without merging on hold, with `reason` ' +
         '(required): it leaves the queue and its issue gets the on-hold label ' +
         'until a release. release: send a run on hold back to the queue, to ' +

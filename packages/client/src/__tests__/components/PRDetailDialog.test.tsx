@@ -18,6 +18,7 @@ const apiMock = (() => ({
   githubPRFileContent: vi.fn(),
   githubPRThreads: vi.fn(),
   githubPRConversation: vi.fn(),
+  githubPRTimeline: vi.fn(),
 }))();
 const githubApiMock = (() => ({
   githubPRDetail: vi.fn(),
@@ -101,6 +102,7 @@ describe('PRDetailDialog', () => {
     apiMock.githubPRFiles.mockReturnValue(okAsync({ files: [] }));
     apiMock.githubPRCommits.mockReturnValue(okAsync({ commits: [] }));
     apiMock.githubPRThreads.mockReturnValue(okAsync({ threads: [] }));
+    apiMock.githubPRTimeline.mockReturnValue(okAsync({ events: [] }));
     githubApiMock.githubPRDetail.mockReturnValue(okAsync(makeDetail()));
     apiMock.githubPRConversation.mockReturnValue(
       okAsync({

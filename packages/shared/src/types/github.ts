@@ -277,6 +277,50 @@ export type IssueTimelineEvent = IssueTimelineEventBase &
 
 export type IssueTimelineItem = { type: 'comment'; comment: PRIssueComment } | IssueTimelineEvent;
 
+/** A commit as a pull request timeline shows it. */
+export interface PRTimelineCommitRef {
+  sha: string;
+  url: string;
+}
+
+/** Someone (or a team) asked to review a pull request. */
+export interface PRTimelineReviewer {
+  /** A user's login, or a team's name. */
+  login: string;
+  avatar_url: string;
+  team: boolean;
+}
+
+/**
+ * One event of a pull request's timeline: the issue events plus the ones only
+ * a pull request has. Comments, reviews and review threads are not events:
+ * the PR view loads them on their own (they can be edited, reacted to and
+ * resolved) and places them among the events by time.
+ */
+export type PRTimelineEvent =
+  | IssueTimelineEvent
+  | (IssueTimelineEventBase &
+      (
+        | {
+            type: 'committed';
+            commit: PRTimelineCommitRef & { message: string };
+            /** The git author's name, for a commit not linked to a GitHub user. */
+            authorName: string | null;
+          }
+        | { type: 'merged'; commit: PRTimelineCommitRef | null; baseRef: string }
+        | {
+            type: 'head-force-pushed';
+            before: PRTimelineCommitRef | null;
+            after: PRTimelineCommitRef | null;
+          }
+        | {
+            type: 'review-requested' | 'review-request-removed';
+            reviewer: PRTimelineReviewer | null;
+          }
+        | { type: 'ready-for-review' | 'converted-to-draft' }
+        | { type: 'head-ref-deleted'; ref: string }
+      ));
+
 export interface PRReview {
   id: number;
   author: string;

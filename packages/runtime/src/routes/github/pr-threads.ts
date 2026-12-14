@@ -24,6 +24,7 @@ import {
   mapReactions,
   sendGithubJson,
 } from './helpers.js';
+import { fetchPRTimeline } from './pr-timeline.js';
 import { positiveIntParam, prCommentKindParam } from './query.js';
 
 export const prThreadRoutes = new Hono<HonoEnv>();
@@ -248,6 +249,28 @@ prThreadRoutes.get('/pr-conversation', async (c) => {
     const conversation: PRConversation = { comments, reviews };
     return c.json(conversation);
   } catch (error: any) {
+    return c.json({ error: error.message }, 502);
+  }
+});
+
+// ── GET /pr-timeline — the PR's events (labels, mentions, commits, merge…), oldest first ──
+
+prThreadRoutes.get('/pr-timeline', async (c) => {
+  const ctx = await githubPrFor(c);
+  if (ctx instanceof Response) return ctx;
+  const { owner, repo, prNumber } = ctx;
+
+  try {
+    const events = await fetchPRTimeline(ctx, prNumber);
+    if (!events) return c.json({ error: 'Pull request not found' }, 404);
+    return c.json({ events });
+  } catch (error: any) {
+    log.warn('failed to load pull request timeline', {
+      namespace: 'github-pr',
+      repo: `${owner}/${repo}`,
+      prNumber,
+      error: error?.message,
+    });
     return c.json({ error: error.message }, 502);
   }
 });

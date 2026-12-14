@@ -1,4 +1,4 @@
-import type { PRIssueComment, PRReview, PRThreadComment } from '@funny/shared';
+import type { PRIssueComment, PRThreadComment } from '@funny/shared';
 import { Pencil, Trash2 } from 'lucide-react';
 
 import { AuthorBadge } from '@/components/AuthorBadge';
@@ -117,43 +117,6 @@ export function IssueCommentCard(props: IssueCommentCardProps) {
         onReact={(k) => actions.handleReact('issue', c.id, k)}
         testIdBase={`pinned-pr-comment-${c.id}`}
       />
-    </div>
-  );
-}
-
-const REVIEW_STATE_BADGE: Record<
-  PRReview['state'],
-  { label: string; variant: 'success' | 'error' | 'secondary' }
-> = {
-  APPROVED: { label: 'Approved', variant: 'success' },
-  CHANGES_REQUESTED: { label: 'Changes requested', variant: 'error' },
-  COMMENTED: { label: 'Commented', variant: 'secondary' },
-  DISMISSED: { label: 'Dismissed', variant: 'secondary' },
-  PENDING: { label: 'Pending', variant: 'secondary' },
-};
-
-/** A submitted review: author, state badge, age and body. */
-export function ReviewCard({ rv, now }: { rv: PRReview; now: number }) {
-  const s = REVIEW_STATE_BADGE[rv.state];
-  return (
-    <div
-      className="border-border bg-background flex flex-col gap-1.5 rounded-md border p-2"
-      data-testid={`pinned-pr-review-${rv.id}`}
-    >
-      <div className="flex items-center gap-1.5 text-xs">
-        <AuthorBadge
-          name={rv.author}
-          avatarUrl={rv.author_avatar_url}
-          githubLogin={rv.author}
-          size="xs"
-          variant="plain"
-        />
-        <Badge variant={s.variant} size="xxs">
-          {s.label}
-        </Badge>
-        <span className="text-muted-foreground text-2xs">{timeAgo(rv.submitted_at, now)}</span>
-      </div>
-      {rv.body && <MarkdownBody body={rv.body} />}
     </div>
   );
 }

@@ -506,7 +506,39 @@
       "rebaseHint": "Rebasear os commits sobre a base",
       "lastCommitBy": "Último commit por",
       "mergeFailed": "Falha ao mesclar o pull request",
-      "searchPlaceholder": "Buscar pull requests…"
+      "searchPlaceholder": "Buscar pull requests…",
+      "timeline": {
+        "opened": "abriu este pull request",
+        "noDescription": "Sem descrição.",
+        "approved": "aprovou estas alterações",
+        "changesRequested": "pediu alterações",
+        "reviewed": "revisou",
+        "reviewDismissed": "revisou (descartada)",
+        "commentedOn": "comentou em",
+        "and": "e",
+        "addedCommits_one": "adicionou um commit",
+        "addedCommits_other": "adicionou {{count}} commits",
+        "merged": "fez merge do commit",
+        "into": "em",
+        "closed": "fechou isto",
+        "forcePushed": "fez force-push do branch",
+        "from": "de",
+        "to": "para",
+        "reviewRequested": "pediu uma revisão a",
+        "reviewRequestRemoved": "removeu o pedido de revisão de",
+        "readyForReview": "marcou este pull request como pronto para revisão",
+        "convertedToDraft": "marcou este pull request como rascunho",
+        "deleted": "apagou o branch",
+        "branch": ""
+      },
+      "composer": {
+        "write": "Escrever",
+        "preview": "Pré-visualizar",
+        "label": "Novo comentário",
+        "nothingToPreview": "Nada para pré-visualizar",
+        "markdownHint": "Markdown é suportado",
+        "comment": "Comentar"
+      }
     },
     "ci": {
       "tab": "CI",

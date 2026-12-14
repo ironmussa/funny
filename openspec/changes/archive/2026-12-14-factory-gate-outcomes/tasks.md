@@ -29,4 +29,4 @@
 ## 4. Integration
 
 - [x] 4.1 `bun run typecheck`, `bun run lint`, the server factory suite and `src/__tests__/db` pass.
-- [ ] 4.2 On a local factory run end to end, the table holds the run's triage, CI, review, proof, risk and merge records with resolutions, and the audit script prints them.
+- [x] 4.2 On a local factory run end to end, the table holds the run's triage, CI, review, proof, risk and merge records with resolutions, and the audit script prints them.

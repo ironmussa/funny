@@ -177,9 +177,9 @@ describe('layoutFactoryBoard', () => {
     expect(columns.done.map((run) => run.id)).toEqual(['stopped']);
   });
 
-  // Issue #464: triage found its work tracked by existing issues, still open,
-  // and its card showed in Done.
-  test('a run that handed its work to other issues waits for them, then is done', () => {
+  // A split (or tracked) issue's run ended `done` and holds none of its parts
+  // back: it is in Done at once, its parts are runs of their own.
+  test('a run that handed its work to other issues is in Done, its parts on their own', () => {
     const triage = { decision: 'too_big' as const, at: hoursAgo(3), items: [] };
     const parent = buildFactoryRun({
       id: 'parent',
@@ -198,23 +198,14 @@ describe('layoutFactoryBoard', () => {
     const part = (id: string, issueNumber: number, state: FactoryRun['state']) =>
       buildFactoryRun({ id, issueNumber, state, completedAt: hoursAgo(1) });
 
-    const waiting = layoutFactoryBoard([
+    const board = layoutFactoryBoard([
       parent,
       split,
       part('p542', 542, 'merged'),
       part('p544', 544, 'waiting_human'),
     ]);
-    expect(waiting.waiting_parts.map((run) => run.id).sort()).toEqual(['parent', 'split']);
-
-    const finished = layoutFactoryBoard([
-      parent,
-      split,
-      part('p542', 542, 'merged'),
-      part('p544', 544, 'merged'),
-      part('p471', 471, 'merged'),
-    ]);
-    expect(finished.waiting_parts).toEqual([]);
-    expect(finished.done.map((run) => run.id)).toContain('parent');
+    expect(board.done.map((run) => run.id)).toEqual(expect.arrayContaining(['parent', 'split']));
+    expect(board.needs_person.map((run) => run.id)).toEqual(['p544']);
 
     // Closed by the factory once its parts closed, even ones not on the board.
     const closed = layoutFactoryBoard([

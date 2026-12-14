@@ -101,7 +101,7 @@ function blockedStage(
 
 function attentionOf(column: FactoryBoardColumnId): FactoryRunAttention {
   if (column === 'needs_person') return 'needs_you';
-  if (column === 'waiting_parts' || column === 'on_hold') return 'waiting';
+  if (column === 'on_hold') return 'waiting';
   return 'moving';
 }
 

@@ -21,7 +21,6 @@ export type FactoryBoardColumnId =
   /** Delivery: a pull request open toward its destination (openspec factory-delivery). */
   | 'delivery'
   | 'needs_person'
-  | 'waiting_parts'
   | 'on_hold'
   | 'done';
 
@@ -35,7 +34,6 @@ export const FACTORY_BOARD_COLUMNS: readonly FactoryBoardColumnId[] = [
   'merge',
   'delivery',
   'needs_person',
-  'waiting_parts',
   'on_hold',
   'done',
 ];
@@ -107,46 +105,6 @@ function deliveringLaneOf<L extends BoardLane>(
   return lanes.get(factoryLaneKey(run.projectId, run.lane));
 }
 
-/**
- * The issues a run handed its issue's work to: the parts triage opened
- * (`splitInto`) and the existing issues it found tracking the work
- * (`existing`). Empty unless the run ended `done` that way.
- */
-function factoryRunDelegatedParts(run: Pick<FactoryRun, 'state' | 'triage'>): number[] {
-  if (run.state !== 'done') return [];
-  return [...new Set([...(run.triage?.splitInto ?? []), ...(run.triage?.existing ?? [])])];
-}
-
-/**
- * The parts of each delegating run whose work is not finished, as far as the
- * listed runs say: a part is finished when the latest listed run of its issue,
- * in the same factory, merged or ended done without delegating in turn.
- */
-function unfinishedParts<R extends PlacedRun>(runs: readonly R[]): ReadonlyMap<string, number[]> {
-  const latest = new Map<string, R>();
-  for (const run of runs) {
-    if (run.issueNumber === null) continue;
-    const key = `${run.factoryId}#${run.issueNumber}`;
-    const current = latest.get(key);
-    if (!current || Date.parse(run.startedAt) > Date.parse(current.startedAt)) latest.set(key, run);
-  }
-  const finished = (factoryId: string, issue: number): boolean => {
-    const run = latest.get(`${factoryId}#${issue}`);
-    if (!run) return false;
-    return (
-      run.state === 'merged' || (run.state === 'done' && factoryRunDelegatedParts(run).length === 0)
-    );
-  };
-  const open = new Map<string, number[]>();
-  for (const run of runs) {
-    // The factory closed the issue once all its parts were closed.
-    if (run.triage?.partsClosedAt) continue;
-    const parts = factoryRunDelegatedParts(run).filter((n) => !finished(run.factoryId, n));
-    if (parts.length > 0) open.set(run.id, parts);
-  }
-  return open;
-}
-
 type ReplaceableRun = Pick<FactoryRun, 'id' | 'factoryId' | 'issueNumber' | 'startedAt'>;
 
 /**
@@ -180,7 +138,8 @@ export function factoryRunReplacements<R extends ReplaceableRun>(
  * needs fixing, so it waits for a person, not in Done. A run a newer run of
  * its issue replaced (the issue was sent again) asks nothing of anyone: an
  * ended one goes to Done. A run that handed its issue's work to other issues
- * (split, or tracked by existing ones) waits for them until each is finished.
+ * (split, or tracked by existing ones) ended `done`: it is in Done, its parts
+ * on the board as runs of their own (it holds none of them back).
  * A run the server marks as in delivery, and a merged run of a lane in
  * delivery, are Delivery (`delivery`): their code has not reached its
  * destination yet.
@@ -190,14 +149,9 @@ export function placeFactoryRuns<R extends PlacedRun>(
   lanes: readonly BoardLane[] = [],
 ): Map<string, FactoryBoardColumnId> {
   const superseded = factoryRunReplacements(runs);
-  const waiting = unfinishedParts(runs);
   const delivering = lanesInDelivery(lanes);
   const placed = new Map<string, FactoryBoardColumnId>();
   for (const run of runs) {
-    if (waiting.has(run.id) && !superseded.has(run.id)) {
-      placed.set(run.id, 'waiting_parts');
-      continue;
-    }
     // The server says it waits on its pull request, or its lane's (openspec factory-delivery, D8).
     if ((run.delivery && !superseded.has(run.id)) || deliveringLaneOf(run, delivering)) {
       placed.set(run.id, 'delivery');
@@ -238,7 +192,6 @@ export function layoutFactoryBoard<R extends FactoryRun & { projectId?: string }
     merge: [],
     delivery: [],
     needs_person: [],
-    waiting_parts: [],
     on_hold: [],
     done: [],
   };

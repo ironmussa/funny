@@ -399,7 +399,6 @@
     "commitTooltip": "Save staged changes as a new commit",
     "pushTooltip": "Upload {{branch}} to the remote repository (origin)",
     "createPRTooltip": "Open a Pull Request on GitHub: {{branch}} → {{target}}",
-    "viewPR": "View PR #{{number}}",
     "merge": "Merge",
     "merging": "Merging...",
     "mergeAndCleanup": "Merge, Push & Cleanup",

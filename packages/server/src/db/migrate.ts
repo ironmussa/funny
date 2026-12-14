@@ -3334,6 +3334,15 @@ const migrations: Migration[] = [
       `);
     },
   },
+  {
+    // Issue #618: the branch the run's pull request merges into, as the
+    // factory last saw it (create_pr, a retarget). Null on older runs and
+    // before a pull request: the board shows the run's own base.
+    name: '181_factory_runs_pr_base',
+    async up() {
+      await ctx().addColumn('factory_runs', 'pr_base', 'TEXT');
+    },
+  },
 ];
 
 /**

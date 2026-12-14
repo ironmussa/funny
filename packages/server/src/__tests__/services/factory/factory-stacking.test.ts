@@ -80,7 +80,8 @@ describe('a stacked run', () => {
     const landed = stacking(['merged']);
     expect(await landed.stack.retargetIfLanded()).toBe('retargeted');
     expect(landed.retargets).toEqual(['main']);
-    expect(landed.recorded).toEqual([{ stackedOn: { ...on, retargeted: true } }]);
+    // The run keeps the base its pull request merges into now (issue #618).
+    expect(landed.recorded).toEqual([{ stackedOn: { ...on, retargeted: true }, prBase: 'main' }]);
     // Retargeted once: a later merge goes on as any run.
     expect(await landed.stack.retargetIfLanded()).toBe('not-stacked');
   });

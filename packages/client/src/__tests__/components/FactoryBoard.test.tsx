@@ -1831,3 +1831,63 @@ describe('FactoryBoard Delivery', () => {
     expect(within(done).getAllByTestId(/^factory-board-card-m\d+$/)).toHaveLength(11);
   });
 });
+
+// Issue #618: the card shows where the run's change goes, and a problem with it.
+describe('branch flow', () => {
+  test('a card shows `base ← head` with its pull request base, and no problem', () => {
+    renderBoard([
+      queueRun('ok', 'pr_open', {
+        issueNumber: 591,
+        baseBranch: 'master',
+        prBase: 'master',
+        prUrl: 'https://github.com/acme/app/pull/606',
+      }),
+    ]);
+    const flow = screen.getByTestId('factory-board-branch-flow-ok');
+    expect(flow.getAttribute('data-problem')).toBeNull();
+    expect(screen.getByTestId('factory-board-branch-flow-base-ok').textContent).toBe('master');
+    expect(screen.getByTestId('factory-board-branch-flow-head-ok').textContent).toBe(
+      'factory/issue-591-ok',
+    );
+  });
+
+  test('a pull request that merges elsewhere is highlighted, and its tooltip says where', async () => {
+    renderBoard([
+      queueRun('off', 'pr_open', {
+        baseBranch: 'qa',
+        prBase: 'master',
+        prUrl: 'https://github.com/acme/app/pull/601',
+      }),
+    ]);
+    const flow = screen.getByTestId('factory-board-branch-flow-off');
+    expect(flow.getAttribute('data-problem')).toBe('pr-base-mismatch');
+    expect(flow.className).toContain('ring-status-warning');
+    // The base shown is the pull request's, where the change would really go.
+    expect(screen.getByTestId('factory-board-branch-flow-base-off').textContent).toBe('master');
+    openTooltip(flow);
+    const problems = await screen.findAllByTestId('factory-board-branch-flow-problem-off');
+    expect(problems[0]!.textContent).toBe(
+      "The pull request merges into master, not the run's base qa",
+    );
+  });
+
+  test('a run parked on a base that no longer exists shows the chip as a danger', async () => {
+    renderBoard([
+      queueRun('gone', 'waiting_human', {
+        baseBranch: 'release/old',
+        failureReason: 'base branch `release/old` no longer exists on GitHub',
+      }),
+    ]);
+    const flow = screen.getByTestId('factory-board-branch-flow-gone');
+    expect(flow.getAttribute('data-problem')).toBe('base-missing');
+    expect(flow.className).toContain('ring-status-error');
+    openTooltip(flow);
+    const problems = await screen.findAllByTestId('factory-board-branch-flow-problem-gone');
+    expect(problems[0]!.textContent).toBe('base branch `release/old` no longer exists on GitHub');
+  });
+
+  test('a run not admitted yet has no branch flow', () => {
+    renderBoard([queueRun('new', 'requested', { baseBranch: null })]);
+    expect(screen.queryByTestId('factory-board-branch-flow-new')).toBeNull();
+  });
+});

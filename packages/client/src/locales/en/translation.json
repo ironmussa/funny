@@ -2775,6 +2775,9 @@
       "commentsWaiting_one": "{{count}} comment waiting",
       "commentsWaiting_other": "{{count}} comments waiting",
       "followUps": "Fixing in {{issues}}"
+    },
+    "branchFlow": {
+      "prBaseMismatch": "The pull request merges into {{prBase}}, not the run's base {{baseBranch}}"
     }
   },
   "factoryRunDetail": {
@@ -2825,7 +2828,11 @@
       "wait": "waited {{duration}}",
       "attempt": "attempt {{attempt}}"
     },
-    "specTab": "Spec"
+    "specTab": "Spec",
+    "branches": "Branches",
+    "baseBranch": "Base",
+    "headBranch": "Head",
+    "prBase": "Pull request base"
   },
   "factorySpec": {
     "title": "Spec",

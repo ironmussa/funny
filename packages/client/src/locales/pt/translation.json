@@ -2734,6 +2734,9 @@
       "commentsWaiting_one": "{{count}} comentário aguardando",
       "commentsWaiting_other": "{{count}} comentários aguardando",
       "followUps": "Corrigindo em {{issues}}"
+    },
+    "branchFlow": {
+      "prBaseMismatch": "O pull request faz merge em {{prBase}}, não na base da execução {{baseBranch}}"
     }
   },
   "factoryRunDetail": {
@@ -2784,7 +2787,11 @@
       "wait": "aguardou {{duration}}",
       "attempt": "tentativa {{attempt}}"
     },
-    "specTab": "Especificação"
+    "specTab": "Especificação",
+    "branches": "Branches",
+    "baseBranch": "Base",
+    "headBranch": "Origem",
+    "prBase": "Base do pull request"
   },
   "factorySpec": {
     "title": "Especificação",

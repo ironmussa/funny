@@ -176,6 +176,8 @@ export const factoryRuns = sqliteTable('factory_runs', {
   lane: text('lane'),
   /** The commit the run's merge made on its base branch; null until it merges. */
   mergeSha: text('merge_sha'),
+  /** The branch its pull request merges into, as the factory last saw it; null before one (and on older runs). */
+  prBase: text('pr_base'),
   /**
    * JSON `FactoryRunRoute`: the branches the sender chose for this run instead
    * of the factory's settings (change factory-lanes, D13); null: the settings.

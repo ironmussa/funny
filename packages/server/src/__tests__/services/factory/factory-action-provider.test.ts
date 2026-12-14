@@ -96,6 +96,12 @@ function providerWith(over: Partial<StepTestHost> = {}) {
 
 describe('factory action provider', () => {
   describe('a pull request opened against another branch than the base', () => {
+    /** What the step wrote to the run, in order. */
+    let written: Record<string, unknown>[] = [];
+    beforeEach(() => {
+      written = [];
+    });
+
     function withPr(baseRef: string, retarget?: (base: string) => Promise<Result<void, string>>) {
       const github = {
         ...defaultGithub(),
@@ -105,9 +111,16 @@ describe('factory action provider', () => {
       return providerWith({
         github,
         defaultBranch: () => okAsync('develop'),
+        record: async (update) => {
+          written.push({ ...update });
+        },
         ...(retarget && { retarget }),
       }).provider;
     }
+
+    /** The pull request base the run stores last (issue #618), as the board reads it. */
+    const storedPrBase = () =>
+      written.filter((update) => 'prBase' in update).at(-1)?.prBase ?? undefined;
 
     test('is pointed at the base the factory merges into', async () => {
       const targets: string[] = [];
@@ -117,6 +130,8 @@ describe('factory action provider', () => {
       });
       expect(await provider.createPr({ cwd: '', title: 'Fix it' })).toMatchObject({ ok: true });
       expect(targets).toEqual(['develop']);
+      // Issue #618: the run keeps the base the pull request merges into now.
+      expect(storedPrBase()).toBe('develop');
     });
 
     test('already on the base, it is left alone', async () => {
@@ -127,6 +142,7 @@ describe('factory action provider', () => {
       });
       expect(await provider.createPr({ cwd: '', title: 'Fix it' })).toMatchObject({ ok: true });
       expect(targets).toEqual([]);
+      expect(storedPrBase()).toBe('develop');
     });
 
     test('that cannot be retargeted stops the run before anything merges elsewhere', async () => {
@@ -134,6 +150,8 @@ describe('factory action provider', () => {
       const result = await provider.createPr({ cwd: '', title: 'Fix it' });
       expect(result.ok).toBe(false);
       expect(result.error).toContain('merges into main');
+      // The board sees where it really merges, not where it should.
+      expect(storedPrBase()).toBe('main');
     });
   });
 

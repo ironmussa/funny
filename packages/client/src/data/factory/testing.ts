@@ -1,5 +1,7 @@
 import {
   decodeFactoryRunReason,
+  factoryRunBranch,
+  factoryRunBranchProblem,
   isFactoryRunInDelivery,
   EMPTY_FACTORY_RUN_METRICS,
   offeredFactoryRunControls,
@@ -12,7 +14,7 @@ import { factorySettingsQuery } from './queries';
 
 /**
  * A complete `FactoryRun` for tests and stories (a merged label run); overrides
- * win. Its `reason` and `controls` are what the server would send for the
+ * win. Its `reason`, `controls`, `headBranch` and `branchProblem` are what the server would send for the
  * resulting run (with no newer run of its issue), unless overridden.
  */
 /**
@@ -42,7 +44,10 @@ export function buildFactorySpec(overrides: Partial<FactorySpec> = {}): FactoryS
 }
 
 export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun {
-  const run: Omit<FactoryRun, 'reason' | 'controls' | 'delivery'> = {
+  const run: Omit<
+    FactoryRun,
+    'reason' | 'controls' | 'delivery' | 'headBranch' | 'branchProblem'
+  > & { headBranch?: string; branchProblem?: FactoryRun['branchProblem'] } = {
     id: 'run-1',
     factoryId: 'f1',
     issueNumber: 1,
@@ -50,6 +55,7 @@ export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun
     triggerName: null,
     baseBranch: null,
     lane: null,
+    prBase: null,
     inputs: {},
     prUrl: null,
     state: 'merged',
@@ -86,6 +92,8 @@ export function buildFactoryRun(overrides: Partial<FactoryRun> = {}): FactoryRun
     reason: decodeFactoryRunReason(run.failureReason),
     controls: offeredFactoryRunControls(run, { replacement: null }),
     delivery: isFactoryRunInDelivery(run),
+    headBranch: factoryRunBranch(run),
+    branchProblem: factoryRunBranchProblem({ ...run, stackedOn: null }),
     ...overrides,
   };
 }

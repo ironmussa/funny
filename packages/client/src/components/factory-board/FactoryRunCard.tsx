@@ -51,6 +51,7 @@ import { timeAgo } from '@/lib/thread-utils';
 
 import { factoryRunActivityAt } from './board-columns';
 import { FactoryBoardChip } from './FactoryBoardChip';
+import { FactoryRunBranchFlow } from './FactoryRunBranchFlow';
 import { FactoryRunDependencyIcon } from './FactoryRunDependencyNote';
 import { FactoryRunGateChips } from './FactoryRunGateChips';
 import { FactoryRunInfoChip } from './FactoryRunInfoChip';
@@ -312,6 +313,10 @@ function FactoryRunCardBody({
         <FactoryRunGateChips run={run} />
         <AgentAskedMarker run={run} />
         <AsksAgainMarker run={run} />
+      </div>
+      {/* Where the change goes: `base ← head`, a warning when the server found a problem (issue #618). */}
+      <div className="flex min-w-0 empty:hidden">
+        <FactoryRunBranchFlow run={run} />
       </div>
     </>
   );

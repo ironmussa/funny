@@ -390,6 +390,28 @@ describe('factory action provider integration metrics', () => {
     expect(recorded.at(-1)).toMatchObject({ agentFixes: 1, ciRounds: 0 });
   });
 
+  // #619: once the agent's fix ended, the run stayed `fixing` through its proof and
+  // integration, so the board showed it in Implementing as "Fixing CI".
+  test('a fix step that ends puts the run back on its pull request', async () => {
+    const states: unknown[] = [];
+    const { provider } = providerWith({
+      threadIds: ['A'],
+      prUrl: PR,
+      continuation: {
+        followUp: async () => ok(undefined),
+        completedAt: async () => null,
+        followedUpSince: async () => false,
+      },
+      record: async (input) => {
+        if (input.state) states.push(input.state);
+      },
+    });
+    await provider.spawnAgent({ prompt: 'implement', cwd: '' });
+    await provider.spawnAgent({ prompt: 'settle the conflict', cwd: '' });
+    expect(states.at(-1)).toBe('pr_open');
+    expect(states).toContain('fixing');
+  });
+
   // #455, #481: the follow-up asking to settle merge conflicts reached a
   // day-old session that could not resume; the thread failed in a second and
   // both runs parked for a person, though the error asks to send it again.

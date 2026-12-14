@@ -2222,7 +2222,7 @@
       "working": "Trabajando",
       "prOpen": "PR abierto",
       "waitingCi": "Esperando CI",
-      "fixing": "Arreglando CI",
+      "fixing": "El agente corrige",
       "triaging": "En triage",
       "needsInfo": "Falta información",
       "reviewing": "En revisión",

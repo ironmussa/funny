@@ -652,7 +652,7 @@ describe('factoryBoardStateChip', () => {
       'Failed',
     );
     expect(factoryBoardStateChip(t, buildFactoryRun({ state: 'fixing' }), true)?.label).toBe(
-      'Fixing CI',
+      'Agent fixing',
     );
   });
 

@@ -340,7 +340,12 @@ export function createStepThreads(
     }
     const outcome = await threads.wait(step.threadId, signal, step.after);
     const resent = await resendAfterLostSession(step, outcome, opts, options);
-    return outcomeResult(step.threadId, resent ?? outcome);
+    const result = outcomeResult(step.threadId, resent ?? outcome);
+    // The agent's fix is done: the run is back on its pull request (proof, CI,
+    // review), not `fixing` until CI next writes a state. The board kept such a
+    // run in Implementing as "Fixing CI" through its proof and integration (#619).
+    if (result.ok && pullRequest.url()) await record.write({ state: 'pr_open' });
+    return result;
   }
 
   /**

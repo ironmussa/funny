@@ -59,6 +59,28 @@ describe('detectSquashCommit', () => {
     });
   });
 
+  it('does not count a one-commit message bullet list as squashed commits', () => {
+    expect(
+      detectSquashCommit({
+        message: 'fix: validate input (#12)',
+        body: 'Validate the form.\n\n* reject empty input\n* preserve whitespace',
+        committerEmail: GITHUB,
+        parentHashes: ['a'],
+      }),
+    ).toEqual({ pullRequest: 12, title: 'fix: validate input', commits: [] });
+  });
+
+  it('does not count a single bullet as a list of squashed commits', () => {
+    expect(
+      detectSquashCommit({
+        message: 'fix: one thing (#13)',
+        body: '* the only point',
+        committerEmail: GITHUB,
+        parentHashes: ['a'],
+      })?.commits,
+    ).toEqual([]);
+  });
+
   it('ignores a `(#N)` subject committed by someone other than GitHub', () => {
     expect(
       detectSquashCommit({

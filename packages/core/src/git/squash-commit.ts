@@ -9,6 +9,11 @@
  * - when the pull request had several commits, the body lists their subjects,
  *   one per line starting with `* `. A one-commit pull request has no list
  *   (GitHub uses that commit's own message), so the list is not required.
+ *
+ * That one commit's message may hold a bullet list of its own, so the body's
+ * `* ` lines count as the pull request's commits only in GitHub's shape: two or
+ * more, never on adjacent lines (GitHub puts a blank line, or the commit's
+ * body, between them). A hand-written list has its items on adjacent lines.
  */
 
 /** A commit GitHub made by squash-merging a pull request. */
@@ -19,7 +24,8 @@ export interface GitSquashInfo {
   title: string;
   /**
    * Subjects of the pull request's commits, from the body's `* ` lines. Empty
-   * when GitHub listed none (a one-commit pull request).
+   * when GitHub listed none (a one-commit pull request) or the lines are not in
+   * GitHub's shape (see {@link squashedCommits}).
    */
   commits: string[];
 }
@@ -42,9 +48,20 @@ export function detectSquashCommit(commit: SquashCandidate): GitSquashInfo | nul
   if (commit.committerEmail.trim().toLowerCase() !== GITHUB_COMMITTER_EMAIL) return null;
   const suffix = PULL_REQUEST_SUFFIX_RE.exec(commit.message.trim());
   if (!suffix) return null;
-  const commits = commit.body
-    .split('\n')
-    .map((line) => SQUASHED_COMMIT_LINE_RE.exec(line.trimEnd())?.[1]?.trim())
-    .filter((subject): subject is string => !!subject);
-  return { pullRequest: Number(suffix[2]), title: suffix[1], commits };
+  return {
+    pullRequest: Number(suffix[2]),
+    title: suffix[1],
+    commits: squashedCommits(commit.body),
+  };
+}
+
+/** The squashed commits' subjects GitHub listed in the body, or none. */
+function squashedCommits(body: string): string[] {
+  const bullets = body.split('\n').flatMap((line, index) => {
+    const subject = SQUASHED_COMMIT_LINE_RE.exec(line.trimEnd())?.[1]?.trim();
+    return subject ? [{ index, subject }] : [];
+  });
+  if (bullets.length < 2) return [];
+  const adjacent = bullets.some((bullet, i) => i > 0 && bullet.index === bullets[i - 1].index + 1);
+  return adjacent ? [] : bullets.map((bullet) => bullet.subject);
 }

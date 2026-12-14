@@ -221,6 +221,7 @@ function installMockFetch(opts: MockFetchOptions = {}) {
     // PinnedPRCard (branch-focus mode) loads review threads + conversation.
     if (url.includes('/github/pr-threads')) return json({ threads: mockReviewThreads });
     if (url.includes('/github/pr-conversation')) return json(mockConversation);
+    if (url.includes('/github/pr-timeline')) return json({ events: [] });
 
     // Catch-all: empty 200 so nothing throws.
     return json({});

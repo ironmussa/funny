@@ -1,12 +1,12 @@
-import type { GitHubPR, PRReviewThread } from '@funny/shared';
-import { MessageSquare, Send, ThumbsUp } from 'lucide-react';
+import type { GitHubPR } from '@funny/shared';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { MarkdownBody } from '@/components/MarkdownBody';
+import type { TimelineContext } from '@/components/issue-detail/IssueTimeline';
+import { buildPRTimeline } from '@/components/pinned-pr-card/pr-timeline-model';
 import { PRCardSummary } from '@/components/pinned-pr-card/PRCardSummary';
-import { IssueCommentCard, ReviewCard } from '@/components/pinned-pr-card/PRComments';
-import { ReviewThreadCard } from '@/components/pinned-pr-card/ReviewThreadCard';
+import { PRCommentComposer } from '@/components/pinned-pr-card/PRCommentComposer';
+import { PRTimeline } from '@/components/pinned-pr-card/PRTimeline';
 import {
   usePRCommentActions,
   usePRThreadActions,
@@ -16,10 +16,10 @@ import {
   usePRConversation,
   usePRMerge,
 } from '@/components/pinned-pr-card/use-pr-conversation';
-import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useMinuteTick } from '@/hooks/use-minute-tick';
+import { githubRepoBaseUrl } from '@/lib/github-issue-refs';
+import { githubRepoOfUrl } from '@/stores/github-item-viewer-store';
 
 interface PinnedPRCardProps {
   pr: GitHubPR;
@@ -47,7 +47,7 @@ export function PinnedPRCard({
 }: PinnedPRCardProps) {
   const { t } = useTranslation();
   const now = useMinuteTick();
-  const { threads, setThreads, conversation, setConversation, loading, error, setError } =
+  const { threads, setThreads, events, conversation, setConversation, loading, error, setError } =
     usePRConversation(projectId, pr.number);
   const { merging, merged, handleMerge } = usePRMerge({
     projectId,
@@ -74,18 +74,24 @@ export function PinnedPRCard({
     setError,
   });
 
-  // Group threads by file
-  const threadsByFile = useMemo(() => {
-    const map = new Map<string, PRReviewThread[]>();
-    for (const th of threads) {
-      const arr = map.get(th.path) ?? [];
-      arr.push(th);
-      map.set(th.path, arr);
-    }
-    return map;
-  }, [threads]);
+  const entries = useMemo(
+    () =>
+      buildPRTimeline({
+        events,
+        comments: conversation?.comments ?? [],
+        reviews: conversation?.reviews ?? [],
+        threads,
+      }),
+    [events, conversation, threads],
+  );
 
-  const unresolvedCount = threads.filter((t) => !t.is_resolved).length;
+  const repoUrl = githubRepoBaseUrl(pr.html_url);
+  const ctx: TimelineContext = {
+    now,
+    projectId,
+    repo: githubRepoOfUrl(repoUrl ?? undefined),
+    repoUrl,
+  };
 
   const isMerged = merged || !!pr.merged_at;
   const canMerge = pr.state === 'open' && !pr.draft && !isMerged;
@@ -95,32 +101,17 @@ export function PinnedPRCard({
       className="border-sidebar-border bg-sidebar-accent/10 flex flex-col gap-3 border-b p-3"
       data-testid={`pinned-pr-card-${pr.number}`}
     >
-      {/* Header with PR body */}
-      <div className="flex flex-col gap-2">
-        {!hideSummary && (
-          <PRCardSummary
-            pr={pr}
-            projectId={projectId}
-            now={now}
-            isMerged={isMerged}
-            canMerge={canMerge}
-            merging={merging}
-            handleMerge={handleMerge}
-            onCreateThreadForBranch={onCreateThreadForBranch}
-          />
-        )}
-        {pr.body && (
-          <div className="border-border bg-background rounded-md border p-2">
-            <MarkdownBody body={pr.body} />
-          </div>
-        )}
-      </div>
-
-      {loading && (
-        <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <Spinner size="xs" />
-          {t('review.pullRequests.loadingConversation', 'Loading conversation…')}
-        </div>
+      {!hideSummary && (
+        <PRCardSummary
+          pr={pr}
+          projectId={projectId}
+          now={now}
+          isMerged={isMerged}
+          canMerge={canMerge}
+          merging={merging}
+          handleMerge={handleMerge}
+          onCreateThreadForBranch={onCreateThreadForBranch}
+        />
       )}
 
       {error && (
@@ -129,122 +120,33 @@ export function PinnedPRCard({
         </div>
       )}
 
-      {/* Conversation comments (bots post their summaries here, right under the description) */}
-      {!loading && conversation && conversation.comments.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="text-muted-foreground text-2xs flex items-center gap-1.5 font-medium tracking-wide uppercase">
-            <MessageSquare className="size-3" />
-            <span>
-              {t('review.pullRequests.conversation', 'Conversation')} (
-              {conversation.comments.length})
-            </span>
-          </div>
-          <div className="flex flex-col gap-2">
-            {conversation.comments.map((c) => (
-              <IssueCommentCard
-                key={c.id}
-                c={c}
-                now={now}
+      <PRTimeline
+        pr={pr}
+        entries={loading ? [] : entries}
+        ctx={ctx}
+        currentUserLogin={currentUserLogin}
+        commentActions={commentActions}
+        threadActions={threadActions}
+        footer={
+          loading ? (
+            <li className="text-muted-foreground flex items-center gap-1.5 pl-8 text-xs">
+              <Spinner size="xs" />
+              {t('review.pullRequests.loadingConversation', 'Loading conversation…')}
+            </li>
+          ) : (
+            conversation && (
+              <PRCommentComposer
+                value={newComment}
+                onChange={setNewComment}
+                onSubmit={() => void handleNewComment()}
+                posting={posting}
                 currentUserLogin={currentUserLogin}
-                actions={commentActions}
+                repoUrl={repoUrl}
               />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Review threads */}
-      {!loading && threads.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="text-muted-foreground text-2xs flex items-center gap-1.5 font-medium tracking-wide uppercase">
-            <MessageSquare className="size-3" />
-            <span>
-              {t('review.pullRequests.reviewThreads', 'Review threads')} ({threads.length}
-              {unresolvedCount > 0 ? ` · ${unresolvedCount} unresolved` : ''})
-            </span>
-          </div>
-          <div className="flex flex-col gap-2">
-            {Array.from(threadsByFile.entries()).map(([filePath, fileThreads]) => (
-              <div key={filePath} className="flex flex-col gap-1.5">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="text-muted-foreground text-2xs truncate font-mono">
-                      {filePath}
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent variant="mono">{filePath}</TooltipContent>
-                </Tooltip>
-                {fileThreads.map((th) => (
-                  <ReviewThreadCard
-                    key={th.id}
-                    th={th}
-                    now={now}
-                    currentUserLogin={currentUserLogin}
-                    commentActions={commentActions}
-                    threadActions={threadActions}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Reviews */}
-      {!loading && conversation && conversation.reviews.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="text-muted-foreground text-2xs flex items-center gap-1.5 font-medium tracking-wide uppercase">
-            <ThumbsUp className="size-3" />
-            <span>
-              {t('review.pullRequests.reviews', 'Reviews')} ({conversation.reviews.length})
-            </span>
-          </div>
-          <div className="flex flex-col gap-2">
-            {conversation.reviews.map((rv) => (
-              <ReviewCard key={rv.id} rv={rv} now={now} />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* New comment */}
-      {!loading && conversation && (
-        <div className="flex flex-col gap-2">
-          <div className="border-border bg-background flex flex-col gap-1.5 rounded-md border p-2">
-            <textarea
-              className="border-border bg-background focus:ring-ring w-full rounded-md border p-2 text-xs focus:ring-1 focus:outline-hidden"
-              rows={3}
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-              placeholder={t('review.pullRequests.newCommentPlaceholder', 'Leave a comment…')}
-              data-testid="pinned-pr-new-comment-textarea"
-            />
-            <div className="flex justify-end">
-              <Button
-                size="xs"
-                disabled={!newComment.trim() || posting}
-                onClick={handleNewComment}
-                data-testid="pinned-pr-new-comment-send"
-              >
-                {posting ? (
-                  <Spinner size="xs" />
-                ) : (
-                  <>
-                    <Send className="icon-xs" />
-                    {t('common.send', 'Send')}
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {!loading && threads.length === 0 && conversation && conversation.comments.length === 0 && (
-        <div className="text-muted-foreground text-xs">
-          {t('review.pullRequests.noConversation', 'No conversation yet.')}
-        </div>
-      )}
+            )
+          )
+        }
+      />
     </div>
   );
 }

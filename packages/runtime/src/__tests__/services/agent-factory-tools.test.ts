@@ -77,7 +77,8 @@ describe('funny_factory_runs', () => {
     expect(result.text).toContain('#451 — waiting_human (step merge) — run run-1');
     expect(result.text).toContain('risk: high at c2b585c, 680 changed lines');
     expect(result.text).toContain('waits for a member to approve merging it');
-    expect(result.text).toContain('waits: paths-overlap (#482)');
+    // The board's words, then the kind: an agent quotes what the member sees.
+    expect(result.text).toContain('waits: Waiting for #482 · same files (paths-overlap)');
   });
 
   test('says so when there is no factory, and when the server refuses', async () => {

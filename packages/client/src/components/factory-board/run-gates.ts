@@ -18,6 +18,7 @@ import {
   factoryRunReasonText,
   factoryRunReviewLabel,
   factoryWaitReasonText,
+  factoryWaitShortLabel,
   isFactoryRunNotPushed,
   isFactoryRunUnsavedWork,
 } from '@/lib/factory-run-labels';
@@ -280,20 +281,10 @@ const BLOCKING_WAITS: ReadonlySet<FactoryWaitReason['kind']> = new Set([
 ]);
 
 function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
-  const [first] = reason.blockers;
-  const more = reason.blockers.length - 1;
-  const issues = first === undefined ? '' : more > 0 ? `#${first} +${more}` : `#${first}`;
+  // A wait on other issues reads as everywhere else: "Waiting for #X · cause" / "Blocked by #X · cause".
+  const short = factoryWaitShortLabel(t, reason);
+  if (short) return short;
   switch (reason.kind) {
-    case 'blocker-not-sent':
-    case 'blocker-failed':
-    case 'blocker-other-repo':
-      return t('factoryBoard.wait.blockedBy', 'Blocked by {{issues}}', { issues });
-    case 'blocker-in-progress':
-    case 'blocker-waiting-merge':
-      return t('factoryBoard.wait.after', 'After {{issues}}', { issues });
-    case 'paths-overlap':
-    case 'paths-awaiting-approval':
-      return t('factoryBoard.wait.sameFiles', 'Same files as {{issues}}', { issues });
     case 'circular':
       return t('factoryBoard.wait.circular', 'Circular dependency');
     case 'blockers-unreadable':
@@ -306,12 +297,13 @@ function waitLabel(t: TFunction, reason: FactoryWaitReason): string {
       return t('factoryBoard.wait.laneAmbiguous', 'Several feature labels');
     case 'lane-invalid':
       return t('factoryBoard.wait.laneInvalid', 'Feature label not usable');
-    case 'blocker-on-other-branch':
-      return t('factoryBoard.wait.otherBranch', 'After {{issues}} reaches this branch', { issues });
     case 'base-incident':
       return t('factoryBoard.wait.baseIncident', '{{branch}} is red', {
         branch: reason.detail ?? '',
       });
+    default:
+      // A wait on issues with no issue listed: the full sentence.
+      return factoryWaitReasonText(t, reason);
   }
 }
 

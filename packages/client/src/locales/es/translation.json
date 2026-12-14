@@ -2249,10 +2249,10 @@
       "pathsAwaitingApproval": "Esperando a {{blockers}}: reserva los mismos archivos mientras espera una aprobación",
       "notSent": "Bloqueada por {{blockers}}, que no está en el factory",
       "inProgress": "Esperando a que termine {{blockers}}",
-      "waitingMerge": "Esperando el pull request de {{blockers}}",
+      "waitingMerge": "Esperando a {{blockers}}: su pull request tiene que mergearse primero",
       "failed": "Bloqueada por {{blockers}}, cuya run falló o se detuvo",
-      "otherRepo": "Bloqueada por {{blockers}} en otro repositorio",
-      "circular": "Dependencia circular con {{blockers}}",
+      "otherRepo": "Esperando a {{blockers}} en otro repositorio",
+      "circular": "Bloqueado por una dependencia circular con {{blockers}}",
       "unreadable": "No se pudieron leer sus bloqueadoras desde GitHub",
       "proofNotConfigured": "Prueba de regresión sin configurar: su flujo no tiene reglas de prueba, así que nunca podría mergear",
       "noFreeSlot": "Esperando un slot libre: el factory ya corre todas las runs que puede a la vez",
@@ -2271,7 +2271,7 @@
     "pausedSend": "El factory está en pausa. Reanúdalo en la configuración del proyecto.",
     "settingsUnavailable": "No se pudo cargar tu issue factory, así que todavía no puedes seleccionar issues para enviarlos.",
     "send": "Enviar al factory",
-    "blockerWarning": "Depende de {{blockers}}, que no está en el factory: esas issues esperarán por ella.",
+    "blockerWarning": "Bloqueado por {{blockers}}, que no está en el factory: envíalo también, o esas issues no van a empezar.",
     "sent_one": "Se envió {{count}} issue al factory",
     "sent_other": "Se enviaron {{count}} issues al factory",
     "waitingCount_one": "{{count}} te espera",
@@ -2430,7 +2430,21 @@
     "discardRetryTitle": "¿Descartar el trabajo sin guardar y reintentar {{count}} ejecución(es)?",
     "discardRetryBody": "El intento anterior de estas ejecuciones dejó trabajo en su worktree. Reintentar elimina el worktree: se borran sus cambios sin commit. Los commits se quedan en sus ramas.",
     "discardRetry": "Descartar y reintentar",
-    "discardRetryCounts": "{{files}} archivo(s) sin commit, {{commits}} commit(s) sin push"
+    "discardRetryCounts": "{{files}} archivo(s) sin commit, {{commits}} commit(s) sin push",
+    "waitShort": {
+      "blockedBy": "Bloqueado por {{issues}}",
+      "waitingFor": "Esperando a {{issues}}"
+    },
+    "waitCause": {
+      "pullRequest": "su pull request",
+      "otherRepo": "otro repositorio",
+      "otherBranch": "que llegue a esta rama",
+      "sameFiles": "mismos archivos",
+      "sameFilesApproval": "mismos archivos, esperando aprobación",
+      "notSent": "no está en el factory",
+      "failed": "su corrida falló",
+      "circular": "circular"
+    }
   },
   "projectSecrets": {
     "title": "Secretos",
@@ -2653,16 +2667,12 @@
       "roundsDetail": "Ronda {{round}} · {{red}} en rojo · {{conflicts}} conflictos"
     },
     "wait": {
-      "blockedBy": "Bloqueado por {{issues}}",
-      "after": "Después de {{issues}}",
-      "sameFiles": "Mismos archivos que {{issues}}",
       "circular": "Dependencia circular",
       "unreadable": "Bloqueos ilegibles",
       "noProofRules": "Sin reglas de proof",
       "noFreeSlot": "Sin hueco libre",
       "laneAmbiguous": "Varias labels de feature",
       "laneInvalid": "Label de feature no utilizable",
-      "otherBranch": "Cuando {{issues}} llegue a esta rama",
       "baseIncident": "{{branch}} está en rojo"
     },
     "problem": {
@@ -2713,7 +2723,9 @@
       "stuckBehind": "Atascada detrás de",
       "needsPerson": "necesita a una persona",
       "blocks": "Bloquea a",
-      "then": "luego"
+      "then": "luego",
+      "waitingFor": "Esperando a",
+      "holdsUp": "Retiene a"
     },
     "selection": {
       "select": "Seleccionar ejecución",
@@ -3110,8 +3122,9 @@
     },
     "showMore": "Mostrar {{count}} más",
     "funnel": {
-      "blocked": "{{count}} bloqueados",
-      "tooltip": "{{total}} en {{stage}}: {{needsYou}} te necesitan, {{blocked}} bloqueados. Haz clic para filtrar."
+      "tooltip": "{{total}} en {{stage}}: {{needsYou}} te necesitan, {{waiting}} esperando. Clic para filtrar.",
+      "needsYou": "{{count}} te necesitan",
+      "waiting": "{{count}} esperando"
     }
   },
   "workbench": {

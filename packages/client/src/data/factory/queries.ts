@@ -508,3 +508,15 @@ export function applyFactorySetupUpdated(
   refreshFactoryFlowSetup(projectId, layer);
   refreshFactoryFlowValidation(projectId, layer);
 }
+
+/**
+ * Refetch what the factory board shows (its runs and lanes) now, for the
+ * header's refresh button. Resolves when the reads end, so the button can spin.
+ */
+export async function refreshFactoryBoard(layer: DataLayer = getDataLayer()): Promise<void> {
+  await Promise.all([
+    layer.queryClient.refetchQueries({ queryKey: queueRunsKey, exact: true }),
+    layer.queryClient.refetchQueries({ queryKey: queueLanesKey, exact: true }),
+    layer.queryClient.invalidateQueries({ queryKey: activeFactoryRunsKey, exact: true }),
+  ]);
+}

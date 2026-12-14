@@ -33,6 +33,7 @@ import { fetchPRDetail } from '../pull-requests/queries';
 import { getDataLayer } from '../runtime';
 import {
   refetchFactorySettings,
+  refreshFactoryBoard,
   refreshFactoryApprovalRequests,
   refreshFactoryFlowSetup,
   refreshFactoryFlowValidation,
@@ -503,4 +504,9 @@ export function discardFactoryFlowSetup(
     refreshFactoryFlowSetup(projectId, layer);
     return setup;
   });
+}
+
+/** Read the factory board's runs and lanes again now (the header's refresh button). */
+export function refreshFactoryBoardNow(layer: DataLayer = getDataLayer()): Promise<void> {
+  return refreshFactoryBoard(layer);
 }

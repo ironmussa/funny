@@ -2409,6 +2409,7 @@
     "clearQueueTooltip": "Quitar los issues que esperan en la cola",
     "stopAllTooltip": "Vaciar la cola y detener todas las runs en curso",
     "runFlowTooltip": "Iniciar una run de un flow en un proyecto",
+    "refreshBoard": "Actualizar",
     "hold": "Pausar",
     "release": "Reanudar",
     "holdTitle": "¿Pausar #{{issue}}?",
@@ -2669,7 +2670,9 @@
     },
     "ci": {
       "running": "CI en curso",
-      "roundsDetail": "Ronda {{round}} · {{red}} en rojo · {{conflicts}} conflictos"
+      "roundsDetail": "Ronda {{round}} · {{red}} en rojo · {{conflicts}} conflictos",
+      "live": "CI {{passed}}/{{total}}",
+      "liveFailed": "CI {{passed}}/{{total}} · {{failed}} fallaron"
     },
     "wait": {
       "circular": "Dependencia circular",

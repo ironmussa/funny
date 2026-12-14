@@ -64,12 +64,11 @@ export function AgentProfileIndicator({ projectId, provider }: Props) {
           className="w-auto max-w-40 shrink-0 whitespace-nowrap"
           aria-label={t('prompt.agentProfileHint')}
         >
-          <span className="flex min-w-0 items-center gap-1">
-            <UserRound className="icon-xs shrink-0" />
-            <span className="truncate">
-              <SelectValue />
-            </span>
-          </span>
+          {/* Icon and value are the trigger's own children: the trigger clamps a
+              child span to one line (`[&>span]:line-clamp-1`), which would stack a
+              wrapped icon above the name. */}
+          <UserRound className="icon-xs shrink-0" />
+          <SelectValue />
         </SelectTrigger>
       </WithTooltip>
       <SelectContent>

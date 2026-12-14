@@ -13,7 +13,6 @@ import { useTranslation } from 'react-i18next';
 
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Separator } from '@/components/ui/separator';
 import { useGitStatuses } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
@@ -218,10 +217,10 @@ function countLeadingPinned(threads: readonly Thread[]): number {
 }
 
 /**
- * The list's rows: the Activity list (or its empty note, and a link to every
- * thread past the limit), or the "Recently done" section (nothing when empty).
- * In the Activity list, the first `pinnedCount` rows (the pinned threads) go
- * under a "Pinned" header, above a divider and the other rows.
+ * The list's groups. The Activity variant is two sibling groups: "Pinned" (the
+ * first `pinnedCount` rows, only when there are any) and "Activity" (the other
+ * rows, or its empty note, and a link to every thread past the limit). The
+ * done variant is the "Recently done" group (nothing when empty).
  */
 function ThreadListBody(props: {
   variant: NonNullable<ThreadListProps['variant']>;
@@ -232,60 +231,71 @@ function ThreadListBody(props: {
 }) {
   const { t } = useTranslation();
   if (props.variant === 'done') {
-    return props.rows.length > 0 ? <RecentDoneList>{props.rows}</RecentDoneList> : null;
-  }
-  if (props.rows.length === 0) {
-    return (
-      <p data-testid="activity-no-threads" className="text-muted-foreground px-2 py-2 text-xs">
-        {t('sidebar.noThreads')}
-      </p>
-    );
+    return props.rows.length > 0 ? (
+      <ThreadGroup title={t('sidebar.recentlyDone', 'Recently done')} testId="sidebar-recent-done">
+        {props.rows}
+      </ThreadGroup>
+    ) : null;
   }
   const pinned = props.rows.slice(0, props.pinnedCount);
   const unpinned = props.rows.slice(props.pinnedCount);
+  const viewAll = props.totalCount > ACTIVITY_LIMIT && <ViewAllButton onClick={props.onViewAll} />;
   return (
-    <div className="min-w-0 space-y-0.5">
+    <>
       {pinned.length > 0 && (
-        <>
-          <h2
-            data-testid="sidebar-pinned-header"
-            className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-semibold tracking-wider uppercase select-none"
-          >
-            {t('sidebar.pinned', 'Pinned')}
-          </h2>
-          <div data-testid="sidebar-pinned-list" className="space-y-0.5">
-            {pinned}
-          </div>
-          {unpinned.length > 0 && (
-            <Separator data-testid="sidebar-pinned-divider" className="my-1.5" />
-          )}
-        </>
+        <ThreadGroup title={t('sidebar.pinned', 'Pinned')} testId="sidebar-pinned">
+          {pinned}
+        </ThreadGroup>
       )}
-      {unpinned}
-      {props.totalCount > ACTIVITY_LIMIT && <ViewAllButton onClick={props.onViewAll} />}
-    </div>
+      {/* With only pinned threads, the Activity group would be empty. */}
+      {(unpinned.length > 0 || pinned.length === 0) && (
+        <ThreadGroup title={t('sidebar.threadsTitle')} testId="sidebar-activity">
+          {unpinned.length > 0 ? (
+            unpinned
+          ) : (
+            <p
+              data-testid="activity-no-threads"
+              className="text-muted-foreground px-2 py-2 text-xs"
+            >
+              {t('sidebar.noThreads')}
+            </p>
+          )}
+          {viewAll}
+        </ThreadGroup>
+      )}
+      {unpinned.length === 0 && pinned.length > 0 && viewAll}
+    </>
   );
 }
 
-/** The "Recently done" header (collapsible, open by default) over its rows. */
-function RecentDoneList({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
+/**
+ * One group of the thread list (Pinned, Activity, Recently done): a
+ * collapsible header, open by default, over its rows. `testId` names the
+ * header's toggle (`<testId>-toggle`) and the rows (`<testId>-list`).
+ */
+function ThreadGroup({
+  title,
+  testId,
+  children,
+}: {
+  title: string;
+  testId: string;
+  children: ReactNode;
+}) {
   const [isExpanded, setIsExpanded] = useState(true);
   return (
-    <Collapsible open={isExpanded} onOpenChange={setIsExpanded} className="mt-3 min-w-0">
+    <Collapsible open={isExpanded} onOpenChange={setIsExpanded} className="min-w-0 not-first:mt-2">
       <CollapsibleTrigger asChild>
         <button
           type="button"
-          data-testid="sidebar-recent-done-toggle"
+          data-testid={`${testId}-toggle`}
           className="focus-visible:ring-sidebar-ring text-muted-foreground hover:bg-accent/50 hover:text-foreground flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-2 text-left select-none focus:outline-hidden focus-visible:ring-1 focus-visible:ring-inset"
         >
           <ChevronRight className={cn('icon-sm', isExpanded && 'rotate-90')} />
-          <h2 className="text-xs font-semibold tracking-wider uppercase">
-            {t('sidebar.recentlyDone', 'Recently done')}
-          </h2>
+          <h2 className="text-xs font-semibold tracking-wider uppercase">{title}</h2>
         </button>
       </CollapsibleTrigger>
-      <CollapsibleContent data-testid="sidebar-recent-done-list">
+      <CollapsibleContent data-testid={`${testId}-list`}>
         <div className="space-y-0.5">{children}</div>
       </CollapsibleContent>
     </Collapsible>

@@ -2,6 +2,7 @@ import type { WSBrowserSessionDownloadData } from '@funny/shared';
 import { Download } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { CountBadge } from '@/components/ui/count-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -56,9 +57,7 @@ export function BrowserDownloadsMenu({ sessionId }: { sessionId: string | null }
               data-testid="browser-panel-downloads"
             >
               <Download className="icon-base" />
-              <span className="bg-primary text-primary-foreground text-4xs absolute -top-0.5 -right-0.5 rounded-full px-1 leading-tight">
-                {downloads.length}
-              </span>
+              <CountBadge count={downloads.length} data-testid="browser-panel-downloads-count" />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>

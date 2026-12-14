@@ -2,6 +2,7 @@ import { Filter } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@/components/ui/button';
+import { CountBadge } from '@/components/ui/count-badge';
 import { colorFromName } from '@/components/ui/project-chip';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useProjects } from '@/data/projects/hooks';
@@ -56,14 +57,7 @@ export function ProjectScopeButton({ testId }: { testId: string }) {
               style={{ '--project-dot': singleColor }}
             />
           )}
-          {count > 1 && (
-            <span
-              data-testid={`${testId}-count`}
-              className="bg-primary text-primary-foreground text-4xs absolute -top-1 -right-1 min-w-3.5 rounded-full px-1 leading-3.5 font-medium"
-            >
-              {count}
-            </span>
-          )}
+          {count > 1 && <CountBadge count={count} data-testid={`${testId}-count`} />}
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom">{label} · Ctrl+K</TooltipContent>

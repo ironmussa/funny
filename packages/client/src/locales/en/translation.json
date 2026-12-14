@@ -2404,6 +2404,7 @@
     "clearQueueTooltip": "Remove the issues waiting in the queue",
     "stopAllTooltip": "Clear the queue and stop every run in progress",
     "runFlowTooltip": "Start one run of a flow in a project",
+    "refreshBoard": "Refresh",
     "hold": "Put on hold",
     "release": "Release",
     "holdTitle": "Put #{{issue}} on hold?",

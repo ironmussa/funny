@@ -2363,6 +2363,7 @@
     "clearQueueTooltip": "Remover as issues que esperam na fila",
     "stopAllTooltip": "Esvaziar a fila e parar todas as runs em andamento",
     "runFlowTooltip": "Iniciar uma run de um flow em um projeto",
+    "refreshBoard": "Atualizar",
     "hold": "Pausar",
     "release": "Retomar",
     "holdTitle": "Pausar #{{issue}}?",

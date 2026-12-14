@@ -14,6 +14,7 @@ import {
 } from '../browser-automation/browser-host.js';
 import {
   EmbeddedBrowserHost,
+  embeddedProfileEndpoint,
   resolveDesktopRelayConfig,
   type BrowserHostLike,
   type DesktopRelayTarget,
@@ -95,7 +96,11 @@ export class BrowserHostPool {
   private async createHost(userId: string): Promise<BrowserHostLike> {
     const onExit = (detail: string) => this.onHostExit(userId, detail);
     const resolveRelay = this.deps.resolveDesktopRelay ?? (() => resolveDesktopRelayConfig());
-    const relayTarget = await resolveRelay();
+    const relay = await resolveRelay();
+    // The user's own profile on the desktop app, never another user's.
+    const relayTarget = relay
+      ? { ...relay, endpoint: embeddedProfileEndpoint(relay.endpoint, userId) }
+      : null;
 
     if (relayTarget) {
       const host = this.deps.connectEmbeddedHost

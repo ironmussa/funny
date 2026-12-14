@@ -105,3 +105,18 @@ export function resolveDownloadTargetPath(downloadDir: string, suggestedFilename
   const safeName = basename(suggestedFilename.replace(/\\/g, '/')) || 'download';
   return join(downloadDir, safeName);
 }
+
+/**
+ * The session a new tab opens in: its ephemeral context's, or the profile's
+ * persistent one when it names no context. A context that no longer exists
+ * (disposed while a popup was opening) yields nothing, never the persistent
+ * session: an ephemeral session's pages must not land in the persistent profile.
+ */
+export function pickTabSession<S>(
+  browserContextId: string | undefined,
+  ephemeralSessions: ReadonlyMap<string, S>,
+  persistentSession: () => S,
+): S | undefined {
+  if (!browserContextId) return persistentSession();
+  return ephemeralSessions.get(browserContextId);
+}

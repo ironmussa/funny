@@ -717,7 +717,38 @@
       "runs_other": "{{count}} runs"
     },
     "noContext": "Select a thread or a project to see its changes",
-    "noThread": "Open a thread to see its changes and history"
+    "noThread": "Open a thread to see its changes and history",
+    "mergeQueue": {
+      "noProject": "Select a project to view its merge queue",
+      "openOnGithub": "Open the merge queue on GitHub",
+      "searchPlaceholder": "Search the queue…",
+      "count_one": "{{count}} queued",
+      "count_other": "{{count}} queued",
+      "loading": "Loading the merge queue…",
+      "loadFailed": "Could not load the merge queue",
+      "disabled": "This branch does not use a merge queue",
+      "disabledHint": "Turn on \"Require merge queue\" in a ruleset of the branch on GitHub.",
+      "noMatches": "No pull request in the queue matches",
+      "empty": "The merge queue is empty",
+      "state": {
+        "queued": "Queued",
+        "awaitingChecks": "Awaiting checks",
+        "mergeable": "Ready to merge",
+        "unmergeable": "Cannot merge",
+        "locked": "Merging"
+      },
+      "dequeued": "Removed #{{number}} from the queue",
+      "dequeueFailed": "Could not remove it: {{message}}",
+      "toggleChecks": "Show checks",
+      "eta": "merges in {{eta}}",
+      "openPr": "Open PR on GitHub",
+      "dequeue": "Remove from queue",
+      "dequeueTitle": "Remove #{{number}} from the merge queue?",
+      "dequeueDescription": "The pull request stays open. The entries behind it are tested again without it.",
+      "testedCommit": "Tested commit",
+      "noChecks": "No checks reported yet",
+      "openCheck": "Open check on GitHub"
+    }
   },
   "newThread": {
     "greeting": "What do you want to do today in <project>{{project}}?</project>",
@@ -3271,7 +3302,8 @@
       "tests": "Tests",
       "comments": "Comments",
       "activity": "Activity",
-      "lanes": "Factory lanes"
+      "lanes": "Factory lanes",
+      "mergeQueue": "Merge queue"
     },
     "groups": {
       "git": "Git",

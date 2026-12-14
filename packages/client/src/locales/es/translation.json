@@ -716,7 +716,38 @@
       "runs_other": "{{count}} ejecuciones"
     },
     "noContext": "Selecciona un hilo o un proyecto para ver sus cambios",
-    "noThread": "Abre un hilo para ver sus cambios y su historial"
+    "noThread": "Abre un hilo para ver sus cambios y su historial",
+    "mergeQueue": {
+      "noProject": "Selecciona un proyecto para ver su cola de merge",
+      "openOnGithub": "Abrir la cola de merge en GitHub",
+      "searchPlaceholder": "Buscar en la cola…",
+      "count_one": "{{count}} en cola",
+      "count_other": "{{count}} en cola",
+      "loading": "Cargando la cola de merge…",
+      "loadFailed": "No se pudo cargar la cola de merge",
+      "disabled": "Esta rama no usa cola de merge",
+      "disabledHint": "Activa \"Require merge queue\" en un ruleset de la rama en GitHub.",
+      "noMatches": "Ningún pull request de la cola coincide",
+      "empty": "La cola de merge está vacía",
+      "state": {
+        "queued": "En cola",
+        "awaitingChecks": "Esperando checks",
+        "mergeable": "Lista para merge",
+        "unmergeable": "No se puede mergear",
+        "locked": "Haciendo merge"
+      },
+      "dequeued": "#{{number}} salió de la cola",
+      "dequeueFailed": "No se pudo sacar: {{message}}",
+      "toggleChecks": "Ver checks",
+      "eta": "merge en {{eta}}",
+      "openPr": "Abrir PR en GitHub",
+      "dequeue": "Sacar de la cola",
+      "dequeueTitle": "¿Sacar #{{number}} de la cola de merge?",
+      "dequeueDescription": "El pull request sigue abierto. Las entradas detrás se vuelven a probar sin él.",
+      "testedCommit": "Commit probado",
+      "noChecks": "Todavía no hay checks",
+      "openCheck": "Abrir check en GitHub"
+    }
   },
   "newThread": {
     "greeting": "¿Qué quieres hacer hoy en <project>{{project}}?</project>",
@@ -3265,7 +3296,8 @@
       "tests": "Tests",
       "comments": "Comentarios",
       "activity": "Actividad",
-      "lanes": "Carriles de la fábrica"
+      "lanes": "Carriles de la fábrica",
+      "mergeQueue": "Cola de merge"
     },
     "groups": {
       "git": "Git",

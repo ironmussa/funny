@@ -710,7 +710,38 @@
       "runs_other": "{{count}} execuções"
     },
     "noContext": "Selecione um thread ou um projeto para ver suas alterações",
-    "noThread": "Abra um thread para ver suas alterações e seu histórico"
+    "noThread": "Abra um thread para ver suas alterações e seu histórico",
+    "mergeQueue": {
+      "noProject": "Selecione um projeto para ver sua fila de merge",
+      "openOnGithub": "Abrir a fila de merge no GitHub",
+      "searchPlaceholder": "Buscar na fila…",
+      "count_one": "{{count}} na fila",
+      "count_other": "{{count}} na fila",
+      "loading": "Carregando a fila de merge…",
+      "loadFailed": "Não foi possível carregar a fila de merge",
+      "disabled": "Este branch não usa fila de merge",
+      "disabledHint": "Ative \"Require merge queue\" em um ruleset do branch no GitHub.",
+      "noMatches": "Nenhum pull request da fila corresponde",
+      "empty": "A fila de merge está vazia",
+      "state": {
+        "queued": "Na fila",
+        "awaitingChecks": "Aguardando checks",
+        "mergeable": "Pronto para merge",
+        "unmergeable": "Não pode fazer merge",
+        "locked": "Fazendo merge"
+      },
+      "dequeued": "#{{number}} saiu da fila",
+      "dequeueFailed": "Não foi possível remover: {{message}}",
+      "toggleChecks": "Ver checks",
+      "eta": "merge em {{eta}}",
+      "openPr": "Abrir PR no GitHub",
+      "dequeue": "Remover da fila",
+      "dequeueTitle": "Remover #{{number}} da fila de merge?",
+      "dequeueDescription": "O pull request continua aberto. As entradas atrás dele são testadas de novo sem ele.",
+      "testedCommit": "Commit testado",
+      "noChecks": "Ainda não há checks",
+      "openCheck": "Abrir check no GitHub"
+    }
   },
   "newThread": {
     "greeting": "O que você quer fazer hoje em <project>{{project}}?</project>",
@@ -3231,7 +3262,8 @@
       "tests": "Testes",
       "comments": "Comentários",
       "activity": "Atividade",
-      "lanes": "Faixas da fábrica"
+      "lanes": "Faixas da fábrica",
+      "mergeQueue": "Fila de merge"
     },
     "groups": {
       "git": "Git",

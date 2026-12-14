@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 import { openThreadInGrid } from '@/components/live-columns/grid-thread-opener';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Separator } from '@/components/ui/separator';
 import { useGitStatuses } from '@/data/git-status/hooks';
 import { useProjects } from '@/data/projects/hooks';
 import { useLoadedThreadsIn } from '@/data/threads/hooks';
@@ -194,10 +195,14 @@ export function ThreadList({
     />
   ));
 
+  // The Activity selection puts pinned threads first, so they are the leading rows.
+  const pinnedCount = variant === 'activity' ? countLeadingPinned(threads) : 0;
+
   return (
     <ThreadListBody
       variant={variant}
       rows={rows}
+      pinnedCount={pinnedCount}
       totalCount={totalCount}
       // The same thread search popup as the top bar's search and Ctrl+Shift+L,
       // not the full-screen `/list` page.
@@ -206,13 +211,22 @@ export function ThreadList({
   );
 }
 
+/** How many threads at the start of the list are pinned. */
+function countLeadingPinned(threads: readonly Thread[]): number {
+  const firstUnpinned = threads.findIndex((thread) => !thread.pinned);
+  return firstUnpinned === -1 ? threads.length : firstUnpinned;
+}
+
 /**
  * The list's rows: the Activity list (or its empty note, and a link to every
  * thread past the limit), or the "Recently done" section (nothing when empty).
+ * In the Activity list, the first `pinnedCount` rows (the pinned threads) go
+ * under a "Pinned" header, above a divider and the other rows.
  */
 function ThreadListBody(props: {
   variant: NonNullable<ThreadListProps['variant']>;
   rows: ReactNode[];
+  pinnedCount: number;
   totalCount: number;
   onViewAll: () => void;
 }) {
@@ -227,9 +241,27 @@ function ThreadListBody(props: {
       </p>
     );
   }
+  const pinned = props.rows.slice(0, props.pinnedCount);
+  const unpinned = props.rows.slice(props.pinnedCount);
   return (
     <div className="min-w-0 space-y-0.5">
-      {props.rows}
+      {pinned.length > 0 && (
+        <>
+          <h2
+            data-testid="sidebar-pinned-header"
+            className="text-muted-foreground px-2 pt-1 pb-1 text-xs font-semibold tracking-wider uppercase select-none"
+          >
+            {t('sidebar.pinned', 'Pinned')}
+          </h2>
+          <div data-testid="sidebar-pinned-list" className="space-y-0.5">
+            {pinned}
+          </div>
+          {unpinned.length > 0 && (
+            <Separator data-testid="sidebar-pinned-divider" className="my-1.5" />
+          )}
+        </>
+      )}
+      {unpinned}
       {props.totalCount > ACTIVITY_LIMIT && <ViewAllButton onClick={props.onViewAll} />}
     </div>
   );

@@ -473,6 +473,15 @@ function withThreadItems(menuItems: ReactNode, threadItems: ReactNode): ReactNod
   );
 }
 
+/**
+ * The card's git status without the uncommitted changes: the info chip's
+ * tooltip carries them, so the footer stays one short line.
+ */
+function withoutDirtyChanges(gitStatus: GitStatusInfo | undefined): GitStatusInfo | undefined {
+  if (!gitStatus || gitStatus.dirtyFileCount === 0) return gitStatus;
+  return { ...gitStatus, dirtyFileCount: 0, linesAdded: 0, linesDeleted: 0 };
+}
+
 /** A run with a thread: the thread's kanban card, with the run's chips, links and menu. */
 function ThreadFactoryRunCard({
   run,
@@ -509,7 +518,7 @@ function ThreadFactoryRunCard({
       thread={thread}
       projectInfo={projectName ? { name: projectName } : undefined}
       stage={thread.stage ?? 'in_progress'}
-      gitStatus={gitStatus}
+      gitStatus={withoutDirtyChanges(gitStatus)}
       onOpen={onOpen}
       draggable={false}
       testId={testId}
@@ -529,6 +538,7 @@ function ThreadFactoryRunCard({
           <FactoryRunInfoChip
             projectName={projectName}
             stepTime={stepTime}
+            diff={gitStatus}
             testId={`factory-board-info-${run.id}`}
           />
           <FactoryRunLastThreadLink run={run} />

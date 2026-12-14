@@ -12,7 +12,14 @@ const action = (seq: number, threadId = 't1') => ({
 });
 
 describe('desktop-panel-store', () => {
-  beforeEach(() => useDesktopPanelStore.setState({ byThread: {}, usedBy: {} }));
+  beforeEach(() =>
+    useDesktopPanelStore.setState({
+      byThread: {},
+      usedBy: {},
+      streamSource: 'screen',
+      streamApp: null,
+    }),
+  );
 
   test('keeps actions per thread, ordered and without duplicates', () => {
     const store = useDesktopPanelStore.getState();
@@ -66,5 +73,23 @@ describe('desktop-panel-store', () => {
       store.clearThread('t1');
       expect(marked()).toEqual(['t2']);
     });
+  });
+
+  test('regression: the live view follows the window of the app the agent acts on', () => {
+    // The agent worked on one app, but the live view showed the whole screen.
+    const store = useDesktopPanelStore.getState();
+    store.applyAction({ ...action(1), app: 'electron' });
+    expect(useDesktopPanelStore.getState().streamSource).toBe('window');
+    expect(useDesktopPanelStore.getState().streamApp).toBe('electron');
+
+    // A failed action, or one with no app, does not move it.
+    useDesktopPanelStore.getState().applyAction({ ...action(2), app: 'gedit', ok: false });
+    useDesktopPanelStore.getState().applyAction(action(3));
+    expect(useDesktopPanelStore.getState().streamApp).toBe('electron');
+
+    // The user's own choice stops following the agent's app.
+    useDesktopPanelStore.getState().setStreamSource('screen');
+    expect(useDesktopPanelStore.getState().streamSource).toBe('screen');
+    expect(useDesktopPanelStore.getState().streamApp).toBeNull();
   });
 });

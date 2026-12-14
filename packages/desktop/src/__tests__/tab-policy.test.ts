@@ -6,6 +6,7 @@ import {
   computeTabBounds,
   ephemeralPartitionForContext,
   persistentPartitionForUser,
+  pickTabSession,
   resolveDownloadTargetPath,
   scaleCssBoundsForZoom,
 } from '../embedded-browser/tab-policy.js';
@@ -75,5 +76,13 @@ describe('embedded browser tab policy', () => {
     expect(resolveDownloadTargetPath('/tmp/downloads', 'report.pdf')).toBe(
       '/tmp/downloads/report.pdf',
     );
+  });
+
+  test('regression: a popup of a disposed ephemeral context never opens in the persistent profile', () => {
+    const ephemeral = new Map([['CTX_1', 'ephemeral-session']]);
+    const persistent = () => 'persistent-session';
+    expect(pickTabSession(undefined, ephemeral, persistent)).toBe('persistent-session');
+    expect(pickTabSession('CTX_1', ephemeral, persistent)).toBe('ephemeral-session');
+    expect(pickTabSession('CTX_GONE', ephemeral, persistent)).toBeUndefined();
   });
 });

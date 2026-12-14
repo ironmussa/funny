@@ -57,6 +57,8 @@ const streamBody = z.object({
   source: z.enum(['screen', 'window']).optional(),
   /** Ask the user to pick the window again (with `source: 'window'`). */
   pick: z.boolean().optional(),
+  /** With `source: 'window'`: follow the window of the app the agent works on. */
+  app: z.string().trim().min(1).max(200).optional(),
 });
 
 desktopRoutes.post('/stream', async (c) => {
@@ -72,6 +74,6 @@ desktopRoutes.post('/stream', async (c) => {
   if (!profile?.desktopToolsEnabled || profile.desktopFramesEnabled === false) {
     return c.json({ state: 'unavailable', reason: 'disabled-in-preferences' });
   }
-  const { video, source, pick } = parsed.data;
-  return c.json(desktopStream.start(userId, { video, source, pick }));
+  const { video, source, pick, app } = parsed.data;
+  return c.json(desktopStream.start(userId, { video, source, pick, app }));
 });

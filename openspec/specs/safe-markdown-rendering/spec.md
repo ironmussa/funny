@@ -112,10 +112,10 @@ MUST preserve the original message as safe plain text and emit a
 ### Requirement: WASM asset ships with every build target
 
 The Sätteri WASM binding SHALL be bundled and resolvable in dev (Vite), in the
-production client build, and in the packaged Tauri app.
+production client build, and in the packaged desktop (Electron) app.
 
 #### Scenario: Packaged app renders markdown
 
-- **WHEN** the Tauri-packaged app opens a thread
+- **WHEN** the packaged desktop app opens a thread
 - **THEN** markdown renders via Sätteri (no `markdown.satteri_error` metric is
   emitted for asset load failure)

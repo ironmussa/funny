@@ -280,6 +280,10 @@ describe('factory-flow-setup service', () => {
       expect(launchArg.body.source).toBe('factory-setup');
       expect(launchArg.body.mode).toBe('worktree');
       expect(launchArg.body.baseBranch).toBe('main');
+      // Regression: without these the idle thread had no checkout when the
+      // stack detection and the first message ran ('has no worktree checkout').
+      expect(launchArg.body.prepareWorktree).toBe(true);
+      expect(launchArg.body.baseFromRemote).toBe(true);
 
       expect(h.runner.detectStack).toHaveBeenCalledWith('u1', 't-setup-1');
       expect(h.runner.sendFirstMessage).toHaveBeenCalledTimes(1);

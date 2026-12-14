@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test, vi, mock } from 'bun:test';
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { errAsync } from 'neverthrow';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const markdown = (() => ({
   renderMarkdownToSafeHtml: vi.fn(),
@@ -10,9 +12,19 @@ const markdown = (() => ({
 mock.module('@/lib/satteri-markdown', () => markdown);
 
 import { SatteriMessageContent } from '@/components/thread/SatteriMessageContent';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { createDataLayer } from '@/data/data-layer';
 import { buildProject, seedProjects } from '@/data/projects/testing';
+import { replaceDataLayer } from '@/data/runtime';
+import { buildThread, seedProjectThreads } from '@/data/threads/testing';
+import { threadsApi } from '@/lib/api/threads';
 import { useMediaPreviewStore } from '@/stores/media-preview-store';
 import { useProjectStore } from '@/stores/project-store';
+
+function Location() {
+  const { pathname, search } = useLocation();
+  return <output data-testid="location">{`${pathname}${search}`}</output>;
+}
 
 describe('SatteriMessageContent', () => {
   beforeEach(() => {
@@ -188,5 +200,62 @@ describe('SatteriMessageContent', () => {
 
     expect(screen.getByRole('heading', { name: 'Fixed' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  describe('thread links', () => {
+    beforeEach(() => replaceDataLayer(createDataLayer({ userId: null })));
+
+    function renderInApp(content: string) {
+      return render(
+        <MemoryRouter initialEntries={['/kanban']}>
+          <TooltipProvider delayDuration={0}>
+            <SatteriMessageContent content={content} />
+            <Location />
+          </TooltipProvider>
+        </MemoryRouter>,
+      );
+    }
+
+    test('a link to a funny thread shows a chip that opens the thread in the app', () => {
+      seedProjectThreads({ p1: [buildThread({ id: 't1', title: 'Fix the graph' })] });
+      markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
+        '<p>See <a href="/acme/projects/p1/threads/t1">the thread</a> and ' +
+          '<a href="https://example.com/x">docs</a></p>',
+      );
+
+      renderInApp('See [the thread](/acme/projects/p1/threads/t1)');
+
+      const chip = screen.getByTestId('message-thread-link-t1');
+      expect(chip).toHaveTextContent('Fix the graph');
+      expect(screen.getByText('the thread').closest('a')?.hidden).toBe(true);
+      // Other http(s) links keep their external-link behaviour.
+      expect(screen.getByRole('link', { name: 'docs' })).toHaveAttribute('target', '_blank');
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      fireEvent(chip, click);
+      expect(click.defaultPrevented).toBe(true);
+      expect(screen.getByTestId('location')).toHaveTextContent('/threads?thread=t1');
+    });
+
+    test('a thread that cannot be read leaves the link as written', async () => {
+      const getThread = vi
+        .spyOn(threadsApi, 'getThread')
+        .mockReturnValue(errAsync({ type: 'FORBIDDEN', message: 'No access' }));
+      markdown.renderReadyMarkdownToSafeHtml.mockReturnValue(
+        '<p><a href="/threads?thread=gone">the thread</a></p>',
+      );
+
+      renderInApp('[the thread](/threads?thread=gone)');
+
+      await waitFor(() =>
+        expect(screen.getByRole('link', { name: 'the thread' }).hidden).toBe(false),
+      );
+      expect(screen.getByRole('link', { name: 'the thread' })).toHaveAttribute(
+        'href',
+        '/threads?thread=gone',
+      );
+      expect(screen.queryByTestId('message-thread-link-gone')).toBeNull();
+      getThread.mockRestore();
+    });
   });
 });

@@ -356,7 +356,8 @@
     "worktreeSetup": {
       "creating": "Creando el worktree…",
       "failed": "No se pudo crear el worktree"
-    }
+    },
+    "linkLoading": "Hilo {{id}}"
   },
   "review": {
     "searchStashes": "Filtrar stashes…",

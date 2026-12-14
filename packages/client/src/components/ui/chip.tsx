@@ -1,8 +1,10 @@
-import { Code2, ExternalLink, FileText, FolderOpen, X, Zap } from 'lucide-react';
+import type { ThreadStatus } from '@funny/shared';
+import { Code2, ExternalLink, FileText, FolderOpen, MessageSquare, X, Zap } from 'lucide-react';
 import type { ComponentType, MouseEvent, ReactNode } from 'react';
 
 import { Spinner } from '@/components/ui/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { statusConfig } from '@/lib/thread-utils';
 import { cn } from '@/lib/utils';
 
 export type ChipVariant = 'default' | 'inverse';
@@ -40,6 +42,11 @@ interface ChipProps {
   icon?: ChipIcon;
   label: ReactNode;
   href?: string;
+  /**
+   * With `href`: the link opens inside the app. It has no `target`, and the
+   * handler decides what a click does (e.g. client-side navigation).
+   */
+  onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
   ariaLabel?: string;
   showExternalIcon?: boolean;
   variant?: ChipVariant;
@@ -54,6 +61,7 @@ export function Chip({
   icon: Icon,
   label,
   href,
+  onClick,
   ariaLabel,
   showExternalIcon,
   variant = 'default',
@@ -77,9 +85,12 @@ export function Chip({
     return withChipTooltip(
       <a
         href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
+        target={onClick ? undefined : '_blank'}
+        rel={onClick ? undefined : 'noopener noreferrer'}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick?.(e);
+        }}
         onKeyDown={(e) => e.stopPropagation()}
         aria-label={ariaLabel}
         data-testid={props['data-testid']}
@@ -289,5 +300,61 @@ export function AttachmentChip({
       )}
     </div>,
     title,
+  );
+}
+
+interface ThreadChipProps {
+  /** The thread's title, or its id while the thread is read. */
+  label: string;
+  /** The thread's status; none while it is read. */
+  status?: ThreadStatus;
+  /** In-app path of the thread. */
+  href: string;
+  onClick: (event: MouseEvent<HTMLAnchorElement>) => void;
+  /** Tooltip text (title and status). */
+  title?: string;
+  variant?: ChipVariant;
+  size?: ChipSize;
+  className?: string;
+  'data-testid'?: string;
+}
+
+/** Chip for a link to a funny thread: its status glyph and title, opening it inside the app. */
+export function ThreadChip({
+  label,
+  status,
+  href,
+  onClick,
+  title,
+  variant,
+  size,
+  className,
+  'data-testid': testId = 'thread-chip',
+}: ThreadChipProps) {
+  const glyph = status ? statusConfig[status] : undefined;
+  const StatusIcon = glyph?.icon ?? MessageSquare;
+  const iconClassName = cn('icon-xs shrink-0', glyph?.className);
+  return (
+    <Chip
+      label={
+        <>
+          {glyph?.spinner ? (
+            <Spinner icon={StatusIcon} size="3" tone={glyph.spinner} aria-hidden />
+          ) : (
+            <StatusIcon className={iconClassName} aria-hidden={true} />
+          )}
+          <span className="max-w-[24ch] truncate">{label}</span>
+        </>
+      }
+      href={href}
+      onClick={onClick}
+      ariaLabel={title}
+      variant={variant}
+      size={size}
+      title={title}
+      // A title is a word to read, not an identifier (CLAUDE.md "Chip fonts").
+      className={cn('font-sans hover:underline', className)}
+      data-testid={testId}
+    />
   );
 }
